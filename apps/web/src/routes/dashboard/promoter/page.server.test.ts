@@ -1,17 +1,18 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { listedDj } from '#lib/server/testing/performers.ts';
-import { ADMIN, DJ, NO_SPACES, pressKitServices, PROMOTER } from '#lib/server/testing/press-kits.ts';
+import { ADMIN, DJ, NO_SPACES, PROMOTER } from '#lib/server/testing/press-kits.ts';
+import { projectServices } from '#lib/server/testing/projects.ts';
 import { callRoute, loadRoute } from '#lib/testing/route-event.ts';
 import type { PageServerData } from './$types';
 import { load } from './+page.server.ts';
 
-let f: Awaited<ReturnType<typeof pressKitServices>>;
+let f: Awaited<ReturnType<typeof projectServices>>;
 
 /** DJ, listed as Neon Tide, by their performer URI. */
 let dj: string;
 
 beforeEach(async () => {
-	f = await pressKitServices();
+	f = await projectServices();
 	dj = await listedDj(f.t, ADMIN, DJ, { name: 'Neon Tide' });
 	await f.t.turnOn(PROMOTER, 'promoter');
 	await f.t.turnOn(NO_SPACES, 'promoter');

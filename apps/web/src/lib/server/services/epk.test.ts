@@ -1,19 +1,20 @@
 import { XRPCError } from '@atproto/api';
 import { TID } from '@atproto/common-web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type EpkAccess, type EpkView, MAX_EPKS_PER_PROJECT } from '#lib/epk.ts';
+import { type EpkAccess, type EpkView, MAX_EPKS_PER_PERFORMER } from '#lib/epk.ts';
 import { followSchema } from '#lib/epk-schema.ts';
 import { BSKY_FOLLOW, COLLECTION, EPK_CONTENT_KEY, SPACE_TYPE } from '#lib/nsid.ts';
 import { isValidDid, isValidRecordKey } from '@atproto/syntax';
 import { RecordValidationError, TOO_DEEP } from '../atproto/lexicons';
 import { memberSpacePolicy } from '../atproto/repo-client';
-import { bookingSpace, epkRequestSpace, epkSpace } from '../atproto/spaces';
+import { backstageSpace, epkRequestSpace, epkSpace } from '../atproto/spaces';
 import { ensureRootSpaces } from '../bootstrap';
 import { ForbiddenError, UserError } from '../core';
 import { HappyViewClient, HappyViewError } from '../happyview/client';
 import { IndexedRepo } from '../happyview/indexed';
 import { silentLogger } from '../logger';
 import { ROOT } from '../testing/core';
+import { listedDj } from '../testing/performers';
 import { EpkService, grantKey } from './epk';
 import {
 	ADMIN,
@@ -41,32 +42,20 @@ describe('EpkService', () => {
 		await f.t.db.destroy();
 	});
 
-	/**
-	 * A promoter with a booking thread for the project `uri`, as the site's index has it: a project takes no new inquiries,
-	 * but its threads from before still count.
-	 */
+	/** A promoter with a booking thread with the performer `uri`. */
 	const book = async (did: string, uri: string) => {
-		const now = new Date().toISOString();
-		const skey = `3k${did.slice(-6)}`;
-
-		await f.t.db
-			.insertInto('bookingThread')
-			.values({
-				spaceUri: bookingSpace(ROOT, skey),
-				skey,
-				projectUri: uri,
-				promoterDid: did,
-				status: 'open',
-				title: 'Night',
-				showDate: null,
-				createdAt: now,
-				updatedAt: now,
-				lastActivityAt: now
-			})
-			.execute();
+		const actor = await f.t.viewer(did);
+		await f.t.bookings.start({ actor, performerUri: uri, show: { title: 'Night' }, message: 'Hi' });
 	};
 
-	const requestSpace = () => epkRequestSpace(ROOT, f.project.rkey);
+	/** `did` with the promoter section of their profile on. */
+	const promoter = async (did: string) =>
+		f.t.profiles.save(await f.t.viewer(did), {
+			basics: { name: 'Booker' },
+			promoter: {},
+			avatar: 'keep',
+			swap: null
+		});
 
 	/** Has the space host refuse decision records, as it does before their lexicon is published. Returns the undo. */
 	const refuseDecisions = () => {
@@ -91,20 +80,30 @@ describe('EpkService', () => {
 		};
 	};
 
-	/** The grant the root wrote for `did` to see `epk`, in the project's request space. */
+	const requestSpace = () => epkRequestSpace(ROOT, f.team.key!);
+
+	/** Another DJ's space key, with STRANGER as that DJ. */
+	const otherDj = async () => {
+		await listedDj(f.t, ADMIN, STRANGER, { name: 'Squat' });
+
+		return (await f.t.teams.ensureDjSpace(await f.t.viewer(STRANGER), STRANGER)).key!;
+	};
+
+	/** The grant the root wrote for `did` to see `epk`, in the performer's request space. */
 	const grantOf = (epk: EpkView, did: string) =>
 		f.t.net.spaceRecords.get(`${requestSpace()}|${ROOT}|${COLLECTION.epkGrant}|${grantKey(epk.rkey, did)}`)?.value;
 
-	it("publishes press kits for the project in the root's repo, with the rest in a root-owned space each", async () => {
+	it("publishes press kits naming the performer in the root's repo, with the rest in a root-owned space each", async () => {
 		const clubs = await f.publish(DJ);
 		const festivals = await f.publish(CODJ, { title: 'Festivals' });
 
-		expect((await f.t.epks.forProject(f.project)).map((epk) => epk.record.title)).toEqual(['Festivals', 'Clubs']);
+		expect((await f.t.epks.forTeam(f.team)).map((epk) => epk.record.title)).toEqual(['Festivals', 'Clubs']);
 		expect([clubs.did, clubs.space]).toEqual([ROOT, `at:space/${ROOT}/${SPACE_TYPE.epk}/${clubs.rkey}`]);
 		expect(clubs.space).not.toBe(festivals.space);
 
 		const published = f.t.net.records.get(`${ROOT}|${COLLECTION.epk}|${clubs.rkey}`)!.value;
-		expect(published).toMatchObject({ project: f.project.uri, mixes: [{ title: 'Public mix' }] });
+		expect(published).toMatchObject({ performer: f.team.uri, mixes: [{ title: 'Public mix' }] });
+		expect(published).not.toHaveProperty('project');
 		expect(JSON.stringify(published)).not.toContain('book@dj.test');
 
 		const content = f.t.net.spaceRecords.get(`${clubs.space}|${ROOT}|${COLLECTION.epkContent}|${EPK_CONTENT_KEY}`);
@@ -113,36 +112,30 @@ describe('EpkService', () => {
 			[DJ]: { read: true, write: false },
 			[CODJ]: { read: true, write: false }
 		});
-		// Only the root writes there: requests go into the project's request space.
+		// Only the root writes there: requests go into the performer's request space.
 		expect(f.t.net.spaces.get(clubs.space)?.policy).toEqual(memberSpacePolicy());
 		expect(f.t.net.spaces.has(requestSpace())).toBe(false);
 	});
 
-	it('finds a press kit by project and key, and by its key alone', async () => {
+	it('finds a press kit by its performer and key, or by its key alone', async () => {
 		const epk = await f.publish(DJ);
 
-		expect((await f.t.epks.get(f.project, epk.rkey))?.epk.uri).toBe(epk.uri);
-		expect(await f.t.epks.get(f.project, 'not-a-key')).toBeNull();
-		expect(await f.t.epks.locate(epk.rkey)).toMatchObject({ epk: { uri: epk.uri }, project: { uri: f.project.uri } });
-		expect(await f.t.epks.locate('not-a-key')).toBeNull();
+		expect((await f.t.epks.get(f.team, epk.rkey))?.epk.uri).toBe(epk.uri);
+		expect(await f.t.epks.get(f.team, 'not-a-key')).toBeNull();
+		expect((await f.t.epks.byKey(epk.rkey))?.owner.uri).toBe(f.team.uri);
+		expect(await f.t.epks.byKey('not-a-key')).toBeNull();
+		expect(await f.t.epks.byKey(TID.nextStr())).toBeNull();
 
-		const other = await f.t.projectAdmin.create({
-			actor: await f.t.viewer(ADMIN),
-			profile: { name: 'Elsewhere', kind: 'solo', genres: ['house'], location: { city: 'Leeds', country: 'GB' } }
-		});
-
-		expect(await f.t.epks.get(other, epk.rkey)).toBeNull();
-
-		// An old link finds nothing once its project is hidden.
-		await f.t.projectAdmin.setStatus({ actor: await f.t.viewer(ADMIN), project: f.project, status: 'hidden' });
-		expect(await f.t.epks.locate(epk.rkey)).toBeNull();
+		// Another performer's press kits aren't these.
+		await listedDj(f.t, ADMIN, STRANGER, { name: 'Elsewhere' });
+		expect(await f.t.epks.get(await f.t.teams.forDj(STRANGER), epk.rkey)).toBeNull();
 	});
 
-	it('caps a project at its number of press kits', async () => {
-		for (let n = 0; n < MAX_EPKS_PER_PROJECT; n++) await f.publish(n % 2 ? DJ : CODJ, { title: `Kit ${n}` });
+	it(`caps a performer at ${MAX_EPKS_PER_PERFORMER} press kits`, async () => {
+		for (let n = 0; n < MAX_EPKS_PER_PERFORMER; n++) await f.publish(n % 2 ? DJ : CODJ, { title: `Kit ${n}` });
 
 		await expect(f.publish(CODJ, { title: 'One too many' })).rejects.toThrow(/at most 20 press kits/);
-		expect(await f.t.epks.forProject(f.project)).toHaveLength(MAX_EPKS_PER_PROJECT);
+		expect(await f.t.epks.forTeam(f.team)).toHaveLength(MAX_EPKS_PER_PERFORMER);
 	});
 
 	it('names the language of the message a request to see the private part comes with', async () => {
@@ -153,7 +146,7 @@ describe('EpkService', () => {
 		expect(f.t.net.spaceRecordsIn(requestSpace(), STRANGER).map(({ value }) => value.langs)).toEqual([['en']]);
 	});
 
-	it('keeps the private part from people until any manager approves them, and the root writes the grant', async () => {
+	it('keeps the private part from people until someone who manages it approves them, and the root writes the grant', async () => {
 		const epk = await f.publish(DJ);
 		const kit = f.kit(epk);
 		const stranger = await f.t.viewer(STRANGER);
@@ -202,6 +195,16 @@ describe('EpkService', () => {
 		};
 
 		expect(await f.t.epks.content(epk)).toBeNull();
+	});
+
+	it('passes on a failure to read the private part, rather than taking it for missing', async () => {
+		const epk = await f.publish(DJ);
+		const down = new Error('space host unreachable');
+		f.t.core.readSpaceRecord = async () => {
+			throw down;
+		};
+
+		await expect(f.t.epks.content(epk)).rejects.toBe(down);
 	});
 
 	it('approves at once when the rules say so', async () => {
@@ -259,55 +262,41 @@ describe('EpkService', () => {
 			.map(({ value }) => followSchema.parse(value).subject)
 			.toSorted((a, b) => a.localeCompare(b));
 
-	it("reads each audience from bookings and from any manager's follows", async () => {
+	it('reads each audience from bookings with the performer, promoter profiles and its follows', async () => {
 		const access: EpkAccess = { bookedWith: 'auto', following: 'auto', promoters: 'review', anyone: 'none' };
-		// CODJ follows them, not DJ who made the press kit, from before any press kit read follows, so HappyView
-		// turned it away then.
-		await follow(CODJ, NO_SPACES);
-		expect(await followed(CODJ)).toEqual([]);
+		// From before any press kit read follows, so HappyView turned it away then.
+		await follow(DJ, NO_SPACES);
+		expect(await followed(DJ)).toEqual([]);
 		const kit = f.kit(await f.publish(DJ, { access }));
-		// The project's first press kit that reads follows has HappyView re-read its managers'.
-		await vi.waitFor(async () => expect(await followed(CODJ)).toEqual([NO_SPACES]));
+		// The performer's first press kit that reads follows has HappyView re-read them.
+		await vi.waitFor(async () => expect(await followed(DJ)).toEqual([NO_SPACES]));
 
-		const other = await f.t.projectAdmin.create({
-			actor: await f.t.viewer(ADMIN),
-			profile: { name: 'Elsewhere', kind: 'solo', genres: ['house'], location: { city: 'Leeds', country: 'GB' } },
-			managers: [STRANGER]
-		});
-
-		await book(PROMOTER, other.uri);
-		await book(FRIEND, f.project.uri);
+		const elsewhere = await listedDj(f.t, ADMIN, STRANGER, { name: 'Elsewhere' });
+		await book(PROMOTER, elsewhere);
+		await book(FRIEND, f.team.uri);
+		await promoter(ADMIN);
 
 		expect(await f.t.epks.ruleForViewer(kit, FRIEND)).toBe('auto');
 		expect(await f.t.epks.ruleForViewer(kit, NO_SPACES)).toBe('auto');
+		// A promoter is whoever has the promoter section on, which sending an inquiry already needs.
 		expect(await f.t.epks.ruleForViewer(kit, PROMOTER)).toBe('review');
-		expect(await f.t.epks.accessState(kit, await f.t.viewer(ADMIN))).toEqual({ kind: 'closed' });
-		await expect(f.t.epks.request(await f.t.viewer(ADMIN), kit, {})).rejects.toBeInstanceOf(UserError);
+		expect(await f.t.epks.ruleForViewer(kit, ADMIN)).toBe('review');
+		// A DJ who was only booked, by someone else, is in no audience.
+		expect(await f.t.epks.ruleForViewer(kit, STRANGER)).toBe('none');
+		expect(await f.t.epks.accessState(kit, await f.t.viewer(STRANGER))).toEqual({ kind: 'closed' });
+		await expect(f.t.epks.request(await f.t.viewer(STRANGER), kit, {})).rejects.toBeInstanceOf(UserError);
 	});
 
-	it("keeps only the follows of managers whose project's press kits read them, and re-reads a new manager's", async () => {
+	it("keeps only the follows its press kits read: the DJ's own, never their managers'", async () => {
 		await f.publish(DJ, { access: preset('review') });
-		await follow(DJ, FRIEND);
-		expect(await followed(DJ)).toEqual([]);
+		await follow(CODJ, FRIEND);
+		expect(await followed(CODJ)).toEqual([]);
 
 		await f.publish(CODJ, { access: { ...preset('review'), following: 'auto' } });
-		await vi.waitFor(async () => expect(await followed(DJ)).toEqual([FRIEND]));
-		await follow(CODJ, STRANGER);
-		expect(await followed(CODJ)).toEqual([STRANGER]);
-		await follow(NO_SPACES, FRIEND);
-		expect(await followed(NO_SPACES)).toEqual([]);
-		expect((await f.t.epks.followReaders()).toSorted()).toEqual([CODJ, DJ].toSorted());
-
-		// Someone who comes to manage the project has their earlier follows re-read.
-		await f.t.projectAdmin.setManagers({
-			actor: await f.t.viewer(ADMIN),
-			project: f.project,
-			managers: [DJ, CODJ, NO_SPACES]
-		});
-		await vi.waitFor(async () => expect(await followed(NO_SPACES)).toEqual([FRIEND]));
+		expect(await f.t.epks.followReaders()).toEqual([DJ]);
 	});
 
-	it('takes no requests when nobody can ask, but any manager can add and remove people', async () => {
+	it('takes no requests when nobody can ask, but anyone who manages it can add and remove people', async () => {
 		const epk = await f.publish(DJ, { access: preset('closed') });
 		const kit = f.kit(epk);
 
@@ -322,6 +311,14 @@ describe('EpkService', () => {
 		expect(grantOf(epk, FRIEND)).toBeUndefined();
 		expect(f.t.net.spaces.get(epk.space)?.members.has(FRIEND)).toBe(false);
 		expect(await f.t.epks.accessState(kit, await f.t.viewer(FRIEND))).toEqual({ kind: 'closed' });
+	});
+
+	it('refuses someone who stopped managing its press kits', async () => {
+		const kit = f.kit(await f.publish(DJ, { access: preset('closed') }));
+		await f.removePerson(CODJ);
+
+		await expect(f.t.epks.invite(await f.t.viewer(CODJ), kit, FRIEND)).rejects.toBeInstanceOf(ForbiddenError);
+		await expect(f.t.epks.remove(await f.t.viewer(CODJ), kit)).rejects.toBeInstanceOf(ForbiddenError);
 	});
 
 	it('tells someone who was declined, and lets nobody ask twice', async () => {
@@ -384,7 +381,7 @@ describe('EpkService', () => {
 		expect((await f.t.epks.requests(kit.epk))[0].requester.did).toBe(NO_SPACES);
 	});
 
-	it("lets any manager delete a press kit with its space, and everyone's access with it", async () => {
+	it("lets anyone who manages it delete a press kit with its space, and everyone's access with it", async () => {
 		const epk = await f.publish(DJ, { access: preset('open') });
 		const other = await f.publish(DJ, { title: 'Festivals' });
 		const kit = f.kit(epk);
@@ -397,7 +394,7 @@ describe('EpkService', () => {
 
 		expect(f.t.net.spaces.has(epk.space)).toBe(false);
 		expect(f.t.net.records.has(`${ROOT}|${COLLECTION.epk}|${epk.rkey}`)).toBe(false);
-		expect((await f.t.epks.forProject(f.project)).map((kept) => kept.uri)).toEqual([other.uri]);
+		expect((await f.t.epks.forTeam(f.team)).map((kept) => kept.uri)).toEqual([other.uri]);
 		expect(await f.t.epks.grants(epk)).toEqual([]);
 		// The requests the root wrote for it and its grants go too; the asker's own request is theirs to delete, and the
 		// other press kit's stays.
@@ -406,28 +403,46 @@ describe('EpkService', () => {
 		expect((await f.t.epks.requests(other)).map((request) => request.requester.did)).toEqual([NO_SPACES]);
 	});
 
+	it("keeps the decisions on the performer's other press kits when it deletes one", async () => {
+		const epk = await f.publish(DJ, { access: preset('open') });
+		const other = f.kit(await f.publish(DJ, { title: 'Festivals' }));
+		await f.t.epks.request(await f.t.viewer(STRANGER), f.kit(epk), {});
+		await f.t.epks.request(await f.t.viewer(NO_SPACES), other, {});
+		const [asked] = await f.t.epks.requests(other.epk);
+		await f.t.epks.decide(await f.t.viewer(DJ), other, asked.uri, 'decline');
+
+		await f.t.epks.remove(await f.t.viewer(DJ), f.kit(epk));
+
+		const decisions = f.t.net
+			.spaceRecordsIn(requestSpace(), ROOT)
+			.filter((record) => record.uri.includes(COLLECTION.epkDecision))
+			.map(({ value }) => value.epk);
+
+		expect(decisions).toEqual([other.epk.uri]);
+	});
+
 	it('fails a change or an access decision while HappyView is down, rather than taking a press kit for missing', async () => {
 		const epk = await f.publish(DJ);
 		const dj = await f.t.viewer(DJ);
-		const draft = await f.t.epks.drafts.save(dj, f.project, { values: values({ title: 'Festivals' }) });
+		const draft = await f.t.epks.drafts.save(dj, f.team, { values: values({ title: 'Festivals' }) });
 		const unanswered = async () => new Response('down', { status: 503 });
 
 		const down = new EpkService(
 			f.t.core,
-			f.t.projects,
+			f.t.teams,
 			new IndexedRepo(new HappyViewClient({ url: 'http://happyview.test', fetch: unanswered }), silentLogger, 0),
 			async (id) => id
 		);
 
-		await expect(down.get(f.project, epk.rkey)).rejects.toBeInstanceOf(HappyViewError);
-		await expect(down.locate(epk.rkey)).rejects.toBeInstanceOf(HappyViewError);
+		await expect(down.get(f.team, epk.rkey)).rejects.toBeInstanceOf(HappyViewError);
+		await expect(down.byKey(epk.rkey)).rejects.toBeInstanceOf(HappyViewError);
 		await expect(
-			down.drafts.save(dj, f.project, { rkey: epk.rkey, cid: epk.cid, values: values({ title: 'Edited' }) })
+			down.drafts.save(dj, f.team, { rkey: epk.rkey, cid: epk.cid, values: values({ title: 'Edited' }) })
 		).rejects.toBeInstanceOf(HappyViewError);
-		await expect(down.drafts.publish(dj, f.project, draft!.rkey)).rejects.toBeInstanceOf(HappyViewError);
+		await expect(down.drafts.publish(dj, f.team, draft!.rkey)).rejects.toBeInstanceOf(HappyViewError);
 		expect(f.t.net.records.get(`${ROOT}|${COLLECTION.epk}|${epk.rkey}`)?.value.title).toBe('Clubs');
 		// Pages that list press kits still render without it.
-		expect(await down.forProject(f.project)).toEqual([]);
+		expect(await down.forTeam(f.team)).toEqual([]);
 	});
 
 	it('has the bootstrap watch the press kit, request spaces and backstages the root made', async () => {
@@ -435,11 +450,11 @@ describe('EpkService', () => {
 		await f.t.epks.request(await f.t.viewer(STRANGER), f.kit(epk), {});
 
 		expect(await ensureRootSpaces(f.t.core)).toEqual(
-			expect.arrayContaining([epk.space, requestSpace(), f.t.epks.drafts.space(f.project)])
+			expect.arrayContaining([epk.space, requestSpace(), f.team.draftSpace])
 		);
 	});
 
-	it("indexes requests synced from the project's request space, by the rules of the press kit they name", async () => {
+	it("indexes requests synced from the performer's request space, by the rules of the press kit they name", async () => {
 		const kit = f.kit(await f.publish(DJ));
 		const createdAt = new Date().toISOString();
 
@@ -468,16 +483,12 @@ describe('EpkService', () => {
 		await f.t.epks.unindexRequest(`${requestSpace()}/${STRANGER}/${COLLECTION.epkRequest}/3req`);
 		expect(await f.t.epks.requests(kit.epk)).toEqual([]);
 
-		// A request counts only in the request space of the project whose press kit it names, under the root.
-		const theirs = await f.t.projectAdmin.create({
-			actor: await f.t.viewer(ADMIN),
-			profile: { name: 'Squat', kind: 'solo', genres: ['techno'], location: { city: 'Berlin', country: 'DE' } }
-		});
-
-		await asked(epkRequestSpace(ROOT, theirs.rkey), FRIEND, kit.epk.uri, '3other');
-		await asked(epkRequestSpace(STRANGER, f.project.rkey), FRIEND, kit.epk.uri, '3notroot');
+		// A request counts only in the request space of the performer whose press kit it names, under the root.
+		const elsewhere = await otherDj();
+		await asked(epkRequestSpace(ROOT, elsewhere), FRIEND, kit.epk.uri, '3other');
+		await asked(epkRequestSpace(STRANGER, f.team.key!), FRIEND, kit.epk.uri, '3notroot');
 		await asked(kit.epk.space, FRIEND, kit.epk.uri, '3kitspace');
-		await asked(requestSpace(), FRIEND, `at://${ROOT}/${COLLECTION.project}/${f.project.rkey}`, '3notkit');
+		await asked(requestSpace(), FRIEND, f.team.uri, '3notkit');
 		expect(await f.t.epks.requests(kit.epk)).toEqual([]);
 
 		await asked(requestSpace(), FRIEND, kit.epk.uri, '3mine');
@@ -485,7 +496,7 @@ describe('EpkService', () => {
 			{ uri: `${requestSpace()}/${FRIEND}/${COLLECTION.epkRequest}/3mine`, requester: { did: FRIEND } }
 		]);
 
-		await f.t.epks.writeGrant(f.project, kit.epk, { subject: STRANGER, via: 'approved', createdAt });
+		await f.t.epks.writeGrant(f.team, kit.epk, { subject: STRANGER, via: 'approved', createdAt });
 		expect((await f.t.epks.accessState(kit, await f.t.viewer(STRANGER))).kind).toBe('granted');
 
 		// A request synced from the request space by someone already let in is answered already.
@@ -500,7 +511,7 @@ describe('EpkService', () => {
 		expect(again?.status).toBe('approved');
 	});
 
-	it('indexes grants from the request space only for the root press kit of its project they name', async () => {
+	it("indexes grants only from the root, in the request space of the press kit's performer", async () => {
 		const kit = f.kit(await f.publish(DJ));
 		const grant = { subject: STRANGER, epk: kit.epk.uri, via: 'approved', createdAt: new Date().toISOString() };
 
@@ -510,19 +521,15 @@ describe('EpkService', () => {
 		const synced = (space: string, repoDid: string, value: Record<string, string>) =>
 			f.t.epks.indexGrant({ space, uri: uri(space, repoDid), repoDid, value });
 
-		const theirs = await f.t.projectAdmin.create({
-			actor: await f.t.viewer(ADMIN),
-			profile: { name: 'Squat', kind: 'solo', genres: ['techno'], location: { city: 'Berlin', country: 'DE' } }
-		});
+		const elsewhere = await otherDj();
 
 		// Anyone can write into the request space, but only the root grants; a grant names a press kit of the space's
-		// project the root holds, and only the request space holds grants.
+		// performer the root holds, and only the request space holds grants.
 		await synced(requestSpace(), STRANGER, grant);
 		await synced(requestSpace(), ROOT, { subject: STRANGER, via: 'approved', createdAt: grant.createdAt });
-		await synced(epkRequestSpace(ROOT, theirs.rkey), ROOT, grant);
-		await synced(requestSpace(), ROOT, { ...grant, epk: `at://${DJ}/${COLLECTION.epk}/${kit.epk.rkey}` });
+		await synced(epkRequestSpace(ROOT, elsewhere), ROOT, grant);
 		await synced(kit.epk.space, ROOT, grant);
-		await synced(f.t.epks.drafts.space(f.project), ROOT, grant);
+		await synced(backstageSpace(ROOT, f.team.key!), ROOT, grant);
 		expect(await f.t.db.selectFrom('epkGrant').selectAll().execute()).toEqual([]);
 
 		await synced(requestSpace(), ROOT, grant);
@@ -546,10 +553,51 @@ describe('EpkService', () => {
 		// No DID has a "~", so no other subject's key is the same.
 		expect(isValidDid('did:web:localhost~3A2583')).toBe(false);
 
-		await f.t.epks.writeGrant(f.project, epk, grant);
-		await f.t.epks.writeGrant(f.project, epk, grant);
+		await f.t.epks.writeGrant(f.team, epk, grant);
+		await f.t.epks.writeGrant(f.team, epk, grant);
 		expect(grantOf(epk, web)).toMatchObject({ subject: web, epk: epk.uri });
 		expect(f.t.net.spaceRecordsIn(requestSpace(), ROOT)).toHaveLength(1);
+	});
+});
+
+describe('EpkService, before a DJ has a space', () => {
+	it('keeps their press kit public and closed to requests until their first draft starts one', async () => {
+		const f = await pressKitServices();
+		const team = await f.t.teams.forDj(STRANGER);
+
+		expect([team.key, team.draftSpace, team.managers]).toEqual([null, null, [STRANGER]]);
+		expect(await f.t.epks.dashboard(team)).toEqual({ kits: [], drafts: [] });
+		await expect(f.t.epks.ensureRequestSpace(team)).rejects.toThrow(/isn't taking requests/);
+
+		// Their first draft needs the performer section of their profile, which starts their space.
+		await expect(f.t.epks.drafts.save(await f.t.viewer(STRANGER), team, { values: values() })).rejects.toThrow(
+			/performer section/
+		);
+		await listedDj(f.t, ADMIN, STRANGER, { name: 'Elsewhere' });
+		const draft = await f.t.epks.drafts.save(await f.t.viewer(STRANGER), team, { values: values() });
+		const started = await f.t.teams.forDj(STRANGER);
+
+		expect(started.key).not.toBeNull();
+		expect(draft?.uri.startsWith(started.draftSpace!)).toBe(true);
+		await f.t.db.destroy();
+	});
+
+	it('tells someone signed in that a press kit of theirs takes no requests', async () => {
+		const f = await pressKitServices();
+		const clubs = await f.publish(DJ);
+		const team = await f.t.teams.forDj(STRANGER);
+		const { value } = f.t.net.records.get(`${ROOT}|${COLLECTION.epk}|${clubs.rkey}`)!;
+		await f.t.net.client(ROOT).putRecord({
+			collection: COLLECTION.epk,
+			rkey: TID.nextStr(),
+			record: { ...value, performer: team.uri, access: preset('open') }
+		});
+		f.t.epks.forget();
+		const [epk] = await f.t.epks.forTeam(team);
+
+		expect(await f.t.epks.accessState({ epk, owner: team }, await f.t.viewer(PROMOTER))).toEqual({ kind: 'closed' });
+		await f.t.audit.idle();
+		await f.t.db.destroy();
 	});
 });
 
@@ -570,7 +618,7 @@ describe('EpkService reads', () => {
 	const blind = () =>
 		new EpkService(
 			{ ...f.t.core, fetchBlob: undefined, fetchSpaceBlob: undefined },
-			f.t.projects,
+			f.t.teams,
 			f.t.indexedRepo,
 			async (id) => id
 		);
@@ -622,11 +670,20 @@ describe('EpkService reads', () => {
 		await f.publish(CODJ, { title: 'Festivals' });
 		f.t.epks.forget();
 
-		expect((await f.t.epks.forProject(f.project)).map((epk) => epk.record.title)).toEqual([
-			'Festivals',
-			'Clubs',
-			'Oldest'
-		]);
+		expect((await f.t.epks.forTeam(f.team)).map((epk) => epk.record.title)).toEqual(['Festivals', 'Clubs', 'Oldest']);
+	});
+
+	it('leaves a press kit whose performer is gone out of the people whose follows it reads', async () => {
+		const clubs = await f.publish(DJ, { access: preset('known') });
+		const { value } = f.t.net.records.get(`${ROOT}|${COLLECTION.epk}|${clubs.rkey}`)!;
+		await f.t.net.client(ROOT).putRecord({
+			collection: COLLECTION.epk,
+			rkey: TID.nextStr(),
+			record: { ...value, performer: `at://${ROOT}/${COLLECTION.listing}/3gone` }
+		});
+		f.t.epks.forget();
+
+		expect(await f.t.epks.followReaders()).toEqual([DJ]);
 	});
 
 	it('deletes a press kit whose space is gone already, and revokes someone who had no grant', async () => {
@@ -640,10 +697,10 @@ describe('EpkService reads', () => {
 		await f.t.net.client(ROOT).deleteSpace(epk.space);
 		await f.t.epks.remove(await f.t.viewer(CODJ), kit);
 		expect(f.t.net.records.has(`${ROOT}|${COLLECTION.epk}|${epk.rkey}`)).toBe(false);
-		expect(await f.t.epks.forProject(f.project)).toEqual([]);
+		expect(await f.t.epks.forTeam(f.team)).toEqual([]);
 	});
 
-	it("doesn't index a request in a press kit space under another account than the press kit's", async () => {
+	it("doesn't index a request in a press kit space under another account", async () => {
 		const epk = await f.publish(DJ);
 		const elsewhere = epkSpace(STRANGER, epk.rkey);
 

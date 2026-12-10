@@ -194,9 +194,9 @@ flowchart TD
   Hourly["Startup, hourly, System page"] --> All["reconcileManagerSpaces,<br/>from the root's own repo"]
   All --> Managers
   Managers --> Threads["Booking spaces: who stops answering<br/>its bookings goes, who starts joins live<br/>threads, the promoter and a DJ stay"]
-  Managers --> Back["backstage: read and write"]
-  Managers --> Asks["epkRequests: read"]
-  Managers --> Kits["epk spaces: read,<br/>granted people stay"]
+  Managers --> Back["backstage: press kit managers<br/>read and write"]
+  Managers --> Asks["epkRequests: press kit managers read"]
+  Managers --> Kits["epk spaces: press kit managers read,<br/>granted people stay"]
   Hourly --> Shared["SharedSpaces:<br/>members follow people records"]
   People["A change to a space's people"] --> Shared
   Shared -- "a DJ's space" --> Teams["PerformerTeams.syncSpaces"]

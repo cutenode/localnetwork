@@ -80,12 +80,12 @@ flowchart LR
   Backfill["/admin/backfill"]
   Backfill -- "new record script" --> R1["That collection, for the<br/>managers and root"]
   Backfill -- "new record script" --> R2["Follows press kits read,<br/>root's verifications, DJ listings,<br/>listings and unclaimed DJs,<br/>bug report space"]
-  Backfill -- "a performer gains a manager,<br/>once HappyView serves it" --> R3["Their records and follows"]
+  Backfill -- "a performer gains a manager,<br/>once HappyView serves it" --> R3["Their records"]
   Backfill -- "boot" --> R4["The root's performers,<br/>every performer's shows"]
   Backfill -- "the set picker opens" --> R5["Their sets, every<br/>10 minutes at most"]
   Backfill -- "requestIndex" --> R6["The caller's<br/>four collections"]
   Backfill -- "a late write, except a performer's,<br/>an InvalidSwap on a press kit, show<br/>or verification, or a record HappyView lacks" --> R7["That collection<br/>from that account"]
-  Backfill -- "a first press kit<br/>that reads follows" --> R8["Its managers' follows"]
+  Backfill -- "a first press kit<br/>that reads follows" --> R8["Its DJ's follows"]
   Backfill -- "staff list a DJ" --> R9["Their profile"]
 ```
 
@@ -130,9 +130,9 @@ flowchart LR
   Jet -- "accounts with a profile" --> Events["calendar event"]
   Jet -- "a DJ's own, naming<br/>their profile" --> Shows["show"]
   Jet -- "managers, accounts the root<br/>verified, and accounts with a profile" --> Names["Bluesky display names<br/>and pronouns"]
-  Jet -- "press kits of the<br/>root's performers" --> Kits["The root's, and a<br/>manager's older ones"]
+  Jet -- "the root's, naming<br/>a DJ's profile" --> Kits["press kit"]
   Jet -- "of the root's performers,<br/>and of others' profiles" --> Follows["computer.localnetwork.follow"]
-  Jet -- "managers of a performer whose<br/>press kit reads follows" --> Bsky["Bluesky follows"]
+  Jet -- "a DJ with a press kit<br/>that reads follows" --> Bsky["Bluesky follows"]
   Jet -- "USERINPUT_SPACE alone" --> Input["app.userinput.space"]
   Jet -- "any app's, answering the<br/>root's calendar events" --> Rsvps["community.lexicon.calendar.rsvp"]
 ```

@@ -124,7 +124,7 @@ const isJsonObject = (value: Value): value is JsonObject => jsonType(value) === 
 const isText = (value: Value): value is string => jsonType(value) === 'string';
 
 /**
- * A root project for each manager, each with a root press kit that reads its managers' follows, which the show,
+ * A root project for each manager, and a root press kit of each manager's that reads their follows, which the show,
  * calendar event, press kit, follow and Bluesky gates look for.
  */
 const ROOT_RECORDS = MANAGERS.flatMap((manager, i) => {
@@ -142,7 +142,7 @@ const ROOT_RECORDS = MANAGERS.flatMap((manager, i) => {
 	});
 
 	const epk = validateRecord(COLLECTION.epk, {
-		project: `at://${ROOT}/${COLLECTION.project}/p${i}`,
+		performer: `at://${manager}/${COLLECTION.profile}/self`,
 		title: 'Clubs',
 		access: { bookedWith: 'auto', following: 'auto', promoters: 'review', anyone: 'review' },
 		createdAt

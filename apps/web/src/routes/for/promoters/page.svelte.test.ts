@@ -68,8 +68,8 @@ describe('/for/promoters', () => {
 			.element(match.getByRole('link', { name: 'Match a show' }))
 			.toHaveAttribute('href', '/match?go=1&genres=techno');
 		await expect
-			.element(page.getByRole('link', { name: "See Neon Tide's press kits" }))
-			.toHaveAttribute('href', '/projects/neon-tide/press-kits');
+			.element(page.getByRole('link', { name: "See Neon Tide's page" }))
+			.toHaveAttribute('href', '/projects/neon-tide');
 	});
 
 	it('marks the screens filled with made-up data as examples', async () => {

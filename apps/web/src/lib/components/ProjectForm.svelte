@@ -91,7 +91,7 @@
 		<PerformerFields values={shown} {sets} />
 
 		{#if showDetails}
-			<FormSection title="Private booking details" description="Only this project's managers and Local Network staff see these, and people you let into one of your press kits.">
+			<FormSection title="Private booking details" description="Only this project's managers and Local Network staff see these.">
 				<div class="grid gap-4 sm:grid-cols-2">
 					<div>
 						<label class="label" for="bookingEmail">Booking email</label>

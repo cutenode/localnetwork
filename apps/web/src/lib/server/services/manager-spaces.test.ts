@@ -1,10 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_ACCESS } from '#lib/epk.ts';
 import { COLLECTION, SPACE_TYPE } from '#lib/nsid.ts';
-import type { ProjectView } from '#lib/types.ts';
 import type { JsonRecord } from '../atproto/repo-client';
 import { memberSpacePolicy } from '../atproto/repo-client';
-import { backstageSpace, epkRequestSpace, spaceRecordUri } from '../atproto/spaces';
+import { backstageSpace, epkRequestSpace, epkSpace, spaceRecordUri } from '../atproto/spaces';
 import { ForbiddenError } from '../core';
 import { createTestServices, ROOT } from '../testing/core';
 import { listedDj } from '../testing/performers';
@@ -337,90 +335,97 @@ describe('ManagerSpaces', () => {
 		expect(access(requests)).toEqual({ [OLD]: { read: true, write: false } });
 	});
 
-	describe("a project's press kit spaces", () => {
-		let project: ProjectView;
+	it("keeps each of a DJ's press kit spaces to their press kit managers, leaving the people granted access", async () => {
+		const root = t.net.client(ROOT);
+		const rkey = '3kkit';
+		const kit = epkSpace(ROOT, rkey);
+		const requests = epkRequestSpace(ROOT, dj.skey);
+		const now = new Date().toISOString();
 
-		beforeEach(async () => {
-			project = await t.projectAdmin.create({
-				actor: await admin(),
-				profile: {
-					name: 'Crew',
-					kind: 'solo',
-					genres: ['house'],
-					location: { city: 'Berlin', country: 'DE', latE6: 52_520_000, lngE6: 13_405_000 }
-				},
-				managers: [OLD]
-			});
+		await root.createSpace({ spaceType: SPACE_TYPE.epkRequests, skey: dj.skey, policy: memberSpacePolicy() });
+		await root.createSpace({ spaceType: SPACE_TYPE.epk, skey: rkey, policy: memberSpacePolicy() });
+		await root.putMember({ space: kit, did: PROMOTER, read: true, write: false });
+		await root.putSpaceRecord({
+			space: requests,
+			collection: COLLECTION.epkGrant,
+			rkey: PROMOTER,
+			record: {
+				$type: COLLECTION.epkGrant,
+				epk: `at://${ROOT}/${COLLECTION.epk}/${rkey}`,
+				subject: PROMOTER,
+				via: 'invited',
+				createdAt: now
+			}
+		});
+		// A grant record that doesn't parse grants nobody and stops nothing.
+		await root.putSpaceRecord({
+			space: requests,
+			collection: COLLECTION.epkGrant,
+			rkey: 'broken',
+			record: { via: 'invited' }
+		});
+		await root.putRecord({
+			collection: COLLECTION.epk,
+			rkey,
+			record: {
+				$type: COLLECTION.epk,
+				performer: dj.uri,
+				title: 'Clubs',
+				access: { anyone: 'review', promoters: 'review', following: 'review', bookedWith: 'review' },
+				createdAt: now
+			}
 		});
 
-		const setManagers = async (managers: string[]) => {
-			project = await t.projectAdmin.setManagers({ actor: await admin(), project, managers });
-		};
+		await add(NEW);
+		expect(members(kit)).toEqual([NEW, OLD, PROMOTER].sort());
 
-		it("keeps a project's backstage, request and press kit spaces to its managers, leaving the people granted access", async () => {
-			const old = await t.viewer(OLD);
-			const draft = await t.epks.drafts.save(old, project, { values: { title: 'Clubs', access: DEFAULT_ACCESS } });
-			const result = await t.epks.drafts.publish(old, project, draft!.rkey);
+		await remove(NEW);
+		expect(members(kit)).toEqual([OLD, PROMOTER].sort());
+	});
 
-			if (result.kind !== 'published') throw new Error('the draft conflicts');
-			const { epk } = result;
-			await t.epks.invite(old, { epk, project }, PROMOTER);
-			await t.epks.request(await t.viewer(ADMIN), { epk, project }, {});
-			const backstage = t.epks.drafts.space(project);
-			const requests = epkRequestSpace(ROOT, project.rkey);
-			const access = (space: string) => Object.fromEntries(t.net.spaces.get(space)!.members);
+	it("leaves a DJ's press kit spaces for next time when its grants can't be read, still syncing the rest", async () => {
+		const root = t.net.client(ROOT);
+		const rkey = '3kkit';
+		const kit = epkSpace(ROOT, rkey);
+		const backstage = backstageSpace(ROOT, dj.skey);
 
-			await setManagers([OLD, NEW]);
-			expect(access(backstage)).toEqual({ [OLD]: { read: true, write: true }, [NEW]: { read: true, write: true } });
-			// Nobody granted a press kit reads its requests.
-			expect(access(requests)).toEqual({ [OLD]: { read: true, write: false }, [NEW]: { read: true, write: false } });
-			expect(access(epk.space)).toEqual({
-				[OLD]: { read: true, write: false },
-				[NEW]: { read: true, write: false },
-				[PROMOTER]: { read: true, write: false }
-			});
-
-			await setManagers([NEW]);
-			expect(access(backstage)).toEqual({ [NEW]: { read: true, write: true } });
-			expect(access(requests)).toEqual({ [NEW]: { read: true, write: false } });
-
-			const left = {
-				[NEW]: { read: true, write: false },
-				[PROMOTER]: { read: true, write: false }
-			};
-
-			expect(access(epk.space)).toEqual(left);
-
-			// A space whose grants or members can't be read is left for the next sync: the request space's grants count for
-			// every press kit.
-			const spy = vi.spyOn(FakeRootClient.prototype, 'listSpaceRecords').mockRejectedValueOnce(new Error('down'));
-			await setManagers([OLD]);
-			expect(access(epk.space)).toEqual(left);
-			expect(access(backstage)).toEqual({ [OLD]: { read: true, write: true } });
-			spy.mockRestore();
-
-			vi.spyOn(FakeRootClient.prototype, 'listMembers').mockRejectedValue(new Error('down'));
-			await setManagers([OLD]);
-			expect(access(epk.space)).toEqual(left);
+		for (const [type, skey] of [
+			[SPACE_TYPE.backstage, dj.skey],
+			[SPACE_TYPE.epkRequests, dj.skey],
+			[SPACE_TYPE.epk, rkey]
+		] as const)
+			await root.createSpace({ spaceType: type, skey, policy: memberSpacePolicy() });
+		await root.putMember({ space: kit, did: PROMOTER, read: true, write: false });
+		await root.putRecord({
+			collection: COLLECTION.epk,
+			rkey,
+			record: {
+				$type: COLLECTION.epk,
+				performer: dj.uri,
+				title: 'Clubs',
+				access: { anyone: 'review', promoters: 'review', following: 'review', bookedWith: 'review' },
+				createdAt: new Date().toISOString()
+			}
 		});
 
-		it("skips a grant record it can't read and still syncs the press kit's space", async () => {
-			const old = await t.viewer(OLD);
-			const draft = await t.epks.drafts.save(old, project, { values: { title: 'Clubs', access: DEFAULT_ACCESS } });
-			const result = await t.epks.drafts.publish(old, project, draft!.rkey);
+		/** The root, with a PDS that can't list the request space's grants. */
+		const grantsDown: FakeRootClient = Object.assign(Object.create(root), {
+			listSpaceRecords: (input: Parameters<FakeRootClient['listSpaceRecords']>[0]) =>
+				input.collection === COLLECTION.epkGrant
+					? Promise.reject(new Error('PDS is down'))
+					: root.listSpaceRecords(input)
+		});
 
-			if (result.kind !== 'published') throw new Error('the draft conflicts');
-			const { epk } = result;
-			await t.epks.request(await t.viewer(ADMIN), { epk, project }, {});
-			await t.net.client(ROOT).putSpaceRecord({
-				space: epkRequestSpace(ROOT, project.rkey),
-				collection: COLLECTION.epkGrant,
-				rkey: 'broken',
-				record: { via: 'invited' }
-			});
+		const warn = vi.spyOn(t.core.logger, 'warn');
+		const spaces = new ManagerSpaces({ ...t.core, root: async () => grantsDown }, t.indexedRepo);
 
-			await setManagers([NEW]);
-			expect(members(epk.space)).toEqual([NEW]);
+		await spaces.sync({ uri: dj.uri, skey: dj.skey }, { pressKits: [OLD, NEW], bookings: [OLD] });
+
+		expect(members(backstage)).toEqual([NEW, OLD].sort());
+		expect(members(kit)).toEqual([PROMOTER]);
+		expect(warn).toHaveBeenCalledWith("could not read a performer's press kit grants", {
+			err: new Error('PDS is down'),
+			space: epkRequestSpace(ROOT, dj.skey)
 		});
 	});
 

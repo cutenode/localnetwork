@@ -159,12 +159,6 @@ export async function createTestServices(
 	// Writes are indexed in-process here, so a write that isn't served at once never will be.
 	const indexedRepo = new IndexedRepo(directory, silentLogger, 0);
 
-	const epks = new EpkService(core, projects, indexedRepo, async (identifier) => {
-		if (identifier.startsWith('did:')) return identifier;
-		throw new Error(`no such handle ${identifier}`);
-	});
-
-	const epkViews = new EpkViews(core, epks, 90);
 	const profiles = new ProfileService(core, indexedRepo, sets, options.plyr);
 	const planner = new PlannerService(core, profiles);
 	const djListings = new DjListings(core, indexedRepo);
@@ -207,6 +201,13 @@ export async function createTestServices(
 		profiles
 	);
 
+	const epks = new EpkService(core, teams, indexedRepo, async (identifier) => {
+		if (identifier.startsWith('did:')) return identifier;
+		throw new Error(`no such handle ${identifier}`);
+	});
+
+	const epkViews = new EpkViews(core, epks, 90);
+
 	const shows = new ShowService(core, performerRegistry, directory, indexedRepo, 0);
 	const bookingDetails = new BookingDetailsService(core, performerRegistry);
 	const spaceJoins = new SpaceJoins(core, sharedSpaces, new RateLimiter(30, 30 / 60));
@@ -245,7 +246,7 @@ export async function createTestServices(
 	);
 
 	const requests = new RequestService(core, projects, profiles, djListings, venues, sharedSpaces, unclaimedDjs);
-	const heldRecords = new HeldRecords(core, requests, projects, new RateLimiter(30, 30 / 60));
+	const heldRecords = new HeldRecords(core, requests, performerRegistry, new RateLimiter(30, 30 / 60));
 
 	await ensureRootSpaces(core);
 	await audit.idle();

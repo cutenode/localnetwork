@@ -40,11 +40,11 @@ Each feature has a file in [`docs/features/`](docs/features/), in a folder for e
 | Press kits (`computer.localnetwork.epk`)                                  | Root account's public repo                                        | Root, when a manager publishes       | Everyone, via HappyView |
 | Shows (`community.lexicon.calendar.event` + `computer.localnetwork.show`) | The DJ's public repo                                              | The DJ                               | Everyone, via HappyView |
 | Follows (`computer.localnetwork.follow`)                                  | The follower's public repo                                        | The follower                         | Everyone, via HappyView |
-| Press kits' private part                                                  | One space per press kit under the root                            | Root                                 | Managers, granted       |
-| Press kit requests (`computer.localnetwork.epk.request`)                  | The project's request space under the root                        | Askers, or root on their behalf      | The project's managers  |
-| Press kit grants (`computer.localnetwork.epk.grant`)                      | The project's request space under the root                        | Root, when a manager lets someone in | The project's managers  |
-| Press kit drafts (`computer.localnetwork.epk.draft`)                      | Each manager's repo in the project's backstage space              | Managers, or root on their behalf    | The project's managers  |
-| Press kit view receipts                                                   | The app's database only                                           | The app                              | The project's managers  |
+| Press kits' private part                                                  | One space per press kit under the root                            | Root                                 | Its managers, granted   |
+| Press kit requests (`computer.localnetwork.epk.request`)                  | The performer's request space under the root                      | Askers, or root on their behalf      | Its press kit managers  |
+| Press kit grants (`computer.localnetwork.epk.grant`)                      | The performer's request space under the root                      | Root, when a manager lets someone in | Its press kit managers  |
+| Press kit drafts (`computer.localnetwork.epk.draft`)                      | Each writer's repo in the performer's backstage space             | Managers, or root on their behalf    | Its press kit managers  |
+| Press kit view receipts                                                   | The app's database only                                           | The app                              | Its press kit managers  |
 | People in acts, parties and venues (`computer.localnetwork.people.*`)     | One space per performer, party or venue under the root            | Root, for its people or staff        | Members (staff via app) |
 | Directory listing status (`computer.localnetwork.listing.status`)         | The same space                                                    | Root, after staff action             | Members (staff via app) |
 | Who a performer is (`computer.localnetwork.performer`)                    | The performer's space, at the key `self`                          | Root, for page.edit holders or staff | Members (staff via app) |
@@ -59,18 +59,18 @@ Each feature has a file in [`docs/features/`](docs/features/), in a folder for e
 
 Space policies (every space is a `com.atproto.memberspace.policy` with `publicRead: false`; a public write policy is `publicWrite: true`):
 
-| Space                     | Read policy                       | Write policy                                |
-| ------------------------- | --------------------------------- | ------------------------------------------- |
-| audit                     | member list (staff)               | public (everyone records their own entries) |
-| moderation                | member list (staff)               | public (everyone can file requests)         |
-| staff                     | member list (staff)               | member list (root)                          |
-| industry                  | member list (staff)               | member list (root)                          |
-| booking (per thread)      | member list (promoter + managers) | member list                                 |
-| planner (personal)        | member list (owner)               | member list                                 |
-| epk (per press kit)       | member list (managers, granted)   | member list (root)                          |
-| epkRequests (per project) | member list (managers)            | public (anyone can ask)                     |
-| backstage (per project)   | member list (managers)            | member list (managers)                      |
-| performer, party, venue   | member list (its people)          | member list (people who write)              |
+| Space                       | Read policy                       | Write policy                                |
+| --------------------------- | --------------------------------- | ------------------------------------------- |
+| audit                       | member list (staff)               | public (everyone records their own entries) |
+| moderation                  | member list (staff)               | public (everyone can file requests)         |
+| staff                       | member list (staff)               | member list (root)                          |
+| industry                    | member list (staff)               | member list (root)                          |
+| booking (per thread)        | member list (promoter + managers) | member list                                 |
+| planner (personal)          | member list (owner)               | member list                                 |
+| epk (per press kit)         | member list (managers, granted)   | member list (root)                          |
+| epkRequests (per performer) | member list (press kit managers)  | public (anyone can ask)                     |
+| backstage (per performer)   | member list (press kit managers)  | member list (press kit managers)            |
+| performer, party, venue     | member list (its people)          | member list (people who write)              |
 
 ### Where writes go
 
@@ -159,7 +159,7 @@ The scripts are a HappyView project in TypeScript, in [`happyview/`](happyview/)
 - `dj/set.index.ts` keeps every account's sets (anyone can come to manage a project), and stores what the site shows (title, date, kind, venue, address, who it was played with, links, and the tracklist as written, with tempo, keys and transitions) plus each named track's title, artists (the first eight it names), IDs and start, which the support queries count. Its address, sources and `createdAt` are kept as written, since locallibrary reads its own sets back before replacing them; set views leave out the sources and `createdAt`, and an address they couldn't show (a field that isn't a string, or a country outside 2 to 10 bytes) isn't kept. The queries only read sets by accounts that manage one of the root's projects. MusicBrainz IDs are stored as bare lowercase UUIDs whether a set writes `mbid:<uuid>` or the UUID; placeholder credits (ID, Unknown Artist, Various Artists) aren't, and a set whose date isn't YYYY-MM-DD isn't kept.
 - `dj/recording.index.ts` keeps every account's set recordings, which locallibrary uploads and a set's `recording` points at: the audio blob as written, how long it plays and `createdAt`, and nothing else. A recording without an audio blob isn't kept.
 - `profile.index.ts` keeps every account's Local Network profile at the key `self`, as written, when each field the site reads has the type it expects. `listing/profile.index.ts` keeps only the root's DJ listings, each keyed by the DID it names.
-- `dj/profile.index.ts`, `locallibrary/settings.index.ts` and `locallibrary/keybinds.index.ts` keep every account's DJ stats, rekordbox settings and player keys as written, at the key `self`. `epk.index.ts` keeps press kits of the root's projects: the root's own, and legacy ones by an account that manages the project they name.
+- `dj/profile.index.ts`, `locallibrary/settings.index.ts` and `locallibrary/keybinds.index.ts` keep every account's DJ stats, rekordbox settings and player keys as written, at the key `self`. `epk.index.ts` keeps only the root's press kits naming a DJ's profile.
 - Jetstream only brings records written after HappyView started keeping them, so the app asks HappyView to re-read accounts. The hosted instance reads nothing for these: each job ends as completed with no records and a note that the collection "is backfilled as a whole, not per account" ([LOC-1129](https://linear.app/localnetwork/issue/LOC-1129)), which the app's client reports as `skipped`. A HappyView that crawls PDSes itself, like the one in Docker, does re-read them. The app asks for the root's and the managers' sets, recordings, stats, press kits, calendar events, profiles and Bluesky profiles from their PDS: for each of them once per version of each one's record script (one job per 500 accounts per collection, retried until all start, the version kept in the app database), and when a project gains a manager and HappyView serves it (their follows too). The same goes, once per script version, for the follows of the managers of projects whose press kits read follows, the root's verifications and DJ listings, and the bug report space. The edit form's set picker also re-reads its accounts' sets when it opens (one backfill for all of them, each account at most every ten minutes); publishing a project's first press kit that reads follows re-reads its managers' follows; and a profile or the space HappyView doesn't have yet is re-read, and waited for, when it's needed. The `pauseBackfills` flag stops all of these without a deploy, including the ones that follow one change (a new manager, a late write, a first press kit, a DJ listing). Only the root's own performers are still re-read at boot, since the directory lists nothing without them.
 - locallibrary reads its account's sets, recordings, stats, settings and keys back from HappyView before replacing them, so it first calls `computer.localnetwork.directory.requestIndex`, a procedure this app answers itself (`src/routes/xrpc/`) with inter-service auth from the account's PDS. It asks HappyView to re-read those five collections from the caller's repo, and only theirs, under the picker's limit (each account and collection at most every ten minutes; a call in between answers from the last re-read), and waits up to 5 seconds: `indexed` says whether it finished, so it's false on the hosted instance. While the `pauseRequestIndex` flag is on, it answers `indexed: false` without re-reading anything.
 - `show.index.ts` keeps only shows with coordinates and an RFC 3339 start time, and only http(s) ticket links, by the performer they name: a DJ's shows of their own profile, since only the DJ announces their own shows. `follow.index.ts` keeps only follows of the root's projects and of the profiles HappyView keeps, leaving out an account following its own. Jetstream sends every account's calendar events, from every calendar app, so `happyview/dashboard/community.lexicon.calendar.event.ts` keeps only the root's (party events' public copies) and events by an account with a Local Network profile, as written. It checks the author rather than a show naming the event, so it doesn't matter which of the two HappyView hears of first. Listings read each show's own copy; the event is for the announce form, and the show's strongRef to it says when it changed since. `happyview/dashboard/community.lexicon.calendar.rsvp.ts` keeps RSVPs from any calendar app to the root's calendar events, by the subject's URI, with just the event and the answer.
@@ -203,12 +203,12 @@ From the repo root, `pnpm bootstrap:web` checks for hpy and Docker, then runs th
 
 `pnpm dev` starts a local, spaces-enabled AT Protocol network (PLC directory + alpha PDS, root and demo accounts, published lexicons, 12 demo projects, and a stand-in for the userinput.app space that bug reports post to), a HappyView container on a Postgres one, fed by a local Jetstream stand-in, serving the HappyView project in `happyview/` (as `pnpm happyview:project` last wrote it) and the dashboard's record scripts, with the plugins `happyview/happyview.lock` pins (the first run downloads them into `node_modules/.cache`), and the app wired to them. It also writes `.env.local`. Open http://127.0.0.1:5173 and sign in with a handle. The PDS asks for the password:
 
-| Handle      | Password    | Role                                                                                         |
-| ----------- | ----------- | -------------------------------------------------------------------------------------------- |
-| `ada.test`  | `ada-pass`  | admin (via `ADMIN_DIDS`)                                                                     |
-| `milo.test` | `milo-pass` | regular; make them a moderator under Staff                                                   |
-| `neon.test` | `neon-pass` | DJ with a profile at `/@neon.test`, manages two demo projects, has three sets and four shows |
-| `pat.test`  | `pat-pass`  | promoter with a profile, follows both of neon's projects                                     |
+| Handle      | Password    | Role                                                                                                           |
+| ----------- | ----------- | -------------------------------------------------------------------------------------------------------------- |
+| `ada.test`  | `ada-pass`  | admin (via `ADMIN_DIDS`)                                                                                       |
+| `milo.test` | `milo-pass` | regular; make them a moderator under Staff                                                                     |
+| `neon.test` | `neon-pass` | DJ with a profile at `/@neon.test`, manages two demo projects, has three sets, four shows and three press kits |
+| `pat.test`  | `pat-pass`  | promoter with a profile, follows both of neon's projects                                                       |
 
 `harbour.test`, `pirate.test`, and `glasshouse.test` (passwords `harbour-pass` and so on) manage Harbour Lights, Pirate Signal, and Glasshouse and have sets of their own, so `/charts` has tracks several DJs played. Every other demo project has a manager too (`velvet.test`, `tunde.test` and so on; the dev network prints them all). Each manager got there through a claim ada.test approved, and each solo project's DJ claimed it as themselves.
 

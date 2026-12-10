@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { Bookmark, BookmarkCheck, CalendarPlus, Clock, ExternalLink, FileText, Flag, Lock, MapPin, Users } from '@lucide/svelte';
+	import { Bookmark, BookmarkCheck, CalendarPlus, Clock, ExternalLink, Flag, Lock, MapPin, Users } from '@lucide/svelte';
 	import { page } from '$app/state';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import BookingDetails from '#lib/components/BookingDetails.svelte';
@@ -77,7 +77,6 @@
 					<button class="btn-secondary">{#if data.saved}<BookmarkCheck class="size-4" />Saved{:else}<Bookmark class="size-4" />Save{/if}</button>
 				</form>
 			{/if}
-			<a href="/projects/{project.slug}/press-kits" class="btn-secondary"><FileText class="size-4" />Press kits</a>
 			<ManageLink {viewer} {project} />
 			{#if viewer && !data.isManager && !data.pendingClaim && project.status !== 'archived'}
 				<a href="/dashboard/claim/{project.slug}" class="btn-ghost"><Flag class="size-4" />{claimed ? 'Request to co-manage' : 'Claim this project'}</a>
@@ -155,7 +154,7 @@
 
 		<section aria-labelledby="booking" class="card flex flex-col gap-3 p-5">
 			<h2 id="booking" class="inline-flex items-center gap-2 text-emphasis"><Lock class="size-4" />Booking details</h2>
-			<BookingDetails details={data.details} {claimed} kitsHref="/projects/{project.slug}/press-kits" />
+			<BookingDetails details={data.details} {claimed} />
 		</section>
 	</div>
 

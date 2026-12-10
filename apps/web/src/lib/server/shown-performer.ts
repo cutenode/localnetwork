@@ -1,11 +1,11 @@
-import type { BasicsSection, PerformerRef, PerformerSection, ProfileView } from '#lib/types.ts';
+import type { BasicsSection, PerformerSection, PerformerTeam, ProfileView } from '#lib/types.ts';
 import type { PerformerPage } from './structured-data';
 
 /**
  * A DJ as their link preview cards, structured data and mix pages read them, by their profile. Only public fields.
  */
 export type ShownPerformer = {
-	ref: Extract<PerformerRef, { kind: 'dj' }>;
+	ref: PerformerTeam['ref'];
 	/** The record whose deletion takes their pages down: the DJ's profile. */
 	uri: string;
 	/** The version of the record that holds their sections and mixes, which names their cards. */
@@ -32,6 +32,16 @@ export const djShown = (profile: ProfileView): ShownPerformer => ({
 	performer: profile.record.performer ?? {},
 	avatarUrl: profile.avatarUrl
 });
+
+/** The DJ `ref` names as the index has them now, or null for a DJ without a profile. */
+export async function shownByRef(
+	app: Pick<App.Locals['app'], 'profiles'>,
+	ref: PerformerTeam['ref']
+): Promise<ShownPerformer | null> {
+	const profile = await app.profiles.get(ref.did);
+
+	return profile && djShown(profile);
+}
 
 /** What a performer's structured data reads of them, at their page `href`. */
 export const performerPage = (shown: ShownPerformer, href: string): PerformerPage => ({

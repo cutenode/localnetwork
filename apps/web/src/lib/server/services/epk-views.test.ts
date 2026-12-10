@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EpkView } from '#lib/epk.ts';
 import { ForbiddenError, NotFoundError } from '../core';
+import { listedDj } from '../testing/performers';
 import { ADMIN, CODJ, DJ, PROMOTER, pressKitServices, STRANGER } from '../testing/press-kits';
 import { EpkViews, viewerCommitment } from './epk-views';
 
@@ -33,7 +34,7 @@ describe('EpkViews', () => {
 
 	const salts = () => f.t.db.selectFrom('epkView').select(['id', 'salt', 'viewerDid']).execute();
 
-	it("lists who viewed which press kit for the project's managers, newest first", async () => {
+	it('lists who viewed which press kit for the people who manage them, newest first', async () => {
 		const festivals = await f.publish(CODJ, { title: 'Festivals' });
 		await f.t.epks.invite(await f.t.viewer(CODJ), f.kit(festivals), STRANGER);
 
@@ -42,7 +43,7 @@ describe('EpkViews', () => {
 		await view(STRANGER, festivals);
 
 		expect(
-			(await views.list(f.project)).map((receipt) => [receipt.viewer.did, receipt.epk.title, receipt.epk.rkey])
+			(await views.list(f.team)).map((receipt) => [receipt.viewer.did, receipt.epk.title, receipt.epk.rkey])
 		).toEqual([
 			[STRANGER, 'Festivals', festivals.rkey],
 			[PROMOTER, 'Clubs', clubs.rkey]
@@ -70,21 +71,21 @@ describe('EpkViews', () => {
 		await view();
 		now += 29 * MINUTE;
 		await view();
-		expect(await views.list(f.project)).toHaveLength(1);
+		expect(await views.list(f.team)).toHaveLength(1);
 
 		now += 2 * MINUTE;
 		await view();
-		expect(await views.list(f.project)).toHaveLength(2);
+		expect(await views.list(f.team)).toHaveLength(2);
 		expect(await entries('epk.view')).toHaveLength(2);
 	});
 
-	it("lets any of the project's managers delete a receipt, and the chain still verifies", async () => {
+	it('lets anyone who manages the press kits delete a receipt, and the chain still verifies', async () => {
 		await view();
-		const [receipt] = await views.list(f.project);
+		const [receipt] = await views.list(f.team);
 
-		await views.remove(await f.t.viewer(CODJ), f.project, receipt.id);
+		await views.remove(await f.t.viewer(CODJ), f.team, receipt.id);
 
-		expect(await views.list(f.project)).toEqual([]);
+		expect(await views.list(f.team)).toEqual([]);
 		expect(await salts()).toEqual([]);
 		expect(await entries('epk.view')).toHaveLength(1);
 		expect(await entries('epk.forget')).toMatchObject([
@@ -93,21 +94,41 @@ describe('EpkViews', () => {
 		expect(await f.t.audit.verifyChain()).toMatchObject({ ok: true });
 	});
 
-	it("doesn't let anyone else delete a receipt, or a manager delete another project's", async () => {
+	it("doesn't let anyone else delete a receipt, or someone delete another performer's", async () => {
 		await view();
-		const [receipt] = await views.list(f.project);
+		const [receipt] = await views.list(f.team);
 
-		await expect(views.remove(await f.t.viewer(PROMOTER), f.project, receipt.id)).rejects.toThrow(ForbiddenError);
+		await expect(views.remove(await f.t.viewer(PROMOTER), f.team, receipt.id)).rejects.toThrow(ForbiddenError);
 
-		const other = await f.t.projectAdmin.create({
-			actor: await f.t.viewer(ADMIN),
-			profile: { name: 'Elsewhere', kind: 'solo', genres: ['house'], location: { city: 'Leeds', country: 'GB' } },
-			managers: [DJ]
-		});
+		// Another DJ, whose press kits DJ manages too.
+		await listedDj(f.t, ADMIN, STRANGER, { name: 'Elsewhere' });
+		await f.t.teams.ensureDjSpace(await f.t.viewer(STRANGER), STRANGER);
+		const space = (await f.t.performerRegistry.forDj(STRANGER))!.space;
+		await f.t.sharedSpaces.addPerson(await f.t.viewer(ADMIN), space, { did: DJ, role: 'manager' });
+		const other = await f.t.teams.forDj(STRANGER);
+		expect(other.managers).toEqual([STRANGER, DJ]);
 
 		await expect(views.remove(await f.t.viewer(DJ), other, receipt.id)).rejects.toThrow(NotFoundError);
 
-		expect(await views.list(f.project)).toHaveLength(1);
+		expect(await views.list(f.team)).toHaveLength(1);
+	});
+
+	it('lists and deletes the receipts from before it moved here, under the URI it had then', async () => {
+		const project = 'at://did:plc:root/computer.localnetwork.project/3kold';
+		await view();
+		await f.t.db.updateTable('epkView').set({ projectUri: project }).execute();
+		expect(await views.list(f.team)).toEqual([]);
+
+		await f.t.db
+			.updateTable('performer')
+			.set({ formerly: JSON.stringify([project]) })
+			.where('spaceUri', '=', f.space)
+			.execute();
+
+		const [receipt] = await views.list(f.team);
+		expect(receipt.viewer.did).toBe(PROMOTER);
+		await views.remove(await f.t.viewer(DJ), f.team, receipt.id);
+		expect(await salts()).toEqual([]);
 	});
 
 	it('expires receipts after the retention period, and the chain still verifies', async () => {
@@ -116,7 +137,7 @@ describe('EpkViews', () => {
 		await view();
 
 		now += 81 * DAY;
-		expect((await views.list(f.project)).map((receipt) => receipt.viewedAt)).toEqual([
+		expect((await views.list(f.team)).map((receipt) => receipt.viewedAt)).toEqual([
 			new Date(now - 81 * DAY).toISOString()
 		]);
 		expect(await views.expire()).toBe(1);
@@ -130,6 +151,6 @@ describe('EpkViews', () => {
 		vi.spyOn(f.t.audit, 'record').mockRejectedValueOnce(new Error('disk full'));
 
 		await expect(view()).resolves.toBeUndefined();
-		expect(await views.list(f.project)).toEqual([]);
+		expect(await views.list(f.team)).toEqual([]);
 	});
 });

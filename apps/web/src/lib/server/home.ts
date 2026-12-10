@@ -5,8 +5,8 @@ import { requestHref } from '#lib/requests.ts';
 import type {
 	BookingThreadView,
 	PerformerLink,
+	PerformerTeam,
 	PlannerShowView,
-	ProjectView,
 	RequestView,
 	Viewer
 } from '#lib/types.ts';
@@ -127,21 +127,26 @@ export async function needsYou(
 	];
 }
 
-/** People asking to see a press kit of one of `projects`. It takes the directory to know the kits, so this streams. */
+/**
+ * People asking to see a press kit of one of `teams`, the performers whose press kits the viewer manages. It takes
+ * the directory to know the kits, so this streams.
+ */
 export async function accessWaiting(
 	{ app, log }: { app: { epks: Pick<EpkService, 'waiting'> }; log: Log },
-	projects: ProjectView[],
+	teams: PerformerTeam[],
 	now = Date.now()
 ): Promise<NeedsRow[]> {
 	try {
-		const waiting = await Promise.all(projects.slice(0, PERFORMERS_READ).map((project) => app.epks.waiting(project)));
+		const waiting = await Promise.all(
+			teams.slice(0, PERFORMERS_READ).map(async (team) => (await app.epks.waiting(team)).map((ask) => ({ team, ask })))
+		);
 
-		return waiting.flat().map(({ project, epk, requester, createdAt }): NeedsRow => ({
+		return waiting.flat().map(({ team, ask: { epk, requester, createdAt } }): NeedsRow => ({
 			key: `${epk.uri} ${requester.did}`,
-			scope: project.profile.name,
+			scope: team.name,
 			title: `Let ${accountLabel(requester)} see ${epk.record.title}?`,
 			detail: `Asked ${timeAgo(createdAt, now)}`,
-			href: `/dashboard/projects/${project.slug}/press-kits/${epk.rkey}/access`,
+			href: `/dashboard/press-kits/${epk.rkey}/access`,
 			action: 'Review'
 		}));
 	} catch (error) {

@@ -4,17 +4,18 @@ import type { ProfileService } from '#lib/server/services/profiles.ts';
 import { ProjectService } from '#lib/server/services/projects.ts';
 import { ShowService } from '#lib/server/services/shows.ts';
 import { listedDj } from '#lib/server/testing/performers.ts';
-import { ADMIN, DJ, FRIEND, pressKitServices, STRANGER } from '#lib/server/testing/press-kits.ts';
+import { ADMIN, DJ, FRIEND, STRANGER } from '#lib/server/testing/press-kits.ts';
+import { projectServices } from '#lib/server/testing/projects.ts';
 import { silentLogger } from '#lib/server/logger.ts';
 import { loadRoute, routeEvent } from '#lib/testing/route-event.ts';
 import type { Location, ProjectView, StrongRef } from '#lib/types.ts';
 import type { PageServerData } from './$types';
 import { load } from './+page.server.ts';
 
-let f: Awaited<ReturnType<typeof pressKitServices>>;
+let f: Awaited<ReturnType<typeof projectServices>>;
 
 beforeEach(async () => {
-	f = await pressKitServices();
+	f = await projectServices();
 });
 
 afterEach(async () => {

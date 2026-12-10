@@ -1,16 +1,18 @@
 import { deflateSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { COLLECTION, EPK_CONTENT_KEY } from '#lib/nsid.ts';
+import { HappyViewError } from './happyview/client';
 import {
 	describeConflicts,
 	editorPhotos,
 	formFields,
 	loadEditor,
 	managedKit,
-	movedPath,
+	requireManaging,
 	saveDraftForm
 } from './epk-page';
 import { ROOT } from './testing/core';
+import { listedDj } from './testing/performers';
 import { ADMIN, CODJ, DJ, pressKitServices, STRANGER, values } from './testing/press-kits';
 
 function png(width: number, height: number, name: string): File {
@@ -41,9 +43,9 @@ describe('press kit pages', () => {
 		await f.t.db.destroy();
 	});
 
-	const locals = async (did: string) => ({
-		viewer: await f.t.viewer(did),
-		app: { projects: f.t.projects, epks: f.t.epks, accounts: f.t.accounts }
+	const locals = async (did: string | null) => ({
+		viewer: did ? await f.t.viewer(did) : null,
+		app: { teams: f.t.teams }
 	});
 
 	/** What a page helper resolves to, or the HTTP error it throws. */
@@ -53,41 +55,43 @@ describe('press kit pages', () => {
 			(cause: unknown) => cause
 		);
 
-	it('sends an old link, and its photos, to where the press kit lives now', async () => {
-		const epk = await f.publish(DJ);
-		const kit = `/projects/${f.project.slug}/press-kits`;
+	const managing = async (did: string) => requireManaging(await locals(did), url, f.team);
 
-		expect(await movedPath(f.t.epks, epk.rkey)).toBe(`${kit}/${epk.rkey}`);
-		expect(await movedPath(f.t.epks, epk.rkey, '/photos/bafy')).toBe(`${kit}/${epk.rkey}/photos/bafy`);
-		expect(await outcome(movedPath(f.t.epks, 'missing'))).toMatchObject({ status: 404 });
+	it('lets in only the people who manage the press kits, sending anyone signed out to sign in', async () => {
+		expect(await managing(CODJ)).toMatchObject({ viewer: { did: CODJ }, team: { uri: f.team.uri } });
+		expect(await outcome(managing(STRANGER))).toMatchObject({ status: 403 });
+		expect(await outcome(managing(ADMIN))).toMatchObject({ status: 403 });
+		expect(await outcome(requireManaging(await locals(null), url, f.team))).toMatchObject({
+			status: 303,
+			location: '/login?next=%2Fdashboard'
+		});
 	});
 
-	it('opens a press kit to every manager', async () => {
+	it('passes on a failure to read who manages the press kits', async () => {
+		const down = new HappyViewError(503, 'down');
+		const teams = { assertActs: () => Promise.reject(down) };
+
+		expect(await outcome(requireManaging({ viewer: await f.t.viewer(CODJ), app: { teams } }, url, f.team))).toBe(down);
+	});
+
+	it("opens a press kit of the performer someone manages, and nobody else's", async () => {
 		const epk = await f.publish(DJ);
 
-		const open = async (did: string, slug = f.project.slug) =>
-			outcome(managedKit(await locals(did), url, { slug, rkey: epk.rkey }));
+		expect(await managedKit(f.t.epks, await managing(CODJ), epk.rkey)).toMatchObject({ epk: { uri: epk.uri } });
+		expect(await outcome(managedKit(f.t.epks, await managing(CODJ), 'missing'))).toMatchObject({ status: 404 });
 
-		expect(await open(CODJ)).toMatchObject({ kit: { epk: { uri: epk.uri } } });
-		expect(await open(STRANGER)).toMatchObject({ status: 403 });
-		expect(await open(DJ)).toMatchObject({ kit: { epk: { uri: epk.uri } } });
-
-		const other = await f.t.projectAdmin.create({
-			actor: await f.t.viewer(ADMIN),
-			profile: { name: 'Elsewhere', kind: 'solo', genres: ['house'], location: { city: 'Leeds', country: 'GB' } },
-			managers: [DJ]
-		});
-
-		expect(await open(DJ, other.slug)).toMatchObject({ status: 404 });
+		// CODJ's own press kits, as another DJ.
+		await listedDj(f.t, ADMIN, CODJ, { name: 'Elsewhere' });
+		const elsewhere = await f.t.teams.ensureDjSpace(await f.t.viewer(CODJ), CODJ);
+		const other = await requireManaging(await locals(CODJ), url, (await f.t.teams.byUri(elsewhere.uri))!);
+		expect(await outcome(managedKit(f.t.epks, other, epk.rkey))).toMatchObject({ status: 404 });
 	});
 
 	it("opens the editor on the viewer's draft over the published press kit, and lists the others' drafts", async () => {
 		const epk = await f.publish(DJ);
+		const editor = async (did: string, rkey = epk.rkey) => outcome(loadEditor(f.t.epks, await managing(did), rkey));
 
-		const editor = async (did: string, rkey = epk.rkey) =>
-			outcome(loadEditor(await locals(did), url, { slug: f.project.slug, rkey }));
-
-		await f.t.epks.drafts.save(await f.t.viewer(CODJ), f.project, {
+		await f.t.epks.drafts.save(await f.t.viewer(CODJ), f.team, {
 			rkey: epk.rkey,
 			cid: epk.cid,
 			values: values({ title: 'Clubs 2027' })
@@ -105,7 +109,7 @@ describe('press kit pages', () => {
 		});
 
 		// A new press kit's draft has nothing to show anyone but its author.
-		const fresh = await f.t.epks.drafts.save(await f.t.viewer(CODJ), f.project, {
+		const fresh = await f.t.epks.drafts.save(await f.t.viewer(CODJ), f.team, {
 			values: values({ title: 'Festivals' })
 		});
 
@@ -122,7 +126,7 @@ describe('press kit pages', () => {
 		form.set('newPhotoVisibility', 'private');
 		form.set('newPhotoCredit', 'Mara Okafor');
 
-		const draft = await saveDraftForm(f.t.epks, await f.t.viewer(CODJ), f.project, form, [], epk.rkey);
+		const draft = await saveDraftForm(f.t.epks, await managing(CODJ), form, [], epk.rkey);
 
 		expect(draft).toMatchObject({ author: { did: CODJ }, fields: expect.arrayContaining(['title', 'content.photos']) });
 		const [photo] = draft!.changes.content!.photos!;
@@ -135,8 +139,19 @@ describe('press kit pages', () => {
 		expect(f.t.net.records.get(`${ROOT}|${COLLECTION.epk}|${epk.rkey}`)?.value.title).toBe('Clubs');
 		expect(f.t.net.spaceRecords.has(`${epk.space}|${ROOT}|${COLLECTION.epkContent}|${EPK_CONTENT_KEY}`)).toBe(true);
 
-		const editor = await loadEditor(await locals(CODJ), url, { slug: f.project.slug, rkey: epk.rkey });
+		const editor = await loadEditor(f.t.epks, await managing(CODJ), epk.rkey);
 		expect(editorPhotos(editor).map((entry) => entry.alt)).toEqual(['Neon Tide, press photo']);
+	});
+
+	it('puts a new photo in the public part unless asked, without a credit or a size it has none of', async () => {
+		const form = new FormData();
+		form.set('title', 'Festivals');
+		form.append('newPhotos', png(0, 0, 'blank.png'));
+
+		const draft = await saveDraftForm(f.t.epks, await managing(CODJ), form, []);
+
+		expect(draft!.changes.photos).toEqual([{ image: expect.any(Object), alt: 'Neon Tide, press photo' }]);
+		expect(draft!.changes.content?.photos).toBeUndefined();
 	});
 
 	it('writes conflicts out field by field, and reads back only the fields a draft can change', () => {
@@ -158,7 +173,31 @@ describe('press kit pages', () => {
 					previous: undefined,
 					draft: undefined
 				},
-				{ field: 'access', published: access, previous: { ...access, anyone: 'none' }, draft: undefined }
+				{ field: 'access', published: access, previous: { ...access, anyone: 'none' }, draft: undefined },
+				{
+					field: 'content.mixes',
+					published: [
+						{ title: 'One', url: 'https://x.test/1' },
+						{ title: 'Two', url: 'https://x.test/2' }
+					],
+					previous: undefined,
+					draft: undefined
+				},
+				{
+					field: 'content.quotes',
+					published: [
+						{ text: 'Relentless.', source: 'Mixmag' },
+						{ text: 'Rare.', source: 'RA' }
+					],
+					previous: undefined,
+					draft: undefined
+				},
+				{
+					field: 'access',
+					published: { bookedWith: 'auto', following: 'none', promoters: 'none', anyone: 'none' },
+					previous: undefined,
+					draft: undefined
+				}
 			])
 		).toEqual([
 			{ field: 'headline', label: 'Headline', published: 'Theirs', previous: 'Old', draft: 'Mine' },
@@ -171,12 +210,15 @@ describe('press kit pages', () => {
 				published: 'You approve everyone',
 				previous: 'Only promoters can ask',
 				draft: 'Empty'
-			}
+			},
+			{ field: 'content.mixes', label: 'Mixes on request', published: 'One, Two', previous: 'Empty', draft: 'Empty' },
+			{ field: 'content.quotes', label: 'Press quotes', published: '2 quotes', previous: 'Empty', draft: 'Empty' },
+			{ field: 'access', label: 'Who can ask', published: 'Your own mix', previous: 'Empty', draft: 'Empty' }
 		]);
 
 		const form = new FormData();
 
-		for (const value of ['title', 'content.bio', 'project', '__proto__']) form.append('overwrite', value);
+		for (const value of ['title', 'content.bio', 'performer', '__proto__']) form.append('overwrite', value);
 		expect(formFields(form, 'overwrite')).toEqual(['title', 'content.bio']);
 	});
 });

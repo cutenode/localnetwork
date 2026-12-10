@@ -3,15 +3,16 @@ import type { Place } from '#lib/places.ts';
 import { HappyViewClient } from '#lib/server/happyview/client.ts';
 import { RateLimiter } from '#lib/server/rate-limit.ts';
 import { PerformerSearch } from '#lib/server/services/performers.ts';
-import { ADMIN, pressKitServices } from '#lib/server/testing/press-kits.ts';
+import { ADMIN } from '#lib/server/testing/press-kits.ts';
+import { projectServices } from '#lib/server/testing/projects.ts';
 import { loadRoute } from '#lib/testing/route-event.ts';
 import type { PageServerData } from './$types';
 import { load } from './+page.server.ts';
 
-let f: Awaited<ReturnType<typeof pressKitServices>>;
+let f: Awaited<ReturnType<typeof projectServices>>;
 
 beforeEach(async () => {
-	f = await pressKitServices();
+	f = await projectServices();
 
 	// Besides Neon Tide, a solo DJ from Berlin: a house collective from Lisbon.
 	await f.t.projectAdmin.create({

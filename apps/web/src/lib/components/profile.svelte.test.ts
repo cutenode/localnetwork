@@ -192,13 +192,10 @@ describe('PerformerFacts', () => {
 describe('BookingDetails', () => {
 	const props = { details: {}, claimed: true };
 
-	it('points everyone else to the press kits, where the details come with access', async () => {
-		await render(BookingDetails, { ...props, details: null, kitsHref: '/projects/neon/press-kits' });
+	it('tells everyone else only the managers see them', async () => {
+		await render(BookingDetails, { ...props, details: null });
 
-		await expect.element(page.getByText(/come with a press kit/)).toBeInTheDocument();
-		await expect
-			.element(page.getByRole('link', { name: 'See the press kits' }))
-			.toHaveAttribute('href', '/projects/neon/press-kits');
+		await expect.element(page.getByText(/Only the managers see/)).toBeInTheDocument();
 	});
 
 	it('shows what is on file to someone who may see it', async () => {

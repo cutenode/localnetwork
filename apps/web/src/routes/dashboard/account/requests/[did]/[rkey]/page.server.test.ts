@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { COLLECTION } from '#lib/nsid.ts';
 import { ROOT } from '#lib/server/testing/core.ts';
-import { ADMIN, DJ, pressKitServices, STRANGER } from '#lib/server/testing/press-kits.ts';
+import { ADMIN, DJ, STRANGER } from '#lib/server/testing/press-kits.ts';
+import { projectServices } from '#lib/server/testing/projects.ts';
 import type { ProjectProfile, RequestView } from '#lib/types.ts';
 import { callRoute, loadRoute } from '#lib/testing/route-event.ts';
 import type { PageServerData } from './$types';
@@ -23,10 +24,10 @@ const LOW_HUM: ProjectProfile = {
 /** The project form for Low Hum, filled in. */
 const form = { name: 'Low Hum', kind: 'duo', genres: 'house', city: 'Leipzig', country: 'DE' };
 
-let f: Awaited<ReturnType<typeof pressKitServices>>;
+let f: Awaited<ReturnType<typeof projectServices>>;
 
 beforeEach(async () => {
-	f = await pressKitServices();
+	f = await projectServices();
 });
 
 afterEach(async () => {

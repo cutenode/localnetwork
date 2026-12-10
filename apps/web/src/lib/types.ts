@@ -306,11 +306,18 @@ export type PerformerRef =
 /** A DJ Find DJs lists: their profile, handle, the genres they were found by, and how far they are from the place searched. */
 export type ListedDj = { profile: ProfileView; handle: string | null; genres: string[]; distanceKm?: number };
 
-/** A DJ as their booking details read them: their link, and the key of their performer space. */
+/**
+ * Who a press kit belongs to, and who manages it: a DJ, with the people who hold presskits.manage for them, hidden ones
+ * too.
+ */
 export type PerformerTeam = PerformerLink & {
 	ref: Extract<PerformerRef, { kind: 'dj' }>;
-	/** The key of its performer space, which its booking details space shares; null until a DJ has one. */
+	/** The key of its performer space, which its press kit request space and backstage share; null until a DJ has one. */
 	key: string | null;
+	/** Where its people's drafts go: a backstage under its key, which only they read (null until a DJ has a key). */
+	draftSpace: string | null;
+	managers: string[];
+	mixes: Mix[];
 };
 
 /** One Find DJs result: a published project, or a listed DJ. */
@@ -460,10 +467,10 @@ export type ProjectView = {
 };
 
 /**
- * How many press kits a project's pages list, at most as many as they show, and how many of its managers have DJ
- * stats or sets, known before those stream in so their placeholders hold that much room (or none).
+ * How many of a project's managers have DJ stats or sets, known before those stream in so their placeholder holds that
+ * much room (or none).
  */
-export type ProjectCounts = { pressKits: number; djs: number };
+export type ProjectCounts = { djs: number };
 
 export type AccountView = { did: string; handle: string | null };
 

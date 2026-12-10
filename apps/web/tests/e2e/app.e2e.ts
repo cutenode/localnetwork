@@ -126,11 +126,7 @@ test.describe('public pages', () => {
 		await expectAccessible(page);
 		await page.getByRole('link', { name: 'Halflight' }).click();
 		await expect(page.getByRole('heading', { name: 'Halflight' })).toBeVisible();
-		await expect(page.getByText('Contacts, rates and the tech rider come with a press kit.')).toBeVisible();
-		await expect(page.getByRole('link', { name: 'See the press kits' })).toHaveAttribute(
-			'href',
-			'/projects/halflight/press-kits'
-		);
+		await expect(page.getByText('Only the managers see contacts, rates and the tech rider.')).toBeVisible();
 		await expectAccessible(page);
 	});
 
@@ -177,9 +173,12 @@ test.describe('public pages', () => {
 		await expect(page.getByText('Half the library came out by then; 35% are from the last two years')).toBeVisible();
 		await expect(page.getByRole('heading', { name: 'Recent sets' })).toBeVisible();
 		await expectAccessible(page);
-		await page.getByRole('link', { name: 'Press kits', exact: true }).click();
-		await expect(page).toHaveURL(/\/projects\/neon-tide\/press-kits$/);
-		await expect(page.getByRole('heading', { level: 1, name: 'Neon Tide' })).toBeVisible();
+
+		// A DJ's press kits are under their profile; their dashboard lists them.
+		await signIn(page, 'neon.test', 'neon-pass', '/dashboard/press-kits');
+		await page.getByRole('link', { name: 'View Clubs' }).click();
+		await expect(page).toHaveURL(/\/@neon\.test\/press-kits\/[^/]+$/);
+		await expect(page.getByRole('heading', { level: 1, name: 'Neon' })).toBeVisible();
 		await expect(page.getByRole('heading', { name: 'Sound' })).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Print or save as PDF' })).toBeVisible();
 		await expectAccessible(page);
@@ -385,7 +384,6 @@ test.describe('public pages', () => {
 			'/tools/locallibrary',
 			'/tools/locallibrary/docs/readme',
 			'/projects/neon-tide',
-			'/projects/neon-tide/press-kits',
 			'/@neon.test'
 		]) {
 			const page = await head(path);
@@ -724,31 +722,23 @@ test.describe('signed in', () => {
 	});
 
 	test('someone asks to see a press kit, and a manager lets them in', async ({ page }) => {
-		await signIn(page, 'milo.test', 'milo-pass', '/projects/neon-tide/press-kits');
-		// The old list address, from links in emails, still lands on the list.
-		await page.goto('/projects/neon-tide/epk');
-		await expect(page).toHaveURL('/projects/neon-tide/press-kits');
-		await hydrated(page);
-		await page.getByRole('link', { name: /Clubs/ }).click();
+		// A press kit's address holds a key the seed makes when the network starts; its DJ's dashboard lists it.
+		await signIn(page, 'neon.test', 'neon-pass', '/dashboard/press-kits');
+		const kit = (await page.getByRole('link', { name: 'View Clubs' }).getAttribute('href')) ?? '';
+		const rkey = kit.split('/').at(-1)!;
+		expect(kit).toBe(`/@neon.test/press-kits/${rkey}`);
+		const access = `/dashboard/press-kits/${rkey}/access`;
+		await signOut(page);
+
+		await signIn(page, 'milo.test', 'milo-pass', kit);
 		await expect(page.getByRole('heading', { name: 'The rest of this press kit' })).toBeVisible();
 		await expect(page.getByText('bookings@neon-tide.test')).toHaveCount(0);
 		await expectAccessible(page);
-		const kit = new URL(page.url()).pathname;
-		const rkey = kit.split('/').at(-1)!;
-		expect(kit).toBe(`/projects/neon-tide/press-kits/${rkey}`);
-		const access = `/dashboard/projects/neon-tide/press-kits/${rkey}/access`;
-
-		// An old link named the repo that held the press kit, here its maker's; it still opens the press kit.
-		const resolved = await page.request.get(`${PDS}/xrpc/com.atproto.identity.resolveHandle?handle=neon.test`);
-
-		const { did } = z.object({ did: z.string() }).parse(await resolved.json());
-		await page.goto(`/epk/${did}/${rkey}`);
-		await expect(page).toHaveURL(kit);
 		await hydrated(page);
 
 		// The public page only links to the form, which is on the dashboard.
 		await page.getByRole('link', { name: 'Ask for access' }).click();
-		await expect(page).toHaveURL(`/dashboard/access/neon-tide/${rkey}`);
+		await expect(page).toHaveURL(`/dashboard/access/${rkey}`);
 		await expectAccessible(page);
 		await page.getByLabel(/Message/).fill('Writing about Berlin residents');
 		await page.getByRole('button', { name: 'Ask for access' }).click();
@@ -758,7 +748,11 @@ test.describe('signed in', () => {
 		await hydrated(page);
 		await signOut(page);
 
-		await signIn(page, 'neon.test', 'neon-pass', access);
+		// The dashboard's press kits say who's waiting, and lead to the answer.
+		await signIn(page, 'neon.test', 'neon-pass', '/dashboard/press-kits');
+		await expectAccessible(page);
+		await page.getByRole('link', { name: 'Answer @milo.test about Clubs' }).click();
+		await expect(page).toHaveURL(access);
 		await expectAccessible(page);
 		await page
 			.getByRole('listitem')
@@ -1049,7 +1043,7 @@ test.describe('keeps what people entered', () => {
 		const open = page.getByRole('radio', { name: /^Promoters automatically/ });
 		const quote = page.getByLabel('Quote 1', { exact: true });
 
-		await beforeHydration(page, '/dashboard/projects/neon-tide/press-kits/new', async () => {
+		await beforeHydration(page, '/@neon.test/press-kits/new', async () => {
 			await kitHeadline.fill('Typed before the script loaded');
 			await longBio.fill('A full bio typed early');
 			await open.check();

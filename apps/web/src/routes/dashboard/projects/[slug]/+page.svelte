@@ -1,10 +1,9 @@
 <script lang="ts">
-	import { ArrowRight, ExternalLink, FileText, Pencil } from '@lucide/svelte';
+	import { ArrowRight, ExternalLink, Pencil } from '@lucide/svelte';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import Handle from '#lib/components/Handle.svelte';
 	import StatusPill from '#lib/components/StatusPill.svelte';
 	import type { DjActivity } from '#lib/dj.ts';
-	import type { EpkDashboard } from '#lib/epk.ts';
 	import { pluralize, timeAgo } from '#lib/format.ts';
 	import { requestHref } from '#lib/requests.ts';
 	import Card from '#lib/ui/Card.svelte';
@@ -17,16 +16,6 @@
 	const base = $derived(`/dashboard/projects/${project.slug}`);
 
 	const visibility = { active: 'Public. Anyone can find it.', hidden: 'Not public yet. Only its managers and staff can see it.', archived: 'Archived. Only its managers and staff can see it.' } as const;
-
-	/** "3 press kits · 2 drafts, 1 behind": what's published, and the drafts waiting to be. */
-	function kitSummary({ kits, drafts }: EpkDashboard): string {
-		const all = [...kits.flatMap((kit) => kit.drafts), ...drafts];
-		const behind = all.filter((draft) => draft.status === 'behind').length;
-
-		if (kits.length === 0 && all.length === 0) return 'No press kits yet';
-
-		return [pluralize(kits.length, 'press kit'), all.length && `${pluralize(all.length, 'draft')}${behind ? `, ${behind} behind` : ''}`].filter(Boolean).join(' · ');
-	}
 
 	/** "Stats published 3 days ago · 9 sets", from the viewer's own records. */
 	function statsSummary([own]: DjActivity[]): string {
@@ -72,12 +61,6 @@
 				<p class="text-small text-muted">Changes go to a moderator before they're published.</p>
 				<a href="{base}/profile" class="btn-secondary btn-sm self-start"><Pencil class="size-4" />Propose changes</a>
 			{/if}
-		</Card>
-		<Card as="section" class="flex flex-col gap-3">
-			<h2 class="text-emphasis">Press kits</h2>
-			{@render summary(data.kits.then((kits) => (kits ? kitSummary(kits) : null)))}
-			<p class="text-small text-muted">One for each kind of booking, and who can see the rest of each.</p>
-			<a href="{base}/press-kits" class="btn-secondary btn-sm self-start"><FileText class="size-4" />Press kits</a>
 		</Card>
 	</div>
 
