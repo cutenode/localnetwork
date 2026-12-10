@@ -24,7 +24,7 @@ it("warns an admin before they publish over a manager's pending changes", async 
 	await expect.element(page.getByText(/has changes waiting for review/).getByText('@neon.test')).toBeInTheDocument();
 	await expect
 		.element(page.getByRole('link', { name: 'Review their changes' }))
-		.toHaveAttribute('href', '/admin/requests/3kupdate');
+		.toHaveAttribute('href', '/admin/requests/did:plc:neon/3kupdate');
 	await expect.element(page.getByRole('link', { name: /Changes ·/ })).toBeInTheDocument();
 });
 

@@ -112,7 +112,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-      - uses: ./.github/actions/pnpm-install
+      - uses: ./.github/actions/web-install
       # The render tests draw the icon and the hero in Chromium.
       - run: pnpm exec playwright install chromium
         working-directory: packages/atstore

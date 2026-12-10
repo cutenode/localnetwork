@@ -107,7 +107,10 @@ fn details_the_databases_cant_keep_are_refused() {
         format!("{} has no album to keep an album artist with: give one too", t.display_name())
     );
     let long = TrackFields { album_artist: Some("x".repeat(5_000)), ..Default::default() };
-    assert_eq!(refused(long), "the album artist name is too long for export.pdb (5000 characters)");
+    assert_eq!(
+        refused(long),
+        "the album artist name is too long for export.pdb: it's 5000 characters, and 4028 of them fit"
+    );
 }
 
 /// The journal says version 3 only once an edit needs it, so builds that read version 2 keep

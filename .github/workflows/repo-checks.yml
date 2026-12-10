@@ -130,7 +130,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-      - uses: ./.github/actions/pnpm-install
+      - uses: ./.github/actions/web-install
       - run: pnpm knip
       # Last, so only a pass is saved: the pull request's next run on the same inputs skips this job.
       - if: inputs.passes != ''

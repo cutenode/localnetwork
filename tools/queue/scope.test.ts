@@ -95,18 +95,19 @@ describe.skipIf(bash < 4)('the scope step', () => {
 	const measures = (env: Record<string, string>, filters: string[]) =>
 		outputs({ EVENT: 'pull_request', ...env }, filters).includes('locallibrary_release=true');
 
-	it("leaves a pull request's release budgets to the queue, unless it has queue-checks", () => {
-		expect(measures({}, ['locallibrary_release'])).toBe(false);
-		expect(measures({ QUEUE_CHECKS: 'true' }, ['locallibrary_release'])).toBe(true);
+	it('measures a pull request that changes what the release budgets measure, and its group (LOC-1407)', () => {
+		expect(measures({}, ['locallibrary_release'])).toBe(true);
 		expect(outputs({ EVENT: 'merge_group' }, ['locallibrary_release'])).toContain('locallibrary_release=true');
 	});
 
-	it('measures a pull request that changes how the release is measured, without the label', () => {
-		expect(measures({}, ['locallibrary_release', 'locallibrary_release_tools'])).toBe(true);
+	it("measures no pull request that leaves the release alone, whatever its labels or ci.yml's changes", () => {
+		expect(measures({}, ['locallibrary'])).toBe(false);
+		expect(measures({ QUEUE_CHECKS: 'true', ALL_OS: 'true' }, ['locallibrary'])).toBe(false);
+		expect(measures({}, ['ci'])).toBe(false);
 	});
 
-	it('leaves a pull request that changes ci.yml to the queue too', () => {
-		expect(measures({}, ['locallibrary_release', 'ci'])).toBe(false);
+	it('measures no draft', () => {
+		expect(measures({ DRAFT: 'true' }, ['locallibrary_release'])).toBe(false);
 	});
 
 	/** What the step hands codeql.yml when `filters` matched: whether it runs, and what it reuses. */
