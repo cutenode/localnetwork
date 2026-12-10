@@ -1,0 +1,15 @@
+# A panel that sticks as the page scrolls sits under the sticky site header, so it takes the shared offset,
+# `top-below-header`. Panels with their own number drifted apart (/match, /djs and /shows at top-20, the rest at
+# top-22, LOC-1406).
+id: sticky-below-header
+language: Html
+severity: error
+message: A sticky panel sets its own top offset here.
+note: Use `top-below-header` (`lg:top-below-header`), the offset under the site header from theme.css.
+files:
+  - 'apps/web/**/*.svelte'
+ignores:
+  - 'apps/web/src/lib/ui/SiteHeader.svelte'
+rule:
+  kind: start_tag
+  regex: '\bsticky\b[^>]*\btop-(\d|\[)|\btop-(\d|\[)[^>]*\bsticky\b'

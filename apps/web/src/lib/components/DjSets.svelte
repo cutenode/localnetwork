@@ -42,7 +42,7 @@
 
 	const name = (set: DjSet) => set.title ?? setPlace(set) ?? 'Untitled set';
 
-	const trackTitle = (track: DjSet['tracks'][number]) => (track.unidentified ? 'Unreleased' : (track.title ?? 'Untitled'));
+	const trackTitle = (track: DjSet['tracks'][number]) => (track.unidentified ? 'Unreleased' : (track.trackName ?? 'Untitled'));
 
 	/** A set's tracks as the player names them, artist and all, for the system's media controls. */
 	const playerTracks = (set: DjSet): PlayerTrack[] =>
@@ -124,7 +124,7 @@
 								{/if}
 								<span class="min-w-0"
 									><span class="font-semibold"
-										>{trackTitle(track)}{#if track.recordingMbId && !track.unidentified}{' '}<MusicBrainzLink kind="recording" mbid={track.recordingMbId} name={track.title ?? 'Track'} size={12} />{/if}</span
+										>{trackTitle(track)}{#if track.recordingMbId && !track.unidentified}{' '}<MusicBrainzLink kind="recording" mbid={track.recordingMbId} name={track.trackName ?? 'Track'} size={12} />{/if}</span
 									>{#if artists.length}{' '}<ArtistLinks {artists} />{/if}</span
 								>
 								<span class="font-mono text-caption text-muted max-sm:hidden">{trackBpm(track.bpmCentis) ?? ''}</span>
