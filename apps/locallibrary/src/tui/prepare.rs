@@ -198,6 +198,27 @@ pub fn run(app: &mut App) {
 pub struct States {
     made_for: Option<(Option<PathBuf>, theme::Look)>,
     spans: Vec<Vec<Span<'static>>>,
+    /// Each step's help as last clipped (see [`Clipped`]).
+    clipped: Vec<Clipped>,
+}
+
+/// What a step does (and why it can't run), the room it had and what of it was shown. Clipping
+/// measures the text again for each character it keeps, so a frame clips it again only when the
+/// text or its room has changed.
+#[derive(Default)]
+struct Clipped {
+    help: String,
+    room: usize,
+    shown: String,
+}
+
+impl Clipped {
+    fn of(&mut self, help: &str, room: usize) -> String {
+        if self.help != help || self.room != room {
+            *self = Clipped { help: help.to_string(), room, shown: clip(help, room) };
+        }
+        self.shown.clone()
+    }
 }
 
 impl States {
@@ -216,13 +237,21 @@ fn refresh(app: &mut App) {
         return;
     }
     let spans = STEPS.iter().map(|s| root.map_or_else(Vec::new, |r| (s.state)(app, r))).collect();
-    let made_for = Some((root.map(Path::to_path_buf), look));
-    app.prepare_states = States { made_for, spans };
+    app.prepare_states.made_for = Some((root.map(Path::to_path_buf), look));
+    app.prepare_states.spans = spans;
 }
 
 /// Each step's lines in a pane `width` columns wide: its name, key and state (as `states` has it),
-/// and what it does beside them, or under them below [`WIDE`] columns.
-fn rows<'s>(app: &App, states: &'s [Vec<Span<'static>>], keys: &'s Keys, width: u16) -> Vec<Text<'s>> {
+/// and what it does beside them (clipped as `clipped` last had it), or under them below [`WIDE`]
+/// columns.
+fn rows<'s>(
+    app: &App,
+    states: &'s [Vec<Span<'static>>],
+    clipped: &mut Vec<Clipped>,
+    keys: &'s Keys,
+    width: u16,
+) -> Vec<Text<'s>> {
+    clipped.resize_with(STEPS.len(), Clipped::default);
     let room = width.saturating_sub(3) as usize;
     let state_w = states.iter().map(|s| s.iter().map(Span::width).sum::<usize>()).max().unwrap_or(0);
     let (heading, key_style) = (bold(theme::current().dim), theme::key());
@@ -254,7 +283,7 @@ fn rows<'s>(app: &App, states: &'s [Vec<Span<'static>>], keys: &'s Keys, width: 
                     line.push(Span::styled(if shown > 0 { " · " } else { pad(3) }, faint()));
                 }
                 let rest = room.saturating_sub(used + state_w + if state_w > 0 { 3 } else { 0 });
-                line.push(Span::styled(clip(&help, rest), help_style));
+                line.push(Span::styled(clipped[i].of(&help, rest), help_style));
                 return Text::from(Line::from(line));
             }
             line.extend(fit(state_of(i).collect(), room.saturating_sub(used)));
@@ -271,7 +300,8 @@ fn rows<'s>(app: &App, states: &'s [Vec<Span<'static>>], keys: &'s Keys, width: 
 /// The step drawn at `line` of the list (0 its first line inside the frame), as scrolled now.
 pub fn row_at(app: &App, line: usize) -> Option<usize> {
     let keys = keys();
-    let rows = rows(app, &app.prepare_states.spans, &keys, app.areas.prepare.width);
+    // Only the rows' heights count here, which clipping leaves as they are.
+    let rows = rows(app, &app.prepare_states.spans, &mut Vec::new(), &keys, app.areas.prepare.width);
     let mut top = 0;
     for (i, row) in rows.iter().enumerate().skip(app.prepare.offset()) {
         top += row.height();
@@ -291,8 +321,9 @@ pub fn draw(f: &mut Frame, app: &mut App, area: Rect) {
     };
     let keys = keys();
     refresh(app);
-    let states = std::mem::take(&mut app.prepare_states);
-    let items: Vec<ListItem> = rows(app, &states.spans, &keys, area.width).into_iter().map(ListItem::new).collect();
+    let mut states = std::mem::take(&mut app.prepare_states);
+    let rows = rows(app, &states.spans, &mut states.clipped, &keys, area.width);
+    let items: Vec<ListItem> = rows.into_iter().map(ListItem::new).collect();
     let frame = block(pane_title("Prepare", true), true)
         .title_top(Line::from(on).right_aligned())
         // The jobs that need the Library's search or list are in the commands.
