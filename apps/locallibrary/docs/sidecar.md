@@ -91,7 +91,14 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   archive drive's `conflict`, `locked`) keeps the plan, so it can be sent again. `*.apply` with the
   request itself plans and applies in one go: it isn't bound to what anyone confirmed.
 - Writes to archive and retired drives are refused (`conflict`) unless the request (the plan's or
-  the apply's) has `"overwrite_archive": true`.
+  the apply's) has `"overwrite_archive": true`. Every method that writes takes it, and the contract
+  lists it with each one's own parameters.
+- A parameter a method doesn't take is refused as `invalid_params`, with `fields.path` naming
+  it (`keepExtra`, `moves[1].colour`): a misspelt option is never dropped while the rest runs. A
+  method without parameters takes `{}` or none. The contract's schemas say the same
+  (`additionalProperties: false`). The exceptions are what locallibrary also reads from a drive's
+  edit journal, its records or a plugin, where a newer version's keys are left out: an edit in
+  `edit.*`, a cue change, an analysis, a provider's metadata.
 - Requests run concurrently, on two pools of workers: quick reads (`tracks.query`, `track.*`
   but `track.fields`, `art.*` previews and paths, `drive.library`, `playlists.tree`,
   `tracks.get`, `tracks.analysis`, `cues.list`, `tags.list`, `drives.*`, listings) in one,

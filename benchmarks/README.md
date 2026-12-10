@@ -114,6 +114,12 @@ and `tools/budgets/measure-release.sh`) and fails a metric whose runs spread ove
 allowance, with `tools/budgets/cli.ts noise`. Widen that allowance, with a `Budget-Raise: <metric>
 +0: <why>` trailer.
 
+A whole command's instruction count also moves when code it never runs changes, because the
+binary's layout and inlining shift with it. Each of `cli`'s metrics keeps that shift as `noise`: the
+most a merge group that changed none of the command's code moved it, read from the merge queue's
+`release-budgets` artifacts. `tools/budgets/allowances.test.ts` fails an allowance under twice its
+`noise`. When a group moves a command further without touching it, raise both (LOC-1435).
+
 ## Adding a metric
 
 Add it to its area's file with an `allowance` and a sentence on what it measures, and write it to
