@@ -72,8 +72,8 @@ pub(super) struct LoginArgs {
     /// without one)
     #[arg(long)]
     session_file: bool,
-    /// Also allow publishing your My Settings, profile and sets (those three record types, nothing
-    /// else); publishing asks for this when it's needed
+    /// Also allow publishing and taking down your My Settings, profile, sets, recordings, Picks, shared
+    /// playlists and locks, and nothing else; publishing asks for this when it's needed
     #[arg(long)]
     publish: bool,
     /// Also allow this scope (repeatable), as AT Protocol permissions write one: repo:NSID lets a
@@ -336,13 +336,13 @@ fn render_details(a: &AccountInfo) {
     }
     // The player's sign-in may publish its keys and nothing else.
     let keys = |s: &String| s == atmosphere::KEYBINDS_SCOPE;
-    let publishes = a.scopes.iter().any(|s| !keys(s) && atmosphere::PUBLISH_SCOPES.contains(&s.as_str()));
+    let publishes = a.scopes.iter().any(|s| atmosphere::PUBLISH_SCOPES.contains(&s.as_str()));
     let publishes_keys = a.scopes.iter().any(keys);
     let reports = a.scopes.iter().any(|s| s == atmosphere::REPORT_SCOPE);
     let known = |s: &String| {
         [
             &atmosphere::DEFAULT_SCOPES[..],
-            &[atmosphere::REPORT_SCOPE, atmosphere::UPLOAD_SCOPE],
+            &[atmosphere::REPORT_SCOPE, atmosphere::UPLOAD_SCOPE, atmosphere::KEYBINDS_SCOPE],
             &atmosphere::PUBLISH_SCOPES,
         ]
         .concat()
