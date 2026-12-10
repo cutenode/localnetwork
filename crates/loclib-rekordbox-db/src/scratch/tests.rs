@@ -348,7 +348,18 @@ fn a_test_process_makes_and_sweeps_folders_in_a_root_of_its_own() {
     assert!(left.join("master.db").is_file());
     let root = tempfile::tempdir().unwrap();
     test_root(root.path());
-    assert_eq!(folder_in(&super::root()).unwrap().path().parent().unwrap(), root.path());
+    assert_eq!(folder_in(&super::root(true)).unwrap().path().parent().unwrap(), root.path());
+}
+
+/// A test process that only sweeps (every read of a `master.db` does) leaves no root of its own
+/// behind, and what an ended process with the same id left there is gone all the same.
+#[test]
+fn a_test_process_that_only_sweeps_leaves_no_root() {
+    let own = std::env::temp_dir().join("locallibrary-scratch-tests").join(std::process::id().to_string());
+    std::fs::create_dir_all(&own).unwrap();
+    made(&own, &format!("{PREFIX}STALE2"), &[LOCK, "master.db"]);
+    sweep();
+    assert!(!own.exists());
 }
 
 /// On Windows a folder's access list lets in the current user alone, whatever the temporary

@@ -106,12 +106,13 @@ impl std::fmt::Debug for Folder {
 /// one yet.
 pub fn folder() -> Result<Folder> {
     sweep();
-    folder_in(&root())
+    folder_in(&root(true))
 }
 
-/// The folder [`Folder`]s are made in and [`sweep`] looks in: the temporary folder.
+/// The folder [`Folder`]s are made in and [`sweep`] looks in: the temporary folder, which is
+/// there already (`make` is for tests' own root).
 #[cfg(not(any(test, feature = "test-util")))]
-fn root() -> PathBuf {
+fn root(_make: bool) -> PathBuf {
     std::env::temp_dir()
 }
 
@@ -120,14 +121,17 @@ fn root() -> PathBuf {
 /// ([`test_root`]), else one for this process alone, named by its id, in
 /// `locallibrary-scratch-tests` in the temporary folder. A sweep there finds only what this
 /// process made, so what it does doesn't change with the tests running beside it. What an ended
-/// process with the same id left there is removed first.
+/// process with the same id left there is removed first. It's made only when `make`, for a folder
+/// to go in, so a process that only sweeps leaves nothing behind.
 #[cfg(any(test, feature = "test-util"))]
-fn root() -> PathBuf {
+fn root(make: bool) -> PathBuf {
     static EMPTIED: Once = Once::new();
     TEST_ROOT.with_borrow(Clone::clone).unwrap_or_else(|| {
         let own = std::env::temp_dir().join("locallibrary-scratch-tests").join(std::process::id().to_string());
         EMPTIED.call_once(|| drop(std::fs::remove_dir_all(&own)));
-        let _ = std::fs::create_dir_all(&own);
+        if make {
+            let _ = std::fs::create_dir_all(&own);
+        }
         own
     })
 }
@@ -182,7 +186,7 @@ pub(crate) fn folder_in(root: &Path) -> Result<Folder> {
 pub fn sweep() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
-        sweep_in(&root(), GRACE);
+        sweep_in(&root(false), GRACE);
     });
 }
 
