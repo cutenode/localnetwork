@@ -9829,6 +9829,7 @@
     },
     "PlaylistPublishRequest": {
       "type": "object",
+      "additionalProperties": false,
       "required": [
         "drive",
         "playlist"
