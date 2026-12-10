@@ -116,14 +116,19 @@ fn root() -> PathBuf {
 }
 
 /// The folder [`Folder`]s are made in and [`sweep`] looks in. Tests never sweep the real
-/// temporary folder: a thread's own when it set one ([`test_root`]), else
-/// `locallibrary-scratch-tests` in the temporary folder, one for every test process.
+/// temporary folder, nor another test process's folders: a thread's own when it set one
+/// ([`test_root`]), else one for this process alone, named by its id, in
+/// `locallibrary-scratch-tests` in the temporary folder. A sweep there finds only what this
+/// process made, so what it does doesn't change with the tests running beside it. What an ended
+/// process with the same id left there is removed first.
 #[cfg(any(test, feature = "test-util"))]
 fn root() -> PathBuf {
+    static EMPTIED: Once = Once::new();
     TEST_ROOT.with_borrow(Clone::clone).unwrap_or_else(|| {
-        let shared = std::env::temp_dir().join("locallibrary-scratch-tests");
-        let _ = std::fs::create_dir_all(&shared);
-        shared
+        let own = std::env::temp_dir().join("locallibrary-scratch-tests").join(std::process::id().to_string());
+        EMPTIED.call_once(|| drop(std::fs::remove_dir_all(&own)));
+        let _ = std::fs::create_dir_all(&own);
+        own
     })
 }
 

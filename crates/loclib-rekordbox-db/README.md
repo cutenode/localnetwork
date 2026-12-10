@@ -118,8 +118,9 @@ makes sweeps away folders nobody holds, with the `.tmp*` folders earlier version
 `master.db` and `exportLibrary.db` into. A sweep only looks into this user's own folders, and
 removes one without a lock, or an earlier version's, only when it holds nothing but the files
 those leave. Every connection to a decrypted copy keeps SQLite's temporary tables and sorts in
-memory (`temp_store`), and the buffers decrypted here are zeroed once done with. Tests make their
-folders in `locallibrary-scratch-tests` in the temporary folder, so they never sweep it.
+memory (`temp_store`), and the buffers decrypted here are zeroed once done with. Each test
+process makes its folders in one of its own in `locallibrary-scratch-tests` in the temporary
+folder, so tests never sweep the temporary folder or each other's folders.
 
 ## Features
 
