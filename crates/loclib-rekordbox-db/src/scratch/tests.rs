@@ -270,16 +270,123 @@ fn a_sweep_removes_every_shape_earlier_versions_left() {
     assert_eq!(names(root.path()), kept);
 }
 
-/// Without a root of their own, tests' folders go in one folder of the temporary folder for
-/// them, never in the temporary folder itself, which their sweep would look into.
+/// Whatever a temporary folder holds, a sweep removes what ended processes left (ours with a
+/// lock nobody holds, and ours without one or an earlier version's once old, holding only what
+/// those leave) and nothing else.
+#[hegel::test(test_cases = 100)]
+fn prop_a_sweep_removes_what_ended_processes_left_and_nothing_else(tc: hegel::TestCase) {
+    use hegel::generators as gs;
+    let root = tempfile::tempdir().unwrap();
+    let old = tc.draw(gs::booleans());
+    let ours = || tc.draw(gs::vecs(gs::sampled_from(OURS[1..].to_vec())).max_size(3));
+    let earlier = || tc.draw(gs::vecs(gs::sampled_from(LEGACY.to_vec())).max_size(3));
+    let (mut held, mut gone) = (Vec::new(), Vec::new());
+    for (i, kind) in tc.draw(gs::vecs(gs::integers::<u8>().max_value(8)).max_size(12)).into_iter().enumerate() {
+        let name = |prefix: &str| format!("{prefix}{i:06}");
+        match kind {
+            // In use.
+            0 => held.push(folder_in(root.path()).unwrap()),
+            // Its process ended: its lock file is there and nobody holds it.
+            1 => {
+                let dir = made(root.path(), &name(PREFIX), &[&[LOCK][..], &ours()].concat());
+                if tc.draw(gs::booleans()) {
+                    std::fs::create_dir(dir.join("nested")).unwrap();
+                }
+                gone.push(dir);
+            }
+            // Being made, or killed before its lock was: no lock file yet.
+            2 => {
+                let dir = made(root.path(), &name(PREFIX), &[&[MAKING][..], &ours()].concat());
+                if old {
+                    gone.push(dir);
+                }
+            }
+            // Without a lock, holding what none of ours does: someone else's.
+            3 => drop(made(root.path(), &name(PREFIX), &[&["notes.txt"][..], &ours()].concat())),
+            4 => std::fs::create_dir(made(root.path(), &name(PREFIX), &[]).join("master.db")).unwrap(),
+            // An earlier version's, with a copy in it.
+            5 => {
+                let copy = tc.draw(gs::sampled_from(LEGACY_COPIES.to_vec()));
+                let dir = made(root.path(), &name(LEGACY_PREFIX), &[&[copy][..], &earlier()].concat());
+                if old {
+                    gone.push(dir);
+                }
+            }
+            // An earlier version's name without a copy, a file named as ours, or another name.
+            6 => {
+                let beside: Vec<&str> = earlier().into_iter().filter(|f| !LEGACY_COPIES.contains(f)).collect();
+                made(root.path(), &name(LEGACY_PREFIX), &beside);
+            }
+            7 => std::fs::write(root.path().join(name(PREFIX)), b"x").unwrap(),
+            _ => drop(made(root.path(), &name("rekordbox-"), &[LOCK, "master.db"])),
+        }
+    }
+    let mut removed = sweep_in(root.path(), if old { Duration::ZERO } else { GRACE });
+    removed.sort();
+    gone.sort();
+    assert_eq!(removed, gone);
+    assert!(held.iter().all(|f| f.path().join(LOCK).is_file()));
+}
+
+/// Without a root of their own, a test process's folders go in a folder of the temporary folder
+/// for that process alone, which its sweep looks in: never the temporary folder itself, nor
+/// another test process's folders. What an ended process with the same id left there is gone
+/// first. (nextest runs each test in a process of its own, so this is the process's first.)
 #[test]
-fn tests_make_folders_outside_the_temporary_folder() {
+fn a_test_process_makes_and_sweeps_folders_in_a_root_of_its_own() {
+    let tests = std::env::temp_dir().join("locallibrary-scratch-tests");
+    let own = tests.join(std::process::id().to_string());
+    std::fs::create_dir_all(&own).unwrap();
+    made(&own, &format!("{PREFIX}STALE1"), &[LOCK, "master.db"]);
+    std::fs::write(own.join("notes.txt"), b"x").unwrap();
+    // Another test process's root, with a folder nobody holds the lock of.
+    let other = tempfile::tempdir_in(&tests).unwrap();
+    let left = made(other.path(), &format!("{PREFIX}LEFT01"), &[LOCK, "master.db"]);
     let folder = folder().unwrap();
-    let parent = folder.path().parent().unwrap();
-    assert_eq!(parent, std::env::temp_dir().join("locallibrary-scratch-tests"));
+    assert_eq!(folder.path().parent().unwrap(), own);
+    assert_eq!(names(&own), [folder.path().file_name().unwrap().to_string_lossy()]);
+    assert!(left.join("master.db").is_file());
     let root = tempfile::tempdir().unwrap();
     test_root(root.path());
     assert_eq!(folder_in(&super::root()).unwrap().path().parent().unwrap(), root.path());
+}
+
+/// What the child [`a_test_process_leaves_nothing_behind`] starts does: `sweep`, `dropped` or `kept`.
+const LEAVES: &str = "LOCALLIBRARY_TEST_LEAVES";
+
+/// Once a test process exits, nothing of its own is left in `locallibrary-scratch-tests`: not
+/// after a sweep alone, nor a folder it dropped, nor (Unix) one it never dropped, as when it calls
+/// `exit` with one open. Windows can't remove that one, its lock file still open.
+#[test]
+fn a_test_process_leaves_nothing_behind() {
+    let modes: &[&str] = if cfg!(unix) { &["sweep", "dropped", "kept"] } else { &["sweep", "dropped"] };
+    for mode in modes {
+        let tmp = tempfile::tempdir().unwrap();
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["scratch::tests::leaves", "--exact", "--ignored", "--test-threads=1"])
+            .env(LEAVES, mode)
+            .envs(["TMPDIR", "TMP", "TEMP"].map(|v| (v, tmp.path())))
+            .stdout(std::process::Stdio::null())
+            .status()
+            .unwrap();
+        assert!(status.success(), "{mode}");
+        assert_eq!(names(&tmp.path().join("locallibrary-scratch-tests")), Vec::<String>::new(), "{mode}");
+    }
+}
+
+/// The child [`a_test_process_leaves_nothing_behind`] starts.
+#[test]
+#[ignore = "started by a_test_process_leaves_nothing_behind"]
+fn leaves() {
+    let Ok(mode) = std::env::var(LEAVES) else { return };
+    sweep();
+    if mode != "sweep" {
+        let folder = folder().unwrap();
+        std::fs::write(folder.path().join("master.db"), b"decrypted").unwrap();
+        if mode == "kept" {
+            std::mem::forget(folder);
+        }
+    }
 }
 
 /// On Windows a folder's access list lets in the current user alone, whatever the temporary
