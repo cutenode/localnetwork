@@ -561,9 +561,21 @@ pub fn fit(s: &str, width: usize) -> String {
 /// the store.
 pub fn fit_with(s: &str, width: usize, ellipsis: &str) -> String {
     use unicode_width::UnicodeWidthStr;
-    let s = clip(&printable(s), width, ellipsis);
-    let pad = width.saturating_sub(s.width());
-    format!("{s}{}", " ".repeat(pad))
+    let s = printable(s);
+    // Measured once and built in one allocation: a table fits thousands of cells.
+    let (s, used) = match s.width() {
+        used if used <= width => (s, used),
+        _ => {
+            let clipped = clip(&s, width, ellipsis);
+            let used = clipped.width();
+            (clipped.into(), used)
+        }
+    };
+    let pad = width - used;
+    let mut out = String::with_capacity(s.len() + pad);
+    out.push_str(&s);
+    out.extend(std::iter::repeat_n(' ', pad));
+    out
 }
 
 /// At most `max` columns of `s`, measured as a terminal (and ratatui) measures them: CJK and

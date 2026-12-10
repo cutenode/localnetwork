@@ -1432,7 +1432,7 @@ pub fn fleet_status(s: &api::FleetStatus) {
 }
 
 fn drive_name(d: &locallibrary::DeviceInfo) -> String {
-    printable(d.name.as_ref().unwrap_or(&d.volume_name))
+    printable(d.name.as_ref().unwrap_or(&d.volume_name)).into_owned()
 }
 
 /// What else to know of a mounted drive: write protection, space, an export over recorded edits,

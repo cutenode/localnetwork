@@ -1,19 +1,28 @@
 //! Text from outside (a drive, the store, an import, a plugin) as it can be shown on a terminal.
 
+use std::borrow::Cow;
+
 /// `line` without terminal escape sequences or other control characters, which would draw on a
 /// terminal UI's screen: a newline, a carriage return or a tab is a space.
-pub fn printable(line: &str) -> String {
+pub fn printable(line: &str) -> Cow<'_, str> {
     shown(line, false)
 }
 
 /// [`printable`] for text drawn as the lines it has (a text view's): its newlines are kept, and
 /// carriage returns left out.
-pub(crate) fn printable_lines(text: &str) -> String {
+pub(crate) fn printable_lines(text: &str) -> Cow<'_, str> {
     shown(text, true)
 }
 
-/// [`printable`], or with `lines` [`printable_lines`].
-fn shown(line: &str, lines: bool) -> String {
+/// [`printable`], or with `lines` [`printable_lines`]. Text with no control character is given
+/// back as it is, without a copy: tables print thousands of cells, nearly all of them plain.
+fn shown(line: &str, lines: bool) -> Cow<'_, str> {
+    // Every control character is a byte under 0x20, 0x7f, or U+0080 to U+009F, which UTF-8
+    // starts with 0xc2. That byte starts other characters too (`£`, `°`), which are copied as
+    // they are.
+    if !line.bytes().any(|b| b < 0x20 || b == 0x7f || b == 0xc2) {
+        return Cow::Borrowed(line);
+    }
     let mut out = String::with_capacity(line.len());
     let mut chars = line.chars();
     while let Some(c) = chars.next() {
@@ -41,5 +50,5 @@ fn shown(line: &str, lines: bool) -> String {
             c => out.push(c),
         }
     }
-    out
+    Cow::Owned(out)
 }

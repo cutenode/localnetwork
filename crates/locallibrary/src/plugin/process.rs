@@ -304,7 +304,7 @@ fn process_elevated() -> bool {
 /// them as they print too ([`net::State::saw`]).
 pub(crate) fn printable_value(v: &mut Value) {
     match v {
-        Value::String(s) if s.contains(char::is_control) => *s = printable_lines(s),
+        Value::String(s) if s.contains(char::is_control) => *s = printable_lines(s).into_owned(),
         v => printable_in(v),
     }
 }
@@ -313,19 +313,19 @@ pub(crate) fn printable_value(v: &mut Value) {
 fn printable_in(v: &mut Value) {
     let unprintable = |s: &str| s.contains(char::is_control);
     match v {
-        Value::String(s) if unprintable(s) => *s = printable(s),
+        Value::String(s) if unprintable(s) => *s = printable(s).into_owned(),
         Value::Array(list) => list.iter_mut().for_each(printable_in),
         Value::Object(map) => {
             let text_view = map.get("kind").and_then(Value::as_str) == Some("text");
             let take = |k: &str, v: &mut Value| match v {
-                Value::String(text) if text_view && k == "text" => *text = printable_lines(text),
+                Value::String(text) if text_view && k == "text" => *text = printable_lines(text).into_owned(),
                 v => printable_in(v),
             };
             match map.keys().any(|k| unprintable(k)) {
                 true => {
                     let printed = std::mem::take(map).into_iter().map(|(k, mut v)| {
                         take(&k, &mut v);
-                        (printable(&k), v)
+                        (printable(&k).into_owned(), v)
                     });
                     *map = printed.collect();
                 }

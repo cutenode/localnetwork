@@ -95,7 +95,7 @@ impl State {
     pub(crate) fn saw(&self, secret: &str) {
         let encoded: String = form_urlencoded::byte_serialize(secret.as_bytes()).collect();
         let mut seen = lock(&self.seen);
-        for spelt in [secret.to_string(), encoded, printable(secret)] {
+        for spelt in [secret.to_string(), encoded, printable(secret).into_owned()] {
             if !spelt.is_empty() && !seen.contains(&spelt) {
                 seen.push(spelt);
             }
