@@ -55,7 +55,7 @@ const profile: ProfileView = {
 
 it('shows staff the profile to list, and flags a change since the request and a solo project that would list them twice', async () => {
 	await render(Page, {
-		params: { rkey: '3req' },
+		params: { did: 'did:plc:dj', rkey: '3req' },
 		data: {
 			viewer: staff,
 			pendingRequests: 1,
@@ -105,7 +105,7 @@ const base = {
 
 it('starts a decision with no outcome picked, and lists the managers a claim would join', async () => {
 	await render(Page, {
-		params: { rkey: '3kclaim' },
+		params: { did: 'did:plc:dj', rkey: '3kclaim' },
 		data: {
 			...base,
 			request: projectRequest('claim', {
@@ -145,7 +145,7 @@ const djClaim = (overrides: Partial<RequestView> = {}) =>
 
 it("shows staff the unclaimed DJ a claim is for, with the host's links to check, and says when someone else got it first", async () => {
 	await render(Page, {
-		params: { rkey: '3kclaim' },
+		params: { did: 'did:plc:dj', rkey: '3kclaim' },
 		data: {
 			...base,
 			project: null,
@@ -170,7 +170,7 @@ it("shows staff the unclaimed DJ a claim is for, with the host's links to check,
 
 it('offers to approve a claim on an unclaimed DJ, and says what the last decision did', async () => {
 	await render(Page, {
-		params: { rkey: '3kclaim' },
+		params: { did: 'did:plc:dj', rkey: '3kclaim' },
 		data: { ...base, project: null, managers: [], request: djClaim(), decided: 'Approved, and the DJ is theirs now' },
 		form: null
 	});
@@ -183,7 +183,7 @@ it('offers to approve a claim on an unclaimed DJ, and says what the last decisio
 
 it('warns about a stale pending request and says what the last decision did', async () => {
 	await render(Page, {
-		params: { rkey: '3kupdate' },
+		params: { did: 'did:plc:dj', rkey: '3kupdate' },
 		data: { ...base, stale: true, decided: 'Approved and published' },
 		form: null
 	});
@@ -197,7 +197,7 @@ it('warns about a stale pending request and says what the last decision did', as
 
 it('shows an approved request as the changes it published', async () => {
 	await render(Page, {
-		params: { rkey: '3kupdate' },
+		params: { did: 'did:plc:dj', rkey: '3kupdate' },
 		data: {
 			...base,
 			request: projectRequest('update', {
@@ -215,7 +215,12 @@ it('shows an approved request as the changes it published', async () => {
 
 it("warns before approving an avatar the site can't show, in place of the broken image", async () => {
 	const svg = { type: 'image/svg+xml', shown: false };
-	const { rerender } = await render(Page, { params: { rkey: '3kupdate' }, data: { ...base, avatar: svg }, form: null });
+
+	const { rerender } = await render(Page, {
+		params: { did: 'did:plc:dj', rkey: '3kupdate' },
+		data: { ...base, avatar: svg },
+		form: null
+	});
 
 	const warning = page.getByText(/Their avatar is image\/svg\+xml, which the site can't show/);
 	const image = page.getByRole('img', { name: 'Proposed' });
@@ -238,7 +243,7 @@ it('tells staff when the requester deleted what a decided request said', async (
 	};
 
 	const { rerender } = await render(Page, {
-		params: { rkey: '3kupdate' },
+		params: { did: 'did:plc:dj', rkey: '3kupdate' },
 		data: { ...base, request: projectRequest('update', decided) },
 		form: null
 	});

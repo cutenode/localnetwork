@@ -2,6 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { bookingGroup, isBookedSide } from '#lib/bookings.page-only.ts';
 import { formatDate, nightLabel, pluralize, requestTitle, timeAgo, accountLabel } from '#lib/format.ts';
 import type { NeedsRow, NightRow } from '#lib/home.ts';
+import { requestHref } from '#lib/requests.ts';
 import type {
 	BookingThreadView,
 	PerformerLink,
@@ -90,7 +91,7 @@ const requestRow = (request: RequestView, now: number): NeedsRow => ({
 	scope: requestTitle(request),
 	title: 'Update your review request',
 	detail: `${requestTitle(request)} · Staff asked for changes · ${timeAgo(request.decision?.at ?? request.updatedAt, now)}`,
-	href: `/dashboard/account/requests/${request.rkey}`,
+	href: requestHref(request),
 	action: 'Update'
 });
 

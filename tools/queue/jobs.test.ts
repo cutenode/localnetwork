@@ -81,7 +81,8 @@ const added = (...files: string[]): [string, string][] => files.map((file) => ['
 
 const POLICY = 'repo_checks_policy';
 
-// Not Windows or the release budgets: they wait for the merge queue (LOC-1327).
+// Not Windows, which waits for the merge queue (LOC-1327), or the release budgets, which leave out
+// the tests and run for the Rust that ships (LOC-1407).
 const RUST = ['locallibrary_linux', 'locallibrary_budgets'];
 
 const WEB_CODE = ['web_verify', 'web_integration', 'web_e2e', 'web_lighthouse', 'web_docker'];
@@ -364,7 +365,7 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 				...added('apps/locallibrary/changes/loc-262-end-warning-wash.md'),
 				...modified('apps/locallibrary/docs/player.md', 'apps/locallibrary/src/tui/ui.rs')
 			],
-			[...RUST, 'mix_report', 'web_docs', POLICY]
+			[...RUST, 'locallibrary_release', 'mix_report', 'web_docs', POLICY]
 		],
 		[
 			'#745, a guide the Rust tests read',
@@ -374,7 +375,7 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 		[
 			"#600, the plugins' manifests, compiled into the release",
 			modified('crates/loclib-plugin/README.md', 'plugins/accounts/google-account/locallibrary-plugin.toml'),
-			[...RUST, 'locallibrary_docs', 'locallibrary_fuzz', 'mix_report', POLICY]
+			[...RUST, 'locallibrary_docs', 'locallibrary_fuzz', 'locallibrary_release', 'mix_report', POLICY]
 		],
 		[
 			'#677, the fuzz targets and their aliases',
@@ -386,6 +387,7 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 				'locallibrary_deny',
 				'locallibrary_dist',
 				'locallibrary_fuzz',
+				'locallibrary_release',
 				'mix_report',
 				POLICY
 			]
@@ -409,7 +411,11 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 			[...RUST, ...WEB_CODE, 'repo_checks_lexicons', 'web_fuzz', POLICY]
 		],
 		['line endings', modified('.gitattributes'), [...RUST, POLICY]],
-		['the fuzzed plugin', modified('plugins/interop/src/lib.rs'), [...RUST, 'locallibrary_fuzz', 'mix_report', POLICY]],
+		[
+			'the fuzzed plugin',
+			modified('plugins/interop/src/lib.rs'),
+			[...RUST, 'locallibrary_fuzz', 'locallibrary_release', 'mix_report', POLICY]
+		],
 		['the install guide', modified('apps/locallibrary/docs/install.md'), ['web_docs', 'web_e2e', 'web_docker']],
 		["a guide's text", modified('apps/locallibrary/docs/drives.md'), ['web_docs']],
 		[
@@ -441,12 +447,12 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 		[
 			'a library crate',
 			modified('crates/loclib-audio/src/mp4.rs'),
-			[...RUST, 'locallibrary_fuzz', 'locallibrary_semver', 'mix_report', POLICY]
+			[...RUST, 'locallibrary_fuzz', 'locallibrary_release', 'locallibrary_semver', 'mix_report', POLICY]
 		],
 		[
 			'the commands each build has',
 			modified('apps/locallibrary/src/main.rs'),
-			[...RUST, 'locallibrary_commands', 'mix_report', POLICY]
+			[...RUST, 'locallibrary_commands', 'locallibrary_release', 'mix_report', POLICY]
 		],
 		[
 			'the pages a fuzz target starts from',
@@ -496,6 +502,7 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 				'locallibrary_budgets',
 				'locallibrary_coverage',
 				'locallibrary_fuzz',
+				'locallibrary_release',
 				'repo_checks_bombadil',
 				'web_fuzz',
 				POLICY

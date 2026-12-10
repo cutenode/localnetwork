@@ -29,7 +29,7 @@ import { load as adminAuditEntry } from '../../src/routes/admin/audit/[id]/+page
 import { load as adminOverview } from '../../src/routes/admin/+page.server.ts';
 import { load as adminProject } from '../../src/routes/admin/projects/[slug]/+page.server.ts';
 import { load as adminProjects } from '../../src/routes/admin/projects/+page.server.ts';
-import { load as adminRequest } from '../../src/routes/admin/requests/[rkey]/+page.server.ts';
+import { load as adminRequest } from '../../src/routes/admin/requests/[did]/[rkey]/+page.server.ts';
 import { load as adminRequests } from '../../src/routes/admin/requests/+page.server.ts';
 import { actions as proposeChanges } from '../../src/routes/dashboard/projects/[slug]/profile/+page.server.ts';
 import { load as projectPage } from '../../src/routes/projects/[slug]/+page.server.ts';
@@ -420,8 +420,8 @@ describe('Local Network on a real atproto spaces network', () => {
 		});
 
 		const review = await adminRequest({
-			params: { rkey: request.rkey },
-			url: new URL(`http://localhost/admin/requests/${request.rkey}`),
+			params: { did: request.repoDid, rkey: request.rkey },
+			url: new URL(`http://localhost/admin/requests/${request.repoDid}/${request.rkey}`),
 			locals: { app: net.app, viewer: await net.viewer('ada'), log: silentLogger, flags: flagsOff }
 		});
 
