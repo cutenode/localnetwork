@@ -87,7 +87,7 @@ describe('for a DJ', () => {
 	async function booking(performer = f.team.uri, confirm = true) {
 		const promoter = await f.t.viewer(PROMOTER);
 		await f.t.turnOn(PROMOTER, 'promoter');
-		const space = await f.t.bookings.start({ actor: promoter, projectUri: performer, show: asked, message: 'Free?' });
+		const space = await f.t.bookings.start({ actor: promoter, performerUri: performer, show: asked, message: 'Free?' });
 
 		if (confirm) {
 			await f.t.bookings.message({ actor: await f.t.viewer(DJ), space, text: 'Yes' });
@@ -138,27 +138,6 @@ describe('for a DJ', () => {
 
 		for (const skey of [open, theirs, 'missing'])
 			expect(await loaded('new', `?booking=${skey}`)).toMatchObject({ values: showFormDefaults, booking: null });
-	});
-
-	it("opens the DJ's own empty form from a confirmed booking with an act they manage: only a DJ announces", async () => {
-		const admin = await f.t.viewer(ADMIN);
-
-		const profile = {
-			name: 'Night Crew',
-			kind: 'duo',
-			genres: ['techno'],
-			location: { city: 'Berlin', country: 'DE' }
-		};
-
-		const act = await f.t.projectAdmin.create({ actor: admin, profile });
-		await f.t.projectAdmin.setManagers({ actor: admin, project: act, managers: [DJ] });
-		const skey = await booking(act.uri);
-
-		expect(await loaded('new', `?booking=${skey}`)).toMatchObject({
-			values: showFormDefaults,
-			booking: null,
-			performer: { uri: f.team.uri }
-		});
 	});
 
 	/** What the thread for the booking `skey` shows PROMOTER: its status, its timeline, and the shows it links to. */

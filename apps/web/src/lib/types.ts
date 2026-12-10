@@ -676,8 +676,8 @@ export type BookingThreadView = {
 	status: string;
 	title: string | null;
 	showDate: string | null;
-	/** Who the inquiry went to: an act (with its project's `slug`) or a listed DJ (no slug), with their public page. */
-	project: { uri: string; slug: string | null; name: string; href: string } | null;
+	/** Who the inquiry went to: a listed DJ, with their public page. */
+	performer: PerformerLink | null;
 	promoter: AccountView;
 	participants: (AccountView & { role: BookingRole })[];
 	/** Who wrote in the thread last (a message, the inquiry, or a status change), to tell whose turn it is. */
@@ -689,14 +689,14 @@ export type BookingThreadView = {
 /** A thread in the bookings list, where a closed one keeps why: `withdrawn` is a cancelled inquiry nobody confirmed. */
 export type BookingListThread = BookingThreadView & { withdrawn: boolean };
 
-/** What the directory adds to threads, by their space. */
-export type ThreadProjects = Map<string, NonNullable<BookingThreadView['project']>>;
+/** Who each thread is with, by its space. */
+export type ThreadPerformers = Map<string, PerformerLink>;
 
 /** The shows a booking thread links to, which its page shows beside the details. */
 export type BookingShowLinks = {
 	/** The key of the planner show the inquiry started from. Only the promoter gets it: the planner is their own space. */
 	plannerShow: string | null;
-	/** The public show a manager announced from the thread, as the account that wrote it and its key. */
+	/** The public show the performer's side announced from the thread, as the account that wrote it and its key. */
 	announcedShow: { did: string; rkey: string } | null;
 };
 
@@ -767,12 +767,12 @@ export type InboxSubjectView = {
 	unread: boolean;
 };
 
-export type PlannerSaveView = { rkey: string; project: string; note?: string; createdAt: string };
+export type PlannerSaveView = { rkey: string; performer: string; note?: string; createdAt: string };
 
 export type PlannerShowView = {
 	rkey: string;
 	details: ShowDetails;
-	lineup: { project: string; slot?: string; status?: string }[];
+	lineup: { performer: string; slot?: string; status?: string }[];
 	/** The languages the show's notes are written in. */
 	langs?: string[];
 	createdAt: string;

@@ -52,7 +52,7 @@ const roleIn = (thread: BookingThreadView, did: string) =>
 /** A thread waiting on `viewer`, with its night first when it has one. */
 function bookingRow(thread: BookingThreadView, viewer: Viewer, now: number): NeedsRow {
 	const title = thread.title ?? 'a booking';
-	const act = thread.project?.name;
+	const act = thread.performer?.name;
 	const isBooked = isBookedSide(roleIn(thread, viewer.did));
 	const isPast = !!thread.showDate && dayOf(thread.showDate) < today(now);
 	const night = thread.showDate ? nightLabel(thread.showDate) : 'No date yet';
@@ -171,7 +171,7 @@ export function withOthers(threads: BookingThreadView[], requests: RequestView[]
 
 const bookingNight = (thread: BookingThreadView, did: string): NightRow => {
 	const isConfirmed = thread.status === 'confirmed';
-	const act = thread.project?.name;
+	const act = thread.performer?.name;
 
 	return {
 		key: thread.skey,
@@ -277,11 +277,11 @@ export async function nextNights(
 
 	const nights = [...once.values()].sort((a, b) => a.date.localeCompare(b.date));
 
-	// Asked about one night twice, an act has to choose; a promoter asking two acts is building a lineup.
+	// Asked about one night twice, a performer has to choose; a promoter asking two is building a lineup.
 	const asked = new Set(
 		booked
 			.values()
-			.filter((thread) => roleIn(thread, viewer.did) === 'manager')
+			.filter((thread) => isBookedSide(roleIn(thread, viewer.did)))
 			.map((thread) => thread.skey)
 	);
 

@@ -356,7 +356,7 @@ it('saves a DJ to the planner, and removes them again', async () => {
 	await maraDjs();
 	await t.turnOn(FAN, 'promoter');
 	const fan = await t.viewer(FAN);
-	const saved = async () => (await t.planner.saves(fan)).map((save) => save.project);
+	const saved = async () => (await t.planner.saves(fan)).map((save) => save.performer);
 
 	expect(await post('save', fan)).toEqual({ success: 'Saved to your planner' });
 	expect(await saved()).toEqual([`at://${MARA}/${COLLECTION.profile}/self`]);

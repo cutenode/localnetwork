@@ -47,6 +47,7 @@ import { VenueService } from './services/venues';
 import { UnclaimedDjs } from './services/unclaimed-djs';
 import { VenueRules } from './services/venue-rules';
 import { EventService } from './services/events';
+import { ManagerSpaces } from './services/manager-spaces';
 import { PerformerService } from './services/performer-registry';
 import { PerformerTeams } from './services/performer-teams';
 import { PerformerSearch } from './services/performers';
@@ -286,7 +287,6 @@ export async function createApp(options: CreateAppOptions) {
 	const profiles = new ProfileService(core, indexedRepo, sets, plyr);
 	const planner = new PlannerService(core, profiles);
 	const djListings = new DjListings(core, indexedRepo);
-	const bookings = new BookingService(core, new BookingPerformers(core, projects, profiles, djListings), profiles);
 	const performers = new PerformerSearch(core, happyView, projects, profiles);
 
 	const recordings = new RecordingService(
@@ -313,9 +313,28 @@ export async function createApp(options: CreateAppOptions) {
 		...options.listingSources
 	});
 
-	const sharedSpaces = new SharedSpaces(core, listings, profiles);
+	// A performer's press kit spaces and booking threads follow the people in its space, so a change to them reaches
+	// those spaces too.
+	const sharedSpaces: SharedSpaces = new SharedSpaces(core, listings, profiles, (live): Promise<void> =>
+		teams.syncSpaces(live)
+	);
+
 	const performerRegistry = new PerformerService(core, sharedSpaces, projects, profiles, djListings);
-	const teams = new PerformerTeams(core, performerRegistry, sharedSpaces, profiles);
+
+	const teams = new PerformerTeams(
+		core,
+		performerRegistry,
+		sharedSpaces,
+		profiles,
+		new ManagerSpaces(core, indexedRepo)
+	);
+
+	const bookings = new BookingService(
+		core,
+		new BookingPerformers(core, performerRegistry, profiles, djListings),
+		profiles
+	);
+
 	const shows = new ShowService(core, performerRegistry, happyView, indexedRepo, INDEX_WAIT_MS, flags);
 	const bookingDetails = new BookingDetailsService(core, performerRegistry);
 

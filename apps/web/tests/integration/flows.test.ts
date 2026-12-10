@@ -926,11 +926,29 @@ describe('Local Network on a real atproto spaces network', () => {
 
 	let bookingSpace = '';
 
-	it('opens a private booking space shared only by the promoter and the managers', async () => {
+	/** Neon as a DJ: their profile, which their inquiries and planner entries name. */
+	const neonUri = () => performerUri(net.rootDid, { kind: 'dj', did: net.user('neon').did });
+
+	it("opens a private booking space shared only by the promoter and the DJ's people", async () => {
 		const lee = await net.viewer('lee');
+		const neon = await net.viewer('neon');
+		const ada = await net.viewer('ada');
+		// Neon takes inquiries, staff list them, and Pat answers their bookings as their manager.
+		const own = (await net.app.profiles.get(neon.did))!;
+		const { avatar: _avatar, ...basics } = own.record.basics;
+		await net.app.profiles.save(neon, {
+			basics,
+			performer: own.record.performer ?? {},
+			takesInquiries: true,
+			avatar: 'keep',
+			swap: own.cid
+		});
+		await net.app.djListings.list(ada, neon.did);
+		const neonSpace = await net.app.sharedSpaces.createDj(neon, neon.did);
+		await net.app.sharedSpaces.addPerson(ada, neonSpace, { did: net.user('pat').did, role: 'manager' });
 		bookingSpace = await net.app.bookings.start({
 			actor: lee,
-			projectUri,
+			performerUri: neonUri(),
 			show: { title: 'Rooftop Rave', date: '2026-12-01T22:00:00.000Z', capacity: 300, budgetTier: 'emerging' },
 			message: 'Are you free on the 1st?'
 		});
@@ -960,20 +978,20 @@ describe('Local Network on a real atproto spaces network', () => {
 
 	it("keeps a promoter's planner in a personal space on their own PDS", async () => {
 		const lee = await net.viewer('lee');
-		await net.app.planner.save(lee, projectUri, 'Great for rooftops');
+		await net.app.planner.save(lee, neonUri(), 'Great for rooftops');
 
 		const rkey = await net.app.planner.saveShow(lee, {
 			details: { title: 'Rooftop Rave', capacity: 300 },
-			lineup: [{ project: projectUri, slot: '22:00', status: 'contacted' }]
+			lineup: [{ performer: neonUri(), slot: '22:00', status: 'contacted' }]
 		});
 
 		expect(await net.app.planner.saves(lee)).toEqual([
-			expect.objectContaining({ project: projectUri, note: 'Great for rooftops' })
+			expect.objectContaining({ performer: neonUri(), note: 'Great for rooftops' })
 		]);
 		expect((await net.app.planner.show(lee, rkey))?.lineup[0]).toMatchObject({ status: 'contacted' });
 		const space = await net.user('lee').client.getSpace(plannerSpace(lee.did));
 		expect(space?.policy).toEqual(memberSpacePolicy());
-		await net.app.planner.unsave(lee, projectUri);
+		await net.app.planner.unsave(lee, neonUri());
 		expect(await net.app.planner.saves(lee)).toEqual([]);
 	});
 
@@ -990,7 +1008,7 @@ describe('Local Network on a real atproto spaces network', () => {
 
 		const space = await net.app.bookings.start({
 			actor: remy,
-			projectUri,
+			performerUri: neonUri(),
 			show: { title: 'Dock Party', date: '2026-12-08T22:00:00.000Z', capacity: 200, budgetTier: 'emerging' },
 			message: 'Free on the 8th?'
 		});
@@ -998,11 +1016,11 @@ describe('Local Network on a real atproto spaces network', () => {
 		await net.app.bookings.message({ actor: remy, space, text: 'Doors at ten.' });
 		await net.app.bookings.setStatus({ actor: remy, space, status: 'cancelled' });
 
-		await net.app.planner.save(remy, projectUri);
+		await net.app.planner.save(remy, neonUri());
 		const details = { title: 'Dock Party', capacity: 200 };
 		const rkey = await net.app.planner.saveShow(remy, { details, lineup: [] });
-		await net.app.planner.saveShow(remy, { rkey, details, lineup: [{ project: projectUri, status: 'contacted' }] });
-		await net.app.planner.unsave(remy, projectUri);
+		await net.app.planner.saveShow(remy, { rkey, details, lineup: [{ performer: neonUri(), status: 'contacted' }] });
+		await net.app.planner.unsave(remy, neonUri());
 		await net.app.planner.deleteShow(remy, rkey);
 
 		await net.settle();
@@ -1208,7 +1226,7 @@ describe('Local Network on a real atproto spaces network', () => {
 
 		const space = await net.app.bookings.start({
 			actor: lee,
-			projectUri,
+			performerUri: neonUri(),
 			show: { title: 'Basement', date: '2027-03-01T22:00:00.000Z', capacity: 120, budgetTier: 'emerging' },
 			message: 'Free in March?'
 		});
@@ -1267,39 +1285,35 @@ describe('Local Network on a real atproto spaces network', () => {
 		expect(events.map((event) => event.kind)).toEqual(['inquiry', 'message']);
 	});
 
-	it("moves a project's booking threads with its managers, leaving the promoter in them", async () => {
+	it("moves a DJ's booking threads with the people who answer them, leaving the promoter in them", async () => {
 		const ada = await net.viewer('ada');
 		const lee = await net.viewer('lee');
-		const [pat, neon] = [net.user('pat'), net.user('neon')];
+		const [pat, neon, sol] = [net.user('pat'), net.user('neon'), net.user('sol')];
 		const root = await net.app.core.root();
 
-		let project = await net.app.projectAdmin.create({
-			actor: ada,
-			profile: profile('Night Shift'),
-			managers: [pat.did]
-		});
+		// Sol, a DJ staff list, with Pat answering their bookings.
+		const { uri: dj } = await net.listedDj('sol', 'Night Shift', 'ada', ['pat']);
+		const { space } = (await net.app.performerRegistry.forDj(sol.did))!;
 
 		const show = { title: 'Warehouse' };
-		const open = await net.app.bookings.start({ actor: lee, projectUri: project.uri, show, message: 'Free?' });
-		const settled = await net.app.bookings.start({ actor: lee, projectUri: project.uri, show, message: 'And now?' });
+		const open = await net.app.bookings.start({ actor: lee, performerUri: dj, show, message: 'Free?' });
+		const settled = await net.app.bookings.start({ actor: lee, performerUri: dj, show, message: 'And now?' });
 		await net.app.bookings.setStatus({ actor: await net.viewer('pat'), space: settled, status: 'declined' });
 
-		const members = async (space: string) => (await root.listMembers(space)).map((member) => member.did).sort();
+		const members = async (thread: string) => (await root.listMembers(thread)).map((member) => member.did).sort();
 		const threads = async (did: string) => (await net.app.bookings.threadsFor(did)).map((thread) => thread.space);
 
-		const setManagers = async (dids: string[]) => {
-			project = await net.app.projectAdmin.setManagers({ actor: ada, project, managers: dids });
-		};
-
-		await setManagers([pat.did, neon.did]);
-		expect(await members(open)).toEqual([lee.did, neon.did, pat.did].sort());
-		expect(await members(settled)).toEqual([lee.did, pat.did].sort());
+		// Each change to the DJ's people brings their threads in line (PerformerTeams.syncSpaces).
+		await net.app.sharedSpaces.addPerson(ada, space, { did: neon.did, role: 'manager' });
+		expect(await members(open)).toEqual([lee.did, neon.did, pat.did, sol.did].sort());
+		expect(await members(settled)).toEqual([lee.did, pat.did, sol.did].sort());
 		await net.app.bookings.message({ actor: await net.viewer('neon'), space: open, text: 'Joining in.' });
 
-		await setManagers([neon.did]);
-		await net.app.projects.reconcileManagerSpaces();
-		expect(await members(open)).toEqual([lee.did, neon.did].sort());
-		expect(await members(settled)).toEqual([lee.did]);
+		await net.app.sharedSpaces.removePerson(ada, space, pat.did);
+		// The hourly pass changes nothing more.
+		await net.app.sharedSpaces.reconcile();
+		expect(await members(open)).toEqual([lee.did, neon.did, sol.did].sort());
+		expect(await members(settled)).toEqual([lee.did, sol.did].sort());
 		expect(await threads(pat.did)).not.toContain(open);
 		await expect(
 			net.app.bookings.message({ actor: await net.viewer('pat'), space: open, text: 'Still here?' })

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { BookingRole } from '#lib/bookings.page-only.ts';
 import { HappyViewError } from '#lib/server/happyview/client.ts';
 import { silentLogger } from '#lib/server/logger.ts';
+import { listedDj } from '#lib/server/testing/performers.ts';
 import { ADMIN, DJ, pressKitServices, PROMOTER, STRANGER } from '#lib/server/testing/press-kits.ts';
 import { writtenLog } from '#lib/server/testing/written-log.ts';
 import { djLink, showOf } from '#lib/testing/shows.ts';
@@ -10,11 +11,15 @@ import { accessWaiting, needsCount, needsYou, nextNights, soon, withOthers, type
 
 let f: Awaited<ReturnType<typeof pressKitServices>>;
 
+/** DJ, listed as Neon Tide, by their performer URI. */
+let dj: string;
+
 const NOW = Date.parse('2026-11-06T12:00:00Z');
 
 beforeEach(async () => {
 	f = await pressKitServices();
 	await f.t.turnOn(PROMOTER, 'promoter');
+	dj = await listedDj(f.t, ADMIN, DJ, { name: 'Neon Tide' });
 });
 
 afterEach(async () => {
@@ -25,7 +30,7 @@ afterEach(async () => {
 const inquire = async (title: string, date?: string) =>
 	f.t.bookings.start({
 		actor: await f.t.viewer(PROMOTER),
-		projectUri: f.project.uri,
+		performerUri: dj,
 		show: { title, date: date && `${date}T00:00:00.000Z` },
 		message: 'Free?'
 	});
@@ -141,18 +146,18 @@ describe("a thread the directory can't name", () => {
 		status: 'negotiating',
 		title: null,
 		showDate: '2026-11-20T00:00:00.000Z',
-		project: null,
+		performer: null,
 		promoter: { did: PROMOTER, handle: 'pat.test' },
 		participants: [
 			{ did: PROMOTER, handle: 'pat.test', role: 'promoter' },
-			{ did: DJ, handle: 'neon.test', role: 'manager' }
+			{ did: DJ, handle: 'neon.test', role: 'performer' }
 		],
 		lastAuthor: DJ,
 		lastActivityAt: '2026-11-05T00:00:00.000Z',
 		createdAt: '2026-11-01T00:00:00.000Z'
 	};
 
-	it('still says what to do, without an act to name', async () => {
+	it('still says what to do, without a performer to name', async () => {
 		const app = { bookings: { threadsFor: async () => [thread] }, requests: { list: async () => [] } };
 
 		const [row] = await needsYou(app, await f.t.viewer(PROMOTER), NOW);
@@ -164,7 +169,7 @@ describe("a thread the directory can't name", () => {
 		const app = {
 			shows: { forPerformer: async () => [] },
 			planner: { saves: async () => [], shows: async () => [] },
-			projects: { byUris: async () => new Map() },
+			performerRegistry: f.t.performerRegistry,
 			profiles: f.t.profiles,
 			accounts: f.t.accounts,
 			djListings: f.t.djListings
@@ -263,7 +268,7 @@ describe('withOthers', () => {
 		status: 'open',
 		title: 'Night',
 		showDate: null,
-		project: null,
+		performer: null,
 		promoter: { did: 'did:plc:other', handle: null },
 		participants: [{ did: 'did:plc:me', handle: null, role }],
 		lastAuthor: 'did:plc:me',
@@ -304,7 +309,7 @@ describe('nextNights', () => {
 	const planned = (title: string, date?: string): PlannerShowView => ({
 		rkey: title,
 		details: { title, date, venue: 'Kantine' },
-		lineup: [{ project: f.project.uri }],
+		lineup: [{ performer: dj }],
 		createdAt: '2026-10-01T00:00:00Z'
 	});
 
@@ -332,7 +337,7 @@ describe('nextNights', () => {
 		const app = {
 			shows: { forPerformer: () => answer(shows) },
 			planner: { saves: async () => [], shows: () => answer(plans) },
-			projects: { byUris: async () => new Map() },
+			performerRegistry: f.t.performerRegistry,
 			profiles: f.t.profiles,
 			accounts: f.t.accounts,
 			djListings: f.t.djListings

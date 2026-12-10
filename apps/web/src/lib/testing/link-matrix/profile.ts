@@ -51,6 +51,11 @@ export default {
 		[ACTS]: [{ name: 'Neon Tide', href: '/projects/neon-tide', within: 'Plays in' }],
 		[SETS]: [{ ...SET_PAGE, within: 'Sets' }],
 		[ARTISTS]: [{ ...SET_ARTIST, within: 'Sets' }],
-		[INQUIRY]: [{ name: 'Send inquiry', href: `/dashboard/bookings/new?dj=${NEON.did}` }]
+		[INQUIRY]: [
+			{
+				name: 'Send inquiry',
+				href: `/dashboard/bookings/new?performer=${encodeURIComponent(`at://${NEON.did}/computer.localnetwork.profile/self`)}`
+			}
+		]
 	}
 } satisfies LinkChecks;

@@ -8,11 +8,13 @@ import { USERINPUT } from '../../src/lib/bug-report.ts';
 import { publishLexicons } from '../../src/lib/server/atproto/lexicons.ts';
 import { grantsPublicRecords, grantsSpaces, type OptionalScope } from '../../src/lib/server/atproto/oauth.ts';
 import { AgentRepoClient, type RepoClient } from '../../src/lib/server/atproto/repo-client.ts';
+import { sharedSpace } from '../../src/lib/server/atproto/spaces.ts';
 import { type App, createApp, type CreateAppOptions } from '../../src/lib/server/app.ts';
 import { loadConfig } from '../../src/lib/server/config.ts';
 import type { Section } from '../../src/lib/server/forms/profile.ts';
 import { silentLogger } from '../../src/lib/server/logger.ts';
-import type { Viewer } from '../../src/lib/types.ts';
+import { BERLIN } from '../../src/lib/server/testing/performers.ts';
+import type { PerformerTeam, Viewer } from '../../src/lib/types.ts';
 
 export type TestUser = { did: string; handle: string; client: RepoClient; agent: AtpAgent };
 
@@ -187,8 +189,8 @@ export class TestNetwork {
 
 	/**
 	 * Turns `sections` on in `name`'s profile through the profile form's save, which waits for HappyView to serve it,
-	 * making one with only a name when they have none: only a DJ joins an act as its member, and only a promoter sends
-	 * inquiries or plans.
+	 * making one with only a name when they have none: only a DJ is a performer space's member, and only a promoter
+	 * sends inquiries or plans.
 	 */
 	async turnOn(name: string, ...sections: Section[]): Promise<void> {
 		const viewer = await this.viewer(name);
@@ -204,6 +206,32 @@ export class TestNetwork {
 			avatar: 'keep',
 			swap: existing?.cid ?? null
 		});
+	}
+
+	/**
+	 * `name` as a DJ called `display` in Berlin who takes inquiries, listed in Find DJs by the staff member `admin`, with
+	 * their own space and `managers` (by name) added to it by `admin`. Returns the DJ's team.
+	 */
+	async listedDj(name: string, display: string, admin: string, managers: string[] = []): Promise<PerformerTeam> {
+		const [viewer, staff] = [await this.viewer(name), await this.viewer(admin)];
+
+		await this.app.profiles.save(viewer, {
+			basics: { name: display, location: BERLIN },
+			performer: { genres: ['techno'] },
+			takesInquiries: true,
+			avatar: 'keep',
+			swap: null
+		});
+		await this.app.djListings.list(staff, viewer.did);
+		const { key } = await this.app.teams.ensureDjSpace(viewer, viewer.did);
+
+		for (const manager of managers)
+			await this.app.sharedSpaces.addPerson(staff, sharedSpace(this.rootDid, 'performer', key!), {
+				did: this.user(manager).did,
+				role: 'manager'
+			});
+
+		return this.app.teams.forDj(viewer.did);
 	}
 
 	/** Lets the PDS finish background work (notifications), then syncs every space. */

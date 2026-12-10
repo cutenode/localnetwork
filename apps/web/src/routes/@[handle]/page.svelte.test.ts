@@ -214,7 +214,9 @@ it('offers an inquiry to a listed DJ, or sign-in to send one, but not on their o
 	const signIn = page.getByRole('link', { name: 'Sign in to book' });
 
 	let shown = await open(dj, pat, undefined, { bookable: true });
-	await expect.element(inquiry).toHaveAttribute('href', `/dashboard/bookings/new?dj=${NEON}`);
+	await expect
+		.element(inquiry)
+		.toHaveAttribute('href', `/dashboard/bookings/new?performer=${encodeURIComponent(dj.uri)}`);
 	await shown.unmount();
 
 	shown = await open(dj, null, undefined, { bookable: true });

@@ -143,7 +143,7 @@ Source: [`src/lib/server/services/held-records.ts`](../../src/lib/server/service
 
 ## People in shared spaces
 
-How people join a performer, party or venue space. `SpaceJoins` and the self-service parts of `SharedSpaces` exist without pages; today only the staff console adds, changes and removes people, and an approved venue claim adds the venue's owner, hidden. Starting a party at `/party/new` adds its creator as host; no page starts an act yet (`createAct` has no caller). A DJ's own space starts, with them in it, the first time they save their booking details. Whichever way someone comes in, they become a performer space's member only when their own profile has I play out as a DJ on; otherwise they're told to turn it on, and their invite or request stays.
+How people join a performer, party or venue space. `SpaceJoins` and the self-service parts of `SharedSpaces` exist without pages; today only the staff console adds, changes and removes people, and an approved venue claim adds the venue's owner, hidden. Starting a party at `/party/new` adds its creator as host; no page starts an act yet (`createAct` has no caller). A DJ's own space starts, with them in it, the first time they save their booking details, and each change to its people reaches the DJ's booking threads. Whichever way someone comes in, they become a performer space's member only when their own profile has I play out as a DJ on; otherwise they're told to turn it on, and their invite or request stays.
 
 ```mermaid
 flowchart TD

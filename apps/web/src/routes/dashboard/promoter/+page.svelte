@@ -55,7 +55,7 @@
 					<li class={row}>
 						<div class="flex min-w-0 flex-1 flex-col gap-0.5">
 							<a href="/dashboard/bookings/{thread.skey}" class="truncate text-small font-medium text-fg no-underline after:absolute after:inset-0">{thread.title ?? 'Booking inquiry'}</a>
-							<p class="text-label text-muted">{thread.project?.name ?? 'Unknown project'}{thread.showDate ? ` · ${formatShowDate(thread.showDate)}` : ''}</p>
+							<p class="text-label text-muted">{thread.performer?.name ?? 'Someone no longer here'}{thread.showDate ? ` · ${formatShowDate(thread.showDate)}` : ''}</p>
 						</div>
 						<StatusPill status={thread.status} />
 					</li>

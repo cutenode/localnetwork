@@ -58,7 +58,7 @@ export const actions: Actions = {
 		const form = await request.formData();
 		// The action URL carries the search, so a failed save re-renders the same results.
 		const criteria = criteriaFrom(url.searchParams);
-		const lineup = all(form, 'project', 40).map((project) => ({ project, status: 'considering' as const }));
+		const lineup = all(form, 'project', 40).map((performer) => ({ performer, status: 'considering' as const }));
 
 		const result = await act(async () => {
 			const details: ShowDetails = { title: criteria.title || `Show${criteria.date ? ` on ${criteria.date}` : ''}` };

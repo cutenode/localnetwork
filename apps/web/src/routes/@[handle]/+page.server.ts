@@ -21,7 +21,7 @@ export const load: PageServerLoad = async (event) => {
 
 	if (savable && viewer?.spacesCapable) {
 		try {
-			saved = (await app.planner.saves(viewer)).some((save) => save.project === profile.uri);
+			saved = (await app.planner.saves(viewer)).some((save) => save.performer === profile.uri);
 		} catch (cause) {
 			event.locals.log.debug('could not load planner', { err: cause });
 		}

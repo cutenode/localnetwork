@@ -171,7 +171,7 @@ it("saves the project to the viewer's planner, and takes it out again", async ()
 	await f.t.turnOn(FRIEND, 'promoter');
 
 	expect(await post('save', friend)).toEqual({ success: 'Saved to your planner' });
-	expect((await f.t.planner.saves(friend)).map((save) => save.project)).toEqual([f.project.uri]);
+	expect((await f.t.planner.saves(friend)).map((save) => save.performer)).toEqual([f.project.uri]);
 	expect(await post('unsave', friend)).toEqual({ success: 'Removed from your planner' });
 	expect(await f.t.planner.saves(friend)).toEqual([]);
 });

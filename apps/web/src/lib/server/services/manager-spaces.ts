@@ -1,17 +1,18 @@
 import type { z } from 'zod';
 import { epkGrantSchema } from '#lib/epk-schema.ts';
 import { COLLECTION } from '#lib/nsid.ts';
+import { parsePerformerUri } from '#lib/server/performer-uri.ts';
 import { listAllSpaceRecords, type RootRepoClient } from '../atproto/repo-client';
 import { backstageSpace, epkRequestSpace, epkSpace, rkeyOf } from '../atproto/spaces';
 import type { Core } from '../core';
 import type { IndexedRepo } from '../happyview/indexed';
-import { auditedProjects, openedProjects } from './bookings';
+import { openedPerformers } from './bookings';
 import { type MemberSync, reconcileMembers } from './space-members';
 
 /**
- * Whether a manager who joins the project now has a part in a booking: it's still being worked out, or it's confirmed
- * for a show that hasn't happened yet (or has no date), which the team still announces and plays. Past shows,
- * declines, and cancellations are settled, and their threads stay with the managers who had them.
+ * Whether someone who starts answering a performer's bookings now has a part in one: it's still being worked out, or
+ * it's confirmed for a show that hasn't happened yet (or has no date), which the performer still announces and plays.
+ * Past shows, declines, and cancellations are settled, and their threads stay with the people who had them.
  */
 function isLiveBooking(status: string, showDate: string | null): boolean {
 	if (status === 'open' || status === 'negotiating') return true;
@@ -107,72 +108,35 @@ export class ManagerSpaces {
 	}
 
 	/**
-	 * The project's booking threads: the promoter stays in each, and only live ones take new managers. The promoter can
-	 * rewrite their inquiry to point anywhere, so a thread counts only when a record the root wrote ties it to the
-	 * project: its opening record, or for a thread opened before that named one, its audit entry.
+	 * The performer's booking threads: the promoter stays in each, and only live ones take new people. The promoter can
+	 * rewrite their inquiry to point anywhere, so a thread counts only when the opening record the root wrote names the
+	 * performer. A DJ stays in their own threads as their performer, whoever else answers for them.
 	 */
-	private async bookingSpaces(projectUri: string): Promise<FollowingSpace[]> {
-		const { db } = this.core;
-
-		const named = await Promise.all([
-			db.selectFrom('bookingThread').select('spaceUri').where('projectUri', '=', projectUri).execute(),
-			openedProjects(this.core, projectUri).execute(),
-			auditedProjects(this.core, { project: projectUri })
-		]);
-
-		const spaces = [...new Set(named.flat().map((row) => row.spaceUri))];
+	private async bookingSpaces(performer: string): Promise<FollowingSpace[]> {
+		const ref = parsePerformerUri(this.core.rootDid, performer);
+		const dj = ref?.kind === 'dj' ? [ref.did] : [];
+		const opened = await openedPerformers(this.core, performer).execute();
+		const spaces = [...new Set(opened.map((row) => row.spaceUri))];
 
 		if (spaces.length === 0) return [];
 
-		const [threads, opened, audited] = await Promise.all([
-			db
-				.selectFrom('bookingThread')
-				.select(['spaceUri', 'promoterDid', 'status', 'showDate'])
-				.where('spaceUri', 'in', spaces)
-				.execute(),
-			openedProjects(this.core).where('spaceUri', 'in', spaces).execute(),
-			auditedProjects(this.core, { spaces })
-		]);
+		const threads = await this.core.db
+			.selectFrom('bookingThread')
+			.select(['spaceUri', 'promoterDid', 'status', 'showDate'])
+			.where('spaceUri', 'in', spaces)
+			.execute();
 
-		const openedBy = new Map(opened.map((row) => [row.spaceUri, row.project]));
-		const auditedBy = new Map(audited.map((row) => [row.spaceUri, row.project]));
-
-		return threads.flatMap((thread) => {
-			const space = thread.spaceUri;
-			const [fromOpening, fromAudit] = [openedBy.get(space), auditedBy.get(space)];
-
-			if (fromOpening && fromAudit && fromOpening !== fromAudit) {
-				this.core.logger.warn(
-					'skipping a booking thread whose opening record and audit entry name different projects',
-					{ space, opening: fromOpening, audit: fromAudit }
-				);
-
-				return [];
+		return threads.map((thread) => ({
+			uri: thread.spaceUri,
+			joinable: isLiveBooking(thread.status, thread.showDate),
+			write: true,
+			others: [thread.promoterDid, ...dj],
+			follows: 'bookings' as const,
+			ledger: {
+				recorded: () => this.recordedBookingManagers(thread.spaceUri),
+				record: (managers: string[]) => this.recordBookingManagers(thread.spaceUri, managers)
 			}
-
-			if ((fromOpening ?? fromAudit) !== projectUri) {
-				this.core.logger.info('skipping a booking thread no root record ties to the project', {
-					space,
-					project: projectUri
-				});
-
-				return [];
-			}
-
-			return [
-				{
-					uri: space,
-					joinable: isLiveBooking(thread.status, thread.showDate),
-					write: true,
-					others: [thread.promoterDid],
-					follows: 'bookings' as const,
-					ledger: {
-						recorded: () => this.recordedBookingManagers(space),
-						record: (managers: string[]) => this.recordBookingManagers(space, managers)
-					}
-				}
-			];
-		});
+		}));
 	}
 
 	private async syncSpace(space: FollowingSpace, people: string[]): Promise<void> {
