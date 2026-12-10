@@ -97,14 +97,14 @@
 (z-40). -->
 <header class="sticky top-0 z-35 border-b border-line bg-bg print:hidden">
 	<div class="flex min-h-16 items-center gap-x-8 px-4 sm:px-7">
-		<a href="/" class="flex shrink-0 items-center gap-2.5 title-face text-[1.0625rem] leading-none whitespace-nowrap text-fg no-underline">
+		<a href="/" class="flex shrink-0 items-center gap-2.5 title-face text-nav leading-none whitespace-nowrap text-fg no-underline">
 			<Mark />
 			Local Network
 		</a>
 		<!-- The Style lab's "Title type" nav: the current page in full, the rest in the quiet text colour, which reads at
 		4.5:1 where the lab's dimmed white didn't. -->
 		<nav aria-label="Main" class="hidden flex-auto gap-x-5 lg:flex">
-			{#each links as link (link.href)}<a href={link.href} aria-current={ariaCurrent(link)} aria-keyshortcuts={link.shortcut} class="menu-link title-face text-[1.0625rem] leading-none whitespace-nowrap transition-colors">{link.label}</a>{/each}
+			{#each links as link (link.href)}<a href={link.href} aria-current={ariaCurrent(link)} aria-keyshortcuts={link.shortcut} class="menu-link title-face text-nav leading-none whitespace-nowrap transition-colors">{link.label}</a>{/each}
 		</nav>
 		<div class="ml-auto flex items-center gap-x-5">
 			{#if modes}<div class="max-sm:hidden">{@render modes()}</div>{/if}
