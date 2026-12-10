@@ -9903,6 +9903,7 @@
     },
     "PlaylistUnpublishRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive": {
           "type": [
