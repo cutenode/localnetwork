@@ -60,6 +60,8 @@
 				// The track key's TypeScript copy (crates/loclib-model/src/identity.rs), for HappyView's indexes once
 				// they're TypeScript: only its tests read it until then.
 				"!src/lib/track-identity.ts!",
+				// The generated covers (LOC-1260): only their tests and stories draw them until the event page does (LOC-1300).
+				"!src/lib/cover/**!",
 				// Edit mode's story and test helpers.
 				"!src/lib/components/edit/EditBarFrame.svelte!",
 				"!src/lib/components/edit/EditPageHarness.svelte!"

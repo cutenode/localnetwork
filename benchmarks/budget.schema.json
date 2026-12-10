@@ -36,6 +36,11 @@
 					"type": "number",
 					"minimum": 0
 				},
+				"noise": {
+					"description": "How far changes that don't touch what the metric runs have moved it, in its unit, through the binary's layout and inlining. A release instruction count needs it, and its allowance is at least twice it (tools/budgets/allowances.test.ts).",
+					"type": "number",
+					"minimum": 0
+				},
 				"unit": { "enum": ["bytes", "allocations", "instructions", "packages", "files", "calls"] },
 				"measures": { "description": "What the number counts, in a sentence.", "type": "string", "minLength": 1 }
 			}

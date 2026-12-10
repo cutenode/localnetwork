@@ -88,7 +88,10 @@ describe('DjSets', () => {
 	it('names a set by where it was when it has no title, and keeps to the limit', async () => {
 		await render(DjSets, {
 			sets: [
-				set({ date: '2026-09-26', venue: 'Halle Nord', tracks: [{ title: 'Night Bus', startSeconds: 65 }] }, 'at://a'),
+				set(
+					{ date: '2026-09-26', venue: 'Halle Nord', tracks: [{ trackName: 'Night Bus', startSeconds: 65 }] },
+					'at://a'
+				),
 				set({ date: '2026-09-12', tracks: [{ unidentified: true }] }, 'at://b'),
 				set(DEMO_DJ_SETS[0], 'at://c')
 			],

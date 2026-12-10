@@ -4,8 +4,8 @@
 /** The protocol these types describe (`initialize` answers it). */
 export const PROTOCOL = 1;
 
-/** No parameters (any object is accepted). */
-export type NoParams = { [key: string]: unknown };
+/** No parameters: `{}`, or none. */
+export type NoParams = Record<string, never>;
 
 /** `rpc.describe`. */
 export type DescribeRequest = {
@@ -72,9 +72,14 @@ export type DriveRef = {
 export type AdoptDrive = {
   drive: string;
   name?: string | null;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
-/** Accepted by every method that writes (with its other parameters). */
+/**
+ * Accepted by every method that writes, with its other parameters (the contract lists it with
+ * each method's own).
+ */
 export type WriteOptions = {
   /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
   overwrite_archive?: boolean;
@@ -83,6 +88,8 @@ export type WriteOptions = {
 /** `*.apply` by the id of the plan `*.plan` returned: applies exactly that plan, once. */
 export type ApplyPlan = {
   plan_id: string;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 /** `drive.library`, optionally paged: without `offset` or `limit` every track comes, as before. */
@@ -243,6 +250,8 @@ export type RestoreBackup = {
   backup?: string | null;
   /** Restore even if the backup references files that are gone. */
   force?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type UndoListRequest = {
@@ -260,6 +269,8 @@ export type UndoRequest = {
    * that's no longer on the drive (the library was replaced since).
    */
   force?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type ComparePair = {
@@ -318,6 +329,8 @@ export type SyncSetRequest = {
   verify?: boolean;
   keep_extra?: boolean;
   delete_first?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type PullRequest = {
@@ -336,6 +349,8 @@ export type PullRequest = {
    */
   label?: string | null;
   force?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type PushRequest = {
@@ -346,6 +361,8 @@ export type PushRequest = {
   verify?: boolean;
   keep_extra?: boolean;
   delete_first?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type MergeRequest = {
@@ -365,6 +382,8 @@ export type MergeRequest = {
    * except ones the target already has.
    */
   history?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type PlaylistMode =
@@ -389,6 +408,8 @@ export type ConvertRequest = {
    * Otherwise it keeps what it has and gains what it lacks.
    */
   replace?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 /** Which database to build. */
@@ -407,6 +428,8 @@ export type HistoryRequest = {
 export type GcRequest = {
   /** Say what would go, without deleting it. */
   dry_run?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type PruneOptions = {
@@ -420,6 +443,8 @@ export type PruneOptions = {
   library?: string | null;
   /** Say what would go, and remove nothing (for callers that plan and prune in one go). */
   dry_run?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type StoreCopyRequest = {
@@ -439,6 +464,8 @@ export type StoreCopyRequest = {
   force?: boolean;
   /** Say what would be copied, and copy nothing. */
   dry_run?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type LabelRequest = {
@@ -447,6 +474,8 @@ export type LabelRequest = {
   snapshot?: string | null;
   /** Take the label off instead. */
   remove?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 /** `snapshot.library`, optionally paged as `drive.library` is. */
@@ -475,12 +504,16 @@ export type FetchRequest = {
   local_only?: boolean;
   /** Say what would be copied, and copy nothing. */
   dry_run?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type RenameLibrary = {
   /** The library's name (any case) or id. */
   library: string;
   name: string;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type EditRequest = {
@@ -493,6 +526,8 @@ export type EditRequest = {
   lenient?: boolean;
   /** Don't record the edits in the drive's journal. */
   no_journal?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 /**
@@ -1055,6 +1090,8 @@ export type ClearEdits = {
   drive: string;
   /** Only entries recorded before this time. */
   before?: string | null;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type SetSmartPlaylist = {
@@ -1067,10 +1104,14 @@ export type SetSmartPlaylist = {
    * every drive when empty.
    */
   drives?: string[];
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type RemoveSmartPlaylist = {
   path: string;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type DedupeRequest = {
@@ -1087,6 +1128,8 @@ export type DedupeRequest = {
    * edits of a recording).
    */
   metadata?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type RelocateRequest = {
@@ -1096,6 +1139,8 @@ export type RelocateRequest = {
    * everything below them.
    */
   folders?: string[];
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type UpgradeRequest = {
@@ -1109,6 +1154,8 @@ export type UpgradeRequest = {
    * ones remembered for the drive's library (none remembered: not checked).
    */
   players?: string[];
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type DeleteHistoryRequest = {
@@ -1117,6 +1164,8 @@ export type DeleteHistoryRequest = {
   names?: string[];
   /** Delete lists the store hasn't kept (`locallibrary pull` keeps them). */
   force?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type PackRequest = {
@@ -1165,6 +1214,8 @@ export type Container =
 /** A My Tag edit: `{"drive": "Home", "action": "add", "tag": "Genre/Deep House", "query": "..."}`. */
 export type TagsEdit = {
   drive: string;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 } & (
   /** Give the selected tracks a tag (`Category/Tag`), creating it where it's missing. */
   | {
@@ -1268,6 +1319,8 @@ export type EditCues = {
   /** The tracks of a history list (what a player recorded), by name. */
   history?: string | null;
   edit: CueOp;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 /** Which `master.db` to read, and how. */
@@ -1322,6 +1375,8 @@ export type PlaylistRestoreRequest = {
   snapshot?: string | null;
   /** Take it from one of the drive's backups instead (see [`super::list_backups`]). */
   backup?: string | null;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type SetSettings = {
@@ -1329,11 +1384,15 @@ export type SetSettings = {
   values: { [key: string]: string };
   /** Make these per-drive overrides instead of base values. */
   drive?: string | null;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type UnsetSettings = {
   keys: string[];
   drive?: string | null;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 /** Writing the settings profile to several drives. */
@@ -1346,6 +1405,8 @@ export type SettingsApplyRequest = {
   drives?: string[];
   /** Write all four files even when the profile doesn't mention their settings. */
   create_missing?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type ApplySettings = {
@@ -1353,11 +1414,15 @@ export type ApplySettings = {
   dry_run?: boolean;
   /** Write all four files even when the profile doesn't mention their settings. */
   create_missing?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type ImportSettings = {
   /** Drive to import from; `None` imports rekordbox's own "My Settings" on this computer. */
   drive?: string | null;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type ImportSettingsFile = {
@@ -1368,6 +1433,8 @@ export type ImportSettingsFile = {
    * names, the file's whole list). Default: keep the one here.
    */
   replace?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 /** One track (`track`) or several (`tracks`). */
@@ -1413,16 +1480,22 @@ export type SetArtwork = {
   paths?: string[];
   /** The tracks of a history list (what a player recorded), by name. */
   history?: string | null;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type EmbedArtwork = {
   files: string[];
   image: string;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type UnembedRequest = {
   /** Which embed to take back [default: the latest]. */
   backup?: string | null;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type ExportPlaylist = {
@@ -1445,6 +1518,8 @@ export type ExportPlaylist = {
   split?: boolean;
   /** Replace files already there (refused otherwise). */
   replace?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type ExportFormat = "m3u8" | "csv" | "txt";
@@ -1581,11 +1656,15 @@ export type SetPlayers = {
   models: string[];
   /** The library (name or id) they're for; without one, every library without models of its own. */
   library?: string | null;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type ClearPlayers = {
   /** The library (name or id) whose models to forget; without one, the default. */
   library?: string | null;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type FormatRequest = {
@@ -1602,6 +1681,8 @@ export type FormatRequest = {
   cluster_size?: number | null;
   /** Test the disk's real capacity first (see [`capacity`]), and stop if it is fake. */
   check_capacity?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 /** File systems a drive can be formatted with. */
@@ -1625,6 +1706,8 @@ export type FormatApply = {
   cluster_size?: number | null;
   /** Test the disk's real capacity first (see [`capacity`]), and stop if it is fake. */
   check_capacity?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type AccountFlagsRequest = {
@@ -1661,22 +1744,30 @@ export type AccountLoginRequest = {
    * ([`atmosphere::UPLOAD_SCOPE`]), and nothing else.
    */
   publish?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type AccountLoginFinish = {
   id: string;
   /** How long to wait for the browser (default 300). */
   timeout_secs?: number | null;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type AccountLoginPaste = {
   id: string;
   /** The address the browser ended up on after approving. */
   url: string;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type AccountLoginCancel = {
   id: string;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type ClientMetadataRequest = {
@@ -1751,6 +1842,8 @@ export type PrefsUpdate = {
   unsplit?: string[];
   /** The DJ's own headline (empty: back to the generated one). */
   headline?: string | null;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type ProfileSection = "summary" | "sets" | "tempo" | "arc" | "mixing" | "keys" | "energy" | "genres" | "labels" | "artists" | "era" | "signature" | "prep" | "library" | "players" | "style";
@@ -1768,6 +1861,8 @@ export type SetPublishRequest = {
    * and tracks the profile hides (`profile hide`) are never named either.
    */
   hide?: number[];
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type ImportPublishedSettings = {
@@ -1778,6 +1873,8 @@ export type ImportPublishedSettings = {
    * become unset. Default: add theirs to the base, over the values it has for them.
    */
   replace?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type SetsQuery = {
@@ -1816,8 +1913,11 @@ export type NewSet = {
    * empty clears it.
    */
   with?: string[] | null;
-  /** Where people can listen to it (`https://...`). */
-  link?: string | null;
+  /**
+   * Where people can listen to it (`https://...`), at most 10. Replaces the list, the links
+   * destinations published included (one given again keeps its name); empty clears it.
+   */
+  links?: string[] | null;
   /** Private notes, never published. */
   notes?: string | null;
   /** Sessions to build it from, in play order (ids, or any unique prefix of 4 or more). */
@@ -1834,6 +1934,8 @@ export type NewSet = {
    * rekordbox drive).
    */
   drive?: string | null;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 /**
@@ -1863,8 +1965,11 @@ export type EditSet = {
    * empty clears it.
    */
   with?: string[] | null;
-  /** Where people can listen to it (`https://...`). */
-  link?: string | null;
+  /**
+   * Where people can listen to it (`https://...`), at most 10. Replaces the list, the links
+   * destinations published included (one given again keeps its name); empty clears it.
+   */
+  links?: string[] | null;
   /** Private notes, never published. */
   notes?: string | null;
   /** Positions to drop. */
@@ -1885,6 +1990,8 @@ export type EditSet = {
   unnamed?: number[];
   /** Positions to name again. */
   named?: number[];
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type Move = {
@@ -1913,6 +2020,8 @@ export type SetExport = {
   output?: string | null;
   /** Replace a file already at `output` (refused otherwise). */
   replace?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 /** How a set is written out. */
@@ -1947,6 +2056,8 @@ export type SetPlaylist = {
   drive: string;
   /** The playlist's path (default: `Sets/<date> <title or venue>`). */
   name?: string | null;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type SuggestSets = {
@@ -1972,6 +2083,8 @@ export type DismissSessions = {
   sessions: string[];
   /** Take the dismissal back. */
   undo?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type ImportSessionLog = {
@@ -1984,11 +2097,15 @@ export type ImportSessionLog = {
   drive?: string | null;
   /** Default: the file's name. */
   name?: string | null;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type IndexMixLibrary = {
   /** Default: the only mounted rekordbox drive. */
   drive?: string | null;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 /**
@@ -2016,6 +2133,8 @@ export type IdentifyMixRequest = {
    * [`mix_reports_list`]).
    */
   save?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type ExportMix = {
@@ -2033,6 +2152,8 @@ export type ExportMix = {
   output?: string | null;
   /** Replace a file already at `output` (refused otherwise). */
   replace?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type ReportRef = {
@@ -2050,6 +2171,8 @@ export type ReportHtml = {
   id: string;
   /** Also answer the page itself (otherwise just where it is). */
   inline?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type FleetRequest = {
@@ -2064,23 +2187,31 @@ export type RenameDrive = {
   name: string;
   /** Also change the volume label. */
   label?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type SetRole = {
   drive: string;
   /** `primary`, `backup`, `set` or `archive`; `None` clears it. */
   role?: string | null;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type RetireDrive = {
   drive: string;
   undo?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type AdoptAs = {
   drive: string;
   /** The registered drive whose identity it takes. */
   known: string;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type Reidentify = {
@@ -2091,11 +2222,15 @@ export type Reidentify = {
    * identity, and it's on the disk recorded with it).
    */
   force?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type EjectDrives = {
   /** Drives, or a library's name for its mounted clones (but archive and retired ones). */
   drives: string[];
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type VerifyRequest = {
@@ -2111,6 +2246,8 @@ export type RepairRequest = {
   /** The problems a [`drive_verify`] found (each is checked again before anything is written). */
   problems: FileProblem[];
   against?: string[];
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type FileProblem = {
@@ -2202,6 +2339,8 @@ export type RepairSource =
 export type FsCheckRequest = {
   drive: string;
   repair?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type SetContact = {
@@ -2209,6 +2348,8 @@ export type SetContact = {
   contact: string;
   /** Also add a top-level playlist named after it (shown first on the player). */
   playlist?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type SetPlayerIdentity = {
@@ -2216,12 +2357,16 @@ export type SetPlayerIdentity = {
   name?: string | null;
   /** rekordbox's background colour code, 0 (none) to 8. */
   colour?: number | null;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type TidyRequest = {
   drive: string;
   /** Also delete what's in `.Trashes` / `$RECYCLE.BIN` (for good). */
   empty_trash?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type CollectRecordings = {
@@ -2233,6 +2378,8 @@ export type CollectRecordings = {
   tracklist?: Tracklist;
   /** Delete each recording from the drive once its copy is verified. */
   delete?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 /** Which history list becomes a recording's tracklist. */
@@ -2252,6 +2399,8 @@ export type FirmwareRequest = {
   replace?: boolean;
   /** Copy it even if a check fails. */
   force?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type ProvisionRequest = {
@@ -2282,6 +2431,8 @@ export type ProvisionRequest = {
   /** Read everything back afterwards [default: yes]. */
   verify?: boolean;
   eject?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 /** [`provision_apply`] with a request (rather than a plan id). */
@@ -2315,6 +2466,8 @@ export type ProvisionApply = {
   eject?: boolean;
   /** The plan's `format.identity`, when formatting: the disk the user confirmed. */
   format_identity?: string | null;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 /** After rekordbox exported to a drive: put back what the export replaced, then save it. */
@@ -2333,6 +2486,8 @@ export type RefreshRequest = {
    * before it's saved.
    */
   operations?: OperationStep[];
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 /** A step of a job. */
@@ -2384,6 +2539,8 @@ export type SetJobRequest = {
   audio?: boolean;
   /** Eject the drives once everything passed [default: yes]. */
   eject?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 /** Which `master.db` to read, and how. */
@@ -2467,6 +2624,8 @@ export type BeginSignIn = {
    * `accounts.access.restore`.
    */
   restore?: Restoring | null;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 /**
@@ -2492,20 +2651,28 @@ export type FinishSignIn = {
   keys?: { [key: string]: string } | null;
   /** With `keys`, when its `sign_in.begin` answered `named`: what the user calls the account. */
   name?: string | null;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type PasteSignIn = {
   id: string;
   /** The address the browser ended up on after approving. */
   url: string;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type CancelSignIn = {
   id: string;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type SignOut = {
   account: AccountId;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 /** An account kept in a store: the account plugin that signed it in, and its subject there. */
@@ -2525,12 +2692,16 @@ export type GiveAccess = {
   account: AccountId;
   /** Scopes of the account's type it can do without to give it besides those it needs, by name. */
   scopes?: string[];
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type AccessRef = {
   /** The plugin's id. */
   plugin: string;
   account: AccountId;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type RestoreAccess = {
@@ -2540,6 +2711,8 @@ export type RestoreAccess = {
    * forgotten, and none resets it. Without, every plugin gets its access back as it was.
    */
   plugins?: Chosen[] | null;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 /** One plugin's access chosen to be restored, with the scopes (by name) it gets back. */
@@ -2553,6 +2726,8 @@ export type RestoreAutomatically = {
   /** Only this account [default: every account without a setting of its own]. */
   account?: AccountId | null;
   on: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type PluginRef = {
@@ -2569,6 +2744,8 @@ export type SetPluginSetting = {
    * puts it back to its default, or forgets a secret.
    */
   value?: unknown;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 /** What to write to a drive's tracks' analysis files, from what analyzers kept. */
@@ -2588,6 +2765,8 @@ export type ApplyAnalysis = {
   tracks?: number[] | null;
   /** Also over what a track's analysis files have: without it, only where they have none. */
   overwrite?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 /** A part of a track's analysis an analyzer can work out. */
@@ -2626,6 +2805,8 @@ export type CopyTo = {
   force?: boolean;
   /** Say what would be copied, and copy nothing. */
   dry_run?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type RestoreFrom = {
@@ -2634,6 +2815,8 @@ export type RestoreFrom = {
   libraries?: string[];
   /** Say what would be fetched, and fetch nothing. */
   dry_run?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type VerifyFrom = {
@@ -2653,6 +2836,8 @@ export type RepairFrom = {
   /** The problems a [`drive_verify`] found (each is checked again before anything is written). */
   problems: FileProblem[];
   against?: string[];
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type PublishSetAt = {
@@ -2665,6 +2850,8 @@ export type PublishSetAt = {
    * and tracks the profile hides (`profile hide`) are never named either.
    */
   hide?: number[];
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type PlanPluginOp = {
@@ -2673,6 +2860,8 @@ export type PlanPluginOp = {
   /** As the operation's `params` schema says (`plugins.describe`). */
   params?: unknown;
   context: PluginContext;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type RenderPluginPanel = {
@@ -2709,6 +2898,8 @@ export type PlanPluginExport = {
   output: string;
   /** As the exporter's `options` schema says (`plugins.describe`). */
   options?: unknown;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type PlanPluginImport = {
@@ -2721,6 +2912,8 @@ export type PlanPluginImport = {
   drive: string;
   /** As the importer's `options` schema says (`plugins.describe`). */
   options?: unknown;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type AnalyzeWithPlugin = {
@@ -2730,6 +2923,8 @@ export type AnalyzeWithPlugin = {
   drive: string;
   /** Only these tracks, by id [default: every one]. */
   tracks?: number[] | null;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 /** What to write to a drive's tracks, from what one analyzer kept. */
@@ -2749,6 +2944,8 @@ export type ApplyFields = {
    * `bpm_confidence`), and one it doesn't say how sure it is of.
    */
   min_confidence?: number | null;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 /**
@@ -2811,6 +3008,8 @@ export type SetCheck = {
   blocking?: boolean | null;
   /** Put both back to their defaults first. */
   reset?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type SetTimeout = {
@@ -2819,6 +3018,8 @@ export type SetTimeout = {
    * stopped (a warning says so); `null` (or left out) puts it back to its default.
    */
   timeout?: number | null;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 /** What to find, and for which tracks. */
@@ -2858,6 +3059,8 @@ export type PlanProvided = {
    * has is kept.
    */
   replace?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 /** A candidate chosen for a track. */
@@ -2906,6 +3109,8 @@ export type SetAutoPick = {
    * `null` (or left out) puts it back to its default.
    */
   auto_pick?: number | null;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 export type ChooseRole = {
@@ -2918,6 +3123,8 @@ export type ChooseRole = {
   analyzer?: string | null;
   /** Read it from no analyzer instead (`recording`: `sets publish` looks up no MusicBrainz IDs). */
   none?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
 };
 
 /**
@@ -7405,10 +7612,11 @@ export type Set = {
   event?: string | null;
   /** Who they played with (back to back). */
   with?: Partner[];
-  /** Where people can listen to it (Mixcloud, SoundCloud, YouTube...). */
-  link?: string | null;
-  /** What the link is, as the plugin that published the set there named it (`plyr.fm`). */
-  link_name?: string | null;
+  /**
+   * Where people can listen to it (Mixcloud, SoundCloud, YouTube...), at most [`LINK_LIMIT`]:
+   * one for each destination that published it, and the ones the DJ added.
+   */
+  links?: SetLink[];
   /**
    * The Atmosphere record its recording can be played from (a plyr.fm track), as the plugin
    * that published it there said.
@@ -7433,6 +7641,19 @@ export type Partner = {
   did?: string | null;
 };
 
+/** Somewhere people can listen to a set. */
+export type SetLink = {
+  /** `https://...` */
+  uri: string;
+  /** What it is, as the plugin that published the set there named it (`plyr.fm`). */
+  name?: string | null;
+  /**
+   * The destination that published the set there (`mixcloud:mix`): publishing there again
+   * replaces this link. None for one the DJ added.
+   */
+  from?: string | null;
+};
+
 /** An Atmosphere record and the version of it meant, as `com.atproto.repo.strongRef` has them. */
 export type StrongRef = {
   /** Its at:// URI. */
@@ -7455,6 +7676,11 @@ export type SetRecording = {
 export type SetEntry = {
   title: string;
   artist: string;
+  /**
+   * What tells this version apart from others of the same title (`Extended Mix`), as the
+   * library's mix name has it.
+   */
+  mix_name?: string;
   album?: string;
   label?: string;
   genre?: string;
@@ -10136,7 +10362,7 @@ export type SetPublish = {
   tracks: number;
   /** Where it would be, when the dry run said. */
   url?: string | null;
-  /** The link the set has now, which publishing replaces. */
+  /** The link this destination published the set at before, which publishing replaces. */
   replaces?: string | null;
 };
 
@@ -10893,9 +11119,9 @@ export interface Methods {
   /** read method */
   "drive.info": { params: DriveRef; result: DeviceInfo };
   /** plan method; paired with `drive.adopt.apply` */
-  "drive.adopt.plan": { params: AdoptDrive & WriteOptions; result: AdoptPlan & PlanFields };
+  "drive.adopt.plan": { params: AdoptDrive; result: AdoptPlan & PlanFields };
   /** apply method; paired with `drive.adopt.plan` */
-  "drive.adopt.apply": { params: ApplyPlan | (AdoptDrive & WriteOptions); result: DeviceInfo };
+  "drive.adopt.apply": { params: ApplyPlan | AdoptDrive; result: DeviceInfo };
   /** read method */
   "drive.library": { params: LibraryRequest; result: LibraryPage };
   /** read method */
@@ -10917,65 +11143,65 @@ export interface Methods {
   /** read method */
   "drive.backups": { params: DriveRef; result: BackupInfo[] };
   /** plan method; paired with `drive.restore.apply`; can delete or overwrite something */
-  "drive.restore.plan": { params: RestoreBackup & WriteOptions; result: UndoPlan & PlanFields };
+  "drive.restore.plan": { params: RestoreBackup; result: UndoPlan & PlanFields };
   /** apply method; paired with `drive.restore.plan`; can delete or overwrite something */
-  "drive.restore.apply": { params: ApplyPlan | (RestoreBackup & WriteOptions); result: BackupInfo };
+  "drive.restore.apply": { params: ApplyPlan | RestoreBackup; result: BackupInfo };
   /** read method */
   "undo.list": { params: UndoListRequest; result: UndoList };
   /** plan method; paired with `undo.apply`; can delete or overwrite something */
-  "undo.plan": { params: UndoRequest & WriteOptions; result: UndoPlan & PlanFields };
+  "undo.plan": { params: UndoRequest; result: UndoPlan & PlanFields };
   /** apply method; paired with `undo.plan`; can delete or overwrite something */
-  "undo.apply": { params: ApplyPlan | (UndoRequest & WriteOptions); result: BackupInfo };
+  "undo.apply": { params: ApplyPlan | UndoRequest; result: BackupInfo };
   /** read method; long running: sends `progress`, can be cancelled */
   compare: { params: ComparePair; result: Comparison };
   /** plan method; paired with `sync.apply`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "sync.plan": { params: SyncRequest & WriteOptions; result: SyncPreview & PlanFields };
+  "sync.plan": { params: SyncRequest; result: SyncPreview & PlanFields };
   /** apply method; paired with `sync.plan`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "sync.apply": { params: ApplyPlan | (SyncRequest & WriteOptions); result: SyncResult };
+  "sync.apply": { params: ApplyPlan | SyncRequest; result: SyncResult };
   /** plan method; paired with `sync.many.apply`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "sync.many.plan": { params: SyncManyRequest & WriteOptions; result: SyncManyPreview & PlanFields };
+  "sync.many.plan": { params: SyncManyRequest; result: SyncManyPreview & PlanFields };
   /** apply method; paired with `sync.many.plan`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "sync.many.apply": { params: ApplyPlan | (SyncManyRequest & WriteOptions); result: TargetResult[] };
+  "sync.many.apply": { params: ApplyPlan | SyncManyRequest; result: TargetResult[] };
   /** plan method; paired with `sync.group.apply`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "sync.group.plan": { params: SyncSetRequest & WriteOptions; result: SyncManyPreview & PlanFields };
+  "sync.group.plan": { params: SyncSetRequest; result: SyncManyPreview & PlanFields };
   /** apply method; paired with `sync.group.plan`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "sync.group.apply": { params: ApplyPlan | (SyncSetRequest & WriteOptions); result: TargetResult[] };
+  "sync.group.apply": { params: ApplyPlan | SyncSetRequest; result: TargetResult[] };
   /** plan method; paired with `pull.apply`; long running: sends `progress`, can be cancelled */
-  "pull.plan": { params: PullRequest & WriteOptions; result: PullPlan & PlanFields };
+  "pull.plan": { params: PullRequest; result: PullPlan & PlanFields };
   /** apply method; paired with `pull.plan`; long running: sends `progress`, can be cancelled */
-  "pull.apply": { params: ApplyPlan | (PullRequest & WriteOptions); result: PullReport };
+  "pull.apply": { params: ApplyPlan | PullRequest; result: PullReport };
   /** plan method; paired with `push.apply`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "push.plan": { params: PushRequest & WriteOptions; result: PushPreview & PlanFields };
+  "push.plan": { params: PushRequest; result: PushPreview & PlanFields };
   /** apply method; paired with `push.plan`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "push.apply": { params: ApplyPlan | (PushRequest & WriteOptions); result: SyncReport };
+  "push.apply": { params: ApplyPlan | PushRequest; result: SyncReport };
   /** plan method; paired with `merge.apply`; long running: sends `progress`, can be cancelled */
-  "merge.plan": { params: MergeRequest & WriteOptions; result: MergePlan & PlanFields };
+  "merge.plan": { params: MergeRequest; result: MergePlan & PlanFields };
   /** apply method; paired with `merge.plan`; long running: sends `progress`, can be cancelled */
-  "merge.apply": { params: ApplyPlan | (MergeRequest & WriteOptions); result: MergeReport };
+  "merge.apply": { params: ApplyPlan | MergeRequest; result: MergeReport };
   /** plan method; paired with `convert.apply`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "convert.plan": { params: ConvertRequest & WriteOptions; result: ConvertPlan & PlanFields };
+  "convert.plan": { params: ConvertRequest; result: ConvertPlan & PlanFields };
   /** apply method; paired with `convert.plan`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "convert.apply": { params: ApplyPlan | (ConvertRequest & WriteOptions); result: ConvertReport };
+  "convert.apply": { params: ApplyPlan | ConvertRequest; result: ConvertReport };
   /** read method */
   "store.info": { params: NoParams; result: StoreInfo };
   /** read method */
   "store.history": { params: HistoryRequest; result: SnapshotInfo[] };
   /** plan method; paired with `store.gc.apply`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "store.gc.plan": { params: NoParams & WriteOptions; result: GcReport & PlanFields };
+  "store.gc.plan": { params: WriteOptions; result: GcReport & PlanFields };
   /** apply method; paired with `store.gc.plan`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "store.gc.apply": { params: ApplyPlan | (GcRequest & WriteOptions); result: GcReport };
+  "store.gc.apply": { params: ApplyPlan | GcRequest; result: GcReport };
   /** read method; long running: sends `progress`, can be cancelled */
   "store.verify": { params: NoParams; result: VerifyReport };
   /** plan method; paired with `store.prune.apply`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "store.prune.plan": { params: PruneOptions & WriteOptions; result: PruneReport & PlanFields };
+  "store.prune.plan": { params: PruneOptions; result: PruneReport & PlanFields };
   /** apply method; paired with `store.prune.plan`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "store.prune.apply": { params: ApplyPlan | (PruneOptions & WriteOptions); result: PruneReport };
+  "store.prune.apply": { params: ApplyPlan | PruneOptions; result: PruneReport };
   /** immediate method; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "store.copy": { params: StoreCopyRequest & WriteOptions; result: CopyReport };
+  "store.copy": { params: StoreCopyRequest; result: CopyReport };
   /** read method */
   "store.copies": { params: NoParams; result: CopyStatus[] };
   /** immediate method */
-  "snapshot.label": { params: LabelRequest & WriteOptions; result: SnapshotLabel };
+  "snapshot.label": { params: LabelRequest; result: SnapshotLabel };
   /** read method */
   "snapshot.library": { params: SnapshotLibraryRequest; result: LibraryPage };
   /** read method */
@@ -10983,93 +11209,109 @@ export interface Methods {
   /** read method; long running: sends `progress`, can be cancelled */
   "store.serve": { params: ServeOptions; result: ServeReport };
   /** immediate method; long running: sends `progress`, can be cancelled */
-  "store.fetch": { params: FetchRequest & WriteOptions; result: FetchReport };
+  "store.fetch": { params: FetchRequest; result: FetchReport };
   /** immediate method */
-  "library.rename": { params: RenameLibrary & WriteOptions; result: LibraryRecord };
+  "library.rename": { params: RenameLibrary; result: LibraryRecord };
   /** plan method; paired with `edit.apply`; can delete or overwrite something */
-  "edit.plan": { params: EditRequest & WriteOptions; result: EditPlan & PlanFields };
+  "edit.plan": { params: EditRequest; result: EditPlan & PlanFields };
   /** apply method; paired with `edit.plan`; can delete or overwrite something */
-  "edit.apply": { params: ApplyPlan | (EditRequest & WriteOptions); result: EditReport };
+  "edit.apply": { params: ApplyPlan | EditRequest; result: EditReport };
   /** read method */
   "edits.list": { params: DriveRef; result: JournalEntry[] };
   /** plan method; paired with `edits.replay.apply` */
-  "edits.replay.plan": { params: DriveRef & WriteOptions; result: EditPlan & PlanFields };
+  "edits.replay.plan": { params: {
+    drive: string;
+    /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+    overwrite_archive?: boolean;
+  }; result: EditPlan & PlanFields };
   /** apply method; paired with `edits.replay.plan` */
-  "edits.replay.apply": { params: ApplyPlan | (DriveRef & WriteOptions); result: EditReport };
+  "edits.replay.apply": { params: ApplyPlan | {
+    drive: string;
+    /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+    overwrite_archive?: boolean;
+  }; result: EditReport };
   /** plan method; paired with `edits.clear.apply`; can delete or overwrite something */
-  "edits.clear.plan": { params: ClearEdits & WriteOptions; result: ClearEditsPlan & PlanFields };
+  "edits.clear.plan": { params: ClearEdits; result: ClearEditsPlan & PlanFields };
   /** apply method; paired with `edits.clear.plan`; can delete or overwrite something */
-  "edits.clear.apply": { params: ApplyPlan | (ClearEdits & WriteOptions); result: ClearedEdits };
+  "edits.clear.apply": { params: ApplyPlan | ClearEdits; result: ClearedEdits };
   /** read method */
   "smart.list": { params: NoParams; result: SmartPlaylists };
   /** immediate method */
-  "smart.set": { params: SetSmartPlaylist & WriteOptions; result: SmartPlaylists };
+  "smart.set": { params: SetSmartPlaylist; result: SmartPlaylists };
   /** immediate method; can delete or overwrite something */
-  "smart.remove": { params: RemoveSmartPlaylist & WriteOptions; result: SmartPlaylists };
+  "smart.remove": { params: RemoveSmartPlaylist; result: SmartPlaylists };
   /** plan method; paired with `smart.write.apply`; can delete or overwrite something */
-  "smart.write.plan": { params: DriveRef & WriteOptions; result: EditPlan & PlanFields };
+  "smart.write.plan": { params: {
+    drive: string;
+    /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+    overwrite_archive?: boolean;
+  }; result: EditPlan & PlanFields };
   /** apply method; paired with `smart.write.plan`; can delete or overwrite something */
-  "smart.write.apply": { params: ApplyPlan | (DriveRef & WriteOptions); result: EditReport };
+  "smart.write.apply": { params: ApplyPlan | {
+    drive: string;
+    /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+    overwrite_archive?: boolean;
+  }; result: EditReport };
   /** plan method; paired with `dedupe.apply`; can delete or overwrite something */
-  "dedupe.plan": { params: DedupeRequest & WriteOptions; result: EditPlan & PlanFields };
+  "dedupe.plan": { params: DedupeRequest; result: EditPlan & PlanFields };
   /** apply method; paired with `dedupe.plan`; can delete or overwrite something */
-  "dedupe.apply": { params: ApplyPlan | (DedupeRequest & WriteOptions); result: EditReport };
+  "dedupe.apply": { params: ApplyPlan | DedupeRequest; result: EditReport };
   /** plan method; paired with `relocate.apply`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "relocate.plan": { params: RelocateRequest & WriteOptions; result: RelocatePlan & PlanFields };
+  "relocate.plan": { params: RelocateRequest; result: RelocatePlan & PlanFields };
   /** apply method; paired with `relocate.plan`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "relocate.apply": { params: ApplyPlan | (RelocateRequest & WriteOptions); result: EditReport };
+  "relocate.apply": { params: ApplyPlan | RelocateRequest; result: EditReport };
   /** plan method; paired with `upgrade.apply`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "upgrade.plan": { params: UpgradeRequest & WriteOptions; result: UpgradePlan & PlanFields };
+  "upgrade.plan": { params: UpgradeRequest; result: UpgradePlan & PlanFields };
   /** apply method; paired with `upgrade.plan`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "upgrade.apply": { params: ApplyPlan | (UpgradeRequest & WriteOptions); result: EditReport };
+  "upgrade.apply": { params: ApplyPlan | UpgradeRequest; result: EditReport };
   /** plan method; paired with `history.delete.apply`; can delete or overwrite something */
-  "history.delete.plan": { params: DeleteHistoryRequest & WriteOptions; result: EditPlan & PlanFields };
+  "history.delete.plan": { params: DeleteHistoryRequest; result: EditPlan & PlanFields };
   /** apply method; paired with `history.delete.plan`; can delete or overwrite something */
-  "history.delete.apply": { params: ApplyPlan | (DeleteHistoryRequest & WriteOptions); result: EditReport };
+  "history.delete.apply": { params: ApplyPlan | DeleteHistoryRequest; result: EditReport };
   /** plan method; paired with `pack.apply`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "pack.plan": { params: PackRequest & WriteOptions; result: PackPlan & PlanFields };
+  "pack.plan": { params: PackRequest; result: PackPlan & PlanFields };
   /** apply method; paired with `pack.plan`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "pack.apply": { params: ApplyPlan | (PackRequest & WriteOptions); result: PackReport };
+  "pack.apply": { params: ApplyPlan | PackRequest; result: PackReport };
   /** read method */
   "tags.list": { params: DriveRef; result: MyTags };
   /** plan method; paired with `tags.apply`; can delete or overwrite something */
-  "tags.plan": { params: TagsEdit & WriteOptions; result: TagPlan & PlanFields };
+  "tags.plan": { params: TagsEdit; result: TagPlan & PlanFields };
   /** apply method; paired with `tags.plan`; can delete or overwrite something */
-  "tags.apply": { params: ApplyPlan | (TagsEdit & WriteOptions); result: TagReport };
+  "tags.apply": { params: ApplyPlan | TagsEdit; result: TagReport };
   /** read method */
   "cues.list": { params: ListCues; result: TrackCues[] };
   /** plan method; paired with `cues.apply`; can delete or overwrite something */
-  "cues.plan": { params: EditCues & WriteOptions; result: CuePlan & PlanFields };
+  "cues.plan": { params: EditCues; result: CuePlan & PlanFields };
   /** apply method; paired with `cues.plan`; can delete or overwrite something */
-  "cues.apply": { params: ApplyPlan | (EditCues & WriteOptions); result: CueReport };
+  "cues.apply": { params: ApplyPlan | EditCues; result: CueReport };
   /** plan method; paired with `playlist.restore.apply`; can delete or overwrite something */
-  "playlist.restore.plan": { params: PlaylistRestoreRequest & WriteOptions; result: PlaylistRestorePreview & PlanFields };
+  "playlist.restore.plan": { params: PlaylistRestoreRequest; result: PlaylistRestorePreview & PlanFields };
   /** apply method; paired with `playlist.restore.plan`; can delete or overwrite something */
-  "playlist.restore.apply": { params: ApplyPlan | (PlaylistRestoreRequest & WriteOptions); result: EditReport };
+  "playlist.restore.apply": { params: ApplyPlan | PlaylistRestoreRequest; result: EditReport };
   /** read method */
   "settings.schema": { params: NoParams; result: SettingDef[] };
   /** read method */
   "settings.profile": { params: NoParams; result: SettingsProfile };
   /** immediate method */
-  "settings.set": { params: SetSettings & WriteOptions; result: SettingsProfile };
+  "settings.set": { params: SetSettings; result: SettingsProfile };
   /** immediate method */
-  "settings.unset": { params: UnsetSettings & WriteOptions; result: SettingsProfile };
+  "settings.unset": { params: UnsetSettings; result: SettingsProfile };
   /** read method */
   "settings.show": { params: DriveRef; result: DriveSettingsView };
   /** plan method; paired with `settings.write.apply`; can delete or overwrite something */
-  "settings.write.plan": { params: SettingsApplyRequest & WriteOptions; result: SettingsApplyPlan & PlanFields };
+  "settings.write.plan": { params: SettingsApplyRequest; result: SettingsApplyPlan & PlanFields };
   /** apply method; paired with `settings.write.plan`; can delete or overwrite something */
-  "settings.write.apply": { params: ApplyPlan | (ApplySettings & WriteOptions); result: DriveSettingsResult[] | ApplyReport };
+  "settings.write.apply": { params: ApplyPlan | ApplySettings; result: DriveSettingsResult[] | ApplyReport };
   /** plan method; paired with `settings.import.apply`; can delete or overwrite something */
-  "settings.import.plan": { params: ImportSettings & WriteOptions; result: ImportSettingsPlan & PlanFields };
+  "settings.import.plan": { params: ImportSettings; result: ImportSettingsPlan & PlanFields };
   /** apply method; paired with `settings.import.plan`; can delete or overwrite something */
-  "settings.import.apply": { params: ApplyPlan | (ImportSettings & WriteOptions); result: SettingsProfile };
+  "settings.import.apply": { params: ApplyPlan | ImportSettings; result: SettingsProfile };
   /** read method */
   "settings.export": { params: NoParams; result: SettingsExport };
   /** plan method; paired with `settings.import_file.apply`; can delete or overwrite something */
-  "settings.import_file.plan": { params: ImportSettingsFile & WriteOptions; result: ImportSettingsFilePlan & PlanFields };
+  "settings.import_file.plan": { params: ImportSettingsFile; result: ImportSettingsFilePlan & PlanFields };
   /** apply method; paired with `settings.import_file.plan`; can delete or overwrite something */
-  "settings.import_file.apply": { params: ApplyPlan | (ImportSettingsFile & WriteOptions); result: SettingsExport };
+  "settings.import_file.apply": { params: ApplyPlan | ImportSettingsFile; result: SettingsExport };
   /** read method */
   "art.missing": { params: DriveRef; result: TrackRef[] };
   /** read method */
@@ -11077,31 +11319,47 @@ export interface Methods {
   /** read method */
   "art.path": { params: ArtworkRequest; result: OneOrMany_for_ArtworkFile };
   /** plan method; paired with `art.set.apply`; can delete or overwrite something */
-  "art.set.plan": { params: SetArtwork & WriteOptions; result: EditPlan & PlanFields };
+  "art.set.plan": { params: SetArtwork; result: EditPlan & PlanFields };
   /** apply method; paired with `art.set.plan`; can delete or overwrite something */
-  "art.set.apply": { params: ApplyPlan | (SetArtwork & WriteOptions); result: EditReport };
+  "art.set.apply": { params: ApplyPlan | SetArtwork; result: EditReport };
   /** plan method; paired with `art.auto.apply` */
-  "art.auto.plan": { params: DriveRef & WriteOptions; result: AutoArtworkPlan & PlanFields };
+  "art.auto.plan": { params: {
+    drive: string;
+    /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+    overwrite_archive?: boolean;
+  }; result: AutoArtworkPlan & PlanFields };
   /** apply method; paired with `art.auto.plan`; long running: sends `progress`, can be cancelled */
-  "art.auto.apply": { params: ApplyPlan | (DriveRef & WriteOptions); result: ArtworkReport };
+  "art.auto.apply": { params: ApplyPlan | {
+    drive: string;
+    /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+    overwrite_archive?: boolean;
+  }; result: ArtworkReport };
   /** plan method; paired with `art.embed.apply`; can delete or overwrite something */
-  "art.embed.plan": { params: EmbedArtwork & WriteOptions; result: EmbedPlan & PlanFields };
+  "art.embed.plan": { params: EmbedArtwork; result: EmbedPlan & PlanFields };
   /** apply method; paired with `art.embed.plan`; can delete or overwrite something */
-  "art.embed.apply": { params: ApplyPlan | (EmbedArtwork & WriteOptions); result: EmbedReport };
+  "art.embed.apply": { params: ApplyPlan | EmbedArtwork; result: EmbedReport };
   /** plan method; paired with `art.unembed.apply`; can delete or overwrite something */
-  "art.unembed.plan": { params: UnembedRequest & WriteOptions; result: UnembedPlan & PlanFields };
+  "art.unembed.plan": { params: UnembedRequest; result: UnembedPlan & PlanFields };
   /** apply method; paired with `art.unembed.plan`; can delete or overwrite something */
-  "art.unembed.apply": { params: ApplyPlan | (UnembedRequest & WriteOptions); result: UnembedReport };
+  "art.unembed.apply": { params: ApplyPlan | UnembedRequest; result: UnembedReport };
   /** immediate method; long running: sends `progress`, can be cancelled */
-  export: { params: ExportPlaylist & WriteOptions; result: ExportReport };
+  export: { params: ExportPlaylist; result: ExportReport };
   /** read method */
   diff: { params: DiffRequest; result: PlaylistDiff };
   /** read method; long running: sends `progress`, can be cancelled */
   doctor: { params: DoctorRequest; result: DoctorReport };
   /** plan method; paired with `doctor.orphans.apply`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "doctor.orphans.plan": { params: DriveRef & WriteOptions; result: OrphanPlan & PlanFields };
+  "doctor.orphans.plan": { params: {
+    drive: string;
+    /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+    overwrite_archive?: boolean;
+  }; result: OrphanPlan & PlanFields };
   /** apply method; paired with `doctor.orphans.plan`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "doctor.orphans.apply": { params: ApplyPlan | (DriveRef & WriteOptions); result: OrphanCleanReport };
+  "doctor.orphans.apply": { params: ApplyPlan | {
+    drive: string;
+    /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+    overwrite_archive?: boolean;
+  }; result: OrphanCleanReport };
   /** read method; long running: sends `progress`, can be cancelled */
   check: { params: CheckRequest; result: CheckReport };
   /** read method; long running: sends `progress`, can be cancelled */
@@ -11117,19 +11375,19 @@ export interface Methods {
   /** read method */
   "players.show": { params: NoParams; result: RememberedPlayers };
   /** plan method; paired with `players.set.apply` */
-  "players.set.plan": { params: SetPlayers & WriteOptions; result: PlayersPlan & PlanFields };
+  "players.set.plan": { params: SetPlayers; result: PlayersPlan & PlanFields };
   /** apply method; paired with `players.set.plan` */
-  "players.set.apply": { params: ApplyPlan | (SetPlayers & WriteOptions); result: RememberedPlayers };
+  "players.set.apply": { params: ApplyPlan | SetPlayers; result: RememberedPlayers };
   /** plan method; paired with `players.clear.apply` */
-  "players.clear.plan": { params: ClearPlayers & WriteOptions; result: PlayersPlan & PlanFields };
+  "players.clear.plan": { params: ClearPlayers; result: PlayersPlan & PlanFields };
   /** apply method; paired with `players.clear.plan` */
-  "players.clear.apply": { params: ApplyPlan | (ClearPlayers & WriteOptions); result: RememberedPlayers };
+  "players.clear.apply": { params: ApplyPlan | ClearPlayers; result: RememberedPlayers };
   /** read method */
   "disks.list": { params: NoParams; result: DiskView[] };
   /** plan method; paired with `format.apply`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "format.plan": { params: FormatRequest & WriteOptions; result: FormatPlan & PlanFields };
+  "format.plan": { params: FormatRequest; result: FormatPlan & PlanFields };
   /** apply method; paired with `format.plan`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "format.apply": { params: ApplyPlan | (FormatApply & WriteOptions); result: FormatReport };
+  "format.apply": { params: ApplyPlan | FormatApply; result: FormatReport };
   /** read method */
   "account.status": { params: NoParams; result: AccountStatus };
   /** read method; long running: sends `progress`, can be cancelled */
@@ -11137,15 +11395,15 @@ export interface Methods {
   /** read method; long running: sends `progress`, can be cancelled */
   "account.flags": { params: AccountFlagsRequest; result: FlagReport };
   /** immediate method */
-  "account.login.begin": { params: AccountLoginRequest & WriteOptions; result: LoginStart };
+  "account.login.begin": { params: AccountLoginRequest; result: LoginStart };
   /** immediate method; long running: sends `progress`, can be cancelled */
-  "account.login.finish": { params: AccountLoginFinish & WriteOptions; result: AccountInfo };
+  "account.login.finish": { params: AccountLoginFinish; result: AccountInfo };
   /** immediate method */
-  "account.login.paste": { params: AccountLoginPaste & WriteOptions; result: AccountInfo };
+  "account.login.paste": { params: AccountLoginPaste; result: AccountInfo };
   /** immediate method */
-  "account.login.cancel": { params: AccountLoginCancel & WriteOptions; result: Cancelled };
+  "account.login.cancel": { params: AccountLoginCancel; result: Cancelled };
   /** immediate method */
-  "account.logout": { params: NoParams & WriteOptions; result: LogoutReport };
+  "account.logout": { params: WriteOptions; result: LogoutReport };
   /** read method */
   "account.client_metadata": { params: ClientMetadataRequest; result: unknown };
   /** read method; long running: sends `progress`, can be cancelled */
@@ -11155,147 +11413,240 @@ export interface Methods {
   /** read method */
   "profile.prefs": { params: NoParams; result: ProfilePrefs };
   /** immediate method */
-  "profile.prefs.set": { params: PrefsUpdate & WriteOptions; result: ProfilePrefs };
+  "profile.prefs.set": { params: PrefsUpdate; result: ProfilePrefs };
   /** plan method; paired with `profile.publish.apply`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "profile.publish.plan": { params: ProfileRequest & WriteOptions; result: PublishPlan & PlanFields };
+  "profile.publish.plan": { params: {
+    /**
+     * Drives to read. Default: the mounted rekordbox drives in the store's registry, so a drive
+     * someone else plugged in doesn't count as the DJ's; every mounted rekordbox drive when the
+     * registry is empty.
+     */
+    drives?: string[];
+    /** Leave the store out (its sets, archived history lists and libraries). */
+    no_store?: boolean;
+    /**
+     * Only these store libraries (names or ids). Default: the libraries the named drives are
+     * linked to, or every library.
+     */
+    libraries?: string[];
+    /**
+     * Only sets played from this day: `2026`, `2026-09` or `2026-09-30`. Without declared sets,
+     * sessions first archived from it.
+     */
+    since?: string | null;
+    /** Only sets played up to this day (same forms). */
+    until?: string | null;
+    /** Without declared sets: sessions with fewer tracks don't count (default 5). */
+    min_set_tracks?: number | null;
+    /** Entries in ranked lists (default 10). */
+    top?: number | null;
+    /** Skip analysis files: no phrase mood or cue statistics, but much faster. */
+    no_analysis?: boolean;
+    /**
+     * Leave out rekordbox's collection on this computer (`master.db`). It's read only when no
+     * drive or library is named: then it's the collection the profile describes, as rekordbox
+     * shows it now, rather than the copies on drives and in the store.
+     */
+    no_collection?: boolean;
+    /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+    overwrite_archive?: boolean;
+  }; result: PublishPlan & PlanFields };
   /** apply method; paired with `profile.publish.plan`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "profile.publish.apply": { params: ApplyPlan | (ProfileRequest & WriteOptions); result: Published };
+  "profile.publish.apply": { params: ApplyPlan | {
+    /**
+     * Drives to read. Default: the mounted rekordbox drives in the store's registry, so a drive
+     * someone else plugged in doesn't count as the DJ's; every mounted rekordbox drive when the
+     * registry is empty.
+     */
+    drives?: string[];
+    /** Leave the store out (its sets, archived history lists and libraries). */
+    no_store?: boolean;
+    /**
+     * Only these store libraries (names or ids). Default: the libraries the named drives are
+     * linked to, or every library.
+     */
+    libraries?: string[];
+    /**
+     * Only sets played from this day: `2026`, `2026-09` or `2026-09-30`. Without declared sets,
+     * sessions first archived from it.
+     */
+    since?: string | null;
+    /** Only sets played up to this day (same forms). */
+    until?: string | null;
+    /** Without declared sets: sessions with fewer tracks don't count (default 5). */
+    min_set_tracks?: number | null;
+    /** Entries in ranked lists (default 10). */
+    top?: number | null;
+    /** Skip analysis files: no phrase mood or cue statistics, but much faster. */
+    no_analysis?: boolean;
+    /**
+     * Leave out rekordbox's collection on this computer (`master.db`). It's read only when no
+     * drive or library is named: then it's the collection the profile describes, as rekordbox
+     * shows it now, rather than the copies on drives and in the store.
+     */
+    no_collection?: boolean;
+    /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+    overwrite_archive?: boolean;
+  }; result: Published };
   /** immediate method; long running: sends `progress`, can be cancelled */
-  "sets.lookup": { params: SetPublishRequest & WriteOptions; result: SetLookup };
+  "sets.lookup": { params: SetPublishRequest; result: SetLookup };
   /** plan method; paired with `sets.publish.apply`; can delete or overwrite something */
-  "sets.publish.plan": { params: SetPublishRequest & WriteOptions; result: PublishPlan & PlanFields };
+  "sets.publish.plan": { params: SetPublishRequest; result: PublishPlan & PlanFields };
   /** apply method; paired with `sets.publish.plan`; can delete or overwrite something */
-  "sets.publish.apply": { params: ApplyPlan | (SetPublishRequest & WriteOptions); result: Published };
+  "sets.publish.apply": { params: ApplyPlan | SetPublishRequest; result: Published };
   /** plan method; paired with `settings.publish.apply`; can delete or overwrite something */
-  "settings.publish.plan": { params: NoParams & WriteOptions; result: PublishPlan & PlanFields };
+  "settings.publish.plan": { params: WriteOptions; result: PublishPlan & PlanFields };
   /** apply method; paired with `settings.publish.plan`; can delete or overwrite something */
-  "settings.publish.apply": { params: ApplyPlan | (NoParams & WriteOptions); result: Published };
+  "settings.publish.apply": { params: ApplyPlan | WriteOptions; result: Published };
   /** plan method; paired with `settings.import_published.apply`; can delete or overwrite something */
-  "settings.import_published.plan": { params: ImportPublishedSettings & WriteOptions; result: SettingsImportPlan & PlanFields };
+  "settings.import_published.plan": { params: ImportPublishedSettings; result: SettingsImportPlan & PlanFields };
   /** apply method; paired with `settings.import_published.plan`; can delete or overwrite something */
-  "settings.import_published.apply": { params: ApplyPlan | (ImportPublishedSettings & WriteOptions); result: SettingsProfile };
+  "settings.import_published.apply": { params: ApplyPlan | ImportPublishedSettings; result: SettingsProfile };
   /** read method */
   "sets.list": { params: SetsQuery; result: Set[] };
   /** read method */
   "sets.get": { params: SetRef; result: Set };
   /** immediate method; long running: sends `progress`, can be cancelled */
-  "sets.new": { params: NewSet & WriteOptions; result: SetChange };
+  "sets.new": { params: NewSet; result: SetChange };
   /** immediate method; long running: sends `progress`, can be cancelled */
-  "sets.edit": { params: EditSet & WriteOptions; result: SetChange };
+  "sets.edit": { params: EditSet; result: SetChange };
   /** immediate method; can delete or overwrite something */
-  "sets.delete": { params: SetRef & WriteOptions; result: Set };
+  "sets.delete": { params: {
+    /** The set: `last`, an id prefix of 4 or more, a title, or a day. */
+    set?: string | null;
+    /** Without `set`: the latest set at the venue whose name contains this (ignoring case). */
+    venue?: string | null;
+    /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+    overwrite_archive?: boolean;
+  }; result: Set };
   /** immediate method */
-  "sets.export": { params: SetExport & WriteOptions; result: SetExportReport };
+  "sets.export": { params: SetExport; result: SetExportReport };
   /** read method */
   "sets.played": { params: TrackPlaysQuery; result: Appearance[] };
   /** plan method; paired with `sets.playlist.apply` */
-  "sets.playlist.plan": { params: SetPlaylist & WriteOptions; result: EditPlan & PlanFields };
+  "sets.playlist.plan": { params: SetPlaylist; result: EditPlan & PlanFields };
   /** apply method; paired with `sets.playlist.plan` */
-  "sets.playlist.apply": { params: ApplyPlan | (SetPlaylist & WriteOptions); result: EditReport };
+  "sets.playlist.apply": { params: ApplyPlan | SetPlaylist; result: EditReport };
   /** read method; long running: sends `progress`, can be cancelled */
   "sets.suggest": { params: SuggestSets; result: Suggestions };
   /** read method; long running: sends `progress`, can be cancelled */
   "sessions.list": { params: SessionsRequest; result: Gathered };
   /** immediate method; long running: sends `progress`, can be cancelled */
-  "sessions.dismiss": { params: DismissSessions & WriteOptions; result: string[] };
+  "sessions.dismiss": { params: DismissSessions; result: string[] };
   /** immediate method */
-  "sessions.import": { params: ImportSessionLog & WriteOptions; result: ImportedSession };
+  "sessions.import": { params: ImportSessionLog; result: ImportedSession };
   /** immediate method; long running: sends `progress`, can be cancelled */
-  "mix.index": { params: IndexMixLibrary & WriteOptions; result: IndexReport };
+  "mix.index": { params: IndexMixLibrary; result: IndexReport };
   /** immediate method; long running: sends `progress`, can be cancelled */
-  "mix.identify": { params: IdentifyMixRequest & WriteOptions; result: IdentifiedMix };
+  "mix.identify": { params: IdentifyMixRequest; result: IdentifiedMix };
   /** immediate method; long running: sends `progress`, can be cancelled */
-  "mix.export": { params: ExportMix & WriteOptions; result: MixExport };
+  "mix.export": { params: ExportMix; result: MixExport };
   /** read method */
   "mix.reports.list": { params: NoParams; result: SavedReport[] };
   /** read method */
   "mix.reports.get": { params: ReportRef; result: IdentifiedMix };
   /** immediate method */
-  "mix.reports.html": { params: ReportHtml & WriteOptions; result: ReportPage };
+  "mix.reports.html": { params: ReportHtml; result: ReportPage };
   /** read method; long running: sends `progress`, can be cancelled */
   "fleet.status": { params: FleetRequest; result: FleetStatus };
   /** read method */
   "drives.known": { params: FleetRequest; result: KnownDrive[] };
   /** plan method; paired with `drive.rename.apply` */
-  "drive.rename.plan": { params: RenameDrive & WriteOptions; result: RenamePlan & PlanFields };
+  "drive.rename.plan": { params: RenameDrive; result: RenamePlan & PlanFields };
   /** apply method; paired with `drive.rename.plan` */
-  "drive.rename.apply": { params: ApplyPlan | (RenameDrive & WriteOptions); result: RenameReport };
+  "drive.rename.apply": { params: ApplyPlan | RenameDrive; result: RenameReport };
   /** immediate method; can delete or overwrite something */
-  "drive.forget": { params: DriveRef & WriteOptions; result: DriveRecord };
+  "drive.forget": { params: {
+    drive: string;
+    /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+    overwrite_archive?: boolean;
+  }; result: DriveRecord };
   /** immediate method */
-  "drive.role": { params: SetRole & WriteOptions; result: DriveRecord };
+  "drive.role": { params: SetRole; result: DriveRecord };
   /** immediate method */
-  "drive.retire": { params: RetireDrive & WriteOptions; result: DriveRecord };
+  "drive.retire": { params: RetireDrive; result: DriveRecord };
   /** read method */
   "drive.log": { params: DriveRef; result: DriveRecord };
   /** read method */
   "drive.speed": { params: DriveRef; result: DriveSpeedReport };
   /** immediate method; long running: sends `progress`, can be cancelled */
-  "drive.speed.measure": { params: DriveRef & WriteOptions; result: DriveSpeedReport };
+  "drive.speed.measure": { params: {
+    drive: string;
+    /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+    overwrite_archive?: boolean;
+  }; result: DriveSpeedReport };
   /** read method; long running: sends `progress`, can be cancelled */
   "drive.recognise": { params: DriveRef; result: Recognition };
   /** plan method; paired with `drive.adopt_as.apply`; can delete or overwrite something */
-  "drive.adopt_as.plan": { params: AdoptAs & WriteOptions; result: AdoptAsPlan & PlanFields };
+  "drive.adopt_as.plan": { params: AdoptAs; result: AdoptAsPlan & PlanFields };
   /** apply method; paired with `drive.adopt_as.plan`; can delete or overwrite something */
-  "drive.adopt_as.apply": { params: ApplyPlan | (AdoptAs & WriteOptions); result: DeviceInfo };
+  "drive.adopt_as.apply": { params: ApplyPlan | AdoptAs; result: DeviceInfo };
   /** plan method; paired with `drive.reidentify.apply`; can delete or overwrite something */
-  "drive.reidentify.plan": { params: Reidentify & WriteOptions; result: ReidentifyPlan & PlanFields };
+  "drive.reidentify.plan": { params: Reidentify; result: ReidentifyPlan & PlanFields };
   /** apply method; paired with `drive.reidentify.plan`; can delete or overwrite something */
-  "drive.reidentify.apply": { params: ApplyPlan | (Reidentify & WriteOptions); result: DeviceInfo };
+  "drive.reidentify.apply": { params: ApplyPlan | Reidentify; result: DeviceInfo };
   /** read method */
   "drive.groups": { params: NoParams; result: DriveSet[] };
   /** plan method; paired with `drive.eject.apply` */
-  "drive.eject.plan": { params: EjectDrives & WriteOptions; result: EjectPlan & PlanFields };
+  "drive.eject.plan": { params: EjectDrives; result: EjectPlan & PlanFields };
   /** apply method; paired with `drive.eject.plan` */
-  "drive.eject.apply": { params: ApplyPlan | (EjectDrives & WriteOptions); result: EjectReport[] };
+  "drive.eject.apply": { params: ApplyPlan | EjectDrives; result: EjectReport[] };
   /** read method; long running: sends `progress`, can be cancelled */
   "drive.verify": { params: VerifyRequest; result: ScrubReport };
   /** immediate method; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "drive.repair": { params: RepairRequest & WriteOptions; result: RepairReport };
+  "drive.repair": { params: RepairRequest; result: RepairReport };
   /** immediate method; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "drive.fsck": { params: FsCheckRequest & WriteOptions; result: FsCheckReport };
+  "drive.fsck": { params: FsCheckRequest; result: FsCheckReport };
   /** read method; long running: sends `progress`, can be cancelled */
   "drive.space": { params: DriveRef; result: SpaceReport };
   /** plan method; paired with `drive.contact.apply` */
-  "drive.contact.plan": { params: SetContact & WriteOptions; result: ContactPlan & PlanFields };
+  "drive.contact.plan": { params: SetContact; result: ContactPlan & PlanFields };
   /** apply method; paired with `drive.contact.plan` */
-  "drive.contact.apply": { params: ApplyPlan | (SetContact & WriteOptions); result: ContactReport };
+  "drive.contact.apply": { params: ApplyPlan | SetContact; result: ContactReport };
   /** read method */
   "player.show": { params: DriveRef; result: PlayerIdentity };
   /** plan method; paired with `player.set.apply` */
-  "player.set.plan": { params: SetPlayerIdentity & WriteOptions; result: PlayerPlan & PlanFields };
+  "player.set.plan": { params: SetPlayerIdentity; result: PlayerPlan & PlanFields };
   /** apply method; paired with `player.set.plan` */
-  "player.set.apply": { params: ApplyPlan | (SetPlayerIdentity & WriteOptions); result: PlayerIdentity };
+  "player.set.apply": { params: ApplyPlan | SetPlayerIdentity; result: PlayerIdentity };
   /** plan method; paired with `tidy.apply`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "tidy.plan": { params: TidyRequest & WriteOptions; result: TidyPlan & PlanFields };
+  "tidy.plan": { params: TidyRequest; result: TidyPlan & PlanFields };
   /** apply method; paired with `tidy.plan`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "tidy.apply": { params: ApplyPlan | (TidyRequest & WriteOptions); result: TidyReport };
+  "tidy.apply": { params: ApplyPlan | TidyRequest; result: TidyReport };
   /** read method */
   "recordings.list": { params: DriveRef; result: Recording[] };
   /** plan method; paired with `recordings.collect.apply` */
-  "recordings.collect.plan": { params: CollectRecordings & WriteOptions; result: CollectPlan & PlanFields };
+  "recordings.collect.plan": { params: CollectRecordings; result: CollectPlan & PlanFields };
   /** apply method; paired with `recordings.collect.plan`; long running: sends `progress`, can be cancelled */
-  "recordings.collect.apply": { params: ApplyPlan | (CollectRecordings & WriteOptions); result: CollectReport };
+  "recordings.collect.apply": { params: ApplyPlan | CollectRecordings; result: CollectReport };
   /** plan method; paired with `firmware.apply` */
-  "firmware.plan": { params: FirmwareRequest & WriteOptions; result: FirmwarePlan & PlanFields };
+  "firmware.plan": { params: FirmwareRequest; result: FirmwarePlan & PlanFields };
   /** apply method; paired with `firmware.plan`; long running: sends `progress`, can be cancelled */
-  "firmware.apply": { params: ApplyPlan | (FirmwareRequest & WriteOptions); result: FirmwareReport };
+  "firmware.apply": { params: ApplyPlan | FirmwareRequest; result: FirmwareReport };
   /** plan method; paired with `firmware.remove.apply`; can delete or overwrite something */
-  "firmware.remove.plan": { params: DriveRef & WriteOptions; result: FirmwareRemovePlan & PlanFields };
+  "firmware.remove.plan": { params: {
+    drive: string;
+    /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+    overwrite_archive?: boolean;
+  }; result: FirmwareRemovePlan & PlanFields };
   /** apply method; paired with `firmware.remove.plan`; can delete or overwrite something */
-  "firmware.remove.apply": { params: ApplyPlan | (DriveRef & WriteOptions); result: string[] };
+  "firmware.remove.apply": { params: ApplyPlan | {
+    drive: string;
+    /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+    overwrite_archive?: boolean;
+  }; result: string[] };
   /** plan method; paired with `provision.apply`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "provision.plan": { params: ProvisionRequest & WriteOptions; result: ProvisionPlan & PlanFields };
+  "provision.plan": { params: ProvisionRequest; result: ProvisionPlan & PlanFields };
   /** apply method; paired with `provision.plan`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "provision.apply": { params: ApplyPlan | (ProvisionApply & WriteOptions); result: ProvisionReport };
+  "provision.apply": { params: ApplyPlan | ProvisionApply; result: ProvisionReport };
   /** plan method; paired with `refresh.apply`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "refresh.plan": { params: RefreshRequest & WriteOptions; result: JobPlan & PlanFields };
+  "refresh.plan": { params: RefreshRequest; result: JobPlan & PlanFields };
   /** apply method; paired with `refresh.plan`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "refresh.apply": { params: ApplyPlan | (RefreshRequest & WriteOptions); result: JobReport };
+  "refresh.apply": { params: ApplyPlan | RefreshRequest; result: JobReport };
   /** plan method; paired with `prep.apply`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "prep.plan": { params: SetJobRequest & WriteOptions; result: JobPlan & PlanFields };
+  "prep.plan": { params: SetJobRequest; result: JobPlan & PlanFields };
   /** apply method; paired with `prep.plan`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "prep.apply": { params: ApplyPlan | (SetJobRequest & WriteOptions); result: JobReport };
+  "prep.apply": { params: ApplyPlan | SetJobRequest; result: JobReport };
   /** read method; long running: sends `progress`, can be cancelled */
   "collection.info": { params: CollectionRef; result: CollectionInfo };
   /** read method; long running: sends `progress`, can be cancelled */
@@ -11303,33 +11654,33 @@ export interface Methods {
   /** read method; long running: sends `progress`, can be cancelled */
   "collection.diff": { params: CollectionDiffRequest; result: DriveDiff };
   /** plan method; paired with `collection.export.apply`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "collection.export.plan": { params: CollectionExportRequest & WriteOptions; result: CollectionExportPlan & PlanFields };
+  "collection.export.plan": { params: CollectionExportRequest; result: CollectionExportPlan & PlanFields };
   /** apply method; paired with `collection.export.plan`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "collection.export.apply": { params: ApplyPlan | (CollectionExportRequest & WriteOptions); result: CollectionExportReport };
+  "collection.export.apply": { params: ApplyPlan | CollectionExportRequest; result: CollectionExportReport };
   /** read method */
   "accounts.list": { params: NoParams; result: Accounts };
   /** immediate method */
-  "accounts.sign_in.begin": { params: BeginSignIn & WriteOptions; result: AccountSignIn };
+  "accounts.sign_in.begin": { params: BeginSignIn; result: AccountSignIn };
   /** immediate method; long running: sends `progress`, can be cancelled */
-  "accounts.sign_in.finish": { params: FinishSignIn & WriteOptions; result: AccountSignedIn };
+  "accounts.sign_in.finish": { params: FinishSignIn; result: AccountSignedIn };
   /** immediate method */
-  "accounts.sign_in.paste": { params: PasteSignIn & WriteOptions; result: AccountSignedIn };
+  "accounts.sign_in.paste": { params: PasteSignIn; result: AccountSignedIn };
   /** immediate method */
-  "accounts.sign_in.cancel": { params: CancelSignIn & WriteOptions; result: Cancelled };
+  "accounts.sign_in.cancel": { params: CancelSignIn; result: Cancelled };
   /** immediate method */
-  "accounts.sign_out": { params: SignOut & WriteOptions; result: AccountSignedOut };
+  "accounts.sign_out": { params: SignOut; result: AccountSignedOut };
   /** read method */
   "accounts.access.list": { params: ListAccesses; result: Access[] };
   /** immediate method */
-  "accounts.access.give": { params: GiveAccess & WriteOptions; result: Access };
+  "accounts.access.give": { params: GiveAccess; result: Access };
   /** immediate method */
-  "accounts.access.set_default": { params: AccessRef & WriteOptions; result: Access };
+  "accounts.access.set_default": { params: AccessRef; result: Access };
   /** immediate method */
-  "accounts.access.take_away": { params: AccessRef & WriteOptions; result: Access };
+  "accounts.access.take_away": { params: AccessRef; result: Access };
   /** immediate method */
-  "accounts.access.restore": { params: RestoreAccess & WriteOptions; result: Access[] };
+  "accounts.access.restore": { params: RestoreAccess; result: Access[] };
   /** immediate method */
-  "accounts.restore_automatically": { params: RestoreAutomatically & WriteOptions; result: AutoRestore };
+  "accounts.restore_automatically": { params: RestoreAutomatically; result: AutoRestore };
   /** read method */
   "plugins.list": { params: NoParams; result: Listed[] };
   /** read method */
@@ -11337,73 +11688,89 @@ export interface Methods {
   /** read method */
   "plugins.settings": { params: PluginRef; result: Settings };
   /** immediate method */
-  "plugins.settings.set": { params: SetPluginSetting & WriteOptions; result: Settings };
+  "plugins.settings.set": { params: SetPluginSetting; result: Settings };
   /** plan method; paired with `plugins.apply_analysis.apply`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "plugins.apply_analysis.plan": { params: ApplyAnalysis & WriteOptions; result: EditPlan & PlanFields };
+  "plugins.apply_analysis.plan": { params: ApplyAnalysis; result: EditPlan & PlanFields };
   /** apply method; paired with `plugins.apply_analysis.plan`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "plugins.apply_analysis.apply": { params: ApplyPlan | (ApplyAnalysis & WriteOptions); result: EditReport };
+  "plugins.apply_analysis.apply": { params: ApplyPlan | ApplyAnalysis; result: EditReport };
   /** read method; long running: sends `progress`, can be cancelled */
   "plugins.run": { params: RunPluginCommand; result: CommandOutput };
   /** plan method; paired with `plugins.command.apply`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "plugins.command.plan": { params: RunPluginCommand & WriteOptions; result: CommandPlanned };
+  "plugins.command.plan": { params: {
+    plugin: string;
+    command: string;
+    /** As the command's `params` schema says (`plugins.describe`). */
+    params?: unknown;
+    context?: PluginContext;
+    /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+    overwrite_archive?: boolean;
+  }; result: CommandPlanned };
   /** apply method; paired with `plugins.command.plan`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "plugins.command.apply": { params: ApplyPlan | (RunPluginCommand & WriteOptions); result: CommandOutput };
+  "plugins.command.apply": { params: ApplyPlan | {
+    plugin: string;
+    command: string;
+    /** As the command's `params` schema says (`plugins.describe`). */
+    params?: unknown;
+    context?: PluginContext;
+    /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+    overwrite_archive?: boolean;
+  }; result: CommandOutput };
   /** immediate method; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "plugins.store.copy": { params: CopyTo & WriteOptions; result: CopyReport };
+  "plugins.store.copy": { params: CopyTo; result: CopyReport };
   /** immediate method; long running: sends `progress`, can be cancelled */
-  "plugins.store.restore": { params: RestoreFrom & WriteOptions; result: FetchReport };
+  "plugins.store.restore": { params: RestoreFrom; result: FetchReport };
   /** read method; long running: sends `progress`, can be cancelled */
   "plugins.store.verify": { params: VerifyFrom; result: ScrubReport };
   /** immediate method; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "plugins.store.repair": { params: RepairFrom & WriteOptions; result: RepairReport };
+  "plugins.store.repair": { params: RepairFrom; result: RepairReport };
   /** plan method; paired with `plugins.publish.apply`; long running: sends `progress`, can be cancelled */
-  "plugins.publish.plan": { params: PublishSetAt & WriteOptions; result: SetPublish & PlanFields };
+  "plugins.publish.plan": { params: PublishSetAt; result: SetPublish & PlanFields };
   /** apply method; paired with `plugins.publish.plan`; long running: sends `progress`, can be cancelled */
-  "plugins.publish.apply": { params: ApplyPlan | (PublishSetAt & WriteOptions); result: SetPublished };
+  "plugins.publish.apply": { params: ApplyPlan | PublishSetAt; result: SetPublished };
   /** plan method; paired with `plugins.op.apply`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "plugins.op.plan": { params: PlanPluginOp & WriteOptions; result: OpPlanned };
+  "plugins.op.plan": { params: PlanPluginOp; result: OpPlanned };
   /** apply method; paired with `plugins.op.plan`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "plugins.op.apply": { params: ApplyPlan | (PlanPluginOp & WriteOptions); result: EditReport };
+  "plugins.op.apply": { params: ApplyPlan | PlanPluginOp; result: EditReport };
   /** read method; long running: sends `progress`, can be cancelled */
   "plugins.panel": { params: RenderPluginPanel; result: View };
   /** plan method; paired with `plugins.export.apply`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "plugins.export.plan": { params: PlanPluginExport & WriteOptions; result: PluginExport & PlanFields };
+  "plugins.export.plan": { params: PlanPluginExport; result: PluginExport & PlanFields };
   /** apply method; paired with `plugins.export.plan`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "plugins.export.apply": { params: ApplyPlan | (PlanPluginExport & WriteOptions); result: Exported };
+  "plugins.export.apply": { params: ApplyPlan | PlanPluginExport; result: Exported };
   /** plan method; paired with `plugins.import.apply`; long running: sends `progress`, can be cancelled */
-  "plugins.import.plan": { params: PlanPluginImport & WriteOptions; result: PluginImport & PlanFields };
+  "plugins.import.plan": { params: PlanPluginImport; result: PluginImport & PlanFields };
   /** apply method; paired with `plugins.import.plan`; long running: sends `progress`, can be cancelled */
-  "plugins.import.apply": { params: ApplyPlan | (PlanPluginImport & WriteOptions); result: PluginImported };
+  "plugins.import.apply": { params: ApplyPlan | PlanPluginImport; result: PluginImported };
   /** immediate method; long running: sends `progress`, can be cancelled */
-  "plugins.analyze": { params: AnalyzeWithPlugin & WriteOptions; result: Analyzed };
+  "plugins.analyze": { params: AnalyzeWithPlugin; result: Analyzed };
   /** plan method; paired with `plugins.apply_fields.apply`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "plugins.apply_fields.plan": { params: ApplyFields & WriteOptions; result: EditPlan & PlanFields };
+  "plugins.apply_fields.plan": { params: ApplyFields; result: EditPlan & PlanFields };
   /** apply method; paired with `plugins.apply_fields.plan`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "plugins.apply_fields.apply": { params: ApplyPlan | (ApplyFields & WriteOptions); result: EditReport };
+  "plugins.apply_fields.apply": { params: ApplyPlan | ApplyFields; result: EditReport };
   /** read method */
   "plugins.checks": { params: NoParams; result: Checks };
   /** immediate method */
-  "plugins.checks.set": { params: SetCheck & WriteOptions; result: Checks };
+  "plugins.checks.set": { params: SetCheck; result: Checks };
   /** immediate method */
-  "plugins.checks.timeout.set": { params: SetTimeout & WriteOptions; result: Checks };
+  "plugins.checks.timeout.set": { params: SetTimeout; result: Checks };
   /** read method; long running: sends `progress`, can be cancelled */
   "plugins.provide": { params: Provide; result: Provided };
   /** plan method; paired with `plugins.provide.apply`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "plugins.provide.plan": { params: PlanProvided & WriteOptions; result: EditPlan & PlanFields };
+  "plugins.provide.plan": { params: PlanProvided; result: EditPlan & PlanFields };
   /** apply method; paired with `plugins.provide.plan`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "plugins.provide.apply": { params: ApplyPlan | (PlanProvided & WriteOptions); result: EditReport };
+  "plugins.provide.apply": { params: ApplyPlan | PlanProvided; result: EditReport };
   /** read method */
   "plugins.providers": { params: NoParams; result: Providers };
   /** immediate method */
-  "plugins.providers.set": { params: SetAutoPick & WriteOptions; result: Providers };
+  "plugins.providers.set": { params: SetAutoPick; result: Providers };
   /** read method */
   "plugins.roles": { params: NoParams; result: RoleChoice[] };
   /** immediate method */
-  "plugins.roles.set": { params: ChooseRole & WriteOptions; result: RoleChoice[] };
+  "plugins.roles.set": { params: ChooseRole; result: RoleChoice[] };
   /** plan method; paired with `plugins.source.apply`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "plugins.source.plan": { params: SourceExport & WriteOptions; result: CollectionExportPlan & PlanFields };
+  "plugins.source.plan": { params: SourceExport; result: CollectionExportPlan & PlanFields };
   /** apply method; paired with `plugins.source.plan`; long running: sends `progress`, can be cancelled; can delete or overwrite something */
-  "plugins.source.apply": { params: ApplyPlan | (SourceExport & WriteOptions); result: CollectionExportReport };
+  "plugins.source.apply": { params: ApplyPlan | SourceExport; result: CollectionExportReport };
 }
 
 export type MethodName = keyof Methods;

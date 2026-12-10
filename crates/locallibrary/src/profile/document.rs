@@ -409,6 +409,7 @@ impl ProfilePrefs {
 
 /// Changes to [`ProfilePrefs`], applied in field order after `reset`.
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct PrefsUpdate {
     /// Start again from the defaults.
     #[serde(default)]
