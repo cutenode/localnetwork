@@ -28,6 +28,7 @@ pub enum Restoring {
 
 /// One plugin's access chosen to be restored, with the scopes (by name) it gets back.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Chosen {
     pub plugin: String,
     /// The account type's scopes, by name: those the plugin needs are given whatever's chosen.

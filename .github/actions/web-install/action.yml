@@ -13,8 +13,7 @@ runs:
       with:
         path: lexicons/network
         key: network-lexicons-${{ hashFiles('lexicons/network.json') }}
-    - shell: bash
-      run: pnpm install --frozen-lockfile
+    - uses: ./.github/actions/pnpm-install
     # The web app's `prepare` installs them too, but carries on when that fails. This fails the job instead, which also
     # keeps a partial lexicons/network out of the cache.
     - name: Install the network lexicons

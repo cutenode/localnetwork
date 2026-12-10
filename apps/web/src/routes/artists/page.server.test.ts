@@ -22,7 +22,7 @@ beforeEach(async () => {
 			date: '2026-09-12',
 			kind: 'club',
 			venue: 'Halle Nord',
-			tracks: [{ title: 'Night Bus', artist: 'Ferrule' }],
+			tracks: [{ trackName: 'Night Bus', artist: 'Ferrule' }],
 			createdAt: '2026-10-01T00:00:00Z'
 		}
 	});

@@ -186,7 +186,7 @@
 {:else}
 	<div class="container-page grid grid-cols-[minmax(0,1fr)] gap-10 py-8 sm:py-12 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-14">
 		<section aria-labelledby="network-title" class="flex min-w-0 flex-col gap-5">
-			<h1 id="network-title" class="text-title title-cursor">Your network</h1>
+			<h1 id="network-title" class="text-page title-cursor">Your network</h1>
 			{#await data.network}
 				{@render ghosts(3, true)}
 			{:then shows}

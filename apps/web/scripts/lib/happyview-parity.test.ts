@@ -58,7 +58,7 @@ const records = await Promise.all([
 	}),
 	event(DJ, COLLECTION.djSet, '3kset00000001', {
 		date: '2026-01-01',
-		tracks: [{ title: 'One', artist: 'A' }],
+		tracks: [{ trackName: 'One', artist: 'A' }],
 		createdAt
 	}),
 	event(DJ, COLLECTION.show, '3kshow0000001', {

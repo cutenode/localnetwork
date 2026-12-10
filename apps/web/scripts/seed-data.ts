@@ -215,7 +215,7 @@ const ARTIST = {
 
 const TRACK = {
 	nightBus: {
-		title: 'Night Bus',
+		trackName: 'Night Bus',
 		artist: 'Ferrule',
 		artists: [ARTIST.ferrule],
 		isrc: 'DEA622600101',
@@ -224,7 +224,7 @@ const TRACK = {
 		key: '8A'
 	},
 	signalPath: {
-		title: 'Signal Path',
+		trackName: 'Signal Path',
 		artist: 'Mira Okonkwo',
 		artists: [ARTIST.mira],
 		isrc: 'GBKQU2600214',
@@ -233,7 +233,7 @@ const TRACK = {
 		key: '8A'
 	},
 	halogen: {
-		title: 'Halogen',
+		trackName: 'Halogen',
 		artist: 'Two Rooms',
 		artists: [ARTIST.twoRooms],
 		isrc: 'NLA112600087',
@@ -241,7 +241,7 @@ const TRACK = {
 		key: '9A'
 	},
 	lowTide: {
-		title: 'Low Tide (Dub)',
+		trackName: 'Low Tide (Dub)',
 		artist: 'Ferrule, Ava Lind',
 		artists: [ARTIST.ferrule, ARTIST.avaLind],
 		isrc: 'DEA622600102',
@@ -249,9 +249,9 @@ const TRACK = {
 		bpmCentis: 12400,
 		key: '10A'
 	},
-	staticBloom: { title: 'Static Bloom', artist: 'Kestrel Unit', bpmCentis: 12800, key: '3B' },
+	staticBloom: { trackName: 'Static Bloom', artist: 'Kestrel Unit', bpmCentis: 12800, key: '3B' },
 	copperWire: {
-		title: 'Copper Wire',
+		trackName: 'Copper Wire',
 		artist: 'Ava Lind',
 		artists: [ARTIST.avaLind],
 		isrc: 'SEZ8B2600031',
@@ -260,7 +260,7 @@ const TRACK = {
 		key: '7A'
 	},
 	fieldNotes: {
-		title: 'Field Notes',
+		trackName: 'Field Notes',
 		artist: 'Mira Okonkwo & Ferrule',
 		artists: [ARTIST.mira, ARTIST.ferrule],
 		isrc: 'GBKQU2600215',

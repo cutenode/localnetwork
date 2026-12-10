@@ -28,6 +28,7 @@ mod looks;
 mod mix;
 mod mytags;
 mod palette;
+mod players;
 mod plugins;
 mod prepare;
 mod profile;

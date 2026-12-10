@@ -64,4 +64,13 @@
 
 <Story name="New press kit, phone, light" asChild globals={phone} beforeEach={light}><NewKitScreen {...fresh} /></Story>
 
-<Story name="New press kit" asChild globals={desktop}><NewKitScreen {...fresh} /></Story>
+<Story
+	name="New press kit"
+	asChild
+	globals={desktop}
+	play={async ({ canvasElement }) => {
+		await expect(within(canvasElement).getByRole('heading', { level: 1, name: 'New press kit' })).toHaveClass('title-cursor');
+	}}
+>
+	<NewKitScreen {...fresh} />
+</Story>
