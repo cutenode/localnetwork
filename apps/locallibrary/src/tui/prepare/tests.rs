@@ -68,7 +68,7 @@ fn the_steps_are_listed_in_checklist_order() {
 fn a_step_that_cant_run_says_why() {
     let (mut app, _dir) = blank(View::Prepare);
     let s = screen(&mut app, 160, 45);
-    assert!(row(&s, "players").0.contains("can't set them here yet · the player models"), "{s}");
+    assert!(row(&s, "players").0.contains("open a drive first · the player models"), "{s}");
     assert!(row(&s, "save").0.contains("open a drive first · save"), "{s}");
     let (mut app, _dir) = app_with(library());
     press(&mut app, "2");
@@ -138,14 +138,23 @@ fn the_state_column_says_where_each_step_stands() {
     assert!(!row(&s, "undo the last change").0.contains("on DEMO"), "nothing changed yet: {s}");
 
     let at = Utc.with_ymd_and_hms(2026, 12, 9, 20, 12, 0).unwrap();
-    app.checked = Some(Checked { drives: vec![root.clone()], problems: 1, warnings: 2, at });
+    let both = vec![root.clone(), root.join("SD")];
+    app.checked = Some(Checked { drives: both.clone(), problems: 1, warnings: 2, players: true, at });
     app.last_backup = Some(DriveKey { root: root.clone(), id: None });
     let s = fresh(&mut app);
     let check = row(&s, "check").0;
     assert!(check.contains("1 problem · ") && check.contains("2 warnings"), "{s}");
     assert!(row(&s, "eject").0.contains("the check found problems"), "{s}");
     assert!(row(&s, "undo the last change").0.contains("on DEMO"), "{s}");
-    app.checked = Some(Checked { drives: vec![root], problems: 0, warnings: 0, at });
+    // Eject takes the library's drives plugged in, so a check of the open one alone doesn't do.
+    app.checked = Some(Checked { drives: vec![root.clone()], problems: 0, warnings: 0, players: true, at });
+    assert!(row(&fresh(&mut app), "eject").0.contains("check it first"));
+    // Without player models the check only warns: no problems, but not ready.
+    app.checked = Some(Checked { drives: both.clone(), problems: 0, warnings: 1, players: false, at });
+    let s = fresh(&mut app);
+    assert!(row(&s, "check").0.contains("no problems · players not set"), "{s}");
+    assert!(row(&s, "eject").0.contains("set the players first"), "{s}");
+    app.checked = Some(Checked { drives: both, problems: 0, warnings: 0, players: true, at });
     let s = fresh(&mut app);
     assert!(row(&s, "check").0.contains(&format!("{} passed · at ", icons::CHECK.get())), "{s}");
     let eject = row(&s, "eject").0;
@@ -208,6 +217,21 @@ fn what_a_step_does_wraps_under_100_columns() {
     assert!(words(&s).contains(&words(about)), "all of it: {s}");
 }
 
+/// Eject in Prepare takes every drive the Check step checked, the library's drives plugged in, not
+/// only the one open (that one last). The test's drives are folders, so the plan stops at the
+/// first with nothing to eject, and says which.
+#[test]
+fn prepares_eject_takes_every_drive_it_checked() {
+    let (mut app, _dir) = app_with(library());
+    press(&mut app, "2");
+    two_drives(&mut app);
+    let eject = STEPS.iter().position(|s| s.act == Some(Act::Eject)).unwrap();
+    app.prepare.select(Some(eject));
+    press(&mut app, "\n");
+    wait(&mut app, |a| a.job.is_none());
+    assert!(last_message(&app).starts_with("SD isn't the root of a volume"), "{}", last_message(&app));
+}
+
 /// Enter runs the step selected, as the palette would; a step the player can't do yet says why.
 /// The list stops at its ends.
 #[test]
@@ -215,7 +239,11 @@ fn enter_runs_the_step_selected() {
     let (mut app, _dir) = blank(View::Prepare);
     press(&mut app, "\n");
     assert_eq!(last_message(&app), "drives: can't pick them here yet");
-    press(&mut app, "jjj\n");
+    // Players opens the player models picker, which needs a drive.
+    press(&mut app, "j\n");
+    assert_eq!(last_message(&app), "no drive: plug one in, or open one in the library");
+    app.toast = None;
+    press(&mut app, "jj\n");
     assert_eq!(last_message(&app), "no drive: plug one in, or open one in the library");
     key(&mut app, KeyCode::End);
     assert_eq!(app.prepare.selected(), Some(STEPS.len() - 1));

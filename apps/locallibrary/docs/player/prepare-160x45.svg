@@ -51,26 +51,22 @@
 <text x="1359 1368" y="50" fill="#78788e" font-weight="bold">on</text>
 <text x="1431" y="50" fill="#5cd6ff">│</text>
 <text x="0" y="68" fill="#5cd6ff">│</text>
-<text x="99 108 117 126 135 144 153" y="68" fill="#78788e">players</text>
-<text x="414 423 432 441 450" y="68" fill="#78788e">can't</text>
-<text x="468 477 486" y="68" fill="#78788e">set</text>
-<text x="504 513 522 531" y="68" fill="#78788e">them</text>
-<text x="549 558 567 576" y="68" fill="#78788e">here</text>
-<text x="594 603 612" y="68" fill="#78788e">yet</text>
-<text x="630" y="68" fill="#78788e">·</text>
-<text x="648 657 666" y="68" fill="#78788e">the</text>
-<text x="684 693 702 711 720 729" y="68" fill="#78788e">player</text>
-<text x="747 756 765 774 783 792" y="68" fill="#78788e">models</text>
-<text x="810 819 828" y="68" fill="#78788e">the</text>
-<text x="846 855 864 873 882" y="68" fill="#78788e">check</text>
-<text x="900 909" y="68" fill="#78788e">is</text>
-<text x="927 936 945 954 963 972 981 990" y="68" fill="#78788e">against:</text>
-<text x="1008 1017 1026" y="68" fill="#78788e">the</text>
-<text x="1044 1053 1062 1071" y="68" fill="#78788e">ones</text>
-<text x="1089 1098 1107 1116 1125 1134 1143 1152 1161 1170" y="68" fill="#78788e">remembered</text>
-<text x="1188 1197 1206" y="68" fill="#78788e">for</text>
-<text x="1224 1233 1242" y="68" fill="#78788e">the</text>
-<text x="1260 1269 1278 1287 1296 1305 1314" y="68" fill="#78788e">library</text>
+<text x="99 108 117 126 135 144 153" y="68" fill="#e2e2ec">players</text>
+<text x="414 423 432" y="68" fill="#9494a8">the</text>
+<text x="450 459 468 477 486 495" y="68" fill="#9494a8">player</text>
+<text x="513 522 531 540 549 558" y="68" fill="#9494a8">models</text>
+<text x="576 585 594" y="68" fill="#9494a8">the</text>
+<text x="612 621 630 639 648 657 666" y="68" fill="#9494a8">drive's</text>
+<text x="684 693 702 711 720 729 738" y="68" fill="#9494a8">library</text>
+<text x="756 765" y="68" fill="#9494a8">is</text>
+<text x="783 792 801 810 819 828" y="68" fill="#9494a8">played</text>
+<text x="846 855 864" y="68" fill="#9494a8">on,</text>
+<text x="882 891 900 909 918 927 936 945 954 963" y="68" fill="#9494a8">remembered</text>
+<text x="981 990 999" y="68" fill="#9494a8">for</text>
+<text x="1017 1026 1035" y="68" fill="#9494a8">its</text>
+<text x="1053 1062 1071 1080 1089 1098" y="68" fill="#9494a8">checks</text>
+<text x="1116 1125 1134 1143 1152 1161" y="68" fill="#9494a8">(space</text>
+<text x="1179 1188 1197 1206 1215 1224" y="68" fill="#9494a8">marks)</text>
 <text x="1431" y="68" fill="#5cd6ff">│</text>
 <text x="0" y="86" fill="#5cd6ff">│</text>
 <text x="99 108 117 126" y="86" fill="#e2e2ec">pack</text>

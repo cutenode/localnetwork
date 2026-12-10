@@ -281,7 +281,7 @@ flowchart TD
     library -->|enter| open["Opens its lead clone in the Library view"]
     library -->|e| clones["Sync its clones, check them for a set, eject them"]
     drive -->|enter| browse["Browses the drive"]
-    drive -->|e| work["Pull, check, check all the library's drives, sync, pack,<br/>restore, replay, undo, eject, and what plugins offer for a drive"]
+    drive -->|e| work["Prepare's steps by their letters: players, pack, save, sync,<br/>check, eject, bring back, replay, fill the smart playlists, undo,<br/>then what plugins offer for a drive"]
     none -->|e| select["Says to select one of the drives"]
 ```
 

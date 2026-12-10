@@ -49,12 +49,14 @@ pub enum PackWhat {
     Again,
 }
 
-/// How the last check went: the drives it checked, what it found, and when.
+/// How the last check went: the drives it checked, what it found, whether it knew the player
+/// models to check against (without them it only warns), and when.
 #[derive(Debug, Clone)]
 pub struct Checked {
     pub drives: Vec<PathBuf>,
     pub problems: usize,
     pub warnings: usize,
+    pub players: bool,
     pub at: DateTime<Utc>,
 }
 
@@ -327,9 +329,15 @@ impl App {
                 _ => self.toast("select one of these drives", Level::Info),
             };
         }
-        if let Some(root) = self.acting_on() {
-            self.drive_act(act, root);
+        let Some(root) = self.acting_on() else { return };
+        // Prepare's Eject goes with its Check: every drive of the library plugged in, not only
+        // the one open (that one last, after the drives nothing here is reading).
+        if act == Act::Eject && self.view == View::Prepare {
+            let mut drives = self.group_of(&root);
+            drives.rotate_left(1);
+            return self.eject(drives);
         }
+        self.drive_act(act, root);
     }
 
     /// One of a drive's actions, on the drive at `root`.
@@ -424,7 +432,9 @@ impl App {
             } else {
                 format!("Check · {}", report.drives.join(", "))
             };
-            let checked = Checked { drives, problems: report.problems, warnings: report.warnings, at: Utc::now() };
+            let players = report.players.iter().all(|p| !p.models.is_empty());
+            let (problems, warnings) = (report.problems, report.warnings);
+            let checked = Checked { drives, problems, warnings, players, at: Utc::now() };
             Ok(Box::new(move |app: &mut App| {
                 app.fixes = fixes;
                 app.checked = Some(checked);

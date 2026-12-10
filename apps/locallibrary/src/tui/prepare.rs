@@ -80,12 +80,7 @@ pub static STEPS: LazyLock<[Step; 11]> = LazyLock::new(|| {
             "can't pick them here yet",
         )
         .shows(state::drives),
-        later(
-            "players",
-            'p',
-            "the player models the check is against: the ones remembered for the library",
-            "can't set them here yet",
-        ),
+        step(Act::Players, "players", 'p', Group::Tonight),
         step(Act::Pack, "pack", 'a', Group::Tonight).shows(state::pack),
         step(Act::Pull, "save", 's', Group::Tonight).shows(state::save),
         step(Act::SyncGroup, "sync", 'y', Group::Tonight).shows(state::sync),

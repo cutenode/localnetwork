@@ -8,6 +8,11 @@
   columns what a step does goes under it instead of being cut off.
 - **One letter per job in `e`.** Prepare's `e` and the Drives view's `e` offer the same jobs in the
   same order, by the same letters: `a` pack, `s` save, `y` sync, `c` check, `e` eject, `b` bring
-  back, `r` replay, `f` fill the smart playlists, `u` undo.
+  back, `r` replay, `f` fill the smart playlists, `u` undo, `p` players. Moved letters, was then
+  now: sync `g` to `y`, pack `p` to `a`, eject `d` to `e`, replay `y` to `r`, check all `a` to
+  `c`. So `e y` used to replay and now syncs, and `e a` used to check and now packs.
+- **Eject in Prepare takes the library's drives.** Like the check, it ejects the open drive and its
+  library's others plugged in, and it says ready only after a check of all of them found no
+  problems with player models set.
 - The smart playlists' rules, a smart playlist from the search, exporting a list and refreshing are
   no longer Prepare rows. They're in the palette (`:`), and `f5` still refreshes.

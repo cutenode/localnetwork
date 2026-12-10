@@ -71,6 +71,7 @@ pub fn check(app: &App, root: &Path) -> Vec<Span<'static>> {
     };
     let n = |n: usize, what: &str| format!("{n} {what}{}", if n == 1 { "" } else { "s" });
     let mut out = match c.problems {
+        0 if !c.players => marked(icons::WARNING.get(), "no problems · players not set", theme::current().warning),
         0 => marked(icons::CHECK.get(), "passed", theme::current().good),
         p => marked(icons::CROSS.get(), &n(p, "problem"), theme::current().critical),
     };
@@ -82,13 +83,16 @@ pub fn check(app: &App, root: &Path) -> Vec<Span<'static>> {
     out
 }
 
-/// Whether the drive is ready to go, as `locallibrary prep` ejects only after a check that passed.
-/// It still ejects either way, after asking.
+/// Whether the drives Eject takes (the open one and its library's others plugged in) are ready to
+/// go, as `locallibrary prep` ejects only after a check that passed: a check of every one of them,
+/// with no problems, against the player models. It still ejects either way, after asking.
 pub fn eject(app: &App, root: &Path) -> Vec<Span<'static>> {
-    let checked = app.checked.as_ref().filter(|c| c.drives.iter().any(|d| d == root));
+    let group = app.group_of(root);
+    let checked = app.checked.as_ref().filter(|c| group.iter().all(|g| c.drives.contains(g)));
     let said = match checked {
         None => "check it first",
         Some(c) if c.problems > 0 => "the check found problems",
+        Some(c) if !c.players => "set the players first",
         Some(_) => return vec![Span::styled("ready", text())],
     };
     vec![Span::styled(said, faint())]
