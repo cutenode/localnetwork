@@ -678,6 +678,12 @@ impl Manifest {
         &self.unknown
     }
 
+    /// Whether `described`, what a plugin's program says of itself, is this manifest. The keys
+    /// [`Manifest::parse`] left out don't count: a description never has them.
+    pub fn is_described_by(&self, described: &Manifest) -> bool {
+        *self == Manifest { unknown: self.unknown.clone(), ..described.clone() }
+    }
+
     /// The Lexicon document in `lexicons` whose id is `nsid`.
     pub fn lexicon(&self, nsid: &str) -> Option<&Value> {
         self.lexicons.iter().find(|doc| doc["id"] == nsid)

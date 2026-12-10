@@ -21,8 +21,8 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		app.accounts.views(project?.managers ?? [])
 	]);
 
-	// A verification vouches for the account itself, so only a claim from the act's own account (or a member's) leads
-	// to one: a manager's or agent's account belongs to someone else.
+	// A verification vouches for the account itself, so only a claim from the act's own account (or a member's), or on an
+	// unclaimed DJ that says it's them, leads to one: a manager's or agent's account belongs to someone else.
 	const relationship = request.record.claim?.relationship;
 	const avatar = request.record.profile?.avatar;
 
@@ -104,8 +104,15 @@ export const actions: Actions = {
 
 			const approved = outcome === 'approved';
 
-			const decided =
-				approved && request.kind === 'list' ? 'listed' : approved && request.record.space ? 'owner' : outcome;
+			const decided = !approved
+				? outcome
+				: request.kind === 'list'
+					? 'listed'
+					: request.record.space
+						? 'owner'
+						: request.record.performer
+							? 'claimed'
+							: outcome;
 
 			redirect(303, `${next ? `/admin/requests/${next.rkey}` : '/admin/requests'}?decided=${decided}`);
 		});

@@ -1,0 +1,12 @@
+{
+	"$schema": "../setup.schema.json",
+	"needs": [
+		{
+			"name": "rustup",
+			"probe": ["rustup", "--version"],
+			"install": "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh, then open a new terminal"
+		}
+	],
+	"steps": ["cargo install --path apps/locallibrary --locked", "locallibrary --version"],
+	"next": "`locallibrary --help` lists every command"
+}

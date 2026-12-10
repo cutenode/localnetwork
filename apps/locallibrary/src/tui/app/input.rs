@@ -474,6 +474,7 @@ impl App {
             Act::Undo => self.undo(),
             Act::WriteCollection => self.write_collection(),
             Act::DriveActions => self.drive_menu(),
+            Act::Players => self.players(),
             Act::Pack => self.pack(if self.view == View::Drives { self.action_drive() } else { None }),
             Act::Replay if self.replay_offer.is_some() && key.is_some() => self.take_replay_offer(),
             Act::Pull

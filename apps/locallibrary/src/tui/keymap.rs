@@ -406,6 +406,8 @@ pub enum Act {
     DriveActions,
     Pull,
     Check,
+    /// Pick the player models the drive's library is played on, for its checks.
+    Players,
     SetPrep,
     SyncGroup,
     Pack,
@@ -896,6 +898,8 @@ pub static KEYMAP: &[Binding] = &[
     key(S::Global, &[], "eject", A::Eject, "eject the drive", EJECT, G::Commands).label("eject"),
     key(S::Global, &[], "", A::Snapshots, "browse snapshots", "the snapshots in the store, in the Drives view", G::Commands),
     key(S::Global, &[], "", A::SignIn, "sign in", "sign in to your Atmosphere account, in the localnetwork view", G::Commands),
+    key(S::Global, &[], "players", A::Players, "player models you play on…", "the player models the drive's library is played on, remembered for its checks (space marks)", G::Commands)
+        .words("CDJ, XDJ, OPUS-QUAD, equipment, players set"),
     // The command line's jobs, run on the drive: reports in a panel, changes planned and confirmed.
     key(S::Global, &[], "doctor", A::Run(Cli::Doctor), "health report: duplicates, missing and orphaned files", "duplicates, missing and orphaned files, tracks in no playlist, files too big for FAT32 (results in a panel)", G::Commands)
         .words("duplicates, missing files, orphaned files, broken tracks, unfiled, health, problems"),

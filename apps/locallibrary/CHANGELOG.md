@@ -188,14 +188,13 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   union, a Lexicon Community address for now), `event`, `playedWith`, `links` and `sources` (for
   `source`), holds up to 500 tracks (not 1,000), and its tracks gain `artists`, `releaseName`,
   `releaseMbId` and `transitionIn` (how a track came in, from the recording's mix report), shaped as
-  teal.fm's and skaists' records so readers can map them. MusicBrainz IDs are bare UUIDs, as
-  teal.fm writes them. Every string in the three Lexicons has a length limit (a setting or other
+  teal.fm's and skaists' records so readers can map them. Every string in the three Lexicons has a length limit (a setting or other
   known value at most 32 bytes, a MusicBrainz ID 64), so a record of any size no longer passes. locallibrary fills them from files Picard tagged, else from a plugin
   analyzer's `recording`, `release` and `artists` roles when its `isrc` and `credits` say they're
   for the track as the set has it, which `sets publish` runs first on the tracks it names, once
   it's signed in and confirmed, and keeps in the set (`--no-lookup` doesn't; over RPC
   `sets.lookup`). The
-  profile's `basis` can be `sessions`. The night-before job is `prep` (over RPC
+  profile's `basis` can be `history`. The night-before job is `prep` (over RPC
   `prep.plan/apply`), and `set` is a spelling of `sets`.
 - **Player.** A terminal UI to browse a drive the way players show it and listen to it: search
   and filters, track details, harmonic suggestions, history and mixes. It does the drive work

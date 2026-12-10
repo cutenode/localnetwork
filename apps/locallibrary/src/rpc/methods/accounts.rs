@@ -14,6 +14,7 @@ use crate::plugins::host;
 use crate::rpc::methods::Registry;
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct BeginSignIn {
     /// The account type (`google`).
     #[serde(rename = "type")]
@@ -41,6 +42,7 @@ struct BeginSignIn {
 }
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct FinishSignIn {
     /// What its `sign_in.begin` answered.
     id: String,
@@ -64,6 +66,7 @@ impl FinishSignIn {
 }
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct PasteSignIn {
     id: String,
     /// The address the browser ended up on after approving.
@@ -71,16 +74,19 @@ struct PasteSignIn {
 }
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct CancelSignIn {
     id: String,
 }
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct SignOut {
     account: AccountId,
 }
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct ListAccesses {
     /// Only this plugin's.
     #[serde(default)]
@@ -88,6 +94,7 @@ struct ListAccesses {
 }
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct AccessRef {
     /// The plugin's id.
     plugin: String,
@@ -95,6 +102,7 @@ struct AccessRef {
 }
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct RestoreAccess {
     account: AccountId,
     /// The plugins to give their access back, with the scopes each gets: those left out are
@@ -104,6 +112,7 @@ struct RestoreAccess {
 }
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct RestoreAutomatically {
     /// Only this account [default: every account without a setting of its own].
     #[serde(default)]
@@ -112,6 +121,7 @@ struct RestoreAutomatically {
 }
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct GiveAccess {
     /// The plugin's id.
     plugin: String,

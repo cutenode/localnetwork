@@ -10,6 +10,10 @@ on:
         description: Whether to run the verify job (ci.yml's web paths, or on main web_integration's, for the sizes).
         type: boolean
         required: true
+      docs:
+        description: Whether to run the docs job (ci.yml's web_docs paths, when nothing else of web's changed).
+        type: boolean
+        required: true
       integration:
         description: Whether what the integration tests cover changed (ci.yml's web_integration paths).
         type: boolean
@@ -82,7 +86,6 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm
       - uses: ./.github/actions/web-install
       - run: pnpm format:check
       - name: Lexicon formatting
@@ -206,7 +209,6 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm
       - uses: ./.github/actions/web-install
       - uses: ./.github/actions/hpy
       - run: pnpm happyview:check
@@ -223,6 +225,33 @@ jobs:
         env:
           SCRIPT_INSTRUCTION_LIMIT: 750000
           SCRIPT_WALL_CLOCK_SECONDS: 10
+
+  # A change to only the docs the app reads (ci.yml's web_docs): the tests of each file that reads them, and of
+  # everything that imports one, which `vitest related` follows. The files are every one tools/reads/reads.ts finds
+  # reading a web_docs file, which tools/queue/jobs.test.ts checks. The Markdown's spelling and links are
+  # repo-checks.yml's text job, which every pull request runs.
+  docs:
+    name: Docs tests
+    if: inputs.docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - uses: ./.github/actions/web-install
+      - run: pnpm exec playwright install chromium
+      - run: >-
+          pnpm exec vitest related --run --project server --project client
+          src/lib/bug-report.test.ts
+          src/lib/testing/link-matrix.ts
+          src/lib/tools/docs.test.ts
+          src/lib/tools/locallibrary.ts
+          src/lib/tools/localtoolbox.ts
 
   # Production's HappyView on a push to main that changed what the deploy sends (ci.yml's web_deploy paths), in
   # happyview-deploy.yml, which also runs on its own from main after the key changes:
@@ -249,7 +278,6 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm
       - uses: ./.github/actions/web-install
       - run: pnpm exec playwright install chromium
       - name: Pull the HappyView and Postgres images (scripts/lib/happyview.ts)
@@ -299,7 +327,6 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm
       - uses: ./.github/actions/web-install
       - run: pnpm exec playwright install chromium
       - name: Pull the HappyView and Postgres images (scripts/lib/happyview.ts)
@@ -334,7 +361,6 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm
       - uses: ./.github/actions/web-install
       - run: pnpm exec playwright install chromium
       # Lighthouse starts Playwright's Chromium itself, with its sandbox. Ubuntu's AppArmor policy
@@ -395,12 +421,13 @@ jobs:
           docker run --rm -i hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d \
             hadolint - < Dockerfile
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-      # The image is built to be run here, never pushed, so there's nothing a poisoned cache could
-      # reach beyond this job.
+      # The image is built to be run here, never pushed, so there's nothing the pnpm store web-install
+      # restores could poison beyond this job. setup-node caches nothing for pnpm on its own, which
+      # zizmor can't tell unless it's told.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm # zizmor: ignore[cache-poisoning]
+          package-manager-cache: false
       - uses: ./.github/actions/web-install
       - name: Pull the HappyView and Postgres images (scripts/lib/happyview.ts)
         run: |
@@ -439,7 +466,6 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm
       - uses: ./.github/actions/web-install
       - uses: ./.github/actions/fuzz-artifact
         with:

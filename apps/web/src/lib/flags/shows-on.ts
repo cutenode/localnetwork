@@ -13,7 +13,8 @@ export const SHOWS_ON = {
 	event: 'Event',
 	set: 'Set',
 	mix: 'Mix',
-	pressKit: 'Press kit'
+	pressKit: 'Press kit',
+	unclaimedDj: 'Unclaimed DJ'
 } as const;
 
 export type ShowsOn = keyof typeof SHOWS_ON;

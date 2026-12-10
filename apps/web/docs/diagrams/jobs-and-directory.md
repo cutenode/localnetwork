@@ -126,7 +126,7 @@ flowchart LR
   Jet["Jetstream or<br/>the Network store"]
   Jet -- "the root's only" --> Root["project, listing, listing.profile,<br/>performer.unclaimed, verification"]
   Jet -- "the root's, as party events'<br/>public copies" --> Copies["calendar event"]
-  Jet -- "every account's" --> All["profile, dj.set, dj.recording,<br/>dj.profile, locallibrary.settings,<br/>locallibrary.keybinds"]
+  Jet -- "every account's" --> All["profile, dj.set, dj.recording,<br/>dj.profile, locallibrary.settings,<br/>locallibrary.keybinds, Keytrace proofs"]
   Jet -- "accounts that manage<br/>the root's performers" --> Managers["calendar event, and show when<br/>it names a performer they manage"]
   Jet -- "managers, accounts the root<br/>verified, and accounts with a profile" --> Names["Bluesky display names<br/>and pronouns"]
   Jet -- "press kits of the<br/>root's performers" --> Kits["The root's, and a<br/>manager's older ones"]
@@ -157,6 +157,7 @@ flowchart LR
   Pages -- "Going and Interested<br/>on event pages" --> Q12["getRsvpStatus"]
   Pages -- "home, /charts, /artists, /for/djs" --> Q8["getCharts, getArtist,<br/>searchArtists"]
   Pages -- "stats, press kits, profiles,<br/>verifications, bug report space,<br/>dashboard checklist, set pages" --> Q9["getRecords, listRecords"]
+  Pages -- "claiming an unclaimed DJ" --> Q13["listProofs, which asks<br/>the account's PDS"]
 ```
 
 Source: [`src/lib/server/happyview/client.ts`](../../src/lib/server/happyview/client.ts), [`src/lib/server/happyview/indexed.ts`](../../src/lib/server/happyview/indexed.ts), [`src/lib/server/services/projects.ts`](../../src/lib/server/services/projects.ts), [`src/lib/server/services/performers.ts`](../../src/lib/server/services/performers.ts), [`src/lib/server/services/shows.ts`](../../src/lib/server/services/shows.ts), [`src/lib/server/services/follows.ts`](../../src/lib/server/services/follows.ts), [`src/lib/server/services/rsvps.ts`](../../src/lib/server/services/rsvps.ts), [`src/lib/server/services/recordings.ts`](../../src/lib/server/services/recordings.ts), [`src/lib/server/services/supports.ts`](../../src/lib/server/services/supports.ts), [`src/routes/+page.server.ts`](../../src/routes/+page.server.ts), [`src/routes/for/+page.server.ts`](../../src/routes/for/+page.server.ts), [`src/routes/for/djs/+page.server.ts`](../../src/routes/for/djs/+page.server.ts), [`src/lib/server/landing.ts`](../../src/lib/server/landing.ts), [`src/routes/for/promoters/+page.server.ts`](../../src/routes/for/promoters/+page.server.ts)

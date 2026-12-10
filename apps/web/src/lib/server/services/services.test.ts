@@ -435,7 +435,7 @@ describe('services', () => {
 			expect(warehouse.tracklist?.ref.$link).not.toBe(proposed?.ref.$link);
 			const published = JSON.parse(new TextDecoder().decode(t.net.blobs.get(warehouse.tracklist!.ref.$link)!.bytes));
 			expect(published).not.toHaveProperty('extra');
-			expect((await t.tracklists.published(warehouse.tracklist!)).plays).toHaveLength(sampleReport.plays.length);
+			expect((await t.tracklists.published(warehouse.tracklist!, ROOT)).plays).toHaveLength(sampleReport.plays.length);
 			// An invalid upload is dropped rather than published.
 			expect(broken.tracklist).toBeUndefined();
 			expect(plain.tracklist).toBeUndefined();

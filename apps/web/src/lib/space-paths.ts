@@ -36,3 +36,11 @@ export function spacePagePath(kind: SpacePageKind, key: string, name: string): s
 export function eventPagePath(partyKey: string, rkey: string, name: string): string {
 	return named(`/party/${partyKey}/${rkey}`, name);
 }
+
+/** A DJ's page from before they had a profile: `/dj/<key>/<name>`, where their unclaimed record's key finds them. */
+export function unclaimedDjPath(rkey: string, name: string): string {
+	return named(`/dj/${rkey}`, name);
+}
+
+/** Where someone claims an unclaimed DJ, in the dashboard, so signing in comes first. */
+export const unclaimedDjClaimPath = (rkey: string) => `/dashboard/claim/dj/${rkey}`;

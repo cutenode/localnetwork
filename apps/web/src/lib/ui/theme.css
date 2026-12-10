@@ -17,6 +17,9 @@
 	--color-cue-hot-pad: #28e214;
 	--color-cue-hot-pad-ink: #0a0a0f;
 	--font-mono: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
+	/* Where a panel sticks as the page scrolls: under the sticky site header (4rem and its border), with 1.5rem to spare.
+	   `top-below-header` (LOC-1406). */
+	--spacing-below-header: 5.5rem;
 }
 
 /*
@@ -61,4 +64,55 @@
 	50% {
 		opacity: 0;
 	}
+}
+
+/*
+ * Green, the Style lab's third mode (LOC-1373): its forest ground with a pink accent, on a page whose root has the
+ * `green` class. A mid-dark ground, so it keeps Dark's data colours but for those that don't stand out on it: each of
+ * those is lightened toward white just far enough to read, text at 4.5:1 and marks at 3:1, on every surface
+ * (contrast.test.ts checks).
+ */
+@custom-variant green {
+	&:where(.green) {
+		@slot;
+	}
+}
+
+:root {
+	@variant green {
+		color-scheme: dark;
+		--color-bg: #123d24;
+		--color-sunken: #0f3720;
+		--color-card: #17462a;
+		--color-raised: #1b4f30;
+		--color-well: #1f5535;
+		--color-line: #245838;
+		--color-line-strong: #2f6b47;
+		--color-fg: #ecfff4;
+		--color-fg-soft: #cdeedb;
+		--color-muted: #a9dcbd;
+		--color-fg-subtle: #9bd2b0;
+		--color-fg-inverse: #123d24;
+		--color-accent: #ff9eca;
+		--color-acc-ink: #0a0a0f;
+		--color-acc-soft: #33483a;
+		--color-art: #0f3720;
+		--color-band-low: #96bff1;
+		--color-band-mid: #ecae95;
+		--color-phrase-intro: #7897ee;
+		--color-phrase-chorus: #f5a4c3;
+		--color-track-aqua: #37ccde;
+		--color-phrase-outro: #a68ae7;
+		--color-phrase-unknown: #9999a6;
+		--color-cue-memory: #f07474;
+		--color-critical: #ffa4a4;
+	}
+}
+
+/* The mode switch sweeps the new mode in over the old one (the root layout's pickScheme): the old page holds still
+   under it, without the browser's own cross-fade. */
+::view-transition-old(root),
+::view-transition-new(root) {
+	animation: none;
+	mix-blend-mode: normal;
 }

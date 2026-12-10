@@ -222,7 +222,7 @@ const actsKey = (line: string) =>
 /** What the support queries need of a track, or undefined for one without a real title and artist to credit. */
 function track(value: Json): Kept | undefined {
 	if (!isObject(value) || value.unidentified === true) return undefined;
-	const title = text(value.title, 3000);
+	const title = text(value.trackName, 3000);
 	const key = title === undefined ? undefined : normalizeName(title);
 
 	if (!names(key)) return undefined;
