@@ -287,7 +287,7 @@ pub mod testing {
     }
 }
 
-pub use loclib_model::{harmony, model, theme, tokens};
+pub use loclib_model::{harmony, identity, model, theme, tokens};
 
 /// A mutex's guard, though a thread panicked holding it: what it guards is left whole by every
 /// change made under it.

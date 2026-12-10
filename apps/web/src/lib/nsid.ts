@@ -20,7 +20,7 @@ export const COLLECTION = {
 	bookingStatus: `${NS}.booking.status`,
 	plannerSave: `${NS}.planner.save`,
 	plannerShow: `${NS}.planner.show`,
-	/** A DJ's playing stats, written by locallibrary to the DJ's own repo. */
+	/** A DJ's library stats, written by locallibrary to the DJ's own repo. */
 	djProfile: `${NS}.dj.profile`,
 	/** A DJ's set, written by locallibrary to the DJ's own repo. */
 	djSet: `${NS}.dj.set`,
@@ -92,6 +92,9 @@ export const BSKY_PROFILE = 'app.bsky.actor.profile' as const;
 /** Bluesky's follow record, which press kits' "people you follow" audience reads. */
 export const BSKY_FOLLOW = 'app.bsky.graph.follow' as const;
 
+/** Keytrace's record of a proof that its owner controls an account or a site. */
+export const KEYTRACE_CLAIM = 'dev.keytrace.claim' as const;
+
 /**
  * Queries served by the directory, the HappyView AppView that indexes published projects, their managers' DJ records,
  * press kits and shows, follows, and RSVPs to party events.
@@ -113,7 +116,8 @@ export const DIRECTORY = {
 	getArtist: `${NS}.directory.getArtist`,
 	searchArtists: `${NS}.directory.searchArtists`,
 	getRecords: `${NS}.directory.getRecords`,
-	listRecords: `${NS}.directory.listRecords`
+	listRecords: `${NS}.directory.listRecords`,
+	listProofs: `${NS}.directory.listProofs`
 } as const;
 
 /**

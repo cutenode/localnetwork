@@ -326,7 +326,7 @@ fn report_of(s: &Scenario, now: DateTime<Utc>) -> (ProfileReport, Vec<Played>) {
             b.recs[r].cues = g.cues.map(|(hot, memory, loops)| CueCounts { hot, memory, loops });
         }
     }
-    let counted = if s.declared { Basis::Plays } else { Basis::Sessions };
+    let counted = if s.declared { Basis::Plays } else { Basis::History };
     let mut report = compute(&b, counted, too_short, now);
     let mut values: Vec<StyleValue> = Vec::new();
     for &(k, v) in &s.style {
@@ -391,14 +391,14 @@ fn prop_the_report_agrees_with_a_count_of_its_inputs(tc: TestCase) {
         pool.extend(p.tracks.iter().map(|&i| (i, year)));
     }
     let basis = match (pool.is_empty(), s.declared) {
-        (true, _) => Basis::Collection,
+        (true, _) => Basis::Library,
         (false, true) => Basis::Plays,
-        (false, false) => Basis::Sessions,
+        (false, false) => Basis::History,
     };
     assert_eq!(r.basis, basis);
     // The collection, each track once: what genres, artists, era and energy count.
     let owned: Vec<usize> = (0..g.len()).filter(|&i| g[i].in_collection).collect();
-    if basis == Basis::Collection {
+    if basis == Basis::Library {
         pool = owned.iter().map(|&i| (i, now.year())).collect();
     }
 
@@ -406,7 +406,7 @@ fn prop_the_report_agrees_with_a_count_of_its_inputs(tc: TestCase) {
     let distinct: FxHashSet<usize> = played.iter().flat_map(|p| p.tracks.iter().copied()).collect();
     let sets = &r.sets;
     assert_eq!(sets.count, played.len());
-    assert_eq!(sets.plays, if basis == Basis::Collection { 0 } else { pool.len() });
+    assert_eq!(sets.plays, if basis == Basis::Library { 0 } else { pool.len() });
     assert_eq!(sets.distinct_tracks, distinct.len());
     assert_eq!(sets.longest, played.iter().map(|p| p.tracks.len()).max().unwrap_or(0));
     assert_eq!(sets.oldest, played.iter().filter_map(|p| p.date).min());
@@ -613,7 +613,7 @@ fn prop_the_report_agrees_with_a_count_of_its_inputs(tc: TestCase) {
             assert!(p.hot_cues_per_track.is_none_or(|h| (1.0..=3.0).contains(&h)));
         }
     }
-    let c = &r.collection;
+    let c = &r.library;
     let n = owned.len();
     assert_eq!(c.tracks, n);
     assert_eq!(c.duplicate_files, s.dupes.iter().filter(|&&i| g[i].in_collection).count());
@@ -628,7 +628,7 @@ fn prop_the_report_agrees_with_a_count_of_its_inputs(tc: TestCase) {
 
     // The summary.
     let count = match basis {
-        Basis::Collection => format!("{n} tracks"),
+        Basis::Library => format!("{n} tracks"),
         _ => format!("{} {}{}", played.len(), basis.unit(), if played.len() == 1 { "" } else { "s" }),
     };
     assert!(r.summary.headline.ends_with(&count), "{:?} doesn't end with {count:?}", r.summary.headline);
@@ -680,11 +680,12 @@ fn prop_the_document_publishes_what_the_preferences_allow(tc: TestCase) {
     let (mut r, _) = report_of(&s, Utc::now());
     // The scenario's sets and library are small: counts as large as a real collection's too, so
     // a count is rounded at every step.
-    for n in [&mut r.sets.count, &mut r.collection.tracks, &mut r.collection.playlists] {
+    for n in [&mut r.sets.count, &mut r.library.tracks, &mut r.library.playlists] {
         if let Some(x) = tc.draw(gs::optional(gs::integers::<usize>().max_value(20_000))) {
             *n = x;
         }
     }
+    r.players = tc.draw(gs::vecs(gs::sampled_from(vec!["CDJ-3000".to_string(), "DJM-A9".into()])).max_size(2));
     let prefs = prefs_for(&tc, &r);
     let d = document(&r, &prefs);
     let on = prefs.published();
@@ -693,8 +694,19 @@ fn prop_the_document_publishes_what_the_preferences_allow(tc: TestCase) {
     assert!(on.iter().all(|x| x.publishable()), "{on:?}");
     let json = serde_json::to_value(&d).unwrap();
     let fields: Vec<&String> = json.as_object().unwrap().keys().collect();
-    let allowed =
-        ["version", "generatedAt", "precision", "basis", "sets", "energy", "genres", "artists", "era", "collection"];
+    let allowed = [
+        "version",
+        "generatedAt",
+        "precision",
+        "basis",
+        "sets",
+        "energy",
+        "genres",
+        "artists",
+        "era",
+        "library",
+        "players",
+    ];
     assert!(fields.iter().all(|f| allowed.contains(&f.as_str())), "{fields:?}");
     let units = match prefs.precision {
         Precision::Rounded => 20.0,
@@ -755,10 +767,12 @@ fn prop_the_document_publishes_what_the_preferences_allow(tc: TestCase) {
         assert_eq!(e.recent.is_some(), r.era.recent_share.is_some());
         assert!(e.recent.zip(r.era.recent_share).is_none_or(|(x, of)| share_ok(x) && near(x, of, 0.5)), "{e:?}");
     }
-    assert_eq!(d.collection.is_some(), on.contains(&Section::Collection) && r.collection.tracks > 0);
-    if let Some(c) = &d.collection {
-        assert!(count_ok(c.tracks, r.collection.tracks) && count_ok(c.playlists, r.collection.playlists));
+    assert_eq!(d.library.is_some(), on.contains(&Section::Library) && r.library.tracks > 0);
+    if let Some(c) = &d.library {
+        assert!(count_ok(c.tracks, r.library.tracks) && count_ok(c.playlists, r.library.playlists));
     }
+    let players = (on.contains(&Section::Players) && !r.players.is_empty()).then(|| r.players.clone());
+    assert_eq!(d.players, players);
 }
 
 /// The tracks named `(artist, title, genre, year, mood)`, as a library's.
@@ -919,7 +933,7 @@ fn prop_a_document_is_dated_to_the_millisecond(tc: TestCase) {
     };
     let second = |nanos| DateTime::from_timestamp(1_760_000_000, nanos).unwrap().naive_utc();
     let at = tc.draw(gs::default::<DateTime<Utc>>().min_value(second(0)).max_value(second(999_999_999)));
-    let doc = document::document(&compute(&builder(&o), Basis::Sessions, 0, at), &ProfilePrefs::default());
+    let doc = document::document(&compute(&builder(&o), Basis::History, 0, at), &ProfilePrefs::default());
     let json = serde_json::to_value(&doc).unwrap();
     let millis = at.timestamp_subsec_millis();
     assert_eq!(json["generatedAt"], format!("2025-10-09T08:53:20.{millis:03}Z"), "{at:?}");

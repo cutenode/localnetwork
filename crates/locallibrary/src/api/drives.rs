@@ -89,6 +89,7 @@ pub struct FleetLibrary {
 }
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct FleetRequest {
     /// Include drives that aren't mounted.
     #[serde(default)]
@@ -232,6 +233,7 @@ pub fn drive_to_change(store: &Store, req: &DriveRef) -> Result<DriveRecord> {
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct RenameDrive {
     pub drive: String,
     pub name: String,
@@ -323,6 +325,7 @@ pub fn drive_forget(store: &Store, req: &DriveRef) -> Result<DriveRecord> {
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SetRole {
     pub drive: String,
     /// `primary`, `backup`, `set` or `archive`; `None` clears it.
@@ -337,6 +340,7 @@ pub fn drive_role(store: &Store, req: &SetRole) -> Result<DriveRecord> {
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct RetireDrive {
     pub drive: String,
     #[serde(default)]
@@ -362,6 +366,7 @@ pub fn drive_recognise(store: Option<&Store>, req: &DriveRef, ctx: &Ctx<'_>) -> 
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct AdoptAs {
     pub drive: String,
     /// The registered drive whose identity it takes.
@@ -406,6 +411,7 @@ pub fn drive_adopt_as(store: &Store, req: &AdoptAs, ctx: &Ctx<'_>) -> Result<Dev
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Reidentify {
     pub drive: String,
     #[serde(default)]
@@ -490,6 +496,7 @@ pub fn drive_sets(store: Option<&Store>) -> Result<Vec<DriveSet>> {
 /// Sync a drive group: every mounted member of a library's group (not archive or retired drives)
 /// from the newest of them, which should be the primary.
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SyncSetRequest {
     /// The library whose group to sync [default: the only group with two or more drives mounted;
     /// with several, refused as `choose_library`, listing them].
@@ -569,6 +576,7 @@ pub fn sync_set_apply(store: &Store, req: &SyncSetRequest, ctx: &Ctx<'_>) -> Res
 // ---------------------------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct EjectDrives {
     /// Drives, or a library's name for its mounted clones (but archive and retired ones).
     pub drives: Vec<String>,
@@ -595,6 +603,7 @@ pub fn drive_eject(store: Option<&Store>, req: &EjectDrives) -> Result<Vec<Eject
 // ---------------------------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct VerifyRequest {
     pub drive: String,
     /// Compare with this snapshot (id prefix) [default: the snapshot of the drive's state].
@@ -642,6 +651,7 @@ pub fn drive_verify(store: Option<&Store>, req: &VerifyRequest, ctx: &Ctx<'_>) -
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct RepairRequest {
     pub drive: String,
     /// The problems a [`drive_verify`] found (each is checked again before anything is written).
@@ -669,6 +679,7 @@ pub fn drive_repair(store: Option<&Store>, req: &RepairRequest, ctx: &Ctx<'_>) -
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct FsCheckRequest {
     pub drive: String,
     #[serde(default)]
@@ -712,6 +723,7 @@ pub fn drive_space(store: Option<&Store>, req: &DriveRef, ctx: &Ctx<'_>) -> Resu
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct TidyRequest {
     pub drive: String,
     #[serde(default, flatten)]
@@ -752,6 +764,7 @@ pub fn recordings_list(req: &DriveRef) -> Result<Vec<Recording>> {
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct CollectRecordings {
     pub drive: String,
     #[serde(flatten)]
@@ -838,6 +851,7 @@ pub fn recordings_collect(req: &CollectRecordings, ctx: &Ctx<'_>) -> Result<Coll
 // ---------------------------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct FirmwareRequest {
     pub drive: String,
     pub file: PathBuf,
@@ -931,6 +945,7 @@ pub fn player_show(req: &DriveRef) -> Result<PlayerIdentity> {
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SetPlayerIdentity {
     pub drive: String,
     #[serde(default)]
@@ -981,6 +996,7 @@ pub fn player_set(req: &SetPlayerIdentity) -> Result<PlayerIdentity> {
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SetContact {
     pub drive: String,
     pub contact: String,
@@ -1044,6 +1060,7 @@ fn yes() -> bool {
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ProvisionRequest {
     /// The new drive: a mounted volume, or (with `format`) a disk such as `disk4`.
     pub target: String,
@@ -1080,6 +1097,9 @@ pub struct ProvisionRequest {
 
 /// [`provision_apply`] with a request (rather than a plan id).
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+// Closed in the schema only: serde can't refuse keys past a struct that flattens another, so
+// `ProvisionRequest` does.
+#[schemars(deny_unknown_fields)]
 pub struct ProvisionApply {
     #[serde(flatten)]
     pub request: ProvisionRequest,

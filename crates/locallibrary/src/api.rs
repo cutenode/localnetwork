@@ -259,6 +259,7 @@ fn find(spec: &str, labels: bool, libraries: bool, folders: bool) -> Result<Foun
 }
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ListDrives {
     /// Include mounted volumes without a rekordbox export (possible sync targets).
     #[serde(default)]
@@ -304,6 +305,7 @@ pub fn left_out(names: &[String]) -> Option<String> {
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct DriveRef {
     pub drive: String,
 }
@@ -313,6 +315,7 @@ pub fn drive_info(req: &DriveRef) -> Result<DeviceInfo> {
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct AdoptDrive {
     pub drive: String,
     #[serde(default)]
@@ -386,6 +389,7 @@ pub fn list_backups(req: &DriveRef) -> Result<Vec<BackupInfo>> {
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct RestoreBackup {
     pub drive: String,
     #[serde(default)]
@@ -406,6 +410,7 @@ pub fn restore_backup(req: &RestoreBackup) -> Result<BackupInfo> {
 // ---------------------------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ComparePair {
     pub left: String,
     pub right: String,
@@ -430,6 +435,7 @@ pub enum Direction {
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SyncRequest {
     pub left: String,
     pub right: String,
@@ -762,6 +768,7 @@ fn sync_pinned(store: Option<&Store>, req: &SyncRequest, confirmed: &SyncPlan, c
 
 /// Sync any number of drives: the single newest one is copied onto all the others.
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SyncManyRequest {
     /// Drives, or a library's name for its mounted clones (but archive and retired ones).
     pub drives: Vec<String>,
@@ -1058,6 +1065,7 @@ pub fn store_info(store: &Store) -> Result<StoreInfo> {
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct HistoryRequest {
     pub library: String,
     #[serde(default)]
@@ -1083,6 +1091,7 @@ pub fn history(store: &Store, req: &HistoryRequest) -> Result<Vec<SnapshotInfo>>
 }
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct PullRequest {
     pub drive: String,
     /// The library to pull into [default: the drive's, else a new one named after the drive].
@@ -1139,6 +1148,7 @@ pub fn pull(store: &Store, req: &PullRequest, ctx: &Ctx<'_>) -> Result<PullRepor
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct PushRequest {
     pub drive: String,
     #[serde(default)]
@@ -1305,6 +1315,7 @@ fn statuses(store: Option<&Store>, ctx: &Ctx<'_>) -> Result<Vec<(DriveStatus, Op
 // ---------------------------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct MergeRequest {
     pub source: String,
     pub target: String,
@@ -1362,6 +1373,7 @@ pub fn merge_apply(req: &MergeRequest, ctx: &Ctx<'_>) -> Result<merge::MergeRepo
 // ---------------------------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ConvertRequest {
     pub drive: String,
     #[serde(flatten)]
@@ -1444,6 +1456,7 @@ fn override_target(store: &Store, spec: &str) -> Result<(Uuid, String)> {
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SetSettings {
     /// Setting key -> value id (see [`settings::SCHEMA`]).
     pub values: indexmap::IndexMap<String, String>,
@@ -1464,6 +1477,7 @@ pub fn settings_set(store: &Store, req: &SetSettings) -> Result<SettingsProfile>
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct UnsetSettings {
     pub keys: Vec<String>,
     #[serde(default)]
@@ -1499,6 +1513,7 @@ pub fn settings_show(store: Option<&Store>, req: &DriveRef) -> Result<DriveSetti
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ApplySettings {
     pub drive: String,
     #[serde(default)]
@@ -1521,6 +1536,7 @@ pub fn settings_apply(store: &Store, req: &ApplySettings) -> Result<settings::Ap
 
 /// Writing the settings profile to several drives.
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SettingsApplyRequest {
     /// Drives, or libraries: each of a library's mounted clones (settings are each drive's own) but
     /// archive and retired ones [default: every mounted rekordbox drive but archive and retired
@@ -1636,6 +1652,7 @@ pub struct ImportSettingsPlan {
 }
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ImportSettings {
     /// Drive to import from; `None` imports rekordbox's own "My Settings" on this computer.
     #[serde(default)]
@@ -1719,6 +1736,7 @@ pub fn settings_import(store: &Store, req: &ImportSettings) -> Result<SettingsPr
 pub use crate::query::TrackSelector;
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SetArtwork {
     pub drive: String,
     /// Image file, or an audio file whose embedded art to use.
@@ -1796,6 +1814,7 @@ pub fn artwork_get(req: &GetArtwork) -> Result<Option<ArtworkImage>> {
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct EmbedArtwork {
     pub files: Vec<PathBuf>,
     pub image: PathBuf,
@@ -1891,6 +1910,7 @@ pub fn artwork_embed(store: &Store, req: &EmbedArtwork) -> Result<artwork::Embed
 }
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct UnembedRequest {
     /// Which embed to take back [default: the latest].
     #[serde(default)]
@@ -1981,6 +2001,7 @@ fn find_disk(spec: &str) -> Result<format::Disk> {
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct FormatRequest {
     /// A mounted drive (path, or an adopted drive's name or id) or a disk (`disk4`, `/dev/sdb`,
     /// `PhysicalDrive2`).
@@ -2039,6 +2060,7 @@ impl Operation for FormatPlan {
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct FormatApply {
     pub drive: String,
     /// `identity` from the plan the user confirmed: the format is refused if the disk changed.

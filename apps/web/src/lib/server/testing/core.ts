@@ -203,8 +203,25 @@ export async function createTestServices(
 	);
 
 	const rsvps = new RsvpService(core, directory, PUBLIC_URL, 0);
-	const unclaimedDjs = new UnclaimedDjs(core, sharedSpaces, indexedRepo, new RateLimiter(30, 30 / 60));
-	const requests = new RequestService(core, projects, profiles, djListings, venues, sharedSpaces);
+
+	/** The links each account proved with Keytrace, or the error reading its proofs fails with. */
+	const keytrace = new Map<string, string[] | Error>();
+
+	const unclaimedDjs = new UnclaimedDjs(
+		core,
+		sharedSpaces,
+		indexedRepo,
+		async (did, links) => {
+			const proven = keytrace.get(did) ?? [];
+
+			if (proven instanceof Error) throw proven;
+
+			return links.filter((link) => proven.includes(link));
+		},
+		new RateLimiter(30, 30 / 60)
+	);
+
+	const requests = new RequestService(core, projects, profiles, djListings, venues, sharedSpaces, unclaimedDjs);
 	const heldRecords = new HeldRecords(core, requests, projects, new RateLimiter(30, 30 / 60));
 
 	await ensureRootSpaces(core);
@@ -284,6 +301,7 @@ export async function createTestServices(
 		venueRules,
 		events,
 		unclaimedDjs,
+		keytrace,
 		rsvps,
 		parties,
 		viewer,

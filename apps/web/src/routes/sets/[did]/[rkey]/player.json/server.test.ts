@@ -39,7 +39,7 @@ async function played(rkey: string, links: string[]) {
 		record: {
 			$type: COLLECTION.djSet,
 			date: '2026-09-12',
-			tracks: [{ title: 'Night Bus', artist: 'Ferrule' }],
+			tracks: [{ trackName: 'Night Bus', artist: 'Ferrule' }],
 			links: links.map((uri) => ({ uri })),
 			createdAt: '2026-09-13T00:00:00Z'
 		}

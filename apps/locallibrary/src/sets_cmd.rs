@@ -233,9 +233,10 @@ struct FieldArgs {
     /// credit (repeatable; replaces the list, "" clears it)
     #[arg(long = "with", value_name = "NAME", value_parser = partner)]
     with: Vec<String>,
-    /// Where people can listen to it: https://...
-    #[arg(long, value_name = "URL")]
-    link: Option<String>,
+    /// Where people can listen to it: https://... (repeatable, up to 10; replaces the list, the
+    /// links publishing kept included, "" clears it)
+    #[arg(long = "link", value_name = "URL")]
+    link: Vec<String>,
     /// Your own notes, never published
     #[arg(long)]
     notes: Option<String>,
@@ -257,7 +258,7 @@ impl FieldArgs {
             country: self.country,
             event: self.event,
             with: (!self.with.is_empty()).then_some(self.with),
-            link: self.link,
+            links: (!self.link.is_empty()).then_some(self.link),
             notes: self.notes,
         }
     }
@@ -717,7 +718,7 @@ fn show(s: &Set) {
         ("Where", Some(place.join(", "))),
         ("With", Some(with.join(", "))),
         ("Event", s.event.clone()),
-        ("Listen", s.link.clone()),
+        ("Listen", Some(s.links.iter().map(|l| l.uri.as_str()).collect::<Vec<_>>().join(", "))),
         ("From", Some(sources.into_iter().flatten().collect::<Vec<_>>().join(" and "))),
         ("Notes", s.notes.clone()),
     ];

@@ -131,11 +131,14 @@ fn fields_are_set_cleared_and_checked() {
         SetFields { date: Some("3 Oct".into()), ..Default::default() },
         SetFields { title: Some("Changed".into()), country: Some("GBR".into()), ..Default::default() },
         SetFields { event: Some("https://example.com/e".into()), ..Default::default() },
-        SetFields { link: Some("mixcloud.com/x".into()), ..Default::default() },
+        SetFields { links: Some(vec!["mixcloud.com/x".into()]), ..Default::default() },
         SetFields { with: Some(vec!["Sam".into(), "did:plc:abc".into()]), ..Default::default() },
     ] {
         assert!(bad.apply(&mut set).is_err(), "{bad:?}");
     }
+    let eleven: Vec<String> = (0..=LINK_LIMIT).map(|i| format!("https://example.com/{i}")).collect();
+    let e = SetFields { links: Some(eleven), ..Default::default() }.apply(&mut set).unwrap_err();
+    assert!(e.to_string().contains("a set publishes at most 10 links: 11 given"), "{e}");
     assert_eq!(set, before, "a refused edit changes nothing");
 }
 

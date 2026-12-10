@@ -21,7 +21,7 @@ use crate::error::IoContext;
 use crate::op::{Operation, Planned, Probe, Touched};
 use crate::profile::{PREFS_FILE, ProfilePrefs};
 use crate::progress::Ctx;
-use crate::sets::{Set, SetBook, Unnamed};
+use crate::sets::{Set, SetBook, SetLink, Unnamed};
 use crate::store::Store;
 use crate::{Error, Result};
 
@@ -38,7 +38,7 @@ pub struct SetPublish {
     /// Where it would be, when the dry run said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
-    /// The link the set has now, which publishing replaces.
+    /// The link this destination published the set at before, which publishing replaces.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replaces: Option<String>,
     #[serde(skip)]
@@ -103,7 +103,9 @@ impl Plugins {
     /// (from 1) in `hide` and those the DJ's profile hides go without their names, albums and
     /// lengths (see [`Set::unnamed`]), and the plan says which. The plan (operation
     /// `<plugin>.publish.<destination>`) is stale once the set, its recording or the profile's
-    /// choices change, and destructive when the set has a link already, which publishing replaces.
+    /// choices change, and destructive when the destination published the set before, since
+    /// publishing replaces the link it gave. A set with as many links as it publishes, none of them
+    /// this destination's, is refused before anything is sent.
     pub fn publish_plan(
         &self,
         spec: &str,
@@ -135,8 +137,10 @@ impl Plugins {
             vec![format!("publish {} ({} tracks) and its recording at {title}", set.heading(), set.tracks.len())];
         summary.extend(unnamed.notes);
         summary.extend(url.as_ref().map(|u| format!("it would be at {u}")));
-        let replaces = set.link.clone();
-        summary.extend(replaces.as_ref().map(|l| format!("replace its link {l}")));
+        let from = format!("{}:{destination}", slot.manifest.id);
+        set.has_room_for(&from)?;
+        let replaces = set.link_from(&from).map(|l| l.uri.clone());
+        summary.extend(replaces.as_ref().map(|l| format!("replace the link it gave last time, {l}")));
         let file = publish.recording.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let folder = publish.recording.parent().unwrap_or(&publish.recording).to_path_buf();
         let plan = SetPublish {
@@ -209,8 +213,9 @@ impl Operation for SetPublish {
             let _lock = store.lock()?;
             let mut book = SetBook::load(store)?;
             let set = book.find_mut(&p.set)?;
-            if url.is_some() {
-                (set.link, set.link_name) = (url.clone(), name.clone());
+            if let Some(uri) = &url {
+                let from = Some(format!("{}:{}", p.plugin, p.destination));
+                set.keep_link(SetLink { uri: uri.clone(), name: name.clone(), from })?;
             }
             if record.is_some() {
                 set.recording_record = record.clone();

@@ -1,12 +1,12 @@
 import { AtUri } from '@atproto/syntax';
 import { USERINPUT } from '#lib/bug-report.ts';
-import { BSKY_FOLLOW, BSKY_PROFILE, CALENDAR_EVENT, COLLECTION, VERIFICATION } from '#lib/nsid.ts';
+import { BSKY_FOLLOW, BSKY_PROFILE, CALENDAR_EVENT, COLLECTION, KEYTRACE_CLAIM, VERIFICATION } from '#lib/nsid.ts';
 import type { Core } from '../core';
 import type { HappyViewClient } from './client';
 
 /**
- * The collections HappyView keeps that the site reads per project manager (their Local Network profile, and their
- * Bluesky profile for verification statuses). Jetstream only brings records written after HappyView started keeping them, so each manager's older ones
+ * The collections HappyView keeps that the site reads per project manager (their Local Network profile, their Bluesky
+ * profile for verification statuses, and their Keytrace proofs). Jetstream only brings records written after HappyView started keeping them, so each manager's older ones
  * are re-read: once per version of the collection's record script, and when they become a manager.
  */
 export const MANAGER_COLLECTIONS = [
@@ -16,7 +16,8 @@ export const MANAGER_COLLECTIONS = [
 	COLLECTION.epk,
 	CALENDAR_EVENT,
 	COLLECTION.profile,
-	BSKY_PROFILE
+	BSKY_PROFILE,
+	KEYTRACE_CLAIM
 ];
 
 /** A collection HappyView re-reads after a new record script, and the accounts it re-reads it from. */

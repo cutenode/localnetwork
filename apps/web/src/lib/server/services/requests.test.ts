@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sampleReport } from '#lib/mix/sample.ts';
 import { COLLECTION } from '#lib/nsid.ts';
+import { performerUri } from '#lib/server/performer-uri.ts';
 import type { ProjectProfile, RequestRecord } from '#lib/types.ts';
 import { ForbiddenError, NotFoundError } from '../core';
 import { createTestServices, ROOT } from '../testing/core';
+import { RequestService, type UnclaimedClaims } from './requests';
 
 const ADMIN = 'did:plc:admin';
 
@@ -174,6 +176,89 @@ describe('RequestService', () => {
 		it('fails loudly when the request it just wrote cannot be read back', async () => {
 			vi.spyOn(t.requests, 'get').mockResolvedValueOnce(null);
 			await expect(create('Ghost')).rejects.toThrow('Request vanished after submitting');
+		});
+	});
+
+	describe('claims on unclaimed DJs', () => {
+		const unclaimed = performerUri(ROOT, { kind: 'unclaimed', rkey: '3kdj' });
+		const djClaim = { relationship: 'self', evidence: 'My SoundCloud links here' };
+
+		it('takes none on an unclaimed DJ the site does not know, and approves none once the DJ is gone', async () => {
+			await expect(
+				t.requests.submit({ actor: await t.viewer(DJ), kind: 'claim', performer: unclaimed, claim: djClaim })
+			).rejects.toThrow(new NotFoundError('That DJ does not exist'));
+
+			const uri = await synced('3unc', { kind: 'claim', performer: unclaimed, claim: djClaim });
+			await expect(t.requests.decide({ actor: await t.viewer(MOD), uri, outcome: 'approved' })).rejects.toThrow(
+				'That DJ is gone'
+			);
+		});
+
+		it('files and approves one through the service, naming the DJ', async () => {
+			const approved: string[] = [];
+
+			const service: UnclaimedClaims = {
+				check: async () => ({ name: 'Glow' }),
+				approve: async (_actor, performer, requester) => {
+					approved.push(`${performer} ${requester}`);
+
+					return { name: 'Glow' };
+				},
+				byUri: async () => null
+			};
+
+			const requests = new RequestService(
+				t.core,
+				t.projects,
+				t.profiles,
+				t.djListings,
+				t.venues,
+				t.sharedSpaces,
+				service
+			);
+
+			const request = await requests.submit({
+				actor: await t.viewer(DJ),
+				kind: 'claim',
+				performer: unclaimed,
+				claim: djClaim
+			});
+
+			expect(request).toMatchObject({ venue: null, record: { performer: unclaimed } });
+			expect(await requests.list({ kind: 'claim' })).toEqual([expect.objectContaining({ uri: request.uri })]);
+			await requests.decide({ actor: await t.viewer(MOD), uri: request.uri, outcome: 'approved' });
+			expect(approved).toEqual([`${unclaimed} ${DJ}`]);
+			expect(await auditSummaries('request.approve')).toEqual(["Approved did:plc:dj's claim for Glow"]);
+		});
+
+		it('refuses a claim naming anything but an unclaimed DJ, and one naming nothing', async () => {
+			const service: UnclaimedClaims = {
+				check: async () => ({ name: 'Glow' }),
+				approve: async () => ({ name: 'Glow' }),
+				byUri: async () => null
+			};
+
+			const requests = new RequestService(
+				t.core,
+				t.projects,
+				t.profiles,
+				t.djListings,
+				t.venues,
+				t.sharedSpaces,
+				service
+			);
+
+			await expect(
+				requests.submit({
+					actor: await t.viewer(DJ),
+					kind: 'claim',
+					performer: performerUri(ROOT, { kind: 'dj', did: PROMOTER }),
+					claim: djClaim
+				})
+			).rejects.toBeInstanceOf(NotFoundError);
+			await expect(requests.submit({ actor: await t.viewer(DJ), kind: 'claim', claim: djClaim })).rejects.toThrow(
+				new NotFoundError('That project does not exist')
+			);
 		});
 	});
 

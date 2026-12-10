@@ -15,7 +15,7 @@ use rustc_hash::FxHashSet;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-use super::{EntryOrigin, Partner, Set, SetEntry};
+use super::{EntryOrigin, LINK_LIMIT, Partner, Set, SetEntry, SetLink};
 use crate::model::Library;
 use crate::query::{QueryContext, TrackSelector};
 use crate::{Error, Result};
@@ -45,9 +45,10 @@ pub struct SetFields {
     /// confirms the credit from it (a DID alone is refused). Replaces the list; empty clears it.
     #[serde(default)]
     pub with: Option<Vec<String>>,
-    /// Where people can listen to it (`https://...`).
+    /// Where people can listen to it (`https://...`), at most 10. Replaces the list, the links
+    /// destinations published included (one given again keeps its name); empty clears it.
     #[serde(default)]
-    pub link: Option<String>,
+    pub links: Option<Vec<String>>,
     /// Private notes, never published.
     #[serde(default)]
     pub notes: Option<String>,
@@ -81,18 +82,12 @@ impl SetFields {
         {
             return Err(Error::invalid(format!("{e:?} isn't an event: give the at:// URI of its record")));
         }
-        let link = text(&self.link);
-        if let Some(Some(l)) = &link
-            && !(l.starts_with("https://") || l.starts_with("http://"))
-        {
-            return Err(Error::invalid(format!("{l:?} isn't a link: give it with https://")));
-        }
+        let links = self.links.as_deref().map(|given| links(given, &set.links)).transpose()?;
         if let Some(d) = date {
             set.date = d;
         }
-        // The name the plugin gave the link it published names that link alone.
-        if link.is_some() {
-            set.link_name = None;
+        if let Some(links) = links {
+            set.links = links;
         }
         let fields = [
             (&mut set.title, text(&self.title)),
@@ -101,7 +96,6 @@ impl SetFields {
             (&mut set.city, text(&self.city)),
             (&mut set.country, country),
             (&mut set.event, event),
-            (&mut set.link, link),
             (&mut set.notes, text(&self.notes)),
         ];
         for (field, value) in fields {
@@ -114,6 +108,24 @@ impl SetFields {
         }
         Ok(())
     }
+}
+
+/// The links `given`, each once, in order: one `old` has keeps its name and destination.
+fn links(given: &[String], old: &[SetLink]) -> Result<Vec<SetLink>> {
+    let mut out: Vec<SetLink> = Vec::new();
+    for uri in given.iter().map(|l| l.trim()).filter(|l| !l.is_empty()) {
+        if !(uri.starts_with("https://") || uri.starts_with("http://")) {
+            return Err(Error::invalid(format!("{uri:?} isn't a link: give it with https://")));
+        }
+        if !out.iter().any(|l| l.uri == uri) {
+            let kept = old.iter().find(|l| l.uri == uri).cloned();
+            out.push(kept.unwrap_or_else(|| SetLink { uri: uri.to_string(), name: None, from: None }));
+        }
+    }
+    if out.len() > LINK_LIMIT {
+        return Err(Error::invalid(format!("a set publishes at most {LINK_LIMIT} links: {} given", out.len())));
+    }
+    Ok(out)
 }
 
 /// Who a set was played with, from one `--with`: a name, or `NAME=did:...` for someone with an

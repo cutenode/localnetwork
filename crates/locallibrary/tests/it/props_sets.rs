@@ -23,7 +23,7 @@ use locallibrary::model::normalize;
 use locallibrary::progress::Ctx;
 use locallibrary::sets::{
     self, EntryOrigin, ImportedSession, MusicBrainzIds, Partner, Recording, SETS_FILE, Session, Set, SetBook, SetEntry,
-    TimedPlay, Window, session,
+    SetLink, TimedPlay, Window, session,
 };
 use locallibrary::store::Store;
 use locallibrary::sync::{self, PullOptions};
@@ -95,6 +95,7 @@ const LINKS: &[(&str, Want)] = &[
     ("", Ok(None)),
     ("https://mixcloud.com/x ", Ok(Some("https://mixcloud.com/x"))),
     ("http://x.test/set", Ok(Some("http://x.test/set"))),
+    ("https://plyr.fm/track/1", Ok(Some("https://plyr.fm/track/1"))),
     ("mixcloud.com/x", Err(())),
 ];
 const NOTES: &[(&str, Want)] = &[("", Ok(None)), ("tired legs", Ok(Some("tired legs")))];
@@ -125,8 +126,10 @@ const PARTNERS: &[(&str, Option<Who>)] = &[
 #[derive(Debug, Clone)]
 struct Details {
     fields: SetFields,
-    /// Title, kind, venue, city, country, event, link, notes.
-    want: [Option<Want>; 8],
+    /// Title, kind, venue, city, country, event, notes.
+    want: [Option<Want>; 7],
+    /// The links given, each with what it should do.
+    links: Option<Vec<Want>>,
     date: Option<Option<NaiveDate>>,
     with: Option<Vec<Partner>>,
 }
@@ -147,7 +150,7 @@ fn details(tc: &TestCase) -> Details {
     // Now and then, details that may be refused.
     let refused = tc.draw(gs::integers::<u8>().max_value(4)) == 0;
     let mut fields = SetFields::default();
-    let mut want = [None; 8];
+    let mut want = [None; 7];
     let slots = [
         (&mut fields.title, TITLES),
         (&mut fields.kind, KINDS),
@@ -155,7 +158,6 @@ fn details(tc: &TestCase) -> Details {
         (&mut fields.city, CITIES),
         (&mut fields.country, COUNTRIES),
         (&mut fields.event, EVENTS),
-        (&mut fields.link, LINKS),
         (&mut fields.notes, NOTES),
     ];
     for (i, (slot, pool)) in slots.into_iter().enumerate() {
@@ -166,9 +168,13 @@ fn details(tc: &TestCase) -> Details {
     fields.date = date.map(|(text, _)| text.to_string());
     let with = tc.draw(gs::optional(gs::vecs(gs::sampled_from(PARTNERS.to_vec())).max_size(3)));
     fields.with = with.as_ref().map(|w| w.iter().map(|(text, _)| text.to_string()).collect());
+    let links: Vec<_> = LINKS.iter().filter(|(_, want)| refused || want.is_ok()).copied().collect();
+    let links = tc.draw(gs::optional(gs::vecs(gs::sampled_from(links)).max_size(3)));
+    fields.links = links.as_ref().map(|l| l.iter().map(|(text, _)| text.to_string()).collect());
     Details {
         fields,
         want,
+        links: links.map(|l| l.into_iter().map(|(_, want)| want).collect()),
         date: date.map(|(_, d)| d.map(|(y, m, d)| day(y, m, d))),
         with: with.map(|w| {
             w.iter()
@@ -185,8 +191,7 @@ fn with_details(set: &Set, d: &Details) -> Option<Set> {
     if let Some(date) = d.date {
         s.date = date?;
     }
-    let slots =
-        [&mut s.title, &mut s.kind, &mut s.venue, &mut s.city, &mut s.country, &mut s.event, &mut s.link, &mut s.notes];
+    let slots = [&mut s.title, &mut s.kind, &mut s.venue, &mut s.city, &mut s.country, &mut s.event, &mut s.notes];
     for (slot, want) in slots.into_iter().zip(d.want) {
         if let Some(want) = want {
             *slot = want.ok()?.map(String::from);
@@ -195,9 +200,16 @@ fn with_details(set: &Set, d: &Details) -> Option<Set> {
     if let Some(with) = &d.with {
         s.with = with.clone();
     }
-    // A link given, the name a plugin gave the one before goes with it.
-    if d.want[6].is_some() {
-        s.link_name = None;
+    // The links given replace the list, each once; one the set had keeps its name and destination.
+    if let Some(links) = &d.links {
+        let mut kept: Vec<SetLink> = Vec::new();
+        for uri in links.iter().map(|w| w.ok()).collect::<Option<Vec<_>>>()?.into_iter().flatten() {
+            if !kept.iter().any(|l| l.uri == uri) {
+                let had = set.links.iter().find(|l| l.uri == uri).cloned();
+                kept.push(had.unwrap_or(SetLink { uri: uri.into(), name: None, from: None }));
+            }
+        }
+        s.links = kept;
     }
     Some(s)
 }
@@ -663,7 +675,7 @@ impl SetsMachine {
 
 /// Details that leave everything as it is.
 fn details_left_out() -> Details {
-    Details { fields: SetFields::default(), want: [None; 8], date: None, with: None }
+    Details { fields: SetFields::default(), want: [None; 7], links: None, date: None, with: None }
 }
 
 #[hegel::test(test_cases = 20)]
@@ -703,8 +715,11 @@ fn prop_details_are_written_whole_or_not_at_all(tc: TestCase) {
         city: Some("London".into()),
         country: Some("GB".into()),
         with: vec![Partner { name: "Old".into(), did: None }],
-        link: Some("https://plyr.fm/track/1".into()),
-        link_name: Some("plyr.fm".into()),
+        links: vec![SetLink {
+            uri: "https://plyr.fm/track/1".into(),
+            name: Some("plyr.fm".into()),
+            from: Some("plyr:track".into()),
+        }],
         ..Default::default()
     };
     let d = details(&tc);
@@ -740,6 +755,7 @@ fn any_entry(tc: &TestCase) -> SetEntry {
     SetEntry {
         title: text(tc),
         artist: text(tc),
+        mix_name: text(tc),
         album: text(tc),
         label: text(tc),
         genre: text(tc),
@@ -782,8 +798,7 @@ fn any_set(tc: &TestCase) -> Set {
         country: maybe_text(tc),
         event: maybe_text(tc),
         with: (0..few(2)).map(|_| Partner { name: text(tc), did: maybe_text(tc) }).collect(),
-        link: maybe_text(tc),
-        link_name: maybe_text(tc),
+        links: (0..few(2)).map(|_| SetLink { uri: text(tc), name: maybe_text(tc), from: maybe_text(tc) }).collect(),
         recording_record: tc.draw(gs::booleans()).then(|| loclib_plugin::StrongRef { uri: text(tc), cid: text(tc) }),
         recording: tc.draw(gs::booleans()).then(|| Recording { path: text(tc).into(), report: maybe_text(tc) }),
         notes: maybe_text(tc),

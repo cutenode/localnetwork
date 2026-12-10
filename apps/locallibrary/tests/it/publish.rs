@@ -166,7 +166,7 @@ fn sets_publish_from_the_command_line() {
     assert_eq!(v["report"]["uri"], format!("at://{DID}/computer.localnetwork.dj.set/{id}"));
     let (record, _) = pds.record(DID, "computer.localnetwork.dj.set", &id).unwrap();
     assert_eq!((&record["venue"], &record["location"]["country"]), (&json!("Warehouse"), &json!("GB")));
-    assert_eq!(record["tracks"][1]["title"], "Dubplate");
+    assert_eq!(record["tracks"][1]["trackName"], "Dubplate");
 
     let out = env.ok(&["sets", "publish", "Friday", "--yes"]);
     assert!(out.contains("this set already published, unchanged"), "{out}");
@@ -351,10 +351,14 @@ fn sets_publish_looks_up_musicbrainz_ids_first() {
     assert!(r.out.contains("plug in the drive to look up MusicBrainz IDs for 1 track\n"), "{}", r.out);
     assert!(r.err.contains(&tracks[1].file_path), "the track it failed on: {}", r.err);
     let track = published();
-    assert_eq!((&track["recordingMbId"], track.get("releaseMbId")), (&json!(RECORDING), None), "{track}");
+    assert_eq!(
+        (&track["recordingMbId"], track.get("releaseMbId")),
+        (&json!(format!("mbid:{RECORDING}")), None),
+        "{track}"
+    );
     let paired: Vec<Value> =
         track["artists"].as_array().into_iter().flatten().map(|a| a["artistMbId"].clone()).collect();
-    assert_eq!(paired, artists.iter().map(|a| json!(a)).collect::<Vec<_>>());
+    assert_eq!(paired, artists.iter().map(|a| json!(format!("mbid:{a}"))).collect::<Vec<_>>());
     assert_eq!(env.json(&["sets", "show", "Friday"])["tracks"][1]["musicbrainz"]["recording"], RECORDING);
     // With --json, what the lookup did is among the plan's notes.
     let v = env.json(&["--yes", "sets", "publish", "Friday"]);

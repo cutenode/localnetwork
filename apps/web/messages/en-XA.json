@@ -10,7 +10,9 @@
 	"footer_shortcuts_on": "[Ķḗḗẏƀǿǿȧȧřḓ şħǿǿřŧƈŭŭŧş: ǿǿƞ]",
 	"footer_shortcuts_off": "[Ķḗḗẏƀǿǿȧȧřḓ şħǿǿřŧƈŭŭŧş: ǿǿƒƒ]",
 	"footer_home": "[Ŀǿǿƈȧȧŀ Ƞḗḗŧẇǿǿřķ]",
-	"footer_colors_auto": "[Ƈǿǿŀǿǿŭŭřş: ḿȧȧŧƈħ şẏşŧḗḗḿ]",
-	"footer_colors_dark": "[Ƈǿǿŀǿǿŭŭřş: ḓȧȧřķ]",
-	"footer_colors_light": "[Ƈǿǿŀǿǿŭŭřş: ŀīɠħŧ]"
+	"mode_switch": "[Ƈǿǿŀǿǿŭŭřş]",
+	"mode_auto": "[Ḿȧȧŧƈħ şẏşŧḗḗḿ]",
+	"mode_dark": "[Ḓȧȧřķ]",
+	"mode_light": "[Ŀīɠħŧ]",
+	"mode_green": "[Ɠřḗḗḗḗƞ]"
 }
