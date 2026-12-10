@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Map as MapIcon, MapPin } from '@lucide/svelte';
 	import Avatar from '#lib/components/Avatar.svelte';
+	import DatasetCredit from '#lib/components/DatasetCredit.svelte';
 	import { asShowDate, nightLabel } from '#lib/format.ts';
 	import { EVENT_STATUS, showHours } from '#lib/shows.ts';
 	import type { PageProps } from './$types';
@@ -24,6 +25,10 @@
 				<span class="inline-flex items-center gap-1.5"><MapPin aria-hidden="true" class="size-4" />{address}</span>
 				{#if map}<a class="link inline-flex items-center gap-1.5" href={map} rel="noopener noreferrer" target="_blank"><MapIcon aria-hidden="true" class="size-4" />Map</a>{/if}
 			</p>
+			{#if data.credits.length}
+				<!-- One line, so the separators sit right after each credit. -->
+				<p class="text-small text-muted">Place data: {#each data.credits as dataset, index (dataset)}{#if index}{'; '}{/if}<DatasetCredit {dataset} />{/each}</p>
+			{/if}
 		</div>
 	</div>
 </div>

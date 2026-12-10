@@ -269,6 +269,9 @@ export type EventRecord = {
 /** How a venue takes events that name it (`computer.localnetwork.venue#approval`'s knownValues). */
 export type VenueApproval = 'open' | 'approval';
 
+/** `computer.localnetwork.venue#sources`: a source this app doesn't know yet reads as a person's entry. */
+export type VenueSources = { name?: string; address?: string; geo?: string };
+
 /** A real place events happen (`computer.localnetwork.venue`), as the root wrote it into the venue's space. */
 export type VenueRecord = {
 	name: string;
@@ -278,6 +281,8 @@ export type VenueRecord = {
 	geo?: { latitude: string; longitude: string; name?: string };
 	/** `community.lexicon.location.fsq`. */
 	fsq?: { fsq_place_id: string; latitude?: string; longitude?: string; name?: string };
+	/** `#sources`: which dataset each field came from: `osm`, `fsq` or `geonames`. A field it leaves out a person entered. */
+	sources?: VenueSources;
 	/** Missing reads as open; a value a newer app added reads as open too. */
 	approval?: string;
 	createdAt: string;
