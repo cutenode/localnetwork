@@ -108,6 +108,7 @@ Paper has no fold. -->
 		account={nav.account && { ...nav.account, links: nav.account.links.map(withShortcut) }}
 		current={page.url.pathname}
 		modes={data.flags?.lightMode ? modeSwitch : undefined}
+		modesLabel={m.mode_switch()}
 		bind:open={menuOpen}
 	/>
 	{#snippet modeSwitch()}<ModeSwitch {scheme} label={m.mode_switch()} labels={schemeLabels} onpick={pickScheme} />{/snippet}

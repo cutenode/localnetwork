@@ -1,6 +1,6 @@
 //! `plugin`: the plugins locallibrary has, their settings and access to your accounts, which
 //! analyzer each field role is read from, which checks run and when a provider's candidate is chosen for the user,
-//! and whether a plugin it doesn't ship would run (`plugin check`);
+//! and whether a plugin it doesn't ship would run (`plugin try`);
 //! `analyze`, running their analyzers on a drive's tracks; `art fetch` and `track fetch`, what
 //! their providers find; `import`, what their importers read; their panels under `track show`'s
 //! details; and the commands and operations they add to the command line (`locallibrary <plugin>
@@ -148,18 +148,31 @@ enum PluginCommand {
         #[arg(long)]
         reset: bool,
     },
-    /// Whether a plugin locallibrary doesn't ship would run with --dev-plugin: its manifest by a
-    /// third party's rules, and the program speaking the protocol and describing itself as its
-    /// manifest does, given nothing to read, fetch or sign in with (exit status 4 when it wouldn't)
-    #[command(after_long_help = "Examples:
-  locallibrary plugin check locallibrary-plugin.toml -- ./target/debug/my-plugin
-  locallibrary plugin check locallibrary-plugin.toml -- python3 plugin.py --verbose")]
-    Check {
+    /// For plugin authors: whether a plugin locallibrary doesn't ship would run with --dev-plugin:
+    /// its manifest by a third party's rules (every rule it breaks), and the program speaking the
+    /// protocol and describing itself as its manifest does, given nothing to read, fetch or sign in
+    /// with (exit status 4 when it wouldn't)
+    #[command(
+        alias = "check",
+        after_long_help = "The program is given as --dev-plugin takes it, a path from the folder you run \
+locallibrary in, or after -- with its arguments (which --dev-plugin can't give it: wrap them in a script). An account \
+plugin is its manifest alone, with no program.
+
+Examples:
+  locallibrary plugin try MANIFEST ./target/debug/my-plugin
+  locallibrary plugin try MANIFEST -- python3 \"$PWD/plugin.py\" --verbose
+  locallibrary plugin try ACCOUNT-MANIFEST
+
+Writing one: https://github.com/cutenode/localnetwork/blob/main/apps/locallibrary/docs/plugins.md#writing-one"
+    )]
+    Try {
         /// The plugin's manifest (locallibrary-plugin.toml)
         manifest: PathBuf,
-        /// The program to run it with, and its arguments, after `--`
-        #[arg(last = true, required = true, value_name = "PROGRAM")]
-        program: Vec<OsString>,
+        /// The program to run it with, as --dev-plugin takes it (an account plugin has none)
+        program: Option<OsString>,
+        /// The program and its arguments, after `--`
+        #[arg(last = true, value_name = "PROGRAM ARGS")]
+        args: Vec<OsString>,
     },
     /// Run a plugin, speaking its protocol over stdin and stdout: how locallibrary starts one
     #[command(hide = true)]
@@ -206,7 +219,9 @@ pub fn run(args: PluginArgs, store_path: &Option<PathBuf>, out: Output) -> Resul
         PluginCommand::Providers { auto_pick, reset } => {
             return listing::providers(plugins, auto_pick, reset, store_path, out);
         }
-        PluginCommand::Check { manifest, program } => return dev::check(&manifest, program, out),
+        PluginCommand::Try { manifest, program, args } => {
+            return dev::check(&manifest, program.into_iter().chain(args).collect(), out);
+        }
         PluginCommand::Serve { plugin } => plugins::serve(&plugin)?,
     }
     Ok(ExitCode::SUCCESS)

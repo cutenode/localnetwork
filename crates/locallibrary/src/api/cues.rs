@@ -17,6 +17,7 @@ use loclib_rekordbox_db::masterdb::{self, write as mw};
 use rustc_hash::FxHashMap;
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ListCues {
     #[serde(flatten)]
     pub library: LibraryRef,
@@ -33,7 +34,7 @@ pub fn cues_list(req: &ListCues) -> Result<Vec<TrackCues>> {
 /// `{"op": "update", "cue": {"hot": "B"}, "name": "Drop"}`, `{"op": "delete", "cue": "all"}`,
 /// `{"op": "copy", "from": {"ids": [12]}}`, `{"op": "auto", "style": "rekordbox"}`.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
-#[serde(tag = "op", rename_all = "snake_case")]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum CueOp {
     Set(SetCue),
     Update(UpdateCue),
@@ -49,6 +50,7 @@ pub enum CueOp {
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct EditCues {
     /// The drive or library whose cues to edit; left out with `collection`.
     #[serde(default)]

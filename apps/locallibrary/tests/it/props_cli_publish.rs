@@ -162,8 +162,8 @@ fn prop_signed_out_a_plan_is_only_shown(tc: TestCase) {
             for (n, t) in tracks.iter().enumerate() {
                 let line = out.lines().find(|l| l.starts_with(&format!("  {:>3}. ", n + 1))).unwrap();
                 let name = match t["artist"].as_str() {
-                    Some(a) => format!("{a} - {}", t["title"].as_str().unwrap()),
-                    None => t["title"].as_str().unwrap().to_string(),
+                    Some(a) => format!("{a} - {}", t["trackName"].as_str().unwrap()),
+                    None => t["trackName"].as_str().unwrap().to_string(),
                 };
                 assert!(typed.contains(&name.as_str()), "{name:?}: {said}");
                 assert_eq!(line, format!("  {:>3}. {name}", n + 1), "{said}");
@@ -462,7 +462,7 @@ fn prop_a_set_published_at_a_destination_publishes_its_record_too(tc: TestCase) 
     };
     let said = format!("how {how}, refused {refused}: exited {}\n{}\n{}", r.code, r.out, r.err);
     let link = format!("https://sets.example/{id}");
-    assert_eq!(fx.json(&["sets", "show", id])["link"], link, "published there either way: {said}");
+    assert_eq!(fx.json(&["sets", "show", id])["links"][0]["uri"], link, "published there either way: {said}");
     let record = pds.record(DID, "computer.localnetwork.dj.set", id).map(|(r, _)| r);
     let later = format!("`locallibrary sets publish {id}` publishes its record later");
     match (how, refused) {

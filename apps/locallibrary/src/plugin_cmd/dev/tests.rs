@@ -5,3 +5,11 @@ use super::*;
 fn a_checked_plugin_is_given_nothing() {
     assert!(options().isolated);
 }
+
+/// What a plugin being tried asks to read is refused, should the host ever pass it on.
+#[test]
+fn a_tried_plugin_reads_nothing() {
+    let refused = NoReads.read("drive.library", Value::Null, &Ctx::silent()).unwrap_err();
+    let said = format!("{refused:?}");
+    assert!(said.contains("`plugin try` gives a plugin nothing to read, drive.library included"), "{said}");
+}
