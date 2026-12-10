@@ -15,6 +15,7 @@ export default {
 				pendingRequests: 0,
 				meta: PAGE_META,
 				venue: { name: 'Tresor', address: { country: 'DE', locality: 'Berlin' }, geo: null },
+				credits: [],
 				events: [listedEvent('3mwinter')],
 				dashboard: []
 			},
