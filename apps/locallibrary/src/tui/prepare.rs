@@ -5,6 +5,7 @@
 
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::LazyLock;
 
 use ratatui::Frame;
@@ -110,10 +111,11 @@ fn pad(n: usize) -> &'static str {
 }
 
 /// A step's row as far as it never changes: its group's title (on the group's first row), its
-/// label padded to its group's widest, and what it does.
+/// label padded to its group's widest (and that width), and what it does.
 struct Row {
     group: String,
     label: String,
+    width: usize,
     about: &'static str,
 }
 
@@ -126,10 +128,32 @@ static ROWS: LazyLock<Vec<Row>> = LazyLock::new(|| {
         let group = if first { s.group.title() } else { "" };
         let w = widest(s.group);
         let about = s.act.map_or(s.about, keymap::about);
-        Row { group: format!("{group:<GROUP$}"), label: format!("{:<w$}", s.label), about }
+        Row { group: format!("{group:<GROUP$}"), label: format!("{:<w$}", s.label), width: w, about }
     };
     STEPS.iter().enumerate().map(row).collect()
 });
+
+/// Each step's key in the view, padded to its column, and the frame's "more in" with the palette's
+/// key: looked up once while the keys stay as they are, since a frame looking them up searched the
+/// keymap once a step.
+struct Keys {
+    steps: Vec<Option<String>>,
+    more: String,
+}
+
+fn keys() -> Rc<Keys> {
+    keymap::effective::memo(
+        |_: &()| true,
+        || (),
+        || {
+            let key = |act: Act| keymap::key_name(&[Scope::Prepare, Scope::Global], act);
+            Keys {
+                steps: STEPS.iter().map(|s| s.act.and_then(key).map(|k| format!("{k:<KEY$}"))).collect(),
+                more: key(Act::Palette).map(|k| format!(" more in {k} ")).unwrap_or_default(),
+            }
+        },
+    )
+}
 
 /// Whether this view is where `act` lives.
 pub fn holds(act: Act) -> bool {
@@ -200,9 +224,10 @@ fn refresh(app: &mut App) {
 
 /// Each step's lines in a pane `width` columns wide: its name, key and state (as `states` has it),
 /// and what it does beside them, or under them below [`WIDE`] columns.
-fn rows<'s>(app: &App, states: &'s [Vec<Span<'static>>], width: u16) -> Vec<Text<'s>> {
+fn rows<'s>(app: &App, states: &'s [Vec<Span<'static>>], keys: &'s Keys, width: u16) -> Vec<Text<'s>> {
     let room = width.saturating_sub(3) as usize;
     let state_w = states.iter().map(|s| s.iter().map(Span::width).sum::<usize>()).max().unwrap_or(0);
+    let (heading, key_style) = (bold(theme::current().dim), theme::key());
     let state_of = |i: usize| states.get(i).into_iter().flatten().map(|s| Span::styled(s.content.as_ref(), s.style));
     STEPS
         .iter()
@@ -217,14 +242,13 @@ fn rows<'s>(app: &App, states: &'s [Vec<Span<'static>>], width: u16) -> Vec<Text
                 Some(why) => (faint(), Cow::Owned(format!("{why} · {}", row.about))),
                 None => (text(), Cow::Borrowed(row.about)),
             };
-            let key = step.act.and_then(|a| keymap::key_name(&[Scope::Prepare, Scope::Global], a));
             let mut line = vec![
-                Span::styled(row.group.as_str(), bold(theme::current().dim)),
+                Span::styled(row.group.as_str(), heading),
                 Span::styled(row.label.as_str(), style),
                 Span::raw(pad(GAP)),
-                key.map_or(Span::raw(pad(KEY)), |k| Span::styled(format!("{k:<KEY$}"), theme::key())),
+                keys.steps[i].as_deref().map_or(Span::raw(pad(KEY)), |k| Span::styled(k, key_style)),
             ];
-            let used = GROUP + row.label.width() + GAP + KEY;
+            let used = GROUP + row.width + GAP + KEY;
             let help_style = if why.is_some() { faint() } else { dim() };
             if width >= WIDE {
                 let shown: usize = state_of(i).map(|s| s.width()).sum();
@@ -251,7 +275,8 @@ fn rows<'s>(app: &App, states: &'s [Vec<Span<'static>>], width: u16) -> Vec<Text
 
 /// The step drawn at `line` of the list (0 its first line inside the frame), as scrolled now.
 pub fn row_at(app: &App, line: usize) -> Option<usize> {
-    let rows = rows(app, &app.prepare_states.spans, app.areas.prepare.width);
+    let keys = keys();
+    let rows = rows(app, &app.prepare_states.spans, &keys, app.areas.prepare.width);
     let mut top = 0;
     for (i, row) in rows.iter().enumerate().skip(app.prepare.offset()) {
         top += row.height();
@@ -269,14 +294,14 @@ pub fn draw(f: &mut Frame, app: &mut App, area: Rect) {
         Some(d) => Span::styled(format!(" on {d} "), dim()),
         None => Span::styled(" no drive open ", faint()),
     };
-    // The jobs that need the Library's search or list are in the commands.
-    let more = keymap::key_name(&[Scope::Prepare, Scope::Global], Act::Palette).map(|k| format!(" more in {k} "));
+    let keys = keys();
     refresh(app);
     let states = std::mem::take(&mut app.prepare_states);
-    let items: Vec<ListItem> = rows(app, &states.spans, area.width).into_iter().map(ListItem::new).collect();
+    let items: Vec<ListItem> = rows(app, &states.spans, &keys, area.width).into_iter().map(ListItem::new).collect();
     let frame = block(pane_title("Prepare", true), true)
         .title_top(Line::from(on).right_aligned())
-        .title_bottom(Line::styled(more.unwrap_or_default(), faint()).right_aligned());
+        // The jobs that need the Library's search or list are in the commands.
+        .title_bottom(Line::styled(keys.more.as_str(), faint()).right_aligned());
     let list = List::new(items)
         .block(frame)
         .highlight_style(theme::selected())

@@ -238,6 +238,19 @@ fn a_write_after_the_check_asks_for_another() {
     assert!(row(&s, "eject").0.contains("check it first"), "{s}");
 }
 
+/// A step's key is looked up once, and again when the keys change.
+#[test]
+fn a_steps_key_follows_the_keys() {
+    let (mut app, _dir) = blank(View::Prepare);
+    let undo = |s: &str| row(s, "undo the last change").0.to_string();
+    assert!(undo(&screen(&mut app, 160, 45)).contains(" u "));
+    let mut binds = locallibrary::keybinds::Keybinds::default();
+    binds.keys.insert("drive.undo".into(), vec!["f7".into()]);
+    app.set_keybinds(binds);
+    let s = undo(&screen(&mut app, 160, 45));
+    assert!(s.contains(" f7 ") && !s.contains(" u "), "{s}");
+}
+
 /// Tab goes to the next group's first step and round again, shift-tab back.
 #[test]
 fn tab_moves_between_the_groups() {
@@ -320,7 +333,7 @@ fn prop_each_line_belongs_to_its_step(tc: hegel::TestCase) {
     app.prepare.select(Some(selected));
     screen(&mut app, width, 20);
     let offset = app.prepare.offset();
-    let heights: Vec<usize> = rows(&app, &app.prepare_states.spans, width).iter().map(Text::height).collect();
+    let heights: Vec<usize> = rows(&app, &app.prepare_states.spans, &keys(), width).iter().map(Text::height).collect();
     assert_eq!(heights.len(), STEPS.len());
     assert!(heights.iter().all(|&h| h == 1) == (width >= WIDE), "{width}: {heights:?}");
     let mut line = 0;
