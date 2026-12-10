@@ -1881,6 +1881,20 @@ export type PlaylistPublishRequest = {
   overwrite_archive?: boolean;
 };
 
+export type PlaylistUnpublishRequest = {
+  /** The drive or library the playlist is in. Not with `picks`, nor with an at:// URI. */
+  drive?: string | null;
+  /**
+   * The playlist (path like Folder/Name, or a unique name), or the at:// URI it was published
+   * at, for one no longer in the library. Not with `picks`.
+   */
+  playlist?: string | null;
+  /** Take down your Picks instead. */
+  picks?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
+};
+
 export type ImportPublishedSettings = {
   /** Whose My Settings: a handle or DID. Default: the signed-in account's. */
   from?: string | null;
@@ -7572,6 +7586,36 @@ export type SetLookup = {
   unmounted: number;
 };
 
+/** A published record to take down, and what's published there now. */
+export type UnpublishPlan = {
+  /** The account it's taken from. `None`: nobody's signed in, so nothing can be taken down. */
+  account: AccountInfo | null;
+  collection: string;
+  rkey: string;
+  /** `at://did/collection/rkey` (`None` while signed out). */
+  uri: string | null;
+  /**
+   * What's published there now, as Local Network's directory has it. `None`: it has none, or
+   * couldn't be asked, which doesn't say there's nothing there: taking it down asks the
+   * account's own data server.
+   */
+  current: Fetched | null;
+  /** Why the directory couldn't be asked. */
+  unasked: string | null;
+  /**
+   * The scope the session lacks to delete the record: sign in again allowing publishing
+   * (`account.login.begin` with `publish: true`) before applying.
+   */
+  missing_scope: string | null;
+};
+
+/** A record taken down: nothing is published there now. */
+export type Unpublished = {
+  uri: string;
+  /** The account's data server says it deleted a record. False: it didn't say there was one. */
+  deleted: boolean;
+};
+
 /** Someone's published My Settings, and how importing them changes the settings profile. */
 export type SettingsImportPlan = {
   from: Resolved;
@@ -11510,6 +11554,10 @@ export interface Methods {
   "playlist.publish.plan": { params: PlaylistPublishRequest; result: PublishPlan & PlanFields };
   /** apply method; paired with `playlist.publish.plan`; can delete or overwrite something */
   "playlist.publish.apply": { params: ApplyPlan | PlaylistPublishRequest; result: Published };
+  /** plan method; paired with `playlist.unpublish.apply`; can delete or overwrite something */
+  "playlist.unpublish.plan": { params: PlaylistUnpublishRequest; result: UnpublishPlan & PlanFields };
+  /** apply method; paired with `playlist.unpublish.plan`; can delete or overwrite something */
+  "playlist.unpublish.apply": { params: ApplyPlan | PlaylistUnpublishRequest; result: Unpublished };
   /** plan method; paired with `sets.publish.apply`; can delete or overwrite something */
   "sets.publish.plan": { params: SetPublishRequest; result: PublishPlan & PlanFields };
   /** apply method; paired with `sets.publish.plan`; can delete or overwrite something */

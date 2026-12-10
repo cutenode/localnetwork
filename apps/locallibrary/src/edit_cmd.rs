@@ -85,6 +85,27 @@ locallibrary playlist publish Home Picks --picks")]
         #[command(flatten)]
         browser: crate::browser::BrowserArgs,
     },
+    /// Take down a playlist you shared, or your Picks. A playlist renamed or deleted since, or shared
+    /// from another computer, goes by the at:// URI it was published at
+    #[cfg(feature = "account")]
+    #[command(after_long_help = "Examples:\n  locallibrary playlist unpublish Home \"Sets/Warm-up\"\n  \
+locallibrary playlist unpublish at://did:plc:abc123/computer.localnetwork.dj.playlist/3f2a9c1d0b7e4a65\n  \
+locallibrary playlist unpublish --picks")]
+    Unpublish {
+        /// The library or drive the playlist is in, or the at:// URI it was published at
+        #[arg(value_name = "DRIVE", required_unless_present = "picks")]
+        drive: Option<String>,
+        /// The playlist (path like Folder/Name, or a unique name)
+        playlist: Option<String>,
+        /// Take down your Picks
+        #[arg(long, conflicts_with_all = ["drive", "playlist"])]
+        picks: bool,
+        /// Show what would be taken down without taking it down
+        #[arg(long)]
+        dry_run: bool,
+        #[command(flatten)]
+        browser: crate::browser::BrowserArgs,
+    },
     /// Rename a playlist or folder
     Rename {
         #[arg(help = LIBRARY_HELP)]
@@ -697,6 +718,16 @@ pub fn playlist(args: PlaylistArgs, store: &Option<PathBuf>, out: Output, ctx: &
         PlaylistCommand::Publish { drive, playlist, picks, dry_run, browser } => {
             let req = api::PlaylistPublishRequest { library: drive.into(), playlist, picks };
             return crate::publish_cmd::playlist_publish(store, &req, dry_run, browser, out, ctx);
+        }
+        #[cfg(feature = "account")]
+        PlaylistCommand::Unpublish { drive, playlist, picks, dry_run, browser } => {
+            // An at:// URI alone names the playlist: it stands where the drive would.
+            let (drive, playlist) = match (drive, playlist) {
+                (Some(uri), None) if uri.starts_with("at://") => (None, Some(uri)),
+                named => named,
+            };
+            let req = api::PlaylistUnpublishRequest { drive, playlist, picks };
+            return crate::publish_cmd::playlist_unpublish(store, &req, dry_run, browser, out, ctx);
         }
         PlaylistCommand::New { drive, path, folder, select, dry } => {
             let mut edits = vec![Edit::CreatePlaylist { path: path.clone(), folder }];

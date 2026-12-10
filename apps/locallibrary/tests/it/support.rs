@@ -527,11 +527,9 @@ pub fn permissions_enforced() -> bool {
 pub mod account {
     use std::path::Path;
 
-    use locallibrary::atmosphere::store::{ACCOUNT_FILE, AccountFile};
     use serde_json::{Value, json};
 
     pub use crate::session::DID;
-    use crate::session::{session_json, sign_in_as};
 
     /// What a sign-in that allows publishing asks for: locallibrary's permission set, and to upload
     /// audio files.
@@ -564,28 +562,7 @@ pub mod account {
     /// keychain entry). `info` replaces what the account's details say (when to
     /// sign in again, the client, where the session is kept).
     pub fn sign_in(store: &Path, pds: &str, scopes: &[&str], info: Value) {
-        let _ = std::fs::remove_file(store.join(ACCOUNT_FILE));
-        let granted = crate::mock_pds::granted(scopes);
-        let mut session =
-            session_json(DID, "s1", pds, &granted.join(" "), Some("refresh-1"), "2099-01-01T00:00:00.000Z");
-        session["dpop_key"] = test_key();
-        sign_in_as(store, session);
-        let mut file = AccountFile::load(store).unwrap();
-        let account = file.account.as_mut().unwrap();
-        account.requested_scopes = scopes.iter().map(|s| s.to_string()).collect();
-        let mut details = serde_json::to_value(&account.info).unwrap();
-        // The granted scopes stay as locallibrary saved them from the session: as jacquard writes them.
-        let said = json!({
-            "handle": "dj.example.com",
-            "signed_in_at": "2026-10-05T00:00:00Z",
-            "sign_in_again_by": "2099-01-01T00:00:00Z",
-            "access_expires_at": null,
-        });
-        for v in [said, info] {
-            details.as_object_mut().unwrap().extend(v.as_object().unwrap().clone());
-        }
-        account.info = serde_json::from_value(details).unwrap();
-        file.save(store).unwrap();
+        crate::session::sign_in_dj(store, pds, scopes, &crate::mock_pds::granted(scopes), test_key(), info);
     }
 
     /// The feature flags `account flags` lists: the files in the repository's `flags/catalog/`,
