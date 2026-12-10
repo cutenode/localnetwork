@@ -93,7 +93,6 @@ describe('PerformerFields', () => {
 
 		await page.getByLabelText('Tagline').fill('Hypnotic, rolling techno');
 		await page.getByLabelText('Will travel up to (km)').fill('300');
-		await page.getByRole('checkbox', { name: 'Open to international bookings' }).click();
 		await page.getByLabelText('Travel notes').fill('Needs a hotel');
 		await page.getByText('Peak time').click();
 		await page.getByText('Vinyl').click();
@@ -133,7 +132,7 @@ describe('PerformerFields', () => {
 		).toEqual({
 			tagline: ['Hypnotic, rolling techno'],
 			travelRadiusKm: ['300'],
-			international: ['on'],
+			international: [],
 			travelNotes: ['Needs a hotel'],
 			setTypes: ['peak'],
 			formats: ['vinyl'],
@@ -149,6 +148,22 @@ describe('PerformerFields', () => {
 			highlights: ['Resident at Distillery'],
 			lookingFor: ['Warm-up slots']
 		});
+	});
+
+	it('turns off the distance, and posts none, while open to international bookings', async () => {
+		const { form } = await renderInForm(PerformerFields, { values: { travelRadiusKm: 300 } });
+		const distance = page.getByLabelText('Will travel up to (km)');
+		const international = page.getByRole('checkbox', { name: 'Open to international bookings' });
+
+		await international.click();
+
+		await expect.element(distance).toBeDisabled();
+		expect(posted(form, 'travelRadiusKm', 'international')).toEqual({ travelRadiusKm: [], international: ['on'] });
+
+		await international.click();
+
+		await expect.element(distance).toBeEnabled();
+		await expect.element(distance).toHaveValue(300);
 	});
 
 	it('keeps each fee with its own tier as fees come and go', async () => {

@@ -16,6 +16,7 @@
 	import SignInAgain from '#lib/components/SignInAgain.svelte';
 	import StatusPill from '#lib/components/StatusPill.svelte';
 	import { formatDate, kindLabel, placeLabel } from '#lib/format.ts';
+	import { requestHref } from '#lib/requests.ts';
 	import { LINK_KINDS, labelFor } from '#lib/taxonomy/options.ts';
 	import Tag from '#lib/ui/Tag.svelte';
 	import type { PageProps } from './$types';
@@ -87,8 +88,8 @@
 {#if form || data.pendingClaim || data.pendingUpdate}
 	<div class="container-page mt-6 flex flex-col gap-3">
 		{#if form?.reauth && form.error && viewer}<SignInAgain did={viewer.did} next={page.url.pathname} error={form.error} />{:else}<FormMessage {form} />{/if}
-		{#if data.pendingClaim}<p class="notice">Your claim is waiting for a moderator. <a class="link" href="/dashboard/account/requests/{data.pendingClaim.rkey}">View review request</a></p>{/if}
-		{#if data.pendingUpdate}<p class="notice">Your proposed changes are waiting for review. <a class="link" href="/dashboard/account/requests/{data.pendingUpdate.rkey}">View review request</a></p>{/if}
+		{#if data.pendingClaim}<p class="notice">Your claim is waiting for a moderator. <a class="link" href={requestHref(data.pendingClaim)}>View review request</a></p>{/if}
+		{#if data.pendingUpdate}<p class="notice">Your proposed changes are waiting for review. <a class="link" href={requestHref(data.pendingUpdate)}>View review request</a></p>{/if}
 	</div>
 {/if}
 

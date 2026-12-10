@@ -26,7 +26,10 @@ const profile: ProfileView = {
 	avatarUrl: null
 };
 
-type Listing = { listing?: { listedAt: string } | null; listRequest?: { rkey: string; status: 'pending' } | null };
+type Listing = {
+	listing?: { listedAt: string } | null;
+	listRequest?: { repoDid: string; rkey: string; status: 'pending' } | null;
+};
 
 /** Renders the editor for `saved` (null for someone without a profile yet), with where they are in Find DJs. */
 const open = (saved: ProfileView | null, needsSignIn = false, { listing = null, listRequest = null }: Listing = {}) =>
@@ -108,10 +111,10 @@ it('lets a DJ ask to be listed in Find DJs, and then says where that stands', as
 	expect(document.querySelector('form[action="?/requestListing"]')).not.toBeNull();
 
 	cleanup();
-	await open(profile, false, { listRequest: { rkey: '3req', status: 'pending' } });
+	await open(profile, false, { listRequest: { repoDid: 'did:plc:dj', rkey: '3req', status: 'pending' } });
 	await expect
 		.element(page.getByRole('link', { name: 'See your review request' }))
-		.toHaveAttribute('href', '/dashboard/account/requests/3req');
+		.toHaveAttribute('href', '/dashboard/account/requests/did:plc:dj/3req');
 	await expect.element(page.getByRole('button', { name: 'Ask to be listed' })).not.toBeInTheDocument();
 
 	cleanup();

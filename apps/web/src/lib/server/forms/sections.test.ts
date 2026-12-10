@@ -77,7 +77,7 @@ describe('parseProfile', () => {
 
 		expect(profile).toMatchObject({
 			location: { region: 'Berlin', latE6: 52520000, lngE6: 13405000 },
-			travel: { radiusKm: 300, international: true, notes: 'Has a car' },
+			travel: { international: true, notes: 'Has a car' },
 			formats: ['vinyl'],
 			setTypes: ['peak'],
 			setLength: { minMinutes: 60, maxMinutes: 240 },
@@ -255,6 +255,8 @@ describe('parseProfile', () => {
 			capacity: { max: 900 }
 		});
 		expect(parse(['travelNotes', 'Has a car']).travel).toEqual({ notes: 'Has a car' });
+		// Someone open to international bookings has no distance, even one sent.
+		expect(parse(['travelRadiusKm', '50'], ['international', 'on']).travel).toEqual({ international: true });
 	});
 
 	it('calls a project solo and a mix "Mix" when the form leaves them out', () => {

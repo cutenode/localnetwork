@@ -6,12 +6,11 @@ name: CI
 # them did. One changes job per run, where each tool's workflow used to start its own, leaves the
 # runners to the work.
 #
-# Pull requests run on Linux. locallibrary's Windows and macOS jobs and its release budgets, the
-# costliest jobs in the shared pool of 20 runners, run once for each merge queue group instead
-# (LOC-1327), and on a pull request only when it changes how the release is measured. The
-# `queue-checks` label runs Windows and the release budgets on a pull request early, and `all-os`
-# runs Windows and macOS. A group skips Windows when its pull request's run passed it on the same
-# files. A group also runs CodeQL,
+# Pull requests run on Linux. locallibrary's Windows and macOS jobs, the costliest jobs in the
+# shared pool of 20 runners, run once for each merge queue group instead (LOC-1327). Its release
+# budgets run there too, and on a pull request that changes what they measure (LOC-1407). The
+# `queue-checks` label runs Windows on a pull request early, and `all-os` runs Windows and macOS.
+# A group skips Windows when its pull request's run passed it on the same files. A group also runs CodeQL,
 # locallibrary's budgets and release build, the web app's verify and Lighthouse jobs, localtoolbox's
 # and atstore's checks, the workflow lint, Bombadil's install and type check, and the repo's
 # policies, spelling and links, on the commit that goes on main; its pull requests passed the rest on Linux. A push to main runs only what main's runs keep for pull requests to use: the
@@ -244,13 +243,6 @@ jobs:
               - '!crates/loclib-plugin/src/test_util/**'
               - '!**/tests/**'
               - '!**/*.md'
-            # How the release budgets measure and judge (their action, tools and baselines): a pull
-            # request that changes them runs release-budgets without the queue-checks label.
-            locallibrary_release_tools:
-              - '.github/actions/release-budgets/**'
-              - 'tools/budgets/**'
-              - 'benchmarks/budgets/**'
-              - '!tools/budgets/{*.test.ts,creep.ts,points.sh}'
             # What cargo-deny and `cargo notices` read.
             locallibrary_deny:
               - 'Cargo.lock'
@@ -823,11 +815,10 @@ jobs:
             set_if locallibrary_coverage changed locallibrary_coverage
             set_if locallibrary_docs changed locallibrary_readmes
             set_if locallibrary_deny changed locallibrary_deny
-            # Two release builds, about an hour of runner time: the merge queue's, unless asked for
-            # or the pull request changes how they measure (not `all`: ci.yml's own wiring doesn't).
-            if [ "$QUEUE_CHECKS" = true ] || matched locallibrary_release_tools; then
-              set_if locallibrary_release changed locallibrary_release
-            fi
+            # Two release builds, about 40 minutes of runner time beside the tests, for a pull request
+            # that changes what they measure, so one that grows the CLI or a frame fails before review
+            # rather than in the queue (LOC-1407). Not `all`: ci.yml's own wiring measures nothing.
+            set_if locallibrary_release matched locallibrary_release
             set_if locallibrary_dist changed locallibrary_dist
             set_if locallibrary_semver changed locallibrary_semver
             set_if locallibrary_commands changed locallibrary_commands

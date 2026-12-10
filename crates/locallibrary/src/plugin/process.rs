@@ -27,6 +27,7 @@ use super::services::Running;
 use super::{Launch, Options, Reads, callbacks, net};
 use crate::device::Device;
 use crate::error::{IoContext, Reason};
+use crate::printable::{printable, printable_lines};
 use crate::progress::{Ctx, Event};
 use crate::store::Store;
 use crate::{Error, Result, api, lock};
@@ -314,50 +315,6 @@ fn process_elevated() -> bool {
     }
 }
 
-/// `line` without terminal escape sequences or other control characters, which would draw on a
-/// terminal UI's screen: a newline, a carriage return or a tab is a space.
-pub(crate) fn printable(line: &str) -> String {
-    shown(line, false)
-}
-
-/// [`printable`] for text drawn as the lines it has (a text view's): its newlines are kept, and
-/// carriage returns left out.
-fn printable_lines(text: &str) -> String {
-    shown(text, true)
-}
-
-/// [`printable`], or with `lines` [`printable_lines`].
-fn shown(line: &str, lines: bool) -> String {
-    let mut out = String::with_capacity(line.len());
-    let mut chars = line.chars();
-    while let Some(c) = chars.next() {
-        match c {
-            '\u{1b}' => match chars.next() {
-                // A control sequence: parameters, then a final character.
-                Some('[') => {
-                    let _ = chars.by_ref().find(|c| ('@'..='~').contains(c));
-                }
-                // A string (an OSC title, a hyperlink...), up to BEL or ESC \. The backslash is
-                // part of the end only after ESC: after BEL it's text.
-                Some(']' | 'P' | 'X' | '^' | '_') => {
-                    let end = chars.by_ref().find(|c| matches!(c, '\u{7}' | '\u{1b}'));
-                    if end == Some('\u{1b}') && chars.as_str().starts_with('\\') {
-                        chars.next();
-                    }
-                }
-                // Two characters.
-                _ => {}
-            },
-            '\n' if lines => out.push('\n'),
-            '\r' if lines => {}
-            '\n' | '\r' | '\t' => out.push(' '),
-            c if c.is_control() => {}
-            c => out.push(c),
-        }
-    }
-    out
-}
-
 /// [`printable`] for every string in `v`, and every key: the host takes what a plugin tells it
 /// in this way (see [`Peer::with_intake`]), as each string is shown sooner or later (a title, a
 /// view's rows, a plan's summary, an error, the tags it gives). Two are drawn as the lines they
@@ -366,7 +323,7 @@ fn shown(line: &str, lines: bool) -> String {
 /// them as they print too ([`net::State::saw`]).
 pub(crate) fn printable_value(v: &mut Value) {
     match v {
-        Value::String(s) if s.contains(char::is_control) => *s = printable_lines(s),
+        Value::String(s) if s.contains(char::is_control) => *s = printable_lines(s).into_owned(),
         v => printable_in(v),
     }
 }
@@ -375,19 +332,19 @@ pub(crate) fn printable_value(v: &mut Value) {
 fn printable_in(v: &mut Value) {
     let unprintable = |s: &str| s.contains(char::is_control);
     match v {
-        Value::String(s) if unprintable(s) => *s = printable(s),
+        Value::String(s) if unprintable(s) => *s = printable(s).into_owned(),
         Value::Array(list) => list.iter_mut().for_each(printable_in),
         Value::Object(map) => {
             let text_view = map.get("kind").and_then(Value::as_str) == Some("text");
             let take = |k: &str, v: &mut Value| match v {
-                Value::String(text) if text_view && k == "text" => *text = printable_lines(text),
+                Value::String(text) if text_view && k == "text" => *text = printable_lines(text).into_owned(),
                 v => printable_in(v),
             };
             match map.keys().any(|k| unprintable(k)) {
                 true => {
                     let printed = std::mem::take(map).into_iter().map(|(k, mut v)| {
                         take(&k, &mut v);
-                        (printable(&k), v)
+                        (printable(&k).into_owned(), v)
                     });
                     *map = printed.collect();
                 }
