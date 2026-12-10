@@ -381,7 +381,9 @@ jobs:
               - added|deleted|renamed: 'apps/*/docs/*.md'
               - 'packages/tokens/**'
               - 'lexicons/**'
-              - 'flags/**'
+              # A modified flag counts only when more than its description changed (the flags step).
+              - 'flags/*'
+              - added|deleted|renamed: 'flags/catalog/**'
               - 'package.json'
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
@@ -413,7 +415,9 @@ jobs:
               - '.node-version'
               - 'packages/tokens/**'
               - 'lexicons/**'
-              - 'flags/**'
+              # A modified flag counts only when more than its description changed (the flags step).
+              - 'flags/*'
+              - added|deleted|renamed: 'flags/catalog/**'
               - 'package.json'
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
@@ -456,7 +460,9 @@ jobs:
               - added|deleted|renamed: 'apps/*/docs/*.md'
               - 'packages/tokens/**'
               - 'lexicons/**'
-              - 'flags/**'
+              # A modified flag counts only when more than its description changed (the flags step).
+              - 'flags/*'
+              - added|deleted|renamed: 'flags/catalog/**'
               - 'package.json'
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
@@ -475,6 +481,9 @@ jobs:
               - '!apps/web/src/lib/testing/{!(viewports.ts),*/**}'
               - '!apps/web/src/lib/mix/fixtures/**'
               - '!apps/web/src/lib/tui/**'
+            # The flags the flags step compares field by field, for the website's page jobs above.
+            flags_catalog:
+              - modified: 'flags/catalog/*.json'
             # What the Jazzer.js targets bundle (scripts/lib/fuzz.test.ts holds this list to esbuild's), their seeds,
             # the script that runs them and the packages they run on: a pull request that changes one replays the
             # weekly run's corpus.
@@ -667,6 +676,25 @@ jobs:
               - '**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx,svelte,vue,html}'
               - '.github/codeql/**'
               - '.github/workflows/codeql.yml'
+      # Whether a modified flag changed more than its description, which only the staff console
+      # shows: the website's e2e, Lighthouse and Docker jobs run only then (LOC-1461). Every other job
+      # that reads the flags takes any change to them. A base the checkout lacks is fetched, and a
+      # fetch that fails counts as a change.
+      - if: steps.filter.outputs.flags_catalog == 'true'
+        id: flags
+        env:
+          BASE: ${{ steps.base.outputs.sha || github.event.pull_request.base.sha }}
+        run: |
+          fields=true
+          if git cat-file -e "$BASE^{commit}" 2>/dev/null || git fetch -q --depth=1 origin "$BASE"; then
+            fields=false
+            while IFS= read -r -d '' file; do
+              if [ "$(git show "$BASE:$file" | jq -S 'del(.description)')" != "$(jq -S 'del(.description)' "$file")" ]; then
+                fields=true
+              fi
+            done < <(git diff -z --name-only --diff-filter=M "$BASE" HEAD -- 'flags/catalog/*.json')
+          fi
+          echo "fields=$fields" >> "$GITHUB_OUTPUT"
       # Whether the pull request is a draft now, and has the `all-os` or `queue-checks` label, from the API. The event
       # has the pull request as it was when the event was made: #211 was marked ready a second after
       # a push, GitHub started a run for the push and none for ready_for_review, and the push's event
@@ -778,6 +806,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           CHANGED_FILES: ${{ github.event.pull_request.changed_files || 0 }}
           FILTER: ${{ toJSON(steps.filter.outputs) }}
+          FLAG_FIELDS: ${{ steps.flags.outputs.fields }}
           DRAFT: ${{ steps.pr.outputs.draft }}
           ALL_OS: ${{ steps.pr.outputs.all_os }}
           QUEUE_CHECKS: ${{ steps.pr.outputs.queue_checks }}
@@ -791,6 +820,8 @@ jobs:
           names=$(jq -r 'to_entries[] | select(.value == "true") | .key' <<< "$FILTER")
           declare -A matches=()
           for name in $names; do matches[$name]=true; done
+          # A flag's change beyond its description (the flags step) is one the website's pages read.
+          if [ "$FLAG_FIELDS" = true ]; then matches[web_e2e]=true; matches[web_lighthouse]=true; matches[web_docker]=true; fi
           matched() { [ "${matches[$1]:-}" = true ]; }
           all=false
           if [ "$CHANGED_FILES" -ge 3000 ] || matched ci; then all=true; fi
