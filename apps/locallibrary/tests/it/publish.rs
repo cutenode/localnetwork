@@ -26,7 +26,7 @@ fn publishing_says_it_isnt_available_yet_while_its_flag_is_off() {
     let env = Env::new().with_directory(&pds.url);
     env.ok(&["--yes", "settings", "set", "quantize=off"]);
     // A drive to build the profile from: planning comes before the refusal.
-    env.drive("A");
+    let drive = env.drive("A");
     sign_in(&env.store, &pds.url, &PUBLISHING, json!({}));
     for args in [
         &["settings", "publish"][..],
@@ -42,9 +42,15 @@ fn publishing_says_it_isnt_available_yet_while_its_flag_is_off() {
     assert_eq!((&v["error"]["kind"], &v["error"]["reason"]), (&json!("invalid"), &json!("unavailable")), "{v}");
     assert_eq!(v["error"]["fields"]["flag"], "atmospherePublishing", "{v}");
     // A dry run shows the record all the same, saying it's only a preview: only publishing is refused.
+    // A preview asks the directory and the data server nothing.
     env.ok(&["sets", "new", "--title", "Friday", "--date", "2026-10-03"]);
-    for args in [&["settings", "publish"][..], &["profile", "publish", "--no-analysis"], &["sets", "publish", "Friday"]]
-    {
+    let asked = pds.requests().len();
+    for args in [
+        &["settings", "publish"][..],
+        &["profile", "publish", "--no-analysis"],
+        &["sets", "publish", "Friday"],
+        &["playlist", "publish", path(&drive), "Set"],
+    ] {
         let r = env.run(&[args, &["--dry-run"]].concat());
         assert_eq!(r.code, 0, "{args:?}: {}", r.err);
         assert!(format!("{}{}", r.out, r.err).contains("only a preview"), "{args:?}: {}\n{}", r.out, r.err);
@@ -52,6 +58,8 @@ fn publishing_says_it_isnt_available_yet_while_its_flag_is_off() {
         assert_eq!(v["outcome"], "dry_run", "{args:?}: {v}");
         assert!(v["plan"]["record"]["$type"].is_string(), "{args:?}: {v}");
     }
+    let since: Vec<String> = pds.requests().into_iter().skip(asked).map(|r| r.path).collect();
+    assert!(since.is_empty(), "{since:?}");
     assert!(pds.calls("com.atproto.repo.putRecord").is_empty());
 }
 

@@ -409,8 +409,8 @@ fn publish_set(set: &str) -> SetPublishRequest {
 
 /// With the website saying publishing is off (or saying nothing), every write, an upload's plan and
 /// importing published settings say it isn't available yet, naming the flag, and nothing is written
-/// to the data server. A record's plan is a preview that says so. With it on, it publishes; uploading a recording also waits
-/// on its own flag.
+/// to the data server. A record's plan is a preview that says so, and asks the directory and the
+/// data server nothing. With it on, it publishes; uploading a recording also waits on its own flag.
 #[test]
 fn publishing_waits_on_its_flag() {
     let pds = network_with_flags_off();
@@ -437,6 +437,9 @@ fn publishing_waits_on_its_flag() {
         playlist: lib.playlist_path(list.id),
         picks: true,
     };
+    // The flag's own answer is all that's asked.
+    assert!(!locallibrary::flags::check(&root, keys::ATMOSPHERE_PUBLISHING));
+    let flag_asked = pds.requests().len();
     for plan in [
         api::settings_publish_plan(&root),
         api::set_publish_plan(&root, &publish_set(&set.id)),
@@ -459,6 +462,7 @@ fn publishing_waits_on_its_flag() {
     let asked: Vec<String> = pds.requests().into_iter().map(|r| r.path).collect();
     let writes = ["putRecord", "createRecord", "deleteRecord", "applyWrites", "uploadBlob"];
     assert!(!asked.iter().any(|p| writes.iter().any(|w| p.ends_with(w))), "{asked:?}");
+    assert_eq!(asked.len(), flag_asked, "nothing asked after the flag: {asked:?}");
 
     // On: a plan made now publishes, but uploads wait on their own flag.
     locallibrary::testing::flags_answered(&root, &[keys::ATMOSPHERE_PUBLISHING]);

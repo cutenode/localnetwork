@@ -10,7 +10,8 @@
 //! plan needs no sign-in, so a record can be looked at before signing in. Everything published
 //! is public. Every write is refused until a feature flag turns publishing on
 //! ([`publish::available`], and [`recording::available`] for uploads); until then a record's plan
-//! is a preview, which says so, and an upload's plan is refused too.
+//! is a preview, which says so and asks no server anything ([`publish::to_ask`]), and an upload's
+//! plan is refused too.
 
 use std::path::{Path, PathBuf};
 
@@ -292,14 +293,15 @@ pub fn set_publish_plan(store_root: &Path, req: &SetPublishRequest) -> Result<Pl
     }
 
     let account = atmosphere::status(store_root)?;
-    let current = match &account {
+    let asked = publish::to_ask(store_root, &account);
+    let current = match asked {
         Some(info) => {
             notes.extend(directory::request_index(store_root, info)?);
             directory::get_record(&info.did, lexicon::SET, &set.id)?
         }
         None => None,
     };
-    if let (Some(info), None) = (&account, &set.event) {
+    if let (Some(info), None) = (asked, &set.event) {
         notes.extend(event_suggestions(set, info));
     }
     let mut plan = publish::plan_over(account, lexicon::SET, &set.id, record, current)?;
