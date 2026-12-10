@@ -19,6 +19,7 @@ use crate::store::Store;
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct PlaylistPublishRequest {
     #[serde(flatten)]
     pub library: LibraryRef,
