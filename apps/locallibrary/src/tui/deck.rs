@@ -293,6 +293,7 @@ pub fn set_hot_cue(app: &mut App, slot: u8) {
     let save = CueSave {
         root: now.root.clone(),
         file: now.track.file_path.clone(),
+        id: now.track.id,
         op: CueOp::Set(set),
         what: hot_cue_name(slot),
         undo: Undo::Added(cue),
@@ -346,6 +347,7 @@ pub fn delete_hot_cue(app: &mut App, slot: u8) {
     let save = CueSave {
         root: now.root.clone(),
         file: now.track.file_path.clone(),
+        id: now.track.id,
         op: CueOp::Delete { cue: CueRef::Hot(HotCue(slot)) },
         what: format!("{} deleted", hot_cue_name(slot)),
         undo: Undo::Removed(cue),
