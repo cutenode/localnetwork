@@ -1,5 +1,5 @@
 import { cdp } from 'vitest/browser';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import Cover from './Cover.svelte';
 import { COVER_STYLES, coverStill, defaultCover, drawCover, seedFor, type CoverSpec } from './render.ts';
@@ -77,6 +77,23 @@ describe('Cover', () => {
 		expect(canvas).toHaveAttribute('aria-hidden', 'true');
 		expect(canvas).toHaveClass('aspect-square');
 		expect(read(canvas).some((v, i) => i % 4 !== 3 && v > 0)).toBe(true);
+	});
+
+	it("draws the Text style in whatever face the theme's --font-mono names", async () => {
+		onTestFinished(() => {
+			document.documentElement.style.removeProperty('--font-mono');
+		});
+
+		const inFace = async (family: string) => {
+			document.documentElement.style.setProperty('--font-mono', family);
+			const { container } = await render(Cover, { cover: { style: 'text', seed: 11 }, class: 'w-80' });
+			await frames(2);
+
+			return read(container.querySelector('canvas')!);
+		};
+
+		expect(await inFace('serif')).not.toEqual(await inFace('monospace'));
+		expect(await inFace('monospace')).toEqual(await inFace('monospace'));
 	});
 
 	it('holds still under the pointer when `still` is set', async () => {
