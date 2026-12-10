@@ -44,20 +44,20 @@ afterEach(async () => {
 	await t.db.destroy();
 });
 
-/** The tracklist page for mix `n` of `rkey`, as the moderator sees it, with `init` on top. */
-const mix = async (n: string, rkey = request.rkey, init: RouteEventInit = {}) =>
+/** The tracklist page for mix `n` of the request `key`, as the moderator sees it, with `init` on top. */
+const mix = async (n: string, key: Pick<RequestView, 'repoDid' | 'rkey'> = request, init: RouteEventInit = {}) =>
 	loadRoute<PageServerData>(load, {
 		app: t,
 		viewer: await t.viewer(MOD),
-		url: `/admin/requests/${rkey}/mixes/${n}`,
-		params: { rkey, n },
+		url: `/admin/requests/${key.repoDid}/${key.rkey}/mixes/${n}`,
+		params: { did: key.repoDid, rkey: key.rkey, n },
 		...init
 	});
 
 it('shows reviewers the tracklist proposed for a mix', async () => {
 	const data = await mix('1');
 
-	expect(data.rkey).toBe(request.rkey);
+	expect(data.back).toBe(`/admin/requests/${DJ}/${request.rkey}`);
 	expect(data.mix).toEqual({ title: 'Warehouse', url: 'https://mixes.test/warehouse' });
 	expect(data.report.mix.title).toBe(sampleReport.mix.title);
 	expect(data.report.plays).toHaveLength(sampleReport.plays.length);
@@ -78,11 +78,14 @@ it('answers 404 for a request without a profile, or no request at all', async ()
 		claim: { relationship: 'self', evidence: 'Same handle on the flyer' }
 	});
 
-	await expect(mix('1', claim.rkey)).rejects.toMatchObject({
+	await expect(mix('1', claim)).rejects.toMatchObject({
 		status: 404,
 		body: { message: 'This mix has no tracklist' }
 	});
-	await expect(mix('1', '3mnothere')).rejects.toMatchObject({ status: 404, body: { message: 'Request not found' } });
+	await expect(mix('1', { repoDid: DJ, rkey: '3mnothere' })).rejects.toMatchObject({
+		status: 404,
+		body: { message: 'Request not found' }
+	});
 });
 
 it("says so when the tracklist can't be fetched from the requester or the root", async () => {
@@ -98,5 +101,5 @@ it('lets an unexpected failure through as it is', async () => {
 	const broken = new TypeError('fetch failed');
 	const app = { ...t, tracklists: { proposed: async () => Promise.reject(broken) } };
 
-	await expect(mix('1', request.rkey, { app })).rejects.toBe(broken);
+	await expect(mix('1', request, { app })).rejects.toBe(broken);
 });

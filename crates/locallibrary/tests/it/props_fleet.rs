@@ -84,6 +84,14 @@ fn prop_the_registry_matches_the_model(tc: TestCase) {
             }
             1 => {
                 let name = tc.draw(gs::sampled_from(NAMES));
+                // Another drive the store knows by that name would leave both ambiguous.
+                let taken =
+                    |(o, d): (&Uuid, &Drive)| *o != id && d.registered && d.name.to_lowercase() == name.to_lowercase();
+                if model.iter().any(taken) {
+                    let e = fleet::rename(Some(&store), &mut devices[i], name, false).unwrap_err();
+                    assert!(e.to_string().contains("is the name of another drive"), "{e}");
+                    continue;
+                }
                 let r = fleet::rename(Some(&store), &mut devices[i], name, false).unwrap();
                 assert_eq!((r.id, r.old_name.as_str()), (id, model[&id].name.as_str()));
                 model[&id].name = name.into();

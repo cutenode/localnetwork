@@ -111,7 +111,7 @@ it("links to the project's sections, its public page, and how to publish stats",
 
 it('sends a manager with changes waiting to their request, and holds shows for a hidden project', async () => {
 	// SAFETY: the page reads only the open request's key.
-	const pendingUpdate = { rkey: '3kreq' } as RequestView;
+	const pendingUpdate = { repoDid: 'did:plc:dj', rkey: '3kreq' } as RequestView;
 
 	await render(Page, {
 		params: { slug: 'neon-tide' },
@@ -121,7 +121,7 @@ it('sends a manager with changes waiting to their request, and holds shows for a
 
 	await expect
 		.element(page.getByRole('link', { name: 'View review request' }))
-		.toHaveAttribute('href', '/dashboard/account/requests/3kreq');
+		.toHaveAttribute('href', '/dashboard/account/requests/did:plc:dj/3kreq');
 	await expect.element(page.getByRole('link', { name: 'Propose changes' })).not.toBeInTheDocument();
 	await expect.element(page.getByText('Not public yet. Only its managers and staff can see it.')).toBeInTheDocument();
 	await expect.element(page.getByRole('link', { name: 'Announce a show' })).not.toBeInTheDocument();

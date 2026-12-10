@@ -1,5 +1,5 @@
 import { error, redirect } from '@sveltejs/kit';
-import { decidedNotice } from '#lib/requests.ts';
+import { decidedNotice, reviewHref } from '#lib/requests.ts';
 import { AVATAR_TYPES } from '#lib/server/images.ts';
 import { DECISION_OUTCOMES } from '#lib/server/services/requests.ts';
 import { act, requireStaff, text } from '#lib/server/http.ts';
@@ -9,7 +9,7 @@ import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ params, locals, url }) => {
 	requireStaff(locals, url);
 	const { app } = locals;
-	const request = await app.requests.byRkey(params.rkey);
+	const request = await app.requests.byKey(params.did, params.rkey);
 
 	if (!request) error(404, 'Request not found');
 	const project = request.projectUri ? await app.projects.byUri(request.projectUri) : null;
@@ -81,7 +81,7 @@ async function listingReview(app: App.Locals['app'], request: RequestView) {
 export const actions: Actions = {
 	decide: async ({ params, locals, url, request: httpRequest }) => {
 		const viewer = requireStaff(locals, url);
-		const request = await locals.app.requests.byRkey(params.rkey);
+		const request = await locals.app.requests.byKey(params.did, params.rkey);
 
 		if (!request) error(404, 'Request not found');
 		const form = await httpRequest.formData();
@@ -114,7 +114,7 @@ export const actions: Actions = {
 							? 'claimed'
 							: outcome;
 
-			redirect(303, `${next ? `/admin/requests/${next.rkey}` : '/admin/requests'}?decided=${decided}`);
+			redirect(303, `${next ? reviewHref(next) : '/admin/requests'}?decided=${decided}`);
 		});
 	}
 };

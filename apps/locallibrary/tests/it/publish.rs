@@ -703,10 +703,20 @@ fn a_set_is_shown_against_what_was_published() {
     let env = Env::ascii().with_directory(&pds.url);
     let club = env.club("Club");
     env.ok(&["sets", "new", "--title", "Friday", "--date", "2026-10-03", "--venue", "Warehouse"]);
-    env.ok(&["sets", "edit", "Friday", "--insert", "1:Deluxe Cynic", "--with", "did:plc:abc", "--drive", path(&club)]);
+    env.ok(&[
+        "sets",
+        "edit",
+        "Friday",
+        "--insert",
+        "1:Deluxe Cynic",
+        "--with",
+        "Sam=did:plc:abc",
+        "--drive",
+        path(&club),
+    ]);
     sign_in(&env.store, &pds.url, &PUBLISHING, json!({}));
     let out = env.ok(&["--yes", "sets", "publish", "Friday"]);
-    assert!(out.contains("  With    did:plc:abc (did:plc:abc)\n"), "{out}");
+    assert!(out.contains("  With    Sam (did:plc:abc)\n"), "{out}");
     assert!(out.contains("    1. [a]pendics.shuffle - Deluxe Cynic  128.00 BPM - 5A\n"), "{out}");
 
     env.ok(&["sets", "edit", "Friday", "--venue", "", "--insert", "2:Someone - Dubplate"]);

@@ -43,8 +43,8 @@ Your drives are copies of a library, and most commands take the library: give it
 many need nothing when one library is plugged in. A library's name means its lead clone, the newest
 of its drives plugged in (its primary when they're identical, or when which is newer can't be told).
 A drive is a mount path, its name (its volume name unless you gave it another) or an id prefix, and
-a drive's name wins over a library's; a bare word is a name before it's a folder in the working
-directory (one that's both a drive and a folder is refused: give `./NAME`). Commands about one
+a drive's name wins over a library's; a bare word is a name, never a folder in the working directory,
+which you give by its path (`./NAME`; a drive's name that's also a folder there is refused). Commands about one
 particular drive take a drive, not a library: the `drive` commands (but `drive restore`), `library
 push`'s target, `provision`, `settings show` and `settings set --drive`. Every command accepts
 `--json` for machine-readable output (it never prompts; commands that change something need `--yes`

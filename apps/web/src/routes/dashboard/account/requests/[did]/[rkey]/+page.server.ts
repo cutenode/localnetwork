@@ -7,14 +7,14 @@ import {
 	withTracklists
 } from '#lib/server/forms/sections.ts';
 import { formValues } from '#lib/form-values.ts';
-import { claimTerms } from '#lib/requests.ts';
+import { claimTerms, requestHref } from '#lib/requests.ts';
 import { parseClaim } from '#lib/server/forms/claim.ts';
 import { act, optionalText, requireViewer, stringValues } from '#lib/server/http.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-async function loadOwn(locals: App.Locals, url: URL, rkey: string) {
+async function loadOwn(locals: App.Locals, url: URL, params: { did: string; rkey: string }) {
 	const viewer = requireViewer(locals, url);
-	const request = await locals.app.requests.byRkey(rkey);
+	const request = await locals.app.requests.byKey(params.did, params.rkey);
 
 	if (!request || (request.requester.did !== viewer.did && !viewer.isStaff)) error(404, 'Request not found');
 
@@ -22,7 +22,7 @@ async function loadOwn(locals: App.Locals, url: URL, rkey: string) {
 }
 
 export const load: PageServerLoad = async ({ params, locals, url }) => {
-	const { request } = await loadOwn(locals, url, params.rkey);
+	const { request } = await loadOwn(locals, url, params);
 	const project = request.projectUri ? await locals.app.projects.byUri(request.projectUri) : null;
 
 	const changes = request.kind === 'update' ? (await locals.app.requests.changes(request, project)).profile : [];
@@ -38,7 +38,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 			? null
 			: avatar.ref.$link === project?.profile.avatar?.ref.$link
 				? project.avatarUrl
-				: `/dashboard/account/requests/${request.rkey}/avatar`,
+				: `${requestHref(request)}/avatar`,
 		values: profileToValues(request.record.profile, request.record.details),
 		submitted: url.searchParams.has('submitted'),
 		geocoder: locals.app.geocoder.enabled,
@@ -49,7 +49,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 
 export const actions: Actions = {
 	withdraw: async ({ params, locals, url }) => {
-		const { viewer, request } = await loadOwn(locals, url, params.rkey);
+		const { viewer, request } = await loadOwn(locals, url, params);
 
 		return act(async () => {
 			await locals.app.requests.withdraw(viewer, request.uri);
@@ -58,7 +58,7 @@ export const actions: Actions = {
 		});
 	},
 	revise: async ({ params, locals, url, request: httpRequest }) => {
-		const { viewer, request } = await loadOwn(locals, url, params.rkey);
+		const { viewer, request } = await loadOwn(locals, url, params);
 		const form = await httpRequest.formData();
 
 		const result = await act(
@@ -92,7 +92,7 @@ export const actions: Actions = {
 			request.kind === 'claim' || request.kind === 'list' ? stringValues(form) : formValues(form)
 		);
 
-		if ('revised' in result) redirect(303, `/dashboard/account/requests/${params.rkey}`);
+		if ('revised' in result) redirect(303, requestHref(request));
 
 		return result;
 	}
