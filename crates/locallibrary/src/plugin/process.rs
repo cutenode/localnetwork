@@ -216,6 +216,25 @@ impl Process {
     fn stopped(&self) -> bool {
         self.dead.load(Ordering::SeqCst) || lock(&self.child).try_wait().is_ok_and(|exited| exited.is_some())
     }
+
+    /// How it ended, once it closed its output: ` (exit status 101)`, or how it was stopped
+    /// (` (signal: 9 (SIGKILL))`); nothing when it hasn't exited. A process's output closes as it
+    /// exits, so it's waited for only briefly.
+    fn exit_status(&self) -> String {
+        let until = Instant::now() + Duration::from_millis(250);
+        loop {
+            match lock(&self.child).try_wait() {
+                Ok(Some(status)) => {
+                    return match status.code() {
+                        Some(code) => format!(" (exit status {code})"),
+                        None => format!(" ({status})"),
+                    };
+                }
+                Ok(None) if Instant::now() < until => std::thread::sleep(Duration::from_millis(10)),
+                _ => return String::new(),
+            }
+        }
+    }
 }
 
 impl Drop for Process {
@@ -501,11 +520,12 @@ impl Slot {
             (Some("cancelled"), _) => return Error::Cancelled,
             (Some("closed"), _) => {
                 p.dead.store(true, Ordering::SeqCst);
-                return self.misbehaved("it stopped unexpectedly");
+                return self.misbehaved(format!("it stopped unexpectedly{}", p.exit_status()));
             }
             _ if e.code == code::INVALID_PARAMS => Error::Invalid(said),
             (Some("invalid"), _) => Error::Invalid(said),
-            (Some("not_found"), _) => Error::NotFound(said),
+            // What it was told by the host, passed on, says "not found" already.
+            (Some("not_found"), _) => Error::NotFound(said.strip_prefix("not found: ").unwrap_or(&said).into()),
             (Some("conflict"), _) => Error::Conflict(said),
             (Some("io"), Some(path)) => Error::Io { path, source: std::io::Error::other(said) },
             (Some("parse"), Some(path)) => Error::Parse { path, message: said },
@@ -599,7 +619,7 @@ impl Slot {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .map_err(|e| self.misbehaved(format!("it couldn't be started: {e}")))?;
+            .map_err(|e| self.misbehaved(format!("it couldn't be started: {}: {e}", self.launch.program.display())))?;
         let (Some(input), Some(output), Some(stderr)) = (child.stdin.take(), child.stdout.take(), child.stderr.take())
         else {
             unreachable!("the child's stdio are pipes");
@@ -667,8 +687,8 @@ impl Slot {
             )));
         }
         let described: Manifest = self.answered(p, method::DESCRIBE, &json!({}))?;
-        if !m.is_described_by(&described) {
-            return Err(self.misbehaved("it describes itself otherwise than the manifest locallibrary has for it"));
+        if let Some(why) = described_otherwise(m, &described) {
+            return Err(self.misbehaved(why));
         }
         // Of those both sides have: a feature only the plugin names is one this host never calls.
         let lacks = FEATURES.iter().find(|f| (f.contributed)(m) && !reply.features.iter().any(|n| n == f.name));
@@ -915,6 +935,47 @@ fn reap(hosting: &Weak<Hosting>, process: &Weak<Process>, activity: &Activity, d
             drop(one);
             return;
         }
+    }
+}
+
+/// Why a plugin whose `described` answer isn't its manifest `m` is refused, if it isn't: where they
+/// first differ, and the likeliest cause. The keys the manifest's parse left out
+/// ([`Manifest::unknown`]) don't count, since a description never has them.
+fn described_otherwise(m: &Manifest, described: &Manifest) -> Option<String> {
+    let json = |m: &Manifest| serde_json::to_value(m).expect("a manifest is JSON");
+    let (ours, theirs) = (json(m), json(described));
+    let (at, ours, theirs) = difference(String::new(), &ours, &theirs)?;
+    Some(format!(
+        "it describes itself otherwise than its manifest at {at} ({} in the program, {} in the manifest): \
+         rebuild it after editing the manifest",
+        shown_value(theirs),
+        shown_value(ours)
+    ))
+}
+
+/// The first place `theirs` differs from `ours`, `at` a place in both (`contributes.commands[0]`),
+/// and the two values there (null where one has none).
+fn difference<'a>(at: String, ours: &'a Value, theirs: &'a Value) -> Option<(String, &'a Value, &'a Value)> {
+    let field = |key: &str| if at.is_empty() { key.to_string() } else { format!("{at}.{key}") };
+    let within: Vec<(String, &Value, &Value)> = match (ours, theirs) {
+        (Value::Object(a), Value::Object(b)) => (a.keys().chain(b.keys().filter(|k| !a.contains_key(*k))))
+            .map(|k| (field(k), a.get(k).unwrap_or(&Value::Null), b.get(k).unwrap_or(&Value::Null)))
+            .collect(),
+        (Value::Array(a), Value::Array(b)) => (0..a.len().max(b.len()))
+            .map(|i| (format!("{at}[{i}]"), a.get(i).unwrap_or(&Value::Null), b.get(i).unwrap_or(&Value::Null)))
+            .collect(),
+        _ => return (ours != theirs).then_some((at, ours, theirs)),
+    };
+    within.into_iter().find_map(|(at, ours, theirs)| difference(at, ours, theirs))
+}
+
+/// A value as an error names it: text and numbers as JSON, a table or list by its kind.
+fn shown_value(v: &Value) -> String {
+    match v {
+        Value::Null => "nothing".into(),
+        Value::Object(_) => "a table".into(),
+        Value::Array(_) => "a list".into(),
+        v => v.to_string(),
     }
 }
 
