@@ -25,35 +25,32 @@
 <text x="0" y="50" fill="#5cd6ff">│</text>
 <text x="9" y="50" fill="#ff5ca0" font-weight="bold">▍</text>
 <text x="18 27 36 45 54 63 72 81" y="50" fill="#9494a8" font-weight="bold">Tonight:</text>
-<text x="99 108 117 126 135 144" y="50" fill="#78788e" font-weight="bold">drives</text>
+<text x="99 108 117 126 135 144" y="50" fill="#e2e2ec" font-weight="bold">drives</text>
 <text x="207 216 225 234" y="50" fill="#e2e2ec" font-weight="bold">DEMO</text>
 <text x="711" y="50" fill="#5cd6ff">│</text>
 <rect x="9" y="54" width="702" height="18" fill="#28283e"/>
 <text x="0" y="68" fill="#5cd6ff">│</text>
-<text x="99 108 117 126 135" y="68" fill="#78788e" font-weight="bold">can't</text>
-<text x="153 162 171 180" y="68" fill="#78788e" font-weight="bold">pick</text>
-<text x="198 207 216 225" y="68" fill="#78788e" font-weight="bold">them</text>
-<text x="243 252 261 270" y="68" fill="#78788e" font-weight="bold">here</text>
-<text x="288 297 306" y="68" fill="#78788e" font-weight="bold">yet</text>
-<text x="324" y="68" fill="#78788e" font-weight="bold">·</text>
-<text x="342 351 360" y="68" fill="#78788e" font-weight="bold">the</text>
-<text x="378 387 396 405" y="68" fill="#78788e" font-weight="bold">open</text>
-<text x="423 432 441 450 459" y="68" fill="#78788e" font-weight="bold">drive</text>
-<text x="477 486 495" y="68" fill="#78788e" font-weight="bold">and</text>
-<text x="513 522 531" y="68" fill="#78788e" font-weight="bold">its</text>
-<text x="549 558 567 576 585 594 603 612 621" y="68" fill="#78788e" font-weight="bold">library's</text>
-<text x="639 648 657 666 675 684" y="68" fill="#78788e" font-weight="bold">others</text>
+<text x="99 108 117 126 135" y="68" fill="#9494a8" font-weight="bold">which</text>
+<text x="153 162 171 180 189 198" y="68" fill="#9494a8" font-weight="bold">drives</text>
+<text x="216 225" y="68" fill="#9494a8" font-weight="bold">go</text>
+<text x="243 252 261 270 279 288 297 306" y="68" fill="#9494a8" font-weight="bold">tonight,</text>
+<text x="324 333 342 351" y="68" fill="#9494a8" font-weight="bold">each</text>
+<text x="369 378" y="68" fill="#9494a8" font-weight="bold">in</text>
+<text x="396 405 414" y="68" fill="#9494a8" font-weight="bold">its</text>
+<text x="432 441 450 459 468" y="68" fill="#9494a8" font-weight="bold">lane:</text>
+<text x="486 495 504" y="68" fill="#9494a8" font-weight="bold">the</text>
+<text x="522 531 540 549" y="68" fill="#9494a8" font-weight="bold">open</text>
+<text x="567 576 585" y="68" fill="#9494a8" font-weight="bold">one</text>
+<text x="603 612 621" y="68" fill="#9494a8" font-weight="bold">and</text>
+<text x="639 648 657" y="68" fill="#9494a8" font-weight="bold">its</text>
 <text x="711" y="68" fill="#5cd6ff">│</text>
 <rect x="9" y="72" width="702" height="18" fill="#28283e"/>
 <text x="0" y="86" fill="#5cd6ff">│</text>
-<text x="99 108 117 126 135 144 153" y="86" fill="#78788e" font-weight="bold">plugged</text>
-<text x="171 180 189" y="86" fill="#78788e" font-weight="bold">in,</text>
-<text x="207 216 225 234 243" y="86" fill="#78788e" font-weight="bold">which</text>
-<text x="261 270 279" y="86" fill="#78788e" font-weight="bold">the</text>
-<text x="297 306 315 324 333" y="86" fill="#78788e" font-weight="bold">steps</text>
-<text x="351 360 369 378 387" y="86" fill="#78788e" font-weight="bold">below</text>
-<text x="405 414 423" y="86" fill="#78788e" font-weight="bold">act</text>
-<text x="441 450" y="86" fill="#78788e" font-weight="bold">on</text>
+<text x="99 108 117 126 135 144 153 162 171" y="86" fill="#9494a8" font-weight="bold">library's</text>
+<text x="189 198 207 216 225 234" y="86" fill="#9494a8" font-weight="bold">clones</text>
+<text x="252 261" y="86" fill="#9494a8" font-weight="bold">to</text>
+<text x="279 288 297 306 315" y="86" fill="#9494a8" font-weight="bold">begin</text>
+<text x="333 342 351 360" y="86" fill="#9494a8" font-weight="bold">with</text>
 <text x="711" y="86" fill="#5cd6ff">│</text>
 <text x="0" y="104" fill="#5cd6ff">│</text>
 <text x="99 108 117 126 135 144 153" y="104" fill="#e2e2ec">players</text>

@@ -712,6 +712,8 @@ impl App {
                 }
                 self.show_drive_pane(self.drive_pane);
             }
+            // Which drives go tonight comes from it.
+            View::Prepare if self.status.is_none() => self.refresh_status(),
             View::Profile
                 if (self.profile.view.is_none() && !self.profile.loading)
                     || crate::tui::profile::collection_changed(self) =>

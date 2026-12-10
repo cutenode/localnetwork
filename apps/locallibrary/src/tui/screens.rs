@@ -203,7 +203,7 @@ fn drives() {
     });
     app.modal = Some(Modal::Report(super::drives::Report {
         title: "Check · DEMO".into(),
-        lines: super::drives::check_lines(&report),
+        lines: super::drives::check_lines(&report, &[]),
         scroll: 0,
     }));
     check(&mut app, "a check", &["Check · DEMO", "1 untitled", "fix it from the commands (:)", "esc close"], &[]);

@@ -62,8 +62,7 @@ fn the_steps_are_listed_in_checklist_order() {
     }
 }
 
-/// A row that can't run says why, dimmed, before what it does: the steps the player can't do
-/// yet always, the rest until a drive is open.
+/// A row that can't run says why, dimmed, before what it does, until a drive is open.
 #[test]
 fn a_step_that_cant_run_says_why() {
     let (mut app, _dir) = blank(View::Prepare);
@@ -73,7 +72,8 @@ fn a_step_that_cant_run_says_why() {
     let (mut app, _dir) = app_with(library());
     press(&mut app, "2");
     let s = screen(&mut app, 160, 45);
-    assert!(row(&s, "drives").0.contains("can't pick them here yet"), "{s}");
+    let drives = row(&s, "drives").0;
+    assert!(drives.contains("which drives go tonight") && !drives.contains("first"), "{s}");
     assert!(row(&s, "save").0.contains(&clip(keymap::about(Act::Pull), 40)[..20]), "{s}");
     assert!(!row(&s, "save").0.contains("open a drive first"), "{s}");
 }
@@ -280,13 +280,14 @@ fn prepares_eject_takes_every_drive_it_checked() {
     assert!(last_message(&app).starts_with("SD isn't the root of a volume"), "{}", last_message(&app));
 }
 
-/// Enter runs the step selected, as the palette would; a step the player can't do yet says why.
-/// The list stops at its ends.
+/// Enter runs the step selected, as the palette would, and says why when it can't. The list stops
+/// at its ends.
 #[test]
 fn enter_runs_the_step_selected() {
     let (mut app, _dir) = blank(View::Prepare);
     press(&mut app, "\n");
-    assert_eq!(last_message(&app), "drives: can't pick them here yet");
+    assert_eq!(last_message(&app), "no drive: plug one in, or open one in the library");
+    app.toast = None;
     // Players opens the player models picker, which needs a drive.
     press(&mut app, "j\n");
     assert_eq!(last_message(&app), "no drive: plug one in, or open one in the library");

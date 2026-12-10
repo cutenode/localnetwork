@@ -96,6 +96,8 @@ pub enum Then {
     /// Remember the player models marked (one item per [`locallibrary::api::player_models`]) for
     /// the library `library`, called `name`.
     Players { library: Uuid, name: String },
+    /// Tonight's drives: those at `roots` (one per item) marked go (see `tui::tonight`).
+    Tonight { roots: Vec<PathBuf> },
 }
 
 impl Picker {
@@ -510,8 +512,9 @@ impl App {
             let Then::Choose(asking) = p.then else { unreachable!("matched above") };
             return self.answer(*asking, values);
         }
-        // An import of keys, and the player models, take their marked rows too, whatever's selected.
-        let takes_marks = matches!(p.then, Then::Keys(_) | Then::Players { .. });
+        // An import of keys, the player models and tonight's drives take their marked rows too,
+        // whatever's selected.
+        let takes_marks = matches!(p.then, Then::Keys(_) | Then::Players { .. } | Then::Tonight { .. });
         let selected = p.selected();
         let why = match selected {
             None => Some(p.empty.to_string()),
@@ -550,6 +553,7 @@ impl App {
             // `preview_keys` makes it with every row marked.
             Then::Keys(import) => self.take_keys(*import, p.marks.unwrap_or_default()),
             Then::Players { library, name } => self.remember_players(library, name, &p.marks.unwrap_or_default()),
+            Then::Tonight { roots } => self.tonight_picked(roots, &p.marks.unwrap_or_default()),
         }
     }
 }

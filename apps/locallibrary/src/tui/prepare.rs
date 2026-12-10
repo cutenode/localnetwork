@@ -14,7 +14,7 @@ use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{List, ListItem};
 use unicode_width::UnicodeWidthStr;
 
-use super::app::{App, Level};
+use super::app::App;
 use super::icons;
 use super::keymap::{self, Act, Scope};
 use super::theme::{self, bold, dim, faint, fg, text};
@@ -43,23 +43,22 @@ impl Group {
 /// A step: what it runs, what the row calls it, its letter in the actions menus, its group, and
 /// where it stands now (nothing to say: no spans).
 pub struct Step {
-    /// `None` where the player can't do the step yet: the row says why instead.
+    /// `None` for the drives step, which has no job of its own: it picks tonight's drives.
     pub act: Option<Act>,
     pub label: &'static str,
     pub letter: char,
     pub group: Group,
     state: fn(&App, &Path) -> Vec<Span<'static>>,
-    /// A step with no act: what it's for, and why it can't run here.
+    /// A step with no act: what it's for.
     about: &'static str,
-    why: &'static str,
 }
 
 fn step(act: Act, label: &'static str, letter: char, group: Group) -> Step {
-    Step { act: Some(act), label, letter, group, state: state::none, about: "", why: "" }
+    Step { act: Some(act), label, letter, group, state: state::none, about: "" }
 }
 
-fn later(label: &'static str, letter: char, about: &'static str, why: &'static str) -> Step {
-    Step { act: None, label, letter, group: Group::Tonight, state: state::none, about, why }
+fn own(label: &'static str, letter: char, about: &'static str) -> Step {
+    Step { act: None, label, letter, group: Group::Tonight, state: state::none, about }
 }
 
 impl Step {
@@ -74,11 +73,10 @@ impl Step {
 /// takes its next free letter).
 pub static STEPS: LazyLock<[Step; 11]> = LazyLock::new(|| {
     [
-        later(
+        own(
             "drives",
             'd',
-            "the open drive and its library's others plugged in, which the steps below act on",
-            "can't pick them here yet",
+            "which drives go tonight, each in its lane: the open one and its library's clones to begin with",
         )
         .shows(state::drives),
         step(Act::Players, "players", 'p', Group::Tonight),
@@ -183,12 +181,12 @@ pub fn next_group(app: &mut App, back: bool) {
     app.prepare.select(Some(starts[to]));
 }
 
-/// Enter: run the step selected, or say why it can't run here.
+/// Enter: run the step selected.
 pub fn run(app: &mut App) {
     let Some(step) = app.prepare.selected().and_then(|i| STEPS.get(i)) else { return };
     match step.act {
         Some(act) => app.perform(act, None),
-        None => app.toast(format!("{}: {}", step.label, step.why), Level::Info),
+        None => app.pick_tonight(),
     }
 }
 
@@ -234,10 +232,7 @@ fn rows<'s>(app: &App, states: &'s [Vec<Span<'static>>], keys: &'s Keys, width: 
         .zip(&*ROWS)
         .enumerate()
         .map(|(i, (step, row))| {
-            let why = match step.act {
-                Some(act) => app.unavailable(act),
-                None => Some(step.why.to_string()),
-            };
+            let why = step.act.and_then(|act| app.unavailable(act));
             let (style, help) = match &why {
                 Some(why) => (faint(), Cow::Owned(format!("{why} · {}", row.about))),
                 None => (text(), Cow::Borrowed(row.about)),

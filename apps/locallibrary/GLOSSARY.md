@@ -237,6 +237,10 @@ _Avoid_: task, item
 Prepare's steps for a set, in the order they're run: drives, player models, save, sync, pack, check, eject.
 _Avoid_: checklist (for the group), pre-flight
 
+**Lane**:
+What a drive does tonight, from what the vault says of it: a clone of the open drive's library is synced, the set drive is packed, and the rest are only checked (an archive, a retired or packed drive, another library's, or one the vault doesn't know). Check and eject take every drive marked in Prepare's drives step, whatever its lane.
+_Avoid_: role (what the vault remembers a drive is for), group
+
 **Fix**:
 Prepare's steps that put a drive right, each on its own: bring back a playlist, replay edits, fill the smart playlists, undo.
 _Avoid_: repair (that's `drive verify --repair`, from a good copy), recovery
