@@ -129,6 +129,12 @@ needs.
   folder to look in. `clean` is the demos plugin's operation, found by that name. What the player
   doesn't do itself (`drive format`, `drive fsck`, `drive firmware`, `provision`, `store gc`,
   `verify`, `prune` and `copy`, `bug`) shows the command to run in a terminal, the drive filled in.
+- **Player models**: "player models you play on…" in the palette (`players` finds it) lists every
+  model locallibrary knows, those remembered for the drive's library marked (on a library's row in
+  the Drives view, for that library). `space` marks one, typing narrows the list, and `enter`
+  remembers the ones marked for the library, as `players set --library` does; none marked forgets
+  them. Checks use them from then on. Without any, a check's report says so and points here, and a
+  drive only some players can read is a warning.
 - **Actions** (`e`): what can be done to the selection, the likeliest first, and enter runs it. In
   the library that's the marked or selected tracks, the playlist selected or the queue; in the Drives
   view the selected drive; elsewhere what enter does there, then the pane's own keys.

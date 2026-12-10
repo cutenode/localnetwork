@@ -83,7 +83,17 @@ pub(crate) fn render(r: &CheckReport, verbose: bool) {
                 }
             }
         }
-        item(i);
+        // Without models, a players warning says how to give some on the command line.
+        let unknown = r.players.iter().any(|p| p.drive == i.drive && p.from == PlayersFrom::None);
+        match i.check == "players" && unknown {
+            true => {
+                let mut i = i.clone();
+                i.finding.message +=
+                    "; `--players` (or `locallibrary players set <MODEL>...`) checks the models you play on";
+                item(&i);
+            }
+            false => item(i),
+        }
         let same = |drive: &str, message: &str| drive == i.drive && message == i.message;
         let loudness = r.loudness.iter().find(|l| i.check == "loudness" && l.drive == i.drive);
         let lines: Vec<(String, String)> = match (
