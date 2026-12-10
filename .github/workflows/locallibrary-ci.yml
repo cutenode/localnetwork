@@ -2,10 +2,11 @@ name: locallibrary CI
 
 # The quick checks of the Rust workspace, which ci.yml calls when a pull request, merge queue group
 # or push touches it: on Linux, everything below but other-os, and on macOS and Windows, other-os.
-# other-os and release-budgets, which take most of the shared runners' time, wait for the merge queue
-# (LOC-1327): a group runs other-os on macOS, and on Windows unless the pull request's run passed it
-# on the same files. A pull request runs Windows and release-budgets with the `queue-checks` label,
-# and Windows and macOS with `all-os`, and release-budgets when it changes how they measure. The slow suites (Bombadil, every feature
+# other-os, which takes most of the shared runners' time, waits for the merge queue (LOC-1327): a
+# group runs it on macOS, and on Windows unless the pull request's run passed it on the same files.
+# A pull request runs Windows with the `queue-checks` label, and Windows and macOS with `all-os`.
+# release-budgets runs on a group and on a pull request that changes what it measures (LOC-1407).
+# The slow suites (Bombadil, every feature
 # combination, mutation testing, fuzzing, a release build) and a weekly advisory check are in
 # locallibrary-scheduled.yml, and locallibrary-cache.yml keeps other-os's caches on main.
 on:
