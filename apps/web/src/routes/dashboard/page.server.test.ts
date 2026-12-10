@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { BSKY_PROFILE, COLLECTION } from '#lib/nsid.ts';
 import { HappyViewClient } from '#lib/server/happyview/client.ts';
 import { IndexedRepo } from '#lib/server/happyview/indexed.ts';
@@ -210,6 +210,66 @@ it('streams what a slow directory holds up, and keeps booking threads while it i
 	expect(data.nights).toBeInstanceOf(Promise);
 
 	answer(new Response(null, { status: 503 }));
+});
+
+it('waits longer for the next nights than for the rest, so "Next up" comes with the page, and streams them after that', async () => {
+	const promoter = await f.t.viewer(PROMOTER);
+	await f.t.turnOn(PROMOTER, 'promoter');
+	await f.t.planner.saveShow(promoter, {
+		details: { title: 'Winter Social', date: '2099-12-12T22:00:00.000Z' },
+		lineup: []
+	});
+
+	// The planner answers when let through; locallibrary's stats never do.
+	const planned = Promise.withResolvers<void>();
+
+	const app = {
+		...f.t,
+		dj: { fresh: () => undefined, activity: () => new Promise<never>(() => {}) },
+		planner: {
+			saves: (actor: Viewer) => f.t.planner.saves(actor),
+			shows: async (actor: Viewer) => {
+				await planned.promise;
+
+				return f.t.planner.shows(actor);
+			}
+		}
+	};
+
+	const parent = await loadRoute<LayoutServerData>(layout, { app, viewer: promoter, url: '/dashboard' });
+	const page = () => loadRoute<PageServerData>(load, { app, viewer: promoter, url: '/dashboard', parent });
+
+	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+	try {
+		// Past the 150 ms the rest get, then the planner answers.
+		const loading = page();
+		await vi.advanceTimersByTimeAsync(300);
+		planned.resolve();
+		const data = await loading;
+
+		expect(data.locallibrary).toBeInstanceOf(Promise);
+		expect(data.nights).not.toBeInstanceOf(Promise);
+		expect((await data.nights).nights.map((night) => night.title)).toEqual(['Winter Social']);
+
+		// Past the nights' 500 ms too, they stream like the rest.
+		const late = Promise.withResolvers<void>();
+		app.planner.shows = async (actor) => {
+			await late.promise;
+
+			return f.t.planner.shows(actor);
+		};
+
+		const slower = page();
+		await vi.advanceTimersByTimeAsync(600);
+		const streamed = await slower;
+
+		expect(streamed.nights).toBeInstanceOf(Promise);
+		late.resolve();
+		expect((await streamed.nights).nights.map((night) => night.title)).toEqual(['Winter Social']);
+	} finally {
+		vi.useRealTimers();
+	}
 });
 
 /** Publishes `did`'s library stats, as locallibrary would. */

@@ -1,4 +1,3 @@
-import { setTimeout as sleep } from 'node:timers/promises';
 import { bookingGroup, isBookedSide } from '#lib/bookings.page-only.ts';
 import { formatDate, nightLabel, pluralize, requestTitle, timeAgo, accountLabel } from '#lib/format.ts';
 import type { NeedsRow, NightRow } from '#lib/home.ts';
@@ -24,16 +23,16 @@ const DAY_MS = 86_400_000;
 const SOON_MS = 150;
 
 /**
- * `work` as a load should return it: its result if that's ready within {@link SOON_MS}, else the promise itself to
- * stream. A failure streams too, for the page to show where the result would have gone.
+ * `work` as a load should return it: its result if that's ready within `ms` ({@link SOON_MS} unless given), else the
+ * promise itself to stream. A failure streams too, for the page to show where the result would have gone.
  */
-export const soon = async <T>(work: Promise<T>): Promise<{ value: T | Promise<T> }> =>
+export const soon = async <T>(work: Promise<T>, ms = SOON_MS): Promise<{ value: T | Promise<T> }> =>
 	Promise.race([
 		work.then(
 			(value) => ({ value }),
 			() => ({ value: work })
 		),
-		sleep(SOON_MS).then(() => ({ value: work }))
+		new Promise<{ value: Promise<T> }>((resolve) => setTimeout(() => resolve({ value: work }), ms))
 	]);
 
 const dayOf = (iso: string) => iso.slice(0, 10);

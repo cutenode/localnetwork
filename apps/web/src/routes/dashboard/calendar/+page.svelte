@@ -54,7 +54,7 @@
 		{#each byMonth(nights) as [month, rows], at (month)}
 			<section aria-labelledby="month-{at}" class="flex flex-col gap-3">
 				<h2 id="month-{at}" class="text-emphasis">{month}</h2>
-				<NightList nights={rows} />
+				<NightList nights={rows} streamed={data.nights instanceof Promise} />
 			</section>
 		{:else}
 			{#if !failed}
