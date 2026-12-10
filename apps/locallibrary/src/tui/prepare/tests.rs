@@ -218,6 +218,27 @@ fn what_a_step_does_wraps_under_100_columns() {
     assert!(words(&s).contains(&words(about)), "all of it: {s}");
 }
 
+/// What a step does is cut again when its room changes (the width, the state column), as a first
+/// draw cuts it.
+#[test]
+fn a_cut_follows_the_room() {
+    let (mut app, _dir) = app_with(library());
+    press(&mut app, "2");
+    let first_draw = |app: &mut App, width: u16| {
+        let kept = screen(app, width, 45);
+        app.prepare_states.clipped.clear();
+        assert_eq!(kept, screen(app, width, 45), "{width}");
+        kept
+    };
+    let cut = |s: &str| row(s, "drives").0.trim_end_matches(['│', ' ']).to_string();
+    let narrow = cut(&first_draw(&mut app, 120));
+    assert!(narrow.ends_with('…'), "{narrow}");
+    assert_ne!(cut(&first_draw(&mut app, 130)), narrow);
+    first_draw(&mut app, 120);
+    two_drives(&mut app);
+    first_draw(&mut app, 120);
+}
+
 /// A write to a drive after its check (here a rating, made at once) means what the check found may
 /// no longer hold: Check says so and Eject asks for another check.
 #[test]
@@ -333,7 +354,8 @@ fn prop_each_line_belongs_to_its_step(tc: hegel::TestCase) {
     app.prepare.select(Some(selected));
     screen(&mut app, width, 20);
     let offset = app.prepare.offset();
-    let heights: Vec<usize> = rows(&app, &app.prepare_states.spans, &keys(), width).iter().map(Text::height).collect();
+    let heights: Vec<usize> =
+        rows(&app, &app.prepare_states.spans, &mut Vec::new(), &keys(), width).iter().map(Text::height).collect();
     assert_eq!(heights.len(), STEPS.len());
     assert!(heights.iter().all(|&h| h == 1) == (width >= WIDE), "{width}: {heights:?}");
     let mut line = 0;
