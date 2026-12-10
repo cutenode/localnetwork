@@ -71,7 +71,7 @@ it('files the claim as an owner and opens the request', async () => {
 
 	await expect(submitted).rejects.toMatchObject({
 		status: 303,
-		location: expect.stringMatching(/^\/dashboard\/account\/requests\/\w+\?submitted=1$/)
+		location: expect.stringMatching(/^\/dashboard\/account\/requests\/did:plc:ada\/\w+\?submitted=1$/)
 	});
 	const [request] = await t.requests.list({ kind: 'claim' });
 	expect(request.record).toMatchObject({

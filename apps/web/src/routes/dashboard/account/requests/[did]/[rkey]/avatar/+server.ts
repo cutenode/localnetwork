@@ -7,7 +7,7 @@ import type { RequestHandler } from './$types';
 export const GET: RequestHandler = async ({ params, locals, url }) => {
 	const viewer = requireViewer(locals, url);
 	const { app } = locals;
-	const request = await app.requests.byRkey(params.rkey);
+	const request = await app.requests.byKey(params.did, params.rkey);
 
 	if (!request || (request.requester.did !== viewer.did && !viewer.isStaff)) error(404, 'Request not found');
 	const avatar = request.record.profile?.avatar;

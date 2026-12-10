@@ -66,6 +66,15 @@ fn prop_a_plugins_log_keeps_only_what_prints(tc: TestCase) {
     assert_eq!(printable(&line), expected, "{line:?}");
 }
 
+/// Text with nothing to leave out comes back as it is, uncopied: a table prints thousands of
+/// cells through it.
+#[hegel::test(test_cases = 300)]
+fn prop_plain_text_prints_uncopied(tc: TestCase) {
+    let line: String = tc.draw(gs::text().alphabet("ab 1-é日😹\u{301}~").max_size(30));
+    assert!(matches!(printable(&line), std::borrow::Cow::Borrowed(s) if s == line), "{line:?}");
+    assert!(matches!(printable_lines(&line), std::borrow::Cow::Borrowed(s) if s == line), "{line:?}");
+}
+
 /// A JSON value a plugin might answer, its strings and keys drawn as [`stderr_line`]s, nested
 /// `depth` deep at most, and that value with only what of each prints.
 #[hegel::test_helper]

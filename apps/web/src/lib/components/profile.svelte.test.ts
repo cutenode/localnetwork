@@ -169,13 +169,12 @@ describe('PerformerFacts', () => {
 				.getByRole('definition')
 				.elements()
 				.map((line) => line.textContent)
-		).toEqual([
-			'Vinyl, CDJs / USB',
-			'120–? minutes',
-			'200–any people',
-			'Up to 600 km, international',
-			'Flights from BER'
-		]);
+		).toEqual(['Vinyl, CDJs / USB', '120–? minutes', '200–any people', 'International', 'Flights from BER']);
+	});
+
+	it('names how far someone travels', async () => {
+		await render(PerformerFacts, { performer: { travel: { radiusKm: 600 } } });
+		await expect.element(page.getByRole('definition')).toHaveTextContent('Up to 600 km');
 	});
 
 	it('leaves out the list when there is nothing to show', async () => {

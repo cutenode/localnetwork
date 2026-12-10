@@ -188,7 +188,7 @@ flowchart LR
   Dash --> Over["/profile, /inbox"]
   Dash --> Account["/account"]
   Account --> Yours["/activity, /notifications,<br/>/data, /data/[kind]"]
-  Account --> Req["/requests, /requests/[rkey]<br/>the requester or staff"]
+  Account --> Req["/requests, /requests/[did]/[rkey]<br/>the requester or staff"]
   Dash -- "308 from /activity, /data,<br/>/requests, /inbox/settings" --> Account
   Dash --> Book["/bookings, /bookings/new<br/>(sends once promoting is on),<br/>/bookings/[skey] for participants"]
   Dash --> Promoter["/promoter, in the sidebar<br/>once promoting is on"]
@@ -200,7 +200,7 @@ flowchart LR
   Manage --> Kits["/press-kits, /press-kits/new,<br/>/press-kits/[rkey], .../access"]
 ```
 
-Source: [`src/routes/dashboard/+layout.server.ts`](../../src/routes/dashboard/+layout.server.ts), [`src/lib/server/moved-pages.ts`](../../src/lib/server/moved-pages.ts), [`src/routes/dashboard/projects/[slug]/+layout.server.ts`](../../src/routes/dashboard/projects/[slug]/+layout.server.ts), [`src/routes/dashboard/account/requests/[rkey]/+page.server.ts`](../../src/routes/dashboard/account/requests/[rkey]/+page.server.ts), [`src/lib/server/planner-page.ts`](../../src/lib/server/planner-page.ts)
+Source: [`src/routes/dashboard/+layout.server.ts`](../../src/routes/dashboard/+layout.server.ts), [`src/lib/server/moved-pages.ts`](../../src/lib/server/moved-pages.ts), [`src/routes/dashboard/projects/[slug]/+layout.server.ts`](../../src/routes/dashboard/projects/[slug]/+layout.server.ts), [`src/routes/dashboard/account/requests/[did]/[rkey]/+page.server.ts`](../../src/routes/dashboard/account/requests/[did]/[rkey]/+page.server.ts), [`src/lib/server/planner-page.ts`](../../src/lib/server/planner-page.ts)
 
 ## Staff console routes
 
@@ -210,7 +210,7 @@ Everything under `/admin`, by the guard each page or action uses. Services that 
 flowchart LR
   Staff["requireStaff<br/>moderators and admins"]
   Staff --> Over["/admin"]
-  Staff --> Requests["/admin/requests, /[rkey],<br/>/[rkey]/mixes/[n]"]
+  Staff --> Requests["/admin/requests, /[did]/[rkey],<br/>/[did]/[rkey]/mixes/[n]"]
   Staff --> Projects["/admin/projects,<br/>/admin/projects/[slug]: status"]
   Staff --> Listings["/admin/listings/[did]"]
   Staff --> Spaces["/admin/spaces, /[kind]/[skey]"]
