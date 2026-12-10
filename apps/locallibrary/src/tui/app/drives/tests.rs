@@ -5,6 +5,7 @@ use crate::tui::app::background::Msg;
 use crate::tui::app::testing::*;
 use crate::tui::edits::{COLLECTION_READ_ONLY, Modal};
 use crate::tui::keymap::Act;
+use locallibrary::pack::PackOptions;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::*;
@@ -529,7 +530,11 @@ fn a_playlist_from_the_collection_packs_onto_a_drive_as_an_export() {
     assert_eq!((last_message(&app), app.job.is_none()), ("rekordbox's collection isn't on this computer", true));
 
     app.collection_db = Some(master_db(dir.path()));
-    app.plan_pack(collection_root(), target, vec!["Shows/Friday".into()]);
+    app.plan_pack(
+        collection_root(),
+        target,
+        PackOptions { playlists: vec!["Shows/Friday".into()], ..Default::default() },
+    );
     let (op, summary) = confirming(&mut app);
     assert_eq!(op, "collection export");
     assert!(summary.contains("Shows/Friday"), "{summary}");

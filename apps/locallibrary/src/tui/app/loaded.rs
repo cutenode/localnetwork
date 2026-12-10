@@ -262,6 +262,19 @@ impl Loaded {
         self.paths.get(&id).cloned().unwrap_or_default()
     }
 
+    /// Every playlist and folder's path, and whether it's a folder, as the tree lists them: each
+    /// folder followed by what's in it. `browse::children` leaves no folder inside itself.
+    pub fn playlist_tree(&self) -> Vec<(String, bool)> {
+        let mut out = Vec::new();
+        let mut next: Vec<usize> = self.kids.get(&None).into_iter().flatten().rev().copied().collect();
+        while let Some(i) = next.pop() {
+            let p = &self.library.playlists[i];
+            out.push((self.playlist_path(p.id), p.is_folder));
+            next.extend(self.kids.get(&Some(p.id)).into_iter().flatten().rev());
+        }
+        out
+    }
+
     pub fn save_node(&self, id: &NodeId) -> SavedNode {
         match id {
             NodeId::All => SavedNode::All,

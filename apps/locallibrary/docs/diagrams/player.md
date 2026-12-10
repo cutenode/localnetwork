@@ -91,7 +91,9 @@ flowchart TD
     lanes -->|"check, eject: the marked drives<br/>sync: the marked clones"| run
     run -->|"check"| report["Report: the results, kept as the check's state"]
     run -->|"save, sync, replay,<br/>smart apply, undo, eject"| plan["A plan, in the background"]
-    run -->|"pack, bring back"| ask["Pick or Prompt: what, or where"]
+    run -->|"pack, from the drive<br/>sync copied from"| what["Pick: what goes on (playlists picked<br/>from the tree, or last time's), then the drive:<br/>never a clone sync takes"]
+    what --> plan
+    run -->|"bring back"| ask["Pick or Prompt: what, or where"]
     ask --> plan
     plan --> confirm["Confirm: y applies, esc stops"]
 ```
@@ -221,8 +223,12 @@ stateDiagram-v2
     state "Reading the drive again" as Reading
     state "Waiting for the drives' status" as Held
     state "Plan ready" as Ready
+    state "Picking what and where" as Picking
     [*] --> Idle
     Idle --> Planning: an action
+    Idle --> Picking: pack: what goes on,<br/>then the drive
+    Picking --> Planning: picked
+    Picking --> Idle: esc
     Idle --> Held: sync before the drives' status is read,<br/>or check and eject while it's being read
     Held --> Planning: the status read
     Planning --> Ready: a sync planned once<br/>its view was left
@@ -240,6 +246,7 @@ stateDiagram-v2
     Reading --> Idle
     Idle --> Planning: the next hot cue a pad set,<br/>waiting its turn
     Committed --> Planning: a crate saved, now packed,<br/>the read not waited for
+    note right of Writing: a sync keeps the drive it copied from<br/>for the next pack, and a pack's drive goes tonight
 ```
 
 Source: [`src/tui/edits.rs`](../../src/tui/edits.rs), [`src/tui/app/background.rs`](../../src/tui/app/background.rs), [`src/tui/app/input.rs`](../../src/tui/app/input.rs), [`src/tui/app/drives.rs`](../../src/tui/app/drives.rs), [`src/tui/drives.rs`](../../src/tui/drives.rs), [`src/tui/tonight.rs`](../../src/tui/tonight.rs), [`src/tui/cue_saves.rs`](../../src/tui/cue_saves.rs)

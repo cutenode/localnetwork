@@ -21,6 +21,7 @@ use locallibrary::edit::{Edit, EditOptions, EditPlan};
 use locallibrary::model::TrackColor;
 use locallibrary::model::TrackFields;
 use locallibrary::op::{AnyPlanned, Planned};
+use locallibrary::pack::PackOptions;
 use locallibrary::plugin::{PluginCommand, PluginExport};
 use locallibrary::progress::{Event, Phase, Progress};
 use locallibrary::query::{SortKey, TrackSelector};
@@ -648,6 +649,12 @@ pub struct Wording {
     pub who: String,
     pub what: String,
     pub doing: String,
+}
+
+/// A sync's plan: the drive it copies from, for a pack to copy from next.
+fn synced_from(plan: &dyn AnyPlanned) -> Option<After> {
+    let sync = plan.as_any().downcast_ref::<Planned<api::SyncManyPreview, api::SyncManyRequest>>()?;
+    Some(After::Synced(sync.plan.source.clone()))
 }
 
 pub fn wording(plan: &dyn AnyPlanned, drive: &str) -> Wording {
@@ -1570,7 +1577,7 @@ impl App {
             too_late: if eject { "ejecting: too late to stop" } else { TOO_LATE },
             started: Instant::now(),
             touched,
-            after: c.after.clone(),
+            after: c.after.clone().or_else(|| synced_from(&*c.plan)),
         });
         let tx = self.sender();
         let plugin_command = c.command().is_some();
@@ -1702,6 +1709,9 @@ impl App {
                     msg.push_str(UNDO_HINT);
                 }
                 self.toast(msg, Level::Info);
+                // The set drive goes tonight: Check and Eject take it.
+                self.tonight_marks.insert(root.clone(), true);
+                self.prepare_states.forget();
                 self.refresh_status();
             }
             Ok(Applied { operation, report }) if super::plugins::planned_by(&operation, true).is_some() => {
@@ -1813,7 +1823,11 @@ impl App {
             self.refresh_drives();
         }
         match after {
-            Some(After::Pack { source, target, playlist }) if done => self.plan_pack(source, target, vec![playlist]),
+            Some(After::Pack { source, target, playlist }) if done => {
+                let options = PackOptions { playlists: vec![playlist], ..Default::default() };
+                self.plan_pack(source, target, options)
+            }
+            Some(After::Synced(source)) if done => self.synced_from = Some(self.drive_at(source)),
             _ => {}
         }
         if self.quit_after_write && self.job.is_none() {

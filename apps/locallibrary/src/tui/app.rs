@@ -246,6 +246,8 @@ pub struct App {
     pub(super) held_step: Option<super::tonight::Held>,
     /// Where Sync stands between being asked for and its confirm.
     pub syncing: super::tonight::Syncing,
+    /// The drive the last sync this run copied from, which a pack then copies from too.
+    pub synced_from: Option<super::drives::DriveKey>,
     /// The keys set in `keybinds.json`, as kept (see `tui::keybinds`).
     pub keybinds: locallibrary::keybinds::Keybinds,
     /// `keybinds.json` couldn't be read: the keys are as they came, and it's never saved over.
@@ -535,6 +537,7 @@ impl App {
             tonight_marks: Default::default(),
             held_step: None,
             syncing: Default::default(),
+            synced_from: None,
             keybinds: Default::default(),
             keybinds_unreadable: false,
             keys: None,
