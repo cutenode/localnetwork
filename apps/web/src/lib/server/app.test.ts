@@ -16,7 +16,7 @@ import { MANAGER_COLLECTIONS } from './happyview/refresh';
 import { type Logger, silentLogger } from './logger';
 import { MEBIBYTE, streamed } from './testing/streamed';
 import { writtenLog } from './testing/written-log';
-import { FakeHappyView } from './testing/happyview';
+import { FakeHappyView, type Web } from './testing/happyview';
 import { fakeS3 } from './testing/s3';
 
 const ROOT = 'did:plc:rootrootrootrootrootroot';
@@ -1000,6 +1000,49 @@ describe('getApp', () => {
 
 		expect(app.rootDid).toBe(ROOT);
 		expect(await getApp()).toBe(app);
+	});
+});
+
+describe('services the app wires', () => {
+	it("reads the viewer's Keytrace proofs through HappyView, live, when they claim an unclaimed DJ", async () => {
+		const app = await start(NO_KEY);
+		const now = nowIso();
+		const record = { name: 'Neon', links: [{ url: 'https://neon.test' }], createdAt: now };
+		await app.db
+			.insertInto('unclaimedDj')
+			.values({
+				uri: `at://${ROOT}/${COLLECTION.performerUnclaimed}/abcdefghijklm`,
+				rkey: 'abcdefghijklm',
+				name: 'Neon',
+				nameKey: 'neon',
+				linkKeys: '[]',
+				claimedBy: null,
+				record: JSON.stringify(record),
+				cid: 'c',
+				updatedAt: now
+			})
+			.execute();
+
+		const claiming = async () => app.unclaimedDjs.proveWithKeytrace((await app.viewer(NEON))!, 'abcdefghijklm');
+
+		const service = [
+			{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: 'https://pds.example.com' }
+		];
+
+		let answer: ReturnType<Web> = { status: 503, body: {} };
+		net.happyView.web = (url) =>
+			url === `https://plc.directory/${NEON}` ? { status: 200, body: { id: NEON, service } } : answer;
+
+		// Their PDS doesn't answer, so whether they have one isn't known.
+		await expect(claiming()).rejects.toThrow("Couldn't check your Keytrace proofs. Try again in a minute.");
+
+		answer = { status: 200, body: { records: [] } };
+		await expect(claiming()).rejects.toThrow("None of your Keytrace proofs are for this DJ's links");
+
+		expect(net.seen.map(({ path }) => path)).toContain(`/xrpc/${DIRECTORY.listProofs}`);
+		expect(new URL(net.happyView.requests.at(-1) ?? '').searchParams.get('collection')).toBe('dev.keytrace.claim');
+		// HappyView asks their PDS, and the app never does.
+		expect(net.seen.filter(({ url }) => url.searchParams.get('collection') === 'dev.keytrace.claim')).toEqual([]);
 	});
 });
 

@@ -766,11 +766,13 @@ impl Server {
         }
         // Methods about the server itself are answered here, at once; the rest run on a worker.
         let result = match m.name {
-            "initialize" => ok(api::Initialized {
-                protocol: PROTOCOL,
-                version: env!("CARGO_PKG_VERSION").into(),
-                capabilities: capabilities(),
-                methods: registry().names().into_iter().map(String::from).collect(),
+            "initialize" => params::<api::NoParams>(args).and_then(|_| {
+                ok(api::Initialized {
+                    protocol: PROTOCOL,
+                    version: env!("CARGO_PKG_VERSION").into(),
+                    capabilities: capabilities(),
+                    methods: registry().names().into_iter().map(String::from).collect(),
+                })
             }),
             "rpc.describe" => params::<api::DescribeRequest>(args).and_then(|req| {
                 contract::describe(req.method.as_deref())
@@ -788,10 +790,11 @@ impl Server {
                 });
                 ok(api::Cancelled { cancelled })
             }),
-            "jobs.list" => ok(self.jobs.list()),
+            "jobs.list" => params::<api::NoParams>(args).and_then(|_| ok(self.jobs.list())),
             "events.subscribe" => params::<api::Subscribe>(args)
                 .and_then(|req| ok(self.events.subscribe(req, &self.store_root, &self.out))),
-            "events.unsubscribe" => ok(api::Unsubscribed { unsubscribed: self.events.unsubscribe() }),
+            "events.unsubscribe" => params::<api::NoParams>(args)
+                .and_then(|_| ok(api::Unsubscribed { unsubscribed: self.events.unsubscribe() })),
             "watch.start" => params::<api::StartWatch>(args).and_then(|req| self.start_watch(req)),
             "watch.stop" => params::<api::StopWatch>(args)
                 .and_then(|req| ok(api::WatchStopped { stopped: self.stop_watch(req.cancel) })),

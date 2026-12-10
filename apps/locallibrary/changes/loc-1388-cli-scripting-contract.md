@@ -12,8 +12,9 @@
 
 ### Fixed
 
-- `sets publish`, `profile publish` and `settings publish` show the record they'd publish (with
-  `--dry-run` too) while publishing isn't available yet. Only publishing it is refused.
+- `sets publish`, `profile publish`, `settings publish` and `playlist publish` show the record
+  they'd publish (with `--dry-run` too) while publishing isn't available yet. Only publishing it
+  is refused.
 - Every usage mistake exits 2 and names the flags: a filter or sort order that can't be read, a
   malformed `--dev-plugin`, `store prune` or `library prune` without a `--keep-*` flag, and `cues`,
   `tags add`, `tags remove` and `art set` without the tracks to work on.

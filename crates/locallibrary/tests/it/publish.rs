@@ -19,13 +19,14 @@ use locallibrary::Track;
 use locallibrary::api::{self, ImportPublishedSettings, ProfileRequest, SetPublishRequest, SetRef, SetSettings};
 use locallibrary::atmosphere;
 use locallibrary::atmosphere::lexicon::{self, PROFILE, RECORDING, SET, SETTINGS};
+use locallibrary::edit::Edit;
 use locallibrary::error::Reason;
 use locallibrary::flags::keys;
 use locallibrary::mix::{Transition, report};
 use locallibrary::profile::PrefsUpdate;
 use locallibrary::progress::Ctx;
 use locallibrary::publish;
-use locallibrary::sets::{EntryOrigin, MusicBrainzIds, Partner, Recording, Set, SetBook, SetEntry};
+use locallibrary::sets::{EntryOrigin, MusicBrainzIds, Partner, Recording, Set, SetBook, SetEntry, SetLink};
 use locallibrary::store::Store;
 use loclib_plugin::StrongRef;
 use mock_pds::{MockPds, Writes, base64url};
@@ -270,8 +271,11 @@ fn save_set(root: &Path, id: &str, sessions: &[&str]) -> Set {
             Partner { name: "Ayla".into(), did: Some("did:plc:ayla".into()) },
             Partner { name: "Sam".into(), did: None },
         ],
-        link: Some("https://www.mixcloud.com/dj/friday-warm-up/".into()),
-        link_name: Some("Mixcloud".into()),
+        links: vec![SetLink {
+            uri: "https://www.mixcloud.com/dj/friday-warm-up/".into(),
+            name: Some("Mixcloud".into()),
+            from: None,
+        }],
         recording_record: Some(StrongRef { uri: PLYR_TRACK.into(), cid: PLYR_TRACK_CID.into() }),
         recording: Some(Recording {
             path: "/Users/dj/Recordings/REC001.WAV".into(),
@@ -372,14 +376,14 @@ fn a_set_says_how_tracks_came_in_and_holds_as_many_as_a_record_can() {
         tracks[1]["transitionIn"],
         json!({ "technique": "blend", "durationMs": 20000, "harmony": "energyBoost", "tempoChangePermille": -159 })
     );
-    assert_eq!(tracks[1]["recordingMbId"], Uuid::from_u128(1).to_string());
+    assert_eq!(tracks[1]["recordingMbId"], format!("mbid:{}", Uuid::from_u128(1)));
     assert!(plan.notes.is_empty(), "{:?}", plan.notes);
 
     let most = publish::SET_TRACK_LIMIT;
     save_heard_set(&root, "3m2abcdefgh23", most, 256);
     let plan = api::set_publish_plan(&root, &publish_set("3m2abcdefgh23")).unwrap();
     let r = &plan.record;
-    assert_eq!(r["tracks"][most - 1]["title"].as_str().unwrap().len(), 256);
+    assert_eq!(r["tracks"][most - 1]["trackName"].as_str().unwrap().len(), 256);
     assert!(r["tracks"][most - 1]["transitionIn"].is_object());
     let request = json!({ "repo": DID, "collection": SET, "rkey": plan.rkey, "record": r, "swapRecord": Value::Null });
     let size = request.to_string().len();
@@ -426,7 +430,18 @@ fn publishing_waits_on_its_flag() {
     let profile = ProfileRequest { drives: vec![drive.display().to_string()], ..Default::default() };
     let upload = api::SetUploadRequest { set: set.id.clone(), max_bytes: None, hide: vec![] };
     let import = ImportPublishedSettings { from: Some(DID.into()), replace: false };
-    for plan in [api::settings_publish_plan(&root), api::set_publish_plan(&root, &publish_set(&set.id))] {
+    let lib = common::library(&drive);
+    let list = lib.playlists.iter().find(|p| !p.is_folder).expect("a playlist");
+    let playlist = api::PlaylistPublishRequest {
+        library: common::path(&drive).into(),
+        playlist: lib.playlist_path(list.id),
+        picks: true,
+    };
+    for plan in [
+        api::settings_publish_plan(&root),
+        api::set_publish_plan(&root, &publish_set(&set.id)),
+        api::playlist_publish_plan(&root, &playlist),
+    ] {
         let plan = plan.unwrap();
         assert!(plan.plan.notes.iter().any(|n| n.contains("only a preview")), "{:?}", plan.plan.notes);
     }
@@ -436,6 +451,7 @@ fn publishing_waits_on_its_flag() {
         api::set_publish_apply(&root, &publish_set(&set.id)).map(drop),
         api::set_upload_plan(&root, &upload).map(drop),
         api::settings_import_published_plan(&root, &import).map(drop),
+        api::playlist_publish_apply(&root, &playlist).map(drop),
     ];
     for r in refused {
         assert_eq!(off(r.unwrap_err(), keys::ATMOSPHERE_PUBLISHING), publishing);
@@ -495,12 +511,23 @@ fn a_set_goes_out_as_its_record_with_nothing_private() {
     let tracks = r["tracks"].as_array().unwrap();
     assert_eq!(
         tracks[0],
-        json!({ "title": "Glue", "artist": "Bicep", "isrc": "GBAHT1700123", "bpmCentis": 12998, "key": "8A", "startSeconds": 0 })
+        json!({
+            "trackName": "Glue",
+            "trackKey": "isrc:GBAHT1700123",
+            "artist": "Bicep",
+            "isrc": "GBAHT1700123",
+            "bpmCentis": 12998,
+            "key": "8A",
+            "startSeconds": 0,
+        })
     );
     assert_eq!(tracks[1], json!({ "unidentified": true, "startSeconds": 300 }), "marked unnamed");
     assert_eq!(tracks[2], json!({ "unidentified": true, "startSeconds": 600 }), "the profile hides the track");
     assert_eq!(tracks[3], json!({ "unidentified": true, "startSeconds": 900 }), "the profile hides the artist");
-    assert_eq!(tracks[4], json!({ "title": "Baby", "artist": "Four Tet", "startSeconds": 1200 }));
+    assert_eq!(
+        tracks[4],
+        json!({ "trackName": "Baby", "trackKey": "name:four tet\nbaby\n", "artist": "Four Tet", "startSeconds": 1200 })
+    );
     assert_eq!(tracks[5], json!({ "unidentified": true, "startSeconds": 1500 }), "hidden as asked");
     assert_eq!(
         plan.notes,
@@ -532,7 +559,7 @@ fn a_set_goes_out_as_its_record_with_nothing_private() {
     assert!(plan.record.get("location").is_none() && plan.record["venue"] == "Fabric");
     assert_eq!(plan.notes.last().unwrap(), "the city is left out: it goes out with a country (`sets edit --country`)");
     // A set that doesn't fit the Lexicon isn't planned.
-    book.sets[0].link = Some("mixcloud dot com".into());
+    book.sets[0].links = vec![SetLink { uri: "mixcloud dot com".into(), name: None, from: None }];
     book.save(&store).unwrap();
     let err = api::set_publish_plan(&root, &req).unwrap_err().to_string();
     assert!(err.contains("links[0].uri isn't a URI"), "{err}");
@@ -595,7 +622,8 @@ fn a_set_and_the_profile_go_where_they_should() {
 /// Deleting a published set deletes its record and its recording's from the account too, in
 /// DPoP-bound `deleteRecord`s of whatever version is there, the set's first (so it never points at
 /// a recording that's gone), before the set: when the session may not delete them or the server
-/// refuses, the set stays. A set that isn't published, or deleted signed out, sends nothing.
+/// refuses, the set stays. They go whatever the directory has read. A set deleted signed out sends
+/// nothing.
 #[test]
 fn deleting_a_published_set_deletes_its_record_and_recording() {
     let pds = network();
@@ -639,6 +667,7 @@ fn deleting_a_published_set_deletes_its_record_and_recording() {
     pds.set_writes(Writes::RefuseToken);
     let err = api::set_delete(&store, &by_id(id)).unwrap_err();
     assert_eq!(err.reason(), Some(Reason::SessionEnded), "{err}");
+    assert!(err.to_string().ends_with("; sign in again, allowing publishing"), "{err}");
     assert!(on_account(SET) && on_account(RECORDING) && left(&root).contains(&id.to_string()));
 
     pds.set_writes(Writes::Accept);
@@ -658,16 +687,40 @@ fn deleting_a_published_set_deletes_its_record_and_recording() {
     assert_eq!(deleted, [body(SET), body(RECORDING)], "whatever version is there, the set's first");
     assert!(api::set_published_uris(&root, id).unwrap().is_empty());
 
-    // Never published: deleted here alone.
-    let before = pds.requests().len();
+    // Never published: the server has none, so nothing on it changes.
     api::set_delete(&store, &by_id("3m2zzzzzzzz22")).unwrap();
-    assert!(pds.requests()[before..].iter().all(|r| r.path != format!("/xrpc/{DELETE}")));
+    assert!(left(&root).is_empty());
 
     // A recording published without the set's record: it goes too.
     save_set(&root, id, &[]);
-    pds.put(DID, RECORDING, id, recording);
+    pds.put(DID, RECORDING, id, recording.clone());
     api::set_delete(&store, &by_id(id)).unwrap();
     assert!(!on_account(RECORDING) && left(&root).is_empty());
+
+    // Both published, and the directory hasn't read them, or can't be reached: they go.
+    for reachable in [true, false] {
+        save_set(&root, id, &[]);
+        for (c, record) in [(SET, json!({ "$type": SET })), (RECORDING, recording.clone())] {
+            pds.put_unindexed(DID, c, id, record);
+        }
+        pds.set_firehose(false);
+        if !reachable {
+            locallibrary::testing::directory_on_this_thread(Some("http://127.0.0.1:9".into()));
+        }
+        api::set_delete(&store, &by_id(id)).unwrap();
+        assert!(!on_account(SET) && !on_account(RECORDING) && left(&root).is_empty(), "{reachable}");
+    }
+    locallibrary::testing::directory_on_this_thread(Some(pds.url.clone()));
+    pds.set_firehose(true);
+
+    // A session that may not publish: a set the directory doesn't have is deleted here, with no
+    // error and nothing sent.
+    sign_in(&root, &pds.url, "atproto", LATER, Some("refresh-3"));
+    save_set(&root, id, &[]);
+    let before = pds.calls(DELETE).len();
+    api::set_delete(&store, &by_id(id)).unwrap();
+    assert!(pds.calls(DELETE).len() == before && left(&root).is_empty());
+    sign_in(&root, &pds.url, PUBLISHING, LATER, Some("refresh-4"));
 
     // Signed out, nothing is asked: the set goes, and a record published from it stays.
     save_set(&root, id, &[]);
@@ -926,4 +979,254 @@ fn someone_elses_settings_the_directory_doesnt_have_arent_found() {
         "not found: My Settings published by did:plc:someoneelse (Local Network's directory doesn't have them yet)"
     );
     assert!(pds.calls(REQUEST_INDEX).is_empty() && pds.calls(PDS_GET).is_empty());
+}
+
+/// A plan for a set with no event, signed in, suggests the shows on its day (or the day before)
+/// as the directory has them: the DJ's own, however many they announced, and those another
+/// manager of their project announced for it, never one claiming a project its author doesn't
+/// manage. The DJ decides, and once linked, the set's record names the event.
+#[test]
+fn a_set_plan_suggests_the_shows_on_its_day_and_publishes_the_one_linked() {
+    const SHOW: &str = "computer.localnetwork.show";
+    const PROJECT: &str = "computer.localnetwork.project";
+    let (root_did, partner) = ("did:plc:root", "did:plc:partner");
+    let pds = network();
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("store");
+    sign_in(&root, &pds.url, PUBLISHING, LATER, Some("refresh-1"));
+    let set = save_set(&root, "3m2abcdefgh22", &[]);
+    let store = Store::open(&root).unwrap();
+    let mut book = SetBook::load(&store).unwrap();
+    book.sets[0].event = None;
+    book.save(&store).unwrap();
+
+    let project = |rkey: &str| format!("at://{root_did}/{PROJECT}/{rkey}");
+    pds.put(root_did, PROJECT, "3m2ours", json!({ "managers": [DID, partner] }));
+    pds.put(root_did, PROJECT, "3m2mine", json!({ "managers": [DID] }));
+    pds.put(root_did, PROJECT, "3m2theirs", json!({ "managers": [partner] }));
+    let event = |n: &str| format!("at://did:plc:venue/community.lexicon.calendar.event/{n}");
+    let show = |name: &str, day: &str, n: &str, project: String| {
+        let starts = format!("{day}T22:00:00+01:00");
+        json!({ "name": name, "startsAt": starts, "event": { "uri": event(n) }, "project": project })
+    };
+    // The DJ's own show, older by key than 120 others they announced (more than a page).
+    pds.put(DID, SHOW, "3m2a", show("Warehouse Friday", "2026-10-03", "own", project("3m2mine")));
+    for i in 0..120 {
+        pds.put(
+            DID,
+            SHOW,
+            &format!("3m2z{i:03}"),
+            show("Elsewhere", "2026-01-01", &format!("old{i}"), project("3m2mine")),
+        );
+    }
+    // The other manager's show for their shared project, the night before: the set ran past midnight.
+    pds.put(partner, SHOW, "3m2p", show("Thursday All Night", "2026-10-02", "partner", project("3m2ours")));
+    // Theirs for a project the DJ isn't on, and one claiming the DJ's own project, aren't the DJ's.
+    pds.put(partner, SHOW, "3m2q", show("Not Ours", "2026-10-03", "theirs", project("3m2theirs")));
+    pds.put(partner, SHOW, "3m2r", show("Claimed", "2026-10-03", "claimed", project("3m2mine")));
+
+    let plan = api::set_publish_plan(&root, &publish_set("3m2abcdefgh22")).unwrap();
+    let linking = |n: &str| format!("`locallibrary sets edit {} --event {}` links it", set.short_id(), event(n));
+    let suggested: Vec<&String> = plan.notes.iter().filter(|n| n.starts_with("played at")).collect();
+    assert_eq!(
+        suggested,
+        [
+            &format!("played at Warehouse Friday on 2026-10-03? {}", linking("own")),
+            &format!("played at Thursday All Night on 2026-10-02? {}", linking("partner")),
+        ],
+        "{:?}",
+        plan.notes
+    );
+    // A list the directory can't answer leaves out only its own shows.
+    for (fails, left) in [(partner, "Warehouse Friday"), (DID, "Thursday All Night")] {
+        pds.set_list_fails(Some(fails));
+        let plan = api::set_publish_plan(&root, &publish_set("3m2abcdefgh22")).unwrap();
+        let suggested: Vec<&String> = plan.notes.iter().filter(|n| n.starts_with("played at")).collect();
+        assert!(suggested.len() == 1 && suggested[0].contains(left), "{fails}: {:?}", plan.notes);
+    }
+    pds.set_list_fails(None);
+
+    let link = api::EditSet {
+        set: set.id.clone(),
+        fields: api::SetFields { event: Some(event("partner")), ..Default::default() },
+        ..Default::default()
+    };
+    api::set_edit(&store, &link, &Ctx::silent()).unwrap();
+    let plan = api::set_publish_plan(&root, &publish_set("3m2abcdefgh22")).unwrap();
+    assert!(!plan.notes.iter().any(|n| n.starts_with("played at")), "linked: {:?}", plan.notes);
+    assert!(api::set_publish_apply(&root, &publish_set("3m2abcdefgh22")).unwrap().written);
+    assert_eq!(pds.record(DID, SET, &set.id).unwrap().0["event"], event("partner"));
+}
+
+/// A playlist goes out as its record under a key from its path, or as the DJ's Picks; sharing it
+/// again replaces the same record, and a folder or a playlist the drive hasn't got is refused.
+#[test]
+fn a_playlist_is_shared_or_published_as_picks() {
+    let pds = network();
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("store");
+    let scopes = format!(
+        "{PUBLISHING} repo:computer.localnetwork.dj.picks?action=create&action=update \
+         repo:computer.localnetwork.dj.playlist?action=create&action=update"
+    );
+    sign_in(&root, &pds.url, &scopes, LATER, Some("refresh-1"));
+    let drive = common::bigger_drive(dir.path(), "Main");
+    // In a folder, so its key is its path's, not its name's.
+    let name = common::library(&drive).playlists.iter().find(|p| !p.is_folder).expect("a playlist").name.clone();
+    common::apply(
+        &drive,
+        &[
+            Edit::CreatePlaylist { path: "Shared".into(), folder: true },
+            Edit::MovePlaylist { playlist: name, into: Some("Shared".into()), position: None },
+        ],
+    );
+    let lib = common::library(&drive);
+    let list = lib.playlists.iter().find(|p| !p.is_folder && !p.track_ids.is_empty()).expect("a playlist");
+    let path = lib.playlist_path(list.id);
+    assert!(path.starts_with("Shared/"), "{path}");
+    let req =
+        |picks| api::PlaylistPublishRequest { library: common::path(&drive).into(), playlist: path.clone(), picks };
+
+    let plan = api::playlist_publish_plan(&root, &req(false)).unwrap();
+    let key = publish::lists::playlist_key(&root, &path).unwrap();
+    assert_eq!(plan.uri, Some(format!("at://{DID}/{}/{key}", lexicon::PLAYLIST)));
+    assert_eq!(plan.record["tracks"].as_array().unwrap().len(), list.track_ids.len());
+    assert!(api::playlist_publish_apply(&root, &req(false)).unwrap().written);
+    let (shared, _) = pds.record(DID, lexicon::PLAYLIST, &key).unwrap();
+    assert_eq!(shared["name"], list.name.as_str());
+    assert!(!api::playlist_publish_apply(&root, &req(false)).unwrap().written, "as published: nothing to write");
+
+    let picks = api::playlist_publish_apply(&root, &req(true)).unwrap();
+    assert_eq!(picks.uri, format!("at://{DID}/{}/self", lexicon::PICKS));
+    let (record, _) = pds.record(DID, lexicon::PICKS, "self").unwrap();
+    assert_eq!(record["tracks"].as_array().unwrap().len(), list.track_ids.len());
+
+    let missing = api::PlaylistPublishRequest { playlist: "Nowhere/Nothing".into(), ..req(false) };
+    assert_eq!(api::playlist_publish_plan(&root, &missing).unwrap_err().code(), "not_found");
+    if let Some(folder) = lib.playlists.iter().find(|p| p.is_folder) {
+        let folder = api::PlaylistPublishRequest { playlist: lib.playlist_path(folder.id), ..req(false) };
+        assert!(api::playlist_publish_plan(&root, &folder).unwrap_err().to_string().contains("is a folder"));
+    }
+}
+
+/// A shared playlist and the Picks come down again: the playlist by its path in the library, or,
+/// once it's renamed there, by the at:// URI it was published at. Signed out nothing can be, a
+/// session that may not delete them deletes nothing, and the data server says when it had none.
+#[test]
+fn a_shared_playlist_or_the_picks_are_taken_down() {
+    let pds = network();
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("store");
+    let drive = common::bigger_drive(dir.path(), "Main");
+    let lib = common::library(&drive);
+    let list = lib.playlists.iter().find(|p| !p.is_folder && !p.track_ids.is_empty()).expect("a playlist");
+    let path = lib.playlist_path(list.id);
+    let shared = |playlist: &str| api::PlaylistUnpublishRequest {
+        drive: Some(common::path(&drive)),
+        playlist: Some(playlist.into()),
+        picks: false,
+    };
+    let picks = api::PlaylistUnpublishRequest { picks: true, ..Default::default() };
+
+    let never = api::playlist_unpublish_plan(&root, &shared(&path)).unwrap_err();
+    assert_eq!(never.code(), "not_found", "never shared from here: {never}");
+    assert!(never.to_string().contains("at:// URI"), "{never}");
+    let by_uri = api::PlaylistUnpublishRequest {
+        playlist: Some(format!("at://{DID}/{}/0123456789abcdef", lexicon::PLAYLIST)),
+        ..Default::default()
+    };
+    let signed_out = api::playlist_unpublish_plan(&root, &by_uri).unwrap();
+    assert!(signed_out.account.is_none() && signed_out.uri.is_none());
+    assert_eq!(api::playlist_unpublish_apply(&root, &picks).unwrap_err().code(), "account");
+
+    let writes = format!(
+        "{PUBLISHING} repo:computer.localnetwork.dj.picks?action=create&action=update \
+         repo:computer.localnetwork.dj.playlist?action=create&action=update"
+    );
+    sign_in(&root, &pds.url, &writes, LATER, Some("refresh-1"));
+    let publish = |picks| {
+        let req = api::PlaylistPublishRequest { library: common::path(&drive).into(), playlist: path.clone(), picks };
+        api::playlist_publish_apply(&root, &req).unwrap()
+    };
+    let uri = publish(false).uri;
+    publish(true);
+    let key = publish::lists::kept_key(&root, &path).unwrap().unwrap();
+    let plan = api::playlist_unpublish_plan(&root, &shared(&path)).unwrap();
+    assert_eq!(plan.uri.as_deref(), Some(uri.as_str()));
+    assert_eq!(plan.missing_scope, Some(format!("repo:{}?action=delete", lexicon::PLAYLIST)));
+    let err = api::playlist_unpublish_apply(&root, &shared(&path)).unwrap_err();
+    assert_eq!(err.reason(), Some(Reason::MissingScope), "{err}");
+    assert!(pds.record(DID, lexicon::PLAYLIST, &key).is_some(), "nothing deleted without the scope");
+
+    let deletes = format!("{PUBLISHING} repo:computer.localnetwork.dj.picks repo:computer.localnetwork.dj.playlist");
+    sign_in(&root, &pds.url, &deletes, LATER, Some("refresh-1"));
+    let taken = api::playlist_unpublish_apply(&root, &shared(&path)).unwrap();
+    assert_eq!((taken.uri.as_str(), taken.deleted), (uri.as_str(), true));
+    assert!(pds.record(DID, lexicon::PLAYLIST, &key).is_none());
+    let again = api::playlist_unpublish_plan(&root, &shared(&path)).unwrap();
+    assert!(again.current.is_none() && again.missing_scope.is_none());
+    assert!(!api::playlist_unpublish_apply(&root, &shared(&path)).unwrap().deleted, "nothing left to take down");
+
+    // Renamed since it was shared: no key is kept for its new path, so its at:// URI finds it.
+    publish(false);
+    common::apply(&drive, &[Edit::RenamePlaylist { playlist: path.clone(), name: "Renamed".into() }]);
+    let renamed = common::library(&drive).playlist_path(list.id);
+    assert_eq!(api::playlist_unpublish_apply(&root, &shared(&renamed)).unwrap_err().code(), "not_found");
+    assert!(pds.record(DID, lexicon::PLAYLIST, &key).is_some());
+    // Another account's, with the same key: refused, naming both, and this account's stays.
+    let theirs = uri.replace(DID, "did:plc:someoneelse");
+    let req = api::PlaylistUnpublishRequest { playlist: Some(theirs), ..Default::default() };
+    let asked = pds.requests().len();
+    for refused in
+        [api::playlist_unpublish_plan(&root, &req).map(drop), api::playlist_unpublish_apply(&root, &req).map(drop)]
+    {
+        let e = refused.unwrap_err();
+        assert_eq!(e.code(), "invalid", "{e}");
+        assert!(e.to_string().contains("did:plc:someoneelse") && e.to_string().contains(DID), "{e}");
+    }
+    assert_eq!(pds.requests().len(), asked, "nothing asked");
+    // Its own, by the account's handle.
+    let mut file = atmosphere::store::AccountFile::load(&root).unwrap();
+    file.account.as_mut().unwrap().info.handle = Some("dj.example.com".into());
+    file.save(&root).unwrap();
+    let by_handle = uri.replace(DID, "dj.example.com");
+    let req = api::PlaylistUnpublishRequest { playlist: Some(by_handle), ..Default::default() };
+    assert_eq!(api::playlist_unpublish_plan(&root, &req).unwrap().uri.as_ref(), Some(&uri));
+    assert!(pds.record(DID, lexicon::PLAYLIST, &key).is_some());
+    let by_uri = api::PlaylistUnpublishRequest { playlist: Some(uri.clone()), ..Default::default() };
+    assert!(api::playlist_unpublish_apply(&root, &by_uri).unwrap().deleted);
+    assert!(pds.record(DID, lexicon::PLAYLIST, &key).is_none());
+
+    // Publishing turned off since: what's public still comes down.
+    locallibrary::testing::flags_answered(&root, &[]);
+    assert!(api::playlist_unpublish_plan(&root, &picks).unwrap().current.is_some());
+    assert!(api::playlist_unpublish_apply(&root, &picks).unwrap().deleted);
+    assert!(pds.record(DID, lexicon::PICKS, "self").is_none());
+
+    // One the directory hasn't read, or can't be asked about, is on the DJ's own server: the plan
+    // doesn't say there's nothing, and it comes down.
+    for reachable in [true, false] {
+        pds.put_unindexed(DID, lexicon::PICKS, "self", json!({ "$type": lexicon::PICKS }));
+        if !reachable {
+            locallibrary::testing::directory_on_this_thread(Some("http://127.0.0.1:9".into()));
+        }
+        let plan = api::playlist_unpublish_plan(&root, &picks).unwrap();
+        assert!(plan.current.is_none() && !plan.noop, "{:?}", plan.summary);
+        let said = if reachable { "directory doesn't have" } else { "directory couldn't be asked about (" };
+        assert!(plan.summary[0].starts_with("take down your Picks as "), "{:?}", plan.summary);
+        assert!(plan.summary[0].contains(said) && plan.unasked.is_none() == reachable, "{:?}", plan.summary);
+        assert!(plan.apply(None, &Ctx::silent()).unwrap().deleted, "{reachable}");
+        assert!(pds.record(DID, lexicon::PICKS, "self").is_none());
+    }
+
+    let refused = [
+        api::PlaylistUnpublishRequest { picks: true, ..shared(&path) },
+        api::PlaylistUnpublishRequest { playlist: Some(uri.replace("dj.playlist", "dj.set")), ..Default::default() },
+        api::PlaylistUnpublishRequest { drive: Some("Main".into()), playlist: Some(uri.clone()), picks: false },
+        api::PlaylistUnpublishRequest { playlist: Some(path.clone()), ..Default::default() },
+        api::PlaylistUnpublishRequest::default(),
+    ];
+    for req in refused {
+        assert_eq!(api::playlist_unpublish_plan(&root, &req).unwrap_err().code(), "invalid", "{req:?}");
+    }
 }

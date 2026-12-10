@@ -87,10 +87,12 @@ fn which_drive_errors_keep_their_reason() {
 #[test]
 fn usage_mistakes_exit_2_naming_the_flags() {
     let env = Env::from_template();
+    // An empty path where a manifest or program should be.
+    let malformed = if cfg!(windows) { "nothing.toml;" } else { "nothing.toml:" };
     let mistakes: [(&[&str], &[&str]); 7] = [
         (&["tracks", "A", "--sort", "bpmm"], &["bpmm"]),
         (&["tracks", "A", "--filter", "bpm:abc"], &["bpm:abc"]),
-        (&["--dev-plugin", "nothing.toml", "plugin", "list"], &["--dev-plugin"]),
+        (&["--dev-plugin", malformed, "plugin", "list"], &["--dev-plugin"]),
         (&["store", "prune", "--dry-run"], &["--keep-last", "--keep-daily", "--keep-weekly"]),
         (&["cues", "list", "A"], &["--track", "--query"]),
         (&["cues", "A"], &["--track"]),

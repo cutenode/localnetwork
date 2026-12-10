@@ -1,8 +1,9 @@
 import { type Selectable, type SqlBool, sql } from 'kysely';
 import type { localnetwork } from '#lib/lexicons/computer.ts';
 import { COLLECTION } from '#lib/nsid.ts';
-import type { LexiconRead, ProfileLink, Viewer } from '#lib/types.ts';
-import { MAX_DJ_LINKS } from '#lib/unclaimed-djs.ts';
+import { unclaimedDjPath } from '#lib/space-paths.ts';
+import type { LexiconRead, PerformerRef, ProfileLink, Viewer } from '#lib/types.ts';
+import { MAX_DJ_LINKS, type UnclaimedDjOption } from '#lib/unclaimed-djs.ts';
 import { isValidRecord, validateRecord } from '../atproto/lexicons';
 import { type RecordRef, type StoredRecord, xrpcErrorName } from '../atproto/repo-client';
 import { rkeyOf } from '../atproto/spaces';
@@ -11,8 +12,9 @@ import { nowIso } from '../db';
 import type { UnclaimedDjTable } from '../db/schema';
 import type { IndexedRepo } from '../happyview/indexed';
 import { limit } from '../http';
-import { parsePerformerUri } from '../performer-uri';
+import { parsePerformerUri, performerUri } from '../performer-uri';
 import type { RateLimiter } from '../rate-limit';
+import type { AccountService } from './accounts';
 import { authorOf, recordAttribution } from './attributions';
 import type { SharedSpaces } from './shared-spaces';
 import { nameKey } from './venue-index';
@@ -41,6 +43,9 @@ export type UnclaimedDjView = {
 	claimedAt: string | null;
 	createdAt: string;
 };
+
+/** The links of `links` that `did` proved with Keytrace are theirs (provenLinks). */
+export type ProvenLinks = (did: string, links: string[]) => Promise<string[]>;
 
 /** How many DJs a search suggests. */
 const SEARCH_LIMIT = 8;
@@ -108,7 +113,8 @@ const likeLiteral = (text: string) => text.replace(/[\\%_]/g, (char) => `\\${cha
  * DJs a lineup names before they have a profile (performers decisions 8 to 10). Each is one public record in the
  * root's repo, so every lineup that names the same person points at one record and nobody types their links twice: the
  * lineup picker finds them by name or by any of their links, and adding someone whose link is already known gives back
- * the DJ that has it. Once the DJ proves who they are, the record names their account (markClaimed).
+ * the DJ that has it. Once the DJ proves who they are, by a Keytrace proof of one of the links or through a claim staff
+ * approve, the record names their account and every lineup naming it credits their profile.
  *
  * The site keeps its own index of the records (`unclaimed_dj`) for the picker's searches, written with each write and
  * checked against the root's repo at startup and every hour; HappyView keeps the root's records for the directory.
@@ -118,6 +124,7 @@ export class UnclaimedDjs {
 		private readonly core: Core,
 		private readonly sharedSpaces: Pick<SharedSpaces, 'live' | 'authorize' | 'record' | 'locked'>,
 		private readonly indexedRepo: Pick<IndexedRepo, 'awaitWrite'>,
+		private readonly keytrace: ProvenLinks,
 		/** Per account, on top of the per-address limit every form post has. */
 		private readonly limiter: RateLimiter
 	) {}
@@ -235,7 +242,56 @@ export class UnclaimedDjs {
 	}
 
 	/**
-	 * Gives the DJ to `did`. Callers check the proof. Has HappyView re-read the record so the directory has it too.
+	 * Whether `actor` can claim to be the DJ `uri` names (UnclaimedClaims): nobody has yet, and they have no claim on
+	 * them open. Gives the DJ's name.
+	 */
+	async check(actor: Viewer, uri: string): Promise<{ name: string }> {
+		const dj = await this.byUri(uri);
+
+		if (!dj) throw new NotFoundError('That DJ does not exist');
+
+		if (dj.claimedBy) throw new UserError('Someone already claimed this DJ');
+
+		const open = await this.core.db
+			.selectFrom('request')
+			.select('uri')
+			.where('requesterDid', '=', actor.did)
+			.where('subjectUri', '=', dj.uri)
+			.where('kind', '=', 'claim')
+			.where('status', 'in', ['pending', 'changes_requested'])
+			.executeTakeFirst();
+
+		if (open) throw new UserError('You already have a claim waiting for review on this DJ');
+
+		return { name: dj.name };
+	}
+
+	/** Gives the DJ `uri` names to `requester`, whose claim `request` staff (`actor`) approved (UnclaimedClaims). */
+	async approve(actor: Viewer, uri: string, requester: string, request: string): Promise<{ name: string }> {
+		const named = await this.byUri(uri);
+
+		if (!named) throw new UserError('That DJ is gone');
+		this.core.logger.info('staff approved a claim on an unclaimed DJ', { uri, request, by: actor.did });
+		// Their profile takes over every lineup naming the DJ.
+		const dj = await this.markClaimed(named.rkey, requester);
+
+		return { name: dj.name };
+	}
+
+	/**
+	 * Who a lineup credits for `ref`: once an unclaimed DJ is claimed, the profile of the account that claimed it, so its
+	 * credits move to them without rewriting anyone's lineup. Any other performer is credited as it is.
+	 */
+	async credited(ref: PerformerRef): Promise<PerformerRef> {
+		if (ref.kind !== 'unclaimed') return ref;
+		const dj = await this.byRkey(ref.rkey);
+
+		return dj?.claimedBy ? { kind: 'dj', did: dj.claimedBy } : ref;
+	}
+
+	/**
+	 * Gives the DJ to `did`, whose profile takes over every lineup naming them. Callers check the proof: a staff-approved
+	 * claim, or a Keytrace proof of one of the links. Has HappyView re-read the record so the directory credits them too.
 	 */
 	async markClaimed(rkey: string, did: string): Promise<UnclaimedDjView> {
 		return this.sharedSpaces.locked('unclaimed-djs', async () => {
@@ -288,6 +344,51 @@ export class UnclaimedDjs {
 		if (row.claimedBy) throw new UserError('Someone already claimed this DJ');
 
 		return row;
+	}
+
+	/**
+	 * Claims the DJ for the viewer when one of their verified Keytrace proofs is of one of the DJ's links: no staff
+	 * review, since Keytrace checked they control it. Answers with the link it matched.
+	 */
+	async proveWithKeytrace(viewer: Viewer, rkey: string): Promise<{ dj: UnclaimedDjView; link: string }> {
+		const dj = await this.byRkey(rkey);
+
+		if (!dj) throw new NotFoundError('That DJ is gone');
+
+		if (dj.claimedBy) throw new UserError('Someone already claimed this DJ');
+
+		if (!this.limiter.take(`keytrace:${viewer.did}`))
+			throw new UserError('Too many requests. Try again in a minute.', 429);
+
+		const links = dj.links.map((link) => link.url);
+
+		const [link] = await this.keytrace(viewer.did, links).catch((cause: unknown) => {
+			this.core.logger.warn('could not read Keytrace proofs', { err: cause, did: viewer.did });
+			throw new UserError("Couldn't check your Keytrace proofs. Try again in a minute.", 503);
+		});
+
+		if (!link) {
+			this.core.logger.info('no Keytrace proof matched an unclaimed DJ', {
+				rkey,
+				did: viewer.did,
+				links: links.length
+			});
+			throw new UserError("None of your Keytrace proofs are for this DJ's links");
+		}
+
+		const claimed = await this.markClaimed(rkey, viewer.did);
+
+		await this.core.audit.record({
+			actor: viewer.did,
+			actorRole: 'member',
+			action: 'performer.claim',
+			subject: claimed.uri,
+			subjectKind: 'profile',
+			summary: `Claimed ${claimed.name} with a Keytrace proof of ${link}`,
+			details: { link, via: 'keytrace' }
+		});
+
+		return { dj: claimed, link };
 	}
 
 	/**
@@ -355,6 +456,36 @@ export class UnclaimedDjs {
 			.onConflict((oc) => oc.column('uri').doUpdateSet(row))
 			.execute();
 	}
+}
+
+/**
+ * The DJ as the lineup picker offers them: their page, or once claimed, the profile a lineup names in its place (by
+ * `handle`, or their DID while it isn't known).
+ */
+export function unclaimedDjOption(
+	{ uri, rkey, name, links, claimedBy }: UnclaimedDjView,
+	handle: string | null = null
+): UnclaimedDjOption {
+	const path = claimedBy ? `@${handle ?? claimedBy}` : unclaimedDjPath(rkey, name);
+
+	return { uri, rkey, name, links, path };
+}
+
+/** Each DJ as the lineup picker offers them, with the handles of those who claimed theirs. */
+export async function unclaimedDjOptions(
+	accounts: Pick<AccountService, 'views'>,
+	djs: UnclaimedDjView[]
+): Promise<UnclaimedDjOption[]> {
+	const handles = await accounts.views(djs.flatMap((dj) => (dj.claimedBy ? [dj.claimedBy] : [])));
+
+	return djs.map((dj) => unclaimedDjOption(dj, dj.claimedBy ? handles.get(dj.claimedBy).handle : null));
+}
+
+/** The performer URI an unclaimed DJ's page path (`/dj/<key>/...`, or a whole link to it) names, or null for another. */
+export function unclaimedDjUri(rootDid: string, input: string): string | null {
+	const rkey = /(?:^|\/)dj\/([a-z2-7]{13})(?:[/?#]|$)/.exec(input.trim())?.[1];
+
+	return rkey ? performerUri(rootDid, { kind: 'unclaimed', rkey }) : null;
 }
 
 function toView(row: Selectable<UnclaimedDjTable>): UnclaimedDjView {

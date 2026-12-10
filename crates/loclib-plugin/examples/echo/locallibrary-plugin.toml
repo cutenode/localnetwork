@@ -59,7 +59,7 @@ default_on = false
 when = ["apply"]
 
 [[contributes.exporters]]
-format = "m3u"
+format = "echo-m3u"
 title = "M3U playlist"
 extension = "m3u"
 

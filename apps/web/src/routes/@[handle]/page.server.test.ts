@@ -79,6 +79,37 @@ it("shows a person's profile at their handle, with structured data for search en
 	expect(locals).toMatchObject({ crawlerHead: expect.stringContaining('application/ld+json') });
 });
 
+it("shows a DJ's card, and the site's for anyone else without a picture", async () => {
+	const open = async () => {
+		const { loadData, locals } = routeEvent({ app: app(), params: { handle: 'mara.test' }, url: '/@mara.test' });
+
+		return { data: await loadData<PageServerData>(load), locals };
+	};
+
+	const person = await open();
+
+	expect(person.data.meta.image).toMatchObject({ url: 'https://localnetwork.test/og/site.png' });
+
+	const { cid } = await t.net.client(MARA).putRecord({
+		collection: COLLECTION.profile,
+		rkey: 'self',
+		record: {
+			$type: COLLECTION.profile,
+			basics: { name: 'Mara Lind', location: { city: 'Leipzig', country: 'DE' } },
+			performer: { genres: ['techno'] },
+			createdAt: '2026-10-30T00:00:00.000Z',
+			updatedAt: '2026-10-31T00:00:00.000Z'
+		}
+	});
+
+	const dj = await open();
+
+	expect(dj.data.meta.image).toMatchObject({
+		url: `https://localnetwork.test/og/dj/${MARA}/${cid}.png`,
+		alt: 'Mara Lind, a DJ from Leipzig'
+	});
+});
+
 it("streams the sets a profile's mixes link, and asks for none when no mix links one", async () => {
 	const set = {
 		uri: `at://${MARA}/${COLLECTION.djSet}/3kset`,
