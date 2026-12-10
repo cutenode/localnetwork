@@ -120,8 +120,8 @@ describe('BUNDLED', () => {
 	it("names every devDependency the app's code imports, and only devDependencies", () => {
 		const shipped = [...imported()].filter((name) => name in devDependencies && !storiesOnly.has(name));
 
-		// Past adapter-node and the generated lexicon types' import, which no tracked file holds.
-		expect(BUNDLED.slice(2)).toEqual(shipped.toSorted());
+		// Past adapter-node, which the app's code doesn't import.
+		expect(BUNDLED.slice(1)).toEqual(shipped.toSorted());
 		expect(BUNDLED.filter((name) => !(name in devDependencies))).toEqual([]);
 	});
 });

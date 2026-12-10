@@ -8,12 +8,13 @@
 import { spawnSync } from 'node:child_process';
 import type { Outcome } from '../coverage/coverage.ts';
 
-/** The web app's devDependencies that ship. */
+/**
+ * The web app's devDependencies that ship. Not @atproto/lex, which the generated lexicon types import: the packages its
+ * entry point loads are the app's own dependencies' too, so --prod audits them, and the rest of it is the `lex` CLI.
+ */
 export const BUNDLED = [
 	// adapter-node's own server, which build/ runs.
 	'@sveltejs/adapter-node',
-	// The lexicon types `pnpm lexicons:types` writes into src/lib/lexicons import it.
-	'@atproto/lex',
 	// What the app's code outside the tests and stories imports (audit.test.ts checks these).
 	'@sveltejs/kit',
 	'@xterm/addon-webgl',
