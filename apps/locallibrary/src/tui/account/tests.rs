@@ -2,7 +2,7 @@ use locallibrary::local_time;
 use ratatui::crossterm::event::{KeyCode, KeyModifiers};
 
 use super::super::app::View;
-use super::super::app::testing::{blank, key, last_message, press as keys, wait};
+use super::super::app::testing::{blank, key, last_message, press as keys, publishing_on, wait};
 use super::super::edits::Modal;
 use super::*;
 
@@ -424,6 +424,7 @@ fn signing_in_looks_for_the_accounts_keys() {
     // SAFETY: as above.
     unsafe { std::env::set_var("LOCALLIBRARY_HAPPYVIEW_URL", "http://127.0.0.1:9") };
     let (mut app, _dir) = blank(View::Profile);
+    publishing_on(&app);
     starting(&mut app);
     // What signing in leaves in the store.
     let account = serde_json::json!({

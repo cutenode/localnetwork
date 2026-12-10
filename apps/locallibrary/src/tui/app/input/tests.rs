@@ -408,6 +408,7 @@ fn an_edit_on_a_key_wants_a_drive() {
 #[test]
 fn importing_keys_asks_whose() {
     let (mut app, _dir) = app_with(library());
+    publishing_on(&app);
     press(&mut app, ":import someone's keys\n");
     let Some(Modal::Prompt(p)) = &app.modal else { panic!("no prompt: {}", last_message(&app)) };
     assert_eq!(p.label, "Import the keys of (a handle or DID)");

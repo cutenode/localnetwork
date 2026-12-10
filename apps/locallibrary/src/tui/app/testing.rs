@@ -852,3 +852,11 @@ pub fn signed_in() -> locallibrary::api::AccountInfo {
     }))
     .unwrap()
 }
+
+/// Publishing to an account on in `app`'s store, as the website said when last asked, so flag
+/// checks ask nothing.
+#[cfg(feature = "account")]
+pub fn publishing_on(app: &App) {
+    locallibrary::Store::open_or_init(&app.store_root).unwrap();
+    locallibrary::testing::flags_answered(&app.store_root, &[locallibrary::flags::keys::ATMOSPHERE_PUBLISHING]);
+}
