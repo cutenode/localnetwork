@@ -41,7 +41,9 @@ pub(crate) struct Resolver {
 /// The resolver, whose requests go only to public https addresses with `public_only` (signing in,
 /// where the servers are whatever the handle's DID document says).
 pub(crate) fn resolver(public_only: bool) -> Result<Resolver> {
-    let Some((dns, plc)) = THREAD_IDENTITY.with(|s| s.borrow().clone()) else {
+    // Only tests set stand-ins, and `cfg!` leaves them and what they build out of a release.
+    let stand_ins = if cfg!(test) { THREAD_IDENTITY.with(|s| s.borrow().clone()) } else { None };
+    let Some((dns, plc)) = stand_ins else {
         return Ok(Resolver::new(Http::new(public_only)?, system_dns(), PlcSource::default()));
     };
     let _guard = runtime().enter();
@@ -66,8 +68,9 @@ thread_local! {
 /// from a DID document goes.
 pub(crate) fn on_stand_in(url: &str) -> bool {
     let origin = |url: &str| reqwest::Url::parse(url).map(|u| u.origin()).ok();
-    THREAD_IDENTITY
-        .with(|s| s.borrow().as_ref().is_some_and(|(_, plc)| origin(plc).is_some_and(|o| origin(url) == Some(o))))
+    cfg!(test)
+        && THREAD_IDENTITY
+            .with(|s| s.borrow().as_ref().is_some_and(|(_, plc)| origin(plc).is_some_and(|o| origin(url) == Some(o))))
 }
 
 /// A DNS resolver asking only the server at `server`, made inside the runtime.

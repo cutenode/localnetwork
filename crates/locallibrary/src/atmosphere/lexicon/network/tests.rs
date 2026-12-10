@@ -158,6 +158,29 @@ fn a_data_server_on_this_computer_or_its_network_isnt_asked() {
     }
 }
 
+/// The authority's DID document is trusted only when it's that DID's and names a data server:
+/// otherwise nothing is asked for the document, and the error says why.
+#[test]
+fn a_did_document_not_the_authoritys_or_without_a_data_server_isnt_followed() {
+    for someone_elses in [true, false] {
+        let published = json!({ "$type": SCHEMA, "lexicon": 1, "id": STRONG_REF, "defs": {} });
+        let (pds, _stand_ins) = authority(STRONG_REF, Some(published));
+        // The authority's own data server, which has the document.
+        let service = json!({ "id": "#atproto_pds", "type": "AtprotoPersonalDataServer", "serviceEndpoint": pds.url });
+        let (doc, why) = if someone_elses {
+            (json!({ "id": "did:plc:someoneelse", "service": [service] }), "DID document id mismatch".to_string())
+        } else {
+            (json!({ "id": AUTHORITY }), format!("missing PDS endpoint in DID document for {AUTHORITY}"))
+        };
+        pds.set_did_document(Some(doc));
+        let dir = tempfile::tempdir().unwrap();
+        let _cache = Cache::at(dir.path(), true);
+        let e = document(STRONG_REF).unwrap_err().to_string();
+        assert!(e.contains("has never fetched it") && e.contains(&why), "{e}");
+        assert!(pds.calls("com.atproto.repo.getRecord").is_empty(), "{e}");
+    }
+}
+
 /// When the authority doesn't have the document, a copy kept is read however old, and without
 /// one it's an error saying what the authority's server answered.
 #[test]

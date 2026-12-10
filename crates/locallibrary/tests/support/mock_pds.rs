@@ -127,6 +127,8 @@ struct State {
     flags_answers: (Option<Answered>, Option<Answered>),
     /// The data server its DID documents name instead of itself.
     data_server: Option<String>,
+    /// The DID document it answers with for every DID instead.
+    did_document: Option<Value>,
     /// The account the directory fails to list records of.
     list_fails: Option<String>,
     requests: Vec<Request>,
@@ -159,6 +161,7 @@ impl MockPds {
             targeted: Vec::new(),
             flags_answers: (None, None),
             data_server: None,
+            did_document: None,
             list_fails: None,
             requests: Vec::new(),
         }));
@@ -181,6 +184,12 @@ impl MockPds {
     /// gives whatever an account's document says.
     pub fn set_data_server(&self, url: Option<&str>) {
         self.state.lock().unwrap().data_server = url.map(String::from);
+    }
+
+    /// The DID document it answers with for every DID from now on (`None`: one naming the DID and its
+    /// data server), as a PLC directory gives whatever an account published.
+    pub fn set_did_document(&self, doc: Option<Value>) {
+        self.state.lock().unwrap().did_document = doc;
     }
 
     /// The account the directory fails to list records of from now on (`None`: it lists everyone's).
@@ -823,7 +832,8 @@ fn answer(req: &Request, state: &Mutex<State>, base: &str) -> Answer {
         ("GET", did) if did.starts_with("/did:plc:") => {
             let pds = s.data_server.as_deref().unwrap_or(base);
             let service = json!({ "id": "#atproto_pds", "type": "AtprotoPersonalDataServer", "serviceEndpoint": pds });
-            (200, vec![], json!({ "id": &did[1..], "service": [service] }))
+            let doc = s.did_document.clone().unwrap_or_else(|| json!({ "id": &did[1..], "service": [service] }));
+            (200, vec![], doc)
         }
         ("POST", "/oauth/revoke") => (s.revocation, vec![], json!({})),
         ("POST", "/oauth/token") => {
