@@ -89,7 +89,7 @@ pnpm verify:rust --package <crate>  # one crate's fmt, clippy and tests, with ca
 
 Each runs its steps in `tools/verify/steps.json` one after another, goes on past a failure, and ends with a line for each step: passed, failed or skipped, how long it took, and the command that reruns it alone.
 
-`verify:changed` also runs what CI checks of the pull request itself: the commit messages, the diagrams' drift check (below), and `pnpm audit --prod` and `pnpm dedupe --check` when the lockfile or the advisories' ignore list changes. Without `--body`, the drift check lists every diagram whose sources changed.
+`verify:changed` also runs what CI checks of the pull request itself: the commit messages, the diagrams' drift check (below), `pnpm audit --prod`, `node tools/audit/cli.ts` and `pnpm dedupe --check` when the lockfile or the advisories' ignore list changes. Without `--body`, the drift check lists every diagram whose sources changed.
 
 A step that passed on the same inputs in the last 24 hours isn't run again, so a rerun after a failure runs only what failed and what your edits since then reach. Its summary line says `earlier` and when it passed. A step's inputs are its command, the files its script's ci.yml filters select from the working tree (unstaged and new files included), the versions of the tools it needs from [Setup](#setup), and `CI`, `LOCALLIBRARY_MASTERDB` and `NEXTEST_PROFILE`. The passes are kept in `verify/passed` in the clone's git common dir (`git rev-parse --git-common-dir`), so every worktree shares them. Some steps always run: nextest runs that include Hegel's properties, and fuzzing, since each run explores new inputs; checks against something outside the tree (the base, the pull request, the published lexicons, the registry's advisories); `npm ci`, which installs into this worktree; and a verify script run as a step, whose own steps keep their passes. `--all` (`pnpm verify:rust --all`) runs every step anyway.
 
@@ -131,6 +131,7 @@ And the rest:
 ```bash
 pnpm --filter localnetwork fixtures:mix     # rewrites the website's mix report fixture with locallibrary; commit what changes
 pnpm audit --prod
+node tools/audit/cli.ts                     # advisories in the devDependencies the website bundles, which --prod skips
 pnpm dedupe --check
 pnpm exec commitlint --from origin/main --to HEAD --verbose
 actionlint
@@ -145,7 +146,7 @@ The `*:tools` scripts cover what no app's own scripts reach. `format:tools` form
 
 ast-grep's rules (`sgconfig.yml`, in `tools/ast-grep/rules/` with their cases in `tools/ast-grep/tests/`) include `no-direct-pds-read`, which fails a record read that skips HappyView, in TypeScript, Svelte or Rust. Its exceptions are in the rule. clippy (`clippy.toml`) bans jacquard's typed requests for the same reads.
 
-Each Mermaid diagram in an app's README and `docs/diagrams/` names the files it describes on the `Source:` line under it. When a pull request changes one of those files (or anything under a directory it names) and not the Markdown file the diagram is in, the `diagrams` job in Repo checks fails and lists the diagram. Update the diagram, or if it still holds, add a line of its own to the pull request's body for each one it lists, with the file and heading anchor it printed:
+Each Mermaid diagram in an app's README and `docs/diagrams/` names the files it describes on the `Source:` line under it. When a pull request changes one of those files (or anything under a directory it names, apart from saved story screenshots in `__screenshots__/`) and not the Markdown file the diagram is in, the `diagrams` job in Repo checks fails and lists the diagram. Update the diagram, or if it still holds, add a line of its own to the pull request's body for each one it lists, with the file and heading anchor it printed:
 
 ```text
 diagrams-checked: apps/web/docs/diagrams/accounts.md#scope-fallback: only the log message changed
