@@ -154,6 +154,7 @@ pre-push:
         - 'lexicons/**'
         - 'flags/**'
         - 'crates/loclib-model/src/identity/cases.json'
+        - 'tools/fuzz/compare.ts'
         - '.dockerignore'
         - &shared '{package.json,pnpm-lock.yaml,pnpm-workspace.yaml,patches/**,.node-version,.oxlintrc.json,.oxfmtrc.json,tools/oxlint/**}'
       run: cd apps/web/ && pnpm check && pnpm test
