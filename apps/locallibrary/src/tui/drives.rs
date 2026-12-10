@@ -96,7 +96,7 @@ pub fn check_lines(r: &CheckReport) -> Vec<(Tone, String)> {
             locallibrary::check::PlayersFrom::Given => "",
             locallibrary::check::PlayersFrom::Library => " (remembered for its library)",
             locallibrary::check::PlayersFrom::Default => " (remembered)",
-            locallibrary::check::PlayersFrom::None => " (locallibrary players set remembers some)",
+            locallibrary::check::PlayersFrom::None => " remembered (set them with : players)",
         };
         out.push((Tone::Faint, format!("{}: {models}{from}", p.drive)));
     }

@@ -59,7 +59,7 @@
 
 	<div class="grid items-start gap-6 lg:grid-cols-[18rem_minmax(0,1fr)] lg:gap-10">
 		<!-- Folded above the results on a phone, always open beside them on a wide screen. -->
-		<details class="group card lg:sticky lg:top-20 lg:details-content:[content-visibility:visible]">
+		<details class="group card lg:sticky lg:top-below-header lg:details-content:[content-visibility:visible]">
 			<summary class="flex min-h-12 cursor-pointer list-none items-center gap-2 px-5 font-semibold lg:hidden [&::-webkit-details-marker]:hidden">
 				<SlidersHorizontal class="size-4 text-muted" />Filters
 				{#if active}<span class="pill bg-raised text-fg-soft">{active} on</span>{/if}

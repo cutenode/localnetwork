@@ -1609,7 +1609,7 @@ impl App {
         }
         let saving_cue = self.cue_saving.is_some();
         match result.map(|a| *a) {
-            Ok(_) if saving_cue => self.cue_saved(),
+            Ok(a) if saving_cue => self.cue_saved(&a.report),
             Err(e) if saving_cue => {
                 let cancelled = matches!(e, Error::Cancelled);
                 if !cancelled {

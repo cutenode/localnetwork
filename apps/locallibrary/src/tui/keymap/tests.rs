@@ -480,6 +480,7 @@ fn reached(act: Act) -> Reached {
         | Act::Undo
         | Act::Pull
         | Act::Check
+        | Act::Players
         | Act::SetPrep
         | Act::SyncGroup
         | Act::Pack
