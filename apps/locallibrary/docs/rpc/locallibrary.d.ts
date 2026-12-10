@@ -1939,8 +1939,8 @@ export type NewSet = {
   /** The `at://` URI of the event's `community.lexicon.calendar.event` record. */
   event?: string | null;
   /**
-   * Who they played with: names, or `did:...` for an Atmosphere account. Replaces the list;
-   * empty clears it.
+   * Who they played with: names, or `NAME=did:...` for someone with an Atmosphere account, who
+   * confirms the credit from it (a DID alone is refused). Replaces the list; empty clears it.
    */
   with?: string[] | null;
   /**
@@ -1991,8 +1991,8 @@ export type EditSet = {
   /** The `at://` URI of the event's `community.lexicon.calendar.event` record. */
   event?: string | null;
   /**
-   * Who they played with: names, or `did:...` for an Atmosphere account. Replaces the list;
-   * empty clears it.
+   * Who they played with: names, or `NAME=did:...` for someone with an Atmosphere account, who
+   * confirms the credit from it (a DID alone is refused). Replaces the list; empty clears it.
    */
   with?: string[] | null;
   /**

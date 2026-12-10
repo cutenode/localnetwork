@@ -4,7 +4,7 @@
 //
 //   node tools/coverage/cli.ts patch <lcov.info> [--root <dir>] [--base <ref>] [--markdown <file>]
 //
-// <lcov.info> is relative to --root, the folder its relative paths start from (the project's own,
+// <lcov.info> is absolute, or relative to --root, the folder its relative paths start from (the project's own,
 // `.` by default). The diff is from where the branch left --base (origin/main by default; CI gives
 // HEAD^1, the base its merge commit sits on), with the working tree's changes on top. --markdown
 // also writes the report as Markdown, for CI's run summary.
@@ -75,7 +75,7 @@ export function patch(args: string[], env = process.env): Outcome {
 	];
 
 	try {
-		writeFileSync(lcov, absolute(readFileSync(join(root, report), 'utf8'), root));
+		writeFileSync(lcov, absolute(readFileSync(resolve(root, report), 'utf8'), root));
 
 		for (const [command, ...prefix] of RUNNERS) {
 			// A missing command's error has its code.

@@ -5,6 +5,7 @@
 	import StatusPill from '#lib/components/StatusPill.svelte';
 	import type { DjActivity } from '#lib/dj.ts';
 	import { pluralize, timeAgo } from '#lib/format.ts';
+	import { requestHref } from '#lib/requests.ts';
 	import Card from '#lib/ui/Card.svelte';
 	import type { PageProps } from './$types';
 
@@ -55,7 +56,7 @@
 			<h2 class="text-emphasis">Profile</h2>
 			{#if data.pendingUpdate}
 				<p class="text-small text-muted">Your proposed changes are waiting for a moderator.</p>
-				<a href="/dashboard/account/requests/{data.pendingUpdate.rkey}" class="btn-secondary btn-sm self-start">View review request<ArrowRight class="size-4" /></a>
+				<a href={requestHref(data.pendingUpdate)} class="btn-secondary btn-sm self-start">View review request<ArrowRight class="size-4" /></a>
 			{:else}
 				<p class="text-small text-muted">Changes go to a moderator before they're published.</p>
 				<a href="{base}/profile" class="btn-secondary btn-sm self-start"><Pencil class="size-4" />Propose changes</a>

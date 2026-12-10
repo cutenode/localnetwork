@@ -3,7 +3,7 @@ import { COLLECTION } from '#lib/nsid.ts';
 import { ROOT } from '#lib/server/testing/core.ts';
 import { ADMIN, DJ, STRANGER } from '#lib/server/testing/press-kits.ts';
 import { projectServices } from '#lib/server/testing/projects.ts';
-import type { ProjectProfile } from '#lib/types.ts';
+import type { ProjectProfile, RequestView } from '#lib/types.ts';
 import { callRoute, loadRoute } from '#lib/testing/route-event.ts';
 import type { PageServerData } from './$types';
 import { actions, load } from './+page.server.ts';
@@ -38,22 +38,24 @@ afterEach(async () => {
 /** The app with the geocoder off and the managers' sets. */
 const app = () => ({ ...f.t, geocoder: { enabled: false }, sets: f.t.sets });
 
-/** The request page's load for `did` (signed out without one) at `rkey`, with `query`. */
-const loaded = async (did: string | null, rkey: string, query = '') =>
+type Key = Pick<RequestView, 'repoDid' | 'rkey'>;
+
+/** The request page's load for `did` (signed out without one) at the request `key`, with `query`. */
+const loaded = async (did: string | null, key: Key, query = '') =>
 	loadRoute<PageServerData>(load, {
 		app: app(),
 		viewer: did ? await f.t.viewer(did) : null,
-		url: `/dashboard/account/requests/${rkey}${query}`,
-		params: { rkey }
+		url: `/dashboard/account/requests/${key.repoDid}/${key.rkey}${query}`,
+		params: { did: key.repoDid, rkey: key.rkey }
 	});
 
-/** What `did` sends with the `action` at the request `rkey`: what it returns, or the redirect it rejects with. */
-const send = async (action: 'withdraw' | 'revise', did: string, rkey: string, fields: Record<string, string> = {}) =>
+/** What `did` sends with the `action` at the request `key`: what it returns, or the redirect it rejects with. */
+const send = async (action: 'withdraw' | 'revise', did: string, key: Key, fields: Record<string, string> = {}) =>
 	callRoute(actions[action], {
 		app: app(),
 		viewer: await f.t.viewer(did),
-		url: `/dashboard/account/requests/${rkey}?/${action}`,
-		params: { rkey },
+		url: `/dashboard/account/requests/${key.repoDid}/${key.rkey}?/${action}`,
+		params: { did: key.repoDid, rkey: key.rkey },
 		form: fields
 	});
 
@@ -99,13 +101,13 @@ async function withAvatar() {
 it('shows a new project request just sent, with its photo from the requester', async () => {
 	const request = await askCreate(true);
 
-	const data = await loaded(DJ, request.rkey, '?submitted=1');
+	const data = await loaded(DJ, request, '?submitted=1');
 
 	expect(data).toMatchObject({
 		request: { uri: request.uri },
 		project: null,
 		changes: [],
-		avatarUrl: `/dashboard/account/requests/${request.rkey}/avatar`,
+		avatarUrl: `/dashboard/account/requests/${request.repoDid}/${request.rkey}/avatar`,
 		values: { name: 'Low Hum', genres: 'house', city: 'Leipzig' },
 		submitted: true,
 		geocoder: false,
@@ -117,7 +119,7 @@ it('shows what a change request changes, with the published photo it kept', asyn
 	await withAvatar();
 	const request = await askUpdate();
 
-	const data = await loaded(DJ, request.rkey);
+	const data = await loaded(DJ, request);
 
 	expect(data).toMatchObject({
 		project: { uri: f.project.uri },
@@ -131,37 +133,56 @@ it('shows what a change request changes, with the published photo it kept', asyn
 it('shows a new photo a change request proposes, and none when it has none', async () => {
 	const proposed = await askUpdate(true);
 
-	expect((await loaded(DJ, proposed.rkey)).avatarUrl).toBe(`/dashboard/account/requests/${proposed.rkey}/avatar`);
+	expect((await loaded(DJ, proposed)).avatarUrl).toBe(
+		`/dashboard/account/requests/${proposed.repoDid}/${proposed.rkey}/avatar`
+	);
 
-	await send('withdraw', DJ, proposed.rkey);
+	await send('withdraw', DJ, proposed);
 	const plain = await askUpdate();
 
-	expect((await loaded(DJ, plain.rkey)).avatarUrl).toBeNull();
+	expect((await loaded(DJ, plain)).avatarUrl).toBeNull();
 });
 
 it('shows a change request for a project that is gone, with no changes and no set picker', async () => {
 	const request = await askUpdate();
 	await f.t.net.client(ROOT).deleteRecord({ collection: COLLECTION.project, rkey: f.project.uri.split('/').at(-1)! });
 
-	expect(await loaded(DJ, request.rkey)).toMatchObject({ project: null, changes: [], sets: undefined });
+	expect(await loaded(DJ, request)).toMatchObject({ project: null, changes: [], sets: undefined });
 });
 
 it("shows staff anyone's request, and nobody else", async () => {
 	const request = await askCreate();
 
-	expect((await loaded(ADMIN, request.rkey)).request.uri).toBe(request.uri);
-	await expect(loaded(STRANGER, request.rkey)).rejects.toMatchObject({ status: 404 });
-	await expect(loaded(DJ, 'missing')).rejects.toMatchObject({ status: 404 });
-	await expect(loaded(null, request.rkey)).rejects.toMatchObject({ status: 303 });
+	expect((await loaded(ADMIN, request)).request.uri).toBe(request.uri);
+	await expect(loaded(STRANGER, request)).rejects.toMatchObject({ status: 404 });
+	await expect(loaded(DJ, { repoDid: DJ, rkey: 'missing' })).rejects.toMatchObject({ status: 404 });
+	await expect(loaded(null, request)).rejects.toMatchObject({ status: 303 });
+});
+
+it('opens the request of the account its address names when two accounts used the same record key', async () => {
+	const own = await askCreate();
+	// A record key is only unique within one account's records, so STRANGER's request can have DJ's.
+	const twin = { repoDid: STRANGER, rkey: own.rkey, uri: own.uri.replace(`/${DJ}/`, `/${STRANGER}/`) };
+
+	await f.t.requests.index({
+		uri: twin.uri,
+		cid: own.cid,
+		repoDid: STRANGER,
+		value: { kind: 'create', profile: { ...LOW_HUM, name: 'Other Hum' }, createdAt: own.createdAt }
+	});
+
+	expect((await loaded(DJ, own)).request.uri).toBe(own.uri);
+	expect((await loaded(STRANGER, twin)).request.uri).toBe(twin.uri);
+	await expect(loaded(DJ, twin)).rejects.toMatchObject({ status: 404 });
 });
 
 it('withdraws a request, once', async () => {
 	const request = await askCreate();
 
-	expect(await send('withdraw', DJ, request.rkey)).toEqual({ success: 'Request withdrawn' });
-	expect((await f.t.requests.byRkey(request.rkey))?.record.withdrawnAt).toBeDefined();
+	expect(await send('withdraw', DJ, request)).toEqual({ success: 'Request withdrawn' });
+	expect((await f.t.requests.byKey(request.repoDid, request.rkey))?.record.withdrawnAt).toBeDefined();
 
-	expect(await send('withdraw', DJ, request.rkey)).toMatchObject({
+	expect(await send('withdraw', DJ, request)).toMatchObject({
 		status: 400,
 		data: { error: 'This request has already been decided' }
 	});
@@ -172,13 +193,13 @@ it('revises a new project request, keeping its photo', async () => {
 	const avatar = request.record.profile!.avatar!;
 
 	await expect(
-		send('revise', DJ, request.rkey, { ...form, name: 'Low Hum Live', message: 'New name' })
+		send('revise', DJ, request, { ...form, name: 'Low Hum Live', message: 'New name' })
 	).rejects.toMatchObject({
 		status: 303,
-		location: `/dashboard/account/requests/${request.rkey}`
+		location: `/dashboard/account/requests/${request.repoDid}/${request.rkey}`
 	});
 
-	expect((await f.t.requests.byRkey(request.rkey))?.record).toMatchObject({
+	expect((await f.t.requests.byKey(request.repoDid, request.rkey))?.record).toMatchObject({
 		profile: { name: 'Low Hum Live', avatar: { ref: { $link: avatar.ref.$link } } },
 		message: 'New name'
 	});
@@ -187,26 +208,28 @@ it('revises a new project request, keeping its photo', async () => {
 it('revises a request to take its photo off, and one without a photo keeps none', async () => {
 	const pictured = await askCreate(true);
 
-	await expect(send('revise', DJ, pictured.rkey, { ...form, removeAvatar: 'on' })).rejects.toMatchObject({
+	await expect(send('revise', DJ, pictured, { ...form, removeAvatar: 'on' })).rejects.toMatchObject({
 		status: 303
 	});
 
-	expect((await f.t.requests.byRkey(pictured.rkey))?.record.profile?.avatar).toBeUndefined();
+	expect((await f.t.requests.byKey(pictured.repoDid, pictured.rkey))?.record.profile?.avatar).toBeUndefined();
 
 	const plain = await askUpdate();
 
 	await expect(
-		send('revise', DJ, plain.rkey, { name: 'Neon Tide', kind: 'solo', genres: 'techno', city: 'Berlin', country: 'DE' })
+		send('revise', DJ, plain, { name: 'Neon Tide', kind: 'solo', genres: 'techno', city: 'Berlin', country: 'DE' })
 	).rejects.toMatchObject({ status: 303 });
 
-	expect((await f.t.requests.byRkey(plain.rkey))?.record).toMatchObject({ profile: { name: 'Neon Tide' } });
-	expect((await f.t.requests.byRkey(plain.rkey))?.record.profile?.avatar).toBeUndefined();
+	expect((await f.t.requests.byKey(plain.repoDid, plain.rkey))?.record).toMatchObject({
+		profile: { name: 'Neon Tide' }
+	});
+	expect((await f.t.requests.byKey(plain.repoDid, plain.rkey))?.record.profile?.avatar).toBeUndefined();
 });
 
 it('keeps what was typed and says what to fix in a revised profile', async () => {
 	const request = await askCreate();
 
-	expect(await send('revise', DJ, request.rkey, { ...form, genres: '' })).toMatchObject({
+	expect(await send('revise', DJ, request, { ...form, genres: '' })).toMatchObject({
 		status: 400,
 		data: { error: 'Add at least one genre', values: { name: 'Low Hum' } }
 	});
@@ -216,29 +239,29 @@ it("revises a claim's evidence, and clears its message when left blank", async (
 	const request = await askClaim();
 
 	await expect(
-		send('revise', STRANGER, request.rkey, {
+		send('revise', STRANGER, request, {
 			relationship: 'member',
 			evidence: 'Our label page lists me',
 			message: 'Still me'
 		})
 	).rejects.toMatchObject({ status: 303 });
 
-	expect((await f.t.requests.byRkey(request.rkey))?.record).toMatchObject({
+	expect((await f.t.requests.byKey(request.repoDid, request.rkey))?.record).toMatchObject({
 		claim: { relationship: 'member', evidence: 'Our label page lists me' },
 		message: 'Still me'
 	});
 
 	await expect(
-		send('revise', STRANGER, request.rkey, { relationship: 'member', evidence: 'Our label page lists me' })
+		send('revise', STRANGER, request, { relationship: 'member', evidence: 'Our label page lists me' })
 	).rejects.toMatchObject({ status: 303 });
 
-	expect((await f.t.requests.byRkey(request.rkey))?.record.message).toBeUndefined();
+	expect((await f.t.requests.byKey(request.repoDid, request.rkey))?.record.message).toBeUndefined();
 });
 
 it('keeps what was typed and says what to fix in a revised claim', async () => {
 	const request = await askClaim();
 
-	expect(await send('revise', STRANGER, request.rkey, { relationship: 'fan', evidence: 'Trust me' })).toMatchObject({
+	expect(await send('revise', STRANGER, request, { relationship: 'fan', evidence: 'Trust me' })).toMatchObject({
 		status: 400,
 		data: {
 			error: 'Choose how you are connected to the project',
@@ -269,9 +292,9 @@ it('sends a listing request sent back for changes to staff again, with a note an
 		reason: 'Add a photo'
 	});
 
-	await expect(send('revise', DJ, request.rkey, { message: 'Added one' })).rejects.toMatchObject({ status: 303 });
+	await expect(send('revise', DJ, request, { message: 'Added one' })).rejects.toMatchObject({ status: 303 });
 
-	expect(await f.t.requests.byRkey(request.rkey)).toMatchObject({
+	expect(await f.t.requests.byKey(request.repoDid, request.rkey)).toMatchObject({
 		status: 'pending',
 		record: { kind: 'list', message: 'Added one' }
 	});

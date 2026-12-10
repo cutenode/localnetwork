@@ -58,14 +58,14 @@
 	};
 </script>
 
-<Story name="Avatar the site can't show" asChild><ReviewPage {data} params={{ rkey: '3kupdate' }} form={null} /></Story>
+<Story name="Avatar the site can't show" asChild><ReviewPage {data} params={{ did: 'did:plc:dj', rkey: '3kupdate' }} form={null} /></Story>
 
-<Story name="Avatar the site can't show, on a phone" asChild globals={phone}><ReviewPage {data} params={{ rkey: '3kupdate' }} form={null} /></Story>
+<Story name="Avatar the site can't show, on a phone" asChild globals={phone}><ReviewPage {data} params={{ did: 'did:plc:dj', rkey: '3kupdate' }} form={null} /></Story>
 
-<Story name="Claim on a DJ not on Local Network" asChild globals={desktop}><ReviewPage data={djClaim} params={{ rkey: '3kclaim' }} form={null} /></Story>
+<Story name="Claim on a DJ not on Local Network" asChild globals={desktop}><ReviewPage data={djClaim} params={{ did: 'did:plc:dj', rkey: '3kclaim' }} form={null} /></Story>
 
-<Story name="Claim on a DJ not on Local Network, light" asChild globals={desktop} beforeEach={light}><ReviewPage data={djClaim} params={{ rkey: '3kclaim' }} form={null} /></Story>
+<Story name="Claim on a DJ not on Local Network, light" asChild globals={desktop} beforeEach={light}><ReviewPage data={djClaim} params={{ did: 'did:plc:dj', rkey: '3kclaim' }} form={null} /></Story>
 
-<Story name="Claim on a DJ not on Local Network, phone" asChild globals={phone}><ReviewPage data={djClaim} params={{ rkey: '3kclaim' }} form={null} /></Story>
+<Story name="Claim on a DJ not on Local Network, phone" asChild globals={phone}><ReviewPage data={djClaim} params={{ did: 'did:plc:dj', rkey: '3kclaim' }} form={null} /></Story>
 
-<Story name="Claim on a DJ not on Local Network, phone, light" asChild globals={phone} beforeEach={light}><ReviewPage data={djClaim} params={{ rkey: '3kclaim' }} form={null} /></Story>
+<Story name="Claim on a DJ not on Local Network, phone, light" asChild globals={phone} beforeEach={light}><ReviewPage data={djClaim} params={{ did: 'did:plc:dj', rkey: '3kclaim' }} form={null} /></Story>

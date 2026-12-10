@@ -26,7 +26,7 @@ const base = {
 };
 
 it('confirms a sent request in plain words, without where the record is stored', async () => {
-	await render(Page, { params: { rkey: '3kupdate' }, data: base, form: null });
+	await render(Page, { params: { did: 'did:plc:dj', rkey: '3kupdate' }, data: base, form: null });
 
 	await expect.element(page.getByRole('heading', { level: 1 })).toHaveTextContent('Changes: Neon Tide');
 	await expect.element(page.getByText('Sent to staff. Nothing needed from you.')).toBeInTheDocument();
@@ -36,7 +36,7 @@ it('confirms a sent request in plain words, without where the record is stored',
 
 it('shows an approved request as the changes it published', async () => {
 	await render(Page, {
-		params: { rkey: '3kupdate' },
+		params: { did: 'did:plc:dj', rkey: '3kupdate' },
 		data: {
 			...base,
 			submitted: false,
@@ -59,7 +59,7 @@ it('says when the requester deleted what a decided request said', async () => {
 	};
 
 	const { rerender } = await render(Page, {
-		params: { rkey: '3kupdate' },
+		params: { did: 'did:plc:dj', rkey: '3kupdate' },
 		data: { ...base, submitted: false, request: request('update', decided) },
 		form: null
 	});
@@ -85,7 +85,7 @@ it('lets a DJ sent back for changes send their listing request again once their 
 	});
 
 	const { rerender } = await render(Page, {
-		params: { rkey: '3klist' },
+		params: { did: 'did:plc:dj', rkey: '3klist' },
 		data: { ...base, submitted: false, request: listing },
 		form: null
 	});
