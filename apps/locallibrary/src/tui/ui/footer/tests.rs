@@ -65,6 +65,35 @@ fn one_esc_says_a_second_quits() {
     assert_eq!(keys.trim(), "esc again to quit");
 }
 
+/// The keys row while `asked` waits for a name and `typed` is typed so far.
+fn prompt_row(asked: &str, typed: &str, width: u16) -> String {
+    let (mut app, _dir) = app_with(library());
+    let purpose = crate::tui::edits::PromptFor::NewFolder;
+    let prompt = crate::tui::edits::Prompt { label: asked.into(), text: typed.into(), purpose, root: "/".into() };
+    app.modal = Some(Modal::Prompt(prompt));
+    rows(&mut app, width).1
+}
+
+/// At 70 columns, a question as wide as the row is cut short so what's typed and the cursor show.
+#[test]
+fn a_long_question_leaves_room_for_whats_typed() {
+    let asked = "New playlist with [a]pendics.shuffle - A1 - It's In The Eye Of The Beholder";
+    let keys = prompt_row(asked, "late night", 70);
+    assert!(keys.contains(&format!("late night{}", icons::CURSOR.get())), "{keys:?}");
+    assert!(keys.contains("New playlist with [a]pendics") && keys.contains('…'), "{keys:?}");
+}
+
+/// However long the question, the end of what's typed and the cursor after it are on the keys row.
+#[hegel::test(test_cases = 100)]
+fn prop_whats_typed_and_the_cursor_always_show(tc: hegel::TestCase) {
+    let asked: String = tc.draw(gs::text().alphabet("abc -'.").max_size(200));
+    let typed: String = tc.draw(gs::text().alphabet("xyz ").max_size(40));
+    let width = tc.draw(gs::integers::<u16>().min_value(22).max_value(200));
+    let keys = prompt_row(&asked, &typed, width);
+    let end = typed_tail(&typed, TYPED_ROOM - 1);
+    assert!(keys.contains(&format!("{end}{}", icons::CURSOR.get())), "{keys:?} at {width}");
+}
+
 /// The status row: what's under way on the left with how to stop it, where things are on the
 /// right, the space left only where a drive's in view, and the room between them for a message.
 #[test]
