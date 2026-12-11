@@ -395,7 +395,7 @@ impl App {
                 View::Profile => profile::switch_pane(self),
                 View::Mixes => mix::switch_pane(self),
                 View::Drives => self.cycle_drive_pane(back),
-                View::Prepare => {}
+                View::Prepare => crate::tui::prepare::next_group(self, back),
             },
             Act::Search => {
                 self.searching = true;

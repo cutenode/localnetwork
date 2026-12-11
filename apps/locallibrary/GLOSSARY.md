@@ -229,6 +229,22 @@ _Avoid_: session, play log
 Getting drives ready before a gig, and the player's view of those jobs.
 _Avoid_: set prep, gig prep, pre-flight
 
+**Step**:
+A row of Prepare: one job, with its letter in `e` and where it stands. Running a step starts its job.
+_Avoid_: task, item
+
+**Tonight**:
+Prepare's steps for a set, in the order they're run: drives, player models, save, sync, pack, check, eject.
+_Avoid_: checklist (for the group), pre-flight
+
+**Fix**:
+Prepare's steps that put a drive right, each on its own: bring back a playlist, replay edits, fill the smart playlists, undo.
+_Avoid_: repair (that's `drive verify --repair`, from a good copy), recovery
+
+**Player model**:
+A CDJ or controller the drive will be played on, remembered for its library. A check tests the drive against them, and without any it only warns.
+_Avoid_: deck (that's the player's own), hardware
+
 ## The player
 
 **Source**:

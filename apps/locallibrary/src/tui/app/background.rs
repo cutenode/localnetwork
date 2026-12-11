@@ -349,6 +349,7 @@ impl App {
                 // selected drive. Mounted somewhere else since, it's followed there.
                 let last = self.last_backup.take().and_then(|k| Some(DriveKey { root: self.mounted(&k)?, ..k }));
                 self.last_backup = last;
+                self.prepare_states.forget();
                 if !added.is_empty() {
                     let names: Vec<String> = added.iter().map(|r| self.drive_label(r)).collect();
                     self.toast(format!("{} plugged in", names.join(", ")), Level::Info);
@@ -528,6 +529,7 @@ impl App {
                     s.mounted
                 });
                 self.status = Some(r);
+                self.prepare_states.forget();
             }
             Msg::History(r) => {
                 self.history = Some(r);

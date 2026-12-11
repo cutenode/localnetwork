@@ -128,7 +128,7 @@ pub(in crate::tui) fn clip(s: &str, max: usize) -> String {
 }
 
 /// Keep spans from the front while they fit in `max` columns, cutting the last one short.
-pub(super) fn fit(spans: Vec<Span<'_>>, max: usize) -> Vec<Span<'_>> {
+pub(in crate::tui) fn fit(spans: Vec<Span<'_>>, max: usize) -> Vec<Span<'_>> {
     let mut out = Vec::new();
     let mut used = 0;
     for s in spans {
@@ -184,7 +184,7 @@ pub(super) fn input_line(
 
 /// `s` in lines of at most `width` columns, broken between words, and inside words too long
 /// for a line (paths, say).
-pub(super) fn wrap_text(s: &str, width: usize) -> Vec<String> {
+pub(in crate::tui) fn wrap_text(s: &str, width: usize) -> Vec<String> {
     let width = width.max(1);
     let mut out = vec![String::new()];
     for word in s.split(' ') {

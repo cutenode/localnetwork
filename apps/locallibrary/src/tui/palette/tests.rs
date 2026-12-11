@@ -415,9 +415,9 @@ fn e_opens_a_panes_actions() {
     let Some(Modal::Pick(p)) = &app.modal else { panic!("no menu") };
     assert_eq!(p.title, "Actions · Prepare");
     assert_eq!((p.items[0].label.as_str(), p.items[0].detail.as_str()), ("run", "enter"));
-    assert!(p.items.iter().any(|i| i.label == "eject the drive" && i.detail == "d"));
+    assert!(p.items.iter().any(|i| i.label == "eject the drive" && i.detail == "e"));
     press(&mut app, "\n");
-    assert!(app.job.is_some(), "the first job selected, a check, runs");
+    assert_eq!(last_message(&app), "drives: can't pick them here yet", "the first step selected runs");
 
     for (view, first) in [(View::Mixes, "open · play from"), (View::Profile, "open")] {
         let (mut app, _dir) = blank(view);

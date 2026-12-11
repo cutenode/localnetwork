@@ -14,6 +14,7 @@ mod strip;
 
 pub(super) use chrome::*;
 use deck::{draw_deck, end_style};
+pub(super) use drives::standing;
 use drives::*;
 pub(super) use footer::Footer;
 pub(super) use header::Header;

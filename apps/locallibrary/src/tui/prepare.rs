@@ -1,80 +1,320 @@
-//! The Prepare view: the jobs that get a drive ready for a set, each what the palette runs. Those
-//! with no key elsewhere live here (the actions menu, `e`, has each by its letter), and a row that
-//! can't run now says why.
+//! The Prepare view: a checklist for getting tonight's drives ready, run top to bottom, then the
+//! jobs that put a drive right. Each row is a step of [`STEPS`], says where it stands, and runs
+//! what the palette runs. The actions menus (`e`, here and in the Drives view) offer the same
+//! steps by the same letters, and a row that can't run now says why.
 
+use std::borrow::Cow;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::LazyLock;
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
-use ratatui::text::{Line, Span};
+use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{List, ListItem};
 use unicode_width::UnicodeWidthStr;
 
-use super::app::App;
+use super::app::{App, Level};
 use super::icons;
 use super::keymap::{self, Act, Scope};
-use super::theme::{self, dim, faint, fg, text};
-use super::ui::{Scrolled, block, clip, pane_title};
+use super::theme::{self, bold, dim, faint, fg, text};
+use super::ui::{block, clip, fit, pane_title, wrap_text};
 
-const JOBS: [Act; 13] = [
-    Act::Check,
-    Act::SetPrep,
-    Act::SyncGroup,
-    Act::Pack,
-    Act::Pull,
-    Act::RestorePlaylist,
-    Act::Replay,
-    Act::SmartList,
-    Act::SmartApply,
-    Act::SmartNew,
-    Act::ExportList,
-    Act::Eject,
-    Act::Refresh,
-];
+mod state;
 
-/// The gap between a job's name and what it does.
-const GAP: usize = 3;
-/// Room for a job's key.
+/// Where a step sits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Group {
+    /// The checklist for a set, in the order it's run.
+    Tonight,
+    /// What puts a drive right, each on its own.
+    Fix,
+}
+
+impl Group {
+    fn title(self) -> &'static str {
+        match self {
+            Group::Tonight => "Tonight:",
+            Group::Fix => "Fix:",
+        }
+    }
+}
+
+/// A step: what it runs, what the row calls it, its letter in the actions menus, its group, and
+/// where it stands now (nothing to say: no spans).
+pub struct Step {
+    /// `None` where the player can't do the step yet: the row says why instead.
+    pub act: Option<Act>,
+    pub label: &'static str,
+    pub letter: char,
+    pub group: Group,
+    state: fn(&App, &Path) -> Vec<Span<'static>>,
+    /// A step with no act: what it's for, and why it can't run here.
+    about: &'static str,
+    why: &'static str,
+}
+
+fn step(act: Act, label: &'static str, letter: char, group: Group) -> Step {
+    Step { act: Some(act), label, letter, group, state: state::none, about: "", why: "" }
+}
+
+fn later(label: &'static str, letter: char, about: &'static str, why: &'static str) -> Step {
+    Step { act: None, label, letter, group: Group::Tonight, state: state::none, about, why }
+}
+
+impl Step {
+    fn shows(mut self, state: fn(&App, &Path) -> Vec<Span<'static>>) -> Step {
+        self.state = state;
+        self
+    }
+}
+
+/// The steps, in the order they're listed and run. A letter is the label's first where that's
+/// free, else the one the actions menus gave the job before (Pack's `p` is Players' now, so it
+/// takes its next free letter).
+pub static STEPS: LazyLock<[Step; 11]> = LazyLock::new(|| {
+    [
+        later(
+            "drives",
+            'd',
+            "the open drive and its library's others plugged in, which the steps below act on",
+            "can't pick them here yet",
+        )
+        .shows(state::drives),
+        step(Act::Players, "players", 'p', Group::Tonight),
+        step(Act::Pull, "save", 's', Group::Tonight).shows(state::save),
+        step(Act::SyncGroup, "sync", 'y', Group::Tonight).shows(state::sync),
+        step(Act::Pack, "pack", 'a', Group::Tonight).shows(state::pack),
+        step(Act::SetPrep, "check", 'c', Group::Tonight).shows(state::check),
+        step(Act::Eject, "eject", 'e', Group::Tonight).shows(state::eject),
+        step(Act::RestorePlaylist, "bring back a playlist", 'b', Group::Fix),
+        step(Act::Replay, "replay edits rekordbox overwrote", 'r', Group::Fix),
+        step(Act::SmartApply, "fill the smart playlists", 'f', Group::Fix),
+        step(Act::Undo, "undo the last change", 'u', Group::Fix).shows(state::undo),
+    ]
+});
+
+/// Under this many columns, what a step does goes on the lines under it.
+const WIDE: u16 = 100;
+/// Room for the groups' titles.
+const GROUP: usize = 9;
+/// Room for a step's key in the view.
 const KEY: usize = 3;
+/// The gap between columns.
+const GAP: usize = 2;
+/// Spaces to pad with, borrowed rather than made each frame.
+const SPACES: &str = "                                                                                ";
 
-/// A job's row as far as the keymap's names say it: its name padded to the widest, and what it
-/// does. Its key is looked up as it's drawn, since the keys can change while the player runs.
+/// `n` spaces, as many as [`SPACES`] holds at most.
+fn pad(n: usize) -> &'static str {
+    &SPACES[..n.min(SPACES.len())]
+}
+
+/// A step's row as far as it never changes: its group's title (on the group's first row), its
+/// label padded to its group's widest (and that width), and what it does.
 struct Row {
-    act: Act,
-    name: String,
+    group: String,
+    label: String,
+    width: usize,
     about: &'static str,
 }
 
-/// The widest job name and each job's row, worked out once: looking them up in the keymap every
-/// frame was a third of what listing all thirteen jobs added to a frame.
-static ROWS: LazyLock<(usize, Vec<Row>)> = LazyLock::new(|| {
-    let name_w = JOBS.iter().map(|a| keymap::name(*a).width()).max().unwrap_or(0);
-    let rows = JOBS
-        .iter()
-        .map(|&act| Row { act, name: format!("{:<name_w$}", keymap::name(act)), about: keymap::about(act) })
-        .collect();
-    (name_w, rows)
+/// Each step's row, worked out once: looking what a job does up in the keymap every frame was a
+/// third of what listing the jobs added to a frame.
+static ROWS: LazyLock<Vec<Row>> = LazyLock::new(|| {
+    let widest = |g: Group| STEPS.iter().filter(|s| s.group == g).map(|s| s.label.width()).max().unwrap_or(0);
+    let row = |(i, s): (usize, &Step)| {
+        let first = i == 0 || STEPS[i - 1].group != s.group;
+        let group = if first { s.group.title() } else { "" };
+        let w = widest(s.group);
+        let about = s.act.map_or(s.about, keymap::about);
+        Row { group: format!("{group:<GROUP$}"), label: format!("{:<w$}", s.label), width: w, about }
+    };
+    STEPS.iter().enumerate().map(row).collect()
 });
+
+/// Each step's key in the view, padded to its column, and the frame's "more in" with the palette's
+/// key: looked up once while the keys stay as they are, since a frame looking them up searched the
+/// keymap once a step.
+struct Keys {
+    steps: Vec<Option<String>>,
+    more: String,
+}
+
+fn keys() -> Rc<Keys> {
+    keymap::effective::memo(
+        |_: &()| true,
+        || (),
+        || {
+            let key = |act: Act| keymap::key_name(&[Scope::Prepare, Scope::Global], act);
+            Keys {
+                steps: STEPS.iter().map(|s| s.act.and_then(key).map(|k| format!("{k:<KEY$}"))).collect(),
+                more: key(Act::Palette).map(|k| format!(" more in {k} ")).unwrap_or_default(),
+            }
+        },
+    )
+}
 
 /// Whether this view is where `act` lives.
 pub fn holds(act: Act) -> bool {
-    JOBS.contains(&act)
+    jobs().any(|a| a == act)
 }
 
-/// The jobs, in the view's order.
-pub fn jobs() -> &'static [Act] {
-    &JOBS
+/// The steps' jobs, in the view's order.
+pub fn jobs() -> impl Iterator<Item = Act> {
+    STEPS.iter().filter_map(|s| s.act)
+}
+
+/// `act`'s letter in the actions menus, when it's a step.
+pub fn letter(act: Act) -> Option<char> {
+    STEPS.iter().find(|s| s.act == Some(act)).map(|s| s.letter)
 }
 
 pub fn len() -> usize {
-    JOBS.len()
+    STEPS.len()
 }
 
-/// Enter: run the job selected.
+/// Tab: the first step of the next group (shift-tab: of the one before), round to the first.
+pub fn next_group(app: &mut App, back: bool) {
+    let at = app.prepare.selected().unwrap_or(0).min(STEPS.len() - 1);
+    let starts: Vec<usize> = (0..STEPS.len()).filter(|&i| i == 0 || STEPS[i - 1].group != STEPS[i].group).collect();
+    let here = starts.iter().rposition(|&s| s <= at).unwrap_or(0);
+    let to = if back { (here + starts.len() - 1) % starts.len() } else { (here + 1) % starts.len() };
+    app.prepare.select(Some(starts[to]));
+}
+
+/// Enter: run the step selected, or say why it can't run here.
 pub fn run(app: &mut App) {
-    if let Some(&act) = app.prepare.selected().and_then(|i| JOBS.get(i)) {
-        app.perform(act, None);
+    let Some(step) = app.prepare.selected().and_then(|i| STEPS.get(i)) else { return };
+    match step.act {
+        Some(act) => app.perform(act, None),
+        None => app.toast(format!("{}: {}", step.label, step.why), Level::Info),
     }
+}
+
+/// Each step's state as last worked out, and the drive and look it was worked out for. A frame
+/// reads it, and works it out again only when the drive open or the look has changed, or when
+/// what it's made from says it changed ([`States::forget`]): the drives' status, the drive list,
+/// the last check, the last change.
+#[derive(Default)]
+pub struct States {
+    made_for: Option<(Option<PathBuf>, theme::Look)>,
+    spans: Vec<Vec<Span<'static>>>,
+    /// Each step's help as last clipped (see [`Clipped`]).
+    clipped: Vec<Clipped>,
+}
+
+/// What a step does (and why it can't run), the room it had and what of it was shown. Clipping
+/// measures the text again for each character it keeps, so a frame clips it again only when the
+/// text or its room has changed.
+#[derive(Default)]
+struct Clipped {
+    help: String,
+    room: usize,
+    shown: String,
+}
+
+impl Clipped {
+    fn of(&mut self, help: &str, room: usize) -> String {
+        if self.help != help || self.room != room {
+            *self = Clipped { help: help.to_string(), room, shown: clip(help, room) };
+        }
+        self.shown.clone()
+    }
+}
+
+impl States {
+    /// Work the states out again for the next frame.
+    pub fn forget(&mut self) {
+        self.made_for = None;
+    }
+}
+
+/// Each step's state for the drive open now, worked out only when it has to be.
+fn refresh(app: &mut App) {
+    let root = app.loaded.as_ref().map(|l| l.root());
+    let look = theme::look();
+    let made = app.prepare_states.made_for.as_ref().is_some_and(|(r, l)| r.as_deref() == root && *l == look);
+    if made {
+        return;
+    }
+    let spans = STEPS.iter().map(|s| root.map_or_else(Vec::new, |r| (s.state)(app, r))).collect();
+    app.prepare_states.made_for = Some((root.map(Path::to_path_buf), look));
+    app.prepare_states.spans = spans;
+}
+
+/// Each step's lines in a pane `width` columns wide: its name, key and state (as `states` has it),
+/// and what it does beside them (clipped as `clipped` last had it), or under them below [`WIDE`]
+/// columns.
+fn rows<'s>(
+    app: &App,
+    states: &'s [Vec<Span<'static>>],
+    clipped: &mut Vec<Clipped>,
+    keys: &'s Keys,
+    width: u16,
+) -> Vec<Text<'s>> {
+    clipped.resize_with(STEPS.len(), Clipped::default);
+    let room = width.saturating_sub(3) as usize;
+    let state_w = states.iter().map(|s| s.iter().map(Span::width).sum::<usize>()).max().unwrap_or(0);
+    let (heading, key_style) = (bold(theme::current().dim), theme::key());
+    let state_of = |i: usize| states.get(i).into_iter().flatten().map(|s| Span::styled(s.content.as_ref(), s.style));
+    STEPS
+        .iter()
+        .zip(&*ROWS)
+        .enumerate()
+        .map(|(i, (step, row))| {
+            let why = match step.act {
+                Some(act) => app.unavailable(act),
+                None => Some(step.why.to_string()),
+            };
+            let (style, help) = match &why {
+                Some(why) => (faint(), Cow::Owned(format!("{why} · {}", row.about))),
+                None => (text(), Cow::Borrowed(row.about)),
+            };
+            let mut line = vec![
+                Span::styled(row.group.as_str(), heading),
+                Span::styled(row.label.as_str(), style),
+                Span::raw(pad(GAP)),
+                keys.steps[i].as_deref().map_or(Span::raw(pad(KEY)), |k| Span::styled(k, key_style)),
+            ];
+            let used = GROUP + row.width + GAP + KEY;
+            let help_style = if why.is_some() { faint() } else { dim() };
+            if width >= WIDE {
+                let shown: usize = state_of(i).map(|s| s.width()).sum();
+                line.extend(state_of(i));
+                // A screen reader skips the padding: the dot keeps the state apart from what follows.
+                if state_w > 0 {
+                    line.push(Span::raw(pad(state_w - shown)));
+                    line.push(Span::styled(if shown > 0 { " · " } else { pad(3) }, faint()));
+                }
+                let rest = room.saturating_sub(used + state_w + if state_w > 0 { 3 } else { 0 });
+                line.push(Span::styled(clipped[i].of(&help, rest), help_style));
+                return Text::from(Line::from(line));
+            }
+            line.extend(fit(state_of(i).collect(), room.saturating_sub(used)));
+            let mut lines = vec![Line::from(line)];
+            let wrapped = wrap_text(&help, room.saturating_sub(GROUP + 1));
+            lines.extend(
+                wrapped.into_iter().map(|l| Line::from(vec![Span::raw(pad(GROUP)), Span::styled(l, help_style)])),
+            );
+            Text::from(lines)
+        })
+        .collect()
+}
+
+/// The step drawn at `line` of the list (0 its first line inside the frame), as scrolled now.
+pub fn row_at(app: &App, line: usize) -> Option<usize> {
+    let keys = keys();
+    // Only the rows' heights count here, which clipping leaves as they are.
+    let rows = rows(app, &app.prepare_states.spans, &mut Vec::new(), &keys, app.areas.prepare.width);
+    let mut top = 0;
+    for (i, row) in rows.iter().enumerate().skip(app.prepare.offset()) {
+        top += row.height();
+        if line < top {
+            return Some(i);
+        }
+    }
+    None
 }
 
 pub fn draw(f: &mut Frame, app: &mut App, area: Rect) {
@@ -84,34 +324,21 @@ pub fn draw(f: &mut Frame, app: &mut App, area: Rect) {
         Some(d) => Span::styled(format!(" on {d} "), dim()),
         None => Span::styled(" no drive open ", faint()),
     };
-    let width = area.width.saturating_sub(3) as usize;
-    let (name_w, rows) = &*ROWS;
-    let room = width.saturating_sub(name_w + GAP + KEY);
-    let items: Vec<ListItem> = rows
-        .iter()
-        .map(|row| {
-            let key = keymap::key_name(&[Scope::Prepare, Scope::Global], row.act).unwrap_or_default();
-            let (name, about) = match app.unavailable(row.act) {
-                Some(why) => {
-                    let said = format!("{why} · {}", row.about);
-                    (Span::styled(row.name.as_str(), faint()), Span::styled(clip(&said, room), faint()))
-                }
-                None => (Span::styled(row.name.as_str(), text()), Span::styled(clip(row.about, room), dim())),
-            };
-            ListItem::new(Line::from(vec![
-                name,
-                Span::raw(" ".repeat(GAP)),
-                Span::styled(format!("{key:<KEY$}"), theme::key()),
-                about,
-            ]))
-        })
-        .collect();
+    let keys = keys();
+    refresh(app);
+    let mut states = std::mem::take(&mut app.prepare_states);
+    let rows = rows(app, &states.spans, &mut states.clipped, &keys, area.width);
+    let items: Vec<ListItem> = rows.into_iter().map(ListItem::new).collect();
+    let frame = block(pane_title("Prepare", true), true)
+        .title_top(Line::from(on).right_aligned())
+        // The jobs that need the Library's search or list are in the commands.
+        .title_bottom(Line::styled(keys.more.as_str(), faint()).right_aligned());
     let list = List::new(items)
-        .block(block(pane_title("Prepare", true), true).title_top(Line::from(on).right_aligned()))
+        .block(frame)
         .highlight_style(theme::selected())
         .highlight_symbol(Span::styled(icons::SELECTED.get(), fg(theme::current().accent)));
-    app.prepare.fit(area.height.saturating_sub(2) as usize, JOBS.len());
     f.render_stateful_widget(list, area, &mut app.prepare);
+    app.prepare_states = states;
 }
 
 #[cfg(test)]
