@@ -197,8 +197,11 @@
   );
 
   // "Get all" runs what is listed, so hiding is also how a batch is
-  // chosen; the counts in the header are of everything collected.
-  const left = $derived(visible.filter((row) => !settled(row)).length);
+  // chosen; the counts in the header are of everything collected. A gate
+  // already opened on its own page is the person's to finish there, so "get
+  // all" leaves it be rather than opening it over them again. Its own Get
+  // still does.
+  const batch = $derived(visible.filter((row) => !settled(row) && row.state !== 'opened'));
 
   const saved = $derived(rows.filter((row) => row.state === 'done').length);
 
@@ -519,14 +522,17 @@
 
         if (filename) row.label = filename;
 
-        // Something the walk did on the person's own account (a Spotify follow)
-        // is the row's line, unless the name needs saying more.
-        if (result.note) row.detail = result.note;
-
-        // Chrome would not take the name the file came with, so it was saved
-        // without one. It is in the download folder rather than the site's,
-        // under whatever Chrome called it: worth a line, not a failure.
-        if (renamed) row.detail = 'saved, but Chrome renamed it — check your downloads folder';
+        // What the walk did on the person's behalf (the address handed over, a
+        // Spotify follow) is said whatever else is. So is a name Chrome would
+        // not take: the file was saved without one, in the download folder
+        // rather than the site's, which is worth a line, not a failure.
+        row.detail = [
+          result.emailed && 'gave the gate your email',
+          result.followed && `followed ${result.followed} on Spotify, saved the track`,
+          renamed && 'saved, but Chrome renamed it. check your downloads folder',
+        ]
+          .filter(Boolean)
+          .join(' · ');
         // The transfer is the browser's from here, and outlives this popup, so
         // the row calls it saved as soon as it starts; onDownloadChanged below
         // corrects that if it does not finish while the panel is open.
@@ -641,16 +647,16 @@
     {#if visible.length > 0}
       <Button
         size="sm"
-        disabled={running || left === 0}
+        disabled={running || batch.length === 0}
         title="saves Hypeddit files here, then opens the other gates one by one"
-        onclick={() => run(visible)}
+        onclick={() => run(batch)}
       >
         {#if running}
           <LoaderCircle class="animate-spin" />downloading…
-        {:else if left === 0}
+        {:else if batch.length === 0}
           <Check />all done
         {:else}
-          <Download />{`get all (${left})`}
+          <Download />{`get all (${batch.length})`}
         {/if}
       </Button>
     {/if}

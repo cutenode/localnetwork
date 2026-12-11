@@ -28,16 +28,16 @@ which shops the Manager's search badges point at, including ones you add (see
 rows carry the same badges), and whether an opened row's words are
 put into Title Case (see [Title Case](#title-case)). Those are typed or ticked once and never
 thought about again, which is what makes them settings rather than one panel's
-options; a failed row that wants one opens this sheet. One section is not a setting at all: most of what the
-extension has saved (the marks, the Manager's list, the artists list, the
-session queue, the search sites you added and three panel options) goes out
-to one JSON file there and
-reads back in, adding to what is here unless a switch is turned on to replace
-it (see [Saving and restoring it all](#saving-and-restoring-it-all)). The last,
-**about**, says which version this is (and the commit it was built from), and
-its **report a bug** link opens GitHub's bug form in a tab with the version,
-the browser and the tool you were in already filled in. Only one sheet is up
-at a time.
+options; a failed row that wants one opens this sheet. Two sections are not
+settings at all. **about** says which version this is (and the commit it was
+built from), and its **report a bug** link opens GitHub's bug form in a tab
+with the version, the browser and the tool you were in already filled in. The
+last, **your data**, writes most of what the extension has saved (the marks,
+the Manager's list, the artists list, the session queue, the search sites you
+added and three panel options) out to one JSON file and reads it back in, adding to what is here unless a switch is turned on to replace
+it (see [Saving and restoring it all](#saving-and-restoring-it-all)). Each
+section folds away from its title, and stays folded for the browser session.
+Only one sheet is up at a time.
 
 Current tools:
 
@@ -152,17 +152,18 @@ extension deletes details that older versions kept for longer.
   address and name from Settings if the gate asks for them, then the download
   request. Hypeddit's privacy policy says it shares that address with the
   artist, with the service it checks addresses with, and with its marketing
-  providers. The file is then downloaded from the address Hypeddit gives,
-  which can be on another host. If a walk started from a SoundCloud page ends
-  anywhere but a saved file, the gate, or the file's address, opens in a new
-  tab beside it.
+  providers. In the Downloader the row says when a gate was given it. The
+  file is then downloaded from the address Hypeddit gives, which can be on
+  another host. If a walk started from a SoundCloud page ends anywhere but a
+  saved file, the gate, or the file's address, opens in a new tab beside it.
 - **Spotify, through Hypeddit.** For a Hypeddit gate with a Spotify step, the
   extension opens the Spotify sign-in link from the gate page in a background
   tab, and closes it once it is back on Hypeddit, or after about 12 seconds.
   Once you have said yes to Hypeddit's Spotify app, Hypeddit follows the
   artist and saves the track on your own Spotify account. In the Downloader
-  the row names the artist; from the Download button on a SoundCloud page,
-  nothing says so.
+  the row names the artist. From the Download button on a SoundCloud page, a
+  note on the page says "followed the artist on Spotify". Those words are on
+  SoundCloud's page, so SoundCloud can read them.
 - **Droploud, Pump Your Sound and Laylo.** **Get**, or the Download button on
   a SoundCloud track that links to one, opens the gate in a tab, and the next
   one opens in that tab by itself after a file lands. On Droploud and Laylo
@@ -289,6 +290,8 @@ src/
                        HintSwitch, …
     components/StateTransfer.svelte  the settings sheet's backup section: the
                        whole saved state out to a JSON file and back
+    components/SettingsSection.svelte  a settings sheet section that folds
+                       away from its title
     components/ui/     shadcn-svelte's components, copied in
     selection.svelte.ts  the tracks ticked in a list, and the mode that shows
                        the tick boxes — the batch a marker is then put on
@@ -2856,8 +2859,8 @@ sequenceDiagram
   W->>O: WALK_GATE
   O->>W: ROUND_TRIP, a sign-in tab
   W-->>O: whether the tab came back
-  O-->>W: file to save, or where to open
-  W-->>C: saved, mark
+  O-->>W: file to save and whether it followed, or where to open
+  W-->>C: saved, mark, followed
   P->>W: OPEN_GATES
   G->>W: GATE_PAGE_HELLO
   W->>O: READ_PREFS

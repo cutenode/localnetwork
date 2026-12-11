@@ -51,6 +51,8 @@ export type Row = {
 	/** The names a list gained over its base. */
 	added: string[];
 	allowance: number;
+	/** What the metric counts, from its budget file. */
+	measures: string;
 };
 
 const BUDGETS = 'benchmarks/budgets';
@@ -83,10 +85,10 @@ export function grownBy(base: Value, head: Value): number {
 
 /** Each metric of `budget`, compared: a metric missing from `base` (a new one, or no base at all) has no growth. */
 export function compared(area: string, budget: Budget, base: Measured | undefined, head: Measured): Row[] {
-	return Object.entries(budget.metrics).map(([name, { allowance, unit }]) => {
+	return Object.entries(budget.metrics).map(([name, { allowance, unit, measures }]) => {
 		const metric = `${area}/${name}`;
 		const [before, after] = [base?.[name], head[name]];
-		const row: Row = { metric, unit, base: before, head: after, added: [], allowance };
+		const row: Row = { metric, unit, base: before, head: after, added: [], allowance, measures };
 
 		if (before === undefined || after === undefined) return row;
 
@@ -94,10 +96,14 @@ export function compared(area: string, budget: Budget, base: Measured | undefine
 	});
 }
 
-/** What fails in `rows`: growth past each allowance times `entries`, plus what `raised` declares for the metric. */
+/**
+ * What fails in `rows`: growth past each allowance times `entries`, plus what `raised` declares for the
+ * metric. Each line ends with what the metric measures, so a reader of the run's summary needn't open
+ * its budget file.
+ */
 export function problems(rows: Row[], entries: number, raised: Map<string, number>): string[] {
-	return rows.flatMap(({ metric, unit, head, growth, added, allowance }) => {
-		if (head === undefined) return [`${metric}: not measured`];
+	return rows.flatMap(({ metric, unit, head, growth, added, allowance, measures }) => {
+		if (head === undefined) return [`${metric}: not measured. Measures: ${measures}`];
 
 		const room = allowance * entries + (raised.get(metric) ?? 0);
 
@@ -106,7 +112,7 @@ export function problems(rows: Row[], entries: number, raised: Map<string, numbe
 		const trailer = `Budget-Raise: ${metric} +${suggested(metric, growth - room)}: <why>`;
 
 		return [
-			`${metric}: ${what}, ${growth - room} over what's allowed: if it's meant, add a commit with the trailer \`${trailer}\``
+			`${metric}: ${what}, ${growth - room} over what's allowed: if it's meant, add a commit with the trailer \`${trailer}\`. Measures: ${measures}`
 		];
 	});
 }

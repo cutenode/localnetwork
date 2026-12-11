@@ -176,9 +176,6 @@ jobs:
               # token-exchange services the account plugins name.
               - '.github/ISSUE_TEMPLATE/locallibrary-bug.yml'
               - 'apps/web/src/lib/server/token-exchange/services.json'
-              # The HappyView the website is deployed with, which src/atmosphere/directory/tests.rs
-              # checks is the one locallibrary reads.
-              - '.railway/railway.ts'
               - '!**/*.md'
               - '!apps/locallibrary/bombadil/**'
               - '!apps/locallibrary/assets/icon.svg'
@@ -380,15 +377,15 @@ jobs:
               - '!apps/web/lighthouserc.cjs'
               - '!apps/web/**/__screenshots__/**'
             # What the e2e tests run: the app as `pnpm dev` serves it, on the dev network and seed
-            # data, and the guides they open (app.e2e.ts follows locallibrary's install guide, whose
-            # neighbours are in the order its README links them). Left out: the unit, integration and
+            # data, and which guides there are (app.e2e.ts opens locallibrary's install guide). The
+            # guides' text is the docs job's: it checks their titles, their order and axe on each.
+            # Left out: the unit, integration and
             # build tests, stories and Storybook (locallibrary's terminal widgets' among them,
             # src/lib/tui), the app's own docs, and what only Lighthouse and the Docker image read.
             # Vite's config loads .storybook/captures.ts, stub-players.ts and screens-browser.ts.
-            web_e2e:
+            web_e2e: &web_e2e
               - 'apps/web/**'
-              - 'apps/locallibrary/{README.md,docs/install.md}'
-              - added|deleted|renamed: 'apps/*/docs/*.md'
+              - added|deleted|renamed: 'apps/{locallibrary/README,*/docs/*}.md'
               - 'packages/tokens/**'
               - 'lexicons/**'
               - 'flags/**'
@@ -415,10 +412,9 @@ jobs:
             # that starts it (tests/docker.test.ts), which runs the dev network from the workspace.
             # Left out: the app's other tests, stories (src/lib/tui is only stories), its docs and the
             # configs only they read. The guides' text is bundled as it is, so only which there are
-            # can break the build, and only install.md's the test, which opens it.
-            web_docker:
+            # can break the build or the test, which opens install.md's page.
+            web_docker: &web_docker
               - 'apps/web/**'
-              - 'apps/locallibrary/docs/install.md'
               - added|deleted|renamed: 'apps/{locallibrary/{README,CHANGELOG},*/docs/*}.md'
               - '.node-version'
               - 'packages/tokens/**'
@@ -451,7 +447,7 @@ jobs:
             # they import (src/lib/server/testing, src/lib/testing, the mix fixture), stories and
             # Storybook docs (src/lib/tui is only stories), and everything outside these paths (tests/, .storybook/, the lint and
             # format configs, the website's README, the Dockerfile).
-            web_lighthouse:
+            web_lighthouse: &web_lighthouse
               - 'apps/web/src/**'
               - 'apps/web/static/**'
               - 'apps/web/{messages,project.inlang}/**'
@@ -485,6 +481,17 @@ jobs:
               - '!apps/web/src/lib/testing/{!(viewports.ts),*/**}'
               - '!apps/web/src/lib/mix/fixtures/**'
               - '!apps/web/src/lib/tui/**'
+            # The same three without the app's src/lib, whose files count on a pull request only when
+            # a page loads one (the reach step, LOC-1464).
+            web_e2e_rest:
+              - *web_e2e
+              - '!apps/web/src/lib/**'
+            web_docker_rest:
+              - *web_docker
+              - '!apps/web/src/lib/**'
+            web_lighthouse_rest:
+              - *web_lighthouse
+              - '!apps/web/src/lib/**'
             # What the Jazzer.js targets bundle (scripts/lib/fuzz.test.ts holds this list to esbuild's), their seeds,
             # the script that runs them and the packages they run on: a pull request that changes one replays the
             # weekly run's corpus.
@@ -754,6 +761,19 @@ jobs:
           pnpm install --frozen-lockfile --filter localnetwork-monorepo --ignore-scripts
           echo "image $ImageOS $ImageVersion" > "$RUNNER_TEMP/runner.txt"
           node tools/queue/cli.ts passes HEAD "$RUNNER_TEMP/runner.txt" >> "$GITHUB_OUTPUT"
+      # Whether a file the pull request changes under the web app's src/lib is one its pages load:
+      # what the routes, hooks, scripts, e2e and Docker tests and configs import (tools/imports). A
+      # component nothing uses yet, or a helper only stories and unit tests import, can't fail the
+      # e2e tests, Lighthouse or Docker, so the scope step leaves them off for it (LOC-1464).
+      - if: github.event_name == 'pull_request' && steps.pr.outputs.draft != 'true'
+        id: reach
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          gh api --paginate "repos/$GH_REPO/pulls/$NUMBER/files?per_page=100" --jq '.[].filename' |
+            node tools/imports/cli.ts reaching >> "$GITHUB_OUTPUT"
       # Whether each key has a marker, without restoring it. The path is the one the markers are saved
       # from, which the cache's version is made of.
       - if: steps.keys.outputs.passes != ''
@@ -818,6 +838,7 @@ jobs:
           DRAFT: ${{ steps.pr.outputs.draft }}
           ALL_OS: ${{ steps.pr.outputs.all_os }}
           QUEUE_CHECKS: ${{ steps.pr.outputs.queue_checks }}
+          WEB_REACHED: ${{ steps.reach.outputs.reached }}
           BASE: ${{ github.base_ref }}
           LAST_PASSED: ${{ steps.base.outputs.sha }}
           WINDOWS_TESTED: ${{ steps.windows.outputs.tested }}
@@ -866,9 +887,12 @@ jobs:
             # Only the docs the web app reads: the tests of what reads them, which verify runs too.
             if ! changed web; then set_if web_docs changed web_docs; fi
             set_if web_integration changed web_integration
-            set_if web_e2e changed web_e2e
-            set_if web_lighthouse changed web_lighthouse
-            set_if web_docker changed web_docker
+            # What the pages run, for a change outside src/lib or to a file there a page loads (the reach
+            # step): one only stories, unit tests or nothing yet load can't fail them (LOC-1464).
+            pages() { changed "$1_rest" || { changed "$1" && [ "$WEB_REACHED" != false ]; }; }
+            set_if web_e2e pages web_e2e
+            set_if web_lighthouse pages web_lighthouse
+            set_if web_docker pages web_docker
             set_if web_fuzz changed web_fuzz
             set_if localtoolbox changed localtoolbox
             set_if atstore changed atstore

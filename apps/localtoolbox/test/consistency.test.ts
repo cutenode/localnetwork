@@ -554,8 +554,8 @@ describe('stylesheets', () => {
 		expect(rule).toMatch(/box-shadow:\s*0 0 0 5px #111111/);
 	});
 
-	// The status region is for a screen reader alone: on the page it would be
-	// stray words under SoundCloud's footer.
+	// The status region is for a screen reader alone, but for a Spotify follow:
+	// on the page it would be stray words under SoundCloud's footer.
 	it('hides the gate walk’s status region from sight only', () => {
 		const css = read('content.css').replace(/\/\*[\s\S]*?\*\//g, '');
 		const rule = css.match(/\.tbx-status\.tbx-status \{([^}]*)\}/)?.[1] ?? '';

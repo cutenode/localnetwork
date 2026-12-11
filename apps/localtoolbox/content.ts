@@ -2123,18 +2123,33 @@
 		return region;
 	};
 
+	// A follow made on the person's own Spotify is the one outcome nothing else
+	// on screen would show, so the region shows it too, for a while. In fixed
+	// words: SoundCloud's page can read anything put on it, and a walk's own
+	// messages can quote the email address.
+	const FOLLOWED = 'followed the artist on Spotify';
+
+	const SHOWN_CLASS = `${STATUS_CLASS}--shown`;
+
+	const SHOWN_MS = 6000;
+
+	let shownTimer: ReturnType<typeof setTimeout> | undefined;
+
 	// A gate link, handed to the background worker (background.ts) instead of
 	// opened. Walked and saved, the track is marked the way the Downloader marks
 	// it; anything else and the worker has opened the gate in a tab, so the
 	// track is queued as any opened link is (a gate done on its page marks it
 	// once its file lands). `aria-busy` is the button
 	// saying it heard, and keeps a second click from walking it twice. The
-	// status region says how it ended, which nothing on the page shows.
+	// status region says how it ended, which nothing else on the page shows,
+	// but for a Spotify follow, which it shows as well.
 	const saveGate = async (button: HTMLElement, url: string, permalink: string, fields: Partial<RowFields>) => {
 		if (button.getAttribute('aria-busy') === 'true') return;
 		button.setAttribute('aria-busy', 'true');
 		const status = statusRegion();
 		status.textContent = '';
+		status.classList.remove(SHOWN_CLASS);
+		clearTimeout(shownTimer);
 		let outcome = 'opened the gate';
 
 		try {
@@ -2149,6 +2164,12 @@
 				outcome = 'saved';
 
 				if (answer.mark) mark(permalink);
+			}
+
+			if (answer?.followed) {
+				outcome = `${outcome}, ${FOLLOWED}`;
+				status.classList.add(SHOWN_CLASS);
+				shownTimer = setTimeout(() => status.classList.remove(SHOWN_CLASS), SHOWN_MS);
 			}
 		} catch (_e) {
 			// No worker to ask: the extension was reloaded under this page. The

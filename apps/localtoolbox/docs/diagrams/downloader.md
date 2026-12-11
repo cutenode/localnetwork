@@ -56,7 +56,7 @@ flowchart TD
   Queued{"hide queued on,<br/>track queued?"}
   Hidden["row hidden"]
   Visible["visible rows"]
-  GetAll["get all<br/>walks the visible Hypeddit rows not yet settled,<br/>then opens the visible page gates one by one"]
+  GetAll["get all<br/>walks the visible Hypeddit rows not yet settled,<br/>then opens the visible page gates not yet opened, one by one"]
   Check["check button, on a row with a track"]
   Marks[("marks")]
 
@@ -91,7 +91,7 @@ stateDiagram-v2
   queued --> opened: get on a page site, the worker opened it
   opened --> done: the page's own download was filed
   opened --> sent: the sign-up form was submitted
-  opened --> opened: get again
+  opened --> opened: get again, never get all
   done --> [*]
   sent --> [*]
 ```
@@ -105,7 +105,7 @@ A walked site's walk ends one of three ways.
 ```mermaid
 flowchart TD
   Unlock["walk, from walks/index.ts<br/>url, email, name, connect"]
-  File["the file, with a note<br/>after a Spotify follow"]
+  File["the file, and whether it gave the email<br/>or followed someone on Spotify"]
   Thrown["throws Error"]
   Wanting["throws Wanting"]
   Saved["save, in the site's folder when the name is known,<br/>mark the track if it has one and pref:mark is on"]
@@ -229,6 +229,9 @@ sequenceDiagram
   H-->>W: download_status and a signed URL
   opt it went through Spotify
     W->>W: the row says whose Spotify was followed
+  end
+  opt it went through the email step
+    W->>W: the row says the gate got the email
   end
 ```
 
