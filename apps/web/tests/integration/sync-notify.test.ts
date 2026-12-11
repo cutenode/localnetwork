@@ -4,15 +4,14 @@ import type { AddressInfo } from 'node:net';
 import type { JsonObject } from '@atproto/lex-json';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { memberSpacePolicy } from '../../src/lib/server/atproto/repo-client.ts';
-import { silentLogger } from '../../src/lib/server/logger.ts';
+import { callRoute } from '../../src/lib/testing/route-event.ts';
 import { POST as confirmRegistration } from '../../src/routes/xrpc/com.atproto.space.confirmRegistration/+server.ts';
 import { POST as notifySpaceUpdate } from '../../src/routes/xrpc/com.atproto.space.notifySpaceUpdate/+server.ts';
 import { TestNetwork } from './network.ts';
-import { flagsOff } from '../../src/lib/testing/flags.ts';
 
 const NOTE = 'computer.localnetwork.test.note';
 
-const ROUTES = new Map([
+const ROUTES = new Map<string, (event: never) => Response | Promise<Response>>([
 	['com.atproto.space.confirmRegistration', confirmRegistration],
 	['com.atproto.space.notifySpaceUpdate', notifySpaceUpdate]
 ]);
@@ -34,9 +33,7 @@ describe("space updates from a real atproto spaces host, sent to the app's own r
 		const request = new Request(`http://localhost${incoming.url}`, { method: 'POST', body });
 
 		const response =
-			route && net
-				? await route({ request, locals: { app: net.app, log: silentLogger, flags: flagsOff } })
-				: new Response(null, { status: 503 });
+			route && net ? await callRoute(route, { request, app: net.app }) : new Response(null, { status: 503 });
 
 		calls.push({ nsid, body: JSON.parse(body), status: response.status });
 		outgoing.writeHead(response.status, Object.fromEntries(response.headers));

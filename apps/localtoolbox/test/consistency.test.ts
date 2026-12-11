@@ -619,11 +619,37 @@ describe('stylesheets', () => {
 		expect(read('src/lib/theme.svelte.ts')).toContain("classList.toggle('light'");
 	});
 
+	// A popup opened in a tab would otherwise hug the left edge of a wide window.
+	it('centers the popup in a window wider than it', () => {
+		expect(appCss).toMatch(/body \{\s*@apply mx-auto my-0 /);
+	});
+
 	// The shared tokens reset every font and set no mono, so without app.css's own
 	// --font-mono, font-mono would quietly stop being generated (LOC-1225).
 	it('keeps JetBrains Mono for numbers, labels and records', () => {
 		expect(read('../../packages/tokens/theme.css')).toContain('--font-*: initial;');
 		expect(appCss).toMatch(/@theme \{\s*--font-mono: 'JetBrains Mono Variable'/);
+	});
+
+	// The shared tokens reset every radius and name only sizes, so a bare
+	// `rounded` (or `rounded-t`) has no --radius to read and draws square
+	// corners (LOC-850).
+	it('rounds corners only with the named radius sizes', () => {
+		const tokens = read('../../packages/tokens/theme.css');
+
+		expect(tokens).toContain('--radius-*: initial;');
+		expect(tokens).not.toMatch(/--radius:/);
+
+		const sources = readdirSync(resolve(ROOT, 'src'), { recursive: true, encoding: 'utf8' }).filter((file) =>
+			/\.(svelte|ts)$/.test(file)
+		);
+
+		const bare = sources.filter((file) =>
+			/(?<![\w-])rounded(?:-(?:[tblrse]|[tb][lr]|[se][se]))?(?![\w-])/.test(read(`src/${file}`))
+		);
+
+		expect(sources.length).toBeGreaterThan(0);
+		expect(bare).toEqual([]);
 	});
 });
 

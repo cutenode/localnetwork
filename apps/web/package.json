@@ -58,6 +58,7 @@
 		"happyview:test": "pnpm happyview:project && hpy happyview -C happyview test --locked",
 		"happyview:deploy": "tsx scripts/happyview-deploy.ts",
 		"happyview:prune": "tsx scripts/happyview-prune.ts",
+		"happyview:pull": "tsx scripts/happyview-pull.ts",
 		"fixtures:captures": "node scripts/capture-fixtures.ts"
 	},
 	"dependencies": {

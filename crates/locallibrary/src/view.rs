@@ -33,6 +33,7 @@ use crate::{Error, Result};
 
 /// An open view, as `views.json` lists it.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct View {
     pub path: PathBuf,
     pub snapshot: Hash,

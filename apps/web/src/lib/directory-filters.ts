@@ -1,4 +1,4 @@
-import { FEE_TIERS, FORMATS, labelFor, PROJECT_KINDS, SET_TYPES } from '#lib/taxonomy/options.ts';
+import { FEE_TIERS, FORMATS, labelFor, SET_TYPES } from '#lib/taxonomy/options.ts';
 
 /** The directory's filters as its page reads them from the address (routes/djs/+page.server.ts). */
 export type DirectoryFilters = {
@@ -7,12 +7,10 @@ export type DirectoryFilters = {
 	lat: string;
 	radiusKm: number;
 	genres: string[];
-	kinds: string[];
 	formats: string[];
 	setTypes: string[];
 	feeTiers: string[];
 	country: string;
-	unclaimed: boolean;
 };
 
 /** One filter that's on, and the address of the same search without it. */
@@ -57,9 +55,7 @@ export function activeFilters(filters: DirectoryFilters, search: Pick<URLSearchP
 		...each('fee', filters.feeTiers, (value) => labelFor(FEE_TIERS, value)),
 		...each('setType', filters.setTypes, (value) => labelFor(SET_TYPES, value)),
 		...each('format', filters.formats, (value) => labelFor(FORMATS, value)),
-		...each('kind', filters.kinds, (value) => labelFor(PROJECT_KINDS, value)),
-		...(filters.country ? [{ label: filters.country, href: without(search, 'country') }] : []),
-		...(filters.unclaimed ? [{ label: 'Unclaimed only', href: without(search, 'unclaimed') }] : [])
+		...(filters.country ? [{ label: filters.country, href: without(search, 'country') }] : [])
 	];
 }
 
@@ -70,9 +66,7 @@ export function emptyHint(filters: DirectoryFilters): string {
 		filters.genres.length ? 'fewer genres' : '',
 		filters.setTypes.length ? 'another slot' : '',
 		filters.feeTiers.length ? 'another fee tier' : '',
-		filters.formats.length || filters.kinds.length || filters.country || filters.unclaimed
-			? 'fewer filters under More filters'
-			: ''
+		filters.formats.length || filters.country ? 'fewer filters under More filters' : ''
 	].filter(Boolean);
 
 	if (tries.length)

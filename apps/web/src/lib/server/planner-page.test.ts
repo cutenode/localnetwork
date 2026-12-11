@@ -25,22 +25,20 @@ describe('loadPlanner', () => {
 
 	const locals = (log = silentLogger) => ({ app: t, log });
 
-	it('loads saved acts and planned shows with the acts they name', async () => {
-		const project = await t.projectAdmin.create({
-			actor: await t.viewer(ADMIN),
-			profile: { name: 'Neon Tide', kind: 'solo', genres: ['techno'], location: { city: 'Berlin', country: 'DE' } }
-		});
+	it('loads saved performers and planned shows with the performers they name', async () => {
+		await t.profiles.save(await t.viewer(DJ), { basics: { name: 'Kestrel' }, avatar: 'keep', swap: null });
+		const profile = `at://${DJ}/computer.localnetwork.profile/self`;
 
 		const promoter = await t.viewer(PROMOTER);
-		await t.planner.save(promoter, project.uri);
-		await t.planner.saveShow(promoter, { details: { title: 'Winter Social' }, lineup: [{ project: project.uri }] });
+		await t.planner.save(promoter, profile);
+		await t.planner.saveShow(promoter, { details: { title: 'Winter Social' }, lineup: [{ performer: profile }] });
 
 		const planner = await loadPlanner(locals(), promoter);
 
 		expect(planner.available).toBe(true);
-		expect(planner.saves.map((save) => save.project)).toEqual([project.uri]);
+		expect(planner.saves.map((save) => save.performer)).toEqual([profile]);
 		expect(planner.shows.map((show) => show.details.title)).toEqual(['Winter Social']);
-		expect(Object.values(planner.performers).map((view) => view.href)).toEqual([`/projects/${project.slug}`]);
+		expect(Object.values(planner.performers).map((view) => view.name)).toEqual(['Kestrel']);
 	});
 
 	it('names a saved DJ by their profile, with an inquiry only once they take them', async () => {
@@ -65,7 +63,7 @@ describe('loadPlanner', () => {
 			place: 'Leeds, GB',
 			inquiry: null
 		});
-		expect(after.performers[profile]).toMatchObject({ inquiry: `dj=${DJ}` });
+		expect(after.performers[profile]).toMatchObject({ inquiry: `performer=${encodeURIComponent(profile)}` });
 	});
 
 	it('still shows a saved DJ who has since turned their DJ section off, without genres', async () => {
@@ -82,6 +80,16 @@ describe('loadPlanner', () => {
 	it('leaves out a saved DJ the directory has no profile for', async () => {
 		const promoter = await t.viewer(PROMOTER);
 		await t.planner.save(promoter, `at://${DJ}/computer.localnetwork.profile/self`);
+
+		const planner = await loadPlanner(locals(), promoter);
+
+		expect(planner.saves).toHaveLength(1);
+		expect(planner.performers).toEqual({});
+	});
+
+	it("leaves out a saved performer that isn't a DJ's profile", async () => {
+		const promoter = await t.viewer(PROMOTER);
+		await t.planner.save(promoter, `at://${t.core.rootDid}/computer.localnetwork.listing/3kgone`);
 
 		const planner = await loadPlanner(locals(), promoter);
 

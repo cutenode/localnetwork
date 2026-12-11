@@ -22,7 +22,7 @@
 	<DateBlock date={venueDay(record.startsAt)} tentative={cancelled} />
 	<div class="flex min-w-0 flex-1 flex-col gap-1">
 		<p class="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-			<a class={['entity-link text-emphasis break-words', cancelled && 'text-muted line-through']} href="/projects/{event.shows[0].project.slug}">{record.name}</a>
+			<a class={['entity-link text-emphasis break-words', cancelled && 'text-muted line-through']} href={event.shows[0].performer.href}>{record.name}</a>
 			{#if cancelled}<span class="pill bg-raised text-critical">Cancelled</span>{:else if record.status === EVENT_STATUS.rescheduled}<span class="pill bg-raised text-fg-soft">New date</span>{/if}
 		</p>
 		<p class="flex flex-wrap gap-x-1.5 text-small text-muted">
@@ -32,7 +32,7 @@
 		{#if lineup}
 			<ul aria-label="Lineup" class="mt-2 flex flex-wrap gap-x-3 gap-y-1.5">
 				{#each event.shows as show (show.uri)}
-					<li><a class="entity-link inline-flex items-center gap-2 text-small text-fg-soft" href="/projects/{show.project.slug}"><Avatar src={show.project.avatarUrl} name={show.project.profile.name} size="sm" />{show.project.profile.name}</a></li>
+					<li><a class="entity-link inline-flex items-center gap-2 text-small text-fg-soft" href={show.performer.href}><Avatar src={show.performer.avatarUrl} name={show.performer.name} size="sm" />{show.performer.name}</a></li>
 				{/each}
 			</ul>
 		{/if}

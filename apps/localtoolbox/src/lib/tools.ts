@@ -53,8 +53,7 @@ export type PanelComponent = Component<PanelProps>;
 export const TOOLS: Tool[] = [
 	{
 		id: 'soundcloud-playlist-to-text',
-		name: 'SoundCloud playlist to text',
-		short: 'playlist to text',
+		name: 'Playlist to text',
 		description: 'a playlist, likes or track page as text you can paste.',
 		icon: ListMusic,
 		tone: 'bg-band-mid',
@@ -64,7 +63,6 @@ export const TOOLS: Tool[] = [
 	{
 		id: 'manager',
 		name: 'Manager',
-		short: 'manager',
 		description: 'list tracks from playlist, likes and track pages, and find their download links.',
 		icon: Download,
 		tone: 'bg-phrase-up',
@@ -73,8 +71,7 @@ export const TOOLS: Tool[] = [
 	},
 	{
 		id: 'third-party-downloads',
-		name: 'third-party downloader',
-		short: 'downloader',
+		name: 'Downloader',
 		description: 'walk the gate links behind a page and save the files.',
 		icon: LockOpen,
 		tone: 'bg-band-low',
@@ -83,8 +80,7 @@ export const TOOLS: Tool[] = [
 	},
 	{
 		id: 'artists',
-		name: 'artists',
-		short: 'artists',
+		name: 'Artists',
 		description: 'every artist behind your tracks, with their socials.',
 		icon: Users,
 		tone: 'bg-phrase-chorus',

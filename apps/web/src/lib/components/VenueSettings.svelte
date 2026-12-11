@@ -1,30 +1,54 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { BLOCK_KINDS, labelFor, VENUE_APPROVALS } from '#lib/taxonomy/options.ts';
-	import type { VenueApproval } from '#lib/types.ts';
+	import type { VenueApproval, VenueRecord } from '#lib/types.ts';
+	import { VENUE_PLACE_FIELDS, type VenuePlaceField } from '#lib/venues.ts';
 	import HandleInput from './HandleInput.svelte';
 
 	/**
-	 * A venue's settings for its owners: how events that name it show (with page.edit), and who it blocks (with
-	 * venue.block). Each section only shows to someone who can change it. `values` refills the block form after a refusal.
+	 * A venue's settings for its owners: its name and address and how events that name it show (with page.edit), and who
+	 * it blocks (with venue.block). Each section only shows to someone who can change it. `values` refills the form a
+	 * refusal came from.
 	 */
 	let {
+		place,
 		approval,
 		can,
 		blocks,
 		values = {}
 	}: {
+		place: Pick<VenueRecord, 'name' | 'address'>;
 		approval: VenueApproval;
 		can: { edit: boolean; block: boolean };
 		blocks: { rkey: string; kind: string; name: string }[];
-		values?: { kind?: string; name?: string };
+		values?: { kind?: string; name?: string } & Partial<Record<VenuePlaceField, string>>;
 	} = $props();
 
 	const id = $props.id();
+
+	/** The name and address fields, each refilled from a refused edit or else from the venue. */
+	const placeValue = (field: VenuePlaceField) =>
+		values[field] ?? (field === 'venueName' ? place.name : (place.address[field] ?? ''));
 </script>
 
 <div class="flex flex-col gap-6">
 	{#if can.edit}
+		<section aria-labelledby="{id}-place" class="card flex flex-col gap-4 p-5 sm:p-6">
+			<div class="flex flex-col gap-1">
+				<h2 id="{id}-place" class="text-emphasis">Name and address</h2>
+				<p class="text-small text-muted">A field you change here stops crediting the dataset it came from.</p>
+			</div>
+			<form method="POST" action="?/place" use:enhance class="grid gap-3 sm:grid-cols-2">
+				{#each VENUE_PLACE_FIELDS as field (field.name)}
+					<div class={field.name === 'venueName' || field.name === 'street' ? 'sm:col-span-2' : ''}>
+						<label class="label" for="{id}-{field.name}">{field.label}</label>
+						<input id="{id}-{field.name}" class="input" name={field.name} maxlength={field.max} required={field.required} value={placeValue(field.name)} />
+					</div>
+				{/each}
+				<button class="btn-primary btn-sm self-start sm:col-span-2 sm:justify-self-start">Save</button>
+			</form>
+		</section>
+
 		<section aria-labelledby="{id}-events" class="card flex flex-col gap-4 p-5 sm:p-6">
 			<h2 id="{id}-events" class="text-emphasis">Events that name this venue</h2>
 			<form method="POST" action="?/approval" use:enhance class="flex flex-col gap-4">

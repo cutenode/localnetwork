@@ -12,7 +12,7 @@ Gate links, row life, walks, gates done on their own page, and gate sites. The r
 
 ## Gathering gate links
 
-Where the third-party downloader's rows come from. Reopening the popup keeps the list. A change of source empties it, from the source picker or from a queue sheet send while the Downloader is open on this page. A send that opens the Downloader adds the queue's links to what is listed.
+Where the Downloader's rows come from. Reopening the popup keeps the list. A change of source empties it, from the source picker or from a queue sheet send while the Downloader is open on this page. A send that opens the Downloader adds the queue's links to what is listed.
 
 ```mermaid
 flowchart TD

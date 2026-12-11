@@ -504,7 +504,7 @@ describe('the popup as a whole', () => {
 		panelChrome({ response: extraction({ tracks: TRACKS }) });
 		await mountApp();
 
-		const open = [...document.querySelectorAll('button')].find((b) => b.textContent.includes('playlist to text'));
+		const open = [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Playlist to text'));
 		await click(open);
 		await clean();
 		expect(accessibleName(document.querySelector('[aria-label="back to all tools"]')!)).toBe('back to all tools');
@@ -557,7 +557,7 @@ describe('where focus goes', () => {
 		await mountApp();
 
 		const tool = [...document.querySelectorAll<HTMLButtonElement>('nav button')].find((b) =>
-			b.textContent.includes('playlist to text')
+			b.textContent.includes('Playlist to text')
 		)!;
 
 		tool.focus();
@@ -579,7 +579,7 @@ describe('where focus goes', () => {
 		await mountApp();
 		queueButton()!.focus();
 		const sheet = (await openQueue())!;
-		const send = [...sheet.querySelectorAll('button')].find((b) => b.textContent.includes('playlist to text'));
+		const send = [...sheet.querySelectorAll('button')].find((b) => b.textContent.includes('Playlist to text'));
 
 		await click(send);
 		await settleUntil(() => !document.querySelector('[aria-busy="true"]'));
@@ -594,7 +594,7 @@ describe('where focus goes', () => {
 		await click([...document.querySelectorAll('nav button')].find((b) => b.textContent.includes('Manager')));
 		queueButton()!.focus();
 		const sheet = (await openQueue())!;
-		const send = [...sheet.querySelectorAll('button')].find((b) => b.textContent.includes('playlist to text'));
+		const send = [...sheet.querySelectorAll('button')].find((b) => b.textContent.includes('Playlist to text'));
 
 		await click(send);
 		await settleUntil(() => !document.querySelector('[aria-busy="true"]'));

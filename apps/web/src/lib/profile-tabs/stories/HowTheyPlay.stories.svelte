@@ -7,7 +7,7 @@
 	/** The How they play tab's panel on its own; Patterns/Profile tabs draws it among the others. */
 	const { Story } = defineMeta({ title: 'Profile tabs/How they play', component: HowTheyPlay, tags: ['autodocs'] });
 
-	const data = { profile: neon, sets: undefined, dj, playsIn: [] };
+	const data = { profile: neon, sets: undefined, dj };
 </script>
 
 <Story name="Stats" args={{ data }} />

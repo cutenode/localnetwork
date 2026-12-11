@@ -1663,3 +1663,52 @@ fn prop_rows_and_lists_compare_by_every_column_in_any_order(tc: hegel::TestCase)
     let told = list_changes(&rows, Some(&list(&entries)));
     assert!(told.iter().any(|t| t.contains(said)), "{told:?} should say {said}");
 }
+
+/// A collection under another key offers the cue edit again with the key in `collection.key`,
+/// where the edit takes it (the drive it names kept), and the edit given it is planned.
+#[test]
+fn a_collection_under_another_key_is_asked_for_where_the_cue_edit_takes_it() {
+    let f = writable();
+    let lib = Lib::new(&f);
+    let mut bytes = f.plain();
+    bytes[18..20].copy_from_slice(&[2, 2]);
+    std::fs::write(&lib.db, codec("letmein").encrypt(&bytes).unwrap()).unwrap();
+    let sent = serde_json::json!({
+        "collection": { "db": lib.db },
+        "ids": [TRACK],
+        "edit": { "op": "set", "hot_cue": "C", "at": { "ms": 3000 } },
+    });
+    let edit = |v: serde_json::Value| loclib_plugin::params::<EditCues>(v).unwrap();
+    let e = api::cues_plan(&edit(sent.clone()), &Ctx::silent()).unwrap_err();
+    assert_eq!(e.reason(), Some(crate::error::Reason::WrongKey), "{e}");
+    let [retry] = &e.detail().actions[..] else { panic!("{:?}", e.detail().actions) };
+    let mut again = sent.as_object().unwrap().clone();
+    again.extend(retry.params.clone());
+    again["collection"]["key"] = "letmein".into();
+    api::cues_plan(&edit(again.into()), &Ctx::silent()).unwrap();
+}
+
+/// A key the store's records of the collection's edits don't have, waiting or written, at any
+/// depth, is refused naming it and the file.
+#[test]
+fn a_collection_edit_record_with_a_key_it_doesnt_have_is_refused() {
+    let lib = Lib::new(&writable());
+    lib.set(2, 3000);
+    RUNNING.with(|r| r.store(true, Ordering::Relaxed));
+    lib.set(3, 4000);
+    let refused = |file: PathBuf, at: &str, read: &dyn Fn() -> Result<()>| {
+        let kept = std::fs::read(&file).unwrap();
+        let mut v: serde_json::Value = serde_json::from_slice(&kept).unwrap();
+        v.pointer_mut(at).and_then(serde_json::Value::as_object_mut).unwrap().insert("zzUnknown".into(), 0.into());
+        std::fs::write(&file, v.to_string()).unwrap();
+        let e = read().unwrap_err().to_string();
+        assert!(e.contains("unknown field `zzUnknown`") && e.contains(&file.display().to_string()), "{at}: {e}");
+        std::fs::write(&file, kept).unwrap();
+    };
+    for at in ["/0", "/0/before/0"] {
+        refused(written_path(&lib.store), at, &|| all_written(&lib.store).map(drop));
+    }
+    for at in ["/0", "/0/edit", "/0/edit/tracks/0", "/0/edit/tracks/0/after/0", "/0/edit/tracks/0/base"] {
+        refused(staged_path(&lib.store), at, &|| all_staged(&lib.store).map(drop));
+    }
+}

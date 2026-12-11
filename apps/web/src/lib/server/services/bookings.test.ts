@@ -4,19 +4,22 @@ import fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bookingActions, bookingGroup, type BookingRole } from '#lib/bookings.page-only.ts';
 import { COLLECTION, SPACE_TYPE } from '#lib/nsid.ts';
-import type { PerformerSection, ProjectProfile } from '#lib/types.ts';
+import type { PerformerSection } from '#lib/types.ts';
+import { performerUri } from '#lib/server/performer-uri.ts';
 import { RecordValidationError } from '../atproto/lexicons';
 import { memberSpacePolicy } from '../atproto/repo-client';
-import { bookingSpace, parseSpaceUri, spaceRecordUri } from '../atproto/spaces';
+import { bookingSpace, parseSpaceRecordUri, parseSpaceUri, spaceRecordUri } from '../atproto/spaces';
 import { ForbiddenError, NotFoundError } from '../core';
 import { HappyViewError } from '../happyview/client';
+import { createProjections } from '../sync/projections';
 import { createTestServices, ROOT } from '../testing/core';
+import { listedDj } from '../testing/performers';
 import { FakeRootClient } from '../testing/fakes';
 import type { BookingRecord } from './bookings';
 
 const ADMIN = 'did:plc:admin';
 
-/** A moderator, who still can't read a booking thread they aren't in. */
+/** A moderator, who can't write in a booking thread they aren't in. */
 const MOD = 'did:plc:mod';
 
 const DJ = 'did:plc:dj';
@@ -28,18 +31,13 @@ const LEGACY = 'did:plc:legacy';
 
 const OUTSIDER = 'did:plc:outsider';
 
-const profile = (name: string): ProjectProfile => ({
-	name,
-	kind: 'solo',
-	genres: ['house'],
-	location: { city: 'Berlin', country: 'DE', latE6: 52_520_000, lngE6: 13_405_000 }
-});
-
 describe('BookingService', () => {
 	let t: Awaited<ReturnType<typeof createTestServices>>;
+	let bookableDj: ReturnType<typeof djNamed> | undefined;
 
 	beforeEach(async () => {
 		t = await createTestServices({ admins: [ADMIN], capable: [ADMIN, MOD, DJ, PROMOTER, OUTSIDER] });
+		bookableDj = undefined;
 
 		for (const sender of [PROMOTER, LEGACY]) await t.turnOn(sender, 'promoter');
 	});
@@ -50,16 +48,33 @@ describe('BookingService', () => {
 		await t.db.destroy();
 	});
 
-	const bookable = async () =>
-		t.projectAdmin.create({ actor: await t.viewer(ADMIN), profile: profile('Bookable'), managers: [DJ] });
+	/**
+	 * `did` listed as the DJ `name`, taking inquiries, with their own space and `managers` in it as managers, none
+	 * hidden.
+	 */
+	const djNamed = async (name: string, managers: string[] = [], did = DJ) => {
+		const uri = await listedDj(t, ADMIN, did, { name });
+		const space = await t.sharedSpaces.createDj(await t.viewer(did), did);
 
-	const open = async (actor = PROMOTER) =>
+		for (const manager of managers)
+			await t.sharedSpaces.addPerson(await t.viewer(ADMIN), space, { did: manager, role: 'manager' });
+
+		return { uri, space };
+	};
+
+	/** DJ listed as Bookable: the same one however often a test asks. */
+	const bookable = () => (bookableDj ??= djNamed('Bookable'));
+
+	const open = async (actor = PROMOTER, performer?: string) =>
 		t.bookings.start({
 			actor: await t.viewer(actor),
-			projectUri: (await bookable()).uri,
+			performerUri: performer ?? (await bookable()).uri,
 			show: { title: 'Night' },
 			message: 'Free?'
 		});
+
+	/** A thread with a DJ under their own name, whose name only the directory has. */
+	const openWithDj = async () => open(PROMOTER, await listedDj(t, ADMIN, OUTSIDER, { name: 'Outsider' }));
 
 	/** A booking space the root made elsewhere, with these members, that this server has no thread for yet. */
 	const syncedSpace = async (members: string[]) => {
@@ -88,17 +103,17 @@ describe('BookingService', () => {
 
 	const titles = async (did: string) => (await t.notifications.list(did)).map((item) => item.title);
 
-	it("refuses inquiries to a missing project or without a message, and threads it doesn't have", async () => {
+	it("refuses inquiries to a missing DJ or without a message, and threads it doesn't have", async () => {
 		const promoter = await t.viewer(PROMOTER);
-		const project = await bookable();
+		const booked = await bookable();
 
-		const ask = (projectUri: string, message: string) =>
-			t.bookings.start({ actor: promoter, projectUri, show: { title: 'x' }, message });
+		const ask = (uri: string, message: string) =>
+			t.bookings.start({ actor: promoter, performerUri: uri, show: { title: 'x' }, message });
 
-		await expect(ask(`at://${ROOT}/${COLLECTION.project}/3missing`, 'hi')).rejects.toThrow(NotFoundError);
-		await expect(ask(project.uri, '   ')).rejects.toThrow('Write a message');
+		await expect(ask(performerUri(ROOT, { kind: 'dj', did: 'did:plc:missing' }), 'hi')).rejects.toThrow(NotFoundError);
+		await expect(ask(booked.uri, '   ')).rejects.toThrow('Write a message');
 
-		const space = await ask(project.uri, 'hi');
+		const space = await ask(booked.uri, 'hi');
 		await expect(t.bookings.message({ actor: promoter, space, text: '  ' })).rejects.toThrow('Write a message');
 		await expect(
 			t.bookings.message({ actor: promoter, space: bookingSpace(ROOT, 'gone'), text: 'hello?' })
@@ -107,14 +122,14 @@ describe('BookingService', () => {
 	});
 
 	it('takes an inquiry only from a promoter, opening nothing for anyone else', async () => {
-		const project = await bookable();
+		const booked = await bookable();
 		const spacesBefore = t.net.spaces.size;
 		await t.turnOn(OUTSIDER, 'performer');
 
 		await expect(
 			t.bookings.start({
 				actor: await t.viewer(OUTSIDER),
-				projectUri: project.uri,
+				performerUri: booked.uri,
 				show: { title: 'Night' },
 				message: 'Free?'
 			})
@@ -125,7 +140,7 @@ describe('BookingService', () => {
 		await t.turnOn(OUTSIDER, 'promoter');
 		await t.bookings.start({
 			actor: await t.viewer(OUTSIDER),
-			projectUri: project.uri,
+			performerUri: booked.uri,
 			show: { title: 'Night' },
 			message: 'Free?'
 		});
@@ -171,17 +186,17 @@ describe('BookingService', () => {
 
 	it('opens a thread on the second read of an inquiry the directory failed on the first', async () => {
 		const space = await syncedSpace([PROMOTER, DJ]);
-		const project = await bookable();
+		const booked = await bookable();
 
 		const change = {
 			space,
 			uri: spaceRecordUri(space, PROMOTER, COLLECTION.bookingInquiry, TID.nextStr()),
 			repoDid: PROMOTER,
 			collection: COLLECTION.bookingInquiry,
-			value: { project: project.uri, message: 'Free?', createdAt: new Date().toISOString() }
+			value: { performer: booked.uri, message: 'Free?', createdAt: new Date().toISOString() }
 		};
 
-		vi.spyOn(t.projects, 'byUri').mockRejectedValueOnce(new Error('directory offline'));
+		vi.spyOn(t.performerRegistry, 'answerers').mockRejectedValueOnce(new Error('directory offline'));
 		await expect(t.bookings.indexEvent(change)).rejects.toThrow('directory offline');
 		expect(await t.bookings.threadsFor(PROMOTER)).toEqual([]);
 
@@ -189,11 +204,11 @@ describe('BookingService', () => {
 		expect(await t.bookings.threadsFor(PROMOTER)).toMatchObject([{ space, promoter: { did: PROMOTER } }]);
 	});
 
-	it("opens a thread it hears of only from sync, ignoring records from anyone outside it, for a project that's gone", async () => {
+	it("opens a thread it hears of only from sync, ignoring records from anyone outside it, for a performer that's gone", async () => {
 		const space = await syncedSpace([PROMOTER, DJ]);
 		const createdAt = new Date().toISOString();
 
-		await synced(space, OUTSIDER, COLLECTION.bookingInquiry, { project: 'x', message: 'Let me in', createdAt });
+		await synced(space, OUTSIDER, COLLECTION.bookingInquiry, { performer: 'x', message: 'Let me in', createdAt });
 		await synced(space, PROMOTER, 'app.bsky.feed.post', { text: 'Not a booking record', createdAt });
 		await t.bookings.indexEvent({
 			space,
@@ -204,9 +219,9 @@ describe('BookingService', () => {
 		});
 		expect(await t.bookings.threadsFor(PROMOTER)).toEqual([]);
 
-		// An inquiry without a show, naming a project the directory no longer has, so no manager joins it.
+		// An inquiry without a show, naming a performer nobody answers for here, so nobody joins for it.
 		await synced(space, PROMOTER, COLLECTION.bookingInquiry, {
-			project: `at://${ROOT}/${COLLECTION.project}/3gone`,
+			performer: performerUri(ROOT, { kind: 'unclaimed', rkey: '3gone' }),
 			message: 'Free?',
 			createdAt
 		});
@@ -215,7 +230,7 @@ describe('BookingService', () => {
 			{
 				space,
 				title: null,
-				project: null,
+				performer: null,
 				promoter: { did: PROMOTER },
 				participants: [{ did: PROMOTER, role: 'promoter' }],
 				lastAuthor: PROMOTER
@@ -229,7 +244,7 @@ describe('BookingService', () => {
 		const space = await syncedSpace([PROMOTER]);
 
 		const inquiry = {
-			project: `at://${ROOT}/${COLLECTION.project}/3gone`,
+			performer: performerUri(ROOT, { kind: 'unclaimed', rkey: '3gone' }),
 			message: 'Free?',
 			createdAt: new Date().toISOString()
 		};
@@ -243,44 +258,45 @@ describe('BookingService', () => {
 		expect((await t.bookings.threadsFor(PROMOTER)).map((thread) => thread.space)).toEqual([space]);
 	});
 
-	it('lists threads without their project while the directory is down', async () => {
-		await open();
+	it('lists threads without who they are with while the directory is down', async () => {
+		await openWithDj();
 		vi.spyOn(t.directory, 'query').mockRejectedValue(new HappyViewError(503, 'down'));
 
 		const [thread] = await t.bookings.threadsFor(PROMOTER);
 
-		expect(thread.project).toBeNull();
+		expect(thread.performer).toBeNull();
 	});
 
-	it('lists threads from the index with their projects to follow', async () => {
+	it('lists threads from the index with who they are with to follow', async () => {
 		const space = await open();
 		await open();
-		const { threads, acts, projects } = await t.bookings.listFor(PROMOTER);
+		await openWithDj();
+		const { threads, performerCount, performers } = await t.bookings.listFor(PROMOTER);
 
-		expect(threads.map((thread) => thread.project)).toEqual([null, null]);
-		expect(acts).toBe(2);
-		expect((await projects)?.get(space)?.name).toBe('Bookable');
+		expect(threads.map((thread) => thread.performer)).toEqual([null, null, null]);
+		expect(performerCount).toBe(2);
+		expect((await performers)?.get(space)?.name).toBe('Bookable');
 	});
 
-	it('says the projects are unknown while the directory is down', async () => {
-		await open();
+	it('says who threads are with is unknown while the directory is down', async () => {
+		await openWithDj();
 		vi.spyOn(t.directory, 'query').mockRejectedValue(new HappyViewError(503, 'down'));
 
-		await expect((await t.bookings.listFor(PROMOTER)).projects).resolves.toBeNull();
+		await expect((await t.bookings.listFor(PROMOTER)).performers).resolves.toBeNull();
 	});
 
-	it('opens a thread without waiting on the directory, and says when it has no project for it', async () => {
-		const space = await open();
+	it("opens a thread without waiting on the directory, and says when it can't name who it's with", async () => {
+		const space = await openWithDj();
 		const viewer = await t.viewer(PROMOTER);
 
-		expect(await (await t.bookings.openThread(viewer, space)).project).toMatchObject({ name: 'Bookable' });
+		expect(await (await t.bookings.openThread(viewer, space)).performer).toMatchObject({ name: 'Outsider' });
 
 		vi.spyOn(t.directory, 'query').mockRejectedValue(new HappyViewError(503, 'down'));
-		const { thread, events, project } = await t.bookings.openThread(viewer, space);
+		const { thread, events, performer } = await t.bookings.openThread(viewer, space);
 
-		expect(thread.project).toBeNull();
+		expect(thread.performer).toBeNull();
 		expect(events).toHaveLength(1);
-		await expect(project).resolves.toBeNull();
+		await expect(performer).resolves.toBeNull();
 	});
 
 	it('tells an inquiry someone withdrew from a booking someone cancelled', async () => {
@@ -301,11 +317,11 @@ describe('BookingService', () => {
 		});
 	});
 
-	it("still tells the promoter the act wrote when the directory can't name the act", async () => {
-		const space = await open();
+	it("still tells the promoter the DJ wrote when the directory can't name them", async () => {
+		const space = await openWithDj();
 		vi.spyOn(t.directory, 'query').mockRejectedValue(new HappyViewError(503, 'down'));
 
-		await t.bookings.message({ actor: await t.viewer(DJ), space, text: 'Yes' });
+		await t.bookings.message({ actor: await t.viewer(OUTSIDER), space, text: 'Yes' });
 
 		expect(await titles(PROMOTER)).toEqual(['The DJ sent a message']);
 	});
@@ -348,6 +364,37 @@ describe('BookingService', () => {
 		expect(await t.bookings.threadsFor(PROMOTER)).toEqual([]);
 		await expect(t.bookings.thread(promoter, space)).rejects.toThrow(NotFoundError);
 		expect(await t.db.selectFrom('bookingEvent').where('spaceUri', '=', space).selectAll().execute()).toEqual([]);
+	});
+
+	describe('a thread whose messages sync deleted', () => {
+		it('waits on nobody, with no last author, once every message in it is gone', async () => {
+			// Arrange
+			const space = await open();
+			expect(await t.bookings.waitingOn(DJ)).toBe(1);
+
+			const project = createProjections({
+				core: t.core,
+				audit: t.audit,
+				projects: t.projects,
+				requests: t.requests,
+				staff: t.staff,
+				flags: t.flags,
+				bookings: t.bookings,
+				epks: t.epks,
+				sharedSpaces: t.sharedSpaces,
+				listings: t.listings
+			});
+
+			// Act: the promoter deletes their inquiry, the one record in it anyone but the root wrote.
+			for (const { uri } of t.net.spaceRecordsIn(space, PROMOTER)) {
+				const { collection, rkey } = parseSpaceRecordUri(uri)!;
+				await project({ kind: 'delete', space, repoDid: PROMOTER, collection, rkey, uri });
+			}
+
+			// Assert
+			expect(await t.bookings.waitingOn(DJ)).toBe(0);
+			expect(await t.bookings.threadsFor(DJ)).toEqual([expect.objectContaining({ space, lastAuthor: null })]);
+		});
 	});
 
 	describe('status records from sync', () => {
@@ -475,13 +522,13 @@ describe('BookingService', () => {
 
 		it('applies a status that reaches it before the inquiry opening its thread', async () => {
 			const space = await syncedSpace([PROMOTER, DJ]);
-			const project = await bookable();
+			const booked = await bookable();
 
 			await statusRecord(space, DJ, 'declined', '2026-10-02T00:00:00.000Z');
 			expect(await t.bookings.bySkey(parseSpaceUri(space)?.skey ?? '')).toBeNull();
 
 			await synced(space, PROMOTER, COLLECTION.bookingInquiry, {
-				project: project.uri,
+				performer: booked.uri,
 				show: { title: 'Night' },
 				message: 'Free?',
 				createdAt: '2026-10-01T00:00:00.000Z'
@@ -495,12 +542,12 @@ describe('BookingService', () => {
 
 		it('goes by date between rivals that wait for the same thing', async () => {
 			const space = await syncedSpace([PROMOTER, DJ]);
-			const project = await bookable();
+			const booked = await bookable();
 
 			await statusRecord(space, PROMOTER, 'cancelled', '2026-10-03T00:00:00.000Z');
 			await statusRecord(space, DJ, 'declined', '2026-10-02T00:00:00.000Z');
 			await synced(space, PROMOTER, COLLECTION.bookingInquiry, {
-				project: project.uri,
+				performer: booked.uri,
 				show: { title: 'Night' },
 				message: 'Free?',
 				createdAt: '2026-10-01T00:00:00.000Z'
@@ -527,30 +574,26 @@ describe('BookingService', () => {
 			expect(await statusEvents(space)).toEqual(['cancelled']);
 		});
 
-		it("lets the root's opening record name the project, even read after the inquiry", async () => {
+		it("lets the root's opening record name the performer, even read after the inquiry", async () => {
 			const space = await syncedSpace([PROMOTER, DJ]);
 			const named = await bookable();
 
-			const real = await t.projectAdmin.create({
-				actor: await t.viewer(ADMIN),
-				profile: profile('Real'),
-				managers: [DJ]
-			});
+			const real = await djNamed('Real', [], OUTSIDER);
 
 			await synced(space, PROMOTER, COLLECTION.bookingInquiry, {
-				project: named.uri,
+				performer: named.uri,
 				show: { title: 'Night' },
 				message: 'Free?',
 				createdAt: '2026-10-01T00:00:00.000Z'
 			});
 			await synced(space, ROOT, COLLECTION.bookingStatus, {
 				status: 'open',
-				project: real.uri,
+				performer: real.uri,
 				promoter: PROMOTER,
 				createdAt: '2026-10-01T00:00:00.000Z'
 			});
 
-			expect((await threadOf(space)).thread.project?.uri).toBe(real.uri);
+			expect((await threadOf(space)).thread.performer?.uri).toBe(real.uri);
 		});
 
 		it("keeps a status the root wrote for someone off their list of held records when it didn't count", async () => {
@@ -581,15 +624,11 @@ describe('BookingService', () => {
 		});
 
 		it('never applies a waiting record from a manager who has left', async () => {
-			const project = await t.projectAdmin.create({
-				actor: await t.viewer(ADMIN),
-				profile: profile('Bookable'),
-				managers: [DJ, OUTSIDER]
-			});
+			const booked = await djNamed('Bookable', [OUTSIDER]);
 
 			const space = await t.bookings.start({
 				actor: await t.viewer(PROMOTER),
-				projectUri: project.uri,
+				performerUri: booked.uri,
 				show: { title: 'Night' },
 				message: 'Free?'
 			});
@@ -617,7 +656,7 @@ describe('BookingService', () => {
 		});
 
 		it('reaches the same status from any order a sync reads a valid thread in', async () => {
-			const project = await bookable();
+			const booked = await bookable();
 
 			/** A thread's status records as the sides could make them, each picked from what's open to it then. */
 			const history = (picks: number[]) => {
@@ -626,7 +665,7 @@ describe('BookingService', () => {
 				for (const pick of picks) {
 					const status = moves.at(-1)?.status ?? 'open';
 
-					const options = (['manager', 'promoter'] as const).flatMap((role) =>
+					const options = (['performer', 'promoter'] as const).flatMap((role) =>
 						bookingActions(role, status, true).map((action) => ({ role, status: action.status }))
 					);
 
@@ -655,7 +694,7 @@ describe('BookingService', () => {
 					const records: (() => Promise<void>)[] = [
 						() =>
 							synced(space, PROMOTER, COLLECTION.bookingInquiry, {
-								project: project.uri,
+								performer: booked.uri,
 								show: { title: 'Night' },
 								message: 'Free?',
 								createdAt: at(0)
@@ -664,7 +703,7 @@ describe('BookingService', () => {
 						...moves.map(
 							({ role, status }, step) =>
 								() =>
-									statusRecord(space, role === 'manager' ? DJ : PROMOTER, status, at(step + 2))
+									statusRecord(space, role === 'performer' ? DJ : PROMOTER, status, at(step + 2))
 						)
 					];
 
@@ -677,29 +716,23 @@ describe('BookingService', () => {
 		});
 	});
 
-	it('runs a booking thread between a promoter and managers', async () => {
+	it('runs a booking thread between a promoter and a DJ', async () => {
 		await t.staff.grant(await t.viewer(ADMIN), MOD, 'moderator');
 
-		const project = await t.projectAdmin.create({
-			actor: await t.viewer(ADMIN),
-			profile: profile('Bookable'),
-			managers: [DJ]
-		});
-
-		const unclaimed = await t.projectAdmin.create({ actor: await t.viewer(ADMIN), profile: profile('Nobody') });
+		const booked = await djNamed('Bookable', [OUTSIDER]);
 		const promoter = await t.viewer(PROMOTER);
-		await expect(
-			t.bookings.start({ actor: promoter, projectUri: unclaimed.uri, show: { title: 'x' }, message: 'hi' })
-		).rejects.toThrow(/claimed/);
-		// A manager who also promotes still can't ask their own project.
-		await t.turnOn(DJ, 'promoter');
-		await expect(
-			t.bookings.start({ actor: await t.viewer(DJ), projectUri: project.uri, show: { title: 'x' }, message: 'hi' })
-		).rejects.toThrow(/own project/);
+
+		// The DJ and their manager still can't ask the DJ, even once they promote.
+		for (const own of [DJ, OUTSIDER]) {
+			await t.turnOn(own, 'promoter');
+			await expect(
+				t.bookings.start({ actor: await t.viewer(own), performerUri: booked.uri, show: { title: 'x' }, message: 'hi' })
+			).rejects.toThrow("You can't send an inquiry to yourself");
+		}
 
 		const space = await t.bookings.start({
 			actor: promoter,
-			projectUri: project.uri,
+			performerUri: booked.uri,
 			show: { title: 'Night' },
 			message: 'Free?'
 		});
@@ -711,7 +744,7 @@ describe('BookingService', () => {
 			ForbiddenError
 		);
 		const { thread, events } = await t.bookings.thread(promoter, space);
-		expect(thread).toMatchObject({ status: 'confirmed', title: 'Night', project: { slug: 'bookable' } });
+		expect(thread).toMatchObject({ status: 'confirmed', title: 'Night', performer: { kind: 'dj', name: 'Bookable' } });
 		expect(events.map((e) => e.kind)).toEqual(['inquiry', 'message', 'status']);
 		expect((await t.bookings.threadsFor(DJ)).length).toBe(1);
 		expect(await t.bookings.bySkey(thread.skey)).toBe(space);
@@ -719,18 +752,14 @@ describe('BookingService', () => {
 		expect(auditDetails).not.toContain('Yes');
 	});
 
-	it('tells the rest of a booking thread what happened in it, once, without saying who in the act wrote', async () => {
-		const project = await t.projectAdmin.create({
-			actor: await t.viewer(ADMIN),
-			profile: profile('Bookable'),
-			managers: [DJ, LEGACY]
-		});
+	it("tells the rest of a booking thread what happened in it, once, without saying who on the DJ's side wrote", async () => {
+		const booked = await djNamed('Bookable', [LEGACY]);
 
 		const promoter = await t.viewer(PROMOTER);
 
 		const space = await t.bookings.start({
 			actor: promoter,
-			projectUri: project.uri,
+			performerUri: booked.uri,
 			show: { title: 'Night' },
 			message: 'Free?'
 		});
@@ -740,7 +769,7 @@ describe('BookingService', () => {
 		expect(await titles(PROMOTER)).toEqual([]);
 
 		await t.bookings.message({ actor: await t.viewer(DJ), space, text: 'Yes' });
-		// Without spaces, the root writes for them, and the thread still hears it from the act.
+		// Without spaces, the root writes for them, and the thread still hears it from the DJ.
 		await t.bookings.message({ actor: await t.viewer(LEGACY), space, text: 'Also yes' });
 		await t.bookings.setStatus({ actor: promoter, space, status: 'confirmed' });
 
@@ -763,7 +792,7 @@ describe('BookingService', () => {
 			href: `/dashboard/bookings/${space.split('/').at(-1)}`
 		});
 
-		// Nothing kept says which of the act's people wrote, or what anyone wrote.
+		// Nothing kept says which of the DJ's people wrote, or what anyone wrote.
 		const stored = await t.db.selectFrom('notification').select('data').execute();
 		expect(stored.map((row) => row.data).join()).not.toMatch(/did:|Yes|Free/);
 
@@ -792,14 +821,14 @@ describe('BookingService', () => {
 	});
 
 	it('links a thread to the planner show it started from, for the promoter only, and to the show announced from it', async () => {
-		const project = await bookable();
+		const booked = { uri: await listedDj(t, ADMIN, DJ, { name: 'Neon' }) };
 		const promoter = await t.viewer(PROMOTER);
 		const dj = await t.viewer(DJ);
 		const planned = await t.planner.saveShow(promoter, { details: { title: 'Night' }, lineup: [] });
 
 		const space = await t.bookings.start({
 			actor: promoter,
-			projectUri: project.uri,
+			performerUri: booked.uri,
 			show: { title: 'Night' },
 			message: 'Free?',
 			plannerShow: planned
@@ -811,7 +840,7 @@ describe('BookingService', () => {
 
 		expect((await t.bookings.thread(promoter, space)).links).toEqual({ plannerShow: planned, announcedShow: null });
 		expect((await t.bookings.thread(dj, space)).links).toEqual({ plannerShow: null, announcedShow: null });
-		expect(await t.bookings.fromPlannerShow(promoter, planned)).toEqual({ [project.uri]: skey });
+		expect(await t.bookings.fromPlannerShow(promoter, planned)).toEqual({ [booked.uri]: skey });
 		expect(await t.bookings.fromPlannerShow(promoter, 'other')).toEqual({});
 		expect(await t.bookings.fromPlannerShow(dj, planned)).toEqual({});
 
@@ -819,16 +848,16 @@ describe('BookingService', () => {
 		const before = await t.bookings.thread(promoter, space);
 		const told = await titles(PROMOTER);
 
-		// Only one of the act's managers notes a show of their own, for the project the booking is with.
+		// Only the DJ notes a show of their own, for the performer the booking is with.
 		for (const refused of [
-			{ actor: promoter, skey, projectUri: project.uri, show },
-			{ actor: dj, skey, projectUri: project.uri, show: `at://${OUTSIDER}/${COLLECTION.show}/3kshow` },
-			{ actor: dj, skey, projectUri: project.uri, show: `at://${DJ}/${COLLECTION.bookingStatus}/3kshow` },
-			{ actor: dj, skey, projectUri: `${project.uri}x`, show }
+			{ actor: promoter, skey, performerUri: booked.uri, show },
+			{ actor: dj, skey, performerUri: booked.uri, show: `at://${OUTSIDER}/${COLLECTION.show}/3kshow` },
+			{ actor: dj, skey, performerUri: booked.uri, show: `at://${DJ}/${COLLECTION.bookingStatus}/3kshow` },
+			{ actor: dj, skey, performerUri: `${booked.uri}x`, show }
 		])
 			await expect(t.bookings.announced(refused)).rejects.toBeInstanceOf(ForbiddenError);
 		await expect(
-			t.bookings.announced({ actor: dj, skey: 'missing', projectUri: project.uri, show })
+			t.bookings.announced({ actor: dj, skey: 'missing', performerUri: booked.uri, show })
 		).rejects.toBeInstanceOf(NotFoundError);
 
 		// A participant's own record can't name the show either: only the root's counts.
@@ -839,7 +868,7 @@ describe('BookingService', () => {
 		});
 		expect((await t.bookings.thread(promoter, space)).links.announcedShow).toBeNull();
 
-		await t.bookings.announced({ actor: dj, skey, projectUri: project.uri, show });
+		await t.bookings.announced({ actor: dj, skey, performerUri: booked.uri, show });
 		const after = await t.bookings.thread(promoter, space);
 
 		// It stays confirmed, out of the timeline, and tells nobody.
@@ -859,7 +888,7 @@ describe('BookingService', () => {
 			repoDid: PROMOTER,
 			collection: COLLECTION.bookingInquiry,
 			value: {
-				project: project.uri,
+				performer: booked.uri,
 				show: { title: 'Night' },
 				message: 'Free?',
 				plannerShow: `at:space/${OUTSIDER}/${SPACE_TYPE.planner}/self/${OUTSIDER}/${COLLECTION.plannerShow}/${planned}`,
@@ -870,17 +899,13 @@ describe('BookingService', () => {
 	});
 
 	it('lets each side of a booking make only its own status changes', async () => {
-		const project = await t.projectAdmin.create({
-			actor: await t.viewer(ADMIN),
-			profile: profile('Turns'),
-			managers: [DJ]
-		});
+		const booked = await djNamed('Turns');
 
 		const promoter = await t.viewer(PROMOTER);
 		const dj = await t.viewer(DJ);
 
 		const open = () =>
-			t.bookings.start({ actor: promoter, projectUri: project.uri, show: { title: 'x' }, message: 'hi' });
+			t.bookings.start({ actor: promoter, performerUri: booked.uri, show: { title: 'x' }, message: 'hi' });
 
 		const status = async (space: string) => (await t.bookings.thread(promoter, space)).thread.status;
 		const space = await open();
@@ -923,18 +948,14 @@ describe('BookingService', () => {
 	});
 
 	it('leaves no thread behind when the inquiry write fails, and asks the promoter to send it again', async () => {
-		const project = await t.projectAdmin.create({
-			actor: await t.viewer(ADMIN),
-			profile: profile('Bookable'),
-			managers: [DJ]
-		});
+		const booked = await djNamed('Bookable');
 
 		t.net.failWrites(PROMOTER);
 
 		await expect(
 			t.bookings.start({
 				actor: await t.viewer(PROMOTER),
-				projectUri: project.uri,
+				performerUri: booked.uri,
 				show: { title: 'Night' },
 				message: 'Free?'
 			})
@@ -950,11 +971,7 @@ describe('BookingService', () => {
 	});
 
 	it("still asks the promoter to send the inquiry again when its space can't be deleted", async () => {
-		const project = await t.projectAdmin.create({
-			actor: await t.viewer(ADMIN),
-			profile: profile('Bookable'),
-			managers: [DJ]
-		});
+		const booked = await djNamed('Bookable');
 
 		t.net.failWrites(PROMOTER);
 		vi.spyOn(FakeRootClient.prototype, 'deleteSpace').mockRejectedValueOnce(new Error('PDS unreachable'));
@@ -962,7 +979,7 @@ describe('BookingService', () => {
 		await expect(
 			t.bookings.start({
 				actor: await t.viewer(PROMOTER),
-				projectUri: project.uri,
+				performerUri: booked.uri,
 				show: { title: 'Night' },
 				message: 'Free?'
 			})
@@ -973,20 +990,16 @@ describe('BookingService', () => {
 	});
 
 	it("asks the promoter to send the inquiry again when the thread's space can't be made", async () => {
-		const project = await t.projectAdmin.create({
-			actor: await t.viewer(ADMIN),
-			profile: profile('Bookable'),
-			managers: [DJ]
-		});
+		const booked = await djNamed('Bookable');
 
-		// The root's next write is the space, once the audit copies of creating the project are in.
+		// The root's next write is the space, once the audit copies of starting the DJ's space are in.
 		await t.audit.idle();
 		t.net.failWrites(ROOT);
 
 		await expect(
 			t.bookings.start({
 				actor: await t.viewer(PROMOTER),
-				projectUri: project.uri,
+				performerUri: booked.uri,
 				show: { title: 'Night' },
 				message: 'Free?'
 			})
@@ -996,16 +1009,12 @@ describe('BookingService', () => {
 	});
 
 	it("keeps the error of a failed start that isn't the PDS's", async () => {
-		const project = await t.projectAdmin.create({
-			actor: await t.viewer(ADMIN),
-			profile: profile('Bookable'),
-			managers: [DJ]
-		});
+		const booked = await djNamed('Bookable');
 
 		const start = async () =>
 			t.bookings.start({
 				actor: await t.viewer(PROMOTER),
-				projectUri: project.uri,
+				performerUri: booked.uri,
 				show: { title: 'Night' },
 				message: 'Free?'
 			});
@@ -1019,17 +1028,13 @@ describe('BookingService', () => {
 	});
 
 	it('opens no thread for an inquiry that fails its lexicon', async () => {
-		const project = await t.projectAdmin.create({
-			actor: await t.viewer(ADMIN),
-			profile: profile('Bookable'),
-			managers: [DJ]
-		});
+		const booked = await djNamed('Bookable');
 
 		// The form takes up to 20,000 characters; the inquiry record holds 2,000 graphemes.
 		await expect(
 			t.bookings.start({
 				actor: await t.viewer(PROMOTER),
-				projectUri: project.uri,
+				performerUri: booked.uri,
 				show: { title: 'Night' },
 				message: 'a'.repeat(2001)
 			})
@@ -1040,21 +1045,21 @@ describe('BookingService', () => {
 	});
 
 	describe("a thread's promoter after a sync", () => {
-		/** A booking thread the promoter opened with the project, and a manager's own inquiry written into it. */
-		const threadWithManagerInquiry = async (project: { uri: string }, named = project.uri) => {
+		/** A booking thread the promoter opened with a DJ, and the inquiry of OUTSIDER, their manager, written into it. */
+		const threadWithManagerInquiry = async (booked: { uri: string }, named = booked.uri) => {
 			const space = await t.bookings.start({
 				actor: await t.viewer(PROMOTER),
-				projectUri: project.uri,
+				performerUri: booked.uri,
 				show: { title: 'Night' },
 				message: 'Free?'
 			});
 
-			await t.net.client(DJ).createSpaceRecord({
+			await t.net.client(OUTSIDER).createSpaceRecord({
 				space,
 				collection: COLLECTION.bookingInquiry,
 				record: {
 					$type: COLLECTION.bookingInquiry,
-					project: named,
+					performer: named,
 					show: { title: 'Mine now' },
 					message: 'Hi',
 					createdAt: new Date().toISOString()
@@ -1093,113 +1098,81 @@ describe('BookingService', () => {
 		const members = (space: string) => [...(t.net.spaces.get(space)?.members.keys() ?? [])].sort();
 
 		it("keeps the promoter in their thread when a sync indexes a manager's inquiry first", async () => {
-			let project = await t.projectAdmin.create({
-				actor: await t.viewer(ADMIN),
-				profile: profile('Bookable'),
-				managers: [DJ, LEGACY]
-			});
+			const booked = await djNamed('Bookable', [OUTSIDER]);
 
-			const space = await threadWithManagerInquiry(project);
-			await reindex(space, [DJ, PROMOTER, ROOT]);
-			project = await t.projectAdmin.setManagers({ actor: await t.viewer(ADMIN), project, managers: [LEGACY] });
+			const space = await threadWithManagerInquiry(booked);
+			await reindex(space, [OUTSIDER, PROMOTER, ROOT]);
+			await t.sharedSpaces.removePerson(await t.viewer(ADMIN), booked.space, OUTSIDER);
 
 			const [thread] = await t.bookings.threadsFor(PROMOTER);
 			expect(thread).toMatchObject({ promoter: { did: PROMOTER }, title: 'Night' });
-			expect(members(space)).toEqual([LEGACY, PROMOTER]);
+			expect(members(space)).toEqual([DJ, PROMOTER]);
 		});
 
-		it("keeps the promoter when a manager's inquiry names a project they don't manage", async () => {
-			const project = await t.projectAdmin.create({
-				actor: await t.viewer(ADMIN),
-				profile: profile('Bookable'),
-				managers: [DJ, LEGACY]
-			});
+		it("keeps the promoter when a manager's inquiry names another DJ", async () => {
+			const booked = await djNamed('Bookable', [OUTSIDER]);
 
-			const elsewhere = await t.projectAdmin.create({
-				actor: await t.viewer(ADMIN),
-				profile: profile('Elsewhere'),
-				managers: [LEGACY]
-			});
+			const elsewhere = await djNamed('Elsewhere', [], MOD);
 
-			const space = await threadWithManagerInquiry(project, elsewhere.uri);
-			await reindex(space, [DJ, PROMOTER, ROOT]);
+			const space = await threadWithManagerInquiry(booked, elsewhere.uri);
+			await reindex(space, [OUTSIDER, PROMOTER, ROOT]);
 
 			const [thread] = await t.bookings.threadsFor(PROMOTER);
-			expect(thread).toMatchObject({ promoter: { did: PROMOTER }, title: 'Night', project: { uri: project.uri } });
+			expect(thread).toMatchObject({ promoter: { did: PROMOTER }, title: 'Night', performer: { uri: booked.uri } });
 		});
 
-		it('opens the thread from its promoter even once they manage the project too', async () => {
-			let project = await t.projectAdmin.create({
-				actor: await t.viewer(ADMIN),
-				profile: profile('Bookable'),
-				managers: [DJ]
-			});
+		it('opens the thread from its promoter even once they answer for the DJ too', async () => {
+			const booked = await djNamed('Bookable');
 
 			const space = await t.bookings.start({
 				actor: await t.viewer(PROMOTER),
-				projectUri: project.uri,
+				performerUri: booked.uri,
 				show: { title: 'Night' },
 				message: 'Free?'
 			});
 
-			project = await t.projectAdmin.setManagers({ actor: await t.viewer(ADMIN), project, managers: [DJ, PROMOTER] });
+			await t.sharedSpaces.addPerson(await t.viewer(ADMIN), booked.space, { did: PROMOTER, role: 'manager' });
 			await reindex(space, [PROMOTER, ROOT]);
 
 			const [thread] = await t.bookings.threadsFor(DJ);
 			expect(thread).toMatchObject({ promoter: { did: PROMOTER }, title: 'Night' });
 		});
 
-		it('goes by the managers for a thread whose opening record names no promoter', async () => {
-			const project = await t.projectAdmin.create({
-				actor: await t.viewer(ADMIN),
-				profile: profile('Bookable'),
-				managers: [DJ, LEGACY]
-			});
+		it('goes by who answers for the DJ for a thread whose opening record names no promoter', async () => {
+			const booked = await djNamed('Bookable', [OUTSIDER]);
 
-			const space = await threadWithManagerInquiry(project);
+			const space = await threadWithManagerInquiry(booked);
 			openedBeforePromoters(space);
-			await reindex(space, [DJ, PROMOTER, ROOT]);
+			await reindex(space, [OUTSIDER, PROMOTER, ROOT]);
 
 			const [thread] = await t.bookings.threadsFor(PROMOTER);
 			expect(thread).toMatchObject({ promoter: { did: PROMOTER }, title: 'Night' });
 		});
 
-		it("goes by the managers when the root's repo can't be read", async () => {
-			const project = await t.projectAdmin.create({
-				actor: await t.viewer(ADMIN),
-				profile: profile('Bookable'),
-				managers: [DJ, LEGACY]
-			});
+		it("goes by who answers for the DJ when the root's repo can't be read", async () => {
+			const booked = await djNamed('Bookable', [OUTSIDER]);
 
-			const space = await threadWithManagerInquiry(project);
+			const space = await threadWithManagerInquiry(booked);
 			vi.spyOn(FakeRootClient.prototype, 'listSpaceRecords').mockRejectedValueOnce(new Error('PDS unreachable'));
-			await reindex(space, [DJ, PROMOTER, ROOT]);
+			await reindex(space, [OUTSIDER, PROMOTER, ROOT]);
 
 			const [thread] = await t.bookings.threadsFor(PROMOTER);
 			expect(thread).toMatchObject({ promoter: { did: PROMOTER }, title: 'Night' });
 		});
 
 		it("skips the root's status records that don't fit their lexicon when looking for the opening one", async () => {
-			const project = await t.projectAdmin.create({
-				actor: await t.viewer(ADMIN),
-				profile: profile('Bookable'),
-				managers: [DJ, LEGACY]
-			});
+			const booked = await djNamed('Bookable', [OUTSIDER]);
 
-			const elsewhere = await t.projectAdmin.create({
-				actor: await t.viewer(ADMIN),
-				profile: profile('Elsewhere'),
-				managers: [LEGACY]
-			});
+			const elsewhere = await djNamed('Elsewhere', [], MOD);
 
-			const space = await threadWithManagerInquiry(project, elsewhere.uri);
+			const space = await threadWithManagerInquiry(booked, elsewhere.uri);
 
 			await t.net.client(ROOT).createSpaceRecord({
 				space,
 				collection: COLLECTION.bookingStatus,
 				record: { $type: COLLECTION.bookingStatus, status: 42 }
 			});
-			await reindex(space, [DJ, PROMOTER]);
+			await reindex(space, [OUTSIDER, PROMOTER]);
 
 			const [thread] = await t.bookings.threadsFor(PROMOTER);
 			expect(thread).toMatchObject({ promoter: { did: PROMOTER }, title: 'Night' });
@@ -1229,7 +1202,7 @@ describe('BookingService', () => {
 		const ask = async (actor = PROMOTER) =>
 			t.bookings.start({
 				actor: await t.viewer(actor),
-				projectUri: DJ_PROFILE,
+				performerUri: DJ_PROFILE,
 				show: { title: 'Night' },
 				message: 'Free?'
 			});
@@ -1239,7 +1212,7 @@ describe('BookingService', () => {
 			const space = await ask();
 
 			const { thread } = await t.bookings.thread(await t.viewer(DJ), space);
-			expect(thread.project).toEqual({ uri: DJ_PROFILE, slug: null, name: 'Neon', href: `/@${DJ}` });
+			expect(thread.performer).toEqual({ uri: DJ_PROFILE, kind: 'dj', name: 'Neon', href: `/@${DJ}`, avatarUrl: null });
 			expect(
 				thread.participants.map(({ did, role }) => [did, role]).toSorted(([a], [b]) => a.localeCompare(b))
 			).toEqual([
@@ -1252,7 +1225,7 @@ describe('BookingService', () => {
 			await t.bookings.setStatus({ actor: await t.viewer(DJ), space, status: 'confirmed' });
 
 			expect(await titles(PROMOTER)).toEqual(['Neon marked the booking confirmed', 'Neon sent a message']);
-			// One inbox row per thread on each side, naming the DJ as an act's manager would be named.
+			// One inbox row per thread on each side, naming the DJ as their managers would be named.
 			expect(await t.notifications.subjects(PROMOTER)).toMatchObject([
 				{ title: 'Night', scope: 'Neon', summary: 'Neon sent a message and changed the status to Confirmed' }
 			]);
@@ -1260,19 +1233,49 @@ describe('BookingService', () => {
 				{ title: 'Night', scope: 'Neon', summary: 'The promoter sent a booking inquiry' }
 			]);
 			expect(await t.bookings.threadsFor(PROMOTER)).toMatchObject([
-				{ space, status: 'confirmed', project: { name: 'Neon' } }
+				{ space, status: 'confirmed', performer: { name: 'Neon' } }
 			]);
+		});
+
+		it('keeps the thread from anyone outside it', async () => {
+			await listDj();
+			const space = await ask();
+
+			await expect(t.bookings.thread(await t.viewer(OUTSIDER), space)).rejects.toBeInstanceOf(ForbiddenError);
+			expect(await t.bookings.threadsFor(OUTSIDER)).toEqual([]);
+		});
+
+		it('lets staff read the thread through the site, keeping each read in the audit log, and write nothing', async () => {
+			await listDj();
+			const space = await ask();
+			await t.bookings.message({ actor: await t.viewer(DJ), space, text: 'We can do it' });
+			await t.staff.grant(await t.viewer(ADMIN), MOD, 'moderator');
+
+			const seen = await t.bookings.thread(await t.viewer(MOD), space);
+
+			expect(seen.events.at(-1)).toMatchObject({ text: 'We can do it' });
+			expect(await t.audit.list({ action: 'booking.read' })).toMatchObject([{ actorDid: MOD, subject: space }]);
+			await expect(t.bookings.message({ actor: await t.viewer(MOD), space, text: 'hi' })).rejects.toThrow(
+				ForbiddenError
+			);
+			expect(await t.bookings.threadsFor(MOD)).toEqual([]);
 		});
 
 		it("lists the DJ's inquiry as their turn, with their name and page from the directory", async () => {
 			await listDj();
 			const space = await ask();
 
-			const { threads, acts, projects } = await t.bookings.listFor(DJ);
-			expect(threads).toMatchObject([{ space, project: null, withdrawn: false }]);
+			const { threads, performerCount, performers } = await t.bookings.listFor(DJ);
+			expect(threads).toMatchObject([{ space, performer: null, withdrawn: false }]);
 			expect(bookingGroup(threads[0], DJ)).toBe('reply');
-			expect(acts).toBe(1);
-			expect((await projects)?.get(space)).toEqual({ uri: DJ_PROFILE, slug: null, name: 'Neon', href: `/@${DJ}` });
+			expect(performerCount).toBe(1);
+			expect((await performers)?.get(space)).toEqual({
+				uri: DJ_PROFILE,
+				kind: 'dj',
+				name: 'Neon',
+				href: `/@${DJ}`,
+				avatarUrl: null
+			});
 		});
 
 		it("refuses one to a DJ who isn't listed, has the DJ section off or hasn't turned on Take inquiries, and to themself", async () => {
@@ -1290,7 +1293,7 @@ describe('BookingService', () => {
 			expect(await t.bookings.threadsFor(DJ)).toEqual([]);
 		});
 
-		it("gives the DJ the same answers as an act's manager", () => {
+		it('gives the DJ the same answers as their managers', () => {
 			for (const status of ['open', 'negotiating', 'confirmed', 'declined'])
 				for (const answered of [false, true])
 					expect(bookingActions('performer', status, answered)).toEqual(bookingActions('manager', status, answered));
@@ -1303,7 +1306,7 @@ describe('BookingService', () => {
 		});
 
 		it('opens a synced thread with the DJ in it, but not from an inquiry the DJ sent themself', async () => {
-			const value = { project: DJ_PROFILE, message: 'Free?', createdAt: new Date().toISOString() };
+			const value = { performer: DJ_PROFILE, message: 'Free?', createdAt: new Date().toISOString() };
 			const space = await syncedSpace([PROMOTER, DJ]);
 			const own = await syncedSpace([DJ]);
 
@@ -1316,6 +1319,23 @@ describe('BookingService', () => {
 				threads[0].participants.map(({ did, role }) => [did, role]).toSorted(([a], [b]) => a.localeCompare(b))
 			).toEqual([
 				[DJ, 'performer'],
+				[PROMOTER, 'promoter']
+			]);
+		});
+
+		it('brings the people in their space who answer bookings in as managers, leaving hidden ones out', async () => {
+			await listDj();
+			const space = await t.sharedSpaces.createDj(await t.viewer(DJ), DJ);
+			const admin = await t.viewer(ADMIN);
+			await t.sharedSpaces.addPerson(admin, space, { did: OUTSIDER, role: 'manager' });
+			await t.sharedSpaces.addPerson(admin, space, { did: MOD, role: 'manager', hidden: true });
+
+			const { thread } = await t.bookings.thread(await t.viewer(DJ), await ask());
+			expect(
+				thread.participants.map(({ did, role }) => [did, role]).toSorted(([a], [b]) => a.localeCompare(b))
+			).toEqual([
+				[DJ, 'performer'],
+				[OUTSIDER, 'manager'],
 				[PROMOTER, 'promoter']
 			]);
 		});

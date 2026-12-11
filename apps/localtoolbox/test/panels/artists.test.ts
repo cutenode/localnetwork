@@ -7,6 +7,7 @@ import {
 	byLabel,
 	chooseOption,
 	click,
+	description,
 	extraction,
 	installClipboard,
 	labelled,
@@ -212,6 +213,13 @@ describe('adding from the tab', () => {
 		expect(stored().map((one) => one.from)).toEqual(['a playlist', 'a playlist']);
 	});
 
+	it('files artists from an untitled likes page under “a likes page”', async () => {
+		chromeAnswering({ page: extraction({ tracks: TRACKS, title: '', pageType: 'likes' }) });
+		await load();
+		await addTab();
+		expect(stored().map((one) => one.from)).toEqual(['a likes page', 'a likes page']);
+	});
+
 	it('says so when the tab could not be read, and keeps the artists', async () => {
 		chromeAnswering({ lookup: new Error('Could not establish connection') });
 		await load();
@@ -408,6 +416,9 @@ describe('the list', () => {
 		expect(rowText().map((line) => line.split(' ')[0])).toEqual(['alpha', 'Mid', 'Zed']);
 		const offered = (await openSelect('sort order')).map((option) => option.textContent.trim());
 		expect(offered).toEqual(['by name', 'list order', 'most followed']);
+
+		// The hint says what each order does, so an order added without a line there fails here.
+		for (const order of offered) expect(description('sort order')).toContain(order);
 
 		await chooseOption('sort order', 'list order');
 		expect(rowText().map((line) => line.split(' ')[0])).toEqual(['Zed', 'alpha', 'Mid']);

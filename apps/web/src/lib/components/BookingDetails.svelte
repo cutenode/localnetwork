@@ -3,16 +3,15 @@
 
 	/**
 	 * A project's private booking details: contacts, rates, the tech rider and hospitality. `details` is null for anyone
-	 * who isn't a manager, staff, or reading one of the project's press kits with access, since every other look at them
-	 * goes through a press kit, which records it. With nothing on file, a way to reach the managers instead.
+	 * who isn't a manager or staff. With nothing on file, a way to reach the managers instead.
 	 */
-	let { details, claimed, kitsHref }: { details: ProjectDetails | null; claimed: boolean; kitsHref?: string } = $props();
+	let { details, claimed }: { details: ProjectDetails | null; claimed: boolean } = $props();
 
 	const filled = $derived(details && Object.values(details).some(Boolean) ? details : null);
 </script>
 
 {#if !details}
-	<p class="text-small text-muted">Contacts, rates and the tech rider come with a press kit.{#if kitsHref}{' '}<a class="link" href={kitsHref}>See the press kits</a>{/if}</p>
+	<p class="text-small text-muted">Only the managers see contacts, rates and the tech rider.</p>
 {:else if filled}
 	<dl class="grid gap-4 text-small sm:grid-cols-2">
 		{#if filled.bookingEmail}<div><dt class="section-title">Booking email</dt><dd class="mt-1"><a class="link" href="mailto:{filled.bookingEmail}">{filled.bookingEmail}</a></dd></div>{/if}

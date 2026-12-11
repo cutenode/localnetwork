@@ -4,19 +4,20 @@
 	"defs": {
 		"main": {
 			"type": "query",
-			"description": "List upcoming shows, soonest first or nearest first. A show stays upcoming until it ends, or 12 hours after it starts when it has no end. Only shows announced by a current manager of an active project are listed, and every show has coordinates.",
+			"description": "List upcoming shows, soonest first or nearest first. A show stays upcoming until it ends, or 12 hours after it starts when it has no end. Only a listed DJ's own shows are listed, and every show has coordinates.",
 			"parameters": {
 				"type": "params",
 				"properties": {
-					"project": {
-						"type": "string",
-						"format": "at-uri",
-						"description": "Only this project's shows."
+					"performers": {
+						"type": "array",
+						"maxLength": 25,
+						"items": { "type": "string", "format": "at-uri" },
+						"description": "Only these performers' shows, by performer URI."
 					},
 					"follower": {
 						"type": "string",
 						"format": "did",
-						"description": "Only shows by projects this account follows."
+						"description": "Only shows by performers this account follows."
 					},
 					"latE6": { "type": "integer", "minimum": -90000000, "maximum": 90000000 },
 					"lngE6": { "type": "integer", "minimum": -180000000, "maximum": 180000000 },

@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { ACCESS_PRESETS, AUDIENCES, orientation, photoSize, presetFor, pressChecks, readRule, ruleFor } from './epk.ts';
+import {
+	ACCESS_PRESETS,
+	AUDIENCES,
+	epkCard,
+	orientation,
+	photoSize,
+	presetFor,
+	pressChecks,
+	readRule,
+	ruleFor
+} from './epk.ts';
 
 const OPENNESS = { none: 0, review: 1, auto: 2 } as const;
 
@@ -72,5 +82,28 @@ describe('press photo checks', () => {
 		expect(pressChecks(set).every((check) => check.done)).toBe(true);
 		expect(pressChecks(set.slice(0, 2)).map((check) => check.done)).toEqual([false, false, true, true]);
 		expect(pressChecks([]).some((check) => check.done)).toBe(false);
+	});
+});
+
+describe('epkCard', () => {
+	it('names custom rules as such, and dates a press kit never updated by when it was made', () => {
+		const card = epkCard(
+			{
+				uri: 'at://did:plc:root/computer.localnetwork.epk/3k',
+				did: 'did:plc:root',
+				rkey: '3k',
+				cid: 'bafy',
+				space: 'ats://did:plc:root/computer.localnetwork.space.epk/3k',
+				record: {
+					performer: 'at://did:plc:dj/computer.localnetwork.profile/self',
+					title: 'Clubs',
+					access: { anyone: 'none', promoters: 'none', following: 'none', bookedWith: 'auto' },
+					createdAt: '2026-10-01T00:00:00.000Z'
+				}
+			},
+			'/@dj.test/press-kits/3k'
+		);
+
+		expect(card).toMatchObject({ access: 'Custom access', updatedAt: '2026-10-01T00:00:00.000Z' });
 	});
 });
