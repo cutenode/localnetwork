@@ -109,7 +109,7 @@ How an admin verifies a manager's account from the root. Apps that trust the roo
 
 ```mermaid
 flowchart TD
-  Claim["An approved claim from the act's<br/>own account or a member"] -- "link" --> Verify["/admin/verifications"]
+  Claim["An approved claim from the act's<br/>own account or a member, or on an<br/>unclaimed DJ that says it's them"] -- "link" --> Verify["/admin/verifications"]
   Manager["A manager on /admin/projects/[slug]"] -- "link" --> Verify
   Verify --> Admin["requireAdmin: 403 for anyone else"]
   Admin --> Who["Manages a performer,<br/>or is verified already?"]
@@ -121,7 +121,7 @@ flowchart TD
   Admin -- "revoke" --> Delete["Root deletes each one it issued<br/>for them, audits it"]
 ```
 
-Source: [`src/lib/server/services/verifications.ts`](../../src/lib/server/services/verifications.ts), [`src/routes/admin/verifications/+page.server.ts`](../../src/routes/admin/verifications/+page.server.ts), [`src/routes/admin/requests/[rkey]/+page.server.ts`](../../src/routes/admin/requests/[rkey]/+page.server.ts), [`src/routes/admin/projects/[slug]/+page.server.ts`](../../src/routes/admin/projects/[slug]/+page.server.ts)
+Source: [`src/lib/server/services/verifications.ts`](../../src/lib/server/services/verifications.ts), [`src/routes/admin/verifications/+page.server.ts`](../../src/routes/admin/verifications/+page.server.ts), [`src/routes/admin/requests/[did]/[rkey]/+page.server.ts`](../../src/routes/admin/requests/[did]/[rkey]/+page.server.ts), [`src/routes/admin/projects/[slug]/+page.server.ts`](../../src/routes/admin/projects/[slug]/+page.server.ts)
 
 ## Records the root holds
 
@@ -143,7 +143,7 @@ Source: [`src/lib/server/services/held-records.ts`](../../src/lib/server/service
 
 ## People in shared spaces
 
-How people join a performer, party or venue space. `SpaceJoins` and the self-service parts of `SharedSpaces` exist without pages; today only the staff console adds, changes and removes people, and an approved venue claim adds the venue's owner, hidden. Starting a party at `/party/new` adds its creator as host; no page starts an act yet (`createAct` has no caller). Whichever way someone comes in, they become a performer space's member only when their own profile has I play out as a DJ on; otherwise they're told to turn it on, and their invite or request stays.
+How people join a performer, party or venue space. `SpaceJoins` and the self-service parts of `SharedSpaces` exist without pages; today only the staff console adds, changes and removes people, and an approved venue claim adds the venue's owner, hidden. Starting a party at `/party/new` adds its creator as host; no page starts an act yet (`createAct` has no caller). A DJ's own space starts, with them in it, the first time they save their booking details, and each change to its people reaches the DJ's booking threads. Whichever way someone comes in, they become a performer space's member only when their own profile has I play out as a DJ on; otherwise they're told to turn it on, and their invite or request stays.
 
 ```mermaid
 flowchart TD
@@ -216,7 +216,8 @@ flowchart TD
   Meta -- "a profile's picture" --> Avatar["/media/[did]/[cid]"]
   Meta -- "other pages" --> Card["/og/... PNG"]
   Meta -- "pauseOgCards on" --> Site["/og/site.png"]
-  Card -- "an act's, mix's or press kit's,<br/>no manager active" --> Hidden["404, or 410 once<br/>every manager was deleted"]
+  Card -- "an act's or its mix's,<br/>no manager active" --> Hidden["404, or 410 once<br/>every manager was deleted"]
+  Card -- "a DJ's, their mix's or press kit's,<br/>the DJ's account not active" --> Hidden
   Card --> Cached{"Kept in memory?"}
   Cached -- "yes" --> Png["Served"]
   Cached -- "no" --> Draw["Drawn from a Svelte card, then kept,<br/>or 503 when too many are waiting"]

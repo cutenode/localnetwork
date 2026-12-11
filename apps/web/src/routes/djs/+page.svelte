@@ -11,8 +11,8 @@
 	import { activeFilters, emptyHint } from '#lib/directory-filters.ts';
 	import { formFields } from '#lib/form-fields.svelte.ts';
 	import { pluralize } from '#lib/format.ts';
-	import { djSummary, projectSummary } from '#lib/performers.ts';
-	import { FEE_TIERS, FORMATS, PROJECT_KINDS, SET_TYPES } from '#lib/taxonomy/options.ts';
+	import { performerSummary } from '#lib/performers.ts';
+	import { FEE_TIERS, FORMATS, SET_TYPES } from '#lib/taxonomy/options.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import SectionHeader from '#lib/ui/SectionHeader.svelte';
 	import type { PageProps } from './$types';
@@ -25,15 +25,15 @@
 
 	/** How many filters are on, for the phone's folded panel. Sort isn't a filter. */
 	const active = $derived(
-		[f.q, f.lat, f.country, f.unclaimed].filter(Boolean).length +
-			[f.genres, f.kinds, f.formats, f.setTypes, f.feeTiers].reduce((sum, list) => sum + list.length, 0)
+		[f.q, f.lat, f.country].filter(Boolean).length +
+			[f.genres, f.formats, f.setTypes, f.feeTiers].reduce((sum, list) => sum + list.length, 0)
 	);
 
 	/** The filters that are on, shown over the results with a way to drop each, since a phone folds the form away. */
 	const removable = $derived(activeFilters(f, page.url.searchParams));
 
 	/** "More filters" is open while one of them is on. */
-	let moreFiltersOpen = $derived(f.kinds.length > 0 || f.formats.length > 0 || !!f.country || f.unclaimed);
+	let moreFiltersOpen = $derived(f.formats.length > 0 || !!f.country);
 
 	// Hydrating sets `open` from the line above, which would close "More filters" if someone opened it before the
 	// script ran. Start from what the server-rendered page shows instead (absent when this page wasn't server-rendered).
@@ -42,7 +42,7 @@
 	if (rendered) moreFiltersOpen = rendered.open;
 </script>
 
-{#snippet chips(name: string, options: readonly { value: string; label: string; hint?: string }[], list: 'feeTiers' | 'setTypes' | 'formats' | 'kinds')}
+{#snippet chips(name: string, options: readonly { value: string; label: string; hint?: string }[], list: 'feeTiers' | 'setTypes' | 'formats')}
 	<div class="flex flex-wrap gap-1.5">
 		{#each options as option (option.value)}
 			<label class="chip-toggle" title={option.hint}><input type="checkbox" class="sr-only" {name} value={option.value} bind:group={fields[list]} />{option.label}</label>
@@ -53,13 +53,13 @@
 <div class="container-page flex flex-col gap-8 py-10 sm:gap-10 sm:py-14">
 	<div class="flex flex-col gap-6">
 		<FindDjsSwitch current="/djs" />
-		<SectionHeader level={1} eyebrow="Directory" title="Find DJs" align="split" lede="Search by sound, place, fee and slot. A search for house finds deep house and afro house too." />
+		<SectionHeader level={1} title="Find DJs" />
 		<p class="text-small text-muted">DJ? <a class="link" href="/tools/locallibrary">Get locallibrary</a> to show your sets and how you play.</p>
 	</div>
 
 	<div class="grid items-start gap-6 lg:grid-cols-[18rem_minmax(0,1fr)] lg:gap-10">
 		<!-- Folded above the results on a phone, always open beside them on a wide screen. -->
-		<details class="group card lg:sticky lg:top-20 lg:details-content:[content-visibility:visible]">
+		<details class="group card lg:sticky lg:top-below-header lg:details-content:[content-visibility:visible]">
 			<summary class="flex min-h-12 cursor-pointer list-none items-center gap-2 px-5 font-semibold lg:hidden [&::-webkit-details-marker]:hidden">
 				<SlidersHorizontal class="size-4 text-muted" />Filters
 				{#if active}<span class="pill bg-raised text-fg-soft">{active} on</span>{/if}
@@ -100,15 +100,10 @@
 							<legend class="label">Format</legend>
 							{@render chips('format', FORMATS, 'formats')}
 						</fieldset>
-						<fieldset class="border-0 p-0">
-							<legend class="label">Kind</legend>
-							{@render chips('kind', PROJECT_KINDS, 'kinds')}
-						</fieldset>
 						<div>
 							<label class="label" for="country">Country code</label>
 							<input id="country" name="country" class="input uppercase" maxlength="2" bind:value={fields.country} placeholder="Any" />
 						</div>
-						<label class="flex items-center gap-2.5 text-small text-fg-soft"><input type="checkbox" class="checkbox" name="unclaimed" bind:checked={fields.unclaimed} />Unclaimed only</label>
 					</div>
 				</details>
 				<div>
@@ -155,8 +150,8 @@
 					</EmptyState>
 				{:else}
 					<ul class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-4">
-						{#each data.result.items as item (item.kind === 'project' ? item.project.uri : item.dj.profile.uri)}
-							<li class="min-w-0"><PerformerCard performer={item.kind === 'project' ? projectSummary(item.project) : djSummary(item.dj)} /></li>
+						{#each data.result.items as item (item.dj.profile.uri)}
+							<li class="min-w-0"><PerformerCard performer={performerSummary(item)} /></li>
 						{/each}
 					</ul>
 					<Pagination page={data.result.page} pageSize={data.result.pageSize} total={data.result.total} />

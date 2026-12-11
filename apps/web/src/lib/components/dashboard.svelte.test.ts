@@ -23,17 +23,17 @@ const viewer = (did: string, staff = false): Viewer => ({
 describe('ManageLink', () => {
 	const project = { slug: 'neon-tide', managers: ['did:plc:neon'] };
 
-	it("takes a manager to the project's dashboard, or to one of its pages", async () => {
+	it("takes a manager to the project's dashboard", async () => {
 		const { rerender } = await render(ManageLink, { viewer: viewer('did:plc:neon'), project });
 
 		await expect
 			.element(page.getByRole('link', { name: 'Manage', exact: true }))
 			.toHaveAttribute('href', '/dashboard/projects/neon-tide');
-		await rerender({ viewer: viewer('did:plc:neon', true), project, section: 'press-kits' });
+		await rerender({ viewer: viewer('did:plc:neon', true), project });
 		// Staff who also manage it go to the dashboard too.
 		await expect
 			.element(page.getByRole('link', { name: 'Manage', exact: true }))
-			.toHaveAttribute('href', '/dashboard/projects/neon-tide/press-kits');
+			.toHaveAttribute('href', '/dashboard/projects/neon-tide');
 	});
 
 	it('takes other staff to the staff console, and shows nobody else anything', async () => {
@@ -99,6 +99,7 @@ describe('RequestList', () => {
 		projectUri: null,
 		project: null,
 		venue: null,
+		performer: null,
 		record: { kind: 'claim', createdAt: '2026-10-01T00:00:00Z' },
 		createdAt: '2026-10-01T00:00:00Z',
 		updatedAt: '2026-10-01T00:00:00Z',
@@ -126,10 +127,10 @@ describe('RequestList', () => {
 
 		await expect
 			.element(page.getByRole('link', { name: 'Claim: Halflight' }))
-			.toHaveAttribute('href', '/dashboard/account/requests/a');
+			.toHaveAttribute('href', '/dashboard/account/requests/did:plc:pat/a');
 		await expect
 			.element(page.getByRole('link', { name: 'New project: Night Shift' }))
-			.toHaveAttribute('href', '/dashboard/account/requests/b');
+			.toHaveAttribute('href', '/dashboard/account/requests/did:plc:pat/b');
 		await expect.element(page.getByText(/^Approved on/)).toBeInTheDocument();
 	});
 
@@ -149,7 +150,7 @@ describe('RequestList', () => {
 		await expect.element(page.getByText('With staff since 2 Oct. Nothing needed from you.')).toBeVisible();
 		await expect
 			.element(page.getByRole('link', { name: 'Update: Claim: Neon Tide' }))
-			.toHaveAttribute('href', '/dashboard/account/requests/c');
+			.toHaveAttribute('href', '/dashboard/account/requests/did:plc:pat/c');
 		expect([...container.querySelectorAll('li')].map((row) => row.textContent)).toEqual([
 			expect.stringContaining('Staff asked for changes on 4 Oct.'),
 			expect.stringContaining('With staff since'),

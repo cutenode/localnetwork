@@ -88,3 +88,61 @@ fn prop_the_files_emitted_are_the_contract(tc: hegel::TestCase) {
     assert_eq!(all["methods"], contract()["methods"]);
     assert_eq!(all["version"], env!("CARGO_PKG_VERSION"));
 }
+
+/// Where `s` (at `at`) describes an object that would take keys it doesn't name: one with
+/// properties, or with none and no schema for other keys, that neither `additionalProperties`
+/// nor `unevaluatedProperties` closes. A map's (`additionalProperties` a schema, or `true`) is
+/// open on purpose. The parts of one `unevaluatedProperties` closes are read with it, so they
+/// aren't looked at alone; `$ref`s are, as definitions of their own.
+fn open_objects(s: &Value, at: String, out: &mut Vec<String>) {
+    let Some(o) = s.as_object() else { return };
+    let closes = |key: &str| o.get(key) == Some(&json!(false));
+    let object = o.contains_key("properties")
+        || (o.get("type") == Some(&json!("object")) && !o.contains_key("additionalProperties"));
+    if object && !closes("additionalProperties") && !closes("unevaluatedProperties") {
+        out.push(at.clone());
+    }
+    for (k, v) in o {
+        match k.as_str() {
+            "properties" => {
+                v.as_object().into_iter().flatten().for_each(|(p, v)| open_objects(v, format!("{at}.{p}"), out))
+            }
+            "items" | "additionalProperties" => open_objects(v, format!("{at}/{k}"), out),
+            "allOf" | "anyOf" | "oneOf" | "prefixItems" if !closes("unevaluatedProperties") => {
+                for (i, v) in v.as_array().into_iter().flatten().enumerate() {
+                    open_objects(v, format!("{at}/{k}/{i}"), out);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Every method's params refuse keys they don't have, at every depth: each object a request is
+/// made of is closed in the contract (`additionalProperties: false`), as serde reads it
+/// (`#[serde(deny_unknown_fields)]`), so a misspelled or newer option is refused, not dropped, the
+/// parts also read from a drive, the store or a plugin included.
+#[test]
+fn every_request_refuses_keys_it_doesnt_have() {
+    let c = contract();
+    let mut open = Vec::new();
+    let mut todo = Vec::new();
+    for m in c["methods"].as_array().unwrap() {
+        open_objects(&m["params"], format!("{}", m["name"]), &mut open);
+        refs(&m["params"], &mut todo);
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    while let Some(name) = todo.pop() {
+        if seen.insert(name.clone()) {
+            let def = &c["$defs"][&name];
+            open_objects(def, name, &mut open);
+            refs(def, &mut todo);
+        }
+    }
+    assert!(seen.len() > 100, "{seen:?}");
+    assert!(open.is_empty(), "requests that take keys they don't have: {open:#?}");
+    let edit = c["methods"].as_array().unwrap().iter().find(|m| m["name"] == "edit.plan").unwrap();
+    assert_eq!(edit["params"], json!({ "$ref": "#/$defs/EditRequest" }));
+    let options = &c["$defs"]["WriteOptions"]["properties"]["overwrite_archive"];
+    assert_eq!(&c["$defs"]["EditRequest"]["properties"]["overwrite_archive"], options);
+}

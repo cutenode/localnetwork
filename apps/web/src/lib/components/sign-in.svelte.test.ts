@@ -51,10 +51,25 @@ describe('HandleInput', () => {
 		await expect.element(page.getByRole('listbox', { includeHidden: true })).not.toBeVisible();
 	});
 
-	it('closes on Escape, reopens on ArrowDown, and fills the handle from a click', async () => {
-		await render(HandleInput, { search: async () => accounts });
+	it('closes on Escape, stays closed when a search answers after it, reopens on ArrowDown, and fills the handle from a click', async () => {
+		const answers = new Map<string, (found: ActorSuggestion[]) => void>();
+		await render(HandleInput, {
+			search: (query) => new Promise<ActorSuggestion[]>((resolve) => answers.set(query, resolve))
+		});
 
-		await userEvent.type(field(), 'neo');
+		// Escape while the first search is on its way, then its answer lands.
+		await userEvent.type(field(), 'ne');
+		await expect.poll(() => answers.has('ne')).toBe(true);
+		await userEvent.keyboard('{Escape}');
+		answers.get('ne')?.(accounts);
+		// A macrotask, so the dropped answer has landed if it was going to.
+		await new Promise((resolve) => setTimeout(resolve));
+		await expect.element(field()).toHaveAttribute('aria-expanded', 'false');
+		await expect.element(page.getByRole('listbox', { includeHidden: true })).not.toBeVisible();
+
+		await userEvent.type(field(), 'o');
+		await expect.poll(() => answers.has('neo')).toBe(true);
+		answers.get('neo')?.(accounts);
 		await expect.element(page.getByRole('listbox')).toBeVisible();
 		await userEvent.keyboard('{Escape}');
 		await expect.element(field()).toHaveAttribute('aria-expanded', 'false');

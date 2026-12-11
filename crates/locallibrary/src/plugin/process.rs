@@ -27,6 +27,7 @@ use super::services::Running;
 use super::{Launch, Options, Reads, callbacks, net};
 use crate::device::Device;
 use crate::error::{IoContext, Reason};
+use crate::printable::{printable, printable_lines};
 use crate::progress::{Ctx, Event};
 use crate::store::Store;
 use crate::{Error, Result, api, lock};
@@ -221,6 +222,25 @@ impl Process {
     fn stopped(&self) -> bool {
         self.dead.load(Ordering::SeqCst) || lock(&self.child).try_wait().is_ok_and(|exited| exited.is_some())
     }
+
+    /// How it ended, once it closed its output: ` (exit status 101)`, or how it was stopped
+    /// (` (signal: 9 (SIGKILL))`); nothing when it hasn't exited. A process's output closes as it
+    /// exits, so it's waited for only briefly.
+    fn exit_status(&self) -> String {
+        let until = Instant::now() + Duration::from_millis(250);
+        loop {
+            match lock(&self.child).try_wait() {
+                Ok(Some(status)) => {
+                    return match status.code() {
+                        Some(code) => format!(" (exit status {code})"),
+                        None => format!(" ({status})"),
+                    };
+                }
+                Ok(None) if Instant::now() < until => std::thread::sleep(Duration::from_millis(10)),
+                _ => return String::new(),
+            }
+        }
+    }
 }
 
 impl Drop for Process {
@@ -300,50 +320,6 @@ fn process_elevated() -> bool {
     }
 }
 
-/// `line` without terminal escape sequences or other control characters, which would draw on a
-/// terminal UI's screen: a newline, a carriage return or a tab is a space.
-pub(crate) fn printable(line: &str) -> String {
-    shown(line, false)
-}
-
-/// [`printable`] for text drawn as the lines it has (a text view's): its newlines are kept, and
-/// carriage returns left out.
-fn printable_lines(text: &str) -> String {
-    shown(text, true)
-}
-
-/// [`printable`], or with `lines` [`printable_lines`].
-fn shown(line: &str, lines: bool) -> String {
-    let mut out = String::with_capacity(line.len());
-    let mut chars = line.chars();
-    while let Some(c) = chars.next() {
-        match c {
-            '\u{1b}' => match chars.next() {
-                // A control sequence: parameters, then a final character.
-                Some('[') => {
-                    let _ = chars.by_ref().find(|c| ('@'..='~').contains(c));
-                }
-                // A string (an OSC title, a hyperlink...), up to BEL or ESC \. The backslash is
-                // part of the end only after ESC: after BEL it's text.
-                Some(']' | 'P' | 'X' | '^' | '_') => {
-                    let end = chars.by_ref().find(|c| matches!(c, '\u{7}' | '\u{1b}'));
-                    if end == Some('\u{1b}') && chars.as_str().starts_with('\\') {
-                        chars.next();
-                    }
-                }
-                // Two characters.
-                _ => {}
-            },
-            '\n' if lines => out.push('\n'),
-            '\r' if lines => {}
-            '\n' | '\r' | '\t' => out.push(' '),
-            c if c.is_control() => {}
-            c => out.push(c),
-        }
-    }
-    out
-}
-
 /// [`printable`] for every string in `v`, and every key: the host takes what a plugin tells it
 /// in this way (see [`Peer::with_intake`]), as each string is shown sooner or later (a title, a
 /// view's rows, a plan's summary, an error, the tags it gives). Two are drawn as the lines they
@@ -352,7 +328,7 @@ fn shown(line: &str, lines: bool) -> String {
 /// them as they print too ([`net::State::saw`]).
 pub(crate) fn printable_value(v: &mut Value) {
     match v {
-        Value::String(s) if s.contains(char::is_control) => *s = printable_lines(s),
+        Value::String(s) if s.contains(char::is_control) => *s = printable_lines(s).into_owned(),
         v => printable_in(v),
     }
 }
@@ -361,19 +337,19 @@ pub(crate) fn printable_value(v: &mut Value) {
 fn printable_in(v: &mut Value) {
     let unprintable = |s: &str| s.contains(char::is_control);
     match v {
-        Value::String(s) if unprintable(s) => *s = printable(s),
+        Value::String(s) if unprintable(s) => *s = printable(s).into_owned(),
         Value::Array(list) => list.iter_mut().for_each(printable_in),
         Value::Object(map) => {
             let text_view = map.get("kind").and_then(Value::as_str) == Some("text");
             let take = |k: &str, v: &mut Value| match v {
-                Value::String(text) if text_view && k == "text" => *text = printable_lines(text),
+                Value::String(text) if text_view && k == "text" => *text = printable_lines(text).into_owned(),
                 v => printable_in(v),
             };
             match map.keys().any(|k| unprintable(k)) {
                 true => {
                     let printed = std::mem::take(map).into_iter().map(|(k, mut v)| {
                         take(&k, &mut v);
-                        (printable(&k), v)
+                        (printable(&k).into_owned(), v)
                     });
                     *map = printed.collect();
                 }
@@ -520,11 +496,12 @@ impl Slot {
             (Some("cancelled"), _) => return Error::Cancelled,
             (Some("closed"), _) => {
                 p.dead.store(true, Ordering::SeqCst);
-                return self.misbehaved("it stopped unexpectedly");
+                return self.misbehaved(format!("it stopped unexpectedly{}", p.exit_status()));
             }
             _ if e.code == code::INVALID_PARAMS => Error::Invalid(said),
             (Some("invalid"), _) => Error::Invalid(said),
-            (Some("not_found"), _) => Error::NotFound(said),
+            // What it was told by the host, passed on, says "not found" already.
+            (Some("not_found"), _) => Error::NotFound(said.strip_prefix("not found: ").unwrap_or(&said).into()),
             (Some("conflict"), _) => Error::Conflict(said),
             (Some("io"), Some(path)) => Error::Io { path, source: std::io::Error::other(said) },
             (Some("parse"), Some(path)) => Error::Parse { path, message: said },
@@ -618,7 +595,7 @@ impl Slot {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .map_err(|e| self.misbehaved(format!("it couldn't be started: {e}")))?;
+            .map_err(|e| self.misbehaved(format!("it couldn't be started: {}: {e}", self.launch.program.display())))?;
         let (Some(input), Some(output), Some(stderr)) = (child.stdin.take(), child.stdout.take(), child.stderr.take())
         else {
             unreachable!("the child's stdio are pipes");
@@ -686,8 +663,8 @@ impl Slot {
             )));
         }
         let described: Manifest = self.answered(p, method::DESCRIBE, &json!({}))?;
-        if described != *m {
-            return Err(self.misbehaved("it describes itself otherwise than the manifest locallibrary has for it"));
+        if let Some(why) = described_otherwise(m, &described) {
+            return Err(self.misbehaved(why));
         }
         // Of those both sides have: a feature only the plugin names is one this host never calls.
         let lacks = FEATURES.iter().find(|f| (f.contributed)(m) && !reply.features.iter().any(|n| n == f.name));
@@ -934,6 +911,47 @@ fn reap(hosting: &Weak<Hosting>, process: &Weak<Process>, activity: &Activity, d
             drop(one);
             return;
         }
+    }
+}
+
+/// Why a plugin whose `described` answer isn't its manifest `m` is refused, if it isn't: where they
+/// first differ, and the likeliest cause. The keys the manifest's parse left out
+/// ([`Manifest::unknown`]) don't count, since a description never has them.
+fn described_otherwise(m: &Manifest, described: &Manifest) -> Option<String> {
+    let json = |m: &Manifest| serde_json::to_value(m).expect("a manifest is JSON");
+    let (ours, theirs) = (json(m), json(described));
+    let (at, ours, theirs) = difference(String::new(), &ours, &theirs)?;
+    Some(format!(
+        "it describes itself otherwise than its manifest at {at} ({} in the program, {} in the manifest): \
+         rebuild it after editing the manifest",
+        shown_value(theirs),
+        shown_value(ours)
+    ))
+}
+
+/// The first place `theirs` differs from `ours`, `at` a place in both (`contributes.commands[0]`),
+/// and the two values there (null where one has none).
+fn difference<'a>(at: String, ours: &'a Value, theirs: &'a Value) -> Option<(String, &'a Value, &'a Value)> {
+    let field = |key: &str| if at.is_empty() { key.to_string() } else { format!("{at}.{key}") };
+    let within: Vec<(String, &Value, &Value)> = match (ours, theirs) {
+        (Value::Object(a), Value::Object(b)) => (a.keys().chain(b.keys().filter(|k| !a.contains_key(*k))))
+            .map(|k| (field(k), a.get(k).unwrap_or(&Value::Null), b.get(k).unwrap_or(&Value::Null)))
+            .collect(),
+        (Value::Array(a), Value::Array(b)) => (0..a.len().max(b.len()))
+            .map(|i| (format!("{at}[{i}]"), a.get(i).unwrap_or(&Value::Null), b.get(i).unwrap_or(&Value::Null)))
+            .collect(),
+        _ => return (ours != theirs).then_some((at, ours, theirs)),
+    };
+    within.into_iter().find_map(|(at, ours, theirs)| difference(at, ours, theirs))
+}
+
+/// A value as an error names it: text and numbers as JSON, a table or list by its kind.
+fn shown_value(v: &Value) -> String {
+    match v {
+        Value::Null => "nothing".into(),
+        Value::Object(_) => "a table".into(),
+        Value::Array(_) => "a list".into(),
+        v => v.to_string(),
     }
 }
 

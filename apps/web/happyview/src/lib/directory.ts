@@ -1,5 +1,5 @@
-// Shared by the directory's query scripts: their params, the SQL they build, and the root's projects and the sets of
-// the accounts that manage them.
+// Shared by the directory's query scripts: their params, the SQL they build, the root's projects and listed DJs, and
+// the accounts whose sets they read.
 //
 // HappyView reads the records from its record store, which is Postgres, keeps each record as JSON text (so SQL reads it
 // through record::jsonb), and answers within its time limit only when a query names the accounts it reads: one that
@@ -21,6 +21,16 @@ export const EPK = 'computer.localnetwork.epk';
 export const SET = 'computer.localnetwork.dj.set';
 
 export const FOLLOW = 'computer.localnetwork.follow';
+
+export const PROFILE = 'computer.localnetwork.profile';
+
+/** The root's listing of a DJ, keyed by their DID. */
+export const DJ_LISTING = 'computer.localnetwork.listing.profile';
+
+export const DJ_PROFILE = 'computer.localnetwork.dj.profile';
+
+/** A DJ's performer URI: their profile. */
+export const profileUri = (did: string) => `at://${did}/${PROFILE}/self`;
 
 /** Newest first, then by URI so ties have a stable order. */
 const RECENT = ` ORDER BY (record::jsonb ->> 'createdAt') COLLATE "C" DESC, uri COLLATE "C"`;
@@ -212,17 +222,24 @@ export function unclaimed(column: string): string {
 }
 
 /**
- * The accounts that manage one of the root's projects (an active one, with `active`), each once, without the
- * `inactive` ones: the accounts whose records the directory reads beyond the root's own. `inactive` is a query's param
- * of the accounts the app found deactivated, taken down, suspended or deleted, since HappyView keeps a deactivated
- * account's records.
+ * The DIDs of the DJs listed: the root lists each by their DID as its key, and their profile has the performer section
+ * on. Read first, so the queries after name the accounts they read. `inactive` is a query's param of the accounts the
+ * app found deactivated, taken down, suspended or deleted, left out since HappyView keeps a deactivated account's
+ * records.
  */
-export async function managers(root: string, active: boolean, inactive: readonly string[] = []): Promise<string[]> {
+export async function listedDjs(root: string, inactive: readonly string[] = []): Promise<string[]> {
+	const listings = await query<{ rkey: string }>(
+		'SELECT rkey FROM happyview_records WHERE did = ? AND collection = ?',
+		[root, DJ_LISTING]
+	);
+
+	if (listings.length === 0) return [];
+
 	const rows = await query<{ did: string }>(
-		`SELECT DISTINCT m AS did FROM happyview_records, ${managersOf('record')} AS m WHERE did = ? AND collection = ?${
-			active ? ` AND record::jsonb ->> 'status' = 'active'` : ''
-		} ORDER BY 1`,
-		[root, PROJECT]
+		`SELECT did FROM happyview_records WHERE did IN (${marks(listings.length)})` +
+			` AND collection = ? AND rkey = 'self' AND left((record::jsonb -> 'performer')::text, 1) = '{'` +
+			' ORDER BY did COLLATE "C"',
+		[...listings.map((row) => row.rkey), PROFILE]
 	);
 
 	const skipped = new Set(inactive);
@@ -248,8 +265,8 @@ export const SET_FIELDS =
 
 /**
  * Sets as setViews: the set record script stores each one's view fields, tracklist, and named tracks. It keeps every
- * account's, so only sets by accounts that manage one of the root's projects, in any status, and aren't `inactive`, are
- * read here. Narrowed (with `where` on a set aliased s) and sorted like projects(), with `order` required.
+ * account's, so only sets by the DJs the directory lists (listedDjs), other than the `inactive` ones, are read here.
+ * Narrowed (with `where` on a set aliased s) and sorted by `order`, their placeholders filled from `args`.
  */
 export async function sets(
 	root: string,
@@ -258,7 +275,7 @@ export async function sets(
 	order: string,
 	inactive: readonly string[] = []
 ): Promise<setView[]> {
-	const djs = await managers(root, false, inactive);
+	const djs = await listedDjs(root, inactive);
 
 	if (djs.length === 0) return [];
 

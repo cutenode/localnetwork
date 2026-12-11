@@ -4,7 +4,7 @@
 	import NearInput from '#lib/components/NearInput.svelte';
 	import PerformerCard from '#lib/components/PerformerCard.svelte';
 	import ShowList from '#lib/components/ShowList.svelte';
-	import { projectSummary } from '#lib/performers.ts';
+	import { performerSummary } from '#lib/performers.ts';
 	import { pluralize } from '#lib/format.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import Card from '#lib/ui/Card.svelte';
@@ -94,9 +94,9 @@
 		<div class="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
 			<div class="flex flex-col gap-3">
 				<SectionHeader id="recent-title" tone="low" title="New on the directory" />
-				{#if data.stats?.active}
+				{#if data.stats?.listed}
 					<p class="text-lede text-muted">
-						{pluralize(data.stats.active, 'DJ')} in {pluralize(data.stats.cities, 'city', 'cities')}{#if data.stats.unclaimed}, <a class="link" href="/djs?unclaimed=on">{data.stats.unclaimed} up for claiming</a>{/if}.
+						{pluralize(data.stats.listed, 'DJ')} in {pluralize(data.stats.cities, 'city', 'cities')}.
 					</p>
 				{/if}
 			</div>
@@ -118,8 +118,8 @@
 		{:else}
 			<!-- A row to swipe on a phone, so the section stays about one screen tall. -->
 			<ul class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-4 max-sm:-mx-4 max-sm:flex max-sm:snap-x max-sm:snap-mandatory max-sm:scroll-px-4 max-sm:overflow-x-auto max-sm:px-4 max-sm:pb-2">
-				{#each data.recent as project (project.uri)}
-					<li class="max-sm:w-[82%] max-sm:shrink-0 max-sm:snap-start"><PerformerCard performer={projectSummary(project)} /></li>
+				{#each data.recent.map(performerSummary) as performer (performer.href)}
+					<li class="max-sm:w-[82%] max-sm:shrink-0 max-sm:snap-start"><PerformerCard {performer} /></li>
 				{/each}
 			</ul>
 		{/if}
@@ -197,7 +197,7 @@
 </Section>
 
 <Section tone="grid" labelledby="closing-title">
-	<SectionHeader id="closing-title" align="center" title="You play out? Get on the map." lede="List yourself, a b2b duo or a whole crew. Already listed by an admin? Claim it. A moderator reviews every change.">
-		{#snippet actions()}<Button size="lg" href="/dashboard/projects/new">Get listed</Button><Button size="lg" variant="secondary" href="/djs?unclaimed=on">Claim yours</Button><Button size="lg" variant="ghost" href="/for/djs">How it works for DJs</Button>{/snippet}
+	<SectionHeader id="closing-title" align="center" title="You play out? Get on the map." lede="List yourself. A moderator reviews every listing.">
+		{#snippet actions()}<Button size="lg" href="/dashboard/profile#section-performer">Get listed</Button><Button size="lg" variant="ghost" href="/for/djs">How it works for DJs</Button>{/snippet}
 	</SectionHeader>
 </Section>

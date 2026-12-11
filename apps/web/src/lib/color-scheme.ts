@@ -1,5 +1,5 @@
 /**
- * The page's colour mode, written as a class on <html> by the server hook so the first paint is already right.
+ * The page's color mode, written as a class on <html> by the server hook so the first paint is already right.
  * `auto` follows the system's light or dark setting (packages/tokens/theme.css's `light` variant), `dark`, `light` and
  * `green` (src/lib/ui/theme.css) are a visitor's pick, kept in a cookie. While the `lightMode` flag is off every page
  * is `dark`.
@@ -20,11 +20,11 @@ export function colorScheme(lightMode: boolean, cookie: string | undefined): Col
 	return COLOR_SCHEMES.find((scheme) => scheme !== 'auto' && scheme === cookie) ?? 'auto';
 }
 
-/** Each mode's page ground and accent, for the browser's bar and the header switch's swatches. */
+/** Each mode's page ground, for the browser's bar. */
 export const SCHEME_COLORS = {
-	dark: { ground: '#07080d', accent: '#00e1ff' },
-	light: { ground: '#f4f4f1', accent: '#7c3aed' },
-	green: { ground: '#123d24', accent: '#ff9eca' }
+	dark: { ground: '#07080d' },
+	light: { ground: '#f4f4f1' },
+	green: { ground: '#123d24' }
 } as const;
 
 /** Switches this page and keeps the pick for the next one. `auto` forgets the pick rather than storing it. */
@@ -43,4 +43,26 @@ export function drawnLight(root: HTMLElement = document.documentElement) {
 		root.classList.contains('light') ||
 		(root.classList.contains('auto') && matchMedia('(prefers-color-scheme: light)').matches)
 	);
+}
+
+/**
+ * Runs `apply`, which switches the page's mode, sweeping the new mode across the page in a circle from `from`, the
+ * picked swatch's center. Without a point (a keyboard pick), without view transitions, or under reduced motion, it
+ * just switches.
+ */
+export async function sweepIn(apply: () => void, from?: { x: number; y: number }) {
+	if (!from || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return apply();
+
+	const radius = Math.hypot(Math.max(from.x, innerWidth - from.x), Math.max(from.y, innerHeight - from.y));
+
+	// A skipped transition still applies the mode; it only loses the sweep.
+	await document
+		.startViewTransition(apply)
+		.ready.then(() =>
+			document.documentElement.animate(
+				{ clipPath: [`circle(0px at ${from.x}px ${from.y}px)`, `circle(${radius}px at ${from.x}px ${from.y}px)`] },
+				{ duration: 550, easing: 'cubic-bezier(0.65, 0, 0.35, 1)', pseudoElement: '::view-transition-new(root)' }
+			)
+		)
+		.catch(() => undefined);
 }

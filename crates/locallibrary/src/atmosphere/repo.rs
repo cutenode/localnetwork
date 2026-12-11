@@ -209,8 +209,9 @@ pub(crate) fn create_checked(root: &Path, did: &str, collection: &str, record: &
 }
 
 /// Delete `collection/rkey` from the repository of `did`, which has to be the signed-in account,
-/// whatever version is there. A server answers a record that isn't there as deleted.
-pub fn delete_record(root: &Path, did: &str, collection: &str, rkey: &str) -> Result<()> {
+/// whatever version is there. Whether the server says there was one: it answers a record that
+/// isn't there as deleted, with no commit.
+pub fn delete_record(root: &Path, did: &str, collection: &str, rkey: &str) -> Result<bool> {
     let (_lock, info) = writer(root, did, collection, |info| may_delete(info, collection))?;
     let session = restore(root)?;
     let request = from_json_value::<DeleteRecord>(json!({ "repo": info.did, "collection": collection, "rkey": rkey }))
@@ -218,7 +219,7 @@ pub fn delete_record(root: &Path, did: &str, collection: &str, rkey: &str) -> Re
     let response = block_on(session.send(request)).map_err(|e| client_error(&info, collection, e))?;
     let status = response.status();
     match response.into_output() {
-        Ok(_) => Ok(()),
+        Ok(out) => Ok(out.commit.is_some()),
         Err(XrpcError::Xrpc(DeleteRecordError::Other { error, message })) => {
             Err(refusal(&info, collection, status.as_u16(), &error, message.as_deref().unwrap_or_default()))
         }

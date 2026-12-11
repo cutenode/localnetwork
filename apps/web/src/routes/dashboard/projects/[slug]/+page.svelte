@@ -1,13 +1,11 @@
 <script lang="ts">
-	import { ArrowRight, ExternalLink, FileText, Megaphone, Pencil } from '@lucide/svelte';
-	import { page } from '$app/state';
+	import { ArrowRight, ExternalLink, Pencil } from '@lucide/svelte';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import Handle from '#lib/components/Handle.svelte';
-	import ShowList from '#lib/components/ShowList.svelte';
 	import StatusPill from '#lib/components/StatusPill.svelte';
 	import type { DjActivity } from '#lib/dj.ts';
-	import type { EpkDashboard } from '#lib/epk.ts';
 	import { pluralize, timeAgo } from '#lib/format.ts';
+	import { requestHref } from '#lib/requests.ts';
 	import Card from '#lib/ui/Card.svelte';
 	import type { PageProps } from './$types';
 
@@ -19,24 +17,12 @@
 
 	const visibility = { active: 'Public. Anyone can find it.', hidden: 'Not public yet. Only its managers and staff can see it.', archived: 'Archived. Only its managers and staff can see it.' } as const;
 
-	/** "3 press kits · 2 drafts, 1 behind": what's published, and the drafts waiting to be. */
-	function kitSummary({ kits, drafts }: EpkDashboard): string {
-		const all = [...kits.flatMap((kit) => kit.drafts), ...drafts];
-		const behind = all.filter((draft) => draft.status === 'behind').length;
-
-		if (kits.length === 0 && all.length === 0) return 'No press kits yet';
-
-		return [pluralize(kits.length, 'press kit'), all.length && `${pluralize(all.length, 'draft')}${behind ? `, ${behind} behind` : ''}`].filter(Boolean).join(' · ');
-	}
-
 	/** "Stats published 3 days ago · 9 sets", from the viewer's own records. */
 	function statsSummary([own]: DjActivity[]): string {
 		const parts = [own?.profile && `Stats published ${timeAgo(own.profile.generatedAt)}`, own?.sets.length && pluralize(own.sets.length, 'set')].filter(Boolean);
 
 		return parts.length ? parts.join(' · ') : 'Nothing published yet';
 	}
-
-	const editable = $derived((show: { did: string; rkey: string }) => (show.did === data.viewer?.did ? `${base}/shows/${show.rkey}` : null));
 </script>
 
 <svelte:head><title>{project.profile.name} · Dashboard</title></svelte:head>
@@ -70,31 +56,13 @@
 			<h2 class="text-emphasis">Profile</h2>
 			{#if data.pendingUpdate}
 				<p class="text-small text-muted">Your proposed changes are waiting for a moderator.</p>
-				<a href="/dashboard/account/requests/{data.pendingUpdate.rkey}" class="btn-secondary btn-sm self-start">View review request<ArrowRight class="size-4" /></a>
+				<a href={requestHref(data.pendingUpdate)} class="btn-secondary btn-sm self-start">View review request<ArrowRight class="size-4" /></a>
 			{:else}
 				<p class="text-small text-muted">Changes go to a moderator before they're published.</p>
 				<a href="{base}/profile" class="btn-secondary btn-sm self-start"><Pencil class="size-4" />Propose changes</a>
 			{/if}
 		</Card>
-		<Card as="section" class="flex flex-col gap-3">
-			<h2 class="text-emphasis">Press kits</h2>
-			{@render summary(data.kits.then((kits) => (kits ? kitSummary(kits) : null)))}
-			<p class="text-small text-muted">One for each kind of booking, and who can see the rest of each.</p>
-			<a href="{base}/press-kits" class="btn-secondary btn-sm self-start"><FileText class="size-4" />Press kits</a>
-		</Card>
 	</div>
-
-	<section id="shows" aria-labelledby="shows-title" class="flex scroll-mt-20 flex-col gap-4">
-		<div class="flex flex-wrap items-center justify-between gap-2">
-			<h2 id="shows-title" class="text-heading">Upcoming shows</h2>
-			{#if project.status === 'active'}<a href="{base}/shows/new" class="btn-secondary btn-sm"><Megaphone class="size-4" />Announce a show</a>{/if}
-		</div>
-		{#await Promise.all([data.shows, data.edited])}
-			<ShowList shows={undefined} rows={project.counts?.upcomingShows || 1} project={project.uri} empty={{ title: '' }} />
-		{:then [shows, edited]}
-			<ShowList {shows} project={project.uri} {editable} {edited} retryHref={page.url.pathname} empty={{ title: 'No upcoming shows', body: 'Announce one and it shows on your page and to your followers.' }} />
-		{/await}
-	</section>
 
 	<div class="grid gap-4 md:grid-cols-2">
 		<Card as="section" class="flex flex-col gap-3">
@@ -105,7 +73,7 @@
 		<Card as="section" class="flex flex-col gap-3">
 			<h2 class="text-emphasis">How you play</h2>
 			{@render summary(Promise.resolve(data.stats).then(statsSummary))}
-			<p class="text-small text-muted">Publish your playing stats and sets from <a class="link" href="/tools/locallibrary">locallibrary</a> and they appear on your page and in your press kits.</p>
+			<p class="text-small text-muted">Publish your library stats and sets from <a class="link" href="/tools/locallibrary">locallibrary</a> and they appear on your page and in your press kits.</p>
 		</Card>
 	</div>
 </div>

@@ -36,6 +36,7 @@ export const SCRIPTS = {
 	'pnpm verify:repo': [EVERY_CHANGE],
 	// npm-advisories.yml, for a change to the lockfile or the advisories it ignores.
 	'pnpm audit --prod': ['npm_advisories'],
+	'node tools/audit/cli.ts': ['npm_advisories'],
 	'pnpm dedupe --check': ['npm_advisories'],
 	// repo-checks.yml's diagrams and commits jobs, which run on every pull request.
 	[DRIFT]: [EVERY_CHANGE],

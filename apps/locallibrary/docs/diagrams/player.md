@@ -212,7 +212,7 @@ stateDiagram-v2
     Idle --> Planning: an action
     Planning --> Idle: esc, or nothing to change, or an error
     Planning --> Confirm: a plan
-    Planning --> Writing: a plan u takes back whole<br/>(an edit that loses nothing, a hot cue)
+    Planning --> Writing: a plan u takes back whole<br/>(an edit that loses nothing, a hot cue,<br/>on a drive or rekordbox's collection)
     Confirm --> Idle: esc or n
     Confirm --> Writing: y
     Writing --> Committed: databases being written, or files deleted
@@ -369,13 +369,14 @@ flowchart TD
     beat -->|"paused, quantize on"| landBeat["On a beat"]
     beat -->|"quantize off"| asked["So many beats from the playhead"]
     pads -->|"a hot cue saved as a loop"| looping["A loop playing"]
+    pads -->|"empty: set there, or del then a pad: deleted"| saved["Drawn at once; written to the drive, or to<br/>rekordbox's collection's master.db (kept to<br/>write later while rekordbox runs); u takes it back"]
     loopKey["l"] -->|"the loop the playhead is in, else 4 beats from<br/>the nearest bar (from the playhead, quantize off)"| looping
     active["Playback reaching a loop<br/>rekordbox marked active"] --> looping
     looping -->|"loop halve or double (in :)"| looping
     looping -->|"l, or a seek out of it"| left["Left, playing on"]
 ```
 
-Source: [`src/tui/deck.rs`](../../src/tui/deck.rs), [`src/tui/deck/tests.rs`](../../src/tui/deck/tests.rs), [`src/tui/app/player.rs`](../../src/tui/app/player.rs), [`src/tui/app/input.rs`](../../src/tui/app/input.rs), [`src/tui/keymap.rs`](../../src/tui/keymap.rs)
+Source: [`src/tui/deck.rs`](../../src/tui/deck.rs), [`src/tui/cue_saves.rs`](../../src/tui/cue_saves.rs), [`src/tui/deck/tests.rs`](../../src/tui/deck/tests.rs), [`src/tui/app/player.rs`](../../src/tui/app/player.rs), [`src/tui/app/input.rs`](../../src/tui/app/input.rs), [`src/tui/keymap.rs`](../../src/tui/keymap.rs)
 
 ## Output devices
 

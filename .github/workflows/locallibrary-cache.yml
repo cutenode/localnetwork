@@ -3,9 +3,9 @@ name: locallibrary cache
 # locallibrary-ci.yml's other-os job, nightly on main, so the macOS and Windows caches it restores
 # stay warm: only main saves caches, and ci.yml runs other-os for merge queue groups and pull
 # requests, never for a push to main. It's the same job, so what fails here would fail a
-# merge queue group too. The apt packages every workflow installs are warmed here too, and the
-# run fails when the repository's caches near GitHub's 10 GB, past which it drops the least
-# recently used.
+# merge queue group too. release-budgets' release builds, and the apt packages every workflow
+# installs, are warmed here too, and the run deletes main's superseded caches, then fails when the
+# repository's caches near GitHub's 10 GB, past which it drops the least recently used.
 on:
   schedule:
     - cron: "37 3 * * *"
@@ -33,6 +33,7 @@ jobs:
       contents: read
     outputs:
       run: ${{ github.event_name == 'workflow_dispatch' || steps.base.outputs.sha == '' || steps.filter.outputs.cache == 'true' || steps.caches.outputs.missing == 'true' }}
+      release-budgets: ${{ github.event_name == 'workflow_dispatch' || steps.base.outputs.sha == '' || steps.filter.outputs.cache == 'true' || steps.caches.outputs.budgets-missing == 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -54,7 +55,8 @@ jobs:
               - '.cargo/**'
               - '.github/workflows/locallibrary-ci.yml'
               - '.github/workflows/locallibrary-cache.yml'
-      # One cache per OS, keyed `v0-rust-other-os-...` (the shared-key in locallibrary-ci.yml).
+      # One cache per OS for other-os, keyed `v0-rust-other-os-...`, and one for release-budgets (the
+      # shared-keys in locallibrary-ci.yml).
       - id: caches
         env:
           GH_TOKEN: ${{ github.token }}
@@ -63,6 +65,9 @@ jobs:
           count=$(gh api "repos/$GH_REPO/actions/caches?ref=refs/heads/main&key=v0-rust-other-os-&per_page=100" --jq '.total_count')
           echo "Caches for other-os on main: $count"
           echo "missing=$([ "$count" -lt 2 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          budgets=$(gh api "repos/$GH_REPO/actions/caches?ref=refs/heads/main&key=v0-rust-release-budgets-&per_page=100" --jq '.total_count')
+          echo "Caches for release-budgets on main: $budgets"
+          echo "budgets-missing=$([ "$budgets" -lt 1 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
   other-os:
     needs: changes
@@ -94,6 +99,34 @@ jobs:
       clippy-windows: false
       msrv: false
       group-base: ''
+
+  # locallibrary-ci.yml's release-budgets builds, both parts, saved on main for its jobs and the
+  # benchmarks' to restore: main never runs release-budgets, and a merge queue group's cache is
+  # scoped to its own branch (LOC-1434). The same action builds them, so the cache holds what the
+  # jobs build, and the env is locallibrary-ci.yml's, which rust-cache's key hashes. The
+  # measurements are thrown away.
+  release-budgets:
+    needs: changes
+    if: needs.changes.outputs.release-budgets == 'true'
+    runs-on: ubuntu-latest
+    # Two release builds, the dist profile's fat LTO and the frame test's.
+    timeout-minutes: 90
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          shared-key: release-budgets
+      - uses: ./.github/actions/release-budgets
+        env:
+          FRAME_RUNS: 1
+        with:
+          out: ${{ runner.temp }}/budgets
 
   # Each set of apt packages a workflow installs (.github/actions/apt-packages), restored or saved
   # on main every night. A pull request reads main's caches but can't see another pull request's,
@@ -136,13 +169,31 @@ jobs:
           packages: ${{ matrix.packages }}
 
   # Fails over 9 GiB of the 10 GB GitHub keeps, so the caches get trimmed before GitHub starts
-  # dropping the least recently used ones, which were the apt packages.
+  # dropping the least recently used ones, which were the apt packages and other-os's.
   cache-usage:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      actions: read
+      # To delete the superseded caches.
+      actions: write
     steps:
+      # rust-cache and the pnpm store end their keys in a hash of the lockfile, and a run restores
+      # the newest cache whose key matches up to it. So once main's lockfile changes, the cache saved
+      # before it is never read again, but it held its 0.7 to 1.7 GiB until GitHub evicted it
+      # (LOC-1314). This deletes main's caches a newer one of the same key replaced.
+      - name: Delete superseded caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh api --paginate "repos/$GH_REPO/actions/caches?ref=refs/heads/main&per_page=100" --jq '.actions_caches[]' |
+            jq -rs 'map(select(.key | test("^(v0-rust|pnpm-store)-.*-[0-9a-f]{8,}$")))
+              | group_by(.key | sub("-[0-9a-f]{8,}$"; "")) | map(sort_by(.created_at) | .[:-1][])
+              | .[] | "\(.id) \(.size_in_bytes / 1048576 | floor) \(.key)"' |
+            while read -r id mib key; do
+              echo "Deleting $key ($mib MiB), superseded"
+              gh cache delete "$id"
+            done
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -158,7 +209,7 @@ jobs:
   # Nightly runs only: a failed job opens an issue, or comments on the open one, and the next run
   # that passes closes it (scheduled-issue.yml). A skipped job counts as passed.
   report:
-    needs: [changes, other-os, apt-sets, apt, cache-usage]
+    needs: [changes, other-os, release-budgets, apt-sets, apt, cache-usage]
     if: ${{ !cancelled() && github.event_name == 'schedule' }}
     permissions:
       actions: read

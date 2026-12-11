@@ -43,7 +43,7 @@
 						},
 						"djs": {
 							"type": "array",
-							"description": "Every DJ who played one of the tracks, with the active projects they manage.",
+							"description": "Every DJ who published a set with one of the tracks.",
 							"items": { "type": "ref", "ref": "computer.localnetwork.directory.defs#djView" }
 						}
 					}

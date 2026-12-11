@@ -1,4 +1,4 @@
-import { NEON_CREW, neonPlaying, neonProfile } from '#lib/testing/profiles.ts';
+import { neonPlaying, neonProfile } from '#lib/testing/profiles.ts';
 import type { ProfileView } from '#lib/types.ts';
 
 /** Neon's profile tabs for the stories, with Neon from the seed data. */
@@ -16,8 +16,6 @@ export const neon = profile(
 );
 
 export const dj = neonPlaying({ stats: true });
-
-export const playsIn = [NEON_CREW];
 
 /** What streams in, never arriving. */
 export const waiting = new Promise<never>(() => {});

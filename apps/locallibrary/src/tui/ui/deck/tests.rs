@@ -237,16 +237,24 @@ fn the_deck_keeps_to_one_edge() {
     }
 }
 
-/// The key's a block three rows high beside the tempo, as loud as anything on the screen.
+/// The key's a block three rows high beside the tempo, as loud as anything on the screen. It's
+/// looked for in the key's columns at the head's right edge, so a drive named for a key can't
+/// stand in for it.
 #[test]
 fn the_key_is_loud() {
     let (mut app, _dir) = on_deck();
     app.deck_layout = true;
+    let root = app.loaded.as_ref().unwrap().root().to_path_buf();
+    let mut drive = locallibrary::Device::open(&root).unwrap().info();
+    drive.name = Some("Set 8A".into());
+    app.drives = vec![drive];
     theme::set_test_tier(Some(Tier::Truecolor));
     for (w, h) in [(80, 24), (160, 45)] {
+        assert!(screen(&mut app, w, h).contains("Set 8A"), "the drive's named in the header at {w}x{h}");
         let buf = drawn(&mut app, w, h);
-        let at = (0..h)
-            .flat_map(|y| (0..w - 1).map(move |x| (x, y)))
+        let head = app.areas.deck_head;
+        let at = (head.y..head.bottom())
+            .flat_map(|y| (head.right() - KEY..head.right() - 1).map(move |x| (x, y)))
             .find(|(x, y)| buf[(*x, *y)].symbol() == "8" && buf[(*x + 1, *y)].symbol() == "A")
             .unwrap();
         let block = buf[at].bg;

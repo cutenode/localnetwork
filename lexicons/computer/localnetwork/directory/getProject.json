@@ -4,7 +4,7 @@
 	"defs": {
 		"main": {
 			"type": "query",
-			"description": "Get one published project by URI or slug. The output has no project when none matches. With counts, it also says how many press kits and upcoming shows the project's pages list and how many of its managers have DJ stats or sets on file, so they can hold room for them while those load.",
+			"description": "Get one published project by URI or slug. The output has no project when none matches. With counts, it also says how many of its managers have DJ stats or sets on file, so its page can hold room for them while those load.",
 			"parameters": {
 				"type": "params",
 				"properties": {
@@ -12,7 +12,7 @@
 					"slug": { "type": "string", "maxLength": 64 },
 					"counts": {
 						"type": "boolean",
-						"description": "Also count the project's press kits, upcoming shows, and managers with DJ records."
+						"description": "Also count the project's managers with DJ records."
 					}
 				}
 			},
@@ -22,16 +22,6 @@
 					"type": "object",
 					"properties": {
 						"project": { "type": "ref", "ref": "computer.localnetwork.directory.defs#projectView" },
-						"pressKits": {
-							"type": "integer",
-							"minimum": 0,
-							"description": "Press kits naming the project, by the root or one of its managers, once each by record key. Only with counts."
-						},
-						"upcomingShows": {
-							"type": "integer",
-							"minimum": 0,
-							"description": "Upcoming shows of the project, as listShows lists them. Only with counts."
-						},
 						"djs": {
 							"type": "integer",
 							"minimum": 0,

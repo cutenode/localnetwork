@@ -43,8 +43,8 @@ Your drives are copies of a library, and most commands take the library: give it
 many need nothing when one library is plugged in. A library's name means its lead clone, the newest
 of its drives plugged in (its primary when they're identical, or when which is newer can't be told).
 A drive is a mount path, its name (its volume name unless you gave it another) or an id prefix, and
-a drive's name wins over a library's; a bare word is a name before it's a folder in the working
-directory (one that's both a drive and a folder is refused: give `./NAME`). Commands about one
+a drive's name wins over a library's; a bare word is a name, never a folder in the working directory,
+which you give by its path (`./NAME`; a drive's name that's also a folder there is refused). Commands about one
 particular drive take a drive, not a library: the `drive` commands (but `drive restore`), `library
 push`'s target, `provision`, `settings show` and `settings set --drive`. Every command accepts
 `--json` for machine-readable output (it never prompts; commands that change something need `--yes`
@@ -202,7 +202,7 @@ its drives.
 | `locallibrary account [<TYPE>:<NAME>] --restore-automatically on\|off` | Automatically Restore Access: signing in to the account, or to any without a setting of its own, gives plugins back their access without asking |
 | `locallibrary plugin access <PLUGIN> [--give ACCOUNT [--scope S] \| --default ACCOUNT \| --take-away ACCOUNT]` | A plugin's access to your accounts: give it access to one, make one its default for its type, or take its access away, see [Accounts](plugins.md#accounts) |
 | `locallibrary plugin [list\|info ID\|settings ID [KEY [VALUE \| --reset \| --secret]]\|roles [ROLE [PLUGIN.ANALYZER \| --reset]]\|checks [PLUGIN.CHECK [--on\|--off] [--blocking\|--no-blocking] [--reset]] [--timeout SECS]\|providers [--auto-pick SCORE \| --reset]]` | The plugins locallibrary has, what each may do and adds, their settings (`--secret` reads a secret one from stdin, kept in the keychain; `services.NAME on` turns a service on), which analyzer each role (a track's key, tempo, level, and the beat grid, phrases and waveform drawn and written) is read from, which of their checks run with `check` and `doctor` and which guards stop changes they find something about, and the providers `art fetch` and `track fetch` ask, with the score one's candidate is chosen for you at; the commands and operations they add are `locallibrary ID NAME` or where the plugin puts them (`--choose PARAM=VALUE` answers what one asks), see [Plugins](plugins.md#roles) |
-| `locallibrary --dev-plugin MANIFEST:PROGRAM ...` / `plugin check MANIFEST -- PROGRAM [ARGS...]` | Run a plugin locallibrary doesn't ship for this run only (`LOCALLIBRARY_DEV_PLUGINS`), or check it would run: its manifest by a third party's rules and its handshake, exit status 4 when it wouldn't, see [Writing one](plugins.md#writing-one) |
+| `locallibrary --dev-plugin MANIFEST[:PROGRAM] ...` / `plugin try MANIFEST [PROGRAM] [-- PROGRAM ARGS...]` | Run a plugin locallibrary doesn't ship for this run only (`LOCALLIBRARY_DEV_PLUGINS`; an account plugin has no program), or try whether it would run: its manifest by a third party's rules and its handshake, exit status 4 when it wouldn't, see [Writing one](plugins.md#writing-one) |
 | `locallibrary bug [--title T] [-m TEXT] [--no-browser]` | Report a bug, with this version and system filled in: posted from your Atmosphere account to userinput.app, or on GitHub's bug report form, see [Reporting a bug](account.md#reporting-a-bug) |
 | `locallibrary completions SHELL [--static]` | Shell completion for bash, zsh, fish, elvish or PowerShell, see [Shell completion and man pages](install.md#shell-completion-and-man-pages) |
 | `locallibrary man [-o DIR]` | Man pages for every command (not in `--help`) |

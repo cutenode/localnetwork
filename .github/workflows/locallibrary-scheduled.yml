@@ -6,7 +6,9 @@ name: locallibrary scheduled
 # property tests on fresh inputs, a release build of every target and a publish dry run of the
 # loclib crates. A week that changed none of what they test skips them (see the changes job). Also
 # a weekly RustSec check, which catches advisories published against Cargo.lock between pushes, so
-# it runs every week.
+# it runs every week. Only fuzzing caches its Rust build, which pull requests' fuzz jobs restore:
+# each other job's cache was gone by the next week's run, and saving it pushed out the caches main
+# keeps for pull requests (LOC-1314).
 on:
   schedule:
     - cron: "17 5 * * 1"
@@ -131,7 +133,6 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
       - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
         with:
           tool: cargo-nextest@0.9.148
@@ -152,7 +153,6 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
       - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
         with:
           tool: cargo-hack@0.6.45
@@ -179,7 +179,6 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
       - if: runner.os == 'Linux'
         uses: ./.github/actions/apt-packages
         with:
@@ -263,7 +262,6 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
       - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
         with:
           tool: cargo-nextest@0.9.148
@@ -384,7 +382,6 @@ jobs:
           # The history, for the commit a week back.
           fetch-depth: 0
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
       - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
         with:
           tool: cargo-nextest@0.9.148,cargo-mutants@27.1.0
@@ -556,8 +553,9 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile --filter localnetwork-monorepo --ignore-scripts
+      - uses: ./.github/actions/pnpm-install
+        with:
+          args: --filter localnetwork-monorepo --ignore-scripts
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: fuzz-corpus
@@ -624,7 +622,6 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
       # As locallibrary-ci-os.yml's Linux shards have them.
       - uses: ./.github/actions/apt-packages
         with:

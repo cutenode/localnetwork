@@ -1,10 +1,10 @@
 import { error } from '@sveltejs/kit';
 import { UserError } from '#lib/server/core.ts';
 import { cacheBriefly } from '#lib/server/http.ts';
-import { listed, mixMeta } from '#lib/server/meta.ts';
+import { listed, projectMixMeta } from '#lib/server/meta.ts';
 import { projectRecords } from '#lib/server/meta-records.ts';
 import { hideInactiveProject } from '#lib/server/project-page.ts';
-import { mixRecording } from '#lib/server/structured-data.ts';
+import { mixRecording, projectPage } from '#lib/server/structured-data.ts';
 import type { PageServerLoad } from './$types';
 
 /** A mix's tracklist (a locallibrary mix report), by the mix's position on the profile. */
@@ -26,7 +26,7 @@ export const load: PageServerLoad = async (event) => {
 	if (!mix?.tracklist) error(404, 'This mix has no tracklist');
 
 	try {
-		const report = await app.tracklists.published(mix.tracklist);
+		const report = await app.tracklists.published(mix.tracklist, app.core.rootDid);
 
 		// The layout's data is in the page, and a signed-in visitor's viewer and flags are theirs alone. Its managers and
 		// staff, who can change the project, get it uncached.
@@ -41,10 +41,10 @@ export const load: PageServerLoad = async (event) => {
 			source: app.recordings.forMix(mix, locals.flags),
 			n,
 			report,
-			meta: await listed(locals, mixMeta(app.config.publicUrl, project, mix, n, report.plays.length), {
+			meta: await listed(locals, projectMixMeta(app.config.publicUrl, project, mix, n, report.plays.length), {
 				// The mix lives in the project's record, so the project is the record that takes this page down.
 				records: () => projectRecords(app.requests, project, { alternate: [mix.set?.uri] }),
-				jsonLd: mixRecording(project, mix, report)
+				jsonLd: mixRecording(projectPage(project), mix, report)
 			})
 		};
 	} catch (cause) {

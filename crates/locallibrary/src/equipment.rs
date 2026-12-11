@@ -16,6 +16,7 @@ pub use loclib_equipment::*;
 /// The models a DJ plays on, kept in the store (`players.json`) so `check` uses them when no
 /// `--players` are given: a list per library, and a default for drives of any other library.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Remembered {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub default: Vec<String>,
@@ -31,6 +32,17 @@ impl Remembered {
             Some(models) => (models, true),
             None => (&self.default, false),
         }
+    }
+
+    /// Every model remembered, the default's first, each once.
+    pub fn models(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for m in self.default.iter().chain(self.libraries.values().flatten()) {
+            if !out.contains(m) {
+                out.push(m.clone());
+            }
+        }
+        out
     }
 }
 

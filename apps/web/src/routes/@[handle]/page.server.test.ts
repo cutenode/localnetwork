@@ -75,8 +75,46 @@ it("shows a person's profile at their handle, with structured data for search en
 		description: 'Mara Lind, Leipzig, DE',
 		url: 'https://localnetwork.test/@mara.test'
 	});
-	expect(await data.playsIn).toEqual([]);
 	expect(locals).toMatchObject({ crawlerHead: expect.stringContaining('application/ld+json') });
+});
+
+it("shows a DJ's card and describes them as a performer, and anyone else as a person", async () => {
+	const open = async () => {
+		const { loadData, locals } = routeEvent({ app: app(), params: { handle: 'mara.test' }, url: '/@mara.test' });
+
+		return { data: await loadData<PageServerData>(load), locals };
+	};
+
+	const person = await open();
+
+	expect(person.locals).toMatchObject({
+		crawlerHead: expect.stringContaining('"mainEntity":{"@type":"Person","name":"Mara Lind"')
+	});
+	expect(person.data.meta.image).toMatchObject({ url: 'https://localnetwork.test/og/site.png' });
+
+	const { cid } = await t.net.client(MARA).putRecord({
+		collection: COLLECTION.profile,
+		rkey: 'self',
+		record: {
+			$type: COLLECTION.profile,
+			basics: { name: 'Mara Lind', location: { city: 'Leipzig', country: 'DE' } },
+			performer: { genres: ['techno'] },
+			createdAt: '2026-10-30T00:00:00.000Z',
+			updatedAt: '2026-10-31T00:00:00.000Z'
+		}
+	});
+
+	const dj = await open();
+
+	expect(dj.locals).toMatchObject({
+		crawlerHead: expect.stringContaining(
+			'"dateModified":"2026-10-31T00:00:00.000Z","mainEntity":{"@type":"MusicGroup","name":"Mara Lind","url":"https://localnetwork.test/@mara.test","genre":["techno"]'
+		)
+	});
+	expect(dj.data.meta.image).toMatchObject({
+		url: `https://localnetwork.test/og/dj/${MARA}/${cid}.png`,
+		alt: 'Mara Lind, a DJ from Leipzig'
+	});
 });
 
 it("streams the sets a profile's mixes link, and asks for none when no mix links one", async () => {
@@ -165,11 +203,10 @@ it('streams what the tabs show, except to a link that opens a tab, which gets it
 		routeEvent({ app: app(), params: { handle: 'mara.test' }, url }).loadData<PageServerData>(load);
 
 	const streamed = await loadAt('/@mara.test');
-	const linked = await loadAt('/@mara.test?tab=plays-in');
+	const linked = await loadAt('/@mara.test?tab=sets');
 
-	expect(streamed.playsIn).toBeInstanceOf(Promise);
 	expect(streamed.dj).toBeInstanceOf(Promise);
-	expect(linked).toMatchObject({ playsIn: [], dj: [] });
+	expect(linked).toMatchObject({ dj: [] });
 });
 
 it('sends a DID or a handle written another way to the canonical address, keeping the query', async () => {
@@ -317,7 +354,7 @@ it('saves a DJ to the planner, and removes them again', async () => {
 	await maraDjs();
 	await t.turnOn(FAN, 'promoter');
 	const fan = await t.viewer(FAN);
-	const saved = async () => (await t.planner.saves(fan)).map((save) => save.project);
+	const saved = async () => (await t.planner.saves(fan)).map((save) => save.performer);
 
 	expect(await post('save', fan)).toEqual({ success: 'Saved to your planner' });
 	expect(await saved()).toEqual([`at://${MARA}/${COLLECTION.profile}/self`]);

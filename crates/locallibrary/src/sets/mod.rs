@@ -14,6 +14,7 @@
 pub mod build;
 pub mod chapters;
 pub mod edit;
+pub mod events;
 pub mod export;
 pub mod import;
 pub mod query;
@@ -44,6 +45,7 @@ pub const SETS_FILE: &str = "sets.json";
 
 /// A performance: what the DJ played, where and when.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Set {
     /// A TID ([`new_id`]): the record key when it's published, and how commands name it (any
     /// unique prefix of 4 or more characters).
@@ -69,12 +71,10 @@ pub struct Set {
     /// Who they played with (back to back).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub with: Vec<Partner>,
-    /// Where people can listen to it (Mixcloud, SoundCloud, YouTube...).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub link: Option<String>,
-    /// What the link is, as the plugin that published the set there named it (`plyr.fm`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub link_name: Option<String>,
+    /// Where people can listen to it (Mixcloud, SoundCloud, YouTube...), at most [`LINK_LIMIT`]:
+    /// one for each destination that published it, and the ones the DJ added.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<SetLink>,
     /// The Atmosphere record its recording can be played from (a plyr.fm track), as the plugin
     /// that published it there said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -167,6 +167,62 @@ impl Set {
     }
 }
 
+/// The most links a set keeps: as many as its record publishes.
+pub const LINK_LIMIT: usize = 10;
+
+/// Somewhere people can listen to a set.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SetLink {
+    /// `https://...`
+    pub uri: String,
+    /// What it is, as the plugin that published the set there named it (`plyr.fm`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// The destination that published the set there (`mixcloud:mix`): publishing there again
+    /// replaces this link. None for one the DJ added.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+}
+
+impl Set {
+    /// The link `destination` published the set at, which publishing there again replaces.
+    pub fn link_from(&self, destination: &str) -> Option<&SetLink> {
+        self.links.iter().find(|l| l.from.as_deref() == Some(destination))
+    }
+
+    /// Whether publishing to `destination` can keep the link it gives: it replaces that
+    /// destination's link, or there's room for one more.
+    pub fn has_room_for(&self, destination: &str) -> Result<()> {
+        if self.link_from(destination).is_some() || self.links.len() < LINK_LIMIT {
+            return Ok(());
+        }
+        Err(too_many_links())
+    }
+
+    /// Keep `link`, which its destination (`link.from`) published the set at: in place of the
+    /// one it published before, and of any with the same address. Refused when that would make
+    /// more than [`LINK_LIMIT`].
+    pub fn keep_link(&mut self, link: SetLink) -> Result<()> {
+        let same = |l: &SetLink| l.uri == link.uri || (l.from.is_some() && l.from == link.from);
+        // Everything before the first it replaces stays, so that's still where it goes.
+        let at = self.links.iter().position(same);
+        let mut links: Vec<SetLink> = self.links.iter().filter(|l| !same(l)).cloned().collect();
+        links.insert(at.unwrap_or(links.len()), link);
+        if links.len() > LINK_LIMIT {
+            return Err(too_many_links());
+        }
+        self.links = links;
+        Ok(())
+    }
+}
+
+fn too_many_links() -> Error {
+    Error::invalid(format!(
+        "the set has {LINK_LIMIT} links, as many as it can publish: take one off first (`sets edit --link`)"
+    ))
+}
+
 /// A set's tracks published without their names ([`Set::unnamed`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unnamed {
@@ -188,6 +244,7 @@ fn unnamed_note(positions: &[usize], why: &str) -> Option<String> {
 
 /// Someone the DJ played with.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Partner {
     pub name: String,
     /// Their Atmosphere account, when known.
@@ -198,6 +255,7 @@ pub struct Partner {
 /// A recording of a set.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "SetRecording")]
+#[serde(deny_unknown_fields)]
 pub struct Recording {
     pub path: PathBuf,
     /// The mix report kept in the store for it (`mix.reports.get`).
@@ -220,9 +278,14 @@ pub enum EntryOrigin {
 /// One track of a set, kept as it was when it went in, so the set outlives library changes and
 /// reads without the drive.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SetEntry {
     pub title: String,
     pub artist: String,
+    /// What tells this version apart from others of the same title (`Extended Mix`), as the
+    /// library's mix name has it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub mix_name: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub album: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -264,6 +327,7 @@ pub struct SetEntry {
 /// recording, `MUSICBRAINZ_ALBUMID` the release, `MUSICBRAINZ_ARTISTID` each credited artist. An
 /// analyzer answers them as the roles `recording`, `release` and `artists`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct MusicBrainzIds {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recording: Option<Uuid>,
@@ -377,6 +441,7 @@ impl SetEntry {
         SetEntry {
             title: t.title.trim().to_string(),
             artist: t.artist.trim().to_string(),
+            mix_name: t.mix_name.trim().to_string(),
             album: t.album.trim().to_string(),
             label: t.label.trim().to_string(),
             genre: t.genre.trim().to_string(),
@@ -403,6 +468,7 @@ impl SetEntry {
         SetEntry {
             title: title.to_string(),
             artist: artist.to_string(),
+            mix_name: String::new(),
             album: String::new(),
             label: String::new(),
             genre: String::new(),
@@ -433,6 +499,17 @@ impl SetEntry {
     /// `prefs`, the DJ's profile, hides the track or its artist.
     pub fn may_name(&self, prefs: &ProfilePrefs) -> bool {
         !self.unnamed && prefs.may_name(&self.name(), &self.artist)
+    }
+
+    /// The key the track is known by everywhere ([`crate::identity::track_key`]): its recording's
+    /// MusicBrainz ID, else its ISRC (as a published record writes it, without hyphens), else its
+    /// artists, title and mix name.
+    pub fn track_key(&self) -> Option<String> {
+        let recording = self.musicbrainz.recording.map(|id| id.to_string());
+        let artists = artist_credits(&self.artist);
+        let artists: Vec<&str> = artists.iter().map(String::as_str).collect();
+        let isrc = isrc(&self.isrc);
+        crate::identity::track_key(recording.as_deref(), isrc.as_deref(), &artists, &self.title, Some(&self.mix_name))
     }
 
     /// The file as [`crate::paths::file_key`] keys it, to match a library's tracks by.
@@ -521,6 +598,7 @@ impl Window {
 
 /// A play log imported from another tool, with real play times.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ImportedSession {
     /// Like a history list's fingerprint: the same log imported twice is one session.
     pub id: String,
@@ -535,6 +613,7 @@ pub struct ImportedSession {
 
 /// One play in an imported log.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct TimedPlay {
     pub entry: SetEntry,
     pub started: DateTime<Utc>,
@@ -547,6 +626,7 @@ pub struct TimedPlay {
 
 /// The store's `sets.json`: the DJ's sets and what they said about sessions.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SetBook {
     /// Newest first.
     #[serde(default)]

@@ -1,6 +1,6 @@
 import { languageOf } from './locale.ts';
 import { FEE_TIERS, labelFor, PROJECT_KINDS } from './taxonomy/options';
-import type { AccountView, DjSetView, Location, ProjectFee, ProjectProfile, RequestKind, RequestView } from './types';
+import type { AccountView, DjSetView, Fee, Location, ProjectProfile, RequestKind, RequestView } from './types';
 
 export function shortDid(did: string): string {
 	if (did.length <= 24) return did;
@@ -14,6 +14,9 @@ export function accountLabel(account: AccountView | null | undefined): string {
 	return account.handle ? `@${account.handle}` : shortDid(account.did);
 }
 
+/** A performer's name on one line, as an option or chip holds it, with what tells them apart (LOC-639) when there's any. */
+export const withDetail = (name: string, detail?: string) => (detail ? `${name} (${detail})` : name);
+
 /** What each kind of review request is called in lists. */
 export const REQUEST_KIND_LABEL: Record<RequestKind, string> = {
 	create: 'New project',
@@ -22,18 +25,23 @@ export const REQUEST_KIND_LABEL: Record<RequestKind, string> = {
 	list: 'Listing'
 };
 
-/** Who or what a request is about: its project, the profile it proposes, or for a listing request, the requester. */
+/**
+ * Who or what a request is about: its project, the venue or unclaimed DJ a claim is for, the profile it proposes, or for
+ * a listing request, the requester.
+ */
 export function requestSubject(
-	request: Pick<RequestView, 'kind' | 'project' | 'venue' | 'record' | 'requester'>
+	request: Pick<RequestView, 'kind' | 'project' | 'venue' | 'performer' | 'record' | 'requester'>
 ): string {
 	if (request.kind === 'list') return accountLabel(request.requester);
 
-	return request.project?.name ?? request.venue?.name ?? request.record.profile?.name ?? 'Project';
+	return (
+		request.project?.name ?? request.venue?.name ?? request.performer?.name ?? request.record.profile?.name ?? 'Project'
+	);
 }
 
 /** A request's name on every list and page that shows one: its kind and what it's about. */
 export function requestTitle(
-	request: Pick<RequestView, 'kind' | 'project' | 'venue' | 'record' | 'requester'>
+	request: Pick<RequestView, 'kind' | 'project' | 'venue' | 'performer' | 'record' | 'requester'>
 ): string {
 	return `${REQUEST_KIND_LABEL[request.kind]}: ${requestSubject(request)}`;
 }
@@ -127,33 +135,13 @@ export const nightLabel = (iso: string): string =>
 		.replace(',', '');
 
 /** A profile's fee levels, reading a record written before `fees` as one level. */
-export function feeLevels(profile: Pick<ProjectProfile, 'fees' | 'fee'>): ProjectFee[] {
+export function feeLevels(profile: Pick<ProjectProfile, 'fees' | 'fee'>): Fee[] {
 	return profile.fees ?? (profile.fee ? [profile.fee] : []);
 }
 
-/** A fee level's tier and range, like "Established · €600–1,500". */
-export function feeLabel(fee: ProjectFee): string {
-	const tier = labelFor(FEE_TIERS, fee.tier);
-
-	if (fee.minAmount === undefined && fee.maxAmount === undefined) return tier;
-
-	const money = (amount: number) =>
-		fee.currency
-			? new Intl.NumberFormat(languageOf(), {
-					style: 'currency',
-					currency: fee.currency,
-					maximumFractionDigits: 0
-				}).format(amount)
-			: amount.toLocaleString(languageOf());
-
-	const range =
-		fee.minAmount !== undefined && fee.maxAmount !== undefined
-			? `${money(fee.minAmount)}–${money(fee.maxAmount)}`
-			: fee.minAmount !== undefined
-				? `from ${money(fee.minAmount)}`
-				: `up to ${money(fee.maxAmount!)}`;
-
-	return `${tier} · ${range}`;
+/** A fee level's tier, like "Established". What it costs is private, in the performer's booking details. */
+export function feeLabel(fee: Fee): string {
+	return labelFor(FEE_TIERS, fee.tier);
 }
 
 /** The first fee level, and how many more there are, for one-line listings. Empty without fees. */

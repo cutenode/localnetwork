@@ -1,6 +1,6 @@
-import { DEMO_DJ_PROFILE, DEMO_DJ_SETS } from '../../../scripts/seed-data.ts';
+import { DEMO_DJ_PROFILE, DEMO_DJ_SETS, DEMO_PROFILE } from '../../../scripts/seed-data.ts';
 import { djProfileSchema, djSetSchema } from '#lib/dj-schema.ts';
-import type { ProjectView, Viewer } from '#lib/types.ts';
+import type { ListedDj, ProjectView, Viewer } from '#lib/types.ts';
 
 /** A row of a page type's table in docs/link-matrix/: the page type, what it links to, and where main stands. */
 export type MatrixRow = { pageType: string; linksTo: string; onMain: string };
@@ -77,6 +77,22 @@ export const PAT: Viewer = {
 	spacesCapable: true
 };
 
+/** neon.test, a listed DJ, as Find DJs lists them. */
+export const NEON_LISTED: ListedDj = {
+	handle: NEON.handle,
+	genres: ['techno'],
+	profile: {
+		did: NEON.did,
+		uri: `at://${NEON.did}/computer.localnetwork.profile/self`,
+		cid: 'bafyprofile',
+		record: { ...DEMO_PROFILE, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' },
+		avatarUrl: null
+	}
+};
+
+/** NEON_LISTED's page. */
+export const NEON_PAGE = '/@neon.test';
+
 /** neon.test's act, with a mix that has a tracklist. */
 export const NEON_TIDE: ProjectView = {
 	uri: 'at://did:plc:root/computer.localnetwork.project/2',
@@ -105,7 +121,7 @@ export const NEON_TIDE: ProjectView = {
 	avatarUrl: null
 };
 
-/** neon.test's playing stats and published sets, from the demo network's seed. */
+/** neon.test's library stats and published sets, from the demo network's seed. */
 export const NEON_DJ = {
 	...NEON,
 	profile: djProfileSchema.parse(DEMO_DJ_PROFILE),

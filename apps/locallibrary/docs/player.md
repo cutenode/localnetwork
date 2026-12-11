@@ -74,8 +74,8 @@ needs.
   rekordbox keeps on this computer, read from `master.db` as [`collection`](other-software.md#rekordboxs-collection)
   reads it: its playlists, folders and history lists, with each track played from where it is on
   this computer and rekordbox's own waveforms, beat grids, cues, phrases and covers. It takes cue
-  edits only: they're written to `master.db` once rekordbox and its agent have both quit, over a
-  backup kept in the store. Made while either runs, they wait in the store and show on the deck at
+  edits only (the hot cue pads, or `cues ... collection`): they're written to `master.db` once
+  rekordbox and its agent have both quit, over a backup kept in the store. Made while either runs, they wait in the store and show on the deck at
   once; the status line says how many wait and whether rekordbox has quit. The player never writes
   them by itself: writing them, from the palette (`:`), shows every edit waiting first and writes
   them once that's confirmed. A track
@@ -129,6 +129,12 @@ needs.
   folder to look in. `clean` is the demos plugin's operation, found by that name. What the player
   doesn't do itself (`drive format`, `drive fsck`, `drive firmware`, `provision`, `store gc`,
   `verify`, `prune` and `copy`, `bug`) shows the command to run in a terminal, the drive filled in.
+- **Player models**: "player models you play on…" in the palette (`players` finds it) lists every
+  model locallibrary knows, those remembered for the drive's library marked (on a library's row in
+  the Drives view, for that library). `space` marks one, typing narrows the list, and `enter`
+  remembers the ones marked for the library, as `players set --library` does; none marked forgets
+  them. Checks use them from then on. Without any, a check's report says so and points here, and a
+  drive only some players can read is a warning.
 - **Actions** (`e`): what can be done to the selection, the likeliest first, and enter runs it. In
   the library that's the marked or selected tracks, the playlist selected or the queue; in the Drives
   view the selected drive; elsewhere what enter does there, then the pane's own keys.
@@ -301,8 +307,10 @@ needs.
   and OneLibrary in the background (pads pressed in quick succession are written in turn); `u`
   takes it back. In player mode `del` and then a pad deletes that hot cue: the hot cues turn
   red until a pad is pressed (`del` again or esc deletes none). In `:`, "set a hot cue here"
-  sets one on the first empty pad and "delete a hot cue" waits for its pad in any view. rekordbox's collection on this computer is read only, so its tracks' cues can't
-  be set here.
+  sets one on the first empty pad and "delete a hot cue" waits for its pad in any view. On
+  rekordbox's collection a pad's hot cue is a cue edit of `master.db`, written at once with
+  rekordbox and its agent closed, else kept to write later (the status line says it's waiting);
+  one refused, with Cloud Library Sync on say, is taken back off the deck.
 - **Beat jumps and quantize**: `,` and `.` jump a beat back or forward along the track's beat
   grid, and the palette jumps a bar or eight bars (a phrase); the arrows still seek by time.
   Quantize (in the palette, on until turned off, shown as `quantize` by the clock) keeps jumps on the
@@ -459,10 +467,17 @@ others have is refused. Pressing the key an action came with puts it back as it 
 back to their defaults" in the palette puts every key back, after listing what changes.
 
 A key is one character as typed (a capital is shift and the letter), a named key (`space`,
-`pageup`, `f5`), `shift-` and a named key (`shift-up`), or `ctrl-` and a letter. `alt-` keys and
-keys pressed one after another can't be used. Nor can `esc`, `ctrl-c`, `?` and `:`, or `ctrl-h`,
-`ctrl-i` and `ctrl-m`, which terminals send as `backspace`, `tab` and `enter`. The keys the player
-comes with stay single lowercase keys. Wherever the player shows a key (the footer, the help, the
+`pageup`, `f5`), `shift-` and a named key (`shift-up`), or `ctrl-`, `alt-` or `mod-` and a letter.
+`mod-` is cmd on macOS and ctrl elsewhere, so a key set on a Mac works the same way on Linux. cmd
+comes through only from a terminal with the kitty keyboard protocol (kitty, WezTerm, Ghostty, or
+iTerm2 with CSI u reporting on), which the player turns on while it runs; in any other terminal,
+Terminal.app included, `mod-` is ctrl. `alt-` is option on macOS. Where option types characters
+(`option-k` typing `˚`), the Keys screen keeps the character it typed, not `alt-k`. The Keys screen
+and the help name each modifier as it works in your terminal, and say when cmd or option doesn't
+work as a modifier there. Keys pressed one after another can't be used. Nor can `esc`, `ctrl-c`, `?` and `:`, `ctrl-h`, `ctrl-i` and `ctrl-m`,
+which terminals send as `backspace`, `tab` and `enter`, or the terminal apps' own cmd shortcuts:
+`mod-` and `c`, `v`, `q`, `w`, `t`, `n`, `h`, `m` or a comma. The keys the player comes with stay
+single lowercase keys. Wherever the player shows a key (the footer, the help, the
 palette, the tab numbers, the actions menu's letters) it shows yours; the tables below are the keys
 it comes with.
 

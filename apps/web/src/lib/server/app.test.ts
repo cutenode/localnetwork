@@ -12,24 +12,25 @@ import { type App, createApp } from './app';
 import { rootSpacePolicies } from './bootstrap';
 import { loadConfig } from './config';
 import { nowIso } from './db';
-import { MANAGER_COLLECTIONS } from './happyview/refresh';
+import { DJ_COLLECTIONS } from './happyview/refresh';
 import { type Logger, silentLogger } from './logger';
 import { MEBIBYTE, streamed } from './testing/streamed';
 import { writtenLog } from './testing/written-log';
-import { FakeHappyView } from './testing/happyview';
+import { FakeHappyView, type Web } from './testing/happyview';
 import { fakeS3 } from './testing/s3';
 
 const ROOT = 'did:plc:rootrootrootrootrootroot';
 
 const NEON = 'did:plc:neonneonneonneonneonneon';
 
-const SEARCH = `GET /xrpc/${DIRECTORY.searchProjects}`;
+/** Where the app lists the DJs staff list, which every re-read of DJ records starts from. */
+const DJ_LISTINGS = `GET /xrpc/${DIRECTORY.listRecords}`;
 
 const BUGS = `at://${NEON}/app.userinput.space/bugs`;
 
 /** Every collection the app re-reads (refreshTargets), each with the record script a deploy left on HappyView. */
 const RECORD_SCRIPTS = [
-	...MANAGER_COLLECTIONS,
+	...DJ_COLLECTIONS,
 	'app.bsky.graph.follow',
 	VERIFICATION,
 	COLLECTION.listingProfile,
@@ -320,10 +321,10 @@ describe('createApp', () => {
 		expect(answer.made()).toBeLessThan(40 * MEBIBYTE);
 	});
 
-	it('plays PDS recordings only for managers of an active project, as HappyView lists them', async () => {
+	it('plays PDS recordings only for performers, as HappyView lists them', async () => {
 		const app = await start();
 
-		// HappyView lists no projects, so nobody manages one.
+		// HappyView lists no DJs, so nobody performs here.
 		expect(await app.recordings.audio(NEON, 'bafy')).toBeNull();
 		expect(net.seen.some((call) => call.host === 'hv.test' && call.path.startsWith('/xrpc/'))).toBe(true);
 	});
@@ -362,31 +363,15 @@ describe('createApp', () => {
 		]);
 	});
 
-	it('reads the recordings of a manager of an active project', async () => {
-		const project = {
-			$type: COLLECTION.project,
-			slug: 'neon',
-			profile: {
-				name: 'Neon',
-				kind: 'solo',
-				genres: ['techno'],
-				location: { city: 'Berlin', country: 'DE', latE6: 52_520_000, lngE6: 13_405_000 }
-			},
-			managers: [NEON],
-			status: 'active',
-			revision: 1,
-			createdBy: ROOT,
-			createdAt: '2026-10-30T00:00:00.000Z',
-			updatedAt: '2026-10-30T00:00:00.000Z'
-		};
-
-		const cid = (await cidForLex(jsonToLex(project))).toString();
-		await net.happyView.ingest({ did: ROOT, collection: COLLECTION.project, rkey: '3neon', cid, record: project });
+	it('reads the recordings of a DJ staff list', async () => {
+		const listing = { $type: COLLECTION.listingProfile, subject: NEON, createdAt: '2026-10-30T00:00:00.000Z' };
+		const cid = (await cidForLex(jsonToLex(listing))).toString();
+		await net.happyView.ingest({ did: ROOT, collection: COLLECTION.listingProfile, rkey: NEON, cid, record: listing });
 		const app = await start(NO_KEY);
 
 		const reads = () => net.seen.filter((call) => call.url.searchParams.get('collection') === COLLECTION.djRecording);
 
-		// Neon has no recordings, but as a manager their records are looked through.
+		// Neon has no recordings, but as a listed DJ their records are looked through.
 		expect(await app.recordings.audio(NEON, 'bafy')).toBeNull();
 		expect(reads().length).toBeGreaterThan(0);
 	});
@@ -506,12 +491,12 @@ describe('syncDirectory', () => {
 			(note) => note.message === 'HappyView serves no record script for a collection the app re-reads'
 		);
 
-		expect(missing.map((note) => note.collection)).toEqual([MANAGER_COLLECTIONS[0]]);
+		expect(missing.map((note) => note.collection)).toEqual([DJ_COLLECTIONS[0]]);
 	});
 
 	it("logs the collections HappyView couldn't re-read, and still marks the sync done", async () => {
-		// The project search fails, so the managers to re-read can't be listed.
-		net.routes.set(SEARCH, () => new Response('down', { status: 500 }));
+		// The DJ listings can't be read, so the DJs to re-read can't be listed.
+		net.routes.set(DJ_LISTINGS, () => new Response('down', { status: 500 }));
 		const { logger, notes } = capture();
 		const app = await start({}, logger);
 
@@ -557,8 +542,8 @@ describe('syncDirectory', () => {
 					.toSorted((a, b) => a.localeCompare(b))
 			).toEqual(['refresh-records', 'refresh-records', 'reindex-shows'])
 		);
-		// The root's projects still, which the directory needs to list anything.
-		expect(collections).toEqual([COLLECTION.project]);
+		// The root's projects and DJ listings still, which the directory needs to list anything.
+		expect(collections).toEqual([COLLECTION.project, COLLECTION.listingProfile]);
 	});
 
 	it('leaves HappyView alone without an API key', async () => {
@@ -612,7 +597,7 @@ describe('start', () => {
 	it('retries a failed directory sync, then re-reads older records on later rounds', async () => {
 		const backfill = net.routes.get('POST /admin/backfill')!;
 		net.routes.set('POST /admin/backfill', () => new Response('down', { status: 500 }));
-		net.routes.set(SEARCH, () => new Response('down', { status: 500 }));
+		net.routes.set(DJ_LISTINGS, () => new Response('down', { status: 500 }));
 		const app = await start();
 		app.start();
 		expect(app.directorySync?.error).toContain('HTTP 500');
@@ -621,8 +606,8 @@ describe('start', () => {
 		await vi.advanceTimersByTimeAsync(1_000);
 		await vi.waitFor(() => expect(app.directorySync?.error).toBeNull());
 
-		// The manager collections still wait on the project search, so each round asks for them again.
-		const lists = () => net.seen.filter((call) => call.path === `/xrpc/${DIRECTORY.searchProjects}`).length;
+		// The DJ collections still wait on the listings, so each round asks for them again.
+		const lists = () => net.seen.filter((call) => call.path === `/xrpc/${DIRECTORY.listRecords}`).length;
 		const before = lists();
 		await vi.advanceTimersByTimeAsync(1_000);
 		await vi.waitFor(() => expect(lists()).toBeGreaterThan(before));
@@ -880,7 +865,7 @@ describe('notification delivery', () => {
 			to: [NEON],
 			key: 'first',
 			subject: `at:space/${ROOT}/computer.localnetwork.booking/3mabc`,
-			data: { skey: '3mabc', title: 'first', projectName: 'Neon Tide', from: 'promoter' },
+			data: { skey: '3mabc', title: 'first', performerName: 'Neon Tide', from: 'promoter' },
 			href: '/dashboard/bookings/3mabc',
 			at: new Date().toISOString()
 		});
@@ -934,15 +919,15 @@ describe('a reinstated account', () => {
 	const warnings = (notes: () => { message: string }[]) =>
 		notes().filter((note) => note.message === "a reinstated account's records may not all be back");
 
-	it("has HappyView re-read the account's records of every manager collection", async () => {
+	it("has HappyView re-read the account's records of every DJ collection", async () => {
 		const { logger, notes } = capture();
 		const app = await start({}, logger);
 
 		await reinstate(app);
-		await vi.waitFor(() => expect(sorted(reread)).toEqual(sorted(MANAGER_COLLECTIONS)));
+		await vi.waitFor(() => expect(sorted(reread)).toEqual(sorted(DJ_COLLECTIONS)));
 
 		// Joining the re-reads under way waits for them, and a turn of the event loop lets the reinstatement finish.
-		const done = await Promise.all(MANAGER_COLLECTIONS.map((collection) => app.backfills.backfill(collection, [NEON])));
+		const done = await Promise.all(DJ_COLLECTIONS.map((collection) => app.backfills.backfill(collection, [NEON])));
 		expect(done.every(Boolean)).toBe(true);
 		await new Promise((resolve) => setImmediate(resolve));
 		expect(warnings(notes)).toEqual([]);
@@ -957,7 +942,7 @@ describe('a reinstated account', () => {
 			},
 			[COLLECTION.djSet]
 		],
-		['pauseBackfills is on', { FLAG_OVERRIDES: 'pauseBackfills=on' }, async () => undefined, MANAGER_COLLECTIONS],
+		['pauseBackfills is on', { FLAG_OVERRIDES: 'pauseBackfills=on' }, async () => undefined, DJ_COLLECTIONS],
 		[
 			"the flags can't be read",
 			{},
@@ -966,7 +951,7 @@ describe('a reinstated account', () => {
 				// Forgets the flags read so far, so the next check reads them again.
 				await app.flags.removeFlagByUri(`at:space/${ROOT}/gone`);
 			},
-			MANAGER_COLLECTIONS
+			DJ_COLLECTIONS
 		]
 	])('logs the collections that may not be back when %s', async (_when, env, setup, unread) => {
 		const { logger, notes } = capture();
@@ -1000,6 +985,49 @@ describe('getApp', () => {
 
 		expect(app.rootDid).toBe(ROOT);
 		expect(await getApp()).toBe(app);
+	});
+});
+
+describe('services the app wires', () => {
+	it("reads the viewer's Keytrace proofs through HappyView, live, when they claim an unclaimed DJ", async () => {
+		const app = await start(NO_KEY);
+		const now = nowIso();
+		const record = { name: 'Neon', links: [{ url: 'https://neon.test' }], createdAt: now };
+		await app.db
+			.insertInto('unclaimedDj')
+			.values({
+				uri: `at://${ROOT}/${COLLECTION.performerUnclaimed}/abcdefghijklm`,
+				rkey: 'abcdefghijklm',
+				name: 'Neon',
+				nameKey: 'neon',
+				linkKeys: '[]',
+				claimedBy: null,
+				record: JSON.stringify(record),
+				cid: 'c',
+				updatedAt: now
+			})
+			.execute();
+
+		const claiming = async () => app.unclaimedDjs.proveWithKeytrace((await app.viewer(NEON))!, 'abcdefghijklm');
+
+		const service = [
+			{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: 'https://pds.example.com' }
+		];
+
+		let answer: ReturnType<Web> = { status: 503, body: {} };
+		net.happyView.web = (url) =>
+			url === `https://plc.directory/${NEON}` ? { status: 200, body: { id: NEON, service } } : answer;
+
+		// Their PDS doesn't answer, so whether they have one isn't known.
+		await expect(claiming()).rejects.toThrow("Couldn't check your Keytrace proofs. Try again in a minute.");
+
+		answer = { status: 200, body: { records: [] } };
+		await expect(claiming()).rejects.toThrow("None of your Keytrace proofs are for this DJ's links");
+
+		expect(net.seen.map(({ path }) => path)).toContain(`/xrpc/${DIRECTORY.listProofs}`);
+		expect(new URL(net.happyView.requests.at(-1) ?? '').searchParams.get('collection')).toBe('dev.keytrace.claim');
+		// HappyView asks their PDS, and the app never does.
+		expect(net.seen.filter(({ url }) => url.searchParams.get('collection') === 'dev.keytrace.claim')).toEqual([]);
 	});
 });
 

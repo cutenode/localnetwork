@@ -24,6 +24,7 @@ use loclib_rekordbox_db::masterdb::{self, CloudFolders};
 
 /// What to write to a drive's tracks, from what one analyzer kept.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ApplyFields {
     pub plugin: String,
     pub analyzer: String,

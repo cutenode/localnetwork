@@ -144,14 +144,11 @@ fn a_doubled_file_keeps_the_first_and_says_so() {
     let set = binds(&[
         ("library.search", &["x"]),
         ("playback.next", &["x", "]"]),
-        ("playback.stop", &["alt-s"]),
+        ("playback.stop", &["mod-q"]),
         ("someday.new-thing", &["y"]),
     ]);
     let e = Effective::new(&set, &[]);
-    assert_eq!(
-        e.problems,
-        ["playback.stop: \"alt-s\": the player doesn't take alt- keys", "playback.next: x is search's already"]
-    );
+    assert_eq!(e.problems, ["playback.stop: cmd-q quits the terminal", "playback.next: x is search's already"]);
     assert_eq!(e.keys(Act::Search), [K::Ch('x')]);
     assert_eq!(e.keys(Act::Next), [K::Ch(']')]);
     assert_eq!(e.keys(Act::Stop), Vec::<K>::new(), "kept as it came: none");
@@ -193,7 +190,7 @@ fn prop_no_file_doubles_a_key(tc: hegel::TestCase) {
     let acts = ids::bindable(&[]);
     let spellings = vec![
         "n", "m", "x", "]", "1", "é", "F", "space", "enter", "tab", "up", "shift-up", "f5", "f9", "ctrl-q", "ctrl-z",
-        "alt-x", "nope",
+        "alt-x", "mod-z", "mod-q", "nope",
     ];
     let mut set = Keybinds::default();
     for _ in 0..tc.draw(gs::integers::<usize>().max_value(6)) {

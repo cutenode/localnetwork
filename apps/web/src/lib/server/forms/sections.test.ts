@@ -64,9 +64,6 @@ describe('parseProfile', () => {
 				['capacityMax', '900'],
 				['feeLabel', ' Club nights '],
 				['feeTier', 'established'],
-				['feeCurrency', 'eur'],
-				['feeMin', '500'],
-				['feeMax', '1500'],
 				['linkKind', 'soundcloud'],
 				['linkUrl', 'soundcloud.com/neon'],
 				['linkKind', 'bogus'],
@@ -80,13 +77,13 @@ describe('parseProfile', () => {
 
 		expect(profile).toMatchObject({
 			location: { region: 'Berlin', latE6: 52520000, lngE6: 13405000 },
-			travel: { radiusKm: 300, international: true, notes: 'Has a car' },
+			travel: { international: true, notes: 'Has a car' },
 			formats: ['vinyl'],
 			setTypes: ['peak'],
 			setLength: { minMinutes: 60, maxMinutes: 240 },
 			activeSince: 2015,
 			capacity: { min: 100, max: 900 },
-			fees: [{ label: 'Club nights', tier: 'established', currency: 'EUR', minAmount: 500, maxAmount: 1500 }],
+			fees: [{ label: 'Club nights', tier: 'established' }],
 			links: [
 				{ kind: 'soundcloud', url: 'https://soundcloud.com/neon' },
 				{ kind: 'other', url: 'https://neon.example/' }
@@ -126,7 +123,6 @@ describe('parseProfile', () => {
 		[[...minimal, ['kind', 'band']], 'kind'],
 		[[...minimal, ['setMin', '200'], ['setMax', '100']], 'Shortest set'],
 		[[...minimal, ['capacityMin', '500'], ['capacityMax', '100']], 'Smallest room'],
-		[[...minimal, ['feeTier', 'emerging'], ['feeMin', '9'], ['feeMax', '1']], 'Minimum fee'],
 		[[...minimal, ['feeTier', 'free']], 'fee tier'],
 		[[...minimal, ['travelRadiusKm', 'far']], 'travelRadiusKm'],
 		[[...minimal, ['linkUrl', 'javascript:alert(1)']], 'not a valid link'],
@@ -208,30 +204,17 @@ describe('parseProfile', () => {
 			expect(() => parseProfile(mixes(value))).toThrow(/Pick a set/);
 	});
 
-	it('refuses fee amounts without a tier and bad currency codes', () => {
-		expect(() => parseProfile(form([...minimal, ['feeMin', '100']]))).toThrow(/fee tier/);
-		expect(() => parseProfile(form([...minimal, ['feeCurrency', 'EUR']]))).toThrow(/fee tier/);
+	it('refuses a fee label without a tier, or one too long', () => {
 		expect(() => parseProfile(form([...minimal, ['feeLabel', 'Festivals'], ['feeTier', '']]))).toThrow(/fee tier/);
 		expect(() => parseProfile(form([...minimal, ['feeTier', 'emerging'], ['feeLabel', 'x'.repeat(65)]]))).toThrow(
 			/fee label/
 		);
-
-		for (const currency of ['EU', 'EURO', '€'])
-			expect(() => parseProfile(form([...minimal, ['feeTier', 'emerging'], ['feeCurrency', currency]]))).toThrow(
-				/three-letter currency/
-			);
-		expect(parseProfile(form([...minimal, ['feeTier', 'emerging'], ['feeCurrency', 'usd']])).fees).toEqual([
-			{ tier: 'emerging', currency: 'USD' }
-		]);
 	});
 
-	it('keeps every filled fee row, in order, and skips empty ones', () => {
-		const row = (label: string, tier: string, currency = '', min = '', max = ''): [string, string][] => [
+	it('keeps every filled fee row, in order, tier and label only, and skips empty ones', () => {
+		const row = (label: string, tier: string): [string, string][] => [
 			['feeLabel', label],
-			['feeTier', tier],
-			['feeCurrency', currency],
-			['feeMin', min],
-			['feeMax', max]
+			['feeTier', tier]
 		];
 
 		const levels = Array.from({ length: 20 }, (_, index) => row(`Level ${index}`, 'emerging')).flat();
@@ -240,15 +223,18 @@ describe('parseProfile', () => {
 			parseProfile(
 				form([
 					...minimal,
-					...row('Club nights', 'established', 'eur', '600', '1500'),
+					...row('Club nights', 'established'),
 					...row('', ''),
-					...row('Festivals', 'headliner', 'EUR', '2000'),
-					...row('', 'community')
+					...row('Festivals', 'headliner'),
+					...row('', 'community'),
+					// Amounts are private now, so a form that still posts them publishes none.
+					['feeCurrency', 'EUR'],
+					['feeMin', '600']
 				])
 			).fees
 		).toEqual([
-			{ label: 'Club nights', tier: 'established', currency: 'EUR', minAmount: 600, maxAmount: 1500 },
-			{ label: 'Festivals', tier: 'headliner', currency: 'EUR', minAmount: 2000 },
+			{ label: 'Club nights', tier: 'established' },
+			{ label: 'Festivals', tier: 'headliner' },
 			{ tier: 'community' }
 		]);
 		expect(parseProfile(form([...minimal, ...levels])).fees).toHaveLength(20);
@@ -269,6 +255,8 @@ describe('parseProfile', () => {
 			capacity: { max: 900 }
 		});
 		expect(parse(['travelNotes', 'Has a car']).travel).toEqual({ notes: 'Has a car' });
+		// Someone open to international bookings has no distance, even one sent.
+		expect(parse(['travelRadiusKm', '50'], ['international', 'on']).travel).toEqual({ international: true });
 	});
 
 	it('calls a project solo and a mix "Mix" when the form leaves them out', () => {
@@ -532,14 +520,12 @@ describe('form round-trips', () => {
 			bookingEmail: 'x@y.test'
 		});
 		expect(profileToValues(undefined, null)).toEqual({});
-		expect(
-			profileToValues({ ...profile, fees: [{ label: 'Festivals', tier: 'headliner', minAmount: 2000 }] })
-		).toMatchObject({
-			fees: [{ label: 'Festivals', tier: 'headliner', currency: '', minAmount: '2000', maxAmount: '' }]
+		expect(profileToValues({ ...profile, fees: [{ label: 'Festivals', tier: 'headliner' }] })).toMatchObject({
+			fees: [{ label: 'Festivals', tier: 'headliner' }]
 		});
 		// A record written before `fees` fills the form's first row.
-		expect(profileToValues({ ...profile, fee: { tier: 'emerging', currency: 'GBP' } })).toMatchObject({
-			fees: [{ label: '', tier: 'emerging', currency: 'GBP', minAmount: '', maxAmount: '' }]
+		expect(profileToValues({ ...profile, fee: { tier: 'emerging' } })).toMatchObject({
+			fees: [{ label: '', tier: 'emerging' }]
 		});
 		expect(
 			formValues(
@@ -552,15 +538,12 @@ describe('form round-trips', () => {
 					['mixTitle', 'One'],
 					['mixUrl', 'https://m.test'],
 					['feeLabel', 'Festivals'],
-					['feeTier', ''],
-					['feeCurrency', 'eur'],
-					['feeMin', '2000'],
-					['feeMax', '']
+					['feeTier', '']
 				])
 			)
 		).toMatchObject({
 			formats: ['cdj', 'vinyl'],
-			fees: [{ label: 'Festivals', tier: '', currency: 'eur', minAmount: '2000', maxAmount: '' }],
+			fees: [{ label: 'Festivals', tier: '' }],
 			links: [{ kind: 'website', url: 'https://a.test' }],
 			mixes: [{ title: 'One', url: 'https://m.test' }],
 			international: false

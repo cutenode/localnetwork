@@ -4,16 +4,29 @@ import { HappyViewError } from '#lib/server/happyview/client.ts';
 import { silentLogger } from '#lib/server/logger.ts';
 import { ADMIN, DJ, pressKitServices, PROMOTER, STRANGER } from '#lib/server/testing/press-kits.ts';
 import { writtenLog } from '#lib/server/testing/written-log.ts';
-import type { BookingThreadView, PlannerShowView, RequestView, ShowView } from '#lib/types.ts';
+import { djLink, showOf } from '#lib/testing/shows.ts';
+import type { BookingThreadView, PlannerShowView, ProjectProfile, RequestView, ShowView } from '#lib/types.ts';
 import { accessWaiting, needsCount, needsYou, nextNights, soon, withOthers, type NightWindow } from './home';
 
 let f: Awaited<ReturnType<typeof pressKitServices>>;
 
+/** DJ, listed as Neon Tide, by their performer URI. */
+let dj: string;
+
 const NOW = Date.parse('2026-11-06T12:00:00Z');
+
+/** An act's profile, for the requests to list one. */
+const ACT: ProjectProfile = {
+	name: 'Neon Tide',
+	kind: 'solo',
+	genres: ['techno'],
+	location: { city: 'Berlin', country: 'DE' }
+};
 
 beforeEach(async () => {
 	f = await pressKitServices();
 	await f.t.turnOn(PROMOTER, 'promoter');
+	dj = f.team.uri;
 });
 
 afterEach(async () => {
@@ -24,7 +37,7 @@ afterEach(async () => {
 const inquire = async (title: string, date?: string) =>
 	f.t.bookings.start({
 		actor: await f.t.viewer(PROMOTER),
-		projectUri: f.project.uri,
+		performerUri: dj,
 		show: { title, date: date && `${date}T00:00:00.000Z` },
 		message: 'Free?'
 	});
@@ -65,9 +78,10 @@ describe('needsYou', () => {
 			projectUri: null,
 			project: null,
 			venue: null,
+			performer: null,
 			record: {
 				kind: 'create',
-				profile: { ...f.project.profile, name: 'Third Act' },
+				profile: { ...ACT, name: 'Third Act' },
 				createdAt: '2026-11-01T00:00:00.000Z'
 			},
 			createdAt: '2026-11-01T00:00:00.000Z',
@@ -111,7 +125,7 @@ describe('needsYou', () => {
 		const request = await f.t.requests.submit({
 			actor: dj,
 			kind: 'create',
-			profile: { ...f.project.profile, name: 'Second Act' }
+			profile: { ...ACT, name: 'Second Act' }
 		});
 
 		await f.t.requests.decide({
@@ -124,7 +138,10 @@ describe('needsYou', () => {
 		const rows = await needsYou(f.t, dj, NOW);
 
 		expect(rows.map((row) => row.title)).toEqual(['Reply to Night', 'Update your review request']);
-		expect(rows[1]).toMatchObject({ action: 'Update', href: `/dashboard/account/requests/${request.rkey}` });
+		expect(rows[1]).toMatchObject({
+			action: 'Update',
+			href: `/dashboard/account/requests/${request.repoDid}/${request.rkey}`
+		});
 		expect(rows[1].detail).toMatch(/^New project: Second Act · Staff asked for changes · /);
 	});
 });
@@ -136,18 +153,18 @@ describe("a thread the directory can't name", () => {
 		status: 'negotiating',
 		title: null,
 		showDate: '2026-11-20T00:00:00.000Z',
-		project: null,
+		performer: null,
 		promoter: { did: PROMOTER, handle: 'pat.test' },
 		participants: [
 			{ did: PROMOTER, handle: 'pat.test', role: 'promoter' },
-			{ did: DJ, handle: 'neon.test', role: 'manager' }
+			{ did: DJ, handle: 'neon.test', role: 'performer' }
 		],
 		lastAuthor: DJ,
 		lastActivityAt: '2026-11-05T00:00:00.000Z',
 		createdAt: '2026-11-01T00:00:00.000Z'
 	};
 
-	it('still says what to do, without an act to name', async () => {
+	it('still says what to do, without a performer to name', async () => {
 		const app = { bookings: { threadsFor: async () => [thread] }, requests: { list: async () => [] } };
 
 		const [row] = await needsYou(app, await f.t.viewer(PROMOTER), NOW);
@@ -157,9 +174,9 @@ describe("a thread the directory can't name", () => {
 
 	it('still lists the night', async () => {
 		const app = {
-			shows: { forProject: async () => [] },
+			shows: { forPerformer: async () => [] },
 			planner: { saves: async () => [], shows: async () => [] },
-			projects: { byUris: async () => new Map() },
+			performerRegistry: f.t.performerRegistry,
 			profiles: f.t.profiles,
 			accounts: f.t.accounts,
 			djListings: f.t.djListings
@@ -189,10 +206,10 @@ describe('needsCount', () => {
 		const request = await f.t.requests.submit({
 			actor: dj,
 			kind: 'create',
-			profile: { ...f.project.profile, name: 'Second Act' }
+			profile: { ...ACT, name: 'Second Act' }
 		});
 
-		await f.t.requests.submit({ actor: dj, kind: 'create', profile: { ...f.project.profile, name: 'Third Act' } });
+		await f.t.requests.submit({ actor: dj, kind: 'create', profile: { ...ACT, name: 'Third Act' } });
 		await f.t.requests.decide({
 			actor: await f.t.viewer(ADMIN),
 			uri: request.uri,
@@ -226,27 +243,27 @@ describe('accessWaiting', () => {
 		const epk = await f.publish(DJ);
 		await f.t.epks.request(await f.t.viewer(STRANGER), f.kit(epk), {});
 
-		const rows = await accessWaiting({ app: f.t, log: silentLogger }, [f.project], NOW);
+		const rows = await accessWaiting({ app: f.t, log: silentLogger }, [f.team], NOW);
 
 		expect(rows).toHaveLength(1);
 		expect(rows[0]).toMatchObject({
 			scope: 'Neon Tide',
 			action: 'Review',
-			href: `/dashboard/projects/neon-tide/press-kits/${epk.rkey}/access`
+			href: `/dashboard/press-kits/${epk.rkey}/access`
 		});
 		expect(rows[0].title).toMatch(/^Let .+ see Clubs\?$/);
 
 		const [request] = await f.t.epks.requests(epk);
 		await f.t.epks.decide(await f.t.viewer(DJ), f.kit(epk), request.uri, 'approve');
 
-		expect(await accessWaiting({ app: f.t, log: silentLogger }, [f.project], NOW)).toEqual([]);
+		expect(await accessWaiting({ app: f.t, log: silentLogger }, [f.team], NOW)).toEqual([]);
 	});
 
 	it("leaves them out, and says so in the log, when the press kits can't be read", async () => {
 		const { logger: log, notes } = writtenLog('info');
 		const epks = { waiting: () => Promise.reject(new Error('directory down')) };
 
-		expect(await accessWaiting({ app: { epks }, log }, [f.project], NOW)).toEqual([]);
+		expect(await accessWaiting({ app: { epks }, log }, [f.team], NOW)).toEqual([]);
 		expect(notes()).toContainEqual(expect.objectContaining({ level: 'warn', err: 'directory down' }));
 	});
 });
@@ -258,7 +275,7 @@ describe('withOthers', () => {
 		status: 'open',
 		title: 'Night',
 		showDate: null,
-		project: null,
+		performer: null,
 		promoter: { did: 'did:plc:other', handle: null },
 		participants: [{ did: 'did:plc:me', handle: null, role }],
 		lastAuthor: 'did:plc:me',
@@ -289,19 +306,17 @@ describe('withOthers', () => {
 });
 
 describe('nextNights', () => {
-	// SAFETY: the rows read only these fields of a show and its project.
-	const announced = (name: string, startsAt: string, venue?: string) =>
-		({
-			uri: `at://did:plc:dj/show/${name}`,
-			rkey: name,
-			record: { name, startsAt, venue },
-			project: f.project
-		}) as ShowView;
+	/** Neon Tide, the DJ the viewer is. */
+	const neon = djLink(DJ, 'neon.test', 'Neon Tide');
+
+	/** A show the DJ announced. */
+	const announced = (name: string, startsAt: string, venue?: string): ShowView =>
+		showOf(name, neon, { name, startsAt, venue });
 
 	const planned = (title: string, date?: string): PlannerShowView => ({
 		rkey: title,
 		details: { title, date, venue: 'Kantine' },
-		lineup: [{ project: f.project.uri }],
+		lineup: [{ performer: dj }],
 		createdAt: '2026-10-01T00:00:00Z'
 	});
 
@@ -327,15 +342,15 @@ describe('nextNights', () => {
 		};
 
 		const app = {
-			shows: { forProject: () => answer(shows) },
+			shows: { forPerformer: () => answer(shows) },
 			planner: { saves: async () => [], shows: () => answer(plans) },
-			projects: { byUris: async () => new Map() },
+			performerRegistry: f.t.performerRegistry,
 			profiles: f.t.profiles,
 			accounts: f.t.accounts,
 			djListings: f.t.djListings
 		};
 
-		return nextNights({ app, log: silentLogger }, await f.t.viewer(as), threads, [f.project], sections, window, NOW);
+		return nextNights({ app, log: silentLogger }, await f.t.viewer(as), threads, [neon], sections, window, NOW);
 	};
 
 	it('puts shows, bookings and plans in one list by date, without what already went by', async () => {
@@ -358,7 +373,7 @@ describe('nextNights', () => {
 			['Closing', 'Tomorrow', false],
 			['Rooftop', undefined, true]
 		]);
-		expect(nights[1].detail).toBe('You play 23:30 as Neon Tide · Tiefgarage');
+		expect(nights[1]).toMatchObject({ detail: 'You play 23:30 · Tiefgarage', href: '/@neon.test' });
 		expect(nights[0].detail).toBe('Planned · Kantine · 1 DJ');
 		expect(nights[2].detail).toBe('Booking for Neon Tide · not confirmed');
 		expect(more).toBe(0);

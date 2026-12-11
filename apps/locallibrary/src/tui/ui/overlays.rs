@@ -109,6 +109,7 @@ pub(super) fn draw_picker(f: &mut Frame, app: &mut App, area: Rect) {
     // An import says what of theirs it can't take, under the list.
     let note = match &p.then {
         Then::Keys(k) if k.left_out > 0 => Some(left_out(k.left_out)),
+        Then::Players { name, .. } => Some(format!("  remembered for {name}'s drives: check uses them from now on")),
         _ => None,
     };
     let rows = (p.shown.len().max(1) as u16).min(area.height.saturating_sub(6).clamp(1, 16));
@@ -685,11 +686,15 @@ fn help_footer(width: u16) -> Vec<Line<'static>> {
         Span::styled(icons::NEAR.get(), fg(theme::current().warning)),
         Span::styled(" another copy on the drive", dim()),
     ])];
+    let note = keymap::effective::modifiers().note();
     for text_ in [
         "Mouse: click to select, double-click to play, click a column header to sort, click the waveform to \
          seek, right-click for actions.",
         "Every command is still available on the CLI: locallibrary --help",
-    ] {
+    ]
+    .into_iter()
+    .chain(note.as_deref())
+    {
         lines.extend(wrap_text(text_, width as usize).into_iter().map(|l| Line::styled(l, dim())));
     }
     lines

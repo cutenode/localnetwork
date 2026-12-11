@@ -32,6 +32,8 @@ include = [
     "community.lexicon.location.fsq",
     "community.lexicon.location.geo",
     "community.lexicon.location.hthree",
+    "dev.keytrace.claim",
+    "dev.keytrace.signature",
 ]
 
 # HappyView indexes every record lexicon in the project unless it's told not to, so each one no script reads is off
@@ -49,6 +51,12 @@ indexed = false
 indexed = false
 
 [lexicons."computer.localnetwork.booking.status"]
+indexed = false
+
+[lexicons."computer.localnetwork.dj.picks"]
+indexed = false
+
+[lexicons."computer.localnetwork.dj.playlist"]
 indexed = false
 
 [lexicons."computer.localnetwork.epk.content"]
@@ -70,6 +78,9 @@ indexed = false
 indexed = false
 
 [lexicons."computer.localnetwork.listing.status"]
+indexed = false
+
+[lexicons."computer.localnetwork.locallibrary.lock"]
 indexed = false
 
 [lexicons."computer.localnetwork.moderation.decision"]

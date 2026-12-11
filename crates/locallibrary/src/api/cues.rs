@@ -17,6 +17,7 @@ use loclib_rekordbox_db::masterdb::{self, write as mw};
 use rustc_hash::FxHashMap;
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ListCues {
     #[serde(flatten)]
     pub library: LibraryRef,
@@ -33,7 +34,7 @@ pub fn cues_list(req: &ListCues) -> Result<Vec<TrackCues>> {
 /// `{"op": "update", "cue": {"hot": "B"}, "name": "Drop"}`, `{"op": "delete", "cue": "all"}`,
 /// `{"op": "copy", "from": {"ids": [12]}}`, `{"op": "auto", "style": "rekordbox"}`.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
-#[serde(tag = "op", rename_all = "snake_case")]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum CueOp {
     Set(SetCue),
     Update(UpdateCue),
@@ -49,6 +50,7 @@ pub enum CueOp {
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct EditCues {
     /// The drive or library whose cues to edit; left out with `collection`.
     #[serde(default)]
@@ -90,7 +92,7 @@ fn collection_plan(req: &EditCues, c: &super::CollectionRef) -> Result<Planned<C
     let key = masterdb::resolve_key(c.key.as_deref());
     for _ in 0..3 {
         let before = on_disk(&path);
-        let planned = collection_plan_once(req, &path, &key)?;
+        let planned = collection_plan_once(req, &path, &key).map_err(|e| super::ask_for_key(e, key_at(c)))?;
         if on_disk(&path) == before {
             return Ok(planned);
         }
@@ -99,6 +101,15 @@ fn collection_plan(req: &EditCues, c: &super::CollectionRef) -> Result<Planned<C
         "rekordbox kept writing {} while the cue edit was planned: try again once it's idle",
         path.display()
     )))
+}
+
+/// Where an edit of the collection `c` names takes the key: `collection.key`, with the `db` given.
+fn key_at(c: &super::CollectionRef) -> serde_json::Value {
+    let mut collection = serde_json::json!({ "key": null });
+    if let Some(db) = &c.db {
+        collection["db"] = serde_json::json!(db);
+    }
+    serde_json::json!({ "collection": collection })
 }
 
 /// `master.db` and its WAL as they are on disk: their sizes and when each was last written.

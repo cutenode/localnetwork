@@ -356,8 +356,8 @@ fn plugins_are_hosted_by_the_rules_for_whoever_made_them() {
         spec(dir.path(), &toml, &[])
     };
     assert_eq!(new(vec![cli("one"), cli("two")]), "the two plugin's command \"say\" is another plugin's too");
-    let placed =
-        "the one plugin's manifest: contributes.commands[0].cli: only plugins locallibrary ships add CLI commands";
+    let placed = "the one plugin's manifest: contributes.commands[0].cli: only plugins locallibrary ships get a command of \
+         their own: leave cli out, and it runs as `locallibrary one echo`";
     assert_eq!(new(vec![PluginSpec { built_in: false, ..cli("one") }]), placed);
     let e = PluginSpec::third_party(cli("one").manifest, launch_nothing()).unwrap_err();
     assert_eq!(e.to_string(), placed);
@@ -506,7 +506,8 @@ fn a_plugin_must_speak_the_protocol_and_be_what_its_manifest_says() {
     assert_eq!(run("stranger"), "the Echo plugin failed: it says it's echo 0.1.0, not stranger 0.1.0");
     assert_eq!(
         run("otherwise"),
-        "the Echo plugin failed: it describes itself otherwise than the manifest locallibrary has for it"
+        "the Echo plugin failed: it describes itself otherwise than its manifest at name (\"Echoes\" in the program, \
+         \"Echo\" in the manifest): rebuild it after editing the manifest"
     );
     assert!(run("missing").starts_with("the Echo plugin failed: it couldn't be started: "));
     // Its manifest adds an analyzer, which it says it can't run.
@@ -577,7 +578,7 @@ fn a_plugin_crashing_starts_again_on_next_use() {
     let f = Fixture::echo();
     assert_eq!(
         failure(f.echo_params(json!({ "exit": 3 })).unwrap_err()),
-        "the Echo plugin failed: it stopped unexpectedly"
+        "the Echo plugin failed: it stopped unexpectedly (exit status 3)"
     );
     assert!(!f.plugins.is_running("echo"));
     assert_eq!(f.echo_params(json!({ "again": true })).unwrap(), json!({ "again": true }));

@@ -133,6 +133,10 @@ impl App {
         }
         self.intro = false;
         let key = capital(key);
+        // Option came as alt, so it doesn't type characters here: what's said of it goes.
+        if key.modifiers.contains(KeyModifiers::ALT) {
+            keymap::effective::hold(keymap::Modifiers { option: true, ..keymap::effective::modifiers() });
+        }
         // Only esc after esc quits.
         if key.code != KeyCode::Esc {
             self.quit_armed = None;
@@ -474,6 +478,7 @@ impl App {
             Act::Undo => self.undo(),
             Act::WriteCollection => self.write_collection(),
             Act::DriveActions => self.drive_menu(),
+            Act::Players => self.players(),
             Act::Pack => self.pack(if self.view == View::Drives { self.action_drive() } else { None }),
             Act::Replay if self.replay_offer.is_some() && key.is_some() => self.take_replay_offer(),
             Act::Pull

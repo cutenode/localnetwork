@@ -200,7 +200,7 @@ flowchart TD
     settings["The drives' My Settings"] --> report["Profile report: stays on this computer"]
     plays --> report
     owned --> report
-    report -->|"only the publishable sections:<br/>sets, energy, genres, artists, era, collection"| document["Profile document: rounded unless<br/>precision is exact, no paths, list<br/>names or exact dates"]
+    report -->|"only the publishable sections:<br/>sets, energy, genres, artists, era, library, players"| document["Profile document: rounded unless<br/>precision is exact, no paths, list<br/>names or exact dates"]
     prefs[("profile.json<br/>include, hide artist, alias, precision")] --> document
     document -->|"profile document -o"| file["A file"]
     document -->|"profile publish"| account["computer.localnetwork.dj.profile"]

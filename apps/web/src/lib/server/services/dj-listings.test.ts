@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { COLLECTION } from '#lib/nsid.ts';
 import type { PerformerSection } from '#lib/types.ts';
+import { recordCid } from '../atproto/repo-client';
 import { ForbiddenError } from '../core';
 import { createTestServices, ROOT } from '../testing/core';
 
@@ -181,7 +182,18 @@ describe('asking staff to list a DJ in Find DJs', () => {
 		await t.djListings.list(mod, MOD);
 		await t.djListings.unlist(mod, MOD);
 
-		expect(await t.djListings.listed()).toEqual([DJ]);
+		expect(await t.djListings.dids()).toEqual([DJ]);
+	});
+
+	it("doesn't name a DJ from a listing kept under someone else's key", async () => {
+		await t.djListings.list(await t.viewer(MOD), DJ);
+		// Listings are keyed by the DJ they name. The record script refuses this one, at MOD's key naming ADMIN, so it's
+		// seeded as a directory that let it through would hold it.
+		const record = { $type: COLLECTION.listingProfile, subject: ADMIN, createdAt: '2026-01-01T00:00:00.000Z' };
+		const cid = await recordCid(record);
+		await t.happyView.seed([{ did: ROOT, collection: COLLECTION.listingProfile, rkey: MOD, cid, record }]);
+
+		expect(await t.djListings.dids()).toEqual([DJ]);
 	});
 
 	it('has the directory read the profile again on listing, in case it missed it', async () => {

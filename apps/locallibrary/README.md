@@ -480,7 +480,7 @@ The commands that change what's on a drive.
 ```mermaid
 flowchart TD
     hub["Editing"]
-    hub --> playlist["playlist<br/>ls, new, rename, move, delete, add, remove, reorder, sort, dedupe, order, fill, unfiled, import"]
+    hub --> playlist["playlist<br/>ls, new, rename, move, delete, add, remove, reorder, sort, dedupe, order, fill, unfiled, import, publish, unpublish"]
     hub --> track["track<br/>set, rm, replace, dedupe, relocate, upgrade, show, fetch, matches"]
     hub --> tags["tags<br/>list, add, untag, rename, delete"]
     hub --> cues["cues<br/>list, set, rename, colour, rm, copy, auto"]
@@ -526,7 +526,7 @@ The rest of the command tree, with the commands the help leaves out.
 flowchart TD
     hub["Other"]
     hub --> account["account<br/>status, login, logout, flags, TARGET status, TARGET sign-in, TARGET sign-out, TARGET restore"]
-    hub --> plugin["plugin<br/>list, info, settings, access, roles, checks, providers, check"]
+    hub --> plugin["plugin<br/>list, info, settings, access, roles, checks, providers, try"]
     hub --> misc["bug, completions, help"]
     hub --> more["import, analysis bench"]
     hub --> rpc["Not in the help<br/>rpc, man, drive list, plugin serve, account client-metadata"]

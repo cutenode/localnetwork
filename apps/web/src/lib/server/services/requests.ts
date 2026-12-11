@@ -5,6 +5,8 @@ import { writerLangs } from '#lib/locale.ts';
 import { COLLECTION } from '#lib/nsid.ts';
 import { MIX_REPORT_MAX_BYTES } from '#lib/mix/report.ts';
 import { parseMixReportText } from '#lib/mix/schema.ts';
+import { parsePerformerUri } from '#lib/server/performer-uri.ts';
+import { unclaimedDjPath } from '#lib/space-paths.ts';
 import type {
 	BlobRefJson,
 	ClaimEvidence,
@@ -33,6 +35,7 @@ import type { DjListings } from './dj-listings';
 import type { ProfileService } from './profiles';
 import type { ProjectService } from './projects';
 import type { SharedSpaces } from './shared-spaces';
+import type { UnclaimedDjView } from './unclaimed-djs';
 import type { VenueService, VenueView } from './venues';
 
 export const DECISION_OUTCOMES = ['approved', 'rejected', 'changesRequested'] as const;
@@ -65,12 +68,25 @@ export type SubmitInput = {
 	claim?: ClaimEvidence;
 	/** For a claim on a venue: its space. */
 	space?: string;
+	/** For a claim on an unclaimed DJ: their record in the root's repo. */
+	performer?: string;
 	/** For a list request: the requester's own profile, at the version they asked with. */
 	listing?: { subject: string; cid: string };
 	message?: string;
 	avatar?: { bytes: Uint8Array; mimeType: string };
 	/** New mix tracklists, aligned with `profile.mixes` (see `withTracklists`). */
 	tracklists?: ({ bytes: Uint8Array; mimeType: string } | undefined)[];
+};
+
+/**
+ * Claims on unclaimed DJs, which their own service (UnclaimedDjs) checks and carries out: `check` refuses a claim
+ * `actor` can't make on the DJ `performer` names and gives the DJ's name, `approve` hands the DJ's credits to the
+ * requester once staff approve it, and `byUri` is the DJ a claim names, for its view.
+ */
+export type UnclaimedClaims = {
+	check(actor: Viewer, performer: string): Promise<{ name: string }>;
+	approve(actor: Viewer, performer: string, requester: string, request: string): Promise<{ name: string }>;
+	byUri(uri: string): Promise<UnclaimedDjView | null>;
 };
 
 const MAX_PENDING_CREATES = 5;
@@ -99,7 +115,8 @@ export class RequestService {
 		private readonly profiles: ProfileService,
 		private readonly listings: DjListings,
 		private readonly venues: Pick<VenueService, 'bySpace'>,
-		private readonly sharedSpaces: Pick<SharedSpaces, 'addPerson' | 'updatePerson'>
+		private readonly sharedSpaces: Pick<SharedSpaces, 'addPerson' | 'updatePerson'>,
+		private readonly unclaimed: UnclaimedClaims
 	) {}
 
 	/** The client to write as the actor, or null when the root must write on their behalf. */
@@ -116,7 +133,7 @@ export class RequestService {
 
 		if (input.space && !venue) throw new NotFoundError('That venue does not exist');
 
-		if (((kind === 'claim' && !venue) || kind === 'update') && !project)
+		if (((kind === 'claim' && !venue && !input.performer) || kind === 'update') && !project)
 			throw new NotFoundError('That project does not exist');
 
 		if (kind === 'list') await this.checkListing(actor, input.listing);
@@ -141,7 +158,10 @@ export class RequestService {
 			if (!input.claim?.evidence?.trim()) throw new UserError('Tell the moderators how to verify your claim');
 		}
 
+		let claimed: { name: string } | null = null;
+
 		if (kind === 'claim' && venue) await this.checkVenueClaim(actor, venue);
+		else if (kind === 'claim' && input.performer) claimed = await this.checkPerformerClaim(actor, input.performer);
 		else if (kind === 'claim') {
 			if (project!.managers.includes(actor.did)) throw new UserError('You already manage this project');
 
@@ -180,6 +200,8 @@ export class RequestService {
 		}
 
 		if (venue) record.space = venue.space;
+
+		if (claimed) record.performer = input.performer;
 
 		if (profile) record.profile = profile;
 
@@ -220,12 +242,13 @@ export class RequestService {
 				action: 'request.submit',
 				subject: ref.uri,
 				subjectKind: 'request',
-				summary: `Submitted a ${KIND_LABEL[kind]}${project ? ` for ${project.profile.name}` : venue ? ` for ${venue.name}` : profile ? ` for ${profile.name}` : ''}`,
+				summary: `Submitted a ${KIND_LABEL[kind]}${project ? ` for ${project.profile.name}` : venue ? ` for ${venue.name}` : claimed ? ` for ${claimed.name}` : profile ? ` for ${profile.name}` : ''}`,
 				changes,
 				details: {
 					kind,
 					project: project?.uri,
 					space: venue?.space,
+					performer: record.performer,
 					listing: input.listing?.subject,
 					onBehalf: !client,
 					relationship: input.claim?.relationship
@@ -266,6 +289,17 @@ export class RequestService {
 			.executeTakeFirst();
 
 		return row?.role ?? null;
+	}
+
+	/**
+	 * Whether `actor` can claim the unclaimed DJ `performer` names, and the DJ's name. Claims on unclaimed DJs go through
+	 * their own service.
+	 */
+	private async checkPerformerClaim(actor: Viewer, performer: string): Promise<{ name: string }> {
+		if (parsePerformerUri(this.core.rootDid, performer)?.kind !== 'unclaimed')
+			throw new NotFoundError('There is nothing to claim');
+
+		return this.unclaimed.check(actor, performer);
 	}
 
 	/**
@@ -508,6 +542,7 @@ export class RequestService {
 		let result: { uri: string; revision: number; name: string; changes: ReturnType<typeof diff> } | null = null;
 		let listing: { uri: string; name: string } | null = null;
 		let venue: VenueView | null = null;
+		let claimed: { name: string } | null = null;
 
 		if (outcome === 'approved' && record.kind === 'claim' && record.space) {
 			venue = await this.venues.bySpace(record.space);
@@ -534,6 +569,8 @@ export class RequestService {
 			if (!profile.record.performer) throw new UserError('Their profile no longer has the DJ section on');
 			const listed = await this.listings.list(actor, row.requesterDid, row.uri);
 			listing = { uri: listed.uri, name: profile.record.basics.name };
+		} else if (outcome === 'approved' && record.kind === 'claim' && record.performer) {
+			claimed = await this.unclaimed.approve(actor, record.performer, row.requesterDid, row.uri);
 		} else if (outcome === 'approved') {
 			const profile = record.profile ? await this.copyFiles(record.profile, row.repoDid, existing) : undefined;
 
@@ -612,6 +649,7 @@ export class RequestService {
 			result?.name ??
 			listing?.name ??
 			venue?.name ??
+			claimed?.name ??
 			existing?.profile.name ??
 			record.profile?.name ??
 			(record.kind === 'list' ? 'their profile' : 'a project');
@@ -639,7 +677,8 @@ export class RequestService {
 				project: result?.uri,
 				revision: result?.revision,
 				listing: listing?.uri,
-				space: venue?.space
+				space: venue?.space,
+				performer: record.performer
 			}
 		});
 
@@ -810,7 +849,7 @@ export class RequestService {
 			rkey: parts.rkey,
 			kind: input.value.kind,
 			projectUri: input.value.project ?? null,
-			subjectUri: input.value.listing?.subject ?? input.value.space ?? null,
+			subjectUri: input.value.listing?.subject ?? input.value.space ?? input.value.performer ?? null,
 			status,
 			record: JSON.stringify(input.value),
 			createdAt: input.value.createdAt,
@@ -984,8 +1023,14 @@ export class RequestService {
 		return new Set(rows.map((row) => row.requesterDid));
 	}
 
-	async byRkey(rkey: string): Promise<RequestView | null> {
-		const row = await this.core.db.selectFrom('request').selectAll().where('rkey', '=', rkey).executeTakeFirst();
+	/** The request `repoDid` wrote at `rkey`. A record key is only unique within one account's records. */
+	async byKey(repoDid: string, rkey: string): Promise<RequestView | null> {
+		const row = await this.core.db
+			.selectFrom('request')
+			.selectAll()
+			.where('repoDid', '=', repoDid)
+			.where('rkey', '=', rkey)
+			.executeTakeFirst();
 
 		return row ? (await this.toViews([row]))[0] : null;
 	}
@@ -1064,10 +1109,13 @@ export class RequestService {
 		const claimed = new Set(rows.flatMap((row) => (row.kind === 'claim' && row.subjectUri ? [row.subjectUri] : [])));
 		const found = await Promise.all([...claimed].map((space) => this.venues.bySpace(space)));
 		const venues = new Map(found.flatMap((venue) => (venue ? [[venue.space, venue] as const] : [])));
+		const named = await Promise.all([...claimed].map((uri) => this.unclaimed.byUri(uri)));
+		const djs = new Map(named.flatMap((dj) => (dj ? [[dj.uri, dj] as const] : [])));
 
 		return rows.map((row) => {
 			const project = row.projectUri ? projects?.get(row.projectUri) : undefined;
 			const venue = row.kind === 'claim' && row.subjectUri ? venues.get(row.subjectUri) : undefined;
+			const dj = row.kind === 'claim' && row.subjectUri ? djs.get(row.subjectUri) : undefined;
 			const result = row.resultProjectUri ? projects?.get(row.resultProjectUri) : undefined;
 			const record = storedRecord(row);
 
@@ -1082,6 +1130,9 @@ export class RequestService {
 				projectUri: row.projectUri,
 				project: project ? { slug: project.slug, name: project.profile.name } : null,
 				venue: venue ? { key: venue.skey, name: venue.name } : null,
+				performer: dj
+					? { name: dj.name, path: unclaimedDjPath(dj.rkey, dj.name), links: dj.links, claimedBy: dj.claimedBy }
+					: null,
 				record,
 				createdAt: row.createdAt,
 				updatedAt: row.updatedAt,

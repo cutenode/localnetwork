@@ -5,7 +5,7 @@ import { type EventPageView, type LineupEntry, RSVP_ANSWERS } from '#lib/events.
 import { accountLabel, profileHref } from '#lib/format.ts';
 import { COLLECTION } from '#lib/nsid.ts';
 import { venueClock } from '#lib/shows.ts';
-import { eventPagePath, spacePagePath } from '#lib/space-paths.ts';
+import { eventPagePath, spacePagePath, unclaimedDjPath } from '#lib/space-paths.ts';
 import type { EventCredit, Viewer } from '#lib/types.ts';
 import { spaceRecordUri } from './atproto/spaces';
 import { openEditor, pageContext, savePage } from './edit-mode';
@@ -56,9 +56,14 @@ const eventCan = (can: Capability[]): Capability[] => [
 	...(can.includes('events.manage') ? (['page.edit'] as const) : [])
 ];
 
-/** Someone on the lineup by what names them: a DJ by their handle and profile, an act by its name and page link. */
+/**
+ * Someone on the lineup by what names them: a DJ by their handle and profile (no link once their account isn't active,
+ * since its profile only says so), an act by its name and page link, and a DJ not on the site yet by their name and
+ * page. An unclaimed DJ someone has claimed reads as the DJ who claimed it, so the next save names their profile.
+ */
 async function lineupEntry(app: Locals['app'], credit: EventCredit): Promise<LineupEntry> {
-	const ref = parsePerformerUri(app.core.rootDid, credit.performer);
+	const named = parsePerformerUri(app.core.rootDid, credit.performer);
+	const ref = named && (await app.unclaimedDjs.credited(named));
 
 	const times = {
 		start: credit.startsAt && venueClock(credit.startsAt),
@@ -66,9 +71,18 @@ async function lineupEntry(app: Locals['app'], credit: EventCredit): Promise<Lin
 	};
 
 	if (ref?.kind === 'dj') {
-		const account = await app.accounts.view(ref.did);
+		const [account, status] = await Promise.all([app.accounts.view(ref.did), app.core.accountStatuses.status(ref.did)]);
+		const href = status === 'active' ? profileHref(account) : null;
 
-		return { name: accountLabel(account), href: profileHref(account), value: account.handle ?? account.did, ...times };
+		return { name: accountLabel(account), href, value: account.handle ?? account.did, ...times };
+	}
+
+	const unclaimed = ref?.kind === 'unclaimed' ? await app.unclaimedDjs.byRkey(ref.rkey) : null;
+
+	if (unclaimed) {
+		const path = unclaimedDjPath(unclaimed.rkey, unclaimed.name);
+
+		return { name: unclaimed.name, href: path, value: path, ...times };
 	}
 
 	const act = ref?.kind === 'act' ? await app.performerRegistry.byKey(ref.skey) : null;
@@ -148,7 +162,12 @@ export async function eventPage(
 		version: shown.cid,
 		status,
 		event: await eventView(locals.app, shown),
-		party: { name: party.basics.name, href: spacePagePath('party', party.skey, party.basics.name) },
+		party: {
+			name: party.basics.name,
+			href: spacePagePath('party', party.skey, party.basics.name),
+			// The lineup editor adds DJs who aren't on the site for the party.
+			...(editing && { space: party.space })
+		},
 		// Only a private event has a token, and only those who manage it are handed it.
 		link:
 			context.can?.includes('events.manage') && record.linkToken
