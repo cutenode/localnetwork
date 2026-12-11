@@ -32,7 +32,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-export type Metric = { allowance: number; unit: string; measures: string };
+export type Metric = { allowance: number; noise?: number; unit: string; measures: string };
 
 export type Budget = { $schema: string; job: string; metrics: Record<string, Metric> };
 

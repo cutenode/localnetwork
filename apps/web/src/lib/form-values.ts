@@ -9,18 +9,12 @@ export const strings = (form: FormData, field: string) =>
 
 /** The form's fee rows, trimmed. Each row posts one of each field. */
 export function feeRows(form: FormData): FeeFormRow[] {
-	const fields = ['feeLabel', 'feeTier', 'feeCurrency', 'feeMin', 'feeMax'].map((field) =>
-		strings(form, field).map((value) => value.trim())
-	);
-
-	const [labels, tiers, currencies, mins, maxes] = fields;
+	const fields = ['feeLabel', 'feeTier'].map((field) => strings(form, field).map((value) => value.trim()));
+	const [labels, tiers] = fields;
 
 	return Array.from({ length: Math.max(...fields.map((values) => values.length)) }, (_, row) => ({
 		label: labels[row] ?? '',
-		tier: tiers[row] ?? '',
-		currency: currencies[row] ?? '',
-		minAmount: mins[row] ?? '',
-		maxAmount: maxes[row] ?? ''
+		tier: tiers[row] ?? ''
 	}));
 }
 
@@ -45,9 +39,6 @@ export function formValues(form: FormData) {
 				'mixSet',
 				'feeLabel',
 				'feeTier',
-				'feeCurrency',
-				'feeMin',
-				'feeMax',
 				'bookCity',
 				'bookRegion',
 				'bookCountry'

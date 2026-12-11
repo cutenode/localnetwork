@@ -163,3 +163,28 @@ fn the_drive_an_undo_means() {
     let offered: Vec<Option<String>> = err.detail().actions.into_iter().map(|a| a.method).collect();
     assert_eq!(offered, [Some("undo.list".to_string())]);
 }
+
+/// A drive is renamed only to a name that prints, fits, and no other drive the store knows has
+/// (in any case): that would leave every command naming either refused as ambiguous. Regression:
+/// `drive rename` took escape sequences, 3,000 characters, and another drive's name.
+#[test]
+fn a_drive_is_renamed_only_to_a_printable_name_of_its_own() {
+    let dir = volumes();
+    let store = store_in(dir.path());
+    let [_main, sd] = ["Main", "SD"].map(|n| adopted(dir.path(), n));
+    for d in ["Main", "SD"] {
+        locallibrary::sync::register_drive(&store, &Device::open(dir.path().join(d)).unwrap(), None).unwrap();
+    }
+    let rename = |name: &str| {
+        let mut d = Device::open(&sd).unwrap();
+        fleet::rename(Some(&store), &mut d, name, false).map(|r| r.name).map_err(|e| e.to_string())
+    };
+    assert_eq!(rename("main"), Err("\"Main\" is the name of another drive; pick another".into()));
+    let control = "a drive name can't hold control characters (a line break, tab or escape)";
+    assert_eq!(rename("SD\u{1b}[31mRED\nNEW"), Err(control.into()));
+    let long = "x".repeat(fleet::MAX_NAME + 1);
+    assert_eq!(rename(&long), Err(format!("a drive name is at most 64 characters, and this one is {}", long.len())));
+    assert_eq!(rename(" sd "), Ok("sd".into()), "its own name, in another case");
+    let plan = api::drive_rename_plan(&api::RenameDrive { drive: path(&sd), name: "x\ty".into(), label: false });
+    assert_eq!(plan.map(drop).unwrap_err().to_string(), control, "refused before the plan is shown");
+}

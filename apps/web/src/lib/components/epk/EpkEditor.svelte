@@ -22,7 +22,8 @@
 		draft,
 		others,
 		published,
-		conflicts
+		conflicts,
+		query = ''
 	}: {
 		form?: ComponentProps<typeof EpkForm>['form'];
 		values: EpkFormValues;
@@ -35,6 +36,8 @@
 		/** Whether the press kit is published, so it can be deleted. */
 		published: boolean;
 		conflicts?: EpkConflictView[];
+		/** What the page's query keeps before each action, like `edit&` for an editor opened from the query. */
+		query?: string;
 	} = $props();
 
 	const deleted = $derived(draft?.status === 'deleted');
@@ -57,19 +60,19 @@
 		</div>
 	{/if}
 
-	{#if conflicts?.length}<EpkConflicts {conflicts} />{/if}
+	{#if conflicts?.length}<EpkConflicts {conflicts} {query} />{/if}
 
-	<EpkForm {form} {values} action={deleted ? '?/save' : '?/publish'} {photoBase} {editHref} submitLabel={deleted ? 'Save draft' : 'Publish'}>
+	<EpkForm {form} {values} action={deleted ? `?${query}/save` : `?${query}/publish`} {photoBase} {editHref} submitLabel={deleted ? 'Save draft' : 'Publish'}>
 		{#snippet actions(saving)}
 			<!-- First, so pressing Enter in a field saves a draft: publishing takes a click on Publish. -->
-			{#if !deleted}<button class="btn-secondary" formaction="?/save" disabled={saving}>Save draft</button>{/if}
+			{#if !deleted}<button class="btn-secondary" formaction="?{query}/save" disabled={saving}>Save draft</button>{/if}
 		{/snippet}
 		{#snippet after(saving)}
-			{#if draft}<button class="btn-ghost order-first" formaction="?/discard" formnovalidate disabled={saving}>Discard draft</button>{/if}
+			{#if draft}<button class="btn-ghost order-first" formaction="?{query}/discard" formnovalidate disabled={saving}>Discard draft</button>{/if}
 		{/snippet}
 	</EpkForm>
 
 	{#if published}
-		<DeleteRow action="?/delete" label="Delete press kit" note="Deleting takes it off the site and ends everyone's access." warning="This deletes it and everyone's access." />
+		<DeleteRow action="?{query}/delete" label="Delete press kit" note="Deleting takes it off the site and ends everyone's access." warning="This deletes it and everyone's access." />
 	{/if}
 </div>

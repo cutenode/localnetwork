@@ -20,6 +20,7 @@ pub use error::{Error, Result};
 /// A label from a label track (DJs sometimes mark where tracks change).
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
 pub struct Label {
     /// Where the label starts, in seconds from the start of the timeline.
     pub start: f64,

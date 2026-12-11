@@ -2,17 +2,16 @@ import { page, userEvent } from 'vitest/browser';
 import { afterEach, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import type { ActorSuggestion } from '#lib/actors.ts';
+import KitAccess from '#lib/components/epk/KitAccess.svelte';
 import LineupFields from '#lib/components/form/LineupFields.svelte';
 import VenueSettings from '#lib/components/VenueSettings.svelte';
-import { DEFAULT_ACCESS } from '#lib/epk.ts';
-import { accountLayout } from '#lib/testing/account.ts';
+import { neonKit } from '#lib/testing/press-kits.ts';
 import { ada, neon, neonTide } from '#lib/testing/requests.ts';
 import { serveSearch } from '#lib/testing/search.ts';
 import AdminProject from './admin/projects/[slug]/+page.svelte';
 import Space from './admin/spaces/[kind]/[skey]/+page.svelte';
 import Staff from './admin/staff/+page.svelte';
 import Verifications from './admin/verifications/+page.svelte';
-import PressKitAccess from './dashboard/projects/[slug]/press-kits/[rkey]/access/+page.svelte';
 
 const nightshift: ActorSuggestion = {
 	did: 'did:plc:nightshift',
@@ -88,24 +87,13 @@ const FIELDS = [
 		label: 'Add someone',
 		name: 'handle',
 		draw: () =>
-			render(PressKitAccess, {
-				params: { slug: 'neon-tide', rkey: 'clubs' },
-				form: null,
-				data: {
-					...accountLayout,
-					...signedIn,
-					project: neonTide,
-					epk: {
-						uri: 'at://did:plc:root/computer.localnetwork.epk/clubs',
-						did: 'did:plc:root',
-						rkey: 'clubs',
-						cid: 'bafyepk',
-						space: 'at:space/did:plc:root/computer.localnetwork.space/clubs',
-						record: { project: neonTide.uri, title: 'Clubs', access: DEFAULT_ACCESS, createdAt: '2026-01-01T00:00:00Z' }
-					},
-					requests: [],
-					grants: []
-				}
+			render(KitAccess, {
+				epk: neonKit('clubs', 'Clubs'),
+				name: 'Neon Tide',
+				editHref: '/@neon.test/press-kits/clubs?edit',
+				requests: [],
+				grants: [],
+				viewerDid: ada.did
 			})
 	},
 	{ place: 'filling a lineup', label: 'Performer', name: 'performer', draw: () => render(LineupFields, {}) },
@@ -113,7 +101,13 @@ const FIELDS = [
 		place: 'blocking someone from a venue',
 		label: 'Handle or link',
 		name: 'name',
-		draw: () => render(VenueSettings, { approval: 'open', can: { edit: false, block: true }, blocks: [] })
+		draw: () =>
+			render(VenueSettings, {
+				place: { name: 'Tresor', address: { country: 'DE' } },
+				approval: 'open',
+				can: { edit: false, block: true },
+				blocks: []
+			})
 	}
 ];
 

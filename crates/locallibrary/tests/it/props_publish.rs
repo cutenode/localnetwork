@@ -1737,3 +1737,152 @@ fn prop_a_set_too_big_for_a_record_says_so(tc: TestCase) {
         assert_eq!(plan.notes.contains(&note), big, "{n} tracks of {len}: {size} bytes, {:?}", plan.notes);
     }
 }
+
+/// How a take-down names its record: the Picks, a shared playlist by its path in the library or by
+/// the at:// URI it was published at (with the account's DID or handle), or another account's.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum TakenDown {
+    Picks,
+    Path,
+    Uri,
+    Handle,
+    Theirs,
+}
+
+/// Whatever the directory has read, and whether it can be asked at all, a session that may delete
+/// takes the Picks or a shared playlist off the DJ's own data server, which says whether it had
+/// one, and the plan shows what the directory had. A session that may not deletes nothing, signed
+/// out there's nothing to take down from, a playlist never shared from here isn't found by its
+/// path, and another account's is refused before anything's asked.
+#[hegel::test(test_cases = 40)]
+fn prop_a_take_down_leaves_nothing_on_the_djs_own_server(tc: TestCase) {
+    let pds = network();
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("store");
+    Store::open_or_init(&root).unwrap();
+    let drive = common::bigger_drive(dir.path(), "Main");
+    let lib = common::library(&drive);
+    let list = lib.playlists.iter().find(|p| !p.is_folder && !p.track_ids.is_empty()).expect("a playlist");
+    let path = lib.playlist_path(list.id);
+    let named = tc.draw(gs::sampled_from(vec![
+        TakenDown::Picks,
+        TakenDown::Path,
+        TakenDown::Uri,
+        TakenDown::Handle,
+        TakenDown::Theirs,
+    ]));
+    let (signed_in, may_delete, published) =
+        (tc.draw(gs::booleans()), tc.draw(gs::booleans()), tc.draw(gs::booleans()));
+    let (indexed, reachable, kept) = (tc.draw(gs::booleans()), tc.draw(gs::booleans()), tc.draw(gs::booleans()));
+    let picks = named == TakenDown::Picks;
+    let collection = if picks { lexicon::PICKS } else { lexicon::PLAYLIST };
+    let deletes = format!("{} repo:{} repo:{}", publishing(), lexicon::PICKS, lexicon::PLAYLIST);
+    // Published from here, the directory reads it as it goes out, and the playlist's key is kept
+    // for its path; one the directory hasn't read was published by another app.
+    let key = match (published, indexed) {
+        (true, true) => {
+            sign_in(&root, &pds.url, &deletes);
+            let req =
+                api::PlaylistPublishRequest { library: common::path(&drive).into(), playlist: path.clone(), picks };
+            let done = api::playlist_publish_apply(&root, &req).unwrap();
+            done.uri.rsplit('/').next().unwrap().to_string()
+        }
+        _ => {
+            let key = if picks { "self" } else { "0123456789abcdef" };
+            if published {
+                pds.put_unindexed(DID, collection, key, json!({ "$type": collection }));
+            }
+            key.to_string()
+        }
+    };
+    let key = key.as_str();
+    let uri = format!("at://{DID}/{collection}/{key}");
+    let shared = root.join(publish::lists::SHARED_FILE);
+    match kept {
+        true => std::fs::write(&shared, json!({ path.as_str(): key }).to_string()).unwrap(),
+        false => drop(std::fs::remove_file(&shared)),
+    }
+    let mut file = atmosphere::store::AccountFile::load(&root).unwrap();
+    match signed_in {
+        true => {
+            sign_in(&root, &pds.url, if may_delete { &deletes } else { "atproto" });
+            file = atmosphere::store::AccountFile::load(&root).unwrap();
+            file.account.as_mut().unwrap().info.handle = Some("dj.example.com".into());
+        }
+        false => file.account = None,
+    }
+    file.save(&root).unwrap();
+    if !reachable {
+        locallibrary::testing::directory_on_this_thread(Some("http://127.0.0.1:9".into()));
+    }
+    let req = match named {
+        TakenDown::Picks => api::PlaylistUnpublishRequest { picks: true, ..Default::default() },
+        TakenDown::Path => api::PlaylistUnpublishRequest {
+            drive: Some(common::path(&drive)),
+            playlist: Some(path.clone()),
+            picks: false,
+        },
+        TakenDown::Uri | TakenDown::Handle | TakenDown::Theirs => {
+            let on = match named {
+                TakenDown::Uri => DID,
+                TakenDown::Handle => "dj.example.com",
+                _ => "did:plc:someoneelse",
+            };
+            let playlist = Some(format!("at://{on}/{collection}/{key}"));
+            api::PlaylistUnpublishRequest { playlist, ..Default::default() }
+        }
+    };
+    let through_plan = tc.draw(gs::booleans());
+    let asked = pds.requests().len();
+    let plan = api::playlist_unpublish_plan(&root, &req);
+    let applied = match &plan {
+        Ok(p) if through_plan => p.apply(None, &Ctx::silent()),
+        _ => api::playlist_unpublish_apply(&root, &req),
+    };
+    let on_server = || pds.record(DID, collection, key).is_some();
+    let said = format!(
+        "{named:?} signed in {signed_in}, may delete {may_delete}, published {published}, indexed {indexed}, reachable {reachable}, kept {kept}"
+    );
+
+    if named == TakenDown::Path && !kept {
+        for e in [plan.map(drop).unwrap_err(), applied.map(drop).unwrap_err()] {
+            assert_eq!(e.code(), "not_found", "{e}: {said}");
+            assert!(e.to_string().contains("at:// URI"), "{e}: {said}");
+        }
+        assert_eq!(on_server(), published, "{said}");
+        return;
+    }
+    if named == TakenDown::Theirs && signed_in {
+        for e in [plan.map(drop).unwrap_err(), applied.map(drop).unwrap_err()] {
+            assert_eq!(e.code(), "invalid", "{e}: {said}");
+            assert!(e.to_string().contains("did:plc:someoneelse") && e.to_string().contains(DID), "{e}: {said}");
+        }
+        assert_eq!(pds.requests().len(), asked, "nothing asked: {said}");
+        return;
+    }
+    let plan = plan.unwrap();
+    if !signed_in {
+        assert!(plan.account.is_none() && plan.uri.is_none() && plan.current.is_none() && plan.noop, "{said}");
+        assert!(plan.warnings.iter().any(|w| w.starts_with("not signed in")), "{:?}: {said}", plan.warnings);
+        assert_eq!(applied.unwrap_err().code(), "account", "{said}");
+        assert_eq!(on_server(), published, "{said}");
+        return;
+    }
+    assert_eq!(plan.uri.as_deref(), Some(uri.as_str()), "{said}");
+    assert_eq!(plan.current.is_some(), published && indexed && reachable, "{said}");
+    assert_eq!(plan.unasked.is_none(), reachable, "{said}");
+    assert_eq!(plan.missing_scope.is_none(), may_delete, "{said}");
+    assert!(!plan.noop && plan.summary[0].starts_with("take down "), "{:?}: {said}", plan.summary);
+    match applied {
+        Ok(done) => {
+            assert!(may_delete, "{said}");
+            assert_eq!((done.uri.as_str(), done.deleted), (uri.as_str(), published), "{said}");
+            assert!(!on_server(), "{said}");
+        }
+        Err(e) => {
+            assert!(!may_delete, "{e}: {said}");
+            assert_eq!(e.reason(), Some(Reason::MissingScope), "{e}: {said}");
+            assert_eq!(on_server(), published, "nothing deleted without the scope: {said}");
+        }
+    }
+}

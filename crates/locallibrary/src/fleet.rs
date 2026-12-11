@@ -119,6 +119,7 @@ fn plausible_serial(s: &str) -> bool {
 
 /// A drive's logbook, kept in the store's registry.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct DriveLog {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_seen: Option<DateTime<Utc>>,
@@ -143,6 +144,7 @@ pub struct DriveLog {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct CheckEntry {
     pub at: DateTime<Utc>,
     pub ok: bool,
@@ -151,6 +153,7 @@ pub struct CheckEntry {
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "FleetProblem")]
+#[serde(deny_unknown_fields)]
 pub struct Problem {
     pub at: DateTime<Utc>,
     /// `damaged_files`, `unreadable_files`, `missing_files`, `repair_failed`, `fs_errors`.
@@ -365,15 +368,39 @@ pub struct RenameReport {
     pub label: Option<String>,
 }
 
+/// The longest name a drive can have, in characters.
+pub const MAX_NAME: usize = 64;
+
+/// Whether a drive (`id`, once it has one) can be named `name`: it's printable, fits
+/// [`MAX_NAME`], and isn't the name of another drive `store` knows, which would leave every command
+/// naming either refused as ambiguous.
+pub fn check_name(store: Option<&Store>, id: Option<Uuid>, name: &str) -> Result<()> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(Error::invalid("the name is empty"));
+    }
+    let length = name.chars().count();
+    if length > MAX_NAME {
+        return Err(Error::invalid(format!("a drive name is at most {MAX_NAME} characters, and this one is {length}")));
+    }
+    if name.contains(char::is_control) {
+        return Err(Error::invalid("a drive name can't hold control characters (a line break, tab or escape)"));
+    }
+    let lower = name.to_lowercase();
+    let drives = store.map(Store::drives).transpose()?.unwrap_or_default();
+    match drives.values().find(|d| id != Some(d.id) && d.name.to_lowercase() == lower) {
+        Some(other) => Err(Error::invalid(format!("{:?} is the name of another drive; pick another", other.name))),
+        None => Ok(()),
+    }
+}
+
 /// Rename a mounted drive: its identity file and the registry. With `label`, the volume label
 /// too (what computers show; players show the Device Name set in rekordbox). The identity file is
 /// read again once the drive is locked, as another process may have written it since this one
 /// opened the drive.
 pub fn rename(store: Option<&Store>, device: &mut Device, name: &str, label: bool) -> Result<RenameReport> {
     let name = name.trim();
-    if name.is_empty() {
-        return Err(Error::invalid("the name is empty"));
-    }
+    check_name(store, device.id(), name)?;
     // Before anything changes: the label is refused under the test switch.
     if label {
         crate::device::disks_shown()?;

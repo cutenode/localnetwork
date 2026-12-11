@@ -10,7 +10,7 @@ const show = (stats: PageData['stats']) =>
 
 describe('/for', () => {
 	it('sends promoters and DJs each to their own page', async () => {
-		await show(Promise.resolve({ djs: 12, cities: 10, unclaimed: 7 }));
+		await show(Promise.resolve({ djs: 12, cities: 10 }));
 
 		await expect
 			.element(page.getByRole('heading', { level: 1 }))
@@ -39,7 +39,7 @@ describe('/for', () => {
 				viewer: null,
 				pendingRequests: 0,
 				meta: PAGE_META,
-				stats: Promise.resolve({ djs: 0, cities: 0, unclaimed: 0 })
+				stats: Promise.resolve({ djs: 0, cities: 0 })
 			}
 		});
 		await expect.element(page.getByRole('link', { name: 'I put on shows.' })).toBeVisible();

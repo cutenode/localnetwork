@@ -152,23 +152,62 @@ pub enum K {
     Shift(KeyCode),
     /// A letter with control held.
     Ctrl(char),
+    /// A letter with mod held: cmd where the terminal reads it (see [`Modifiers`]), else ctrl.
+    Mod(char),
+    /// A letter with alt (option) held.
+    Alt(char),
     /// Any digit from the first to the second.
     Digits(char, char),
 }
 
+/// How the terminal the player runs in holds the modifiers, learned as it starts. The default,
+/// which tests start on, reads neither cmd nor option.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Modifiers {
+    /// On macOS: alt is option, and mod is cmd where the terminal reads it.
+    pub mac: bool,
+    /// The terminal reports cmd (on macOS, with keyboard enhancement on), so mod is cmd.
+    pub cmd: bool,
+    /// Option has come as alt, so it doesn't type characters here.
+    pub option: bool,
+}
+
+impl Modifiers {
+    /// What mod is held as.
+    fn of_mod(self) -> KeyModifiers {
+        if self.cmd { KeyModifiers::SUPER } else { KeyModifiers::CONTROL }
+    }
+
+    /// What the Keys screen and the help say of a modifier that doesn't work here as it's named,
+    /// and how to change that.
+    pub fn note(self) -> Option<String> {
+        let cmd = (self.mac && !self.cmd)
+            .then_some("mod is ctrl: this terminal doesn't send cmd (iTerm2 does with CSI u on in Profiles > Keys).");
+        let option = (self.mac && !self.option)
+            .then_some("For option keys, set option as Meta (Terminal: Profiles > Keyboard; iTerm2: Esc+).");
+        let both: Vec<&str> = cmd.into_iter().chain(option).collect();
+        (!both.is_empty()).then(|| both.join(" "))
+    }
+}
+
 impl K {
     pub fn matches(self, key: &KeyEvent) -> bool {
-        let ctrl = key.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT);
+        // What's held but shift, which a character or K::Shift says.
+        let held = key.modifiers & (KeyModifiers::CONTROL | KeyModifiers::ALT | KeyModifiers::SUPER);
+        let plain = held.is_empty();
+        let letter = |c: char, with: KeyModifiers| held == with && key.code == KeyCode::Char(c);
         match self {
-            K::Ch(c) => !ctrl && key.code == KeyCode::Char(c),
-            K::Code(c) => !ctrl && key.code == c,
-            K::Shift(c) => !ctrl && key.code == c && key.modifiers.contains(KeyModifiers::SHIFT),
-            K::Ctrl(c) => key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char(c),
-            K::Digits(a, b) => !ctrl && matches!(key.code, KeyCode::Char(d) if (a..=b).contains(&d)),
+            K::Ch(c) => plain && key.code == KeyCode::Char(c),
+            K::Code(c) => plain && key.code == c,
+            K::Shift(c) => plain && key.code == c && key.modifiers.contains(KeyModifiers::SHIFT),
+            K::Ctrl(c) => letter(c, KeyModifiers::CONTROL),
+            K::Mod(c) => letter(c, effective::modifiers().of_mod()),
+            K::Alt(c) => letter(c, KeyModifiers::ALT),
+            K::Digits(a, b) => plain && matches!(key.code, KeyCode::Char(d) if (a..=b).contains(&d)),
         }
     }
 
-    /// How it's written in the footer, the palette and the menus.
+    /// How it's written in the footer, the palette and the menus: its modifier as it works here.
     pub fn name(&self) -> String {
         let code = |c: &KeyCode| match c {
             KeyCode::Up => "↑".to_string(),
@@ -182,12 +221,15 @@ impl K {
             KeyCode::F(n) => format!("f{n}"),
             other => format!("{other:?}").to_lowercase(),
         };
+        let m = effective::modifiers();
         match self {
             K::Ch(' ') => "space".into(),
             K::Ch(c) => c.to_string(),
             K::Code(c) => code(c),
             K::Shift(c) => format!("shift {}", code(c)),
             K::Ctrl(c) => format!("ctrl-{c}"),
+            K::Mod(c) => format!("{}-{c}", if m.cmd { "cmd" } else { "ctrl" }),
+            K::Alt(c) => format!("{}-{c}", if m.mac { "option" } else { "alt" }),
             K::Digits(a, b) => format!("{a}-{b}"),
         }
     }
@@ -197,6 +239,8 @@ impl K {
         match self {
             K::Ch(c) => KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE),
             K::Ctrl(c) => KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL),
+            K::Mod(c) => KeyEvent::new(KeyCode::Char(c), effective::modifiers().of_mod()),
+            K::Alt(c) => KeyEvent::new(KeyCode::Char(c), KeyModifiers::ALT),
             K::Shift(c) => KeyEvent::new(c, KeyModifiers::SHIFT),
             K::Code(c) => KeyEvent::new(c, KeyModifiers::NONE),
             K::Digits(a, _) => KeyEvent::new(KeyCode::Char(a), KeyModifiers::NONE),
@@ -204,13 +248,19 @@ impl K {
     }
 
     /// The key that was pressed, as a binding would name it: a character as typed (shift makes the
-    /// capital already), ctrl and a letter, or a key by its code, shift said for the named ones.
-    /// None for what no binding can be (alt held, a key with no name).
+    /// capital already), ctrl, cmd or alt and a letter, or a key by its code, shift said for the
+    /// named ones. None for what no binding can be (a modifier with anything but a letter, two
+    /// modifiers, cmd where mod isn't cmd, a key with no name). Where option types characters,
+    /// option-k is the character it typed.
     pub fn of(key: &KeyEvent) -> Option<K> {
         let shift = key.modifiers.contains(KeyModifiers::SHIFT);
+        let held = key.modifiers - KeyModifiers::SHIFT;
+        let letter = matches!(key.code, KeyCode::Char(c) if c.is_ascii_lowercase());
         match key.code {
-            _ if key.modifiers.contains(KeyModifiers::ALT) => None,
-            KeyCode::Char(c) if key.modifiers.contains(KeyModifiers::CONTROL) => Some(K::Ctrl(c.to_ascii_lowercase())),
+            KeyCode::Char(c) if letter && held == KeyModifiers::ALT => Some(K::Alt(c)),
+            KeyCode::Char(c) if letter && held == KeyModifiers::SUPER && effective::modifiers().cmd => Some(K::Mod(c)),
+            _ if held.intersects(KeyModifiers::ALT | KeyModifiers::SUPER) => None,
+            KeyCode::Char(c) if held.contains(KeyModifiers::CONTROL) => Some(K::Ctrl(c.to_ascii_lowercase())),
             KeyCode::Char(c) => Some(K::Ch(c)),
             KeyCode::BackTab => Some(K::Code(KeyCode::BackTab)),
             code @ KeyCode::F(_) => Some(K::Code(code)),
@@ -230,6 +280,8 @@ impl K {
             K::Code(c) => named(c).map(Key::Named),
             K::Shift(c) => named(c).map(Key::Shift),
             K::Ctrl(c) => Some(Key::Ctrl(c)),
+            K::Mod(c) => Some(Key::Mod(c)),
+            K::Alt(c) => Some(Key::Alt(c)),
             K::Digits(..) => None,
         }
     }
@@ -269,6 +321,8 @@ impl From<Key> for K {
             Key::Shift(Named::Tab) => K::Code(KeyCode::BackTab),
             Key::Shift(n) => K::Shift(code_of(n)),
             Key::Ctrl(c) => K::Ctrl(c),
+            Key::Mod(c) => K::Mod(c),
+            Key::Alt(c) => K::Alt(c),
             Key::F(n) => K::Code(KeyCode::F(n)),
         }
     }
@@ -1181,9 +1235,9 @@ pub fn dialog_act(scopes: &[Scope], key: &KeyEvent) -> Option<Act> {
 }
 
 /// Whether `key` quits from anywhere, a dialog open or not: ctrl-c, and the quit's other keys
-/// that type nothing (ctrl and a letter, an f key).
+/// that type nothing (a modifier and a letter, an f key).
 pub fn quits(key: &KeyEvent) -> bool {
-    let types_nothing = |k: &K| matches!(k, K::Ctrl(_) | K::Code(KeyCode::F(_)));
+    let types_nothing = |k: &K| matches!(k, K::Ctrl(_) | K::Mod(_) | K::Alt(_) | K::Code(KeyCode::F(_)));
     let keys = effective::current().keys(Act::Quit);
     K::Ctrl('c').matches(key) || keys.iter().any(|k| types_nothing(k) && k.matches(key))
 }

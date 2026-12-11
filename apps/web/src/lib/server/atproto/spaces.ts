@@ -137,14 +137,14 @@ export function epkSpace(authority: string, rkey: string): string {
 	return spaceUri(authority, SPACE_TYPE.epk, rkey);
 }
 
-/** Where people ask to see a project's press kits: under the root, with the project record's key. */
-export function epkRequestSpace(rootDid: string, projectRkey: string): string {
-	return spaceUri(rootDid, SPACE_TYPE.epkRequests, projectRkey);
+/** Where people ask to see a performer's press kits: under the root, with the performer space's key. */
+export function epkRequestSpace(rootDid: string, skey: string): string {
+	return spaceUri(rootDid, SPACE_TYPE.epkRequests, skey);
 }
 
-/** A project's backstage: under the root, with the project record's key. */
-export function backstageSpace(rootDid: string, projectRkey: string): string {
-	return spaceUri(rootDid, SPACE_TYPE.backstage, projectRkey);
+/** A performer's backstage: under the root, with the performer space's key. */
+export function backstageSpace(rootDid: string, skey: string): string {
+	return spaceUri(rootDid, SPACE_TYPE.backstage, skey);
 }
 
 /** The space type of each kind of shared space: a performer's, party's or venue's, under the root. */

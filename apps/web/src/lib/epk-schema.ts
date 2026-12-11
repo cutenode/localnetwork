@@ -30,7 +30,7 @@ const photo = z.object({
 });
 
 export const epkRecordSchema = z.object({
-	project: z.string(),
+	performer: z.string(),
 	title: z.string(),
 	headline: z.string().optional(),
 	bio: z.string().optional(),

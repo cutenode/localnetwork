@@ -8,8 +8,6 @@
 
 	let { data }: PageProps = $props();
 
-	const projects = resolved(() => data.projects, null);
-
 	const sections = resolved(() => data.sections, null);
 
 	const thisYear = new Date().getUTCFullYear();
@@ -28,7 +26,8 @@
 
 	const canPlan = $derived(isPromoter && !!data.viewer?.spacesCapable);
 
-	const act = $derived(projects.value?.find((project) => project.status === 'active'));
+	// A DJ announces their own shows.
+	const announces = $derived(!!sections.value?.performer);
 </script>
 
 <svelte:head><title>Calendar · Local Network</title></svelte:head>
@@ -54,16 +53,16 @@
 		{#each byMonth(nights) as [month, rows], at (month)}
 			<section aria-labelledby="month-{at}" class="flex flex-col gap-3">
 				<h2 id="month-{at}" class="text-emphasis">{month}</h2>
-				<NightList nights={rows} />
+				<NightList nights={rows} streamed={data.nights instanceof Promise} />
 			</section>
 		{:else}
 			{#if !failed}
 				<EmptyState title="No nights coming up" body="Shows you announce, dated bookings and planned nights land here.">
-					{#if act || isPromoter}
+					{#if announces || isPromoter}
 						<div class="flex flex-wrap justify-center gap-2">
-							{#if act}<a class="btn-primary" href="/dashboard/projects/{act.slug}/shows/new">Announce a show</a>{/if}
-							{#if canPlan}<a class={act ? 'btn-secondary' : 'btn-primary'} href="/dashboard/planner/shows/new">Plan a show</a>{/if}
-							{#if isPromoter && !act}<a class={canPlan ? 'btn-secondary' : 'btn-primary'} href="/projects">Find DJs</a>{/if}
+							{#if announces}<a class="btn-primary" href="/dashboard/shows/new">Announce a show</a>{/if}
+							{#if canPlan}<a class={announces ? 'btn-secondary' : 'btn-primary'} href="/dashboard/planner/shows/new">Plan a show</a>{/if}
+							{#if isPromoter && !announces}<a class={canPlan ? 'btn-secondary' : 'btn-primary'} href="/projects">Find DJs</a>{/if}
 						</div>
 					{/if}
 				</EmptyState>

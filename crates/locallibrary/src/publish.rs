@@ -1,6 +1,6 @@
 //! What locallibrary publishes to a DJ's Atmosphere account, as AT Protocol records: My Settings
 //! ([`settings_record`]), the public profile ([`profile_record`]), sets ([`set_record`]) and their
-//! recordings ([`recording`]).
+//! recordings ([`recording`]), and the DJ's Picks and the playlists they share ([`lists`]).
 //!
 //! Each record fits its Lexicon ([`crate::atmosphere::lexicon`]). Everything in an account's
 //! repository is public and copied around the network, so records only carry what the DJ chose
@@ -35,6 +35,8 @@ use crate::sets::{EntryOrigin, Set, SetEntry};
 use crate::settings::{self, BaseChange, Category};
 use crate::{Error, Result, flags};
 
+pub mod lists;
+pub mod lock;
 pub mod recording;
 
 pub use crate::profile::camel;
@@ -442,6 +444,70 @@ pub struct Published {
     /// False when what's published was already the same, so nothing was written.
     pub written: bool,
     pub record: Value,
+}
+
+/// A published record to take down, and what's published there now.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct UnpublishPlan {
+    /// The account it's taken from. `None`: nobody's signed in, so nothing can be taken down.
+    pub account: Option<AccountInfo>,
+    pub collection: String,
+    pub rkey: String,
+    /// `at://did/collection/rkey` (`None` while signed out).
+    pub uri: Option<String>,
+    /// What's published there now, as Local Network's directory has it. `None`: it has none, or
+    /// couldn't be asked, which doesn't say there's nothing there: taking it down asks the
+    /// account's own data server.
+    pub current: Option<Fetched>,
+    /// Why the directory couldn't be asked.
+    pub unasked: Option<String>,
+    /// The scope the session lacks to delete the record: sign in again allowing publishing
+    /// (`account.login.begin` with `publish: true`) before applying.
+    pub missing_scope: Option<String>,
+}
+
+/// A record taken down: nothing is published there now.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct Unpublished {
+    pub uri: String,
+    /// The account's data server says it deleted a record. False: it didn't say there was one.
+    pub deleted: bool,
+}
+
+/// Plan taking down `collection/rkey` from the signed-in account's repository (showing what
+/// Local Network's directory has there).
+pub fn unpublish_plan(root: &Path, collection: &str, rkey: &str) -> Result<UnpublishPlan> {
+    let account = atmosphere::status(root)?;
+    let mut plan = UnpublishPlan {
+        account: account.clone(),
+        collection: collection.to_string(),
+        rkey: rkey.to_string(),
+        uri: None,
+        current: None,
+        unasked: None,
+        missing_scope: None,
+    };
+    if let Some(info) = &account {
+        directory::request_index(root, info)?;
+        plan.uri = Some(repo::at_uri(&info.did, collection, rkey));
+        match directory::get_record(&info.did, collection, rkey) {
+            Ok(current) => plan.current = current,
+            Err(e) => plan.unasked = Some(e.to_string()),
+        }
+        plan.missing_scope =
+            (!atmosphere::may_delete(info, collection)).then(|| format!("repo:{collection}?action=delete"));
+    }
+    Ok(plan)
+}
+
+/// Take down a plan's record: from the account the plan is for, by a session that may delete it,
+/// whether or not the directory had it (it may not have read it yet). It works while publishing
+/// isn't [`available`], so a DJ can always take down what's public.
+pub fn unpublish(root: &Path, plan: &UnpublishPlan) -> Result<Unpublished> {
+    let info = plan.account.as_ref().ok_or_else(atmosphere::not_signed_in)?;
+    let uri = repo::at_uri(&info.did, &plan.collection, &plan.rkey);
+    let deleted = repo::delete_record(root, &info.did, &plan.collection, &plan.rkey)?;
+    Ok(Unpublished { uri, deleted })
 }
 
 /// Fields that only say when: two records that differ in nothing else are the same.

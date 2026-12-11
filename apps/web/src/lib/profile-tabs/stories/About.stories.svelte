@@ -7,7 +7,7 @@
 	/** The About tab's panel on its own; Patterns/Profile tabs draws it among the others. */
 	const { Story } = defineMeta({ title: 'Profile tabs/About', component: About, tags: ['autodocs'] });
 
-	const data = { profile: neon, sets: undefined, dj: [], playsIn: [] };
+	const data = { profile: neon, sets: undefined, dj: [] };
 
 	const lookingFor = {
 		...data,

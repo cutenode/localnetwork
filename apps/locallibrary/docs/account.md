@@ -20,10 +20,11 @@ methods: one says which [feature flags](#feature-flags) are on for you, the othe
 read your records again ([below](#where-records-are-read)). Signing in from the player also asks
 to publish the keys you set in it ([Your own keys](player.md#your-own-keys)),
 `repo:computer.localnetwork.locallibrary.keybinds?action=create&action=update`; otherwise
-locallibrary can't post or change anything. [Publishing](#publishing) asks for more the first time, by signing in again: permission to create
-and replace the five record types it publishes, to delete sets and their recordings (`sets
-delete` takes them off the account), to upload audio files (a set's recording), and to ask Local
-Network's directory to read them again, and nothing else in the account. `account login
+locallibrary can't post or change anything. [Publishing](#publishing) asks for more the first
+time, by signing in again: permission to create, replace and delete the eight record types it
+publishes (`sets delete` takes a set and its recording off the account), to upload audio
+files (a set's recording), and to ask Local Network's directory to read them again, and nothing
+else in the account. `account login
 --publish` asks for it up front. [Reporting a bug](#reporting-a-bug) asks
 the same way, the first time, for permission to post bug reports and nothing else. A plugin that
 writes records needs permission for each type it writes, which `account login --scope
@@ -36,10 +37,11 @@ writes records needs permission for each type it writes, which `account login --
   [`computer.localnetwork.locallibraryPublishing`](../../../lexicons/computer/localnetwork/locallibraryPublishing.json):
   sign-in asks for `include:computer.localnetwork.locallibraryPublishing`, the server shows the
   set's title and description when you approve, and the session is granted what the set lists in
-  its place (`repo:computer.localnetwork.locallibrary.settings?action=create&action=update`, the
-  same for `computer.localnetwork.dj.profile` and `computer.localnetwork.locallibrary.keybinds`,
-  `repo:computer.localnetwork.dj.set` and
-  `repo:computer.localnetwork.dj.recording` for creating, replacing and deleting them, and
+  its place (`repo:computer.localnetwork.locallibrary.settings`,
+  `repo:computer.localnetwork.locallibrary.keybinds`, `repo:computer.localnetwork.locallibrary.lock`,
+  `repo:computer.localnetwork.dj.profile`, `repo:computer.localnetwork.dj.set`, `repo:computer.localnetwork.dj.recording`,
+  `repo:computer.localnetwork.dj.picks` and `repo:computer.localnetwork.dj.playlist` for creating,
+  replacing and deleting them, and
   `rpc:computer.localnetwork.directory.requestIndex?aud=*`, a token for that one method of Local
   Network's website; see [Where records are read](#where-records-are-read)). A permission set
   can't grant uploads, so the same sign-in asks for `blob:audio/*` beside it: audio files, and no
@@ -109,7 +111,8 @@ shows the plan again for the account you approved. Publishing again replaces the
 
 Publishing, and importing published settings, wait on the `atmospherePublishing`
 [feature flag](#feature-flags): while it's off for you, they say publishing isn't available yet.
-Uploading a recording also needs `atmosphereRecordingUploads`.
+Taking down what you published never waits on it. Uploading a recording also needs
+`atmosphereRecordingUploads`.
 
 | Command | Record | Holds |
 | --- | --- | --- |
@@ -118,6 +121,16 @@ Uploading a recording also needs `atmosphereRecordingUploads`.
 | `profile publish` | `computer.localnetwork.dj.profile`, key `self` | the [profile document](sets.md#dj-profile), in whole numbers: counts rounded down, shares as percents |
 | `sets publish <set> --upload` | `computer.localnetwork.dj.recording`, keyed by the set's id, then the set's record | the recording on this computer, uploaded to your account (as AAC when it has to be, see [Sets](sets.md#sets)), and how long it plays |
 | `sets publish <set>` | `computer.localnetwork.dj.set`, keyed by the set's id | the day, title and kind (club, festival, radio, livestream, studio, or your own word), the venue with its city and country, the event it was part of, who you played with (`playedWith`), where to listen (`links`, each with its name) and the record its recording plays from (`recording`, such as a plyr.fm track), what the tracklist came from (`sources`: `history`, `mix`, `added`), and the tracks in order: artist, title, the artists one by one, the key the track is known by everywhere, release, ISRC, MusicBrainz IDs, BPM, Camelot key, start time, and how each came in |
+| `playlist publish <drive> <playlist>` | `computer.localnetwork.dj.playlist`, keyed by a random key kept for the playlist's path in `shared-playlists.json` | its name (not the folders above it) and its tracks in order, shaped as a set's, up to 500 |
+| `playlist publish <drive> <playlist> --picks` | `computer.localnetwork.dj.picks`, key `self` | your Picks: the playlist's tracks in order, up to 50, replacing the ones published |
+
+`playlist unpublish <drive> <playlist>` takes a shared playlist down again, and `playlist unpublish
+--picks` your Picks. A playlist's record key is kept on the computer that shared it, for its path,
+so one renamed or deleted since, or shared from another computer, goes by the at:// URI it was
+published at (`playlist unpublish at://...`), which `playlist publish`
+printed, when it's on the account you're signed in to. Each shows what Local Network's directory
+has there and asks first; `--dry-run` stops there. Your own data server deletes it, whether or not
+the directory has it yet.
 
 A set keeps up to 10 links. Publishing it at a destination (`sets publish <set> --to`) replaces the
 link that destination gave before and keeps the others; an 11th is refused before anything is
@@ -131,9 +144,10 @@ paths stay on this computer. Tracks you marked unnamed (`sets edit <set> --unnam
 (`profile hide`) and the positions you give with `--hide 3,7` are published as unidentified:
 only their place in the set and when it starts. The venue, city and country also go out as a
 `community.lexicon.location.address`, which needs a country: without one, the city stays out.
-`sets delete` deletes a published set's record and its recording's from the account first, and
-says so before it asks; signed out, they stay. A session signed in before publishing could
-delete them is told to sign in again (`account login --publish`), and the set stays until then.
+`sets delete` deletes a published set's record and its recording's from the account first, whether
+or not Local Network's directory has read them yet, and names those it has before it asks; signed
+out, they stay. A session signed in before publishing could delete them, or one that has ended, is
+told to sign in again (`account login --publish`), and the set stays until then.
 
 A track's title goes out as `trackName`, its mix name (`Extended Mix`) as `trackDiscriminant` and
 its length in seconds as `duration`, named as in teal.fm's plays, and its artists one by one when
@@ -169,8 +183,9 @@ since May 2026 takes 150 KB: about 160 fully tagged tracks with long names, or 2
 ones. The plan says when a record is bigger than that.
 
 The record types are Lexicons in the repo's [`lexicons/`](../../../lexicons/computer/localnetwork/):
-My Settings is locallibrary's own (`locallibrary/`), and the profile, set and recording are DJ
-records Local Network's tools share (`dj/`, with the definitions they use in `dj/defs.json`). The address Lexicon
+My Settings and a library's lock are locallibrary's own (`locallibrary/`), and the profile, set,
+recording, Picks and shared playlist are DJ records Local Network's tools share (`dj/`, with the
+definitions they use in `dj/defs.json`). The address Lexicon
 they use is [Lexicon Community](https://tangled.org/lexicon.community/lexicons)'s, copied into
 [`lexicons/community/`](../../../lexicons/community/lexicon/location/address.json) as it publishes
 it. Each record is checked against its Lexicon before it's written. Everything published is public

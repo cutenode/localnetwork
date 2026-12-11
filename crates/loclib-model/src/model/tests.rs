@@ -1165,3 +1165,36 @@ fn dates_read_as_sortable_numbers() {
         assert_eq!(date_value(bad, false), None, "{bad}");
     }
 }
+
+/// A name with accents, written composed (`é`, as rekordbox writes it) or decomposed (`e` and a
+/// combining accent, as macOS often hands over what's typed).
+#[hegel::test_helper]
+fn accented(tc: &TestCase) -> (String, String) {
+    let name = tc.draw(gs::text().alphabet("aeoAéöÉ ").min_size(1).max_size(6));
+    let decomposed: String = name.nfd().collect();
+    match tc.draw(gs::booleans()) {
+        true => (name, decomposed),
+        false => (decomposed, name),
+    }
+}
+
+/// For any playlist name with accents, a path typed in the other Unicode form finds it, and a
+/// search without the accents finds a track titled with them. Regression: a playlist made as
+/// "Café" wasn't found by the decomposed form, and `stavostranos` didn't find "Stavöstranos".
+#[hegel::test(test_cases = 300)]
+fn prop_names_are_found_in_either_form_and_without_accents(tc: TestCase) {
+    let (stored, typed) = accented(&tc);
+    let node =
+        Playlist { id: 1, parent_id: None, name: stored.clone(), is_folder: false, sort_order: 0, track_ids: vec![] };
+    let other = Playlist { id: 2, name: "Other".into(), ..node.clone() };
+    let lib = Library {
+        playlists: vec![other, node],
+        tracks: vec![track(1, "Artist", &stored, "/a.mp3")],
+        ..Default::default()
+    };
+    if !stored.trim().is_empty() {
+        assert_eq!(lib.find_playlist(&typed).map(|p| p.id), Some(1), "{typed:?} for {stored:?}");
+    }
+    let plain: String = typed.nfd().filter(|c| c.is_ascii()).collect();
+    assert_eq!(lib.search(&plain).len(), 1, "{plain:?} for {stored:?}");
+}

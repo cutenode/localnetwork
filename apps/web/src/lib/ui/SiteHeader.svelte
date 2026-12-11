@@ -20,9 +20,13 @@
 	 * The bar across the top of every page, the full width of the window: the logo and `links` on the
 	 * left, set in the page-title face, `actions` on the right (the last one drawn as a button), then
 	 * the account menu when someone is signed in. Below a laptop's width it all folds into one menu.
+	 * Those widths are the header's own, in rem, so with larger text it folds sooner, however the text
+	 * was enlarged, and on the narrowest it keeps only the mark of the logo.
 	 * `current` is the page's path; a link is current on its own page, the pages under it, and its
-	 * `also` paths. `modes`, the colour mode switch, sits before the actions down to a small tablet's
-	 * width. On a phone it doesn't fit beside the logo, so it moves into the menu, after the actions.
+	 * `also` paths. `modes`, the color mode switch, sits before the actions down to a small tablet's
+	 * width. On a phone it doesn't fit beside the logo, so it moves to the foot of the menu, in a row
+	 * that shows `modesLabel`. Screen readers skip that label and read the switch's own name. The
+	 * phone menu puts the handle on the Account row rather than a row of its own.
 	 */
 	let {
 		links,
@@ -30,8 +34,9 @@
 		account,
 		current,
 		modes,
+		modesLabel,
 		open = $bindable(false)
-	}: { links: Link[]; actions: Link[]; account?: Account; current?: string; modes?: Snippet; open?: boolean } = $props();
+	}: { links: Link[]; actions: Link[]; account?: Account; current?: string; modes?: Snippet; modesLabel?: string; open?: boolean } = $props();
 
 	const id = $props.id();
 
@@ -84,9 +89,13 @@
 {/snippet}
 
 <!-- The account's own items, in the menu on a wide screen and at the end of the phone menu. -->
-{#snippet accountItems(signedIn: Account, itemClass: string)}
-	{#each signedIn.links as link (link.href)}
-		<a href={link.href} aria-current={ariaCurrent(link)} aria-keyshortcuts={link.shortcut} onclick={() => (accountOpen = false)} class={itemClass}>{link.label} {@render badge(link.badge)}</a>
+<!-- On a phone the handle rides on the first item, Account (see nav.ts), rather than taking a row. -->
+{#snippet accountItems(signedIn: Account, itemClass: string, withHandle = false)}
+	{#each signedIn.links as link, index (link.href)}
+		<a href={link.href} aria-current={ariaCurrent(link)} aria-keyshortcuts={link.shortcut} onclick={() => (accountOpen = false)} class={itemClass}>
+			{link.label} {@render badge(link.badge)}
+			{#if withHandle && index === 0}<span class="ml-auto min-w-0 truncate pl-4 text-small font-normal text-muted">{signedIn.handle}</span>{/if}
+		</a>
 	{/each}
 	<form method="POST" action={signedIn.signOut} class="flex">
 		<button class={[itemClass, 'w-full text-left']}>Sign out</button>
@@ -95,24 +104,24 @@
 
 <!-- Stays at the top of the window as the page scrolls, above the page's own popovers (z-30) and under the edit bar
 (z-40). -->
-<header class="sticky top-0 z-35 border-b border-line bg-bg print:hidden">
-	<div class="flex min-h-16 items-center gap-x-8 px-4 sm:px-7">
+<header class="@container sticky top-0 z-35 border-b border-line bg-bg print:hidden">
+	<div class="flex min-h-16 items-center gap-x-8 px-4 @min-[40rem]:px-7">
 		<a href="/" class="flex shrink-0 items-center gap-2.5 title-face text-nav leading-none whitespace-nowrap text-fg no-underline">
 			<Mark />
-			Local Network
+			<span class="@max-[20rem]:sr-only">Local Network</span>
 		</a>
-		<!-- The Style lab's "Title type" nav: the current page in full, the rest in the quiet text colour, which reads at
+		<!-- The Style lab's "Title type" nav: the current page in full, the rest in the quiet text color, which reads at
 		4.5:1 where the lab's dimmed white didn't. -->
-		<nav aria-label="Main" class="hidden flex-auto gap-x-5 lg:flex">
+		<nav aria-label="Main" class="hidden flex-auto gap-x-5 @min-[64rem]:flex">
 			{#each links as link (link.href)}<a href={link.href} aria-current={ariaCurrent(link)} aria-keyshortcuts={link.shortcut} class="menu-link title-face text-nav leading-none whitespace-nowrap transition-colors">{link.label}</a>{/each}
 		</nav>
 		<div class="ml-auto flex items-center gap-x-5">
-			{#if modes}<div class="max-sm:hidden">{@render modes()}</div>{/if}
+			{#if modes}<div class="@max-[40rem]:hidden">{@render modes()}</div>{/if}
 			{#each actions as link, index (link.href)}
-				<a href={link.href} aria-current={ariaCurrent(link)} aria-keyshortcuts={link.shortcut} class={['max-lg:hidden', index === actions.length - 1 ? 'btn-secondary btn-sm aria-[current=page]:border-fg-subtle' : 'menu-link text-small']}>{link.label}</a>
+				<a href={link.href} aria-current={ariaCurrent(link)} aria-keyshortcuts={link.shortcut} class={['@max-[64rem]:hidden', index === actions.length - 1 ? 'btn-secondary btn-sm aria-[current=page]:border-fg-subtle' : 'menu-link text-small']}>{link.label}</a>
 			{/each}
 			{#if account}
-				<div bind:this={accountMenu} {onfocusout} class="relative -mr-1.5 max-lg:hidden">
+				<div bind:this={accountMenu} {onfocusout} class="relative -mr-1.5 @max-[64rem]:hidden">
 					<button
 						bind:this={accountButton}
 						type="button"
@@ -141,7 +150,7 @@
 				aria-controls="{id}-menu"
 				aria-label={open ? 'Close menu' : ['Menu', account?.alert].filter(Boolean).join(', ')}
 				onclick={() => (open = !open)}
-				class="btn-icon relative -mr-2 text-fg lg:hidden"
+				class="btn-icon relative -mr-2 text-fg @min-[64rem]:hidden"
 			>
 				{#if open}<X size={20} />{:else}<Menu size={20} />{/if}
 				{#if account?.alert && !open}{@render dot()}{/if}
@@ -150,18 +159,25 @@
 	</div>
 	{#if open}
 		{@const rowClass = 'flex min-h-12 w-full items-center gap-2 text-body font-medium text-fg no-underline'}
-		<nav id="{id}-menu" data-site-menu aria-label="Menu" class="flex max-h-[calc(100dvh-4rem)] flex-col overflow-y-auto overscroll-contain border-t border-line px-4 pt-2 pb-4 sm:px-7 lg:hidden">
+		<nav id="{id}-menu" data-site-menu aria-label="Menu" class="flex max-h-[calc(100dvh-4rem)] flex-col overflow-y-auto overscroll-contain border-t border-line px-4 pt-2 pb-4 @min-[40rem]:px-7 @min-[64rem]:hidden">
 			<div class="flex flex-col divide-y divide-line">
 				{#each links as link (link.href)}<a href={link.href} aria-current={ariaCurrent(link)} aria-keyshortcuts={link.shortcut} class={rowClass}>{link.label}</a>{/each}
 			</div>
 			<div class="mt-2 flex flex-col divide-y divide-line border-t border-line-strong pt-2">
 				{#each actions as link (link.href)}<a href={link.href} aria-current={ariaCurrent(link)} aria-keyshortcuts={link.shortcut} class={rowClass}>{link.label}</a>{/each}
 			</div>
-			{#if modes}<div class="mt-2 flex min-h-12 items-center border-t border-line-strong pt-2 sm:hidden">{@render modes()}</div>{/if}
 			{#if account}
-				<div class="mt-2 flex flex-col divide-y divide-line border-t border-line-strong pt-4">
-					<p class="truncate pb-3 text-small text-muted">{account.handle}</p>
-					{@render accountItems(account, rowClass)}
+				<div class="mt-2 flex flex-col divide-y divide-line border-t border-line-strong pt-2">
+					{@render accountItems(account, rowClass, true)}
+				</div>
+			{/if}
+			{#if modes}
+				<div class="mt-2 border-t border-line-strong pt-2 @min-[40rem]:hidden">
+					<div class={[rowClass, 'flex-wrap justify-between']}>
+						<!-- Hidden from screen readers, since the switch's own label names it. -->
+						{#if modesLabel}<span aria-hidden="true">{modesLabel}</span>{/if}
+						{@render modes()}
+					</div>
 				</div>
 			{/if}
 		</nav>
