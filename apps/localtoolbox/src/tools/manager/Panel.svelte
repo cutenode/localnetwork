@@ -100,6 +100,7 @@
   import { count, OPEN_A_PAGE, readPage } from '$lib/soundcloud.ts';
   import { queryOf, searchable, searchUrl, siteNames } from '$lib/search-sites.ts';
   import { searchSites } from '$lib/search-sites.svelte.ts';
+  import { UNSAVED } from '$lib/stored.ts';
   import { titleCasing } from '$lib/title-case.svelte.ts';
   import { toasts } from '$lib/toast.svelte.ts';
   import { listed, MAX } from './listed.svelte.ts';
@@ -433,17 +434,15 @@
     // answers from memory. A track already on the list keeps its place and
     // takes the better of the two answers.
     const result = await readPage('GET_DOWNLOAD_DETAILS');
+    // Where the links weren't read, the rows the button offered go on the list
+    // all the same (they came off the page), so the note says what is missing
+    // from them rather than that nothing happened.
+    const tally = await listed.add(result.status ? page.tracks : result.data!.tracks, { from });
 
-    if (result.status) {
-      // The rows the button offered go on the list all the same (they came
-      // off the page), so this says what is missing from them rather than
-      // that nothing happened.
-      const tally = await listed.add(page.tracks, { from });
+    if (!tally.saved) note = { tone: 'bad', text: UNSAVED };
+    else if (result.status) {
       note = { tone: 'bad', text: `${said(tally, from)}, but their links weren’t read. ${result.status}` };
-    } else {
-      const tally = await listed.add(result.data!.tracks, { from });
-      reported(said(tally, from), [refusal(tally), pageNotes(result.data!)].filter(Boolean).join(' '));
-    }
+    } else reported(said(tally, from), [refusal(tally), pageNotes(result.data!)].filter(Boolean).join(' '));
 
     adding = false;
   }
@@ -457,7 +456,9 @@
     // that page being open.
     const tally = await listed.add(queue.items, { from: 'the session queue' });
     adding = false;
-    reported(said(tally, 'the session queue'), refusal(tally));
+
+    if (tally.saved) reported(said(tally, 'the session queue'), refusal(tally));
+    else note = { tone: 'bad', text: UNSAVED };
   }
 
   const onadd = (source: 'tab' | 'queue') => (source === 'queue' ? addFromQueue() : addFromTab());
@@ -781,7 +782,7 @@
       // The ticks go with them: what they pointed at is not on the list any
       // more, and a selection of rows that are gone is not a selection.
       run: async ({ permalinks }) => {
-        await listed.removeMany(permalinks);
+        if (!(await listed.removeMany(permalinks))) throw new Error('storage refused the write');
         picks.pick(permalinks, false);
       },
       said: (n) => `took ${count(n, 'track')} off the list`,
@@ -790,16 +791,31 @@
 
   // The ticks stay after a marker is put on: a batch worth queueing is often
   // the same batch to mark later, and unticking it is one click away. (Remove
-  // is the exception, and unticks its own, since the rows are gone.)
+  // is the exception, and unticks its own, since the rows are gone.) A write
+  // storage refuses (the marks, or the list) changes nothing, and says so.
   async function onBulk(action: BulkAction) {
     const batch = ticked;
     const permalinks = permalinksOf(batch);
-    const done = await action.run({ batch, permalinks });
+    let done;
+
+    try {
+      done = await action.run({ batch, permalinks });
+    } catch (_e) {
+      toasts.bad('couldn’t save. storage refused the write.');
+
+      return;
+    }
+
     toasts.ok(action.said(done ?? batch.length));
   }
 
   async function onRemoveRow(track: ListedEntry) {
-    await listed.removeMany([track.permalink]);
+    if (!(await listed.removeMany([track.permalink]))) {
+      toasts.bad(UNSAVED);
+
+      return;
+    }
+
     picks.pick([track.permalink], false);
     toasts.ok(`took ${track.title || 'the track'} off the list`);
   }

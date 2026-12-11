@@ -1,7 +1,7 @@
 // src/lib/downloaded.svelte.ts: the reactive mirror of the marks store.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { flush } from '../helpers/flush.ts';
-import { createChrome, type ChromeMock } from '../helpers/chrome.ts';
+import { createChrome, holdNextRead, type ChromeMock } from '../helpers/chrome.ts';
 
 declare const chrome: ChromeMock;
 
@@ -81,6 +81,24 @@ describe('the marks', () => {
 		const { downloaded } = await import('../../src/lib/downloaded.svelte.ts');
 		await downloaded.start();
 		expect(downloaded.map).toEqual({});
-		expect(chrome.storage.onChanged.addListener).not.toHaveBeenCalled();
+		chrome.testEmitStorageChange({ downloaded: { newValue: { '/a/one': ISO } } });
+		expect(downloaded.map).toEqual({});
+	});
+
+	// Another window, or the page, marking a track while the first read is out.
+	it('keeps a mark made while it was still reading', async () => {
+		vi.resetModules();
+		globalThis.chrome = createChrome();
+		const { reached, release } = holdNextRead(chrome);
+		// @ts-expect-error -- a classic script, run for the global it defines
+		await import('../../downloaded-store.ts');
+		const { downloaded } = await import('../../src/lib/downloaded.svelte.ts');
+		const started = downloaded.start();
+		await reached;
+		await chrome.storage.local.set({ downloaded: { '/a/one': ISO } });
+		await flush();
+		release();
+		await started;
+		expect(downloaded.has('/a/one')).toBe(true);
 	});
 });

@@ -11,7 +11,7 @@ import type { Site } from '../../src/tools/third-party-downloads/sites/index.ts'
 import type { Row } from '../../src/tools/third-party-downloads/walked.svelte.ts';
 import type { Track } from '$lib/types';
 import { flush } from '../helpers/flush.ts';
-import { createChrome, type ChromeMock, type Seed } from '../helpers/chrome.ts';
+import { createChrome, holdNextRead, type ChromeMock, type Seed } from '../helpers/chrome.ts';
 
 declare const chrome: ChromeMock;
 
@@ -312,6 +312,21 @@ describe('what the worker says about a gate done on its own page', () => {
 		await chrome.storage.local.set({ 'gate-outcomes': { [DROP]: { state: 'done', detail: '', label: 'no' } } });
 		await flush();
 		expect(walked.rows[0].state).toBe('opened');
+	});
+
+	// The worker saying so while the first read of what it said is still out.
+	it('takes in what it says while it is still being read', async () => {
+		vi.resetModules();
+		globalThis.chrome = createChrome({ session: kept() });
+		const { reached, release } = holdNextRead(chrome, 'session', 'gate-outcomes');
+		const { walked } = await import('../../src/tools/third-party-downloads/walked.svelte.ts');
+		const started = walked.start();
+		await reached;
+		await chrome.storage.session.set({ 'gate-outcomes': { [DROP]: { state: 'done', detail: '', label: '' } } });
+		await flush();
+		release();
+		await started;
+		expect(walked.rows[0].state).toBe('done');
 	});
 
 	it('writes nothing for what changes nothing, or what does not read', async () => {

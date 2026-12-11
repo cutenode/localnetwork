@@ -503,6 +503,26 @@ describe('importing, which adds to what is here', () => {
 		expect(held()).toMatchObject({ listed: LISTED_MAX, artists: ARTISTS_MAX });
 	});
 
+	// A list that no longer fits in storage: it counts as none imported, and
+	// the note says which one storage refused.
+	it('counts only what storage took, and says which list it refused', async () => {
+		await openApp({ storage: { listed: [listedEntry('/a/one')], artists: [artistEntry('/a')] } });
+		const set = chrome.storage.local.set.getMockImplementation()!;
+		chrome.storage.local.set.mockImplementation(async (items) =>
+			'listed' in items || 'artists' in items ? Promise.reject(new Error('QUOTA_BYTES quota exceeded')) : set(items)
+		);
+		await openImport();
+		await type(pasteBox(), JSON.stringify(file({ listed: [listedEntry('/b/two')], artists: [artistEntry('/b')] })));
+		await click(importNow());
+
+		expect(note()).toBe(
+			'imported 0 new marks. couldn’t save the list: storage refused the write. ' +
+				'couldn’t save the artists: storage refused the write.'
+		);
+		expect(chrome.testStore().listed.map((one) => one.permalink)).toEqual(['/a/one']);
+		expect(held()).toMatchObject({ listed: 1, artists: 1 });
+	});
+
 	// The promise, in the one case that would break it: an option somebody has
 	// already chosen here is a thing they have, and adding does not overwrite
 	// what you have.

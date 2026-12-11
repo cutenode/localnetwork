@@ -226,6 +226,36 @@ export type SessionStore = SessionArea & PopupSession;
  */
 type ReadBack<Area> = { [Key in keyof Area]: Area[Key] };
 
+/**
+ * Holds the next read of an area (of `key`, where one is named) open: it takes what is stored now,
+ * but answers only once `release` is called. `reached` settles when that read starts. That is how a
+ * test lands a write while a store's first read is out.
+ */
+export function holdNextRead(chrome: ChromeMock, area: AreaName = 'local', key?: string) {
+	const get = chrome.storage[area].get;
+	const read = get.getMockImplementation()!;
+	let release = () => {};
+
+	let reach = () => {};
+
+	const released = new Promise<void>((resolve) => (release = resolve));
+	const reached = new Promise<void>((resolve) => (reach = resolve));
+	let held = false;
+
+	get.mockImplementation(async (keys) => {
+		const answer = await read(keys);
+
+		if (held || (key !== undefined && keys !== key)) return answer;
+		held = true;
+		reach();
+		await released;
+
+		return answer;
+	});
+
+	return { reached, release };
+}
+
 // `sessionOpen: false` is the session area as a content script finds it before
 // the popup has opened it up: every read and write refuses, with Chrome's own
 // words, until setAccessLevel lets untrusted contexts in. The stub keeps one

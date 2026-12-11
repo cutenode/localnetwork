@@ -178,18 +178,18 @@ export async function loadContentScript(): Promise<ContentScript> {
 	}
 
 	// The script finishes starting up (its storage reads, its first marker
-	// pass) after the import resolves, and it is ready exactly when its
-	// storage listener goes on, which is the last thing that startup does.
+	// pass) after the import resolves, and it is ready exactly when it starts
+	// watching the page, which is the last thing that startup does (its storage
+	// listener goes on first, so that nothing written during the reads is lost).
 	// Waiting for that rather than for a fixed number of turns makes "tests
-	// observe a ready script" true rather than likely: a test's first write
-	// cannot land before the script is listening for it.
+	// observe a ready script" true rather than likely.
 	//
-	// Storage that refuses to be read leaves the script with no listener to
-	// register and nothing to wait for (two tests are about exactly that), so
+	// Storage that refuses to be read leaves the script with no page to watch
+	// and nothing to wait for (two tests are about exactly that), so
 	// the wait gives up without an error. The budget is short because
-	// everything between the import and the listener is promises already in
+	// everything between the import and the observer is promises already in
 	// this worker; it is headroom, not a deadline.
-	await until(() => registered.onChanged.length > 0, { ms: 300 });
+	await until(() => observers.length > 0, { ms: 300 });
 	await flush();
 
 	const instance = {

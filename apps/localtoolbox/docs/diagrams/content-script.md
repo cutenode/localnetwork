@@ -26,7 +26,7 @@ flowchart TD
   Listen["listenToPage: learn the hydration,<br/>listen, say hello"]
   Paint["first repaint"]
   Observe["MutationObserver on body"]
-  Storage["chrome.storage.onChanged"]
+  Storage["chrome.storage.onChanged,<br/>what it hears held until the first repaint"]
   Hook["capture click listener,<br/>from the first moment"]
   Top{"top frame?"}
   Answer["answer the panels' messages"]
@@ -34,13 +34,13 @@ flowchart TD
 
   PageData --> Wrap
   Wrap -.->|"held answers, after hello"| Listen
-  Load --> Read
+  Load --> Storage
+  Storage --> Read
   Load --> Hook
   Load --> Top
   Read --> Listen
   Listen --> Paint
   Paint --> Observe
-  Paint --> Storage
   Top -->|yes| Answer
   Top -->|no| Quiet
 ```

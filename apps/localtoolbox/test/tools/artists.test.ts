@@ -9,7 +9,7 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import type { ProfileFailure, SavedArtistEntry } from '$lib/types';
 import { flush } from '../helpers/flush.ts';
-import { createChrome, type ChromeMock } from '../helpers/chrome.ts';
+import { createChrome, holdNextRead, type ChromeMock } from '../helpers/chrome.ts';
 
 declare const chrome: ChromeMock;
 
@@ -136,25 +136,26 @@ describe('the list', () => {
 		expect(
 			// @ts-expect-error -- a null and an entry with no path among the artists
 			await artists.add([null, {}, { permalink: '/a/b' }, artist('/a'), artist('/a'), artist('/b')])
-		).toEqual({ added: 2, refreshed: 0, refused: 0 });
+		).toEqual({ added: 2, refreshed: 0, refused: 0, saved: true });
 		expect(artists.count).toBe(2);
 	});
 
 	it('writes nothing for an add that adds nothing', async () => {
 		const { artists } = await freshArtists();
-		expect(await artists.add([])).toEqual({ added: 0, refreshed: 0, refused: 0 });
+		expect(await artists.add([])).toEqual({ added: 0, refreshed: 0, refused: 0, saved: true });
 		expect(chrome.storage.local.set).not.toHaveBeenCalled();
 	});
 
 	it('refuses artists past the cap, and says how many', async () => {
 		const { artists, MAX } = await freshArtists();
 		const many = Array.from({ length: MAX + 2 }, (_, n) => artist(`/a${n}`));
-		expect(await artists.add(many)).toEqual({ added: MAX, refreshed: 0, refused: 2 });
+		expect(await artists.add(many)).toEqual({ added: MAX, refreshed: 0, refused: 2, saved: true });
 		// One already on the list still refreshes past the cap.
 		expect(await artists.add([artist('/a0'), artist('/new')])).toEqual({
 			added: 0,
 			refreshed: 1,
-			refused: 1
+			refused: 1,
+			saved: true
 		});
 	});
 });
@@ -178,7 +179,7 @@ describe('the same artist twice', () => {
 				],
 				{ from: 'second' }
 			)
-		).toEqual({ added: 0, refreshed: 1, refused: 0 });
+		).toEqual({ added: 0, refreshed: 1, refused: 0, saved: true });
 		expect(stored()).toEqual([
 			{
 				permalink: '/a',
@@ -344,7 +345,8 @@ describe('replacing the list', () => {
 		// @ts-expect-error -- a null among the file's artists
 		expect(await artists.replace([null, { permalink: 'bad' }, ...many, artist('/a0', { name: 'again' })])).toEqual({
 			added: MAX,
-			refused: 1
+			refused: 1,
+			saved: true
 		});
 		expect(artists.has('/gone')).toBe(false);
 		expect(stored()[0]).toMatchObject({ permalink: '/a0', name: 'again', from: 'file', at: 1 });
@@ -352,7 +354,7 @@ describe('replacing the list', () => {
 
 	it('empties the list for a file with none', async () => {
 		const { artists } = await freshArtists({ artists: [artist('/gone')] });
-		expect(await artists.replace([])).toEqual({ added: 0, refused: 0 });
+		expect(await artists.replace([])).toEqual({ added: 0, refused: 0, saved: true });
 		expect(stored()).toEqual([]);
 	});
 });
@@ -451,25 +453,45 @@ describe('what storage holds', () => {
 		expect(artists.items.map((one) => one.profile)).toEqual([null, null]);
 	});
 
-	it('starts empty, in memory, when storage cannot be read', async () => {
+	it('starts empty, and follows nothing, when storage cannot be read', async () => {
 		vi.resetModules();
 		globalThis.chrome = createChrome();
 		chrome.storage.local.get.mockRejectedValue(new Error('no storage'));
 		const { artists } = await import('../../src/tools/artists/artists.svelte.ts');
 		await artists.start();
 		expect(artists.items).toEqual([]);
-		expect(chrome.storage.onChanged.addListener).not.toHaveBeenCalled();
-		await artists.add([artist('/a')]);
+		chrome.testEmitStorageChange({ artists: { newValue: [artist('/a')] } });
+		expect(artists.items).toEqual([]);
+		await artists.add([artist('/b')]);
 		expect(artists.count).toBe(1);
 	});
 
-	it('keeps the list on screen when a write fails', async () => {
-		const { artists } = await freshArtists();
-		chrome.storage.local.set.mockRejectedValue(new Error('QUOTA_BYTES quota exceeded'));
-		await artists.add([artist('/a')]);
-		expect(artists.count).toBe(1);
-		expect(stored()).toBeUndefined();
+	// Another window's popup adding to the list while the first read is out.
+	it('keeps a change made while it was still reading', async () => {
+		vi.resetModules();
+		globalThis.chrome = createChrome();
+		const { reached, release } = holdNextRead(chrome);
+		const { artists } = await import('../../src/tools/artists/artists.svelte.ts');
+		const starting = artists.start();
+		await reached;
+		await chrome.storage.local.set({ artists: [artist('/a')] });
 		await flush();
+		release();
+		await starting;
+		expect(artists.items.map((entry) => entry.permalink)).toEqual(['/a']);
+	});
+
+	// The list on screen is the list in storage: a write storage refuses (a
+	// list that no longer fits) is taken back, and counted as nothing.
+	it('takes back what storage refuses, and says so', async () => {
+		const { artists } = await freshArtists({ artists: [artist('/a')] });
+		chrome.storage.local.set.mockRejectedValue(new Error('QUOTA_BYTES quota exceeded'));
+
+		expect(await artists.add([artist('/b')])).toEqual({ added: 0, refreshed: 0, refused: 0, saved: false });
+		expect(await artists.replace([artist('/c')])).toEqual({ added: 0, refused: 0, saved: false });
+		expect(await artists.removeMany(['/a'])).toBe(false);
+		expect(artists.items.map((entry) => entry.permalink)).toEqual(['/a']);
+		expect(stored()?.map((entry) => entry.permalink)).toEqual(['/a']);
 	});
 
 	// The list is what lasts; a session area too full for the profiles must not

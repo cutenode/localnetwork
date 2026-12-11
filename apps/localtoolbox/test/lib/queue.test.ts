@@ -1,7 +1,7 @@
 // src/lib/queue.svelte.ts: the session queue.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { flush } from '../helpers/flush.ts';
-import { createChrome, type ChromeMock, type Seed } from '../helpers/chrome.ts';
+import { createChrome, holdNextRead, type ChromeMock, type Seed } from '../helpers/chrome.ts';
 import type { Overrides } from '../helpers/state-fixtures.ts';
 
 declare const chrome: ChromeMock;
@@ -216,7 +216,23 @@ describe('the queue', () => {
 		await queue.start();
 		expect(queue.items).toEqual([]);
 		expect(localStorage.getItem('queue:items')).toBe(null);
-		expect(chrome.storage.onChanged.addListener).not.toHaveBeenCalled();
+		chrome.testEmitStorageChange({ queue: { newValue: [track('/b/two')] } }, 'session');
+		expect(queue.items).toEqual([]);
+	});
+
+	// Another window, or a SoundCloud page, queueing a track while the first read is out.
+	it('keeps a track queued while it was still reading', async () => {
+		vi.resetModules();
+		globalThis.chrome = createChrome();
+		const { reached, release } = holdNextRead(chrome, 'session');
+		const { queue } = await import('../../src/lib/queue.svelte.ts');
+		const started = queue.start();
+		await reached;
+		await chrome.storage.session.set({ queue: [track('/a/one')] });
+		await flush();
+		release();
+		await started;
+		expect(queue.permalinks).toEqual(['/a/one']);
 	});
 
 	it('holds the queue anyway when the session cannot be written', async () => {

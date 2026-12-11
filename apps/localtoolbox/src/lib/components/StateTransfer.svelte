@@ -248,10 +248,13 @@
 
     const tail =
       (put.refused > 0 ? ` ${count(put.refused, 'track')} didn’t fit on the list.` : '') +
-      (who.refused > 0 ? ` ${count(who.refused, 'artist')} didn’t fit on the artists.` : '');
+      (who.refused > 0 ? ` ${count(who.refused, 'artist')} didn’t fit on the artists.` : '') +
+      // A list storage refused is left as it was, and counted above as none.
+      (put.saved ? '' : ' couldn’t save the list: storage refused the write.') +
+      (who.saved ? '' : ' couldn’t save the artists: storage refused the write.');
 
     note = {
-      tone: 'ok',
+      tone: put.saved && who.saved ? 'ok' : 'bad',
       text:
         `${replace ? 'replaced everything with' : 'imported'} ${parts.join(', ')}.${tail}`,
     };
