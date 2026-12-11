@@ -6,7 +6,7 @@
 // wording of those explanations lives here, so a page that stops loading its
 // likes says the same thing whichever tool noticed.
 
-import type { DetailsAnswer, PageRead, TracksAnswer } from '$lib/types';
+import type { DetailsAnswer, PageRead, PageType, TracksAnswer } from '$lib/types';
 import { activeTab, askPage, isSoundCloudUrl } from './chrome.ts';
 
 /**
@@ -113,6 +113,28 @@ export async function readPage(
 
 	return { data: response };
 }
+
+/**
+ * Why a tool can't add the tab in front: `readPage`'s status, except that "open a page" becomes
+ * "this tab isn't one", with what adding one would add (`adds`: "it", "its artists").
+ */
+export function addStatus(status: string, adds: string) {
+	return status === OPEN_A_PAGE ? `not a SoundCloud playlist, likes or track page. open one to add ${adds}.` : status;
+}
+
+// What to call a page that never rendered a title, by the kind of page it is.
+const PAGE_KINDS: Partial<Record<PageType, string>> = {
+	likes: 'a likes page',
+	track: 'a track page',
+	playlist: 'a playlist'
+};
+
+/**
+ * What a page's tracks are filed under: its title, or else the kind of page it was. A page with
+ * no title (a public likes page with no heading, a track page whose hero hasn't drawn its title)
+ * would otherwise say "unknown" on every row.
+ */
+export const pageSource = ({ title, pageType }: TracksAnswer) => title || PAGE_KINDS[pageType] || 'a playlist';
 
 // The line under a panel's title: what the page is, and how much of it there
 // is. `extra` is whatever the tool wants to add (its own count of links, say).
