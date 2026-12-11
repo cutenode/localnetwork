@@ -35,6 +35,12 @@ const HAPPYVIEW_MODULES = Object.fromEntries(
 // port (63315 and up) instead of moving on, so test runs in two checkouts at once collide.
 const BROWSER_TEST_SERVER = { strictPort: false };
 
+// Vite keeps a browser test project's pre-bundled dependencies until the lockfile or this config changes, so a checkout
+// whose tests have since reached another package (as the TUI test reached @xterm/xterm) bundles it mid-run and reloads
+// every open test, which fails whichever one was starting. Bundling from a fresh scan of the tests each run is what CI
+// does anyway, and took no longer.
+const BROWSER_TEST_DEPS = { force: true };
+
 // Every test runs in one locale and time zone, whatever the machine's, so a date or number reads the same on a
 // laptop as in CI. Node takes them from the environment it starts with, which Vitest gives each test process; the
 // browser tests' Chromium takes them from its context. Playwright's e2e tests pin the same (playwright.config.ts).
@@ -88,6 +94,7 @@ const storybookProject = (
 	return {
 		extends: './vite.config.ts',
 		plugins: [storybookTest({ configDir: `${import.meta.dirname}/.storybook`, ...options })],
+		optimizeDeps: BROWSER_TEST_DEPS,
 		server: BROWSER_TEST_SERVER,
 		test: {
 			name,
@@ -358,7 +365,7 @@ export default defineConfig({
 				// As in the server project.
 				plugins: [captures()],
 				// Pre-bundled up front so a test importing them doesn't trigger a mid-run reload.
-				optimizeDeps: { include: ['zod', 'fast-check'] },
+				optimizeDeps: { ...BROWSER_TEST_DEPS, include: ['zod', 'fast-check'] },
 				server: BROWSER_TEST_SERVER,
 				test: {
 					name: 'client',
