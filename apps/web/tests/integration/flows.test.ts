@@ -21,6 +21,7 @@ import { ForbiddenError, NotFoundError, ReauthError, UserError } from '../../src
 import type { ShowEdit } from '../../src/lib/server/services/shows.ts';
 import { parseSpaceUri, plannerSpace } from '../../src/lib/server/atproto/spaces.ts';
 import { parseProfile } from '../../src/lib/server/forms/sections.ts';
+import { performerUri } from '../../src/lib/server/performer-uri.ts';
 import { silentLogger } from '../../src/lib/server/logger.ts';
 import { flagsOff } from '../../src/lib/testing/flags.ts';
 import { load as adminAudit } from '../../src/routes/admin/audit/+page.server.ts';
@@ -523,20 +524,25 @@ describe('Local Network on a real atproto spaces network', () => {
 		expect((await net.app.projects.bySlug(project.slug))?.profile.mixes?.[0]?.set).toEqual({ uri, cid });
 	});
 
-	it('lets anyone follow a project and its managers announce shows, listed through HappyView', async () => {
-		const project = (await net.app.projects.byUri(projectUri))!;
+	it('lets anyone follow a DJ and the DJ announce shows, listed through HappyView', async () => {
 		const neon = await net.viewer('neon');
+
+		// Only a listed DJ's shows are listed, so staff list Neon first.
+		await net.turnOn('neon', 'performer');
+		await net.app.djListings.list(await net.viewer('ada'), neon.did);
+		const followed = (await net.app.profiles.get(neon.did))!;
+		const djUri = performerUri(net.rootDid, { kind: 'dj', did: neon.did });
 		const pat = await net.viewer('pat');
 		const year = new Date().getUTCFullYear() + 1;
 		const tresor = { city: 'Berlin', country: 'DE', latE6: 52_510_000, lngE6: 13_420_000 };
 		const input = { name: 'Night Owls', date: `${year}-11-07`, start: '23:00', end: '06:00', location: tresor };
 
-		await net.app.follows.follow(pat, project);
-		expect(await net.app.follows.state(project, pat.did)).toEqual({ followers: 1, following: true });
+		await net.app.follows.follow(pat, followed);
+		expect(await net.app.follows.state(followed, pat.did)).toEqual({ followers: 1, following: true });
 
 		// Writes reach HappyView over Jetstream, and each waits until HappyView serves it.
-		const ref = await net.app.shows.save(neon, project, { ...input, venue: 'Tresor', cancelled: false });
-		const listed = await net.app.shows.forProject(project);
+		const ref = await net.app.shows.save(neon, djUri, { ...input, venue: 'Tresor', cancelled: false });
+		const listed = await net.app.shows.forPerformer(djUri);
 		expect(listed.map((show) => [show.uri, show.record.startsAt])).toEqual([[ref.uri, `${year}-11-07T23:00:00+01:00`]]);
 
 		const hamburg = { lat: 53.55, lng: 9.99 };
@@ -553,16 +559,16 @@ describe('Local Network on a real atproto spaces network', () => {
 		const rkey = ref.uri.split('/').at(-1)!;
 
 		const open = async (): Promise<ShowEdit> => {
-			const values = await net.app.shows.values(neon, project, rkey);
+			const values = await net.app.shows.values(neon, djUri, rkey);
 
 			return { rkey, showCid: values?.showCid ?? '', eventCid: values?.eventCid || null };
 		};
 
-		expect(await net.app.shows.values(neon, project, rkey)).toMatchObject({ name: 'Night Owls', venue: 'Tresor' });
+		expect(await net.app.shows.values(neon, djUri, rkey)).toMatchObject({ name: 'Night Owls', venue: 'Tresor' });
 		const form = await open();
 		expect(form.showCid).toBe(ref.cid);
 
-		// Another calendar app changes the event in Neon's repo, and once HappyView has it the project page can tell Neon.
+		// Another calendar app changes the event in Neon's repo, and once HappyView has it the dashboard can tell Neon.
 		const user = net.user('neon');
 		const own = user.client;
 
@@ -573,12 +579,12 @@ describe('Local Network on a real atproto spaces network', () => {
 
 		await changeEvent({ name: 'Night Owls (sold out)' });
 		await expect.poll(() => net.app.shows.edited(neon.did, listed), { timeout: 10_000 }).toEqual([ref.uri]);
-		expect(await net.app.shows.values(neon, project, rkey)).toMatchObject({ name: 'Night Owls (sold out)' });
+		expect(await net.app.shows.values(neon, djUri, rkey)).toMatchObject({ name: 'Night Owls (sold out)' });
 
 		// The form opened before that change doesn't save over it, though HappyView has it now.
 		const edit = { ...input, name: 'Night Owls (sold out)', venue: 'Tresor', cancelled: false };
 		const sold = await own.getRecord({ collection: CALENDAR_EVENT, rkey });
-		await expect(net.app.shows.save(neon, project, edit, form)).rejects.toMatchObject({ status: 409 });
+		await expect(net.app.shows.save(neon, djUri, edit, form)).rejects.toMatchObject({ status: 409 });
 		expect((await own.getRecord({ collection: CALENDAR_EVENT, rkey }))?.cid).toBe(sold?.cid);
 
 		/** Neon's PDS client, but the other app changes the event again just before the app's next write lands. */
@@ -595,7 +601,7 @@ describe('Local Network on a real atproto spaces network', () => {
 		const show = await own.getRecord({ collection: COLLECTION.show, rkey });
 		const reopened = await open();
 		user.client = new Raced(user.did, user.agent);
-		await expect(net.app.shows.save(neon, project, edit, reopened)).rejects.toMatchObject({ status: 409 });
+		await expect(net.app.shows.save(neon, djUri, edit, reopened)).rejects.toMatchObject({ status: 409 });
 		expect((await own.getRecord({ collection: COLLECTION.show, rkey }))?.cid).toBe(show?.cid);
 		const raced = await own.getRecord({ collection: CALENDAR_EVENT, rkey });
 		expect(raced?.value).toMatchObject({ name: 'Night Owls (sold out)', description: 'Doors at 22:00' });
@@ -605,24 +611,25 @@ describe('Local Network on a real atproto spaces network', () => {
 			(await net.app.happyView.query('getRecords', { uris: [raced!.uri] })).records.map((record) => record.cid);
 
 		await expect.poll(served, { timeout: 10_000 }).toEqual([raced?.cid]);
-		await net.app.shows.save(neon, project, edit, await open());
+		await net.app.shows.save(neon, djUri, edit, await open());
 		expect((await own.getRecord({ collection: CALENDAR_EVENT, rkey }))?.value).toMatchObject({
 			name: 'Night Owls (sold out)',
 			description: 'Doors at 22:00'
 		});
-		expect(await net.app.shows.edited(neon.did, await net.app.shows.forProject(project))).toEqual([]);
+		expect(await net.app.shows.edited(neon.did, await net.app.shows.forPerformer(djUri))).toEqual([]);
 
-		await net.app.shows.remove(neon, project, rkey);
-		await net.app.follows.unfollow(pat, project);
-		expect(await net.app.shows.forProject(project)).toEqual([]);
+		await net.app.shows.remove(neon, djUri, rkey);
+		await net.app.follows.unfollow(pat, followed);
+		expect(await net.app.shows.forPerformer(djUri)).toEqual([]);
 		expect(await own.getRecord({ collection: CALENDAR_EVENT, rkey })).toBeNull();
-		expect(await net.app.follows.state(project, pat.did)).toEqual({ followers: 0, following: false });
+		expect(await net.app.follows.state(followed, pat.did)).toEqual({ followers: 0, following: false });
+		await net.app.djListings.unlist(await net.viewer('ada'), neon.did);
 	});
 
-	it("shows a manager's DJ stats and sets, and their press kits, read through HappyView", async () => {
+	it("shows a DJ's stats and sets, and their press kits, read through HappyView", async () => {
 		const neon = net.user('neon');
 		const viewer = await net.viewer('neon');
-		const project = (await net.app.projects.byUri(projectUri))!;
+		const team = await net.app.teams.ensureDjSpace(viewer, neon.did);
 
 		const write = (collection: string, rkey: string, record: typeof DEMO_DJ_PROFILE | (typeof DEMO_DJ_SETS)[number]) =>
 			neon.agent.com.atproto.repo.putRecord({
@@ -655,8 +662,8 @@ describe('Local Network on a real atproto spaces network', () => {
 
 		/** Neon saves the form as a draft over version `cid` of the press kit `rkey` (a new one without it), and publishes. */
 		const publish = async (values: EpkFields, rkey?: string, cid?: string) => {
-			const draft = await net.app.epks.drafts.save(viewer, project, { rkey, cid, values });
-			const result = await net.app.epks.drafts.publish(viewer, project, draft!.rkey);
+			const draft = await net.app.epks.drafts.save(viewer, team, { rkey, cid, values });
+			const result = await net.app.epks.drafts.publish(viewer, team, draft!.rkey);
 
 			if (result.kind === 'conflict') throw new Error('the draft conflicts');
 
@@ -665,9 +672,9 @@ describe('Local Network on a real atproto spaces network', () => {
 
 		// Each publish waits until HappyView serves it, and a draft saves only over the version its form was opened on.
 		const epk = await publish(fields);
-		expect((await net.app.epks.forProject(project)).map((kit) => kit.uri)).toEqual([epk.uri]);
+		expect((await net.app.epks.forTeam(team)).map((kit) => kit.uri)).toEqual([epk.uri]);
 		const edited = await publish({ ...fields, title: 'Clubs, edited' }, epk.rkey, epk.cid);
-		expect((await net.app.epks.get(project, epk.rkey))?.epk.record.title).toBe('Clubs, edited');
+		expect((await net.app.epks.get(team, epk.rkey))?.epk.record.title).toBe('Clubs, edited');
 
 		// Another app edits it in the root's repo while the form is open on `edited`. Once HappyView has that change, the
 		// form's save is refused; reloaded, it saves.
@@ -679,23 +686,23 @@ describe('Local Network on a real atproto spaces network', () => {
 			record: { ...current!.value, headline: 'Elsewhere' }
 		});
 		await expect
-			.poll(async () => (await net.app.epks.get(project, epk.rkey))?.epk.record.headline, { timeout: 10_000 })
+			.poll(async () => (await net.app.epks.get(team, epk.rkey))?.epk.record.headline, { timeout: 10_000 })
 			.toBe('Elsewhere');
 		await expect(
-			net.app.epks.drafts.save(viewer, project, {
+			net.app.epks.drafts.save(viewer, team, {
 				rkey: epk.rkey,
 				cid: edited.cid,
 				values: { ...fields, title: 'Stale' }
 			})
 		).rejects.toMatchObject({ status: 409 });
-		const reloaded = (await net.app.epks.get(project, epk.rkey))!.epk;
+		const reloaded = (await net.app.epks.get(team, epk.rkey))!.epk;
 		expect(reloaded.record).toMatchObject({ title: 'Clubs, edited', headline: 'Elsewhere' });
 		await publish({ ...fields, title: 'Clubs, again', headline: 'Elsewhere' }, epk.rkey, reloaded.cid);
-		expect((await net.app.epks.get(project, epk.rkey))?.epk.record).toMatchObject({ title: 'Clubs, again' });
+		expect((await net.app.epks.get(team, epk.rkey))?.epk.record).toMatchObject({ title: 'Clubs, again' });
 
-		await net.app.epks.remove(viewer, (await net.app.epks.get(project, epk.rkey))!);
-		expect(await net.app.epks.get(project, epk.rkey)).toBeNull();
-		expect(await net.app.epks.forProject(project)).toEqual([]);
+		await net.app.epks.remove(viewer, (await net.app.epks.get(team, epk.rkey))!);
+		expect(await net.app.epks.get(team, epk.rkey)).toBeNull();
+		expect(await net.app.epks.forTeam(team)).toEqual([]);
 	});
 
 	it("has HappyView re-read a locallibrary account's records when it asks with service auth from its PDS", async () => {
@@ -725,10 +732,10 @@ describe('Local Network on a real atproto spaces network', () => {
 		expect((await call(other.data.token)).status).toBe(401);
 	});
 
-	it("reads a project's managers' Bluesky follows through HappyView, for its press kits", async () => {
+	it("reads the Bluesky follows of a DJ's press kit team through HappyView, for their press kits", async () => {
 		const neon = net.user('neon');
 		const viewer = await net.viewer('neon');
-		const project = (await net.app.projects.byUri(projectUri))!;
+		const team = await net.app.teams.ensureDjSpace(viewer, neon.did);
 
 		const follow = async (subject: string) =>
 			(
@@ -744,7 +751,7 @@ describe('Local Network on a real atproto spaces network', () => {
 				(record) => record.value.subject
 			);
 
-		// Before any of the project's press kits reads follows, HappyView turns Neon's away.
+		// Before any of their press kits reads follows, HappyView turns Neon's away.
 		const before = await follow(net.user('pat').did);
 		await expect
 			.poll(async () => (await net.app.happyView.query('getRecords', { uris: [before.uri] })).records)
@@ -756,13 +763,13 @@ describe('Local Network on a real atproto spaces network', () => {
 		)!;
 
 		const values: EpkFields = { title: 'Followers', access, content: { bio: 'Bio' } };
-		const draft = await net.app.epks.drafts.save(viewer, project, { values });
-		const published = await net.app.epks.drafts.publish(viewer, project, draft!.rkey);
+		const draft = await net.app.epks.drafts.save(viewer, team, { values });
+		const published = await net.app.epks.drafts.publish(viewer, team, draft!.rkey);
 
 		if (published.kind === 'conflict') throw new Error('the draft conflicts');
-		const kit = { epk: published.epk, project };
+		const kit = { epk: published.epk, owner: team };
 
-		// Its first one does, so HappyView re-reads the managers' follows from before, and keeps the ones after.
+		// Its first one does, so HappyView re-reads the team's follows from before, and keeps the ones after.
 		await expect.poll(followed, { timeout: 10_000 }).toEqual([net.user('pat').did]);
 		expect(await net.app.epks.ruleForViewer(kit, net.user('pat').did)).toBe(access.following);
 		expect(await net.app.epks.ruleForViewer(kit, net.user('kai').did)).toBe(access.anyone);
@@ -919,11 +926,29 @@ describe('Local Network on a real atproto spaces network', () => {
 
 	let bookingSpace = '';
 
-	it('opens a private booking space shared only by the promoter and the managers', async () => {
+	/** Neon as a DJ: their profile, which their inquiries and planner entries name. */
+	const neonUri = () => performerUri(net.rootDid, { kind: 'dj', did: net.user('neon').did });
+
+	it("opens a private booking space shared only by the promoter and the DJ's people", async () => {
 		const lee = await net.viewer('lee');
+		const neon = await net.viewer('neon');
+		const ada = await net.viewer('ada');
+		// Neon takes inquiries, staff list them, and Pat answers their bookings as their manager.
+		const own = (await net.app.profiles.get(neon.did))!;
+		const { avatar: _avatar, ...basics } = own.record.basics;
+		await net.app.profiles.save(neon, {
+			basics,
+			performer: own.record.performer ?? {},
+			takesInquiries: true,
+			avatar: 'keep',
+			swap: own.cid
+		});
+		await net.app.djListings.list(ada, neon.did);
+		const neonSpace = await net.app.sharedSpaces.createDj(neon, neon.did);
+		await net.app.sharedSpaces.addPerson(ada, neonSpace, { did: net.user('pat').did, role: 'manager' });
 		bookingSpace = await net.app.bookings.start({
 			actor: lee,
-			projectUri,
+			performerUri: neonUri(),
 			show: { title: 'Rooftop Rave', date: '2026-12-01T22:00:00.000Z', capacity: 300, budgetTier: 'emerging' },
 			message: 'Are you free on the 1st?'
 		});
@@ -953,20 +978,20 @@ describe('Local Network on a real atproto spaces network', () => {
 
 	it("keeps a promoter's planner in a personal space on their own PDS", async () => {
 		const lee = await net.viewer('lee');
-		await net.app.planner.save(lee, projectUri, 'Great for rooftops');
+		await net.app.planner.save(lee, neonUri(), 'Great for rooftops');
 
 		const rkey = await net.app.planner.saveShow(lee, {
 			details: { title: 'Rooftop Rave', capacity: 300 },
-			lineup: [{ project: projectUri, slot: '22:00', status: 'contacted' }]
+			lineup: [{ performer: neonUri(), slot: '22:00', status: 'contacted' }]
 		});
 
 		expect(await net.app.planner.saves(lee)).toEqual([
-			expect.objectContaining({ project: projectUri, note: 'Great for rooftops' })
+			expect.objectContaining({ performer: neonUri(), note: 'Great for rooftops' })
 		]);
 		expect((await net.app.planner.show(lee, rkey))?.lineup[0]).toMatchObject({ status: 'contacted' });
 		const space = await net.user('lee').client.getSpace(plannerSpace(lee.did));
 		expect(space?.policy).toEqual(memberSpacePolicy());
-		await net.app.planner.unsave(lee, projectUri);
+		await net.app.planner.unsave(lee, neonUri());
 		expect(await net.app.planner.saves(lee)).toEqual([]);
 	});
 
@@ -983,7 +1008,7 @@ describe('Local Network on a real atproto spaces network', () => {
 
 		const space = await net.app.bookings.start({
 			actor: remy,
-			projectUri,
+			performerUri: neonUri(),
 			show: { title: 'Dock Party', date: '2026-12-08T22:00:00.000Z', capacity: 200, budgetTier: 'emerging' },
 			message: 'Free on the 8th?'
 		});
@@ -991,11 +1016,11 @@ describe('Local Network on a real atproto spaces network', () => {
 		await net.app.bookings.message({ actor: remy, space, text: 'Doors at ten.' });
 		await net.app.bookings.setStatus({ actor: remy, space, status: 'cancelled' });
 
-		await net.app.planner.save(remy, projectUri);
+		await net.app.planner.save(remy, neonUri());
 		const details = { title: 'Dock Party', capacity: 200 };
 		const rkey = await net.app.planner.saveShow(remy, { details, lineup: [] });
-		await net.app.planner.saveShow(remy, { rkey, details, lineup: [{ project: projectUri, status: 'contacted' }] });
-		await net.app.planner.unsave(remy, projectUri);
+		await net.app.planner.saveShow(remy, { rkey, details, lineup: [{ performer: neonUri(), status: 'contacted' }] });
+		await net.app.planner.unsave(remy, neonUri());
 		await net.app.planner.deleteShow(remy, rkey);
 
 		await net.settle();
@@ -1201,7 +1226,7 @@ describe('Local Network on a real atproto spaces network', () => {
 
 		const space = await net.app.bookings.start({
 			actor: lee,
-			projectUri,
+			performerUri: neonUri(),
 			show: { title: 'Basement', date: '2027-03-01T22:00:00.000Z', capacity: 120, budgetTier: 'emerging' },
 			message: 'Free in March?'
 		});
@@ -1260,39 +1285,35 @@ describe('Local Network on a real atproto spaces network', () => {
 		expect(events.map((event) => event.kind)).toEqual(['inquiry', 'message']);
 	});
 
-	it("moves a project's booking threads with its managers, leaving the promoter in them", async () => {
+	it("moves a DJ's booking threads with the people who answer them, leaving the promoter in them", async () => {
 		const ada = await net.viewer('ada');
 		const lee = await net.viewer('lee');
-		const [pat, neon] = [net.user('pat'), net.user('neon')];
+		const [pat, neon, sol] = [net.user('pat'), net.user('neon'), net.user('sol')];
 		const root = await net.app.core.root();
 
-		let project = await net.app.projectAdmin.create({
-			actor: ada,
-			profile: profile('Night Shift'),
-			managers: [pat.did]
-		});
+		// Sol, a DJ staff list, with Pat answering their bookings.
+		const { uri: dj } = await net.listedDj('sol', 'Night Shift', 'ada', ['pat']);
+		const { space } = (await net.app.performerRegistry.forDj(sol.did))!;
 
 		const show = { title: 'Warehouse' };
-		const open = await net.app.bookings.start({ actor: lee, projectUri: project.uri, show, message: 'Free?' });
-		const settled = await net.app.bookings.start({ actor: lee, projectUri: project.uri, show, message: 'And now?' });
+		const open = await net.app.bookings.start({ actor: lee, performerUri: dj, show, message: 'Free?' });
+		const settled = await net.app.bookings.start({ actor: lee, performerUri: dj, show, message: 'And now?' });
 		await net.app.bookings.setStatus({ actor: await net.viewer('pat'), space: settled, status: 'declined' });
 
-		const members = async (space: string) => (await root.listMembers(space)).map((member) => member.did).sort();
+		const members = async (thread: string) => (await root.listMembers(thread)).map((member) => member.did).sort();
 		const threads = async (did: string) => (await net.app.bookings.threadsFor(did)).map((thread) => thread.space);
 
-		const setManagers = async (dids: string[]) => {
-			project = await net.app.projectAdmin.setManagers({ actor: ada, project, managers: dids });
-		};
-
-		await setManagers([pat.did, neon.did]);
-		expect(await members(open)).toEqual([lee.did, neon.did, pat.did].sort());
-		expect(await members(settled)).toEqual([lee.did, pat.did].sort());
+		// Each change to the DJ's people brings their threads in line (PerformerTeams.syncSpaces).
+		await net.app.sharedSpaces.addPerson(ada, space, { did: neon.did, role: 'manager' });
+		expect(await members(open)).toEqual([lee.did, neon.did, pat.did, sol.did].sort());
+		expect(await members(settled)).toEqual([lee.did, pat.did, sol.did].sort());
 		await net.app.bookings.message({ actor: await net.viewer('neon'), space: open, text: 'Joining in.' });
 
-		await setManagers([neon.did]);
-		await net.app.projects.reconcileManagerSpaces();
-		expect(await members(open)).toEqual([lee.did, neon.did].sort());
-		expect(await members(settled)).toEqual([lee.did]);
+		await net.app.sharedSpaces.removePerson(ada, space, pat.did);
+		// The hourly pass changes nothing more.
+		await net.app.sharedSpaces.reconcile();
+		expect(await members(open)).toEqual([lee.did, neon.did, sol.did].sort());
+		expect(await members(settled)).toEqual([lee.did, sol.did].sort());
 		expect(await threads(pat.did)).not.toContain(open);
 		await expect(
 			net.app.bookings.message({ actor: await net.viewer('pat'), space: open, text: 'Still here?' })

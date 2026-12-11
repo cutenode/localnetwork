@@ -83,13 +83,13 @@
 		},
 		"showView": {
 			"type": "object",
-			"description": "A show as the directory keeps it, with the project it's for.",
-			"required": ["uri", "cid", "record", "project"],
+			"description": "A show as the directory keeps it, with the performer it's for.",
+			"required": ["uri", "cid", "record", "performer"],
 			"properties": {
 				"uri": { "type": "string", "format": "at-uri" },
 				"cid": { "type": "string", "format": "cid" },
 				"record": { "type": "unknown", "description": "The computer.localnetwork.show record." },
-				"project": { "type": "ref", "ref": "#projectView" },
+				"performer": { "type": "ref", "ref": "#performerView" },
 				"distanceM": {
 					"type": "integer",
 					"minimum": 0,

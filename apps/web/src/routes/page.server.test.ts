@@ -3,17 +3,19 @@ import { HappyViewClient } from '#lib/server/happyview/client.ts';
 import type { ProfileService } from '#lib/server/services/profiles.ts';
 import { ProjectService } from '#lib/server/services/projects.ts';
 import { ShowService } from '#lib/server/services/shows.ts';
-import { ADMIN, DJ, FRIEND, pressKitServices } from '#lib/server/testing/press-kits.ts';
+import { listedDj } from '#lib/server/testing/performers.ts';
+import { ADMIN, DJ, FRIEND, STRANGER } from '#lib/server/testing/press-kits.ts';
+import { projectServices } from '#lib/server/testing/projects.ts';
 import { silentLogger } from '#lib/server/logger.ts';
 import { loadRoute, routeEvent } from '#lib/testing/route-event.ts';
 import type { Location, ProjectView, StrongRef } from '#lib/types.ts';
 import type { PageServerData } from './$types';
 import { load } from './+page.server.ts';
 
-let f: Awaited<ReturnType<typeof pressKitServices>>;
+let f: Awaited<ReturnType<typeof projectServices>>;
 
 beforeEach(async () => {
-	f = await pressKitServices();
+	f = await projectServices();
 });
 
 afterEach(async () => {
@@ -116,16 +118,16 @@ describe('with the social home on', () => {
 	const uris = async (shows: Promise<{ uri: string }[] | null> | null) =>
 		(await shows)?.map((show) => show.uri) ?? null;
 
-	/** A Berlin act's show, and a Hamburg act's, both by DJ. */
+	/** Neon Tide's show in Berlin, and Harbour Lights' in Hamburg. */
 	let neon: StrongRef;
 
 	let hamburg: StrongRef;
 
+	/** An act in Berlin, which the DJs near Berlin list. */
 	let berlinAct: ProjectView;
 
 	beforeEach(async () => {
 		const admin = await f.t.viewer(ADMIN);
-		const dj = await f.t.viewer(DJ);
 
 		const act = async (name: string, location: Location) =>
 			f.t.projectAdmin.setManagers({
@@ -148,8 +150,10 @@ describe('with the social home on', () => {
 		});
 
 		berlinAct = await act('Tidal Hours', BERLIN);
-		neon = await f.t.shows.save(dj, berlinAct, show('Tidal Nights', BERLIN));
-		hamburg = await f.t.shows.save(dj, await act('Harbour Lights', HAMBURG), show('Harbour Nights', HAMBURG));
+		const neonTide = await listedDj(f.t, ADMIN, DJ, { name: 'Neon Tide', location: BERLIN });
+		const harbour = await listedDj(f.t, ADMIN, STRANGER, { name: 'Harbour Lights', location: HAMBURG });
+		neon = await f.t.shows.save(await f.t.viewer(DJ), neonTide, show('Tidal Nights', BERLIN));
+		hamburg = await f.t.shows.save(await f.t.viewer(STRANGER), harbour, show('Harbour Nights', HAMBURG));
 	});
 
 	it('asks a first visitor to pick a place, with the charts', async () => {
@@ -191,7 +195,7 @@ describe('with the social home on', () => {
 		});
 
 		const projects = new ProjectService(f.t.core, offline);
-		const shows = new ShowService(f.t.core, projects, offline, f.t.indexedRepo, 0);
+		const shows = new ShowService(f.t.core, f.t.performerRegistry, offline, f.t.indexedRepo, 0);
 		const data = await home({ app: app(projects, { shows }), cookies: remembered });
 
 		expect(await data.area).toMatchObject({ place: PICKED, shows: null, djs: null });
@@ -200,7 +204,7 @@ describe('with the social home on', () => {
 	it("leads a viewer with their network's shows, then what's near their home city without those", async () => {
 		const fan = await f.t.viewer(FRIEND);
 
-		await f.t.follows.follow(fan, berlinAct);
+		await f.t.follows.follow(fan, (await f.t.profiles.get(DJ))!);
 		await f.t.profiles.save(fan, { basics: { name: 'Fan', location: BERLIN }, avatar: 'keep', swap: null });
 
 		const data = await home({

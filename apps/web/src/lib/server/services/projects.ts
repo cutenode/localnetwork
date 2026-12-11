@@ -1,10 +1,8 @@
 import { TID } from '@atproto/common-web';
 import type { JsonValue } from '@atproto/lex-json';
-import { MAX_EPKS_PER_PROJECT } from '#lib/epk.ts';
 import { type LatLng, toE6 } from '#lib/geo.ts';
 import { type MatchCriteria, type MatchResult, noteTexts } from '#lib/matching.ts';
-import { BSKY_FOLLOW, COLLECTION } from '#lib/nsid.ts';
-import { PROJECT_SHOWS } from '#lib/shows.ts';
+import { COLLECTION } from '#lib/nsid.ts';
 import { nameSlug } from '#lib/space-paths.ts';
 import { normalizeGenres } from '#lib/taxonomy/genres.ts';
 import type {
@@ -198,29 +196,22 @@ export class ProjectService {
 	}
 
 	/**
-	 * A project by slug. With `counts`, the same query also counts the press kits and upcoming shows its pages stream in
-	 * afterwards, capped at as many as they list, and the managers whose DJ records they stream in.
+	 * A project by slug. With `counts`, the same query also counts the managers whose DJ records its page streams in
+	 * afterwards.
 	 */
 	async bySlug(slug: string, options: { counts?: boolean } = {}): Promise<ProjectView | null> {
 		if (!SLUG.test(slug)) return null;
 
-		const { project, pressKits, upcomingShows, djs } = await this.directory.query('getProject', {
+		const { project, djs } = await this.directory.query('getProject', {
 			slug,
 			counts: options.counts
 		});
 
 		const view = project && this.toView(project);
 
-		if (!view || pressKits === undefined || upcomingShows === undefined || djs === undefined) return view ?? null;
+		if (!view || djs === undefined) return view ?? null;
 
-		return {
-			...view,
-			counts: {
-				pressKits: Math.min(pressKits, MAX_EPKS_PER_PROJECT),
-				upcomingShows: Math.min(upcomingShows, PROJECT_SHOWS),
-				djs
-			}
-		};
+		return { ...view, counts: { djs } };
 	}
 
 	async byUri(uri: string): Promise<ProjectView | null> {
@@ -449,14 +440,12 @@ export class ProjectService {
 		const indexed = await this.awaitIndexed(ref);
 		const added = managers.filter((did) => !existing?.managers.includes(did));
 
-		// A new manager's older records are read in the background, once HappyView serves the project that lets their
-		// press kits in; until then that re-read would be turned away, so the set picker reads their sets later. Sets go
-		// through the picker's own re-reads, which it waits for. Their Bluesky follows are re-read too, which HappyView
-		// keeps when one of the project's press kits reads follows.
+		// A new manager's older records are read in the background once HappyView serves the project. Sets are left to the
+		// set picker's own re-reads, which it waits for.
 		if (indexed) {
 			void this.sets.refresh(added);
 
-			for (const collection of [...MANAGER_COLLECTIONS.filter((nsid) => nsid !== COLLECTION.djSet), BSKY_FOLLOW])
+			for (const collection of MANAGER_COLLECTIONS.filter((nsid) => nsid !== COLLECTION.djSet))
 				void reindex(this.directory, this.core.logger, this.flags, collection, added);
 		}
 

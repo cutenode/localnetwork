@@ -53,7 +53,7 @@ async function inquiries(count: number) {
 			to: [DJ],
 			key: `inquiry-${i}`,
 			subject: `at://${PROMOTER}/thread/${i}`,
-			data: { skey: `thread${i}`, title: `Show ${i}`, projectName: 'Neon Tide', from: 'promoter' },
+			data: { skey: `thread${i}`, title: `Show ${i}`, performerName: 'Neon Tide', from: 'promoter' },
 			href: `/dashboard/bookings/thread${i}`,
 			at: new Date(start + i * 60_000).toISOString()
 		});

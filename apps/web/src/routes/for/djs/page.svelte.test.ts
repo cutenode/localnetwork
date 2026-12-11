@@ -81,8 +81,8 @@ describe('/for/djs', () => {
 		await show(Promise.resolve({ example, djs: 1, cities: 1, unclaimed: 0 }));
 
 		await expect
-			.element(page.getByRole('link', { name: "See Neon Tide's press kits" }))
-			.toHaveAttribute('href', '/projects/neon-tide/press-kits');
+			.element(page.getByRole('link', { name: "See Neon Tide's page" }))
+			.toHaveAttribute('href', '/projects/neon-tide');
 		await expect
 			.element(region('locallibrary, from the crate to the booth.').getByRole('img', { name: 'The drives view' }))
 			.toBeVisible();

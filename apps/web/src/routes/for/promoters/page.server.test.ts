@@ -1,15 +1,16 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { HappyViewClient } from '#lib/server/happyview/client.ts';
 import { ProjectService } from '#lib/server/services/projects.ts';
-import { ADMIN, pressKitServices, PROMOTER, STRANGER } from '#lib/server/testing/press-kits.ts';
+import { ADMIN, PROMOTER, STRANGER } from '#lib/server/testing/press-kits.ts';
+import { projectServices } from '#lib/server/testing/projects.ts';
 import { loadRoute } from '#lib/testing/route-event.ts';
 import type { PageServerData } from './$types';
 import { load } from './+page.server.ts';
 
-let f: Awaited<ReturnType<typeof pressKitServices>>;
+let f: Awaited<ReturnType<typeof projectServices>>;
 
 beforeEach(async () => {
-	f = await pressKitServices();
+	f = await projectServices();
 });
 
 afterEach(async () => {
@@ -51,7 +52,7 @@ it("shows a real listing, then the matcher's shortlist for its sound near its ci
 			kind: 'solo',
 			tagline: 'Late-night jungle',
 			genres: ['jungle'],
-			fees: [{ tier: 'established', currency: 'GBP', minAmount: 300 }],
+			fees: [{ tier: 'established' }],
 			location: { city: 'Leeds', country: 'GB', latE6: 53_800_000, lngE6: -1_550_000 }
 		}
 	});

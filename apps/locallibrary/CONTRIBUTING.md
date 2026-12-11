@@ -489,7 +489,7 @@ repository root, `.github/workflows/locallibrary-release.yml`) when a version ta
    A version with a suffix (`0.2.0-beta.1`, tagged `locallibrary-v0.2.0-beta.1`) is a prerelease,
    which leaves the Homebrew formula alone.
 
-The workflow builds an archive for each of macOS (Apple silicon, Intel), Linux (x86_64 glibc) and
+The workflow builds an archive for each of macOS (Apple silicon), Linux (x86_64 glibc) and
 Windows (x86_64), plus `locallibrary-installer.sh`, `locallibrary-installer.ps1` and a
 Homebrew formula, creates the GitHub Release with all of them and pushes the formula to the tap.
 On pull requests that change a `Cargo.toml`, `dist-workspace.toml`, `rust-toolchain.toml`,

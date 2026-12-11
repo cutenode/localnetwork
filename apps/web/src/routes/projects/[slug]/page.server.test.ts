@@ -2,16 +2,17 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { COLLECTION } from '#lib/nsid.ts';
 import { silentLogger } from '#lib/server/logger.ts';
 import { DjService } from '#lib/server/services/dj.ts';
-import { ADMIN, DJ, FRIEND, NO_SPACES, pressKitServices } from '#lib/server/testing/press-kits.ts';
+import { ADMIN, DJ, FRIEND, NO_SPACES } from '#lib/server/testing/press-kits.ts';
+import { projectServices } from '#lib/server/testing/projects.ts';
 import { callRoute, loadRoute, routeEvent } from '#lib/testing/route-event.ts';
 import type { Viewer } from '#lib/types.ts';
 import type { PageServerData } from './$types';
 import { actions, load } from './+page.server.ts';
 
-let f: Awaited<ReturnType<typeof pressKitServices>>;
+let f: Awaited<ReturnType<typeof projectServices>>;
 
 beforeEach(async () => {
-	f = await pressKitServices();
+	f = await projectServices();
 });
 
 afterEach(async () => {
@@ -40,7 +41,7 @@ const page = (viewer: Viewer | null = null) =>
 const post = (name: keyof typeof actions, viewer: Viewer | null, slug = f.project.slug) =>
 	callRoute(actions[name], { app: app(), viewer, params: { slug }, url: `/projects/${slug}?/${name}`, form: {} });
 
-it('shows an active project to someone signed out, streaming its shows and followers', async () => {
+it('shows an active project to someone signed out, streaming its followers', async () => {
 	const { loadData, locals } = routeEvent({
 		app: app(),
 		params: { slug: f.project.slug },
@@ -51,7 +52,6 @@ it('shows an active project to someone signed out, streaming its shows and follo
 
 	expect(data).toMatchObject({ details: null, saved: null, pendingClaim: null, pendingUpdate: null, sets: undefined });
 	expect(data.project.uri).toBe(f.project.uri);
-	expect(await data.shows).toEqual([]);
 	expect(await data.follow).toEqual({ followers: 0, following: false });
 	expect(data.meta.url).toBe(`https://localnetwork.test/projects/${f.project.slug}`);
 	expect(locals).toMatchObject({ crawlerHead: expect.stringContaining('application/ld+json') });
@@ -172,7 +172,7 @@ it("saves the project to the viewer's planner, and takes it out again", async ()
 	await f.t.turnOn(FRIEND, 'promoter');
 
 	expect(await post('save', friend)).toEqual({ success: 'Saved to your planner' });
-	expect((await f.t.planner.saves(friend)).map((save) => save.project)).toEqual([f.project.uri]);
+	expect((await f.t.planner.saves(friend)).map((save) => save.performer)).toEqual([f.project.uri]);
 	expect(await post('unsave', friend)).toEqual({ success: 'Removed from your planner' });
 	expect(await f.t.planner.saves(friend)).toEqual([]);
 });

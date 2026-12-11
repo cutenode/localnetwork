@@ -3,8 +3,7 @@ import { expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { DEMO_DJ_PROFILE, DEMO_DJ_SETS } from '../../../../scripts/seed-data.ts';
 import { djProfileSchema, djSetSchema } from '#lib/dj-schema.ts';
-import { EVENT_STATUS } from '#lib/shows.ts';
-import type { ProjectView, ShowView, Viewer } from '#lib/types.ts';
+import type { ProjectView, Viewer } from '#lib/types.ts';
 import Page from './+page.svelte';
 import { PAGE_META } from '#lib/testing/page-meta.ts';
 
@@ -50,7 +49,6 @@ it('renders a record that repeats genres, highlights, links, and mixes', async (
 			saved: null,
 			pendingClaim: null,
 			pendingUpdate: null,
-			shows: Promise.resolve([]),
 			follow: Promise.resolve({ followers: 0, following: false })
 		},
 		form: null
@@ -88,7 +86,6 @@ const base = {
 	saved: null,
 	pendingClaim: null,
 	pendingUpdate: null,
-	shows: Promise.resolve([]),
 	follow: Promise.resolve({ followers: 0, following: false }),
 	dj: Promise.resolve([])
 };
@@ -101,27 +98,6 @@ const neonViewer: Viewer = {
 	isStaff: false,
 	spacesCapable: true
 };
-
-const show = (did: string, rkey: string, name: string, fields: Partial<ShowView['record']> = {}): ShowView => ({
-	uri: `at://${did}/computer.localnetwork.show/${rkey}`,
-	cid: 'c',
-	did,
-	rkey,
-	project: neon,
-	record: {
-		project: neon.uri,
-		event: { uri: `at://${did}/community.lexicon.calendar.event/${rkey}`, cid: 'e' },
-		name,
-		startsAt: '2026-11-07T23:00:00+01:00',
-		endsAt: '2026-11-08T06:00:00+01:00',
-		venue: 'Halle Nord',
-		location: { city: 'Berlin', country: 'DE' },
-		status: EVENT_STATUS.scheduled,
-		tickets: 'https://tickets.example/tidal',
-		createdAt: '2026-10-01T00:00:00Z',
-		...fields
-	}
-});
 
 it("shows the managers' library stats and sets once they arrive", async () => {
 	const profile = djProfileSchema.parse(DEMO_DJ_PROFILE);
@@ -142,9 +118,6 @@ it("shows the managers' library stats and sets once they arrive", async () => {
 	await expect.element(page.getByRole('heading', { name: 'Recent sets' })).toBeInTheDocument();
 	await expect.element(page.getByText('Halle Nord, Berlin · with Halflight · 5 tracks')).toBeInTheDocument();
 	await expect.element(page.getByRole('link', { name: 'Tidal Hours' })).toHaveAttribute('href', '/@neon.test/sets/0');
-	await expect
-		.element(page.getByRole('link', { name: 'Press kits' }))
-		.toHaveAttribute('href', '/projects/neon-tide/press-kits');
 	// With one member, "How they play" is theirs, so it names nobody.
 	await expect
 		.element(page.getByRole('region', { name: 'How they play' }).getByRole('link', { name: '@neon.test' }))
@@ -153,11 +126,10 @@ it("shows the managers' library stats and sets once they arrive", async () => {
 
 it('holds room for "How they play" while it loads only when a manager has DJ records', async () => {
 	const loading = new Promise<never>(() => {});
-	const counts = { pressKits: 0, upcomingShows: 0 };
 
 	const { unmount } = await render(Page, {
 		params: { slug: 'neon-tide' },
-		data: { ...base, project: { ...neon, counts: { ...counts, djs: 1 } }, dj: loading },
+		data: { ...base, project: { ...neon, counts: { djs: 1 } }, dj: loading },
 		form: null
 	});
 
@@ -166,7 +138,7 @@ it('holds room for "How they play" while it loads only when a manager has DJ rec
 
 	await render(Page, {
 		params: { slug: 'neon-tide' },
-		data: { ...base, project: { ...neon, counts: { ...counts, djs: 0 } }, dj: loading },
+		data: { ...base, project: { ...neon, counts: { djs: 0 } }, dj: loading },
 		form: null
 	});
 
@@ -189,26 +161,13 @@ it('names each member beside "How they play", linking their profile', async () =
 	await expect.element(regions.nth(1).getByRole('link', { name: '@kai.test' })).toHaveAttribute('href', '/@kai.test');
 });
 
-it('shows managers what visitors see: no edit links, no announce button, no nudges', async () => {
-	const own = show('did:plc:neon', 'a', 'Tidal Hours');
-	const theirs = show('did:plc:co', 'b', 'Closing Party', { status: EVENT_STATUS.cancelled, tickets: undefined });
-
+it('shows managers what visitors see: no nudges', async () => {
 	await render(Page, {
 		params: { slug: 'neon-tide' },
-		data: { ...base, viewer: neonViewer, isManager: true, shows: Promise.resolve([own, theirs]) },
+		data: { ...base, viewer: neonViewer, isManager: true },
 		form: null
 	});
 
-	await expect.element(page.getByRole('heading', { name: 'Upcoming shows' })).toBeInTheDocument();
-	await expect.element(page.getByText('23:00 to 06:00').first()).toBeInTheDocument();
-	await expect.element(page.getByText('Cancelled')).toBeInTheDocument();
-	// These are the page's own project's shows, so they don't link back to it.
-	await expect.element(page.getByRole('link', { name: 'Neon Tide' })).not.toBeInTheDocument();
-	await expect
-		.element(page.getByRole('link', { name: 'Tickets' }))
-		.toHaveAttribute('href', 'https://tickets.example/tidal');
-	await expect.element(page.getByRole('link', { name: 'Edit Tidal Hours' })).not.toBeInTheDocument();
-	await expect.element(page.getByRole('link', { name: 'Announce a show' })).not.toBeInTheDocument();
 	await expect.element(page.getByRole('link', { name: 'Propose changes' })).not.toBeInTheDocument();
 	await expect.element(page.getByRole('heading', { name: 'Show how you play' })).not.toBeInTheDocument();
 	await expect
@@ -255,13 +214,6 @@ it("tells managers and staff when visitors can't see the page yet", async () => 
 
 	await rerender({ data: { ...base, viewer: neonViewer, isManager: true } });
 	await expect.element(page.getByText('Not public yet.')).not.toBeInTheDocument();
-});
-
-it('says when there are no shows, and that following brings new ones', async () => {
-	await render(Page, { params: { slug: 'neon-tide' }, data: base, form: null });
-
-	await expect.element(page.getByText('No upcoming shows')).toBeInTheDocument();
-	await expect.element(page.getByText('Follow Neon Tide to see new ones under Shows.')).toBeInTheDocument();
 });
 
 it('shows the follower count, and links to sign-in to follow when signed out', async () => {

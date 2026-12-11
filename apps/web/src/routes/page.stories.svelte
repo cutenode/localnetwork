@@ -4,6 +4,7 @@
 	import { defineMeta } from '@storybook/addon-svelte-csf';
 	import { toolCards } from '#lib/tools/index.ts';
 	import type { HomeArea } from '#lib/home-events.ts';
+	import { djLink, showOf } from '#lib/testing/shows.ts';
 	import type { FollowState, ProjectView, ShowView, SupportedTrack, Viewer } from '#lib/types.ts';
 	import { DEMO_PROJECTS } from '../../scripts/seed-data.ts';
 	import { flagsOff } from '#lib/testing/flags.ts';
@@ -52,24 +53,17 @@
 		(place) => `${place.city},${place.country}`
 	).map(({ key, count }) => ({ ...key, count }));
 
-	/** Three upcoming shows by the seed projects, a night apart. */
-	const shows: ShowView[] = recent.slice(0, 3).map((project, index) => ({
-		uri: `at://did:plc:neon/computer.localnetwork.show/${index + 1}`,
-		cid: `show${index + 1}`,
-		did: 'did:plc:neon',
-		rkey: String(index + 1),
-		project,
-		record: {
-			project: project.uri,
-			event: { uri: `at://did:plc:neon/community.lexicon.calendar.event/${index + 1}`, cid: `event${index + 1}` },
+	/** Three upcoming shows by DJs named like the first seed projects, a night apart. */
+	const shows: ShowView[] = recent.slice(0, 3).map((project, index) =>
+		showOf(String(index + 1), djLink(`did:plc:dj${index + 1}`, `${project.slug}.test`, project.profile.name), {
 			name: ['Tidal Hours', 'Rooftop Social', 'Basement Sessions'][index],
 			startsAt: `2026-11-${13 + index}T23:00:00+01:00`,
 			endsAt: `2026-11-${14 + index}T05:00:00+01:00`,
 			venue: ['Halle Nord', 'Klunkerkranich', 'Arches Yard'][index],
 			location: project.profile.location,
-			createdAt: '2026-11-01T00:00:00Z'
-		}
-	}));
+			tickets: undefined
+		})
+	);
 
 	/** The month's most played tracks, as the charts count them. */
 	const tracks: SupportedTrack[] = [
@@ -120,7 +114,7 @@
 	};
 
 	/** A viewer following Neon Tide and Lowkey Lagos, whose shows are their network's. */
-	const follows = (show: ShowView) => ['Neon Tide', 'Lowkey Lagos'].includes(show.project.profile.name);
+	const follows = (show: ShowView) => ['Neon Tide', 'Lowkey Lagos'].includes(show.performer.name);
 
 	/** What's near Berlin for that viewer: neither their network's shows nor the DJs they follow. */
 	const nearViewer: HomeArea = {

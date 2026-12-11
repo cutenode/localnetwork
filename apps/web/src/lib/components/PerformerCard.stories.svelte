@@ -7,6 +7,7 @@
 	const { Story } = defineMeta({ title: 'Patterns/Performer card', component: PerformerCard, tags: ['autodocs'] });
 
 	const project: PerformerSummary = {
+		uri: 'at://did:plc:root/computer.localnetwork.project/1',
 		href: '/projects/saffron-social',
 		name: 'Saffron Social',
 		avatarUrl: null,
@@ -20,6 +21,7 @@
 	};
 
 	const dj: PerformerSummary = {
+		uri: 'at://did:plc:neon/computer.localnetwork.profile/self',
 		href: '/@neon.test',
 		name: 'Neon',
 		avatarUrl: null,

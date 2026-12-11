@@ -41,10 +41,10 @@ const all = (form: FormData, name: string) =>
 	form.getAll(name).map((value) => (value instanceof File ? '' : value.trim()));
 
 /**
- * The form's starting values, from a press kit's fields: a new press kit shows every project mix publicly. `cid` is
- * the published version the form opens on, empty for a new press kit.
+ * The form's starting values, from a press kit's fields: a new press kit shows every one of the performer's mixes
+ * publicly. `cid` is the published version the form opens on, empty for a new press kit.
  */
-export function epkFormValues(projectMixes: Mix[], record?: EpkFields, cid = ''): EpkFormValues {
+export function epkFormValues(performerMixes: Mix[], record?: EpkFields, cid = ''): EpkFormValues {
 	const content = record?.content;
 
 	const where = (url: string): Visibility => {
@@ -56,11 +56,11 @@ export function epkFormValues(projectMixes: Mix[], record?: EpkFields, cid = '')
 	};
 
 	const access = record?.access ?? DEFAULT_ACCESS;
-	const projectUrls = new Set(projectMixes.map((mix) => mix.url));
+	const performerUrls = new Set(performerMixes.map((mix) => mix.url));
 
 	const extra = (mixes: EpkMix[] | undefined, place: Visibility) =>
 		(mixes ?? [])
-			.filter((mix) => !projectUrls.has(mix.url))
+			.filter((mix) => !performerUrls.has(mix.url))
 			.map((mix) => ({ title: mix.title, url: mix.url, visibility: place }));
 
 	const photo = (entry: EpkPhoto, place: Visibility): EpkFormPhoto => ({
@@ -79,7 +79,7 @@ export function epkFormValues(projectMixes: Mix[], record?: EpkFields, cid = '')
 		longBio: content?.bio ?? '',
 		preset: presetFor(access)?.id ?? 'custom',
 		access,
-		mixes: projectMixes.map((mix) => ({ title: mix.title, url: mix.url, visibility: where(mix.url) })),
+		mixes: performerMixes.map((mix) => ({ title: mix.title, url: mix.url, visibility: where(mix.url) })),
 		extraMixes: [...extra(record?.mixes, 'public'), ...extra(content?.mixes, 'private')],
 		photos: [
 			...(record?.photos ?? []).map((entry) => photo(entry, 'public')),
@@ -94,7 +94,7 @@ export function epkFormValues(projectMixes: Mix[], record?: EpkFields, cid = '')
 }
 
 /** A submission's values, for showing the form again after an error. Files are left out. */
-export function submittedValues(form: FormData, projectMixes: Mix[]): EpkFormValues {
+export function submittedValues(form: FormData, performerMixes: Mix[]): EpkFormValues {
 	const cids = all(form, 'photoCid');
 	const preset = text(form, 'preset', 32);
 
@@ -106,7 +106,7 @@ export function submittedValues(form: FormData, projectMixes: Mix[]): EpkFormVal
 		longBio: text(form, 'longBio', 5000),
 		preset,
 		access: parseAccess(form),
-		mixes: projectMixes.map((mix) => ({
+		mixes: performerMixes.map((mix) => ({
 			title: mix.title,
 			url: mix.url,
 			visibility: visibility(text(form, `mixVisibility.${mix.url}`, 16))
@@ -140,7 +140,7 @@ export function parseAccess(form: FormData): EpkAccess {
 	};
 }
 
-/** Rows of mixes that aren't on the project; a row with neither a title nor an address is skipped. */
+/** Rows of mixes that aren't the performer's own; a row with neither a title nor an address is skipped. */
 function parseExtraMixes(form: FormData, strict: boolean): EpkFormValues['extraMixes'] {
 	const titles = all(form, 'extraMixTitle');
 	const urls = all(form, 'extraMixUrl');
@@ -196,12 +196,12 @@ function parseQuotes(form: FormData, strict: boolean): EpkQuote[] {
 }
 
 /**
- * Reads the press kit form. Mixes come from the project and photos from what the press kit already
+ * Reads the press kit form. Mixes come from the performer and photos from what the press kit already
  * holds, looked up by CID; the form only says where each one shows.
  */
 export async function parseEpkForm(
 	form: FormData,
-	projectMixes: Mix[],
+	performerMixes: Mix[],
 	existingPhotos: EpkPhoto[]
 ): Promise<{
 	cid: string;
@@ -225,8 +225,8 @@ export async function parseEpkForm(
 	const publicMixes: EpkMix[] = [];
 	const privateMixes: EpkMix[] = [];
 
-	for (const mix of projectMixes) {
-		// A mix added to the project since the form loaded isn't on it, so it stays out.
+	for (const mix of performerMixes) {
+		// A mix the performer added since the form loaded isn't on it, so it stays out.
 		const place = visibility(text(form, `mixVisibility.${mix.url}`, 16) || 'hidden');
 		const { tracklist: _tracklist, ...entry } = mix;
 
@@ -235,7 +235,7 @@ export async function parseEpkForm(
 	}
 
 	for (const mix of parseExtraMixes(form, true)) {
-		if (mix.visibility === 'hidden' || projectMixes.some((entry) => entry.url === mix.url)) continue;
+		if (mix.visibility === 'hidden' || performerMixes.some((entry) => entry.url === mix.url)) continue;
 		(mix.visibility === 'public' ? publicMixes : privateMixes).push({ title: mix.title, url: mix.url });
 	}
 

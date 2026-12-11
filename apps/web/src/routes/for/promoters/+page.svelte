@@ -219,7 +219,7 @@
 		<SectionHeader id="kits-title" align="split" title="Press kits with what you need to book." lede="Bio, mixes, photos, press, contact and rider, in one place the DJ keeps up to date.">
 			{#snippet actions()}
 				{#await data.directory then directory}
-					{#if directory?.example}<Button variant="secondary" href="/projects/{directory.example.slug}/press-kits">See {directory.example.profile.name}'s press kits</Button>{/if}
+					{#if directory?.example}<Button variant="secondary" href="/projects/{directory.example.slug}">See {directory.example.profile.name}'s page</Button>{/if}
 				{/await}
 			{/snippet}
 		</SectionHeader>

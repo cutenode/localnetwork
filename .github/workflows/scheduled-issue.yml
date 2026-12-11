@@ -1,8 +1,8 @@
 name: Scheduled failure issue
 
 # The last job of each *-scheduled.yml workflow and of locallibrary-bench.yml, on their weekly
-# runs, and of locallibrary-cache.yml, on its nightly ones: a run with a failed job opens an issue titled for the workflow, or comments on the one
-# still open, and the next run that passes closes it. Runs started by hand (on any branch) leave the issue alone. The calling job
+# runs, of locallibrary-cache.yml, on its nightly ones, and of railway-scheduled.yml, on any run from main: a run with a failed job opens an issue titled for the workflow, or comments on the one
+# still open, and the next run that passes closes it. Other runs started by hand (on any branch) leave the issue alone. The calling job
 # grants the permissions below. A run whose jobs passed but found something worth a look
 # (`findings`, such as a drop in fuzz coverage) opens or comments on the issue too, so a warning
 # isn't left in a run nobody opens.

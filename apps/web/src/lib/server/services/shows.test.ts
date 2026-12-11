@@ -4,11 +4,12 @@ import { CALENDAR_EVENT, COLLECTION } from '#lib/nsid.ts';
 import { EVENT_STATUS } from '#lib/shows.ts';
 import type { ProjectView } from '#lib/types.ts';
 import { recordCid } from '../atproto/repo-client';
-import { ForbiddenError, NotFoundError, ReauthError, UserError } from '../core';
+import { ForbiddenError, NotFoundError, ReauthError } from '../core';
 import { HappyViewClient, HappyViewError } from '../happyview/client';
 import { IndexedRepo } from '../happyview/indexed';
 import { silentLogger } from '../logger';
 import { createTestServices } from '../testing/core';
+import { listedDj } from '../testing/performers';
 import { FollowService } from './follows';
 import { eventRecord, type ShowEdit, type ShowInput, ShowService } from './shows';
 
@@ -44,6 +45,8 @@ const input = (overrides: Partial<ShowInput> = {}): ShowInput => ({
 describe('shows and follows', () => {
 	let t: Awaited<ReturnType<typeof createTestServices>>;
 	let project: ProjectView;
+	/** Neon Tide, a listed DJ, by their profile's URI. */
+	let dj: string;
 
 	beforeEach(async () => {
 		t = await createTestServices({ admins: [ADMIN], capable: [ADMIN, DJ, FAN] });
@@ -55,11 +58,18 @@ describe('shows and follows', () => {
 		});
 
 		project = await t.projectAdmin.setManagers({ actor: admin, project: created, managers: [DJ, LAPSED] });
+		dj = await listedDj(t, ADMIN, DJ, { name: 'Neon Tide' });
 	});
 	afterEach(async () => {
 		await t.audit.idle();
 		await t.db.destroy();
 	});
+
+	/** The keys of the shows and calendar events in `did`'s repo. */
+	const showsIn = (did: string) =>
+		[...t.net.records.keys()].filter((key) =>
+			[COLLECTION.show, CALENDAR_EVENT].some((collection) => key.startsWith(`${did}|${collection}|`))
+		);
 
 	const record = (did: string, collection: string, uri: string) =>
 		t.net.records.get(`${did}|${collection}|${uri.split('/').at(-1)}`)?.value;
@@ -180,15 +190,15 @@ describe('shows and follows', () => {
 	});
 
 	describe('ShowService', () => {
-		/** The edit of the show at `rkey` from its form as HappyView serves it now, as the manager opens it. */
+		/** The edit of the show at `rkey` from its form as HappyView serves it now, as the DJ opens it. */
 		const opened = async (rkey: string): Promise<ShowEdit> => {
-			const values = await t.shows.values(await t.viewer(DJ), project, rkey);
+			const values = await t.shows.values(await t.viewer(DJ), dj, rkey);
 
 			return { rkey, showCid: values?.showCid ?? '', eventCid: values?.eventCid || null };
 		};
 
-		it("announces a calendar event in the manager's repo, and a show copying it that listings find", async () => {
-			const ref = await t.shows.save(await t.viewer(DJ), project, input());
+		it("announces a calendar event in the DJ's repo, and a show copying it that listings find", async () => {
+			const ref = await t.shows.save(await t.viewer(DJ), dj, input());
 
 			const event = record(DJ, CALENDAR_EVENT, ref.uri);
 			expect(event).toEqual({
@@ -208,7 +218,7 @@ describe('shows and follows', () => {
 
 			const eventRef = t.net.records.get(`${DJ}|${CALENDAR_EVENT}|${ref.uri.split('/').at(-1)}`)!;
 			expect(record(DJ, COLLECTION.show, ref.uri)).toMatchObject({
-				project: project.uri,
+				performer: dj,
 				event: { uri: eventRef.uri, cid: eventRef.cid },
 				name: 'Tidal Hours',
 				startsAt: event?.startsAt,
@@ -219,13 +229,13 @@ describe('shows and follows', () => {
 				tickets: 'https://tickets.example/tidal'
 			});
 
-			const [listed] = await t.shows.forProject(project);
-			expect(listed).toMatchObject({ uri: ref.uri, did: DJ, project: { uri: project.uri } });
+			const [listed] = await t.shows.forPerformer(dj);
+			expect(listed).toMatchObject({ uri: ref.uri, did: DJ, performer: { uri: dj, name: 'Neon Tide' } });
 			expect(
 				(await t.shows.upcoming({ near: { lat: 52.5, lng: 13.4 }, radiusKm: 25 })).items[0].distanceKm
 			).toBeLessThan(5);
 			expect((await t.shows.upcoming({ follower: FAN })).items).toEqual([]);
-			await t.follows.follow(await t.viewer(FAN), project);
+			await t.follows.follow(await t.viewer(FAN), (await t.profiles.get(DJ))!);
 			expect((await t.shows.upcoming({ follower: FAN })).items.map((show) => show.uri)).toEqual([ref.uri]);
 			expect((await t.audit.list({ action: 'show.save' }))[0].summary).toBe(
 				'Announced the show “Tidal Hours” for Neon Tide'
@@ -234,51 +244,58 @@ describe('shows and follows', () => {
 
 		it('writes the event and the show together, so a failed write leaves neither', async () => {
 			t.net.failWrites(DJ);
-			await expect(t.shows.save(await t.viewer(DJ), project, input())).rejects.toBeInstanceOf(XRPCError);
-			expect([...t.net.records.keys()].filter((key) => key.startsWith(`${DJ}|`))).toEqual([]);
+			await expect(t.shows.save(await t.viewer(DJ), dj, input())).rejects.toBeInstanceOf(XRPCError);
+			expect(showsIn(DJ)).toEqual([]);
 		});
 
 		it("checks the show against its lexicon before writing the event, so a show that doesn't fit writes nothing", async () => {
 			// The event's name has no limit; the show's copy of it does.
 			const long = input({ name: 'x'.repeat(121) });
 
-			await expect(t.shows.save(await t.viewer(DJ), project, long)).rejects.toThrow(
-				/Invalid computer.localnetwork.show/
-			);
-			expect([...t.net.records.keys()].filter((key) => key.startsWith(`${DJ}|`))).toEqual([]);
+			await expect(t.shows.save(await t.viewer(DJ), dj, long)).rejects.toThrow(/Invalid computer.localnetwork.show/);
+			expect(showsIn(DJ)).toEqual([]);
 		});
 
-		it("has HappyView re-read the manager's shows and events when it doesn't serve a write in time", async () => {
+		it("has HappyView re-read the DJ's shows and events when it doesn't serve a write in time", async () => {
 			const { directory, backfills } = adminDirectory();
 			t.net.onRecord = async () => {};
 
-			const shows = new ShowService(t.core, t.projects, directory, new IndexedRepo(directory, silentLogger, 0), 0);
-			await shows.save(await t.viewer(DJ), project, input());
+			const shows = new ShowService(
+				t.core,
+				t.performerRegistry,
+				directory,
+				new IndexedRepo(directory, silentLogger, 0),
+				0
+			);
+
+			await shows.save(await t.viewer(DJ), dj, input());
 			const reread = [COLLECTION.show, CALENDAR_EVENT].map((collection) => ({ collection, dids: [DJ] }));
 			expect(backfills).toEqual(expect.arrayContaining(reread));
 			expect(backfills).toHaveLength(2);
 		});
 
-		it("has HappyView re-read every manager's shows in one job", async () => {
+		it("has HappyView re-read every performer's shows in one job", async () => {
 			const { directory, backfills } = adminDirectory();
 
-			await new ShowService(t.core, t.projects, directory, t.indexedRepo, 0).reindexManagers();
-			expect(backfills).toEqual([{ collection: COLLECTION.show, dids: [DJ, LAPSED] }]);
+			await new ShowService(t.core, t.performerRegistry, directory, t.indexedRepo, 0).reindexPerformers();
+			expect(backfills).toEqual([{ collection: COLLECTION.show, dids: [DJ] }]);
 		});
 
-		it('lets only managers announce, for listed projects', async () => {
-			await expect(t.shows.save(await t.viewer(FAN), project, input())).rejects.toBeInstanceOf(ForbiddenError);
-			const hidden = await t.projectAdmin.setStatus({ actor: await t.viewer(ADMIN), project, status: 'hidden' });
-			await expect(t.shows.save(await t.viewer(DJ), hidden, input())).rejects.toBeInstanceOf(UserError);
-			await expect(t.shows.save(await t.viewer(LAPSED), project, input())).rejects.toMatchObject({
-				status: 401,
-				message: 'Sign in again to announce shows'
-			});
+		it('lets only the DJ announce their own shows', async () => {
+			await expect(t.shows.save(await t.viewer(FAN), dj, input())).rejects.toEqual(
+				new ForbiddenError('Only the DJ can announce their own shows')
+			);
+			await expect(
+				t.shows.save(await t.viewer(LAPSED), `at://${LAPSED}/${COLLECTION.profile}/self`, input())
+			).rejects.toMatchObject({ status: 401, message: 'Sign in again to announce shows' });
+			await expect(
+				t.shows.save(await t.viewer(DJ), `at://${DJ}/${COLLECTION.show}/3kshow`, input())
+			).rejects.toBeInstanceOf(NotFoundError);
 		});
 
 		it('spots an event another app changed, and re-copies it when edited, keeping what the other app added', async () => {
-			const dj = await t.viewer(DJ);
-			const ref = await t.shows.save(dj, project, input());
+			const me = await t.viewer(DJ);
+			const ref = await t.shows.save(me, dj, input());
 			const rkey = ref.uri.split('/').at(-1)!;
 			const event = record(DJ, CALENDAR_EVENT, ref.uri)!;
 
@@ -288,10 +305,10 @@ describe('shows and follows', () => {
 				record: { ...event, name: 'Tidal Hours (sold out)', description: 'Doors at 22:00' }
 			});
 
-			const shows = await t.shows.forProject(project);
+			const shows = await t.shows.forPerformer(dj);
 			expect(await t.shows.edited(DJ, shows)).toEqual([ref.uri]);
 			expect(await t.shows.edited(FAN, shows)).toEqual([]);
-			expect(await t.shows.values(dj, project, rkey)).toMatchObject({
+			expect(await t.shows.values(me, dj, rkey)).toMatchObject({
 				name: 'Tidal Hours (sold out)',
 				date: `${YEAR}-11-07`,
 				start: '23:00',
@@ -304,8 +321,8 @@ describe('shows and follows', () => {
 			});
 
 			await t.shows.save(
+				me,
 				dj,
-				project,
 				input({ name: 'Tidal Hours (sold out)', start: '22:00', end: undefined }),
 				await opened(rkey)
 			);
@@ -313,34 +330,37 @@ describe('shows and follows', () => {
 			expect(moved).toMatchObject({ startsAt: `${YEAR}-11-07T22:00:00+01:00`, status: EVENT_STATUS.rescheduled });
 			expect(moved).toMatchObject({ description: 'Doors at 22:00', createdAt: event.createdAt });
 			expect(moved.endsAt).toBeUndefined();
-			expect(await t.shows.edited(DJ, await t.shows.forProject(project))).toEqual([]);
-			expect((await t.shows.forProject(project))[0].record).toMatchObject({
+			expect(await t.shows.edited(DJ, await t.shows.forPerformer(dj))).toEqual([]);
+			expect((await t.shows.forPerformer(dj))[0].record).toMatchObject({
 				name: 'Tidal Hours (sold out)',
 				status: EVENT_STATUS.rescheduled
 			});
 
 			// A show that moved stays marked as moved through later edits.
-			await t.shows.save(
-				dj,
-				project,
-				input({ name: 'Tidal Hours', start: '22:00', end: undefined }),
-				await opened(rkey)
-			);
+			await t.shows.save(me, dj, input({ name: 'Tidal Hours', start: '22:00', end: undefined }), await opened(rkey));
 			expect(record(DJ, CALENDAR_EVENT, ref.uri)).toMatchObject({
 				name: 'Tidal Hours',
 				status: EVENT_STATUS.rescheduled
 			});
 
-			await t.shows.save(dj, project, input({ start: '22:00', cancelled: true }), await opened(rkey));
-			expect((await t.shows.forProject(project))[0].record.status).toBe(EVENT_STATUS.cancelled);
-			expect(await t.shows.values(dj, project, rkey)).toMatchObject({ cancelled: true, end: '06:00' });
+			await t.shows.save(me, dj, input({ start: '22:00', cancelled: true }), await opened(rkey));
+			expect((await t.shows.forPerformer(dj))[0].record.status).toBe(EVENT_STATUS.cancelled);
+			expect(await t.shows.values(me, dj, rkey)).toMatchObject({ cancelled: true, end: '06:00' });
 		});
 
 		it('only lands an edit on the versions its form showed, before writing anything', async () => {
 			const { directory, backfills } = adminDirectory();
-			const shows = new ShowService(t.core, t.projects, directory, new IndexedRepo(directory, silentLogger, 0), 0);
-			const dj = await t.viewer(DJ);
-			const ref = await t.shows.save(dj, project, input());
+
+			const shows = new ShowService(
+				t.core,
+				t.performerRegistry,
+				directory,
+				new IndexedRepo(directory, silentLogger, 0),
+				0
+			);
+
+			const me = await t.viewer(DJ);
+			const ref = await t.shows.save(me, dj, input());
 			const rkey = ref.uri.split('/').at(-1)!;
 			const client = t.net.client(DJ);
 			const stored = (collection: string) => t.net.records.get(`${DJ}|${collection}|${rkey}`)!;
@@ -352,7 +372,7 @@ describe('shows and follows', () => {
 			await client.putRecord({ collection: CALENDAR_EVENT, rkey, record: { ...event.value, name: 'Elsewhere' } });
 			const changed = stored(CALENDAR_EVENT);
 
-			await expect(shows.save(dj, project, input({ name: 'Edited' }), form)).rejects.toMatchObject({
+			await expect(shows.save(me, dj, input({ name: 'Edited' }), form)).rejects.toMatchObject({
 				status: 409,
 				message: 'This show changed since you opened it. Reload and try again.'
 			});
@@ -363,20 +383,28 @@ describe('shows and follows', () => {
 			const reopened = await opened(rkey);
 			const show = stored(COLLECTION.show);
 			await client.putRecord({ collection: COLLECTION.show, rkey, record: { ...show.value, name: 'Other' } });
-			await expect(shows.save(dj, project, input({ name: 'Edited' }), reopened)).rejects.toMatchObject({ status: 409 });
+			await expect(shows.save(me, dj, input({ name: 'Edited' }), reopened)).rejects.toMatchObject({ status: 409 });
 			expect(stored(CALENDAR_EVENT)).toEqual(changed);
 			// HappyView has these versions, so there's nothing to re-read.
 			expect(backfills).toEqual([]);
 
-			await shows.save(dj, project, input({ name: 'Edited' }), await opened(rkey));
+			await shows.save(me, dj, input({ name: 'Edited' }), await opened(rkey));
 			expect(stored(CALENDAR_EVENT).value).toMatchObject({ name: 'Edited' });
 		});
 
 		it("won't save over an event or show HappyView hasn't served yet, and asks to reload", async () => {
 			const { directory, backfills } = adminDirectory();
-			const shows = new ShowService(t.core, t.projects, directory, new IndexedRepo(directory, silentLogger, 0), 0);
-			const dj = await t.viewer(DJ);
-			const ref = await t.shows.save(dj, project, input());
+
+			const shows = new ShowService(
+				t.core,
+				t.performerRegistry,
+				directory,
+				new IndexedRepo(directory, silentLogger, 0),
+				0
+			);
+
+			const me = await t.viewer(DJ);
+			const ref = await t.shows.save(me, dj, input());
 			const rkey = ref.uri.split('/').at(-1)!;
 			const event = t.net.records.get(`${DJ}|${CALENDAR_EVENT}|${rkey}`)!;
 			const show = t.net.records.get(`${DJ}|${COLLECTION.show}|${rkey}`)!;
@@ -388,12 +416,12 @@ describe('shows and follows', () => {
 			const changed = { ...event.value, description: 'Doors at 22:00' };
 			await t.net.client(DJ).putRecord({ collection: CALENDAR_EVENT, rkey, record: changed });
 
-			await expect(
-				shows.save(dj, project, input({ name: 'Tidal Hours (late)' }), await opened(rkey))
-			).rejects.toMatchObject({
-				status: 409,
-				message: 'This show changed since you opened it. Reload and try again.'
-			});
+			await expect(shows.save(me, dj, input({ name: 'Tidal Hours (late)' }), await opened(rkey))).rejects.toMatchObject(
+				{
+					status: 409,
+					message: 'This show changed since you opened it. Reload and try again.'
+				}
+			);
 			expect(record(DJ, CALENDAR_EVENT, ref.uri)).toEqual(changed);
 			expect(t.net.records.get(`${DJ}|${COLLECTION.show}|${rkey}`)).toEqual(show);
 			const reread = [COLLECTION.show, CALENDAR_EVENT].map((collection) => ({ collection, dids: [DJ] }));
@@ -404,16 +432,16 @@ describe('shows and follows', () => {
 			t.net.onRecord = ingest;
 			const current = t.net.records.get(`${DJ}|${CALENDAR_EVENT}|${rkey}`)!;
 			await ingest({ did: DJ, collection: CALENDAR_EVENT, rkey, cid: current.cid, record: current.value });
-			await shows.save(dj, project, input({ name: 'Tidal Hours (late)' }), await opened(rkey));
+			await shows.save(me, dj, input({ name: 'Tidal Hours (late)' }), await opened(rkey));
 			expect(record(DJ, CALENDAR_EVENT, ref.uri)).toMatchObject({
 				name: 'Tidal Hours (late)',
 				description: 'Doors at 22:00'
 			});
 		});
 
-		it("stops an edit over a show HappyView hasn't served, and marks it for the manager to review", async () => {
-			const dj = await t.viewer(DJ);
-			const ref = await t.shows.save(dj, project, input());
+		it("stops an edit over a show HappyView hasn't served, and marks it for the DJ to review", async () => {
+			const me = await t.viewer(DJ);
+			const ref = await t.shows.save(me, dj, input());
 			const rkey = ref.uri.split('/').at(-1)!;
 			const show = t.net.records.get(`${DJ}|${COLLECTION.show}|${rkey}`)!;
 
@@ -426,98 +454,95 @@ describe('shows and follows', () => {
 			t.net.onRecord = ingest;
 
 			await expect(
-				t.shows.save(dj, project, input({ name: 'Tidal Hours (late)' }), await opened(rkey))
+				t.shows.save(me, dj, input({ name: 'Tidal Hours (late)' }), await opened(rkey))
 			).rejects.toMatchObject({
 				status: 409
 			});
 			expect(record(DJ, COLLECTION.show, ref.uri)).toMatchObject({ name: 'Other' });
-			expect(await t.shows.edited(DJ, await t.shows.forProject(project))).toEqual([ref.uri]);
+			expect(await t.shows.edited(DJ, await t.shows.forPerformer(dj))).toEqual([ref.uri]);
 		});
 
 		it("asks to reload an edit when HappyView doesn't have the show's event yet, and passes other failures on", async () => {
-			const dj = await t.viewer(DJ);
-			const ref = await t.shows.save(dj, project, input());
+			const me = await t.viewer(DJ);
+			const ref = await t.shows.save(me, dj, input());
 			const rkey = ref.uri.split('/').at(-1)!;
 			await t.happyView.ingest({ did: DJ, collection: CALENDAR_EVENT, rkey, cid: '', record: null });
 
-			await expect(t.shows.save(dj, project, input({ name: 'Edited' }), await opened(rkey))).rejects.toMatchObject({
+			await expect(t.shows.save(me, dj, input({ name: 'Edited' }), await opened(rkey))).rejects.toMatchObject({
 				status: 409
 			});
 			t.net.failWrites(DJ);
-			await expect(t.shows.save(dj, project, input({ name: 'Edited' }), await opened(rkey))).rejects.toBeInstanceOf(
+			await expect(t.shows.save(me, dj, input({ name: 'Edited' }), await opened(rkey))).rejects.toBeInstanceOf(
 				XRPCError
 			);
 			expect(record(DJ, CALENDAR_EVENT, ref.uri)).toMatchObject({ name: 'Tidal Hours' });
 		});
 
 		it("won't read a show for its form or write over one while HappyView is down, and marks none edited", async () => {
-			const dj = await t.viewer(DJ);
-			const ref = await t.shows.save(dj, project, input());
+			const me = await t.viewer(DJ);
+			const ref = await t.shows.save(me, dj, input());
 			const rkey = ref.uri.split('/').at(-1)!;
-			const listed = await t.shows.forProject(project);
+			const listed = await t.shows.forPerformer(dj);
 
 			const down = new HappyViewClient({
 				url: 'http://happyview.test',
 				fetch: async () => new Response('down', { status: 503 })
 			});
 
-			const shows = new ShowService(t.core, t.projects, down, new IndexedRepo(down, silentLogger, 0), 0);
+			const shows = new ShowService(t.core, t.performerRegistry, down, new IndexedRepo(down, silentLogger, 0), 0);
 
-			await expect(shows.values(dj, project, rkey)).rejects.toBeInstanceOf(HappyViewError);
-			await expect(shows.save(dj, project, input({ name: 'Edited' }), await opened(rkey))).rejects.toBeInstanceOf(
+			await expect(shows.values(me, dj, rkey)).rejects.toBeInstanceOf(HappyViewError);
+			await expect(shows.save(me, dj, input({ name: 'Edited' }), await opened(rkey))).rejects.toBeInstanceOf(
 				HappyViewError
 			);
-			await expect(shows.remove(dj, project, rkey)).rejects.toBeInstanceOf(HappyViewError);
+			await expect(shows.remove(me, dj, rkey)).rejects.toBeInstanceOf(HappyViewError);
 			expect(record(DJ, COLLECTION.show, ref.uri)).toMatchObject({ name: 'Tidal Hours' });
 			expect(await shows.edited(DJ, listed)).toEqual([]);
 		});
 
 		it("deletes a show's event even when HappyView doesn't have it", async () => {
-			const dj = await t.viewer(DJ);
-			const ref = await t.shows.save(dj, project, input());
+			const me = await t.viewer(DJ);
+			const ref = await t.shows.save(me, dj, input());
 			const rkey = ref.uri.split('/').at(-1)!;
 			await t.happyView.ingest({ did: DJ, collection: CALENDAR_EVENT, rkey, cid: '', record: null });
 
-			await t.shows.remove(dj, project, rkey);
-			expect([...t.net.records.keys()].filter((key) => key.startsWith(`${DJ}|`))).toEqual([]);
+			await t.shows.remove(me, dj, rkey);
+			expect(showsIn(DJ)).toEqual([]);
 		});
 
-		it('deletes a show and its event, and finds only shows of the project asked about', async () => {
-			const dj = await t.viewer(DJ);
-			const ref = await t.shows.save(dj, project, input());
+		it('deletes a show and its event, and finds only shows of the performer asked about', async () => {
+			const me = await t.viewer(DJ);
+			const ref = await t.shows.save(me, dj, input());
 			const rkey = ref.uri.split('/').at(-1)!;
 
-			const other = await t.projectAdmin.create({
-				actor: await t.viewer(ADMIN),
-				profile: { name: 'Other', kind: 'solo', genres: ['house'], location: { city: 'Berlin', country: 'DE' } }
-			});
+			const other = await listedDj(t, ADMIN, ADMIN, { name: 'Kiln' });
 
-			expect(await t.shows.values(dj, other, rkey)).toBeNull();
+			await expect(t.shows.values(me, other, rkey)).rejects.toBeInstanceOf(ForbiddenError);
 			await expect(
-				t.shows.save(dj, project, input(), { rkey: 'missing', showCid: ref.cid, eventCid: null })
+				t.shows.save(me, dj, input(), { rkey: 'missing', showCid: ref.cid, eventCid: null })
 			).rejects.toBeInstanceOf(NotFoundError);
-			await expect(t.shows.remove(dj, other, rkey)).rejects.toBeInstanceOf(NotFoundError);
+			await expect(t.shows.remove(me, other, rkey)).rejects.toBeInstanceOf(ForbiddenError);
 
-			await t.shows.remove(dj, project, rkey);
+			await t.shows.remove(me, dj, rkey);
 			expect(record(DJ, COLLECTION.show, ref.uri)).toBeUndefined();
 			expect(record(DJ, CALENDAR_EVENT, ref.uri)).toBeUndefined();
-			expect(await t.shows.forProject(project)).toEqual([]);
-			expect(await t.shows.values(dj, project, rkey)).toBeNull();
+			expect(await t.shows.forPerformer(dj)).toEqual([]);
+			expect(await t.shows.values(me, dj, rkey)).toBeNull();
 			expect((await t.audit.list({ action: 'show.delete' }))[0].summary).toBe(
 				'Deleted the show “Tidal Hours” for Neon Tide'
 			);
 		});
 
 		it("fills the form from the show's copy when its event doesn't fit, and skips a show that doesn't fit", async () => {
-			const dj = await t.viewer(DJ);
-			const ref = await t.shows.save(dj, project, input({ venue: undefined, tickets: undefined }));
+			const me = await t.viewer(DJ);
+			const ref = await t.shows.save(me, dj, input({ venue: undefined, tickets: undefined }));
 			const rkey = ref.uri.split('/').at(-1)!;
 			const event = record(DJ, CALENDAR_EVENT, ref.uri)!;
 			const fromCopy = { name: 'Tidal Hours', start: '23:00', end: '06:00', venue: '', tickets: '' };
 
 			// Another calendar app writes an event its lexicon doesn't allow.
 			await t.net.client(DJ).putRecord({ collection: CALENDAR_EVENT, rkey, record: { ...event, startsAt: 'soon' } });
-			expect(await t.shows.values(dj, project, rkey)).toMatchObject(fromCopy);
+			expect(await t.shows.values(me, dj, rkey)).toMatchObject(fromCopy);
 
 			// Or one the lexicon allows, with a place of a kind the form can't read.
 			await t.net.client(DJ).putRecord({
@@ -525,20 +550,20 @@ describe('shows and follows', () => {
 				rkey,
 				record: { ...event, name: 'Renamed', locations: [{ $type: 'example.place', name: 7 }] }
 			});
-			expect(await t.shows.values(dj, project, rkey)).toMatchObject(fromCopy);
+			expect(await t.shows.values(me, dj, rkey)).toMatchObject(fromCopy);
 
 			// A show the directory holds that its lexicon doesn't allow is neither listed nor opened.
 			const broken = { ...record(DJ, COLLECTION.show, ref.uri), name: '' };
 			const cid = await recordCid(broken);
 			await t.happyView.seed([{ did: DJ, collection: COLLECTION.show, rkey: 'broken', cid, record: broken }]);
-			expect((await t.shows.forProject(project)).map((show) => show.uri)).toEqual([ref.uri]);
-			expect(await t.shows.values(dj, project, 'broken')).toBeNull();
+			expect((await t.shows.forPerformer(dj)).map((show) => show.uri)).toEqual([ref.uri]);
+			expect(await t.shows.values(me, dj, 'broken')).toBeNull();
 		});
 
 		it("reads a show without coordinates on the clock it was written in, since there's no venue clock", async () => {
 			const show = {
 				$type: COLLECTION.show,
-				project: project.uri,
+				performer: dj,
 				event: { uri: `at://${DJ}/${CALENDAR_EVENT}/bare`, cid: await recordCid({ name: 'elsewhere' }) },
 				name: 'Tidal Hours',
 				startsAt: `${YEAR}-11-07T22:00:00Z`,
@@ -550,7 +575,7 @@ describe('shows and follows', () => {
 			const cid = await recordCid(show);
 
 			await t.happyView.seed([{ did: DJ, collection: COLLECTION.show, rkey: 'bare', cid, record: show }]);
-			expect(await t.shows.values(await t.viewer(DJ), project, 'bare')).toEqual({
+			expect(await t.shows.values(await t.viewer(DJ), dj, 'bare')).toEqual({
 				name: 'Tidal Hours',
 				date: `${YEAR}-11-07`,
 				start: '22:00',
@@ -571,7 +596,7 @@ describe('shows and follows', () => {
 
 	describe('eventRecord', () => {
 		const listed = (startsAt: string, status: string = EVENT_STATUS.scheduled) => ({
-			project: 'at://did:plc:root/computer.localnetwork.project/p',
+			performer: 'at://did:plc:dj/computer.localnetwork.profile/self',
 			event: { uri: 'at://did:plc:dj/community.lexicon.calendar.event/e', cid: 'c' },
 			name: 'Tidal Hours',
 			startsAt,

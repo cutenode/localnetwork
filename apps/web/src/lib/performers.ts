@@ -3,6 +3,8 @@ import type { ListedDj, ProjectView } from './types';
 
 /** What a performer's card shows, whether a project or a listed DJ. */
 export type PerformerSummary = {
+	/** The URI that names them: a project's record, or a DJ's profile. */
+	uri: string;
 	href: string;
 	name: string;
 	avatarUrl: string | null;
@@ -21,6 +23,7 @@ export function projectSummary(project: ProjectView): PerformerSummary {
 	const { profile } = project;
 
 	return {
+		uri: project.uri,
 		href: `/projects/${project.slug}`,
 		name: profile.name,
 		avatarUrl: project.avatarUrl,
@@ -39,6 +42,7 @@ export function djSummary(dj: ListedDj): PerformerSummary {
 	const { basics, performer = {} } = dj.profile.record;
 
 	return {
+		uri: dj.profile.uri,
 		href: profileHref({ did: dj.profile.did, handle: dj.handle }),
 		name: basics.name,
 		avatarUrl: dj.profile.avatarUrl,

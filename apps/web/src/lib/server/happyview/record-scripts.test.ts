@@ -29,6 +29,9 @@ const SPACE = `at://${ROOT}/${USERINPUT.space}/3kspace`;
 
 const PROJECT = `at://${ROOT}/${COLLECTION.project}/p0`;
 
+/** The first manager's performer URI as a DJ: their profile, which their own shows name. */
+const PERFORMER = `at://${MANAGER}/${COLLECTION.profile}/self`;
+
 /** One of the root's calendar events, which the RSVP gate looks for. */
 const EVENT = `at://${ROOT}/${CALENDAR_EVENT}/e0`;
 
@@ -121,7 +124,7 @@ const isJsonObject = (value: Value): value is JsonObject => jsonType(value) === 
 const isText = (value: Value): value is string => jsonType(value) === 'string';
 
 /**
- * A root project for each manager, each with a root press kit that reads its managers' follows, which the show,
+ * A root project for each manager, and a root press kit of each manager's that reads their follows, which the show,
  * calendar event, press kit, follow and Bluesky gates look for.
  */
 const ROOT_RECORDS = MANAGERS.flatMap((manager, i) => {
@@ -139,7 +142,7 @@ const ROOT_RECORDS = MANAGERS.flatMap((manager, i) => {
 	});
 
 	const epk = validateRecord(COLLECTION.epk, {
-		project: `at://${ROOT}/${COLLECTION.project}/p${i}`,
+		performer: `at://${manager}/${COLLECTION.profile}/self`,
 		title: 'Clubs',
 		access: { bookedWith: 'auto', following: 'auto', promoters: 'review', anyone: 'review' },
 		createdAt
@@ -189,8 +192,8 @@ const someone = fc.oneof(fc.constantFrom(...MANAGERS.slice(1)), fc.stringMatchin
 
 /**
  * `value` aimed at what the record scripts look for, which generated records rarely hit: a set's date as a day, a URI
- * in `project` or `subject` (a follow's, a show's or a press kit's) as the root's project, an RSVP's subject as the
- * root's calendar event, and a show's place with coordinates.
+ * in `project` or `subject` (a follow's or a press kit's) as the root's project, a show's `performer` as the first
+ * manager's profile, an RSVP's subject as the root's calendar event, and a show's place with coordinates.
  */
 function aim(key: string, value: Value): Value {
 	if (key === 'date') return '2026-05-01';
@@ -200,6 +203,8 @@ function aim(key: string, value: Value): Value {
 	if (key === 'location' && isJsonObject(value) && isText(value.city)) return { ...BERLIN, ...value };
 
 	const isUri = isText(value) && value.startsWith('at://');
+
+	if (isUri && key === 'performer') return PERFORMER;
 
 	return isUri && (key === 'project' || key === 'subject') ? PROJECT : value;
 }
@@ -599,7 +604,7 @@ describe('directory queries', () => {
 				await directory.query('listSets', { actors });
 				await directory.query('getShows', { uris: of(COLLECTION.show) });
 				await directory.query('listShows');
-				await directory.query('listShows', { project: PROJECT });
+				await directory.query('listShows', { performers: [PERFORMER] });
 				await directory.query('listShows', near);
 
 				for (const actor of actors) {
