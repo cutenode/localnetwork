@@ -140,8 +140,9 @@ pub(crate) fn answer(
                             code::FAILED,
                             "denied",
                             format!(
-                                "{} reads a library, and the audio file the plugin was handed is on no drive",
-                                req.method
+                                "{} reads a library, and the audio file the plugin was handed is {}",
+                                req.method,
+                                plugin.loose_where()
                             ),
                         )),
                         false => check(&plugin.manifest, &|spec| plugin.drive(spec), &req.method, req.params),

@@ -1712,3 +1712,5 @@ fn a_collection_edit_record_with_a_key_it_doesnt_have_is_refused() {
         refused(staged_path(&lib.store), at, &|| all_staged(&lib.store).map(drop));
     }
 }
+
+mod values;
