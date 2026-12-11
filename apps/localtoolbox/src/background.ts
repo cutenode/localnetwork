@@ -107,12 +107,14 @@ async function saveGate(request: SaveGateRequest, from: chrome.tabs.Tab | undefi
 	};
 
 	const opened = answer.ok ? answer.url : answer.openUrl;
+	// A follow happened on the person's Spotify whatever becomes of the file, so it is said either way.
+	const followed = answer.ok ? answer.followed : undefined;
 
 	if (answer.ok && hostOf(answer.url)) {
 		try {
 			await save(answer.url, { subfolder: answer.subfolder });
 
-			return { saved: true, mark: answer.mark };
+			return { saved: true, mark: answer.mark, followed };
 		} catch (_e) {
 			// Opened in a tab below, where the browser can say what went wrong.
 		}
@@ -126,7 +128,7 @@ async function saveGate(request: SaveGateRequest, from: chrome.tabs.Tab | undefi
 		// The tab that asked is gone, and the person with it.
 	}
 
-	return { saved: false, mark: false };
+	return { saved: false, mark: false, followed };
 }
 
 chrome.runtime.onMessage.addListener(

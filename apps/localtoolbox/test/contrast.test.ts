@@ -213,7 +213,8 @@ describe('the content script on SoundCloud', () => {
 			".tbx-queue.tbx-queue[data-state$=':yes']:hover"
 		],
 		['the downloaded pill', '.tbx-mark__pill', '.tbx-mark__pill'],
-		['the nodl pill', '.tbx-mark--nodl .tbx-mark__pill', '.tbx-mark--nodl .tbx-mark__pill']
+		['the nodl pill', '.tbx-mark--nodl .tbx-mark__pill', '.tbx-mark--nodl .tbx-mark__pill'],
+		['the followed note', '.tbx-status.tbx-status.tbx-status--shown', '.tbx-status.tbx-status.tbx-status--shown']
 	])('reads %s at 4.5:1 or better', (_name, backgroundOf, colourOf) => {
 		const ink = declared(colourOf, 'color');
 
