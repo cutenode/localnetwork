@@ -367,7 +367,7 @@ const OWN = {
 		'locallibrary_crates'
 	],
 	locallibrary_clippy_windows: ['locallibrary_linux', 'locallibrary_docs'],
-	locallibrary_msrv: ['locallibrary_linux', 'locallibrary_docs', 'locallibrary_cache'],
+	locallibrary_msrv: ['locallibrary_linux', 'locallibrary_docs'],
 	repo_checks_knip: [POLICY]
 } satisfies Record<string, string[]>;
 
@@ -599,7 +599,7 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 	});
 
 	it.each([
-		['the Rust caches and the sizes to compare with', modified('Cargo.lock'), ['locallibrary_cache', 'mix_report']],
+		['the Rust caches and the sizes to compare with', modified('Cargo.lock'), ['locallibrary_cache']],
 		["the website's", modified('apps/web/src/lib/x.ts'), ['web_docker', 'web_integration', 'web_verify']],
 		[
 			'the HappyView project, which the deploy sends',

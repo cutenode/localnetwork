@@ -903,13 +903,11 @@ jobs:
             out[repo_checks_text]=true
           fi
           # A push to main: what main's runs keep for pull requests. The sizes and coverage the
-          # reports compare with change only with the code (web_integration's paths), and the Rust
-          # caches (locallibrary's and the mix report's) only with what they're keyed on. The
-          # budgets job measured the commit already, in its merge queue group. And the one deploy CI
-          # makes, HappyView's.
+          # reports compare with change only with the code (web_integration's paths), and locallibrary's
+          # Rust caches only with what they're keyed on. The budgets job measured the commit already,
+          # in its merge queue group. And the one deploy CI makes, HappyView's.
           if [ "$linux" = true ] && [ "$EVENT" = push ]; then
             set_if locallibrary_cache changed rust_cache
-            set_if mix_report changed rust_cache
             set_if web_verify changed web_integration
             set_if web_integration changed web_integration
             set_if web_docker changed web_docker
@@ -936,7 +934,7 @@ jobs:
           # their crate docs, which clippy lints with -D warnings and every build compiles in.
           set_if locallibrary_lint any locallibrary_linux locallibrary_docs locallibrary_cache locallibrary_dist locallibrary_crates
           set_if locallibrary_clippy_windows any locallibrary_linux locallibrary_docs
-          set_if locallibrary_msrv any locallibrary_linux locallibrary_docs locallibrary_cache
+          set_if locallibrary_msrv any locallibrary_linux locallibrary_docs
           set_if repo_checks_knip any repo_checks_policy
           # A leaf job an earlier run of this pull request passed on the same inputs (the passed_ steps
           # found its marker) doesn't run again. Not with `all`: a pull request that changes this
