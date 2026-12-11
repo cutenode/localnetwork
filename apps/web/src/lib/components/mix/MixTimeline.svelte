@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { clock, colors, CONFIDENT, lanes, playColor, playingAt, timeStep, type MixReport } from '#lib/mix/report.ts';
+	import { bandFills, clock, CONFIDENT, lanes, playColor, playingAt, timeStep, type MixReport } from '#lib/mix/report.ts';
 	import { onColour } from '#lib/ui/contrast.ts';
 	import Waveform from '#lib/ui/Waveform.svelte';
 
@@ -53,7 +53,7 @@
 <div class="flex flex-col gap-3">
 	<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
 		<ul class="flex flex-wrap gap-x-4 gap-y-1 text-label text-muted" aria-label="Waveform colours">
-			{#each [['Lows', colors.bands.low], ['Mids', colors.bands.mid], ['Highs', colors.bands.high]] as [name, colour] (name)}
+			{#each [['Lows', bandFills.low], ['Mids', bandFills.mid], ['Highs', bandFills.high]] as [name, colour] (name)}
 				<li class="flex items-center gap-1.5"><span class="size-2.5 rounded-[2px]" style:background-color={colour}></span>{name}</li>
 			{/each}
 			<li class="flex items-center gap-1.5 max-sm:hidden"><span class="h-0.5 w-4 rounded-full bg-fg-soft"></span>How clearly each track is heard</li>

@@ -116,15 +116,41 @@ fn root() -> PathBuf {
 }
 
 /// The folder [`Folder`]s are made in and [`sweep`] looks in. Tests never sweep the real
-/// temporary folder: a thread's own when it set one ([`test_root`]), else
-/// `locallibrary-scratch-tests` in the temporary folder, one for every test process.
+/// temporary folder, nor another test process's folders: a thread's own when it set one
+/// ([`test_root`]), else one for this process alone, named by its id, in
+/// `locallibrary-scratch-tests` in the temporary folder. A sweep there finds only what this
+/// process made, so what it does doesn't change with the tests running beside it. What an ended
+/// process with the same id left there is removed first, and a process removes its own as it exits
+/// (unless it's killed), so a run of the tests leaves nothing behind.
 #[cfg(any(test, feature = "test-util"))]
 fn root() -> PathBuf {
     TEST_ROOT.with_borrow(Clone::clone).unwrap_or_else(|| {
-        let shared = std::env::temp_dir().join("locallibrary-scratch-tests");
-        let _ = std::fs::create_dir_all(&shared);
-        shared
+        let own = OWN_ROOT.get_or_init(|| {
+            let own = std::env::temp_dir().join("locallibrary-scratch-tests").join(std::process::id().to_string());
+            let _ = std::fs::remove_dir_all(&own);
+            // SAFETY: `atexit` only keeps the function to call, which takes nothing and can't unwind.
+            unsafe { atexit(remove_own_root) };
+            own
+        });
+        let _ = std::fs::create_dir_all(own);
+        own.clone()
     })
+}
+
+/// This process's own root, once [`root`] has named it.
+#[cfg(any(test, feature = "test-util"))]
+static OWN_ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+#[cfg(any(test, feature = "test-util"))]
+unsafe extern "C" {
+    /// The C library's: calls `f` when the process exits, by `exit` or by returning from `main`.
+    fn atexit(f: extern "C" fn()) -> std::ffi::c_int;
+}
+
+/// Removes this process's own root as it exits, with whatever is still in it.
+#[cfg(any(test, feature = "test-util"))]
+extern "C" fn remove_own_root() {
+    let _ = OWN_ROOT.get().map(std::fs::remove_dir_all);
 }
 
 #[cfg(any(test, feature = "test-util"))]

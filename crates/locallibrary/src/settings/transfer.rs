@@ -36,6 +36,7 @@ pub const VERSION: u32 = 1;
 /// What [`export`] writes and [`merge`] reads. Each section is as the store keeps it, with empty
 /// maps and lists left out.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SettingsExport {
     /// The file's format, [`VERSION`].
     pub version: u32,
@@ -333,9 +334,8 @@ impl SettingsExport {
     /// Each section as it's kept: values checked (My Settings in their canonical spelling, in
     /// order), empty maps and lists left out.
     fn normalized(mut self) -> Result<SettingsExport> {
-        if self.version != VERSION {
-            let why = if self.version > VERSION { "a newer locallibrary's" } else { "not one locallibrary wrote" };
-            return Err(Error::invalid(format!("its version is {}: {why} (this one reads {VERSION})", self.version)));
+        if let Some(wrong) = wrong_version(self.version.into()) {
+            return Err(Error::invalid(wrong));
         }
         let mut profile: SettingsProfile = typed(&self.my_settings).map_err(|e| in_section("my_settings", e))?;
         let canonical = |values: &mut IndexMap<String, String>| -> Result<()> {
@@ -456,8 +456,22 @@ pub fn export(store: &Store) -> Result<SettingsExport> {
 
 /// The file at `path`, checked.
 pub fn read(path: &Path) -> Result<SettingsExport> {
-    let doc: SettingsExport = fsutil::read_json(path)?;
+    let doc: Value = fsutil::read_json(path)?;
+    // A newer locallibrary's file may have sections this one has no name for: its version says why.
+    let version = doc["version"].as_u64();
+    let doc: SettingsExport = serde_json::from_value(doc)
+        .map_err(|e| Error::parse(path, version.and_then(wrong_version).unwrap_or_else(|| e.to_string())))?;
     doc.normalized().map_err(|e| Error::parse(path, e))
+}
+
+/// Why a file of `version` isn't read, unless it's [`VERSION`].
+fn wrong_version(version: u64) -> Option<String> {
+    let why = match version.cmp(&u64::from(VERSION)) {
+        std::cmp::Ordering::Equal => return None,
+        std::cmp::Ordering::Greater => "a newer locallibrary's",
+        std::cmp::Ordering::Less => "not one locallibrary wrote",
+    };
+    Some(format!("its version is {version}: {why} (this one reads {VERSION})"))
 }
 
 /// What importing `file` into `store` would do (see the module's docs).

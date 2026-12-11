@@ -548,3 +548,40 @@ fn the_queues_playlist_needs_a_name() {
     press(&mut app, "\n");
     assert!(app.job.is_none(), "nothing is planned for a name with no parts");
 }
+
+/// With rekordbox's collection open, the palette's analyzer runs on the collection's tracks, from
+/// their audio files where they are, and its column reads what it worked out; writing to the
+/// collection isn't offered yet.
+#[test]
+fn the_collection_is_analysed_from_the_palette() {
+    // An analyzer with a key and a BPM, for the palette to offer writing them.
+    plugins_once_with(|manifest| {
+        manifest
+            + "\n[[contributes.analyzers]]\nname = \"heard\"\ntitle = \"Heard\"\nversion = \"1\"\n\
+               fields = { tone = \"string\", tempo = \"number\" }\nroles = { key = \"tone\", bpm = \"tempo\" }\n"
+    });
+    let (mut app, dir) = blank(View::Library);
+    app.collection_db = Some(master_db(dir.path()));
+    app.handle_msg(Msg::Drives(Vec::new()));
+    wait(&mut app, showing_collection);
+
+    let root = app.action_drive();
+    let items = app.plugin_items(root.as_deref(), &crate::tui::plugins::EVERYWHERE);
+    let run = items.iter().find(|(a, _)| matches!(a, Act::Analyze("echo", "size"))).map(|(_, i)| i);
+    assert_eq!(run.map(|i| i.unavailable.clone()), Some(None), "offered on the collection");
+    let write = items.iter().find(|(a, _)| matches!(a, Act::ApplyFields("echo", "heard"))).map(|(_, i)| i);
+    let not_yet = Some("not on rekordbox's collection yet".to_string());
+    assert_eq!(write.map(|i| i.unavailable.clone()), Some(not_yet), "writing isn't offered on the collection");
+    app.analyze("echo", "size", root, None);
+    wait(&mut app, |a| a.job.is_none() && last_message(a).contains("analyzed"));
+    let said = last_message(&app).to_string();
+    assert!(said.contains("1 track analyzed") && said.contains("1 failed"), "{said}");
+    assert!(!said.contains("not a rekordbox export"), "{said}");
+
+    app.toggle_field_column(locallibrary::query::FieldName::new("echo.bytes"));
+    wait(&mut app, |a| a.loaded.as_ref().is_some_and(|l| matches!(l.fields, Fields::Read(_))));
+    let l = app.loaded.as_ref().unwrap();
+    let Fields::Read(values) = &l.fields else { unreachable!() };
+    let here = l.library.tracks.iter().find(|t| t.title == "Here").unwrap().id;
+    assert_eq!(values.get(here, "echo.bytes"), Some(&loclib_plugin::FieldValue::Integer(3)));
+}

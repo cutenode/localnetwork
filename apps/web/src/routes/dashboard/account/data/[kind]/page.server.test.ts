@@ -114,7 +114,7 @@ it("says there's nothing to delete for a kind with none held, or one that isn't 
 it("doesn't spend the viewer's deletes on a kind that isn't one", async () => {
 	await submitted();
 	// One delete a viewer, never refilled.
-	const heldRecords = new HeldRecords(f.t.core, f.t.requests, f.t.projects, new RateLimiter(1, 0));
+	const heldRecords = new HeldRecords(f.t.core, f.t.requests, f.t.performerRegistry, new RateLimiter(1, 0));
 	const init = { ...(await as(NO_SPACES, `${PAGE}?/deleteAll`)), app: { ...f.t, heldRecords } };
 
 	await callRoute(actions.deleteAll, { ...init, form: { kind: 'nonsense' } });

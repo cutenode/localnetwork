@@ -66,6 +66,22 @@ describe('patch', () => {
 		expect(existsSync(lcov)).toBe(false);
 	});
 
+	it('reads a report by its absolute path outside the repository as it does one inside', () => {
+		runner('pipx');
+		patch(['coverage/lcov.info', '--root', 'apps/web'], env());
+		const inside = readFileSync(join(dir, 'bin', 'pipx.lcov'), 'utf8');
+		const outside = realpathSync(mkdtempSync(join(tmpdir(), 'patch-report-')));
+
+		try {
+			writeFileSync(join(outside, 'lcov.info'), readFileSync('apps/web/coverage/lcov.info'));
+
+			expect(patch([join(outside, 'lcov.info'), '--root', 'apps/web'], env())).toEqual({ lines: [], ok: true });
+			expect(readFileSync(join(dir, 'bin', 'pipx.lcov'), 'utf8')).toBe(inside);
+		} finally {
+			rmSync(outside, { recursive: true });
+		}
+	});
+
 	it('compares with the base given, and writes the Markdown report where asked', () => {
 		runner('pipx');
 		patch(['apps/web/coverage/lcov.info', '--base', 'HEAD^1', '--markdown', 'patch.md'], env());

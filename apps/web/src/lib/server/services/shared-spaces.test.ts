@@ -1,11 +1,14 @@
 import type { JsonObject } from '@atproto/lex-json';
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
-import { COLLECTION, SPACE_TYPE } from '#lib/nsid.ts';
+import { COLLECTION } from '#lib/nsid.ts';
 import { memberSpacePolicy } from '../atproto/repo-client';
+import { parseSpaceUri } from '../atproto/spaces';
+import { attributionsIn } from '../testing/attributions';
 import { FakeRootClient } from '../testing/fakes';
 import { createTestServices, ROOT } from '../testing/core';
 import { ForbiddenError, NotFoundError, UserError } from '../core';
 import { ACT_TYPE, performerRecord } from './performer-index';
+import { SharedSpaces } from './shared-spaces';
 
 const ADMIN = 'did:plc:admin';
 
@@ -441,7 +444,8 @@ describe('SharedSpaces', () => {
 	describe('acts', () => {
 		const basics = { name: 'Crew' };
 
-		const start = async (slug = 'crew') => t.sharedSpaces.createAct(await t.viewer(ADA), { slug, form: 'duo', basics });
+		const start = async (name = 'Crew') =>
+			t.sharedSpaces.createAct(await t.viewer(ADA), { form: 'duo', basics: { ...basics, name } });
 
 		const page = (space: string) => t.net.spaceRecords.get(`${space}|${ROOT}|${COLLECTION.performer}|self`);
 
@@ -450,13 +454,13 @@ describe('SharedSpaces', () => {
 
 			expect(page(space)?.value).toEqual({
 				$type: COLLECTION.performer,
-				subject: { $type: `${COLLECTION.performer}#act`, slug: 'crew', form: 'duo', basics, performer: {} },
+				subject: { $type: `${COLLECTION.performer}#act`, form: 'duo', basics, performer: {} },
 				createdAt: expect.any(String),
 				updatedAt: expect.any(String)
 			});
 			expect(person(space, ADA)).toMatchObject({ role: 'member', via: 'created' });
 			expect(access(space)).toEqual({ [ADA]: readWrite });
-			expect(await t.performerRegistry.bySlug('crew')).toMatchObject({
+			expect(await t.performerRegistry.byKey(parseSpaceUri(space)!.skey)).toMatchObject({
 				kind: 'act',
 				space,
 				act: { form: 'duo', basics }
@@ -468,11 +472,12 @@ describe('SharedSpaces', () => {
 
 		it('lets only a DJ start one, and starts nothing for anyone else', async () => {
 			await t.turnOn(BO, 'promoter');
+			const spacesBefore = t.net.spaces.size;
 
-			await expect(t.sharedSpaces.createAct(await t.viewer(BO), { slug: 'crew', form: 'duo', basics })).rejects.toThrow(
+			await expect(t.sharedSpaces.createAct(await t.viewer(BO), { form: 'duo', basics })).rejects.toThrow(
 				"Only DJs can be an act's members. Turn on I play out as a DJ in your profile first."
 			);
-			expect(await t.performerRegistry.bySlug('crew')).toBeNull();
+			expect(t.net.spaces.size).toBe(spacesBefore);
 		});
 
 		it('makes someone a member only once they are a DJ, whether staff add them or their role changes', async () => {
@@ -512,20 +517,12 @@ describe('SharedSpaces', () => {
 			expect(person(space, ADA)).toMatchObject({ role: 'member', hidden: true });
 		});
 
-		it('refuses an address another act has, even when two ask at once, and one that is not an address', async () => {
-			await start();
+		it('starts two acts with the same name, each in its own space (ADR 0016)', async () => {
+			const [one, two] = await Promise.all([start(), start()]);
 
-			await expect(start()).rejects.toThrow(new UserError('Another act has that address'));
-			await expect(start('Crew Two')).rejects.toBeInstanceOf(UserError);
-
-			const both = await Promise.allSettled([start('twins'), start('twins')]);
-			expect(both.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected']);
-			expect(await t.db.selectFrom('performer').select('slug').orderBy('slug').execute()).toEqual([
-				{ slug: 'crew' },
-				{ slug: 'twins' }
-			]);
-			// The one refused never started a space.
-			expect([...t.net.spaces.keys()].filter((uri) => uri.includes(SPACE_TYPE.performer))).toHaveLength(2);
+			expect(one).not.toBe(two);
+			expect(page(one)?.value.subject).toMatchObject({ basics: { name: 'Crew' } });
+			expect(page(two)?.value.subject).toMatchObject({ basics: { name: 'Crew' } });
 		});
 
 		it('saves the page for people with page.edit and staff, over the version its form was opened on', async () => {
@@ -547,14 +544,16 @@ describe('SharedSpaces', () => {
 			const saved = page(space)!;
 			expect(saved.value.subject).toEqual({
 				$type: `${COLLECTION.performer}#act`,
-				slug: 'crew',
 				form: 'group',
 				basics: { name: 'Crew Three', avatar: expect.objectContaining({ $type: 'blob', mimeType: 'image/png' }) },
 				performer: { genres: ['techno'] }
 			});
-			expect(await t.performerRegistry.bySlug('crew')).toMatchObject({ cid: saved.cid, act: { form: 'group' } });
+			expect(await t.performerRegistry.byKey(parseSpaceUri(space)!.skey)).toMatchObject({
+				cid: saved.cid,
+				act: { form: 'group' }
+			});
 			expect(await audited('page.update')).toEqual([
-				{ actor: BO, actorRole: 'member', subject: space, details: { slug: 'crew' } }
+				{ actor: BO, actorRole: 'member', subject: space, details: { page: 'act' } }
 			]);
 
 			// The form was opened on the version before: a stale write, which edit mode turns into a conflict.
@@ -631,6 +630,71 @@ describe('SharedSpaces', () => {
 			await expect(t.sharedSpaces.updatePage(await t.viewer(ADA), await party(), input)).rejects.toBeInstanceOf(
 				NotFoundError
 			);
+		});
+	});
+
+	describe('changes', () => {
+		const at = '2026-10-01T00:00:00.000Z';
+
+		const DEE = 'did:plc:dee';
+
+		/** Ada's invite to Dee, as the root writes it to the space. */
+		const invite = { subject: DEE, role: 'door', capabilities: ['guests.checkin'], invitedBy: ADA, createdAt: at };
+
+		it('warns about what a change wrote that no audit entry named anyone for', async () => {
+			const space = await party();
+			const warn = vi.spyOn(t.core.logger, 'warn');
+
+			await t.sharedSpaces.change(space, async (live) => {
+				await live.root.putSpaceRecord({ space, collection: COLLECTION.invite, rkey: DEE, record: invite });
+			});
+
+			expect(warn).toHaveBeenCalledWith('a shared space change wrote records no audit entry named anyone for', {
+				space,
+				records: [`${space}/${ROOT}/${COLLECTION.invite}/${DEE}`]
+			});
+		});
+
+		it('attributes nothing to an audit entry in a change that wrote nothing before it', async () => {
+			const space = await party();
+			const log = async () => (await attributionsIn(t.core, space)).length;
+			const before = await log();
+
+			await t.sharedSpaces.change(space, async () => {
+				await t.sharedSpaces.record(await t.viewer(ADA), 'member', 'people.update', space, 'Looked around', {});
+			});
+
+			expect(await audited('people.update')).toEqual([
+				{ actor: ADA, actorRole: 'member', subject: space, details: {} }
+			]);
+			expect(await log()).toBe(before);
+		});
+
+		it('starts a space with nothing to bring in line after when nothing follows its people', async () => {
+			const spaces = new SharedSpaces(t.core, t.listings, t.profiles);
+			const warn = vi.spyOn(t.core.logger, 'warn');
+
+			const space = await spaces.create(await t.viewer(ADA), 'party');
+
+			expect(access(space)).toEqual({ [ADA]: readWrite });
+			expect(person(space, ADA)).toMatchObject({ subject: ADA, role: 'host' });
+			expect(warn).not.toHaveBeenCalled();
+		});
+
+		it("keeps a change when the spaces following its people can't be brought in line, and logs it", async () => {
+			const spaces = new SharedSpaces(t.core, t.listings, t.profiles, async () => {
+				throw new Error('press kit space is down');
+			});
+
+			const warn = vi.spyOn(t.core.logger, 'warn');
+
+			const space = await spaces.create(await t.viewer(ADA), 'party');
+
+			expect(access(space)).toEqual({ [ADA]: readWrite });
+			expect(warn).toHaveBeenCalledWith("could not bring the spaces that follow a shared space's people in line", {
+				err: new Error('press kit space is down'),
+				space
+			});
 		});
 	});
 

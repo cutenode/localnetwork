@@ -130,7 +130,7 @@
     <!-- The badge as a row will draw it, so the colours are picked
          against the letters they are for. -->
     <span
-      class="grid size-5 shrink-0 place-items-center rounded text-[9px] font-bold"
+      class="grid size-5 shrink-0 place-items-center rounded-xs text-[9px] font-bold"
       style:background={form.background}
       style:color={form.color}
       aria-hidden="true">{form.badge.trim()}</span

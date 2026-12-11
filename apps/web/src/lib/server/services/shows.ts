@@ -3,9 +3,10 @@ import type { JsonObject } from '@atproto/lex-json';
 import { z } from 'zod';
 import { type LatLng, toE6 } from '#lib/geo.ts';
 import { CALENDAR_EVENT, COLLECTION } from '#lib/nsid.ts';
-import { EVENT_STATUS, PROJECT_SHOWS, type ShowFormValues, venueClock, venueDay } from '#lib/shows.ts';
-import type { Location, ProjectView, ShowRecord, ShowView, StrongRef, Viewer } from '#lib/types.ts';
-import { RecordValidationError, validateRecord } from '../atproto/lexicons';
+import { parsePerformerUri } from '#lib/server/performer-uri.ts';
+import { EVENT_STATUS, PERFORMER_SHOWS, type ShowFormValues, venueClock, venueDay } from '#lib/shows.ts';
+import type { Location, PerformerLink, ShowRecord, ShowView, StrongRef, Viewer } from '#lib/types.ts';
+import { isValidRecord, validateRecord } from '../atproto/lexicons';
 import { recordCid, xrpcErrorName } from '../atproto/repo-client';
 import { parsePublicRecordUri } from '../atproto/spaces';
 import { type Core, ForbiddenError, NotFoundError, UserError } from '../core';
@@ -16,7 +17,7 @@ import { awaitIndexed, INDEX_WAIT_MS, type IndexedRepo, reindex } from '../happy
 import { atVenue, venueEnd, venueTime, zoneOf } from '../venue-time';
 import { ADDRESS, type CalendarEvent, calendarEvent, GEO } from './calendar-event';
 import { writeOwn } from './own-repo';
-import type { ProjectService } from './projects';
+import type { PerformerService } from './performer-registry';
 import { actorRole } from './requests';
 
 /** A venue's city, with the coordinates its clock is found from. */
@@ -40,7 +41,8 @@ export type ShowInput = {
 export type ShowEdit = { rkey: string; showCid: string; eventCid: string | null };
 
 export type ShowQuery = {
-	project?: string;
+	/** Only these performers' shows, by their URIs. */
+	performers?: string[];
 	follower?: string;
 	near?: LatLng;
 	radiusKm?: number;
@@ -78,29 +80,13 @@ const eventSchema = z.object({
 
 type EventRecord = z.infer<typeof eventSchema>;
 
-function assertShowRecord(value: JsonObject): asserts value is JsonObject & ShowRecord {
-	validateRecord(COLLECTION.show, value);
-}
-
 /** A record checked against its lexicon, or null when it doesn't fit. */
 function readShow(value: JsonObject): ShowRecord | null {
-	try {
-		assertShowRecord(value);
-
-		return value;
-	} catch (error) {
-		if (error instanceof RecordValidationError) return null;
-		throw error;
-	}
+	return isValidRecord<ShowRecord>(COLLECTION.show, value) ? value : null;
 }
 
 function readEvent(value: JsonObject): EventRecord | null {
-	try {
-		return eventSchema.safeParse(validateRecord(CALENDAR_EVENT, value)).data ?? null;
-	} catch (error) {
-		if (error instanceof RecordValidationError) return null;
-		throw error;
-	}
+	return isValidRecord(CALENDAR_EVENT, value) ? (eventSchema.safeParse(value).data ?? null) : null;
 }
 
 /**
@@ -145,16 +131,16 @@ export function eventRecord(input: ShowInput, previous?: JsonObject | null, list
 	);
 }
 
-/** The show record for a written event: the project, the event's version, and the copy of it listings read. */
+/** The show record for a written event: the performer, the event's version, and the copy of it listings read. */
 export function showRecord(
-	project: string,
+	performer: string,
 	ref: StrongRef,
 	input: ShowInput,
 	event: CalendarEvent,
 	createdAt = nowIso()
 ): ShowRecord {
 	const record: ShowRecord = {
-		project,
+		performer,
 		event: ref,
 		name: input.name,
 		startsAt: event.startsAt,
@@ -212,16 +198,17 @@ function formValues(show: ShowRecord, event: EventRecord | null): Omit<ShowFormV
 }
 
 /**
- * Shows projects announce. Each is a `community.lexicon.calendar.event` in the announcing manager's own repo, so
- * calendar apps can read it, beside a `computer.localnetwork.show` with the same key that ties it to the project and
- * copies what listings need. HappyView indexes both (happyview/src/lexicons/computer/localnetwork/show.index.ts and
+ * Shows performers announce. Each is a `community.lexicon.calendar.event` beside a `computer.localnetwork.show` with
+ * the same key that ties it to the performer and copies what listings need, so calendar apps can read it. A DJ
+ * announces their own, in their own repo. HappyView indexes both
+ * (happyview/src/lexicons/computer/localnetwork/show.index.ts and
  * happyview/dashboard/community.lexicon.calendar.event.ts), answers every listing, and is where the app reads them
  * back.
  */
 export class ShowService {
 	constructor(
 		private readonly core: Core,
-		private readonly projects: ProjectService,
+		private readonly performers: Pick<PerformerService, 'links' | 'link' | 'people'>,
 		private readonly directory: HappyViewClient,
 		private readonly indexed: IndexedRepo,
 		private readonly indexWaitMs = INDEX_WAIT_MS,
@@ -235,7 +222,7 @@ export class ShowService {
 
 		const output = await this.directory.query('listShows', {
 			inactive: this.core.accountStatuses.inactive(),
-			project: query.project,
+			performers: query.performers,
 			follower: query.follower,
 			latE6: near && toE6(near.lat),
 			lngE6: near && toE6(near.lng),
@@ -245,22 +232,26 @@ export class ShowService {
 			cursor: query.cursor
 		});
 
-		return { items: output.shows.flatMap((show) => this.toView(show) ?? []), cursor: output.cursor };
+		const links = await this.performers.links(output.shows.flatMap((show) => this.performerOf(show) ?? []));
+
+		return { items: output.shows.flatMap((show) => this.toView(show, links) ?? []), cursor: output.cursor };
 	}
 
-	async forProject(project: ProjectView): Promise<ShowView[]> {
-		return (await this.upcoming({ project: project.uri, limit: PROJECT_SHOWS })).items;
+	/** The performer `uri` names' next shows, as many as its page lists. */
+	async forPerformer(uri: string): Promise<ShowView[]> {
+		return (await this.upcoming({ performers: [uri], limit: PERFORMER_SHOWS })).items;
 	}
 
 	/**
-	 * A show `actor` announced for `project`, as the announce form's values, read from HappyView: the calendar event
-	 * as it is now, since another app may have changed it. Null when there's no such show.
+	 * A show announced for `performer`, as the announce form's values, read from HappyView: the calendar event as it is
+	 * now, since another app may have changed it. Null when there's no such show. `actor` has to be the DJ.
 	 */
-	async values(actor: Viewer, project: ProjectView, rkey: string): Promise<ShowFormValues | null> {
+	async values(actor: Viewer, performer: string, rkey: string): Promise<ShowFormValues | null> {
+		await this.ownLink(actor, performer);
 		const [show, event] = await this.stored(actor.did, rkey);
 		const record = show && readShow(show.value);
 
-		if (!show || record?.project !== project.uri) return null;
+		if (!show || record?.performer !== performer) return null;
 
 		return { ...formValues(record, event && readEvent(event.value)), showCid: show.cid, eventCid: event?.cid ?? '' };
 	}
@@ -281,21 +272,19 @@ export class ShowService {
 	}
 
 	/**
-	 * Announces a show, or makes `edit` to one `actor` announced: the calendar event and the show copying it. A new show
-	 * is one write, so neither is ever left without the other. An edit only lands on the versions its form showed. The
-	 * event's CID is worked out here, the way the PDS works it out.
+	 * Announces a show for `performer`, or makes `edit` to one of its shows: the calendar event and the show copying it.
+	 * A new show is one write, so neither is ever left without the other. An edit only lands on the versions its form
+	 * showed. The event's CID is worked out here, the way the PDS works it out.
 	 */
-	async save(actor: Viewer, project: ProjectView, input: ShowInput, edit?: ShowEdit): Promise<StrongRef> {
-		if (!project.managers.includes(actor.did))
-			throw new ForbiddenError("Only this project's managers can announce its shows");
-
-		if (project.status !== 'active') throw new UserError('Only listed projects can announce shows');
+	async save(actor: Viewer, performer: string, input: ShowInput, edit?: ShowEdit): Promise<StrongRef> {
+		const link = await this.ownLink(actor, performer);
+		const { did } = actor;
 		const key = edit?.rkey ?? TID.nextStr();
-		const uri = `at://${actor.did}/${COLLECTION.show}/${key}`;
-		const [show, event] = edit ? await this.stored(actor.did, edit.rkey) : [null, null];
+		const uri = `at://${did}/${COLLECTION.show}/${key}`;
+		const [show, event] = edit ? await this.stored(did, edit.rkey) : [null, null];
 		const listed = show && readShow(show.value);
 
-		if (edit && listed?.project !== project.uri) throw new NotFoundError('That show does not exist');
+		if (edit && listed?.performer !== performer) throw new NotFoundError('That show does not exist');
 
 		// The new event is built over the version HappyView has, so that has to be the one the form showed: a change
 		// HappyView picked up while the form was open is refused here, before anything is written.
@@ -305,11 +294,11 @@ export class ShowService {
 		}
 
 		const written = validateRecord(CALENDAR_EVENT, eventRecord(input, event?.value, listed));
-		const eventRef = { uri: `at://${actor.did}/${CALENDAR_EVENT}/${key}`, cid: await recordCid(written) };
-		const copy = showRecord(project.uri, eventRef, input, written, listed?.createdAt);
+		const eventRef = { uri: `at://${did}/${CALENDAR_EVENT}/${key}`, cid: await recordCid(written) };
+		const copy = showRecord(performer, eventRef, input, written, listed?.createdAt);
 		const record = validateRecord(COLLECTION.show, JSON.parse(JSON.stringify(copy)));
 
-		await writeOwn(this.core, actor.did, REAUTH, async (client) => {
+		await writeOwn(this.core, did, REAUTH, async (client) => {
 			if (!edit)
 				return client.applyWrites([
 					{ action: 'create', collection: CALENDAR_EVENT, rkey: key, record: written },
@@ -318,8 +307,8 @@ export class ShowService {
 
 			// applyWrites can't swap single records, so an edit writes them one at a time, the event first: other calendar
 			// apps change only the event and this app's edits change both, so either trips the first swap, before anything
-			// is written. A show that changed alone stops the edit with its copy behind the new event, which the project's
-			// dashboard marks for the manager to review.
+			// is written. A show that changed alone stops the edit with its copy behind the new event, which the
+			// performer's dashboard marks for review.
 			try {
 				await client.putRecord({
 					collection: CALENDAR_EVENT,
@@ -332,10 +321,7 @@ export class ShowService {
 				if (xrpcErrorName(error) !== 'InvalidSwap') throw error;
 				this.core.logger.info('a show or its event changed on the PDS since HappyView served it', { uri });
 				// Changed somewhere HappyView hasn't caught up with yet, so a reload would show the same old version.
-				await Promise.all([
-					this.indexed.reindex(actor.did, CALENDAR_EVENT),
-					this.indexed.reindex(actor.did, COLLECTION.show)
-				]);
+				await Promise.all([this.indexed.reindex(did, CALENDAR_EVENT), this.indexed.reindex(did, COLLECTION.show)]);
 				throw new UserError(CHANGED, 409);
 			}
 		});
@@ -343,42 +329,45 @@ export class ShowService {
 		const cid = await recordCid(record);
 
 		await Promise.all([
-			this.awaitServed(actor.did, async () => (await this.served(uri))?.cid === cid),
-			this.indexed.awaitWrite(actor.did, CALENDAR_EVENT, key, eventRef.cid)
+			this.awaitServed(did, async () => (await this.served(uri))?.cid === cid),
+			this.indexed.awaitWrite(did, CALENDAR_EVENT, key, eventRef.cid)
 		]);
+
 		await this.core.audit.record({
 			actor: actor.did,
 			actorRole: actorRole(actor),
 			action: 'show.save',
 			subject: uri,
 			subjectKind: 'show',
-			summary: `${edit ? 'Updated' : 'Announced'} the show “${input.name}” for ${project.profile.name}`,
-			details: { project: project.uri, event: `at://${actor.did}/${CALENDAR_EVENT}/${key}` }
+			summary: `${edit ? 'Updated' : 'Announced'} the show “${input.name}” for ${link.name}`,
+			details: { performer, event: eventRef.uri }
 		});
 
 		return { uri, cid };
 	}
 
 	/**
-	 * Deletes a show `actor` announced, and its calendar event: the event first, since deleting a record that isn't
+	 * Deletes one of `performer`'s shows, and its calendar event: the event first, since deleting a record that isn't
 	 * there does nothing. So it doesn't matter whether HappyView has the event yet, and a delete that fails partway
 	 * leaves the show listed, to delete again.
 	 */
-	async remove(actor: Viewer, project: ProjectView, rkey: string): Promise<void> {
-		const uri = `at://${actor.did}/${COLLECTION.show}/${rkey}`;
-		const show = await this.indexed.getRecord(actor.did, COLLECTION.show, rkey, { strict: true });
+	async remove(actor: Viewer, performer: string, rkey: string): Promise<void> {
+		const link = await this.ownLink(actor, performer);
+		const { did } = actor;
+		const uri = `at://${did}/${COLLECTION.show}/${rkey}`;
+		const show = await this.indexed.getRecord(did, COLLECTION.show, rkey, { strict: true });
 		const listed = show && readShow(show.value);
 
-		if (listed?.project !== project.uri) throw new NotFoundError('That show does not exist');
+		if (listed?.performer !== performer) throw new NotFoundError('That show does not exist');
 
-		await writeOwn(this.core, actor.did, REAUTH, async (client) => {
+		await writeOwn(this.core, did, REAUTH, async (client) => {
 			await client.deleteRecord({ collection: CALENDAR_EVENT, rkey });
 			await client.deleteRecord({ collection: COLLECTION.show, rkey });
 		});
 
 		await Promise.all([
-			this.awaitServed(actor.did, async () => (await this.served(uri)) === null),
-			this.indexed.awaitWrite(actor.did, CALENDAR_EVENT, rkey, null)
+			this.awaitServed(did, async () => (await this.served(uri)) === null),
+			this.indexed.awaitWrite(did, CALENDAR_EVENT, rkey, null)
 		]);
 		await this.core.audit.record({
 			actor: actor.did,
@@ -386,22 +375,22 @@ export class ShowService {
 			action: 'show.delete',
 			subject: uri,
 			subjectKind: 'show',
-			summary: `Deleted the show “${listed.name}” for ${project.profile.name}`,
-			details: { project: project.uri }
+			summary: `Deleted the show “${listed.name}” for ${link.name}`,
+			details: { performer }
 		});
 	}
 
 	/**
-	 * Asks HappyView to re-read every manager's shows from their PDS, in one job per 500 managers, for any that Jetstream
-	 * never brought (while HappyView was down, say). Runs when the app boots.
+	 * Asks HappyView to re-read every performer's shows from their PDS, in one job per 500 accounts, for any that
+	 * Jetstream never brought (while HappyView was down, say). Runs when the app boots.
 	 */
-	async reindexManagers(): Promise<void> {
-		await reindex(this.directory, this.core.logger, this.flags, COLLECTION.show, await this.projects.managers());
+	async reindexPerformers(): Promise<void> {
+		await reindex(this.directory, this.core.logger, this.flags, COLLECTION.show, await this.performers.people());
 	}
 
 	/**
-	 * A calendar event's name, or null when HappyView doesn't have the event or can't answer. It keeps only the events
-	 * of accounts that manage a project (happyview/dashboard/community.lexicon.calendar.event.ts).
+	 * A calendar event's name, or null when HappyView doesn't have the event or can't answer. It keeps only the root's
+	 * events and those of DJs with a profile (happyview/dashboard/community.lexicon.calendar.event.ts).
 	 */
 	async eventName(uri: string): Promise<string | null> {
 		if (parsePublicRecordUri(uri)?.collection !== CALENDAR_EVENT) return null;
@@ -432,19 +421,36 @@ export class ShowService {
 		await reindex(this.directory, this.core.logger, this.flags, COLLECTION.show, [did]);
 	}
 
-	/** The app's view of a directory show, or null (logged) when it or its project doesn't validate. */
-	private toView(show: DirectoryShow): ShowView | null {
-		const parts = parsePublicRecordUri(show.uri);
-		const project = this.projects.toView(show.project);
-		const record = readShow(show.record);
+	/** `performer`'s link, when it's `actor`'s own: only a DJ announces their shows, in their own repo. */
+	private async ownLink(actor: Viewer, performer: string): Promise<PerformerLink> {
+		const ref = parsePerformerUri(this.core.rootDid, performer);
+		const link = await this.performers.link(performer);
 
-		if (parts?.collection !== COLLECTION.show || !project || !record) {
+		if (ref?.kind !== 'dj' || !link) throw new NotFoundError('That performer does not exist');
+
+		if (ref.did !== actor.did) throw new ForbiddenError('Only the DJ can announce their own shows');
+
+		return link;
+	}
+
+	/** The performer a directory show names, or null when it doesn't name one. */
+	private performerOf(show: DirectoryShow): string | null {
+		return readShow(show.record)?.performer ?? null;
+	}
+
+	/** The app's view of a directory show, or null (logged) when it doesn't validate or names no performer the site knows. */
+	private toView(show: DirectoryShow, links: Map<string, PerformerLink>): ShowView | null {
+		const parts = parsePublicRecordUri(show.uri);
+		const record = readShow(show.record);
+		const performer = record && links.get(record.performer);
+
+		if (parts?.collection !== COLLECTION.show || !record || !performer) {
 			this.core.logger.warn('skipping an invalid show from the directory', { uri: show.uri });
 
 			return null;
 		}
 
-		const view: ShowView = { uri: show.uri, cid: show.cid, did: parts.did, rkey: parts.rkey, record, project };
+		const view: ShowView = { uri: show.uri, cid: show.cid, did: parts.did, rkey: parts.rkey, record, performer };
 
 		if (show.distanceM !== undefined) view.distanceKm = show.distanceM / 1000;
 

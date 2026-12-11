@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Listing } from '#lib/events.ts';
 import { EVENT_STATUS } from '#lib/shows.ts';
-import { NEON_TIDE } from '#lib/testing/link-matrix.ts';
+import { djLink } from '#lib/testing/shows.ts';
 import type { ShowView } from '#lib/types.ts';
 import { parseSpaceRecordUri, parseSpaceUri } from './atproto/spaces';
 import { upcomingListings } from './events-list';
@@ -24,15 +24,18 @@ let tresor: VenueView;
 
 let hafen: VenueView;
 
+/** Neon Tide, whose shows these are. */
+const NEON_TIDE = djLink('did:plc:neon', 'neon.test', 'Neon Tide');
+
 /** A show announced for Neon Tide, starting at `startsAt`. */
 const show = (rkey: string, startsAt: string): ShowView => ({
 	uri: `at://did:plc:neon/computer.localnetwork.show/${rkey}`,
 	cid: 'c',
 	did: 'did:plc:neon',
 	rkey,
-	project: NEON_TIDE,
+	performer: NEON_TIDE,
 	record: {
-		project: NEON_TIDE.uri,
+		performer: NEON_TIDE.uri,
 		event: { uri: `at://did:plc:neon/community.lexicon.calendar.event/${rkey}`, cid: 'e' },
 		name: rkey,
 		startsAt,

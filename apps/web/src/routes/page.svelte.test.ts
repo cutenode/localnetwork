@@ -2,25 +2,12 @@ import { page, userEvent } from 'vitest/browser';
 import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import headline from '#lib/headline.json' with { type: 'json' };
-import type { ProjectView, ShowView, SupportedTrack } from '#lib/types.ts';
+import { listedDemoDj } from '#lib/testing/listed-performers.ts';
+import { djLink, showOf } from '#lib/testing/shows.ts';
+import type { ShowView, SupportedTrack } from '#lib/types.ts';
 import type { PageData } from './$types';
 import Page from './+page.svelte';
 import { PAGE_META } from '#lib/testing/page-meta.ts';
-
-const project: ProjectView = {
-	uri: 'at://did:plc:root/computer.localnetwork.project/1',
-	rkey: '1',
-	cid: 'c',
-	slug: 'neon-tide',
-	profile: { name: 'Neon Tide', kind: 'solo', genres: ['techno'], location: { city: 'Berlin', country: 'DE' } },
-	managers: [],
-	status: 'active',
-	revision: 1,
-	createdBy: 'did:plc:a',
-	createdAt: '2026-01-01T00:00:00Z',
-	updatedAt: '2026-01-01T00:00:00Z',
-	avatarUrl: null
-};
 
 const base = {
 	social: false as const,
@@ -41,46 +28,34 @@ const base = {
 	]
 };
 
+/** Pirate Signal, the seed's first DJ. */
 const directory = {
-	recent: [project],
-	stats: { active: 12, cities: 10, unclaimed: 3 },
+	recent: [listedDemoDj(0)],
+	stats: { listed: 12, cities: 10 },
 	genres: [{ value: 'techno', count: 2 }],
 	cities: [{ city: 'Berlin', country: 'DE', count: 2 }]
 };
 
-const tidal: ShowView = {
-	uri: 'at://did:plc:neon/computer.localnetwork.show/1',
-	cid: 'c',
-	did: 'did:plc:neon',
-	rkey: '1',
-	project,
-	record: {
-		project: project.uri,
-		event: { uri: 'at://did:plc:neon/community.lexicon.calendar.event/1', cid: 'e' },
-		name: 'Tidal Hours',
-		startsAt: '2026-11-13T23:00:00+01:00',
-		venue: 'Halle Nord',
-		location: { city: 'Berlin', country: 'DE' },
-		createdAt: '2026-11-01T00:00:00Z'
-	}
-};
+const tidal: ShowView = showOf('1', djLink('did:plc:neon', 'neon.test', 'Neon Tide'), {
+	startsAt: '2026-11-13T23:00:00+01:00',
+	endsAt: undefined,
+	tickets: undefined
+});
 
 const tracks: SupportedTrack[] = [{ id: '1', title: 'Night Bus', artist: 'Ferrule', artists: [], supports: 9 }];
 
 const show = (data: PageData) => render(Page, { params: {}, form: null, data });
 
 describe('/', () => {
-	it('searches the directory, and lists new projects, sounds, cities and tools', async () => {
+	it('searches the directory, and lists new DJs, sounds, cities and tools', async () => {
 		await show({ ...base, ...directory });
 		await expect
 			.element(page.getByRole('heading', { level: 1 }))
 			.toHaveAccessibleName(`${headline.verbs[0]} your ${headline.nouns[0]}.`);
 		await expect.element(page.getByRole('search', { name: 'Find DJs' })).toHaveAttribute('action', '/djs');
 		await expect.element(page.getByRole('textbox', { name: 'Sound or name' })).toHaveAttribute('name', 'q');
-		await expect.element(page.getByRole('link', { name: 'Neon Tide' })).toHaveAttribute('href', '/projects/neon-tide');
-		await expect
-			.element(page.getByRole('link', { name: '3 up for claiming' }))
-			.toHaveAttribute('href', '/djs?unclaimed=on');
+		await expect.element(page.getByRole('link', { name: 'Pirate Signal' })).toHaveAttribute('href', '/@pirate.test');
+		await expect.element(page.getByText('12 DJs in 10 cities.')).toBeVisible();
 		await expect.element(page.getByRole('link', { name: 'techno 2' })).toHaveAttribute('href', '/djs?genres=techno');
 		await expect
 			.element(page.getByRole('link', { name: 'Berlin, DE 2' }))
@@ -157,8 +132,26 @@ describe('/', () => {
 		expect(heading.element().textContent).toBe(held);
 	});
 
+	it('browses by city alone, or by sound alone, when the directory has only that', async () => {
+		const { rerender } = await show({ ...base, ...directory, genres: [] });
+		await expect.element(page.getByRole('heading', { name: 'By city' })).toBeVisible();
+		expect(page.getByRole('heading', { name: 'By sound' }).elements()).toHaveLength(0);
+
+		await rerender({ data: { ...base, ...directory, cities: [] } });
+		await expect.element(page.getByRole('heading', { name: 'By sound' })).toBeVisible();
+		expect(page.getByRole('heading', { name: 'By city' }).elements()).toHaveLength(0);
+	});
+
+	it('names only the title of a played track with no artist', async () => {
+		await show({ ...base, ...directory, tracks: Promise.resolve([{ ...tracks[0], artist: undefined }]) });
+
+		const played = page.getByRole('list', { name: 'Most played this month' });
+		await expect.element(played.getByText('Night Bus')).toBeVisible();
+		expect(played.getByText('Ferrule').elements()).toHaveLength(0);
+	});
+
 	it('says so when nothing is listed yet', async () => {
-		await show({ ...base, recent: [], stats: { active: 0, cities: 0, unclaimed: 0 }, genres: [], cities: [] });
+		await show({ ...base, recent: [], stats: { listed: 0, cities: 0 }, genres: [], cities: [] });
 		await expect.element(page.getByText('No DJs listed yet.')).toBeInTheDocument();
 		await expect.element(page.getByRole('heading', { name: 'Find DJs by sound or city' })).not.toBeInTheDocument();
 	});

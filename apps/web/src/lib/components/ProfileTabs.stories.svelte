@@ -1,7 +1,7 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/addon-svelte-csf';
 	import { expect, userEvent, within } from 'storybook/test';
-	import { dj, neon, playsIn, profile, waiting } from '#lib/profile-tabs/stories/fixtures.ts';
+	import { dj, neon, profile, waiting } from '#lib/profile-tabs/stories/fixtures.ts';
 	import { light } from '#lib/testing/light.ts';
 	import { desktop, phone } from '#lib/testing/viewports.ts';
 	import ProfileTabs from './ProfileTabs.svelte';
@@ -11,7 +11,7 @@
 		title: 'Profile tabs/All tabs',
 		component: ProfileTabs,
 		tags: ['autodocs'],
-		args: { profile: neon, sets: undefined, dj, playsIn, requested: null }
+		args: { profile: neon, sets: undefined, dj, requested: null }
 	});
 </script>
 
@@ -22,13 +22,13 @@
 		const canvas = within(canvasElement);
 		const tab = (name: string) => canvas.getByRole('tab', { name });
 
-		await expect(canvas.getAllByRole('tab').map((link) => link.textContent)).toEqual(['About', 'Mixes', 'Sets', 'How they play', 'Plays in']);
+		await expect(canvas.getAllByRole('tab').map((link) => link.textContent)).toEqual(['About', 'Mixes', 'Sets', 'How they play']);
 		await expect(tab('About')).toHaveAttribute('aria-selected', 'true');
 		tab('About').focus();
 		await userEvent.keyboard('{ArrowRight}');
 		await expect(tab('Mixes')).toHaveFocus();
 		await userEvent.keyboard('{End}');
-		await expect(tab('Plays in')).toHaveFocus();
+		await expect(tab('How they play')).toHaveFocus();
 	}}
 />
 
@@ -50,24 +50,14 @@
 <!-- One section shows under its heading, with no tabs to choose between. -->
 <Story
 	name="One section"
-	args={{ profile: profile({}, 'Plays long techno sets in Berlin.'), dj: [], playsIn: [] }}
+	args={{ profile: profile({}, 'Plays long techno sets in Berlin.'), dj: [] }}
 	globals={phone}
 	play={async ({ canvasElement }) => {
 		await expect(within(canvasElement).queryByRole('tablist')).toBeNull();
 	}}
 />
 
-<!-- Sets, stats and projects still on their way, with nothing else to show yet. -->
-<Story name="Loading" args={{ profile: profile({}), dj: waiting, playsIn: waiting }} globals={phone} />
+<!-- Sets and stats still on their way, with nothing else to show yet. -->
+<Story name="Loading" args={{ profile: profile({}), dj: waiting }} globals={phone} />
 
-<Story name="Nothing yet" args={{ profile: profile({}), dj: [], playsIn: [] }} globals={phone} />
-
-<!-- The directory is offline, so the projects they play in can't be listed: that tab is left out. -->
-<Story
-	name="Directory offline"
-	args={{ playsIn: null }}
-	globals={phone}
-	play={async ({ canvasElement }) => {
-		await expect(within(canvasElement).queryByRole('tab', { name: 'Plays in' })).toBeNull();
-	}}
-/>
+<Story name="Nothing yet" args={{ profile: profile({}), dj: [] }} globals={phone} />

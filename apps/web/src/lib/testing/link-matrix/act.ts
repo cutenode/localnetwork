@@ -27,7 +27,6 @@ export default {
 				saved: null,
 				pendingClaim: null,
 				pendingUpdate: null,
-				shows: Promise.resolve([]),
 				follow: Promise.resolve({ followers: 0, following: false })
 			},
 			form: null
@@ -35,7 +34,6 @@ export default {
 	links: {
 		[MEMBERS]: [{ name: '@kai.test', href: '/@kai.test', within: 'How they play' }],
 		"Managers' profiles": [{ name: '@neon.test', href: '/@neon.test', within: 'Managed by' }],
-		'Its press kits': [{ name: 'Press kits', href: '/projects/neon-tide/press-kits' }],
 		'Its mixes': [{ name: 'Tracklist', href: '/projects/neon-tide/mixes/1', within: 'Mixes' }],
 		'Its sets': [SET_PAGE],
 		'Artists in its sets': [SET_ARTIST],

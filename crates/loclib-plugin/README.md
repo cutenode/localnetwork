@@ -19,7 +19,9 @@ results), `net` (fetching through the host), `choose` (asking the user first), `
 an account in a request, see [accounts](#accounts)), `atmosphere` (writing a record in the user's
 Atmosphere account, see [atmosphere](#atmosphere)), `views` (trees, charts, images, sections
 and typed table columns, see [views](#views)) and `plans` (commands planned and confirmed first,
-see [commands](#commands)).
+see [commands](#commands)). What the host applies from an answer is the
+exception to leaving keys out: a key it doesn't know in an edit, an analysis or a provider's
+metadata is refused, naming it.
 
 1. The host's first message is `hello`
    (`{"protocol": "0.2.1", "host": {"name", "version"}, "features": [...]}`, the features it
@@ -799,9 +801,9 @@ To try one in locallibrary, give it the manifest and the program for one run: `l
 --dev-plugin locallibrary-plugin.toml:target/debug/my-plugin plugin list`, or
 `LOCALLIBRARY_DEV_PLUGINS` (`;` between the two on Windows). It holds the manifest to
 `Manifest::validate(false)` and refuses an id one of its own plugins has. `locallibrary plugin
-check locallibrary-plugin.toml -- target/debug/my-plugin` checks the same without running a
-command: the manifest, then `hello` and `describe` (which must answer the manifest exactly), and
-lists the features both sides have. Either way the plugin runs as you, unsandboxed.
+try MANIFEST target/debug/my-plugin` checks the same without running a command:
+the manifest (`Manifest::problems(false)`, every rule it breaks), then `hello` and `describe`
+(which must answer the manifest exactly), and lists the features both sides have. Either way the plugin runs as you, unsandboxed.
 
 Register a function for each kind of hook the manifest needs in `Hooks` (`.on(run_command)`, for
 a `fn(RunCommand, &Host) -> Result<Value, RpcError>`), and `serve` them, with the manifest, over

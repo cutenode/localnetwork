@@ -963,6 +963,7 @@ pub fn sort_tracks_with(tracks: &mut [&Track], keys: &[SortKey], values: Option<
 /// and a blank query, filter, album, playlist or history list is refused rather than taken to
 /// mean every track.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct TrackSelector {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ids: Vec<u32>,

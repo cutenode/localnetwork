@@ -26,6 +26,7 @@ pub fn mix_drive(spec: Option<&str>) -> Result<Device> {
 }
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct IndexMixLibrary {
     /// Default: the only mounted rekordbox drive.
     #[serde(default)]
@@ -56,6 +57,7 @@ pub struct IdentifyMix {
 /// `mix.identify`'s request ([`super::mix_identify_cached`]): the mix, and what to answer with
 /// its report.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct IdentifyMixRequest {
     #[serde(flatten)]
     pub identify: IdentifyMix,
@@ -70,6 +72,7 @@ pub struct IdentifyMixRequest {
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ExportMix {
     #[serde(flatten)]
     pub identify: IdentifyMix,
@@ -117,6 +120,7 @@ fn report_drive(r: &MixReport) -> Option<Device> {
 }
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ReportRef {
     /// The report's id (`mix.reports.list`).
     pub id: String,
@@ -143,6 +147,7 @@ pub fn mix_report_get(store_root: &Path, req: &ReportRef) -> Result<IdentifiedMi
 }
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ReportHtml {
     /// The report's id (`mix.reports.list`).
     pub id: String,
