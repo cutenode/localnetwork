@@ -2855,8 +2855,8 @@ sequenceDiagram
   W->>O: WALK_GATE
   O->>W: ROUND_TRIP, a sign-in tab
   W-->>O: whether the tab came back
-  O-->>W: file to save, or where to open
-  W-->>C: saved, mark
+  O-->>W: file to save and whether it followed, or where to open
+  W-->>C: saved, mark, followed
   P->>W: OPEN_GATES
   G->>W: GATE_PAGE_HELLO
   W->>O: READ_PREFS
