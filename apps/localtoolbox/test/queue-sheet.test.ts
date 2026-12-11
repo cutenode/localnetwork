@@ -75,8 +75,8 @@ describe('the button in the header', () => {
 		expect(clean(queueButton())).toBe('3');
 
 		// Into a tool, and the same button is still there.
-		await click(button('playlist to text'));
-		expect(heading()).toBe('SoundCloud playlist to text');
+		await click(button('Playlist to text'));
+		expect(heading()).toBe('Playlist to text');
 		expect(queueButton()!.getAttribute('aria-label')).toBe('open the session queue: 3 tracks');
 	});
 
@@ -165,6 +165,8 @@ describe('the listed tracks', () => {
 	it('takes one out, leaving its mark alone', async () => {
 		await openApp({ session: queued(), storage: { downloaded: { '/artistb/two': ISO } } });
 		await openQueue();
+		// The list-x, as on "take marked out", so it reads apart from the X that closes the sheet.
+		expect(removeButton('/artistb/two')!.querySelector('svg')!.classList).toContain('lucide-list-x');
 		await click(removeButton('/artistb/two'));
 		expect(permalinks()).toEqual(['/artista/one', '/artistc/three']);
 		expect(chrome.testStore('session').queue.map((item) => item.permalink)).toEqual(['/artista/one', '/artistc/three']);
@@ -357,9 +359,9 @@ describe('handing the batch to another tool', () => {
 		await openApp({ session: queued() });
 		await openQueue();
 
-		await click(sendButton('downloader'));
+		await click(sendButton('Downloader'));
 		expect(localStorage.getItem('pref:source')).toBe('queue');
-		expect(heading()).toBe('third-party downloader');
+		expect(heading()).toBe('Downloader');
 		// The sheet was a way of getting there, not somewhere to come back to.
 		expect(queueSheet()).toBe(null);
 	});
@@ -370,7 +372,7 @@ describe('handing the batch to another tool', () => {
 		await openQueue();
 		expect(text()).not.toMatch(/walk the queue’s gate links/);
 
-		await focusHint(sendButton('downloader'));
+		await focusHint(sendButton('Downloader'));
 		expect(text()).toMatch(/walk the queue’s gate links and save the files/);
 	});
 
@@ -378,8 +380,8 @@ describe('handing the batch to another tool', () => {
 		await openApp({ session: queued() });
 		await openQueue();
 
-		await click(sendButton('playlist to text'));
-		expect(heading()).toBe('SoundCloud playlist to text');
+		await click(sendButton('Playlist to text'));
+		expect(heading()).toBe('Playlist to text');
 		expect(localStorage.getItem('pref:source')).toBe('queue');
 		expect(document.querySelector('textarea')!.value).toMatch(/One/);
 		// The tab is example.com, and nothing asked it for a page.
@@ -388,11 +390,11 @@ describe('handing the batch to another tool', () => {
 
 	it('switches the text tool when that is the one open under the sheet', async () => {
 		await openApp({ session: queued() });
-		await click(button('playlist to text'));
+		await click(button('Playlist to text'));
 		expect(text()).toMatch(/open a SoundCloud playlist, likes or track page/);
 
 		await openQueue();
-		await click(sendButton('playlist to text'));
+		await click(sendButton('Playlist to text'));
 		expect(queueSheet()).toBe(null);
 		expect(document.querySelector('textarea')!.value).toMatch(/One/);
 		expect(
@@ -405,12 +407,12 @@ describe('handing the batch to another tool', () => {
 	it('switches the Downloader when that is the one open under the sheet', async () => {
 		const gated = [track('Artist A', 'One', { details: { purchaseUrl: 'https://hypeddit.com/886rp1' } })];
 		await openApp({ session: queued(gated) });
-		await click(button('downloader'));
+		await click(button('Downloader'));
 		await settle();
 		expect(rows()).toEqual([]);
 
 		await openQueue();
-		await click(sendButton('downloader'));
+		await click(sendButton('Downloader'));
 		await settle();
 		expect(rows().map((li) => clean(li))).toEqual([expect.stringMatching(/Artist A — One/)]);
 	});

@@ -1773,6 +1773,17 @@ describe('filtering', () => {
 		expect(shownRows().map(([count]) => count)).toEqual(['(1)', '(2)', '(1)', '(1)']);
 	});
 
+	it('says what the search matches, and finds tracks by the playlist they came from', async () => {
+		panelChrome({ response: answer(ROWS) });
+		await load();
+		expect(searchBox()!.placeholder).toBe('search title, artist, site or playlist');
+
+		await type(searchBox(), 'my playlist');
+		expect(shownRows().map(([count]) => count)).toEqual(['(1)', '(2)', '(1)', '(1)']);
+		await type(searchBox(), 'other playlist');
+		expect(shownRows()).toEqual([]);
+	});
+
 	// The X inside the box, which is only there while there is something to
 	// clear: the search field's own clear button is hidden (it draws over ours).
 	it('clears the search from the button in the box', async () => {

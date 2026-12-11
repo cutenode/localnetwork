@@ -69,8 +69,18 @@ const warmed = new Map<keyof PageReads, Promise<PageRead<TracksAnswer | DetailsA
  * on the tool it was already opening) starts nothing new.
  */
 export function warmPage(type: keyof PageReads, options?: ReadOptions) {
-	if (warmed.has(type)) return;
-	warmed.set(type, readPage(type, options));
+	void glancePage(type, options);
+}
+
+/**
+ * Warms `type` as `warmPage` does, and returns that read for a look at it that leaves it to the
+ * panel: the menu sums up the page from it, and the tool opened next is handed the same read.
+ */
+export function glancePage<T extends keyof PageReads>(type: T, options?: ReadOptions): Promise<PageRead<PageReads[T]>> {
+	if (!warmed.has(type)) warmed.set(type, readPage(type, options));
+
+	// SAFETY: each type's read is stored under that type, above.
+	return warmed.get(type) as Promise<PageRead<PageReads[T]>>;
 }
 
 /** What a caller sees: the answer typed by the question asked. */

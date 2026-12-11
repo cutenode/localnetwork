@@ -424,9 +424,8 @@ export type PageRead<T> = { data: T; status?: undefined } | { status: string; da
 export interface Tool {
 	/** Its route, and the folder its panel lives in: src/tools/<id>/. */
 	id: string;
+	/** What the menu, the header and every other mention call it: one name, written one way. */
 	name: string;
-	/** The name where there is room for a word or two (the queue sheet's send-to buttons). */
-	short: string;
 	description: string;
 	icon: LucideIcon;
 	/** Its icon tile's background: a `bg-*` class for one of the DJ-data colours. */

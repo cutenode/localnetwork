@@ -8,10 +8,10 @@ body:
     attributes:
       label: Which part?
       options:
-        - SoundCloud playlist to text
+        - Playlist to text
         - Manager
-        - third-party downloader
-        - artists
+        - Downloader
+        - Artists
         - Session queue
         - Settings, or saving and restoring
         - What it paints on the SoundCloud page
@@ -30,7 +30,7 @@ body:
     id: steps
     attributes:
       label: Steps to reproduce
-      description: A link to the page it happened on helps most. For the third-party downloader, the link it was working through.
+      description: A link to the page it happened on helps most. For the Downloader, the link it was working through.
       placeholder: |
         1. Open https://soundcloud.com/...
         2. Open the Manager and press add
