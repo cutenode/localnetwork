@@ -103,9 +103,10 @@ jobs:
       # No --with-deps, here or below: the runner has the libraries Chromium needs, and the fonts it
       # would add come from Ubuntu's mirror, which has taken long enough to cancel the job.
       - run: pnpm exec playwright install chromium
-      # On a pull request whose coverage shards run, they already run the server and client tests, so only the
-      # `large` server tests test:coverage leaves out run here (LOC-1233). Merge groups and pushes don't always run
-      # the shards, so they keep the whole run. The stories stay, since only this job compares their screenshots.
+      # On a pull request whose coverage shards run, they already run the server and client tests and the desktop
+      # stories, comparing their screenshots, so only what test:coverage leaves out runs here: the `large` server tests
+      # and the phone-width stories (LOC-1233). Merge groups and pushes don't always run the shards, so they keep the
+      # whole run.
       - if: github.event_name != 'pull_request' || !inputs.integration
         run: pnpm test
       - if: github.event_name == 'pull_request' && inputs.integration
@@ -113,7 +114,10 @@ jobs:
       # Each story is also compared with its saved screenshots (.storybook/screens.setup.ts), which
       # web-screenshots.yml draws again. Its artifact is named apart from that workflow's, which
       # `pnpm screenshots:pull` reads.
-      - run: pnpm test:storybook
+      - if: github.event_name != 'pull_request' || !inputs.integration
+        run: pnpm test:storybook
+      - if: github.event_name == 'pull_request' && inputs.integration
+        run: pnpm exec vitest run --project storybook-phone --project storybook-tui-phone
       - if: failure()
         uses: ./.github/actions/story-screenshots
         with:
@@ -273,15 +277,19 @@ jobs:
       - run: pnpm exec playwright install chromium
       - name: Pull the HappyView and Postgres images
         run: pnpm happyview:pull
-      # Each test's name as it finishes, so a run that stalls says where (LOC-688); the annotations as well. The stories
-      # run here for coverage without comparing their screenshots (.storybook/screens-browser.ts). A shard covers part
-      # of the app, so its thresholds are zeroed: the merge holds the whole to vite.config.ts's.
+      # Each test's name as it finishes, so a run that stalls says where (LOC-688); the annotations as well. The desktop
+      # stories are compared with their saved screenshots here, as verify compares them (.storybook/screens.setup.ts). A
+      # shard covers part of the app, so its thresholds are zeroed: the merge holds the whole to vite.config.ts's.
       - run: >-
           pnpm test:coverage --shard="$SHARD/2" --reporter=blob --reporter=verbose --reporter=github-actions
           --coverage.thresholds.lines=0 --coverage.thresholds.functions=0
           --coverage.thresholds.statements=0 --coverage.thresholds.branches=0
         env:
           SHARD: ${{ matrix.shard }}
+      - if: failure()
+        uses: ./.github/actions/story-screenshots
+        with:
+          name: story-screenshot-diffs-${{ matrix.shard }}
       # Failed tests too, which the merge reports again.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}

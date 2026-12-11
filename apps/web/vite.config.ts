@@ -97,7 +97,7 @@ const storybookProject = (
 				'./src/lib/testing/console-errors.ts',
 				'./.storybook/screens.setup.ts'
 			],
-			// Without Docker, and in the coverage run, this machine's Chromium, and no comparing
+			// Without Docker, this machine's Chromium, and no comparing
 			// (`.storybook/screens.setup.ts`).
 			provide: { screens: { compare: PINNED, element, captures: FILES_URL } },
 			browser: {
