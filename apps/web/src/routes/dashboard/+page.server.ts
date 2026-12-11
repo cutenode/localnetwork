@@ -5,6 +5,13 @@ import { locallibraryStatus } from '#lib/server/locallibrary.ts';
 import { onboardingData } from '#lib/server/onboarding.ts';
 import type { PageServerLoad } from './$types';
 
+/**
+ * How long the overview holds its first paint for the next nights, longer than the rest: "Next up" is the largest
+ * thing on a phone's first screen, so it paints with the heading when the directory answers in time, and still
+ * streams in when it doesn't.
+ */
+const NIGHTS_MS = 500;
+
 export const load: PageServerLoad = async ({ locals, url, parent }) => {
 	const viewer = requireViewer(locals, url);
 	const { app } = locals;
@@ -48,7 +55,7 @@ export const load: PageServerLoad = async ({ locals, url, parent }) => {
 	const [setup, said, next, steps, published] = await Promise.all([
 		soon(firstRun),
 		soon(summary),
-		soon(nights),
+		soon(nights, NIGHTS_MS),
 		soon(onboardingData(locals, viewer, profile, firstRun)),
 		soon(locallibraryStatus(locals, viewer))
 	]);

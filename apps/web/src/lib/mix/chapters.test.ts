@@ -16,9 +16,9 @@ describe('setChapters', () => {
 			set({
 				title: 'Tidal Hours',
 				tracks: [
-					{ title: 'Night Bus', artist: 'Halo', startSeconds: 300, recordingMbId: MBID },
-					{ title: 'Opener', artists: [{ artistName: 'Ana' }, { artistName: 'Bo' }], startSeconds: 0 },
-					{ title: 'No start', artist: 'Halo' },
+					{ trackName: 'Night Bus', artist: 'Halo', startSeconds: 300, recordingMbId: MBID },
+					{ trackName: 'Opener', artists: [{ artistName: 'Ana' }, { artistName: 'Bo' }], startSeconds: 0 },
+					{ trackName: 'No start', artist: 'Halo' },
 					{ unidentified: true, startSeconds: 600 },
 					{ startSeconds: 900 }
 				]
@@ -38,7 +38,7 @@ describe('setChapters', () => {
 	});
 
 	it('names a set by where it was, or not at all, and has no chapters without starts', () => {
-		expect(setChapters(set({ venue: 'Halle Nord', tracks: [{ title: 'x' }] }))).toEqual({
+		expect(setChapters(set({ venue: 'Halle Nord', tracks: [{ trackName: 'x' }] }))).toEqual({
 			version: '1.2.0',
 			title: 'Halle Nord',
 			chapters: []

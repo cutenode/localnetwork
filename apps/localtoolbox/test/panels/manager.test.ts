@@ -8,6 +8,7 @@ import {
 	byLabel,
 	chooseOption,
 	click,
+	description,
 	extraction,
 	focusHint,
 	listedTracks,
@@ -1505,10 +1506,12 @@ describe('preferences', () => {
 			])
 		});
 		await load();
-		expect((await openSelect('sort order')).map((option) => option.textContent.trim())).toEqual([
-			'by site',
-			'list order'
-		]);
+		const offered = (await openSelect('sort order')).map((option) => option.textContent.trim());
+		expect(offered).toEqual(['by site', 'list order']);
+
+		// The hint says what each order does, so an order added without a line there fails here.
+		for (const order of offered) expect(description('sort order')).toContain(order);
+
 		// By site, a track with two links is a row under each of them.
 		expect(sections().map((section) => section.heading)).toEqual(['soundcloud.com', 'hypeddit.com']);
 

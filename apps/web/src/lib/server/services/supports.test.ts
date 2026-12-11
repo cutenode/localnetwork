@@ -15,7 +15,7 @@ const SEPTEMBER = new Date('2026-09-20T12:00:00Z');
 
 const ferrule = { artistName: 'Ferrule', artistMbId: 'mbid:2a8e4f60-1c3b-4d7e-9a05-6b1f0c2d3e41' };
 
-const nightBus = { title: 'Night Bus', artist: 'Ferrule', artists: [ferrule], isrc: 'DEA622600101' };
+const nightBus = { trackName: 'Night Bus', artist: 'Ferrule', artists: [ferrule], isrc: 'DEA622600101' };
 
 describe('SupportService', () => {
 	let t: Awaited<ReturnType<typeof createTestServices>>;
@@ -51,8 +51,8 @@ describe('SupportService', () => {
 	it('charts a month in one city, and lists the cities', async () => {
 		for (const did of DJS) {
 			await play(did, '2026-09-12', 'Berlin', [nightBus]);
-			await play(did, '2026-08-30', 'Berlin', [{ title: 'August', artist: 'Ferrule' }]);
-			await play(did, '2026-09-13', 'Potsdam', [{ title: 'Potsdam', artist: 'Ferrule' }]);
+			await play(did, '2026-08-30', 'Berlin', [{ trackName: 'August', artist: 'Ferrule' }]);
+			await play(did, '2026-09-13', 'Potsdam', [{ trackName: 'Potsdam', artist: 'Ferrule' }]);
 		}
 
 		const charts = await t.supports.charts(
@@ -97,7 +97,7 @@ describe('SupportService', () => {
 	});
 
 	it('finds artists by name, and nothing for one no set credits', async () => {
-		await play(DJS[0], '2026-09-12', 'Berlin', [nightBus, { title: 'Halogen', artist: 'Two Rooms' }]);
+		await play(DJS[0], '2026-09-12', 'Berlin', [nightBus, { trackName: 'Halogen', artist: 'Two Rooms' }]);
 
 		expect((await t.supports.search('ferr')).map((artist) => artist.name)).toEqual(['Ferrule']);
 		expect((await t.supports.search('')).map((artist) => artist.name).sort()).toEqual(['Ferrule', 'Two Rooms']);

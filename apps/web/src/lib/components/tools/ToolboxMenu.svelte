@@ -36,6 +36,9 @@
 
 	const tabs: HTMLButtonElement[] = $state([]);
 
+	/** The pad under the pointer, whose capture loads after a moment. */
+	let pointed = $state<number>();
+
 	function onkeydown(event: KeyboardEvent) {
 		if (event.ctrlKey || event.metaKey || event.altKey) return;
 
@@ -72,6 +75,8 @@
 				]}
 				{onkeydown}
 				onclick={() => (selected = i)}
+				onpointerenter={() => (pointed = i)}
+				onpointerleave={() => (pointed = undefined)}
 			>
 				<span aria-hidden="true" class={['grid size-10 shrink-0 place-items-center rounded-lg text-black', tile]}><Glyph class="size-5" /></span>
 				<span class="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -84,7 +89,7 @@
 		{/each}
 	</div>
 	<div role="tabpanel" id="{id}-panel" aria-labelledby="{id}-tab-{selected}">
-		<Screen captures={items.map(({ capture }) => capture)} {selected} />
+		<Screen captures={items.map(({ capture }) => capture)} {selected} {pointed} />
 	</div>
 </div>
 

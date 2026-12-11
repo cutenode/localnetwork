@@ -42,15 +42,14 @@ async function recipient(locals: App.Locals, viewer: Viewer, url: URL) {
 	const { app } = locals;
 	const { uri, ref } = named(locals, url);
 
-	const [listing, profile, account] = await Promise.all([
-		app.djListings.get(ref.did),
-		app.profiles.get(ref.did),
-		app.accounts.view(ref.did)
-	]);
+	const [listing, profile] = await Promise.all([app.djListings.get(ref.did), app.profiles.get(ref.did)]);
 
 	const performer = takesInquiries(listing, profile) ? profile?.record.performer : undefined;
 
-	if (!profile || !performer) error(404, 'Pick a DJ to contact first');
+	// The account is looked up only for a DJ who takes inquiries, so `?performer=` can't have the site resolve any DID.
+	const account = profile && performer ? await app.accounts.view(ref.did) : undefined;
+
+	if (!profile || !performer || !account) error(404, 'Pick a DJ to contact first');
 
 	if (ref.did === viewer.did) redirect(303, profileHref(account));
 	const { name, location } = profile.record.basics;

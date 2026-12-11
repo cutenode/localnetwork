@@ -1,0 +1,140 @@
+import { cdp, page, userEvent } from 'vitest/browser';
+import { afterEach, describe, expect, it } from 'vitest';
+import { render } from 'vitest-browser-svelte';
+import { applyColorScheme, COLOR_SCHEME_COOKIE, COLOR_SCHEMES, sweepIn, type ColorScheme } from '#lib/color-scheme.ts';
+import ModeSwitch from './ModeSwitch.svelte';
+// Where the blob sits and how the icons move is down to the site's classes, so the test draws with them.
+import '../../routes/layout.css';
+
+const labels = { auto: 'Match system', dark: 'Dark', light: 'Light', green: 'Green' };
+
+// Each call sets every emulated media feature, so one left out goes back to the browser's own.
+const emulate = (features: { name: 'prefers-reduced-motion' | 'forced-colors'; value: string }[]) =>
+	cdp().send('Emulation.setEmulatedMedia', { features });
+
+const reducedMotion = () => emulate([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+
+const show = (scheme: ColorScheme) => render(ModeSwitch, { scheme, label: 'Colors', labels, onpick: () => {} });
+
+const centerX = (el: Element) => {
+	const box = el.getBoundingClientRect();
+
+	return box.left + box.width / 2;
+};
+
+// The accent blob is drawn behind the buttons and hidden from screen readers, so it's found by where it sits.
+const blob = () =>
+	page.getByRole('radiogroup', { name: 'Colors' }).element().querySelector(':scope > span[aria-hidden]');
+
+const icon = (name: string) => page.getByRole('radio', { name }).element().querySelector('svg');
+
+const root = document.documentElement;
+
+/** The root layout's onpick: the mode, swept in when there's a point to sweep from. */
+const switchPage = (scheme: ColorScheme, from?: { x: number; y: number }) =>
+	sweepIn(() => applyColorScheme(scheme), from);
+
+/** The mode switch's sweeps running on the page. */
+const sweeps = () =>
+	document
+		.getAnimations()
+		.filter(({ effect }) => effect instanceof KeyframeEffect && effect.pseudoElement === '::view-transition-new(root)');
+
+/** Waits two frames, long enough for a view transition to start its animations. */
+const nextFrames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+afterEach(async () => {
+	for (const animation of document.getAnimations()) animation.finish();
+	await emulate([]);
+	root.classList.remove(...COLOR_SCHEMES);
+	document.cookie = `${COLOR_SCHEME_COOKIE}=; path=/; max-age=0`;
+});
+
+describe('ModeSwitch', () => {
+	it('sits the blob under the current mode, and moves it when the mode changes', async () => {
+		const { rerender } = await show('light');
+		expect(centerX(blob()!)).toBeCloseTo(centerX(page.getByRole('radio', { name: 'Light' }).element()), 0);
+
+		await rerender({ scheme: 'green' });
+		document.getAnimations().forEach((animation) => animation.finish());
+		await expect
+			.poll(() => centerX(blob()!))
+			.toBeCloseTo(centerX(page.getByRole('radio', { name: 'Green' }).element()), 0);
+	});
+
+	it('tilts an icon under the pointer', async () => {
+		await show('dark');
+		await userEvent.hover(page.getByRole('radio', { name: 'Light' }));
+		await expect.poll(() => getComputedStyle(icon('Light')!).rotate).not.toBe('none');
+	});
+
+	it('holds the icons still under reduced motion', async () => {
+		await reducedMotion();
+		await show('dark');
+		await userEvent.hover(page.getByRole('radio', { name: 'Light' }));
+		const style = getComputedStyle(icon('Light')!);
+		expect([style.rotate, style.translate]).toEqual(['none', 'none']);
+	});
+
+	it('springs the blob across in 300ms', async () => {
+		const { rerender } = await show('light');
+		// Where it starts, read before the change so the browser has a position to move it from.
+		expect(centerX(blob()!)).toBeCloseTo(centerX(page.getByRole('radio', { name: 'Light' }).element()), 0);
+
+		await rerender({ scheme: 'green' });
+		const [move] = blob()!.getAnimations();
+
+		expect(move?.effect?.getTiming().duration).toBe(300);
+	});
+
+	it('moves the blob at once under reduced motion', async () => {
+		await reducedMotion();
+		const { rerender } = await show('light');
+		expect(centerX(blob()!)).toBeCloseTo(centerX(page.getByRole('radio', { name: 'Light' }).element()), 0);
+
+		await rerender({ scheme: 'green' });
+		expect(blob()!.getAnimations()).toEqual([]);
+		expect(centerX(blob()!)).toBeCloseTo(centerX(page.getByRole('radio', { name: 'Green' }).element()), 0);
+	});
+
+	it('outlines the picked mode in forced colors, where the blob is painted over', async () => {
+		await emulate([{ name: 'forced-colors', value: 'active' }]);
+		await show('light');
+
+		const outline = (name: string) => {
+			const style = getComputedStyle(page.getByRole('radio', { name }).element());
+
+			return [style.outlineStyle, style.outlineWidth];
+		};
+
+		expect(outline('Light')).toEqual(['solid', '2px']);
+		expect(outline('Dark')[0]).toBe('none');
+	});
+
+	it('leaves the picked mode unoutlined outside forced colors', async () => {
+		await show('light');
+		expect(getComputedStyle(page.getByRole('radio', { name: 'Light' }).element()).outlineStyle).toBe('none');
+	});
+
+	it('switches the page without the sweep on an arrow key pick', async () => {
+		root.classList.add('dark');
+		await render(ModeSwitch, { scheme: 'dark', label: 'Colors', labels, onpick: switchPage });
+		page.getByRole('radio', { name: 'Dark' }).element().focus();
+
+		await userEvent.keyboard('{ArrowRight}');
+		await nextFrames();
+
+		expect([...root.classList]).toEqual(['light']);
+		expect(sweeps()).toEqual([]);
+	});
+
+	it('sweeps a clicked pick in from its button', async () => {
+		root.classList.add('dark');
+		await render(ModeSwitch, { scheme: 'dark', label: 'Colors', labels, onpick: switchPage });
+
+		await userEvent.click(page.getByRole('radio', { name: 'Light' }));
+
+		await expect.poll(sweeps).toHaveLength(1);
+		expect([...root.classList]).toEqual(['light']);
+	});
+});

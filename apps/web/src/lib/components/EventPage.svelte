@@ -118,8 +118,9 @@
 	{#snippet children(view)}
 		{#if edit.status === 'draft' && !view.visitor}<div class="container-page pt-6"><p class="notice notice-info">This is a draft. Only the party's people can see it.</p></div>{/if}
 		<div class="border-b border-line">
-			<div class="container-page flex flex-col gap-5 py-10 sm:flex-row sm:items-end sm:py-14">
-				<div class="flex min-w-0 flex-1 flex-col gap-2">
+			<!-- The RSVP side wraps under the title when both don't fit, so a wide notice can't squeeze the title to nothing. -->
+			<div class="container-page flex flex-col gap-5 py-10 sm:flex-row sm:flex-wrap sm:items-end sm:py-14">
+				<div class="flex min-w-0 flex-1 flex-col gap-2 sm:flex-[999_1_15rem]">
 					<p class="text-small"><a class="entity-link text-fg-soft" href={party.href}>{party.name}</a></p>
 					<h1 class={['text-title', isCancelled && !view.editing && 'text-muted line-through']}>
 						{#if view.editing}<InlineText name="name" label="Name" required placeholder="Event name" value={view.value('name', event?.name ?? '')} error={view.error('name')} readonly={view.busy} class="text-title" />{:else}{event?.name}{/if}

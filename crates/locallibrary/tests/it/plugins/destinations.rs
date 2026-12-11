@@ -17,7 +17,7 @@ use locallibrary::op::AnyPlanned;
 use locallibrary::paths;
 use locallibrary::profile::ProfilePrefs;
 use locallibrary::scrub::{self, RepairSource};
-use locallibrary::sets::{Recording, Set, SetBook, SetEntry};
+use locallibrary::sets::{LINK_LIMIT, Recording, Set, SetBook, SetEntry, SetLink};
 use locallibrary::sync::{self, PullOptions};
 use loclib_plugin::StrongRef;
 
@@ -308,19 +308,17 @@ fn a_set_is_published_after_its_dry_run_and_keeps_its_link() {
         ])
     );
     assert!(!asked[0].contains("never published"), "a set's notes stay here");
-    assert_eq!(SetBook::load(&f.store).unwrap().sets[0].link, None, "a dry run publishes nothing");
+    assert_eq!(SetBook::load(&f.store).unwrap().sets[0].links, [], "a dry run publishes nothing");
     let done = plan.apply(Some(&f.store), &Ctx::silent()).unwrap();
     let url = format!("https://sets.example/{}", s.id);
     assert_eq!(done.url.as_deref(), Some(url.as_str()));
     let kept = SetBook::load(&f.store).unwrap().sets.remove(0);
-    assert_eq!(
-        (kept.link.as_deref(), kept.link_name.as_deref()),
-        (Some(url.as_str()), Some("Nowhere")),
-        "the host keeps the link"
-    );
-    // Published again, the link it has is replaced: said so, and destructive.
+    let nowhere = SetLink { uri: url.clone(), name: Some("Nowhere".into()), from: Some("echo:nowhere".into()) };
+    assert_eq!(kept.links, [nowhere], "the host keeps the link");
+    // Published again, the link this destination gave is replaced: said so, and destructive.
     let again = f.plugins.publish_plan("echo:nowhere", &s.id, &[], &f.store, &Ctx::silent()).unwrap();
-    assert!(again.destructive && again.summary.contains(&format!("replace its link {url}")), "{:?}", again.summary);
+    let said = format!("replace the link it gave last time, {url}");
+    assert!(again.destructive && again.summary.contains(&said), "{:?}", again.summary);
     // Changed since it was planned: planned again.
     let mut book = SetBook::load(&f.store).unwrap();
     book.sets[0].updated_at = Utc::now() + chrono::Duration::seconds(5);
@@ -360,6 +358,65 @@ fn tracks_the_profile_hides_or_hide_names_are_published_without_their_names() {
     assert_eq!(e.code(), "stale_plan", "{e}");
 }
 
+/// One set published at two destinations keeps a link from each, in `sets.json` and in its
+/// record on the account; publishing again at one replaces only the link it gave.
+#[cfg(feature = "account")]
+#[test]
+fn a_set_published_at_two_destinations_keeps_both_links_and_publishes_them() {
+    use crate::session::{DID, session_json, sign_in_as};
+    use locallibrary::flags::keys;
+    let answer = "\n[[contributes.settings]]\nkey = \"answer\"\ntitle = \"Answer\"\ntype = \"string\"\n";
+    let elsewhere = "\n[[contributes.destinations]]\nname = \"elsewhere\"\ntitle = \"Elsewhere\"\nkind = \"set\"\n";
+    let f = Fixture::new(|dir| vec![spec(dir, &format!("{ECHO}{answer}{elsewhere}"), &[])], Options::default());
+    let s = set(&f.store, f.store.root());
+    let publish = |at: &str| {
+        let plan = f.plugins.publish_plan(at, &s.id, &[], &f.store, &Ctx::silent()).unwrap();
+        plan.apply(Some(&f.store), &Ctx::silent()).unwrap();
+    };
+    // The test plugin says the set is where its `answer` setting says, or echo's own place without one.
+    let answer_at = |url: &str| {
+        let said = json!({ "url": url, "name": "Elsewhere" }).to_string();
+        f.plugins.set_setting("echo", &f.store, "answer", Some(said.into())).unwrap();
+    };
+    let nowhere = SetLink {
+        uri: format!("https://sets.example/{}", s.id),
+        name: Some("Nowhere".into()),
+        from: Some("echo:nowhere".into()),
+    };
+    let elsewhere =
+        |uri: &str| SetLink { uri: uri.into(), name: Some("Elsewhere".into()), from: Some("echo:elsewhere".into()) };
+
+    publish("echo:nowhere");
+    answer_at("https://elsewhere.example/friday");
+    publish("echo:elsewhere");
+    let links = SetBook::load(&f.store).unwrap().sets.remove(0).links;
+    assert_eq!(links, [nowhere.clone(), elsewhere("https://elsewhere.example/friday")]);
+    answer_at("https://elsewhere.example/friday-again");
+    publish("echo:elsewhere");
+    let links = SetBook::load(&f.store).unwrap().sets.remove(0).links;
+    assert_eq!(links, [nowhere.clone(), elsewhere("https://elsewhere.example/friday-again")], "only its link");
+
+    let pds = crate::mock_pds::MockPds::start();
+    locallibrary::testing::directory_on_this_thread(Some(pds.url.clone()));
+    locallibrary::testing::flags_answered(f.store.root(), &[keys::ATMOSPHERE_PUBLISHING]);
+    let scopes = "atproto repo:computer.localnetwork.dj.set rpc:computer.localnetwork.directory.requestIndex?aud=*";
+    sign_in_as(
+        f.store.root(),
+        session_json(DID, "s1", &pds.url, scopes, Some("refresh-1"), "2099-01-01T00:00:00.000Z"),
+    );
+    let req = api::SetPublishRequest { set: s.id.clone(), hide: vec![] };
+    assert!(api::set_publish_apply(f.store.root(), &req).unwrap().written);
+    let (record, _) = pds.record(DID, "computer.localnetwork.dj.set", &s.id).unwrap();
+    assert_eq!(
+        record["links"],
+        json!([
+            { "uri": nowhere.uri, "name": "Nowhere" },
+            { "uri": "https://elsewhere.example/friday-again", "name": "Elsewhere" },
+        ])
+    );
+    locallibrary::testing::directory_on_this_thread(None);
+}
+
 #[test]
 fn a_set_is_published_only_with_its_recording_at_a_set_destination() {
     let f = Fixture::new(
@@ -384,7 +441,7 @@ fn a_set_is_published_only_with_its_recording_at_a_set_destination() {
         e,
         "the Echo plugin failed: it says the set is at \"javascript:alert(1)\", which isn't an https:// address"
     );
-    assert_eq!(SetBook::load(&f.store).unwrap().sets[0].link, None);
+    assert_eq!(SetBook::load(&f.store).unwrap().sets[0].links, []);
     // So is a record that isn't one, or a name too long for the link, and nothing of the answer
     // is kept.
     let refused = [
@@ -410,7 +467,7 @@ fn a_set_is_published_only_with_its_recording_at_a_set_destination() {
         let e = plan.apply(Some(&f.store), &Ctx::silent()).unwrap_err().to_string();
         assert_eq!(e, format!("the Echo plugin failed: {why}"));
         let kept = SetBook::load(&f.store).unwrap().sets.remove(0);
-        assert_eq!((kept.link, kept.link_name, kept.recording_record), (None, None, None));
+        assert_eq!((kept.links, kept.recording_record), (vec![], None));
     }
     // Saying nowhere, the set keeps no link, and a name without one isn't kept; a record it gives
     // is.
@@ -421,7 +478,7 @@ fn a_set_is_published_only_with_its_recording_at_a_set_destination() {
         let done = plan.apply(Some(&f.store), &Ctx::silent()).unwrap();
         assert_eq!((done.url, done.name, &done.record), (None, None, &record));
         let kept = SetBook::load(&f.store).unwrap().sets.remove(0);
-        assert_eq!((kept.link, kept.link_name, kept.recording_record), (None, None, record));
+        assert_eq!((kept.links, kept.recording_record), (vec![], record));
     }
     std::fs::remove_file(&s.recording.as_ref().unwrap().path).unwrap();
     let e = f.plugins.publish_plan("echo:nowhere", "last", &[], &f.store, &Ctx::silent()).err().unwrap();
@@ -481,6 +538,10 @@ fn prop_a_set_is_published_as_its_dry_run_said(tc: TestCase) {
     let hidden_artists = vec!["Hidden".to_string()];
     ProfilePrefs { hidden_artists, ..ProfilePrefs::default() }.save(&f.store).unwrap();
     let link = tc.draw(gs::optional(gs::just("https://old.example/friday")));
+    // The link it has: this destination's, or one the DJ added.
+    let from_here = tc.draw(gs::booleans());
+    let old = link.map(|uri| SetLink { uri: uri.into(), name: None, from: from_here.then(|| "echo:nowhere".into()) });
+    let replaced = link.filter(|_| from_here);
     // 0: on this computer, 1: gone since, 2: none.
     let recording_is = tc.draw(gs::sampled_from(vec![0, 0, 0, 1, 2]));
     let recording = f.store.root().join("friday.wav");
@@ -503,7 +564,7 @@ fn prop_a_set_is_published_as_its_dry_run_said(tc: TestCase) {
         date,
         recording: (recording_is < 2).then(|| Recording { path: recording.clone(), report: None }),
         notes: Some("never published".into()),
-        link: link.map(String::from),
+        links: old.iter().cloned().collect(),
         tracks: entries.collect(),
         created_at: Utc::now(),
         updated_at: Utc::now(),
@@ -579,7 +640,7 @@ fn prop_a_set_is_published_as_its_dry_run_said(tc: TestCase) {
     let mut summary = vec![format!("publish {heading} ({n} tracks) and its recording at Nowhere, saying where")];
     summary.extend(notes);
     summary.extend(would_be.map(|u| format!("it would be at {u}")));
-    summary.extend(link.map(|l| format!("replace its link {l}")));
+    summary.extend(replaced.map(|l| format!("replace the link it gave last time, {l}")));
     assert_eq!(plan.summary, summary);
     // Each once.
     let mut warnings = match &answer {
@@ -588,8 +649,8 @@ fn prop_a_set_is_published_as_its_dry_run_said(tc: TestCase) {
     };
     warnings.dedup();
     assert_eq!(plan.warnings, warnings);
-    assert_eq!((plan.operation(), plan.tracks, plan.destructive), ("echo.publish.nowhere", n, link.is_some()));
-    assert_eq!((plan.url.as_deref(), plan.replaces.as_deref(), &plan.recording), (would_be, link, &recording));
+    assert_eq!((plan.operation(), plan.tracks, plan.destructive), ("echo.publish.nowhere", n, replaced.is_some()));
+    assert_eq!((plan.url.as_deref(), plan.replaces.as_deref(), &plan.recording), (would_be, replaced, &recording));
     let sent = asked();
     assert!(!sent.contains("never published"), "a set's notes stay here");
     let sent: Value = serde_json::from_str(sent.trim_end().strip_prefix("set/publish ").unwrap()).unwrap();
@@ -619,7 +680,7 @@ fn prop_a_set_is_published_as_its_dry_run_said(tc: TestCase) {
         details["title"] = "Friday".into();
     }
     assert_eq!((&sent["dry_run"], &sent["set"], &sent["tracklist"]), (&json!(true), &details, &json!(tracklist)));
-    assert_eq!(SetBook::load(&f.store).unwrap().sets[0].link.as_deref(), link, "a dry run publishes nothing");
+    assert_eq!(SetBook::load(&f.store).unwrap().sets[0].links, s.links, "a dry run publishes nothing");
 
     // Changed since it was planned, or not.
     let changed = tc.draw(gs::sampled_from(vec![None, None, None, Some("set"), Some("recording"), Some("profile")]));
@@ -636,9 +697,9 @@ fn prop_a_set_is_published_as_its_dry_run_said(tc: TestCase) {
     let done = plan.apply(Some(&f.store), &Ctx::silent());
     let now = || {
         let set = SetBook::load(&f.store).unwrap().sets.remove(0);
-        (set.link, set.link_name, set.recording_record)
+        (set.links, set.recording_record)
     };
-    let before = (link.map(String::from), None, None);
+    let before = (s.links.clone(), None);
     if changed.is_some() {
         assert_eq!(done.unwrap_err().code(), "stale_plan");
         assert_eq!(now(), before);
@@ -673,11 +734,11 @@ fn prop_a_set_is_published_as_its_dry_run_said(tc: TestCase) {
     assert_eq!((done.set.as_str(), done.url.as_deref()), (s.id.as_str(), published));
     assert_eq!((&done.name, &done.record), (&name, &record));
     assert_eq!(done.warnings, answer.map(|(.., w)| w).unwrap_or_default());
-    let kept = match published {
-        Some(url) => (Some(url.to_string()), name),
-        None => (before.0, None),
-    };
-    assert_eq!(now(), (kept.0, kept.1, record), "the host keeps where it's published, and the record");
+    // A link it gives takes the place of the one it gave before, after the ones the DJ added.
+    let mut kept: Vec<SetLink> = old.into_iter().filter(|l| l.from.is_none()).collect();
+    kept.extend(published.map(|uri| SetLink { uri: uri.into(), name, from: Some("echo:nowhere".into()) }));
+    let kept = if published.is_some() { kept } else { before.0 };
+    assert_eq!(now(), (kept, record), "the host keeps where it's published, and the record");
 }
 
 /// How long the mock service's tokens last in
@@ -1093,7 +1154,7 @@ fn a_recording_stops_being_sent_once_publishing_is_cancelled() {
     drop(stopped);
     let read = server.join().unwrap();
     assert!(read < size / 2, "{read} of {size} sent");
-    assert_eq!(SetBook::load(&f.store).unwrap().sets[0].link, None);
+    assert_eq!(SetBook::load(&f.store).unwrap().sets[0].links, []);
 }
 
 /// What publishing a set meets, as
@@ -1128,8 +1189,10 @@ enum Publishing {
     RecordOnly,
     /// It says nothing of where it is.
     Nowhere,
-    /// The set has a link already, which publishing replaces.
+    /// The destination published the set before, so publishing replaces the link it gave.
     Relinked,
+    /// The set has as many links as it publishes, none of them the destination's.
+    TooManyLinks,
     /// It says the recording is a record that isn't one.
     NotARecord,
     /// Its upload fails once it's real (a dry run only warns).
@@ -1161,6 +1224,7 @@ fn prop_publishing_a_set_that_cant_be_planned_or_kept_fails_saying_why(tc: TestC
         Publishing::RecordOnly,
         Publishing::Nowhere,
         Publishing::Relinked,
+        Publishing::TooManyLinks,
         Publishing::NotARecord,
         Publishing::UploadFails,
         Publishing::HideMissing,
@@ -1198,7 +1262,13 @@ fn prop_publishing_a_set_that_cant_be_planned_or_kept_fails_saying_why_case(tc: 
         Publishing::ProfileUnreadable => std::fs::write(f.store.root().join("profile.json"), "damaged").unwrap(),
         Publishing::Relinked => {
             let mut book = SetBook::load(&f.store).unwrap();
-            book.sets[0].link = Some(url.clone());
+            book.sets[0].links = vec![SetLink { uri: url.clone(), name: None, from: Some("echo:nowhere".into()) }];
+            book.save(&f.store).unwrap();
+        }
+        Publishing::TooManyLinks => {
+            let mut book = SetBook::load(&f.store).unwrap();
+            let added = |i| SetLink { uri: format!("https://added.example/{i}"), name: None, from: None };
+            book.sets[0].links = (0..LINK_LIMIT).map(added).collect();
             book.save(&f.store).unwrap();
         }
         Publishing::UploadFails => {
@@ -1212,7 +1282,7 @@ fn prop_publishing_a_set_that_cant_be_planned_or_kept_fails_saying_why_case(tc: 
     let code = match publishing {
         Publishing::UnknownSet => Some("not_found"),
         Publishing::SetsUnreadable | Publishing::ProfileUnreadable => Some("parse"),
-        Publishing::Fails | Publishing::HideMissing => Some("invalid"),
+        Publishing::Fails | Publishing::HideMissing | Publishing::TooManyLinks => Some("invalid"),
         _ => None,
     };
     if let Some(code) = code {
@@ -1223,10 +1293,12 @@ fn prop_publishing_a_set_that_cant_be_planned_or_kept_fails_saying_why_case(tc: 
         Publishing::UploadFails => {
             assert!(planned.warnings.iter().any(|w| w.contains("127.0.0.1")), "{:?}", planned.warnings);
             assert!(planned.apply(Some(&f.store), &Ctx::silent()).is_err());
-            return assert_eq!(SetBook::load(&f.store).unwrap().sets[0].link, None);
+            return assert_eq!(SetBook::load(&f.store).unwrap().sets[0].links, []);
         }
         Publishing::Relinked => {
-            assert!(planned.destructive && planned.summary.contains(&format!("replace its link {url}")));
+            assert!(
+                planned.destructive && planned.summary.contains(&format!("replace the link it gave last time, {url}"))
+            );
         }
         _ => {}
     }
@@ -1234,7 +1306,7 @@ fn prop_publishing_a_set_that_cant_be_planned_or_kept_fails_saying_why_case(tc: 
         let done = planned.apply(Some(&f.store), &Ctx::silent()).unwrap();
         let kept = SetBook::load(&f.store).unwrap().sets.remove(0);
         let record = (publishing == Publishing::RecordOnly).then_some(record);
-        assert_eq!((done.url, kept.link, kept.recording_record), (None, None, record));
+        assert_eq!((done.url, kept.links, kept.recording_record), (None, vec![], record));
         return;
     }
     if !matches!(publishing, Publishing::NotHttps | Publishing::NotARecord) {
@@ -1273,13 +1345,14 @@ fn prop_publishing_a_set_that_cant_be_planned_or_kept_fails_saying_why_case(tc: 
             let done = applied.unwrap();
             assert_eq!((done.url.as_deref(), done.name.as_deref()), (Some(url.as_str()), Some(link.as_str())));
             let kept = SetBook::load(&f.store).unwrap().sets.remove(0);
-            assert_eq!((kept.link, kept.recording_record), (Some(url), Some(record)));
+            let link = SetLink { uri: url, name: Some(link), from: Some("echo:nowhere".into()) };
+            assert_eq!((kept.links, kept.recording_record), (vec![link], Some(record)));
             return;
         }
     };
     assert_eq!(applied.err().unwrap().code(), expected, "{publishing:?}");
     if publishing != Publishing::SetsUnreadableLater {
-        assert_eq!(SetBook::load(&f.store).unwrap().sets[0].link, None);
+        assert_eq!(SetBook::load(&f.store).unwrap().sets[0].links, []);
     }
 }
 

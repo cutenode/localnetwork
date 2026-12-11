@@ -108,7 +108,8 @@
 	<div class="flex flex-wrap gap-4 sm:items-end">
 		<div class="grow basis-56 sm:grow-0">
 			<label class="label" for="travelRadiusKm">Will travel up to (km)</label>
-			<input id="travelRadiusKm" class="input" type="number" name="travelRadiusKm" min="0" max="20000" bind:value={fields.travelRadiusKm} />
+			<!-- A distance means nothing to someone who goes anywhere, so it is off, and not posted, while they do. -->
+			<input id="travelRadiusKm" class="input disabled:cursor-not-allowed disabled:opacity-50" type="number" name="travelRadiusKm" min="0" max="20000" bind:value={fields.travelRadiusKm} disabled={fields.international} />
 		</div>
 		<label class="flex min-h-11 grow basis-56 items-center gap-2.5 text-small text-fg-soft">
 			<input type="checkbox" class="checkbox" name="international" bind:checked={fields.international} /> Open to international bookings

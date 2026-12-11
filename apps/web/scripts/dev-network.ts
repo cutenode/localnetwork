@@ -191,7 +191,7 @@ async function main() {
 		});
 	}
 
-	// neon.test's own records, as locallibrary would publish them: playing stats and recent sets.
+	// neon.test's own records, as locallibrary would publish them: library stats and recent sets.
 	const neon = new AtpAgent({ service: pds.url });
 	await neon.login({ identifier: 'neon.test', password: 'neon-pass' });
 	await neon.com.atproto.repo.putRecord({
@@ -477,8 +477,10 @@ async function main() {
 
 	// The root's press kits name a DJ's profile, not a project, so HappyView keeps them without waiting for the app.
 	// It reads them before the app starts, since the app reads them at boot and keeps them for a minute.
-	await backfill(directory, [{ collection: COLLECTION.epk, did: root.did }]);
-	log('HappyView has the demo press kits');
+	const unreadKits = await backfill(directory, [{ collection: COLLECTION.epk, did: root.did }]);
+
+	if (unreadKits.length) console.error(`HappyView didn't read every demo press kit: ${unreadKits.join(', ')}`);
+	else log('HappyView has the demo press kits');
 	void backfillSeeds(directory, projectUris, [
 		{ collection: COLLECTION.djProfile, did: dids['neon.test'] },
 		{ collection: COLLECTION.profile, did: dids['neon.test'] },
@@ -568,32 +570,49 @@ async function main() {
 
 	process.on('SIGINT', () => void shutdown());
 	process.on('SIGTERM', () => void shutdown());
+	// Without the app nothing reads the seeds in, so the end-to-end tests would wait out their start-up timeout.
+	app?.on('exit', () => void shutdown());
 }
 
 /**
  * HappyView hears of the seeded DJ records, shows, calendar events and follows only through a backfill,
  * and keeps them only once it has the projects they name or their authors manage, which it reads when the app boots
- * (maybe later, with `pnpm dev:app`). So this waits for that in the background, then has HappyView read them, a job per
- * collection, DJ records first since project pages show them.
+ * (maybe later, with `pnpm dev:app`), and Vite boots it on its first request. So this asks the app for a page until
+ * HappyView has those projects, then has HappyView read the records, a job per collection, DJ records first since
+ * project pages show them. The end-to-end tests start once it logs that it's done.
  */
 async function backfillSeeds(
 	client: HappyViewClient,
 	projects: string[],
 	repos: { collection: string; did: string }[]
 ) {
-	const ready = async () => (await client.query('getProjects', { uris: projects })).projects.length === projects.length;
+	const ready = async () => {
+		await fetch(`http://127.0.0.1:${APP_PORT}/healthz`).catch(() => undefined);
+
+		return (await client.query('getProjects', { uris: projects })).projects.length === projects.length;
+	};
 
 	while (!(await ready().catch(() => false))) await sleep(1_000);
 
-	await backfill(client, repos);
+	const unread = await backfill(client, repos);
+
+	// Only once every job is done: the end-to-end tests start on this line.
+	if (unread.length) return console.error(`HappyView didn't read every demo record: ${unread.join(', ')}`);
 	log('HappyView has the demo DJ records, shows, calendar events and follows');
 }
 
-/** Has HappyView read `repos`, a job per collection, in order. */
+/** Has HappyView read `repos`, a job per collection, in order, and says which collections' jobs didn't complete. */
 async function backfill(client: HappyViewClient, repos: { collection: string; did: string }[]) {
+	const unread: string[] = [];
+
 	for (const [collection, seeded] of Map.groupBy(repos, (repo) => repo.collection))
-		for (const job of await client.backfill(collection, [...new Set(seeded.map((repo) => repo.did))]))
-			await client.awaitBackfill(job, 30_000);
+		for (const job of await client.backfill(collection, [...new Set(seeded.map((repo) => repo.did))])) {
+			const status = await client.awaitBackfill(job, 30_000);
+
+			if (status !== 'completed') unread.push(`${collection} (${status ?? 'gone'})`);
+		}
+
+	return unread;
 }
 
 main().catch((error) => {

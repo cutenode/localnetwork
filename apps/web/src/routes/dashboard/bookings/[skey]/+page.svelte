@@ -145,7 +145,7 @@
 	{#if !sent}<FormMessage {form} />{/if}
 
 	<div class="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_17rem] lg:gap-8 xl:grid-cols-[minmax(0,1fr)_20rem]">
-		<aside aria-label="Terms and status" class="flex flex-col gap-3 lg:sticky lg:top-6 lg:col-start-2 lg:row-start-1 lg:self-start">
+		<aside aria-label="Terms and status" class="flex flex-col gap-3 lg:sticky lg:top-below-header lg:col-start-2 lg:row-start-1 lg:self-start">
 			<Card as="section" padding="none" class="overflow-hidden">
 				<div class="flex flex-col gap-4 p-5">
 					<h2 class="text-emphasis">Show details</h2>

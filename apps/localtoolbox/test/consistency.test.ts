@@ -625,6 +625,27 @@ describe('stylesheets', () => {
 		expect(read('../../packages/tokens/theme.css')).toContain('--font-*: initial;');
 		expect(appCss).toMatch(/@theme \{\s*--font-mono: 'JetBrains Mono Variable'/);
 	});
+
+	// The shared tokens reset every radius and name only sizes, so a bare
+	// `rounded` (or `rounded-t`) has no --radius to read and draws square
+	// corners (LOC-850).
+	it('rounds corners only with the named radius sizes', () => {
+		const tokens = read('../../packages/tokens/theme.css');
+
+		expect(tokens).toContain('--radius-*: initial;');
+		expect(tokens).not.toMatch(/--radius:/);
+
+		const sources = readdirSync(resolve(ROOT, 'src'), { recursive: true, encoding: 'utf8' }).filter((file) =>
+			/\.(svelte|ts)$/.test(file)
+		);
+
+		const bare = sources.filter((file) =>
+			/(?<![\w-])rounded(?:-(?:[tblrse]|[tb][lr]|[se][se]))?(?![\w-])/.test(read(`src/${file}`))
+		);
+
+		expect(sources.length).toBeGreaterThan(0);
+		expect(bare).toEqual([]);
+	});
 });
 
 describe('the exported state file', () => {

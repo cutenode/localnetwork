@@ -116,7 +116,7 @@ describe('DjSets', () => {
 					links: [{ uri: 'https://archive.org/download/tidal/tidal.mp3' }],
 					tracks: [
 						{
-							title: 'Low Tide (Dub)',
+							trackName: 'Low Tide (Dub)',
 							artists: [{ artistName: 'Ferrule' }, { artistName: 'Ava Lind' }],
 							startSeconds: 0
 						},

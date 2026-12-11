@@ -208,7 +208,8 @@ export function parsePerformer(form: FormData): PerformerSection {
 	if (radiusKm !== undefined || international || travelNotes) {
 		performer.travel = {};
 
-		if (radiusKm !== undefined) performer.travel.radiusKm = radiusKm;
+		// Someone open to international bookings has no distance, even one a form without scripts still sent.
+		if (radiusKm !== undefined && !international) performer.travel.radiusKm = radiusKm;
 
 		if (international) performer.travel.international = international;
 

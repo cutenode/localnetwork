@@ -77,13 +77,18 @@ fn every_lexicon_parses_and_its_refs_resolve() {
     }
     assert!(problems.is_empty(), "{problems:#?}");
     for nsid in COLLECTIONS {
-        // locallibrary's own settings and keys, and the DJ records Local Network's tools share.
-        let ours = [SETTINGS, KEYBINDS].contains(&nsid);
+        // locallibrary's own settings, keys and locks, and the DJ records Local Network's tools share.
+        let ours = [SETTINGS, KEYBINDS, LOCK].contains(&nsid);
         let group = if ours { "computer.localnetwork.locallibrary." } else { "computer.localnetwork.dj." };
         assert!(nsid.starts_with(group), "{nsid}");
         let main = &document(nsid).unwrap()["defs"]["main"];
         assert_eq!(main["type"], "record", "{nsid}");
-        let key = if [SET, RECORDING].contains(&nsid) { "tid" } else { "literal:self" };
+        let key = match nsid {
+            SET | RECORDING => "tid",
+            // Keyed by a hash of the playlist's path, or by the lock's label.
+            PLAYLIST | LOCK => "any",
+            _ => "literal:self",
+        };
         assert_eq!(main["key"], key, "{nsid}");
     }
     // Every file in the folders locallibrary owns is one of the documents. The rest of the
@@ -105,7 +110,11 @@ fn every_lexicon_parses_and_its_refs_resolve() {
     }
     let documents = DOCUMENTS.iter().map(|(nsid, _)| path(nsid)).filter(|p| ours.iter().any(|d| p.starts_with(d)));
     assert_eq!(found, documents.collect());
-    assert_eq!(found.len(), 6, "settings and keybinds, and the DJ profile, set, recording and defs");
+    assert_eq!(
+        found.len(),
+        9,
+        "settings, keybinds and lock, and the DJ profile, set, recording, picks, playlist and defs"
+    );
 }
 
 #[test]
@@ -130,11 +139,19 @@ fn the_settings_lexicon_lists_every_setting_with_its_choices() {
 }
 
 #[test]
+fn the_profile_lexicon_lists_every_basis_as_written() {
+    use crate::profile::Basis;
+    let basis = &document(PROFILE).unwrap()["defs"]["main"]["record"]["properties"]["basis"];
+    let written = [Basis::Plays, Basis::History, Basis::Library].map(|b| serde_json::to_value(b).unwrap());
+    assert_eq!(basis["knownValues"], json!(written));
+}
+
+#[test]
 fn records_are_checked_strictly() {
     let ok = json!({
         "$type": SET,
         "date": "2026-10-03",
-        "tracks": [{ "title": "Glue", "artist": "Bicep", "bpmCentis": 12500, "key": "8A" }, { "unidentified": true }],
+        "tracks": [{ "trackName": "Glue", "artist": "Bicep", "bpmCentis": 12500, "key": "8A" }, { "unidentified": true }],
         "createdAt": "2026-10-04T09:30:00.000Z",
     });
     validate(SET, &ok).unwrap();
@@ -168,7 +185,7 @@ fn a_set_lists_objects_it_can_grow() {
             { "uri": "https://station.example/archive/2026-10-03" },
         ],
         "sources": [{ "kind": "history" }, { "kind": "mix" }],
-        "tracks": [{ "title": "Glue", "recordingMbId": "c1a3e5c0-7b5e-4d51-9d0e-3c8b1f1f8a2b", "key": "8A" }],
+        "tracks": [{ "trackName": "Glue", "recordingMbId": "mbid:c1a3e5c0-7b5e-4d51-9d0e-3c8b1f1f8a2b", "key": "8A" }],
         "createdAt": "2026-10-04T09:30:00.000Z",
     });
     validate(SET, &set).unwrap();
@@ -212,10 +229,10 @@ fn refs_to_other_documents_are_checked_there() {
     assert!(err(json!("London")).contains("location should be an object"));
 
     // From another document, the shared track, whose `#camelotKey` ref resolves in the shared
-    // document (the settings have no #camelotKey), and the profile's collection, whose counts
+    // document (the settings have no #camelotKey), and the profile's library, whose counts
     // are the shared document's.
     let track = json!({ "type": "ref", "ref": "computer.localnetwork.dj.defs#track" });
-    check(&[], SETTINGS, &track, &json!({ "title": "Glue", "key": "8A" }), "track", 0).unwrap();
+    check(&[], SETTINGS, &track, &json!({ "trackName": "Glue", "key": "8A" }), "track", 0).unwrap();
     assert!(check(&[], SETTINGS, &track, &json!({ "key": "8A9" }), "track", 0).is_ok(), "a key it doesn't know");
     assert!(
         check(&[], SETTINGS, &track, &json!({ "key": "10AB" }), "track", 0)
@@ -227,7 +244,7 @@ fn refs_to_other_documents_are_checked_there() {
     assert!(
         check(&[], PROFILE, &partner, &json!({}), "playedWith", 0).unwrap_err().contains("playedWith is missing name")
     );
-    let collection = json!({ "type": "ref", "ref": "computer.localnetwork.dj.profile#collection" });
+    let collection = json!({ "type": "ref", "ref": "computer.localnetwork.dj.profile#library" });
     let counts = json!({ "tracks": { "count": 3500 }, "playlists": { "atLeast": 5 } });
     check(&[], SET, &collection, &counts, "collection", 0).unwrap();
     let bad = json!({ "tracks": { "count": -1 }, "playlists": {} });
@@ -736,5 +753,21 @@ fn prop_a_plugins_refs_are_followed_and_a_loop_is_an_error(tc: hegel::TestCase) 
         (true, _) => assert!(checked.unwrap_err().contains("refers to itself in a loop"), "{n} {looped}"),
         (false, true) => checked.unwrap(),
         (false, false) => assert!(checked.unwrap_err().ends_with("n should be a whole number, not \"one\""), "{n}"),
+    }
+}
+
+/// What publishing publishes can be taken down with the same sign-in: its permission set allows
+/// deleting every record type it writes, so taking any of them down later needs no one to agree
+/// to the set again.
+#[test]
+fn publishing_may_take_down_what_it_publishes() {
+    let set =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lexicons/computer/localnetwork/locallibraryPublishing.json");
+    let set: Value = serde_json::from_str(&std::fs::read_to_string(set).unwrap()).unwrap();
+    let permissions = set["defs"]["main"]["permissions"].as_array().unwrap();
+    for collection in COLLECTIONS {
+        let allows = permissions.iter().find(|p| p["resource"] == "repo" && p["collection"] == json!([collection]));
+        let actions = &allows.unwrap_or_else(|| panic!("{collection}"))["action"];
+        assert_eq!(actions, &json!(["create", "update", "delete"]), "{collection}");
     }
 }

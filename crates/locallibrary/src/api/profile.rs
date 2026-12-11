@@ -17,6 +17,7 @@ use crate::store::Store;
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ProfileRequest {
     /// Drives to read. Default: the mounted rekordbox drives in the store's registry, so a drive
     /// someone else plugged in doesn't count as the DJ's; every mounted rekordbox drive when the

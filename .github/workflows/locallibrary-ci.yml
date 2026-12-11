@@ -2,10 +2,11 @@ name: locallibrary CI
 
 # The quick checks of the Rust workspace, which ci.yml calls when a pull request, merge queue group
 # or push touches it: on Linux, everything below but other-os, and on macOS and Windows, other-os.
-# other-os and release-budgets, which take most of the shared runners' time, wait for the merge queue
-# (LOC-1327): a group runs other-os on macOS, and on Windows unless the pull request's run passed it
-# on the same files. A pull request runs Windows and release-budgets with the `queue-checks` label,
-# and Windows and macOS with `all-os`, and release-budgets when it changes how they measure. The slow suites (Bombadil, every feature
+# other-os, which takes most of the shared runners' time, waits for the merge queue (LOC-1327): a
+# group runs it on macOS, and on Windows unless the pull request's run passed it on the same files.
+# A pull request runs Windows with the `queue-checks` label, and Windows and macOS with `all-os`.
+# release-budgets runs on a group and on a pull request that changes what it measures (LOC-1407).
+# The slow suites (Bombadil, every feature
 # combination, mutation testing, fuzzing, a release build) and a weekly advisory check are in
 # locallibrary-scheduled.yml, and locallibrary-cache.yml keeps other-os's caches on main.
 on:
@@ -395,9 +396,10 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm
       - if: github.event_name == 'pull_request'
-        run: pnpm install --frozen-lockfile --filter localnetwork-monorepo --ignore-scripts
+        uses: ./.github/actions/pnpm-install
+        with:
+          args: --filter localnetwork-monorepo --ignore-scripts
       # A merge commit from before the base branch's budget tooling last changed, which a close and
       # reopen can leave, would measure and check with the old tooling.
       - if: github.event_name == 'pull_request'
@@ -532,8 +534,9 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile --filter localnetwork-monorepo --ignore-scripts
+      - uses: ./.github/actions/pnpm-install
+        with:
+          args: --filter localnetwork-monorepo --ignore-scripts
       # As in the budgets job. A merge queue group's base is main's tip as its run started.
       - if: github.event_name == 'pull_request'
         env:
@@ -648,7 +651,8 @@ jobs:
   # The Hegel property tests alone, under coverage and held to the same thresholds
   # (`cargo hegel-coverage`): the properties have to reach what the whole suite does. They run
   # from the archive the shards use, beside the shards, and the coverage job puts their totals next
-  # to the whole suite's.
+  # to the whole suite's. cargo-llvm-cov fails under a threshold without saying which, so the totals
+  # step names it.
   hegel:
     name: Hegel coverage
     needs: build
@@ -677,6 +681,14 @@ jobs:
       - run: |
           mkdir -p target/llvm-cov-target
           cargo hegel-coverage --archive-file tests.tar.zst --json --summary-only --output-path target/coverage-hegel.json
+      # The totals against the thresholds in .cargo/config.toml, naming each miss: after a miss too,
+      # when there's a report.
+      - if: ${{ !cancelled() && hashFiles('target/coverage-hegel.json') != '' }}
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - if: ${{ !cancelled() && hashFiles('target/coverage-hegel.json') != '' }}
+        run: node tools/coverage/cli.ts totals target/coverage-hegel.json
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -712,8 +724,9 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile --filter localnetwork-monorepo --ignore-scripts
+      - uses: ./.github/actions/pnpm-install
+        with:
+          args: --filter localnetwork-monorepo --ignore-scripts
       - id: select
         run: |
           targets=$(node tools/fuzz/cli.ts select HEAD^1)
@@ -772,8 +785,9 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile --filter localnetwork-monorepo --ignore-scripts
+      - uses: ./.github/actions/pnpm-install
+        with:
+          args: --filter localnetwork-monorepo --ignore-scripts
       - id: corpus
         uses: ./.github/actions/fuzz-artifact
         with:
@@ -835,11 +849,16 @@ jobs:
       - run: >-
           cargo coverage --no-clean --archive-file tests.tar.zst -E "none()" --no-tests=pass
           --json --summary-only --output-path target/coverage.json
-      # Each crate against its own floor (tools/coverage/floors.json), which the workspace-wide
-      # thresholds above can hide a small crate's drop behind: a warning, as main's merges move them.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      # The totals against the thresholds in .cargo/config.toml, naming each miss, as for the Hegel
+      # job: cargo-llvm-cov fails under one without saying which.
+      - if: ${{ !cancelled() && hashFiles('target/coverage.json') != '' }}
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
+      - if: ${{ !cancelled() && hashFiles('target/coverage.json') != '' }}
+        run: node tools/coverage/cli.ts totals target/coverage.json
+      # Each crate against its own floor (tools/coverage/floors.json), which the workspace-wide
+      # thresholds above can hide a small crate's drop behind: a warning, as main's merges move them.
       - run: node tools/coverage/cli.ts report target/coverage.json
       # The lines the pull request changed (tools/coverage/patch.json), from the same profiles.
       - if: github.event_name == 'pull_request'

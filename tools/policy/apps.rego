@@ -87,9 +87,8 @@ setup := {
 	"./.github/actions/apt-packages",
 	"./.github/actions/install-dist",
 	"./.github/actions/web-install",
+	"./.github/actions/pnpm-install",
 	"rustup toolchain install",
-	"pnpm install --frozen-lockfile",
-	"pnpm install --frozen-lockfile --filter localnetwork-monorepo",
 }
 
 # The jobs and steps only CI runs, and why.

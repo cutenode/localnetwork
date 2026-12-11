@@ -63,7 +63,7 @@ const publishSet = (rkey: string, fields: JsonRecord = {}): Promise<StrongRef> =
 			location: { $type: 'community.lexicon.location.address', country: 'DE', locality: 'Berlin' },
 			tracks: [
 				{
-					title: 'Night Bus',
+					trackName: 'Night Bus',
 					artists: [{ artistName: 'Ferrule', artistMbId: '1b4f1c3e-0000-4000-8000-000000000001' }]
 				},
 				{ unidentified: true }

@@ -29,7 +29,7 @@ import type { PerformerSection } from '../../src/lib/types.ts';
 import { load as adminAudit } from '../../src/routes/admin/audit/+page.server.ts';
 import { load as adminAuditEntry } from '../../src/routes/admin/audit/[id]/+page.server.ts';
 import { load as adminOverview } from '../../src/routes/admin/+page.server.ts';
-import { load as adminRequest } from '../../src/routes/admin/requests/[rkey]/+page.server.ts';
+import { load as adminRequest } from '../../src/routes/admin/requests/[did]/[rkey]/+page.server.ts';
 import { load as adminRequests } from '../../src/routes/admin/requests/+page.server.ts';
 import { load as adminSpace } from '../../src/routes/admin/spaces/[kind]/[skey]/+page.server.ts';
 import { load as adminSpaces } from '../../src/routes/admin/spaces/+page.server.ts';
