@@ -42,7 +42,7 @@ it('gives each latest activity link a target at least 24px tall', async () => {
 		params: {},
 		data: {
 			viewer: ada,
-			grants: [],
+			permissions: [],
 			pendingRequests: 0,
 			requests: { pending: 0, approved: 0, rejected: 0, changes_requested: 0, withdrawn: 0 },
 			directory: { total: 0, djs: 0, cityCount: 0, genres: [], cities: [] },

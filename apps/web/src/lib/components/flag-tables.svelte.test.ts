@@ -5,7 +5,7 @@ import { stubFormAction } from '#lib/testing/form-action.ts';
 import type { FlagGroupView, FlagView, StaffMember } from '#lib/types.ts';
 import FlagGroupTable from './FlagGroupTable.svelte';
 import FlagTable from './FlagTable.svelte';
-import StaffGrants from './StaffGrants.svelte';
+import StaffPermissions from './StaffPermissions.svelte';
 import StaffTable from './StaffTable.svelte';
 
 afterEach(() => {
@@ -170,7 +170,7 @@ describe('StaffTable', () => {
 		did: 'did:plc:mod',
 		handle: 'mod.test',
 		role: 'moderator',
-		grants: [],
+		permissions: [],
 		grantedBy: 'did:plc:ada',
 		note: null,
 		createdAt: '2026-10-12T10:00:00Z',
@@ -180,27 +180,27 @@ describe('StaffTable', () => {
 
 	it('posts what was ticked, for that moderator', async () => {
 		const server = stubFormAction();
-		await render(StaffGrants, { member: member({ grants: ['flags'] }) });
+		await render(StaffPermissions, { member: member({ permissions: ['flags'] }) });
 
 		await page.getByRole('checkbox', { name: 'Flag groups' }).click();
 		await page.getByRole('button', { name: 'Save' }).click();
 		await expect.poll(() => server.sent.length).toBe(1);
 
 		expect(server.sent[0].get('did')).toBe('did:plc:mod');
-		expect(server.sent[0].getAll('grants')).toEqual(['flags', 'flagGroups']);
+		expect(server.sent[0].getAll('permissions')).toEqual(['flags', 'flagGroups']);
 		server.answer();
 	});
 
-	it('ticks the grants a moderator holds', async () => {
-		await render(StaffTable, { staff: [member({ grants: ['flags'] })], viewer: 'did:plc:ada' });
+	it('ticks the permissions a moderator holds', async () => {
+		await render(StaffTable, { staff: [member({ permissions: ['flags'] })], viewer: 'did:plc:ada' });
 
 		await expect.element(page.getByRole('checkbox', { name: 'Flags', exact: true }).first()).toBeChecked();
 		await expect.element(page.getByRole('checkbox', { name: 'Flag groups' }).first()).not.toBeChecked();
 	});
 
-	it('offers an admin no grants, since they hold them all', async () => {
+	it('offers an admin no permissions, since they hold them all', async () => {
 		await render(StaffTable, {
-			staff: [member({ role: 'admin', grants: ['flags', 'flagGroups'] })],
+			staff: [member({ role: 'admin', permissions: ['flags', 'flagGroups'] })],
 			viewer: 'did:plc:ada'
 		});
 

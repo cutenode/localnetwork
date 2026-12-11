@@ -49,76 +49,76 @@ describe('StaffService', () => {
 	it('gives admins every grant and moderators only theirs', async () => {
 		const admin = await t.viewer(ADMIN);
 
-		expect(await t.staff.grants(ADMIN)).toEqual(['flags', 'flagGroups']);
-		expect(await t.staff.grants(DJ)).toEqual([]);
+		expect(await t.staff.permissions(ADMIN)).toEqual(['flags', 'flagGroups']);
+		expect(await t.staff.permissions(DJ)).toEqual([]);
 		await t.staff.grant(admin, MOD, 'moderator');
-		expect(await t.staff.grants(MOD)).toEqual([]);
+		expect(await t.staff.permissions(MOD)).toEqual([]);
 
-		await t.staff.setGrants(admin, MOD, ['flags']);
+		await t.staff.setPermissions(admin, MOD, ['flags']);
 		await t.audit.idle();
 
-		expect(await t.staff.grants(MOD)).toEqual(['flags']);
-		expect((await t.staff.list()).find((member) => member.did === MOD)?.grants).toEqual(['flags']);
+		expect(await t.staff.permissions(MOD)).toEqual(['flags']);
+		expect((await t.staff.list()).find((member) => member.did === MOD)?.permissions).toEqual(['flags']);
 		expect(JSON.parse((await t.audit.list({ action: 'role.grant' }))[0].changes ?? '')).toEqual([
-			{ field: 'grants', before: '', after: 'flags' }
+			{ field: 'permissions', before: '', after: 'flags' }
 		]);
 
 		await t.staff.grant(admin, MOD, 'admin');
-		expect(await t.staff.grants(MOD)).toEqual(['flags', 'flagGroups']);
+		expect(await t.staff.permissions(MOD)).toEqual(['flags', 'flagGroups']);
 	});
 
-	it("keeps a moderator's grants when their role is granted again", async () => {
+	it("keeps a moderator's permissions when their role is granted again", async () => {
 		const admin = await t.viewer(ADMIN);
 		await t.staff.grant(admin, MOD, 'moderator');
-		await t.staff.setGrants(admin, MOD, ['flagGroups']);
+		await t.staff.setPermissions(admin, MOD, ['flagGroups']);
 		await t.staff.grant(admin, MOD, 'moderator', 'Weekends');
 
-		expect(await t.staff.grants(MOD)).toEqual(['flagGroups']);
+		expect(await t.staff.permissions(MOD)).toEqual(['flagGroups']);
 	});
 
-	it("keeps a moderator's note, and who granted their role, when their grants change", async () => {
+	it("keeps a moderator's note, and who granted their role, when their permissions change", async () => {
 		const admin = await t.viewer(ADMIN);
 		await t.staff.grant(admin, MOD, 'moderator', 'Weekends');
-		await t.staff.setGrants(admin, MOD, ['flags']);
+		await t.staff.setPermissions(admin, MOD, ['flags']);
 
 		expect((await t.staff.list()).find((member) => member.did === MOD)).toMatchObject({
 			note: 'Weekends',
 			grantedBy: ADMIN,
-			grants: ['flags']
+			permissions: ['flags']
 		});
 	});
 
-	it('names the admin setting grants on a role that says nobody granted it', async () => {
+	it('names the admin setting permissions on a role that says nobody granted it', async () => {
 		const admin = await t.viewer(ADMIN);
 		await t.staff.grant(admin, MOD, 'moderator');
 		await t.db.updateTable('staffRole').set({ grantedBy: null }).where('did', '=', MOD).execute();
-		await t.staff.setGrants(admin, MOD, ['flags']);
+		await t.staff.setPermissions(admin, MOD, ['flags']);
 
 		expect((await t.staff.list()).find((member) => member.did === MOD)?.grantedBy).toBe(ADMIN);
 	});
 
-	it('only lets admins set grants, and only on moderators', async () => {
+	it('only lets admins set permissions, and only on moderators', async () => {
 		const admin = await t.viewer(ADMIN);
 		await t.staff.grant(admin, MOD, 'moderator');
 
-		await expect(t.staff.setGrants(await t.viewer(MOD), MOD, ['flags'])).rejects.toBeInstanceOf(ForbiddenError);
-		await expect(t.staff.setGrants(admin, DJ, ['flags'])).rejects.toThrow('Only moderators take grants');
-		expect(await t.staff.grants(MOD)).toEqual([]);
+		await expect(t.staff.setPermissions(await t.viewer(MOD), MOD, ['flags'])).rejects.toBeInstanceOf(ForbiddenError);
+		await expect(t.staff.setPermissions(admin, DJ, ['flags'])).rejects.toThrow('Only moderators get permissions');
+		expect(await t.staff.permissions(MOD)).toEqual([]);
 	});
 
 	it("drops a grant it doesn't know from a synced role", () => {
 		const parsed = staffRoleRecord.parse({
 			subject: MOD,
 			role: 'moderator',
-			grants: ['flags', 'someday'],
+			permissions: ['flags', 'someday'],
 			grantedBy: ADMIN,
 			createdAt: '2026-10-01T00:00:00.000Z'
 		});
 
-		expect(parsed.grants).toEqual(['flags']);
+		expect(parsed.permissions).toEqual(['flags']);
 	});
 
-	it("names the note's language, and keeps it when the moderator's grants change", async () => {
+	it("names the note's language, and keeps it when the moderator's permissions change", async () => {
 		const admin = await t.viewer(ADMIN);
 		const role = () => t.net.spaceRecordsIn(t.spaces.staff, t.core.rootDid).find(({ value }) => value.subject === MOD);
 		await t.staff.grant(admin, MOD, 'moderator', 'Weekends');
@@ -126,9 +126,9 @@ describe('StaffService', () => {
 		// As if the note had been written in German.
 		role()!.value.langs = ['de'];
 
-		await t.staff.setGrants(admin, MOD, ['flags']);
+		await t.staff.setPermissions(admin, MOD, ['flags']);
 
-		expect(role()?.value).toMatchObject({ note: 'Weekends', langs: ['de'], grants: ['flags'] });
+		expect(role()?.value).toMatchObject({ note: 'Weekends', langs: ['de'], permissions: ['flags'] });
 	});
 
 	it('names staff by handle in the audit log, with the note a grant came with', async () => {

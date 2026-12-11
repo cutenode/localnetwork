@@ -45,10 +45,10 @@ const app = () => ({
 	}
 });
 
-const moderator = async (...grants: ('flags' | 'flagGroups')[]) => {
+const moderator = async (...permissions: ('flags' | 'flagGroups')[]) => {
 	const admin = await t.viewer(ADMIN);
 	await t.staff.grant(admin, MOD, 'moderator');
-	await t.staff.setGrants(admin, MOD, grants);
+	await t.staff.setPermissions(admin, MOD, permissions);
 
 	return t.viewer(MOD);
 };

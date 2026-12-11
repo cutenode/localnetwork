@@ -200,8 +200,8 @@ export interface RequestTable {
 export interface StaffRoleTable {
 	did: string;
 	role: 'admin' | 'moderator';
-	/** The grants a moderator holds, as a JSON array. */
-	grants: string | null;
+	/** The permissions a moderator holds, as a JSON array. */
+	permissions: string | null;
 	grantedBy: string | null;
 	note: string | null;
 	uri: string | null;

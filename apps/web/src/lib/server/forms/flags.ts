@@ -1,5 +1,5 @@
 import { type Cookies, error } from '@sveltejs/kit';
-import type { StaffGrant, Viewer } from '#lib/types.ts';
+import type { StaffPermission, Viewer } from '#lib/types.ts';
 import { IdentityError } from '../atproto/identity';
 import { UserError } from '../core';
 import { PREVIEW_COOKIE, PREVIEW_MS, sealPreview } from '../flags/preview';
@@ -8,13 +8,13 @@ import type { FlagGroupInput, FlagInput } from '../services/flags';
 
 type Resolver = { resolveIdentifier(identifier: string): Promise<string> };
 
-type StaffLocals = { viewer: Viewer | null; app: { staff: { grants(did: string): Promise<StaffGrant[]> } } };
+type StaffLocals = { viewer: Viewer | null; app: { staff: { permissions(did: string): Promise<StaffPermission[]> } } };
 
-/** Staff holding `grant`. Admins hold them all, and a moderator only what an admin gave them. */
-export async function requireGrant(locals: StaffLocals, url: URL, grant: StaffGrant): Promise<Viewer> {
+/** Staff holding `permission`. Admins hold them all, and a moderator only what an admin gave them. */
+export async function requirePermission(locals: StaffLocals, url: URL, permission: StaffPermission): Promise<Viewer> {
 	const viewer = requireStaff(locals, url);
 
-	if (!(await locals.app.staff.grants(viewer.did)).includes(grant))
+	if (!(await locals.app.staff.permissions(viewer.did)).includes(permission))
 		error(403, 'An admin can give you access to this page');
 
 	return viewer;

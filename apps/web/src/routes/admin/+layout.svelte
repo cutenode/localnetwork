@@ -13,8 +13,8 @@
 				{ href: '/admin/requests', label: 'Review requests', icon: ClipboardCheck, badge: data.pendingRequests },
 				{ href: '/admin/spaces', label: 'Spaces', icon: UsersRound },
 				{ href: '/admin/audit', label: 'Audit log', icon: ScrollText },
-				...(data.grants?.includes('flags') ? [{ href: '/admin/flags', label: 'Flags', icon: ToggleRight, exact: true }] : []),
-				...(data.grants?.includes('flagGroups') ? [{ href: '/admin/flags/groups', label: 'Flag groups', icon: Tags }] : []),
+				...(data.permissions?.includes('flags') ? [{ href: '/admin/flags', label: 'Flags', icon: ToggleRight, exact: true }] : []),
+				...(data.permissions?.includes('flagGroups') ? [{ href: '/admin/flags/groups', label: 'Flag groups', icon: Tags }] : []),
 				...(data.viewer?.isAdmin
 					? [
 							{ href: '/admin/staff', label: 'Staff', icon: ShieldCheck },
