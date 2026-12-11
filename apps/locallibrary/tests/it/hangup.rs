@@ -14,6 +14,10 @@ use crate::support::{Env, Running, terminal};
 /// Mouse reporting switched on: the player has the screen, and draws next.
 const STARTED: &[u8] = b"\x1b[?1000h";
 
+/// The cursor moved to the bottom row of the 24 the test gives, the footer's: something there was
+/// redrawn. An idle frame moves nothing (it writes only the frame's start and end).
+const FOOTER: &[u8] = b"\x1b[24;";
+
 /// An interactive shell in a terminal of its own, as in a terminal window or ttyd, and the job
 /// typed into it (the player, and the `sh` that runs it). The job is killed when this is dropped,
 /// so a failing test leaves nothing running.
@@ -36,7 +40,8 @@ impl Drop for Session {
 
 impl Session {
     /// A shell leading its own session, with what the terminal shows read on another thread:
-    /// what's seen is said on the channel ("prompt", then "drawn", then "shown" for each write).
+    /// what's seen is said on the channel ("prompt", then "drawn", then "shown" for each write, or
+    /// "footer" for one that redraws the [`FOOTER`]).
     fn new(fx: &Env) -> (Session, Receiver<&'static str>) {
         let (screen, tty) = terminal();
         let size = libc::winsize { ws_row: 24, ws_col: 80, ws_xpixel: 0, ws_ypixel: 0 };
@@ -81,8 +86,14 @@ impl Session {
                     let _ = tx.send("drawn");
                 }
             }
-            while let Ok(1..) = reading.read(&mut [0; 4096]) {
-                let _ = tx.send("shown");
+            let (mut shown, mut buf) = (Vec::new(), [0; 4096]);
+            while let Ok(n @ 1..) = reading.read(&mut buf) {
+                shown.extend_from_slice(&buf[..n]);
+                let footer = end_of(&shown, FOOTER).is_some();
+                // Only a tail is kept: enough for the move split over two reads.
+                let keep = if footer { 0 } else { FOOTER.len() };
+                shown.drain(..shown.len().saturating_sub(keep));
+                let _ = tx.send(if footer { "footer" } else { "shown" });
             }
         });
         (session, rx)
@@ -126,7 +137,7 @@ fn idle_player(fx: &Env) -> (Session, std::path::PathBuf, Receiver<&'static str>
     // An idle player draws four frames a second: once one is written, it waits for input, as it
     // mostly does, and isn't part way through writing.
     let started = Instant::now();
-    while seen.recv_timeout(Duration::from_millis(100)) == Ok("shown") {
+    while matches!(seen.recv_timeout(Duration::from_millis(100)), Ok("shown" | "footer")) {
         assert!(started.elapsed() < Duration::from_secs(10), "the player draws without pause");
     }
     (session, status_file, seen)
@@ -161,15 +172,18 @@ fn the_player_exits_when_its_terminal_closes() {
 }
 
 /// Esc twice with nothing open quits, read from the terminal as keys are: each esc on its own, as a
-/// key pressed twice arrives (two at once would read as one key with alt). An idle player writes
-/// nothing, so what it shows after the first esc (the footer saying a second quits) means that one
-/// was read; the second goes then.
+/// key pressed twice arrives (two at once would read as one esc). An idle player still writes each
+/// frame, so only the footer redrawn (to say a second esc quits) means the first was read; the
+/// second goes then, well inside the second it waits.
 #[test]
 fn the_player_quits_on_esc_twice() {
     let fx = Env::new();
     let (session, status_file, seen) = idle_player(&fx);
     (&session.terminal).write_all(b"\x1b").unwrap();
-    assert_eq!(seen.recv_timeout(Duration::from_secs(10)), Ok("shown"), "the first esc drew nothing");
+    let by = Instant::now() + Duration::from_secs(10);
+    let redrawn = std::iter::from_fn(|| seen.recv_timeout(by.saturating_duration_since(Instant::now())).ok())
+        .any(|said| said == "footer");
+    assert!(redrawn, "the first esc didn't redraw the footer");
     (&session.terminal).write_all(b"\x1b").unwrap();
     assert_eq!(exit_status(&session, &status_file), 0);
 }

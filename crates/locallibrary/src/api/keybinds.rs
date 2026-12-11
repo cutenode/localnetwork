@@ -29,7 +29,7 @@ pub struct KeybindsFetched {
 #[derive(Debug, Clone, PartialEq)]
 pub enum AfterSignIn {
     /// The account has none published. `published_here`: there were keys set here, so they're
-    /// published now (only while publishing is [`publish::available`]).
+    /// published now.
     NonePublished { published_here: bool },
     /// No keys are set here, so the account's are: written to `keybinds.json`.
     Loaded(Keybinds),
@@ -37,11 +37,15 @@ pub enum AfterSignIn {
     Same,
     /// Keys are set here and the account's differ: which to keep is the user's to choose.
     Differs(KeybindsFetched),
+    /// Publishing isn't [`publish::available`] yet, so nothing was read or written.
+    Unavailable,
 }
 
 /// Publish `keybinds.json` as the signed-in account's keybinds record (written only when it
-/// changes what's published, and only over the version Local Network's directory has).
+/// changes what's published, and only over the version Local Network's directory has). Refused
+/// while publishing isn't [`publish::available`], before the plan reads the directory.
 pub fn keybinds_publish(store_root: &Path) -> Result<Published> {
+    publish::available(store_root)?;
     let record = keybinds::load(store_root)?.to_record(Utc::now());
     let plan = publish::plan(store_root, lexicon::KEYBINDS, "self", record)?;
     publish::apply(store_root, &plan)
@@ -55,8 +59,9 @@ fn published(did: &str) -> Result<Option<(Fetched, Keybinds, Vec<String>)>> {
 }
 
 /// The keys `handle_or_did` published, read through Local Network's directory, never their data
-/// server.
-pub fn keybinds_fetch(handle_or_did: &str) -> Result<KeybindsFetched> {
+/// server. Refused while publishing isn't [`publish::available`] at `store_root`.
+pub fn keybinds_fetch(store_root: &Path, handle_or_did: &str) -> Result<KeybindsFetched> {
+    publish::available(store_root)?;
     let from = repo::resolve(handle_or_did)?;
     let Some((fetched, theirs, skipped)) = published(&from.did)? else {
         return Err(Error::NotFound(format!(
@@ -68,15 +73,19 @@ pub fn keybinds_fetch(handle_or_did: &str) -> Result<KeybindsFetched> {
 }
 
 /// Right after signing in: have the directory read the account's earlier records, then compare
-/// the account's published keys with the ones set here (see [`AfterSignIn`]).
+/// the account's published keys with the ones set here (see [`AfterSignIn`]). While publishing
+/// isn't available, it does neither.
 pub fn keybinds_after_sign_in(store_root: &Path) -> Result<AfterSignIn> {
     let info = atmosphere::status(store_root)?.ok_or_else(atmosphere::not_signed_in)?;
+    if publish::available(store_root).is_err() {
+        return Ok(AfterSignIn::Unavailable);
+    }
     // Without it the directory may not have keys published before it kept them; a publish then
     // can't land over them, since it names the version it replaces.
     directory::request_index(store_root, &info)?;
     let here = keybinds::load(store_root)?;
     let Some((fetched, theirs, skipped)) = published(&info.did)? else {
-        let published_here = !here.keys.is_empty() && publish::available(store_root).is_ok();
+        let published_here = !here.keys.is_empty();
         if published_here {
             keybinds_publish(store_root)?;
         }
