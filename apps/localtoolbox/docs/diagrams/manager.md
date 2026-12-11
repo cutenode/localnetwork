@@ -32,7 +32,7 @@ sequenceDiagram
   else add from the session queue
     P->>L: add the queue's tracks, with the details they were queued with
   end
-  Note over L: each add is one write
+  Note over L: each add is one write, taken back<br/>with a note if storage refuses it
 ```
 
 Source: [`src/tools/manager/Panel.svelte`](../../src/tools/manager/Panel.svelte), [`src/tools/manager/AddBar.svelte`](../../src/tools/manager/AddBar.svelte), [`src/tools/manager/listed.svelte.ts`](../../src/tools/manager/listed.svelte.ts), [`src/tools/manager/links.ts`](../../src/tools/manager/links.ts), [`src/lib/tools.ts`](../../src/lib/tools.ts)
