@@ -19,19 +19,20 @@ flowchart TD
   Export --> Preview["/mixes/preview, in the browser only"]
   Export --> Profile["/dashboard/profile: blob in their own repo"]
   Form --> Blob["Blob in the requester's PDS,<br/>with the request"]
-  Blob --> Review["Staff preview at<br/>/admin/requests/[rkey]/mixes/[n]"]
+  Blob --> Review["Staff preview at<br/>/admin/requests/[did]/[rkey]/mixes/[n]"]
   Review -- "approved" --> Check["Validate and re-serialize"]
   Check -- "valid" --> Root["Blob in the root's repo,<br/>on the mix"]
   Check -- "invalid or unreadable" --> Without["Publishes the mix without it"]
   Root --> Page["/projects/[slug]/mixes/[n]:<br/>getBlob, validated, cached in memory"]
+  Profile --> DjPage["/@[handle]/mixes/[n]:<br/>getBlob from the DJ's repo, validated, cached in memory"]
   Admin["An admin's direct edit"] --> Root
 ```
 
-Source: [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts), [`src/lib/server/services/tracklists.ts`](../../src/lib/server/services/tracklists.ts), [`src/lib/mix/schema.ts`](../../src/lib/mix/schema.ts), [`src/lib/server/services/project-admin.ts`](../../src/lib/server/services/project-admin.ts), [`src/routes/projects/[slug]/mixes/[n]/+page.server.ts`](../../src/routes/projects/[slug]/mixes/[n]/+page.server.ts)
+Source: [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts), [`src/lib/server/services/tracklists.ts`](../../src/lib/server/services/tracklists.ts), [`src/lib/mix/schema.ts`](../../src/lib/mix/schema.ts), [`src/lib/server/services/project-admin.ts`](../../src/lib/server/services/project-admin.ts), [`src/routes/projects/[slug]/mixes/[n]/+page.server.ts`](../../src/routes/projects/[slug]/mixes/[n]/+page.server.ts), [`src/lib/server/mix-page.ts`](../../src/lib/server/mix-page.ts)
 
 ## Linking a set to a mix
 
-How a mix links a set a manager published, and what the page says afterwards. A mix on someone's own profile goes to their repo unchecked.
+How a mix links a set its DJ published, and what the page says afterwards. A mix on a project links its managers' sets; one on someone's own profile, their own. HappyView serves only the sets of the DJs staff list.
 
 ```mermaid
 flowchart TD
@@ -42,6 +43,9 @@ flowchart TD
   Review --> Publish
   Publish -- "not a dj.set, not a manager's,<br/>or HappyView lacks it" --> Refused["Error on the staff form<br/>or the approval"]
   Publish --> Pinned["The mix keeps a strongRef,<br/>pinning that version"]
+  Post -- "their own profile" --> Save["Saving it checks each new link"]
+  Save -- "not a dj.set, someone else's,<br/>or HappyView lacks it" --> Unsaved["Error on the profile form"]
+  Save --> Pinned
   Pinned --> Page["The page looks it up with getSets"]
   Page -- "another CID" --> Changed["Says the set changed"]
   Page -- "gone" --> Gone["Says it's gone"]
@@ -49,11 +53,11 @@ flowchart TD
   Page -- "HappyView down" --> Links["Still links the set's page"]
 ```
 
-Source: [`src/lib/server/services/sets.ts`](../../src/lib/server/services/sets.ts), [`src/lib/components/LinkedSet.svelte`](../../src/lib/components/LinkedSet.svelte), [`src/lib/format.ts`](../../src/lib/format.ts), [`src/lib/server/services/projects.ts`](../../src/lib/server/services/projects.ts), [`src/routes/dashboard/projects/new/+page.server.ts`](../../src/routes/dashboard/projects/new/+page.server.ts), [`src/routes/dashboard/projects/[slug]/profile/+page.server.ts`](../../src/routes/dashboard/projects/[slug]/profile/+page.server.ts), [`src/routes/projects/[slug]/+page.server.ts`](../../src/routes/projects/[slug]/+page.server.ts)
+Source: [`src/lib/server/services/sets.ts`](../../src/lib/server/services/sets.ts), [`src/lib/components/LinkedSet.svelte`](../../src/lib/components/LinkedSet.svelte), [`src/lib/format.ts`](../../src/lib/format.ts), [`src/lib/server/services/projects.ts`](../../src/lib/server/services/projects.ts), [`src/lib/server/services/profiles.ts`](../../src/lib/server/services/profiles.ts), [`src/routes/dashboard/projects/new/+page.server.ts`](../../src/routes/dashboard/projects/new/+page.server.ts), [`src/routes/dashboard/projects/[slug]/profile/+page.server.ts`](../../src/routes/dashboard/projects/[slug]/profile/+page.server.ts), [`src/routes/projects/[slug]/+page.server.ts`](../../src/routes/projects/[slug]/+page.server.ts)
 
 ## DJ stats on a page
 
-How a performer page, a profile or Overview's locallibrary card gets the stats and recent sets DJs publish. The app stores none of it. A profile link with `?tab=` waits for them, and for the projects the person plays in, so the tab it opens works without scripts.
+How a performer page, a profile or Overview's locallibrary card gets the stats and recent sets DJs publish. The app stores none of it. A profile link with `?tab=` waits for them, and for a DJ's press kits and next shows, so the tab it opens works without scripts.
 
 ```mermaid
 flowchart TD
@@ -84,7 +88,7 @@ flowchart TD
   HV --> Set
   Set --> Recording{"Its recording?"}
   Recording -- "fm.plyr.track" --> Plyr["api.plyr.fm: file on audio.plyr.fm,<br/>or plyr's player if it's gated"]
-  Recording -- "dj.recording by an active account<br/>managing an active performer" --> Stream["/media/audio/[did]/[cid]"]
+  Recording -- "dj.recording by an active account<br/>that performs here" --> Stream["/media/audio/[did]/[cid]"]
   Recording -- "none, it won't resolve, or a dj.recording<br/>while pauseRecordingStream is on" --> Links["Its links: archive.org plays directly,<br/>others in their own players"]
   Stream --> Blob["getBlob from the DJ's PDS,<br/>Range answered by the app, nothing stored"]
 ```
@@ -115,11 +119,11 @@ Source: [`src/routes/@[handle]/sets/[rkey]/+page.server.ts`](../../src/routes/@[
 
 ## Charts and artist pages
 
-Support counts come straight from the sets HappyView keeps, and nothing stores them. A listed DJ who manages no active performer doesn't count, and neither does a DJ whose account isn't active. With HappyView down, the pages say so.
+Support counts come straight from the sets HappyView keeps, and nothing stores them. A DJ counts while staff list them and their account is active. With HappyView down, the pages say so.
 
 ```mermaid
 flowchart TD
-  Sets["dj.set records of active performers' managers,<br/>each named track kept by the record script"] --> Sql
+  Sets["dj.set records of listed DJs,<br/>each named track kept by the record script"] --> Sql
   Inactive["The app's list of deactivated,<br/>taken-down and suspended accounts"] -- "inactive param" --> Sql["HappyView's queries group plays in SQL"]
   Sql --> Charts["getCharts"]
   Sql --> Artist["getArtist"]

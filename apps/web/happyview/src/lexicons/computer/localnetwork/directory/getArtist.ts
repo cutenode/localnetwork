@@ -1,20 +1,18 @@
 // One artist's supports: each of their tracks DJs played, most supported first, with every play (newest first), and
-// the projects each of those DJs manages.
+// the DJs who played them.
 //
 // Asked for by `mbid`, or by `name`, which finds the artist that name is filed under (the name alone when some plays
 // have no MBID for it, otherwise its MBID's).
 import type { QueryCtx } from 'happyview:ctx';
 import type {
-	djView,
 	play,
-	projectLink,
 	setView,
 	supportedTrack,
 	trackPlays
 } from 'happyview:lexicons/computer.localnetwork.directory.defs';
 import type { Output, Params } from 'happyview:lexicons/computer.localnetwork.directory.getArtist';
 import { musicBrainzId, normalizeName } from '../../../../lib/checks';
-import { managersOf, marks, PROJECT, query, SET, SET_FIELDS, setViewOf, text } from '../../../../lib/directory';
+import { marks, query, SET, SET_FIELDS, setViewOf, text } from '../../../../lib/directory';
 import { rootDid } from '../../../../lib/env';
 import { artistViewOf, MAX_SUPPORTS_PER_DJ, queryPlays, trackViewOf } from '../../../../lib/supports';
 
@@ -35,37 +33,15 @@ type Row = {
 	track: string | null;
 };
 
-/** Each DJ's active projects, by name. */
-async function managed(root: string, dids: readonly string[]): Promise<djView[]> {
-	const rows = await query<{ did: string; slug: string; name: string }>(
-		`SELECT m AS did, p.record::jsonb ->> 'slug' AS slug, p.record::jsonb #>> '{profile,name}' AS name` +
-			` FROM happyview_records AS p, ${managersOf('p.record')} AS m` +
-			` WHERE p.collection = ? AND p.did = ? AND p.record::jsonb ->> 'status' = 'active'` +
-			` AND m IN (${marks(dids.length)}) ORDER BY lower((p.record::jsonb #>> '{profile,name}') COLLATE "C"),` +
-			` (p.record::jsonb ->> 'slug') COLLATE "C"`,
-		[PROJECT, root, ...dids]
-	);
-
-	const byDid = new Map<string, projectLink[]>();
-
-	for (const { did, slug, name } of rows) {
-		const projects = byDid.get(did);
-
-		if (projects) projects.push({ slug, name });
-		else byDid.set(did, [{ slug, name }]);
-	}
-
-	return dids.map((did) => ({ did, projects: byDid.get(did) ?? [] }));
-}
-
 export default async function handle(input: Params, ctx: QueryCtx): Promise<Output> {
 	const root = rootDid(ctx.env);
 	const given = text(input.mbid);
 	const id = given && musicBrainzId(given);
-	const wanted = text(input.name);
-
+	const name = text(input.name);
 	// A name finds an artist only when no MBID was given at all, even an empty one.
-	if (!(id || (wanted && input.mbid === undefined))) return { tracks: [], djs: [] };
+	const wanted = id ? `mbid:${id}` : name && input.mbid === undefined ? normalizeName(name) : undefined;
+
+	if (!wanted) return { tracks: [], djs: [] };
 
 	const find = id
 		? 'SELECT ?::text AS artistId'
@@ -75,17 +51,20 @@ export default async function handle(input: Params, ctx: QueryCtx): Promise<Outp
 	const { rows } = await queryPlays<Row>(
 		root,
 		`, wanted AS (${find})` +
-			// A track can credit an artist twice, so their plays are one row per set and position, under the name that
-			// sorts first.
-			`, mine AS (SELECT DISTINCT ON (setUri, position) * FROM plays` +
-			` WHERE artistId = (SELECT artistId FROM wanted) ORDER BY setUri, position, artistName COLLATE "C")` +
-			`, perAct AS (SELECT act, least(count(DISTINCT trackId), ${MAX_SUPPORTS_PER_DJ}) AS n FROM mine GROUP BY act)` +
-			`, counts AS (SELECT trackId, count(DISTINCT act) AS supports, max(date COLLATE "C") AS last` +
-			` FROM mine GROUP BY trackId)` +
+			// Every credit of every play of theirs, which the supports count.
+			`, credited AS (SELECT * FROM plays WHERE artistId = (SELECT artistId FROM wanted))` +
+			// A track can credit an artist twice, so the plays listed are one row per set and position, under the name
+			// that sorts first.
+			`, mine AS (SELECT DISTINCT ON (setUri, position) * FROM credited` +
+			` ORDER BY setUri, position, artistName COLLATE "C")` +
+			`, perDj AS (SELECT did, least(count(DISTINCT trackId), ${MAX_SUPPORTS_PER_DJ}) AS n FROM credited` +
+			` GROUP BY did)` +
+			`, counts AS (SELECT trackId, count(DISTINCT did) AS supports, max(date COLLATE "C") AS last` +
+			` FROM credited GROUP BY trackId)` +
 			` SELECT (SELECT artistId FROM wanted) AS "artistId",` +
 			` (SELECT artistName FROM mine GROUP BY artistName` +
 			` ORDER BY count(*) DESC, max(date COLLATE "C") DESC, artistName COLLATE "C" LIMIT 1) AS name,` +
-			` (SELECT sum(n) FROM perAct)::bigint AS "artistSupports", (SELECT count(*) FROM perAct) AS "djCount",` +
+			` (SELECT sum(n) FROM perDj)::bigint AS "artistSupports", (SELECT count(*) FROM perDj) AS "djCount",` +
 			` m.trackId AS id, c.supports, m.setUri AS uri, m.did, m.startSeconds AS "startSeconds",` +
 			// The track as its latest play names it, once per track rather than on every row.
 			` CASE WHEN row_number() OVER (PARTITION BY m.trackId` +
@@ -93,7 +72,7 @@ export default async function handle(input: Params, ctx: QueryCtx): Promise<Outp
 			` FROM mine AS m JOIN counts AS c ON c.trackId = m.trackId` +
 			` ORDER BY c.supports DESC, c.last DESC, m.trackId COLLATE "C", m.date COLLATE "C" DESC,` +
 			` m.setUri COLLATE "C", m.position LIMIT ?`,
-		[id ? `mbid:${id}` : normalizeName(wanted ?? ''), MAX_PLAYS],
+		[wanted, MAX_PLAYS],
 		input.inactive
 	);
 
@@ -153,6 +132,6 @@ export default async function handle(input: Params, ctx: QueryCtx): Promise<Outp
 				startSeconds
 			}))
 		})),
-		djs: await managed(root, [...dids])
+		djs: [...dids].map((did) => ({ did }))
 	};
 }

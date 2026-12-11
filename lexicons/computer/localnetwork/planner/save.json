@@ -5,20 +5,34 @@
 		"main": {
 			"type": "record",
 			"key": "any",
-			"description": "A project a promoter saved to their private shortlist (a personal space under their own DID). Keyed by the SHA-256 hex of the project URI, so a project is saved once.",
+			"description": "A performer a promoter saved to their private shortlist (a personal space under their own DID). Keyed by the SHA-256 hex of the performer's URI, so a performer is saved once.",
 			"record": {
 				"type": "object",
-				"required": ["project", "createdAt"],
+				"required": ["performer", "createdAt"],
 				"properties": {
-					"project": { "type": "string", "format": "at-uri" },
-					"note": { "type": "string", "maxLength": 5000, "maxGraphemes": 500 },
+					"performer": {
+						"type": "string",
+						"format": "at-uri",
+						"description": "A DJ's computer.localnetwork.profile, or an unclaimed DJ's computer.localnetwork.performer.unclaimed."
+					},
+					"note": {
+						"type": "string",
+						"maxLength": 5000,
+						"maxGraphemes": 500
+					},
 					"langs": {
 						"type": "array",
 						"description": "The languages the note is written in.",
 						"maxLength": 3,
-						"items": { "type": "string", "format": "language" }
+						"items": {
+							"type": "string",
+							"format": "language"
+						}
 					},
-					"createdAt": { "type": "string", "format": "datetime" }
+					"createdAt": {
+						"type": "string",
+						"format": "datetime"
+					}
 				}
 			}
 		}

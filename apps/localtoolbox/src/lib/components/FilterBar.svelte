@@ -49,7 +49,7 @@
       <Input
         type="search"
         class="h-8 pr-7 pl-8 text-label [&::-webkit-search-cancel-button]:hidden"
-        placeholder="search title or artist"
+        placeholder="search title, artist, site or playlist"
         autocomplete="off"
         spellcheck="false"
         aria-label="search the list"

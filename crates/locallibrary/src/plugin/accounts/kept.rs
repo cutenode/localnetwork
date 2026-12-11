@@ -27,6 +27,7 @@ const LOCK: &str = "accounts.lock";
 /// What `accounts.json` keeps: the accounts, the accesses plugins were given to them, those
 /// remembered of accounts signed out (see [`super::restore`]), and Automatically Restore Access.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(super) struct Book {
     #[serde(default)]
     pub accounts: Vec<Kept>,
@@ -47,6 +48,7 @@ impl Book {
 
 /// An account as `accounts.json` keeps it: one for each account plugin and subject.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(super) struct Kept {
     #[serde(rename = "type")]
     pub kind: String,

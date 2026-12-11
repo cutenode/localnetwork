@@ -12,11 +12,11 @@ import { editedLangs } from '../langs';
 import type { ProfileService } from './profiles';
 import { actorRole } from './requests';
 
-export type Slot = { project: string; slot?: string; status?: 'considering' | 'contacted' | 'confirmed' };
+export type Slot = { performer: string; slot?: string; status?: 'considering' | 'contacted' | 'confirmed' };
 
 /** Record values by collection, mirroring lexicons/computer/localnetwork/planner. */
 type PlannerRecords = {
-	[COLLECTION.plannerSave]: { project: string; note?: string; langs?: string[]; createdAt: string };
+	[COLLECTION.plannerSave]: { performer: string; note?: string; langs?: string[]; createdAt: string };
 	[COLLECTION.plannerShow]: {
 		details: ShowDetails;
 		lineup: PlannerShowView['lineup'];
@@ -29,8 +29,8 @@ type PlannerRecords = {
 /** What someone without the promoter sections is told when they try to use a planner. */
 const PLANNER_REFUSAL = 'The planner is for promoters. Turn on I put on shows in your profile first.';
 
-/** One save per project: overlapping saves write the same record instead of each minting a key. */
-const saveRkey = (projectUri: string) => createHash('sha256').update(projectUri).digest('hex');
+/** One save per performer: overlapping saves write the same record instead of each minting a key. */
+const saveRkey = (performerUri: string) => createHash('sha256').update(performerUri).digest('hex');
 
 /**
  * A promoter's private planner, stored in a personal space under their own
@@ -106,7 +106,7 @@ export class PlannerService {
 	private async saveRecords(client: RepoClient, space: string) {
 		return (await this.listAll(client, space, COLLECTION.plannerSave)).map(({ rkey, value }) => ({
 			rkey,
-			project: value.project,
+			performer: value.performer,
 			note: value.note,
 			createdAt: value.createdAt
 		}));
@@ -115,26 +115,26 @@ export class PlannerService {
 	async saves(actor: Viewer): Promise<PlannerSaveView[]> {
 		const client = await this.client(actor);
 		const space = await this.ensureSpace(client);
-		const firstByProject = new Map<string, PlannerSaveView>();
+		const firstByPerformer = new Map<string, PlannerSaveView>();
 
-		// Saves from before keys were fixed per project can hold one project twice, so keep the first.
+		// Another client can save a performer under a key of its own, so one can be there twice: keep the first.
 		for (const save of await this.saveRecords(client, space)) {
-			const kept = firstByProject.get(save.project);
+			const kept = firstByPerformer.get(save.performer);
 
-			if (!kept || save.createdAt < kept.createdAt) firstByProject.set(save.project, save);
+			if (!kept || save.createdAt < kept.createdAt) firstByPerformer.set(save.performer, save);
 		}
 
-		return [...firstByProject.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+		return [...firstByPerformer.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 	}
 
-	async save(actor: Viewer, projectUri: string, note?: string): Promise<void> {
+	async save(actor: Viewer, performerUri: string, note?: string): Promise<void> {
 		const client = await this.client(actor);
 		const space = await this.ensureSpace(client);
-		const existing = (await this.saveRecords(client, space)).find((save) => save.project === projectUri);
+		const existing = (await this.saveRecords(client, space)).find((save) => save.performer === performerUri);
 
 		if (existing) return;
 
-		const entry: PlannerRecords[typeof COLLECTION.plannerSave] = { project: projectUri, createdAt: nowIso() };
+		const entry: PlannerRecords[typeof COLLECTION.plannerSave] = { performer: performerUri, createdAt: nowIso() };
 
 		if (note) Object.assign(entry, { note, langs: writerLangs() });
 		const record = validateRecord(COLLECTION.plannerSave, entry);
@@ -142,7 +142,7 @@ export class PlannerService {
 		const ref = await client.putSpaceRecord({
 			space,
 			collection: COLLECTION.plannerSave,
-			rkey: saveRkey(projectUri),
+			rkey: saveRkey(performerUri),
 			record
 		});
 
@@ -151,19 +151,19 @@ export class PlannerService {
 				actor: actor.did,
 				actorRole: actorRole(actor),
 				action: 'planner.save',
-				subject: projectUri,
+				subject: performerUri,
 				subjectKind: 'planner',
-				summary: 'Saved a DJ to their planner',
+				summary: 'Saved a performer to their planner',
 				details: { record: ref.uri }
 			},
 			{ actorClient: client }
 		);
 	}
 
-	async unsave(actor: Viewer, projectUri: string): Promise<void> {
+	async unsave(actor: Viewer, performerUri: string): Promise<void> {
 		const client = await this.client(actor);
 		const space = await this.ensureSpace(client);
-		const existing = (await this.saveRecords(client, space)).filter((save) => save.project === projectUri);
+		const existing = (await this.saveRecords(client, space)).filter((save) => save.performer === performerUri);
 
 		for (const save of existing)
 			await client.deleteSpaceRecord({ space, collection: COLLECTION.plannerSave, rkey: save.rkey });
@@ -174,9 +174,9 @@ export class PlannerService {
 				actor: actor.did,
 				actorRole: actorRole(actor),
 				action: 'planner.unsave',
-				subject: projectUri,
+				subject: performerUri,
 				subjectKind: 'planner',
-				summary: 'Removed a DJ from their planner'
+				summary: 'Removed a performer from their planner'
 			},
 			{ actorClient: client }
 		);

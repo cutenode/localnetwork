@@ -37,23 +37,23 @@ pub fn sync_on(conn: &Connection, agent_log: Option<&Path>, master: &Path) -> Re
     let sql = |e: rusqlite::Error| Error::OneLibrary(e.to_string());
     for table in tables_with(conn, "usn").map_err(sql)? {
         if any(conn, &format!("SELECT 1 FROM \"{table}\" WHERE usn IS NOT NULL LIMIT 1")).map_err(sql)? {
-            return Ok(Some(format!("rows in {table} carry the cloud's update numbers (usn)")));
+            return Ok(Some(on(&format!("rows in {table} carry the cloud's update numbers"))));
         }
     }
     for table in tables_with(conn, "rb_local_synced").map_err(sql)? {
         let synced = format!("SELECT 1 FROM \"{table}\" WHERE IFNULL(rb_local_synced, 0) != 0 LIMIT 1");
         if any(conn, &synced).map_err(sql)? {
-            return Ok(Some(format!("rows in {table} are marked synced (rb_local_synced)")));
+            return Ok(Some(on(&format!("rows in {table} are marked synced"))));
         }
     }
     if has_table(conn, "cloudAgentRegistry").map_err(sql)?
         && any(conn, "SELECT 1 FROM cloudAgentRegistry LIMIT 1").map_err(sql)?
     {
-        return Ok(Some("the cloud agent keeps state in cloudAgentRegistry".into()));
+        return Ok(Some(on("the cloud agent keeps state in cloudAgentRegistry")));
     }
     if tables_with(conn, "registry_id").map_err(sql)?.iter().any(|t| t == "agentRegistry") {
         if any(conn, "SELECT 1 FROM agentRegistry WHERE registry_id = 'lastUpdateCount'").map_err(sql)? {
-            return Ok(Some("agentRegistry has a lastUpdateCount, which only a synced library has".into()));
+            return Ok(Some(on("agentRegistry has a lastUpdateCount, which only a synced library has")));
         }
         let values: Vec<String> = super::cues::columns(conn, "agentRegistry")
             .map_err(sql)?
@@ -64,27 +64,37 @@ pub fn sync_on(conn: &Connection, agent_log: Option<&Path>, master: &Path) -> Re
         let synced =
             format!("SELECT 1 FROM agentRegistry WHERE registry_id = 'lastSyncTime' AND ({})", values.join(" OR "));
         if !values.is_empty() && any(conn, &synced).map_err(sql)? {
-            return Ok(Some("agentRegistry has a time it last synced (lastSyncTime)".into()));
+            return Ok(Some(on("agentRegistry has a time it last synced")));
         }
     }
     let Some(log) = agent_log else {
-        return Ok(Some("rekordbox's agent's log, which says, wasn't found".into()));
+        return Ok(Some(unsure("rekordbox's agent hasn't left a log on this computer")));
     };
     let modified = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
     if let (Some(logged), Some(written)) = (modified(log), modified(master))
         && logged + LOG_LAG < written
     {
-        return Ok(Some(format!(
-            "{} was last written well before master.db, so it isn't the agent's now",
-            log.display()
-        )));
+        return Ok(Some(unsure("rekordbox's agent hasn't run since rekordbox last saved its collection")));
     }
     Ok(match last_sync_mode(log) {
         Ok(Some(mode)) if mode == "standalone" => None,
-        Ok(Some(mode)) => Some(format!("rekordbox's agent last said its sync mode is {mode}")),
-        Ok(None) => Some(format!("{} doesn't say which sync mode the agent's last run is in", log.display())),
-        Err(e) => Some(format!("{} can't be read: {e}", log.display())),
+        Ok(Some(mode)) => Some(on(&format!("rekordbox's agent last said its sync mode is {mode}"))),
+        Ok(None) => Some(unsure("rekordbox's agent's log doesn't say which sync mode it's in")),
+        Err(e) => Some(unsure(&format!("rekordbox's agent's log ({}) can't be read: {e}", log.display()))),
     })
+}
+
+/// A refusal where something says sync is on: `why`.
+fn on(why: &str) -> String {
+    format!("Cloud Library Sync is on ({why}). locallibrary doesn't write a synced collection yet")
+}
+
+/// A refusal where nothing says sync is off (`why`), and what makes the agent say.
+fn unsure(why: &str) -> String {
+    format!(
+        "can't tell whether Cloud Library Sync is off: {why}. Open rekordbox, then quit it and its agent \
+         (its menu bar icon), and try again"
+    )
 }
 
 /// [`sync_on`] for the `master.db` at `path` (under `key`), read from a decrypted copy in a

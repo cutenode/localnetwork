@@ -1,47 +1,88 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { HappyViewClient } from '#lib/server/happyview/client.ts';
-import type { ProfileService } from '#lib/server/services/profiles.ts';
-import { ProjectService } from '#lib/server/services/projects.ts';
-import { ShowService } from '#lib/server/services/shows.ts';
-import { ADMIN, DJ, FRIEND, pressKitServices } from '#lib/server/testing/press-kits.ts';
 import { silentLogger } from '#lib/server/logger.ts';
+import { PerformerSearch } from '#lib/server/services/performers.ts';
+import type { ProfileService } from '#lib/server/services/profiles.ts';
+import { ShowService } from '#lib/server/services/shows.ts';
+import { createTestServices } from '#lib/server/testing/core.ts';
+import { BERLIN, listedDj } from '#lib/server/testing/performers.ts';
 import { loadRoute, routeEvent } from '#lib/testing/route-event.ts';
-import type { Location, ProjectView, StrongRef } from '#lib/types.ts';
+import type { Location, PerformerSection, StrongRef } from '#lib/types.ts';
 import type { PageServerData } from './$types';
 import { load } from './+page.server.ts';
 
-let f: Awaited<ReturnType<typeof pressKitServices>>;
+const ADMIN = 'did:plc:admin';
+
+/** Neon Tide, a listed DJ in Berlin. */
+const DJ = 'did:plc:dj';
+
+/** Harbour Lights, a listed DJ in Hamburg. */
+const HARBOUR = 'did:plc:harbour';
+
+/** Saffron Social, another listed DJ. */
+const SAFFRON = 'did:plc:saffron';
+
+/** Dock Lights, a listed DJ in Hamburg with a mix. */
+const DOCKS = 'did:plc:docks';
+
+/** Sixteen more DJs, each in a city and a genre of their own. */
+const MANY = Array.from({ length: 16 }, (_, n) => `did:plc:dj${n}`);
+
+const FRIEND = 'did:plc:friend';
+
+const HAMBURG = { city: 'Hamburg', country: 'DE', latE6: 53_551_000, lngE6: 9_994_000 } satisfies Location;
+
+let t: Awaited<ReturnType<typeof createTestServices>>;
 
 beforeEach(async () => {
-	f = await pressKitServices();
+	t = await createTestServices({
+		admins: [ADMIN],
+		capable: [ADMIN, DJ, HARBOUR, SAFFRON, DOCKS, FRIEND, ...MANY],
+		flagOverrides: { spacePages: true }
+	});
+	await listedDj(t, ADMIN, DJ, { name: 'Neon Tide', handle: 'neon.test' });
 });
 
 afterEach(async () => {
-	await f.t.audit.idle();
-	await f.t.db.destroy();
+	await t.audit.idle();
+	await t.db.destroy();
 });
+
+/** `did` as a DJ Find DJs lists, named `name`, in `location`, with `performer` (techno unless given). */
+async function djIn(
+	did: string,
+	name: string,
+	location: Location,
+	performer: PerformerSection = { genres: ['techno'] }
+) {
+	await listedDj(t, ADMIN, did, { name, performer });
+	await t.profiles.save(await t.viewer(did), {
+		basics: { name, location },
+		performer,
+		takesInquiries: true,
+		avatar: 'keep',
+		swap: (await t.profiles.get(did))!.cid
+	});
+}
 
 /** The home page for booking DJs, while the socialHome flag is off. */
 type Classic = Extract<PageServerData, { social: false }>;
 
-/** The app as the home page reads it, with `projects`, and any of `services`, in place of the directory's own. */
-const app = (
-	projects: ProjectService = f.t.projects,
-	services: { shows?: ShowService; profiles?: ProfileService } = {}
-) => ({
-	...f.t,
-	projects,
+/** The app as the home page reads it, with any of `services` in place of the directory's own. */
+const app = (services: { performers?: PerformerSearch; shows?: ShowService; profiles?: ProfileService } = {}) => ({
+	...t,
 	...services,
 	geocoder: { enabled: true },
 	config: { publicUrl: 'https://localnetwork.computer' }
 });
 
-it('shows the newest projects and the directory totals, with the tool cards and no captures', async () => {
+it('shows the newest DJs and the directory totals, with the tool cards and no captures', async () => {
+	await listedDj(t, ADMIN, SAFFRON, { name: 'Saffron Social' });
 	const data = await loadRoute<Classic>(load, { app: app(), url: '/' });
 
-	expect(data.recent.map((project) => project.slug)).toEqual([f.project.slug]);
-	expect(data.stats).toEqual({ active: 1, cities: 1, unclaimed: 0 });
-	expect(data.genres).toEqual([expect.objectContaining({ value: 'techno', count: 1 })]);
+	expect(data.recent.map((item) => item.dj.profile.record.basics.name)).toEqual(['Saffron Social', 'Neon Tide']);
+	expect(data.stats).toEqual({ listed: 2, cities: 1 });
+	expect(data.genres).toEqual([expect.objectContaining({ value: 'techno', count: 2 })]);
 	expect(data.cities).toHaveLength(1);
 	expect(data.geocoder).toBe(true);
 	expect(data.tools.map((tool) => tool.id)).toEqual(['locallibrary', 'localtoolbox']);
@@ -52,14 +93,8 @@ it('shows the newest projects and the directory totals, with the tool cards and 
 });
 
 it('keeps only the top 14 genres and 8 cities', async () => {
-	const admin = await f.t.viewer(ADMIN);
-
-	for (let n = 0; n < 16; n++) {
-		await f.t.projectAdmin.create({
-			actor: admin,
-			profile: { name: `DJ ${n}`, kind: 'solo', genres: [`genre-${n}`], location: { city: `City ${n}`, country: 'DE' } }
-		});
-	}
+	for (const [n, did] of MANY.entries())
+		await djIn(did, `DJ ${n}`, { city: `City ${n}`, country: 'DE' }, { genres: [`genre-${n}`] });
 
 	const data = await loadRoute<Classic>(load, { app: app(), url: '/' });
 
@@ -73,31 +108,27 @@ it('still opens without the directory while HappyView is down', async () => {
 		fetch: async () => new Response('Service Unavailable', { status: 503 })
 	});
 
-	const projects = new ProjectService(f.t.core, offline);
-	const data = await loadRoute<Classic>(load, { app: app(projects), url: '/' });
+	const performers = new PerformerSearch(t.core, offline, t.profiles);
+	const data = await loadRoute<Classic>(load, { app: app({ performers }), url: '/' });
 
 	expect(data).toMatchObject({ recent: [], stats: null, genres: [], cities: [] });
 	expect(data.tools).toHaveLength(2);
 });
 
 it('fails the page on any other error', async () => {
-	// SAFETY: the object inherits every member of the real service; only `recent` is its own.
-	const broken = Object.assign(Object.create(f.t.projects) as ProjectService, {
-		recent: async () => {
+	// SAFETY: the object inherits every member of the real service; only `search` is its own.
+	const broken = Object.assign(Object.create(t.performers) as PerformerSearch, {
+		search: async () => {
 			throw new TypeError('broken');
 		}
 	});
 
-	await expect(loadRoute<Classic>(load, { app: app(broken), url: '/' })).rejects.toThrow('broken');
+	await expect(loadRoute<Classic>(load, { app: app({ performers: broken }), url: '/' })).rejects.toThrow('broken');
 });
 
 describe('with the social home on', () => {
 	/** Next year, so the shows stay upcoming. */
 	const YEAR = new Date().getUTCFullYear() + 1;
-
-	const BERLIN = { city: 'Berlin', country: 'DE', latE6: 52_520_000, lngE6: 13_405_000 } satisfies Location;
-
-	const HAMBURG = { city: 'Hamburg', country: 'DE', latE6: 53_551_000, lngE6: 9_994_000 } satisfies Location;
 
 	const PICKED = { place: 'Berlin', lat: 52.52, lng: 13.405, radiusKm: 50 };
 
@@ -116,28 +147,16 @@ describe('with the social home on', () => {
 	const uris = async (shows: Promise<{ uri: string }[] | null> | null) =>
 		(await shows)?.map((show) => show.uri) ?? null;
 
-	/** A Berlin act's show, and a Hamburg act's, both by DJ. */
+	/** The names of the DJs an area lists. */
+	const names = (area: Awaited<Social['area']>) => area?.djs?.map(({ performer }) => performer.name);
+
+	/** Neon Tide's show in Berlin, and Harbour Lights' in Hamburg. */
 	let neon: StrongRef;
 
 	let hamburg: StrongRef;
 
-	let berlinAct: ProjectView;
-
 	beforeEach(async () => {
-		const admin = await f.t.viewer(ADMIN);
-		const dj = await f.t.viewer(DJ);
-
-		const act = async (name: string, location: Location) =>
-			f.t.projectAdmin.setManagers({
-				actor: admin,
-				project: await f.t.projectAdmin.create({
-					actor: admin,
-					profile: { name, kind: 'solo', genres: ['house'], location }
-				}),
-				managers: [DJ]
-			});
-
-		const show = (name: string, location: typeof BERLIN) => ({
+		const show = (name: string, location: Location & { latE6: number; lngE6: number }) => ({
 			name,
 			date: `${YEAR}-11-07`,
 			start: '23:00',
@@ -147,9 +166,18 @@ describe('with the social home on', () => {
 			cancelled: false
 		});
 
-		berlinAct = await act('Tidal Hours', BERLIN);
-		neon = await f.t.shows.save(dj, berlinAct, show('Tidal Nights', BERLIN));
-		hamburg = await f.t.shows.save(dj, await act('Harbour Lights', HAMBURG), show('Harbour Nights', HAMBURG));
+		await djIn(HARBOUR, 'Harbour Lights', HAMBURG);
+
+		neon = await t.shows.save(
+			await t.viewer(DJ),
+			`at://${DJ}/computer.localnetwork.profile/self`,
+			show('Tidal Nights', { ...BERLIN, latE6: 52_520_000, lngE6: 13_405_000 })
+		);
+		hamburg = await t.shows.save(
+			await t.viewer(HARBOUR),
+			`at://${HARBOUR}/computer.localnetwork.profile/self`,
+			show('Harbour Nights', HAMBURG)
+		);
 	});
 
 	it('asks a first visitor to pick a place, with the charts', async () => {
@@ -168,10 +196,10 @@ describe('with the social home on', () => {
 		expect(data.picked).toEqual(PICKED);
 		expect(area?.place).toEqual(PICKED);
 		expect(area?.shows?.map((show) => show.uri)).toEqual([neon.uri]);
-		expect(area?.djs?.map(({ project }) => project.slug)).toEqual([berlinAct.slug]);
+		expect(area?.djs).toMatchObject([{ performer: { name: 'Neon Tide', href: '/@neon.test' } }]);
 	});
 
-	it('remembers a place picked here for /shows too', async () => {
+	it("lists a DJ's shows near another place, and the DJ among who's playing there", async () => {
 		const { loadData, cookies } = routeEvent({
 			app: app(),
 			url: '/?place=Hamburg&lat=53.551&lng=9.994',
@@ -179,8 +207,10 @@ describe('with the social home on', () => {
 		});
 
 		const data = await loadData<Social>(load);
+		const area = await data.area;
 
-		expect((await data.area)?.shows?.map((show) => show.uri)).toEqual([hamburg.uri]);
+		expect(area?.shows?.map((show) => [show.uri, show.performer.name])).toEqual([[hamburg.uri, 'Harbour Lights']]);
+		expect(names(area)).toEqual(['Harbour Lights']);
 		expect(cookies.options.get('ln_shows_place')).toMatchObject({ path: '/' });
 	});
 
@@ -190,18 +220,18 @@ describe('with the social home on', () => {
 			fetch: async () => new Response('', { status: 503 })
 		});
 
-		const projects = new ProjectService(f.t.core, offline);
-		const shows = new ShowService(f.t.core, projects, offline, f.t.indexedRepo, 0);
-		const data = await home({ app: app(projects, { shows }), cookies: remembered });
+		const performers = new PerformerSearch(t.core, offline, t.profiles);
+		const shows = new ShowService(t.core, t.performerRegistry, offline, t.indexedRepo, 0);
+		const data = await home({ app: app({ performers, shows }), cookies: remembered });
 
 		expect(await data.area).toMatchObject({ place: PICKED, shows: null, djs: null });
 	});
 
 	it("leads a viewer with their network's shows, then what's near their home city without those", async () => {
-		const fan = await f.t.viewer(FRIEND);
+		const fan = await t.viewer(FRIEND);
 
-		await f.t.follows.follow(fan, berlinAct);
-		await f.t.profiles.save(fan, { basics: { name: 'Fan', location: BERLIN }, avatar: 'keep', swap: null });
+		await t.follows.follow(fan, (await t.profiles.get(DJ))!);
+		await t.profiles.save(fan, { basics: { name: 'Fan', location: BERLIN }, avatar: 'keep', swap: null });
 
 		const data = await home({
 			viewer: fan,
@@ -215,26 +245,21 @@ describe('with the social home on', () => {
 		expect(area?.shows).toEqual([]);
 	});
 
-	it('leaves the DJs a viewer follows out of the DJs near them', async () => {
-		const fan = await f.t.viewer(FRIEND);
-		const admin = await f.t.viewer(ADMIN);
+	it('leaves the DJs a viewer follows out of the ones near them', async () => {
+		const fan = await t.viewer(FRIEND);
+		await listedDj(t, ADMIN, SAFFRON, { name: 'Saffron Social' });
 
-		const other = await f.t.projectAdmin.create({
-			actor: admin,
-			profile: { name: 'Saffron Social', kind: 'duo', genres: ['disco'], location: BERLIN }
-		});
-
-		await f.t.follows.follow(fan, berlinAct);
+		await t.follows.follow(fan, (await t.profiles.get(SAFFRON))!);
 
 		const signedIn = await (await home({ viewer: fan, cookies: remembered })).area;
 		const signedOut = await (await home({ cookies: remembered })).area;
 
-		expect(signedIn?.djs?.map(({ project }) => project.slug)).toEqual([other.slug]);
-		expect(signedOut?.djs?.map(({ project }) => project.slug).sort()).toEqual([berlinAct.slug, other.slug].sort());
+		expect(names(signedIn)).toEqual(['Neon Tide']);
+		expect(names(signedOut)?.sort()).toEqual(['Neon Tide', 'Saffron Social']);
 	});
 
 	it('uses the place picked last for a viewer with no home city, and nothing without one', async () => {
-		const fan = await f.t.viewer(FRIEND);
+		const fan = await t.viewer(FRIEND);
 		const picked = await home({ viewer: fan, cookies: remembered });
 		const none = await home({ viewer: fan });
 
@@ -244,20 +269,33 @@ describe('with the social home on', () => {
 	});
 
 	it("falls back to the place picked when the viewer's profile can't be read", async () => {
-		const fan = await f.t.viewer(FRIEND);
+		const fan = await t.viewer(FRIEND);
 		const warned: string[] = [];
 
 		// SAFETY: the object inherits every member of the real service; only `get` is its own.
-		const profiles = Object.assign(Object.create(f.t.profiles) as ProfileService, {
+		const profiles = Object.assign(Object.create(t.profiles) as ProfileService, {
 			get: async () => {
 				throw new Error('down');
 			}
 		});
 
 		const log = { ...silentLogger, warn: (message: string) => void warned.push(message) };
-		const data = await home({ app: app(f.t.projects, { profiles }), viewer: fan, cookies: remembered, log });
+		const data = await home({ app: app({ profiles }), viewer: fan, cookies: remembered, log });
 
 		expect((await data.area)?.place).toEqual(PICKED);
 		expect(warned).toEqual(["couldn't read the viewer's home city"]);
+	});
+
+	describe('a performer near the place with a mix', () => {
+		it('links their first mix to their page', async () => {
+			const mix = { title: 'Dock closing', url: 'https://soundcloud.com/docks/closing' };
+			await djIn(DOCKS, 'Dock Lights', HAMBURG, { genres: ['techno'], mixes: [mix] });
+
+			const area = await (await home({ url: '/?place=Hamburg&lat=53.551&lng=9.994' })).area;
+			const docks = area?.djs?.find(({ performer }) => performer.name === 'Dock Lights');
+
+			expect(docks?.mix).toEqual({ title: 'Dock closing', href: docks?.performer.href });
+			expect(area?.djs?.find(({ performer }) => performer.name === 'Harbour Lights')?.mix).toBeNull();
+		});
 	});
 });

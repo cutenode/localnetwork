@@ -3,7 +3,9 @@ import { expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import type { PageData } from './$types';
 import Page from './+page.svelte';
+import { listedDemoDj } from '#lib/testing/listed-performers.ts';
 import { PAGE_META } from '#lib/testing/page-meta.ts';
+import type { PerformerResult } from '#lib/types.ts';
 
 const filters: PageData['filters'] = {
 	q: '',
@@ -12,16 +14,14 @@ const filters: PageData['filters'] = {
 	lng: '',
 	radiusKm: 50,
 	genres: [],
-	kinds: [],
 	formats: [],
 	setTypes: [],
 	feeTiers: [],
 	country: '',
-	sort: '',
-	unclaimed: false
+	sort: ''
 };
 
-const result = (total: number) => ({ items: [], total, page: 1, pageSize: 24 });
+const result = (total: number, items: PerformerResult[] = []) => ({ items, total, page: 1, pageSize: 24 });
 
 const show = (
 	data: Partial<{ filters: typeof filters; placeMissed: boolean; result: ReturnType<typeof result>; geocoder: boolean }>
@@ -40,6 +40,14 @@ const show = (
 			...data
 		}
 	});
+
+it('lists listed DJs, each card at their page', async () => {
+	await show({ result: result(2, [listedDemoDj(0), listedDemoDj(1)]) });
+
+	await expect.element(page.getByRole('heading', { name: '2 DJs' })).toBeVisible();
+	await expect.element(page.getByRole('link', { name: 'Velvet Static' })).toHaveAttribute('href', '/@velvet.test');
+	await expect.element(page.getByRole('link', { name: 'Pirate Signal' })).toHaveAttribute('href', '/@pirate.test');
+});
 
 it("says when a typed place can't be found, instead of a distance", async () => {
 	await show({ filters: { ...filters, place: 'Atlantis' }, placeMissed: true, result: result(2) });

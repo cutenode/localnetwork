@@ -1,24 +1,12 @@
 // How the support queries count, after 1001Tracklists' Top 101 Producers: a DJ supports a track once however often
-// they play it, an artist gets at most 5 supports from one DJ, and a track charts once 3 DJs support it. A DJ is an act:
-// a project, so a crew whose managers each publish the same gig counts once.
+// they play it, an artist gets at most 5 supports from one DJ, and a track charts once 3 DJs support it. A set counts
+// for the DJ who published it.
 import type { supportedArtist, supportedTrack } from 'happyview:lexicons/computer.localnetwork.directory.defs';
-import { managers, managersOf, marks, PROJECT, query, SET, type SqlValue } from './directory';
+import { listedDjs, marks, query, SET, type SqlValue } from './directory';
 
 export const MAX_SUPPORTS_PER_DJ = 5;
 
 export const MIN_DJS_TO_CHART = 3;
-
-/**
- * The accounts that manage an active root project, each with their act: the first such project (by URI), so a crew's
- * managers count as one DJ. Checked on every query, since the record script only checks when a set arrives. Its
- * placeholders are the root DID and the project collection.
- */
-const djsCte = () => `djs AS (
-	SELECT m AS did, min(p.uri COLLATE "C") AS act
-	FROM happyview_records AS p, ${managersOf('p.record')} AS m
-	WHERE p.did = ? AND p.collection = ? AND p.record::jsonb ->> 'status' = 'active'
-	GROUP BY m
-)`;
 
 /**
  * What follows the sets CTE in queryPlays(): every named track of the current DJs' sets as a play, a row per play and
@@ -34,7 +22,7 @@ const djsCte = () => `djs AS (
  * dozens of times slower over long sets. A named track or its artists that aren't a list count for nothing.
  */
 const PLAYS = `, listed AS (
-	SELECT s.uri AS setUri, t.position, s.did, s.act, s.date, s.city, s.country,
+	SELECT s.uri AS setUri, t.position, s.did, s.date, s.city, s.country,
 		(t.value ->> 'startSeconds')::bigint AS startSeconds, t.value ->> 'recordingMbId' AS mbid,
 		t.value ->> 'isrc' AS isrc, t.value ->> 'key' AS name,
 		a.value ->> 'artistMbId' AS artistMbid, a.value ->> 'key' AS artistKey,
@@ -49,11 +37,11 @@ const PLAYS = `, listed AS (
 		AND EXISTS (SELECT 1 FROM jsonb_array_elements(c.parts) AS p
 			WHERE p.value ->> 'key' IN (SELECT artistKey FROM listed WHERE parts IS NULL))
 ), credits AS (
-	SELECT setUri, position, did, act, date, city, country, startSeconds, mbid, isrc, name, artistMbid, artistKey,
+	SELECT setUri, position, did, date, city, country, startSeconds, mbid, isrc, name, artistMbid, artistKey,
 		artistName, track
 	FROM listed WHERE artistKey NOT IN (SELECT artistKey FROM collabs)
 	UNION ALL
-	SELECT c.setUri, c.position, c.did, c.act, c.date, c.city, c.country, c.startSeconds, c.mbid, c.isrc, c.name,
+	SELECT c.setUri, c.position, c.did, c.date, c.city, c.country, c.startSeconds, c.mbid, c.isrc, c.name,
 		NULL, p.value ->> 'key', p.value ->> 'artistName', c.track
 	FROM listed AS c, jsonb_array_elements(c.parts) AS p
 	WHERE c.artistKey IN (SELECT artistKey FROM collabs)
@@ -68,7 +56,7 @@ const PLAYS = `, listed AS (
 	SELECT artistKey, min(artistMbid) AS mbid FROM credits WHERE artistMbid IS NOT NULL
 	GROUP BY artistKey HAVING count(DISTINCT artistMbid) = 1
 ), plays AS (
-	SELECT c.setUri, c.position, c.did, c.act, c.date, c.city, c.country, c.startSeconds, c.artistKey, c.artistName,
+	SELECT c.setUri, c.position, c.did, c.date, c.city, c.country, c.startSeconds, c.artistKey, c.artistName,
 		c.track,
 		coalesce(
 			'mbid:' || coalesce(c.mbid, i.mbid, CASE WHEN c.isrc IS NULL OR ni.isrc = c.isrc THEN n.mbid END),
@@ -85,10 +73,10 @@ const PLAYS = `, listed AS (
 
 /**
  * Runs the plays CTEs, then `statement` (more CTEs, then a SELECT) with `args` for its placeholders, and returns its
- * rows and the current DJs but the `inactive` ones (managers(root, true, inactive)), with no rows when there are none,
- * so an inactive account's sets don't count. The sets are read by those DJs'
- * DIDs, which the store finds by its index. Each set's record is parsed once, in a subquery that OFFSET 0 keeps
- * Postgres from folding into the one that reads it, which would parse it again for every field.
+ * rows and the listed DJs (listedDjs) but the `inactive` ones, with no rows when there are none, so an inactive
+ * account's sets don't count. The sets are read by those DJs' DIDs, which the store finds by its index. Each set's
+ * record is parsed once, in a subquery that OFFSET 0 keeps Postgres from folding into the one that reads it, which
+ * would parse it again for every field.
  */
 export async function queryPlays<Row extends { [column: string]: unknown }>(
 	root: string,
@@ -96,19 +84,19 @@ export async function queryPlays<Row extends { [column: string]: unknown }>(
 	args: readonly SqlValue[],
 	inactive: readonly string[] = []
 ): Promise<{ rows: Row[]; djs: string[] }> {
-	const djs = await managers(root, true, inactive);
+	const djs = await listedDjs(root, inactive);
 
 	if (djs.length === 0) return { rows: [], djs };
 
 	const rows = await query<Row>(
-		`WITH ${djsCte()}, sets AS (SELECT uri, did, act,` +
-			` CASE WHEN left((r -> 'namedTracks')::text, 1) = '[' THEN r -> 'namedTracks' END AS named,` +
-			` r ->> 'date' AS date, r #>> '{location,locality}' AS city,` +
-			` upper((r #>> '{location,country}') COLLATE "C") AS country` +
-			` FROM (SELECT s.uri, s.did, d.act, s.record::jsonb AS r` +
-			` FROM happyview_records AS s JOIN djs AS d ON d.did = s.did WHERE s.did IN (${marks(djs.length)})` +
-			` AND s.collection = ? OFFSET 0) AS parsed)${PLAYS}${statement}`,
-		[root, PROJECT, ...djs, SET, ...args]
+		`WITH sets AS (SELECT p.uri, p.did,` +
+			` CASE WHEN left((p.r -> 'namedTracks')::text, 1) = '[' THEN p.r -> 'namedTracks' END AS named,` +
+			` p.r ->> 'date' AS date, p.r #>> '{location,locality}' AS city,` +
+			` upper((p.r #>> '{location,country}') COLLATE "C") AS country` +
+			` FROM (SELECT s.uri, s.did, s.record::jsonb AS r FROM happyview_records AS s` +
+			` WHERE s.did IN (${marks(djs.length)}) AND s.collection = ? OFFSET 0) AS p)` +
+			`${PLAYS}${statement}`,
+		[...djs, SET, ...args]
 	);
 
 	return { rows, djs };
@@ -116,14 +104,14 @@ export async function queryPlays<Row extends { [column: string]: unknown }>(
 
 /**
  * Continues queryPlays' CTEs, once `source` (a CTE of plays rows) is defined, with `topArtists` (the artists in it by
- * supports: each act's distinct tracks of theirs, at most MAX_SUPPORTS_PER_DJ, summed; its placeholder is the limit)
+ * supports: each DJ's distinct tracks of theirs, at most MAX_SUPPORTS_PER_DJ, summed; its placeholder is the limit)
  * and `artistNames` (each one's name as plays credit it most).
  */
 export function rankArtists(source: string): string {
 	return (
-		`, perAct AS (SELECT artistId, act, least(count(DISTINCT trackId), ${MAX_SUPPORTS_PER_DJ}) AS n` +
-		` FROM ${source} GROUP BY artistId, act)` +
-		`, topArtists AS (SELECT artistId, sum(n)::bigint AS supports, count(*) AS djCount FROM perAct` +
+		`, perDj AS (SELECT artistId, did, least(count(DISTINCT trackId), ${MAX_SUPPORTS_PER_DJ}) AS n` +
+		` FROM ${source} GROUP BY artistId, did)` +
+		`, topArtists AS (SELECT artistId, sum(n)::bigint AS supports, count(*) AS djCount FROM perDj` +
 		` GROUP BY artistId ORDER BY supports DESC, djCount DESC, artistId COLLATE "C" LIMIT ?)` +
 		`, artistNames AS (SELECT artistId, artistName FROM (SELECT artistId, artistName, row_number() OVER` +
 		` (PARTITION BY artistId ORDER BY count(*) DESC, max(date COLLATE "C") DESC, artistName COLLATE "C") AS rank` +
