@@ -25,7 +25,6 @@
   import Eraser from '@lucide/svelte/icons/eraser';
   import ListChecks from '@lucide/svelte/icons/list-checks';
   import ListX from '@lucide/svelte/icons/list-x';
-  import X from '@lucide/svelte/icons/x';
   import Sheet from '$lib/components/Sheet.svelte';
   import StatusNote from '$lib/components/StatusNote.svelte';
   import TrackRow from '$lib/components/TrackRow.svelte';
@@ -236,7 +235,7 @@
                       aria-hidden="true"
                     >
                       <Icon class="size-3" />
-                    </span>{entry.short}
+                    </span>{entry.name}
                   </Button>
                 {/snippet}
               </Tooltip.Trigger>
@@ -278,7 +277,7 @@
                 title="take out of the queue. its mark stays."
                 onclick={() => queue.remove(item.permalink)}
               >
-                <X />
+                <ListX />
               </Button>
             {/snippet}
           </TrackRow>

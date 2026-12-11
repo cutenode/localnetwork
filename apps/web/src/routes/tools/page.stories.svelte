@@ -29,12 +29,16 @@
 		track: demoTrack
 	};
 
-	/** A number picks its cue straight away, with nothing focused first: 3 is C. */
+	/** A number picks its cue while focus is in the tool's hot cues: 3 is C. Focus leaves after, as it was. */
 	const numbersPick = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
 		const deck = canvasElement.querySelector<HTMLElement>('#locallibrary') ?? canvasElement;
 
+		const panel = within(deck).getByRole('tabpanel');
+
+		panel.focus();
 		await userEvent.keyboard('3');
 		await expect(within(deck).getByRole('tab', { name: /^C / })).toHaveAttribute('aria-selected', 'true');
+		panel.blur();
 	};
 
 	const guides = (id: string) => (findTool(id)?.docs ?? []).map(({ slug, title }) => ({ slug, title }));

@@ -37,7 +37,7 @@ const load = () => mountPanel('third-party-downloads');
 // settings sheet, and only the shell draws that (src/App.svelte).
 const loadInPopup = async () => {
 	await mountApp();
-	await click(button('third-party downloader'));
+	await click(button('Downloader'));
 };
 
 /**

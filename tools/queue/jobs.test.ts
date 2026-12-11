@@ -257,6 +257,57 @@ describe("the changes job's outputs", () => {
 	});
 });
 
+// A stacked pull request's CodeQL reuse diffs against its merge base with main (LOC-1465), through the
+// filter step's own filters, so the two can't drift apart.
+describe("a stacked pull request's filter", () => {
+	it("is the filter step's, run only for a pull request whose base isn't main", () => {
+		expect(step('stack_filter')?.with).toEqual({
+			base: '${{ steps.main_base.outputs.sha }}',
+			token: '',
+			'predicate-quantifier': 'some-with-excludes',
+			filters: step('filter')?.with?.filters
+		});
+		expect(text).toContain("github.event_name == 'pull_request' && github.base_ref != 'main'");
+	});
+});
+
+// What real pull requests analysed afresh with an analysis of the same code on main to reuse (LOC-1465).
+describe.skipIf(bash < 4)('the CodeQL analyses a pull request reuses', () => {
+	/** The CodeQL languages a pull request into `base` reuses an analysis of, when `stacked` changed since its merge base with main. */
+	const reused = (files: [string, string][], base = 'main', stacked = files) => {
+		const stack = { BASE: base, MAIN_BASE: 'merge-base', STACK_FILTER: JSON.stringify(matching(stacked)) };
+
+		return scope(files, 'pull_request', {}, base === 'main' ? { BASE: base } : stack).codeql_unchanged;
+	};
+
+	it.each([
+		// #966 and #967 analysed the workflows afresh with none of them changed (F3).
+		[
+			'#966, a tool and its fixtures',
+			modified('tools/linear/fixtures/event.json', 'tools/linear/working-with-bnb.md'),
+			'main',
+			['actions', 'javascript-typescript', 'rust']
+		],
+		['a workflow', modified('.github/workflows/labels.yml'), 'main', ['javascript-typescript', 'rust']],
+		// #893, a web stack, analysed Rust for 910 s with no Rust in it (F12).
+		[
+			'#893, a stacked web component',
+			modified('apps/web/src/lib/components/ProfileTabs.svelte'),
+			'bnb/loc-287-djs-press-kits',
+			['actions', 'rust']
+		]
+	])('reuses an analysis for each language %s leaves alone', (_, files, base, languages) => {
+		expect(JSON.parse(reused(files, base) ?? '')).toEqual(languages);
+	});
+
+	it('analyses Rust on a stacked web pull request whose layer below changed a crate', () => {
+		const below = modified('crates/loclib-audio/src/lib.rs', 'apps/web/src/lib/components/ProfileTabs.svelte');
+		expect(
+			JSON.parse(reused(modified('apps/web/src/lib/components/ProfileTabs.svelte'), 'bnb/below', below) ?? '')
+		).toEqual(['actions']);
+	});
+});
+
 /** Each filter's outcome for `files`, as the filter step's outputs give them. */
 const matching = (files: [string, string][]) =>
 	Object.fromEntries(Object.entries(filters).map(([name, entries]) => [name, String(takes(entries, files))]));
@@ -264,11 +315,12 @@ const matching = (files: [string, string][]) =>
 /** A step's outputs and outcome, as the steps context holds them. */
 type StepResult = { outputs: Record<string, string>; outcome: string };
 
-/** The scope step's outputs for `files` changed on `event`, with `steps` the steps context before it. */
+/** The scope step's outputs for `files` changed on `event`, with `steps` the steps context before it and `env` the step's other inputs. */
 function scope(
 	files: [string, string][],
 	event: string,
-	steps: Record<string, StepResult> = {}
+	steps: Record<string, StepResult> = {},
+	env: Record<string, string> = {}
 ): Record<string, string> {
 	const dir = mkdtempSync(join(tmpdir(), 'jobs-'));
 	const output = join(dir, 'output');
@@ -287,7 +339,8 @@ function scope(
 				BASE: 'main',
 				LAST_PASSED: '',
 				WINDOWS_TESTED: '',
-				STEPS: JSON.stringify(steps)
+				STEPS: JSON.stringify(steps),
+				...env
 			}
 		});
 
@@ -314,7 +367,7 @@ const OWN = {
 		'locallibrary_crates'
 	],
 	locallibrary_clippy_windows: ['locallibrary_linux', 'locallibrary_docs'],
-	locallibrary_msrv: ['locallibrary_linux', 'locallibrary_docs', 'locallibrary_cache'],
+	locallibrary_msrv: ['locallibrary_linux', 'locallibrary_docs'],
 	repo_checks_knip: [POLICY]
 } satisfies Record<string, string[]>;
 
@@ -502,11 +555,21 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 				'locallibrary_budgets',
 				'locallibrary_coverage',
 				'locallibrary_fuzz',
-				'locallibrary_release',
 				'repo_checks_bombadil',
 				'web_fuzz',
 				POLICY
 			]
+		],
+		// Not the release budgets, which measure it in the merge queue only (LOC-1456).
+		[
+			'how the release budgets install their packages',
+			modified('.github/actions/apt-packages/action.yml'),
+			[...RUST, 'mix_report', 'workflow_lint', POLICY]
+		],
+		[
+			'the Rust that ships',
+			modified('crates/locallibrary/src/lib.rs'),
+			[...RUST, 'locallibrary_fuzz', 'locallibrary_release', 'mix_report', POLICY]
 		]
 	])('runs what it can fail for a change to %s', (_, files, jobs) => {
 		expect(runs(files)).toEqual(jobs.toSorted());
@@ -536,7 +599,7 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 	});
 
 	it.each([
-		['the Rust caches and the sizes to compare with', modified('Cargo.lock'), ['locallibrary_cache', 'mix_report']],
+		['the Rust caches and the sizes to compare with', modified('Cargo.lock'), ['locallibrary_cache']],
 		["the website's", modified('apps/web/src/lib/x.ts'), ['web_docker', 'web_integration', 'web_verify']],
 		[
 			'the HappyView project, which the deploy sends',
@@ -558,6 +621,18 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 			'locallibrary_budgets',
 			'locallibrary_release',
 			POLICY
+		]);
+	});
+
+	// A pull request that only changes how the release budgets are wired up skips them (LOC-1456).
+	it("measures a group whose release budgets' packages changed", () => {
+		expect(runs(modified('.github/actions/apt-packages/action.yml'), 'merge_group')).toEqual([
+			'locallibrary_budgets',
+			'locallibrary_macos',
+			'locallibrary_release',
+			'locallibrary_windows',
+			POLICY,
+			'workflow_lint'
 		]);
 	});
 });

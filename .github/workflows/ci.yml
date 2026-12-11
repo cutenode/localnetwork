@@ -130,7 +130,7 @@ jobs:
         with:
           base: ${{ steps.base.outputs.sha }}
           predicate-quantifier: some-with-excludes
-          filters: |
+          filters: &filters |
             # This workflow wires up every tool's, so a change to it runs them all on Linux.
             ci:
               - '.github/workflows/ci.yml'
@@ -187,6 +187,7 @@ jobs:
             locallibrary_budgets:
               - *locallibrary
               - 'tools/budgets/**'
+              - '.github/actions/budget-base/**'
               - 'benchmarks/budgets/**'
               # tools/budgets/cli.ts runs on it, as the coverage job's tools do.
               - '.node-version'
@@ -214,7 +215,7 @@ jobs:
             # list too, for the commits a base's numbers carry over to. Test files are left out, the
             # frame test's own included: the weekly locallibrary-bench.yml run measures those. So are
             # the flags, whose names alone are compiled in.
-            locallibrary_release:
+            locallibrary_release: &locallibrary_release
               - 'Cargo.lock'
               - '**/Cargo.toml'
               - 'rust-toolchain.toml'
@@ -233,6 +234,7 @@ jobs:
               - 'lexicons/com/atproto/repo/strongRef.json'
               - 'benchmarks/budgets/**'
               - '.github/actions/release-budgets/**'
+              - '.github/actions/budget-base/**'
               - '.github/actions/apt-packages/**'
               - 'tools/budgets/**'
               - '.node-version'
@@ -243,6 +245,13 @@ jobs:
               - '!crates/loclib-plugin/src/test_util/**'
               - '!**/tests/**'
               - '!**/*.md'
+            # What a pull request's release-budgets run is for: the same, less what only wires the jobs
+            # up, which can't move a number (LOC-1456). The merge queue still measures those.
+            locallibrary_release_code:
+              - *locallibrary_release
+              - '!.github/workflows/locallibrary-ci.yml'
+              - '!.github/actions/{apt-packages,release-budgets}/**'
+              - '!.node-version'
             # What cargo-deny and `cargo notices` read.
             locallibrary_deny:
               - 'Cargo.lock'
@@ -328,6 +337,7 @@ jobs:
               - '.oxfmtrc.json'
               - 'tools/oxlint/**'
               - '.github/workflows/web-ci.yml'
+              - '.github/actions/budget-base/**'
               - '.github/actions/web-install/**'
               - '.github/actions/pnpm-install/**'
               # scripts/lib/screenshots-pull.test.ts reads it.
@@ -670,6 +680,12 @@ jobs:
               - '**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx,svelte,vue,html}'
               - '.github/codeql/**'
               - '.github/workflows/codeql.yml'
+            # The workflows and the actions they run.
+            codeql_actions:
+              - '.github/workflows/**'
+              - '.github/actions/**'
+              - '**/action.{yml,yaml}'
+              - '.github/codeql/**'
       # Whether the pull request is a draft now, and has the `all-os` or `queue-checks` label, from the API. The event
       # has the pull request as it was when the event was made: #211 was marked ready a second after
       # a push, GitHub started a run for the push and none for ready_for_review, and the push's event
@@ -685,6 +701,25 @@ jobs:
           gh api "repos/$GH_REPO/pulls/$NUMBER" \
             --jq '"draft=\(.draft)", "all_os=\(any(.labels[]; .name == "all-os"))",
               "queue_checks=\(any(.labels[]; .name == "queue-checks"))"' >> "$GITHUB_OUTPUT"
+      # A stacked pull request's merge base with main, and what changed since it, through the same
+      # filters, with git (dorny/paths-filter takes `base` for a pull request only without a token). Its
+      # base branch is one CodeQL never analyzed, but main analyzed the merge base, so the scope step
+      # reuses that commit's analysis for each language the stack hasn't changed since (LOC-1465).
+      - if: github.event_name == 'pull_request' && github.base_ref != 'main' && steps.pr.outputs.draft != 'true'
+        id: main_base
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: gh api "repos/$GH_REPO/compare/main...$SHA" --jq '"sha=\(.merge_base_commit.sha)"' >> "$GITHUB_OUTPUT"
+      - if: github.event_name == 'pull_request' && steps.main_base.outputs.sha != ''
+        id: stack_filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          base: ${{ steps.main_base.outputs.sha }}
+          token: ''
+          predicate-quantifier: some-with-excludes
+          filters: *filters
       # Main's tip, which a merge queue group's budgets are measured over. The group's own base_sha is
       # the entry ahead of it, and a pull request that grows a number the entry ahead shrank would be
       # held to what that one left: #762 failed behind #759, where the two together were under one
@@ -781,6 +816,8 @@ jobs:
           EVENT: ${{ github.event_name }}
           CHANGED_FILES: ${{ github.event.pull_request.changed_files || 0 }}
           FILTER: ${{ toJSON(steps.filter.outputs) }}
+          MAIN_BASE: ${{ steps.main_base.outputs.sha }}
+          STACK_FILTER: ${{ toJSON(steps.stack_filter.outputs) }}
           DRAFT: ${{ steps.pr.outputs.draft }}
           ALL_OS: ${{ steps.pr.outputs.all_os }}
           QUEUE_CHECKS: ${{ steps.pr.outputs.queue_checks }}
@@ -820,8 +857,9 @@ jobs:
             set_if locallibrary_deny changed locallibrary_deny
             # Two release builds, about 40 minutes of runner time beside the tests, for a pull request
             # that changes what they measure, so one that grows the CLI or a frame fails before review
-            # rather than in the queue (LOC-1407). Not `all`: ci.yml's own wiring measures nothing.
-            set_if locallibrary_release matched locallibrary_release
+            # rather than in the queue (LOC-1407). Not `all`, or the rest of the jobs' wiring
+            # (locallibrary_release_code, LOC-1456): a change to how they're wired up measures nothing.
+            set_if locallibrary_release matched locallibrary_release_code
             set_if locallibrary_dist changed locallibrary_dist
             set_if locallibrary_semver changed locallibrary_semver
             set_if locallibrary_commands changed locallibrary_commands
@@ -871,13 +909,11 @@ jobs:
             out[repo_checks_text]=true
           fi
           # A push to main: what main's runs keep for pull requests. The sizes and coverage the
-          # reports compare with change only with the code (web_integration's paths), and the Rust
-          # caches (locallibrary's and the mix report's) only with what they're keyed on. The
-          # budgets job measured the commit already, in its merge queue group. And the one deploy CI
-          # makes, HappyView's.
+          # reports compare with change only with the code (web_integration's paths), and locallibrary's
+          # Rust caches only with what they're keyed on. The budgets job measured the commit already,
+          # in its merge queue group. And the one deploy CI makes, HappyView's.
           if [ "$linux" = true ] && [ "$EVENT" = push ]; then
             set_if locallibrary_cache changed rust_cache
-            set_if mix_report changed rust_cache
             set_if web_verify changed web_integration
             set_if web_integration changed web_integration
             set_if web_docker changed web_docker
@@ -904,7 +940,7 @@ jobs:
           # their crate docs, which clippy lints with -D warnings and every build compiles in.
           set_if locallibrary_lint any locallibrary_linux locallibrary_docs locallibrary_cache locallibrary_dist locallibrary_crates
           set_if locallibrary_clippy_windows any locallibrary_linux locallibrary_docs
-          set_if locallibrary_msrv any locallibrary_linux locallibrary_docs locallibrary_cache
+          set_if locallibrary_msrv any locallibrary_linux locallibrary_docs
           set_if repo_checks_knip any repo_checks_policy
           # A leaf job an earlier run of this pull request passed on the same inputs (the passed_ steps
           # found its marker) doesn't run again. Not with `all`: a pull request that changes this
@@ -939,18 +975,23 @@ jobs:
           # A language whose code didn't change (not `all`: a change to this workflow doesn't change
           # what CodeQL finds) reuses the analysis of the commit this one was diffed against:
           # main's last passed one for a push or a merge queue group, the base a pull request's
-          # merge commit sits on for a pull request into main (codeql.yml finds that one). A stacked
-          # pull request's base is a branch CodeQL never analysed, so it analyses every language.
+          # merge commit sits on for a pull request into main (codeql.yml finds that one), and a
+          # stacked pull request's merge base with main, which the stack_filter step diffed against
+          # (LOC-1465). With none of these, it analyses every language.
+          codeql_base=${LAST_PASSED:-$MAIN_BASE}
+          stacked=$(jq -r 'to_entries[] | select(.value == "true") | .key' <<< "$STACK_FILTER")
+          codeql_changed() { if [ -n "$MAIN_BASE" ]; then grep -qx "$1" <<< "$stacked"; else matched "$1"; fi; }
           unchanged=()
-          if [ "$BASE" = main ] || [ -n "$LAST_PASSED" ]; then
-            if ! matched codeql_javascript; then unchanged+=(javascript-typescript); fi
-            if ! matched codeql_rust; then unchanged+=(rust); fi
+          if [ "$BASE" = main ] || [ -n "$codeql_base" ]; then
+            if ! codeql_changed codeql_actions; then unchanged+=(actions); fi
+            if ! codeql_changed codeql_javascript; then unchanged+=(javascript-typescript); fi
+            if ! codeql_changed codeql_rust; then unchanged+=(rust); fi
           fi
           {
             for name in "${!out[@]}"; do echo "$name=${out[$name]}"; done
             echo "codeql=$codeql"
             echo "codeql_unchanged=$(jq -cn '$ARGS.positional' --args "${unchanged[@]}")"
-            echo "codeql_base=$LAST_PASSED"
+            echo "codeql_base=$codeql_base"
             echo "draft=${DRAFT:-false}"
           } >> "$GITHUB_OUTPUT"
       # Each commit on main's npm packages, for the dependency graph and for the base side of
