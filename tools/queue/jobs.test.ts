@@ -10,6 +10,7 @@ import { truthy } from '@actions/expressions/result';
 import picomatch from 'picomatch';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
+import { reads } from '../reads/reads.ts';
 import { LEAVES } from './passes.ts';
 
 /** A filter's entries: globs, other filters' lists, and globs of files changed in certain ways. */
@@ -80,7 +81,8 @@ const added = (...files: string[]): [string, string][] => files.map((file) => ['
 
 const POLICY = 'repo_checks_policy';
 
-// Not Windows or the release budgets: they wait for the merge queue (LOC-1327).
+// Not Windows, which waits for the merge queue (LOC-1327), or the release budgets, which leave out
+// the tests and run for the Rust that ships (LOC-1407).
 const RUST = ['locallibrary_linux', 'locallibrary_budgets'];
 
 const WEB_CODE = ['web_verify', 'web_integration', 'web_e2e', 'web_lighthouse', 'web_docker'];
@@ -179,6 +181,43 @@ describe("the mix report's filter", () => {
 
 	it("names the server project's globalSetup it walks from", () => {
 		expect(readFileSync(`${WEB}/vite.config.ts`, 'utf8')).toContain("'./src/lib/server/testing/pglite.setup.ts'");
+	});
+});
+
+// For a change to only ci.yml's web_docs paths, web-ci.yml's docs job runs the tests of the files it names and of
+// everything that imports one (`vitest related`). So the filter has every doc the web app reads and nothing it doesn't,
+// and the job names every file that reads one, as tools/reads/reads.ts finds them.
+describe("web's docs filter", () => {
+	const tracked = execFileSync('git', ['ls-files'], { encoding: 'utf8' }).trim().split('\n');
+
+	const webReads = reads(tracked, (file) => readFileSync(file, 'utf8')).filter(({ from }) =>
+		from.startsWith(`${WEB}/`)
+	);
+
+	const isWebDoc = (path: string) => takes(filters.web_docs ?? [], modified(path));
+
+	// Markdown, and what .github holds but the workflows and the actions they use.
+	const isDoc = (path: string) => takes(['**/*.md', '.github/**', '!.github/{workflows,actions}/**'], modified(path));
+
+	it('names every doc the web app reads, and only those', () => {
+		const read = new Set(webReads.map(({ path }) => path));
+
+		expect(webReads.filter(({ path }) => isDoc(path) && !isWebDoc(path))).toEqual([]);
+		expect(tracked.filter((file) => isWebDoc(file) && !read.has(file))).toEqual([]);
+	});
+
+	it('starts the docs job from every file that reads one', () => {
+		const readers = new Set(webReads.flatMap(({ from, path }) => (isWebDoc(path) ? [posix.relative(WEB, from)] : [])));
+
+		// SAFETY: web-ci.yml is the repository's own workflow, and tools/policy/workflows.rego checks its shape.
+		const webCi = parse(readFileSync('.github/workflows/web-ci.yml', 'utf8')) as {
+			jobs: { docs: { steps: { run?: string }[] } };
+		};
+
+		const related = webCi.jobs.docs.steps.find(({ run }) => run?.includes('vitest related'))?.run ?? '';
+		const started = related.split(/\s+/).filter((arg) => /^src\/.+\.(?:[cm]?[jt]s|svelte)$/.test(arg));
+
+		expect(started).toEqual([...readers].toSorted());
 	});
 });
 
@@ -326,17 +365,17 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 				...added('apps/locallibrary/changes/loc-262-end-warning-wash.md'),
 				...modified('apps/locallibrary/docs/player.md', 'apps/locallibrary/src/tui/ui.rs')
 			],
-			[...RUST, 'mix_report', 'web_verify', POLICY]
+			[...RUST, 'locallibrary_release', 'mix_report', 'web_docs', POLICY]
 		],
 		[
 			'#745, a guide the Rust tests read',
 			modified('apps/locallibrary/GLOSSARY.md', 'apps/locallibrary/docs/plugins.md'),
-			['locallibrary_linux', 'web_verify']
+			['locallibrary_linux', 'web_docs']
 		],
 		[
 			"#600, the plugins' manifests, compiled into the release",
 			modified('crates/loclib-plugin/README.md', 'plugins/accounts/google-account/locallibrary-plugin.toml'),
-			[...RUST, 'locallibrary_docs', 'locallibrary_fuzz', 'mix_report', POLICY]
+			[...RUST, 'locallibrary_docs', 'locallibrary_fuzz', 'locallibrary_release', 'mix_report', POLICY]
 		],
 		[
 			'#677, the fuzz targets and their aliases',
@@ -348,6 +387,7 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 				'locallibrary_deny',
 				'locallibrary_dist',
 				'locallibrary_fuzz',
+				'locallibrary_release',
 				'mix_report',
 				POLICY
 			]
@@ -371,28 +411,48 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 			[...RUST, ...WEB_CODE, 'repo_checks_lexicons', 'web_fuzz', POLICY]
 		],
 		['line endings', modified('.gitattributes'), [...RUST, POLICY]],
-		['the fuzzed plugin', modified('plugins/interop/src/lib.rs'), [...RUST, 'locallibrary_fuzz', 'mix_report', POLICY]],
-		['the install guide', modified('apps/locallibrary/docs/install.md'), ['web_verify', 'web_e2e', 'web_docker']],
-		["a guide's text", modified('apps/locallibrary/docs/drives.md'), ['web_verify']],
+		[
+			'the fuzzed plugin',
+			modified('plugins/interop/src/lib.rs'),
+			[...RUST, 'locallibrary_fuzz', 'locallibrary_release', 'mix_report', POLICY]
+		],
+		['the install guide', modified('apps/locallibrary/docs/install.md'), ['web_docs', 'web_e2e', 'web_docker']],
+		["a guide's text", modified('apps/locallibrary/docs/drives.md'), ['web_docs']],
+		[
+			'#948, CONTRIBUTING, the labels and the pull request template',
+			modified(
+				'.github/CONTRIBUTING.md',
+				'.github/labels.yml',
+				'.github/pull_request_template.md',
+				'.github/labeler.yml',
+				'PERSONAS.md'
+			),
+			['web_docs', POLICY]
+		],
+		[
+			'a guide and the page that shows it',
+			modified('apps/locallibrary/docs/drives.md', 'apps/web/src/lib/x.ts'),
+			[...WEB_CODE, POLICY]
+		],
 		[
 			'a new guide',
 			added('apps/locallibrary/docs/new.md'),
-			['web_verify', 'web_e2e', 'web_lighthouse', 'web_docker', POLICY]
+			['web_docs', 'web_e2e', 'web_lighthouse', 'web_docker', POLICY]
 		],
 		[
 			"an extension's new guide",
 			added('apps/localtoolbox/docs/new.md'),
-			['localtoolbox', ...WEB_PAGES, 'web_verify', POLICY]
+			['localtoolbox', ...WEB_PAGES, 'web_docs', POLICY]
 		],
 		[
 			'a library crate',
 			modified('crates/loclib-audio/src/mp4.rs'),
-			[...RUST, 'locallibrary_fuzz', 'locallibrary_semver', 'mix_report', POLICY]
+			[...RUST, 'locallibrary_fuzz', 'locallibrary_release', 'locallibrary_semver', 'mix_report', POLICY]
 		],
 		[
 			'the commands each build has',
 			modified('apps/locallibrary/src/main.rs'),
-			[...RUST, 'locallibrary_commands', 'mix_report', POLICY]
+			[...RUST, 'locallibrary_commands', 'locallibrary_release', 'mix_report', POLICY]
 		],
 		[
 			'the pages a fuzz target starts from',
@@ -442,6 +502,7 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 				'locallibrary_budgets',
 				'locallibrary_coverage',
 				'locallibrary_fuzz',
+				'locallibrary_release',
 				'repo_checks_bombadil',
 				'web_fuzz',
 				POLICY
@@ -464,8 +525,12 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 	// A pull request's own filters pick its jobs, so one that narrowed a filter could skip what it broke.
 	it('runs everything on Linux but the release budgets for a change to ci.yml, even when its filters match nothing else', () => {
 		const on = runs(modified('.github/workflows/ci.yml'));
-		// Other OSes, the release budgets (merge queue only), what main's pushes alone run (the caches and HappyView's deploy), and the jobs with switches of their own.
-		const linux = DECIDED.filter((name) => !/_(cache|windows|macos|release|deploy)$/.test(name) && !(name in OWN));
+
+		// Other OSes, the release budgets (merge queue only), what main's pushes alone run (the caches and HappyView's deploy), the jobs with switches of their own,
+		// and the docs tests, which verify runs.
+		const linux = DECIDED.filter(
+			(name) => !/_(cache|windows|macos|release|deploy)$/.test(name) && !(name in OWN) && name !== 'web_docs'
+		);
 
 		expect(on).toEqual(linux.filter((name) => !ALWAYS.includes(name)).toSorted());
 	});
@@ -482,6 +547,10 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 		['nothing for a guide', modified('apps/locallibrary/docs/drives.md'), []]
 	])('keeps %s on a push', (_, files, jobs) => {
 		expect(runs(files, 'push')).toEqual(jobs);
+	});
+
+	it("runs only the docs tests of web's for a group that changed only the docs it reads", () => {
+		expect(runs(modified('apps/locallibrary/docs/drives.md'), 'merge_group')).toEqual(['web_docs']);
 	});
 
 	it('measures a group whose budget tools changed, and nothing of the rest of the workspace', () => {

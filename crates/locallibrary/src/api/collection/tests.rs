@@ -451,7 +451,7 @@ fn prop_a_drive_differs_from_the_collection_in_what_it_lacks(tc: hegel::TestCase
 /// runs with: with every flag off the drive has none, and once a fresh answer says it's on, the
 /// next export writes one that parses with export.pdb's tracks tagged. Off again, the next export
 /// takes it away rather than leave one that no longer matches export.pdb, and its plan says so;
-/// no other plan does.
+/// no other plan does. A build without the account has every flag off, so it never writes one.
 #[test]
 fn export_ext_pdb_is_written_only_while_its_flag_is_on() {
     let dir = tempfile::tempdir().unwrap();
@@ -491,6 +491,11 @@ fn export_ext_pdb_is_written_only_while_its_flag_is_on() {
 
     crate::testing::flags_answered(store.root(), &[crate::flags::keys::EXPORT_EXT_PDB]);
     export();
+    if !cfg!(feature = "account") {
+        assert!(!ext.exists(), "written in a build without the account");
+        crate::testing::store_root_on_this_thread(None);
+        return;
+    }
     let listed = crate::pdb::read_library(&root.join(crate::paths::EXPORT_PDB)).unwrap();
     let tags = crate::tags::DbTags::ext(&std::fs::read(&ext).unwrap(), &listed).unwrap();
     assert!(tags.tagged() > 0, "it parses, with export.pdb's tracks tagged");

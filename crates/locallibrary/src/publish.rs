@@ -1,6 +1,6 @@
 //! What locallibrary publishes to a DJ's Atmosphere account, as AT Protocol records: My Settings
 //! ([`settings_record`]), the public profile ([`profile_record`]), sets ([`set_record`]) and their
-//! recordings ([`recording`]).
+//! recordings ([`recording`]), and the DJ's Picks and the playlists they share ([`lists`]).
 //!
 //! Each record fits its Lexicon ([`crate::atmosphere::lexicon`]). Everything in an account's
 //! repository is public and copied around the network, so records only carry what the DJ chose
@@ -35,6 +35,8 @@ use crate::sets::{EntryOrigin, Set, SetEntry};
 use crate::settings::{self, BaseChange, Category};
 use crate::{Error, Result, flags};
 
+pub mod lists;
+pub mod lock;
 pub mod recording;
 
 pub use crate::profile::camel;
@@ -137,10 +139,6 @@ fn percent(x: f64) -> i64 {
     (x * 100.0).round().clamp(0.0, 100.0) as i64
 }
 
-fn bpm(x: f64) -> i64 {
-    x.round().max(0.0) as i64
-}
-
 /// A count as the shared `count` definition has it.
 fn count(c: Count) -> Value {
     match c {
@@ -156,8 +154,8 @@ fn put(m: &mut Map<String, Value>, key: &str, v: Option<impl Into<Value>>) {
     }
 }
 
-/// The most signature tracks a profile record names (its Lexicon's limit).
-pub const SIGNATURE_LIMIT: usize = 50;
+/// The most players a profile record lists (its Lexicon's limit).
+pub const PLAYERS_LIMIT: usize = 16;
 
 /// The profile record for a profile document (which already holds only what the DJ chose to
 /// show, rounded as they asked).
@@ -167,45 +165,12 @@ pub fn profile_record(doc: &ProfileDocument) -> Value {
     r.insert("generatedAt".into(), timestamp(doc.generated_at).into());
     r.insert("precision".into(), serde_json::to_value(doc.precision).unwrap_or_default());
     r.insert("basis".into(), serde_json::to_value(doc.basis).unwrap_or_default());
-    put(&mut r, "headline", doc.headline.clone());
-    if !doc.tags.is_empty() {
-        let tags: Vec<Value> = doc.tags.iter().map(|t| json!({ "name": t })).collect();
-        r.insert("tags".into(), tags.into());
-    }
     if let Some(s) = &doc.sets {
         let mut sets = Map::new();
         sets.insert("total".into(), count(s.count));
         put(&mut sets, "since", s.since);
         sets.insert("medianTracks".into(), s.median_tracks.into());
         r.insert("sets".into(), Value::Object(sets));
-    }
-    if let Some(t) = &doc.tempo {
-        r.insert("tempo".into(), json!({ "low": bpm(t.low), "high": bpm(t.high), "median": bpm(t.median) }));
-    }
-    if let Some(a) = &doc.arc {
-        r.insert(
-            "arc".into(),
-            json!({
-                "shape": serde_json::to_value(a.shape).unwrap_or_default(),
-                "builds": percent(a.builds),
-                "steady": percent(a.steady),
-                "windsDown": percent(a.winds_down),
-            }),
-        );
-    }
-    if let Some(m) = &doc.mixing {
-        let mut mixing = Map::new();
-        put(&mut mixing, "harmonic", m.harmonic.map(percent));
-        put(&mut mixing, "smoothTempo", m.smooth_tempo.map(percent));
-        put(&mut mixing, "genreChanges", m.genre_changes.map(percent));
-        r.insert("mixing".into(), Value::Object(mixing));
-    }
-    if let Some(k) = &doc.keys {
-        let mut keys = Map::new();
-        let top: Vec<Value> = k.top.iter().map(|key| json!({ "key": key })).collect();
-        keys.insert("top".into(), top.into());
-        put(&mut keys, "minor", k.minor.map(percent));
-        r.insert("keys".into(), Value::Object(keys));
     }
     if let Some(e) = &doc.energy {
         r.insert("energy".into(), json!({ "high": percent(e.high), "mid": percent(e.mid), "low": percent(e.low) }));
@@ -214,7 +179,6 @@ pub fn profile_record(doc: &ProfileDocument) -> Value {
         list.iter().map(|s| json!({ "name": s.name, "share": percent(s.share) })).collect()
     };
     put(&mut r, "genres", doc.genres.as_ref().map(shares));
-    put(&mut r, "labels", doc.labels.as_ref().map(shares));
     put(&mut r, "artists", doc.artists.as_ref().map(shares));
     if let Some(e) = &doc.era {
         let mut era = Map::new();
@@ -222,30 +186,12 @@ pub fn profile_record(doc: &ProfileDocument) -> Value {
         put(&mut era, "recent", e.recent.map(percent));
         r.insert("era".into(), Value::Object(era));
     }
-    if let Some(tracks) = &doc.signature {
-        let tracks: Vec<Value> = tracks
-            .iter()
-            .take(SIGNATURE_LIMIT)
-            .map(|t| {
-                let mut m = Map::new();
-                put(&mut m, "artist", Some(t.artist.clone()).filter(|a| !a.is_empty()));
-                m.insert("title".into(), t.title.clone().into());
-                Value::Object(m)
-            })
-            .collect();
-        r.insert("signature".into(), tracks.into());
+    if let Some(c) = &doc.library {
+        r.insert("library".into(), json!({ "tracks": count(c.tracks), "playlists": count(c.playlists) }));
     }
-    if let Some(p) = &doc.prep {
-        r.insert(
-            "prep".into(),
-            json!({ "hotCues": percent(p.hot_cues), "memoryCues": percent(p.memory_cues), "loops": percent(p.loops) }),
-        );
-    }
-    if let Some(c) = &doc.collection {
-        r.insert("collection".into(), json!({ "tracks": count(c.tracks), "playlists": count(c.playlists) }));
-    }
-    if let Some(style) = &doc.style {
-        r.insert("style".into(), json!(style));
+    if let Some(players) = &doc.players {
+        let players: Vec<Value> = players.iter().take(PLAYERS_LIMIT).map(|m| json!({ "model": m })).collect();
+        r.insert("players".into(), players.into());
     }
     Value::Object(r)
 }
@@ -266,21 +212,30 @@ pub const OLDER_PDS_REQUEST_BYTES: usize = 150 * 1024;
 /// The most graphemes the set Lexicon takes in an artist's or a release's name, at ten bytes each.
 const NAME_LIMIT: usize = 256;
 
+/// The most bytes the set Lexicon takes in a track's discriminant: teal.fm's plays' limit, so a set
+/// track's discriminant always fits a play.
+const DISCRIMINANT_BYTES: usize = 128;
+
 /// The most artists a set's track lists (its Lexicon's limit).
 const ARTIST_LIMIT: usize = 32;
+
+/// The longest track key the Lexicon takes, in bytes: a longer one (names hundreds of characters
+/// long) is left out.
+const TRACK_KEY_LIMIT: usize = 4096;
 
 /// The longest transition the Lexicon takes, in milliseconds.
 const TRANSITION_LIMIT_MS: f64 = 600_000.0;
 
-/// A MusicBrainz ID as teal.fm writes one: the bare UUID, lowercase and hyphenated.
+/// A MusicBrainz ID as teal.fm writes one: `mbid:` and the UUID, lowercase and hyphenated.
 fn mbid(id: Uuid) -> String {
-    id.to_string()
+    format!("{}{id}", crate::identity::MBID_PREFIX)
 }
 
-/// Whether the Lexicon takes `s` as an artist's or a release's name: a longer one is left out
-/// rather than cut short.
-fn fits_name(s: &str) -> bool {
-    s.chars().count() <= NAME_LIMIT && s.len() <= NAME_LIMIT * 10
+/// Whether the Lexicon takes `s` in a field of at most `limit` graphemes at ten bytes each (an
+/// artist's or a release's name): a longer one is left out rather than cut short,
+/// since a cut one names something else.
+fn fits(s: &str, limit: usize) -> bool {
+    s.chars().count() <= limit && s.len() <= limit * 10
 }
 
 /// The artists `e` credits, one by one, as the profile counts them, with their MusicBrainz IDs
@@ -297,7 +252,7 @@ fn artists(e: &SetEntry) -> Option<Vec<Value>> {
     };
     let paired = ids.len() == names.len();
     let known = names.len() > 1 || (paired && !ids.is_empty());
-    if !known || names.len() > ARTIST_LIMIT || !fits_name(e.artist.trim()) {
+    if !known || names.len() > ARTIST_LIMIT || !fits(e.artist.trim(), NAME_LIMIT) {
         return None;
     }
     let artist = |(i, name): (usize, String)| {
@@ -358,10 +313,13 @@ fn set_track(e: &SetEntry, unidentified: bool, transition_in: Option<Value>) -> 
         return Value::Object(m);
     }
     let text = |s: &str| Some(s.trim().to_string()).filter(|s| !s.is_empty());
-    put(&mut m, "title", text(&e.title));
+    put(&mut m, "trackName", text(&e.title));
+    put(&mut m, "trackKey", e.track_key().filter(|k| k.len() <= TRACK_KEY_LIMIT));
+    put(&mut m, "trackDiscriminant", text(&e.mix_name).filter(|d| d.len() <= DISCRIMINANT_BYTES));
+    put(&mut m, "duration", (e.duration_secs > 0).then_some(e.duration_secs));
     put(&mut m, "artist", text(&e.artist));
     put(&mut m, "artists", artists(e));
-    put(&mut m, "releaseName", text(&e.album).filter(|a| fits_name(a)));
+    put(&mut m, "releaseName", text(&e.album).filter(|a| fits(a, NAME_LIMIT)));
     put(&mut m, "isrc", crate::model::isrc(&e.isrc));
     put(&mut m, "recordingMbId", e.musicbrainz.recording.map(mbid));
     put(&mut m, "releaseMbId", e.musicbrainz.release.map(mbid));
@@ -376,8 +334,8 @@ fn set_track(e: &SetEntry, unidentified: bool, transition_in: Option<Value>) -> 
 /// The set record for `set`. Its tracks marked `unnamed`, and those at the positions (from 1) in
 /// `hidden`, are published unidentified. `report`, the mix report of the recording the set was
 /// built from, says how each track came in, where the set still has two plays it heard one after
-/// the other. Its link goes with the name the plugin that published it there gave it, and the
-/// record its recording can be played from (a plyr.fm track) with it. The DJ's notes, the
+/// the other. Its links go with the names the plugins that published it there gave them, and the
+/// record its recording can be played from (a plyr.fm track) with them. The DJ's notes, the
 /// recording on this computer, the sessions and the files' paths stay here.
 pub fn set_record(set: &Set, hidden: &BTreeSet<usize>, report: Option<&MixReport>, now: DateTime<Utc>) -> Value {
     let text = |s: &Option<String>| s.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(String::from);
@@ -410,13 +368,17 @@ pub fn set_record(set: &Set, hidden: &BTreeSet<usize>, report: Option<&MixReport
             .collect();
         r.insert("playedWith".into(), played_with.into());
     }
-    let links = text(&set.link).map(|uri| {
-        let mut link = Map::new();
-        link.insert("uri".into(), uri.into());
-        put(&mut link, "name", text(&set.link_name));
-        json!([link])
-    });
-    put(&mut r, "links", links);
+    let links: Vec<Value> = set
+        .links
+        .iter()
+        .map(|l| {
+            let mut link = Map::new();
+            link.insert("uri".into(), l.uri.trim().into());
+            put(&mut link, "name", text(&l.name));
+            Value::Object(link)
+        })
+        .collect();
+    put(&mut r, "links", Some(links).filter(|l| !l.is_empty()));
     put(&mut r, "recording", set.recording_record.as_ref().map(|rec| json!(rec)));
     let sources: Vec<Value> =
         [(EntryOrigin::Session, "history"), (EntryOrigin::Recording, "mix"), (EntryOrigin::Added, "added")]
@@ -482,6 +444,70 @@ pub struct Published {
     /// False when what's published was already the same, so nothing was written.
     pub written: bool,
     pub record: Value,
+}
+
+/// A published record to take down, and what's published there now.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct UnpublishPlan {
+    /// The account it's taken from. `None`: nobody's signed in, so nothing can be taken down.
+    pub account: Option<AccountInfo>,
+    pub collection: String,
+    pub rkey: String,
+    /// `at://did/collection/rkey` (`None` while signed out).
+    pub uri: Option<String>,
+    /// What's published there now, as Local Network's directory has it. `None`: it has none, or
+    /// couldn't be asked, which doesn't say there's nothing there: taking it down asks the
+    /// account's own data server.
+    pub current: Option<Fetched>,
+    /// Why the directory couldn't be asked.
+    pub unasked: Option<String>,
+    /// The scope the session lacks to delete the record: sign in again allowing publishing
+    /// (`account.login.begin` with `publish: true`) before applying.
+    pub missing_scope: Option<String>,
+}
+
+/// A record taken down: nothing is published there now.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct Unpublished {
+    pub uri: String,
+    /// The account's data server says it deleted a record. False: it didn't say there was one.
+    pub deleted: bool,
+}
+
+/// Plan taking down `collection/rkey` from the signed-in account's repository (showing what
+/// Local Network's directory has there).
+pub fn unpublish_plan(root: &Path, collection: &str, rkey: &str) -> Result<UnpublishPlan> {
+    let account = atmosphere::status(root)?;
+    let mut plan = UnpublishPlan {
+        account: account.clone(),
+        collection: collection.to_string(),
+        rkey: rkey.to_string(),
+        uri: None,
+        current: None,
+        unasked: None,
+        missing_scope: None,
+    };
+    if let Some(info) = &account {
+        directory::request_index(root, info)?;
+        plan.uri = Some(repo::at_uri(&info.did, collection, rkey));
+        match directory::get_record(&info.did, collection, rkey) {
+            Ok(current) => plan.current = current,
+            Err(e) => plan.unasked = Some(e.to_string()),
+        }
+        plan.missing_scope =
+            (!atmosphere::may_delete(info, collection)).then(|| format!("repo:{collection}?action=delete"));
+    }
+    Ok(plan)
+}
+
+/// Take down a plan's record: from the account the plan is for, by a session that may delete it,
+/// whether or not the directory had it (it may not have read it yet). It works while publishing
+/// isn't [`available`], so a DJ can always take down what's public.
+pub fn unpublish(root: &Path, plan: &UnpublishPlan) -> Result<Unpublished> {
+    let info = plan.account.as_ref().ok_or_else(atmosphere::not_signed_in)?;
+    let uri = repo::at_uri(&info.did, &plan.collection, &plan.rkey);
+    let deleted = repo::delete_record(root, &info.did, &plan.collection, &plan.rkey)?;
+    Ok(Unpublished { uri, deleted })
 }
 
 /// Fields that only say when: two records that differ in nothing else are the same.

@@ -18,7 +18,7 @@
 	import type { Cue } from '#lib/tools/types.ts';
 	import Waveform from '#lib/ui/Waveform.svelte';
 	import Capture from './Capture.svelte';
-	import { captureStage } from './capture-stage.svelte.ts';
+	import { DWELL, captureStage } from './capture-stage.svelte.ts';
 
 	/**
 	 * What a tool does, as hot cues on a real track's waveform: each cue is a tab, and its panel shows
@@ -58,7 +58,7 @@
 
 	// Captures load only once their cue is picked or pointed at for a moment, so passing over cues on
 	// the way to another loads nothing. The one showing stays up, dimmed, until the next has loaded.
-	const stage = captureStage(() => selected, { dwell: 150 });
+	const stage = captureStage(() => selected, { dwell: DWELL });
 
 	const pointing = (i: number) => ({ onpointerenter: () => stage.load(i), onpointerleave: () => stage.load(selected) });
 

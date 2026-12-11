@@ -162,6 +162,26 @@ it('holds room for nights still on their way, without holding up what needs the 
 	await expect.element(page.getByText('Finding your next night')).toBeInTheDocument();
 });
 
+// A fade from nothing holds back the rows' first paint, the page's largest on a phone, so only streamed ones fade in.
+const fadeOf = async () => {
+	const list = page.getByRole('region', { name: 'Next up' }).getByRole('list');
+	await expect.element(list).toBeVisible();
+
+	return getComputedStyle(list.element()).animationName;
+};
+
+it('shows nights that came with the page at once', async () => {
+	await open({ nights: { nights: [night('Rooftop Rave')], more: 0, failed: false } });
+
+	expect(await fadeOf()).toBe('none');
+});
+
+it('fades in nights that streamed over their placeholders', async () => {
+	await open({ nights: nights([night('Rooftop Rave')]) });
+
+	expect(await fadeOf()).not.toBe('none');
+});
+
 it('keeps the nights it has and offers another try when some are missing', async () => {
 	await open({ nights: nights([night('Rooftop Rave')], { failed: true }) });
 

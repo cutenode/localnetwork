@@ -79,10 +79,10 @@ describe('RequestList', () => {
 
 		await expect
 			.element(page.getByRole('link', { name: 'Claim: Halflight' }))
-			.toHaveAttribute('href', '/dashboard/account/requests/a');
+			.toHaveAttribute('href', '/dashboard/account/requests/did:plc:pat/a');
 		await expect
 			.element(page.getByRole('link', { name: 'Listing: @pat.test' }))
-			.toHaveAttribute('href', '/dashboard/account/requests/b');
+			.toHaveAttribute('href', '/dashboard/account/requests/did:plc:pat/b');
 		await expect.element(page.getByText(/^Approved on/)).toBeInTheDocument();
 	});
 
@@ -102,7 +102,7 @@ describe('RequestList', () => {
 		await expect.element(page.getByText('With staff since 2 Oct. Nothing needed from you.')).toBeVisible();
 		await expect
 			.element(page.getByRole('link', { name: 'Update: Claim: Neon Tide' }))
-			.toHaveAttribute('href', '/dashboard/account/requests/c');
+			.toHaveAttribute('href', '/dashboard/account/requests/did:plc:pat/c');
 		expect([...container.querySelectorAll('li')].map((row) => row.textContent)).toEqual([
 			expect.stringContaining('Staff asked for changes on 4 Oct.'),
 			expect.stringContaining('With staff since'),

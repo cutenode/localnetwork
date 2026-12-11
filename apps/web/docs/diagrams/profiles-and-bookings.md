@@ -46,7 +46,7 @@ sequenceDiagram
   A->>S: Request in their repo
   Note over A,S: Without spaces, the root files it<br/>with onBehalfOf
   A->>A: Index it,<br/>audit request.submit
-  T->>A: Open /admin/requests/[rkey]
+  T->>A: Open /admin/requests/[did]/[rkey]
   T->>A: Decide
   alt Approved
     A->>P: List the DJ, add a venue's owner,<br/>or mark an unclaimed DJ claimed
@@ -55,7 +55,7 @@ sequenceDiagram
   A->>A: Audit the decision
 ```
 
-Source: [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts), [`src/routes/admin/requests/[rkey]/+page.server.ts`](../../src/routes/admin/requests/[rkey]/+page.server.ts), [`src/routes/dashboard/claim/dj/[rkey]/+page.server.ts`](../../src/routes/dashboard/claim/dj/[rkey]/+page.server.ts), [`src/routes/dashboard/venues/[key]/claim/+page.server.ts`](../../src/routes/dashboard/venues/[key]/claim/+page.server.ts)
+Source: [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts), [`src/routes/admin/requests/[did]/[rkey]/+page.server.ts`](../../src/routes/admin/requests/[did]/[rkey]/+page.server.ts), [`src/routes/dashboard/claim/dj/[rkey]/+page.server.ts`](../../src/routes/dashboard/claim/dj/[rkey]/+page.server.ts), [`src/routes/dashboard/venues/[key]/claim/+page.server.ts`](../../src/routes/dashboard/venues/[key]/claim/+page.server.ts)
 
 ## Request lifecycle
 

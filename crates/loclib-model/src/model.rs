@@ -1,10 +1,13 @@
 //! Format-independent library model: tracks, playlists and the differences between libraries.
 
+use std::borrow::Cow;
+
 use indexmap::IndexMap;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
-use unicode_normalization::{IsNormalized, UnicodeNormalization, is_nfkc_quick};
+use unicode_normalization::char::is_combining_mark;
+use unicode_normalization::{IsNormalized, UnicodeNormalization, is_nfc_quick, is_nfkc_quick};
 
 use crate::tokens::{Rgb, track_colors};
 
@@ -365,13 +368,22 @@ impl Library {
         if names.is_empty() {
             return None;
         }
-        let q: &str = &names.join("/");
+        // Compared composed (NFC): a name typed with a separate accent, as macOS often hands it
+        // over, is the one the drive has, whichever form that is.
+        let q = nfc(&names.join("/")).into_owned();
+        let q: &str = &q;
         let kind = move |p: &Playlist| folder.is_none_or(|f| p.is_folder == f);
-        let named = |same: fn(&str, &str) -> bool| self.playlists.iter().filter(move |p| kind(p) && same(&p.name, q));
+        let named =
+            |same: fn(&str, &str) -> bool| self.playlists.iter().filter(move |p| kind(p) && same(&nfc(&p.name), q));
         // Same-named siblings (rekordbox allows them) share a path: the one shown first wins, as
         // it does when edits are applied. Of a playlist and a folder sharing one, the kind asked
         // for comes first (a stable sort keeps the display order within each kind).
-        let mut shown: Vec<(String, &Playlist)> = self.display_order().into_iter().filter(|(_, p)| kind(p)).collect();
+        let mut shown: Vec<(String, &Playlist)> = self
+            .display_order()
+            .into_iter()
+            .filter(|(_, p)| kind(p))
+            .map(|(s, p)| (if matches!(is_nfc_quick(s.chars()), IsNormalized::Yes) { s } else { s.nfc().collect() }, p))
+            .collect();
         if folder.is_none() {
             let folders_first = query.trim_end().ends_with('/');
             shown.sort_by_key(|(_, p)| p.is_folder != folders_first);
@@ -400,8 +412,8 @@ impl Library {
         v
     }
 
-    /// Search tracks by id (`#12` or `12`), or by case-insensitive substring of
-    /// "artist - title" / file path.
+    /// Search tracks by id (`#12` or `12`), or by substring of "artist - title" / file path,
+    /// ignoring case and accents ([`search_key`]).
     pub fn search(&self, query: &str) -> Vec<&Track> {
         let q = query.trim();
         if let Ok(id) = q.trim_start_matches('#').parse::<u32>()
@@ -409,10 +421,10 @@ impl Library {
         {
             return vec![t];
         }
-        let needle = normalize(q);
+        let needle = search_key(q);
         self.tracks
             .iter()
-            .filter(|t| normalize(&t.display_name()).contains(&needle) || normalize(&t.file_path).contains(&needle))
+            .filter(|t| search_key(&t.display_name()).contains(&needle) || search_key(&t.file_path).contains(&needle))
             .collect()
     }
 
@@ -574,6 +586,25 @@ pub fn date_value(s: &str, end: bool) -> Option<f64> {
     (parts.len() <= 3 && (1000..=9999).contains(&y) && (1..=12).contains(&m) && (1..=31).contains(&d))
         // Lazily: out-of-range parts (`999999`) would overflow before the checks reject them.
         .then(|| (y * 10_000 + m * 100 + d) as f64)
+}
+
+/// `s` composed (NFC), as names are compared: "Café" typed as `e` and a combining accent is the
+/// "Café" written with `é`.
+pub fn nfc(s: &str) -> Cow<'_, str> {
+    match is_nfc_quick(s.chars()) {
+        IsNormalized::Yes => Cow::Borrowed(s),
+        _ => Cow::Owned(s.nfc().collect()),
+    }
+}
+
+/// [`normalize`]d without accents or other combining marks, for searching: `stavostranos` finds
+/// "Stavöstranos", typed on a keyboard without an ö.
+pub fn search_key(s: &str) -> String {
+    let n = normalize(s);
+    if n.is_ascii() {
+        return n;
+    }
+    n.nfd().filter(|c| !is_combining_mark(*c)).nfc().collect()
 }
 
 /// Lower-case, NFKC, whitespace-collapsed form for fuzzy comparisons.

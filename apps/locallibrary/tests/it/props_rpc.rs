@@ -227,8 +227,7 @@ fn prop_every_line_gets_the_answer_the_contract_promises(tc: TestCase) {
                 let name = m["name"].as_str().unwrap();
                 let (params, fits) = params_for(&tc, &fx, m);
                 let line = json!({"jsonrpc": "2.0", "id": id, "method": name, "params": params});
-                // Control methods without parameters don't read them.
-                let refused = !fits && m["kind"] != "control";
+                let refused = !fits;
                 (line.to_string().into_bytes(), Sent::Request { id, method: Some(m), refused })
             }
         };

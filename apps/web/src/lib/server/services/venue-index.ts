@@ -45,9 +45,9 @@ export async function indexVenue(db: Db, space: string, value: JsonObject): Prom
 }
 
 /**
- * What a venue's listing shows: its name and where it is, which are public since it's a public place. The listing's
- * key is the venue's space key, which is what its page goes by. How it takes events and its Foursquare match stay in
- * its space.
+ * What a venue's listing shows: its name and where it is, which are public since it's a public place, and which
+ * datasets those came from, so anyone reusing them knows their license. The listing's key is the venue's space key,
+ * which is what its page goes by. How it takes events and its Foursquare match stay in its space.
  */
 export function venueListingSource(db: Db): ListingSource {
 	return {
@@ -56,8 +56,8 @@ export function venueListingSource(db: Db): ListingSource {
 			const record = parseJson<VenueRecord | null>(row?.record, null);
 
 			if (!record) return null;
-			const { name, address, geo } = record;
-			const fields: JsonObject = JSON.parse(JSON.stringify({ address, geo }));
+			const { name, address, geo, sources } = record;
+			const fields: JsonObject = JSON.parse(JSON.stringify({ address, geo, sources }));
 
 			return { name, fields };
 		}

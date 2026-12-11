@@ -1,8 +1,9 @@
 name: web-install
 description: >-
-  `pnpm install --frozen-lockfile` for the web jobs, with the other authorities' lexicons (lexicons/network/) restored
+  `pnpm install --frozen-lockfile` for any job whose install runs the web app's `prepare`, with the other authorities' lexicons (lexicons/network/) restored
   from a cache keyed on their pins, so a lexicon host that's down can't fail a job while lexicons/network.json stays the
   same. lex install still checks each cached file against the CID its pin names, and fetches only the ones missing.
+  When it can't, `prepare` fails the install, which also keeps a partial lexicons/network out of the cache.
 
 runs:
   using: composite
@@ -13,15 +14,4 @@ runs:
       with:
         path: lexicons/network
         key: network-lexicons-${{ hashFiles('lexicons/network.json') }}
-    - shell: bash
-      run: pnpm install --frozen-lockfile
-    # The web app's `prepare` installs them too, but carries on when that fails. This fails the job instead, which also
-    # keeps a partial lexicons/network out of the cache.
-    - name: Install the network lexicons
-      shell: bash
-      working-directory: apps/web
-      run: |
-        pnpm lexicons:install || {
-          echo "::error title=Network lexicons::lex install failed: a lexicon the cache didn't have needed a host that didn't answer, or a file didn't match its pin in lexicons/network.json. lex's error is above."
-          exit 1
-        }
+    - uses: ./.github/actions/pnpm-install
