@@ -474,7 +474,7 @@ pub fn output_opened(app: &mut App) {
 }
 
 /// Handle the background's `wanted` messages while `pending`, leaving the rest for later.
-fn handle_only(app: &mut App, pending: impl Fn(&App) -> bool, wanted: impl Fn(&Msg) -> bool) {
+pub fn handle_only(app: &mut App, pending: impl Fn(&App) -> bool, wanted: impl Fn(&Msg) -> bool) {
     let (t, mut later) = (Instant::now(), Vec::new());
     while pending(app) && t.elapsed() < Duration::from_secs(60) {
         match app.rx.recv_timeout(Duration::from_millis(5)) {
