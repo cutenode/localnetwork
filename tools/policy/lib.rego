@@ -52,6 +52,18 @@ harden := f.contents.harden if {
 	regex.match(`(^|/)harden\.json$`, f.path)
 }
 
+# Every step in a workflow's jobs or a composite action's, as {path, step}.
+steps contains {"path": path, "step": step} if {
+	some path in paths(".github/workflows/*.yml")
+	some job in file(path).jobs
+	some step in object.get(job, "steps", [])
+}
+
+steps contains {"path": path, "step": step} if {
+	some path in paths(".github/actions/*/action.yml")
+	some step in object.get(object.get(file(path), "runs", {}), "steps", [])
+}
+
 # A value that may be one string or a list of them, as a set.
 string_set(x) := {x} if is_string(x)
 

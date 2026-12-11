@@ -17,7 +17,7 @@
 		{#snippet performer()}
 			<a href="/projects/{data.project.slug}" class="flex w-fit items-center gap-2.5 font-semibold text-fg no-underline hover:underline">
 				{#if data.project.avatarUrl}
-					<img src={data.project.avatarUrl} alt="" class="size-8 shrink-0 rounded-[9px] object-cover" />
+					<img src={data.project.avatarUrl} alt="" class="size-8 shrink-0 rounded-sm object-cover" />
 				{:else}
 					<Monogram name={data.project.name} size="sm" />
 				{/if}

@@ -109,6 +109,7 @@ pub(super) fn draw_picker(f: &mut Frame, app: &mut App, area: Rect) {
     // An import says what of theirs it can't take, under the list.
     let note = match &p.then {
         Then::Keys(k) if k.left_out > 0 => Some(left_out(k.left_out)),
+        Then::Players { name, .. } => Some(format!("  remembered for {name}'s drives: check uses them from now on")),
         _ => None,
     };
     let rows = (p.shown.len().max(1) as u16).min(area.height.saturating_sub(6).clamp(1, 16));

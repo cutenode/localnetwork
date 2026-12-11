@@ -12,6 +12,7 @@ use crate::sound::bench::{self, BenchOptions, BenchReport};
 use crate::store::Store;
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct AnalysisBenchRequest {
     /// A drive (or library) whose stored keys and tempos are scored too, and whose tracks are
     /// analysed when no `audio` folder is given.

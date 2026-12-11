@@ -7,6 +7,7 @@ pub mod audio;
 pub mod diff;
 pub mod finding;
 pub mod harmony;
+pub mod identity;
 pub mod model;
 pub mod paths;
 pub mod reflink;

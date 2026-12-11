@@ -277,6 +277,27 @@ describe('to a listed DJ', () => {
 		expect(redirect).toMatchObject({ status: 303, location: `/dashboard/bookings/${thread.skey}` });
 	});
 
+	it('looks the account up only once the DJ is listed and takes inquiries', async () => {
+		const looked: string[] = [];
+		const accounts = { view: (did: string) => (looked.push(did), t.accounts.view(did)) };
+
+		const open = async () =>
+			loadRoute<PageServerData>(load, {
+				app: { ...t, geocoder: { enabled: false }, accounts },
+				viewer: await t.viewer(PROMOTER),
+				url: `/dashboard/bookings/new?${to(PROFILE)}`
+			});
+
+		await expect(open()).rejects.toMatchObject({ status: 404 });
+		await listMara(true, false);
+		await expect(open()).rejects.toMatchObject({ status: 404 });
+		expect(looked).toEqual([]);
+
+		await listMara();
+		expect((await open()).to.href).toBe(`/@${STRANGER}`);
+		expect(looked).toEqual([STRANGER]);
+	});
+
 	it("won't open one to a DJ who isn't listed, and sends the DJ back to their profile", async () => {
 		await expect(loadedDj(PROMOTER)).rejects.toMatchObject({
 			status: 404,

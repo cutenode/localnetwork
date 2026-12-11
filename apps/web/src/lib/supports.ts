@@ -8,8 +8,8 @@ import type { ArtistCredit, DirectoryPlace } from './types.ts';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
- * A MusicBrainz ID as the bare lowercase UUID the directory files it under. Sets write `mbid:<uuid>` or the bare UUID
- * (teal.fm's form), in either case. Undefined when it's neither.
+ * A MusicBrainz ID as the bare lowercase UUID the directory files it under. Sets write `mbid:<uuid>` (teal.fm's form)
+ * or the bare UUID, in either case. Undefined when it's neither.
  */
 export function bareMbid(value: string): string | undefined {
 	const id = value.toLowerCase().replace(/^mbid:/, '');

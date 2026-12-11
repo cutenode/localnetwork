@@ -15,7 +15,7 @@
 	{#each { length: loading }, row (row)}
 		{@const leads = lead && row === 0}
 		<li class={['flex items-center gap-3 px-4 sm:gap-4 sm:px-5', leads ? 'py-4 sm:py-5' : 'py-3 sm:py-3.5']}>
-			<span class={['shrink-0 bg-well motion-safe:animate-pulse', leads ? 'size-10 rounded-lg' : 'size-8 rounded-[9px]']}></span>
+			<span class={['shrink-0 bg-well motion-safe:animate-pulse', leads ? 'size-10 rounded-sm' : 'size-8 rounded-sm']}></span>
 			<span class="flex flex-1 flex-col gap-2"><span class="h-4 w-1/2 rounded-md bg-well motion-safe:animate-pulse"></span><span class="h-3 w-3/5 rounded-md bg-well motion-safe:animate-pulse"></span></span>
 		</li>
 	{/each}

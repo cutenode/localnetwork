@@ -4,8 +4,8 @@ name: locallibrary cache
 # stay warm: only main saves caches, and ci.yml runs other-os for merge queue groups and pull
 # requests, never for a push to main. It's the same job, so what fails here would fail a
 # merge queue group too. The apt packages every workflow installs are warmed here too, and the
-# run fails when the repository's caches near GitHub's 10 GB, past which it drops the least
-# recently used.
+# run deletes main's superseded caches, then fails when the repository's caches near GitHub's
+# 10 GB, past which it drops the least recently used.
 on:
   schedule:
     - cron: "37 3 * * *"
@@ -136,13 +136,31 @@ jobs:
           packages: ${{ matrix.packages }}
 
   # Fails over 9 GiB of the 10 GB GitHub keeps, so the caches get trimmed before GitHub starts
-  # dropping the least recently used ones, which were the apt packages.
+  # dropping the least recently used ones, which were the apt packages and other-os's.
   cache-usage:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      actions: read
+      # To delete the superseded caches.
+      actions: write
     steps:
+      # rust-cache and the pnpm store end their keys in a hash of the lockfile, and a run restores
+      # the newest cache whose key matches up to it. So once main's lockfile changes, the cache saved
+      # before it is never read again, but it held its 0.7 to 1.7 GiB until GitHub evicted it
+      # (LOC-1314). This deletes main's caches a newer one of the same key replaced.
+      - name: Delete superseded caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh api --paginate "repos/$GH_REPO/actions/caches?ref=refs/heads/main&per_page=100" --jq '.actions_caches[]' |
+            jq -rs 'map(select(.key | test("^(v0-rust|pnpm-store)-.*-[0-9a-f]{8,}$")))
+              | group_by(.key | sub("-[0-9a-f]{8,}$"; "")) | map(sort_by(.created_at) | .[:-1][])
+              | .[] | "\(.id) \(.size_in_bytes / 1048576 | floor) \(.key)"' |
+            while read -r id mib key; do
+              echo "Deleting $key ($mib MiB), superseded"
+              gh cache delete "$id"
+            done
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

@@ -36,7 +36,7 @@
 
 <div class="flex max-w-3xl flex-col gap-8 sm:gap-10">
 	<header class="flex flex-col gap-1">
-		<h1 class="text-heading">{firstRun.value && !count ? 'Set up your page' : statusLine(count)}</h1>
+		<h1 class="text-heading title-cursor">{firstRun.value && !count ? 'Set up your page' : statusLine(count)}</h1>
 		<!-- Always a line, so the lists below stay put when it arrives. -->
 		<p class="min-h-lh text-body text-muted">
 			{#if firstRun.value && !count}
@@ -82,7 +82,7 @@
 		{#if nights.length}
 			<section aria-labelledby="next" class="flex flex-col gap-3">
 				<h2 id="next" class="text-emphasis">Next up</h2>
-				<NightList {nights} />
+				<NightList {nights} streamed={data.nights instanceof Promise} />
 				{#if more}<p class="text-small text-muted">And {pluralize(more, 'more night')} after that.</p>{/if}
 			</section>
 		{/if}

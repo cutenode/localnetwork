@@ -46,7 +46,7 @@ sequenceDiagram
   A->>S: Request in their repo,<br/>files as blobs
   Note over A,S: Without spaces, the root files it<br/>with onBehalfOf
   A->>A: Index it,<br/>audit request.submit
-  T->>A: Open /admin/requests/[rkey]
+  T->>A: Open /admin/requests/[did]/[rkey]
   A->>S: Read proposed files<br/>with the space credential
   T->>A: Decide
   alt Approved
@@ -57,7 +57,7 @@ sequenceDiagram
   A->>A: Audit the decision
 ```
 
-Source: [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts), [`src/routes/admin/requests/[rkey]/+page.server.ts`](../../src/routes/admin/requests/[rkey]/+page.server.ts), [`src/routes/dashboard/projects/new/+page.server.ts`](../../src/routes/dashboard/projects/new/+page.server.ts), [`src/routes/dashboard/claim/[slug]/+page.server.ts`](../../src/routes/dashboard/claim/[slug]/+page.server.ts), [`src/routes/dashboard/claim/dj/[rkey]/+page.server.ts`](../../src/routes/dashboard/claim/dj/[rkey]/+page.server.ts), [`src/routes/dashboard/venues/[key]/claim/+page.server.ts`](../../src/routes/dashboard/venues/[key]/claim/+page.server.ts)
+Source: [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts), [`src/routes/admin/requests/[did]/[rkey]/+page.server.ts`](../../src/routes/admin/requests/[did]/[rkey]/+page.server.ts), [`src/routes/dashboard/projects/new/+page.server.ts`](../../src/routes/dashboard/projects/new/+page.server.ts), [`src/routes/dashboard/claim/[slug]/+page.server.ts`](../../src/routes/dashboard/claim/[slug]/+page.server.ts), [`src/routes/dashboard/claim/dj/[rkey]/+page.server.ts`](../../src/routes/dashboard/claim/dj/[rkey]/+page.server.ts), [`src/routes/dashboard/venues/[key]/claim/+page.server.ts`](../../src/routes/dashboard/venues/[key]/claim/+page.server.ts)
 
 ## Request lifecycle
 

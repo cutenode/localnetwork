@@ -27,7 +27,7 @@ import { flagsOff } from '../../src/lib/testing/flags.ts';
 import { load as adminAudit } from '../../src/routes/admin/audit/+page.server.ts';
 import { load as adminAuditEntry } from '../../src/routes/admin/audit/[id]/+page.server.ts';
 import { load as adminOverview } from '../../src/routes/admin/+page.server.ts';
-import { load as adminRequest } from '../../src/routes/admin/requests/[rkey]/+page.server.ts';
+import { load as adminRequest } from '../../src/routes/admin/requests/[did]/[rkey]/+page.server.ts';
 import { load as adminRequests } from '../../src/routes/admin/requests/+page.server.ts';
 import { actions as proposeChanges } from '../../src/routes/dashboard/projects/[slug]/profile/+page.server.ts';
 import { load as projectPage } from '../../src/routes/projects/[slug]/+page.server.ts';
@@ -423,8 +423,8 @@ describe('Local Network on a real atproto spaces network', () => {
 		});
 
 		const review = await adminRequest({
-			params: { rkey: request.rkey },
-			url: new URL(`http://localhost/admin/requests/${request.rkey}`),
+			params: { did: request.repoDid, rkey: request.rkey },
+			url: new URL(`http://localhost/admin/requests/${request.repoDid}/${request.rkey}`),
 			locals: { app: net.app, viewer: await net.viewer('ada'), log: silentLogger, flags: flagsOff }
 		});
 
@@ -466,7 +466,7 @@ describe('Local Network on a real atproto spaces network', () => {
 					title,
 					date: '2026-09-12',
 					venue: 'Tresor',
-					tracks: [{ title: 'Halogen', artist: 'Two Rooms' }, { unidentified: true }],
+					tracks: [{ trackName: 'Halogen', artist: 'Two Rooms' }, { unidentified: true }],
 					createdAt: '2026-09-13T10:00:00.000Z'
 				}
 			});

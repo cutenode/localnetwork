@@ -1,5 +1,5 @@
 //! Plugins locallibrary doesn't ship: given for a run (`--dev-plugin`, `LOCALLIBRARY_DEV_PLUGINS`)
-//! and tried with `plugin check`. Their program is the binary itself, which run with no arguments
+//! and tried with `plugin try`. Their program is the binary itself, which run with no arguments
 //! serves the test plugin with the manifest `LOCALLIBRARY_TEST_SERVE` names.
 
 use std::ffi::{OsStr, OsString};
@@ -28,12 +28,24 @@ fn given(manifest: &Path) -> OsString {
 
 /// `args` run in `env`, the program serving the manifest in `served`.
 fn run(env: &Env, served: &Path, args: &[&OsStr]) -> Run {
-    let out = env.command().env("LOCALLIBRARY_TEST_SERVE", served).args(args).output().unwrap();
+    run_in(env, served, &std::env::current_dir().unwrap(), args)
+}
+
+/// [`run`], in the folder `dir`.
+fn run_in(env: &Env, served: &Path, dir: &Path, args: &[&OsStr]) -> Run {
+    let out = env.command().current_dir(dir).env("LOCALLIBRARY_TEST_SERVE", served).args(args).output().unwrap();
     Run {
         out: String::from_utf8(out.stdout).unwrap(),
         err: String::from_utf8(out.stderr).unwrap(),
         code: out.status.code().unwrap(),
     }
+}
+
+/// The manifest in `dir`, from the repository's root: its `locallibrary-plugin` file.
+fn manifest_in(dir: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(dir);
+    let found = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path());
+    found.into_iter().find(|p| p.file_stem().is_some_and(|s| s == "locallibrary-plugin")).expect("a manifest")
 }
 
 /// `args` run with the plugin `manifest` given for the run.
@@ -79,7 +91,8 @@ fn a_plugin_given_for_the_run_answers_its_commands() {
 
 /// A plugin given for the run is held to a third party's rules, and can't have the id of one
 /// locallibrary ships or clash with locallibrary: one that breaks any fails every command, saying
-/// why, and so does a flag without a program or a manifest that can't be read.
+/// why, and so does a flag without a program for a plugin that runs one, or a manifest that can't
+/// be read.
 #[test]
 fn a_plugin_given_for_the_run_that_cant_run_fails_the_run() {
     let env = Env::new();
@@ -92,8 +105,8 @@ fn a_plugin_given_for_the_run_that_cant_run_fails_the_run() {
     let placed =
         echo_plugin().replacen("title = \"Answer the params\"", "title = \"Answer the params\"\ncli = \"say\"", 1);
     let (_, err) = fails("placed.toml", &placed);
-    let why =
-        "the echo plugin's manifest: contributes.commands[0].cli: only plugins locallibrary ships add CLI commands";
+    let why = "the echo plugin's manifest: contributes.commands[0].cli: only plugins locallibrary ships get a \
+               command of their own: leave cli out, and it runs as `locallibrary echo echo`";
     assert!(err.contains(why), "{err}");
     let unbacked = echo_plugin().replace("\"library:plan\"]", "\"library:plan\", \"library:delete-unbacked\"]");
     let (_, err) = fails("unbacked.toml", &unbacked);
@@ -109,15 +122,18 @@ fn a_plugin_given_for_the_run_that_cant_run_fails_the_run() {
     let error: Value = serde_json::from_str(&r.out).unwrap();
     assert_eq!((r.code, &error["error"]["kind"]), (1, &json!("invalid")), "{error}");
     let separator = if cfg!(windows) { ';' } else { ':' };
-    let why = format!("give each plugin's manifest and the program to run it with, as MANIFEST{separator}PROGRAM");
-    assert!(error["error"]["message"].as_str().unwrap().ends_with(&why), "{error}");
+    let why = format!(
+        "the echo plugin in {} runs a program: give it after the manifest, as MANIFEST{separator}PROGRAM",
+        file.display()
+    );
+    assert_eq!(error["error"]["message"], json!(why), "{error}");
     let missing = env.outside("missing.toml");
     let r = run_given(&env, &missing, &["status"]);
     assert_eq!(r.code, 1, "{}", r.err);
     assert!(r.err.contains(&missing.display().to_string()), "{}", r.err);
 }
 
-/// `plugin check` passes a plugin that would run, listing the features it and locallibrary both
+/// `plugin try` passes a plugin that would run, listing the features it and locallibrary both
 /// have, and lists what's wrong with one that wouldn't, with exit status 4: a manifest breaking a
 /// third party's rules, the id of a plugin locallibrary ships, a program describing itself otherwise
 /// than its manifest, or one that can't be started.
@@ -126,7 +142,7 @@ fn plugin_check_says_whether_a_plugin_would_run() {
     let env = Env::new();
     let manifest = written(&env, "plugin.toml", &echo_plugin());
     let check = |manifest: &Path, served: &Path, json: bool| {
-        let mut args: Vec<&OsStr> = vec!["plugin".as_ref(), "check".as_ref(), manifest.as_os_str()];
+        let mut args: Vec<&OsStr> = vec!["plugin".as_ref(), "try".as_ref(), manifest.as_os_str()];
         let program = program();
         args.extend(["--".as_ref(), program.as_os_str()]);
         if json {
@@ -149,19 +165,196 @@ fn plugin_check_says_whether_a_plugin_would_run() {
         checked["problems"].clone()
     };
     let retitled = written(&env, "retitled.toml", &echo_plugin().replace("Answer the params", "Say it back"));
-    let otherwise = "the Echo plugin failed: it describes itself otherwise than the manifest locallibrary has for it";
+    let otherwise = "the Echo plugin failed: it describes itself otherwise than its manifest at \
+                     contributes.commands[0].title (\"Say it back\" in the program, \"Answer the params\" in the \
+                     manifest): rebuild it after editing the manifest";
     assert_eq!(problems(&manifest, &retitled), json!([otherwise]));
     let placed =
         echo_plugin().replacen("title = \"Answer the params\"", "title = \"Answer the params\"\ncli = \"say\"", 1);
     let placed = written(&env, "placed.toml", &placed);
-    let why =
-        "the echo plugin's manifest: contributes.commands[0].cli: only plugins locallibrary ships add CLI commands";
+    let why = "the echo plugin's manifest: contributes.commands[0].cli: only plugins locallibrary ships get a \
+               command of their own: leave cli out, and it runs as `locallibrary echo echo`";
     assert_eq!(problems(&placed, &placed), json!([why]));
     let sound = written(&env, "sound.toml", &echo_plugin().replace("id = \"echo\"", "id = \"sound\""));
     let why = "the sound plugin is one locallibrary ships: another can't take its id, or its settings and access to your accounts";
     assert_eq!(problems(&sound, &sound), json!([why]));
 
-    let r = env.run(&["plugin", "check", path(&manifest), "--", path(&env.outside("no-such-program"))]);
+    let nowhere = env.outside("no-such-program");
+    let r = env.run(&["plugin", "try", path(&manifest), "--", path(&nowhere)]);
     assert_eq!(r.code, 4, "{}", r.err);
-    assert!(r.out.contains("the Echo plugin failed: it couldn't be started: "), "{}", r.out);
+    let why = format!("the Echo plugin failed: it couldn't be started: {}: ", nowhere.display());
+    assert!(r.out.contains(&why), "{}", r.out);
+    // A name alone is looked up on PATH.
+    let r = env.run(&["plugin", "try", path(&manifest), "no-such-program"]);
+    assert!(r.out.contains("it couldn't be started: no-such-program: "), "{}", r.out);
+}
+
+/// A program given by a relative path runs from the folder locallibrary was run in, though a
+/// plugin runs in its own work folder, given with --dev-plugin, or to `plugin try` the same way
+/// or after `--`. Regression: the docs' own `MANIFEST:target/debug/my-plugin` never started.
+#[test]
+fn a_relative_program_is_found_from_where_locallibrary_runs() {
+    let env = Env::new();
+    env.demo("USB");
+    let manifest = written(&env, "plugin", &echo_plugin());
+    let program = program();
+    let (dir, relative) = (program.parent().unwrap(), Path::new(".").join(program.file_name().unwrap()));
+    let given = std::env::join_paths([manifest.as_path(), &relative]).unwrap();
+    let args: [&OsStr; 7] = [
+        "--json".as_ref(),
+        "--dev-plugin".as_ref(),
+        &given,
+        "echo".as_ref(),
+        "echo".as_ref(),
+        "--params".as_ref(),
+        r#"{"n": 1}"#.as_ref(),
+    ];
+    let r = run_in(&env, &manifest, dir, &args);
+    assert_eq!(r.code, 0, "{}", r.err);
+    assert_eq!(serde_json::from_str::<Value>(&r.out).unwrap()["n"], 1, "{}", r.out);
+    for args in [
+        &["plugin", "try", path(&manifest), path(&relative)][..],
+        &["plugin", "try", path(&manifest), "--", path(&relative)],
+    ] {
+        let args: Vec<&OsStr> = args.iter().map(OsStr::new).collect();
+        let r = run_in(&env, &manifest, dir, &args);
+        assert_eq!(r.code, 0, "{args:?}\n{}{}", r.out, r.err);
+        assert!(r.out.contains("the echo plugin 0.1.0 would run"), "{}", r.out);
+    }
+}
+
+/// The SDK's echo example, as it's written, would run: a format locallibrary adds can't take one
+/// of its names unnoticed again. Regression: `export --format`'s m3u alias took its "m3u".
+#[test]
+fn the_sdks_echo_example_would_run() {
+    let env = Env::new();
+    let example = manifest_in("crates/loclib-plugin/examples/echo");
+    let program = program();
+    let r = run(&env, &example, &["plugin".as_ref(), "try".as_ref(), example.as_os_str(), program.as_os_str()]);
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(r.out.contains("the echo plugin 0.1.0 would run"), "{}", r.out);
+}
+
+/// An account plugin is its manifest alone: tried, or given for the run, with no program. One that
+/// runs a program can't be tried without it, a usage mistake.
+#[test]
+fn an_account_plugin_needs_no_program() {
+    let env = Env::new();
+    let account = std::fs::read_to_string(manifest_in("plugins/accounts/archive-account")).unwrap();
+    let account = account.replace("\"archive-account\"", "\"my-account\"").replace("\"archive\"", "\"mine\"");
+    let account = written(&env, "account", &account);
+    let r = env.run(&["plugin", "try", path(&account)]);
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(r.out.contains("the my-account plugin 0.1.0 would run"), "{}", r.out);
+    // Alone, and followed by the next plugin's manifest and program.
+    let echo = written(&env, "plugin", &echo_plugin());
+    let both = std::env::join_paths([account.as_path(), &echo, &program()]).unwrap();
+    for (given, listed) in [(account.as_os_str(), &["my-account"][..]), (&both, &["my-account", "echo"])] {
+        let r =
+            run(&env, &echo, &["--json".as_ref(), "--dev-plugin".as_ref(), given, "plugin".as_ref(), "list".as_ref()]);
+        assert_eq!(r.code, 0, "{}", r.err);
+        let ids = ids(&serde_json::from_str(&r.out).unwrap()).into_iter().map(String::from).collect::<Vec<_>>();
+        assert!(listed.iter().all(|id| ids.iter().any(|i| i == id)), "{}", r.out);
+    }
+
+    let err = env.fails(2, &["plugin", "try", path(&echo)]);
+    let why = format!(
+        "the echo plugin runs a program: give it after the manifest (locallibrary plugin try {} ./my-plugin)",
+        echo.display()
+    );
+    assert!(err.contains(&why), "{err}");
+}
+
+/// `plugin try` lists every rule a manifest breaks in one run, then whether its id is one
+/// locallibrary's plugins have, with exit status 4; a manifest that can't be parsed (its syntax,
+/// or a capability there isn't) is a problem too (4), and one that can't be read an error (1).
+#[test]
+fn plugin_try_lists_every_problem() {
+    let env = Env::new();
+    let tried = |manifest: &Path| {
+        let r = env.run(&["--json", "plugin", "try", path(manifest), "--", "cat"]);
+        let checked: Value = serde_json::from_str(&r.out).unwrap();
+        assert_eq!((r.code, &checked["outcome"]), (4, &json!("problems")), "{checked}");
+        checked
+    };
+    // Its id, version and protocol, each the first of its value.
+    let broken = echo_plugin()
+        .replacen("\"echo\"", "\"soundcloud\"", 1)
+        .replacen("\"0.1.0\"", "\"one\"", 1)
+        .replacen("\"^0.2\"", "\"^9\"", 1);
+    let checked = tried(&written(&env, "broken", &broken));
+    let problems: Vec<&str> = checked["problems"].as_array().unwrap().iter().map(|p| p.as_str().unwrap()).collect();
+    assert_eq!(problems.len(), 3, "{problems:?}");
+    assert!(problems[0].starts_with("the soundcloud plugin's manifest: version: "), "{problems:?}");
+    assert!(problems[1].starts_with("the soundcloud plugin's manifest: protocol: "), "{problems:?}");
+    assert!(problems[2].starts_with("the soundcloud plugin is one locallibrary ships"), "{problems:?}");
+
+    for (name, manifest) in [("unparsable", "{"), ("typo", &echo_plugin().replace("library:read", "library:nope"))] {
+        let file = written(&env, name, manifest);
+        let checked = tried(&file);
+        assert_eq!(checked["id"], Value::Null, "{checked}");
+        let problem = checked["problems"][0].as_str().unwrap();
+        assert!(problem.starts_with(&format!("could not parse {}", file.display())), "{problem}");
+    }
+    let r = env.run(&["--json", "plugin", "try", path(&env.outside("missing")), "--", "cat"]);
+    assert_eq!(r.code, 1, "{}", r.out);
+}
+
+/// What `plugin try` says of a program that isn't a plugin: one that sends the host's own
+/// requests back, and one that stops, with how it stopped. `plugin check` is the same command.
+#[cfg(unix)]
+#[test]
+fn plugin_try_says_what_a_program_did_wrong() {
+    let env = Env::new();
+    let manifest = written(&env, "plugin", &echo_plugin());
+    let tried = |program: &[&str]| {
+        let args = [&["--json", "plugin", "check", path(&manifest), "--"][..], program].concat();
+        let r = env.run(&args);
+        let checked: Value = serde_json::from_str(&r.out).unwrap();
+        assert_eq!(r.code, 4, "{checked}");
+        checked["problems"][0].as_str().unwrap().to_string()
+    };
+    let echoed = "the Echo plugin failed: it sent a hello request instead of answering one: it doesn't speak the plugin protocol";
+    assert_eq!(tried(&["cat"]), echoed);
+    assert_eq!(tried(&["sh", "-c", "exit 7"]), "the Echo plugin failed: it stopped unexpectedly (exit status 7)");
+    let killed = tried(&["sh", "-c", "kill -9 $$"]);
+    assert!(killed.starts_with("the Echo plugin failed: it stopped unexpectedly (signal: 9"), "{killed}");
+    let help = env.run(&["plugin", "--help"]).out;
+    // Listed as try alone: check is a hidden alias ("[alias: check]" otherwise).
+    let listed = |name: &str| help.lines().any(|l| l.starts_with(&format!("  {name} ")));
+    assert!(listed("try") && !listed("check") && !help.contains("alias: check"), "{help}");
+}
+
+/// `plugin check` warns of each key in a manifest that locallibrary doesn't know, a misspelt key
+/// or a whole misspelt section, and lists them under `unknown` with `--json`. They're dropped, and
+/// it still passes the plugin (exit 0): a newer locallibrary's keys may be among them.
+#[test]
+fn plugin_check_lists_keys_the_manifest_has_that_locallibrary_doesnt_know() {
+    let env = Env::new();
+    let title = "title = \"Answer the params\"";
+    let typos = echo_plugin().replacen(title, &format!("{title}\ntitel = \"Say it back\""), 1)
+        + "\n[[contributes.comands]]\nname = \"x\"\ntitle = \"X\"\n";
+    let manifest = written(&env, "typos.toml", &typos);
+    let program = program();
+    let args = ["plugin".as_ref(), "check".as_ref(), manifest.as_os_str(), "--".as_ref(), program.as_os_str()];
+    let r = run(&env, &manifest, &args);
+    assert_eq!(r.code, 0, "{}\n{}", r.out, r.err);
+    assert!(r.out.contains("the echo plugin 0.1.0 would run"), "{}", r.out);
+    for key in ["contributes.commands[0].titel", "contributes.comands"] {
+        let warning = format!("! {key} isn't a key this locallibrary knows (a newer one's, or a typo)");
+        assert!(r.out.contains(&warning), "{}", r.out);
+    }
+    let json: Vec<&OsStr> = [OsStr::new("--json")].into_iter().chain(args).collect();
+    let r = run(&env, &manifest, &json);
+    let checked: Value = serde_json::from_str(&r.out).unwrap();
+    assert_eq!((r.code, &checked["outcome"]), (0, &json!("applied")), "{checked}");
+    let mut unknown: Vec<&str> = checked["unknown"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+    unknown.sort_unstable();
+    assert_eq!(unknown, ["contributes.comands", "contributes.commands[0].titel"], "{checked}");
+
+    let known = written(&env, "plugin.toml", &echo_plugin());
+    let args =
+        ["--json".as_ref(), "plugin".as_ref(), "check".as_ref(), known.as_os_str(), "--".as_ref(), program.as_os_str()];
+    let r = run(&env, &known, &args);
+    assert_eq!(serde_json::from_str::<Value>(&r.out).unwrap()["unknown"], json!([]), "{}", r.out);
 }

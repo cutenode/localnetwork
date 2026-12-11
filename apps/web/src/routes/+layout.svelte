@@ -8,10 +8,12 @@
 	import FlagPreviewBanner from '#lib/components/FlagPreviewBanner.svelte';
 	import SocialMeta from '#lib/components/SocialMeta.svelte';
 	import { type NavLink, siteNav } from '#lib/nav.ts';
+	import ModeSwitch from '#lib/ui/ModeSwitch.svelte';
+	import Mark from '#lib/ui/Mark.svelte';
 	import SiteHeader from '#lib/ui/SiteHeader.svelte';
 	import { hotkeys, hotkeyTarget, loadHotkeyPreference, setHotkeysEnabled } from '#lib/hotkeys.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { applyColorScheme, nextColorScheme, type ColorScheme } from '#lib/color-scheme.ts';
+	import { applyColorScheme, SCHEME_COLORS, sweepIn, type ColorScheme } from '#lib/color-scheme.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children, data }: LayoutProps = $props();
@@ -32,17 +34,19 @@
 
 	let menuOpen = $state(false);
 
-	// The server rendered this mode; the footer's button switches it in place and keeps the pick in a cookie.
+	// The server rendered this mode; the header's switch changes it in place and keeps the pick in a cookie.
 	let picked = $state<ColorScheme>();
 
 	const scheme = $derived(picked ?? data.colorScheme ?? 'dark');
 
-	const schemeLabel = $derived({ auto: m.footer_colors_auto(), dark: m.footer_colors_dark(), light: m.footer_colors_light() }[scheme]);
+	const schemeLabels = $derived({ auto: m.mode_auto(), dark: m.mode_dark(), light: m.mode_light(), green: m.mode_green() });
 
-	function switchScheme() {
-		picked = nextColorScheme(scheme);
-		applyColorScheme(picked);
-	}
+	// Switches the page, swept in from the swatch on a pointer pick.
+	const pickScheme = (next: ColorScheme, from?: { x: number; y: number }) =>
+		sweepIn(() => {
+			picked = next;
+			applyColorScheme(next);
+		}, from);
 
 	afterNavigate(() => {
 		menuOpen = false;
@@ -77,12 +81,12 @@
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
-	<!-- The browser's bar matches the page's bg token: Dark's, Light's, or whichever the system asks for. -->
+	<!-- The browser's bar matches the page's bg token: the picked mode's, or whichever the system asks for. -->
 	{#if scheme === 'auto'}
-		<meta name="theme-color" content="#07080d" media="(prefers-color-scheme: dark)" />
-		<meta name="theme-color" content="#f4f4f1" media="(prefers-color-scheme: light)" />
+		<meta name="theme-color" content={SCHEME_COLORS.dark.ground} media="(prefers-color-scheme: dark)" />
+		<meta name="theme-color" content={SCHEME_COLORS.light.ground} media="(prefers-color-scheme: light)" />
 	{:else}
-		<meta name="theme-color" content={scheme === 'light' ? '#f4f4f1' : '#07080d'} />
+		<meta name="theme-color" content={SCHEME_COLORS[scheme].ground} />
 	{/if}
 </svelte:head>
 
@@ -102,8 +106,11 @@ Paper has no fold. -->
 		actions={nav.actions.map(withShortcut)}
 		account={nav.account && { ...nav.account, links: nav.account.links.map(withShortcut) }}
 		current={page.url.pathname}
+		modes={data.flags?.lightMode ? modeSwitch : undefined}
+		modesLabel={m.mode_switch()}
 		bind:open={menuOpen}
 	/>
+	{#snippet modeSwitch()}<ModeSwitch {scheme} label={m.mode_switch()} labels={schemeLabels} onpick={pickScheme} />{/snippet}
 
 	<main id="main" class="flex-1">
 		{#if data.flagPreview && Object.keys(data.flagPreview).length > 0}
@@ -114,8 +121,14 @@ Paper has no fold. -->
 </div>
 
 <!-- The dashboard's tabs are fixed to the bottom on a phone, so its footer finishes above them. -->
+<!-- The full width of the window, like the header. On a desktop the header already carries the logo, so the links sit
+on the right; a phone's footer starts with it. -->
 <footer class={['border-t border-line print:hidden', page.url.pathname.startsWith('/dashboard') && 'max-lg:pb-[calc(3.5rem+env(safe-area-inset-bottom))]']}>
-	<div class="container-page flex flex-wrap items-center gap-x-6 gap-y-3 py-8 text-small">
+	<a href="/" class="mx-4 mt-6 flex w-fit items-center gap-2 title-face text-small leading-none text-fg no-underline sm:mx-7 lg:hidden">
+		<Mark class="h-4" />
+		{m.footer_home()}
+	</a>
+	<div class="flex flex-wrap items-center gap-x-5.5 gap-y-1 px-4 py-4 text-small font-semibold sm:px-7 lg:justify-end lg:py-6">
 		<a class="menu-link" href="/about" aria-keyshortcuts={shortcut('A')}>{m.footer_how_it_works()}</a>
 		<a class="menu-link" href="/for" aria-keyshortcuts={shortcut('I')}>{m.footer_who_its_for()}</a>
 		<a class="menu-link" href="/privacy" aria-keyshortcuts={shortcut('P')}>{m.footer_privacy()}</a>
@@ -123,9 +136,5 @@ Paper has no fold. -->
 		<!-- Signed out, or when reports don't go to userinput.app for them, /report sends people on to GitHub, so the link says so. -->
 		<a class="menu-link" href="/report?from={encodeURIComponent(page.url.pathname)}">{data.viewer && data.reportsToUserinput ? m.footer_report_bug() : m.footer_report_bug_github()}</a>
 		<button type="button" class="menu-link inline-flex min-h-9 items-center gap-2" aria-pressed={hotkeys.enabled} onclick={() => setHotkeysEnabled(!hotkeys.enabled)}>{hotkeys.enabled ? m.footer_shortcuts_on() : m.footer_shortcuts_off()}</button>
-		{#if data.flags?.lightMode}
-			<button type="button" class="menu-link inline-flex min-h-9 items-center gap-2" onclick={switchScheme}>{schemeLabel}</button>
-		{/if}
-		<span class="text-fg-subtle sm:ms-auto">{m.footer_tagline()}</span>
 	</div>
 </footer>

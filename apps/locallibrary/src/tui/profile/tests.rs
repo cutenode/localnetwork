@@ -67,7 +67,7 @@ fn every_section_draws_at_any_size() {
     }
 }
 
-/// The view lists only the sections that can be published, under an overview of the collection
+/// The view lists only the sections that can be published, under an overview of the library
 /// titled just Profile: no generated headline, traits, sources or scope.
 #[test]
 fn only_what_can_be_published_is_listed() {
@@ -86,14 +86,15 @@ fn only_what_can_be_published_is_listed() {
     }
 }
 
-/// Without declared sets, the view counts sessions and calls them that.
+/// Without declared sets, the view counts the history lists players recorded and calls them that.
 #[test]
-fn sessions_are_called_sessions() {
+fn history_lists_are_called_history_lists() {
     let mut t = fixture_tab_with(&[&[1, 2, 3, 4, 5, 6], &[9, 10, 1, 2, 12, 7]]);
     t.select_section(SECTIONS.iter().position(|s| *s == Section::Sets).unwrap());
     let screen = render(&mut t, 160, 30);
-    assert!(screen.lines().nth(2).is_some_and(|l| l.contains(" · 2 sessions")), "{screen}");
-    assert!(screen.contains("2 sessions · 6 tracks in a typical session"), "{screen}");
+    assert!(screen.lines().nth(2).is_some_and(|l| l.contains(" · 2 history lists")), "{screen}");
+    assert!(screen.contains("2 history lists · 6 tracks in a typical history list"), "{screen}");
+    assert!(screen.contains("History lists") && screen.contains("History list "), "{screen}");
     assert!(screen.contains("First seen") && screen.contains("HISTORY 001"), "{screen}");
     assert!(screen.contains("only on this computer"), "{screen}");
     assert!(!screen.contains(" Sets ") && !screen.contains("2 sets"), "{screen}");
@@ -290,7 +291,8 @@ fn full_tab() -> ProfileTab {
     (r.era.median_year, r.era.oldest, r.era.newest, r.era.recent_share) =
         (Some(2019), Some(1998), Some(2024), Some(0.3));
     r.era.decades = vec![DecadeCount { decade: 1990, count: 2 }, DecadeCount { decade: 2010, count: 8 }];
-    (r.collection.played_share, r.collection.duplicate_files) = (Some(0.4), 3);
+    (r.library.played_share, r.library.duplicate_files) = (Some(0.4), 3);
+    r.players = vec!["CDJ-3000".into(), "XDJ-RX3".into()];
     add_artists(r);
     t
 }
@@ -323,7 +325,7 @@ fn every_section_says_what_its_numbers_show() {
         (
             Section::Sets,
             &[
-                "1 only on a drive (pull archives them) · 2 shorter sessions left out",
+                "1 only on a drive (pull archives them) · 2 shorter history lists left out",
                 "on a drive",
                 "122 → 128",
                 "01234567",
@@ -331,7 +333,8 @@ fn every_section_says_what_its_numbers_show() {
         ),
         (Section::Energy, &["mood, 12 tracks", "high", "50%", "Mood through a set"]),
         (Section::Era, &["median 2019", "(1998–2024) · 30% released this year or last", "1990s", "2010s"]),
-        (Section::Collection, &["Played in a set", "40%", "3 more files are copies of these"]),
+        (Section::Library, &["In a set", "40%", "3 more files are copies of these"]),
+        (Section::Players, &["CDJ-3000", "XDJ-RX3"]),
     ] {
         let screen = showing(&mut t, s);
         assert!(screen.contains(&overview), "{overview}\n{screen}");
@@ -353,7 +356,7 @@ fn empty_sections_say_what_they_need() {
         (Section::Energy, "No phrase analysis read"),
         (Section::Genres, "None tagged."),
         (Section::Era, "No release years tagged."),
-        (Section::Sets, "No sets declared, and no sessions with enough tracks."),
+        (Section::Sets, "No sets declared, and no history lists with enough tracks."),
     ] {
         let screen = showing(&mut t, s);
         assert!(screen.contains(says), "{s:?}: {says}\n{screen}");
@@ -451,7 +454,7 @@ fn r_builds_the_profile_in_the_background() {
     assert!(app.profile.loading && app.profile.view.is_none());
 
     wait(&mut app, |a| !a.profile.loading);
-    assert!(matches!(&app.profile.view, Some(Ok(v)) if v.report.collection.tracks == 12), "{:?}", app.toast);
+    assert!(matches!(&app.profile.view, Some(Ok(v)) if v.report.library.tracks == 12), "{:?}", app.toast);
     let s = screen(&mut app, 140, 30);
     assert!(s.contains("12 tracks ·"), "{s}");
 }
@@ -598,7 +601,7 @@ fn prop_every_section_says_what_any_numbers_show(tc: hegel::TestCase) {
     use locallibrary::profile::{DecadeCount, EnergySection};
     let mut v = full_view();
     let r = &mut v.report;
-    r.basis = tc.draw(gs::sampled_from(&[Basis::Plays, Basis::Sessions, Basis::Collection][..]));
+    r.basis = tc.draw(gs::sampled_from(&[Basis::Plays, Basis::History, Basis::Library][..]));
     let shares = &[0.0, 0.2, 0.3, 0.5, 0.6, 1.0][..];
     r.energy = tc.draw(gs::booleans()).then(|| EnergySection {
         tracks: 12,
@@ -614,8 +617,8 @@ fn prop_every_section_says_what_any_numbers_show(tc: hegel::TestCase) {
         .map(|i| DecadeCount { decade: 1990 + 10 * i, count: 1 + i as usize })
         .collect();
     r.sets.count = tc.draw(gs::integers::<usize>().max_value(3));
-    r.collection.played_share = tc.draw(gs::optional(gs::sampled_from(shares)));
-    r.collection.duplicate_files = tc.draw(gs::integers::<usize>().max_value(3));
+    r.library.played_share = tc.draw(gs::optional(gs::sampled_from(shares)));
+    r.library.duplicate_files = tc.draw(gs::integers::<usize>().max_value(3));
     let r = v.report.clone();
     let mut t = tab_of(v);
     let unit = r.basis.unit();
@@ -626,7 +629,7 @@ fn prop_every_section_says_what_any_numbers_show(tc: hegel::TestCase) {
         (Some(a), _) => overview.push_str(&format!(" · released {a}")),
         _ => {}
     }
-    if r.basis != Basis::Collection && r.sets.count > 0 {
+    if r.basis != Basis::Library && r.sets.count > 0 {
         overview.push_str(&format!(" · {}", plural(r.sets.count, unit)));
     }
     for (i, s) in SECTIONS.iter().enumerate() {
@@ -648,12 +651,12 @@ fn prop_every_section_says_what_any_numbers_show(tc: hegel::TestCase) {
             },
             Section::Era if r.era.tracks == 0 => want.push("No release years tagged.".into()),
             Section::Era => want.extend(r.era.decades.iter().map(|d| format!("{}s", d.decade))),
-            Section::Collection => {
-                if let Some(p) = r.collection.played_share {
-                    want.push(format!("Played in a {unit}"));
+            Section::Library => {
+                if let Some(p) = r.library.played_share {
+                    want.push(format!("In a {unit}"));
                     want.push(pct(p));
                 }
-                let d = r.collection.duplicate_files;
+                let d = r.library.duplicate_files;
                 if d > 0 {
                     want.push(format!("{d} more files are copies of these"));
                 }

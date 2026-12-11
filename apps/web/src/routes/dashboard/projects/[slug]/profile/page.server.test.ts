@@ -78,7 +78,7 @@ it('goes back to the change request that is already open instead of starting ove
 
 	await expect(loaded()).rejects.toMatchObject({
 		status: 303,
-		location: `/dashboard/account/requests/${request.rkey}`
+		location: `/dashboard/account/requests/${request.repoDid}/${request.rkey}`
 	});
 });
 
@@ -89,7 +89,9 @@ it('proposes changes for review, keeping the published photo', async () => {
 
 	await expect(sent).rejects.toMatchObject({ status: 303 });
 	const request = (await open())!;
-	await expect(sent).rejects.toMatchObject({ location: `/dashboard/account/requests/${request.rkey}?submitted=1` });
+	await expect(sent).rejects.toMatchObject({
+		location: `/dashboard/account/requests/${request.repoDid}/${request.rkey}?submitted=1`
+	});
 	expect(request.record).toMatchObject({
 		kind: 'update',
 		profile: { name: 'Neon Tide Live', avatar: { ref: { $link: avatar.ref.$link } } },

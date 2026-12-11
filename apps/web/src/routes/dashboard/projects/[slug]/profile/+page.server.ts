@@ -1,4 +1,5 @@
 import { redirect } from '@sveltejs/kit';
+import { requestHref } from '#lib/requests.ts';
 import {
 	parseAvatar,
 	parseDetails,
@@ -17,7 +18,7 @@ export const load: PageServerLoad = async ({ locals, url, parent }) => {
 	// Keep editing the request that's already open instead of starting over from the published profile.
 	const open = await locals.app.requests.openUpdate(project.uri, viewer.did);
 
-	if (open) redirect(303, `/dashboard/account/requests/${open.rkey}`);
+	if (open) redirect(303, requestHref(open));
 	const details = await locals.app.projects.details(project.uri);
 
 	return {
@@ -51,10 +52,10 @@ export const actions: Actions = {
 				message: optionalText(form, 'message', 20_000)
 			});
 
-			return { rkey: submitted.rkey };
+			return { submitted: requestHref(submitted) };
 		}, formValues(form));
 
-		if ('rkey' in result) redirect(303, `/dashboard/account/requests/${result.rkey}?submitted=1`);
+		if ('submitted' in result) redirect(303, `${result.submitted}?submitted=1`);
 
 		return result;
 	}

@@ -135,7 +135,7 @@ const AFTER_LONG_HELP: &str = concat!(
     "
 
 Exit status: 0 done (or nothing to do, or a dry run), 1 error, 2 usage, 3 not applied (declined, or no \
-terminal to ask on and no --yes), 4 problems found (doctor, check, verify, fsck, store verify), 5 some of \
+terminal to ask on and no --yes), 4 problems found (doctor, check, verify, fsck, store verify, plugin try), 5 some of \
 several failed (drives, files), 130 cancelled (Ctrl-C). With --json, results that plan or check say which \
 as \"outcome\", and errors as {\"error\": {kind, message}, \"outcome\"}. Every command that writes prints \
 {schema, plan, report, applied, outcome}."
@@ -173,7 +173,9 @@ pub struct Cli {
     #[arg(long, global = true, help_heading = GLOBAL)]
     no_pager: bool,
     /// Run a plugin locallibrary doesn't ship, for this run only: its manifest and the program to
-    /// run it with (`;` between them on Windows). It runs as you, unsandboxed (repeatable)
+    /// run it with, without arguments (`;` between them on Windows; an account plugin has none). A
+    /// program path is from the folder you run locallibrary in. It runs as you, unsandboxed
+    /// (repeatable)
     #[arg(long, global = true, env = plugins::DEV_PLUGINS, value_name = "MANIFEST:PROGRAM", help_heading = GLOBAL)]
     // Read before the command line is parsed (see `plugins::dev_loaded`): it's built from the
     // plugins.
@@ -1097,7 +1099,7 @@ fn main() -> ExitCode {
     // Piped into `head`, stop quietly rather than fail writing (the player and the sidecar
     // handle their own output).
     if contributed.is_some() || !cli.command.as_ref().is_none_or(Command::owns_output) {
-        pager::default_sigpipe();
+        pager::stop_on_closed_stdout();
     }
     locallibrary::op::allow_archive_writes(cli.overwrite_archive);
     locallibrary::onelibrary::keep_keys();
@@ -1349,7 +1351,7 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
             }
             return Ok(reads.emit_headed(out, |p| render::tracks(p, &a.columns, a.format)).exit());
         }
-        Command::Playlist(a) => return edit_cmd::playlist(a, out, &ctx),
+        Command::Playlist(a) => return edit_cmd::playlist(a, &cli.store, out, &ctx),
         Command::Track(a) => return edit_cmd::track(a, &cli.store, out, &ctx),
         Command::Smart(a) => return edit_cmd::smart(a, &cli.store, out, &ctx),
         Command::Edits(a) => return edit_cmd::edits(a, out, &ctx),

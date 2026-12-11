@@ -8,7 +8,7 @@
 use std::path::Path;
 
 use jacquard_oauth::authstore::ClientAuthStore;
-use locallibrary::atmosphere::store::LocalStore;
+use locallibrary::atmosphere::store::{ACCOUNT_FILE, AccountFile, LocalStore};
 use locallibrary::atmosphere::{Client, Storage};
 use serde_json::{Value, json};
 
@@ -56,4 +56,31 @@ pub fn sign_in_as(root: &Path, session: Value) {
     let store = LocalStore::new(root, Storage::File, Client::Loopback, "http://127.0.0.1:1/callback".into(), vec![]);
     let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
     rt.block_on(store.upsert_session(serde_json::from_value(session).unwrap())).unwrap();
+}
+
+/// Sign [`DID`] (@dj.example.com) in at `pds` with `key` for its DPoP key, asking for `requested`
+/// and granted `granted`, with the store at `root`, in place of whoever was (signing in over an
+/// account kept in the keychain would remove its keychain entry). `info` replaces what the
+/// account's details say (when to sign in again, the client, where the session is kept).
+pub fn sign_in_dj(root: &Path, pds: &str, requested: &[&str], granted: &[String], key: Value, info: Value) {
+    let _ = std::fs::remove_file(root.join(ACCOUNT_FILE));
+    let mut session = session_json(DID, "s1", pds, &granted.join(" "), Some("refresh-1"), "2099-01-01T00:00:00.000Z");
+    session["dpop_key"] = key;
+    sign_in_as(root, session);
+    let mut file = AccountFile::load(root).unwrap();
+    let account = file.account.as_mut().unwrap();
+    account.requested_scopes = requested.iter().map(|s| s.to_string()).collect();
+    let mut details = serde_json::to_value(&account.info).unwrap();
+    // The granted scopes stay as locallibrary saved them from the session: as jacquard writes them.
+    let said = json!({
+        "handle": "dj.example.com",
+        "signed_in_at": "2026-10-05T00:00:00Z",
+        "sign_in_again_by": "2099-01-01T00:00:00Z",
+        "access_expires_at": null,
+    });
+    for v in [said, info] {
+        details.as_object_mut().unwrap().extend(v.as_object().unwrap().clone());
+    }
+    account.info = serde_json::from_value(details).unwrap();
+    file.save(root).unwrap();
 }

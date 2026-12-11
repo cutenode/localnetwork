@@ -32,7 +32,7 @@ flowchart TD
   Limit -- "over it" --> Slow["429"]
   Limit --> Session["ln_session to a viewer,<br/>skipped on /xrpc/"]
   Session --> Flags["Flags for the viewer, a signed-out<br/>visitor's on /xrpc/, and a staff preview<br/>from ln_flag_preview off it"]
-  Flags --> Scheme["Colour mode: ln_color_scheme's dark or light,<br/>else auto; dark for everyone while lightMode is off"]
+  Flags --> Scheme["Colour mode: ln_color_scheme's dark, light or green,<br/>else auto; dark for everyone while lightMode is off"]
   Scheme --> Guard["guardArea by route"]
   Guard -- "/dashboard or /admin,<br/>signed out" --> Login["303 to /login?next="]
   Guard -- "/admin, not staff" --> Refused["403"]
@@ -188,7 +188,7 @@ flowchart LR
   Dash --> Over["/profile, /inbox"]
   Dash --> Account["/account"]
   Account --> Yours["/activity, /notifications,<br/>/data, /data/[kind]"]
-  Account --> Req["/requests, /requests/[rkey]<br/>the requester or staff"]
+  Account --> Req["/requests, /requests/[did]/[rkey]<br/>the requester or staff"]
   Dash -- "308 from /activity, /data,<br/>/requests, /inbox/settings" --> Account
   Dash --> Book["/bookings, /bookings/new<br/>(sends once promoting is on),<br/>/bookings/[skey] for participants,<br/>and staff to read, audited"]
   Dash --> Promoter["/promoter, in the sidebar<br/>once promoting is on"]
@@ -200,7 +200,7 @@ flowchart LR
   Manage --> Mine["/profile"]
 ```
 
-Source: [`src/routes/dashboard/+layout.server.ts`](../../src/routes/dashboard/+layout.server.ts), [`src/lib/server/moved-pages.ts`](../../src/lib/server/moved-pages.ts), [`src/routes/dashboard/projects/[slug]/+layout.server.ts`](../../src/routes/dashboard/projects/[slug]/+layout.server.ts), [`src/routes/dashboard/account/requests/[rkey]/+page.server.ts`](../../src/routes/dashboard/account/requests/[rkey]/+page.server.ts), [`src/lib/server/planner-page.ts`](../../src/lib/server/planner-page.ts)
+Source: [`src/routes/dashboard/+layout.server.ts`](../../src/routes/dashboard/+layout.server.ts), [`src/lib/server/moved-pages.ts`](../../src/lib/server/moved-pages.ts), [`src/routes/dashboard/projects/[slug]/+layout.server.ts`](../../src/routes/dashboard/projects/[slug]/+layout.server.ts), [`src/routes/dashboard/account/requests/[did]/[rkey]/+page.server.ts`](../../src/routes/dashboard/account/requests/[did]/[rkey]/+page.server.ts), [`src/lib/server/planner-page.ts`](../../src/lib/server/planner-page.ts)
 
 ## Staff console routes
 
@@ -210,7 +210,7 @@ Everything under `/admin`, by the guard each page or action uses. Services that 
 flowchart LR
   Staff["requireStaff<br/>moderators and admins"]
   Staff --> Over["/admin"]
-  Staff --> Requests["/admin/requests, /[rkey],<br/>/[rkey]/mixes/[n]"]
+  Staff --> Requests["/admin/requests, /[did]/[rkey],<br/>/[did]/[rkey]/mixes/[n]"]
   Staff --> Listings["/admin/listings/[did]"]
   Staff --> Spaces["/admin/spaces, /[kind]/[skey]"]
   Staff --> Audit["/admin/audit, /[id], /export"]

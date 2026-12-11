@@ -1,9 +1,12 @@
 # syntax=docker/dockerfile:1.7
 # Build from the repo root, which holds the pnpm workspace and lockfile:
 #   docker build -f apps/web/Dockerfile .
-# Pinned by digest, so every build gets the same image until Dependabot (.github/dependabot.yml)
+# Pinned by digest, so every build starts from the same image until Dependabot (.github/dependabot.yml)
 # moves the digest to the tag's newer one.
-FROM node:24-bookworm-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9 AS base
+FROM node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS base
+# Debian's security updates, which the Node image can go weeks without (LOC-1364). A build with a layer
+# cache reuses this step until the digest above moves, so it picks up newer updates then.
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=true
 RUN corepack enable
 WORKDIR /app
@@ -14,8 +17,9 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY patches patches/
 COPY apps/web/package.json apps/web/
 # No cache mount: Railway only accepts one whose id names its service, and the layer cache already
-# skips this step while the lockfile and manifests are unchanged.
-RUN pnpm install --frozen-lockfile --filter localnetwork
+# skips this step while the lockfile and manifests are unchanged. No scripts: the app's `prepare` generates files from
+# its source, which isn't here yet, and the image needs none of the install scripts pnpm-workspace.yaml allows.
+RUN pnpm install --frozen-lockfile --filter localnetwork --ignore-scripts
 # The other authorities' lexicons come from the network as lexicons/network.json pins them, and the build bundles them
 # in. They get their own layer, ahead of the app's source, so a build fetches them only when the pins or the
 # dependencies change: fetching them on every deploy let one PDS's timeout fail a deploy (LOC-1200).

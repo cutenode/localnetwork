@@ -792,6 +792,7 @@ fn sync_step(
 
 /// After rekordbox exported to a drive: put back what the export replaced, then save it.
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct RefreshRequest {
     /// The drive rekordbox exported to [default: see [`refresh_drive`]].
     #[serde(default)]
@@ -811,6 +812,7 @@ pub struct RefreshRequest {
 
 /// A plugin's operation a job runs.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct OperationStep {
     /// `<plugin>.<operation>`, as `plugins.describe` lists them.
     pub operation: String,
@@ -1087,6 +1089,7 @@ fn yes() -> bool {
 
 /// Getting drives ready for a set.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SetJobRequest {
     /// The drives you're taking, or a library's name for its mounted clones [default: the mounted
     /// drives of one library, see [`drive_group`]].

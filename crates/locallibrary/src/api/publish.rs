@@ -35,10 +35,10 @@ use crate::profile::{PREFS_FILE, ProfilePrefs};
 use crate::progress::Ctx;
 use crate::publish;
 use crate::publish::recording::{self, Audio, Encoding};
-pub use crate::publish::{PublishPlan, Published, PublishedSettings, SettingsImportPlan};
+pub use crate::publish::{PublishPlan, Published, PublishedSettings, SettingsImportPlan, UnpublishPlan, Unpublished};
 use crate::sets::chapters::Chapter;
 use crate::sets::export::shown_name;
-use crate::sets::{MusicBrainzIds, SETS_FILE, Set, SetBook, SetEntry, Unnamed, build, chapters};
+use crate::sets::{MusicBrainzIds, SETS_FILE, Set, SetBook, SetEntry, Unnamed, build, chapters, events};
 use crate::settings::SettingsProfile;
 use crate::store::Store;
 use crate::{Error, Result, paths};
@@ -121,6 +121,7 @@ pub fn settings_publish_apply(store_root: &Path) -> Result<Published> {
 }
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ImportPublishedSettings {
     /// Whose My Settings: a handle or DID. Default: the signed-in account's.
     #[serde(default)]
@@ -238,6 +239,7 @@ pub fn profile_publish_apply(store_root: &Path, req: &ProfileRequest, ctx: &Ctx<
 }
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SetPublishRequest {
     /// The set: its id (or a prefix of 4 or more characters), title or day, or `last`.
     pub set: String,
@@ -296,11 +298,58 @@ pub fn set_publish_plan(store_root: &Path, req: &SetPublishRequest) -> Result<Pl
         }
         None => None,
     };
+    if let (Some(info), None) = (&account, &set.event) {
+        notes.extend(event_suggestions(set, info));
+    }
     let mut plan = publish::plan_over(account, lexicon::SET, &set.id, record, current)?;
     plan.notes = notes;
     // The record is built from the set and the profile's choices: either changing makes it stale.
     let read_from = Touched::path(store_root, false, vec![Probe::Content(vec![SETS_FILE.into(), PREFS_FILE.into()])]);
     Ok(planned("sets.publish", "this set", store_root, plan).touches(read_from))
+}
+
+/// The events `set` may have been played at, from the shows announced on Local Network by
+/// `info`'s account or another manager of its projects ([`announced_shows`]), as notes saying how
+/// to link one: the DJ decides. A directory that can't answer only means no suggestion, so it
+/// doesn't stop the plan.
+fn event_suggestions(set: &Set, info: &AccountInfo) -> Vec<String> {
+    events::matching(set, &announced_shows(&info.did))
+        .into_iter()
+        .map(|m| {
+            format!(
+                "played at {} on {}? `locallibrary sets edit {} --event {}` links it",
+                m.name,
+                m.date,
+                set.short_id(),
+                m.event
+            )
+        })
+        .collect()
+}
+
+/// Every show `did` announced, and every show another manager of one of its projects announced
+/// for that project (a show lives in the repo of whoever announced it), past ones too: the
+/// directory's `listShows` lists only upcoming ones. A show counts only when the project's record
+/// names its author as a manager, so nobody else's show claims the project. A list the directory
+/// can't answer leaves out only its own shows.
+fn announced_shows(did: &str) -> Vec<serde_json::Value> {
+    let by = |did: &str| directory::list_records(did, events::SHOW).unwrap_or_default().into_iter().map(|s| s.value);
+    let mut shows: Vec<serde_json::Value> = by(did).collect();
+    let projects = directory::projects_managed(did).unwrap_or_default();
+    let managed_by = |manager: &str, project: &str| {
+        projects
+            .iter()
+            .any(|p| p.uri == project && p.value["managers"].as_array().is_some_and(|m| m.iter().any(|m| m == manager)))
+    };
+    let others: std::collections::BTreeSet<&str> = projects
+        .iter()
+        .flat_map(|p| p.value["managers"].as_array().into_iter().flatten().filter_map(|m| m.as_str()))
+        .filter(|m| *m != did)
+        .collect();
+    for manager in others {
+        shows.extend(by(manager).filter(|s| s["project"].as_str().is_some_and(|p| managed_by(manager, p))));
+    }
+    shows
 }
 
 /// Publish a set (planned and published in one go). Publishing it again replaces its record.
@@ -494,9 +543,16 @@ pub fn set_published_uris(store_root: &Path, id: &str) -> Result<Vec<String>> {
 }
 
 /// Delete what's published for the set `id` on the signed-in account: its record, then its
-/// recording's, so the set's record never points at a recording that's gone.
+/// recording's, so the set's record never points at a recording that's gone. A session that may
+/// delete them asks the account's data server to, whatever the directory has (it may not have read
+/// them yet): one that isn't there stays so. One that may not can only go by the directory.
 pub(crate) fn set_unpublish(store_root: &Path, id: &str) -> Result<()> {
-    let Some((info, published)) = published_for_set(store_root, id)? else { return Ok(()) };
+    let Some(info) = atmosphere::status(store_root)? else { return Ok(()) };
+    let both = [lexicon::SET, lexicon::RECORDING];
+    let published = match both.iter().all(|c| atmosphere::may_delete(&info, c)) {
+        true => both.to_vec(),
+        false => published_for_set(store_root, id)?.map(|(_, published)| published).unwrap_or_default(),
+    };
     for collection in published {
         repo::delete_record(store_root, &info.did, collection, id)?;
     }
@@ -619,6 +675,9 @@ pub fn set_lookup(
     }
     Ok(out)
 }
+
+mod lists;
+pub use lists::*;
 
 #[cfg(test)]
 mod tests;

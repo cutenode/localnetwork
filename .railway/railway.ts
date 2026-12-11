@@ -42,7 +42,7 @@ export default defineRailway(() => {
 		healthcheck: '/healthz',
 		replicas: { 'us-east4-eqdc4a': 1 },
 		volumeMounts: { '/data': localnetworkData },
-		// apps/web/.env.example describes each. The secrets and the admin list stay on Railway.
+		// apps/web/.env.example describes each. The secrets, the admin list and the bug report space stay on Railway.
 		env: {
 			PUBLIC_URL: 'https://localnetwork.computer',
 			DATABASE_PATH: '/data/localnetwork.db',
@@ -54,6 +54,7 @@ export default defineRailway(() => {
 			HAPPYVIEW_API_KEY: preserve(),
 			HAPPYVIEW_CLIENT_KEY: preserve(),
 			HAPPYVIEW_CLIENT_SECRET: preserve(),
+			USERINPUT_SPACE: preserve(),
 			BACKUP_S3_ENDPOINT: ref(backups, 'ENDPOINT'),
 			BACKUP_S3_REGION: ref(backups, 'REGION'),
 			BACKUP_S3_BUCKET: ref(backups, 'BUCKET'),
