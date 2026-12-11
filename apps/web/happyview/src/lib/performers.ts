@@ -41,7 +41,7 @@ const PROFILES =
 const DJ_NAME = `(p.record::jsonb #>> '{basics,name}')`;
 
 const DJ_ORDER: Record<Order, string> = {
-	name: ` ORDER BY lower(${DJ_NAME} COLLATE "C"), ${DJ_NAME} COLLATE "C", p.uri COLLATE "C"`,
+	name: ` ORDER BY lower(${DJ_NAME} COLLATE pg_c_utf8), ${DJ_NAME} COLLATE "C", p.uri COLLATE "C"`,
 	recent: ` ORDER BY (l.record::jsonb ->> 'createdAt') COLLATE "C" DESC, p.uri COLLATE "C"`
 };
 
