@@ -213,6 +213,13 @@ describe('adding from the tab', () => {
 		expect(stored().map((one) => one.from)).toEqual(['a playlist', 'a playlist']);
 	});
 
+	it('files artists from an untitled likes page under “a likes page”', async () => {
+		chromeAnswering({ page: extraction({ tracks: TRACKS, title: '', pageType: 'likes' }) });
+		await load();
+		await addTab();
+		expect(stored().map((one) => one.from)).toEqual(['a likes page', 'a likes page']);
+	});
+
 	it('says so when the tab could not be read, and keeps the artists', async () => {
 		chromeAnswering({ lookup: new Error('Could not establish connection') });
 		await load();

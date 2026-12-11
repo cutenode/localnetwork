@@ -56,7 +56,7 @@ use loclib_rekordbox_db::onelibrary::Tree;
 // caller box them.
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(tag = "op", rename_all = "snake_case")]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Edit {
     /// Create a playlist (or folder) at `path`, creating missing folders above it. Nothing
     /// happens if it exists already.
@@ -215,6 +215,8 @@ pub enum Edit {
     },
     /// A My Tag edit (see [`crate::tags`]), its tracks named by file. `tags` edits are recorded
     /// this way too.
+    // Closed in the schema too: its variants' keys come with `op` from beside them.
+    #[schemars(extend("unevaluatedProperties" = false))]
     MyTag(crate::tags::TagChange),
     /// A cue edit (see [`crate::cue_edit`]) on the tracks of these audio files (device paths).
     /// `cues` edits are recorded this way too.
@@ -242,6 +244,7 @@ pub enum Edit {
 /// A history list as the journal names it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "HistoryListName")]
+#[serde(deny_unknown_fields)]
 pub struct HistoryList {
     pub name: String,
     /// Its entries' audio files (device paths), in order.
@@ -3447,6 +3450,7 @@ pub mod journal {
     }
 
     #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+    #[serde(deny_unknown_fields)]
     pub struct JournalEntry {
         pub at: DateTime<Utc>,
         pub edits: Vec<Edit>,

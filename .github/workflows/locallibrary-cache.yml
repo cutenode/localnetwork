@@ -3,9 +3,9 @@ name: locallibrary cache
 # locallibrary-ci.yml's other-os job, nightly on main, so the macOS and Windows caches it restores
 # stay warm: only main saves caches, and ci.yml runs other-os for merge queue groups and pull
 # requests, never for a push to main. It's the same job, so what fails here would fail a
-# merge queue group too. The apt packages every workflow installs are warmed here too, and the
-# run deletes main's superseded caches, then fails when the repository's caches near GitHub's
-# 10 GB, past which it drops the least recently used.
+# merge queue group too. release-budgets' release builds, and the apt packages every workflow
+# installs, are warmed here too, and the run deletes main's superseded caches, then fails when the
+# repository's caches near GitHub's 10 GB, past which it drops the least recently used.
 on:
   schedule:
     - cron: "37 3 * * *"
@@ -33,6 +33,7 @@ jobs:
       contents: read
     outputs:
       run: ${{ github.event_name == 'workflow_dispatch' || steps.base.outputs.sha == '' || steps.filter.outputs.cache == 'true' || steps.caches.outputs.missing == 'true' }}
+      release-budgets: ${{ github.event_name == 'workflow_dispatch' || steps.base.outputs.sha == '' || steps.filter.outputs.cache == 'true' || steps.caches.outputs.budgets-missing == 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -54,7 +55,8 @@ jobs:
               - '.cargo/**'
               - '.github/workflows/locallibrary-ci.yml'
               - '.github/workflows/locallibrary-cache.yml'
-      # One cache per OS, keyed `v0-rust-other-os-...` (the shared-key in locallibrary-ci.yml).
+      # One cache per OS for other-os, keyed `v0-rust-other-os-...`, and one for release-budgets (the
+      # shared-keys in locallibrary-ci.yml).
       - id: caches
         env:
           GH_TOKEN: ${{ github.token }}
@@ -63,6 +65,9 @@ jobs:
           count=$(gh api "repos/$GH_REPO/actions/caches?ref=refs/heads/main&key=v0-rust-other-os-&per_page=100" --jq '.total_count')
           echo "Caches for other-os on main: $count"
           echo "missing=$([ "$count" -lt 2 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          budgets=$(gh api "repos/$GH_REPO/actions/caches?ref=refs/heads/main&key=v0-rust-release-budgets-&per_page=100" --jq '.total_count')
+          echo "Caches for release-budgets on main: $budgets"
+          echo "budgets-missing=$([ "$budgets" -lt 1 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
   other-os:
     needs: changes
@@ -94,6 +99,34 @@ jobs:
       clippy-windows: false
       msrv: false
       group-base: ''
+
+  # locallibrary-ci.yml's release-budgets builds, both parts, saved on main for its jobs and the
+  # benchmarks' to restore: main never runs release-budgets, and a merge queue group's cache is
+  # scoped to its own branch (LOC-1434). The same action builds them, so the cache holds what the
+  # jobs build, and the env is locallibrary-ci.yml's, which rust-cache's key hashes. The
+  # measurements are thrown away.
+  release-budgets:
+    needs: changes
+    if: needs.changes.outputs.release-budgets == 'true'
+    runs-on: ubuntu-latest
+    # Two release builds, the dist profile's fat LTO and the frame test's.
+    timeout-minutes: 90
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          shared-key: release-budgets
+      - uses: ./.github/actions/release-budgets
+        env:
+          FRAME_RUNS: 1
+        with:
+          out: ${{ runner.temp }}/budgets
 
   # Each set of apt packages a workflow installs (.github/actions/apt-packages), restored or saved
   # on main every night. A pull request reads main's caches but can't see another pull request's,
@@ -176,10 +209,11 @@ jobs:
   # Nightly runs only: a failed job opens an issue, or comments on the open one, and the next run
   # that passes closes it (scheduled-issue.yml). A skipped job counts as passed.
   report:
-    needs: [changes, other-os, apt-sets, apt, cache-usage]
+    needs: [changes, other-os, release-budgets, apt-sets, apt, cache-usage]
     if: ${{ !cancelled() && github.event_name == 'schedule' }}
     permissions:
       actions: read
+      contents: read
       issues: write
     uses: ./.github/workflows/scheduled-issue.yml
     with:

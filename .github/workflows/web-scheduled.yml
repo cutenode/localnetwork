@@ -101,10 +101,8 @@ jobs:
       - run: pnpm exec playwright install --with-deps "$BROWSER"
         env:
           BROWSER: ${{ matrix.browser }}
-      - name: Pull the HappyView and Postgres images (scripts/lib/happyview.ts)
-        run: |
-          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.25
-          docker pull postgres:17.11-alpine
+      - name: Pull the HappyView and Postgres images
+        run: pnpm happyview:pull
       # The GitHub reporter's annotations here, and a blob report for e2e-report to merge.
       - run: pnpm test:e2e --project "$PROJECT" --reporter github,blob
         env:
@@ -170,10 +168,8 @@ jobs:
       - run: pnpm exec playwright install chromium
       # As in web-ci.yml's Lighthouse job: lets Chromium's sandbox create its user namespaces.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: Pull the HappyView and Postgres images (scripts/lib/happyview.ts)
-        run: |
-          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.25
-          docker pull postgres:17.11-alpine
+      - name: Pull the HappyView and Postgres images
+        run: pnpm happyview:pull
       - run: pnpm build
       - run: pnpm exec tsx scripts/lighthouse.ts --form-factor "$FORM_FACTOR"
         env:
@@ -226,28 +222,27 @@ jobs:
           pattern: lighthouse-summary-*
           path: apps/web/lighthouse-full
           merge-multiple: true
-      # Only from this workflow's own scheduled or hand-started runs on main in this repository,
-      # which a pull request (from a fork with a branch named main, say) can't start. Each is
-      # unpacked into an empty directory and only the history file is copied out, so an artifact
-      # can't put anything else in the checkout.
+      # Only from this workflow's own runs on main in this repository (its only triggers are the
+      # schedule and a hand start), which a pull request (from a fork with a branch named main, say)
+      # can't start. Completed runs, failed ones included, since each uploads the history whatever
+      # happened. A run without the artifact is passed over. Any other failure stops here, so a
+      # download that failed can't quietly fall back to an older history and drop the weeks in
+      # between. It's unpacked into an empty directory and only the history file is copied out, so
+      # an artifact can't put anything else in the checkout.
       - name: Download the history so far
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+        uses: dawidd6/action-download-artifact@a92c7ae74cf1df8810783758581e485ac3aaa309 # v28
+        with:
+          workflow: web-scheduled.yml
+          branch: main
+          workflow_conclusion: completed
+          search_artifacts: true
+          allow_forks: false
+          if_no_artifact_found: ignore
+          name: lighthouse-history
+          path: ${{ runner.temp }}/lighthouse-history
+      - env:
           UNPACK: ${{ runner.temp }}/lighthouse-history
         run: |
-          runs=$(gh api "repos/$GH_REPO/actions/workflows/web-scheduled.yml/runs?branch=main&per_page=50" \
-            --jq '.workflow_runs[] | select((.event == "schedule" or .event == "workflow_dispatch") and .head_repository.id == .repository.id) | .id')
-          # A run without the artifact is passed over. Any other failure stops here, so a download that failed can't
-          # quietly fall back to an older history and drop the weeks in between.
-          for run in $runs; do
-            found=$(gh api "repos/$GH_REPO/actions/runs/$run/artifacts?name=lighthouse-history" \
-              --jq '[.artifacts[] | select(.expired | not)] | length')
-            [ "$found" -gt 0 ] || continue
-            rm -rf "$UNPACK"
-            gh run download "$run" --name lighthouse-history --dir "$UNPACK"
-            break
-          done
           if [ -f "$UNPACK/lighthouse-history.jsonl" ] && [ ! -L "$UNPACK/lighthouse-history.jsonl" ]; then
             cp "$UNPACK/lighthouse-history.jsonl" lighthouse-history.jsonl
           else
@@ -297,6 +292,7 @@ jobs:
         uses: ./.github/actions/fuzz-artifact
         with:
           name: web-fuzz-corpus
+          workflow: web-scheduled.yml
           path: apps/web/fuzz
       - run: pnpm fuzz --seconds 300
       # Kept even when a target crashed, so what it found before isn't lost.
@@ -387,39 +383,47 @@ jobs:
     permissions:
       contents: read
       issues: write
+    # tools/policy/happyview-version.test.ts runs the version step against stand-ins for curl and gh.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: apps/web/happyview/happyview.toml
+          sparse-checkout: |
+            apps/web/happyview/happyview.toml
+            .github/actions/tracking-issue
           sparse-checkout-cone-mode: false
-      # The runner's Python reads TOML (tomllib).
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TITLE: HappyView in production differs from what we pin
+      # The runner's yq reads TOML.
+      - id: pinned
+        run: |
+          version=$(yq -e -p toml -oy '.happyview.version' happyview/happyview.toml)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - id: version
+        env:
+          PINNED: ${{ steps.pinned.outputs.version }}
         run: |
           config=$(curl -fsS https://happyview.localnetwork.computer/config)
           live=$(jq -er .version <<<"$config")
           spaces=$(jq -r '.features.spaces' <<<"$config")
-          pinned=$(python3 -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["happyview"]["version"])' \
-            happyview/happyview.toml)
-          issue=$(gh issue list --label dependencies --state open --limit 100 --json number,title \
-            | jq --arg title "$TITLE" 'first(.[] | select(.title == $title) | .number) // empty')
-          if [ "$live" = "$pinned" ] && [ "$spaces" = false ]; then
-            if [ -n "$issue" ]; then
-              gh issue close "$issue" --comment "Production runs $pinned, the pinned version, with HappyView's spaces off."
-            fi
+          if [ "$live" = "$PINNED" ] && [ "$spaces" = false ]; then
+            echo "resolved=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           changelog="https://github.com/gamesgamesgamesgamesgames/happyview/releases/tag/v$live"
-          body=$(printf 'Production (https://happyview.localnetwork.computer/config) runs HappyView %s, and apps/web/happyview/happyview.toml pins %s. Changelog: %s\n\nHappyView spaces: %s (they stay off; our spaces live on PDSes).\n\nTo move the pin, change the version in happyview.toml and the image tag in apps/web/scripts/lib/happyview.ts and the workflows that pull it, then run hpy happyview check in apps/web/happyview to update happyview.lock.\n' "$live" "$pinned" "$changelog" "$spaces")
-          if [ -z "$issue" ]; then
-            gh issue create --title "$TITLE" --label dependencies --label web --body "$body"
-          elif [ "$(gh issue view "$issue" --json body --jq .body)" != "$body" ]; then
-            gh issue edit "$issue" --body "$body"
-            gh issue comment "$issue" --body "Production now runs $live with HappyView spaces $spaces: $changelog"
-          fi
+          body=$(printf 'Production (https://happyview.localnetwork.computer/config) runs HappyView %s, and apps/web/happyview/happyview.toml pins %s. Changelog: %s\n\nHappyView spaces: %s (they stay off; our spaces live on PDSes).\n\nTo move the pin, change the version in happyview.toml and the image tag in apps/web/scripts/lib/happyview.ts, then run hpy happyview check in apps/web/happyview to update happyview.lock.\n' "$live" "$PINNED" "$changelog" "$spaces")
+          delimiter=$(openssl rand -hex 16)
+          {
+            printf 'comment<<%s\nProduction now runs %s with HappyView spaces %s: %s\n%s\n' "$delimiter" "$live" "$spaces" "$changelog" "$delimiter"
+            printf 'body<<%s\n%s\n%s\n' "$delimiter" "$body" "$delimiter"
+          } >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/tracking-issue
+        with:
+          label: dependencies
+          title: HappyView in production differs from what we pin
+          labels: web
+          resolved: ${{ steps.version.outputs.resolved }}
+          closing: Production runs ${{ steps.pinned.outputs.version }}, the pinned version, with HappyView's spaces off.
+          body: ${{ steps.version.outputs.body }}
+          comment: ${{ steps.version.outputs.comment }}
 
   # Weekly runs only: a failed job opens an issue, or comments on the open one, and the next run
   # that passes closes it (scheduled-issue.yml). A skipped run counts as passed, and the image scan
@@ -429,6 +433,7 @@ jobs:
     if: ${{ !cancelled() && github.event_name == 'schedule' }}
     permissions:
       actions: read
+      contents: read
       issues: write
     uses: ./.github/workflows/scheduled-issue.yml
     with:
