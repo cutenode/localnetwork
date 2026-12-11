@@ -169,28 +169,32 @@ export async function loadContentScript(): Promise<ContentScript> {
 
 	globalThis.setTimeout = trackedSetTimeout;
 
+	// The document's listeners are recorded until the script is ready, not
+	// just while it is imported: it starts listening to the page only once its
+	// storage reads are in, and one left behind would repaint the next test's
+	// page with this one's storage.
 	try {
 		// @ts-expect-error -- a classic script, run for what it does to the page
 		await import('../../content.ts');
+
+		// The script finishes starting up (its storage reads, its first marker
+		// pass) after the import resolves, and it is ready exactly when it starts
+		// watching the page, which is the last thing that startup does (its
+		// storage listener goes on first, so that nothing written during the
+		// reads is lost). Waiting for that rather than for a fixed number of
+		// turns makes "tests observe a ready script" true rather than likely.
+		//
+		// Storage that refuses to be read leaves the script with no page to watch
+		// and nothing to wait for (two tests are about exactly that), so
+		// the wait gives up without an error. The budget is short because
+		// everything between the import and the observer is promises already in
+		// this worker; it is headroom, not a deadline.
+		await until(() => observers.length > 0, { ms: 300 });
+		await flush();
 	} finally {
 		// The own property shadowed Document.prototype's; without it, that one is back.
 		Reflect.deleteProperty(document, 'addEventListener');
 	}
-
-	// The script finishes starting up (its storage reads, its first marker
-	// pass) after the import resolves, and it is ready exactly when it starts
-	// watching the page, which is the last thing that startup does (its storage
-	// listener goes on first, so that nothing written during the reads is lost).
-	// Waiting for that rather than for a fixed number of turns makes "tests
-	// observe a ready script" true rather than likely.
-	//
-	// Storage that refuses to be read leaves the script with no page to watch
-	// and nothing to wait for (two tests are about exactly that), so
-	// the wait gives up without an error. The budget is short because
-	// everything between the import and the observer is promises already in
-	// this worker; it is headroom, not a deadline.
-	await until(() => observers.length > 0, { ms: 300 });
-	await flush();
 
 	const instance = {
 		dispose() {
