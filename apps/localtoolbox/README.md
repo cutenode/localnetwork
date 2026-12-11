@@ -151,17 +151,18 @@ extension deletes details that older versions kept for longer.
   address and name from Settings if the gate asks for them, then the download
   request. Hypeddit's privacy policy says it shares that address with the
   artist, with the service it checks addresses with, and with its marketing
-  providers. The file is then downloaded from the address Hypeddit gives,
-  which can be on another host. If a walk started from a SoundCloud page ends
-  anywhere but a saved file, the gate, or the file's address, opens in a new
-  tab beside it.
+  providers. In the Downloader the row says when a gate was given it. The
+  file is then downloaded from the address Hypeddit gives, which can be on
+  another host. If a walk started from a SoundCloud page ends anywhere but a
+  saved file, the gate, or the file's address, opens in a new tab beside it.
 - **Spotify, through Hypeddit.** For a Hypeddit gate with a Spotify step, the
   extension opens the Spotify sign-in link from the gate page in a background
   tab, and closes it once it is back on Hypeddit, or after about 12 seconds.
   Once you have said yes to Hypeddit's Spotify app, Hypeddit follows the
   artist and saves the track on your own Spotify account. In the Downloader
-  the row names the artist; from the Download button on a SoundCloud page,
-  nothing says so.
+  the row names the artist. From the Download button on a SoundCloud page, a
+  note on the page says "followed the artist on Spotify". Those words are on
+  SoundCloud's page, so SoundCloud can read them.
 - **Droploud, Pump Your Sound and Laylo.** **Get**, or the Download button on
   a SoundCloud track that links to one, opens the gate in a tab, and the next
   one opens in that tab by itself after a file lands. On Droploud and Laylo
