@@ -79,8 +79,8 @@ describe('the button in the header', () => {
 		await openApp();
 		expect(settingsButton()).toBeTruthy();
 
-		await click(button('playlist to text'));
-		expect(heading()).toBe('SoundCloud playlist to text');
+		await click(button('Playlist to text'));
+		expect(heading()).toBe('Playlist to text');
 		expect(settingsButton()).toBeTruthy();
 	});
 
@@ -591,10 +591,10 @@ describe('reporting a bug', () => {
 
 	it('picks the tool under the sheet as the part it is about', async () => {
 		await openApp();
-		await click(button('playlist to text'));
+		await click(button('Playlist to text'));
 		await openSettings();
 
-		expect(reported()).toMatchObject({ tool: 'SoundCloud playlist to text', version: manifest.version });
+		expect(reported()).toMatchObject({ tool: 'Playlist to text', version: manifest.version });
 	});
 });
 

@@ -42,12 +42,22 @@ pub fn is_online_only(meta: &fs::Metadata) -> bool {
 /// Held exclusively while [`replace`] renames a file into place, and shared by [`unreplaced`].
 static REPLACING: RwLock<()> = RwLock::new(());
 
-/// Rename the temp file `tmp` over `dst`. On Windows a rename over a file that another handle
-/// has open fails ("Access is denied"), as do two renames onto one file at once, so this waits
-/// for the other renames this process makes and for the looks [`unreplaced`] takes.
+/// Rename the temp file `tmp` over `dst`. On Windows a plain rename over a file that another
+/// handle has open fails ("Access is denied"), and tempfile's `persist` makes only that one: so
+/// another process taking a look at `dst` (the sidecar's watcher stamps the store's files and
+/// each drive's state every second) failed a write now and then. std's rename then replaces it
+/// as Unix does, the open handles keeping the old file. A file system without that (FAT and exFAT)
+/// still refuses, so this also waits for the other renames this process makes and for the looks
+/// [`unreplaced`] takes.
 pub fn replace(tmp: tempfile::TempPath, dst: &Path) -> Result<()> {
     let _held = REPLACING.write().unwrap_or_else(PoisonError::into_inner);
-    tmp.persist(dst).map_err(|e| Error::Io { path: dst.to_path_buf(), source: e.error })
+    let failed = |source| Error::Io { path: dst.to_path_buf(), source };
+    // Kept first: on Windows that takes off the temporary attribute it was made with.
+    let tmp = tmp.keep().map_err(|e| failed(e.error))?;
+    fs::rename(&tmp, dst).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        failed(e)
+    })
 }
 
 /// Run `look` (a few `stat` calls, a small file read) while this process renames nothing into

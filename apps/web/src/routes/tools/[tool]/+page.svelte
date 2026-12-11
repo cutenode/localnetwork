@@ -16,11 +16,11 @@
 		<nav aria-label="Breadcrumb"><a class="menu-link text-small" href="/tools">Tools</a></nav>
 		<div class="flex flex-wrap items-end justify-between gap-x-10 gap-y-6">
 			<div class="flex max-w-3xl min-w-0 flex-col gap-3">
-				<p class="text-small text-muted">{tool.kind}</p>
+				<p class="text-small text-pretty text-muted">{tool.kind}</p>
 				<!-- The name is one long word: with text enlarged on a phone it breaks rather than runs off the screen. -->
 				<h1 class="text-display wrap-anywhere">{tool.name}</h1>
-				<p class="text-intro text-muted">{tool.tagline}</p>
-				<p class="max-w-[65ch] text-fg-soft">{tool.summary}</p>
+				<p class="text-intro text-pretty text-muted">{tool.tagline}</p>
+				<p class="max-w-[38rem] text-pretty text-fg-soft">{tool.summary}</p>
 			</div>
 			<div class="flex max-w-xs min-w-0 flex-col items-start gap-2">
 				<!-- Wraps for the same reason. -->

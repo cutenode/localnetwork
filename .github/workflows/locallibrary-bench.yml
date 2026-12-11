@@ -77,9 +77,8 @@ jobs:
               - '!**/*.md'
 
   # A cold build takes about 35 minutes and the benchmarks about as long again under Valgrind, more
-  # than one job's hour. So one job builds them (its cache, saved when it passes, makes the next
-  # build short) and a job per package runs them from that build. CodSpeed puts the shards
-  # together as one run.
+  # than one job's hour. So one job builds them and a job per package runs them from that build.
+  # CodSpeed puts the shards together as one run.
   codspeed-build:
     needs: changes
     if: needs.changes.outputs.run == 'true'
@@ -92,10 +91,6 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
-      # Only main saves its cache (see locallibrary-ci.yml).
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
       # The CLI's default `playback` feature builds ALSA's bindings, which need its headers.
       - uses: ./.github/actions/apt-packages
         with:
@@ -184,9 +179,11 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - run: rustup toolchain install
+      # The release builds' cache, which locallibrary-cache.yml saves on main for release-budgets.
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          shared-key: release-budgets
+          save-if: false
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -230,8 +227,10 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
+      # As the budgets job's.
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
+          shared-key: release-budgets
           save-if: false
       - uses: ./.github/actions/apt-packages
         with:
@@ -270,6 +269,7 @@ jobs:
     if: ${{ !cancelled() && github.event_name == 'schedule' }}
     permissions:
       actions: read
+      contents: read
       issues: write
     uses: ./.github/workflows/scheduled-issue.yml
     with:
