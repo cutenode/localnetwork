@@ -5,7 +5,8 @@
 	 * localtoolbox's "pick a tool" menu as the extension draws it (apps/localtoolbox/src/lib/tools.ts):
 	 * each tool's name, line, icon and tile colour, in the menu's order, keyed by the cue that shows
 	 * it. A tool with no cue (the third-party downloader, until it has a capture) is left out.
-	 * Spelled out so Tailwind generates the classes.
+	 * Spelled out so Tailwind generates the classes. Its test runs localtoolbox's real cues through it,
+	 * so renaming a cue fails there instead of quietly dropping its row.
 	 */
 	export const MENU = [
 		{ cue: 'Text', name: 'SoundCloud playlist to text', line: 'A playlist, likes or track page as text you can paste.', icon: ListMusic, tile: 'bg-band-mid' },
