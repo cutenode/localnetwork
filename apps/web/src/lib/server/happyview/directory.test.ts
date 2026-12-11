@@ -206,7 +206,7 @@ async function publishSet(hv: FakeHappyView, did: string, fields: JsonObject = {
 	const value = {
 		$type: COLLECTION.djSet,
 		date: new Date(Date.UTC(2026, 0, played)).toISOString().slice(0, 10),
-		tracks: [{ title: 'One', artist: 'A' }, { unidentified: true }],
+		tracks: [{ trackName: 'One', artist: 'A' }, { unidentified: true }],
 		createdAt: '2026-10-01T00:00:00.000Z',
 		...fields
 	};
@@ -367,7 +367,14 @@ describe('set record script', () => {
 		const hv = new FakeHappyView(ROOT);
 
 		const tracks = [
-			{ title: 'One', artist: 'A', recordingMbId: `mbid:${mbid(1)}`, bpmCentis: 12_800, key: '8A', startSeconds: 0 },
+			{
+				trackName: 'One',
+				artist: 'A',
+				recordingMbId: `mbid:${mbid(1)}`,
+				bpmCentis: 12_800,
+				key: '8A',
+				startSeconds: 0
+			},
 			{ unidentified: true, bpmCentis: 13_000, key: '9A', transitionIn: { technique: 'blend', harmony: 'adjacent' } }
 		];
 
@@ -410,11 +417,11 @@ describe('set record script', () => {
 			venue: 'Tresor',
 			location: { ...address('Berlin'), locality: long(1001) },
 			tracks: [
-				{ title: long(3001), artist: 'A' },
-				{ title: 'Credit', artist: long(3001) },
-				{ title: 'Names', artists: [{ artistName: long(2561) }, { artistName: 'B' }] },
-				{ title: 'Pair', artists: [{ artistName: long(2000) }, { artistName: 'y'.repeat(2000) }] },
-				{ title: 'Kept', artist: 'C' }
+				{ trackName: long(3001), artist: 'A' },
+				{ trackName: 'Credit', artist: long(3001) },
+				{ trackName: 'Names', artists: [{ artistName: long(2561) }, { artistName: 'B' }] },
+				{ trackName: 'Pair', artists: [{ artistName: long(2000) }, { artistName: 'y'.repeat(2000) }] },
+				{ trackName: 'Kept', artist: 'C' }
 			]
 		});
 
@@ -434,7 +441,10 @@ describe('set record script', () => {
 	it("passes over a credited artist that isn't an object", async () => {
 		const hv = new FakeHappyView(ROOT);
 		await listDj(hv, 'did:plc:dj', 'DJ');
-		const set = await publishSet(hv, 'did:plc:dj', { tracks: [{ title: 'Odd', artists: ['A', { artistName: 'B' }] }] });
+
+		const set = await publishSet(hv, 'did:plc:dj', {
+			tracks: [{ trackName: 'Odd', artists: ['A', { artistName: 'B' }] }]
+		});
 
 		const [record] = (await query<Records>(hv, 'getRecords', { uris: set.uri })).records;
 		expect(record.value).toMatchObject({ namedTracks: [{ title: 'Odd', artists: [{ artistName: 'B' }] }] });
@@ -465,14 +475,14 @@ describe('set record script', () => {
 		async () => {
 			const hv = new FakeHappyView(ROOT);
 			const artists = Array.from({ length: 32 }, (_, i) => ({ artistName: `Artist ${i}`, artistMbId: mbid(i) }));
-			const tracks = Array.from({ length: 500 }, (_, i) => ({ title: `Track ${i}`, artists }));
+			const tracks = Array.from({ length: 500 }, (_, i) => ({ trackName: `Track ${i}`, artists }));
 			const set = await publishSet(hv, 'did:plc:dj', { tracks });
 
 			const credited = artists.slice(0, 8);
 			const [record] = (await query<Records>(hv, 'getRecords', { uris: set.uri })).records;
 			expect(record.value).toMatchObject({
 				trackCount: 500,
-				namedTracks: tracks.map(({ title }) => ({ title, artists: credited }))
+				namedTracks: tracks.map(({ trackName }) => ({ title: trackName, artists: credited }))
 			});
 		}
 	);
@@ -482,10 +492,10 @@ describe('set record script', () => {
 
 		const set = await publishSet(hv, 'did:plc:dj', {
 			tracks: [
-				{ title: 'Twice', artist: 'Kano, kano, Ghetts, Ghetts' },
-				{ title: 'Gap', artist: 'Ferrule, , ID' },
-				{ title: 'Same', artist: 'Kano & kano' },
-				{ title: 'Loose', artist: 'Skepta', artists: ['Skepta'] }
+				{ trackName: 'Twice', artist: 'Kano, kano, Ghetts, Ghetts' },
+				{ trackName: 'Gap', artist: 'Ferrule, , ID' },
+				{ trackName: 'Same', artist: 'Kano & kano' },
+				{ trackName: 'Loose', artist: 'Skepta', artists: ['Skepta'] }
 			]
 		});
 
@@ -511,7 +521,7 @@ describe('set record script', () => {
 	it('tells a track apart by the first 32 acts its credit line names', async () => {
 		const hv = new FakeHappyView(ROOT);
 		const credited = Array.from({ length: 40 }, (_, i) => `Act ${String(i).padStart(2, '0')}`);
-		const set = await publishSet(hv, 'did:plc:dj', { tracks: [{ title: 'Crowd', artist: credited.join(', ') }] });
+		const set = await publishSet(hv, 'did:plc:dj', { tracks: [{ trackName: 'Crowd', artist: credited.join(', ') }] });
 
 		const [record] = (await query<Records>(hv, 'getRecords', { uris: set.uri })).records;
 		expect(record.value).toMatchObject({
@@ -992,8 +1002,8 @@ describe('getCharts', () => {
 	it('counts a DJ once per track, charts tracks three DJs support, and counts only those for artists', async () => {
 		const hv = new FakeHappyView(ROOT);
 		await listDjs(hv, 'a', 'b', 'c');
-		const hit = { title: 'Hit', artist: 'Ferrule' };
-		const pair = { title: 'Pair', artist: 'Ferrule' };
+		const hit = { trackName: 'Hit', artist: 'Ferrule' };
+		const pair = { trackName: 'Pair', artist: 'Ferrule' };
 		await publishSet(hv, 'did:plc:a', { tracks: [hit, pair, hit] });
 		await publishSet(hv, 'did:plc:a', { tracks: [hit] });
 		await publishSet(hv, 'did:plc:b', { tracks: [hit, pair] });
@@ -1010,7 +1020,7 @@ describe('getCharts', () => {
 	it('gives an artist at most five supports from one DJ', async () => {
 		const hv = new FakeHappyView(ROOT);
 		await listDjs(hv, 'a', 'b', 'c');
-		const tracks = Array.from({ length: 7 }, (_, i) => ({ title: `Cut ${i}`, artist: 'Kestrel Unit' }));
+		const tracks = Array.from({ length: 7 }, (_, i) => ({ trackName: `Cut ${i}`, artist: 'Kestrel Unit' }));
 
 		for (const dj of ['a', 'b', 'c']) await publishSet(hv, `did:plc:${dj}`, { tracks });
 
@@ -1026,13 +1036,13 @@ describe('getCharts', () => {
 		for (const dj of ['a', 'b', 'c']) {
 			const did = `did:plc:${dj}`;
 			const location = address('Berlin');
-			await publishSet(hv, did, { date: '2026-09-10', location, tracks: [{ title: 'September', artist: 'X' }] });
-			await publishSet(hv, did, { date: '2026-08-31', location, tracks: [{ title: 'August', artist: 'X' }] });
+			await publishSet(hv, did, { date: '2026-09-10', location, tracks: [{ trackName: 'September', artist: 'X' }] });
+			await publishSet(hv, did, { date: '2026-08-31', location, tracks: [{ trackName: 'August', artist: 'X' }] });
 
 			await publishSet(hv, did, {
 				date: '2026-09-11',
 				location: address('Hamburg'),
-				tracks: [{ title: 'Harbour', artist: 'Y' }]
+				tracks: [{ trackName: 'Harbour', artist: 'Y' }]
 			});
 		}
 
@@ -1057,22 +1067,22 @@ describe('getCharts', () => {
 
 		const plays = {
 			a: {
-				title: 'Glow',
+				trackName: 'Glow',
 				artist: 'Two Rooms',
 				artists: [{ artistName: 'Two Rooms', artistMbId: `mbid:${mbid(9)}` }],
 				recordingMbId: `mbid:${mbid(1).toUpperCase()}`,
 				isrc: 'deaa12600001'
 			},
 			b: {
-				title: 'Glow',
+				trackName: 'Glow',
 				artist: 'Two Rooms',
 				artists: [{ artistName: 'Two Rooms', artistMbId: mbid(9) }],
 				recordingMbId: mbid(1)
 			},
 			// Without a recording MBID, its ISRC finds the recording, and its artist's name finds theirs.
-			c: { title: 'Glow (Edit)', artist: 'Two Rooms', isrc: 'DEAA12600001' },
+			c: { trackName: 'Glow (Edit)', artist: 'Two Rooms', isrc: 'DEAA12600001' },
 			// With neither, its credit and title find it, in any case and spacing.
-			d: { title: 'glow ', artist: 'two  ROOMS' }
+			d: { trackName: 'glow ', artist: 'two  ROOMS' }
 		};
 
 		for (const [dj, track] of Object.entries(plays)) await publishSet(hv, `did:plc:${dj}`, { tracks: [track] });
@@ -1088,18 +1098,18 @@ describe('getCharts', () => {
 		await listDjs(hv, 'a', 'b', 'c', 'd');
 
 		const together = [
-			{ title: 'Together', artist: 'Ninajirachi & Porter Robinson' },
-			{ title: 'together', artist: 'Porter Robinson x NINAJIRACHI' },
-			{ title: 'Together', artist: 'Porter Robinson feat. Ninajirachi' },
-			{ title: 'Together', artists: [{ artistName: 'Porter Robinson' }, { artistName: 'Ninajirachi' }] }
+			{ trackName: 'Together', artist: 'Ninajirachi & Porter Robinson' },
+			{ trackName: 'together', artist: 'Porter Robinson x NINAJIRACHI' },
+			{ trackName: 'Together', artist: 'Porter Robinson feat. Ninajirachi' },
+			{ trackName: 'Together', artists: [{ artistName: 'Porter Robinson' }, { artistName: 'Ninajirachi' }] }
 		];
 
 		for (const [i, dj] of ['a', 'b', 'c', 'd'].entries()) {
 			await publishSet(hv, `did:plc:${dj}`, {
 				tracks: [
 					together[i]!,
-					{ title: 'Duo', artist: 'Chase & Status' },
-					{ title: 'Guest', artist: 'Status x Madeon' }
+					{ trackName: 'Duo', artist: 'Chase & Status' },
+					{ trackName: 'Guest', artist: 'Status x Madeon' }
 				]
 			});
 		}
@@ -1107,9 +1117,9 @@ describe('getCharts', () => {
 		// Each is credited alone somewhere, and so is Madeon; nobody is credited as Chase or Status alone.
 		await publishSet(hv, 'did:plc:a', {
 			tracks: [
-				{ title: 'Solo', artist: 'Ninajirachi' },
-				{ title: 'Also Solo', artist: 'Porter Robinson' },
-				{ title: 'Madeon Alone', artist: 'Madeon' }
+				{ trackName: 'Solo', artist: 'Ninajirachi' },
+				{ trackName: 'Also Solo', artist: 'Porter Robinson' },
+				{ trackName: 'Madeon Alone', artist: 'Madeon' }
 			]
 		});
 
@@ -1132,13 +1142,13 @@ describe('getCharts', () => {
 		expect(porter.tracks.map((track) => track.plays.length)).toEqual([4, 1]);
 
 		// A credit line's last name after the commas, "and" and all.
-		await publishSet(hv, 'did:plc:a', { tracks: [{ title: 'Grime', artist: 'Kano, Ghetts, and Skepta' }] });
+		await publishSet(hv, 'did:plc:a', { tracks: [{ trackName: 'Grime', artist: 'Kano, Ghetts, and Skepta' }] });
 		expect((await query<Artist>(hv, 'getArtist', { name: 'skepta' })).artist).toMatchObject({ name: 'Skepta' });
 	});
 });
 
 describe('who counts', () => {
-	const hit = { title: 'Hit', artist: 'Ferrule' };
+	const hit = { trackName: 'Hit', artist: 'Ferrule' };
 
 	const supports = async (hv: FakeHappyView) =>
 		(await query<Charts>(hv, 'getCharts')).tracks.map((track) => track.supports);
@@ -1233,11 +1243,11 @@ describe('what counts', () => {
 
 		await publishSet(hv, 'did:plc:a', {
 			tracks: [
-				{ title: 'ID', artist: 'Ferrule' },
-				{ title: 'Night Bus', artist: 'ID - ID' },
-				{ title: 'Signal', artist: 'Unknown Artist' },
+				{ trackName: 'ID', artist: 'Ferrule' },
+				{ trackName: 'Night Bus', artist: 'ID - ID' },
+				{ trackName: 'Signal', artist: 'Unknown Artist' },
 				{
-					title: 'Compiled',
+					trackName: 'Compiled',
 					artist: 'Various Artists',
 					artists: [
 						{ artistName: 'Various Artists', artistMbId: '89ad4ac3-39f7-470e-963a-56509c546377' },
@@ -1260,8 +1270,8 @@ describe('what counts', () => {
 		for (const dj of ['a', 'b', 'c']) {
 			await publishSet(hv, `did:plc:${dj}`, {
 				tracks: [
-					{ title: 'Intro', artists: [{ artistName: 'Ferrule' }] },
-					{ title: 'Intro', artists: [{ artistName: 'Two Rooms' }] }
+					{ trackName: 'Intro', artists: [{ artistName: 'Ferrule' }] },
+					{ trackName: 'Intro', artists: [{ artistName: 'Two Rooms' }] }
 				]
 			});
 		}
@@ -1276,9 +1286,9 @@ describe('what counts', () => {
 	it('gives a play with only an ISRC the recording MBID its title has, when that ISRC is the title’s only one', async () => {
 		const hv = new FakeHappyView(ROOT);
 		await listDjs(hv, 'a', 'b', 'c');
-		await publishSet(hv, 'did:plc:a', { tracks: [{ title: 'Glow', artist: 'Two Rooms', recordingMbId: mbid(1) }] });
-		await publishSet(hv, 'did:plc:b', { tracks: [{ title: 'Glow', artist: 'Two Rooms', isrc: 'NLA112600087' }] });
-		await publishSet(hv, 'did:plc:c', { tracks: [{ title: 'Glow', artist: 'Two Rooms' }] });
+		await publishSet(hv, 'did:plc:a', { tracks: [{ trackName: 'Glow', artist: 'Two Rooms', recordingMbId: mbid(1) }] });
+		await publishSet(hv, 'did:plc:b', { tracks: [{ trackName: 'Glow', artist: 'Two Rooms', isrc: 'NLA112600087' }] });
+		await publishSet(hv, 'did:plc:c', { tracks: [{ trackName: 'Glow', artist: 'Two Rooms' }] });
 
 		expect((await query<Charts>(hv, 'getCharts')).tracks).toMatchObject([{ id: `mbid:${mbid(1)}`, supports: 3 }]);
 	});
@@ -1286,14 +1296,14 @@ describe('what counts', () => {
 
 describe('getArtist and searchArtists', () => {
 	const signal = (startSeconds?: number) => ({
-		title: 'Signal Path',
+		trackName: 'Signal Path',
 		artist: 'Mira Okonkwo',
 		artists: [{ artistName: 'Mira Okonkwo', artistMbId: mbid(7) }],
 		startSeconds
 	});
 
 	const nightBus = {
-		title: 'Night Bus',
+		trackName: 'Night Bus',
 		artist: 'Ferrule & Mira Okonkwo',
 		artists: [{ artistName: 'Ferrule' }, { artistName: 'mira okonkwo' }]
 	};
@@ -1384,7 +1394,7 @@ describe('getArtist and searchArtists', () => {
 
 		const crossed = await ingest(hv, 'did:plc:a', COLLECTION.djSet, rkey, {
 			date: '2026-01-01',
-			tracks: [{ title: 'Other', artist: 'Someone' }],
+			tracks: [{ trackName: 'Other', artist: 'Someone' }],
 			createdAt: '2026-10-01T00:00:00.000Z'
 		});
 
@@ -2621,7 +2631,7 @@ describe('large directories', () => {
 
 		await publishSet(hv, djs[0], {
 			tracks: Array.from({ length: 500 }, (_, i) => ({
-				title: `Track ${i}`,
+				trackName: `Track ${i}`,
 				artist: `Artist ${i} & Guest`,
 				artists: [{ artistName: `Artist ${i}`, artistMbId: mbid(i) }, { artistName: 'Guest' }],
 				recordingMbId: mbid(i),

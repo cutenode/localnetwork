@@ -59,10 +59,10 @@ the msrv job in `locallibrary-ci.yml`.
 
 CI (`.github/workflows/locallibrary-ci.yml`, which `ci.yml` calls) runs the quick checks on
 pull requests and pushes to `main` that change the workspace (not when only Markdown changed), on
-Linux. Windows and macOS (`other-os`) and `release-budgets` run in the merge queue, once for each
-group of pull requests about to merge, and `release-budgets` on a pull request that changes its action,
-`tools/budgets/` or `benchmarks/budgets/`. To run them on a pull request first, add the `queue-checks`
-label (Windows and `release-budgets`) or `all-os` (Windows and macOS), then re-run CI. The queue
+Linux. Windows and macOS (`other-os`) run in the merge queue, once for each group of pull requests
+about to merge. To run them on a pull request first, add the `queue-checks` label (Windows) or
+`all-os` (Windows and macOS), then re-run CI. `release-budgets` runs on a pull request that
+changes the Rust that ships or how it's measured, and again in the merge queue. The queue
 skips Windows when the pull request passed it on the same files:
 
 | Job | What it runs |
@@ -489,7 +489,7 @@ repository root, `.github/workflows/locallibrary-release.yml`) when a version ta
    A version with a suffix (`0.2.0-beta.1`, tagged `locallibrary-v0.2.0-beta.1`) is a prerelease,
    which leaves the Homebrew formula alone.
 
-The workflow builds an archive for each of macOS (Apple silicon, Intel), Linux (x86_64 glibc) and
+The workflow builds an archive for each of macOS (Apple silicon), Linux (x86_64 glibc) and
 Windows (x86_64), plus `locallibrary-installer.sh`, `locallibrary-installer.ps1` and a
 Homebrew formula, creates the GitHub Release with all of them and pushes the formula to the tap.
 On pull requests that change a `Cargo.toml`, `dist-workspace.toml`, `rust-toolchain.toml`,

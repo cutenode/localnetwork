@@ -1,4 +1,5 @@
 import { redirect } from '@sveltejs/kit';
+import { requestHref } from '#lib/requests.ts';
 import { formValues } from '#lib/form-values.ts';
 import { grantsProfile } from '#lib/server/atproto/oauth.ts';
 import { performerUri } from '#lib/server/performer-uri.ts';
@@ -33,7 +34,9 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		sectionsOn: sectionsOf(profile?.record),
 		// Whether staff list them in Find DJs, or are looking at their request to be.
 		listing: listing ? { listedAt: listing.createdAt } : null,
-		listRequest: listRequest ? { rkey: listRequest.rkey, status: listRequest.status } : null,
+		listRequest: listRequest
+			? { repoDid: listRequest.repoDid, rkey: listRequest.rkey, status: listRequest.status }
+			: null,
 		// A session from before profiles can't save one, so it signs in again before filling the form in, not after.
 		needsSignIn: !grantsProfile(account?.grantedScope, viewer.did, app.rootDid),
 		geocoder: app.geocoder.enabled,
@@ -82,10 +85,10 @@ export const actions: Actions = {
 				message: text(form, 'message', 20_000) || undefined
 			});
 
-			return { rkey: submitted.rkey };
+			return { submitted: requestHref(submitted) };
 		});
 
-		if ('rkey' in result) redirect(303, `/dashboard/account/requests/${result.rkey}?submitted=1`);
+		if ('submitted' in result) redirect(303, `${result.submitted}?submitted=1`);
 
 		return result;
 	},

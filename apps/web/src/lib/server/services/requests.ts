@@ -580,8 +580,14 @@ export class RequestService {
 		return (await this.toViews([row]))[0];
 	}
 
-	async byRkey(rkey: string): Promise<RequestView | null> {
-		const row = await this.core.db.selectFrom('request').selectAll().where('rkey', '=', rkey).executeTakeFirst();
+	/** The request `repoDid` wrote at `rkey`. A record key is only unique within one account's records. */
+	async byKey(repoDid: string, rkey: string): Promise<RequestView | null> {
+		const row = await this.core.db
+			.selectFrom('request')
+			.selectAll()
+			.where('repoDid', '=', repoDid)
+			.where('rkey', '=', rkey)
+			.executeTakeFirst();
 
 		return row ? (await this.toViews([row]))[0] : null;
 	}

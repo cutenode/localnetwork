@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { toE6 } from '#lib/geo.ts';
 import type { Place } from '#lib/places.ts';
+import type { VenueDataset } from '#lib/venues.ts';
 import { type Db, nowIso, parseJson } from './db';
 import type { Logger } from './logger';
 
@@ -49,6 +50,13 @@ export class Geocoder {
 
 	get enabled(): boolean {
 		return this.deps.provider !== 'none';
+	}
+
+	/** The dataset its results come from, for crediting: Nominatim searches OpenStreetMap, and Open-Meteo GeoNames. */
+	get dataset(): VenueDataset | undefined {
+		const datasets = { nominatim: 'osm', 'open-meteo': 'geonames', none: undefined } as const;
+
+		return datasets[this.deps.provider];
 	}
 
 	async search(query: string): Promise<Place[]> {

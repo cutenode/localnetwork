@@ -108,7 +108,7 @@ describe('needsYou', () => {
 		const rows = await needsYou({ bookings: f.t.bookings, requests }, dj, NOW);
 
 		expect(rows.map((row) => row.title)).toEqual(['Reply to Night', 'Update your review request']);
-		expect(rows[1]).toMatchObject({ action: 'Update', href: '/dashboard/account/requests/3kreq' });
+		expect(rows[1]).toMatchObject({ action: 'Update', href: `/dashboard/account/requests/${DJ}/3kreq` });
 		expect(rows[1].detail).toMatch(/ · Staff asked for changes · /);
 	});
 });

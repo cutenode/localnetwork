@@ -36,7 +36,7 @@
 
 import { fallback, z } from '$lib/zod';
 import { EMAIL, Wanting } from '../next-step.ts';
-import type { UnlockDetails, Unlocked } from '../sites/index.ts';
+import { hostOf, type UnlockDetails, type Unlocked } from '../sites/index.ts';
 
 /** Never null: unlock stops first. */
 type Gate = NonNullable<ReturnType<typeof parseGate>>;
@@ -153,9 +153,21 @@ export function parseGate(html: string) {
 // hypeddit.com; `credentials: 'include'` is what carries the session cookie
 // the gate page set, without which the nonce above means nothing.
 
+/**
+ * A fetch whose failure to get any answer at all (offline, blocked, the site down) is said as the
+ * site being out of reach, rather than as the browser's "Failed to fetch".
+ */
+async function reach(url: string, init: RequestInit) {
+	try {
+		return await fetch(url, init);
+	} catch (error) {
+		throw new Error(`couldn’t reach ${hostOf(url)}. check your connection or open it in a tab.`, { cause: error });
+	}
+}
+
 /** @returns Hypeddit's JSON answer, whatever the endpoint says */
 async function postToGate(path: string, fields: Record<string, string>, csrf: string): Promise<z.JSONType> {
-	const response = await fetch(ORIGIN + path, {
+	const response = await reach(ORIGIN + path, {
 		method: 'POST',
 		credentials: 'include',
 		headers: {
@@ -228,7 +240,7 @@ async function connectSpotify(gate: Gate, details: UnlockDetails) {
 
 /** Walks one gate to the signed file URL. */
 export async function unlock(pageUrl: string, details: UnlockDetails): Promise<Unlocked> {
-	const page = await fetch(pageUrl, { credentials: 'include', headers: { Accept: 'text/html' } });
+	const page = await reach(pageUrl, { credentials: 'include', headers: { Accept: 'text/html' } });
 
 	if (!page.ok) throw new Error(`the gate page returned HTTP ${page.status}.`);
 

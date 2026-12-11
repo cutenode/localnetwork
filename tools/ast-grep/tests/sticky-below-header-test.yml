@@ -1,0 +1,15 @@
+id: sticky-below-header
+valid:
+  - |
+    <form class="card lg:sticky lg:top-below-header"></form>
+  - |
+    <div data-form-actions class="sticky bottom-0"></div>
+  - |
+    <div class="absolute top-0.75 left-0.75"></div>
+invalid:
+  - |
+    <form class="card flex flex-col gap-4 p-5 lg:sticky lg:top-20"></form>
+  - |
+    <details class="group card lg:top-22 lg:sticky"></details>
+  - |
+    <div class={['min-w-0 lg:sticky lg:top-[5rem]', lead && 'lg:row-span-2']}></div>

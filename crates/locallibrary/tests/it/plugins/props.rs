@@ -56,8 +56,9 @@ fn prop_a_plugin_runs_exactly_when_the_model_says(tc: TestCase) {
                 running = true;
             }
             Life::Crash => {
-                let e = f.echo_params(json!({ "exit": i % 3 + 1 })).unwrap_err();
-                assert_eq!(failure(e), "the Echo plugin failed: it stopped unexpectedly");
+                let code = i % 3 + 1;
+                let e = f.echo_params(json!({ "exit": code })).unwrap_err();
+                assert_eq!(failure(e), format!("the Echo plugin failed: it stopped unexpectedly (exit status {code})"));
                 never.extend(word.take());
                 running = false;
             }
@@ -169,7 +170,8 @@ const ERROR_KINDS: [&str; 11] = [
 /// An error of the kind `kind` a plugin answers with, about a file or not, with fields or not.
 #[hegel::test_helper]
 fn plugin_error(tc: &TestCase, dir: &Path, kind: &str) -> Value {
-    let message = tc.draw(gs::sampled_from(vec!["it went wrong", "日本: no", "x"]));
+    // One a host's error passed on says, which says what it is already.
+    let message = tc.draw(gs::sampled_from(vec!["it went wrong", "日本: no", "x", "not found: no drive \"\""]));
     let mut fields = serde_json::Map::new();
     if tc.draw(gs::booleans()) {
         fields.insert("path".into(), json!(dir.join("set.txt")));
@@ -203,6 +205,7 @@ fn prop_a_plugins_error_reaches_the_caller_as_the_kind_it_says(tc: TestCase) {
             "invalid" | "not_found" | "conflict" => {
                 assert_eq!(e.code(), kind);
                 assert!(e.to_string().ends_with(&format!("{message} (the Echo plugin)")), "{e}");
+                assert!(!e.to_string().contains("not found: not found"), "{e}");
                 assert_eq!(&e.detail().fields, fields);
             }
             "io" | "parse" if about_a_file => {
@@ -554,7 +557,7 @@ fn prop_an_export_overwrites_only_as_planned(tc: TestCase) {
     let here = f.store.root().parent().unwrap().join("exports");
     let relative = tc.draw(gs::sampled_from(vec!["out.m3u", "exports/out.m3u", "./x", ""]));
     let source = ExportSource { drive: "USB".into(), ..ExportSource::default() };
-    let e = f.plugins.export_plan("echo", "m3u", source, Path::new(relative), Value::Null, None, &Ctx::silent());
+    let e = f.plugins.export_plan("echo", "echo-m3u", source, Path::new(relative), Value::Null, None, &Ctx::silent());
     assert_eq!(e.err().unwrap().to_string(), format!("the export's output must be an absolute path, not {relative}"));
     let lines: Vec<String> = common::library(&f.drive).tracks.iter().map(|t| t.file_path.clone()).collect();
     let text = format!("#EXTM3U\n{}\n", lines.join("\n"));
@@ -575,7 +578,15 @@ fn prop_an_export_overwrites_only_as_planned(tc: TestCase) {
             _ => Value::Null,
         };
         let plan = |options: &Value| {
-            f.plugins.export_plan("echo", "m3u", source.clone(), &out, options.clone(), Some(&f.store), &Ctx::silent())
+            f.plugins.export_plan(
+                "echo",
+                "echo-m3u",
+                source.clone(),
+                &out,
+                options.clone(),
+                Some(&f.store),
+                &Ctx::silent(),
+            )
         };
         if !matches!(where_to, Output::Here) {
             let what = if matches!(where_to, Output::OnTheDrive) { "the drive at" } else { "the store at" };
@@ -871,9 +882,11 @@ fn prop_a_host_takes_exactly_the_plugins_it_can_run(tc: TestCase) {
     let refused = offered.iter().find_map(|o| {
         let first = [("commands", o.command), ("operations", o.operation)].into_iter().find(|(_, p)| p.is_some());
         if let (false, Some((at, _))) = (o.built_in, first) {
+            let name = if at == "commands" { "echo" } else { "playlist" };
             return Some(format!(
-                "the {} plugin's manifest: contributes.{at}[0].cli: only plugins locallibrary ships add CLI commands",
-                o.id
+                "the {} plugin's manifest: contributes.{at}[0].cli: only plugins locallibrary ships get a command of \
+                 their own: leave cli out, and it runs as `locallibrary {} {name}`",
+                o.id, o.id
             ));
         }
         if let Some(place) = [o.command, o.operation].into_iter().flatten().find(|p| places.contains(p)) {
@@ -1027,10 +1040,10 @@ fn prop_only_a_plugin_that_is_what_its_manifest_says_runs(tc: TestCase) {
             }
             AnotherId => format!("the Echo plugin failed: it says it's p{i} 0.1.0, not q{i} 0.1.0"),
             AnotherVersion => format!("the Echo plugin failed: it says it's p{i} 0.1.0, not p{i} 0.2.0"),
-            DescribedOtherwise => {
-                "the Other plugin failed: it describes itself otherwise than the manifest locallibrary has for it"
-                    .into()
-            }
+            DescribedOtherwise => "the Other plugin failed: it describes itself otherwise than its manifest at name \
+                                   (\"Echo\" in the program, \"Other\" in the manifest): rebuild it after editing \
+                                   the manifest"
+                .into(),
             AnotherProtocol => {
                 format!("the Echo plugin failed: protocol \"9.0.0\" isn't compatible with {PROTOCOL_VERSION}")
             }
@@ -1300,7 +1313,8 @@ fn prop_only_valid_plugins_are_hosted(tc: TestCase) {
     let e = new(vec![placed("one"), placed("two")]).unwrap();
     assert_eq!(e.to_string(), format!("the two plugin's command \"{name}\" is another plugin's too"));
     let e = new(vec![PluginSpec { built_in: false, ..placed("one") }]).unwrap();
-    let why = "contributes.commands[0].cli: only plugins locallibrary ships add CLI commands";
+    let why = "contributes.commands[0].cli: only plugins locallibrary ships get a command of their own: leave cli \
+               out, and it runs as `locallibrary one echo`";
     assert_eq!(e.to_string(), format!("the one plugin's manifest: {why}"));
     let mut invalid = echo;
     invalid.manifest.name = " ".into();
@@ -1398,7 +1412,10 @@ fn prop_a_plugin_that_isnt_there_has_nothing(tc: TestCase) {
         f.plugins.analyze(&nope, "size", "USB", None, store, &ctx).err().map(|e| e.code()),
         f.plugins.plan_apply_fields(&fields, store, &ctx).err().map(|e| e.code()),
         f.plugins.plan_apply_analysis(&analysis, store, &ctx).err().map(|e| e.code()),
-        f.plugins.export_plan(&nope, "m3u", Default::default(), &out, Value::Null, None, &ctx).err().map(|e| e.code()),
+        f.plugins
+            .export_plan(&nope, "echo-m3u", Default::default(), &out, Value::Null, None, &ctx)
+            .err()
+            .map(|e| e.code()),
         f.plugins.import_plan(&nope, "lines", &file, "USB", Value::Null, None, &ctx).err().map(|e| e.code()),
         f.plugins.plan_op(&nope, "playlist", Value::Null, f.context(), None, &ctx).err().map(|e| e.code()),
         f.plugins.render_panel(&nope, "about", "USB", 1, None, &ctx).err().map(|e| e.code()),

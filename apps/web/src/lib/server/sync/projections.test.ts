@@ -135,7 +135,7 @@ describe('createProjections', () => {
 			listing: { subject: `at://${ALICE}/${COLLECTION.profile}/self` },
 			createdAt: now
 		});
-		expect((await t.requests.byRkey('r1'))?.status).toBe('pending');
+		expect((await t.requests.byKey(ALICE, 'r1'))?.status).toBe('pending');
 
 		// Decisions and roles from anyone but the root are ignored.
 		const decision = {
@@ -147,13 +147,13 @@ describe('createProjections', () => {
 		};
 
 		await upsert(t.spaces.moderation, ALICE, COLLECTION.decision, 'd1', decision);
-		expect((await t.requests.byRkey('r1'))?.status).toBe('pending');
+		expect((await t.requests.byKey(ALICE, 'r1'))?.status).toBe('pending');
 		await upsert(t.spaces.moderation, ROOT, COLLECTION.decision, 'd2', {
 			...decision,
 			outcome: 'rejected',
 			reason: 'no'
 		});
-		expect((await t.requests.byRkey('r1'))?.status).toBe('rejected');
+		expect((await t.requests.byKey(ALICE, 'r1'))?.status).toBe('rejected');
 
 		await upsert(t.spaces.staff, ALICE, COLLECTION.staffRole, ALICE, {
 			subject: ALICE,
@@ -182,7 +182,7 @@ describe('createProjections', () => {
 
 	it('ignores invalid records and booking records from non-participants', async () => {
 		await upsert(t.spaces.moderation, ALICE, COLLECTION.request, 'bad', { kind: 'list' });
-		expect(await t.requests.byRkey('bad')).toBeNull();
+		expect(await t.requests.byKey(ALICE, 'bad')).toBeNull();
 		await upsert(bookingSpace(ROOT, 'b1'), ALICE, COLLECTION.bookingMessage, 'm1', {
 			text: 'spam',
 			createdAt: new Date().toISOString()
@@ -193,7 +193,7 @@ describe('createProjections', () => {
 	it('ignores request kinds and staff roles the lexicons allow but the app does not know', async () => {
 		const now = new Date().toISOString();
 		await upsert(t.spaces.moderation, ALICE, COLLECTION.request, 'odd', { kind: 'merge', createdAt: now });
-		expect(await t.requests.byRkey('odd')).toBeNull();
+		expect(await t.requests.byKey(ALICE, 'odd')).toBeNull();
 		await upsert(t.spaces.staff, ROOT, COLLECTION.staffRole, ALICE, {
 			subject: ALICE,
 			role: 'owner',
@@ -232,7 +232,7 @@ describe('createProjections', () => {
 			rkey: 'r2',
 			uri: `${t.spaces.moderation}/${ALICE}/${COLLECTION.request}/r2`
 		});
-		expect((await t.requests.byRkey('r2'))?.status).toBe('withdrawn');
+		expect((await t.requests.byKey(ALICE, 'r2'))?.status).toBe('withdrawn');
 
 		const entry = await t.audit.record({ actor: ALICE, action: 'auth.login', summary: 'in' }, { awaitDelivery: true });
 		const stored = await t.audit.get(entry.id);
@@ -616,7 +616,7 @@ describe('createProjections', () => {
 			listing: { subject: `at://${ALICE}/${COLLECTION.profile}/self` },
 			createdAt: now
 		});
-		expect(await t.requests.byRkey('r1')).toBeNull();
+		expect(await t.requests.byKey(ROOT, 'r1')).toBeNull();
 
 		await upsert(t.spaces.staff, ROOT, COLLECTION.bookingMessage, 'm1', { text: 'hi', createdAt: now });
 		await upsert(bookingSpace(ALICE, 'b1'), ALICE, COLLECTION.bookingMessage, 'm2', { text: 'hi', createdAt: now });

@@ -100,7 +100,7 @@ export const MIX: Mix = {
 /** NEON_LISTED's page. */
 export const NEON_PAGE = '/@neon.test';
 
-/** neon.test's playing stats and published sets, from the demo network's seed. */
+/** neon.test's library stats and published sets, from the demo network's seed. */
 export const NEON_DJ = {
 	...NEON,
 	profile: djProfileSchema.parse(DEMO_DJ_PROFILE),

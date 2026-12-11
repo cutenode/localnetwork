@@ -21,6 +21,7 @@ use locallibrary::device::Device;
 use locallibrary::edit::{self, Edit, EditOptions, EditPlan};
 use locallibrary::model::TrackColor;
 use locallibrary::model::TrackFields;
+use locallibrary::model::nfc;
 use locallibrary::progress::Ctx;
 use locallibrary::query::TrackSelector;
 use locallibrary::{Library, Playlist, Track, backup, harmony, paths, pdb, query};
@@ -299,9 +300,14 @@ impl Shape {
         if names.is_empty() {
             return None;
         }
-        let q: &str = &names.join("/");
-        let all: Vec<(Ix, String)> =
-            self.walk().into_iter().filter(|(ix, _)| folder.is_none_or(|f| self.node(ix).folder == f)).collect();
+        let q = nfc(&names.join("/")).into_owned();
+        let q: &str = &q;
+        let all: Vec<(Ix, String)> = self
+            .walk()
+            .into_iter()
+            .filter(|(ix, _)| folder.is_none_or(|f| self.node(ix).folder == f))
+            .map(|(ix, p)| (ix, nfc(&p).into_owned()))
+            .collect();
         let by_path: Vec<&Ix> = all.iter().filter(|(_, p)| p.eq_ignore_ascii_case(q)).map(|(ix, _)| ix).collect();
         match by_path.as_slice() {
             [ix] => return Some((*ix).clone()),
@@ -309,7 +315,7 @@ impl Shape {
             _ => panic!("the model let two playlists share the path {q:?}"),
         }
         let named = |same: fn(&str, &str) -> bool| -> Vec<&Ix> {
-            all.iter().filter(|(ix, _)| same(&self.node(ix).name, q)).map(|(ix, _)| ix).collect()
+            all.iter().filter(|(ix, _)| same(&nfc(&self.node(ix).name), q)).map(|(ix, _)| ix).collect()
         };
         match (named(|a, b| a == b).as_slice(), named(str::eq_ignore_ascii_case).as_slice()) {
             ([ix], _) | ([], [ix]) => Some((*ix).clone()),
@@ -321,14 +327,14 @@ impl Shape {
     /// a playlist of that name in another folder.
     fn find_exact(&self, spec: &str) -> Option<Ix> {
         let q = split_path(spec).join("/");
-        self.walk().into_iter().find(|(ix, p)| !self.node(ix).folder && *p == q).map(|(ix, _)| ix)
+        self.walk().into_iter().find(|(ix, p)| !self.node(ix).folder && nfc(p) == q).map(|(ix, _)| ix)
     }
 
     /// A node by its exact names from the top.
     fn exact(&self, names: &[String]) -> Option<Ix> {
         let mut ix = Vec::new();
         for name in names {
-            ix.push(self.kids(&ix).iter().position(|n| n.name == *name)?);
+            ix.push(self.kids(&ix).iter().position(|n| nfc(&n.name) == *name)?);
         }
         Some(ix)
     }
@@ -360,7 +366,7 @@ fn subtree_entries(n: &Node, out: &mut Vec<String>) {
 }
 
 fn split_path(path: &str) -> Vec<String> {
-    path.split('/').map(str::trim).filter(|n| !n.is_empty()).map(str::to_string).collect()
+    path.split('/').map(str::trim).filter(|n| !n.is_empty()).map(|n| nfc(n).into_owned()).collect()
 }
 
 /// The most a row can take on export.pdb's 4096-byte pages: the page less its 40-byte header and
@@ -459,6 +465,9 @@ impl Model {
     }
 
     fn create(&mut self, path: &str, folder: bool) -> Outcome {
+        if path.contains(char::is_control) {
+            return Err("a control character".into());
+        }
         let names = split_path(path);
         if names.is_empty() {
             return Err("no name".into());
@@ -467,7 +476,7 @@ impl Model {
         for (i, name) in names.iter().enumerate() {
             let last = i + 1 == names.len();
             let kids = self.shape.kids(&parent);
-            match kids.iter().position(|n| n.name == *name) {
+            match kids.iter().position(|n| nfc(&n.name) == *name) {
                 Some(j) if last => {
                     return if kids[j].folder == folder {
                         Ok(())
@@ -516,9 +525,13 @@ impl Model {
             Edit::CreatePlaylist { path, folder } => self.create(path, *folder)?,
             Edit::RenamePlaylist { playlist, name } => {
                 let ix = self.playlist(playlist)?;
-                let name = name.trim();
+                let name = nfc(name.trim()).into_owned();
+                let name = name.as_str();
                 if name.is_empty() || name.contains('/') {
                     return Err("names can't be empty or contain /".into());
+                }
+                if name.contains(char::is_control) {
+                    return Err("a control character".into());
                 }
                 let (last, parent) = ix.split_last().unwrap();
                 if self.shape.kids(parent).iter().enumerate().any(|(j, n)| j != *last && n.name == name) {

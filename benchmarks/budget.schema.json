@@ -9,15 +9,7 @@
 		"$schema": { "const": "../budget.schema.json" },
 		"job": {
 			"description": "Which job measures this area: pull-request is locallibrary-ci.yml's budgets job, release and release-frames the release-budgets action's two parts (the dist build, the frame test), web web-ci.yml's verify job, a target's triple its release-build job in locallibrary-scheduled.yml.",
-			"enum": [
-				"pull-request",
-				"release",
-				"release-frames",
-				"web",
-				"aarch64-apple-darwin",
-				"x86_64-apple-darwin",
-				"x86_64-pc-windows-msvc"
-			]
+			"enum": ["pull-request", "release", "release-frames", "web", "aarch64-apple-darwin", "x86_64-pc-windows-msvc"]
 		},
 		"metrics": {
 			"type": "object",
@@ -33,6 +25,11 @@
 			"properties": {
 				"allowance": {
 					"description": "How much a pull request may grow the number over the commit it merges into, in its unit, without declaring a raise: the run-to-run noise of the measurement, and no more.",
+					"type": "number",
+					"minimum": 0
+				},
+				"noise": {
+					"description": "How far changes that don't touch what the metric runs have moved it, in its unit, through the binary's layout and inlining. A release instruction count needs it, and its allowance is at least twice it (tools/budgets/allowances.test.ts).",
 					"type": "number",
 					"minimum": 0
 				},

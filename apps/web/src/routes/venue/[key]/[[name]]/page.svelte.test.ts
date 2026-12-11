@@ -18,6 +18,7 @@ const data = (overrides = {}) => ({
 	pendingRequests: 0,
 	meta: PAGE_META,
 	venue,
+	credits: [],
 	events: [],
 	dashboard: [],
 	...overrides
@@ -36,6 +37,8 @@ describe('venue page', () => {
 			.toHaveAttribute('href', 'https://www.openstreetmap.org/?mlat=52.51&mlon=13.42#map=17/52.51/13.42');
 		await expect.element(page.getByText('No upcoming events here yet.')).toBeVisible();
 		expect(page.getByRole('region', { name: 'Dashboard' }).elements()).toHaveLength(0);
+		// Its fields came from a person, so no dataset is credited.
+		expect(page.getByText('Place data:').elements()).toHaveLength(0);
 	});
 
 	it('lists its events with their pages and parties, marked waiting for the venue, Confirmed or with a new date', async () => {
@@ -79,5 +82,41 @@ describe('venue page', () => {
 		await expect
 			.element(page.getByRole('region', { name: 'Dashboard' }).getByRole('link', { name: 'Events to confirm' }))
 			.toHaveAttribute('href', '/dashboard/venues/3tresor/events');
+	});
+
+	it('credits OpenStreetMap under the ODbL, Foursquare and GeoNames with their licenses, for the datasets its fields came from', async () => {
+		await render(Page, { data: data({ credits: ['osm', 'fsq', 'geonames'] }), params, form: null });
+
+		await expect
+			.element(page.getByRole('link', { name: 'OpenStreetMap contributors' }))
+			.toHaveAttribute('href', 'https://www.openstreetmap.org/copyright');
+		await expect
+			.element(page.getByRole('link', { name: 'Foursquare OS Places' }))
+			.toHaveAttribute('href', 'https://docs.foursquare.com/data-products/docs/access-fsq-os-places');
+		await expect
+			.element(page.getByRole('link', { name: 'GeoNames' }))
+			.toHaveAttribute('href', 'https://www.geonames.org/');
+		await expect
+			.element(page.getByRole('link', { name: 'Open-Meteo' }))
+			.toHaveAttribute('href', 'https://open-meteo.com/');
+		await expect
+			.element(page.getByRole('link', { name: 'CC BY 4.0' }))
+			.toHaveAttribute('href', 'https://creativecommons.org/licenses/by/4.0/');
+		await expect
+			.element(page.getByRole('link', { name: 'Apache 2.0' }))
+			.toHaveAttribute('href', 'https://www.apache.org/licenses/LICENSE-2.0');
+		await expect
+			.element(page.getByText(/^Place data:/))
+			.toHaveTextContent(
+				'Place data: © OpenStreetMap contributors; Foursquare OS Places, Apache 2.0; GeoNames via Open-Meteo, CC BY 4.0'
+			);
+	});
+
+	it('credits only OpenStreetMap when no field came from Foursquare or GeoNames', async () => {
+		await render(Page, { data: data({ credits: ['osm'] }), params, form: null });
+
+		await expect.element(page.getByText(/^Place data:/)).toHaveTextContent('Place data: © OpenStreetMap contributors');
+		expect(page.getByRole('link', { name: 'Foursquare OS Places' }).elements()).toHaveLength(0);
+		expect(page.getByRole('link', { name: 'GeoNames' }).elements()).toHaveLength(0);
 	});
 });

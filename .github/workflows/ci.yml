@@ -6,12 +6,11 @@ name: CI
 # them did. One changes job per run, where each tool's workflow used to start its own, leaves the
 # runners to the work.
 #
-# Pull requests run on Linux. locallibrary's Windows and macOS jobs and its release budgets, the
-# costliest jobs in the shared pool of 20 runners, run once for each merge queue group instead
-# (LOC-1327), and on a pull request only when it changes how the release is measured. The
-# `queue-checks` label runs Windows and the release budgets on a pull request early, and `all-os`
-# runs Windows and macOS. A group skips Windows when its pull request's run passed it on the same
-# files. A group also runs CodeQL,
+# Pull requests run on Linux. locallibrary's Windows and macOS jobs, the costliest jobs in the
+# shared pool of 20 runners, run once for each merge queue group instead (LOC-1327). Its release
+# budgets run there too, and on a pull request that changes what they measure (LOC-1407). The
+# `queue-checks` label runs Windows on a pull request early, and `all-os` runs Windows and macOS.
+# A group skips Windows when its pull request's run passed it on the same files. A group also runs CodeQL,
 # locallibrary's budgets and release build, the web app's verify and Lighthouse jobs, localtoolbox's
 # and atstore's checks, the workflow lint, Bombadil's install and type check, and the repo's
 # policies, spelling and links, on the commit that goes on main; its pull requests passed the rest on Linux. A push to main runs only what main's runs keep for pull requests to use: the
@@ -84,6 +83,7 @@ jobs:
       locallibrary_msrv: ${{ steps.scope.outputs.locallibrary_msrv }}
       web: ${{ steps.scope.outputs.web }}
       web_verify: ${{ steps.scope.outputs.web_verify }}
+      web_docs: ${{ steps.scope.outputs.web_docs }}
       web_integration: ${{ steps.scope.outputs.web_integration }}
       web_e2e: ${{ steps.scope.outputs.web_e2e }}
       web_lighthouse: ${{ steps.scope.outputs.web_lighthouse }}
@@ -243,13 +243,6 @@ jobs:
               - '!crates/loclib-plugin/src/test_util/**'
               - '!**/tests/**'
               - '!**/*.md'
-            # How the release budgets measure and judge (their action, tools and baselines): a pull
-            # request that changes them runs release-budgets without the queue-checks label.
-            locallibrary_release_tools:
-              - '.github/actions/release-budgets/**'
-              - 'tools/budgets/**'
-              - 'benchmarks/budgets/**'
-              - '!tools/budgets/{*.test.ts,creep.ts,points.sh}'
             # What cargo-deny and `cargo notices` read.
             locallibrary_deny:
               - 'Cargo.lock'
@@ -314,24 +307,13 @@ jobs:
               - 'rust-toolchain.toml'
               - '.cargo/**'
               - '.github/workflows/locallibrary-ci.yml'
-            # The web app, and what it reads from outside apps/web: the shared tokens, and the README,
-            # docs and changelog of the tools its pages show (the globs in src/lib/tools/). Its tests
-            # also read its bug report form and the link matrix, and the budget check runs
-            # tools/budgets.
+            # The web app, and what it reads from outside apps/web but the docs below: the shared
+            # tokens, and the budget check runs tools/budgets.
             web: &web
               - 'apps/web/**'
               - 'tools/budgets/*.ts'
               - '!tools/budgets/*.test.ts'
               - 'benchmarks/budgets/web.json'
-              - 'apps/locallibrary/README.md'
-              - 'apps/locallibrary/CHANGELOG.md'
-              - 'apps/*/docs/*.md'
-              - 'README.md'
-              - '.github/CONTRIBUTING.md'
-              - '.github/SECURITY.md'
-              - '.github/labels.yml'
-              - '.github/ISSUE_TEMPLATE/web-bug.yml'
-              - 'docs/link-matrix/**'
               - 'packages/tokens/**'
               - 'package.json'
               - 'pnpm-lock.yaml'
@@ -340,12 +322,14 @@ jobs:
               - '.node-version'
               - '.dockerignore'
               - 'lexicons/**'
+              - 'crates/loclib-model/src/identity/cases.json'
               - 'flags/**'
               - '.oxlintrc.json'
               - '.oxfmtrc.json'
               - 'tools/oxlint/**'
               - '.github/workflows/web-ci.yml'
               - '.github/actions/web-install/**'
+              - '.github/actions/pnpm-install/**'
               # scripts/lib/screenshots-pull.test.ts reads it.
               - '.github/workflows/web-screenshots.yml'
               # scripts/lib/fuzz.test.ts reads web_fuzz below.
@@ -354,17 +338,25 @@ jobs:
               - '.github/actions/hpy/**'
               - '.github/actions/story-screenshots/**'
               - 'tools/coverage/patch.json'
+            # The docs and repository files the web app reads from outside apps/web: the README, docs
+            # and changelog of the tools its pages show (the globs in src/lib/tools/), and what its
+            # tests check against them (the root README, CONTRIBUTING, SECURITY and the labels), its
+            # bug report form and the link matrix. A change to these and nothing else of web's runs
+            # web-ci.yml's docs job alone. tools/queue/jobs.test.ts checks that these are the docs the
+            # app reads, and that the docs job starts from every file that reads them.
+            web_docs:
+              - 'apps/locallibrary/{README,CHANGELOG}.md'
+              - 'apps/{locallibrary,localtoolbox}/docs/*.md'
+              - 'README.md'
+              - '.github/{CONTRIBUTING.md,SECURITY.md,labels.yml}'
+              - '.github/ISSUE_TEMPLATE/web-bug.yml'
+              - 'docs/link-matrix/**'
             # The integration tests (`pnpm test:coverage`, every vitest project but the build's): all
-            # of the above but what verify's unit tests cover (the Markdown, the labels, the bug report
-            # form and the link matrix) or only verify reads (the lint and format configs, the budgets),
-            # and what only the e2e tests, Lighthouse and the Docker image use.
+            # of web but what only verify reads (the website's own docs, the lint and format configs,
+            # the budgets), and what only the e2e tests, Lighthouse and the Docker image use.
             web_integration:
               - *web
-              - '!apps/*/{README,CHANGELOG}.md'
-              - '!apps/*/docs/**'
-              - '!README.md'
-              - '!.github/{CONTRIBUTING.md,SECURITY.md,labels.yml,ISSUE_TEMPLATE/**}'
-              - '!docs/link-matrix/**'
+              - '!apps/web/{README.md,docs/**}'
               - '!{apps/web/,}.oxlintrc.json'
               - '!.oxfmtrc.json'
               - '!tools/{budgets,oxlint}/**'
@@ -397,6 +389,7 @@ jobs:
               - '.node-version'
               - '.github/workflows/web-ci.yml'
               - '.github/actions/web-install/**'
+              - '.github/actions/pnpm-install/**'
               - '!apps/web/{README.md,docs/**,fuzz/**,lighthouse/**,.oxlintrc.json}'
               - '!apps/web/**/*.test.ts'
               - '!apps/web/**/*.stories.svelte'
@@ -428,6 +421,7 @@ jobs:
               - '.dockerignore'
               - '.github/workflows/web-ci.yml'
               - '.github/actions/web-install/**'
+              - '.github/actions/pnpm-install/**'
               - '!apps/web/{README.md,docs/**,fuzz/**,lighthouse/**,.oxlintrc.json}'
               - '!apps/web/{src,scripts}/**/*.test.ts'
               - '!apps/web/**/*.stories.svelte'
@@ -470,6 +464,7 @@ jobs:
               - '.node-version'
               - '.github/workflows/web-ci.yml'
               - '.github/actions/web-install/**'
+              - '.github/actions/pnpm-install/**'
               - '!apps/web/**/*.test.ts'
               - '!apps/web/**/*.spec.ts'
               - '!apps/web/**/*.stories.svelte'
@@ -507,10 +502,11 @@ jobs:
               - '.node-version'
               - '.github/workflows/web-ci.yml'
               - '.github/actions/web-install/**'
+              - '.github/actions/pnpm-install/**'
               - '.github/actions/fuzz-artifact/**'
-            # What the HappyView deploy sends (web-ci.yml's happyview-deploy job, on main): the project, our lexicons
-            # and the taxonomy its copy step writes into it (scripts/happyview-project.ts and the files it reads them
-            # through), the dashboard's record scripts and what bundles them, and what deploys and checks them
+            # What the HappyView deploy sends (happyview-deploy.yml, which web-ci.yml calls on main): the project, our
+            # lexicons and the taxonomy its copy step writes into it (scripts/happyview-project.ts and the files it reads
+            # them through), the dashboard's record scripts and what bundles them, and what deploys and checks them
             # (package.json's happyview:* scripts).
             web_deploy:
               - 'apps/web/happyview/**'
@@ -525,7 +521,9 @@ jobs:
               - 'apps/web/package.json'
               - '.github/actions/hpy/**'
               - '.github/workflows/web-ci.yml'
+              - '.github/workflows/happyview-deploy.yml'
               - '.github/actions/web-install/**'
+              - '.github/actions/pnpm-install/**'
             localtoolbox:
               - 'apps/localtoolbox/**'
               # The block-edge space check its `pnpm lint` runs.
@@ -542,6 +540,7 @@ jobs:
               - 'patches/**'
               - '.node-version'
               - '.github/workflows/localtoolbox-ci.yml'
+              - '.github/actions/pnpm-install/**'
               - '.github/actions/main-artifact/**'
               - '.github/actions/size-report/**'
               - '.github/actions/pr-comment/**'
@@ -565,6 +564,7 @@ jobs:
               - 'patches/**'
               - '.node-version'
               - '.github/workflows/atstore-ci.yml'
+              - '.github/actions/pnpm-install/**'
             # The mix report's writer and its reader in the web app. The writer is locallibrary's
             # CLI, built from the workspace (scripts/mix-fixture.ts runs it on rekordcrate's demo
             # tracks), so it's every Rust crate the CLI builds from: the plugins it links and the
@@ -599,6 +599,7 @@ jobs:
               - 'packages/tokens/colors.json'
               - 'packages/tokens/mix.json'
               - '.github/workflows/mix-report.yml'
+              - '.github/actions/pnpm-install/**'
               - '!**/*.md'
               # Not the tests' fixtures: the demo tracks it runs on are among them.
               - '!**/{tests,testing,test_util,screens,props}.rs'
@@ -806,7 +807,7 @@ jobs:
           set_if() { if "${@:2}"; then out[$1]=true; else out[$1]=false; fi; }
           for name in locallibrary_linux locallibrary_docs locallibrary_cache locallibrary_deny locallibrary_release \
             locallibrary_dist locallibrary_windows locallibrary_macos locallibrary_semver locallibrary_commands locallibrary_fuzz \
-            locallibrary_crates locallibrary_budgets locallibrary_coverage web_verify web_integration web_e2e web_lighthouse \
+            locallibrary_crates locallibrary_budgets locallibrary_coverage web_verify web_docs web_integration web_e2e web_lighthouse \
             web_docker web_fuzz web_deploy localtoolbox atstore mix_report npm_advisories workflow_lint repo_checks_policy \
             repo_checks_lexicons repo_checks_diagrams repo_checks_bombadil repo_checks_text repo_checks_commits dependency_review; do
             out[$name]=false
@@ -817,17 +818,18 @@ jobs:
             set_if locallibrary_coverage changed locallibrary_coverage
             set_if locallibrary_docs changed locallibrary_readmes
             set_if locallibrary_deny changed locallibrary_deny
-            # Two release builds, about an hour of runner time: the merge queue's, unless asked for
-            # or the pull request changes how they measure (not `all`: ci.yml's own wiring doesn't).
-            if [ "$QUEUE_CHECKS" = true ] || matched locallibrary_release_tools; then
-              set_if locallibrary_release changed locallibrary_release
-            fi
+            # Two release builds, about 40 minutes of runner time beside the tests, for a pull request
+            # that changes what they measure, so one that grows the CLI or a frame fails before review
+            # rather than in the queue (LOC-1407). Not `all`: ci.yml's own wiring measures nothing.
+            set_if locallibrary_release matched locallibrary_release
             set_if locallibrary_dist changed locallibrary_dist
             set_if locallibrary_semver changed locallibrary_semver
             set_if locallibrary_commands changed locallibrary_commands
             set_if locallibrary_fuzz changed locallibrary_fuzz
             set_if locallibrary_crates changed locallibrary_crates
             set_if web_verify changed web
+            # Only the docs the web app reads: the tests of what reads them, which verify runs too.
+            if ! changed web; then set_if web_docs changed web_docs; fi
             set_if web_integration changed web_integration
             set_if web_e2e changed web_e2e
             set_if web_lighthouse changed web_lighthouse
@@ -860,6 +862,7 @@ jobs:
             set_if locallibrary_budgets changed locallibrary_budgets
             set_if web_lighthouse changed web_lighthouse
             set_if web_verify changed web
+            if ! changed web; then set_if web_docs changed web_docs; fi
             set_if localtoolbox changed localtoolbox
             set_if atstore changed atstore
             set_if workflow_lint changed workflow_lint
@@ -921,7 +924,7 @@ jobs:
           set_if locallibrary any locallibrary_linux locallibrary_lint locallibrary_clippy_windows locallibrary_msrv \
             locallibrary_cache locallibrary_deny locallibrary_release locallibrary_budgets locallibrary_coverage \
             locallibrary_windows locallibrary_macos locallibrary_semver locallibrary_fuzz
-          set_if web any web_verify web_integration web_e2e web_lighthouse web_docker web_fuzz web_deploy
+          set_if web any web_verify web_docs web_integration web_e2e web_lighthouse web_docker web_fuzz web_deploy
           set_if repo_checks any repo_checks_policy repo_checks_knip repo_checks_lexicons repo_checks_bombadil \
             repo_checks_text repo_checks_commits repo_checks_diagrams
 
@@ -1019,6 +1022,7 @@ jobs:
     uses: ./.github/workflows/web-ci.yml
     with:
       verify: ${{ needs.changes.outputs.web_verify == 'true' }}
+      docs: ${{ needs.changes.outputs.web_docs == 'true' }}
       integration: ${{ needs.changes.outputs.web_integration == 'true' }}
       e2e: ${{ needs.changes.outputs.web_e2e == 'true' }}
       lighthouse: ${{ needs.changes.outputs.web_lighthouse == 'true' }}
@@ -1026,6 +1030,10 @@ jobs:
       fuzz: ${{ needs.changes.outputs.web_fuzz == 'true' }}
       deploy: ${{ needs.changes.outputs.web_deploy == 'true' }}
       group-base: ${{ needs.changes.outputs.group_base }}
+    # A called workflow gets only the secrets its caller names, its jobs' environments' too: without this the
+    # HappyView deploy saw the happyview environment's key empty (LOC-1351).
+    secrets:
+      HPY_HV_API_KEY: ${{ secrets.HPY_HV_API_KEY }}
 
   localtoolbox:
     needs: changes

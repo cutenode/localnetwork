@@ -8,6 +8,8 @@
 	import { listedDemoPerformers } from '#lib/testing/listed-performers.ts';
 	import { showOf } from '#lib/testing/shows.ts';
 	import type { FollowState, PerformerLink, ShowView, SupportedTrack, Viewer } from '#lib/types.ts';
+	import { flagsOff } from '#lib/testing/flags.ts';
+	import { green } from '#lib/testing/light.ts';
 	import Layout from './+layout.svelte';
 	import Page from './+page.svelte';
 
@@ -154,8 +156,9 @@
 	</Layout>
 {/snippet}
 
-{#snippet social(viewer: Viewer | null, data: Social)}
-	{@const layout = { viewer, pendingRequests: 0, meta: PAGE_META, reportsToUserinput: viewer !== null }}
+<!-- `modes` is a page with the lightMode flag on, so the header has its colour mode switch, drawn in Green. -->
+{#snippet social(viewer: Viewer | null, data: Social, modes = false)}
+	{@const layout = { viewer, pendingRequests: 0, meta: PAGE_META, reportsToUserinput: viewer !== null, ...(modes && { flags: { ...flagsOff, lightMode: true }, colorScheme: 'green' as const }) }}
 	<Layout data={layout} params={{}}>
 		<Page data={{ ...layout, social: true, geocoder: false, ...data }} params={{}} form={null} />
 	</Layout>
@@ -192,6 +195,10 @@
 <Story name="Social, directory offline" asChild>{@render social(null, socialOffline)}</Story>
 
 <Story name="Social, signed in" asChild>{@render social(member, network)}</Story>
+
+<Story name="Social, signed in, in Green" asChild beforeEach={green}>{@render social(member, network, true)}</Story>
+
+<Story name="Social, signed in, in Green on a phone" asChild globals={phone} beforeEach={green}>{@render social(member, network, true)}</Story>
 
 <Story name="Social, signed in on a phone" asChild globals={phone}>{@render social(member, network)}</Story>
 

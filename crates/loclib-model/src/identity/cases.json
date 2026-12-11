@@ -1,0 +1,88 @@
+[
+	{
+		"why": "a recording ID wins, written bare",
+		"recordingMbId": "8F3471B5-7E6A-48DA-86A9-C1C07A0F47AE",
+		"isrc": "GBDUW0000059",
+		"artists": ["Bicep"],
+		"title": "Glue",
+		"key": "mbid:8f3471b5-7e6a-48da-86a9-c1c07a0f47ae"
+	},
+	{
+		"why": "a recording ID wins, written as teal.fm writes it",
+		"recordingMbId": "mbid:8f3471b5-7e6a-48da-86a9-c1c07a0f47ae",
+		"artists": ["Bicep"],
+		"title": "Glue",
+		"key": "mbid:8f3471b5-7e6a-48da-86a9-c1c07a0f47ae"
+	},
+	{
+		"why": "an ID that isn't a UUID falls through to the ISRC, in capitals",
+		"recordingMbId": "mbid:not-a-uuid",
+		"isrc": "gbduw0000059",
+		"artists": ["Bicep"],
+		"title": "Glue",
+		"key": "isrc:GBDUW0000059"
+	},
+	{
+		"why": "an ISRC that isn't 12 letters or digits falls through to the names",
+		"isrc": "GB-DUW-00-00059",
+		"artists": ["Bicep"],
+		"title": "Glue",
+		"key": "name:bicep\nglue\n"
+	},
+	{
+		"why": "accents, case, punctuation and spacing don't count",
+		"artists": ["  Röyksopp "],
+		"title": "What Else Is There?",
+		"discriminant": "Trentemøller  REMIX",
+		"key": "name:royksopp\nwhat else is there\ntrentemøller remix"
+	},
+	{
+		"why": "artists in any order are one credit",
+		"artists": ["Robyn", "Röyksopp"],
+		"title": "Do It Again",
+		"key": "name:robyn,royksopp\ndo it again\n"
+	},
+	{
+		"why": "two artists aren't one artist with both their names",
+		"artists": ["Daft", "Punk"],
+		"title": "One More Time",
+		"key": "name:daft,punk\none more time\n"
+	},
+	{
+		"why": "one artist whose name has a space",
+		"artists": ["Daft Punk"],
+		"title": "One More Time",
+		"key": "name:daft punk\none more time\n"
+	},
+	{
+		"why": "letters beyond Latin are kept",
+		"artists": ["坂本龍一", "Ёлка"],
+		"title": "Merry Christmas Mr. Lawrence",
+		"key": "name:елка,坂本龍一\nmerry christmas mr lawrence\n"
+	},
+	{
+		"why": "artists sort by code point, past U+FFFF too",
+		"artists": ["𠀀", "ﬀ"],
+		"title": "One",
+		"key": "name:ﬀ,𠀀\none\n"
+	},
+	{
+		"why": "the discriminant tells versions apart",
+		"artists": ["Fred again.."],
+		"title": "Delilah",
+		"discriminant": "Extended Mix",
+		"key": "name:fred again\ndelilah\nextended mix"
+	},
+	{
+		"why": "no artist left after normalizing: nothing identifies it",
+		"artists": ["!!!", ""],
+		"title": "Heart of Hearts",
+		"key": null
+	},
+	{
+		"why": "no title: nothing identifies it",
+		"artists": ["Bicep"],
+		"title": "  ...  ",
+		"key": null
+	}
+]

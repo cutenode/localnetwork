@@ -8,7 +8,7 @@
 		['bg', 'bg-bg', 'The page'],
 		['sunken', 'bg-sunken', 'Every other section'],
 		['card', 'bg-card', 'Cards and panels'],
-		['raised', 'bg-raised', 'Secondary buttons, pills'],
+		['raised', 'bg-raised', 'Menus, pills, hovered buttons'],
 		['well', 'bg-well', 'Inputs, insets, the grid'],
 		['line', 'bg-line', 'Borders'],
 		['line-strong', 'bg-line-strong', 'Control borders']

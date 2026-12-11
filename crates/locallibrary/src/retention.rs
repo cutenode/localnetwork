@@ -33,6 +33,7 @@ use crate::store::{SnapshotInfo, Store};
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct PruneOptions {
     /// Keep each library's newest N snapshots.
     #[serde(default)]

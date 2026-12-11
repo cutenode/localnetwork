@@ -472,7 +472,7 @@ describe('DjSets with a recording', () => {
 					date: '2026-09-26',
 					venue: 'Halle Nord',
 					links: [{ uri: 'https://archive.org/download/tidal/tidal.mp3' }],
-					tracks: tracks.map(({ title, artist, startSeconds }) => ({ title, artist, startSeconds }))
+					tracks: tracks.map(({ title, artist, startSeconds }) => ({ trackName: title, artist, startSeconds }))
 				}),
 				set('3kother', { date: '2026-09-12', venue: 'Tresor', tracks: [] })
 			]

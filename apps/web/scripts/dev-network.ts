@@ -11,6 +11,7 @@
  */
 import { spawn } from 'node:child_process';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { asDid, AtpAgent } from '@atproto/api';
 import { TID } from '@atproto/common-web';
 import { capabilitiesFor, isWriter } from '../src/lib/capabilities.ts';
@@ -182,7 +183,7 @@ async function main() {
 		});
 	}
 
-	// neon.test's own records, as locallibrary would publish them: playing stats and recent sets.
+	// neon.test's own records, as locallibrary would publish them: library stats and recent sets.
 	const neon = new AtpAgent({ service: pds.url });
 	await neon.login({ identifier: 'neon.test', password: 'neon-pass' });
 	await neon.com.atproto.repo.putRecord({
@@ -440,7 +441,7 @@ async function main() {
 
 	// What HappyView keeps, read before the app starts: the app keeps the root's press kits for a minute, so one it read
 	// before this finished would leave them off its pages that long.
-	await backfill(directory, [
+	const unread = await backfill(directory, [
 		{ collection: COLLECTION.djProfile, did: dids['neon.test'] },
 		...['neon.test', DEMO_LISTED_DJ.handle, 'pat.test', ...DEMO_DJ_PROFILES.map(({ handle }) => handle)].map(
 			(handle) => ({
@@ -457,7 +458,6 @@ async function main() {
 		{ collection: CALENDAR_EVENT, did: root.did },
 		...DEMO_FOLLOWS.map(({ handle }) => ({ collection: COLLECTION.follow, did: dids[handle] }))
 	]);
-	log('HappyView has the demo DJ records, press kits, shows, calendar events and follows');
 
 	// No NODE_ENV: Vite applies it from .env files, so `pnpm build` would ship
 	// Svelte's dev runtime. `vite dev` defaults to development on its own.
@@ -535,18 +535,40 @@ async function main() {
 
 	process.on('SIGINT', () => void shutdown());
 	process.on('SIGTERM', () => void shutdown());
+	// Without the app the end-to-end tests would wait out their start-up timeout.
+	app?.on('exit', () => void shutdown());
+
+	// The end-to-end tests start on this line, so it waits for every job and for the app to answer.
+	if (unread.length) return console.error(`HappyView didn't read every demo record: ${unread.join(', ')}`);
+
+	const answers = () =>
+		fetch(`http://127.0.0.1:${APP_PORT}/healthz`).then(
+			({ ok }) => ok,
+			() => false
+		);
+
+	while (app && !(await answers())) await sleep(1_000);
+	log('HappyView has the demo DJ records, press kits, shows, calendar events and follows');
 }
 
 type SeededRepo = { collection: string; did: string };
 
 /**
  * HappyView hears of the seeded records only through a backfill: this has it read `repos`, a job per collection, in
- * order. Profiles and listings come first, since the other records' scripts check them.
+ * order, and says which collections' jobs didn't complete. Profiles and listings come first, since the other records'
+ * scripts check them.
  */
 async function backfill(client: HappyViewClient, repos: SeededRepo[]) {
+	const unread: string[] = [];
+
 	for (const [collection, seeded] of Map.groupBy(repos, (repo) => repo.collection))
-		for (const job of await client.backfill(collection, [...new Set(seeded.map((repo) => repo.did))]))
-			await client.awaitBackfill(job, 30_000);
+		for (const job of await client.backfill(collection, [...new Set(seeded.map((repo) => repo.did))])) {
+			const status = await client.awaitBackfill(job, 30_000);
+
+			if (status !== 'completed') unread.push(`${collection} (${status ?? 'gone'})`);
+		}
+
+	return unread;
 }
 
 main().catch((error) => {
