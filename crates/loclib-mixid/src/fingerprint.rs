@@ -420,6 +420,13 @@ impl Variant {
     }
 }
 
+/// Step between the key-locked speeds searched: rounding error stays under half a frame (dt < 63)
+/// between steps.
+pub const STRETCH_STEP: f64 = 0.012;
+/// Step between the pitched speeds searched: rounding error stays under half a bin (f < 256)
+/// between steps.
+pub const PITCH_STEP: f64 = 0.0038;
+
 /// Speeds to search within ±`range` (0.08 is ±8%). Key-locked playback only shifts time, so a
 /// coarse grid of speeds is enough; without key lock every bin moves too, which needs a fine one.
 pub fn variants(range: f64) -> Vec<Variant> {
@@ -430,9 +437,8 @@ pub fn variants(range: f64) -> Vec<Variant> {
             v.push(Variant { ratio: (1.0 + step).powi(k), pitch });
         }
     };
-    // Rounding error stays under half a frame (dt < 63) / half a bin (f < 256) between steps.
-    grid(0.012, false);
-    grid(0.0038, true);
+    grid(STRETCH_STEP, false);
+    grid(PITCH_STEP, true);
     v
 }
 

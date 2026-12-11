@@ -2,7 +2,7 @@
 	"format": "locallibrary.mix-report",
 	"version": 2,
 	"generator": { "name": "locallibrary", "version": "0.1.0" },
-	"analysedAt": "2026-11-02T14:33:42Z",
+	"analysedAt": "2026-12-11T21:22:43Z",
 	"mix": { "title": "friday", "durationSecs": 120.0 },
 	"tempoRange": 0.16,
 	"coverage": 0.981,
@@ -320,9 +320,9 @@
 				]
 			},
 			"start": 1.0,
-			"end": 59.23,
+			"end": 59.16,
 			"trackStart": 11.0,
-			"trackEnd": 69.24,
+			"trackEnd": 69.17,
 			"tempo": 1.0,
 			"lines": [{ "start": 1.0, "trackStart": 11.0, "tempo": 1.0 }],
 			"playedBpm": 128.0,
@@ -332,8 +332,8 @@
 			"playedKey": "4A",
 			"confidence": 0.96,
 			"presence": [
-				80, 60, 57, 53, 73, 77, 87, 80, 83, 73, 83, 73, 77, 63, 60, 47, 60, 60, 70, 67, 77, 73, 70, 70, 83, 97, 100, 77,
-				47, 25
+				80, 60, 57, 53, 70, 73, 80, 77, 80, 73, 83, 70, 73, 60, 57, 43, 53, 57, 67, 67, 73, 70, 63, 67, 80, 97, 100, 77,
+				43, 20
 			],
 			"presenceStep": 2.0,
 			"jumps": 0
@@ -587,13 +587,13 @@
 			"playedKey": "4A",
 			"confidence": 0.96,
 			"presence": [
-				100, 81, 67, 67, 74, 70, 70, 74, 78, 81, 78, 85, 89, 89, 81, 78, 70, 67, 67, 89, 96, 100, 85, 81, 81, 85, 89,
-				81, 78, 72
+				100, 81, 67, 67, 74, 70, 70, 74, 78, 81, 78, 85, 89, 81, 74, 70, 70, 67, 67, 89, 96, 100, 81, 74, 74, 74, 81,
+				74, 78, 72
 			],
 			"presenceStep": 2.0,
 			"jumps": 0
 		}
 	],
-	"transitions": [{ "from": 0, "to": 1, "at": 60.0, "overlap": -0.77, "harmony": "same key", "tempoChange": -6.3 }],
+	"transitions": [{ "from": 0, "to": 1, "at": 60.0, "overlap": -0.84, "harmony": "same key", "tempoChange": -6.3 }],
 	"unidentified": []
 }
