@@ -1,10 +1,12 @@
 // `node tools/queue/cli.ts`, on a merge queue group: prints `tested=true` or `tested=false` for the
 // step's outputs, and why to the log. windows.ts says what it compares. `node tools/queue/cli.ts
-// passes ...` prints a pull request's pass keys, and `group-passed ...` whether a group's pull
-// request saved a pass for one of its jobs (passes.ts). Only those two load the root's dependencies:
-// the Windows step runs on Node alone.
+// passes ...` prints a pull request's pass keys, `group-passed ...` whether a group's pull request
+// saved a pass for one of its jobs (passes.ts), and `wiring ...` the jobs a pull request's change to
+// a reusable workflow can fail (wiring.ts). Only those three load the root's dependencies: the
+// Windows step runs on Node alone.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import type { Outcome } from '../budgets/budgets.ts';
 import { windowsTested } from './windows.ts';
 
 const { GITHUB_REPOSITORY: repo = '', GITHUB_SHA: sha = '', HEAD_REF: headRef = '' } = process.env;
@@ -12,8 +14,9 @@ const { GITHUB_REPOSITORY: repo = '', GITHUB_SHA: sha = '', HEAD_REF: headRef = 
 const get = (path: string) =>
 	execFileSync('gh', ['api', `repos/${repo}/${path}`], { encoding: 'utf8', maxBuffer: 1 << 28 });
 
-async function passes() {
-	const { run } = await import('./passes.ts');
+async function printed(module: string) {
+	// SAFETY: passes.ts and wiring.ts both export a `run` of this shape.
+	const { run } = (await import(module)) as { run: (args: string[]) => Outcome };
 	const { lines, ok } = run(process.argv.slice(2));
 
 	for (const line of lines) console.log(line);
@@ -55,6 +58,7 @@ function windows() {
 
 const [, , command] = process.argv;
 
-if (command === 'passes') await passes();
+if (command === 'passes') await printed('./passes.ts');
+else if (command === 'wiring') await printed('./wiring.ts');
 else if (command === 'group-passed') await group();
 else windows();
