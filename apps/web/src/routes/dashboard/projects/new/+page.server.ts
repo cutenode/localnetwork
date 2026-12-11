@@ -1,4 +1,5 @@
 import { redirect } from '@sveltejs/kit';
+import { requestHref } from '#lib/requests.ts';
 import { parseAvatar, parseDetails, parseProfile, withTracklists } from '#lib/server/forms/sections.ts';
 import { formValues } from '#lib/form-values.ts';
 import { act, optionalText, requireViewer } from '#lib/server/http.ts';
@@ -28,10 +29,10 @@ export const actions: Actions = {
 				message: optionalText(form, 'message', 20_000)
 			});
 
-			return { rkey: submitted.rkey };
+			return { submitted: requestHref(submitted) };
 		}, formValues(form));
 
-		if ('rkey' in result) redirect(303, `/dashboard/account/requests/${result.rkey}?submitted=1`);
+		if ('submitted' in result) redirect(303, `${result.submitted}?submitted=1`);
 
 		return result;
 	}

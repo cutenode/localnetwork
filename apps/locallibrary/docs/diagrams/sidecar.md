@@ -177,7 +177,7 @@ flowchart TD
     hub --> drive["A drive<br/>drive.adopt, drive.adopt_as, drive.reidentify, drive.rename, drive.contact, drive.eject, drive.restore, undo, doctor.orphans, tidy, firmware, firmware.remove, recordings.collect, player.set"]
     hub --> store["The store and settings<br/>store.gc, store.prune, settings.write, settings.import, settings.import_file, settings.import_published, players.set, players.clear"]
     hub --> jobs["Jobs<br/>refresh, prep"]
-    hub --> publish["Publishing<br/>settings.publish, profile.publish, sets.publish"]
+    hub --> publish["Publishing<br/>settings.publish, profile.publish, sets.publish, playlist.publish, playlist.unpublish"]
     hub --> plugin["Plugins<br/>plugins.op, plugins.command, plugins.export, plugins.import, plugins.source, plugins.publish, plugins.provide, plugins.apply_fields, plugins.apply_analysis"]
     copies ~~~ jobs
     edits ~~~ publish
@@ -208,7 +208,7 @@ Source: [`src/rpc/methods.rs`](../../src/rpc/methods.rs), [`src/rpc/methods/acco
 
 ## Sidecar contract
 
-One list of methods is behind dispatch, `rpc.describe` and the files in `docs/rpc`. A release build with the `account` and `peers` features doesn't build the contract from it: it answers with `docs/rpc/schema.json`, built into the binary, which a test keeps equal to what the list makes. A build without the `account` feature lacks `account.*`, the `*.publish.*` methods, `sets.lookup` and `settings.import_published.*`. One without `peers` lacks `store.serve` and `store.fetch`.
+One list of methods is behind dispatch, `rpc.describe` and the files in `docs/rpc`. A release build with the `account` and `peers` features doesn't build the contract from it: it answers with `docs/rpc/schema.json`, built into the binary, which a test keeps equal to what the list makes. A build without the `account` feature lacks `account.*`, the `*.publish.*` and `playlist.unpublish.*` methods, `sets.lookup` and `settings.import_published.*`. One without `peers` lacks `store.serve` and `store.fetch`.
 
 ```mermaid
 flowchart TD

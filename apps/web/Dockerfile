@@ -17,8 +17,9 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY patches patches/
 COPY apps/web/package.json apps/web/
 # No cache mount: Railway only accepts one whose id names its service, and the layer cache already
-# skips this step while the lockfile and manifests are unchanged.
-RUN pnpm install --frozen-lockfile --filter localnetwork
+# skips this step while the lockfile and manifests are unchanged. No scripts: the app's `prepare` generates files from
+# its source, which isn't here yet, and the image needs none of the install scripts pnpm-workspace.yaml allows.
+RUN pnpm install --frozen-lockfile --filter localnetwork --ignore-scripts
 # The other authorities' lexicons come from the network as lexicons/network.json pins them, and the build bundles them
 # in. They get their own layer, ahead of the app's source, so a build fetches them only when the pins or the
 # dependencies change: fetching them on every deploy let one PDS's timeout fail a deploy (LOC-1200).

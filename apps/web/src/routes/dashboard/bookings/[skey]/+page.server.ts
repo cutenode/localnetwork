@@ -16,18 +16,18 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 	const space = await spaceFor(locals, params.skey);
 
 	try {
-		const { project, ...opened } = await locals.app.bookings.openThread(viewer, space);
+		const { performer, ...opened } = await locals.app.bookings.openThread(viewer, space);
 
-		// The directory only adds the act's name, which streams if it's slow.
+		// The directory only adds who it's with, which streams if it's slow.
 		const named = await soon(
-			project.catch((cause) => {
-				locals.log.warn("couldn't read a booking thread's act", { err: cause, space });
+			performer.catch((cause) => {
+				locals.log.warn("couldn't read who a booking thread is with", { err: cause, space });
 
 				return null;
 			})
 		);
 
-		return { ...opened, project: named.value };
+		return { ...opened, performer: named.value };
 	} catch {
 		error(404, 'Booking thread not found');
 	}

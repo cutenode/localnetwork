@@ -3,34 +3,44 @@ import type { Place } from '#lib/places.ts';
 import { HappyViewClient } from '#lib/server/happyview/client.ts';
 import { RateLimiter } from '#lib/server/rate-limit.ts';
 import { PerformerSearch } from '#lib/server/services/performers.ts';
-import { ADMIN, pressKitServices } from '#lib/server/testing/press-kits.ts';
+import { createTestServices } from '#lib/server/testing/core.ts';
+import { listedDj } from '#lib/server/testing/performers.ts';
+import type { PerformerResult } from '#lib/types.ts';
 import { loadRoute } from '#lib/testing/route-event.ts';
 import type { PageServerData } from './$types';
 import { load } from './+page.server.ts';
 
-let f: Awaited<ReturnType<typeof pressKitServices>>;
+const ADMIN = 'did:plc:admin';
+
+const NEON = 'did:plc:neon';
+
+const KILN = 'did:plc:kiln';
+
+let t: Awaited<ReturnType<typeof createTestServices>>;
 
 beforeEach(async () => {
-	f = await pressKitServices();
+	t = await createTestServices({ admins: [ADMIN], capable: [ADMIN, NEON, KILN], flagOverrides: { spacePages: true } });
 
-	// Besides Neon Tide, a solo DJ from Berlin: a house collective from Lisbon.
-	await f.t.projectAdmin.create({
-		actor: await f.t.viewer(ADMIN),
-		profile: { name: 'Kiln', kind: 'collective', genres: ['house'], location: { city: 'Lisbon', country: 'PT' } }
+	// Neon Tide, a techno DJ from Berlin, and Kiln, a house DJ from Lisbon.
+	await listedDj(t, ADMIN, NEON, { name: 'Neon Tide', handle: 'neon.test' });
+	await listedDj(t, ADMIN, KILN, {
+		name: 'Kiln',
+		location: { city: 'Lisbon', country: 'PT', latE6: 38_722_000, lngE6: -9_139_000 },
+		performer: { genres: ['house'] }
 	});
 });
 
 afterEach(async () => {
-	await f.t.audit.idle();
-	await f.t.db.destroy();
+	await t.audit.idle();
+	await t.db.destroy();
 });
 
 /** The app, with the site's public URL and no geocoder. */
-const app = () => ({ ...f.t, config: { publicUrl: 'https://localnetwork.test' }, geocoder: { enabled: false } });
+const app = () => ({ ...t, config: { publicUrl: 'https://localnetwork.test' }, geocoder: { enabled: false } });
 
-/** The names of the projects a search found. */
-const found = (result: { items: { kind: string; project?: { profile: { name: string } } }[] } | null) =>
-	result?.items.flatMap((item) => (item.project ? [item.project.profile.name] : []));
+/** The names of the DJs a search found. */
+const found = (result: { items: PerformerResult[] } | null) =>
+	result?.items.map((item) => item.dj.profile.record.basics.name);
 
 it('lists every DJ without filters, with the filter form empty', async () => {
 	const data = await loadRoute<PageServerData>(load, { app: app(), url: '/djs' });
@@ -44,25 +54,21 @@ it('lists every DJ without filters, with the filter form empty', async () => {
 		lng: '',
 		radiusKm: 50,
 		genres: [],
-		kinds: [],
 		formats: [],
 		setTypes: [],
 		feeTiers: [],
 		country: '',
-		sort: '',
-		unclaimed: false
+		sort: ''
 	});
 	expect(data.geocoder).toBe(false);
 	expect(data.meta.url).toBe('https://localnetwork.test/djs');
 });
 
-it('finds DJs by name, by kind and by country', async () => {
+it('finds DJs by name and by country', async () => {
 	const byName = await loadRoute<PageServerData>(load, { app: app(), url: '/djs?q=neon' });
-	const byKind = await loadRoute<PageServerData>(load, { app: app(), url: '/djs?kind=collective' });
 	const byCountry = await loadRoute<PageServerData>(load, { app: app(), url: '/djs?country=pt' });
 
 	expect(found(byName.result)).toEqual(['Neon Tide']);
-	expect(found(byKind.result)).toEqual(['Kiln']);
 	expect(found(byCountry.result)).toEqual(['Kiln']);
 });
 
@@ -75,13 +81,11 @@ it('reads every filter from the address, leaving out values it does not know and
 		'radius=9000',
 		'genres=techno,%20house',
 		'genres=techno',
-		'kind=solo,bogus',
 		'format=vinyl,tape',
 		'setType=peak',
 		'fee=emerging,priceless',
 		'country=de',
 		'sort=distance',
-		'unclaimed',
 		'page=2'
 	].join('&');
 
@@ -94,13 +98,11 @@ it('reads every filter from the address, leaving out values it does not know and
 		lng: '13.405',
 		radiusKm: 2000,
 		genres: ['techno', 'house'],
-		kinds: ['solo'],
 		formats: ['vinyl'],
 		setTypes: ['peak'],
 		feeTiers: ['emerging'],
 		country: 'DE',
-		sort: 'distance',
-		unclaimed: true
+		sort: 'distance'
 	});
 	expect(data.result).toMatchObject({ page: 2 });
 });
@@ -170,7 +172,7 @@ it('renders the filters with no results while the directory is offline', async (
 		fetch: async () => new Response('Service Unavailable', { status: 503 })
 	});
 
-	const performers = new PerformerSearch(f.t.core, directory, f.t.projects, f.t.profiles);
+	const performers = new PerformerSearch(t.core, directory, t.profiles);
 	const data = await loadRoute<PageServerData>(load, { app: { ...app(), performers }, url: '/djs?q=neon' });
 
 	expect(data.result).toBeNull();

@@ -15,6 +15,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { asDid, AtpAgent } from '@atproto/api';
 import { TID } from '@atproto/common-web';
 import { mockNetworkUtilities, TestPds, TestPlc } from '@atproto/dev-env';
+import { capabilitiesFor, isWriter } from '../src/lib/capabilities.ts';
 import { USERINPUT } from '../src/lib/bug-report.ts';
 import { LEXICON_DOCS, publishLexicons, validateRecord } from '../src/lib/server/atproto/lexicons.ts';
 import { AgentRepoClient, memberSpacePolicy } from '../src/lib/server/atproto/repo-client.ts';
@@ -29,12 +30,14 @@ import {
 import { ROOT_SPACE_POLICIES } from '../src/lib/server/bootstrap.ts';
 import { sampleReport } from '../src/lib/mix/sample.ts';
 import { HappyViewClient } from '../src/lib/server/happyview/client.ts';
+import { performerUri } from '../src/lib/server/performer-uri.ts';
 import { slugify } from '../src/lib/server/services/projects.ts';
 import { eventRecord, showRecord } from '../src/lib/server/services/shows.ts';
 import { checkDocker, startHappyView } from './lib/happyview.ts';
 import {
 	DEMO_CLAIMS,
 	DEMO_DJ_PROFILE,
+	DEMO_DJ_PROFILES,
 	DEMO_PROFILE,
 	DEMO_PROMOTER_PROFILE,
 	DEMO_DJ_SETS,
@@ -85,7 +88,7 @@ const ACCOUNTS = [
 		handle: 'neon.test',
 		password: 'neon-pass',
 		displayName: 'Neon',
-		note: 'DJ with a profile; manages Neon Tide and Saffron Social, has three sets and four shows'
+		note: 'DJ with a profile, listed in Find DJs; manages Neon Tide and Saffron Social, has three sets'
 	},
 	{
 		handle: 'pat.test',
@@ -104,7 +107,7 @@ const ACCOUNTS = [
 		handle: DEMO_LISTED_DJ.handle,
 		password: DEMO_LISTED_DJ.password,
 		displayName: DEMO_LISTED_DJ.displayName,
-		note: 'DJ listed in Find DJs under their own name, with no project; takes inquiries'
+		note: 'DJ listed in Find DJs under their own name, with no project; takes inquiries and has three shows'
 	}
 ];
 
@@ -224,7 +227,8 @@ async function main() {
 		record: validateRecord(COLLECTION.profile, { ...DEMO_PROMOTER_PROFILE, createdAt: profiled, updatedAt: profiled })
 	});
 
-	// kestrel.test's profile, and the root's listing of them in Find DJs, as staff would list them.
+	// kestrel.test's profile, and the root's listings of them, neon.test and the other demo DJs in Find DJs, as staff
+	// would list them.
 	const kestrel = new AtpAgent({ service: pds.url });
 	await kestrel.login({ identifier: DEMO_LISTED_DJ.handle, password: DEMO_LISTED_DJ.password });
 	await kestrel.com.atproto.repo.putRecord({
@@ -233,12 +237,36 @@ async function main() {
 		rkey: 'self',
 		record: validateRecord(COLLECTION.profile, { ...DEMO_LISTED_DJ.profile, createdAt: profiled, updatedAt: profiled })
 	});
-	await rootAgent.com.atproto.repo.putRecord({
-		repo: root.did,
-		collection: COLLECTION.listingProfile,
-		rkey: dids[DEMO_LISTED_DJ.handle],
-		record: validateRecord(COLLECTION.listingProfile, { subject: dids[DEMO_LISTED_DJ.handle], createdAt: profiled })
-	});
+
+	/** Lists `handle` in Find DJs, as staff would. */
+	const list = (handle: string) =>
+		rootAgent.com.atproto.repo.putRecord({
+			repo: root.did,
+			collection: COLLECTION.listingProfile,
+			rkey: dids[handle],
+			record: validateRecord(COLLECTION.listingProfile, { subject: dids[handle], createdAt: profiled })
+		});
+
+	await list(DEMO_LISTED_DJ.handle);
+	await list('neon.test');
+
+	// The other DJs' profiles, each listed too.
+	for (const { handle, profile } of DEMO_DJ_PROFILES) {
+		const agent = new AtpAgent({ service: pds.url });
+		await agent.login({
+			identifier: handle,
+			password: ACCOUNTS.find((account) => account.handle === handle)!.password
+		});
+		await agent.com.atproto.repo.putRecord({
+			repo: dids[handle],
+			collection: COLLECTION.profile,
+			rkey: 'self',
+			record: validateRecord(COLLECTION.profile, { ...profile, createdAt: profiled, updatedAt: profiled })
+		});
+		await list(handle);
+	}
+
+	log(`Seeded ${DEMO_DJ_PROFILES.length + 2} DJ profiles, each listed in Find DJs`);
 
 	// HappyView isn't running yet, so it reads these sets through backfillSeeds below, and again when the app first
 	// syncs its scripts, as it would for older ones.
@@ -285,10 +313,8 @@ async function main() {
 	};
 
 	const rootClient = new AgentRepoClient(root.did, rootAgent);
-	const neonClient = new AgentRepoClient(dids['neon.test'], neon);
 	const now = new Date().toISOString();
 	const projectUris: string[] = [];
-	const projectManagers: string[][] = [];
 
 	for (const [index, profile] of DEMO_PROJECTS.entries()) {
 		const managers = managersOf(index).map((handle) => dids[handle]);
@@ -317,7 +343,6 @@ async function main() {
 		});
 
 		projectUris.push(written.uri);
-		projectManagers.push(managers);
 	}
 
 	log(`Seeded ${DEMO_PROJECTS.length} demo projects`);
@@ -362,14 +387,71 @@ async function main() {
 
 	log(`Seeded ${DEMO_CLAIMS.length} approved claims`);
 
-	// Neon Tide's press kits, written as the site writes them: a space per press kit under the root, whose members are the
-	// project's managers as readers and which only the root writes, the private part in it, then the public record.
+	const neonUri = performerUri(root.did, { kind: 'dj', did: dids['neon.test'] });
+
+	// neon.test's own space, which the site starts with their first press kit draft: people ask to see their press kits
+	// through it. Written as the site writes one: the space under the root, its listing status, their person record and
+	// membership, and the performer record naming them.
+	const neonSpace = await rootClient.createSpace({
+		spaceType: SPACE_TYPE.performer,
+		skey: TID.nextStr(),
+		policy: memberSpacePolicy()
+	});
+
+	const neonCapabilities = capabilitiesFor('performer', 'member');
+
+	await rootClient.applySpaceWrites(neonSpace, [
+		{
+			action: 'create',
+			collection: COLLECTION.listingStatus,
+			rkey: 'self',
+			record: validateRecord(COLLECTION.listingStatus, {
+				listed: false,
+				createdBy: dids['neon.test'],
+				createdAt: now
+			})
+		},
+		{
+			action: 'create',
+			collection: COLLECTION.person,
+			rkey: dids['neon.test'],
+			record: validateRecord(COLLECTION.person, {
+				subject: dids['neon.test'],
+				role: 'member',
+				capabilities: neonCapabilities,
+				hidden: false,
+				via: 'created',
+				createdAt: now,
+				updatedAt: now
+			})
+		},
+		{
+			action: 'create',
+			collection: COLLECTION.performer,
+			rkey: 'self',
+			record: validateRecord(COLLECTION.performer, {
+				subject: { $type: `${COLLECTION.performer}#dj`, did: dids['neon.test'] },
+				createdAt: now,
+				updatedAt: now
+			})
+		}
+	]);
+
+	await rootClient.putMember({
+		space: neonSpace,
+		did: dids['neon.test'],
+		read: true,
+		write: isWriter(neonCapabilities)
+	});
+
+	// neon.test's press kits, written as the site writes them: a space per press kit under the root, which neon.test
+	// reads and only the root writes, the private part in it, then the public record.
 
 	for (const epk of DEMO_EPKS) {
 		const rkey = TID.nextStr();
 		const space = await rootClient.createSpace({ spaceType: SPACE_TYPE.epk, skey: rkey, policy: memberSpacePolicy() });
 
-		for (const did of projectManagers[0]) await rootClient.putMember({ space, did, read: true, write: false });
+		await rootClient.putMember({ space, did: dids['neon.test'], read: true, write: false });
 		await rootClient.putSpaceRecord({
 			space,
 			collection: COLLECTION.epkContent,
@@ -380,7 +462,7 @@ async function main() {
 			collection: COLLECTION.epk,
 			rkey,
 			record: validateRecord(COLLECTION.epk, {
-				project: projectUris[0],
+				performer: neonUri,
 				title: epk.title,
 				headline: epk.headline,
 				bio: epk.bio,
@@ -392,10 +474,13 @@ async function main() {
 		});
 	}
 
-	log(`Seeded ${DEMO_EPKS.length} press kits for ${DEMO_PROJECTS[0].name}`);
+	log(`Seeded ${DEMO_EPKS.length} press kits for neon.test`);
 
-	// neon.test's shows, written the way the announce form writes them: the calendar event, then the show copying it.
-	for (const { project, days, show } of DEMO_SHOWS) {
+	// kestrel.test's shows, written the way the announce form writes them: the calendar event, then the show copying it.
+	const kestrelClient = new AgentRepoClient(dids[DEMO_LISTED_DJ.handle], kestrel);
+	const kestrelUri = performerUri(root.did, { kind: 'dj', did: dids[DEMO_LISTED_DJ.handle] });
+
+	for (const { days, show } of DEMO_SHOWS) {
 		const input = {
 			...show,
 			date: new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10),
@@ -404,9 +489,13 @@ async function main() {
 
 		const rkey = TID.nextStr();
 		const event = validateRecord(CALENDAR_EVENT, eventRecord(input));
-		const ref = await neonClient.putRecord({ collection: CALENDAR_EVENT, rkey, record: event });
-		const record = JSON.parse(JSON.stringify(showRecord(projectUris[project], ref, input, event)));
-		await neonClient.putRecord({ collection: COLLECTION.show, rkey, record: validateRecord(COLLECTION.show, record) });
+		const ref = await kestrelClient.putRecord({ collection: CALENDAR_EVENT, rkey, record: event });
+		const record = JSON.parse(JSON.stringify(showRecord(kestrelUri, ref, input, event)));
+		await kestrelClient.putRecord({
+			collection: COLLECTION.show,
+			rkey,
+			record: validateRecord(COLLECTION.show, record)
+		});
 	}
 
 	for (const { handle, project } of DEMO_FOLLOWS) {
@@ -432,17 +521,24 @@ async function main() {
 	});
 
 	log(`HappyView      ${happyView.url}`);
-	void backfillSeeds(new HappyViewClient(happyView), projectUris, [
+	const directory = new HappyViewClient(happyView);
+
+	// The root's press kits name a DJ's profile, not a project, so HappyView keeps them without waiting for the app.
+	// It reads them before the app starts, since the app reads them at boot and keeps them for a minute.
+	const unreadKits = await backfill(directory, [{ collection: COLLECTION.epk, did: root.did }]);
+
+	if (unreadKits.length) console.error(`HappyView didn't read every demo press kit: ${unreadKits.join(', ')}`);
+	else log('HappyView has the demo press kits');
+	void backfillSeeds(directory, projectUris, [
 		{ collection: COLLECTION.djProfile, did: dids['neon.test'] },
 		{ collection: COLLECTION.profile, did: dids['neon.test'] },
 		{ collection: COLLECTION.profile, did: dids[DEMO_LISTED_DJ.handle] },
+		...DEMO_DJ_PROFILES.map(({ handle }) => ({ collection: COLLECTION.profile, did: dids[handle] })),
 		{ collection: COLLECTION.profile, did: dids['pat.test'] },
 		{ collection: COLLECTION.listingProfile, did: root.did },
 		...djs.map(({ handle }) => ({ collection: COLLECTION.djSet, did: dids[handle] })),
-		{ collection: COLLECTION.epk, did: root.did },
-		{ collection: COLLECTION.epk, did: dids['neon.test'] },
-		{ collection: COLLECTION.show, did: dids['neon.test'] },
-		{ collection: CALENDAR_EVENT, did: dids['neon.test'] },
+		{ collection: COLLECTION.show, did: dids[DEMO_LISTED_DJ.handle] },
+		{ collection: CALENDAR_EVENT, did: dids[DEMO_LISTED_DJ.handle] },
 		...DEMO_FOLLOWS.map(({ handle }) => ({ collection: COLLECTION.follow, did: dids[handle] }))
 	]);
 
@@ -527,7 +623,7 @@ async function main() {
 }
 
 /**
- * HappyView hears of the seeded DJ records, press kits, shows, calendar events and follows only through a backfill,
+ * HappyView hears of the seeded DJ records, shows, calendar events and follows only through a backfill,
  * and keeps them only once it has the projects they name or their authors manage, which it reads when the app boots
  * (maybe later, with `pnpm dev:app`), and Vite boots it on its first request. So this asks the app for a page until
  * HappyView has those projects, then has HappyView read the records, a job per collection, DJ records first since
@@ -546,6 +642,15 @@ async function backfillSeeds(
 
 	while (!(await ready().catch(() => false))) await sleep(1_000);
 
+	const unread = await backfill(client, repos);
+
+	// Only once every job is done: the end-to-end tests start on this line.
+	if (unread.length) return console.error(`HappyView didn't read every demo record: ${unread.join(', ')}`);
+	log('HappyView has the demo DJ records, shows, calendar events and follows');
+}
+
+/** Has HappyView read `repos`, a job per collection, in order, and says which collections' jobs didn't complete. */
+async function backfill(client: HappyViewClient, repos: { collection: string; did: string }[]) {
 	const unread: string[] = [];
 
 	for (const [collection, seeded] of Map.groupBy(repos, (repo) => repo.collection))
@@ -555,9 +660,7 @@ async function backfillSeeds(
 			if (status !== 'completed') unread.push(`${collection} (${status ?? 'gone'})`);
 		}
 
-	// Only once every job is done: the end-to-end tests start on this line.
-	if (unread.length) return console.error(`HappyView didn't read every demo record: ${unread.join(', ')}`);
-	log('HappyView has the demo DJ records, press kits, shows, calendar events and follows');
+	return unread;
 }
 
 main().catch((error) => {

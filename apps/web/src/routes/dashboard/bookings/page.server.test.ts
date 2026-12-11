@@ -1,14 +1,37 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { shortDid } from '#lib/format.ts';
 import { HappyViewError } from '#lib/server/happyview/client.ts';
-import { DJ, pressKitServices, PROMOTER, STRANGER } from '#lib/server/testing/press-kits.ts';
+import { createTestServices } from '#lib/server/testing/core.ts';
+import { listedDj } from '#lib/server/testing/performers.ts';
 import { callRoute, loadRoute } from '#lib/testing/route-event.ts';
 import { load } from './+page.server.ts';
 import type { PageServerData } from './$types';
 
-let f: Awaited<ReturnType<typeof pressKitServices>>;
+const ADMIN = 'did:plc:admin';
+
+const DJ = 'did:plc:dj';
+
+const PROMOTER = 'did:plc:promoter';
+
+const STRANGER = 'did:plc:stranger';
+
+/** Another DJ called Neon Tide, under another handle. */
+const TWIN = 'did:plc:twin';
+
+/** A DJ with a name of their own. */
+const ORBIT = 'did:plc:orbit';
+
+/** The services, with DJ listed in Find DJs as Neon Tide. */
+async function services() {
+	const t = await createTestServices({ admins: [ADMIN], capable: [ADMIN, DJ, PROMOTER, STRANGER, TWIN, ORBIT] });
+
+	return { t, dj: await listedDj(t, ADMIN, DJ, { name: 'Neon Tide' }) };
+}
+
+let f: Awaited<ReturnType<typeof services>>;
 
 beforeEach(async () => {
-	f = await pressKitServices();
+	f = await services();
 	await f.t.turnOn(PROMOTER, 'promoter');
 });
 
@@ -24,7 +47,7 @@ const listed = async (did: string) =>
 it('lists the booking threads the viewer is in, on either side', async () => {
 	await f.t.bookings.start({
 		actor: await f.t.viewer(PROMOTER),
-		projectUri: f.project.uri,
+		performerUri: f.dj,
 		show: { title: 'Warehouse Night' },
 		message: 'Free on the 12th?'
 	});
@@ -33,16 +56,37 @@ it('lists the booking threads the viewer is in, on either side', async () => {
 
 	expect(asPromoter.threads.map((thread) => thread.title)).toEqual(['Warehouse Night']);
 	expect(asDj.threads.map((thread) => thread.skey)).toEqual(asPromoter.threads.map((thread) => thread.skey));
-	expect([...(await asDj.names)!.values()].map((project) => project.name)).toEqual(['Neon Tide']);
-	expect(asDj.acts).toBe(1);
+	expect([...(await asDj.names)!.values()].map((performer) => performer.name)).toEqual(['Neon Tide']);
+	expect(asDj.performerCount).toBe(1);
 	expect(asStranger.threads).toEqual([]);
-	expect(asStranger.acts).toBe(0);
+	expect(asStranger.performerCount).toBe(0);
+});
+
+it('tells DJs of the same name apart for the filter by their handle', async () => {
+	const twin = await listedDj(f.t, ADMIN, TWIN, { name: 'neon tide', handle: 'twin.test' });
+	const orbit = await listedDj(f.t, ADMIN, ORBIT, { name: 'Low Orbit', handle: 'orbit.test' });
+
+	for (const performerUri of [f.dj, twin, orbit])
+		await f.t.bookings.start({
+			actor: await f.t.viewer(PROMOTER),
+			performerUri,
+			show: { title: 'Warehouse Night' },
+			message: 'Free on the 12th?'
+		});
+
+	const names = new Map(
+		[...(await (await listed(PROMOTER)).names)!.values()].map((performer) => [performer.uri, performer])
+	);
+
+	expect(names.get(twin)?.detail).toBe('@twin.test');
+	expect(names.get(f.dj)?.detail).toBe(shortDid(DJ));
+	expect(names.get(orbit)).not.toHaveProperty('detail');
 });
 
 it('shows the threads while the directory is down, and says it has no names for them', async () => {
 	await f.t.bookings.start({
 		actor: await f.t.viewer(PROMOTER),
-		projectUri: f.project.uri,
+		performerUri: f.dj,
 		show: { title: 'Warehouse Night' },
 		message: 'Free on the 12th?'
 	});
@@ -57,7 +101,7 @@ it('shows the threads while the directory is down, and says it has no names for 
 it('shows the threads without names when reading the directory fails some other way', async () => {
 	await f.t.bookings.start({
 		actor: await f.t.viewer(PROMOTER),
-		projectUri: f.project.uri,
+		performerUri: f.dj,
 		show: { title: 'Warehouse Night' },
 		message: 'Free on the 12th?'
 	});
@@ -72,7 +116,7 @@ it('shows the threads without names when reading the directory fails some other 
 it("doesn't hold the threads back for a slow directory", async () => {
 	await f.t.bookings.start({
 		actor: await f.t.viewer(PROMOTER),
-		projectUri: f.project.uri,
+		performerUri: f.dj,
 		show: { title: 'Warehouse Night' },
 		message: 'Free on the 12th?'
 	});

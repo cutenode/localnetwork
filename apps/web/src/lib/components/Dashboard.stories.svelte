@@ -34,7 +34,7 @@
 
 <Story name="Manager" args={{ viewer: viewer('did:plc:neon'), project }} />
 
-<Story name="Manager, small" args={{ viewer: viewer('did:plc:neon'), project, section: 'press-kits', size: 'sm' }} />
+<Story name="Manager, small" args={{ viewer: viewer('did:plc:neon'), project, size: 'sm' }} />
 
 <Story name="Staff" args={{ viewer: viewer('did:plc:mod', true), project }} />
 

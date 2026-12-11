@@ -18,6 +18,8 @@
 		await expect(tabs[1]).toHaveFocus();
 		await userEvent.keyboard('{ArrowUp}{ArrowUp}');
 		await expect(tabs.at(-1)).toHaveAttribute('aria-selected', 'true');
+		// Its capture loads after a moment's wait (captureStage's dwell), so the shot is taken once it shows.
+		await expect(await within(canvasElement).findByRole('img', { name: /artist list/ })).toBeVisible();
 	};
 </script>
 
