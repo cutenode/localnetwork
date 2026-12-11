@@ -4,7 +4,7 @@ import { createTestServices } from '#lib/server/testing/core.ts';
 import { callRoute } from '#lib/testing/route-event.ts';
 import type { Viewer } from '#lib/types.ts';
 import type { Place } from '#lib/places.ts';
-import type { VenuesResponse } from '#lib/venues.ts';
+import type { VenueDataset, VenuesResponse } from '#lib/venues.ts';
 import { GET, POST } from './+server.ts';
 
 const ADA = 'did:plc:ada';
@@ -25,11 +25,16 @@ afterEach(async () => {
 	await t.db.destroy();
 });
 
-const app = (searches = 60) => ({ venues: t.venues, limits: { search: new RateLimiter(searches, 2) } });
+// The city search's dataset: OpenStreetMap through Nominatim, GeoNames through Open-Meteo, none with the search off.
+const app = (searches = 60, dataset?: VenueDataset) => ({
+	venues: t.venues,
+	geocoder: { dataset },
+	limits: { search: new RateLimiter(searches, 2) }
+});
 
-const add = (body: { name: string; city: Partial<Place> }, viewer: Viewer | null = ada) =>
+const add = (body: { name: string; city: Partial<Place> }, viewer: Viewer | null = ada, dataset?: VenueDataset) =>
 	callRoute(POST, {
-		app: app(),
+		app: app(60, dataset),
 		viewer,
 		flags: { spacePages: true },
 		request: new Request('https://localnetwork.test/api/venues', {
@@ -41,6 +46,18 @@ const add = (body: { name: string; city: Partial<Place> }, viewer: Viewer | null
 
 const search = (q: string, searches?: number) =>
 	callRoute(GET, { app: app(searches), url: `/api/venues?q=${encodeURIComponent(q)}`, flags: { spacePages: true } });
+
+it.each([
+	{ dataset: 'osm', search: 'Nominatim' },
+	{ dataset: 'geonames', search: 'Open-Meteo' }
+] as const)(
+	'marks the address and coordinates as $dataset when the city search is $search, and the name as typed',
+	async ({ dataset }) => {
+		const { venue } = await (await add({ name: 'Kater Blau', city: berlin }, ada, dataset)).json();
+
+		expect((await t.venues.bySpace(venue.space))?.sources).toEqual({ address: dataset, geo: dataset });
+	}
+);
 
 it('adds a venue by name and city with no place ID, and links a second add of the same to the first', async () => {
 	const first = await add({ name: 'Kater Blau', city: berlin });
@@ -59,6 +76,8 @@ it('adds a venue by name and city with no place ID, and links a second add of th
 		geo: { latitude: '52.52', longitude: '13.405' }
 	});
 	expect((await t.venues.bySpace(venue.space))?.fsqPlaceId).toBeUndefined();
+	// With the city search off, the city was typed, so no field credits a dataset.
+	expect((await t.venues.bySpace(venue.space))?.sources).toEqual({});
 
 	expect(venue.space).toContain(venue.skey);
 

@@ -70,14 +70,13 @@ describe('IndexedRepo', () => {
 		const { client, calls } = admin(hv);
 		const repo = new IndexedRepo(client, silentLogger);
 
-		const sets = await Promise.all(
-			Array.from({ length: 150 }, (_, i) => publishSet(hv, `3set${String(i).padStart(3, '0')}`))
-		);
+		// Pages of 2 show the same paging as pages of 100, with a record script run per record instead of hundreds.
+		const sets = await Promise.all(Array.from({ length: 5 }, (_, i) => publishSet(hv, `3set${i}`)));
 
-		const all = await repo.listAll(DJ, COLLECTION.djSet);
+		const all = await repo.listAll(DJ, COLLECTION.djSet, { limit: 2 });
 		expect(all.map((record) => record.uri)).toEqual(sets.map((set) => set.uri).toReversed());
-		expect(calls).toEqual([`/xrpc/${DIRECTORY.listRecords}`, `/xrpc/${DIRECTORY.listRecords}`]);
-		expect(await repo.listAll(DJ, COLLECTION.djSet, { pages: 1 })).toHaveLength(100);
+		expect(calls).toEqual(Array.from({ length: 3 }, () => `/xrpc/${DIRECTORY.listRecords}`));
+		expect(await repo.listAll(DJ, COLLECTION.djSet, { limit: 2, pages: 1 })).toHaveLength(2);
 	});
 
 	it("waits for a write HappyView serves, and has it re-read the account's repo for one it doesn't", async () => {

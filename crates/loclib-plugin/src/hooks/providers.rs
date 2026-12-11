@@ -97,6 +97,7 @@ pub struct Candidate {
 
 /// The tags a metadata provider has for a track: each it doesn't have left out.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct TrackMetadata {
     /// The track's title.
     #[serde(default, skip_serializing_if = "Option::is_none")]

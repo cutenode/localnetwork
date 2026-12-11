@@ -5,9 +5,9 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	requireStaff(locals, url);
 	const { app } = locals;
 
-	const [requests, projects, audit, recent, sync, pending] = await Promise.all([
+	const [requests, directory, audit, recent, sync, pending] = await Promise.all([
 		app.requests.counts(),
-		app.projects.stats(),
+		app.performers.stats(),
 		app.audit.stats(),
 		app.audit.list({ limit: 8 }),
 		app.syncer.status(),
@@ -18,7 +18,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 
 	return {
 		requests,
-		projects,
+		directory,
 		audit,
 		recent: recent.map((entry) => ({ ...entry, actor: accounts.get(entry.actorDid) })),
 		syncErrors: sync.filter((space) => space.lastError).length,

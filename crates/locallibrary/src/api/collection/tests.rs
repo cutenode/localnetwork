@@ -507,3 +507,24 @@ fn export_ext_pdb_is_written_only_while_its_flag_is_on() {
     assert!(!ext.exists(), "left behind once the flag is off");
     crate::testing::store_root_on_this_thread(None);
 }
+
+/// A collection under another key offers the request again with the key, which a request reading
+/// it takes at its top, and the request given it reads the collection.
+#[test]
+fn a_collection_under_another_key_is_asked_for_where_the_request_takes_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("master.db");
+    std::fs::write(&db, sample().encrypted("letmein")).unwrap();
+    let sent = serde_json::json!({ "db": db });
+    let e = collection_info(&serde_json::from_value(sent.clone()).unwrap()).unwrap_err();
+    assert_eq!(e.reason(), Some(Reason::WrongKey), "{e}");
+    let [retry] = &e.detail().actions[..] else { panic!("{:?}", e.detail().actions) };
+    let mut again = sent.as_object().unwrap().clone();
+    again.extend(retry.params.clone());
+    again["key"] = "letmein".into();
+    let req: CollectionRef = loclib_plugin::params(again.into()).unwrap();
+    assert_eq!(collection_info(&req).unwrap().summary.tracks, 3);
+    // Any other refusal offers nothing of the kind.
+    let other = ask_for_key(Error::NotFound("master.db".into()), serde_json::json!({ "key": null }));
+    assert!(other.detail().actions.is_empty(), "{:?}", other.detail().actions);
+}

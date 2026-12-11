@@ -88,12 +88,6 @@
 						<p>Their profile changed since they asked. You're looking at it as it is now, which is what listing them shows.</p>
 					</div>
 				{/if}
-				{#each data.listing.soloProjects as project (project.slug)}
-					<div class="notice flex items-start gap-2">
-						<TriangleAlert class="mt-0.5 size-4 shrink-0 text-warning" />
-						<p>They also manage <a class="link" href="/projects/{project.slug}">{project.name}</a>, a solo project, so Find DJs would show them twice until it's archived.</p>
-					</div>
-				{/each}
 				<Card as="section" class="flex flex-col gap-3 text-small">
 					<h2 class="section-title">Profile to list</h2>
 					{#if data.listing.profile}

@@ -1,7 +1,12 @@
 import { ACCESS_PRESETS, type EpkAccess, type EpkFields, type EpkPhoto, type EpkView } from '#lib/epk.ts';
-import type { ProjectView } from '#lib/types.ts';
+import type { PerformerTeam } from '#lib/types.ts';
 import type { AccountStatus } from '../atproto/account-status';
-import { createTestServices } from './core';
+import type { ResolvedIdentity } from '../atproto/identity';
+import { silentLogger } from '../logger';
+import { RateLimiter } from '../rate-limit';
+import { DjService } from '../services/dj';
+import { createTestServices, PUBLIC_URL } from './core';
+import { listedDj } from './performers';
 
 export const ADMIN = 'did:plc:admin';
 
@@ -15,7 +20,7 @@ export const FRIEND = 'did:plc:friend';
 
 export const STRANGER = 'did:plc:stranger';
 
-/** A manager whose PDS can't write to spaces. */
+/** Someone whose PDS can't write to spaces. */
 export const NO_SPACES = 'did:plc:nospaces';
 
 export const preset = (id: string): EpkAccess => ACCESS_PRESETS.find((entry) => entry.id === id)!.access;
@@ -36,24 +41,45 @@ export const values = (overrides: EpkFields = {}): EpkFields => ({
 	...overrides
 });
 
-/** Services with the project Neon Tide, managed by DJ and CODJ, and helpers for its press kits. */
+/**
+ * Services with the DJ Neon Tide, whose press kits DJ and CODJ manage, and helpers for them: DJ under their own name,
+ * listed in Find DJs, with their own space and CODJ in it as a manager.
+ */
 export async function pressKitServices() {
-	const t = await createTestServices({ admins: [ADMIN], capable: [ADMIN, DJ, CODJ, PROMOTER, FRIEND, STRANGER] });
-	const admin = await t.viewer(ADMIN);
-
-	const created = await t.projectAdmin.create({
-		actor: admin,
-		profile: { name: 'Neon Tide', kind: 'solo', genres: ['techno'], location: { city: 'Berlin', country: 'DE' } }
+	const t = await createTestServices({
+		admins: [ADMIN],
+		capable: [ADMIN, DJ, CODJ, PROMOTER, FRIEND, STRANGER],
+		flagOverrides: { spacePages: true }
 	});
+
+	const admin = await t.viewer(ADMIN);
+	await listedDj(t, ADMIN, DJ, { name: 'Neon Tide' });
+	const { uri } = await t.teams.ensureDjSpace(await t.viewer(DJ), DJ);
+	const space = (await t.performerRegistry.forDj(DJ))!.space;
+	await t.sharedSpaces.addPerson(admin, space, { did: CODJ, role: 'manager' });
+
+	const current = async (): Promise<PerformerTeam> => (await t.teams.byUri(uri))!;
 
 	const fixture = {
 		t,
-		project: await t.projectAdmin.setManagers({ actor: admin, project: created, managers: [DJ, CODJ] }),
+		/** The performer's space, where its people are. */
+		space,
+		team: await current(),
 
-		async setManagers(managers: string[]): Promise<ProjectView> {
-			fixture.project = await t.projectAdmin.setManagers({ actor: admin, project: fixture.project, managers });
+		/** Adds `did` to the performer's space as a manager, who manages its press kits. */
+		async addManager(did: string): Promise<PerformerTeam> {
+			await t.sharedSpaces.addPerson(admin, space, { did, role: 'manager' });
+			fixture.team = await current();
 
-			return fixture.project;
+			return fixture.team;
+		},
+
+		/** Takes `did` out of the performer's space. */
+		async removePerson(did: string): Promise<PerformerTeam> {
+			await t.sharedSpaces.removePerson(admin, space, did);
+			fixture.team = await current();
+
+			return fixture.team;
 		},
 
 		/** Sets DJ's and CODJ's account statuses as their PDSes would answer, and has the site ask again. */
@@ -63,20 +89,21 @@ export async function pressKitServices() {
 			await t.accountStatuses.refresh();
 		},
 
-		/** The press kit with the project as it is now. */
-		kit: (epk: EpkView) => ({ epk, project: fixture.project }),
+		/** The press kit with the performer as it is now. */
+		kit: (epk: EpkView) => ({ epk, owner: fixture.team }),
 
 		/** The published version of the press kit `rkey` (none for a new one), as its editor opens on it. */
 		async opened(rkey?: string): Promise<string | undefined> {
-			return rkey && (await t.epks.get(fixture.project, rkey))?.epk.cid;
+			return rkey && (await t.epks.get(fixture.team, rkey))?.epk.cid;
 		},
 
 		/** `did` saves a draft of the press kit `rkey` (a new one without it) from the whole form, and publishes it. */
 		async publish(did: string, overrides: EpkFields = {}, rkey?: string): Promise<EpkView> {
 			const actor = await t.viewer(did);
 			const cid = await fixture.opened(rkey);
-			const draft = await t.epks.drafts.save(actor, fixture.project, { rkey, cid, values: values(overrides) });
-			const result = await t.epks.drafts.publish(actor, fixture.project, draft!.rkey);
+			const draft = await t.epks.drafts.save(actor, fixture.team, { rkey, cid, values: values(overrides) });
+			fixture.team = await current();
+			const result = await t.epks.drafts.publish(actor, fixture.team, draft!.rkey);
 
 			if (result.kind === 'conflict')
 				throw new Error(`conflicts on ${result.conflicts.map((c) => c.field).join(', ')}`);
@@ -92,3 +119,30 @@ export async function pressKitServices() {
 
 	return fixture;
 }
+
+/** The accounts' handles, verified both ways, as the identity resolver reports them. */
+const HANDLES = new Map([
+	[DJ, 'dj.test'],
+	[CODJ, 'codj.test'],
+	[PROMOTER, 'promoter.test'],
+	[STRANGER, 'stranger.test']
+]);
+
+/**
+ * The app as the press kit pages read it: the services, with an identity resolver over the accounts' handles (for
+ * pages under `/@<handle>`), DJs' own records, and the site's address.
+ */
+export const kitPageApp = (t: Awaited<ReturnType<typeof createTestServices>>) => ({
+	...t,
+	config: { publicUrl: PUBLIC_URL },
+	identity: {
+		resolve: async (did: string): Promise<ResolvedIdentity> => {
+			if (!HANDLES.has(did)) throw new Error(`could not resolve ${did}`);
+
+			return { did, handle: HANDLES.get(did) ?? null, pds: 'https://pds.test', signingKey: 'did:key:z', kemKey: null };
+		},
+		resolveHandle: async (handle: string) => [...HANDLES].find(([, known]) => known === handle)?.[0] ?? null
+	},
+	dj: new DjService(t.indexedRepo, silentLogger),
+	limits: { profileMisses: new RateLimiter(30, 30 / 600) }
+});

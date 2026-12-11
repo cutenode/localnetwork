@@ -901,6 +901,12 @@ fn keys_a_method_doesnt_take_are_refused_by_name() {
     // A method that writes and takes nothing else takes the options alone.
     refused(&s.call(12, "store.gc.plan", json!({ "client": "test" })), "client");
     assert_ne!(kind(&s.call(13, "store.gc.plan", json!({ "overwrite_archive": true }))), "invalid_params");
+    // An edit's own keys, and a request for one track's art or several tracks', are named too.
+    let edit = json!({ "op": "delete_playlist", "playlist": "x", "with_trakcs": true });
+    refused(&s.call(14, "edit.plan", json!({ "drive": a, "edits": [edit] })), "edits[0].with_trakcs");
+    refused(&s.call(15, "art.get", json!({ "drive": a, "trak": 1 })), "trak");
+    refused(&s.call(16, "art.path", json!({ "drive": a, "tracks": [1], "bogus": 1 })), "bogus");
+    assert!(s.call(17, "art.get", json!({ "drive": a, "track": 1 }))["error"].is_null());
     assert!(s.exit().success());
 }
 

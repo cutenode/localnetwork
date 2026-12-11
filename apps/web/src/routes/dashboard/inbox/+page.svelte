@@ -48,7 +48,7 @@
 			<div role="status" aria-label="Loading your inbox"><InboxList loading={4} /></div>
 		{:then { rows, older }}
 			{#if rows.length}
-				<InboxList {rows} />
+				<InboxList {rows} streamed={data.inbox instanceof Promise} />
 				{#if older}<Button variant="secondary" size="sm" href="?before={older}" class="self-start">Older</Button>{/if}
 			{:else}
 				<EmptyState title="Nothing new" body="Booking inquiries, messages and status changes show up here." />

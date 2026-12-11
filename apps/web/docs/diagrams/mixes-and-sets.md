@@ -24,14 +24,15 @@ flowchart TD
   Check -- "valid" --> Root["Blob in the root's repo,<br/>on the mix"]
   Check -- "invalid or unreadable" --> Without["Publishes the mix without it"]
   Root --> Page["/projects/[slug]/mixes/[n]:<br/>getBlob, validated, cached in memory"]
+  Profile --> DjPage["/@[handle]/mixes/[n]:<br/>getBlob from the DJ's repo, validated, cached in memory"]
   Admin["An admin's direct edit"] --> Root
 ```
 
-Source: [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts), [`src/lib/server/services/tracklists.ts`](../../src/lib/server/services/tracklists.ts), [`src/lib/mix/schema.ts`](../../src/lib/mix/schema.ts), [`src/lib/server/services/project-admin.ts`](../../src/lib/server/services/project-admin.ts), [`src/routes/projects/[slug]/mixes/[n]/+page.server.ts`](../../src/routes/projects/[slug]/mixes/[n]/+page.server.ts)
+Source: [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts), [`src/lib/server/services/tracklists.ts`](../../src/lib/server/services/tracklists.ts), [`src/lib/mix/schema.ts`](../../src/lib/mix/schema.ts), [`src/lib/server/services/project-admin.ts`](../../src/lib/server/services/project-admin.ts), [`src/routes/projects/[slug]/mixes/[n]/+page.server.ts`](../../src/routes/projects/[slug]/mixes/[n]/+page.server.ts), [`src/lib/server/mix-page.ts`](../../src/lib/server/mix-page.ts)
 
 ## Linking a set to a mix
 
-How a mix links a set its DJ published, and what the page says afterwards. A mix on a project links its managers' sets; one on someone's own profile, their own.
+How a mix links a set its DJ published, and what the page says afterwards. A mix on a project links its managers' sets; one on someone's own profile, their own. HappyView serves only the sets of the DJs staff list.
 
 ```mermaid
 flowchart TD
@@ -56,7 +57,7 @@ Source: [`src/lib/server/services/sets.ts`](../../src/lib/server/services/sets.t
 
 ## DJ stats on a page
 
-How a performer page, a profile or Overview's locallibrary card gets the stats and recent sets DJs publish. The app stores none of it. A profile link with `?tab=` waits for them, and for the projects the person plays in, so the tab it opens works without scripts.
+How a performer page, a profile or Overview's locallibrary card gets the stats and recent sets DJs publish. The app stores none of it. A profile link with `?tab=` waits for them, and for a DJ's press kits and next shows, so the tab it opens works without scripts.
 
 ```mermaid
 flowchart TD
@@ -87,7 +88,7 @@ flowchart TD
   HV --> Set
   Set --> Recording{"Its recording?"}
   Recording -- "fm.plyr.track" --> Plyr["api.plyr.fm: file on audio.plyr.fm,<br/>or plyr's player if it's gated"]
-  Recording -- "dj.recording by an active account<br/>managing an active performer" --> Stream["/media/audio/[did]/[cid]"]
+  Recording -- "dj.recording by an active account<br/>that performs here" --> Stream["/media/audio/[did]/[cid]"]
   Recording -- "none, it won't resolve, or a dj.recording<br/>while pauseRecordingStream is on" --> Links["Its links: archive.org plays directly,<br/>others in their own players"]
   Stream --> Blob["getBlob from the DJ's PDS,<br/>Range answered by the app, nothing stored"]
 ```
@@ -118,11 +119,11 @@ Source: [`src/routes/@[handle]/sets/[rkey]/+page.server.ts`](../../src/routes/@[
 
 ## Charts and artist pages
 
-Support counts come straight from the sets HappyView keeps, and nothing stores them. A listed DJ who manages no active performer doesn't count, and neither does a DJ whose account isn't active. With HappyView down, the pages say so.
+Support counts come straight from the sets HappyView keeps, and nothing stores them. A DJ counts while staff list them and their account is active. With HappyView down, the pages say so.
 
 ```mermaid
 flowchart TD
-  Sets["dj.set records of active performers' managers,<br/>each named track kept by the record script"] --> Sql
+  Sets["dj.set records of listed DJs,<br/>each named track kept by the record script"] --> Sql
   Inactive["The app's list of deactivated,<br/>taken-down and suspended accounts"] -- "inactive param" --> Sql["HappyView's queries group plays in SQL"]
   Sql --> Charts["getCharts"]
   Sql --> Artist["getArtist"]

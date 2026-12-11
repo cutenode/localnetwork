@@ -97,6 +97,15 @@ With `VERIFY_NEXTEST_RERUN=1`, nextest records its runs in its experimental reco
 
 `pnpm verify` runs each app's format, lint, type check, unit tests and build, the `*:tools` format, lint and type checks, knip, and the lexicons' format. `pnpm verify:rust` runs cargo fmt, [cargo-shear](https://github.com/Boshen/cargo-shear), clippy (with no default features too, and on `fuzz/`), the headless sidecar's commands test, the doctests, `cargo doc-strict`, [dist](https://axodotdev.github.io/cargo-dist/)'s plan with the check that only locallibrary is released, [cargo-nextest](https://nexte.st), and clippy for Windows when its target and MinGW are installed. `pnpm verify:repo` runs `pnpm policy`, ast-grep's rule tests and scan, `pnpm test:tools`, Bombadil's install and type check, ShellCheck, typos, taplo, goat's lint and breaking checks of the lexicons, and lychee's offline link check. Both check for the tools in [Setup](#setup) first and stop before the first step, with the install line, when one is missing or Docker isn't running. They warn when typos, taplo or ShellCheck isn't the version `repo-checks.yml` pins, and say what goes unchecked without the Windows target and MinGW (clippy for Windows, which they then skip) or the `sqlcipher` CLI. `pnpm policy` fails when a step of `locallibrary-ci.yml`'s lint job or `repo-checks.yml` is in no verify script's steps and not on the list of CI-only steps in `tools/policy/apps.rego`.
 
+If you change a lexicon in `lexicons/computer/`, run its two checks before you push. They need Go (see [Setup](#setup)), and they're the ones the lexicons job in Repo checks runs:
+
+```bash
+pnpm lexicons:goat lint --lint-level error  # goat's lint
+pnpm lexicons:goat breaking                 # compares them with the published lexicons
+```
+
+A breaking change breaks the records people have already written, and without these it only shows up once the pull request is open.
+
 CI also runs these, which the verify scripts leave out. The website's jobs, after `pnpm -C apps/web exec playwright install chromium`:
 
 ```bash

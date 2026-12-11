@@ -1,11 +1,12 @@
 import { render } from 'vitest-browser-svelte';
 import Page from '../../../routes/+page.svelte';
-import { NEON_TIDE, type LinkChecks } from '#lib/testing/link-matrix.ts';
+import { djSummary } from '#lib/performers.ts';
+import { NEON_LISTED, NEON_PAGE, type LinkChecks } from '#lib/testing/link-matrix.ts';
 import { PAGE_META } from '#lib/testing/page-meta.ts';
 
 const berlin = { place: 'Berlin', lat: 52.52, lng: 13.405, radiusKm: 50 };
 
-// The home page with the socialHome flag on, signed out, with a place picked and Neon Tide playing there.
+// The home page with the socialHome flag on, signed out, with a place picked and Neon playing there.
 export default {
 	pageType: 'Home',
 	render: () =>
@@ -19,15 +20,26 @@ export default {
 				geocoder: false,
 				picked: berlin,
 				network: null,
-				area: Promise.resolve({ place: berlin, shows: [], djs: [{ project: NEON_TIDE, follow: null }] }),
+				area: Promise.resolve({
+					place: berlin,
+					shows: [],
+					djs: [
+						{
+							uri: NEON_LISTED.profile.uri,
+							performer: djSummary(NEON_LISTED),
+							follow: null,
+							mix: { title: 'Tidal Hours', href: `${NEON_PAGE}/mixes/1` }
+						}
+					]
+				}),
 				tracks: Promise.resolve([])
 			},
 			form: null
 		}),
 	links: {
 		'DJs and mixes from your area': [
-			{ name: 'Neon Tide', href: '/projects/neon-tide', within: "Who's playing near Berlin" },
-			{ name: /^Tidal Hours/, href: '/projects/neon-tide/mixes/1' }
+			{ name: 'Neon', href: NEON_PAGE, within: "Who's playing near Berlin" },
+			{ name: /^Tidal Hours/, href: `${NEON_PAGE}/mixes/1` }
 		],
 		'For promoters': [{ name: 'Local Network for promoters', href: '/for/promoters' }]
 	}

@@ -6,7 +6,7 @@ import { BookingPerformers } from '#lib/server/services/booking-performers.ts';
 import { BookingService } from '#lib/server/services/bookings.ts';
 import { ProfileService } from '#lib/server/services/profiles.ts';
 import { ProjectService } from '#lib/server/services/projects.ts';
-import { DJ, pressKitServices, PROMOTER, STRANGER } from '#lib/server/testing/press-kits.ts';
+import { ADMIN, DJ, pressKitServices, PROMOTER, STRANGER } from '#lib/server/testing/press-kits.ts';
 import { callRoute, loadRoute } from '#lib/testing/route-event.ts';
 import { load } from './+layout.server.ts';
 import type { LayoutServerData } from './$types';
@@ -31,13 +31,13 @@ const opened = async (did: string, { app = {}, skey }: { app?: object; skey?: st
 		params: skey ? { skey } : {}
 	});
 
-/** The promoter asks Neon Tide about a show, which tells its managers. Returns the thread's key. */
+/** The promoter asks Neon Tide about a show, which tells them. Returns the thread's key. */
 async function inquiry() {
 	await f.t.turnOn(PROMOTER, 'promoter');
 
 	const space = await f.t.bookings.start({
 		actor: await f.t.viewer(PROMOTER),
-		projectUri: f.project.uri,
+		performerUri: f.team.uri,
 		show: { title: 'Warehouse Night' },
 		message: 'Free on the 12th?'
 	});
@@ -46,13 +46,12 @@ async function inquiry() {
 }
 
 it("streams the projects the account manages and its profile's sections, with its unread count", async () => {
-	await inquiry();
-	await f.t.profiles.save(await f.t.viewer(DJ), {
-		basics: { name: 'Neon' },
-		performer: {},
-		avatar: 'keep',
-		swap: null
+	await f.t.projectAdmin.create({
+		actor: await f.t.viewer(ADMIN),
+		profile: { name: 'Neon Tide', kind: 'solo', genres: ['techno'], location: { city: 'Berlin', country: 'DE' } },
+		managers: [DJ]
 	});
+	await inquiry();
 
 	const data = await opened(DJ);
 
@@ -96,15 +95,13 @@ it('counts what waits on the account while the directory is down', async () => {
 		fetch: async () => new Response(null, { status: 503 })
 	});
 
-	const projects = new ProjectService(f.t.core, down);
 	const profiles = new ProfileService(f.t.core, new IndexedRepo(down, silentLogger, 0), f.t.sets);
 
 	const data = await opened(DJ, {
 		app: {
-			projects,
 			bookings: new BookingService(
 				f.t.core,
-				new BookingPerformers(f.t.core, projects, profiles, f.t.djListings),
+				new BookingPerformers(f.t.core, f.t.performerRegistry, profiles, f.t.djListings),
 				profiles
 			),
 			profiles
@@ -115,21 +112,21 @@ it('counts what waits on the account while the directory is down', async () => {
 	expect((await data.needs).map((row) => row.title)).toEqual(['Reply to Warehouse Night']);
 });
 
-it('opens with the projects and sections left out while the directory is down', async () => {
+it("opens with the projects, the sections and who's waiting on a press kit left out while the directory is down", async () => {
 	const down = new HappyViewClient({
 		url: 'http://happyview.test',
 		fetch: async () => new Response(null, { status: 503 })
 	});
 
-	const app = {
-		projects: new ProjectService(f.t.core, down),
-		profiles: new ProfileService(f.t.core, new IndexedRepo(down, silentLogger, 0), f.t.sets)
-	};
+	const profiles = new ProfileService(f.t.core, new IndexedRepo(down, silentLogger, 0), f.t.sets);
+	const teams = { managedBy: () => profiles.get(DJ).then(() => []) };
+	const app = { projects: new ProjectService(f.t.core, down), profiles, teams };
 
 	const data = await opened(DJ, { app });
 
 	expect(await data.projects).toBeNull();
 	expect(await data.sections).toBeNull();
+	expect(await data.access).toEqual([]);
 });
 
 it('sends someone signed out to sign in', async () => {

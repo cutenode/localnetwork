@@ -5,11 +5,8 @@ import type { BlobJson } from '#lib/server/atproto/repo-client.ts';
 import { silentLogger } from '#lib/server/logger.ts';
 import { ROOT } from '#lib/server/testing/core.ts';
 import { DJ, pressKitServices } from '#lib/server/testing/press-kits.ts';
-import { GET as editorPhoto } from './dashboard/projects/[slug]/press-kits/[rkey]/photos/[cid]/+server.ts';
 import { GET as requestAvatar } from './dashboard/account/requests/[did]/[rkey]/avatar/+server.ts';
-import { GET as oldPhoto } from './epk/[did]/[rkey]/photos/[cid]/+server.ts';
 import { GET as media } from './media/[did]/[cid]/+server.ts';
-import { GET as photo } from './projects/[slug]/press-kits/[rkey]/photos/[cid]/+server.ts';
 
 const PDS = 'https://pds.test';
 
@@ -84,13 +81,6 @@ describe('routes serving stored images', () => {
 		throw new Error(`expected a response, got ${outcome.status}`);
 	};
 
-	/** A press kit published with `image` as its one public photo. */
-	const kitWith = async (image: BlobJson) => {
-		const kit = await f.publish(DJ, { photos: [{ image, alt: 'Live at the warehouse' }] });
-
-		return { slug: f.project.slug, rkey: kit.rkey, cid: image.ref.$link };
-	};
-
 	/** DJ's profile, with `avatar` as its picture. */
 	const profileWith = (avatar: BlobJson) =>
 		f.t.net.client(DJ).putRecord({
@@ -112,28 +102,6 @@ describe('routes serving stored images', () => {
 
 	/** Each route, given a blob of some type to serve, and the query string to ask for it with. */
 	const routes: [string, (bytes: Uint8Array, mimeType: string, query: string) => Promise<Outcome>][] = [
-		[
-			'a press kit photo',
-			async (bytes, mimeType, query) => {
-				const params = await kitWith(await f.t.net.client(DJ).uploadBlob(bytes, mimeType));
-
-				return get(
-					photo,
-					`/projects/${params.slug}/press-kits/${params.rkey}/photos/${params.cid}${query}`,
-					params,
-					null
-				);
-			}
-		],
-		[
-			'a photo in the press kit editor',
-			async (bytes, mimeType, query) => {
-				const params = await kitWith(await f.t.net.client(DJ).uploadBlob(bytes, mimeType));
-				const path = `/dashboard/projects/${params.slug}/press-kits/${params.rkey}/photos/${params.cid}${query}`;
-
-				return get(editorPhoto, path, params, DJ);
-			}
-		],
 		[
 			'a project avatar',
 			async (bytes, mimeType, query) => {
@@ -196,15 +164,6 @@ describe('routes serving stored images', () => {
 		});
 	});
 
-	// Press kits offer their photos as downloads; avatars have no download link.
-	describe.each(routes.slice(0, 2))('%s', (_name, serve) => {
-		it('sends it as an attachment with ?download', async () => {
-			const response = served(await serve(new TextEncoder().encode('a photo'), 'image/jpeg', '?download'));
-
-			expect(response.headers.get('content-disposition')).toBe('attachment');
-		});
-	});
-
 	it("serves an account's blob only as the avatar its indexed profile names, and only through the guarded fetch", async () => {
 		const client = f.t.net.client(DJ);
 		const avatar = await client.uploadBlob(new TextEncoder().encode('an avatar'), 'image/png');
@@ -218,16 +177,5 @@ describe('routes serving stored images', () => {
 
 		unsafe.add(DJ);
 		expect(await djMedia(avatar.ref.$link)).toMatchObject({ status: 404 });
-	});
-
-	it('keeps ?download on an old photo link it sends on', async () => {
-		const params = await kitWith(await f.t.net.client(DJ).uploadBlob(new TextEncoder().encode('a photo'), 'image/png'));
-
-		expect(
-			await get(oldPhoto, `/epk/${ROOT}/${params.rkey}/photos/${params.cid}?download`, { did: ROOT, ...params }, null)
-		).toMatchObject({
-			status: 308,
-			location: `/projects/${params.slug}/press-kits/${params.rkey}/photos/${params.cid}?download`
-		});
 	});
 });
