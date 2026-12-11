@@ -38,8 +38,8 @@ on:
         description: Whether to run the budgets job (ci.yml's locallibrary_budgets paths), alone for a pull request that only changed its tools, or for a merge queue group, so pull requests have their base's numbers.
         type: boolean
         required: true
-      coverage:
-        description: Whether to run the tests and the coverage job, alone for a pull request that only changed its tools (ci.yml's locallibrary_coverage paths).
+      tests:
+        description: Whether to run the test shards and the coverage job, for linux or a pull request that only changed the coverage tools (ci.yml's locallibrary_coverage paths), unless an earlier run of the pull request passed them on the same inputs.
         type: boolean
         required: true
       dist:
@@ -257,8 +257,10 @@ jobs:
   # shards run, and the coverage job merges the shards' profiles and fails below the thresholds in
   # .cargo/config.toml. On a push to main that changed what the caches are keyed on (`cache`), it
   # only builds, for its cache, and in a merge queue group, for the budgets and the Hegel coverage.
+  # A pull request's run skips the shards and coverage, and Hegel's, that an earlier run of it
+  # passed on the same inputs (tools/queue/passes.ts), and builds only for what's left.
   build:
-    if: inputs.linux || inputs.cache || inputs.budgets || inputs.coverage || inputs.hegel
+    if: inputs.linux || inputs.cache || inputs.budgets || inputs.tests || inputs.hegel
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
@@ -289,7 +291,7 @@ jobs:
 
   test:
     needs: build
-    if: inputs.linux || inputs.coverage
+    if: inputs.tests
     strategy:
       fail-fast: false
       matrix:
@@ -936,6 +938,13 @@ jobs:
           name: rust-coverage
           path: coverage.md
           if-no-files-found: ignore
+      # Last, so only a pass is saved, for the shards and this job together: the pull request's next
+      # run on the same inputs, its base's included, skips both.
+      - if: inputs.passes != ''
+        uses: ./.github/actions/passed
+        with:
+          passes: ${{ inputs.passes }}
+          name: locallibrary_tests
 
   # clippy, the doctests and the tests on macOS and Windows, without coverage (Linux's holds the
   # thresholds). The tests run in two shards. clippy and the doctests are a Windows job of their own

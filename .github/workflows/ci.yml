@@ -71,7 +71,6 @@ jobs:
       locallibrary_deny: ${{ steps.scope.outputs.locallibrary_deny }}
       locallibrary_release: ${{ steps.scope.outputs.locallibrary_release }}
       locallibrary_budgets: ${{ steps.scope.outputs.locallibrary_budgets }}
-      locallibrary_coverage: ${{ steps.scope.outputs.locallibrary_coverage }}
       locallibrary_dist: ${{ steps.scope.outputs.locallibrary_dist }}
       locallibrary_windows: ${{ steps.scope.outputs.locallibrary_windows }}
       locallibrary_macos: ${{ steps.scope.outputs.locallibrary_macos }}
@@ -83,6 +82,7 @@ jobs:
       locallibrary_clippy_windows: ${{ steps.scope.outputs.locallibrary_clippy_windows }}
       locallibrary_msrv: ${{ steps.scope.outputs.locallibrary_msrv }}
       locallibrary_hegel: ${{ steps.scope.outputs.locallibrary_hegel }}
+      locallibrary_tests: ${{ steps.scope.outputs.locallibrary_tests }}
       web: ${{ steps.scope.outputs.web }}
       web_verify: ${{ steps.scope.outputs.web_verify }}
       web_docs: ${{ steps.scope.outputs.web_docs }}
@@ -113,12 +113,14 @@ jobs:
       group_base: ${{ steps.main.outputs.sha }}
       passes: ${{ steps.keys.outputs.passes }}
     steps:
-      # A pull request's files come from the API, and its checkout is for its pass keys below. A
-      # push is diffed against the last commit this workflow passed on, so what a failed run didn't
-      # check runs on the next push, and a merge queue group against the commit it goes on top of.
+      # A pull request's files come from the API, and its checkout is for its pass keys below, with
+      # the base its merge commit sits on, which the Rust coverage job's key covers. A push is
+      # diffed against the last commit this workflow passed on, so what a failed run didn't check
+      # runs on the next push, and a merge queue group against the commit it goes on top of.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
       - if: github.event_name != 'pull_request'
         id: base
         uses: ./.github/actions/last-passed
@@ -780,6 +782,13 @@ jobs:
           path: ${{ runner.temp }}/passed
           key: ${{ fromJSON(steps.keys.outputs.passes).locallibrary_hegel }}
           lookup-only: true
+      - if: steps.keys.outputs.passes != ''
+        id: passed_locallibrary_tests
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/passed
+          key: ${{ fromJSON(steps.keys.outputs.passes).locallibrary_tests }}
+          lookup-only: true
       # Whether the group's pull request passed Hegel's coverage on the same inputs, so the group can
       # skip it (LOC-1451). Its marker is scoped to the pull request's merge ref, which a group can't
       # restore from, so this asks GitHub's cache list (tools/queue/passes.ts).
@@ -828,7 +837,7 @@ jobs:
           for name in locallibrary_linux locallibrary_docs locallibrary_cache locallibrary_deny locallibrary_release \
             locallibrary_dist locallibrary_windows locallibrary_macos locallibrary_semver locallibrary_commands locallibrary_fuzz \
             locallibrary_crates locallibrary_budgets locallibrary_coverage web_verify web_docs web_integration web_e2e web_lighthouse \
-            locallibrary_hegel web_docker web_fuzz web_deploy localtoolbox atstore mix_report npm_advisories workflow_lint repo_checks_policy \
+            locallibrary_hegel locallibrary_tests web_docker web_fuzz web_deploy localtoolbox atstore mix_report npm_advisories workflow_lint repo_checks_policy \
             repo_checks_lexicons repo_checks_diagrams repo_checks_bombadil repo_checks_text repo_checks_commits dependency_review; do
             out[$name]=false
           done
@@ -931,6 +940,9 @@ jobs:
           if [ "${out[locallibrary_linux]}" = true ] || { [ "$EVENT" = merge_group ] && { changed locallibrary || changed locallibrary_md; }; }; then
             out[locallibrary_hegel]=true
           fi
+          # The test shards and the coverage job, which only a pull request runs: for the Linux jobs, or
+          # alone for a change to the coverage tools.
+          set_if locallibrary_tests any locallibrary_linux locallibrary_coverage
           set_if repo_checks_knip any repo_checks_policy
           # A leaf job an earlier run of this pull request passed on the same inputs (the passed_ steps
           # found its marker) doesn't run again. Not with `all`: a pull request that changes this
@@ -951,7 +963,7 @@ jobs:
           fi
           # A call starts when one of its jobs has something to do.
           set_if locallibrary any locallibrary_linux locallibrary_lint locallibrary_clippy_windows locallibrary_msrv locallibrary_hegel \
-            locallibrary_cache locallibrary_deny locallibrary_release locallibrary_budgets locallibrary_coverage \
+            locallibrary_tests locallibrary_cache locallibrary_deny locallibrary_release locallibrary_budgets \
             locallibrary_windows locallibrary_macos locallibrary_semver locallibrary_fuzz
           set_if web any web_verify web_docs web_integration web_e2e web_lighthouse web_docker web_fuzz web_deploy
           set_if repo_checks any repo_checks_policy repo_checks_knip repo_checks_lexicons repo_checks_bombadil \
@@ -1026,7 +1038,7 @@ jobs:
       deny: ${{ needs.changes.outputs.locallibrary_deny == 'true' }}
       release: ${{ needs.changes.outputs.locallibrary_release == 'true' }}
       budgets: ${{ needs.changes.outputs.locallibrary_budgets == 'true' }}
-      coverage: ${{ needs.changes.outputs.locallibrary_coverage == 'true' }}
+      tests: ${{ needs.changes.outputs.locallibrary_tests == 'true' }}
       dist: ${{ needs.changes.outputs.locallibrary_dist == 'true' }}
       windows: ${{ needs.changes.outputs.locallibrary_windows == 'true' }}
       macos: ${{ needs.changes.outputs.locallibrary_macos == 'true' }}
