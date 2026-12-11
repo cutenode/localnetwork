@@ -36,12 +36,10 @@ describe('ManageLink', () => {
 			.toHaveAttribute('href', '/dashboard/projects/neon-tide');
 	});
 
-	it('takes other staff to the staff console, and shows nobody else anything', async () => {
+	it("shows anyone who doesn't manage it nothing, staff included", async () => {
 		const { rerender } = await render(ManageLink, { viewer: viewer('did:plc:mod', true), project });
 
-		await expect
-			.element(page.getByRole('link', { name: 'Manage', exact: true }))
-			.toHaveAttribute('href', '/admin/projects/neon-tide');
+		await expect.element(page.getByRole('link', { name: 'Manage', exact: true })).not.toBeInTheDocument();
 		await rerender({ viewer: viewer('did:plc:fan'), project });
 		await expect.element(page.getByRole('link', { name: 'Manage', exact: true })).not.toBeInTheDocument();
 		await rerender({ viewer: null, project });

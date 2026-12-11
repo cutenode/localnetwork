@@ -36,7 +36,7 @@
 
 <Story name="Manager, small" args={{ viewer: viewer('did:plc:neon'), project, size: 'sm' }} />
 
-<Story name="Staff" args={{ viewer: viewer('did:plc:mod', true), project }} />
+<Story name="Staff" args={{ viewer: viewer('did:plc:mod', true), profile: { did: 'did:plc:neon' } }} />
 
 <!-- A visitor gets no link at all, so a frame shows that empty result and gives its screenshot something to hold. -->
 <Story name="Visitor (nothing)" args={{ viewer: null, project }}>
