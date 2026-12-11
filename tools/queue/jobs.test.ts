@@ -321,6 +321,10 @@ const OWN = {
 	repo_checks_knip: [POLICY]
 } satisfies Record<string, string[]>;
 
+// The filters that turn on a job of OWN in a merge queue group whatever its switches do: Hegel's
+// coverage runs on the commit that lands when the group changes the workspace (LOC-1451).
+const IN_GROUP = new Map<string, string[]>([['locallibrary_hegel', ['locallibrary', 'locallibrary_md']]]);
+
 const LINT_STEPS = new Set(['locallibrary_docs', 'locallibrary_dist', 'locallibrary_crates', 'locallibrary_commands']);
 
 describe.skipIf(bash < 4)('what a pull request runs', () => {
@@ -332,9 +336,14 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 		const started = CALLS.filter((call) => on.some((name) => name.startsWith(`${call}_`) && !LINT_STEPS.has(name)));
 		expect(on.filter((name) => CALLS.includes(name)).toSorted()).toEqual(started.toSorted());
 
-		// With no pass found, a job with a switch of its own runs when one it runs on does.
-		for (const [own, parents] of Object.entries(OWN))
-			expect(on.includes(own), own).toBe(parents.some((name) => on.includes(name)));
+		// With no pass found, a job with a switch of its own runs when one it runs on does, or in a
+		// group, when one of its IN_GROUP filters matched.
+		const matched = matching(files);
+
+		for (const [own, parents] of Object.entries(OWN)) {
+			const grouped = event === 'merge_group' && (IN_GROUP.get(own) ?? []).some((name) => matched[name] === 'true');
+			expect(on.includes(own), own).toBe(grouped || parents.some((name) => on.includes(name)));
+		}
 
 		return on.filter((name) => ![...ALWAYS, ...CALLS, ...Object.keys(OWN)].includes(name)).toSorted();
 	};
