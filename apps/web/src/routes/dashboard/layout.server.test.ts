@@ -5,8 +5,7 @@ import { silentLogger } from '#lib/server/logger.ts';
 import { BookingPerformers } from '#lib/server/services/booking-performers.ts';
 import { BookingService } from '#lib/server/services/bookings.ts';
 import { ProfileService } from '#lib/server/services/profiles.ts';
-import { ProjectService } from '#lib/server/services/projects.ts';
-import { ADMIN, DJ, pressKitServices, PROMOTER, STRANGER } from '#lib/server/testing/press-kits.ts';
+import { DJ, pressKitServices, PROMOTER, STRANGER } from '#lib/server/testing/press-kits.ts';
 import { callRoute, loadRoute } from '#lib/testing/route-event.ts';
 import { load } from './+layout.server.ts';
 import type { LayoutServerData } from './$types';
@@ -45,17 +44,11 @@ async function inquiry() {
 	return space.split('/').at(-1)!;
 }
 
-it("streams the projects the account manages and its profile's sections, with its unread count", async () => {
-	await f.t.projectAdmin.create({
-		actor: await f.t.viewer(ADMIN),
-		profile: { name: 'Neon Tide', kind: 'solo', genres: ['techno'], location: { city: 'Berlin', country: 'DE' } },
-		managers: [DJ]
-	});
+it("streams its profile's sections, with its unread count", async () => {
 	await inquiry();
 
 	const data = await opened(DJ);
 
-	expect((await data.projects)?.map((project) => project.profile.name)).toEqual(['Neon Tide']);
 	expect(await data.sections).toEqual({ performer: true, promoter: false });
 	expect(data.unread).toBe(1);
 });
@@ -75,7 +68,6 @@ it('counts what waits on the account, and streams who is waiting on a press kit'
 it('shows every section for an account without a profile', async () => {
 	const data = await opened(PROMOTER);
 
-	expect(await data.projects).toEqual([]);
 	expect(await data.sections).toBeNull();
 	expect(data.unread).toBe(0);
 });
@@ -112,7 +104,7 @@ it('counts what waits on the account while the directory is down', async () => {
 	expect((await data.needs).map((row) => row.title)).toEqual(['Reply to Warehouse Night']);
 });
 
-it("opens with the projects, the sections and who's waiting on a press kit left out while the directory is down", async () => {
+it("opens with the sections and who's waiting on a press kit left out while the directory is down", async () => {
 	const down = new HappyViewClient({
 		url: 'http://happyview.test',
 		fetch: async () => new Response(null, { status: 503 })
@@ -120,11 +112,9 @@ it("opens with the projects, the sections and who's waiting on a press kit left 
 
 	const profiles = new ProfileService(f.t.core, new IndexedRepo(down, silentLogger, 0), f.t.sets);
 	const teams = { managedBy: () => profiles.get(DJ).then(() => []) };
-	const app = { projects: new ProjectService(f.t.core, down), profiles, teams };
 
-	const data = await opened(DJ, { app });
+	const data = await opened(DJ, { app: { profiles, teams } });
 
-	expect(await data.projects).toBeNull();
 	expect(await data.sections).toBeNull();
 	expect(await data.access).toEqual([]);
 });

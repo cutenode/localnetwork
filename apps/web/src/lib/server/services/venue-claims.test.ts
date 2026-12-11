@@ -43,8 +43,6 @@ describe('venue claims', () => {
 		expect(request).toMatchObject({
 			kind: 'claim',
 			status: 'pending',
-			projectUri: null,
-			project: null,
 			venue: { key: venue.skey, name: 'Tresor' },
 			record: { kind: 'claim', space: venue.space, claim: evidence }
 		});

@@ -23,7 +23,7 @@
 			<h2 class="text-emphasis">Verify an account</h2>
 			<div>
 				<HandleInput name="subject" label="Handle or DID" required bind:value={subject} />
-				<p class="hint">For project managers. Uses their handle and display name as they are now. A rename turns the badge off until you re-issue it.</p>
+				<p class="hint">For performers. Uses their handle and display name as they are now. A rename turns the badge off until you re-issue it.</p>
 			</div>
 			<button class="btn-primary w-full">Verify</button>
 		</form>

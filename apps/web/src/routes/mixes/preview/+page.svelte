@@ -81,7 +81,7 @@
 			{#if error}<p class="notice notice-error" role="alert">{error}</p>{/if}
 			<p class="text-small text-muted">
 				No export yet? <button type="button" class="link inline-flex cursor-pointer items-center gap-1" onclick={loadSample}><Sparkles class="size-3.5" />See a sample</button>. To show a report on your profile, add the file to a mix
-				when you <a class="link" href="/dashboard/projects/new">list</a> or edit your project.
+				when you <a class="link" href="/dashboard/profile">edit your profile</a>.
 			</p>
 		</div>
 	{/if}
