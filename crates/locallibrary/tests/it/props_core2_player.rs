@@ -97,6 +97,12 @@ fn prop_a_contact_with_nothing_to_contact_is_refused(tc: TestCase) {
     let playlist = tc.draw(gs::booleans());
     let e = player::set_contact(&mut d, contact, playlist, &Ctx::silent()).unwrap_err();
     assert_eq!(e.code(), "invalid");
+    // Blank says so, and a line break or other control character says that, not that it's blank.
+    let said = match contact.trim().is_empty() {
+        true => "give an email address, phone number or name to contact",
+        false => "the contact can't hold a line break or other control characters",
+    };
+    assert_eq!(e.to_string(), said, "{contact:?}");
     assert_eq!(fs::read_dir(&root).unwrap().count(), 0, "nothing written");
 }
 

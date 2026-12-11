@@ -8,8 +8,7 @@ export default function handle(input: RecordEvent, ctx: RecordCtx) {
 	return skipOnError(input.uri, () => {
 		// A delete needs no script variables, so it applies even with them unset.
 		if (input.action === 'delete') return true;
-		const root = rootDid(ctx.env);
 
-		return keepFollow(input, root, rootReads(root));
+		return keepFollow(input, rootReads(rootDid(ctx.env)));
 	});
 }

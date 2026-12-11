@@ -461,10 +461,17 @@ others have is refused. Pressing the key an action came with puts it back as it 
 back to their defaults" in the palette puts every key back, after listing what changes.
 
 A key is one character as typed (a capital is shift and the letter), a named key (`space`,
-`pageup`, `f5`), `shift-` and a named key (`shift-up`), or `ctrl-` and a letter. `alt-` keys and
-keys pressed one after another can't be used. Nor can `esc`, `ctrl-c`, `?` and `:`, or `ctrl-h`,
-`ctrl-i` and `ctrl-m`, which terminals send as `backspace`, `tab` and `enter`. The keys the player
-comes with stay single lowercase keys. Wherever the player shows a key (the footer, the help, the
+`pageup`, `f5`), `shift-` and a named key (`shift-up`), or `ctrl-`, `alt-` or `mod-` and a letter.
+`mod-` is cmd on macOS and ctrl elsewhere, so a key set on a Mac works the same way on Linux. cmd
+comes through only from a terminal with the kitty keyboard protocol (kitty, WezTerm, Ghostty, or
+iTerm2 with CSI u reporting on), which the player turns on while it runs; in any other terminal,
+Terminal.app included, `mod-` is ctrl. `alt-` is option on macOS. Where option types characters
+(`option-k` typing `˚`), the Keys screen keeps the character it typed, not `alt-k`. The Keys screen
+and the help name each modifier as it works in your terminal, and say when cmd or option doesn't
+work as a modifier there. Keys pressed one after another can't be used. Nor can `esc`, `ctrl-c`, `?` and `:`, `ctrl-h`, `ctrl-i` and `ctrl-m`,
+which terminals send as `backspace`, `tab` and `enter`, or the terminal apps' own cmd shortcuts:
+`mod-` and `c`, `v`, `q`, `w`, `t`, `n`, `h`, `m` or a comma. The keys the player comes with stay
+single lowercase keys. Wherever the player shows a key (the footer, the help, the
 palette, the tab numbers, the actions menu's letters) it shows yours; the tables below are the keys
 it comes with.
 

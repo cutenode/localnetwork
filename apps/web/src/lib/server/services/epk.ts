@@ -22,15 +22,21 @@ import {
 	type EpkRequestView,
 	type EpkView,
 	grantVia,
-	MAX_EPKS_PER_PROJECT,
+	MAX_EPKS_PER_PERFORMER,
 	readRule,
 	ruleFor
 } from '#lib/epk.ts';
 import { writerLangs } from '#lib/locale.ts';
 import { BSKY_FOLLOW, COLLECTION, EPK_CONTENT_KEY, SPACE_TYPE } from '#lib/nsid.ts';
-import type { ProjectView, Viewer } from '#lib/types.ts';
-import { RecordValidationError, validateRecord } from '../atproto/lexicons';
-import { listAllSpaceRecords, memberSpacePolicy, type RepoClient, type StoredRecord } from '../atproto/repo-client';
+import type { PerformerTeam, ProfileRecord, Viewer } from '#lib/types.ts';
+import { isValidRecord, RecordValidationError, validateRecord } from '../atproto/lexicons';
+import {
+	listAllSpaceRecords,
+	memberSpacePolicy,
+	type RecordRef,
+	type RepoClient,
+	type StoredRecord
+} from '../atproto/repo-client';
 import {
 	epkRequestSpace,
 	epkSpace,
@@ -41,16 +47,17 @@ import {
 	rkeyOf,
 	spaceOfRecord
 } from '../atproto/spaces';
-import { type Core, ForbiddenError, NotFoundError, UserError } from '../core';
+import { type Core, NotFoundError, UserError } from '../core';
 import { nowIso } from '../db';
 import type { EpkRequestRow } from '../db/schema';
 import { EPK_PHOTO_MAX_BYTES } from '../forms/epk';
 import type { DirectoryRecord } from '../happyview/client';
 import type { IndexedRepo } from '../happyview/indexed';
+import { parsePerformerUri } from '../performer-uri';
 import { EpkDrafts } from './epk-drafts';
 import { cidOf, toJson } from './epk-fields';
 import { spaceWriter } from './own-repo';
-import type { ProjectService } from './projects';
+import type { PerformerTeams } from './performer-teams';
 import { actorRole } from './requests';
 import { ensureRootSpace } from './space-members';
 
@@ -59,20 +66,20 @@ const FRESH_MS = 60_000;
 
 const FOLLOWS_FRESH_MS = 10 * 60_000;
 
-/** How long HappyView gets to re-read a manager's follows before the cached ones are dropped anyway. */
+/** How long HappyView gets to re-read someone's follows before the cached ones are dropped anyway. */
 const FOLLOWS_REINDEX_MS = 60_000;
 
 /** Pages of 100 follows read before giving up on finding someone; 5,000 follows. */
 const FOLLOW_PAGES = 50;
 
 /**
- * Whether a press kit's "people you follow" rule can differ from anyone's, the only case its project's managers'
- * follows are read in, and so the only projects whose managers' follows HappyView keeps
- * (happyview/dashboard/app.bsky.graph.follow.ts checks the same).
+ * Whether a press kit's "people you follow" rule can differ from anyone's, the only case its performer's follows are
+ * read in, and so the only performers whose follows HappyView keeps (happyview/dashboard/app.bsky.graph.follow.ts
+ * checks the same).
  */
 export const readsFollows = (record: Pick<EpkRecord, 'access'>) => record.access.following !== record.access.anyone;
 
-export type PressKit = { epk: EpkView; project: ProjectView };
+export type PressKit = { epk: EpkView; owner: PerformerTeam };
 
 /** A grant as its record holds it. */
 export type GrantInput = { subject: string; via: 'auto' | 'approved' | 'invited'; request?: string; createdAt: string };
@@ -83,7 +90,7 @@ const newestFirst = (a: EpkView, b: EpkView) =>
 	(b.record.updatedAt ?? b.record.createdAt).localeCompare(a.record.updatedAt ?? a.record.createdAt);
 
 /**
- * A grant's record key in its project's request space: the press kit's key, then the subject's DID with every "%" as
+ * A grant's record key in its performer's request space: the press kit's key, then the subject's DID with every "%" as
  * "~". A record key can't hold a "%" and no DID holds a "~", so each press kit and subject gets a valid key of its own.
  */
 export const grantKey = (kitRkey: string, subject: string): string => `${kitRkey}:${subject.replaceAll('%', '~')}`;
@@ -94,7 +101,7 @@ export async function deleteAt(root: RepoClient, uri: string): Promise<void> {
 	await root.deleteSpaceRecord({ space: spaceOfRecord(uri)!, collection, rkey });
 }
 
-/** The press kit record a press kit's space belongs to: the one under the same key in its authority's repo. */
+/** The press kit record a press kit's space belongs to: the one under the same key in the root's repo. */
 function kitOfSpace(space: string): string {
 	const { authority, skey } = parseSpaceUri(space)!;
 
@@ -102,14 +109,15 @@ function kitOfSpace(space: string): string {
 }
 
 /**
- * Press kits, which belong to their project. The root account holds each one: the public record in its repo and the
- * rest in a space per press kit, whose readers are the project's managers and the people granted access. Requests to
- * see one, and the root's grant records, go into a space per project that only its managers read, so nobody asking or
- * let in sees anyone else's. Managers change a press kit through drafts ({@link EpkDrafts}), and any of them answers
- * requests and grants access, which the root writes as a decision record, and a grant record plus a place in the press
- * kit's space, so answers and access are on the protocol, not in this app's database. Every press kit is read through
- * HappyView (happyview/src/lexicons/computer/localnetwork/epk.index.ts), strictly where a write or an access decision
- * depends on it, so a HappyView that's down fails those instead of reading as no press kit.
+ * Press kits, which belong to a performer: a DJ under their own name ({@link PerformerTeams}). The root
+ * account holds each one: the public record in its repo and the rest in a space per press kit, whose readers are the
+ * people who hold presskits.manage for the performer and the people granted access. Requests to see one, and the
+ * root's grant records, go into a space per performer that only those people read, so nobody asking or let in sees
+ * anyone else's. They change a press kit through drafts ({@link EpkDrafts}), and any of them answers requests and
+ * grants access, which the root writes as a decision record, and a grant record plus a place in the press kit's space,
+ * so answers and access are on the protocol, not in this app's database. Every press kit is read through HappyView
+ * (happyview/src/lexicons/computer/localnetwork/epk.index.ts), strictly where a write or an access decision depends on
+ * it, so a HappyView that's down fails those instead of reading as no press kit.
  */
 export class EpkService {
 	readonly drafts: EpkDrafts;
@@ -120,62 +128,59 @@ export class EpkService {
 
 	constructor(
 		private readonly core: Core,
-		private readonly projects: ProjectService,
+		readonly teams: PerformerTeams,
 		/**
-		 * Where press kits and managers' Bluesky follows are read (happyview/src/lexicons/computer/localnetwork/epk.index.ts
+		 * Where press kits and their people's Bluesky follows are read (happyview/src/lexicons/computer/localnetwork/epk.index.ts
 		 * and happyview/dashboard/app.bsky.graph.follow.ts), and their writes waited for.
 		 */
 		readonly indexed: IndexedRepo,
 		private readonly resolveIdentifier: (identifier: string) => Promise<string>,
 		private readonly now: () => number = Date.now
 	) {
-		this.drafts = new EpkDrafts(core, this);
+		this.drafts = new EpkDrafts(core, this, teams);
 	}
 
-	/** The press kits of a project for its pages, newest first. */
-	async forProject(project: ProjectView): Promise<EpkView[]> {
-		return (await this.kits(project)).slice(0, MAX_EPKS_PER_PROJECT);
-	}
-
-	/**
-	 * Every press kit of a project. `strict` for a write that counts them: read fresh, and fail when HappyView can't
-	 * answer.
-	 */
-	async kits(project: ProjectView, strict = false): Promise<EpkView[]> {
-		return (await this.rootKits(strict)).filter((epk) => epk.record.project === project.uri).sort(newestFirst);
+	/** A performer's press kits for its pages, newest first. */
+	async forTeam(team: PerformerTeam): Promise<EpkView[]> {
+		return (await this.kits(team)).slice(0, MAX_EPKS_PER_PERFORMER);
 	}
 
 	/**
-	 * A press kit of `project` by its key, for the project's pages and dashboard. Every change to one and every access
-	 * decision starts here, so a HappyView that's down fails this rather than reading as a press kit that isn't there.
+	 * Every press kit the root holds for a performer, newest first. `strict` for a write that counts them: read fresh,
+	 * and fail when HappyView can't answer.
 	 */
-	async get(project: ProjectView, rkey: string): Promise<PressKit | null> {
+	async kits(team: PerformerTeam, strict = false): Promise<EpkView[]> {
+		return (await this.rootKits(strict)).filter((epk) => epk.record.performer === team.uri).sort(newestFirst);
+	}
+
+	/**
+	 * A press kit of `team` by its key, for its pages and dashboard. Every change to one and every access decision
+	 * starts here, so a HappyView that's down fails this rather than reading as a press kit that isn't there.
+	 */
+	async get(team: PerformerTeam, rkey: string): Promise<PressKit | null> {
 		if (!TID.is(rkey)) return null;
 		const epk = await this.rootKit(rkey);
 
-		return epk?.record.project === project.uri ? { epk, project } : null;
-	}
-
-	/** A press kit the root holds and its project, by the press kit's key. Null for a hidden project. */
-	async locate(rkey: string): Promise<PressKit | null> {
-		if (!TID.is(rkey)) return null;
-		const epk = await this.rootKit(rkey);
-
-		if (!epk) return null;
-		const project = await this.projects.byUri(epk.record.project);
-
-		if (!project || project.status === 'hidden') return null;
-
-		return { epk, project };
+		return epk?.record.performer === team.uri ? { epk, owner: team } : null;
 	}
 
 	/**
-	 * A project's press kits for its dashboard, each with the managers' drafts of it, plus the drafts of press kits that
+	 * A press kit by its key with the performer it names, for a page that only has the key, or null when it names none.
+	 */
+	async byKey(rkey: string): Promise<PressKit | null> {
+		const epk = TID.is(rkey) ? await this.rootKit(rkey) : null;
+		const owner = epk && (await this.teams.byUri(epk.record.performer));
+
+		return epk && owner ? { epk, owner } : null;
+	}
+
+	/**
+	 * A performer's press kits for its dashboard, each with its people's drafts of it, plus the drafts of press kits that
 	 * aren't published (new ones, or ones deleted since the draft started).
 	 */
-	async dashboard(project: ProjectView): Promise<EpkDashboard> {
-		const kits = await this.kits(project);
-		const drafts = await this.drafts.list(project, kits);
+	async dashboard(team: PerformerTeam): Promise<EpkDashboard> {
+		const kits = await this.kits(team);
+		const drafts = await this.drafts.list(team, kits);
 
 		// A draft of a new press kit belongs to none until it's published, whatever key it has.
 		const of = (epk: EpkView) => drafts.filter((draft) => draft.status !== 'new' && draft.rkey === epk.rkey);
@@ -235,9 +240,9 @@ export class EpkService {
 		return blob ? { ...blob, isPublic: false } : null;
 	}
 
-	/** Where `viewer` stands with the private part. Every manager of the project sees all of it. */
+	/** Where `viewer` stands with the private part. Everyone who manages the performer's press kits sees all of it. */
 	async accessState(kit: PressKit, viewer: Viewer | null): Promise<EpkAccessState> {
-		const { epk, project } = kit;
+		const { epk, owner } = kit;
 
 		if (!viewer) {
 			const best = ruleFor(epk.record.access, AUDIENCES);
@@ -245,7 +250,7 @@ export class EpkService {
 			return best === 'none' ? { kind: 'closed' } : { kind: 'signedOut', rule: best };
 		}
 
-		if (project.managers.includes(viewer.did)) return { kind: 'manager' };
+		if (owner.managers.includes(viewer.did)) return { kind: 'manager' };
 		const grant = await this.grantRow(epk.space, viewer.did);
 
 		if (grant) return { kind: 'granted', since: grant.createdAt };
@@ -262,26 +267,41 @@ export class EpkService {
 			return { kind: 'pending', since: latest.createdAt, approved: latest.rule === 'auto' };
 
 		if (latest?.status === 'declined') return { kind: 'declined' };
+
+		// A DJ whose space the index doesn't have yet has nowhere to take requests.
+		if (!owner.key) return { kind: 'closed' };
 		const rule = await this.ruleForViewer(kit, viewer.did);
 
 		return rule === 'none' ? { kind: 'closed' } : { kind: 'canAsk', rule };
 	}
 
-	/** Which audiences `did` is in for this press kit. Everyone signed in is in `anyone`. */
+	/**
+	 * Which audiences `did` is in for this press kit. Everyone signed in is in `anyone`; promoters are profiles with the
+	 * promoter section on.
+	 */
 	async audiences(kit: PressKit, did: string): Promise<Set<Audience>> {
 		const audiences = new Set<Audience>(['anyone']);
 
-		const threads = await this.core.db
-			.selectFrom('bookingThread')
-			.select('projectUri')
-			.where('promoterDid', '=', did)
-			.execute();
+		const [profile, booked] = await Promise.all([
+			this.indexed.getRecord(did, COLLECTION.profile, 'self', { strict: true }),
+			this.core.db
+				.selectFrom('bookingThread')
+				.select('spaceUri')
+				.where('promoterDid', '=', did)
+				.where('projectUri', '=', kit.owner.uri)
+				.executeTakeFirst()
+		]);
 
-		if (threads.length) audiences.add('promoters');
+		const isPromoter =
+			!!profile &&
+			isValidRecord<ProfileRecord>(COLLECTION.profile, profile.value) &&
+			profile.value.promoter !== undefined;
 
-		if (threads.some((thread) => thread.projectUri === kit.project.uri)) audiences.add('bookedWith');
+		if (isPromoter) audiences.add('promoters');
 
-		if (readsFollows(kit.epk.record) && (await this.anyFollows(kit.project.managers, did))) audiences.add('following');
+		if (booked) audiences.add('bookedWith');
+
+		if (readsFollows(kit.epk.record) && (await this.anyFollows([kit.owner.ref.did], did))) audiences.add('following');
 
 		return audiences;
 	}
@@ -313,15 +333,15 @@ export class EpkService {
 			action: 'epk.delete',
 			subject: epk.uri,
 			subjectKind: 'epk',
-			summary: `Deleted the press kit “${epk.record.title}” of ${kit.project.profile.name}`,
-			details: { project: kit.project.uri }
+			summary: `Deleted the press kit “${epk.record.title}” of ${kit.owner.name}`,
+			details: { performer: kit.owner.uri }
 		});
 	}
 
 	/**
-	 * Asks for access. The request goes into the project's request space, which only its managers read, from the asker's
-	 * own PDS (or the root's, on their behalf, when theirs can't write to spaces). When the rules approve it at once,
-	 * the root writes the grant straight away.
+	 * Asks for access. The request goes into the performer's request space, which only its press kit managers read, from
+	 * the asker's own PDS (or the root's, on their behalf, when theirs can't write to spaces). When the rules approve it
+	 * at once, the root writes the grant straight away.
 	 */
 	async request(actor: Viewer, kit: PressKit, input: { message?: string }): Promise<EpkAccessState> {
 		const { epk } = kit;
@@ -340,7 +360,7 @@ export class EpkService {
 
 		if (message) Object.assign(draft, { message, langs: writerLangs() });
 
-		const space = await this.ensureRequestSpace(kit.project);
+		const space = await this.ensureRequestSpace(kit.owner);
 		const { client, onBehalf } = await spaceWriter(this.core, actor);
 
 		if (onBehalf) draft.onBehalfOf = actor.did;
@@ -374,7 +394,7 @@ export class EpkService {
 		return this.accessState(kit, actor);
 	}
 
-	/** One of the project's managers approves or declines a request. */
+	/** Someone who manages the performer's press kits approves or declines a request. */
 	async decide(actor: Viewer, kit: PressKit, requestUri: string, outcome: 'approve' | 'decline'): Promise<void> {
 		await this.assertCanManage(actor, kit);
 		const { epk } = kit;
@@ -407,7 +427,7 @@ export class EpkService {
 		});
 	}
 
-	/** One of the project's managers gives someone access without a request. */
+	/** Someone who manages the performer's press kits gives someone access without a request. */
 	async invite(actor: Viewer, kit: PressKit, identifier: string): Promise<void> {
 		await this.assertCanManage(actor, kit);
 		let did: string;
@@ -418,12 +438,13 @@ export class EpkService {
 			throw new UserError(`Couldn't find @${identifier.trim().replace(/^@/, '')}`);
 		}
 
-		if (kit.project.managers.includes(did)) throw new UserError('Managers of the project already see all of it');
+		if (kit.owner.managers.includes(did))
+			throw new UserError('They manage these press kits, so they already see all of it');
 		await this.grant(kit, { subject: did, via: 'invited' }, actor);
 	}
 
 	/**
-	 * One of the project's managers takes someone's access away: their place in the press kit's space, and the grant
+	 * Someone who manages the performer's press kits takes someone's access away: their place in the press kit's space, and the grant
 	 * record, wherever it is.
 	 */
 	async revoke(actor: Viewer, kit: PressKit, subject: string): Promise<void> {
@@ -434,6 +455,7 @@ export class EpkService {
 		const grant = await this.grantRow(epk.space, subject);
 
 		if (grant) await deleteAt(root, grant.uri);
+
 		await this.core.db
 			.deleteFrom('epkGrant')
 			.where('spaceUri', '=', epk.space)
@@ -450,9 +472,9 @@ export class EpkService {
 		});
 	}
 
-	/** Who's waiting to hear about one of `project`'s press kits, oldest first. */
-	async waiting(project: ProjectView) {
-		const kits = new Map((await this.kits(project)).map((epk) => [epk.uri, epk]));
+	/** Who's waiting to hear about one of `team`'s press kits, oldest first. */
+	async waiting(team: PerformerTeam) {
+		const kits = new Map((await this.kits(team)).map((epk) => [epk.uri, epk]));
 
 		if (!kits.size) return [];
 
@@ -466,11 +488,13 @@ export class EpkService {
 
 		const accounts = await this.core.accounts.views(rows.map((row) => row.requesterDid));
 
-		return rows.flatMap((row) => {
-			const epk = kits.get(row.epkUri);
-
-			return epk ? [{ project, epk, requester: accounts.get(row.requesterDid), createdAt: row.createdAt }] : [];
-		});
+		// Every row names one of `kits`, which the query asked for.
+		return rows.map((row) => ({
+			owner: team,
+			epk: kits.get(row.epkUri)!,
+			requester: accounts.get(row.requesterDid),
+			createdAt: row.createdAt
+		}));
 	}
 
 	async requests(epk: EpkView): Promise<EpkRequestView[]> {
@@ -512,7 +536,7 @@ export class EpkService {
 		}));
 	}
 
-	/** Indexes a request synced from a project's request space, written outside this app. */
+	/** Indexes a request synced from a performer's request space, written outside this app. */
 	async indexRequest(input: { space: string; uri: string; repoDid: string; value: JsonObject }): Promise<void> {
 		const request = epkRequestSchema.safeParse(input.value);
 
@@ -522,7 +546,8 @@ export class EpkService {
 		if (!requester) return;
 		const kit = await this.requestedKit(input.space, request.data.epk);
 
-		if (!kit || kit.project.managers.includes(requester)) return;
+		if (!kit || kit.owner.managers.includes(requester)) return;
+
 		const granted = await this.grantRow(kit.epk.space, requester);
 
 		await this.saveRequest({
@@ -538,8 +563,8 @@ export class EpkService {
 	}
 
 	/**
-	 * Indexes a grant synced from a project's request space, for the root press kit it names when that's one of the
-	 * project's. Only the root grants.
+	 * Indexes a grant synced from a performer's request space, for the root press kit it names when that's one of the
+	 * performer's. Only the root grants.
 	 */
 	async indexGrant(input: { space: string; uri: string; repoDid: string; value: JsonObject }): Promise<void> {
 		const grant = epkGrantSchema.safeParse(input.value);
@@ -552,7 +577,7 @@ export class EpkService {
 	}
 
 	/**
-	 * Indexes the root's decision synced from a project's request space, for one of that project's press kits. Only the
+	 * Indexes the root's decision synced from a performer's request space, for one of that performer's press kits. Only the
 	 * root's count; the projection checks who wrote it.
 	 */
 	async indexDecision(input: { space: string; value: JsonObject }): Promise<void> {
@@ -584,15 +609,6 @@ export class EpkService {
 			.execute();
 	}
 
-	/** The project as the root's repo has it now, when `actor` manages it; access checks shouldn't trust a lagging directory. */
-	async assertManager(actor: Viewer, project: ProjectView): Promise<ProjectView> {
-		const current = await this.projects.current(project.uri);
-
-		if (!current?.managers.includes(actor.did)) throw new ForbiddenError("Only this project's managers can do that");
-
-		return current;
-	}
-
 	/** A press kit the root holds, by its key, as HappyView serves it; a HappyView that's down fails this. */
 	async rootKit(rkey: string): Promise<EpkView | null> {
 		const stored = await this.indexed.getRecord(this.core.rootDid, COLLECTION.epk, rkey, { strict: true });
@@ -601,8 +617,8 @@ export class EpkService {
 	}
 
 	/**
-	 * A press kit's space under the root, created the first time with the project's managers as readers. After that,
-	 * ManagerSpaces keeps them in step with the project, and grants add the rest. Only the root writes to it.
+	 * A press kit's space under the root, created the first time with its performer's press kit managers as readers.
+	 * After that, ManagerSpaces keeps them in step with the performer, and grants add the rest. Only the root writes to it.
 	 */
 	ensureKitSpace(rkey: string, managers: string[]): Promise<string> {
 		return ensureRootSpace(this.core, {
@@ -615,41 +631,47 @@ export class EpkService {
 	}
 
 	/**
-	 * Where people ask to see the project's press kits, and the root keeps its grants: a space under the root that anyone
-	 * signed in can write a request into, created the first time with the project's managers as its only readers. The
-	 * people granted a press kit are members of that press kit's space, never this one, so they can't read each other's
-	 * requests or grants.
+	 * Where people ask to see the performer's press kits, and the root keeps its grants: a space under the root, under
+	 * the performer space's key, that anyone signed in can write a request into, created the first time with its press
+	 * kit managers as its only readers. The people granted a press kit are members of that press kit's space, never this
+	 * one, so they can't read each other's requests or grants.
 	 */
-	ensureRequestSpace(project: ProjectView): Promise<string> {
+	async ensureRequestSpace(team: PerformerTeam): Promise<string> {
+		// A DJ has a key once the index has their own space, which their first draft starts.
+		if (!team.key) throw new UserError("This press kit isn't taking requests right now");
+
 		return ensureRootSpace(this.core, {
 			spaceType: SPACE_TYPE.epkRequests,
-			skey: project.rkey,
+			skey: team.key,
 			policy: memberSpacePolicy({ publicWrite: true }),
-			members: project.managers,
+			members: team.managers,
 			access: { read: true, write: false }
 		});
 	}
 
 	/**
-	 * Writes a grant to a root press kit as the root: the subject as a reader of the press kit's space, then the record
-	 * in the project's request space, where only the managers see who else is let in.
+	 * Writes a grant to a root press kit as the root: the record in the performer's request space, where only its press
+	 * kit managers see who else is let in, then the subject as a reader of the press kit's space. The record goes first,
+	 * so a ManagerSpaces sync that finds the reader there also finds their grant, and keeps them.
 	 */
 	async writeGrant(
-		project: ProjectView,
+		team: PerformerTeam,
 		epk: Pick<EpkView, 'uri' | 'rkey' | 'space'>,
 		grant: GrantInput
-	): Promise<void> {
+	): Promise<RecordRef> {
 		const root = await this.core.root();
-		await root.putMember({ space: epk.space, did: grant.subject, read: true, write: false });
 
 		const ref = await root.putSpaceRecord({
-			space: await this.ensureRequestSpace(project),
+			space: await this.ensureRequestSpace(team),
 			collection: COLLECTION.epkGrant,
 			rkey: grantKey(epk.rkey, grant.subject),
 			record: validateRecord(COLLECTION.epkGrant, toJson({ ...grant, epk: epk.uri }))
 		});
 
+		await root.putMember({ space: epk.space, did: grant.subject, read: true, write: false });
 		await this.saveGrant(epk.space, grant.subject, ref.uri, grant.via, grant.request, grant.createdAt);
+
+		return ref;
 	}
 
 	/**
@@ -707,27 +729,27 @@ export class EpkService {
 	}
 
 	/**
-	 * The managers of projects with a press kit that reads follows, whose follows HappyView keeps. Strict, since the
-	 * re-read that lists them only counts as done once it had them all.
+	 * The people whose follows HappyView keeps: each DJ with a press kit that reads follows. Strict, since the re-read
+	 * that lists them only counts as done once it had them all.
 	 */
 	async followReaders(): Promise<string[]> {
 		const kits = await this.rootKits(true);
-		const reading = new Set(kits.flatMap((epk) => (readsFollows(epk.record) ? [epk.record.project] : [])));
-		const projects = await this.projects.byUris([...reading]);
+		const reading = [...new Set(kits.flatMap((epk) => (readsFollows(epk.record) ? [epk.record.performer] : [])))];
+		const teams = await Promise.all(reading.map((uri) => this.teams.byUri(uri)));
 
-		return [...new Set([...projects.values()].flatMap((project) => project.managers))];
+		return [...new Set(teams.flatMap((team) => (team ? [team.ref.did] : [])))];
 	}
 
 	/**
-	 * HappyView keeps a manager's follows only while a press kit of one of their projects reads them, so when `published`
-	 * is the first of `project`'s that does (`before` lists its press kits until then), it re-reads the follows its
-	 * managers made before. Any cached until that's done may be missing those.
+	 * HappyView keeps someone's follows only while a press kit of their performer reads them, so when `published` is the
+	 * first of `team`'s that does (`before` lists its press kits until then), it re-reads the follows they made before.
+	 * Any cached until that's done may be missing those.
 	 */
-	rereadFollows(project: ProjectView, before: EpkView[], published: Pick<EpkRecord, 'access'>): void {
+	async rereadFollows(team: PerformerTeam, before: EpkView[], published: Pick<EpkRecord, 'access'>): Promise<void> {
 		if (!readsFollows(published) || before.some((epk) => readsFollows(epk.record))) return;
 
-		for (const did of project.managers)
-			void this.indexed.reindex(did, BSKY_FOLLOW, FOLLOWS_REINDEX_MS).then(() => this.follows.delete(did));
+		const { did } = team.ref;
+		void this.indexed.reindex(did, BSKY_FOLLOW, FOLLOWS_REINDEX_MS).then(() => this.follows.delete(did));
 	}
 
 	/** Drops the cached lists, after a write changed one. */
@@ -735,6 +757,7 @@ export class EpkService {
 		this.lists.delete(did);
 	}
 
+	/** Gives someone access, by `actor` or, with none, by the press kit's own rules. */
 	private async grant(kit: PressKit, grant: Omit<GrantInput, 'createdAt'>, actor: Viewer | null): Promise<void> {
 		// Revoking deletes the grant, so the request's answer needs a record of its own. It goes first: a space host that
 		// refuses it (before the decision lexicon is published there) leaves nobody let in and the request open to approve again.
@@ -745,7 +768,7 @@ export class EpkService {
 				'approved',
 				actor?.did ?? this.core.rootDid
 			);
-		await this.writeGrant(kit.project, kit.epk, { ...grant, createdAt: nowIso() });
+		await this.writeGrant(kit.owner, kit.epk, { ...grant, createdAt: nowIso() });
 		await this.core.audit.record({
 			actor: actor?.did ?? this.core.rootDid,
 			actorRole: actor ? actorRole(actor) : 'system',
@@ -758,7 +781,10 @@ export class EpkService {
 		});
 	}
 
-	/** Writes the root's record of a request's answer into the project's request space, and indexes it. */
+	/**
+	 * Writes the root's record of a request's answer into the performer's request space and indexes it. `decidedBy` is
+	 * the person who answered, or the root when the press kit's rules approved it.
+	 */
 	private async writeDecision(
 		kit: PressKit,
 		request: Pick<EpkRequestRow, 'uri' | 'requesterDid'>,
@@ -766,7 +792,7 @@ export class EpkService {
 		decidedBy: string
 	): Promise<void> {
 		const root = await this.core.root();
-		const space = await this.ensureRequestSpace(kit.project);
+		const space = await this.ensureRequestSpace(kit.owner);
 
 		const decision: EpkDecision = {
 			request: request.uri,
@@ -782,6 +808,7 @@ export class EpkService {
 			collection: COLLECTION.epkDecision,
 			record: validateRecord(COLLECTION.epkDecision, toJson(decision))
 		});
+
 		await this.saveDecision(space, decision);
 	}
 
@@ -844,8 +871,9 @@ export class EpkService {
 	}
 
 	/**
-	 * The press kit a record in `space`, a project's request space, is about, or null when it can't be about it there:
-	 * the root's press kit it names, when it's one of that project's.
+	 * The press kit a record in `space`, a performer's request space, is about, or null when it can't be about it there:
+	 * the root's press kit it names, when it's one of that performer's. A request space can sync before its performer's,
+	 * so until that's indexed this throws, and the record's projection runs again later.
 	 */
 	private async requestedKit(space: string, epk: string): Promise<PressKit | null> {
 		const ref = parseSpaceUri(space);
@@ -858,17 +886,25 @@ export class EpkService {
 			named.collection !== COLLECTION.epk
 		)
 			return null;
-		const kit = await this.locate(named.rkey);
+		const kit = TID.is(named.rkey) ? await this.rootKit(named.rkey) : null;
+		const performer = kit && parsePerformerUri(this.core.rootDid, kit.record.performer);
 
-		return kit?.project.rkey === ref.skey ? kit : null;
+		if (!kit || performer?.kind !== 'dj') return null;
+		const owner = await this.teams.byUri(kit.record.performer);
+
+		if (owner?.key && owner.key !== ref.skey) return null;
+
+		if (!owner?.key) throw new Error(`${kit.record.performer} isn't indexed yet`);
+
+		return { epk: kit, owner };
 	}
 
 	/**
-	 * Deletes the requests for the press kit the root wrote on people's behalf, its decisions and its grants. Each row
-	 * goes with its record, and the decisions are read from the root's repo, so a delete that stopped part way picks up
-	 * where it left off. Deleting a record that's gone, with the press kit's space or before, does nothing.
+	 * Deletes the requests for the kit the root wrote on people's behalf, its decisions and its grants. Each row goes
+	 * with its record, and the decisions are read from the root's repo, so a delete that stopped part way picks up where
+	 * it left off. Deleting a record that's gone, with the press kit's space or before, does nothing.
 	 */
-	private async dropRecords({ epk, project }: PressKit): Promise<void> {
+	private async dropRecords({ epk, owner }: PressKit): Promise<void> {
 		const root = await this.core.root();
 		const { db } = this.core;
 		const requests = await db.selectFrom('epkRequest').select('uri').where('epkUri', '=', epk.uri).execute();
@@ -886,20 +922,23 @@ export class EpkService {
 			await db.deleteFrom('epkGrant').where('uri', '=', uri).execute();
 		}
 
-		const space = epkRequestSpace(root.did, project.rkey);
+		if (!owner.key) return;
+		const space = epkRequestSpace(root.did, owner.key);
 
 		if (!(await root.getSpace(space))) return;
 		const decisions = await listAllSpaceRecords(root, { space, repo: root.did, collection: COLLECTION.epkDecision });
 
-		for (const { rkey, value } of decisions)
-			if (value.epk === epk.uri) await root.deleteSpaceRecord({ space, collection: COLLECTION.epkDecision, rkey });
+		for (const { rkey, value } of decisions) {
+			if (value.epk !== epk.uri) continue;
+			await root.deleteSpaceRecord({ space, collection: COLLECTION.epkDecision, rkey });
+		}
 	}
 
 	private async assertCanManage(actor: Viewer, kit: PressKit): Promise<void> {
-		await this.assertManager(actor, kit.project);
+		await this.teams.assertActs(actor, kit.owner, 'presskits.manage');
 	}
 
-	/** Every press kit the root holds, for every project. */
+	/** Every press kit the root holds, for every performer. */
 	private rootKits(strict: boolean): Promise<EpkView[]> {
 		return this.listed(this.core.rootDid, strict);
 	}
@@ -947,15 +986,15 @@ export class EpkService {
 			const parsed = schema.safeParse(validateRecord(collection, value));
 
 			return parsed.success ? parsed.data : null;
-		} catch (error) {
-			if (error instanceof RecordValidationError) return null;
-			throw error;
+		} catch {
+			// validateRecord throws nothing but RecordValidationError (see isValidRecord).
+			return null;
 		}
 	}
 
-	/** Whether any of `managers` follows `did` on Bluesky. */
-	private async anyFollows(managers: string[], did: string): Promise<boolean> {
-		for (const manager of managers) if ((await this.followsOf(manager)).has(did)) return true;
+	/** Whether any of `people` follows `did` on Bluesky. */
+	private async anyFollows(people: string[], did: string): Promise<boolean> {
+		for (const person of people) if ((await this.followsOf(person)).has(did)) return true;
 
 		return false;
 	}

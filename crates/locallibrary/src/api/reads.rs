@@ -209,7 +209,9 @@ pub fn tags_list_cached(cache: &LibraryCache, req: &DriveRef) -> Result<std::syn
 // ---------------------------------------------------------------------------------------------
 
 /// One track (`track`) or several (`tracks`).
-#[derive(Debug, Clone, Deserialize, JsonSchema)]
+// Read through `ArtworkFields`, so a key it doesn't take is refused by name, which serde can't do
+// for an untagged enum. The schema still describes the two shapes.
+#[derive(Debug, Clone, JsonSchema)]
 #[serde(untagged, deny_unknown_fields)]
 pub enum ArtworkRequest {
     One {
@@ -222,6 +224,29 @@ pub enum ArtworkRequest {
         library: LibraryRef,
         tracks: Vec<u32>,
     },
+}
+
+/// [`ArtworkRequest`]'s keys, as sent.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ArtworkFields {
+    #[serde(flatten)]
+    library: LibraryRef,
+    #[serde(default)]
+    track: Option<u32>,
+    #[serde(default)]
+    tracks: Option<Vec<u32>>,
+}
+
+impl<'de> Deserialize<'de> for ArtworkRequest {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        let ArtworkFields { library, track, tracks } = ArtworkFields::deserialize(d)?;
+        match (track, tracks) {
+            (Some(track), None) => Ok(ArtworkRequest::One { library, track }),
+            (None, Some(tracks)) => Ok(ArtworkRequest::Many { library, tracks }),
+            _ => Err(serde::de::Error::custom("give `track` or `tracks`, one of them")),
+        }
+    }
 }
 
 /// A track's artwork in a batch: `image` is `None` when it has none.

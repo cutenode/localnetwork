@@ -4,20 +4,24 @@ import { COLLECTION } from '#lib/nsid.ts';
 import { silentLogger } from '#lib/server/logger.ts';
 import { PlyrClient } from '#lib/server/plyr.ts';
 import { RecordingService } from '#lib/server/services/recordings.ts';
-import { ADMIN, DJ, pressKitServices, STRANGER } from '#lib/server/testing/press-kits.ts';
+import { ADMIN, DJ, STRANGER } from '#lib/server/testing/press-kits.ts';
+import { listedDj } from '#lib/server/testing/performers.ts';
+import { projectServices } from '#lib/server/testing/projects.ts';
 import { callRoute, loadRoute, routeEvent } from '#lib/testing/route-event.ts';
 import type { ProjectView, StrongRef, Viewer } from '#lib/types.ts';
 import type { PageServerData } from './$types';
 import { load } from './+page.server.ts';
 
-let f: Awaited<ReturnType<typeof pressKitServices>>;
+let f: Awaited<ReturnType<typeof projectServices>>;
 
 let project: ProjectView;
 
 let set: StrongRef;
 
 beforeEach(async () => {
-	f = await pressKitServices();
+	f = await projectServices();
+	// The directory serves only the sets of the DJs staff list.
+	await listedDj(f.t, ADMIN, DJ, { name: 'Neon' });
 
 	set = await f.t.net.client(DJ).putRecord({
 		collection: COLLECTION.djSet,

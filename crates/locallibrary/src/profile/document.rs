@@ -203,6 +203,7 @@ pub enum Precision {
 
 /// The DJ's choices about their profile, kept in the store.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ProfilePrefs {
     /// Sections the document includes (`None`: the defaults, see
     /// [`Section::published_by_default`]). One that isn't [publishable](Section::publishable)

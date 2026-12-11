@@ -1,7 +1,7 @@
 import { page } from 'vitest/browser';
 import { expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import type { BookingListThread, ProjectView, ThreadProjects, Viewer } from '#lib/types.ts';
+import type { BookingListThread, PerformerLink, ThreadPerformers, Viewer } from '#lib/types.ts';
 import Page from './+page.svelte';
 import type { PageProps } from './$types';
 
@@ -29,7 +29,7 @@ const thread = (
 	status,
 	title: `Show ${skey}`,
 	showDate: null,
-	project: null,
+	performer: null,
 	promoter: { did: PAT, handle: 'pat.test' },
 	participants: [
 		{ did: PAT, handle: 'pat.test', role: 'promoter' },
@@ -42,23 +42,22 @@ const thread = (
 	...overrides
 });
 
-/** Which act each thread is with: Neon Tide, unless its key is listed under Harbour Lights. */
-const named = (threads: BookingListThread[], harbour: string[] = []): ThreadProjects =>
-	new Map(
-		threads.map(({ space, skey }) => {
-			const slug = harbour.includes(skey) ? 'harbour-lights' : 'neon-tide';
+/** A DJ, by their profile's URI. */
+const dj = (handle: string, name: string): PerformerLink => ({
+	uri: `at://did:plc:${handle}/computer.localnetwork.profile/self`,
+	kind: 'dj',
+	name,
+	href: `/@${handle}.test`,
+	avatarUrl: null
+});
 
-			return [
-				space,
-				{
-					uri: `at://did:plc:root/computer.localnetwork.project/${slug}`,
-					slug,
-					name: harbour.includes(skey) ? 'Harbour Lights' : 'Neon Tide',
-					href: `/projects/${slug}`
-				}
-			];
-		})
-	);
+const NEON_TIDE = dj('neon', 'Neon Tide');
+
+const HARBOUR_LIGHTS = dj('harbour', 'Harbour Lights');
+
+/** Which act each thread is with: Neon Tide, unless its key is listed under Harbour Lights. */
+const named = (threads: BookingListThread[], harbour: string[] = []): ThreadPerformers =>
+	new Map(threads.map(({ space, skey }) => [space, harbour.includes(skey) ? HARBOUR_LIGHTS : NEON_TIDE]));
 
 const data = (
 	did: string,
@@ -71,17 +70,22 @@ const data = (
 	waiting: 0,
 	needs: [],
 	access: Promise.resolve([]),
-	sections: Promise.resolve(null),
 	projects: Promise.resolve([]),
+	sections: Promise.resolve(null),
 	threads,
-	acts: new Set(threads.map(({ skey }) => skey)).size,
+	performerCount: new Set(threads.map(({ skey }) => skey)).size,
 	names: named(threads),
 	...overrides
 });
 
-/** The page's address, filtered to an act when one's given. */
-const at = (project?: string) =>
-	new URL(`https://localnetwork.test/dashboard/bookings${project ? `?project=${project}` : ''}`);
+/** The page's address, filtered to a performer when one's given. */
+const at = (performer?: string) =>
+	new URL(
+		`https://localnetwork.test/dashboard/bookings${performer ? `?performer=${encodeURIComponent(performer)}` : ''}`
+	);
+
+/** The filter's link to a performer's bookings. */
+const filtered = (performer: string) => `/dashboard/bookings?performer=${encodeURIComponent(performer)}`;
 
 const list = (props: PageProps['data'], url = at()) => render(Page, { params: {}, form: null, data: props, url });
 
@@ -114,7 +118,7 @@ it('groups threads by whose turn it is, with a filter once there are several act
 	await expect.element(filter.getByRole('link', { name: 'All' })).toHaveAttribute('aria-current', 'page');
 	await expect
 		.element(filter.getByRole('link', { name: 'Harbour Lights' }))
-		.toHaveAttribute('href', '/dashboard/bookings?project=harbour-lights');
+		.toHaveAttribute('href', filtered(HARBOUR_LIGHTS.uri));
 });
 
 it('says who a booking waits on: the act to a promoter, the handle to a manager', async () => {
@@ -189,9 +193,9 @@ it('puts Settled away, each row saying how it ended', async () => {
 
 it('renders every thread while the directory is slow, and fills the act in when it answers', async () => {
 	const threads = [thread('a', 'open', NEON)];
-	let answer = (_: ThreadProjects) => {};
+	let answer = (_: ThreadPerformers) => {};
 
-	const names = new Promise<ThreadProjects>((resolve) => {
+	const names = new Promise<ThreadPerformers>((resolve) => {
 		answer = resolve;
 	});
 
@@ -206,7 +210,7 @@ it('renders every thread while the directory is slow, and fills the act in when 
 it('filters by the act in the address, and says when it has nothing', async () => {
 	const threads = [thread('a', 'open', NEON), thread('b', 'open', NEON)];
 
-	const url = at('harbour-lights');
+	const url = at(HARBOUR_LIGHTS.uri);
 	const { rerender } = await list(data(PAT, threads, { names: named(threads, ['b']) }), url);
 
 	await expect.element(page.getByText('Show b')).toBeVisible();
@@ -221,7 +225,7 @@ it('filters by the act in the address, and says when it has nothing', async () =
 it('holds the filter until the directory can say which threads match', async () => {
 	const threads = [thread('a', 'open', NEON)];
 
-	await list(data(PAT, threads, { acts: 2, names: new Promise<never>(() => {}) }), at('neon-tide'));
+	await list(data(PAT, threads, { performerCount: 2, names: new Promise<never>(() => {}) }), at(NEON_TIDE.uri));
 
 	await expect.element(page.getByRole('status', { name: 'Loading acts' })).toBeInTheDocument();
 	await expect.element(page.getByRole('status', { name: 'Loading bookings' })).toBeInTheDocument();
@@ -229,13 +233,11 @@ it('holds the filter until the directory can say which threads match', async () 
 });
 
 it('shows every booking when it has no names to filter by, and says so', async () => {
-	await list(data(PAT, [thread('a', 'open', NEON)], { names: null }), at('neon-tide'));
+	await list(data(PAT, [thread('a', 'open', NEON)], { names: null }), at(NEON_TIDE.uri));
 
 	await expect.element(page.getByText('Show a')).toBeVisible();
 	await expect.element(page.getByText(/so this shows every booking/)).toBeVisible();
-	await expect
-		.element(page.getByRole('link', { name: 'Try again' }))
-		.toHaveAttribute('href', '/dashboard/bookings?project=neon-tide');
+	await expect.element(page.getByRole('link', { name: 'Try again' })).toHaveAttribute('href', filtered(NEON_TIDE.uri));
 });
 
 it('works without act names, and says so', async () => {
@@ -253,19 +255,11 @@ it('keeps New inquiry reachable', async () => {
 });
 
 it('gives a DJ and a promoter each a next step when there are no bookings', async () => {
-	// SAFETY: the empty state only reads the first project's slug.
-	const projects = Promise.resolve([{ slug: 'neon-tide' } as ProjectView]);
-	const { rerender } = await list(data(NEON, [], { projects }));
+	const { rerender } = await list(data(NEON, [], { sections: Promise.resolve({ performer: true, promoter: false }) }));
 
 	await expect.element(page.getByRole('heading', { level: 1, name: 'Bookings' })).toBeVisible();
-	await expect.element(page.getByText(/When a promoter sends an inquiry/)).toBeInTheDocument();
-	await expect
-		.element(page.getByRole('link', { name: 'Edit your page' }))
-		.toHaveAttribute('href', '/dashboard/projects/neon-tide');
-	await expect.element(page.getByRole('link', { name: 'Find DJs' })).not.toBeInTheDocument();
-	// A DJ by their own name, with the DJ section on and no project, gets inquiries too.
-	await rerender({ data: data(NEON, [], { sections: Promise.resolve({ performer: true, promoter: false }) }) });
 	await expect.element(page.getByText(/When a promoter sends an inquiry to you/)).toBeInTheDocument();
+	await expect.element(page.getByRole('link', { name: 'Find DJs' })).not.toBeInTheDocument();
 	await expect
 		.element(page.getByRole('link', { name: 'Edit your profile' }))
 		.toHaveAttribute('href', '/dashboard/profile');
@@ -275,7 +269,13 @@ it('gives a DJ and a promoter each a next step when there are no bookings', asyn
 
 const MARA = 'did:plc:mara';
 
-const mara = { uri: `at://${MARA}/computer.localnetwork.profile/self`, slug: null, name: 'Mara', href: '/@mara.test' };
+const mara: PerformerLink = {
+	uri: `at://${MARA}/computer.localnetwork.profile/self`,
+	kind: 'dj',
+	name: 'Mara',
+	href: '/@mara.test',
+	avatarUrl: null
+};
 
 /** A thread with a DJ Find DJs lists, who answers for themself. */
 const withDj = (skey: string, status: string, lastAuthor: string) =>
@@ -286,25 +286,23 @@ const withDj = (skey: string, status: string, lastAuthor: string) =>
 		]
 	});
 
-it('filters threads with a listed DJ by their handle, beside an act', async () => {
+it('filters threads with a listed DJ, beside another DJ', async () => {
 	const threads = [thread('a', 'open', PAT), withDj('b', 'open', PAT)];
-	const names: ThreadProjects = new Map([...named(threads.slice(0, 1)), [threads[1].space, mara]]);
+	const names: ThreadPerformers = new Map([...named(threads.slice(0, 1)), [threads[1].space, mara]]);
 
 	const { rerender } = await list(data(PAT, threads, { names }));
 
 	const filter = page.getByRole('navigation', { name: 'Filter by act' });
-	await expect
-		.element(filter.getByRole('link', { name: 'Mara' }))
-		.toHaveAttribute('href', '/dashboard/bookings?project=@mara.test');
+	await expect.element(filter.getByRole('link', { name: 'Mara' })).toHaveAttribute('href', filtered(mara.uri));
 
-	await rerender({ data: data(PAT, threads, { names }), url: at('@mara.test') });
+	await rerender({ data: data(PAT, threads, { names }), url: at(mara.uri) });
 	await expect.element(page.getByText('Show b')).toBeVisible();
 	await expect.element(page.getByText('Show a')).not.toBeInTheDocument();
 });
 
 it("sorts a listed DJ's bookings by whose turn it is, as an act manager's", async () => {
 	const threads = [withDj('a', 'open', PAT), withDj('b', 'negotiating', MARA)];
-	const names: ThreadProjects = new Map(threads.map(({ space }) => [space, mara]));
+	const names: ThreadPerformers = new Map(threads.map(({ space }) => [space, mara]));
 
 	const { rerender } = await list(data(MARA, threads, { names }));
 

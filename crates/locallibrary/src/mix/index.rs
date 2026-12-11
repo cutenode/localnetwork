@@ -256,6 +256,7 @@ pub fn library_index(
 }
 
 #[derive(Debug, Clone, Default, Serialize, serde::Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct IndexReport {
     /// Tracks in the library.
     pub tracks: usize,

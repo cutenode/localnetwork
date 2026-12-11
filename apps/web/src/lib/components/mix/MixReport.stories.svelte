@@ -1,7 +1,7 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/addon-svelte-csf';
 	import { expect, userEvent, within } from 'storybook/test';
-	import type { MixReport as Report } from '#lib/mix/report.ts';
+	import { colors, type MixReport as Report } from '#lib/mix/report.ts';
 	import { riddenReport, sampleReport } from '#lib/mix/sample.ts';
 	import { light } from '#lib/testing/light.ts';
 	import { phone } from '#lib/testing/viewports.ts';
@@ -18,6 +18,22 @@
 	};
 
 	type Context = { canvasElement: HTMLElement };
+
+	/** `#rrggbb` as the browser reports a color it computed. */
+	const rgb = (hex: string) => `rgb(${[1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16)).join(', ')})`;
+
+	/**
+	 * Light is the palette paper prints in (packages/tokens/theme.css), so the highs take its dark value, in the waveform
+	 * and its key, and the report asks to print its fills, which browsers otherwise leave off paper.
+	 */
+	const inkOnPaper = async ({ canvasElement }: Context) => {
+		const waveform = within(canvasElement).getByRole('img', { name: /^The mix in three bands/ });
+		const key = within(canvasElement).getByText('Highs').querySelector('span')!;
+
+		await expect(getComputedStyle(waveform.querySelectorAll('path')[2]).fill).toBe(rgb(colors.bandsLight.high));
+		await expect(getComputedStyle(key).backgroundColor).toBe(rgb(colors.bandsLight.high));
+		await expect(getComputedStyle(canvasElement.querySelector('article')!).printColorAdjust).toBe('exact');
+	};
 
 	/** Picks a track by clicking its row away from the title, then lets it go from the keyboard on the title. */
 	const pickRow = async ({ canvasElement }: Context) => {
@@ -59,7 +75,7 @@
 
 <Story name="A set" />
 
-<Story name="A set, light" beforeEach={light} />
+<Story name="A set, light" beforeEach={light} play={inkOnPaper} />
 
 <Story name="A long set" args={{ report: longReport }} />
 

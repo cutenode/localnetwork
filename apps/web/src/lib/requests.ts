@@ -1,5 +1,17 @@
 import { CLAIM_RELATIONSHIPS, DJ_CLAIM_RELATIONSHIPS, VENUE_CLAIM_RELATIONSHIPS } from '#lib/taxonomy/options.ts';
-import type { RequestRecord } from '#lib/types.ts';
+import type { RequestRecord, RequestView } from '#lib/types.ts';
+
+type RequestKey = Pick<RequestView, 'repoDid' | 'rkey'>;
+
+// A request's pages name the account that wrote it and its record key: a key is only unique within one account's
+// records, so the key alone could reach someone else's request.
+const requestPath = ({ repoDid, rkey }: RequestKey) => `${repoDid}/${rkey}`;
+
+/** The requester's page for a request. */
+export const requestHref = (request: RequestKey) => `/dashboard/account/requests/${requestPath(request)}`;
+
+/** Staff's review page for a request. */
+export const reviewHref = (request: RequestKey) => `/admin/requests/${requestPath(request)}`;
 
 const DECIDED = new Map(
 	Object.entries({

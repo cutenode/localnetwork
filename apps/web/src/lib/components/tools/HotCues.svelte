@@ -12,13 +12,12 @@
 </script>
 
 <script lang="ts">
-	import { hotkeys } from '#lib/hotkeys.svelte.ts';
 	import { bandColor, phraseBackground, type MixTrack } from '#lib/mix/report.ts';
 	import { cuePoints } from '#lib/tools/cues.ts';
 	import type { Cue } from '#lib/tools/types.ts';
 	import Waveform from '#lib/ui/Waveform.svelte';
 	import Capture from './Capture.svelte';
-	import { captureStage } from './capture-stage.svelte.ts';
+	import { DWELL, captureStage } from './capture-stage.svelte.ts';
 
 	/**
 	 * What a tool does, as hot cues on a real track's waveform: each cue is a tab, and its panel shows
@@ -58,7 +57,7 @@
 
 	// Captures load only once their cue is picked or pointed at for a moment, so passing over cues on
 	// the way to another loads nothing. The one showing stays up, dimmed, until the next has loaded.
-	const stage = captureStage(() => selected, { dwell: 150 });
+	const stage = captureStage(() => selected, { dwell: DWELL });
 
 	const pointing = (i: number) => ({ onpointerenter: () => stage.load(i), onpointerleave: () => stage.load(selected) });
 
@@ -86,14 +85,12 @@
 		event.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role="tab"]')[selected]?.focus();
 	}
 
-	// A cue's number picks it from anywhere on the page, the way a deck's pads answer without being
-	// focused first. Only numbers: the site's own shortcuts are letters (A is /about), so letters still
-	// need a pad focused. Off with the site's shortcuts (the footer's switch, WCAG 2.1.4), and never
-	// while typing. A key a focused pad already took (defaultPrevented) is left alone.
-	function onwindowkeydown(event: KeyboardEvent) {
-		if (!hotkeys.enabled || event.defaultPrevented || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
-
-		if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
+	// A cue's number picks it from anywhere in this widget, its panel included, but only while focus is
+	// in it: a digit typed elsewhere on the page, or in another tool's widget, is left alone. Only
+	// numbers: letters stay the pads' own. A key a focused pad already took (defaultPrevented) is left
+	// alone too.
+	function onsectionkeydown(event: KeyboardEvent) {
+		if (event.defaultPrevented || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
 
 		const number = Number(event.key);
 
@@ -114,9 +111,9 @@
 	});
 </script>
 
-<svelte:window onkeydown={onwindowkeydown} />
-
-<section aria-labelledby="{id}-title" class="@container flex flex-col gap-6 sm:gap-8">
+<!-- It only hears keys bubbling up from its own pads and panel, which are what can take focus in it. -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<section aria-labelledby="{id}-title" onkeydown={onsectionkeydown} class="@container flex flex-col gap-6 sm:gap-8">
 	{#if plain}
 		<h2 id="{id}-title" class="sr-only">What {tool} does</h2>
 	{:else}

@@ -8,82 +8,74 @@ import {
 	type EpkFieldValue,
 	type EpkPhoto,
 	type EpkView,
-	presetFor,
-	pressKitPath
+	presetFor
 } from '#lib/epk.ts';
-import type { ProjectView, Viewer } from '#lib/types.ts';
+import type { PerformerTeam, Viewer } from '#lib/types.ts';
+import { ForbiddenError } from './core';
 import { parseEpkForm } from './forms/epk';
-import { requireManager } from './manage';
-import type { EpkService } from './services/epk';
+import { requireViewer } from './http';
+import type { EpkService, PressKit } from './services/epk';
 import { applyChanges, EPK_FIELDS, fieldsFrom, fieldsOf, photosOf } from './services/epk-fields';
-import type { ProjectService } from './services/projects';
+import type { PerformerTeams } from './services/performer-teams';
 
-/** What the press kit dashboard pages read from `locals`. */
-type Locals = {
-	viewer: Viewer | null;
-	app: { projects: Pick<ProjectService, 'bySlug'>; epks: EpkService };
-};
+/** Who changes a performer's press kits on a page: the signed-in viewer, and the performer they manage them for. */
+export type Managing = { viewer: Viewer; team: PerformerTeam };
 
-/** Where an old `/epk/<did>/<rkey>` link (and `suffix` under it) lives now, by the press kit's key, or a 404. */
-export async function movedPath(epks: EpkService, rkey: string, suffix = ''): Promise<string> {
-	const found = await epks.locate(rkey);
+/**
+ * The viewer and `team` as it is now, when the viewer manages its press kits (PerformerTeams.assertActs): sign-in for
+ * nobody, and a 403 for anyone else, staff included.
+ */
+export async function requireManaging(
+	locals: { viewer: Viewer | null; app: { teams: Pick<PerformerTeams, 'assertActs'> } },
+	url: URL,
+	team: PerformerTeam
+): Promise<Managing> {
+	const viewer = requireViewer(locals, url);
 
-	if (!found) error(404, 'Press kit not found');
-
-	return `${pressKitPath(found.project.slug, found.epk.rkey)}${suffix}`;
+	try {
+		return { viewer, team: await locals.app.teams.assertActs(viewer, team, 'presskits.manage') };
+	} catch (cause) {
+		if (cause instanceof ForbiddenError) error(403, 'Only their team can do that');
+		throw cause;
+	}
 }
 
-/** A press kit of project `slug` for its dashboard pages, which any of the project's managers can change. */
-export async function managedKit(locals: Locals, url: URL, params: { slug: string; rkey: string }) {
-	const { viewer, project } = await requireManager(locals, url, params.slug);
-	const kit = await locals.app.epks.get(project, params.rkey);
-
-	if (!kit) error(404, 'Press kit not found');
-
-	return { viewer, kit };
+/** A press kit of the performer someone manages, for its dashboard pages: a 404 for any other. */
+export async function managedKit(epks: EpkService, { team }: Managing, rkey: string): Promise<PressKit> {
+	return (await epks.get(team, rkey)) ?? error(404, 'Press kit not found');
 }
 
 /**
  * What the editor shows for the press kit `rkey`: the viewer's draft if they have one, laid over the published press
- * kit, and the other managers' drafts of it. A draft of a press kit that isn't published yet opens only for its author.
+ * kit, and the others' drafts of it. A draft of a press kit that isn't published yet opens only for its author.
  */
 export async function loadEditor(
-	locals: Locals,
-	url: URL,
-	params: { slug: string; rkey: string }
+	epks: EpkService,
+	{ viewer, team }: Managing,
+	rkey: string
 ): Promise<{
-	viewer: Viewer;
-	project: ProjectView;
 	epk: EpkView | null;
 	draft: EpkDraftView | null;
 	others: EpkDraftView[];
 	published: EpkFields;
 	fields: EpkFields;
 }> {
-	const { viewer, project } = await requireManager(locals, url, params.slug);
-	const { epks } = locals.app;
-	const { epk, drafts } = await findEntry(epks, project, params.rkey);
-	const draft = drafts.find((item) => item.author.did === viewer.did) ?? null;
+	const { kits, drafts } = await epks.dashboard(team);
+	const kit = kits.find((entry) => entry.epk.rkey === rkey);
+	const epk = kit?.epk ?? null;
+	const mine = kit?.drafts ?? drafts.filter((item) => item.rkey === rkey);
+	const draft = mine.find((item) => item.author.did === viewer.did) ?? null;
 
 	if (!epk && !draft) error(404, 'Press kit not found');
 	const published = epk ? fieldsOf(epk.record, await epks.content(epk)) : {};
 
 	return {
-		viewer,
-		project,
 		epk,
 		draft,
-		others: drafts.filter((item) => item.author.did !== viewer.did),
+		others: mine.filter((item) => item.author.did !== viewer.did),
 		published,
 		fields: draft ? applyChanges(published, draft.changes) : published
 	};
-}
-
-async function findEntry(epks: EpkService, project: ProjectView, rkey: string) {
-	const { kits, drafts } = await epks.dashboard(project);
-	const kit = kits.find((entry) => entry.epk.rkey === rkey);
-
-	return { epk: kit?.epk ?? null, drafts: kit?.drafts ?? drafts.filter((draft) => draft.rkey === rkey) };
 }
 
 /** The photos the form can keep, looked up by CID: the published press kit's and the viewer's draft's. */
@@ -95,20 +87,19 @@ export const editorPhotos = (editor: { published: EpkFields; draft: EpkDraftView
 /** Saves the press kit form as the viewer's draft: new photos go to the repo the draft is written to first. */
 export async function saveDraftForm(
 	epks: EpkService,
-	viewer: Viewer,
-	project: ProjectView,
+	{ viewer, team }: Managing,
 	form: FormData,
 	existingPhotos: EpkPhoto[],
 	rkey?: string
 ): Promise<EpkDraftView | null> {
-	const parsed = await parseEpkForm(form, project.profile.mixes ?? [], existingPhotos);
+	const parsed = await parseEpkForm(form, team.mixes, existingPhotos);
 	const publicPhotos = [...parsed.publicPhotos];
 	const privatePhotos = [...parsed.privatePhotos];
 
 	for (const upload of parsed.uploads) {
 		const photo: EpkPhoto = {
 			image: await epks.drafts.uploadPhoto(viewer, upload.bytes, upload.mimeType),
-			alt: `${project.profile.name}, press photo`
+			alt: `${team.name}, press photo`
 		};
 
 		if (upload.credit) photo.credit = upload.credit;
@@ -127,7 +118,7 @@ export async function saveDraftForm(
 		content: { ...parsed.content, mixes: parsed.privateMixes, photos: privatePhotos }
 	};
 
-	return epks.drafts.save(viewer, project, { rkey, cid: parsed.cid, values });
+	return epks.drafts.save(viewer, team, { rkey, cid: parsed.cid, values });
 }
 
 const FIELD_LABELS: Record<EpkField, string> = {

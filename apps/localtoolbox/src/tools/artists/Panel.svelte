@@ -79,7 +79,8 @@
 
   let { tool, onback }: PanelProps = $props();
 
-  const SORT_HINT = 'by name sorts the list. list order keeps the order you added them.';
+  const SORT_HINT =
+    'by name sorts the list. list order keeps the order you added them. most followed puts the artists with the most followers first.';
 
   const OPEN_HINT = 'everything known about this artist. click a field to copy it.';
 

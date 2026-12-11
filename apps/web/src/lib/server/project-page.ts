@@ -3,7 +3,7 @@ import type { ProjectView } from '#lib/types.ts';
 import { hideUnlessActive } from './active-accounts';
 
 /**
- * Hides an act's pages (its profile, its mixes and its press kits) once none of its managers' accounts is active:
+ * Hides an act's pages (its profile and its mixes) once none of its managers' accounts is active:
  * 410 when every one was deleted, else 404 (see hideUnlessActive).
  */
 export async function hideInactiveProject(app: App.Locals['app'], project: Pick<ProjectView, 'managers' | 'profile'>) {
@@ -16,17 +16,16 @@ export async function hideInactiveProject(app: App.Locals['app'], project: Pick<
 }
 
 /**
- * What a project's public pages (its profile and its press kit) both load: the project, 404 when
+ * What a project's public page loads: the project, 404 when
  * it's hidden from this viewer or 404 or 410 when none of its managers is active (see
  * hideInactiveProject), the booking details for its managers and staff, its managers, and
- * the managers' own DJ records, streamed so a slow PDS never holds the page up. Everyone else sees
- * booking details only in a press kit they have access to, which records the view. Records already
+ * the managers' own DJ records, streamed so a slow PDS never holds the page up. Records already
  * at hand (or no managers to ask) render with the page, so no placeholder comes and goes and moves
  * what's below it.
  */
 export async function loadProjectPage(locals: App.Locals, slug: string) {
 	const { app, viewer } = locals;
-	// With counts, so the press kits and shows streamed in after it hold their room while they load.
+	// With counts, so the DJ records streamed in after it hold their room while they load.
 	const project = await app.projects.bySlug(slug, { counts: true });
 
 	if (!project) error(404, 'No project with that name');

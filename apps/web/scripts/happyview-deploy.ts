@@ -6,7 +6,8 @@
  *
  *   HPY_HV_URL=https://happyview.localnetwork.computer HPY_HV_API_KEY=… pnpm happyview:deploy
  *
- * The key needs scripts:read and scripts:manage, and lexicons:read, beside what `hpy happyview deploy` needs.
+ * The key needs scripts:read and scripts:manage, and lexicons:read, beside what `hpy happyview deploy` needs: project:deploy,
+ * plugins:read and plugins:create.
  */
 import { HappyViewClient } from '../src/lib/server/happyview/client.ts';
 import { dashboardScripts } from './lib/happyview-dashboard-scripts.ts';

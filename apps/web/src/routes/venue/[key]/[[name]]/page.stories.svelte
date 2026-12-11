@@ -12,7 +12,7 @@
 	/**
 	 * A venue's page: where it is, and its upcoming events, waiting for the venue until it confirms them. With events and
 	 * dashboard links, with none, and without coordinates, each at 1280px in the dark palette and at 390px in the light
-	 * one.
+	 * one, and crediting OpenStreetMap, Foursquare and GeoNames for its fields at both widths in both palettes.
 	 */
 	const { Story } = defineMeta({
 		title: 'Pages/Venue',
@@ -37,9 +37,11 @@
 		{ label: 'Settings', href: '/dashboard/venues/3tresor/settings' }
 	];
 
-	const base = { viewer: null, pendingRequests: 0, meta: PAGE_META, venue, events, dashboard: [] };
+	const base = { viewer: null, pendingRequests: 0, meta: PAGE_META, venue, credits: [], events, dashboard: [] };
 
 	const params = { key: '3tresor', name: 'tresor' };
+
+	const credits: PageData['credits'] = ['osm', 'fsq', 'geonames'];
 
 	const shows = (text: string) => async ({ canvasElement }: { canvasElement: HTMLElement }) => {
 		await expect(within(canvasElement).getAllByText(text)[0]).toBeInTheDocument();
@@ -57,3 +59,11 @@
 <Story name="No coordinates" asChild globals={desktop} play={shows('Köpenicker Str. 70, Berlin, DE')}><VenuePage data={{ ...base, venue: { ...venue, geo: null } }} {params} form={null} /></Story>
 
 <Story name="No coordinates, phone, light" asChild globals={phone} beforeEach={light} play={shows('Köpenicker Str. 70, Berlin, DE')}><VenuePage data={{ ...base, venue: { ...venue, geo: null } }} {params} form={null} /></Story>
+
+<Story name="Credits its datasets" asChild globals={desktop} play={shows('OpenStreetMap contributors')}><VenuePage data={{ ...base, credits }} {params} form={null} /></Story>
+
+<Story name="Credits its datasets, light" asChild globals={desktop} beforeEach={light} play={shows('OpenStreetMap contributors')}><VenuePage data={{ ...base, credits }} {params} form={null} /></Story>
+
+<Story name="Credits its datasets, phone" asChild globals={phone} play={shows('OpenStreetMap contributors')}><VenuePage data={{ ...base, credits }} {params} form={null} /></Story>
+
+<Story name="Credits its datasets, phone, light" asChild globals={phone} beforeEach={light} play={shows('OpenStreetMap contributors')}><VenuePage data={{ ...base, credits }} {params} form={null} /></Story>

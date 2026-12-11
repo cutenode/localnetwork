@@ -717,9 +717,24 @@ export type Edit =
    * A My Tag edit (see [`crate::tags`]), its tracks named by file. `tags` edits are recorded
    * this way too.
    */
-  | (TagChange & {
+  | ({
     op: "my_tag";
-  })
+  } & ({
+    action: "add";
+    tag: string;
+    tracks: string[];
+  } | {
+    action: "remove";
+    tag: string;
+    tracks: string[];
+  } | {
+    action: "rename";
+    tag: string;
+    to: string;
+  } | {
+    action: "delete";
+    tag: string;
+  }))
   /**
    * A cue edit (see [`crate::cue_edit`]) on the tracks of these audio files (device paths).
    * `cues` edits are recorded this way too.
@@ -844,27 +859,6 @@ export type HistoryListName = {
   name: string;
   /** Its entries' audio files (device paths), in order. */
   tracks: string[];
-};
-
-/**
- * A My Tag edit as the drive's journal records it (see [`crate::edit::journal`]): tracks by
- * their audio files (device paths), so a replay on a later export, where ids differ, finds them.
- */
-export type TagChange = {
-  action: "add";
-  tag: string;
-  tracks: string[];
-} | {
-  action: "remove";
-  tag: string;
-  tracks: string[];
-} | {
-  action: "rename";
-  tag: string;
-  to: string;
-} | {
-  action: "delete";
-  tag: string;
 };
 
 /**
@@ -1341,12 +1335,30 @@ export type CollectionRef = {
  * `{"op": "copy", "from": {"ids": [12]}}`, `{"op": "auto", "style": "rekordbox"}`.
  */
 export type CueOp =
-  | (SetCue & {
+  /**
+   * Add a cue, or replace the hot cue in its slot (or the memory cue at its position). A replaced
+   * cue keeps its name and colour unless new ones are given.
+   */
+  | {
     op: "set";
-  })
-  | (UpdateCue & {
+    /** The hot cue slot; a memory cue when absent. */
+    hot_cue?: HotCue | null;
+    at: CuePosition;
+    /** Move a time to the nearest beat of the grid. */
+    snap?: boolean;
+    /** Make it a loop this many beats long (a whole number, or 0.5, 0.25...). */
+    loop_beats?: number | null;
+    name?: string | null;
+    /** See [`set_color`]. */
+    color?: string | null;
+  }
+  /** Rename and/or recolour cues (`""` clears a name, `"none"` a colour). */
+  | {
     op: "update";
-  })
+    cue: CueRef;
+    name?: string | null;
+    color?: string | null;
+  }
   | {
     op: "delete";
     cue: CueRef;
@@ -1357,9 +1369,16 @@ export type CueOp =
     from: TrackSelector;
   }
   /** Place the cues a style puts on each track, from its own beat grid and phrases. */
-  | (AutoCues & {
+  | {
     op: "auto";
-  });
+    style: CueStyle;
+    /**
+     * Replace hot cues already in the slots the style uses (by letter). Without it they're kept
+     * and the style's cue there is left out. A memory cue within a bar of the first downbeat is
+     * the track's first cue either way, and is never replaced.
+     */
+    overwrite?: boolean;
+  };
 
 export type PlaylistRestoreRequest = {
   drive: string;
@@ -1939,8 +1958,8 @@ export type NewSet = {
   /** The `at://` URI of the event's `community.lexicon.calendar.event` record. */
   event?: string | null;
   /**
-   * Who they played with: names, or `did:...` for an Atmosphere account. Replaces the list;
-   * empty clears it.
+   * Who they played with: names, or `NAME=did:...` for someone with an Atmosphere account, who
+   * confirms the credit from it (a DID alone is refused). Replaces the list; empty clears it.
    */
   with?: string[] | null;
   /**
@@ -1991,8 +2010,8 @@ export type EditSet = {
   /** The `at://` URI of the event's `community.lexicon.calendar.event` record. */
   event?: string | null;
   /**
-   * Who they played with: names, or `did:...` for an Atmosphere account. Replaces the list;
-   * empty clears it.
+   * Who they played with: names, or `NAME=did:...` for someone with an Atmosphere account, who
+   * confirms the credit from it (a DID alone is refused). Replaces the list; empty clears it.
    */
   with?: string[] | null;
   /**
@@ -5379,9 +5398,24 @@ export type EditOutput =
    * A My Tag edit (see [`crate::tags`]), its tracks named by file. `tags` edits are recorded
    * this way too.
    */
-  | (TagChange & {
+  | ({
     op: "my_tag";
-  })
+  } & ({
+    action: "add";
+    tag: string;
+    tracks: string[];
+  } | {
+    action: "remove";
+    tag: string;
+    tracks: string[];
+  } | {
+    action: "rename";
+    tag: string;
+    to: string;
+  } | {
+    action: "delete";
+    tag: string;
+  }))
   /**
    * A cue edit (see [`crate::cue_edit`]) on the tracks of these audio files (device paths).
    * `cues` edits are recorded this way too.

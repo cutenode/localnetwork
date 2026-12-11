@@ -28,7 +28,7 @@ describe('press kit fields', () => {
 
 	it('applies only the changed fields, dropping the cleared ones', () => {
 		const published = fieldsOf(
-			{ project: 'at://p', title: 'Clubs', headline: 'Old', bio: 'Bio', access, createdAt: '2026-01-01T00:00:00Z' },
+			{ performer: 'at://p', title: 'Clubs', headline: 'Old', bio: 'Bio', access, createdAt: '2026-01-01T00:00:00Z' },
 			{ bio: 'Long', techRider: 'CDJs', updatedAt: '2026-01-01T00:00:00Z' }
 		);
 
@@ -45,7 +45,7 @@ describe('press kit fields', () => {
 			access,
 			content: { bio: 'Long' }
 		});
-		expect(fieldsOf({ project: 'at://p', title: 'T', access, createdAt: '2026-01-01T00:00:00Z' }, null)).toEqual({
+		expect(fieldsOf({ performer: 'at://p', title: 'T', access, createdAt: '2026-01-01T00:00:00Z' }, null)).toEqual({
 			title: 'T',
 			access
 		});
