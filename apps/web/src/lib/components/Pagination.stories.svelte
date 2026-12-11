@@ -4,7 +4,7 @@
 	import { phone } from '#lib/testing/viewports.ts';
 	import Pagination from './Pagination.svelte';
 
-	/** The projects directory, filtered, so the links keep the search and only change the page. */
+	/** Find DJs, filtered, so the links keep the search and only change the page. */
 	const { Story } = defineMeta({
 		title: 'Patterns/Pagination',
 		component: Pagination,

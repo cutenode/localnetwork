@@ -25,7 +25,7 @@ flowchart LR
   App -- "first draft saved" --> Backstage["backstage,<br/>one per performer"]
   App -- "SharedSpaces.create or createAct,<br/>no page calls them yet" --> Shared["performer, party, venue"]
   App -- "first planner read or write" --> Planner["planner, under the<br/>person's own DID"]
-  App -- "nothing yet" --> Details["bookingDetails, one per<br/>performer, root only"]
+  App -- "a DJ's first booking<br/>details save" --> Details["bookingDetails, one per<br/>performer, root only"]
   Four --> Watch["Syncer watches it,<br/>reading with the<br/>root's credential"]
   Booking --> Watch
   Epk --> Watch
@@ -193,14 +193,16 @@ flowchart TD
   Publish["A publish that changes managers"] --> Managers["ManagerSpaces.sync"]
   Hourly["Startup, hourly, System page"] --> All["reconcileManagerSpaces,<br/>from the root's own repo"]
   All --> Managers
-  Managers --> Threads["Booking spaces: leavers go,<br/>new managers join live threads,<br/>the promoter stays"]
-  Managers --> Back["backstage: read and write"]
-  Managers --> Asks["epkRequests: read"]
-  Managers --> Kits["epk spaces: read,<br/>granted people stay"]
+  Managers --> Threads["Booking spaces: who stops answering<br/>its bookings goes, who starts joins live<br/>threads, the promoter and a DJ stay"]
+  Managers --> Back["backstage: press kit managers<br/>read and write"]
+  Managers --> Asks["epkRequests: press kit managers read"]
+  Managers --> Kits["epk spaces: press kit managers read,<br/>granted people stay"]
   Hourly --> Shared["SharedSpaces:<br/>members follow people records"]
   People["A change to a space's people"] --> Shared
+  Shared -- "a DJ's space" --> Teams["PerformerTeams.syncSpaces"]
+  Teams --> Managers
   Boot["Startup, every 5 minutes,<br/>System page"] --> Staff["audit, moderation, staff and<br/>industry spaces: staff join,<br/>leavers go"]
-  Threads -. "only with a root record<br/>naming the performer" .-> Root["Opening record or<br/>booking.create audit entry"]
+  Threads -. "only where the root's opening<br/>record names the performer" .-> Root["Opening record"]
 ```
 
-Source: [`src/lib/server/services/manager-spaces.ts`](../../src/lib/server/services/manager-spaces.ts), [`src/lib/server/services/space-members.ts`](../../src/lib/server/services/space-members.ts), [`src/lib/server/services/shared-spaces.ts`](../../src/lib/server/services/shared-spaces.ts), [`src/lib/server/services/staff.ts`](../../src/lib/server/services/staff.ts)
+Source: [`src/lib/server/services/manager-spaces.ts`](../../src/lib/server/services/manager-spaces.ts), [`src/lib/server/services/performer-teams.ts`](../../src/lib/server/services/performer-teams.ts), [`src/lib/server/services/space-members.ts`](../../src/lib/server/services/space-members.ts), [`src/lib/server/services/shared-spaces.ts`](../../src/lib/server/services/shared-spaces.ts), [`src/lib/server/services/staff.ts`](../../src/lib/server/services/staff.ts)

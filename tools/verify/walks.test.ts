@@ -12,9 +12,10 @@ const bin = (tool: string) => join(import.meta.dirname, '../../node_modules/.bin
 
 const run = (tool: string, args: string[], cwd: string) => spawnSync(bin(tool), args, { cwd, encoding: 'utf8' });
 
-// How many files oxfmt checks with `args` in `cwd`.
+// How many files oxfmt checks with `args` in `cwd`. On one thread: by default it starts one per core to format
+// every file it counts, which tripled the CPU a walk took and slowed the tests running beside it (LOC-1128).
 const formatted = (args: string[], cwd: string) => {
-	const { status, stdout, stderr } = run('oxfmt', ['--check', ...args], cwd);
+	const { status, stdout, stderr } = run('oxfmt', ['--check', '--threads=1', ...args], cwd);
 	// 0 is formatted and 1 is not: either way it looked. 2 is "no files".
 	expect(status, stderr).not.toBe(2);
 

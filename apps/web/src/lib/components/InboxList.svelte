@@ -7,11 +7,13 @@
 	/**
 	 * Someone's inbox, a row per booking or other subject, the latest first. Each row is a form, so opening one marks
 	 * its subject read on the way there, with or without JavaScript. `loading` holds the room of that many rows.
+	 * `streamed` fades the rows in over those placeholders; rows that came with the page show at once, since a fade from
+	 * nothing would hold back their first paint.
 	 */
-	let { rows = [], loading = 0 }: { rows?: InboxSubjectView[]; loading?: number } = $props();
+	let { rows = [], loading = 0, streamed = false }: { rows?: InboxSubjectView[]; loading?: number; streamed?: boolean } = $props();
 </script>
 
-<ol class={['card divide-y divide-line overflow-hidden', !loading && 'list-in']} aria-busy={loading > 0 || undefined}>
+<ol class={['card divide-y divide-line overflow-hidden', streamed && 'list-in']} aria-busy={loading > 0 || undefined}>
 	{#each { length: loading }, row (row)}
 		<li class="flex items-center gap-3 px-4 py-3 sm:gap-4 sm:px-5 sm:py-3.5">
 			<span class="size-8 shrink-0 rounded-sm bg-well motion-safe:animate-pulse"></span>

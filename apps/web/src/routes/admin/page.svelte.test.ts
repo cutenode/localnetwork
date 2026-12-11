@@ -45,7 +45,7 @@ it('gives each latest activity link a target at least 24px tall', async () => {
 			grants: [],
 			pendingRequests: 0,
 			requests: { pending: 0, approved: 0, rejected: 0, changes_requested: 0, withdrawn: 0 },
-			projects: { total: 0, active: 0, unclaimed: 0, cityCount: 0, genres: [], cities: [] },
+			directory: { total: 0, djs: 0, cityCount: 0, genres: [], cities: [] },
 			audit: { total: 2, pending: 0, failed: 0, unsupported: 0 },
 			recent: [entry(2, 'Updated Neon Tide'), entry(1, 'Hid Glow')],
 			syncErrors: 0,

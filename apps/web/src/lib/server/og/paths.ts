@@ -16,7 +16,8 @@ export const cardPaths = {
 	performer: (ref: ShownPerformer['ref'], cid: string) => `${performerBase(ref)}/${cid}.png`,
 	/** The mix lives in the performer's record, so that record's CID names its version. */
 	mix: (ref: ShownPerformer['ref'], n: number, cid: string) => `${performerBase(ref)}/mixes/${n}/${cid}.png`,
-	pressKit: (slug: string, epk: { rkey: string; cid: string }) => `/og/press-kit/${slug}/${epk.rkey}/${epk.cid}.png`,
+	/** A press kit's key is the root's. */
+	pressKit: (epk: { rkey: string; cid: string }) => `/og/press-kit/${epk.rkey}/${epk.cid}.png`,
 	artist: (mbid: string) => `/og/artist/${mbid}.png`,
 	site: '/og/site.png'
 };

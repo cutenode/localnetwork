@@ -7,6 +7,7 @@ import { cacheBriefly, requireFlag } from '#lib/server/http.ts';
 import { pageMeta } from '#lib/server/meta.ts';
 import type { VenueView } from '#lib/server/services/venues.ts';
 import { spacePagePath } from '#lib/space-paths.ts';
+import { venueCredits } from '#lib/venues.ts';
 import type { SpacePerson, Viewer } from '#lib/types.ts';
 import type { PageServerLoad } from './$types';
 
@@ -27,8 +28,8 @@ function dashboardLinks(venue: VenueView, viewer: Viewer, person: SpacePerson | 
 
 /**
  * `/venue/<key>/<name>`: a venue's page, behind `spacePages`. The key finds it and the name is only there to read (ADR
- * 0016), so any other name, or none, is sent on to the current one. It shows where the venue is and the events listed
- * there, but not its owners, who can't choose to show yet (LOC-510).
+ * 0016), so any other name, or none, is sent on to the current one. It shows where the venue is, crediting the datasets
+ * that came from, and the events listed there, but not its owners, who can't choose to show yet (LOC-510).
  */
 export const load: PageServerLoad = async (event) => {
 	const { locals, params, url } = event;
@@ -57,6 +58,7 @@ export const load: PageServerLoad = async (event) => {
 
 	return {
 		venue: { name, address, geo: venue.geo ?? null },
+		credits: venueCredits(venue.sources),
 		events: listed.filter((shown): shown is ListedEvent => !!shown),
 		dashboard: flags.peopleSpaces && viewer ? dashboardLinks(venue, viewer, person, held) : [],
 		meta: pageMeta(app.config.publicUrl, {

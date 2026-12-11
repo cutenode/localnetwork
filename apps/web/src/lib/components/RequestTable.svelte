@@ -3,6 +3,7 @@
 	import Handle from '#lib/components/Handle.svelte';
 	import StatusPill from '#lib/components/StatusPill.svelte';
 	import { requestTitle, timeAgo } from '#lib/format.ts';
+	import { reviewHref } from '#lib/requests.ts';
 	import type { RequestView } from '#lib/types.ts';
 	import ResponsiveTable from '#lib/ui/ResponsiveTable.page-only.svelte';
 
@@ -11,7 +12,7 @@
 </script>
 
 {#snippet title(request: RequestView)}
-	<a class="font-medium text-fg no-underline hover:underline" href="/admin/requests/{request.rkey}">{requestTitle(request)}</a>
+	<a class="font-medium text-fg no-underline hover:underline" href={reviewHref(request)}>{requestTitle(request)}</a>
 	{#if request.record.onBehalfOf}<p class="text-label text-fg-subtle">Filed by root on their behalf</p>{/if}
 {/snippet}
 

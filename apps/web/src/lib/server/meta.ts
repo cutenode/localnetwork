@@ -1,10 +1,9 @@
-import { type EpkRecord, type EpkView, pressKitPath } from '#lib/epk.ts';
 import { type DjSet, setName, setPlace } from '#lib/dj.ts';
 import { formatShowDate, kindLabel, placeLabel, pluralize, profileHref, setHref } from '#lib/format.ts';
 import { type PageImage, type PageMeta, SITE_NAME } from '#lib/meta.ts';
 import { CARD } from '#lib/og/style.ts';
 import { bareMbid } from '#lib/supports.ts';
-import type { AccountView, ProfileView, ProjectView } from '#lib/types.ts';
+import type { AccountView, PerformerTeam, ProfileView, ProjectView } from '#lib/types.ts';
 import { type PageRecords, recordTags } from './meta-records';
 import { isDrawable } from './og/drawable';
 import { cardPaths } from './og/paths';
@@ -103,45 +102,6 @@ export const performerMeta = (publicUrl: string, project: ProjectView): PageMeta
 		...performerPage(project)
 	});
 
-/** A performer's press kits, listed. */
-export const pressKitsMeta = (publicUrl: string, project: ProjectView): PageMeta =>
-	pageMeta(publicUrl, {
-		title: `${project.profile.name} press kit`,
-		description: `Press kit for ${project.profile.name}: ${summary(project.profile)}`,
-		path: `/projects/${project.slug}/press-kits`,
-		...performerPage(project)
-	});
-
-/** What a press kit's metadata reads, all of it from the kit's public part. */
-type PressKitSummary = Pick<EpkView, 'rkey' | 'cid'> & {
-	record: Pick<EpkRecord, 'title' | 'headline'> & { photos?: { image: { ref: { $link: string } }; alt: string }[] };
-};
-
-/** One press kit. Its card shows the first press photo, which is in the public part, or it's the performer's card. */
-export function pressKitMeta(
-	publicUrl: string,
-	project: ProjectView,
-	{ rkey, cid, record }: PressKitSummary
-): PageMeta {
-	const path = pressKitPath(project.slug, rkey);
-	const photo = record.photos?.[0];
-	const page = performerPage(project);
-
-	return pageMeta(publicUrl, {
-		title: `${project.profile.name}: ${record.title}`,
-		description: `${project.profile.name}'s press kit: ${record.headline ?? summary(project.profile)}`,
-		path,
-		...page,
-		image: photo
-			? projectCard(
-					project,
-					cardPaths.pressKit(project.slug, { rkey, cid }),
-					`${[project.profile.name, record.headline].filter(Boolean).join(', ')}, over their press photo${photo.alt ? `: ${photo.alt}` : ''}`
-				)
-			: page.image
-	});
-}
-
 /** Someone's own picture, for a page without a card of its own. */
 const pictureOf = (name: string, avatarUrl: string | null) =>
 	avatarUrl ? { path: avatarUrl, alt: `${name}'s picture` } : undefined;
@@ -165,6 +125,46 @@ export const performerImage = (shown: ShownPerformer) =>
 	pictureOf(shown.name, shown.avatarUrl);
 
 /**
+ * A performer's press kit, under their page. Its card shows its first press photo, which is in the public part, or the
+ * performer's card without one; without a card, their picture. `editing` is its editor, or a new one's, which only the
+ * people who manage it open, so search engines leave it out.
+ */
+export function pressKitMeta(
+	publicUrl: string,
+	team: Pick<PerformerTeam, 'name' | 'avatarUrl'>,
+	kit: {
+		path: string;
+		title: string;
+		headline?: string;
+		editing?: boolean;
+		/** The published press kit, for its card: its key, its version and its public part's first photo. */
+		published?: { rkey: string; cid: string; photo?: { alt: string } };
+	},
+	shown?: ShownPerformer | null
+): PageMeta {
+	const { published } = kit;
+	const photo = published?.photo;
+
+	const image =
+		shown && published && photo
+			? performerCard(
+					shown,
+					cardPaths.pressKit(published),
+					`${[shown.name, kit.headline].filter(Boolean).join(', ')}, over their press photo${photo.alt ? `: ${photo.alt}` : ''}`
+				)
+			: shown && performerCard(shown, cardPaths.performer(shown.ref, shown.cid), performerAlt(shown));
+
+	return pageMeta(publicUrl, {
+		title: kit.editing ? `Editing ${kit.title}` : `${team.name}: ${kit.title}`,
+		description: `${team.name}'s press kit${kit.headline ? `: ${kit.headline}` : ''}`,
+		path: kit.path,
+		type: 'profile',
+		image: image ?? pictureOf(team.name, team.avatarUrl),
+		noindex: !!kit.editing
+	});
+}
+
+/**
  * A person's profile, at their current handle, with a DJ's card (a profile with the performer section) or their
  * picture. An account without a profile record has only its name.
  */
@@ -185,6 +185,27 @@ export function profileMeta(
 		image: profile?.record.performer ? performerImage(djShown(profile)) : pictureOf(name, profile?.avatarUrl ?? null)
 	});
 }
+
+/** A mix's tracklist page, the `n`th mix on its performer's page at `href`, with the mix's card. */
+export const mixMeta = (
+	publicUrl: string,
+	shown: ShownPerformer,
+	href: string,
+	mix: { title: string },
+	n: number,
+	tracks: number
+): PageMeta =>
+	pageMeta(publicUrl, {
+		title: `${mix.title} by ${shown.name}`,
+		description: `The tracklist of ${mix.title} by ${shown.name}: ${pluralize(tracks, 'track')}, when each plays, and how they were mixed.`,
+		path: `${href}/mixes/${n}`,
+		type: 'music.song',
+		image: performerCard(
+			shown,
+			cardPaths.mix(shown.ref, n, shown.cid),
+			`${mix.title} by ${shown.name}, ${pluralize(tracks, 'track')}, with the mix's waveform`
+		)
+	});
 
 /** A DJ's set, at its page under their address, with their picture when they have one. */
 export function setMeta(
@@ -224,8 +245,8 @@ export function artistMeta(publicUrl: string, name: string | null, path: string,
 	});
 }
 
-/** A mix's tracklist page, the nth mix on its performer's page. */
-export const mixMeta = (
+/** A project's mix's tracklist page, the nth mix on its page. */
+export const projectMixMeta = (
 	publicUrl: string,
 	project: ProjectView,
 	mix: { title: string },

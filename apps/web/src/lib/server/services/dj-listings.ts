@@ -1,4 +1,3 @@
-import { AtUri } from '@atproto/syntax';
 import { z } from 'zod';
 import { COLLECTION } from '#lib/nsid.ts';
 import type { Viewer } from '#lib/types.ts';
@@ -34,11 +33,15 @@ export class DjListings {
 		return { uri: found.uri, cid: found.cid, request: parsed.data.request, createdAt: parsed.data.createdAt };
 	}
 
-	/** The DIDs of every DJ staff list. Throws when the directory can't answer. */
-	async listed(): Promise<string[]> {
+	/** The DIDs of every DJ staff list, as the directory has them. */
+	async dids(): Promise<string[]> {
 		const records = await this.repos.listAll(this.core.rootDid, COLLECTION.listingProfile, { strict: true });
 
-		return records.map((record) => new AtUri(record.uri).rkey);
+		return records.flatMap(({ uri, value }) => {
+			const parsed = listingRecord.safeParse(value);
+
+			return parsed.success && uri.endsWith(`/${parsed.data.subject}`) ? [parsed.data.subject] : [];
+		});
 	}
 
 	/**

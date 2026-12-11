@@ -22,16 +22,18 @@ const thread = (status: string): BookingThreadView => ({
 	status,
 	title: 'Closing Night',
 	showDate: null,
-	project: {
-		uri: 'at://did:plc:root/computer.localnetwork.project/2',
-		slug: 'neon-tide',
+	performer: {
+		uri: 'at://did:plc:neon/computer.localnetwork.profile/self',
+		kind: 'dj',
 		name: 'Neon Tide',
-		href: '/projects/neon-tide'
+		href: '/@neon.test',
+		avatarUrl: null
 	},
 	promoter: { did: 'did:plc:pat', handle: 'pat.test' },
 	participants: [
 		{ did: 'did:plc:pat', handle: 'pat.test', role: 'promoter' },
-		{ did: 'did:plc:neon', handle: 'neon.test', role: 'manager' }
+		{ did: 'did:plc:neon', handle: 'neon.test', role: 'performer' },
+		{ did: 'did:plc:cass', handle: 'cass.test', role: 'manager' }
 	],
 	lastAuthor: 'did:plc:pat',
 	lastActivityAt: '2026-10-01T00:00:00Z',
@@ -63,12 +65,13 @@ const data = (
 	waiting: 0,
 	needs: [],
 	access: Promise.resolve([]),
-	sections: Promise.resolve(null),
 	projects: Promise.resolve([]),
-	thread: { ...thread(status), project: null },
-	project: thread(status).project,
+	sections: Promise.resolve(null),
+	thread: { ...thread(status), performer: null },
+	performer: thread(status).performer,
 	events,
 	links: unlinked,
+	receipts: [],
 	...overrides
 });
 
@@ -76,8 +79,8 @@ const open = (did: string, status = 'open', events = [inquiry], overrides: Parti
 	render(Page, { params: { skey: '3kaaaaaaaaaaa' }, data: data(did, status, events, overrides), form: null });
 
 describe('booking thread status', () => {
-	it("gives the project's managers their own moves, and asks before a settling one", async () => {
-		await open('did:plc:neon');
+	it("gives the DJ's managers their own moves, and asks before a settling one", async () => {
+		await open('did:plc:cass');
 
 		for (const name of ['Negotiate', 'Confirm booking', 'Decline'])
 			await expect.element(page.getByRole('button', { name, exact: true })).toBeInTheDocument();
@@ -92,7 +95,7 @@ describe('booking thread status', () => {
 		await expect.element(page.getByRole('button', { name: 'Negotiate' })).toBeInTheDocument();
 	});
 
-	it('lets the promoter withdraw, and confirm only once a manager has answered', async () => {
+	it('lets the promoter withdraw, and confirm only once the DJ has answered', async () => {
 		const { rerender } = await open('did:plc:pat');
 
 		await expect.element(page.getByRole('button', { name: 'Withdraw inquiry' })).toBeInTheDocument();
@@ -113,13 +116,17 @@ describe('booking thread status', () => {
 		await expect.element(page.getByText(/at:\/\//)).not.toBeInTheDocument();
 	});
 
-	it('lets a manager announce a confirmed booking or call it off', async () => {
-		await open('did:plc:neon', 'confirmed');
+	it('lets the DJ announce a confirmed booking or call it off, and their manager only call it off', async () => {
+		const { rerender } = await open('did:plc:neon', 'confirmed');
 
 		await expect
 			.element(page.getByRole('link', { name: 'Announce this show' }))
-			.toHaveAttribute('href', '/dashboard/projects/neon-tide/shows/new?booking=3kaaaaaaaaaaa');
+			.toHaveAttribute('href', '/dashboard/shows/new?booking=3kaaaaaaaaaaa');
 		await expect.element(page.getByRole('button', { name: 'Cancel booking' })).toBeInTheDocument();
+
+		await rerender({ data: data('did:plc:cass', 'confirmed') });
+		await expect.element(page.getByRole('button', { name: 'Cancel booking' })).toBeInTheDocument();
+		await expect.element(page.getByRole('link', { name: 'Announce this show' })).not.toBeInTheDocument();
 	});
 
 	it('takes the move back to the buttons after Back, and keeps the confirm step for one that settles', async () => {
@@ -150,7 +157,7 @@ describe('booking thread status', () => {
 	});
 
 	it('marks a date that went by', async () => {
-		const past = { ...thread('negotiating'), project: null, showDate: '2020-08-01' };
+		const past = { ...thread('negotiating'), performer: null, showDate: '2020-08-01' };
 
 		await open('did:plc:neon', 'negotiating', [inquiry], { thread: past });
 
@@ -164,14 +171,14 @@ describe('whose turn and who wrote', () => {
 		await expect.element(page.getByText('Your turn')).toBeInTheDocument();
 	});
 
-	it('tells a promoter they wait on the act by name, and shows the act speaking as itself', async () => {
+	it('tells a promoter they wait on the DJ by name, and shows the DJ speaking as their page', async () => {
 		const reply = {
 			...event('did:plc:neon', 'message', 'Works for me'),
 			author: { did: 'did:plc:neon', handle: 'neon.test' }
 		};
 
 		await open('did:plc:pat', 'negotiating', [inquiry, reply], {
-			thread: { ...thread('negotiating'), project: null, lastAuthor: 'did:plc:pat' }
+			thread: { ...thread('negotiating'), performer: null, lastAuthor: 'did:plc:pat' }
 		});
 
 		await expect.element(page.getByText(/Waiting on\s+Neon Tide/)).toBeInTheDocument();
@@ -180,16 +187,16 @@ describe('whose turn and who wrote', () => {
 	});
 
 	it("doesn't wait on the directory for the page, and can do without it", async () => {
-		const { rerender } = await open('did:plc:pat', 'open', [inquiry], { project: new Promise<never>(() => {}) });
+		const { rerender } = await open('did:plc:pat', 'open', [inquiry], { performer: new Promise<never>(() => {}) });
 
 		await expect.element(page.getByRole('heading', { level: 1, name: 'Closing Night' })).toBeVisible();
 		await expect.element(page.getByText('Free in December?')).toBeVisible();
-		await rerender({ data: data('did:plc:pat', 'open', [inquiry], { project: null }) });
+		await rerender({ data: data('did:plc:pat', 'open', [inquiry], { performer: null }) });
 		await expect.element(page.getByText(/You and\s+the act/)).toBeInTheDocument();
 	});
 
-	it('holds the announce button until the act is known', async () => {
-		await open('did:plc:neon', 'confirmed', [inquiry], { project: null });
+	it('holds the announce button until the DJ is known', async () => {
+		await open('did:plc:neon', 'confirmed', [inquiry], { performer: null });
 
 		await expect.element(page.getByRole('link', { name: 'Announce this show' })).not.toBeInTheDocument();
 	});
@@ -206,7 +213,7 @@ describe('booking thread shows', () => {
 			.toHaveAttribute('href', '/dashboard/planner/shows/3kplanned');
 		await expect
 			.element(page.getByRole('link', { name: 'Announced show' }))
-			.toHaveAttribute('href', '/projects/neon-tide#shows');
+			.toHaveAttribute('href', '/@neon.test#shows');
 	});
 
 	it('sends whoever announced the show to edit it, and offers no second announcement', async () => {
@@ -214,7 +221,7 @@ describe('booking thread shows', () => {
 
 		await expect
 			.element(page.getByRole('link', { name: 'Announced show' }))
-			.toHaveAttribute('href', '/dashboard/projects/neon-tide/shows/3kshow');
+			.toHaveAttribute('href', '/dashboard/shows/3kshow');
 		await expect.element(page.getByRole('link', { name: 'In your planner' })).not.toBeInTheDocument();
 		await expect.element(page.getByRole('link', { name: 'Announce this show' })).not.toBeInTheDocument();
 	});
@@ -225,25 +232,26 @@ describe('a thread with a listed DJ', () => {
 
 	const mara = {
 		uri: `at://${MARA}/computer.localnetwork.profile/self`,
-		slug: null,
+		kind: 'dj' as const,
 		name: 'Mara',
-		href: '/@mara.test'
+		href: '/@mara.test',
+		avatarUrl: null
 	};
 
 	const withDj = (status: string, lastAuthor = 'did:plc:pat') => ({
 		thread: {
 			...thread(status),
-			project: null,
+			performer: null,
 			lastAuthor,
 			participants: [
 				{ did: 'did:plc:pat', handle: 'pat.test', role: 'promoter' as const },
 				{ did: MARA, handle: 'mara.test', role: 'performer' as const }
 			]
 		},
-		project: mara
+		performer: mara
 	});
 
-	it('gives the DJ the moves and turn an act manager gets, with no show to announce', async () => {
+	it('gives the DJ the moves and turn, and their own show to announce', async () => {
 		const { rerender } = await open(MARA, 'open', [inquiry], withDj('open'));
 
 		await expect.element(page.getByText('Your turn')).toBeInTheDocument();
@@ -253,7 +261,9 @@ describe('a thread with a listed DJ', () => {
 
 		await rerender({ data: data(MARA, 'confirmed', [inquiry], withDj('confirmed', MARA)) });
 		await expect.element(page.getByRole('button', { name: 'Cancel booking' })).toBeInTheDocument();
-		await expect.element(page.getByRole('link', { name: 'Announce this show' })).not.toBeInTheDocument();
+		await expect
+			.element(page.getByRole('link', { name: 'Announce this show' }))
+			.toHaveAttribute('href', '/dashboard/shows/new?booking=3kaaaaaaaaaaa');
 	});
 
 	it("links the promoter to the DJ's page, and lets them confirm once the DJ has answered", async () => {
@@ -264,5 +274,36 @@ describe('a thread with a listed DJ', () => {
 		await expect.element(page.getByRole('link', { name: 'Mara', exact: true })).toHaveAttribute('href', '/@mara.test');
 		await expect.element(page.getByRole('button', { name: 'Confirm booking' })).toBeInTheDocument();
 		await expect.element(page.getByText(/mara\.test/)).not.toBeInTheDocument();
+	});
+});
+
+describe('a staff read', () => {
+	const read = { staff: { did: 'did:plc:mod', handle: 'mod.test' }, at: '2026-10-02T09:15:00Z' };
+
+	it('lets staff read the thread with no reply form or moves, and lists their read', async () => {
+		await open('did:plc:mod', 'negotiating', [inquiry], { receipts: [read] });
+
+		await expect.element(page.getByText("You're reading this as staff.")).toBeInTheDocument();
+		expect(page.getByRole('textbox', { name: 'Message' }).elements()).toHaveLength(0);
+		expect(page.getByRole('button').elements()).toHaveLength(0);
+		await expect
+			.element(page.getByRole('listitem').filter({ hasText: 'mod.test' }))
+			.toMatchTextContent(/@mod\.test · Oct 2, 2026/);
+	});
+
+	it('shows each staff read to both sides, and that there are none', async () => {
+		const { rerender } = await open('did:plc:pat', 'open', [inquiry], { receipts: [read] });
+
+		await expect
+			.element(page.getByText(/and staff can read this\. Both sides see when staff do\./))
+			.toBeInTheDocument();
+		await expect.element(page.getByRole('listitem').filter({ hasText: 'mod.test' })).toBeInTheDocument();
+		await expect.element(page.getByRole('textbox', { name: 'Message' })).toBeInTheDocument();
+
+		await rerender({ data: data('did:plc:neon', 'open', [inquiry], { receipts: [read] }) });
+		await expect.element(page.getByRole('listitem').filter({ hasText: 'mod.test' })).toBeInTheDocument();
+
+		await rerender({ data: data('did:plc:neon') });
+		await expect.element(page.getByText('No staff have read this.')).toBeInTheDocument();
 	});
 });

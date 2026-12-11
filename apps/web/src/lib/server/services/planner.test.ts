@@ -1,6 +1,8 @@
+import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { COLLECTION } from '#lib/nsid.ts';
-import type { ProjectProfile, Viewer } from '#lib/types.ts';
+import { performerUri } from '#lib/server/performer-uri.ts';
+import type { Viewer } from '#lib/types.ts';
 import { plannerSpace } from '../atproto/spaces';
 import { createTestServices, ROOT } from '../testing/core';
 import { PlannerService } from './planner';
@@ -12,14 +14,8 @@ const PROMOTER = 'did:plc:promoter';
 /** An account whose PDS can't write to spaces. */
 const LEGACY = 'did:plc:legacy';
 
-const project = (rkey: string) => `at://${ROOT}/${COLLECTION.project}/${rkey}`;
-
-const profile = (name: string): ProjectProfile => ({
-	name,
-	kind: 'solo',
-	genres: ['house'],
-	location: { city: 'Berlin', country: 'DE', latE6: 52_520_000, lngE6: 13_405_000 }
-});
+/** A DJ, by their profile's URI. */
+const dj = (did: string) => performerUri(ROOT, { kind: 'dj', did });
 
 describe('PlannerService', () => {
 	let t: Awaited<ReturnType<typeof createTestServices>>;
@@ -41,14 +37,14 @@ describe('PlannerService', () => {
 		const admin = await t.viewer(ADMIN);
 		const refusal = 'The planner is for promoters. Turn on I put on shows in your profile first.';
 
-		await expect(t.planner.save(admin, project('3first'))).rejects.toThrow(refusal);
+		await expect(t.planner.save(admin, dj('did:plc:first'))).rejects.toThrow(refusal);
 		await expect(t.planner.shows(admin)).rejects.toThrow(refusal);
 		expect(t.net.spaces.has(plannerSpace(ADMIN))).toBe(false);
 
 		await t.turnOn(ADMIN, 'promoter');
-		await t.planner.save(admin, project('3first'));
+		await t.planner.save(admin, dj('did:plc:first'));
 
-		expect((await t.planner.saves(admin)).map((save) => save.project)).toEqual([project('3first')]);
+		expect((await t.planner.saves(admin)).map((save) => save.performer)).toEqual([dj('did:plc:first')]);
 	});
 
 	it('asks an account whose session lapsed to sign in again', async () => {
@@ -62,26 +58,26 @@ describe('PlannerService', () => {
 	});
 
 	it('reads a planner space made in an earlier run without making it again', async () => {
-		await t.planner.save(promoter, project('3kept'));
+		await t.planner.save(promoter, dj('did:plc:ept'));
 
 		const restarted = new PlannerService(t.core, t.profiles);
 
-		expect((await restarted.saves(promoter)).map((save) => save.project)).toEqual([project('3kept')]);
+		expect((await restarted.saves(promoter)).map((save) => save.performer)).toEqual([dj('did:plc:ept')]);
 	});
 
 	it('lists saves newest first, and unsaving one that was never saved writes nothing', async () => {
 		vi.useFakeTimers({ toFake: ['Date'] });
 		vi.setSystemTime('2026-10-01T00:00:00.000Z');
-		await t.planner.save(promoter, project('3first'));
+		await t.planner.save(promoter, dj('did:plc:first'));
 		vi.setSystemTime('2026-10-02T00:00:00.000Z');
-		await t.planner.save(promoter, project('3second'), 'Ask about May');
+		await t.planner.save(promoter, dj('did:plc:second'), 'Ask about May');
 
 		expect(await t.planner.saves(promoter)).toMatchObject([
-			{ project: project('3second'), note: 'Ask about May' },
-			{ project: project('3first') }
+			{ performer: dj('did:plc:second'), note: 'Ask about May' },
+			{ performer: dj('did:plc:first') }
 		]);
 
-		await t.planner.unsave(promoter, project('3never'));
+		await t.planner.unsave(promoter, dj('did:plc:never'));
 		await t.audit.idle();
 		expect((await t.audit.list({ action: 'planner' })).map((entry) => entry.action)).toEqual([
 			'planner.save',
@@ -90,8 +86,8 @@ describe('PlannerService', () => {
 	});
 
 	it("names the language of a save's note and a show's notes, keeping it through saves that leave the notes alone", async () => {
-		await t.planner.save(promoter, project('3quiet'));
-		await t.planner.save(promoter, project('3noted'), 'Ask about May');
+		await t.planner.save(promoter, dj('did:plc:quiet'));
+		await t.planner.save(promoter, dj('did:plc:noted'), 'Ask about May');
 		const saves = t.net.spaceRecordsIn(plannerSpace(PROMOTER), PROMOTER).map(({ value }) => [value.note, value.langs]);
 		expect(saves).toEqual(
 			expect.arrayContaining([
@@ -140,42 +136,61 @@ describe('PlannerService', () => {
 	});
 
 	it('keeps a personal planner and refuses accounts without spaces', async () => {
-		const project = await t.projectAdmin.create({ actor: await t.viewer(ADMIN), profile: profile('Saved') });
-		await t.planner.save(promoter, project.uri, 'note');
-		await t.planner.save(promoter, project.uri);
+		const saved = dj('did:plc:saved');
+		await t.planner.save(promoter, saved, 'note');
+		await t.planner.save(promoter, saved);
 		expect(await t.planner.saves(promoter)).toHaveLength(1);
 
 		const rkey = await t.planner.saveShow(promoter, {
 			details: { title: 'Show' },
-			lineup: [{ project: project.uri, status: 'confirmed' }]
+			lineup: [{ performer: saved, status: 'confirmed' }]
 		});
 
 		await t.planner.saveShow(promoter, { rkey, details: { title: 'Show v2' }, lineup: [] });
 		expect((await t.planner.shows(promoter)).map((s) => s.details.title)).toEqual(['Show v2']);
 		await t.planner.deleteShow(promoter, rkey);
-		await t.planner.unsave(promoter, project.uri);
+		await t.planner.unsave(promoter, saved);
 		expect(await t.planner.saves(promoter)).toEqual([]);
 		await t.turnOn(LEGACY, 'promoter');
 		await expect(t.planner.saves(await t.viewer(LEGACY))).rejects.toThrow(/spaces/);
 	});
 
-	it('writes one save record when saves of a project overlap', async () => {
-		const project = await t.projectAdmin.create({ actor: await t.viewer(ADMIN), profile: profile('Twice') });
+	it('saves DJs by the performer URI, keyed by its hash, and plans a lineup of them', async () => {
+		await t.planner.save(promoter, dj('did:plc:neon'));
+		await t.planner.save(promoter, dj('did:plc:crew'));
+		await t.planner.saveShow(promoter, { details: { title: 'Show' }, lineup: [{ performer: dj('did:plc:crew') }] });
 
-		await Promise.all([t.planner.save(promoter, project.uri), t.planner.save(promoter, project.uri)]);
+		const stored = t.net.spaceRecordsIn(plannerSpace(PROMOTER), PROMOTER);
+		const saves = stored.filter((record) => record.uri.includes(COLLECTION.plannerSave));
+
+		const keyed = (uri: string) => [createHash('sha256').update(uri).digest('hex'), uri];
+
+		expect(saves.map((record) => [record.uri.split('/').at(-1), record.value.performer])).toEqual(
+			expect.arrayContaining([keyed(dj('did:plc:neon')), keyed(dj('did:plc:crew'))])
+		);
+		expect(saves).toHaveLength(2);
+		expect(stored.find((record) => record.uri.includes(COLLECTION.plannerShow))?.value.lineup).toEqual([
+			{ performer: dj('did:plc:crew') }
+		]);
+	});
+
+	it('writes one save record when saves of a performer overlap', async () => {
+		const saved = dj('did:plc:twice');
+
+		await Promise.all([t.planner.save(promoter, saved), t.planner.save(promoter, saved)]);
 
 		const stored = [...t.net.spaceRecords.keys()].filter((key) => key.includes(`|${COLLECTION.plannerSave}|`));
 		expect(stored).toHaveLength(1);
 	});
 
-	it('shows a project once when older saves wrote it twice, and unsaves every copy', async () => {
-		const project = await t.projectAdmin.create({ actor: await t.viewer(ADMIN), profile: profile('Old') });
+	it('shows a performer once when another client saved it twice, and unsaves every copy', async () => {
+		const saved = dj('did:plc:old');
 
 		const legacySave = (createdAt: string) =>
 			t.net.client(PROMOTER).createSpaceRecord({
 				space: plannerSpace(PROMOTER),
 				collection: COLLECTION.plannerSave,
-				record: { $type: COLLECTION.plannerSave, project: project.uri, createdAt }
+				record: { $type: COLLECTION.plannerSave, performer: saved, createdAt }
 			});
 
 		await t.planner.saves(promoter);
@@ -183,9 +198,9 @@ describe('PlannerService', () => {
 		await legacySave('2026-02-01T00:00:00.000Z');
 
 		expect(await t.planner.saves(promoter)).toMatchObject([
-			{ project: project.uri, createdAt: '2026-01-01T00:00:00.000Z' }
+			{ performer: saved, createdAt: '2026-01-01T00:00:00.000Z' }
 		]);
-		await t.planner.unsave(promoter, project.uri);
+		await t.planner.unsave(promoter, saved);
 		expect(await t.planner.saves(promoter)).toEqual([]);
 	});
 
@@ -203,15 +218,15 @@ describe('PlannerService', () => {
 	});
 
 	it('skips planner records that fail their lexicon', async () => {
-		const project = await t.projectAdmin.create({ actor: await t.viewer(ADMIN), profile: profile('Kept') });
-		await t.planner.save(promoter, project.uri);
+		const saved = dj('did:plc:kept');
+		await t.planner.save(promoter, saved);
 
 		await t.net.client(PROMOTER).createSpaceRecord({
 			space: plannerSpace(PROMOTER),
 			collection: COLLECTION.plannerSave,
-			record: { $type: COLLECTION.plannerSave, project: 42 }
+			record: { $type: COLLECTION.plannerSave, performer: 42 }
 		});
 
-		expect((await t.planner.saves(promoter)).map((save) => save.project)).toEqual([project.uri]);
+		expect((await t.planner.saves(promoter)).map((save) => save.performer)).toEqual([saved]);
 	});
 });

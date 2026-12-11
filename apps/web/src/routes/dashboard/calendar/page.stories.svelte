@@ -2,7 +2,7 @@
 	import { defineMeta } from '@storybook/addon-svelte-csf';
 	import type { NightRow } from '#lib/home.ts';
 	import { phone } from '#lib/testing/viewports.ts';
-	import type { ProjectView, Viewer } from '#lib/types.ts';
+	import type { Viewer } from '#lib/types.ts';
 	import Page from './+page.svelte';
 
 	/** Calendar: every night the viewer is part of for a year, by month, with unsettled ones dashed. */
@@ -24,9 +24,6 @@
 		night('f', '2027-01-09', 'New Year Warehouse', 'You play 23:00 as Second Act · Halle 4')
 	];
 
-	// SAFETY: the page reads only an act's slug and status.
-	const act = { slug: 'neon-tide', status: 'active' } as ProjectView;
-
 	const loading = new Promise<never>(() => {});
 
 	const base = {
@@ -34,7 +31,7 @@
 		pendingRequests: 0,
 		unread: 0,
 		sections: Promise.resolve({ performer: true, promoter: true }),
-		projects: Promise.resolve([act]),
+		projects: Promise.resolve([]),
 		waiting: 0,
 		needs: [],
 		access: Promise.resolve([]),
@@ -43,7 +40,7 @@
 
 	const empty = { nights: [], more: 0, failed: false };
 
-	const promoter = { ...base, sections: Promise.resolve({ performer: false, promoter: true }), projects: Promise.resolve([]), nights: empty };
+	const promoter = { ...base, sections: Promise.resolve({ performer: false, promoter: true }), nights: empty };
 
 	const dj = { ...base, sections: Promise.resolve({ performer: true, promoter: false }), nights: empty };
 </script>

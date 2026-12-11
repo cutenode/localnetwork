@@ -27,7 +27,11 @@
 		terminal.open(host);
 		// WebGL draws box drawing, blocks and braille as shapes that fill the cell, not from whichever
 		// font on the machine has them, so a widget looks the same everywhere.
-		terminal.loadAddon(new WebglAddon());
+		const webgl = new WebglAddon();
+		// A lost context (a GPU reset, or the browser reclaiming it) leaves a blank canvas. Disposing the addon hands
+		// drawing back to xterm's DOM renderer, so the widget still shows.
+		webgl.onContextLoss(() => webgl.dispose());
+		terminal.loadAddon(webgl);
 		terminal.write(bytes, () => {
 			terminal.selectAll();
 			text = terminal.getSelection();
