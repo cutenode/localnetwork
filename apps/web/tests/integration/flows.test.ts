@@ -27,8 +27,6 @@ import { flagsOff } from '../../src/lib/testing/flags.ts';
 import { load as adminAudit } from '../../src/routes/admin/audit/+page.server.ts';
 import { load as adminAuditEntry } from '../../src/routes/admin/audit/[id]/+page.server.ts';
 import { load as adminOverview } from '../../src/routes/admin/+page.server.ts';
-import { load as adminProject } from '../../src/routes/admin/projects/[slug]/+page.server.ts';
-import { load as adminProjects } from '../../src/routes/admin/projects/+page.server.ts';
 import { load as adminRequest } from '../../src/routes/admin/requests/[did]/[rkey]/+page.server.ts';
 import { load as adminRequests } from '../../src/routes/admin/requests/+page.server.ts';
 import { actions as proposeChanges } from '../../src/routes/dashboard/projects/[slug]/profile/+page.server.ts';
@@ -160,15 +158,7 @@ describe('Local Network on a real atproto spaces network', () => {
 			locals: { app: net.app, viewer: pat, log: silentLogger, flags: flagsOff }
 		};
 
-		for (const load of [
-			adminOverview,
-			adminAudit,
-			adminAuditEntry,
-			adminProjects,
-			adminProject,
-			adminRequests,
-			adminRequest
-		])
+		for (const load of [adminOverview, adminAudit, adminAuditEntry, adminRequests, adminRequest])
 			await expect(load(event)).rejects.toMatchObject({ status: 403 });
 	});
 

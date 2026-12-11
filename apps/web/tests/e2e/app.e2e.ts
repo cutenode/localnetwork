@@ -702,21 +702,16 @@ test.describe('signed in', () => {
 		await milo.context().close();
 	});
 
-	test("an admin verifies a project's manager on Bluesky, then removes it", async ({ page }) => {
-		await signIn(page, 'ada.test', 'ada-pass', '/admin/projects/neon-tide');
-		const managers = page.locator('form[action="?/managers"]');
-		await managers.getByRole('link', { name: 'Verify' }).click();
-		// The manager's handle, or their DID until the app has learned the handle.
-		await expect(page.getByLabel('Handle or DID')).not.toHaveValue('');
+	test('an admin verifies a DJ on Bluesky, then removes it', async ({ page }) => {
+		// A listing request's Verify on Bluesky link opens the form with the DJ's handle in it.
+		await signIn(page, 'ada.test', 'ada-pass', '/admin/verifications?subject=neon.test');
+		await expect(page.getByLabel('Handle or DID')).toHaveValue('neon.test');
 		await expectAccessible(page);
 		await page.getByRole('button', { name: 'Verify', exact: true }).click();
 		await expect(page.getByText('Verified @neon.test as “Neon”')).toBeVisible();
 		const row = entry(page, '@neon.test');
 		await expect(row.getByText('Verified', { exact: true })).toBeVisible();
 		await expectAccessible(page);
-
-		await page.goto('/admin/projects/neon-tide');
-		await expect(managers.getByText('Verified', { exact: true })).toBeVisible();
 
 		await page.goto('/admin/verifications');
 		page.once('dialog', (dialog) => dialog.accept());
