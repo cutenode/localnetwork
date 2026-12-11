@@ -11,7 +11,10 @@
 //
 // Strings the directory's views (lexicons/computer/localnetwork/directory/defs.json) take from a set are capped at
 // dj.set's maxLength where it has one, so a longer one is left out here instead of failing every query that shows it.
+//
+// A set whose credits spend SET_WORK keeps how many of its tracks went unread, as uncountedTracks, and logs a warning.
 import type { Event } from 'happyview:lexicons/computer.localnetwork.dj.set';
+import log from 'internal.logging';
 import { byteLength, compareBytes, musicBrainzId, normalizeName } from '../../../../lib/checks';
 import { skipOnError } from '../../../../lib/record-scripts/skip';
 import {
@@ -106,54 +109,85 @@ const ACTS = new RegExp(`(?:${CREDIT_MARKS}|${COLLAB_MARKS})+`, 'gi');
  */
 const MAX_PIECES = 32;
 
-/** What a piece of a credit starts and ends with that isn't its name. */
-const TRIM = new RegExp(`^[${SPACES}()]+|[${SPACES}()]+$`, 'g');
+/**
+ * How far into a credit line or name its marks are looked for, in UTF-16 code units: what runs on past it stays in the
+ * last piece. QuickJS counts a pattern's steps against the instruction limit only past 10,000 in one exec(), which a
+ * scan of 1,000 units stays under, where one of a 3,000-byte line without marks goes over on every track. Lines the
+ * lexicon allows run longer only when they stack combining marks.
+ */
+const READ = 1000;
+
+/**
+ * The work one set's credits may take, in units of 10 to 13 instructions: finding a piece of a line costs 1, and reading
+ * it as a name NAME_WORK more. However its lines run, the longest set the lexicon allows then stays under 650,000
+ * instructions, and 500 tracks that credit three artists each take two fifths of it. The tracks after a set spends it
+ * aren't named, so they don't count for anyone.
+ */
+const SET_WORK = 52_000;
+
+/** What reading a piece of a line as a name costs, besides finding it. */
+const NAME_WORK = 5;
+
+/** What a set has left of SET_WORK. */
+type Budget = { work: number };
+
+/**
+ * A piece of a credit without the spaces and brackets it starts and ends with, which aren't its name: in one exec(),
+ * which costs a call where replace() costs a dozen, and in steps linear in its length.
+ */
+const TRIMMED = new RegExp(`^[${SPACES}()]*((?:[${SPACES}()]*[^${SPACES}()])*)`);
 
 /** "and" or "&" opening a piece after the first: "A, B, and C" names C last. */
 const JOINER = new RegExp(`^(?:and${SPACE}+)?(?:&${SPACE}+)?`, 'i');
 
 /**
- * The first MAX_PIECES pieces of `credit` between the marks a global pattern finds. exec() stops at the last piece that
- * counts, where replace() would mark the whole credit: a line of short names ("A, B, A, B...") has a mark every few
- * bytes, and marking every one took a 500-track set past production's limit. split() with a pattern costs more still,
- * since it runs the pattern at every position.
+ * The first MAX_PIECES pieces of `credit` between the marks a global pattern finds in its first READ units, charged to
+ * `budget`. exec() stops at the last piece that counts, where replace() would mark the whole credit: a line of short
+ * names ("A, B, A, B...") has a mark every few bytes, and marking every one took a 500-track set past production's
+ * limit. split() with a pattern costs more still, since it runs the pattern at every position.
  */
-function piecesOf(credit: string, marks: RegExp): string[] {
+function piecesOf(credit: string, marks: RegExp, budget: Budget): string[] {
+	const read = credit.slice(0, READ);
 	const pieces: string[] = [];
 	let from = 0;
 
 	marks.lastIndex = 0;
 
-	for (let mark = marks.exec(credit); mark !== null; mark = marks.exec(credit)) {
+	for (let mark = marks.exec(read); mark !== null; mark = marks.exec(read)) {
 		pieces.push(credit.slice(from, mark.index));
 
-		if (pieces.length === MAX_PIECES) return pieces;
+		if (pieces.length === MAX_PIECES) break;
 		from = marks.lastIndex;
 	}
 
-	pieces.push(credit.slice(from));
+	if (pieces.length < MAX_PIECES) pieces.push(credit.slice(from));
+	budget.work -= pieces.length;
 
 	return pieces;
 }
 
 /**
  * The names among a credit's `pieces`, trimmed of spaces and brackets, with their keys by `keyOf`, without empty ones or
- * a repeated key, in order.
+ * a repeated key, in order, charging each it reads to `budget`.
  */
-function cut(pieces: string[], keyOf: (name: string) => string): Name[] {
+function cut(pieces: string[], keyOf: (name: string) => string, budget: Budget): Name[] {
 	const out: Name[] = [];
 	const seen = new Set<string>();
 	// A piece after the first seen before as written costs nothing more, however often a credit repeats it.
 	const written = new Set<string>();
 
-	for (const [i, piece] of pieces.entries()) {
+	for (let i = 0; i < pieces.length; i++) {
+		const piece = pieces[i];
+
 		if (i > 0) {
 			if (written.has(piece)) continue;
 			written.add(piece);
 		}
 
-		const trimmed = piece.replace(TRIM, '');
-		const name = i === 0 ? trimmed : trimmed.replace(JOINER, '');
+		budget.work -= NAME_WORK;
+		// Both patterns match at the start of any text, so exec() always finds them there.
+		const trimmed = TRIMMED.exec(piece)?.[1] ?? '';
+		const name = i === 0 ? trimmed : trimmed.slice(JOINER.exec(trimmed)?.[0].length);
 
 		if (name === '') continue;
 		const key = keyOf(name);
@@ -171,11 +205,11 @@ function cut(pieces: string[], keyOf: (name: string) => string): Name[] {
  * one. The queries count it for each act only when one of them is credited alone somewhere (lib/supports.ts), so
  * "Chase & Status" stays one act.
  */
-function parts(name: string): Name[] | undefined {
-	const pieces = piecesOf(name, COLLAB);
+function parts(name: string, budget: Budget): Name[] | undefined {
+	const pieces = piecesOf(name, COLLAB, budget);
 
 	if (pieces.length < 2) return undefined;
-	const acts = cut(pieces, normalizeName);
+	const acts = cut(pieces, normalizeName, budget);
 
 	return acts.length < 2 ? undefined : acts;
 }
@@ -184,7 +218,7 @@ function parts(name: string): Name[] | undefined {
  * The artists a track credits: one by one (the first MAX_ARTISTS) as the writer told them apart, otherwise as its credit
  * line names them. One without a MusicBrainz ID (which says who they are) keeps the acts it could be a collaboration of.
  */
-function credits(value: Fields, credit: string | undefined): Credit[] {
+function credits(value: Fields, credit: string | undefined, budget: Budget): Credit[] {
 	const out: Credit[] = [];
 
 	for (const artist of isArray(value.artists) ? value.artists.slice(0, MAX_ARTISTS) : []) {
@@ -196,15 +230,15 @@ function credits(value: Fields, credit: string | undefined): Credit[] {
 		const id = mbid(artist.artistMbId);
 
 		if (names(key) && !PLACEHOLDER.has(id ?? ''))
-			out.push({ artistName: name, artistMbId: id, key, parts: id === undefined ? parts(name) : undefined });
+			out.push({ artistName: name, artistMbId: id, key, parts: id === undefined ? parts(name, budget) : undefined });
 	}
 
 	const line = credit === undefined ? undefined : normalizeName(credit);
 
 	if (out.length > 0 || credit === undefined || !names(line)) return out;
 
-	for (const { artistName, key } of cut(piecesOf(credit, CREDITS), normalizeName).slice(0, MAX_ARTISTS))
-		if (!PLACEHOLDER.has(key)) out.push({ artistName, key, parts: parts(artistName) });
+	for (const { artistName, key } of cut(piecesOf(credit, CREDITS, budget), normalizeName, budget).slice(0, MAX_ARTISTS))
+		if (!PLACEHOLDER.has(key)) out.push({ artistName, key, parts: parts(artistName, budget) });
 
 	return out;
 }
@@ -213,27 +247,32 @@ function credits(value: Fields, credit: string | undefined): Credit[] {
  * Every act a normalized credit line names, wherever it puts them, sorted: what a track without IDs is told apart by, so
  * "A & B", "B x A" and "B feat. A" credit one pair. Its pieces are normalized already, so each is its own key.
  */
-const actsKey = (line: string) =>
-	cut(piecesOf(line, ACTS), (name) => name)
+const actsKey = (line: string, budget: Budget) =>
+	cut(piecesOf(line, ACTS, budget), (name) => name, budget)
 		.map((act) => act.key)
 		.sort(compareBytes)
 		.join(', ');
 
 /** What the support queries need of a track, or undefined for one without a real title and artist to credit. */
-function track(value: Json): Kept | undefined {
+function track(value: Json, budget: Budget): Kept | undefined {
 	if (!isObject(value) || value.unidentified === true) return undefined;
 	const title = text(value.trackName, 3000);
 	const key = title === undefined ? undefined : normalizeName(title);
 
 	if (!names(key)) return undefined;
 	const credit = text(value.artist, 3000);
-	const artists = credits(value, credit);
+	const artists = credits(value, credit, budget);
 
 	if (artists.length === 0) return undefined;
 	const written = credit === undefined ? undefined : normalizeName(credit);
 	// Without a credit line that names someone, the artists it names stand in for one, so two tracks with the same title
 	// by different artists stay apart.
-	const line = actsKey(names(written) ? written : artists.map((artist) => artist.key).join(', '));
+	const credited = names(written) ? written : artists.map((artist) => artist.key).join(', ');
+
+	// Longer than a credit line can be, its acts would rarely fit a key (below), and reading them would cost a set more
+	// than the instruction limit allows.
+	if (credited.length > 3000) return undefined;
+	const line = actsKey(credited, budget);
 
 	// At most a credit line's length, so a track's id (supportedTrack's, at most 6006 bytes) fits its title too.
 	if (text(line, 3000) === undefined) return undefined;
@@ -281,12 +320,23 @@ function view(value: Fields, uri: string): Kept | null {
 		return skip(uri, 'bad date or tracks');
 	const tracks = items(value.tracks);
 	const named: Kept[] = [];
+	const budget: Budget = { work: SET_WORK };
+	let read = 0;
 
-	for (const item of tracks) {
-		const kept = track(item);
+	for (; read < tracks.length && budget.work > 0; read++) {
+		const kept = track(tracks[read], budget);
 
 		if (kept) named.push(kept);
 	}
+
+	// The tracks after the set spent its work, which the charts and supports don't count.
+	const uncounted = tracks.length - read;
+
+	if (uncounted > 0)
+		log.warn(`set ${uri} spent its credits' work: ${uncounted} tracks not counted`, {
+			uri,
+			uncountedTracks: uncounted
+		});
 
 	// The app reads the lists and the recording leniently, a section at a time, so they're kept as written.
 	const asWritten = (field: Json | undefined) => (isObject(field) ? items(field) : undefined);
@@ -305,6 +355,7 @@ function view(value: Fields, uri: string): Kept | null {
 		event: text(value.event),
 		createdAt: text(value.createdAt),
 		namedTracks: named,
+		uncountedTracks: uncounted > 0 ? uncounted : undefined,
 		location: address(value.location)
 	};
 }
