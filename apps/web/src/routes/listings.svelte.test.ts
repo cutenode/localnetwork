@@ -62,10 +62,10 @@ describe('/shows', () => {
 });
 
 describe('/charts', () => {
-	it('says what the charts are, with how they count a click away', async () => {
+	it('names the charts, with how they count a click away', async () => {
 		await charts();
 
-		await expect.element(page.getByText('The tracks the most DJs played.')).toBeVisible();
+		await expect.element(page.getByRole('heading', { name: 'What our DJs play', level: 1 })).toBeVisible();
 		await expect.element(page.getByText(/Each DJ counts once per track/)).not.toBeVisible();
 		await page.getByText('How charts count').click();
 		await expect.element(page.getByText(/Each DJ counts once per track/)).toBeVisible();

@@ -1,15 +1,16 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { ADMIN, DJ, pressKitServices, STRANGER } from '#lib/server/testing/press-kits.ts';
+import { ADMIN, DJ, STRANGER } from '#lib/server/testing/press-kits.ts';
+import { projectServices } from '#lib/server/testing/projects.ts';
 import { callRoute, loadRoute } from '#lib/testing/route-event.ts';
 import type { PageServerData } from './$types';
 import { actions, load } from './+page.server.ts';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]);
 
-let f: Awaited<ReturnType<typeof pressKitServices>>;
+let f: Awaited<ReturnType<typeof projectServices>>;
 
 beforeEach(async () => {
-	f = await pressKitServices();
+	f = await projectServices();
 });
 
 afterEach(async () => {
@@ -77,7 +78,7 @@ it('goes back to the change request that is already open instead of starting ove
 
 	await expect(loaded()).rejects.toMatchObject({
 		status: 303,
-		location: `/dashboard/account/requests/${request.rkey}`
+		location: `/dashboard/account/requests/${request.repoDid}/${request.rkey}`
 	});
 });
 
@@ -88,7 +89,9 @@ it('proposes changes for review, keeping the published photo', async () => {
 
 	await expect(sent).rejects.toMatchObject({ status: 303 });
 	const request = (await open())!;
-	await expect(sent).rejects.toMatchObject({ location: `/dashboard/account/requests/${request.rkey}?submitted=1` });
+	await expect(sent).rejects.toMatchObject({
+		location: `/dashboard/account/requests/${request.repoDid}/${request.rkey}?submitted=1`
+	});
 	expect(request.record).toMatchObject({
 		kind: 'update',
 		profile: { name: 'Neon Tide Live', avatar: { ref: { $link: avatar.ref.$link } } },

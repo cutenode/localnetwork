@@ -1,4 +1,4 @@
-// How alike genres are, by the taxonomy's families, for the searches' genre filter and matchProjects' genre fit.
+// How alike genres are, by the taxonomy's families, for the searches' genre filter and matchPerformers' genre fit.
 import { asciiLower, byteLength } from './checks';
 import { list } from './directory';
 import { GENRE_ALIASES, GENRE_FAMILIES, type GenreFamily } from './taxonomy';
@@ -34,7 +34,7 @@ const normalized = new Map<string, string | null>();
 /**
  * Normalized genres without blanks, duplicates, or anything over 48 bytes, at most `max` of them. Normalizing works like
  * normalizeGenre in src/lib/taxonomy/genres.ts minus NFKC and non-ASCII lowercasing; callers normalize with the app's
- * first, so this only has to agree on what that produces. Memoized per input, since projects share genres.
+ * first, so this only has to agree on what that produces. Memoized per input, since performers share genres.
  */
 export function normalizeGenres(inputs: readonly string[] | undefined, max: number): string[] {
 	const out: string[] = [];
@@ -88,7 +88,7 @@ function similarity(left: string, right: string): number {
 	return near.has(`${a.id}|${b.id}`) ? 0.3 : 0;
 }
 
-/** Every genre's similarity to `wanted`, leaving out zeros, so comparing a project's genres is a lookup each. */
+/** Every genre's similarity to `wanted`, leaving out zeros, so comparing a performer's genres is a lookup each. */
 export function similarities(wanted: string): Map<string, number> {
 	const out = new Map([[wanted, 1]]);
 

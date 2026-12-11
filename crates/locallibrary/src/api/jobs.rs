@@ -132,11 +132,14 @@ impl StepKind {
 type Replan = Box<dyn Fn(Option<&Store>, &Ctx<'_>) -> Result<Box<dyn AnyPlanned>> + Send + Sync>;
 
 /// A step's operation, planned to write its own drive only: the job's sync step is what copies
-/// onto the library's other clones (see [`op::alone`]).
+/// onto the library's other clones (see [`op::alone`]). A step's refusal offers no retry: the
+/// job's request doesn't take the step's parameters.
 fn replan<P: AnyPlanned + 'static>(
     f: impl Fn(Option<&Store>, &Ctx<'_>) -> Result<P> + Send + Sync + 'static,
 ) -> Replan {
-    Box::new(move |store, ctx| Ok(Box::new(op::alone(|| f(store, ctx))?) as Box<dyn AnyPlanned>))
+    Box::new(move |store, ctx| {
+        Ok(Box::new(op::alone(|| f(store, ctx)).map_err(Error::without_retries)?) as Box<dyn AnyPlanned>)
+    })
 }
 
 /// What a step does when it runs.
@@ -1385,8 +1388,9 @@ pub fn lead_clone(store: Option<&Store>, group: &DriveGroup, ctx: &Ctx<'_>) -> R
         [only] => return Device::open(only),
         _ => {}
     }
+    // The request that wanted the lead takes no `allow_low_confidence`, so no retry adds it.
     let req = super::SyncManyRequest { drives: group.specs(), ..Default::default() };
-    match super::newest_of(&req, ctx) {
+    match super::newest_of(&req, ctx).map_err(Error::without_retries) {
         Ok((lead, _)) => Ok(lead),
         Err(e) if matches!(e.inner(), Error::Conflict(_)) => match primary_mounted(store, group) {
             Some(primary) => Device::open(&primary),

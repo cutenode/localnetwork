@@ -717,9 +717,24 @@ export type Edit =
    * A My Tag edit (see [`crate::tags`]), its tracks named by file. `tags` edits are recorded
    * this way too.
    */
-  | (TagChange & {
+  | ({
     op: "my_tag";
-  })
+  } & ({
+    action: "add";
+    tag: string;
+    tracks: string[];
+  } | {
+    action: "remove";
+    tag: string;
+    tracks: string[];
+  } | {
+    action: "rename";
+    tag: string;
+    to: string;
+  } | {
+    action: "delete";
+    tag: string;
+  }))
   /**
    * A cue edit (see [`crate::cue_edit`]) on the tracks of these audio files (device paths).
    * `cues` edits are recorded this way too.
@@ -844,27 +859,6 @@ export type HistoryListName = {
   name: string;
   /** Its entries' audio files (device paths), in order. */
   tracks: string[];
-};
-
-/**
- * A My Tag edit as the drive's journal records it (see [`crate::edit::journal`]): tracks by
- * their audio files (device paths), so a replay on a later export, where ids differ, finds them.
- */
-export type TagChange = {
-  action: "add";
-  tag: string;
-  tracks: string[];
-} | {
-  action: "remove";
-  tag: string;
-  tracks: string[];
-} | {
-  action: "rename";
-  tag: string;
-  to: string;
-} | {
-  action: "delete";
-  tag: string;
 };
 
 /**
@@ -1341,12 +1335,30 @@ export type CollectionRef = {
  * `{"op": "copy", "from": {"ids": [12]}}`, `{"op": "auto", "style": "rekordbox"}`.
  */
 export type CueOp =
-  | (SetCue & {
+  /**
+   * Add a cue, or replace the hot cue in its slot (or the memory cue at its position). A replaced
+   * cue keeps its name and colour unless new ones are given.
+   */
+  | {
     op: "set";
-  })
-  | (UpdateCue & {
+    /** The hot cue slot; a memory cue when absent. */
+    hot_cue?: HotCue | null;
+    at: CuePosition;
+    /** Move a time to the nearest beat of the grid. */
+    snap?: boolean;
+    /** Make it a loop this many beats long (a whole number, or 0.5, 0.25...). */
+    loop_beats?: number | null;
+    name?: string | null;
+    /** See [`set_color`]. */
+    color?: string | null;
+  }
+  /** Rename and/or recolour cues (`""` clears a name, `"none"` a colour). */
+  | {
     op: "update";
-  })
+    cue: CueRef;
+    name?: string | null;
+    color?: string | null;
+  }
   | {
     op: "delete";
     cue: CueRef;
@@ -1357,9 +1369,16 @@ export type CueOp =
     from: TrackSelector;
   }
   /** Place the cues a style puts on each track, from its own beat grid and phrases. */
-  | (AutoCues & {
+  | {
     op: "auto";
-  });
+    style: CueStyle;
+    /**
+     * Replace hot cues already in the slots the style uses (by letter). Without it they're kept
+     * and the style's cue there is left out. A memory cue within a bar of the first downbeat is
+     * the track's first cue either way, and is never replaced.
+     */
+    overwrite?: boolean;
+  };
 
 export type PlaylistRestoreRequest = {
   drive: string;
@@ -1739,9 +1758,9 @@ export type AccountLoginRequest = {
    */
   scopes?: string[];
   /**
-   * Also allow publishing: writing the My Settings, profile, set and recording records to the
-   * account ([`atmosphere::PUBLISH_SCOPES`]) and uploading recordings
-   * ([`atmosphere::UPLOAD_SCOPE`]), and nothing else.
+   * Also allow publishing: writing and deleting the My Settings, profile, set, recording, Picks,
+   * shared playlist and lock records in the account ([`atmosphere::PUBLISH_SCOPES`]), and
+   * uploading recordings ([`atmosphere::UPLOAD_SCOPE`]), and nothing else.
    */
   publish?: boolean;
   /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
@@ -1865,6 +1884,36 @@ export type SetPublishRequest = {
   overwrite_archive?: boolean;
 };
 
+export type PlaylistPublishRequest = {
+  drive: string;
+  /**
+   * The whole library, as exports have it: on a drive with both databases, with the tracks,
+   * playlists and history only OneLibrary holds added. Those tracks' ids have the top bit set
+   * (2^31 and up); edits refuse them.
+   */
+  combined?: boolean;
+  /** The playlist (path like Folder/Name, or a unique name). */
+  playlist: string;
+  /** Publish its tracks as your Picks (replacing the ones published) instead of sharing it. */
+  picks?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
+};
+
+export type PlaylistUnpublishRequest = {
+  /** The drive or library the playlist is in. Not with `picks`, nor with an at:// URI. */
+  drive?: string | null;
+  /**
+   * The playlist (path like Folder/Name, or a unique name), or the at:// URI it was published
+   * at, for one no longer in the library. Not with `picks`.
+   */
+  playlist?: string | null;
+  /** Take down your Picks instead. */
+  picks?: boolean;
+  /** Allow writing to archive and retired drives, which are refused (`conflict`) otherwise. */
+  overwrite_archive?: boolean;
+};
+
 export type ImportPublishedSettings = {
   /** Whose My Settings: a handle or DID. Default: the signed-in account's. */
   from?: string | null;
@@ -1909,8 +1958,8 @@ export type NewSet = {
   /** The `at://` URI of the event's `community.lexicon.calendar.event` record. */
   event?: string | null;
   /**
-   * Who they played with: names, or `did:...` for an Atmosphere account. Replaces the list;
-   * empty clears it.
+   * Who they played with: names, or `NAME=did:...` for someone with an Atmosphere account, who
+   * confirms the credit from it (a DID alone is refused). Replaces the list; empty clears it.
    */
   with?: string[] | null;
   /**
@@ -1961,8 +2010,8 @@ export type EditSet = {
   /** The `at://` URI of the event's `community.lexicon.calendar.event` record. */
   event?: string | null;
   /**
-   * Who they played with: names, or `did:...` for an Atmosphere account. Replaces the list;
-   * empty clears it.
+   * Who they played with: names, or `NAME=did:...` for someone with an Atmosphere account, who
+   * confirms the credit from it (a DID alone is refused). Replaces the list; empty clears it.
    */
   with?: string[] | null;
   /**
@@ -5349,9 +5398,24 @@ export type EditOutput =
    * A My Tag edit (see [`crate::tags`]), its tracks named by file. `tags` edits are recorded
    * this way too.
    */
-  | (TagChange & {
+  | ({
     op: "my_tag";
-  })
+  } & ({
+    action: "add";
+    tag: string;
+    tracks: string[];
+  } | {
+    action: "remove";
+    tag: string;
+    tracks: string[];
+  } | {
+    action: "rename";
+    tag: string;
+    to: string;
+  } | {
+    action: "delete";
+    tag: string;
+  }))
   /**
    * A cue edit (see [`crate::cue_edit`]) on the tracks of these audio files (device paths).
    * `cues` edits are recorded this way too.
@@ -7554,6 +7618,36 @@ export type SetLookup = {
   failed: number;
   /** Tracks whose files are on no plugged-in drive: not looked up. */
   unmounted: number;
+};
+
+/** A published record to take down, and what's published there now. */
+export type UnpublishPlan = {
+  /** The account it's taken from. `None`: nobody's signed in, so nothing can be taken down. */
+  account: AccountInfo | null;
+  collection: string;
+  rkey: string;
+  /** `at://did/collection/rkey` (`None` while signed out). */
+  uri: string | null;
+  /**
+   * What's published there now, as Local Network's directory has it. `None`: it has none, or
+   * couldn't be asked, which doesn't say there's nothing there: taking it down asks the
+   * account's own data server.
+   */
+  current: Fetched | null;
+  /** Why the directory couldn't be asked. */
+  unasked: string | null;
+  /**
+   * The scope the session lacks to delete the record: sign in again allowing publishing
+   * (`account.login.begin` with `publish: true`) before applying.
+   */
+  missing_scope: string | null;
+};
+
+/** A record taken down: nothing is published there now. */
+export type Unpublished = {
+  uri: string;
+  /** The account's data server says it deleted a record. False: it didn't say there was one. */
+  deleted: boolean;
 };
 
 /** Someone's published My Settings, and how importing them changes the settings profile. */
@@ -11490,6 +11584,14 @@ export interface Methods {
   }; result: Published };
   /** immediate method; long running: sends `progress`, can be cancelled */
   "sets.lookup": { params: SetPublishRequest; result: SetLookup };
+  /** plan method; paired with `playlist.publish.apply`; can delete or overwrite something */
+  "playlist.publish.plan": { params: PlaylistPublishRequest; result: PublishPlan & PlanFields };
+  /** apply method; paired with `playlist.publish.plan`; can delete or overwrite something */
+  "playlist.publish.apply": { params: ApplyPlan | PlaylistPublishRequest; result: Published };
+  /** plan method; paired with `playlist.unpublish.apply`; can delete or overwrite something */
+  "playlist.unpublish.plan": { params: PlaylistUnpublishRequest; result: UnpublishPlan & PlanFields };
+  /** apply method; paired with `playlist.unpublish.plan`; can delete or overwrite something */
+  "playlist.unpublish.apply": { params: ApplyPlan | PlaylistUnpublishRequest; result: Unpublished };
   /** plan method; paired with `sets.publish.apply`; can delete or overwrite something */
   "sets.publish.plan": { params: SetPublishRequest; result: PublishPlan & PlanFields };
   /** apply method; paired with `sets.publish.plan`; can delete or overwrite something */

@@ -97,9 +97,15 @@ impl Registry {
         root
     }
 
-    /// Adopt a blank drive as `name`, registered or not.
+    /// Adopt a blank drive as `name`, registered or not: refused when the registry has another
+    /// drive of that name.
     fn adopt(&mut self, name: &str, registered: bool) {
         let root = self.blank();
+        if self.taken(None, name) {
+            let e = api::adopt_drive(None, &api::AdoptDrive { drive: path(&root), name: Some(name.into()) });
+            assert!(e.expect_err("taken").to_string().contains("is the name of another drive"));
+            return;
+        }
         let store = registered.then_some(&self.store);
         let info = api::adopt_drive(store, &api::AdoptDrive { drive: path(&root), name: Some(name.into()) }).unwrap();
         assert_eq!(info.name.as_deref(), Some(name));
@@ -107,6 +113,13 @@ impl Registry {
         if registered {
             self.register(self.slots.len() - 1);
         }
+    }
+
+    /// Whether a drive other than `id` has `name` (in any case) in the registry, which a drive
+    /// can't be given then.
+    fn taken(&self, id: Option<Uuid>, name: &str) -> bool {
+        let name = name.trim().to_lowercase();
+        self.registry.iter().any(|(r, rec)| Some(*r) != id && rec.name.to_lowercase() == name)
     }
 
     fn mounted(&self) -> impl Iterator<Item = (usize, &Slot)> {
@@ -357,6 +370,10 @@ impl Registry {
             assert!(plan.is_err(), "renaming {spec:?} to {to:?}");
             return;
         };
+        if self.taken(Some(self.slots[i].id), &to) {
+            assert!(plan.expect_err("taken").to_string().contains("is the name of another drive"), "{to:?}");
+            return;
+        }
         if let Some(why) = self.kept(i) {
             assert_eq!(plan.expect_err("refused").reason(), Some(why));
             return;
@@ -486,6 +503,10 @@ impl Registry {
         if !force && !copy {
             let e = plan.expect_err("refused");
             assert_eq!(e.reason(), Some(Reason::HasIdentity), "{e}");
+            return;
+        }
+        if with_store && name.as_deref().is_some_and(|n| self.taken(None, n)) {
+            assert!(plan.expect_err("taken").to_string().contains("is the name of another drive"), "{name:?}");
             return;
         }
         if let Some(why) = self.kept(i) {

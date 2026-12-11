@@ -679,8 +679,9 @@ fn prop_narrowing_the_help_only_takes_rows_away(tc: hegel::TestCase) {
 }
 
 /// Keys are named apart, whatever they are: characters as themselves (space by name), arrows as
-/// arrows, other keys by their name, with shift or ctrl said, and a run of digits from one to the
-/// other; no two keys share a name.
+/// arrows, other keys by their name, with shift or a modifier said as it works on this terminal (mod
+/// as cmd or ctrl, alt as option on macOS), and a run of digits from one to the other; no two keys
+/// share a name but mod and ctrl where mod is ctrl.
 #[hegel::test(test_cases = 300)]
 fn prop_keys_are_named_apart(tc: hegel::TestCase) {
     use hegel::generators as gs;
@@ -697,16 +698,22 @@ fn prop_keys_are_named_apart(tc: hegel::TestCase) {
         KeyCode::Delete,
         KeyCode::PageUp,
     ];
-    let any = |tc: &hegel::TestCase| match tc.draw(gs::integers::<u8>().max_value(4)) {
+    let m = Modifiers { mac: tc.draw(gs::booleans()), cmd: tc.draw(gs::booleans()), option: tc.draw(gs::booleans()) };
+    effective::hold(m);
+    let letter = |tc: &hegel::TestCase| tc.draw(gs::sampled_from(&['c', 'q', 'u'][..]));
+    let any = |tc: &hegel::TestCase| match tc.draw(gs::integers::<u8>().max_value(6)) {
         0 => K::Ch(tc.draw(gs::sampled_from(&[' ', 'a', 'A', '1', ':'][..]))),
         1 => K::Code(tc.draw(gs::sampled_from(&codes[..]))),
         2 => K::Shift(tc.draw(gs::sampled_from(&codes[..]))),
-        3 => K::Ctrl(tc.draw(gs::sampled_from(&['c', 'q', 'u'][..]))),
+        3 => K::Ctrl(letter(tc)),
+        4 => K::Mod(letter(tc)),
+        5 => K::Alt(letter(tc)),
         _ => K::Digits('1', tc.draw(gs::sampled_from(&['5', '8'][..]))),
     };
     let (a, b) = (any(&tc), any(&tc));
     let (na, nb) = (a.name(), b.name());
-    assert_eq!(na == nb, format!("{a:?}") == format!("{b:?}"), "{a:?} and {b:?} both read {na:?}");
+    let ctrl_mod = matches!((a, b), (K::Mod(x), K::Ctrl(y)) | (K::Ctrl(x), K::Mod(y)) if x == y && !m.cmd);
+    assert_eq!(na == nb, a == b || ctrl_mod, "{a:?} and {b:?} both read {na:?}");
     match a {
         K::Ch(' ') => assert_eq!(na, "space"),
         K::Ch(c) => assert_eq!(na, c.to_string()),
@@ -714,6 +721,8 @@ fn prop_keys_are_named_apart(tc: hegel::TestCase) {
         K::Code(_) => assert!(na.chars().all(|c| !c.is_uppercase()), "{na}"),
         K::Shift(_) => assert!(na.starts_with("shift ")),
         K::Ctrl(c) => assert_eq!(na, format!("ctrl-{c}")),
+        K::Mod(c) => assert_eq!(na, format!("{}-{c}", if m.cmd { "cmd" } else { "ctrl" })),
+        K::Alt(c) => assert_eq!(na, format!("{}-{c}", if m.mac { "option" } else { "alt" })),
         K::Digits(x, y) => assert_eq!(na, format!("{x}-{y}")),
     }
     // Pressed, a key is what it matches.
@@ -1111,7 +1120,8 @@ fn every_lexicon_id_is_in_ids_txt() {
 
 /// A key pressed for an action is kept in keybinds.json as it's spelled, and read back it answers
 /// to the same press; the keys the player keeps for itself are refused as they're read. One it
-/// can't take (alt held, a key with no name) is none.
+/// can't take (alt or cmd with anything but a lowercase letter, cmd where mod is ctrl, a key with no
+/// name) is none.
 #[hegel::test(test_cases = 300)]
 fn prop_a_key_pressed_reads_back_as_the_same_press(tc: hegel::TestCase) {
     use hegel::generators as gs;
@@ -1151,9 +1161,13 @@ fn prop_a_key_pressed_reads_back_as_the_same_press(tc: hegel::TestCase) {
         4 => (KeyCode::F(tc.draw(gs::integers::<u8>().min_value(1).max_value(12))), KeyModifiers::NONE),
         _ => (tc.draw(gs::sampled_from(unnamed.to_vec())), KeyModifiers::NONE),
     };
-    let alt = tc.draw(gs::booleans());
-    let pressed = KeyEvent::new(code, if alt { modifiers | KeyModifiers::ALT } else { modifiers });
-    let takes = !alt && !unnamed.contains(&code);
+    let cmd = tc.draw(gs::booleans());
+    effective::hold(Modifiers { cmd, ..Modifiers::default() });
+    let extra = tc.draw(gs::sampled_from(vec![KeyModifiers::NONE, KeyModifiers::ALT, KeyModifiers::SUPER]));
+    let pressed = KeyEvent::new(code, modifiers | extra);
+    // Alt is taken with a lowercase letter alone, and cmd too where mod is cmd.
+    let letter = modifiers.is_empty() && matches!(code, KeyCode::Char(c) if c.is_ascii_lowercase());
+    let takes = (extra.is_empty() || letter && (extra == KeyModifiers::ALT || cmd)) && !unnamed.contains(&code);
     let Some(k) = K::of(&pressed) else {
         assert!(!takes, "{pressed:?} is a key the player takes");
         return;
@@ -1161,9 +1175,22 @@ fn prop_a_key_pressed_reads_back_as_the_same_press(tc: hegel::TestCase) {
     assert!(takes, "{pressed:?} gave {k:?}");
     assert!(k.matches(&pressed), "{k:?} for {pressed:?}");
     let spelled = k.portable().unwrap_or_else(|| panic!("{k:?} has no spelling")).to_string();
+    // Where mod is ctrl, a file's mod- answers to ctrl's press.
+    let as_mod = spelled.strip_prefix("ctrl-").filter(|_| !cmd).map(|c| Key::parse(&format!("mod-{c}")));
+    if let Some(Ok(read)) = as_mod {
+        assert!(K::from(read).matches(&pressed), "mod- for {pressed:?}");
+    }
     match Key::parse(&spelled) {
         Ok(read) => assert!(K::from(read).matches(&pressed), "{spelled:?} for {pressed:?}"),
-        Err(why) => assert!(matches!(k, K::Ch('?' | ':') | K::Ctrl('c' | 'h' | 'i' | 'm')), "{spelled:?}: {why}"),
+        Err(why) => assert!(
+            matches!(
+                k,
+                K::Ch('?' | ':')
+                    | K::Ctrl('c' | 'h' | 'i' | 'm')
+                    | K::Mod('c' | 'v' | 'q' | 'w' | 't' | 'n' | 'h' | 'm')
+            ),
+            "{spelled:?}: {why}"
+        ),
     }
 }
 

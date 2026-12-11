@@ -5,15 +5,16 @@ import type { ComponentProps } from 'svelte';
 import { djProfileSchema } from '#lib/dj-schema.ts';
 import { sampleReport } from '#lib/mix/sample.ts';
 import DjStats from './DjStats.svelte';
+import PressKitPage from './epk/PressKitPage.svelte';
 import BookingHome from './home/BookingHome.svelte';
 import MixReport from './mix/MixReport.svelte';
 import { PAGE_META } from '#lib/testing/page-meta.ts';
 import { ada } from '#lib/testing/requests.ts';
-import type { FlagGroupView, FlagView, ProjectView } from '#lib/types.ts';
+import { NEON_KIT_PERFORMER, NEON_KITS, neonKit } from '#lib/testing/press-kits.ts';
+import type { FlagGroupView, FlagView } from '#lib/types.ts';
 import FlagPage from '../../routes/admin/flags/[key]/+page.svelte';
 import FlagGroupsPage from '../../routes/admin/flags/groups/+page.svelte';
 import FlagGroupPage from '../../routes/admin/flags/groups/[rkey]/+page.svelte';
-import PressKits from '../../routes/projects/[slug]/press-kits/+page.svelte';
 // The faces come from the site's stylesheet, so the tests draw with it.
 import '../../routes/layout.css';
 
@@ -55,7 +56,7 @@ describe('labels inside a heading', () => {
 			meta: PAGE_META,
 			geocoder: false,
 			recent: [],
-			stats: { active: 0, cities: 0, unclaimed: 0 },
+			stats: { listed: 0, cities: 0 },
 			genres: [],
 			cities: [],
 			tools: [{ id: 'localthing', name: 'localthing', kind: 'Chrome extension', tagline: 'Does a thing.', lines: [] }]
@@ -67,45 +68,24 @@ describe('labels inside a heading', () => {
 	});
 
 	it("set a DJ's handle beside a press kit's Sound heading in the text face", async () => {
-		const project: ProjectView = {
-			uri: 'at://did:plc:root/computer.localnetwork.project/2',
-			rkey: '2',
-			cid: 'c',
-			slug: 'neon-tide',
-			profile: { name: 'Neon Tide', kind: 'group', genres: [], location: { city: 'Berlin', country: 'DE' } },
-			managers: ['did:plc:neon', 'did:plc:tide'],
-			status: 'active',
-			revision: 1,
-			createdBy: 'did:plc:a',
-			createdAt: '2026-01-01T00:00:00Z',
-			updatedAt: '2026-01-01T00:00:00Z',
-			avatarUrl: null
-		};
-
 		const profile = djProfileSchema.parse({
 			generatedAt: '2026-10-01T00:00:00Z',
 			tempo: { low: 120, high: 124, median: 122 }
 		});
 
 		const account = (did: string, handle: string) => ({ did, handle, profile, sets: [] });
-		await render(PressKits, {
-			params: { slug: 'neon-tide' },
-			form: null,
-			data: {
-				viewer: null,
-				pendingRequests: 0,
-				meta: PAGE_META,
-				project,
-				details: null,
-				managers: [],
-				isManager: false,
-				dj: Promise.resolve([account('did:plc:neon', 'neon.test'), account('did:plc:tide', 'tide.test')]),
-				profileUrl: 'https://localnetwork.computer/projects/neon-tide',
-				epks: Promise.resolve([])
-			}
+		await render(PressKitPage, {
+			epk: neonKit('3kclubs', 'Clubs'),
+			content: null,
+			access: { kind: 'manager' },
+			performer: NEON_KIT_PERFORMER,
+			base: NEON_KITS.view('3kclubs'),
+			back: { href: NEON_KITS.home, label: "Neon Tide's press kits" },
+			askHref: '/dashboard/access/3kclubs',
+			dj: [account('did:plc:neon', 'neon.test'), account('did:plc:tide', 'tide.test')]
 		});
 
-		const handle = page.getByRole('link', { name: /neon\.test/ });
+		const handle = page.getByText('· @neon.test', { exact: true });
 		await expect.element(handle).toBeInTheDocument();
 		expect(face(handle.element())).toBe('Onest Variable');
 	});

@@ -77,13 +77,18 @@ fn every_lexicon_parses_and_its_refs_resolve() {
     }
     assert!(problems.is_empty(), "{problems:#?}");
     for nsid in COLLECTIONS {
-        // locallibrary's own settings and keys, and the DJ records Local Network's tools share.
-        let ours = [SETTINGS, KEYBINDS].contains(&nsid);
+        // locallibrary's own settings, keys and locks, and the DJ records Local Network's tools share.
+        let ours = [SETTINGS, KEYBINDS, LOCK].contains(&nsid);
         let group = if ours { "computer.localnetwork.locallibrary." } else { "computer.localnetwork.dj." };
         assert!(nsid.starts_with(group), "{nsid}");
         let main = &document(nsid).unwrap()["defs"]["main"];
         assert_eq!(main["type"], "record", "{nsid}");
-        let key = if [SET, RECORDING].contains(&nsid) { "tid" } else { "literal:self" };
+        let key = match nsid {
+            SET | RECORDING => "tid",
+            // Keyed by a hash of the playlist's path, or by the lock's label.
+            PLAYLIST | LOCK => "any",
+            _ => "literal:self",
+        };
         assert_eq!(main["key"], key, "{nsid}");
     }
     // Every file in the folders locallibrary owns is one of the documents. The rest of the
@@ -105,7 +110,11 @@ fn every_lexicon_parses_and_its_refs_resolve() {
     }
     let documents = DOCUMENTS.iter().map(|(nsid, _)| path(nsid)).filter(|p| ours.iter().any(|d| p.starts_with(d)));
     assert_eq!(found, documents.collect());
-    assert_eq!(found.len(), 6, "settings and keybinds, and the DJ profile, set, recording and defs");
+    assert_eq!(
+        found.len(),
+        9,
+        "settings, keybinds and lock, and the DJ profile, set, recording, picks, playlist and defs"
+    );
 }
 
 #[test]
@@ -744,5 +753,21 @@ fn prop_a_plugins_refs_are_followed_and_a_loop_is_an_error(tc: hegel::TestCase) 
         (true, _) => assert!(checked.unwrap_err().contains("refers to itself in a loop"), "{n} {looped}"),
         (false, true) => checked.unwrap(),
         (false, false) => assert!(checked.unwrap_err().ends_with("n should be a whole number, not \"one\""), "{n}"),
+    }
+}
+
+/// What publishing publishes can be taken down with the same sign-in: its permission set allows
+/// deleting every record type it writes, so taking any of them down later needs no one to agree
+/// to the set again.
+#[test]
+fn publishing_may_take_down_what_it_publishes() {
+    let set =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lexicons/computer/localnetwork/locallibraryPublishing.json");
+    let set: Value = serde_json::from_str(&std::fs::read_to_string(set).unwrap()).unwrap();
+    let permissions = set["defs"]["main"]["permissions"].as_array().unwrap();
+    for collection in COLLECTIONS {
+        let allows = permissions.iter().find(|p| p["resource"] == "repo" && p["collection"] == json!([collection]));
+        let actions = &allows.unwrap_or_else(|| panic!("{collection}"))["action"];
+        assert_eq!(actions, &json!(["create", "update", "delete"]), "{collection}");
     }
 }

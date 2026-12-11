@@ -1,14 +1,15 @@
 import { isRedirect } from '@sveltejs/kit';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { ADMIN, DJ, pressKitServices, PROMOTER } from '#lib/server/testing/press-kits.ts';
+import { ADMIN, DJ, PROMOTER } from '#lib/server/testing/press-kits.ts';
+import { projectServices } from '#lib/server/testing/projects.ts';
 import { callRoute, loadRoute } from '#lib/testing/route-event.ts';
 import { actions, load } from './+page.server.ts';
 import type { PageServerData } from './$types';
 
-let f: Awaited<ReturnType<typeof pressKitServices>>;
+let f: Awaited<ReturnType<typeof projectServices>>;
 
 beforeEach(async () => {
-	f = await pressKitServices();
+	f = await projectServices();
 });
 
 afterEach(async () => {
@@ -87,7 +88,10 @@ it('files the claim for review and opens the request', async () => {
 			message: 'Happy to verify by email'
 		}
 	});
-	expect(redirect).toMatchObject({ status: 303, location: `/dashboard/account/requests/${request.rkey}?submitted=1` });
+	expect(redirect).toMatchObject({
+		status: 303,
+		location: `/dashboard/account/requests/${request.repoDid}/${request.rkey}?submitted=1`
+	});
 });
 
 it('keeps what was typed when the claim is refused', async () => {

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { COLLECTION } from '../src/lib/nsid.ts';
+import { validateRecord } from '../src/lib/server/atproto/lexicons.ts';
 import { CLAIM_RELATIONSHIPS } from '../src/lib/taxonomy/options.ts';
-import { DEMO_CLAIMS, DEMO_DJS, DEMO_MANAGERS, DEMO_PROJECTS, managersOf } from './seed-data.ts';
+import { DEMO_CLAIMS, DEMO_DJ_PROFILES, DEMO_DJS, DEMO_MANAGERS, DEMO_PROJECTS, managersOf } from './seed-data.ts';
 
 describe('the demo claims', () => {
 	it('give every demo project a manager', () => {
@@ -46,5 +48,24 @@ describe('the demo claims', () => {
 		expect(managersOf(0)).toEqual(['neon.test']);
 		expect(managersOf(1)).toEqual(['neon.test']);
 		expect(managersOf(8)).toEqual(['harbour.test']);
+	});
+});
+
+describe('the demo DJ profiles', () => {
+	it('are profiles the lexicons take, with no fee amounts in public', () => {
+		const at = '2026-11-01T00:00:00.000Z';
+
+		for (const { profile } of DEMO_DJ_PROFILES) {
+			expect(() => validateRecord(COLLECTION.profile, { ...profile, createdAt: at, updatedAt: at })).not.toThrow();
+			expect(JSON.stringify(profile.performer)).not.toMatch(/currency|Amount/);
+		}
+	});
+
+	it('come from accounts the seed makes, one each', () => {
+		const accounts = new Set([...DEMO_DJS.map(({ handle }) => handle), ...DEMO_MANAGERS.map(({ handle }) => handle)]);
+		const handles = DEMO_DJ_PROFILES.map(({ handle }) => handle);
+
+		expect(handles.filter((handle) => !accounts.has(handle))).toEqual([]);
+		expect(new Set(handles).size).toBe(handles.length);
 	});
 });

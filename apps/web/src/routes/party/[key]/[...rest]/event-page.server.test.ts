@@ -271,6 +271,18 @@ it('names its lineup by handle and act, with set times on the venue clock', asyn
 	]);
 });
 
+it.each(['deactivated', 'suspended', 'takendown', 'deleted'] as const)(
+	'names a DJ whose account is %s without linking their profile',
+	async (status) => {
+		t.accountStatus.set(DJ, status);
+		const rkey = await make({ lineup: [{ performer: performerUri(ROOT, { kind: 'dj', did: DJ }) }] });
+
+		expect((await opened(null, `/party/${key}/${rkey}/winter-opening`)).event?.lineup).toEqual([
+			{ name: DJ, href: null, value: DJ, start: undefined, end: undefined }
+		]);
+	}
+);
+
 it('names an unclaimed DJ by name and page, saves one by its page link, and credits their profile once claimed', async () => {
 	// Arrange
 	const host = await t.viewer(HOST);

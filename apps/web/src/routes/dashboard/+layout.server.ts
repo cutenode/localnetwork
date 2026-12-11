@@ -16,6 +16,10 @@ export const load: LayoutServerLoad = async ({ locals, url, params }) => {
 	// Streamed, so the dashboard shows while the directory finds them; null when it's offline.
 	const projects = unlessOffline(locals.log, () => locals.app.projects.managedBy(viewer.did));
 
+	// The DJs whose press kits they manage (themself first), for the access requests waiting on them. Streamed, so the
+	// dashboard shows while the directory reads them; null when it's offline.
+	const teams = unlessOffline(locals.log, () => locals.app.teams.managedBy(viewer.did));
+
 	// Which sections the account's profile has on, which decide the sidebar; null without a profile, or while the
 	// directory is offline, when the sidebar shows everything.
 	const sections = unlessOffline(locals.log, async () => {
@@ -38,6 +42,6 @@ export const load: LayoutServerLoad = async ({ locals, url, params }) => {
 		// clears one: they go when the thing itself is answered.
 		waiting: await needsCount(locals.app, viewer.did),
 		needs: needs.value,
-		access: projects.then((list) => accessWaiting(locals, list ?? []))
+		access: teams.then((list) => accessWaiting(locals, list ?? []))
 	};
 };

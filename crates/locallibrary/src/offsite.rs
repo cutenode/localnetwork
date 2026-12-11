@@ -97,6 +97,7 @@ pub struct CopyReport {
 
 /// A copy of a store: kept in the copy as `copy.json`, and in the store's `copies.json`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct CopyRecord {
     pub path: PathBuf,
     /// The store copied: its id, and where it was.
