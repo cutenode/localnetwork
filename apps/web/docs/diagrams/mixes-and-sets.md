@@ -24,10 +24,11 @@ flowchart TD
   Check -- "valid" --> Root["Blob in the root's repo,<br/>on the mix"]
   Check -- "invalid or unreadable" --> Without["Publishes the mix without it"]
   Root --> Page["/projects/[slug]/mixes/[n]:<br/>getBlob, validated, cached in memory"]
+  Profile --> DjPage["/@[handle]/mixes/[n]:<br/>getBlob from the DJ's repo, validated, cached in memory"]
   Admin["An admin's direct edit"] --> Root
 ```
 
-Source: [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts), [`src/lib/server/services/tracklists.ts`](../../src/lib/server/services/tracklists.ts), [`src/lib/mix/schema.ts`](../../src/lib/mix/schema.ts), [`src/lib/server/services/project-admin.ts`](../../src/lib/server/services/project-admin.ts), [`src/routes/projects/[slug]/mixes/[n]/+page.server.ts`](../../src/routes/projects/[slug]/mixes/[n]/+page.server.ts)
+Source: [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts), [`src/lib/server/services/tracklists.ts`](../../src/lib/server/services/tracklists.ts), [`src/lib/mix/schema.ts`](../../src/lib/mix/schema.ts), [`src/lib/server/services/project-admin.ts`](../../src/lib/server/services/project-admin.ts), [`src/routes/projects/[slug]/mixes/[n]/+page.server.ts`](../../src/routes/projects/[slug]/mixes/[n]/+page.server.ts), [`src/lib/server/mix-page.ts`](../../src/lib/server/mix-page.ts)
 
 ## Linking a set to a mix
 
@@ -56,7 +57,7 @@ Source: [`src/lib/server/services/sets.ts`](../../src/lib/server/services/sets.t
 
 ## DJ stats on a page
 
-How a performer page, a profile or Overview's locallibrary card gets the stats and recent sets DJs publish. The app stores none of it. A profile link with `?tab=` waits for them, and for the projects the person plays in, so the tab it opens works without scripts.
+How a performer page, a profile or Overview's locallibrary card gets the stats and recent sets DJs publish. The app stores none of it. A profile link with `?tab=` waits for them, and for a DJ's press kits and next shows, so the tab it opens works without scripts.
 
 ```mermaid
 flowchart TD

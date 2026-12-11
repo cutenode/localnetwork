@@ -1,6 +1,7 @@
 {
 	"$schema": "./story-exemptions.schema.json",
 	"exemptions": {
+		"components/StaffReads.svelte": "BookingDetailsPanel.stories.svelte draws it with staff reads and without, and routes/dashboard/bookings/[skey]/page.stories.svelte in every thread",
 		"components/edit/AddSlot.svelte": "edit/EditBar.stories.svelte draws it in every editing state, through EditBarFrame",
 		"components/edit/ConflictPanel.svelte": "edit/EditBar.stories.svelte draws it in its Conflict stories, through EditBarFrame",
 		"components/edit/EditBar.svelte": "edit/EditBar.stories.svelte draws it in every edit-mode state, through EditBarFrame",
@@ -11,6 +12,7 @@
 		"components/edit/InlineText.svelte": "edit/EditBar.stories.svelte draws it in every editing state, through EditBarFrame",
 		"components/edit/LeaveDialog.svelte": "edit/EditBar.stories.svelte draws it in its Leaving with changes stories, through EditBarFrame",
 		"components/edit/SaveToast.svelte": "edit/EditBar.stories.svelte draws it in its Saved, Published and Discarded stories, through EditBarFrame",
+		"components/epk/EpkCards.svelte": "profile-tabs/stories/PressKits.stories.svelte draws it, as the Press kits tab's panel",
 		"components/home/BookingHome.svelte": "routes/page.stories.svelte draws it through the real +page.svelte, in every story not named Social",
 		"components/home/EventCard.svelte": "routes/page.stories.svelte draws it through the real +page.svelte, in the Social stories with shows",
 		"components/home/SocialHome.svelte": "routes/page.stories.svelte draws it through the real +page.svelte, in the stories named Social",

@@ -7,16 +7,17 @@ import { silentLogger } from '#lib/server/logger.ts';
 import { PlyrClient } from '#lib/server/plyr.ts';
 import { RateLimiter } from '#lib/server/rate-limit.ts';
 import { RecordingService } from '#lib/server/services/recordings.ts';
-import { ADMIN, DJ, pressKitServices } from '#lib/server/testing/press-kits.ts';
+import { ADMIN, DJ } from '#lib/server/testing/press-kits.ts';
+import { projectServices } from '#lib/server/testing/projects.ts';
 import { callRoute, routeEvent } from '#lib/testing/route-event.ts';
 import type { StrongRef } from '#lib/types.ts';
 import type { PageServerData } from './$types';
 import { load } from './+page.server.ts';
 
-let f: Awaited<ReturnType<typeof pressKitServices>>;
+let f: Awaited<ReturnType<typeof projectServices>>;
 
 beforeEach(async () => {
-	f = await pressKitServices();
+	f = await projectServices();
 });
 
 afterEach(async () => {
@@ -108,6 +109,9 @@ it("shows a DJ's set under their handle, with its head and structured data for s
 });
 
 it('names the event a set was part of, when the directory keeps it', async () => {
+	// HappyView keeps the calendar events of accounts with a Local Network profile.
+	await f.t.turnOn(DJ, 'performer');
+
 	const event = await f.t.net.client(DJ).putRecord({
 		collection: CALENDAR_EVENT,
 		rkey: '3kevent',

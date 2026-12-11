@@ -49,7 +49,7 @@ describe('deleting what the root wrote on your behalf, on a real atproto spaces 
 	};
 
 	it("lets someone delete the records the root wrote for them, and nobody else's", async () => {
-		const [ada, lee, kai] = await Promise.all(['ada', 'lee', 'kai'].map((name) => net.viewer(name)));
+		const [lee, kai] = await Promise.all(['lee', 'kai'].map((name) => net.viewer(name)));
 
 		const profile: Omit<ProjectProfile, 'name'> = {
 			kind: 'solo',
@@ -57,13 +57,7 @@ describe('deleting what the root wrote on your behalf, on a real atproto spaces 
 			location: { city: 'Berlin', country: 'DE' }
 		};
 
-		const created = await net.app.projectAdmin.create({ actor: ada, profile: { ...profile, name: 'Neon Tide' } });
-
-		const project = await net.app.projectAdmin.setManagers({
-			actor: ada,
-			project: created,
-			managers: [net.user('neon').did]
-		});
+		const neon = await net.listedDj('neon', 'Neon Tide', 'ada');
 
 		const leeRequest = await net.app.requests.submit({
 			actor: lee,
@@ -79,7 +73,7 @@ describe('deleting what the root wrote on your behalf, on a real atproto spaces 
 
 		const space = await net.app.bookings.start({
 			actor: lee,
-			projectUri: project.uri,
+			performerUri: neon.uri,
 			show: { title: 'Rooftop' },
 			message: 'Free on the 5th?'
 		});

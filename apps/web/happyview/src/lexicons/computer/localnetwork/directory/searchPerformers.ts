@@ -7,24 +7,21 @@
 import type { QueryCtx } from 'happyview:ctx';
 import type { performerView, profileView } from 'happyview:lexicons/computer.localnetwork.directory.defs';
 import type { Output, Params } from 'happyview:lexicons/computer.localnetwork.directory.searchPerformers';
-import type { Record as ProfileRecord } from 'happyview:lexicons/computer.localnetwork.profile';
-import type { performer as PerformerSection } from 'happyview:lexicons/computer.localnetwork.section.defs';
 import { asciiLower, compareBytes } from '../../../../lib/checks';
 import {
 	integer,
-	list,
+	listedDjs,
 	managersOf,
 	marks,
 	type ProjectView,
 	projects,
-	query,
 	type SqlValue,
 	text,
 	unclaimed
 } from '../../../../lib/directory';
 import { rootDid } from '../../../../lib/env';
-import { isObject, isString } from '../../../../lib/records';
 import { distanceKm, meters, point, withinBox } from '../../../../lib/geo';
+import { listedProfiles, searched } from '../../../../lib/performers';
 import {
 	inFeeTiers,
 	type Item,
@@ -36,73 +33,12 @@ import {
 	terms
 } from '../../../../lib/search';
 
-const PROFILE = 'computer.localnetwork.profile';
-
-const LISTING = 'computer.localnetwork.listing.profile';
-
-const DJ_PROFILE = 'computer.localnetwork.dj.profile';
-
-const NAME = `(p.record::jsonb #>> '{basics,name}')`;
-
-/**
- * Listed DJs' profiles (aliased p) with the root's listing of each (l, keyed by the DJ's DID) and their DJ stats (d), up
- * to the IN list of the DJs' DIDs. Its placeholders are the root's DID and the listing, DJ stats and profile
- * collections. `played` is the DJ stats' genres as JSON.
- */
-const PROFILES =
-	`SELECT p.uri, p.cid, p.record, l.uri AS listing,` +
-	` l.record::jsonb ->> 'createdAt' AS "listedAt",` +
-	` CASE WHEN left((d.record::jsonb -> 'genres')::text, 1) = '[' THEN d.record::jsonb ->> 'genres' END AS played` +
-	` FROM happyview_records AS p` +
-	` JOIN happyview_records AS l ON l.did = ? AND l.collection = ? AND l.rkey = p.did` +
-	` LEFT JOIN happyview_records AS d ON d.did = p.did AND d.collection = ? AND d.rkey = 'self'` +
-	` WHERE p.collection = ? AND p.rkey = 'self' AND p.did IN (`;
-
 const PROJECTS_BY_NAME =
 	` ORDER BY lower((record::jsonb #>> '{profile,name}') COLLATE "C"),` +
 	` (record::jsonb #>> '{profile,name}') COLLATE "C", uri COLLATE "C"`;
 
-const PROFILES_BY_NAME = ` ORDER BY lower(${NAME} COLLATE "C"), ${NAME} COLLATE "C", p.uri COLLATE "C"`;
-
-/** Newest listed first, as projects are newest published first. */
-const PROFILES_RECENT = ` ORDER BY (l.record::jsonb ->> 'createdAt') COLLATE "C" DESC, p.uri COLLATE "C"`;
-
 /** A result that passed every filter, with what merging the two kinds reads. */
 type Kept<View> = Omit<Item<View>, 'i'> & { name: string; at: string; uri: string };
-
-/**
- * The DIDs of the DJs listed: the root lists each by their DID as its key, and their profile has the performer section
- * on. Read first, so the queries after name the accounts they read.
- */
-async function listedDjs(root: string): Promise<string[]> {
-	const listings = await query<{ rkey: string }>(
-		'SELECT rkey FROM happyview_records WHERE did = ? AND collection = ?',
-		[root, LISTING]
-	);
-
-	if (listings.length === 0) return [];
-
-	const rows = await query<{ did: string }>(
-		`SELECT did FROM happyview_records WHERE did IN (${marks(listings.length)})` +
-			` AND collection = ? AND rkey = 'self' AND left((record::jsonb -> 'performer')::text, 1) = '{'`,
-		[...listings.map((row) => row.rkey), PROFILE]
-	);
-
-	return rows.map((row) => row.did);
-}
-
-/**
- * The genres a DJ's profile is searched by: its performer section's, else up to 12 the DJ plays most (`played`, the
- * shares in their DJ stats as JSON, which their record script keeps as written).
- */
-function profileGenres(performer: PerformerSection, played: string | null): string[] {
-	if (list(performer.genres).length > 0) return [...list(performer.genres)];
-
-	// The SQL reads `played` only when it's a list.
-	const shares: Json[] = played ? JSON.parse(played) : [];
-
-	return shares.flatMap((share) => (isObject(share) && isString(share.name) ? [share.name] : [])).slice(0, 12);
-}
 
 /** Whether search result `a` comes before `b` by name or newest first (`order`), as SQL ordered each kind. */
 function before<A, B>(a: Kept<A>, b: Kept<B>, order: string): boolean {
@@ -244,44 +180,8 @@ export default async function handle(input: Params, ctx: QueryCtx): Promise<Outp
 
 	const fromProfiles: Kept<profileView>[] = [];
 
-	if (shown.length > 0) {
-		const rows = await query<{
-			uri: string;
-			cid: string;
-			record: string;
-			listing: string;
-			listedAt: string;
-			played: string | null;
-		}>(
-			`${PROFILES}${marks(shown.length)})${profileWhere.join('')}${order === 'name' ? PROFILES_BY_NAME : PROFILES_RECENT}`,
-			[root, LISTING, DJ_PROFILE, PROFILE, ...shown, ...profileArgs]
-		);
-
-		for (const row of rows) {
-			const record: ProfileRecord = JSON.parse(row.record);
-			const { basics } = record;
-			// listedDjs read only profiles whose performer section is an object.
-			const performer = record.performer!;
-			const genres = profileGenres(performer, row.played);
-
-			keep(
-				fromProfiles,
-				{ uri: row.uri, cid: row.cid, record, listing: row.listing, genres },
-				{
-					name: basics.name,
-					tagline: performer.tagline,
-					bio: basics.bio,
-					lookingFor: performer.lookingFor,
-					highlights: performer.highlights,
-					genres,
-					formats: performer.formats,
-					setTypes: performer.setTypes,
-					location: basics.location
-				},
-				row.listedAt
-			);
-		}
-	}
+	for (const found of await listedProfiles(root, shown, profileWhere.join(''), profileArgs, order))
+		keep(fromProfiles, found.view.profile, searched(found), found.listedAt);
 
 	// Both lists are in order already, so merging them keeps it, and `i` records it for searchPage's ties.
 	const items: Item<performerView>[] = [];

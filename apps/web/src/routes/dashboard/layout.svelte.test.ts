@@ -200,7 +200,7 @@ it('offers to start a party while spacePages is on', async () => {
 	await expect.element((await open(false)).getByRole('link', { name: 'Start a party' })).not.toBeInTheDocument();
 });
 
-it('shows a DJ their projects and a promoter their Promoter section, by the sections their profile has on', async () => {
+it('shows a DJ their press kits and projects and a promoter their Promoter section, by the sections their profile has on', async () => {
 	const open = async (sections: { performer: boolean; promoter: boolean }, projects: ProjectView[] = []) => {
 		cleanup();
 
@@ -228,8 +228,10 @@ it('shows a DJ their projects and a promoter their Promoter section, by the sect
 	await expect.element(promoter.getByRole('link', { name: 'Planner' })).toHaveAttribute('href', '/dashboard/planner');
 	await expect.element(nav.getByRole('link', { name: 'You', exact: true })).toBeInTheDocument();
 	await expect.element(nav.getByRole('link', { name: 'List a project' })).not.toBeInTheDocument();
+	await expect.element(nav.getByRole('link', { name: 'Press kits' })).not.toBeInTheDocument();
 
 	nav = await open({ performer: true, promoter: false });
+	await expect.element(nav.getByRole('link', { name: 'Press kits' })).toHaveAttribute('href', '/dashboard/press-kits');
 	await expect.element(nav.getByRole('link', { name: 'List a project' })).toBeInTheDocument();
 	await expect.element(nav.getByRole('list', { name: 'Promoter' })).not.toBeInTheDocument();
 	await expect.element(nav.getByRole('link', { name: 'Book DJs' })).not.toBeInTheDocument();

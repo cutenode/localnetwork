@@ -1,32 +1,50 @@
 import { isRedirect } from '@sveltejs/kit';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ADMIN, DJ, NO_SPACES, pressKitServices, PROMOTER, STRANGER } from '#lib/server/testing/press-kits.ts';
 import { parseJson } from '#lib/server/db/index.ts';
+import { createTestServices } from '#lib/server/testing/core.ts';
+import { listedDj } from '#lib/server/testing/performers.ts';
 import { inquiryDefaults } from '#lib/shows.ts';
 import { callRoute, loadRoute } from '#lib/testing/route-event.ts';
 import type { Viewer } from '#lib/types.ts';
 import { actions, load } from './+page.server.ts';
 import type { PageServerData } from './$types';
 
-let f: Awaited<ReturnType<typeof pressKitServices>>;
+const ADMIN = 'did:plc:admin';
+
+const DJ = 'did:plc:dj';
+
+const PROMOTER = 'did:plc:promoter';
+
+const STRANGER = 'did:plc:stranger';
+
+/** An account whose PDS can't write to spaces. */
+const NO_SPACES = 'did:plc:nospaces';
+
+let t: Awaited<ReturnType<typeof createTestServices>>;
+
+/** DJ, listed in Find DJs as Neon Tide. */
+let dj: string;
 
 beforeEach(async () => {
-	f = await pressKitServices();
-	await f.t.turnOn(PROMOTER, 'promoter');
-	await f.t.turnOn(ADMIN, 'promoter');
+	t = await createTestServices({ admins: [ADMIN], capable: [ADMIN, DJ, PROMOTER, STRANGER] });
+	dj = await listedDj(t, ADMIN, DJ, { name: 'Neon Tide' });
+	await t.turnOn(PROMOTER, 'promoter');
+	await t.turnOn(ADMIN, 'promoter');
 });
 
 afterEach(async () => {
-	await f.t.audit.idle();
-	await f.t.db.destroy();
+	await t.audit.idle();
+	await t.db.destroy();
 });
 
-/** The inquiry form's load for `did` at `query` to `slug`, with their viewer changed by `as`. */
-const loaded = async (did: string, query: string, as: Partial<Viewer> = {}, slug = f.project.slug) =>
+const to = (uri: string) => `performer=${encodeURIComponent(uri)}`;
+
+/** The inquiry form's load for `did` at `query` to the performer `uri`, with their viewer changed by `as`. */
+const loaded = async (did: string, query: string, as: Partial<Viewer> = {}, uri = dj) =>
 	loadRoute<PageServerData>(load, {
-		app: { ...f.t, geocoder: { enabled: false } },
-		viewer: { ...(await f.t.viewer(did)), ...as },
-		url: `/dashboard/bookings/new?project=${slug}&${query}`
+		app: { ...t, geocoder: { enabled: false } },
+		viewer: { ...(await t.viewer(did)), ...as },
+		url: `/dashboard/bookings/new?${to(uri)}&${query}`
 	});
 
 /** What the inquiry form opens with: its values, and the planner show they came from. */
@@ -37,9 +55,9 @@ async function opened(did: string, query: string, as: Partial<Viewer> = {}) {
 }
 
 it('fills the inquiry in from the planner show it was opened from', async () => {
-	const promoter = await f.t.viewer(PROMOTER);
+	const promoter = await t.viewer(PROMOTER);
 
-	const rkey = await f.t.planner.saveShow(promoter, {
+	const rkey = await t.planner.saveShow(promoter, {
 		details: {
 			title: 'Rooftop Rave',
 			date: '2026-12-12T23:30:00.000Z',
@@ -47,7 +65,7 @@ it('fills the inquiry in from the planner show it was opened from', async () => 
 			capacity: 300,
 			genres: ['techno']
 		},
-		lineup: [{ project: f.project.uri, status: 'considering' }]
+		lineup: [{ performer: dj, status: 'considering' }]
 	});
 
 	expect(await opened(PROMOTER, `show=${rkey}`)).toEqual({
@@ -79,54 +97,46 @@ it("opens with the matcher's date, or empty, when there's no planner show to rea
 	});
 });
 
-it("starts the budget in the currency of the project's first fee, with what the project asks for beside it", async () => {
-	const priced = await f.t.projectAdmin.create({
-		actor: await f.t.viewer(ADMIN),
-		profile: {
-			name: 'Priced',
-			kind: 'solo',
+it('opens with who the DJ is and what they ask for beside the budget', async () => {
+	const priced = await listedDj(t, ADMIN, STRANGER, {
+		name: 'Priced',
+		performer: {
 			genres: ['techno'],
-			location: { city: 'Berlin', country: 'DE' },
-			fees: [{ tier: 'established', currency: 'EUR', minAmount: 600, maxAmount: 1500 }],
+			fees: [{ tier: 'established' }],
 			setTypes: ['peak', 'closing'],
 			setLength: { minMinutes: 90, maxMinutes: 240 }
 		}
 	});
 
-	const data = await loaded(PROMOTER, '', {}, priced.slug);
+	const data = await loaded(PROMOTER, '', {}, priced);
 
-	expect(data.values.currency).toBe('EUR');
-	expect(data.asks).toEqual([
-		'Fee: Established · €600–€1,500.',
-		'Slots: Peak time, Closing.',
-		'Set length: 90–240 minutes.'
-	]);
-	// The demo project asks for nothing, so nothing shows beside the budget.
+	expect(data.to).toEqual({
+		uri: priced,
+		name: 'Priced',
+		avatarUrl: null,
+		place: 'Berlin, DE',
+		href: `/@${STRANGER}`
+	});
+	expect(data.values.currency).toBe(inquiryDefaults.currency);
+	expect(data.asks).toEqual(['Fee: Established.', 'Slots: Peak time, Closing.', 'Set length: 90–240 minutes.']);
+	// Neon Tide asks for nothing, so nothing shows beside the budget.
 	expect((await loaded(PROMOTER, '')).asks).toEqual([]);
 });
 
-it("won't open an inquiry to a project that's missing or not active, or to the viewer's own", async () => {
-	const admin = await f.t.viewer(ADMIN);
-	const hidden = await f.t.projectAdmin.create({ actor: admin, profile: { ...f.project.profile, name: 'Hidden Act' } });
-	await f.t.projectAdmin.setStatus({ actor: admin, project: hidden, status: 'hidden' });
-
-	await expect(loaded(PROMOTER, '', {}, 'nobody')).rejects.toMatchObject({
-		status: 404,
-		body: { message: 'Pick a project to contact first' }
-	});
-	await expect(loaded(PROMOTER, '', {}, hidden.slug)).rejects.toMatchObject({ status: 404 });
+it("won't open an inquiry that names no DJ, and sends the DJ back to their page", async () => {
+	await expect(loaded(PROMOTER, '', {}, 'at://nothing')).rejects.toMatchObject({ status: 404 });
 	await expect(
-		callRoute(load, { app: f.t, viewer: await f.t.viewer(PROMOTER), url: '/dashboard/bookings/new' })
+		callRoute(load, { app: t, viewer: await t.viewer(PROMOTER), url: '/dashboard/bookings/new' })
 	).rejects.toMatchObject({ status: 404 });
-	await expect(loaded(DJ, '')).rejects.toMatchObject({ status: 303, location: `/projects/${f.project.slug}` });
+	await expect(loaded(DJ, '')).rejects.toMatchObject({ status: 303, location: `/@${DJ}` });
 });
 
-/** Sends the inquiry form to `slug` as `did`, the way the browser posts it, back to the URL it opened at. */
-const inquire = async (did: string, form: Record<string, string>, slug = f.project.slug, query = '') =>
+/** Sends the inquiry form to the performer `uri` as `did`, the way the browser posts it, back to the URL it opened at. */
+const inquire = async (did: string, form: Record<string, string>, uri = dj, query = '') =>
 	callRoute(actions.default, {
-		app: f.t,
-		viewer: await f.t.viewer(did),
-		url: `/dashboard/bookings/new?project=${slug}${query}`,
+		app: t,
+		viewer: await t.viewer(did),
+		url: `/dashboard/bookings/new?${to(uri)}${query}`,
 		form
 	});
 
@@ -147,45 +157,43 @@ it('starts a booking thread from the inquiry and opens it', async () => {
 		inquire(PROMOTER, { title: 'Rooftop Rave', date: '2026-12-12', message: 'Are you free?' })
 	);
 
-	const [thread] = await f.t.bookings.threadsFor(PROMOTER);
+	const [thread] = await t.bookings.threadsFor(PROMOTER);
 
-	expect(thread).toMatchObject({ title: 'Rooftop Rave', project: { name: 'Neon Tide' } });
+	expect(thread).toMatchObject({ title: 'Rooftop Rave', performer: { uri: dj, name: 'Neon Tide' } });
 	expect(redirect).toMatchObject({ status: 303, location: `/dashboard/bookings/${thread.skey}` });
 });
 
 /** The planner show each inquiry sent names, as the booking space holds it. */
 const plannerShows = async () =>
-	(await f.t.db.selectFrom('bookingEvent').select('record').where('kind', '=', 'inquiry').execute()).map(
+	(await t.db.selectFrom('bookingEvent').select('record').where('kind', '=', 'inquiry').execute()).map(
 		(row) => parseJson<{ plannerShow?: string }>(row.record, {}).plannerShow
 	);
 
 it('names the planner show an inquiry started from, which the thread links back to for the promoter', async () => {
-	const promoter = await f.t.viewer(PROMOTER);
+	const promoter = await t.viewer(PROMOTER);
 
-	const rkey = await f.t.planner.saveShow(promoter, {
+	const rkey = await t.planner.saveShow(promoter, {
 		details: { title: 'Rooftop Rave' },
-		lineup: [{ project: f.project.uri, status: 'considering' }]
+		lineup: [{ performer: dj, status: 'considering' }]
 	});
 
-	await redirectOf(
-		inquire(PROMOTER, { title: 'Rooftop Rave', message: 'Are you free?' }, f.project.slug, `&show=${rkey}`)
-	);
+	await redirectOf(inquire(PROMOTER, { title: 'Rooftop Rave', message: 'Are you free?' }, dj, `&show=${rkey}`));
 
-	const [thread] = await f.t.bookings.threadsFor(PROMOTER);
+	const [thread] = await t.bookings.threadsFor(PROMOTER);
 
 	expect(await plannerShows()).toEqual([
 		`at:space/${PROMOTER}/computer.localnetwork.space.planner/self/${PROMOTER}/computer.localnetwork.planner.show/${rkey}`
 	]);
-	expect((await f.t.bookings.thread(promoter, thread.space)).links.plannerShow).toBe(rkey);
+	expect((await t.bookings.thread(promoter, thread.space)).links.plannerShow).toBe(rkey);
 });
 
 it("names no planner show for one that isn't the sender's, whatever the form says", async () => {
-	const theirs = await f.t.planner.saveShow(await f.t.viewer(ADMIN), { details: { title: 'Not yours' }, lineup: [] });
+	const theirs = await t.planner.saveShow(await t.viewer(ADMIN), { details: { title: 'Not yours' }, lineup: [] });
 	const forged = `at:space/${ADMIN}/computer.localnetwork.space.planner/self/${ADMIN}/computer.localnetwork.planner.show/${theirs}`;
 
 	for (const query of [`&show=${theirs}`, '&show=junk', ''])
 		await redirectOf(
-			inquire(PROMOTER, { title: 'Rooftop Rave', message: 'Are you free?', plannerShow: forged }, f.project.slug, query)
+			inquire(PROMOTER, { title: 'Rooftop Rave', message: 'Are you free?', plannerShow: forged }, dj, query)
 		);
 
 	expect(await plannerShows()).toEqual([undefined, undefined, undefined]);
@@ -199,7 +207,7 @@ it("shows someone who doesn't promote how to turn it on, and sends nothing they 
 		status: 403,
 		data: { error: 'Only promoters send inquiries. Turn on I put on shows in your profile first.' }
 	});
-	expect(await f.t.bookings.threadsFor(STRANGER)).toEqual([]);
+	expect(await t.bookings.threadsFor(STRANGER)).toEqual([]);
 });
 
 it('keeps what was typed when the inquiry is refused', async () => {
@@ -209,44 +217,44 @@ it('keeps what was typed when the inquiry is refused', async () => {
 		status: 400,
 		data: { error: 'Give the show a name', values: { title: '', message: 'Are you free?' } }
 	});
-	expect(await f.t.bookings.threadsFor(PROMOTER)).toEqual([]);
+	expect(await t.bookings.threadsFor(PROMOTER)).toEqual([]);
 });
 
-it("refuses an inquiry to a project that doesn't exist", async () => {
-	await expect(inquire(PROMOTER, { title: 'Rooftop Rave' }, 'nobody')).rejects.toMatchObject({ status: 404 });
-	await expect(
-		callRoute(actions.default, {
-			app: f.t,
-			viewer: await f.t.viewer(PROMOTER),
-			url: '/dashboard/bookings/new',
-			form: { title: 'Rooftop Rave' }
-		})
-	).rejects.toMatchObject({ status: 404, body: { message: 'Project not found' } });
+it('refuses an inquiry that names no performer', async () => {
+	for (const url of ['/dashboard/bookings/new', '/dashboard/bookings/new?performer=at%3A%2F%2Fnothing'])
+		await expect(
+			callRoute(actions.default, {
+				app: t,
+				viewer: await t.viewer(PROMOTER),
+				url,
+				form: { title: 'Rooftop Rave' }
+			})
+		).rejects.toMatchObject({ status: 404 });
 });
 
 describe('to a listed DJ', () => {
 	const PROFILE = `at://${STRANGER}/computer.localnetwork.profile/self`;
 
 	/**
-	 * Saves STRANGER's profile as Mara, with a fee in `currency` when there's a performer section and Take inquiries as
+	 * Saves STRANGER's profile as Mara, with an emerging fee when there's a performer section and Take inquiries as
 	 * `takesInquiries`, and lists them.
 	 */
-	const listMara = async (currency: string | null = 'EUR', takesInquiries = true) => {
-		await f.t.profiles.save(await f.t.viewer(STRANGER), {
+	const listMara = async (performer = true, takesInquiries = true) => {
+		await t.profiles.save(await t.viewer(STRANGER), {
 			basics: { name: 'Mara', location: { city: 'Leipzig', country: 'DE' } },
-			performer: currency ? { fees: [{ tier: 'emerging', currency, minAmount: 200 }] } : undefined,
+			performer: performer ? { fees: [{ tier: 'emerging' }] } : undefined,
 			takesInquiries,
 			avatar: 'keep',
-			swap: (await f.t.profiles.get(STRANGER))?.cid ?? null
+			swap: (await t.profiles.get(STRANGER))?.cid ?? null
 		});
-		await f.t.djListings.list(await f.t.viewer(ADMIN), STRANGER);
+		await t.djListings.list(await t.viewer(ADMIN), STRANGER);
 	};
 
-	const loadedDj = async (did: string, dj = STRANGER) =>
+	const loadedDj = async (did: string, djDid = STRANGER) =>
 		loadRoute<PageServerData>(load, {
-			app: { ...f.t, geocoder: { enabled: false } },
-			viewer: await f.t.viewer(did),
-			url: `/dashboard/bookings/new?dj=${dj}`
+			app: { ...t, geocoder: { enabled: false } },
+			viewer: await t.viewer(did),
+			url: `/dashboard/bookings/new?${to(`at://${djDid}/computer.localnetwork.profile/self`)}`
 		});
 
 	it('opens with who they are and what they ask, and starts a thread with them', async () => {
@@ -258,39 +266,30 @@ describe('to a listed DJ', () => {
 			name: 'Mara',
 			avatarUrl: null,
 			place: 'Leipzig, DE',
-			href: `/@${STRANGER}`,
-			dj: true
+			href: `/@${STRANGER}`
 		});
-		expect(data.values.currency).toBe('EUR');
-		expect(data.asks).toEqual(['Fee: Emerging · from €200.']);
+		expect(data.asks).toEqual(['Fee: Emerging.']);
 
-		const redirect = await redirectOf(
-			callRoute(actions.default, {
-				app: f.t,
-				viewer: await f.t.viewer(PROMOTER),
-				url: `/dashboard/bookings/new?dj=${STRANGER}`,
-				form: { title: 'Rooftop Rave', message: 'Are you free?' }
-			})
-		);
+		const redirect = await redirectOf(inquire(PROMOTER, { title: 'Rooftop Rave', message: 'Are you free?' }, PROFILE));
 
-		const [thread] = await f.t.bookings.threadsFor(STRANGER);
-		expect(thread).toMatchObject({ title: 'Rooftop Rave', project: { uri: PROFILE, name: 'Mara' } });
+		const [thread] = await t.bookings.threadsFor(STRANGER);
+		expect(thread).toMatchObject({ title: 'Rooftop Rave', performer: { uri: PROFILE, name: 'Mara' } });
 		expect(redirect).toMatchObject({ status: 303, location: `/dashboard/bookings/${thread.skey}` });
 	});
 
 	it('looks the account up only once the DJ is listed and takes inquiries', async () => {
 		const looked: string[] = [];
-		const accounts = { view: (did: string) => (looked.push(did), f.t.accounts.view(did)) };
+		const accounts = { view: (did: string) => (looked.push(did), t.accounts.view(did)) };
 
 		const open = async () =>
 			loadRoute<PageServerData>(load, {
-				app: { ...f.t, geocoder: { enabled: false }, accounts },
-				viewer: await f.t.viewer(PROMOTER),
-				url: `/dashboard/bookings/new?dj=${STRANGER}`
+				app: { ...t, geocoder: { enabled: false }, accounts },
+				viewer: await t.viewer(PROMOTER),
+				url: `/dashboard/bookings/new?${to(PROFILE)}`
 			});
 
 		await expect(open()).rejects.toMatchObject({ status: 404 });
-		await listMara('EUR', false);
+		await listMara(true, false);
 		await expect(open()).rejects.toMatchObject({ status: 404 });
 		expect(looked).toEqual([]);
 
@@ -306,21 +305,26 @@ describe('to a listed DJ', () => {
 		});
 		await expect(loadedDj(PROMOTER, 'not-a-did')).rejects.toMatchObject({ status: 404 });
 
-		await listMara(null);
+		await listMara(false);
 		await expect(loadedDj(PROMOTER)).rejects.toMatchObject({ status: 404 });
 
-		await listMara('EUR', false);
+		await listMara(true, false);
 		await expect(loadedDj(PROMOTER)).rejects.toMatchObject({ status: 404 });
 
 		await listMara();
 		await expect(loadedDj(STRANGER)).rejects.toMatchObject({ status: 303, location: `/@${STRANGER}` });
-		await expect(
-			callRoute(actions.default, {
-				app: f.t,
-				viewer: await f.t.viewer(PROMOTER),
-				url: '/dashboard/bookings/new?dj=not-a-did',
-				form: { title: 'Rooftop Rave', message: 'Are you free?' }
-			})
-		).rejects.toMatchObject({ status: 404, body: { message: 'Pick a DJ to contact first' } });
+	});
+
+	it("names no place for a DJ who doesn't give one", async () => {
+		await t.profiles.save(await t.viewer(STRANGER), {
+			basics: { name: 'Mara' },
+			performer: {},
+			takesInquiries: true,
+			avatar: 'keep',
+			swap: null
+		});
+		await t.djListings.list(await t.viewer(ADMIN), STRANGER);
+
+		expect((await loadedDj(PROMOTER)).to).toMatchObject({ name: 'Mara', place: null });
 	});
 });

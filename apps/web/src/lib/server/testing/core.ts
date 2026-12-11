@@ -13,6 +13,7 @@ import type { PlyrClient } from '../plyr';
 import { RateLimiter } from '../rate-limit';
 import { AccountService } from '../services/accounts';
 import { BookingPerformers } from '../services/booking-performers';
+import { BookingDetailsService } from '../services/booking-details';
 import { BookingService } from '../services/bookings';
 import { DjListings } from '../services/dj-listings';
 import { EpkService } from '../services/epk';
@@ -27,7 +28,9 @@ import { VenueService } from '../services/venues';
 import { UnclaimedDjs } from '../services/unclaimed-djs';
 import { VenueRules } from '../services/venue-rules';
 import { EventService } from '../services/events';
+import { ManagerSpaces } from '../services/manager-spaces';
 import { PerformerService } from '../services/performer-registry';
+import { PerformerTeams } from '../services/performer-teams';
 import { PerformerSearch } from '../services/performers';
 import { PlannerService } from '../services/planner';
 import { ProfileService } from '../services/profiles';
@@ -156,17 +159,9 @@ export async function createTestServices(
 	// Writes are indexed in-process here, so a write that isn't served at once never will be.
 	const indexedRepo = new IndexedRepo(directory, silentLogger, 0);
 
-	const epks = new EpkService(core, projects, indexedRepo, async (identifier) => {
-		if (identifier.startsWith('did:')) return identifier;
-		throw new Error(`no such handle ${identifier}`);
-	});
-
-	const epkViews = new EpkViews(core, epks, 90);
-	const shows = new ShowService(core, projects, directory, indexedRepo, 0);
 	const profiles = new ProfileService(core, indexedRepo, sets, options.plyr);
 	const planner = new PlannerService(core, profiles);
 	const djListings = new DjListings(core, indexedRepo);
-	const bookings = new BookingService(core, new BookingPerformers(core, projects, profiles, djListings), profiles);
 	const performers = new PerformerSearch(core, directory, projects, profiles);
 	const follows = new FollowService(core, directory, 0);
 
@@ -184,8 +179,37 @@ export async function createTestServices(
 		...options.listingSources
 	});
 
-	const sharedSpaces = new SharedSpaces(core, listings, profiles);
-	const performerRegistry = new PerformerService(core, sharedSpaces, projects);
+	// A performer's press kit spaces and booking threads follow the people in its space, so a change to them reaches
+	// those spaces too.
+	const sharedSpaces: SharedSpaces = new SharedSpaces(core, listings, profiles, (live): Promise<void> =>
+		teams.syncSpaces(live)
+	);
+
+	const performerRegistry = new PerformerService(core, sharedSpaces, projects, profiles, djListings);
+
+	const teams = new PerformerTeams(
+		core,
+		performerRegistry,
+		sharedSpaces,
+		profiles,
+		new ManagerSpaces(core, indexedRepo)
+	);
+
+	const bookings = new BookingService(
+		core,
+		new BookingPerformers(core, performerRegistry, profiles, djListings),
+		profiles
+	);
+
+	const epks = new EpkService(core, teams, indexedRepo, async (identifier) => {
+		if (identifier.startsWith('did:')) return identifier;
+		throw new Error(`no such handle ${identifier}`);
+	});
+
+	const epkViews = new EpkViews(core, epks, 90);
+
+	const shows = new ShowService(core, performerRegistry, directory, indexedRepo, 0);
+	const bookingDetails = new BookingDetailsService(core, performerRegistry);
 	const spaceJoins = new SpaceJoins(core, sharedSpaces, new RateLimiter(30, 30 / 60));
 	const parties = new PartyService(core, sharedSpaces);
 	const venues = new VenueService(core, sharedSpaces, new RateLimiter(30, 30 / 60));
@@ -222,7 +246,7 @@ export async function createTestServices(
 	);
 
 	const requests = new RequestService(core, projects, profiles, djListings, venues, sharedSpaces, unclaimedDjs);
-	const heldRecords = new HeldRecords(core, requests, projects, new RateLimiter(30, 30 / 60));
+	const heldRecords = new HeldRecords(core, requests, performerRegistry, new RateLimiter(30, 30 / 60));
 
 	await ensureRootSpaces(core);
 	await audit.idle();
@@ -285,6 +309,7 @@ export async function createTestServices(
 		epks,
 		epkViews,
 		shows,
+		bookingDetails,
 		follows,
 		verifications,
 		sharedSpaces,
@@ -297,6 +322,7 @@ export async function createTestServices(
 		djListings,
 		performers,
 		performerRegistry,
+		teams,
 		venues,
 		venueRules,
 		events,

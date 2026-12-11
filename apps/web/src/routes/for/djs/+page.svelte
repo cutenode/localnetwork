@@ -145,7 +145,7 @@
 		<SectionHeader id="kits-title" align="split" title="Press kits for every kind of booking." lede="Bio, mixes, photos, press quotes, contact and rider. The public part shows to everyone, and the rest to the people you let in.">
 			{#snippet actions()}
 				{#await data.directory then directory}
-					{#if directory?.example}<Button variant="secondary" href="/projects/{directory.example.slug}/press-kits">See {directory.example.profile.name}'s press kits</Button>{/if}
+					{#if directory?.example}<Button variant="secondary" href="/projects/{directory.example.slug}">See {directory.example.profile.name}'s page</Button>{/if}
 				{/await}
 			{/snippet}
 		</SectionHeader>

@@ -2,6 +2,7 @@
 	import { defineMeta } from '@storybook/addon-svelte-csf';
 	import { slimCapture } from '#lib/components/tools/sources.ts';
 	import { PAGE_META } from '#lib/testing/page-meta.ts';
+	import { djLink, showOf } from '#lib/testing/shows.ts';
 	import { phone } from '#lib/testing/viewports.ts';
 	import { findTool } from '#lib/tools/index.ts';
 	import type { ProjectView, ShowView, SupportedTrack } from '#lib/types.ts';
@@ -32,23 +33,17 @@
 		avatarUrl: null
 	};
 
-	const shows: ShowView[] = ['Tidal Hours', 'Rooftop Social', 'Basement Sessions'].map((name, index) => ({
-		uri: `at://did:plc:neon/computer.localnetwork.show/${index + 1}`,
-		cid: `show${index + 1}`,
-		did: 'did:plc:neon',
-		rkey: String(index + 1),
-		project: example,
-		record: {
-			project: example.uri,
-			event: { uri: `at://did:plc:neon/community.lexicon.calendar.event/${index + 1}`, cid: `event${index + 1}` },
+	/** Three upcoming shows by a DJ named like the example listing, a night apart. */
+	const shows: ShowView[] = ['Tidal Hours', 'Rooftop Social', 'Basement Sessions'].map((name, index) =>
+		showOf(String(index + 1), djLink('did:plc:neon', 'neon.test', example.profile.name), {
 			name,
 			startsAt: `2026-11-${13 + index}T23:00:00+01:00`,
 			endsAt: `2026-11-${14 + index}T05:00:00+01:00`,
 			venue: ['Halle Nord', 'Klunkerkranich', 'Arches Yard'][index],
 			location: example.profile.location,
-			createdAt: '2026-11-01T00:00:00Z'
-		}
-	}));
+			tickets: undefined
+		})
+	);
 
 	const tracks: SupportedTrack[] = [
 		['Night Bus', 'Ferrule', 9],

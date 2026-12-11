@@ -34,6 +34,7 @@ import { PlyrClient } from './plyr';
 import { RateLimiter } from './rate-limit';
 import { AccountService } from './services/accounts';
 import { BookingPerformers } from './services/booking-performers';
+import { BookingDetailsService } from './services/booking-details';
 import { BookingService } from './services/bookings';
 import { BugReportService } from './services/bug-reports';
 import { DjService } from './services/dj';
@@ -46,7 +47,9 @@ import { VenueService } from './services/venues';
 import { UnclaimedDjs } from './services/unclaimed-djs';
 import { VenueRules } from './services/venue-rules';
 import { EventService } from './services/events';
+import { ManagerSpaces } from './services/manager-spaces';
 import { PerformerService } from './services/performer-registry';
+import { PerformerTeams } from './services/performer-teams';
 import { PerformerSearch } from './services/performers';
 import { ProfileService } from './services/profiles';
 import { RsvpService } from './services/rsvps';
@@ -284,7 +287,6 @@ export async function createApp(options: CreateAppOptions) {
 	const profiles = new ProfileService(core, indexedRepo, sets, plyr);
 	const planner = new PlannerService(core, profiles);
 	const djListings = new DjListings(core, indexedRepo);
-	const bookings = new BookingService(core, new BookingPerformers(core, projects, profiles, djListings), profiles);
 	const performers = new PerformerSearch(core, happyView, projects, profiles);
 
 	const recordings = new RecordingService(
@@ -298,10 +300,6 @@ export async function createApp(options: CreateAppOptions) {
 
 	const supports = new SupportService(happyView, core, logger.child({ component: 'supports' }));
 
-	const epks = new EpkService(core, projects, indexedRepo, (identifier) => identity.resolveIdentifier(identifier));
-
-	const epkViews = new EpkViews(core, epks, config.epkViewRetentionDays);
-	const shows = new ShowService(core, projects, happyView, indexedRepo, INDEX_WAIT_MS, flags);
 	const follows = new FollowService(core, happyView, INDEX_WAIT_MS, flags);
 	const verifications = new VerificationService(core, indexedRepo, projects, identity);
 
@@ -312,8 +310,34 @@ export async function createApp(options: CreateAppOptions) {
 		...options.listingSources
 	});
 
-	const sharedSpaces = new SharedSpaces(core, listings, profiles);
-	const performerRegistry = new PerformerService(core, sharedSpaces, projects);
+	// A performer's press kit spaces and booking threads follow the people in its space, so a change to them reaches
+	// those spaces too.
+	const sharedSpaces: SharedSpaces = new SharedSpaces(core, listings, profiles, (live): Promise<void> =>
+		teams.syncSpaces(live)
+	);
+
+	const performerRegistry = new PerformerService(core, sharedSpaces, projects, profiles, djListings);
+
+	const teams = new PerformerTeams(
+		core,
+		performerRegistry,
+		sharedSpaces,
+		profiles,
+		new ManagerSpaces(core, indexedRepo)
+	);
+
+	const bookings = new BookingService(
+		core,
+		new BookingPerformers(core, performerRegistry, profiles, djListings),
+		profiles
+	);
+
+	const epks = new EpkService(core, teams, indexedRepo, (identifier) => identity.resolveIdentifier(identifier));
+
+	const epkViews = new EpkViews(core, epks, config.epkViewRetentionDays);
+
+	const shows = new ShowService(core, performerRegistry, happyView, indexedRepo, INDEX_WAIT_MS, flags);
+	const bookingDetails = new BookingDetailsService(core, performerRegistry);
 
 	const limits = {
 		login: new RateLimiter(10, 10 / 60),
@@ -354,7 +378,7 @@ export async function createApp(options: CreateAppOptions) {
 	);
 
 	const requests = new RequestService(core, projects, profiles, djListings, venues, sharedSpaces, unclaimedDjs);
-	const heldRecords = new HeldRecords(core, requests, projects, limits.write);
+	const heldRecords = new HeldRecords(core, requests, performerRegistry, limits.write);
 
 	const bugReports = new BugReportService({
 		space: config.userinputSpace,
@@ -490,6 +514,7 @@ export async function createApp(options: CreateAppOptions) {
 		djListings,
 		performers,
 		performerRegistry,
+		teams,
 		venues,
 		venueRules,
 		events,
@@ -501,6 +526,7 @@ export async function createApp(options: CreateAppOptions) {
 		epks,
 		epkViews,
 		shows,
+		bookingDetails,
 		follows,
 		verifications,
 		sharedSpaces,
@@ -543,8 +569,8 @@ export async function createApp(options: CreateAppOptions) {
 		},
 
 		/**
-		 * Asks HappyView to re-read the root's projects, then each manager's shows and (once per record script version) the
-		 * older records the site reads from other repos, when there's an API key. A failure is logged and kept for the
+		 * Asks HappyView to re-read the root's projects, then each performer's shows and (once per record script version)
+		 * the older records the site reads from other repos, when there's an API key. A failure is logged and kept for the
 		 * System page rather than thrown: the rest of the app works without the directory.
 		 */
 		async syncDirectory() {
@@ -557,7 +583,7 @@ export async function createApp(options: CreateAppOptions) {
 				// In the background: the shows Jetstream missed don't hold the app up.
 				void logger.job('reindex-shows', async () => {
 					try {
-						if (!(await paused('pauseBackfills', 'reindex-shows'))) await shows.reindexManagers();
+						if (!(await paused('pauseBackfills', 'reindex-shows'))) await shows.reindexPerformers();
 					} catch (error) {
 						logger.warn('could not re-read shows', { err: error });
 					}

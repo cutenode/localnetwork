@@ -3,15 +3,16 @@ import { COLLECTION } from '#lib/nsid.ts';
 import { HappyViewClient } from '#lib/server/happyview/client.ts';
 import { silentLogger } from '#lib/server/logger.ts';
 import { SupportService } from '#lib/server/services/supports.ts';
-import { DJ, pressKitServices } from '#lib/server/testing/press-kits.ts';
+import { DJ } from '#lib/server/testing/press-kits.ts';
+import { projectServices } from '#lib/server/testing/projects.ts';
 import { loadRoute, routeEvent } from '#lib/testing/route-event.ts';
 import type { PageServerData } from './$types';
 import { load } from './+page.server.ts';
 
-let f: Awaited<ReturnType<typeof pressKitServices>>;
+let f: Awaited<ReturnType<typeof projectServices>>;
 
 beforeEach(async () => {
-	f = await pressKitServices();
+	f = await projectServices();
 	// A set by Neon Tide's manager, playing a track by Ferrule.
 	await f.t.net.client(DJ).putRecord({
 		collection: COLLECTION.djSet,

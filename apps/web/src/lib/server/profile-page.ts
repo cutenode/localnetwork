@@ -4,7 +4,7 @@ import { accountLabel, profileHref } from '#lib/format.ts';
 import type { AccountView } from '#lib/types.ts';
 import { hideUnlessActive } from './active-accounts';
 import type { IdentityResolver } from './atproto/identity';
-import { unlessOffline } from './happyview/offline';
+import { performerExtras } from './performer-extras';
 import { takesInquiries } from './services/booking-performers';
 
 const NOT_FOUND = 'No account goes by that name';
@@ -95,10 +95,10 @@ export async function personName(app: App.Locals['app'], account: AccountView) {
 
 /**
  * What a person's public profile page loads: their profile, whether they take booking inquiries (a DJ Find DJs lists),
- * the DJ stats and sets they publish (streamed, unless they're fresh in the cache), and the active projects they
- * manage, streamed too. A link that opens one of the page's tabs (`?tab=`) gets both with the page instead, so the tab
- * it names works without scripts. Every account has a profile page, named as personName says even without a profile
- * record.
+ * the DJ stats and sets they publish (streamed, unless they're fresh in the cache), and a DJ's press kits and next
+ * shows (performerExtras), streamed too. A link that opens one of the page's tabs (`?tab=`) gets them with the page
+ * instead, so the tab it names works without scripts. Every account has a profile page, named as personName says even
+ * without a profile record.
  */
 export async function loadProfilePage(locals: App.Locals, param: string, search: string, ip: string) {
 	const { app } = locals;
@@ -113,9 +113,10 @@ export async function loadProfilePage(locals: App.Locals, param: string, search:
 	const opensTab = new URLSearchParams(search).has('tab');
 	const dj = app.dj.fresh([account]) ?? app.dj.activity([account]);
 
-	const playsIn = unlessOffline(locals.log, async () =>
-		(await app.projects.managedBy(account.did)).filter((project) => project.status === 'active')
-	);
+	// Only a DJ has press kits and shows.
+	const { pressKits, shows } = profile?.record.performer
+		? performerExtras(locals, app.teams.forDj(account.did))
+		: { pressKits: Promise.resolve([]), shows: Promise.resolve([]) };
 
 	return {
 		profile,
@@ -125,6 +126,7 @@ export async function loadProfilePage(locals: App.Locals, param: string, search:
 		bookable: takesInquiries(listing, profile),
 		dj: opensTab ? await dj : dj,
 		sets: linked.length ? app.sets.linked(linked) : undefined,
-		playsIn: opensTab ? await playsIn : playsIn
+		pressKits: opensTab ? await pressKits : pressKits,
+		shows: opensTab ? await shows : shows
 	};
 }

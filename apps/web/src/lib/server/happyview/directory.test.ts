@@ -170,38 +170,6 @@ describe('getProject, getProjects, and getStats', () => {
 		expect(await query(hv, 'getProject')).toEqual({});
 	});
 
-	it("counts a project's press kits and upcoming shows when asked, as its pages list them", async () => {
-		const hv = new FakeHappyView(ROOT);
-		const project = await publish(hv, {}, { slug: 'tide', managers: ['did:plc:dj'] });
-		const other = await publish(hv, {}, { managers: ['did:plc:dj'] });
-
-		const epk = (fields: JsonObject = {}) => ({
-			project,
-			title: 'Clubs',
-			access: { anyone: 'review' },
-			createdAt: '2026-10-01T00:00:00.000Z',
-			...fields
-		});
-
-		await ingest(hv, ROOT, COLLECTION.epk, 'clubs', epk());
-		// A legacy press kit counts once it's moved to the root under the same key, and until then.
-		await ingest(hv, 'did:plc:dj', COLLECTION.epk, 'clubs', epk());
-		await ingest(hv, 'did:plc:dj', COLLECTION.epk, 'radio', epk());
-		await ingest(hv, ROOT, COLLECTION.epk, 'elsewhere', epk({ project: other }));
-		await publishShow(hv, 'did:plc:dj', project, { startsAt: fromNow(24) });
-		await publishShow(hv, 'did:plc:dj', project, { startsAt: fromNow(48) });
-		await publishShow(hv, 'did:plc:dj', project, { startsAt: fromNow(-48), endsAt: fromNow(-24) });
-		await publishShow(hv, 'did:plc:dj', other, { startsAt: fromNow(24) });
-
-		expect(await query(hv, 'getProject', { slug: 'tide', counts: true })).toMatchObject({
-			project: { uri: project },
-			pressKits: 2,
-			upcomingShows: 2
-		});
-		expect(await query(hv, 'getProject', { slug: 'tide' })).not.toHaveProperty('pressKits');
-		expect(await query(hv, 'getProject', { slug: 'nope', counts: true })).toEqual({});
-	});
-
 	it('counts the managers with DJ stats or sets on file, once each', async () => {
 		const hv = new FakeHappyView(ROOT);
 		await publish(hv, {}, { slug: 'duo', managers: ['did:plc:stats', 'did:plc:sets', 'did:plc:none'] });
@@ -265,6 +233,12 @@ type Sets = { sets: (DjSetView & { tracks?: unknown })[] };
 
 type Records = DirectoryOutputs['listRecords'];
 
+/** A DJ's performer URI: their profile. */
+const profileOf = (did: string) => `at://${did}/${COLLECTION.profile}/self`;
+
+/** The DID of the repo an at:// URI names. */
+const didOf = (uri: string) => uri.slice('at://'.length).split('/')[0];
+
 /** Delivers any record like Jetstream would, with its CID worked out like a PDS does. Returns its URI and CID. */
 async function ingest(hv: FakeHappyView, did: string, collection: string, rkey: string, record: JsonObject) {
 	const value = { $type: collection, ...record };
@@ -273,6 +247,13 @@ async function ingest(hv: FakeHappyView, did: string, collection: string, rkey: 
 
 	return { uri: `at://${did}/${collection}/${rkey}`, cid };
 }
+
+/** Deletes a record like Jetstream would. */
+const remove = (hv: FakeHappyView, uri: string) => {
+	const [did, collection, rkey] = uri.slice('at://'.length).split('/');
+
+	return hv.ingest({ did, collection, rkey, cid: '', record: null });
+};
 
 let played = 0;
 
@@ -834,39 +815,46 @@ describe('DJ profile, rekordbox settings, player keys, and press kit record scri
 		expect((await query<Records>(hv, 'getRecords', { uris })).records).toEqual(kept.slice(0, 1));
 	});
 
-	it("keeps press kits of the root's projects as written: the root's, and legacy ones by the project's managers", async () => {
+	it("keeps the root's press kits of a DJ's profile as written, and nobody else's nor an act's", async () => {
 		const hv = new FakeHappyView(ROOT);
-		const project = await publish(hv, {}, { managers: ['did:plc:dj'] });
-		// A project in someone else's repo doesn't make its managers count.
-		const fake = await publish(hv, {}, { managers: ['did:plc:faker'] }, { did: 'did:plc:stranger' });
+		const act = `at://${ROOT}/${COLLECTION.listing}/3kact`;
 
 		const epk = (fields: JsonObject = {}) => ({
-			project,
+			performer: profileOf('did:plc:dj'),
 			title: 'Clubs',
 			access: { anyone: 'review' },
 			createdAt: '2026-10-01T00:00:00.000Z',
 			...fields
 		});
 
-		const kept = await ingest(hv, 'did:plc:dj', COLLECTION.epk, 'kept', epk());
-		const held = await ingest(hv, ROOT, COLLECTION.epk, 'held', epk());
+		const dj = await ingest(hv, ROOT, COLLECTION.epk, 'dj', epk());
+		const crew = await ingest(hv, ROOT, COLLECTION.epk, 'act', epk({ performer: act }));
 
 		const uris = [
-			kept.uri,
-			held.uri,
-			(await ingest(hv, ROOT, COLLECTION.epk, 'elsewhere', epk({ project: fake }))).uri,
-			(await ingest(hv, 'did:plc:nobody', COLLECTION.epk, 'theirs', epk())).uri,
-			(await ingest(hv, 'did:plc:faker', COLLECTION.epk, 'fake', epk({ project: fake }))).uri,
-			(await ingest(hv, 'did:plc:dj', COLLECTION.epk, 'odd', epk({ project: 7 }))).uri
+			dj.uri,
+			crew.uri,
+			(await ingest(hv, 'did:plc:dj', COLLECTION.epk, 'theirs', epk())).uri,
+			(
+				await ingest(
+					hv,
+					ROOT,
+					COLLECTION.epk,
+					'elsewhere',
+					epk({ performer: `at://did:plc:x/${COLLECTION.listing}/3k` })
+				)
+			).uri,
+			(await ingest(hv, ROOT, COLLECTION.epk, 'other', epk({ performer: `at://did:plc:dj/${COLLECTION.profile}/x` })))
+				.uri,
+			(await ingest(hv, ROOT, COLLECTION.epk, 'set', epk({ performer: `at://did:plc:dj/${COLLECTION.djSet}/3k` }))).uri,
+			(await ingest(hv, ROOT, COLLECTION.epk, 'odd', epk({ performer: 7 }))).uri
 		];
 
 		expect((await query<Records>(hv, 'getRecords', { uris })).records).toEqual([
-			{ ...kept, value: { $type: COLLECTION.epk, ...epk() } },
-			{ ...held, value: { $type: COLLECTION.epk, ...epk() } }
+			{ ...dj, value: { $type: COLLECTION.epk, ...epk() } }
 		]);
 
-		await hv.ingest({ did: 'did:plc:dj', collection: COLLECTION.epk, rkey: 'kept', cid: '', record: null });
-		expect((await query<Records>(hv, 'getRecords', { uris })).records.map((record) => record.uri)).toEqual([held.uri]);
+		await remove(hv, dj.uri);
+		expect((await query<Records>(hv, 'getRecords', { uris })).records).toEqual([]);
 	});
 });
 
@@ -1594,7 +1582,10 @@ describe('searchPerformers', () => {
 		await ingest(hv, 'did:plc:bea', COLLECTION.djProfile, 'self', {
 			genres: [
 				{ name: 'Techno', share: 60 },
-				{ name: 'Ambient', share: 20 }
+				{ name: 'Ambient', share: 20 },
+				// A share without a name, or that isn't one, is passed over.
+				{ share: 10 },
+				'Garage'
 			]
 		});
 		// Genres the performer section names come first.
@@ -1850,13 +1841,13 @@ const fromNow = (hours: number) => new Date(Date.now() + hours * HOUR).toISOStri
 let announced = 0;
 
 /**
- * Delivers a show record like Jetstream would, for `project` by `did`, with `fields` over valid defaults, each a day
+ * Delivers a show record like Jetstream would, for `performer` by `did`, with `fields` over valid defaults, each a day
  * later than the last. Returns its URI and CID.
  */
 async function publishShow(
 	hv: FakeHappyView,
 	did: string,
-	project: string,
+	performer: string,
 	fields: JsonObject = {}
 ): Promise<StrongRef> {
 	announced += 1;
@@ -1864,7 +1855,7 @@ async function publishShow(
 
 	const value = {
 		$type: COLLECTION.show,
-		project,
+		performer,
 		event: { uri: `at://${did}/community.lexicon.calendar.event/${rkey}`, cid: 'bafyreievent' },
 		name: `Show ${announced}`,
 		startsAt: fromNow(24 * announced),
@@ -1900,16 +1891,16 @@ async function publishFollow(hv: FakeHappyView, did: string, subject: string, fi
 const showNames = (page: ShowPage) => page.shows.map((show) => show.record.name);
 
 describe('show record script', () => {
-	it('keeps shows by managers of the project they name, with only what listings read', async () => {
-		// The queries check managers again, so a probe shows what got stored at all.
+	it("keeps a DJ's own shows, with only what listings read", async () => {
+		// The queries check listings again, so a probe shows what got stored at all.
 		const hv = new FakeHappyView(ROOT, { lexicons: [STORED] });
-
-		const project = await publish(hv, { name: 'Neon Tide' }, { managers: ['did:plc:dj'] });
-		// A project in someone else's repo doesn't make its managers count.
-		const fake = await publish(hv, {}, { managers: ['did:plc:faker'] }, { did: 'did:plc:stranger' });
+		await listDj(hv, 'did:plc:dj', 'DJ');
+		const dj = profileOf('did:plc:dj');
+		/** An act's performer URI: the root's listing of it. */
+		const crew = `at://${ROOT}/${COLLECTION.listing}/3kcrew`;
 		const startsAt = fromNow(48);
 
-		const kept = await publishShow(hv, 'did:plc:dj', project, {
+		const kept = await publishShow(hv, 'did:plc:dj', dj, {
 			name: 'Tidal Hours',
 			startsAt,
 			venue: 'Halle Nord',
@@ -1919,13 +1910,16 @@ describe('show record script', () => {
 			description: 'Not copied'
 		});
 
-		await publishShow(hv, 'did:plc:faker', fake);
-		await publishShow(hv, 'did:plc:dj', fake);
-		await publishShow(hv, 'did:plc:nobody', project);
-		const broken = await publishShow(hv, 'did:plc:dj', project, { event: 'at://did:plc:dj/x/y' });
-		const placeless = await publishShow(hv, 'did:plc:dj', project, { location: { city: 'Berlin' } });
-		const unmapped = await publishShow(hv, 'did:plc:dj', project, { location: { city: 'Berlin', country: 'DE' } });
-		const scripted = await publishShow(hv, 'did:plc:dj', project, { tickets: 'JavaScript:alert(1)' });
+		// Only the DJ announces their own shows: nobody's naming an act's listing is kept, the root's included.
+		const forCrew = await publishShow(hv, ROOT, crew, { name: 'Crew Night' });
+		const faked = await publishShow(hv, 'did:plc:faker', dj);
+		const member = await publishShow(hv, 'did:plc:dj', crew);
+		const rooted = await publishShow(hv, ROOT, profileOf(ROOT));
+		const elsewhere = await publishShow(hv, ROOT, `at://did:plc:stranger/${COLLECTION.listing}/3kcrew`);
+		const broken = await publishShow(hv, 'did:plc:dj', dj, { event: 'at://did:plc:dj/x/y' });
+		const placeless = await publishShow(hv, 'did:plc:dj', dj, { location: { city: 'Berlin' } });
+		const unmapped = await publishShow(hv, 'did:plc:dj', dj, { location: { city: 'Berlin', country: 'DE' } });
+		const scripted = await publishShow(hv, 'did:plc:dj', dj, { tickets: 'JavaScript:alert(1)' });
 
 		const { shows } = await query<ShowPage>(hv, 'listShows', { limit: 1 });
 
@@ -1933,7 +1927,7 @@ describe('show record script', () => {
 			{
 				...kept,
 				record: {
-					project,
+					performer: dj,
 					event: { uri: expect.stringMatching(/^at:\/\/did:plc:dj\//), cid: 'bafyreievent' },
 					name: 'Tidal Hours',
 					startsAt,
@@ -1943,10 +1937,11 @@ describe('show record script', () => {
 					tickets: 'https://tickets.example/tidal',
 					createdAt: '2026-10-01T00:00:00.000Z'
 				},
-				project: expect.objectContaining({ uri: project })
+				performer: { profile: expect.objectContaining({ uri: dj, listing: expect.any(String) }) }
 			}
 		]);
 		expect(hv.logs).toEqual([
+			...[forCrew, faked, member, rooted, elsewhere].map(({ uri }) => `skipped ${uri}: not by its performer`),
 			`skipped ${broken.uri}: bad event`,
 			`skipped ${placeless.uri}: bad place`,
 			`skipped ${unmapped.uri}: bad place`
@@ -1959,15 +1954,23 @@ describe('show record script', () => {
 
 	it("keeps only times Postgres reads as instants, since one it can't read would fail every listing", async () => {
 		const hv = new FakeHappyView(ROOT);
-		const project = await publish(hv, {}, { managers: ['did:plc:dj'] });
+		await listDj(hv, 'did:plc:dj', 'DJ');
+		const dj = profileOf('did:plc:dj');
 		const year = new Date().getUTCFullYear() + 1;
 
 		const skipped = [];
 
-		for (const startsAt of [`${year}-02-30T20:00:00Z`, 'tomorrow', `${year}-05-01T20:00:00`, `${year}-05-01T24:00:00Z`])
-			skipped.push(await publishShow(hv, 'did:plc:dj', project, { startsAt }));
+		for (const startsAt of [
+			`${year}-02-30T20:00:00Z`,
+			// A year a hundred divides is a leap year only when four hundred does too.
+			'2100-02-29T20:00:00Z',
+			'tomorrow',
+			`${year}-05-01T20:00:00`,
+			`${year}-05-01T24:00:00Z`
+		])
+			skipped.push(await publishShow(hv, 'did:plc:dj', dj, { startsAt }));
 
-		const kept = await publishShow(hv, 'did:plc:dj', project, {
+		const kept = await publishShow(hv, 'did:plc:dj', dj, {
 			startsAt: `${year}-05-01T20:00:00.5+02:00`,
 			endsAt: 'late'
 		});
@@ -1980,12 +1983,11 @@ describe('show record script', () => {
 
 	it('removes a deleted show', async () => {
 		const hv = new FakeHappyView(ROOT);
-		const project = await publish(hv, {}, { managers: ['did:plc:dj'] });
-		const show = await publishShow(hv, 'did:plc:dj', project);
-		const rkey = show.uri.split('/').at(-1)!;
+		await listDj(hv, 'did:plc:dj', 'DJ');
+		const show = await publishShow(hv, 'did:plc:dj', profileOf('did:plc:dj'));
 
 		expect((await query<ShowPage>(hv, 'getShows', { uris: [show.uri] })).shows).toHaveLength(1);
-		await hv.ingest({ did: 'did:plc:dj', collection: COLLECTION.show, rkey, cid: '', record: null });
+		await remove(hv, show.uri);
 		expect((await query<ShowPage>(hv, 'getShows', { uris: [show.uri] })).shows).toEqual([]);
 	});
 });
@@ -1998,30 +2000,32 @@ describe('calendar event record script', () => {
 		...fields
 	});
 
-	it("keeps calendar events as written, by an account that manages one of the root's projects", async () => {
+	it('keeps calendar events as written, by the root and by an account with a Local Network profile', async () => {
 		const hv = new FakeHappyView(ROOT);
 		const before = await ingest(hv, 'did:plc:dj', CALENDAR_EVENT, 'before', event());
-		await publish(hv, {}, { managers: ['did:plc:other', 'did:plc:dj'] });
-		// A project in someone else's repo doesn't make its managers count.
-		await publish(hv, {}, { managers: ['did:plc:faker'] }, { did: 'did:plc:stranger' });
+		await ingest(hv, 'did:plc:dj', COLLECTION.profile, 'self', profileRecord('DJ', {}));
 
 		// No show has to name it, so it doesn't matter which of the two HappyView hears of first.
 		const kept = await ingest(hv, 'did:plc:dj', CALENDAR_EVENT, 'kept', event({ description: 'Doors at 22:00' }));
+		const root = await ingest(hv, ROOT, CALENDAR_EVENT, 'party', event());
 
 		const uris = [
-			// From before they managed a project, until a re-read.
+			// From before they had a profile, until a re-read.
 			before.uri,
 			kept.uri,
-			(await ingest(hv, 'did:plc:nobody', CALENDAR_EVENT, 'theirs', event())).uri,
-			(await ingest(hv, 'did:plc:faker', CALENDAR_EVENT, 'fake', event())).uri
+			root.uri,
+			(await ingest(hv, 'did:plc:nobody', CALENDAR_EVENT, 'theirs', event())).uri
 		];
 
 		expect((await query<Records>(hv, 'getRecords', { uris })).records).toEqual([
-			{ ...kept, value: { $type: CALENDAR_EVENT, ...event({ description: 'Doors at 22:00' }) } }
+			{ ...kept, value: { $type: CALENDAR_EVENT, ...event({ description: 'Doors at 22:00' }) } },
+			{ ...root, value: { $type: CALENDAR_EVENT, ...event() } }
 		]);
 
-		await hv.ingest({ did: 'did:plc:dj', collection: CALENDAR_EVENT, rkey: 'kept', cid: '', record: null });
-		expect((await query<Records>(hv, 'getRecords', { uris })).records).toEqual([]);
+		await remove(hv, kept.uri);
+		expect((await query<Records>(hv, 'getRecords', { uris })).records).toEqual([
+			{ ...root, value: { $type: CALENDAR_EVENT, ...event() } }
+		]);
 	});
 });
 
@@ -2118,12 +2122,12 @@ describe('follow record script and getFollowStatus', () => {
 		expect(await query(hv, 'getFollowStatus', { subject: project })).toEqual({ followers: 0, follows: [] });
 	});
 
-	it('keeps follows of profiles it keeps, apart from project follows, and not of your own', async () => {
+	it("keeps follows of profiles it keeps, apart from project follows, and not of your own, and lists the DJ's shows", async () => {
 		const hv = new FakeHappyView(ROOT);
 		const project = await publish(hv, {}, { managers: ['did:plc:mara'] });
-		await ingest(hv, 'did:plc:mara', COLLECTION.profile, 'self', profileRecord('Mara'));
-		const mara = `at://did:plc:mara/${COLLECTION.profile}/self`;
-		await publishShow(hv, 'did:plc:mara', project, { name: 'Tonight' });
+		await listDj(hv, 'did:plc:mara', 'Mara');
+		const mara = profileOf('did:plc:mara');
+		await publishShow(hv, 'did:plc:mara', mara, { name: 'Tonight' });
 
 		const fan = await publishFollow(hv, 'did:plc:fan', mara);
 		await publishFollow(hv, 'did:plc:mara', mara);
@@ -2145,49 +2149,53 @@ describe('follow record script and getFollowStatus', () => {
 		expect(await kept('did:plc:fan')).toEqual([fan]);
 		expect(await kept('did:plc:mara')).toEqual([]);
 
-		// Following Mara isn't following the project Mara plays in, so its shows stay out of the fan's.
-		expect(await query(hv, 'listShows', { follower: 'did:plc:fan' })).toEqual({ shows: [] });
+		// Following Mara lists her shows.
+		expect(showNames(await query<ShowPage>(hv, 'listShows', { follower: 'did:plc:fan' }))).toEqual(['Tonight']);
 	});
 });
 
 describe('listShows and getShows', () => {
-	it('lists upcoming shows soonest first, only while their announcer manages the active project', async () => {
+	it('lists upcoming shows soonest first, only while their performer is listed', async () => {
 		const hv = new FakeHappyView(ROOT);
-		const project = await publish(hv, {}, { managers: ['did:plc:dj', 'did:plc:co'] }, { rkey: 'tide' });
-		const hidden = await publish(hv, {}, { managers: ['did:plc:dj'], status: 'hidden' });
-		const other = await publish(hv, {}, { managers: ['did:plc:dj'] });
+		await listDj(hv, 'did:plc:dj', 'DJ');
+		const co = await listDj(hv, 'did:plc:co', 'Co');
+		const dj = profileOf('did:plc:dj');
+		await ingest(hv, 'did:plc:unlisted', COLLECTION.profile, 'self', profileRecord('Unlisted'));
 
-		const past = await publishShow(hv, 'did:plc:dj', project, { name: 'Past', startsAt: fromNow(-20) });
-		await publishShow(hv, 'did:plc:dj', project, { name: 'Tonight', startsAt: fromNow(-6) });
-		await publishShow(hv, 'did:plc:dj', project, { name: 'Weekender', startsAt: fromNow(-48), endsAt: fromNow(1) });
-		await publishShow(hv, 'did:plc:dj', project, { name: 'Over', startsAt: fromNow(-48), endsAt: fromNow(-1) });
-		await publishShow(hv, 'did:plc:co', project, { name: 'Later', startsAt: fromNow(72) });
+		const past = await publishShow(hv, 'did:plc:dj', dj, { name: 'Past', startsAt: fromNow(-20) });
+		await publishShow(hv, 'did:plc:dj', dj, { name: 'Tonight', startsAt: fromNow(-6) });
+		await publishShow(hv, 'did:plc:dj', dj, { name: 'Weekender', startsAt: fromNow(-48), endsAt: fromNow(1) });
+		await publishShow(hv, 'did:plc:dj', dj, { name: 'Over', startsAt: fromNow(-48), endsAt: fromNow(-1) });
+		await publishShow(hv, 'did:plc:co', profileOf('did:plc:co'), { name: 'Later', startsAt: fromNow(72) });
 		// Offsets sort by the instants they mean, not by their text: Sydney's 05:00 is Paris's 20:00 the day before.
-		await publishShow(hv, 'did:plc:dj', project, { name: 'Paris', startsAt: '2099-01-01T00:00:00+01:00' });
-		await publishShow(hv, 'did:plc:dj', project, { name: 'Sydney', startsAt: '2099-01-01T05:00:00+10:00' });
-		await publishShow(hv, 'did:plc:dj', hidden, { name: 'Hidden' });
-		await publishShow(hv, 'did:plc:dj', other, { name: 'Elsewhere', startsAt: fromNow(24) });
+		await publishShow(hv, 'did:plc:dj', dj, { name: 'Paris', startsAt: '2099-01-01T00:00:00+01:00' });
+		await publishShow(hv, 'did:plc:dj', dj, { name: 'Sydney', startsAt: '2099-01-01T05:00:00+10:00' });
+		// A DJ with a profile staff haven't listed.
+		await publishShow(hv, 'did:plc:unlisted', profileOf('did:plc:unlisted'), { name: 'Unlisted' });
 
 		const list = async (params: Params = {}) => showNames(await query<ShowPage>(hv, 'listShows', params));
 
-		expect(await list()).toEqual(['Weekender', 'Tonight', 'Elsewhere', 'Later', 'Sydney', 'Paris']);
-		expect(await list({ project })).toEqual(['Weekender', 'Tonight', 'Later', 'Sydney', 'Paris']);
+		expect(await list()).toEqual(['Weekender', 'Tonight', 'Later', 'Sydney', 'Paris']);
+		expect(await list({ performers: dj })).toEqual(['Weekender', 'Tonight', 'Sydney', 'Paris']);
+		expect(await list({ performers: [profileOf('did:plc:co'), profileOf('did:plc:unlisted')] })).toEqual(['Later']);
 		expect(await list({ limit: 2 })).toEqual(['Weekender', 'Tonight']);
 		expect((await query<ShowPage>(hv, 'listShows', { limit: 2 })).cursor).toBe('2');
 		expect((await query<ShowPage>(hv, 'listShows', { limit: 2, cursor: '4' })).cursor).toBeUndefined();
-		expect(await list({ limit: 2, cursor: '2' })).toEqual(['Elsewhere', 'Later']);
+		expect(await list({ limit: 2, cursor: '2' })).toEqual(['Later', 'Sydney']);
 		// getShows finds past shows too.
 		expect(showNames(await query<ShowPage>(hv, 'getShows', { uris: past.uri }))).toEqual(['Past']);
 
-		await publish(hv, {}, { managers: ['did:plc:dj'] }, { rkey: 'tide' });
-		expect(await list({ project })).toEqual(['Weekender', 'Tonight', 'Sydney', 'Paris']);
+		// Unlisting a DJ takes their shows off.
+		await remove(hv, co);
+		expect(await list()).toEqual(['Weekender', 'Tonight', 'Sydney', 'Paris']);
 	});
 
 	it("leaves out the shows of accounts the app says aren't active", async () => {
 		const hv = new FakeHappyView(ROOT);
-		const project = await publish(hv, {}, { managers: ['did:plc:dj', 'did:plc:co'] });
-		await publishShow(hv, 'did:plc:dj', project, { name: 'Tonight', startsAt: fromNow(6) });
-		await publishShow(hv, 'did:plc:co', project, { name: 'Later', startsAt: fromNow(72) });
+		await listDj(hv, 'did:plc:dj', 'DJ');
+		await listDj(hv, 'did:plc:co', 'Co');
+		await publishShow(hv, 'did:plc:dj', profileOf('did:plc:dj'), { name: 'Tonight', startsAt: fromNow(6) });
+		await publishShow(hv, 'did:plc:co', profileOf('did:plc:co'), { name: 'Later', startsAt: fromNow(72) });
 
 		const list = async (params: Params = {}) => showNames(await query<ShowPage>(hv, 'listShows', params));
 
@@ -2195,21 +2203,22 @@ describe('listShows and getShows', () => {
 		expect(await list()).toEqual(['Tonight', 'Later']);
 	});
 
-	it('finds shows near a place, and nearest first among the projects someone follows', async () => {
+	it('finds shows near a place, and nearest first among the performers someone follows', async () => {
 		const hv = new FakeHappyView(ROOT);
-		const tide = await publish(hv, {}, { managers: ['did:plc:dj'] });
-		const other = await publish(hv, {}, { managers: ['did:plc:dj'] });
+		const [tide, other] = [profileOf('did:plc:tide'), profileOf('did:plc:other')];
+		await listDj(hv, 'did:plc:tide', 'Tide');
+		await listDj(hv, 'did:plc:other', 'Other');
 
 		const at = (city: string, point: { latE6: number; lngE6: number }) => ({
 			location: { city, country: 'DE', ...point }
 		});
 
-		await publishShow(hv, 'did:plc:dj', tide, { name: 'Berlin', ...at('Berlin', BERLIN) });
-		await publishShow(hv, 'did:plc:dj', tide, { name: 'Hamburg', ...at('Hamburg', HAMBURG) });
-		await publishShow(hv, 'did:plc:dj', other, { name: 'Potsdam', ...at('Potsdam', POTSDAM) });
-		await publishShow(hv, 'did:plc:dj', tide, { name: 'Munich', ...at('Munich', MUNICH) });
+		await publishShow(hv, didOf(tide), tide, { name: 'Berlin', ...at('Berlin', BERLIN) });
+		await publishShow(hv, didOf(tide), tide, { name: 'Hamburg', ...at('Hamburg', HAMBURG) });
+		await publishShow(hv, didOf(other), other, { name: 'Potsdam', ...at('Potsdam', POTSDAM) });
+		await publishShow(hv, didOf(tide), tide, { name: 'Munich', ...at('Munich', MUNICH) });
 		// Inside the box SQL narrows by first, but 56 km from Berlin.
-		await publishShow(hv, 'did:plc:dj', other, {
+		await publishShow(hv, didOf(other), other, {
 			name: 'Corner',
 			...at('Corner', { latE6: 52_870_000, lngE6: 14_000_000 })
 		});
@@ -2230,15 +2239,30 @@ describe('listShows and getShows', () => {
 		expect(await query(hv, 'listShows', { follower: 'did:plc:nobody' })).toEqual({ shows: [] });
 	});
 
-	it('finds shows and projects across the antimeridian', async () => {
+	it('lists shows at one place soonest first when sorted by distance', async () => {
+		const hv = new FakeHappyView(ROOT);
+		const tide = profileOf('did:plc:tide');
+		await listDj(hv, 'did:plc:tide', 'Tide');
+		const at = (point: { latE6: number; lngE6: number }) => ({ location: { city: 'Here', country: 'DE', ...point } });
+		await publishShow(hv, didOf(tide), tide, { name: 'First', ...at(BERLIN) });
+		await publishShow(hv, didOf(tide), tide, { name: 'Near', ...at(POTSDAM) });
+		await publishShow(hv, didOf(tide), tide, { name: 'Second', ...at(BERLIN) });
+
+		const page = await query<ShowPage>(hv, 'listShows', { ...POTSDAM, sort: 'distance' });
+		expect(showNames(page)).toEqual(['Near', 'First', 'Second']);
+	});
+
+	it('finds shows and performers across the antimeridian', async () => {
 		const hv = new FakeHappyView(ROOT);
 		// Taveuni, Fiji, straddles 180°: Waiyevo is east of it, Vuna west, 20 km apart.
 		const waiyevo = { latE6: -16_790_000, lngE6: 179_980_000 };
 		const vuna = { latE6: -16_950_000, lngE6: -179_900_000 };
 		const location = { city: 'Vuna', country: 'FJ', ...vuna };
-		const project = await publish(hv, { name: 'Island Time', location }, { managers: ['did:plc:dj'] });
-		await publishShow(hv, 'did:plc:dj', project, { name: 'Beach', location });
-		await publishShow(hv, 'did:plc:dj', project, { name: 'Harbour', location: { ...location, ...waiyevo } });
+		const island = profileOf('did:plc:island');
+		await listDj(hv, 'did:plc:island', 'Island Time', undefined, { location });
+		await publishShow(hv, didOf(island), island, { name: 'Beach', location });
+		await publishShow(hv, didOf(island), island, { name: 'Harbour', location: { ...location, ...waiyevo } });
+		const find = async (params: Params) => performerNames(await query<PerformerPage>(hv, 'searchPerformers', params));
 
 		// From either side of 180°, the box reaches round to the other.
 		for (const from of [waiyevo, vuna])
@@ -2246,11 +2270,9 @@ describe('listShows and getShows', () => {
 				'Beach',
 				'Harbour'
 			]);
-		expect(names(await query<Page>(hv, 'searchProjects', { ...waiyevo, radiusKm: 50 }))).toEqual(['Island Time']);
-		expect(names(await query<Page>(hv, 'searchProjects', { ...vuna, radiusKm: 5 }))).toEqual(['Island Time']);
-		expect(
-			names(await query<Page>(hv, 'searchProjects', { latE6: -16_950_000, lngE6: 179_000_000, radiusKm: 50 }))
-		).toEqual([]);
+		expect(await find({ ...waiyevo, radiusKm: 50 })).toEqual(['Island Time']);
+		expect(await find({ ...vuna, radiusKm: 5 })).toEqual(['Island Time']);
+		expect(await find({ latE6: -16_950_000, lngE6: 179_000_000, radiusKm: 50 })).toEqual([]);
 	});
 });
 
@@ -2401,20 +2423,26 @@ describe('large directories', () => {
 	it('lists from 1,000 upcoming shows', { tags: ['large'] }, async () => {
 		const hv = new FakeHappyView(ROOT);
 
-		const projects = Array.from({ length: 50 }, (_unused, i) =>
-			projectRecord({ bio: 'A collective that plays warehouse parties. '.repeat(10) }, { managers: [`did:plc:dj${i}`] })
-		);
+		const djs = Array.from({ length: 50 }, (_unused, i) => {
+			const did = `did:plc:dj${i}`;
+			const listedAt = new Date(Date.UTC(2026, 1, 1) + i * 60_000).toISOString();
+
+			return [
+				{ did, collection: COLLECTION.profile, rkey: 'self', record: profileRecord(`DJ ${i}`) },
+				{ did: ROOT, collection: COLLECTION.listingProfile, rkey: did, record: { subject: did, createdAt: listedAt } }
+			];
+		}).flat();
 
 		const shows = Array.from({ length: 1000 }, (_unused, i) => {
-			const project = projects[i % 50];
+			const did = `did:plc:dj${i % 50}`;
 
 			return {
-				did: `did:plc:dj${i % 50}`,
+				did,
 				collection: COLLECTION.show,
 				rkey: `3w${String(i).padStart(11, '0')}`,
 				record: {
-					project: `at://${ROOT}/${COLLECTION.project}/${project.rkey}`,
-					event: { uri: `at://did:plc:dj${i % 50}/community.lexicon.calendar.event/${i}`, cid: 'bafyreievent' },
+					performer: profileOf(did),
+					event: { uri: `at://${did}/community.lexicon.calendar.event/${i}`, cid: 'bafyreievent' },
 					name: `Show ${i}`,
 					startsAt: fromNow(1 + i),
 					location: {
@@ -2428,18 +2456,15 @@ describe('large directories', () => {
 			};
 		});
 
-		const follows = projects.slice(0, 25).map(({ rkey }, i) => ({
+		const follows = Array.from({ length: 25 }, (_unused, i) => ({
 			did: 'did:plc:fan',
 			collection: COLLECTION.follow,
 			rkey: `3f${String(i).padStart(11, '0')}`,
-			record: { subject: `at://${ROOT}/${COLLECTION.project}/${rkey}`, createdAt: '2026-10-01T00:00:00.000Z' }
+			record: { subject: profileOf(`did:plc:dj${i}`), createdAt: '2026-10-01T00:00:00.000Z' }
 		}));
 
-		const cid = (await cidForLex(jsonToLex(projects[0].value))).toString();
-		await hv.seed([
-			...projects.map(({ did, rkey, value }) => ({ did, collection: COLLECTION.project, rkey, cid, record: value })),
-			...[...shows, ...follows].map((record) => ({ ...record, cid }))
-		]);
+		const cid = (await cidForLex(jsonToLex({ seeded: true }))).toString();
+		await hv.seed([...djs, ...shows, ...follows].map((record) => ({ ...record, cid })));
 
 		const queries: Params[] = [
 			{ limit: 100 },

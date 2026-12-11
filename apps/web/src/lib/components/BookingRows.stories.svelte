@@ -4,7 +4,7 @@
 	import { type BookingGroup, bookingsByTurn } from '#lib/bookings.page-only.ts';
 	import { light } from '#lib/testing/light.ts';
 	import { phone } from '#lib/testing/viewports.ts';
-	import type { BookingListThread } from '#lib/types.ts';
+	import type { BookingListThread, PerformerLink } from '#lib/types.ts';
 	import BookingRows from './BookingRows.svelte';
 
 	/** One group of the bookings list, for the act's manager and for the promoter, with the threads Patterns/Bookings shows. */
@@ -18,7 +18,7 @@
 
 	const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
 
-	const neonTide = { uri: 'at://did:plc:root/computer.localnetwork.project/neon-tide', slug: 'neon-tide', name: 'Neon Tide', href: '/projects/neon-tide' };
+	const neonTide: PerformerLink = { uri: 'at://did:plc:neon/computer.localnetwork.profile/self', kind: 'dj', name: 'Neon Tide', href: '/@neon.test', avatarUrl: null };
 
 	const thread = (skey: string, title: string | null, status: string, showDate: string | null, lastAuthor: string, overrides: Partial<BookingListThread> = {}): BookingListThread => ({
 		space: `at:space/did:plc:root/computer.localnetwork.space.booking/${skey}`,
@@ -26,7 +26,7 @@
 		status,
 		title,
 		showDate,
-		project: neonTide,
+		performer: neonTide,
 		promoter: { did: PAT, handle: 'pat.test' },
 		participants: [
 			{ did: PAT, handle: 'pat.test', role: 'promoter' },
@@ -56,7 +56,7 @@
 	/** The threads the bookings page puts in `group` for `viewer`, in its order. */
 	const rows = (viewer: string, group: BookingGroup, list = threads) => bookingsByTurn(list, viewer).find(({ value }) => value === group)?.threads ?? [];
 
-	const unnamed = (list: BookingListThread[]) => list.map((item) => ({ ...item, project: null }));
+	const unnamed = (list: BookingListThread[]) => list.map((item) => ({ ...item, performer: null }));
 
 	type Play = { canvasElement: HTMLElement };
 

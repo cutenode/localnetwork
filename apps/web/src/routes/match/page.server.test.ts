@@ -1,14 +1,15 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { HappyViewError } from '#lib/server/happyview/client.ts';
-import { NO_SPACES, pressKitServices, PROMOTER } from '#lib/server/testing/press-kits.ts';
+import { NO_SPACES, PROMOTER } from '#lib/server/testing/press-kits.ts';
+import { projectServices } from '#lib/server/testing/projects.ts';
 import { callRoute, loadRoute } from '#lib/testing/route-event.ts';
 import type { PageServerData } from './$types';
 import { actions, load } from './+page.server.ts';
 
-let f: Awaited<ReturnType<typeof pressKitServices>>;
+let f: Awaited<ReturnType<typeof projectServices>>;
 
 beforeEach(async () => {
-	f = await pressKitServices();
+	f = await projectServices();
 	await f.t.turnOn(PROMOTER, 'promoter');
 	await f.t.turnOn(NO_SPACES, 'promoter');
 });
@@ -149,7 +150,7 @@ it('saves the show and its shortlist to the planner', async () => {
 				setType: 'peak',
 				genres: ['techno']
 			},
-			lineup: [{ project: f.project.uri, status: 'considering' }]
+			lineup: [{ performer: f.project.uri, status: 'considering' }]
 		}
 	]);
 });

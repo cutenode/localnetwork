@@ -1,11 +1,23 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { HappyViewError } from '#lib/server/happyview/client.ts';
-import { DJ, pressKitServices, PROMOTER, STRANGER } from '#lib/server/testing/press-kits.ts';
+import { createTestServices } from '#lib/server/testing/core.ts';
+import { listedDj } from '#lib/server/testing/performers.ts';
 import { callRoute, loadRoute } from '#lib/testing/route-event.ts';
 import { actions, load } from './+page.server.ts';
 import type { PageServerData } from './$types';
 
-let f: Awaited<ReturnType<typeof pressKitServices>>;
+const ADMIN = 'did:plc:admin';
+
+const DJ = 'did:plc:dj';
+
+const PROMOTER = 'did:plc:promoter';
+
+const STRANGER = 'did:plc:stranger';
+
+/** The services the thread lives in. */
+type Fixture = { t: Awaited<ReturnType<typeof createTestServices>> };
+
+let f: Fixture;
 
 /** The booking thread the promoter opened with Neon Tide, and its key. */
 let space: string;
@@ -13,12 +25,13 @@ let space: string;
 let skey: string;
 
 beforeEach(async () => {
-	f = await pressKitServices();
-	await f.t.turnOn(PROMOTER, 'promoter');
+	const t = await createTestServices({ admins: [ADMIN], capable: [ADMIN, DJ, PROMOTER, STRANGER] });
+	f = { t };
+	await t.turnOn(PROMOTER, 'promoter');
 
-	space = await f.t.bookings.start({
-		actor: await f.t.viewer(PROMOTER),
-		projectUri: f.project.uri,
+	space = await t.bookings.start({
+		actor: await t.viewer(PROMOTER),
+		performerUri: await listedDj(t, ADMIN, DJ, { name: 'Neon Tide' }),
 		show: { title: 'Warehouse Night' },
 		message: 'Free on the 12th?'
 	});
@@ -49,22 +62,33 @@ it('opens the thread with its inquiry for both sides', async () => {
 	expect(dj.thread.space).toBe(space);
 });
 
-it('streams the act, and opens the thread without it when the directory is down', async () => {
-	await expect(Promise.resolve((await opened(DJ)).project)).resolves.toMatchObject({ name: 'Neon Tide' });
+it('lets staff read the thread, and shows both sides each staff read', async () => {
+	expect((await opened(DJ)).receipts).toEqual([]);
+
+	const staff = await opened(ADMIN);
+
+	expect(staff.events.map((event) => event.text)).toEqual(['Free on the 12th?']);
+	expect(staff.receipts).toMatchObject([{ staff: { did: ADMIN } }]);
+	expect((await opened(PROMOTER)).receipts).toMatchObject([{ staff: { did: ADMIN } }]);
+	expect((await opened(DJ)).receipts).toMatchObject([{ staff: { did: ADMIN } }]);
+});
+
+it('streams who it is with, and opens the thread without them when the directory is down', async () => {
+	await expect(Promise.resolve((await opened(DJ)).performer)).resolves.toMatchObject({ name: 'Neon Tide' });
 
 	vi.spyOn(f.t.directory, 'query').mockRejectedValue(new HappyViewError(503, 'down'));
 	const down = await opened(PROMOTER);
 
 	expect(down.thread.title).toBe('Warehouse Night');
-	await expect(Promise.resolve(down.project)).resolves.toBeNull();
+	await expect(Promise.resolve(down.performer)).resolves.toBeNull();
 });
 
-it('opens the thread without the act when reading the directory fails some other way', async () => {
+it('opens the thread without who it is with when reading the directory fails some other way', async () => {
 	vi.spyOn(f.t.directory, 'query').mockRejectedValue(new Error('socket hang up'));
 	const failed = await opened(PROMOTER);
 
 	expect(failed.thread.title).toBe('Warehouse Night');
-	await expect(Promise.resolve(failed.project)).resolves.toBeNull();
+	await expect(Promise.resolve(failed.performer)).resolves.toBeNull();
 });
 
 it("says a thread that doesn't exist, or that the viewer isn't in, isn't found", async () => {

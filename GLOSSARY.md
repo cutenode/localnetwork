@@ -207,7 +207,7 @@ Where a promoter works out shows before they're public, privately in their own s
 _Avoid_: draft show, plan (a plan is what someone's going to)
 
 **Booking**:
-The conversation between a promoter and a performer about a show, in a thread only they and the performer's managers can read. A performer can be sent an inquiry once they're in the directory and have turned on taking inquiries. A booking starts open, can go through negotiating, and can be confirmed. Once declined or cancelled, or confirmed and its night has passed, it's settled, and nothing reopens it.
+The conversation between a promoter and a performer about a show, in a thread only they, the performer's managers and staff can read. Both sides see each time staff read it. A performer can be sent an inquiry once they're in the directory and have turned on taking inquiries. A booking starts open, can go through negotiating, and can be confirmed. Once declined or cancelled, or confirmed and its night has passed, it's settled, and nothing reopens it.
 _Avoid_: gig, inquiry (the inquiry is what opens one)
 
 **Turn**:
