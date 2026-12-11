@@ -1,0 +1,58 @@
+{
+	"lexicon": 1,
+	"id": "computer.localnetwork.directory.matchPerformers",
+	"defs": {
+		"main": {
+			"type": "query",
+			"description": "Rank the DJs the directory lists by how well they fit a show, best first. Budget fit reads each performer's public fee tiers.",
+			"parameters": {
+				"type": "params",
+				"properties": {
+					"latE6": {
+						"type": "integer",
+						"minimum": -90000000,
+						"maximum": 90000000,
+						"description": "Latitude in millionths of a degree, like the record's location.latE6."
+					},
+					"lngE6": {
+						"type": "integer",
+						"minimum": -180000000,
+						"maximum": 180000000,
+						"description": "Longitude in millionths of a degree."
+					},
+					"radiusKm": { "type": "integer", "minimum": 1, "maximum": 2000, "default": 50 },
+					"genres": { "type": "array", "maxLength": 12, "items": { "type": "string", "maxLength": 48 } },
+					"budgetTier": {
+						"type": "string",
+						"maxLength": 32,
+						"knownValues": ["community", "emerging", "established", "headliner"]
+					},
+					"capacity": { "type": "integer", "minimum": 1 },
+					"setType": { "type": "string", "maxLength": 32 },
+					"formats": { "type": "array", "maxLength": 10, "items": { "type": "string", "maxLength": 48 } },
+					"includeOutOfRange": { "type": "boolean", "default": false },
+					"limit": { "type": "integer", "minimum": 1, "maximum": 50, "default": 30 },
+					"inactive": {
+						"type": "array",
+						"maxLength": 100,
+						"items": { "type": "string", "format": "did" },
+						"description": "Accounts that aren't active (deactivated, taken down, suspended or deleted). A listed DJ among them is left out."
+					}
+				}
+			},
+			"output": {
+				"encoding": "application/json",
+				"schema": {
+					"type": "object",
+					"required": ["matches"],
+					"properties": {
+						"matches": {
+							"type": "array",
+							"items": { "type": "ref", "ref": "computer.localnetwork.directory.defs#match" }
+						}
+					}
+				}
+			}
+		}
+	}
+}

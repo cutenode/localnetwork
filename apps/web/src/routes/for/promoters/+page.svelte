@@ -6,8 +6,8 @@
 	import PerformerCard from '#lib/components/PerformerCard.svelte';
 	import ScoreBar from '#lib/components/ScoreBar.svelte';
 	import StatusPill from '#lib/components/StatusPill.svelte';
-	import { feeSummary, placeLabel, pluralize } from '#lib/format.ts';
-	import { projectSummary } from '#lib/performers.ts';
+	import { pluralize } from '#lib/format.ts';
+	import { performerSummary } from '#lib/performers.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import Monogram from '#lib/ui/Monogram.svelte';
 	import Section from '#lib/ui/Section.svelte';
@@ -90,7 +90,7 @@
 						</div>
 					{:then directory}
 						{#if directory?.example}
-							<PerformerCard performer={projectSummary(directory.example)} />
+							<PerformerCard performer={performerSummary(directory.example)} />
 						{:else}
 							<div class="card flex h-37 items-center p-5 text-small text-muted">{directory ? 'The first listing will show here.' : "The directory isn't answering. Try again in a minute."}</div>
 						{/if}
@@ -134,15 +134,15 @@
 						<li class="flex items-center gap-3 py-3" aria-hidden="true"><span class="size-10 shrink-0 animate-pulse rounded-full bg-well"></span><span class="h-4 w-1/2 animate-pulse rounded-md bg-raised"></span></li>
 					{/each}
 				{:then shortlist}
-					{#each shortlist?.results ?? [] as result, index (result.candidate.uri)}
-						{@const project = result.candidate}
+					{#each shortlist?.results ?? [] as result, index (performerSummary(result.candidate).href)}
+						{@const performer = performerSummary(result.candidate)}
 						<li class="flex flex-wrap items-center gap-x-6 gap-y-2 py-3">
 							<div class="flex min-w-0 flex-[1_1_16rem] items-center gap-3">
 								<span class="w-4 shrink-0 font-mono text-caption text-fg-subtle">{index + 1}</span>
-								<Avatar src={project.avatarUrl} name={project.profile.name} />
+								<Avatar src={performer.avatarUrl} name={performer.name} />
 								<div class="flex min-w-0 flex-1 flex-col gap-0.5">
-									<a class="font-semibold text-fg no-underline hover:underline" href="/projects/{project.slug}">{project.profile.name}</a>
-									<p class="truncate text-label text-muted">{[placeLabel(project.profile), feeSummary(project.profile)].filter(Boolean).join(' · ')}</p>
+									<a class="font-semibold text-fg no-underline hover:underline" href={performer.href}>{performer.name}</a>
+									<p class="truncate text-label text-muted">{[performer.place, performer.fee].filter(Boolean).join(' · ')}</p>
 									<ul class="flex flex-wrap gap-x-4 gap-y-1 text-small text-fg-soft">
 										{#each result.reasons.slice(0, 3) as reason (reason)}<li class="inline-flex items-center gap-1.5"><CircleCheck class="size-3.5 text-good" />{reason}</li>{/each}
 									</ul>
@@ -219,7 +219,7 @@
 		<SectionHeader id="kits-title" align="split" title="Press kits with what you need to book." lede="Bio, mixes, photos, press, contact and rider, in one place the DJ keeps up to date.">
 			{#snippet actions()}
 				{#await data.directory then directory}
-					{#if directory?.example}<Button variant="secondary" href="/projects/{directory.example.slug}/press-kits">See {directory.example.profile.name}'s press kits</Button>{/if}
+					{#if directory?.example}{@const example = performerSummary(directory.example)}<Button variant="secondary" href={example.href}>See {example.name}'s page</Button>{/if}
 				{/await}
 			{/snippet}
 		</SectionHeader>

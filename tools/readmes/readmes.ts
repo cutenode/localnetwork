@@ -94,19 +94,21 @@ export function diagramsIn(file: string, markdown: string): Diagram[] {
  * The diagrams a pull request that changes the files in `changed` leaves unchecked, each as a line to
  * print: one of its sources changed, its own file didn't, and the pull request's `body` has no line
  * `diagrams-checked: <file>#<heading>: <why>` for it, or `diagrams-checked: <file>: <why>` for its file.
+ * Saved story screenshots (`__screenshots__/`) sit beside the code but aren't what a diagram describes, so they never count.
  */
 export function unchecked(diagrams: Diagram[], changed: string[], body: string): string[] {
 	const lines = body.split(/\r?\n/).map((line) => line.trim());
 	const isNamed = (name: string) => lines.some((line) => line.startsWith(`diagrams-checked: ${name}: `));
 	// By heading, which is what a body line names: diagrams under the same one share a line.
 	const touched = new Map<string, Set<string>>();
+	const code = changed.filter((path) => !path.split('/').includes('__screenshots__'));
 
 	for (const { file, heading, sources } of diagrams) {
 		const name = `${file}#${heading}`;
 		const checked = changed.includes(file) || isNamed(file) || isNamed(name);
 
 		for (const source of sources) {
-			const isChanged = changed.some((path) => path === source || path.startsWith(`${source}/`));
+			const isChanged = code.some((path) => path === source || path.startsWith(`${source}/`));
 
 			if (isChanged && !checked) touched.set(name, (touched.get(name) ?? new Set()).add(source));
 		}

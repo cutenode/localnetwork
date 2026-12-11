@@ -82,7 +82,7 @@
 		{#if nights.length}
 			<section aria-labelledby="next" class="flex flex-col gap-3">
 				<h2 id="next" class="text-emphasis">Next up</h2>
-				<NightList {nights} />
+				<NightList {nights} streamed={data.nights instanceof Promise} />
 				{#if more}<p class="text-small text-muted">And {pluralize(more, 'more night')} after that.</p>{/if}
 			</section>
 		{/if}

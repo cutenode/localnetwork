@@ -10,7 +10,7 @@ export const actions: Actions = {
 		const form = await request.formData();
 
 		return act(async () => {
-			await locals.app.planner.unsave(viewer, text(form, 'project', 2048));
+			await locals.app.planner.unsave(viewer, text(form, 'performer', 2048));
 
 			return { success: 'Removed' };
 		});

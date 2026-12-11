@@ -3,7 +3,7 @@ import type { JsonObject } from '@atproto/lex-json';
 import { z } from 'zod';
 import type { MatchBreakdown, MatchNote } from '#lib/matching.ts';
 import { DIRECTORY } from '#lib/nsid.ts';
-import type { Charts, DirectoryDj, DirectoryPlace, DjSetView, SupportedArtist, TrackPlays } from '#lib/types.ts';
+import type { Charts, DirectoryPlace, DjSetView, SupportedArtist, TrackPlays } from '#lib/types.ts';
 import { lexicons } from '../atproto/lexicons';
 import type { Config } from '../config';
 
@@ -28,8 +28,11 @@ export type DirectoryProfile = {
 	distanceM?: number;
 };
 
-/** A performer the directory found (`computer.localnetwork.directory.defs#performerView`): a project or a DJ's profile. */
-export type DirectoryPerformer = { project: DirectoryProject } | { profile: DirectoryProfile };
+/** A performer the directory found (`computer.localnetwork.directory.defs#performerView`): a listed DJ. */
+export type DirectoryPerformer = { profile: DirectoryProfile };
+
+/** A DJ who played an artist's tracks (`#djView`). */
+export type DirectoryDj = { did: string };
 
 /** A record as the directory indexed it (`computer.localnetwork.directory.defs#recordView`), as its record script kept it. */
 export type DirectoryRecord = { uri: string; cid: string; value: JsonObject };
@@ -46,7 +49,7 @@ export type DirectoryShow = {
 };
 
 export type DirectoryMatch = {
-	project: DirectoryProject;
+	performer: DirectoryPerformer;
 	score: number;
 	inRange: boolean;
 	breakdown: MatchBreakdown;
@@ -58,13 +61,12 @@ export type DirectoryMatch = {
 export type DirectoryOutputs = {
 	searchProjects: { projects: DirectoryProject[]; total: number; cursor?: string };
 	searchPerformers: { performers: DirectoryPerformer[]; total: number; cursor?: string };
-	matchProjects: { matches: DirectoryMatch[] };
-	getProject: { project?: DirectoryProject; pressKits?: number; upcomingShows?: number; djs?: number };
+	matchPerformers: { matches: DirectoryMatch[] };
+	getProject: { project?: DirectoryProject; djs?: number };
 	getProjects: { projects: DirectoryProject[] };
 	getStats: {
 		total: number;
-		active: number;
-		unclaimed: number;
+		djs: number;
 		cityCount: number;
 		genres: Facet[];
 		cities: DirectoryPlace[];
@@ -233,7 +235,7 @@ export class HappyViewError extends Error {
 }
 
 /**
- * Talks to the HappyView instance that indexes published projects, their managers' DJ records, press kits and shows,
+ * Talks to the HappyView instance that indexes published projects, listed DJs and their DJ records, press kits and shows,
  * follows, and the Bluesky and userinput.app records the site reads: directory queries over XRPC, plus the admin calls
  * that read what it serves and have it re-read records. The deploy uploads the dashboard's record scripts with it too.
  */

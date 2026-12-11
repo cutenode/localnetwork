@@ -5,6 +5,7 @@ import { z } from 'zod';
 import {
 	BLEND_SECS,
 	bandColor,
+	bandFills,
 	bpmAt,
 	clock,
 	colors,
@@ -455,7 +456,7 @@ describe('display helpers', () => {
 
 	// rekordbox's overview colours, snapped to the mix waveform's bands.
 	it('snaps overview colours to the band colours', () => {
-		const { low, mid, high } = colors.bands;
+		const { low, mid, high } = bandFills;
 
 		expect(['#2050ff', '#0000bf', '#ff7a1a', '#bf0904', '#f0f0f0'].map(bandColor)).toEqual([low, low, mid, mid, high]);
 	});

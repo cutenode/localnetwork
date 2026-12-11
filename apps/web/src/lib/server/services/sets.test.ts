@@ -1,11 +1,12 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { BSKY_FOLLOW, BSKY_PROFILE, CALENDAR_EVENT, COLLECTION, DIRECTORY, KEYTRACE_CLAIM } from '#lib/nsid.ts';
+import { BSKY_PROFILE, CALENDAR_EVENT, COLLECTION, DIRECTORY, KEYTRACE_CLAIM } from '#lib/nsid.ts';
 import type { Mix, ProjectProfile, ProjectView, StrongRef } from '#lib/types.ts';
 import { UserError } from '../core';
 import { HappyViewClient } from '../happyview/client';
 import { createTestServices } from '../testing/core';
+import { listedDj } from '../testing/performers';
 import { ProjectService } from './projects';
 import { SetService } from './sets';
 
@@ -52,6 +53,8 @@ describe('linked sets', () => {
 	beforeEach(async () => {
 		t = await createTestServices({ admins: [ADMIN], capable: [ADMIN, MOD, DJ] });
 		await t.staff.grant(await t.viewer(ADMIN), MOD, 'moderator');
+		// The directory serves only the sets of the DJs staff list.
+		await listedDj(t, ADMIN, DJ, { name: 'Linked' });
 		project = await t.projectAdmin.create({ actor: await t.viewer(ADMIN), profile: profile(), managers: [DJ] });
 	});
 	afterEach(async () => {
@@ -255,7 +258,7 @@ describe('linked sets', () => {
 		expect(calls).toEqual(['/admin/backfill', '/admin/backfill/status', `/xrpc/${DIRECTORY.listSets}`]);
 	});
 
-	it("has HappyView read a project's new managers' sets, recordings, stats, press kits, calendar events, profiles, Keytrace claims, and Bluesky profiles and follows once it's published", async () => {
+	it("has HappyView read a project's new managers' sets, recordings, stats, press kits, calendar events, profiles, Keytrace claims, and Bluesky profiles once it's published", async () => {
 		const backfilled: string[] = [];
 
 		// Reads go to the test's HappyView; only the backfills are watched.
@@ -292,7 +295,6 @@ describe('linked sets', () => {
 			.toEqual(
 				[
 					BSKY_PROFILE,
-					BSKY_FOLLOW,
 					CALENDAR_EVENT,
 					COLLECTION.djProfile,
 					COLLECTION.djRecording,

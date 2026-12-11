@@ -122,6 +122,7 @@
 						<p id="takes-inquiries-hint" class="text-small text-muted">Your profile gets a Send inquiry button once staff list you in Find DJs.</p>
 					</div>
 				</div>
+				<p class="m-0 text-small text-muted">Your booking contact and what each fee level costs stay private: <a class="link" href="/dashboard/profile/booking">Booking details</a>.</p>
 			</FormSection>
 		{/if}
 		{#if promoter}<PromoterFields {values} />{/if}

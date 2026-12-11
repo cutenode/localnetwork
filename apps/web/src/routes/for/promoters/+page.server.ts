@@ -9,12 +9,12 @@ const SHORTLIST = 3;
 const CANDIDATES = 12;
 
 export const load: PageServerLoad = ({ locals }) => {
-	const { projects, profiles, geocoder, config } = locals.app;
+	const { performers, profiles, geocoder, config } = locals.app;
 	const viewer = locals.viewer;
 
 	// Streamed, so the page paints before the directory answers: a real listing and the totals, then the matcher's real
 	// shortlist for that listing's sound near its city. Null when the directory is offline.
-	const directory = unlessOffline(locals.log, () => directorySample(projects));
+	const directory = unlessOffline(locals.log, () => directorySample(performers));
 
 	const shortlist = directory.then(async (found) => {
 		if (!found) return null;
@@ -24,7 +24,7 @@ export const load: PageServerLoad = ({ locals }) => {
 		// A directory with nobody in it yet, or nobody with a sound to search on.
 		if (!night) return { genre: null, place: null, href: '/match', results: [] };
 
-		const ranked = await unlessOffline(locals.log, () => projects.match(night.criteria, CANDIDATES));
+		const ranked = await unlessOffline(locals.log, () => performers.match(night.criteria, CANDIDATES));
 
 		// The matcher ranks every listed DJ; an example shows only the ones with a reason to book them.
 		const results = ranked?.filter((result) => result.reasons.length > 0).slice(0, SHORTLIST);

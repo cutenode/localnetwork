@@ -248,10 +248,10 @@ describe('createProjections', () => {
 		expect(await t.db.selectFrom('epkGrant').selectAll().execute()).toEqual([]);
 	});
 
-	it("counts a press kit grant in its project's request space for the press kit it names", async () => {
+	it("counts a press kit grant in its performer's request space for the press kit it names", async () => {
 		const f = await pressKitServices();
 		const epk = await f.publish(DJ);
-		const space = epkRequestSpace(ROOT, f.project.rkey);
+		const space = epkRequestSpace(ROOT, f.team.key!);
 		const rkey = grantKey(epk.rkey, BOB);
 		const uri = `${space}/${ROOT}/${COLLECTION.epkGrant}/${rkey}`;
 		const sync = createProjections(f.t);
@@ -289,7 +289,7 @@ describe('createProjections', () => {
 		beforeEach(async () => {
 			f = await pressKitServices();
 			kit = f.kit(await f.publish(DJ));
-			space = epkRequestSpace(ROOT, f.project.rkey);
+			space = epkRequestSpace(ROOT, f.team.key!);
 			sync = createProjections(f.t);
 		});
 		afterEach(async () => {
@@ -379,7 +379,7 @@ describe('createProjections', () => {
 				const byUri = (list: typeof before.answers) => list.toSorted((a, b) => a.uri.localeCompare(b.uri));
 
 				expect(byUri(await answers())).toEqual(byUri(before.answers));
-				expect(await f.t.epks.waiting(f.project)).toEqual([]);
+				expect(await f.t.epks.waiting(f.team)).toEqual([]);
 				await expect(f.t.epks.request(await f.t.viewer(STRANGER), kit, {})).rejects.toThrow(/didn't share/);
 				await expect(f.t.epks.request(await f.t.viewer(NO_SPACES), kit, {})).rejects.toThrow(/didn't share/);
 			}
@@ -422,6 +422,76 @@ describe('createProjections', () => {
 			await upsertDecision(space, ROOT, decision(request, 'declined'));
 			expect(await f.t.epks.accessState(kit, await f.t.viewer(STRANGER))).toEqual({ kind: 'declined' });
 		});
+	});
+
+	it("leaves a press kit's records for later until its performer is indexed", async () => {
+		const f = await pressKitServices();
+		const epk = await f.publish(DJ);
+		const space = epkRequestSpace(ROOT, f.team.key!);
+		const sync = createProjections(f.t);
+		const performers = await f.t.db.selectFrom('performer').selectAll().execute();
+		const createdAt = new Date().toISOString();
+
+		const record = (collection: string, rkey: string, value: JsonObject) => ({
+			kind: 'upsert' as const,
+			space,
+			repoDid: ROOT,
+			collection,
+			rkey,
+			uri: `${space}/${ROOT}/${collection}/${rkey}`,
+			cid: 'bafyreiabc',
+			value: { $type: collection, epk: epk.uri, createdAt, ...value }
+		});
+
+		const records = [
+			record(COLLECTION.epkGrant, grantKey(epk.rkey, BOB), { subject: BOB, via: 'invited' }),
+			record(COLLECTION.epkRequest, '3req', { onBehalfOf: ALICE })
+		];
+
+		try {
+			await f.t.db.deleteFrom('performer').execute();
+
+			for (const change of records) await expect(sync(change)).rejects.toThrow("isn't indexed yet");
+
+			await f.t.db.insertInto('performer').values(performers).execute();
+
+			for (const change of records) await sync(change);
+
+			expect(await f.t.db.selectFrom('epkGrant').select('subjectDid').execute()).toEqual([{ subjectDid: BOB }]);
+			expect((await f.t.epks.requests(epk)).map((request) => request.requester.did)).toEqual([ALICE]);
+		} finally {
+			await f.t.audit.idle();
+			await f.t.db.destroy();
+		}
+	});
+
+	it("takes back a press kit request when it's deleted", async () => {
+		const f = await pressKitServices();
+		const epk = await f.publish(DJ);
+		const space = epkRequestSpace(ROOT, f.team.key!);
+		const uri = `${space}/${BOB}/${COLLECTION.epkRequest}/3req`;
+		const sync = createProjections(f.t);
+		const value = { $type: COLLECTION.epkRequest, epk: epk.uri, createdAt: new Date().toISOString() };
+
+		try {
+			await sync({
+				kind: 'upsert',
+				space,
+				repoDid: BOB,
+				collection: COLLECTION.epkRequest,
+				rkey: '3req',
+				uri,
+				cid: 'c',
+				value
+			});
+			expect((await f.t.epks.requests(epk)).map((request) => request.requester.did)).toEqual([BOB]);
+
+			await sync({ kind: 'delete', space, repoDid: BOB, collection: COLLECTION.epkRequest, rkey: '3req', uri });
+			expect(await f.t.epks.requests(epk)).toEqual([]);
+		} finally {
+			await f.t.audit.idle();
+			await f.t.db.destroy();
+		}
 	});
 
 	it("indexes press kit drafts only from a backstage under the root, and drops them when they're deleted", async () => {
@@ -1026,7 +1096,7 @@ describe('createProjections', () => {
 			await f.t.epks.request(await f.t.viewer(STRANGER), kit, {});
 			const [request] = await f.t.epks.requests(kit.epk);
 			const sync = createProjections(f.t);
-			const space = epkRequestSpace(ROOT, f.project.rkey);
+			const space = epkRequestSpace(ROOT, f.team.key!);
 			const rows = () => f.t.db.selectFrom('epkRequest').selectAll().execute();
 			const before = await rows();
 
@@ -1050,7 +1120,7 @@ describe('createProjections', () => {
 			);
 		}, 60_000);
 
-		it("never lists a draft by someone who doesn't manage the project, whatever it holds", async () => {
+		it("never lists a draft by someone who doesn't manage the performer's press kits, whatever it holds", async () => {
 			const f = await pressKitServices();
 			onTestFinished(async () => {
 				await f.t.audit.idle();
@@ -1058,11 +1128,11 @@ describe('createProjections', () => {
 			});
 			const epk = await f.publish(DJ);
 			const sync = createProjections(f.t);
-			const space = backstageSpace(ROOT, f.project.rkey);
+			const space = backstageSpace(ROOT, f.team.key!);
 
 			// Drafts of press kits that aren't published, which most of these are, list apart from the kits.
 			const listed = async () => {
-				const { kits, drafts } = await f.t.epks.dashboard(f.project);
+				const { kits, drafts } = await f.t.epks.dashboard(f.team);
 
 				return [...kits.flatMap((kit) => kit.drafts), ...drafts];
 			};
