@@ -14,7 +14,7 @@ import { loadConfig } from '../../src/lib/server/config.ts';
 import type { Section } from '../../src/lib/server/forms/profile.ts';
 import { silentLogger } from '../../src/lib/server/logger.ts';
 import { BERLIN } from '../../src/lib/server/testing/performers.ts';
-import type { PerformerTeam, Viewer } from '../../src/lib/types.ts';
+import type { PerformerTeam, ProfileRecord, Viewer } from '../../src/lib/types.ts';
 
 export type TestUser = { did: string; handle: string; client: RepoClient; agent: AtpAgent };
 
@@ -196,7 +196,9 @@ export class TestNetwork {
 		const viewer = await this.viewer(name);
 		const existing = await this.app.profiles.get(viewer.did);
 		const { avatar: _, ...basics } = existing?.record.basics ?? { name };
-		const on = (section: Section) => existing?.record[section] ?? (sections.includes(section) ? {} : undefined);
+
+		const on = <S extends Section>(section: S): ProfileRecord[S] | undefined =>
+			existing?.record[section] ?? (sections.includes(section) ? {} : undefined);
 
 		await this.app.profiles.save(viewer, {
 			basics,

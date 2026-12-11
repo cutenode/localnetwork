@@ -178,6 +178,15 @@ test_last_passed_after_filter if {
 	base_msg in workflows.deny with input as with_ci(broken)
 }
 
+test_pull_request_only_step_names_its_own_base if {
+	filter := ci.jobs.changes.steps[1]
+	own_base := object.union(filter, {"if": "github.event_name == 'pull_request' && steps.main_base.outputs.sha != ''", "with": object.union(filter["with"], {"base": "${{ steps.main_base.outputs.sha }}"})})
+	ok := json.patch(ci, [{"op": "add", "path": "/jobs/changes/steps/-", "value": own_base}])
+	not base_msg in workflows.deny with input as with_ci(ok)
+	pushed := json.patch(ok, [{"op": "replace", "path": "/jobs/changes/steps/2/if", "value": "github.event_name != 'merge_group'"}])
+	base_msg in workflows.deny with input as with_ci(pushed)
+}
+
 test_pull_request_only_needs_no_base if {
 	pr_only := json.patch(ci, [
 		{"op": "replace", "path": "/true", "value": "pull_request"},
