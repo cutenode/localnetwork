@@ -11127,6 +11127,11 @@ export type Reason =
   | "no_store"
   /** A parameter it needs is missing (`fields.param`). */
   | "missing_param"
+  /**
+   * Text it was given can't be read (a filter, a sort order, a plugin given as
+   * MANIFEST:PROGRAM): fix it and ask again.
+   */
+  | "syntax"
   /** The drive has no OneLibrary database (`exportLibrary.db`): convert to add one. */
   | "no_one_library"
   /** The drive has no rekordbox export. */

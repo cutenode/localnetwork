@@ -321,3 +321,22 @@ fn prop_every_outcome_exits_as_the_help_says(tc: hegel::TestCase) {
     let v = with_schema(envelope(&serde_json::json!({ "x": 1 }), &serde_json::Value::Null, applied, o));
     assert_eq!((&v["outcome"], &v["applied"]), (&name.into(), &applied.into()));
 }
+
+/// Every document says its schema: an object as a key beside its own, anything else (a list) under
+/// `result`, unchanged.
+#[hegel::test]
+fn prop_every_document_says_its_schema(tc: hegel::TestCase) {
+    let n = tc.draw(hegel::generators::integers::<i64>());
+    let v = match tc.draw(hegel::generators::integers::<u8>().max_value(3)) {
+        0 => serde_json::json!([n, { "x": n }]),
+        1 => serde_json::json!({ "x": n, "result": [n] }),
+        2 => serde_json::json!(n),
+        _ => serde_json::Value::Null,
+    };
+    let out = with_schema(v.clone());
+    assert_eq!(out["schema"], SCHEMA, "{out}");
+    match v.as_object() {
+        Some(map) => assert!(map.iter().all(|(k, x)| &out[k] == x), "{out}"),
+        None => assert_eq!(out, serde_json::json!({ "schema": SCHEMA, "result": v })),
+    }
+}

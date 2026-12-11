@@ -78,7 +78,7 @@ fn sessions_a_drive_came_back_with_become_a_set() {
     ]);
     assert_eq!(
         (&v["plan"], &v["applied"], &v["outcome"], &v["schema"]),
-        (&json!(null), &json!(true), &json!("applied"), &json!(1))
+        (&json!(null), &json!(true), &json!("applied"), &json!(2))
     );
     let set = &v["report"]["set"];
     assert_eq!(
@@ -144,7 +144,7 @@ fn sessions_a_drive_came_back_with_become_a_set() {
     // When and where a track was played.
     let fifth = track(&main, 12);
     let v = env.json(&["sets", "played", &fifth.display_name()]);
-    assert_eq!((&v[0]["position"], &v[0]["date"]), (&json!(1), &json!("2026-10-03")));
+    assert_eq!((&v["result"][0]["position"], &v["result"][0]["date"]), (&json!(1), &json!("2026-10-03")));
     let out = env.ok(&["sets", "played", &fifth.title]);
     assert!(out.contains(&format!("{}: played once, last on 2026-10-03 at Warehouse", fifth.display_name())), "{out}");
 
@@ -165,10 +165,10 @@ fn sessions_a_drive_came_back_with_become_a_set() {
     let out = env.exits(3, &["--json", "sets", "delete", "Friday"]);
     let v: Value = serde_json::from_str(&out).unwrap();
     assert_eq!(v["outcome"], "not_confirmed", "{v}");
-    assert_eq!(env.json(&["sets"]).as_array().unwrap().len(), 1);
+    assert_eq!(env.json(&["sets"])["result"].as_array().unwrap().len(), 1);
     let v = env.json(&["--yes", "sets", "delete", "Friday"]);
     assert_eq!(v["report"]["title"], "Friday");
-    assert!(env.json(&["sets"]).as_array().unwrap().is_empty());
+    assert!(env.json(&["sets"])["result"].as_array().unwrap().is_empty());
 
     // A session that wasn't a set can be dismissed, and suggested again.
     let v = env.json(&["sets", "suggest", "--dismiss", &oldest[..8]]);

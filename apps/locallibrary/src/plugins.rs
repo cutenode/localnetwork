@@ -22,6 +22,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use clap::{CommandFactory, ValueEnum};
 use indexmap::IndexMap;
 use locallibrary::api::RpcFailure;
+use locallibrary::error::Reason;
 use locallibrary::mix::report::ShownField;
 use locallibrary::plugin::{
     Access, AccessQuestion, AskAccess, Launch, Log, Options, PluginSpec, Plugins, Reads, RecordWrite,
@@ -145,6 +146,8 @@ pub fn dev() -> Vec<&'static Manifest> {
 /// then, since theirs would be missing from the command line.
 pub fn dev_loaded() -> Result<()> {
     if !dev_values().0.is_empty() {
+        // A value that can't be read is said with its reason, which the load's cached error loses.
+        dev_plugins()?;
         host()?;
     }
     Ok(())
@@ -180,11 +183,39 @@ fn dev_given() -> Result<Vec<Vec<PathBuf>>> {
             return Err(Error::Invalid(format!(
                 "{from} {}: give each plugin's manifest and the program to run it with, as MANIFEST{SEPARATOR}PROGRAM",
                 value.to_string_lossy()
-            )));
+            ))
+            .because(Reason::Syntax));
         }
         given.push(paths);
     }
     Ok(given)
+}
+
+/// Each plugin given for this run: its manifest file, the manifest, and the program to start it
+/// with, read from [`dev_given`].
+fn dev_plugins() -> Result<Vec<(PathBuf, Manifest, PathBuf)>> {
+    let mut plugins = Vec::new();
+    for paths in dev_given()? {
+        let mut paths = paths.into_iter();
+        while let Some(file) = paths.next() {
+            let m = dev_manifest(&file)?;
+            // An account plugin is its manifest alone (ADR 0001), never started: what follows it is
+            // the next manifest.
+            let program = match m.is_account_plugin() {
+                true => PathBuf::new(),
+                false => dev_program(&paths.next().ok_or_else(|| {
+                    Error::Invalid(format!(
+                        "the {} plugin in {} runs a program: give it after the manifest, as MANIFEST{SEPARATOR}PROGRAM",
+                        m.id,
+                        file.display()
+                    ))
+                    .because(Reason::Syntax)
+                })?),
+            };
+            plugins.push((file, m, program));
+        }
+    }
+    Ok(plugins)
 }
 
 /// The program given for a plugin locallibrary doesn't ship, as it's started: a path with a folder
@@ -250,26 +281,10 @@ fn load() -> Result<Loaded> {
         all.push((spec, how));
     }
     let (mut given, mut dev_specs) = (Vec::new(), Vec::new());
-    for paths in dev_given()? {
-        let mut paths = paths.into_iter();
-        while let Some(file) = paths.next() {
-            let m = dev_manifest(&file)?;
-            // An account plugin is its manifest alone (ADR 0001), never started: what follows it is
-            // the next manifest.
-            let program = match m.is_account_plugin() {
-                true => PathBuf::new(),
-                false => dev_program(&paths.next().ok_or_else(|| {
-                    Error::Invalid(format!(
-                        "the {} plugin in {} runs a program: give it after the manifest, as MANIFEST{SEPARATOR}PROGRAM",
-                        m.id,
-                        file.display()
-                    ))
-                })?),
-            };
-            let launch = Launch { program, args: Vec::new(), env_remove: env_remove.clone() };
-            dev_specs.push(PluginSpec::third_party(m, launch)?);
-            given.push(file);
-        }
+    for (file, m, program) in dev_plugins()? {
+        let launch = Launch { program, args: Vec::new(), env_remove: env_remove.clone() };
+        dev_specs.push(PluginSpec::third_party(m, launch)?);
+        given.push(file);
     }
     let manifests = all.iter().map(|(s, _)| &s.manifest).chain(dev_specs.iter().map(|s| &s.manifest));
     let mut clashes = check(&manifests.collect::<Vec<_>>(), !dev_specs.is_empty());

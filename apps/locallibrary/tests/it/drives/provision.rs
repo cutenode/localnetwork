@@ -51,5 +51,5 @@ fn provision_makes_another_copy_of_a_library_named() {
     assert_eq!(line(&out, "2. "), "  2. make it another copy of \"Home\", from MAIN", "{out}");
     env.ok(&[&["--yes"], &like[..]].concat());
     let libraries = env.json(&["library", "ls"]);
-    assert_eq!(libraries[0]["drives"], serde_json::json!(["MAIN", "SPARE"]), "{libraries}");
+    assert_eq!(libraries["result"][0]["drives"], serde_json::json!(["MAIN", "SPARE"]), "{libraries}");
 }

@@ -407,10 +407,10 @@ fn publish_set(set: &str) -> SetPublishRequest {
     SetPublishRequest { set: set.into(), hide: vec![] }
 }
 
-/// With the website saying publishing is off (or saying nothing), every plan, every write and
-/// importing published settings say it isn't available yet, naming the flag, and nothing reaches
-/// the data server or the directory. With it on, it publishes; uploading a recording also waits
-/// on its own flag.
+/// With the website saying publishing is off (or saying nothing), every write, an upload's plan and
+/// importing published settings say it isn't available yet, naming the flag, and nothing is written
+/// to the data server. A record's plan is a preview that says so, and asks the directory and the
+/// data server nothing. With it on, it publishes; uploading a recording also waits on its own flag.
 #[test]
 fn publishing_waits_on_its_flag() {
     let pds = network_with_flags_off();
@@ -425,25 +425,44 @@ fn publishing_waits_on_its_flag() {
         e.to_string()
     };
     let publishing = "publishing to an Atmosphere account isn't available yet";
-    let profile = ProfileRequest::default();
+    // A drive to build the profile from: planning comes before the refusal.
+    let drive = common::bigger_drive(dir.path(), "Main");
+    let profile = ProfileRequest { drives: vec![drive.display().to_string()], ..Default::default() };
     let upload = api::SetUploadRequest { set: set.id.clone(), max_bytes: None, hide: vec![] };
     let import = ImportPublishedSettings { from: Some(DID.into()), replace: false };
-    let playlist = api::PlaylistPublishRequest { playlist: "Friday".into(), picks: true, ..Default::default() };
+    let lib = common::library(&drive);
+    let list = lib.playlists.iter().find(|p| !p.is_folder).expect("a playlist");
+    let playlist = api::PlaylistPublishRequest {
+        library: common::path(&drive).into(),
+        playlist: lib.playlist_path(list.id),
+        picks: true,
+    };
+    // The flag's own answer is all that's asked.
+    assert!(!locallibrary::flags::check(&root, keys::ATMOSPHERE_PUBLISHING));
+    let flag_asked = pds.requests().len();
+    for plan in [
+        api::settings_publish_plan(&root),
+        api::set_publish_plan(&root, &publish_set(&set.id)),
+        api::playlist_publish_plan(&root, &playlist),
+    ] {
+        let plan = plan.unwrap();
+        assert!(plan.plan.notes.iter().any(|n| n.contains("only a preview")), "{:?}", plan.plan.notes);
+    }
     let refused = [
-        api::settings_publish_plan(&root).map(drop),
         api::settings_publish_apply(&root).map(drop),
-        api::profile_publish_plan(&root, &profile, &Ctx::silent()).map(drop),
-        api::set_publish_plan(&root, &publish_set(&set.id)).map(drop),
+        api::profile_publish_apply(&root, &profile, &Ctx::silent()).map(drop),
         api::set_publish_apply(&root, &publish_set(&set.id)).map(drop),
         api::set_upload_plan(&root, &upload).map(drop),
         api::settings_import_published_plan(&root, &import).map(drop),
-        api::playlist_publish_plan(&root, &playlist).map(drop),
+        api::playlist_publish_apply(&root, &playlist).map(drop),
     ];
     for r in refused {
         assert_eq!(off(r.unwrap_err(), keys::ATMOSPHERE_PUBLISHING), publishing);
     }
     let asked: Vec<String> = pds.requests().into_iter().map(|r| r.path).collect();
-    assert!(asked.iter().all(|p| p.ends_with("flags.getFlags")), "{asked:?}");
+    let writes = ["putRecord", "createRecord", "deleteRecord", "applyWrites", "uploadBlob"];
+    assert!(!asked.iter().any(|p| writes.iter().any(|w| p.ends_with(w))), "{asked:?}");
+    assert_eq!(asked.len(), flag_asked, "nothing asked after the flag: {asked:?}");
 
     // On: a plan made now publishes, but uploads wait on their own flag.
     locallibrary::testing::flags_answered(&root, &[keys::ATMOSPHERE_PUBLISHING]);

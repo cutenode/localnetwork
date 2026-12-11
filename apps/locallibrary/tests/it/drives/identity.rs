@@ -250,7 +250,7 @@ fn drives_of_one_library_make_a_group_that_syncs_together() {
     for d in [&main, &backup, &archive] {
         assert!(line(&out, path(d)).ends_with(path(d)), "{out}");
     }
-    let v = env.json(&["drive", "groups"]);
+    let v = env.json(&["drive", "groups"])["result"].clone();
     assert_eq!(
         (v[0]["library"].clone(), v[0]["members"].as_array().map(Vec::len)),
         (serde_json::Value::Null, Some(3)),

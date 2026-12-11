@@ -43,7 +43,7 @@ fn entry_name(e: &Value) -> String {
 
 /// The sets the store has, newest first, as `sets --json` lists them.
 fn listed(fx: &Env) -> Vec<Value> {
-    fx.json(&["sets"]).as_array().unwrap().clone()
+    fx.json(&["sets"])["result"].as_array().unwrap().clone()
 }
 
 fn run(fx: &Env, args: &[String]) -> Run {
@@ -399,7 +399,7 @@ fn prop_suggestions_and_plays_print_what_their_json_says(tc: TestCase) {
     }
     let word = tc.draw(gs::sampled_from(&["in charge", "shuffle", "Moves", "nothing like it"][..]));
     let found = fx.json(&["sets", "played", word]);
-    let found = found.as_array().unwrap();
+    let found = found["result"].as_array().unwrap();
     let printed = fx.ok(&["sets", "played", word]);
     let Some(latest) = found.first() else {
         assert_eq!(printed, format!("{word:?} isn't in any of your sets\n"));
@@ -685,9 +685,9 @@ fn prop_plays_say_what_the_store_has_and_what_was_played_since(tc: TestCase) {
     let printed = fx.ok(&["plays", &d]);
     let sessions = v["sessions"].as_array().unwrap();
     assert_eq!(sessions.len(), before, "{v}");
-    // Without a drive named, the one plugged in.
+    // Without a drive named, the one plugged in, as the only drive in the per-drive list.
     let listed_ids = |v: &Value| v["sessions"].as_array().unwrap().iter().map(|s| s["id"].clone()).collect::<Vec<_>>();
-    assert_eq!(listed_ids(&fx.json(&["plays"])), listed_ids(&v));
+    assert_eq!(listed_ids(&fx.json(&["plays"])["result"][0]["result"]), listed_ids(&v));
     for s in sessions {
         let line = printed.lines().find(|l| l.contains(&s["id"].as_str().unwrap()[..8])).unwrap();
         assert!(!line.contains("in the store"), "{line}: {printed}");

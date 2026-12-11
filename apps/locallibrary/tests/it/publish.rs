@@ -19,14 +19,20 @@ const DELETE: &str = "com.atproto.repo.deleteRecord";
 
 /// With the website saying publishing is off, publishing, uploading and importing published
 /// settings say it isn't available yet, under `--json` as `invalid` naming the flag, and write
-/// nothing.
+/// nothing. A dry run still shows the record, as a preview.
 #[test]
 fn publishing_says_it_isnt_available_yet_while_its_flag_is_off() {
     let pds = MockPds::start();
     let env = Env::new().with_directory(&pds.url);
     env.ok(&["--yes", "settings", "set", "quantize=off"]);
+    // A drive to build the profile from: planning comes before the refusal.
+    let drive = env.drive("A");
     sign_in(&env.store, &pds.url, &PUBLISHING, json!({}));
-    for args in [&["settings", "publish"][..], &["profile", "publish"], &["settings", "import", "--from-handle", DID]] {
+    for args in [
+        &["settings", "publish"][..],
+        &["profile", "publish", "--no-analysis"],
+        &["settings", "import", "--from-handle", DID],
+    ] {
         let r = env.run(&[&["--yes"][..], args].concat());
         assert_eq!(r.code, 1, "{args:?}: {}", r.err);
         assert!(r.err.contains("publishing to an Atmosphere account isn't available yet"), "{args:?}: {}", r.err);
@@ -35,6 +41,25 @@ fn publishing_says_it_isnt_available_yet_while_its_flag_is_off() {
     let v: Value = serde_json::from_str(&r.out).unwrap();
     assert_eq!((&v["error"]["kind"], &v["error"]["reason"]), (&json!("invalid"), &json!("unavailable")), "{v}");
     assert_eq!(v["error"]["fields"]["flag"], "atmospherePublishing", "{v}");
+    // A dry run shows the record all the same, saying it's only a preview: only publishing is refused.
+    // A preview asks the directory and the data server nothing.
+    env.ok(&["sets", "new", "--title", "Friday", "--date", "2026-10-03"]);
+    let asked = pds.requests().len();
+    for args in [
+        &["settings", "publish"][..],
+        &["profile", "publish", "--no-analysis"],
+        &["sets", "publish", "Friday"],
+        &["playlist", "publish", path(&drive), "Set"],
+    ] {
+        let r = env.run(&[args, &["--dry-run"]].concat());
+        assert_eq!(r.code, 0, "{args:?}: {}", r.err);
+        assert!(format!("{}{}", r.out, r.err).contains("only a preview"), "{args:?}: {}\n{}", r.out, r.err);
+        let v = env.json(&[args, &["--dry-run"]].concat());
+        assert_eq!(v["outcome"], "dry_run", "{args:?}: {v}");
+        assert!(v["plan"]["record"]["$type"].is_string(), "{args:?}: {v}");
+    }
+    let since: Vec<String> = pds.requests().into_iter().skip(asked).map(|r| r.path).collect();
+    assert!(since.is_empty(), "{since:?}");
     assert!(pds.calls("com.atproto.repo.putRecord").is_empty());
 }
 
@@ -527,7 +552,7 @@ fn a_set_is_deleted_when_the_directory_cant_be_asked() {
     assert!(pds.record(DID, SET, &id).is_some(), "not confirmed: still there");
     env.ok(&["--yes", "sets", "delete", "Friday"]);
     assert!(pds.record(DID, SET, &id).is_none());
-    assert_eq!(env.json(&["sets"]).as_array().map(Vec::len), Some(0));
+    assert_eq!(env.json(&["sets"])["result"].as_array().map(Vec::len), Some(0));
 }
 
 #[test]
@@ -748,7 +773,7 @@ fn sign_in_publish_and_unpublish_end_to_end() {
     assert!(out.contains("deleted"), "{out}");
     assert!(pds.record(DID, SET, &id).is_none() && pds.indexed(DID, SET, &id).is_none());
     assert_eq!(pds.calls(DELETE).len(), 4, "its record and its recording's, each told to use the server's nonce once");
-    assert_eq!(env.json(&["sets"]).as_array().map(Vec::len), Some(0));
+    assert_eq!(env.json(&["sets"])["result"].as_array().map(Vec::len), Some(0));
     // The rest stays.
     assert!(pds.record(DID, SETTINGS, "self").is_some());
 

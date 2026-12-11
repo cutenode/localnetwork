@@ -160,8 +160,12 @@ struct TrackArgs {
 }
 
 impl TrackArgs {
-    fn selector(&self) -> TrackSelector {
-        TrackSelector { ids: self.tracks.clone(), query: self.query.clone(), ..Default::default() }
+    /// The track given: none is a usage error naming the flags.
+    fn selector(&self) -> Result<TrackSelector> {
+        if self.tracks.is_empty() && self.query.is_none() {
+            return Err(crate::jobs_cmd::usage("say which track: --track ID or --query"));
+        }
+        Ok(TrackSelector { ids: self.tracks.clone(), query: self.query.clone(), ..Default::default() })
     }
 }
 
@@ -263,31 +267,33 @@ pub fn run(args: CuesArgs, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
         Some(c) => c,
         None => {
             let Some(drive) = args.drive else {
-                bail!("give a library or drive and a track: locallibrary cues <library> --track ID")
+                return Err(crate::jobs_cmd::usage(
+                    "give a library or drive and a track: locallibrary cues <library> --track ID",
+                ));
             };
             CuesCommand::List { drive, track: args.track }
         }
     };
     let (req, dry_run) = match command {
         CuesCommand::List { drive, track } => {
-            let list = api::cues_list(&ListCues { library: drive.into(), tracks: track.selector() })?;
+            let list = api::cues_list(&ListCues { library: drive.into(), tracks: track.selector()? })?;
             out.emit(&list, |l| render_list(l));
             return Ok(ExitCode::SUCCESS);
         }
         CuesCommand::Set { drive, track, slot, position, snap, loop_beats, name, colour, dry_run } => {
             let set = SetCue { hot_cue: slot.get(), at: position.get(), snap, loop_beats, name, color: colour };
-            (request(drive, track.selector(), CueOp::Set(set)), dry_run)
+            (request(drive, track.selector()?, CueOp::Set(set)), dry_run)
         }
         CuesCommand::Rename { drive, track, which, name, dry_run } => {
             let update = UpdateCue { cue: which.get(), name: Some(name), color: None };
-            (request(drive, track.selector(), CueOp::Update(update)), dry_run)
+            (request(drive, track.selector()?, CueOp::Update(update)), dry_run)
         }
         CuesCommand::Colour { drive, track, which, colour, dry_run } => {
             let update = UpdateCue { cue: which.get(), name: None, color: Some(colour) };
-            (request(drive, track.selector(), CueOp::Update(update)), dry_run)
+            (request(drive, track.selector()?, CueOp::Update(update)), dry_run)
         }
         CuesCommand::Rm { drive, track, which, dry_run } => {
-            (request(drive, track.selector(), CueOp::Delete { cue: which.get() }), dry_run)
+            (request(drive, track.selector()?, CueOp::Delete { cue: which.get() }), dry_run)
         }
         CuesCommand::Auto { drive, select, style, overwrite, dry_run } => {
             let style = match style {
@@ -295,7 +301,7 @@ pub fn run(args: CuesArgs, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
                 None => pick_style(out, &mut std::io::stdin().lock())?,
             };
             let auto = AutoCues { style, overwrite };
-            (request(drive, select.selector(), CueOp::Auto(auto)), dry_run)
+            (request(drive, select.required()?, CueOp::Auto(auto)), dry_run)
         }
         CuesCommand::Copy { drive, from, to, dry_run } => {
             let from = TrackSelector { ids: vec![from], ..Default::default() };
