@@ -1,8 +1,9 @@
 # localtoolbox
 
 A Chrome extension that helps DJs keep track of the music they find on SoundCloud, part of [Local Network](../../README.md). Clicking the toolbar icon opens a small
-menu of tools; picking one opens that tool's own panel, which the arrow in
-its header leads back out of. It looks like the [website](../web): the same
+menu of tools, with a line under its header saying what the tab in front holds
+or to open a SoundCloud page; picking a tool opens its own panel, which the
+arrow in its header leads back out of. It looks like the [website](../web): the same
 dark ink surfaces, white type, Onest and JetBrains Mono, from the
 shared theme in `packages/tokens/theme.css`. Light and dark follow the
 browser unless the button in the menu's header says otherwise.
@@ -20,27 +21,27 @@ SoundCloud's own download buttons are replaced with this extension's (see
 [Replacing SoundCloud's own download buttons](#replacing-soundclouds-own-download-buttons)),
 whether your own Likes page is opened as a list rather than a grid of badges
 (see [Opening your likes as a list](#opening-your-likes-as-a-list)),
-what the third-party downloader hands a gate that asks for it — the email
+what the Downloader hands a gate that asks for it — the email
 address, the name beside it, and whether saving a file marks its track —
 which shops the Manager's search badges point at, including ones you add (see
 [Artist searches](#artist-searches); the [artists](#artists) tool's opened
 rows carry the same badges), and whether an opened row's words are
 put into Title Case (see [Title Case](#title-case)). Those are typed or ticked once and never
 thought about again, which is what makes them settings rather than one panel's
-options; a failed row that wants one opens this sheet. One section is not a setting at all: most of what the
-extension has saved (the marks, the Manager's list, the artists list, the
-session queue, the search sites you added and three panel options) goes out
-to one JSON file there and
-reads back in, adding to what is here unless a switch is turned on to replace
-it (see [Saving and restoring it all](#saving-and-restoring-it-all)). The last,
-**about**, says which version this is (and the commit it was built from), and
-its **report a bug** link opens GitHub's bug form in a tab with the version,
-the browser and the tool you were in already filled in. Only one sheet is up
-at a time.
+options; a failed row that wants one opens this sheet. Two sections are not
+settings at all. **about** says which version this is (and the commit it was
+built from), and its **report a bug** link opens GitHub's bug form in a tab
+with the version, the browser and the tool you were in already filled in. The
+last, **your data**, writes most of what the extension has saved (the marks,
+the Manager's list, the artists list, the session queue, the search sites you
+added and three panel options) out to one JSON file and reads it back in, adding to what is here unless a switch is turned on to replace
+it (see [Saving and restoring it all](#saving-and-restoring-it-all)). Each
+section folds away from its title, and stays folded for the browser session.
+Only one sheet is up at a time.
 
 Current tools:
 
-- **SoundCloud playlist to text** — extracts all song titles and artist names
+- **Playlist to text** — extracts all song titles and artist names
   from a SoundCloud playlist page, Likes page or track page as plain text, CSV,
   TSV, or JSON.
 - **Manager** — keeps a **list of tracks**, and shows where each of them can be
@@ -64,7 +65,7 @@ Current tools:
   Settings. Clicking a row's cover art copies that track's artwork at full
   size; ⌘-clicking opens it in a tab. The list can be searched, and the
   downloaded tracks hidden, to see what is still to get.
-- **third-party downloader**: gets the downloads behind a page's links, on
+- **Downloader**: gets the downloads behind a page's links, on
   Hypeddit, Droploud, Pump Your Sound and Laylo, and opens ToneDen, FanLink
   and Feature.fm links. Takes its links from the SoundCloud page in the active
   tab (the same ones the Manager tool groups by site), from the session queue,
@@ -75,7 +76,7 @@ Current tools:
   hands it over; you do the steps. A Hypeddit, Droploud, Pump Your Sound or
   Laylo link on a SoundCloud page goes the same way when its Download button
   there is pressed.
-- **artists** — keeps a **list of artists**: the uploaders behind the tracks
+- **Artists** — keeps a **list of artists**: the uploaders behind the tracks
   you add, from the page in front, from the Manager's list or from the session
   queue, and fills in what the SoundCloud tab has loaded about each one: their
   public profile and their **socials**, the links they put on it (Instagram,
@@ -151,17 +152,18 @@ extension deletes details that older versions kept for longer.
   address and name from Settings if the gate asks for them, then the download
   request. Hypeddit's privacy policy says it shares that address with the
   artist, with the service it checks addresses with, and with its marketing
-  providers. The file is then downloaded from the address Hypeddit gives,
-  which can be on another host. If a walk started from a SoundCloud page ends
-  anywhere but a saved file, the gate, or the file's address, opens in a new
-  tab beside it.
+  providers. In the Downloader the row says when a gate was given it. The
+  file is then downloaded from the address Hypeddit gives, which can be on
+  another host. If a walk started from a SoundCloud page ends anywhere but a
+  saved file, the gate, or the file's address, opens in a new tab beside it.
 - **Spotify, through Hypeddit.** For a Hypeddit gate with a Spotify step, the
   extension opens the Spotify sign-in link from the gate page in a background
   tab, and closes it once it is back on Hypeddit, or after about 12 seconds.
   Once you have said yes to Hypeddit's Spotify app, Hypeddit follows the
   artist and saves the track on your own Spotify account. In the Downloader
-  the row names the artist; from the Download button on a SoundCloud page,
-  nothing says so.
+  the row names the artist. From the Download button on a SoundCloud page, a
+  note on the page says "followed the artist on Spotify". Those words are on
+  SoundCloud's page, so SoundCloud can read them.
 - **Droploud, Pump Your Sound and Laylo.** **Get**, or the Download button on
   a SoundCloud track that links to one, opens the gate in a tab, and the next
   one opens in that tab by itself after a file lands. On Droploud and Laylo
@@ -288,6 +290,8 @@ src/
                        HintSwitch, …
     components/StateTransfer.svelte  the settings sheet's backup section: the
                        whole saved state out to a JSON file and back
+    components/SettingsSection.svelte  a settings sheet section that folds
+                       away from its title
     components/ui/     shadcn-svelte's components, copied in
     selection.svelte.ts  the tracks ticked in a list, and the mode that shows
                        the tick boxes — the batch a marker is then put on
@@ -514,7 +518,7 @@ page than the one it was left on.
    manifest gives it, and ships with its types and comments blanked out and
    nothing else.
 
-To add a **site** to the third-party downloader: write
+To add a **site** to the Downloader: write
 `src/tools/third-party-downloads/sites/<id>.ts` exporting the shape the others
 do (see `sites/index.ts` for the contract: `how` says whether the panel walks
 it, the person does it on its own page, or it is only opened), and add it to
@@ -736,7 +740,7 @@ test/
 
 ---
 
-## SoundCloud playlist to text
+## Playlist to text
 
 Lives in `src/tools/soundcloud-playlist-to-text/`. Works on playlist pages, on
 Likes pages (your own or any user's) and on a single track's own page. It is a
@@ -758,7 +762,7 @@ All post-processing happens inside the extension popup.
    assumes the page is fully loaded and does not scroll or trigger
    lazy-loading itself. SoundCloud only renders more rows (or tiles) as you
    scroll; this applies to Likes pages just as much as to playlists.
-3. Click the extension icon and pick **SoundCloud playlist to text**. The
+3. Click the extension icon and pick **Playlist to text**. The
    panel shows the extracted track list.
 
 ### Options
@@ -1316,7 +1320,7 @@ a "nodl" pill: its SoundCloud download is unknown.
 
 What "downloaded" means: SoundCloud's own **Download file** button or a
 purchase-link button was clicked on a SoundCloud page itself, the
-third-party downloader saved the file, or the mark was made in a panel — one track at a time, or
+Downloader saved the file, or the mark was made in a panel — one track at a time, or
 a queued batch at once. Opening a link from the Manager panel is not one of
 them: it queues the track instead, since the extension cannot see what happens
 on Hypeddit or Bandcamp afterwards and the download has not happened yet.
@@ -1473,7 +1477,7 @@ does what it always did.
 ### Walking a gate from the page
 
 A purchase link to Hypeddit is a gate the
-[third-party downloader](#third-party-downloader) walks to a file, so a plain
+[Downloader](#downloader) walks to a file, so a plain
 click on this extension's button there does what that tool's **Get** does: the
 gate is walked, the file lands in the `Hypeddit` folder under the download
 directory, and the track is marked downloaded (unless **mark the SoundCloud
@@ -2129,7 +2133,7 @@ other tools, so a channel upload searches for the channel.
 - SoundCloud's class names, hydration format and API answers are not a public
   API and may change; everything relied on is listed above.
 
-## third-party downloader
+## Downloader
 
 Lives in `src/tools/third-party-downloads/`. A free download on SoundCloud
 usually is not on SoundCloud: the "Buy" button points at a **download gate**,
@@ -2479,7 +2483,7 @@ the file's name, or _Signed up_.
 
 ---
 
-## artists
+## Artists
 
 Lives in `src/tools/artists/`. The other tools are about tracks; this one is
 about who made them. Working through a playlist means, sooner or later,
@@ -2696,13 +2700,13 @@ as it was.
    local storage and outlast the session, which is why this asks nothing
    before doing it, unlike **Clear**. When every track in the queue is marked
    it reads _take all marked out_, and the queue is empty afterwards.
-5. **Send the queue somewhere** hands the batch to the Playlist to Text or
-   third-party downloader tool. Each opens on the queue rather than on the
+5. **Send the queue somewhere** hands the batch to the Playlist to text or
+   Downloader tool. Each opens on the queue rather than on the
    active tab (the picker at the top of those two panels switches back); the
    tab can be anything at all, or nothing. A tool already open under the sheet
    keeps its source until it next opens. The sheet closes behind it: it was a
    way of getting there, not somewhere to come back to.
-6. Per row: the check button toggles that one mark, the **×** takes the track
+6. Per row: the check button toggles that one mark, the list-x button takes the track
    out of the queue (its mark, if any, stays). **Clear** in the sheet's header
    empties the queue — it asks once more, and it removes no marks.
 
@@ -2769,7 +2773,7 @@ queue nothing.
   button for the same reason.
 - Nothing expires from it, and marking a track does not take it out on its
   own — what was worked through stays visible until it is taken out, either by
-  **Take N marked out**, by the row's **×**, or by clearing the queue. That is
+  **Take N marked out**, by the row's list-x button, or by clearing the queue. That is
   deliberate: a mark made from here is often made before the file is safely
   saved, and a row that vanished as it was marked would take the way back with
   it.
@@ -2779,7 +2783,7 @@ queue nothing.
 How the extension fits together.
 
 - Overview: [Parts and how they connect](#parts-and-how-they-connect), [Messages between the parts](#messages-between-the-parts), [What the manifest declares](#what-the-manifest-declares), [Building into dist](#building-into-dist), [The three build commands](#the-three-build-commands), [What the popup loads and when](#what-the-popup-loads-and-when), [Declaring a tool in the registry](#declaring-a-tool-in-the-registry), [Opening the popup](#opening-the-popup), [Views and sheets](#views-and-sheets)
-- [Reading pages](docs/diagrams/reading-pages.md): what the panels ask a tab, and playlist to text
+- [Reading pages](docs/diagrams/reading-pages.md): what the panels ask a tab, and Playlist to text
 - [The Manager](docs/diagrams/manager.md): adding, filing and acting on rows, filters and search badges
 - [The downloader](docs/diagrams/downloader.md): gate links, row life, walks, gates done on their own page, and gate sites
 - [Artists, the queue and settings](docs/diagrams/artists-and-queue.md): artist rows, the session queue and the settings sheet
@@ -2854,8 +2858,8 @@ sequenceDiagram
   W->>O: WALK_GATE
   O->>W: ROUND_TRIP, a sign-in tab
   W-->>O: whether the tab came back
-  O-->>W: file to save, or where to open
-  W-->>C: saved, mark
+  O-->>W: file to save and whether it followed, or where to open
+  W-->>C: saved, mark, followed
   P->>W: OPEN_GATES
   G->>W: GATE_PAGE_HELLO
   W->>O: READ_PREFS
@@ -2975,23 +2979,21 @@ One `TOOLS` entry is all the shell needs to list a tool, open it and start its f
 flowchart LR
   Entry["A TOOLS entry<br/>src/lib/tools.ts"]
   Words["name, description,<br/>icon, tone"]
-  Short["short"]
   Load["load"]
   Warm["warm"]
   Menu["ToolMenu, PanelShell<br/>and PanelGhost draw it"]
   Report["bug-report fills in<br/>the tool's name"]
   Send["QueueSheet labels<br/>its send button"]
   Chunk["loadPanel imports the chunk,<br/>once per id"]
-  Page["warmPage EXTRACT_TRACKS<br/>playlist to text, Manager, artists"]
-  ActiveTab["warmActiveTab<br/>third-party downloader"]
+  Page["warmPage EXTRACT_TRACKS<br/>Playlist to text, Manager, Artists"]
+  ActiveTab["warmActiveTab<br/>Downloader"]
 
   Entry --> Words
-  Entry --> Short
   Entry --> Load
   Entry --> Warm
   Words --> Menu
   Words --> Report
-  Short --> Send
+  Words --> Send
   Load --> Chunk
   Warm --> Page
   Warm --> ActiveTab
@@ -3001,7 +3003,7 @@ Source: [`src/lib/tools.ts`](src/lib/tools.ts), [`src/lib/components/ToolMenu.sv
 
 ### Opening the popup
 
-Nothing waits for a round trip before drawing: the synchronous mirrors give the first frame, the menu or a tool's ghost, and the session corrects them. The Downloader warms the tab alone, and the menu warms nothing.
+Nothing waits for a round trip before drawing: the synchronous mirrors give the first frame, the menu or a tool's ghost, and the session corrects them. The Downloader warms the tab alone. The menu warms the page read, sums it up in the line under its header, and hands that read to the tool opened next.
 
 ```mermaid
 sequenceDiagram

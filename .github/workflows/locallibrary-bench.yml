@@ -269,6 +269,7 @@ jobs:
     if: ${{ !cancelled() && github.event_name == 'schedule' }}
     permissions:
       actions: read
+      contents: read
       issues: write
     uses: ./.github/workflows/scheduled-issue.yml
     with:

@@ -4,8 +4,10 @@
   Drawn the way the website draws its pages: a bar with the waveform mark and
   the name, a mono label over the group, and bordered rows that answer the
   pointer with a stronger border. Each tool's tone is its icon tile and nothing
-  else (see $lib/tools.ts). On a first opening the list waits behind a short
-  notice of what the extension sends where (FirstRun.svelte).
+  else (see $lib/tools.ts). A line under the bar says what the tab in front
+  holds, or what to open, since every tool reads a SoundCloud page. On a first
+  opening the list waits behind a short notice of what the extension sends
+  where (FirstRun.svelte).
 -->
 <script lang="ts">
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -14,9 +16,14 @@
   import SettingsButton from './SettingsButton.svelte';
   import ThemeToggle from './ThemeToggle.svelte';
   import ToolTile from './ToolTile.svelte';
+  import { glancePage, pageSummary } from '$lib/soundcloud.ts';
   import { TOOLS } from '$lib/tools.ts';
 
   let { onopen }: { onopen: (id: string) => void } = $props();
+
+  // The page in front, the way a tool's header sums it up, or the line saying what to open. A warm
+  // read rather than its own, so the tool opened next is handed this one instead of asking again.
+  const context = glancePage('EXTRACT_TRACKS').then(({ data, status }) => (data ? pageSummary(data) : status));
 
   /** The website's mark: five waveform bars in the band colours. */
   const BARS = [
@@ -47,6 +54,11 @@
          setting worth a single click, and the menu has room for it. -->
     <ThemeToggle />
   </header>
+
+  <!-- Its height is set, so the line arriving moves nothing below it. -->
+  <p class="m-0 h-8 truncate border-b border-line px-3 text-caption leading-8 text-muted">
+    {#await context then line}{line}{/await}
+  </p>
 
   <FirstRun>
     <nav class="flex flex-col gap-2 p-3" aria-label="tools">

@@ -1,6 +1,6 @@
 # Playlist to text
 
-**SoundCloud playlist to text** turns a list of tracks into text you can paste into a message, a
+**Playlist to text** turns a list of tracks into text you can paste into a message, a
 spreadsheet or a tracklist. It only reads the page; it asks SoundCloud nothing.
 
 ## Use it
@@ -8,7 +8,7 @@ spreadsheet or a tracklist. It only reads the page; it asks SoundCloud nothing.
 1. Open a SoundCloud playlist, a Likes page (yours, in either view, or anyone's) or a track's page.
 2. Scroll a long list to the end. SoundCloud only draws more rows as you scroll, and localtoolbox
    reads what's drawn.
-3. Click the localtoolbox icon and pick **SoundCloud playlist to text**.
+3. Click the localtoolbox icon and pick **Playlist to text**.
 
 **this page** reads the tab in front. **session queue** reads the tracks you've queued instead,
 from any tab.
