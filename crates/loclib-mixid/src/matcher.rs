@@ -22,7 +22,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use loclib_progress::{Ctx, Event, Phase};
 
-use crate::fingerprint::{self, FRAMES_PER_SEC, Landmark, Peak, Variant};
+use crate::fingerprint::{self, FRAMES_PER_SEC, Landmark, PITCH_STEP, Peak, STRETCH_STEP, Variant};
 use crate::index::{LibraryIndex, TrackPrint};
 use crate::{Error, Result};
 
@@ -906,8 +906,10 @@ const TRACE_TOLERANCE: f64 = 3.0;
 /// (which needs far fewer votes than finding the track did), extend the play into the fades on
 /// either side, and measure how clearly it's heard along the way.
 fn trace(index: &LibraryIndex, landmarks: &[Landmark], variants: &[Variant], f: &mut Found) {
-    // The speeds searched near each line's own: a ridden pitch fader leaves the play's average
-    // far from either end of the ride.
+    // The speeds searched near each line's own (a ridden pitch fader leaves the play's average
+    // far from either end of the ride): within a step of their kind of the line, plus what whole
+    // frames can tip it by ([`RIDE`]). A pitched speed further off reads high bins a bin or
+    // more away, so another track's notes a bin off would count as this one heard on its line.
     let near: Vec<Vec<&Variant>> = f
         .fits
         .iter()
@@ -917,7 +919,8 @@ fn trace(index: &LibraryIndex, landmarks: &[Landmark], variants: &[Variant], f: 
                 Some(false) => v.pitch || v.ratio == 1.0,
                 None => true,
             };
-            variants.iter().filter(|v| (v.ratio - l.ratio).abs() <= 0.013 && lock(v)).collect()
+            let reach = |v: &Variant| (if v.pitch { PITCH_STEP } else { STRETCH_STEP }) + RIDE;
+            variants.iter().filter(|v| (v.ratio - l.ratio).abs() <= reach(v) && lock(v)).collect()
         })
         .collect();
     let track_len = index.durations.get(f.slot as usize).copied().unwrap_or(0.0) as f64 * FRAMES_PER_SEC;

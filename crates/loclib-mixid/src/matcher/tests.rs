@@ -525,7 +525,7 @@ fn library() -> &'static (Vec<Vec<f32>>, LibraryIndex) {
 /// counted once however many speeds find it. Two tracks share a motif now and then, and one played
 /// where another's line carries on is that track heard for a moment longer, which no matcher can
 /// tell otherwise.
-fn carries_on(index: &LibraryIndex, peaks: &[Peak], heard: &[(u32, f64, f64, f64)]) -> bool {
+fn carries_on(index: &LibraryIndex, peaks: &[Peak], heard: &[Placed]) -> bool {
     let landmarks = fingerprint::landmarks(peaks, QUERY_FANOUT);
     let variants = fingerprint::variants(0.02);
     heard.iter().any(|&(slot, start, end, from)| {
@@ -547,37 +547,75 @@ fn carries_on(index: &LibraryIndex, peaks: &[Peak], heard: &[(u32, f64, f64, f64
     })
 }
 
+/// A library track taken into a set: (track, gap before it, from where in it, how long, gain),
+/// in seconds.
+type Take = (usize, f64, f64, f64, f32);
+
+/// Where a track is in a set: (slot, start, end, from where in the track), in seconds.
+type Placed = (u32, f64, f64, f64);
+
+/// The peaks and frames of a set of `takes` after `silence` seconds, and where each take is in
+/// it.
+fn stitch(silence: f64, takes: &[Take]) -> (Vec<Peak>, u32, Vec<Placed>) {
+    let (tracks, _) = library();
+    let secs = |s: f64| (s * RATE as f64) as usize;
+    let mut mix = vec![0.0f32; secs(silence)];
+    let mut truth = Vec::new();
+    for &(i, gap, from, len, gain) in takes {
+        mix.resize(mix.len() + secs(gap), 0.0);
+        let start = mix.len() as f64 / RATE as f64;
+        mix.extend(tracks[i][secs(from)..secs(from + len)].iter().map(|s| s * gain));
+        truth.push((i as u32, start, start + len, from));
+    }
+    let (q, frames) = peaks(&mix, QUERY);
+    (q, frames, truth)
+}
+
+/// The set is heard as its tracks in order, each where it was put in the set and from where it
+/// was taken in the track.
+fn assert_heard_as_its_tracks(q: &[Peak], frames: u32, truth: &[Placed]) {
+    let found = find(&library().1, q, frames, 0.02, None, &Ctx::silent()).unwrap();
+    let slots: Vec<u32> = found.iter().map(|f| f.slot).collect();
+    assert_eq!(slots, truth.iter().map(|t| t.0).collect::<Vec<_>>(), "{found:#?}");
+    for (f, (_, start, end, from)) in found.iter().zip(truth) {
+        assert!((f.start - start).abs() < 2.0 && (f.end - end).abs() < 2.0, "{start}..{end}: {f:#?}");
+        assert!((f.track_start - from).abs() < 2.0 && (f.tempo - 1.0).abs() < 0.005, "from {from}: {f:#?}");
+    }
+}
+
 /// A set stitched from any of the library's tracks, each from any point in it, at any level,
 /// after any silence and with any gap before the next, is heard as those tracks in that
 /// order, each where it was put in the set and from where it was taken in the track.
 #[hegel::test(test_cases = 4)]
 fn prop_a_stitched_set_is_heard_as_its_tracks(tc: TestCase) {
     let (tracks, index) = library();
-    let secs = |s: f64| (s * RATE as f64) as usize;
     let order =
         tc.draw(gs::samples((0..tracks.len()).collect::<Vec<_>>()).without_replacement().min_size(2).max_size(3));
-    let mut mix = vec![0.0f32; secs(tc.draw(gs::floats::<f64>().min_value(0.0).max_value(6.0)))];
-    let mut truth = Vec::new();
-    for &i in &order {
-        mix.resize(mix.len() + secs(tc.draw(gs::floats::<f64>().min_value(0.0).max_value(3.0))), 0.0);
-        let from = tc.draw(gs::floats::<f64>().min_value(0.0).max_value(10.0));
-        let len = tc.draw(gs::floats::<f64>().min_value(26.0).max_value(30.0));
-        let gain = tc.draw(gs::floats::<f32>().min_value(0.3).max_value(1.0));
-        let start = mix.len() as f64 / RATE as f64;
-        mix.extend(tracks[i][secs(from)..secs(from + len)].iter().map(|s| s * gain));
-        truth.push((i as u32, start, start + len, from));
-    }
-    let (q, frames) = peaks(&mix, QUERY);
+    let silence = tc.draw(gs::floats::<f64>().min_value(0.0).max_value(6.0));
+    let takes: Vec<Take> = order
+        .into_iter()
+        .map(|i| {
+            let gap = tc.draw(gs::floats::<f64>().min_value(0.0).max_value(3.0));
+            let from = tc.draw(gs::floats::<f64>().min_value(0.0).max_value(10.0));
+            let len = tc.draw(gs::floats::<f64>().min_value(26.0).max_value(30.0));
+            (i, gap, from, len, tc.draw(gs::floats::<f32>().min_value(0.3).max_value(1.0)))
+        })
+        .collect();
+    let (q, frames, truth) = stitch(silence, &takes);
     tc.assume(!carries_on(index, &q, &truth));
     let wide = tc.draw(gs::floats::<f64>().min_value(0.2501).max_value(1.0));
     assert!(matches!(find(index, &q, frames, wide, None, &Ctx::silent()), Err(Error::Invalid(_))));
-    let found = find(index, &q, frames, 0.02, None, &Ctx::silent()).unwrap();
-    let slots: Vec<u32> = found.iter().map(|f| f.slot).collect();
-    assert_eq!(slots, truth.iter().map(|t| t.0).collect::<Vec<_>>(), "{found:#?}");
-    for (f, (_, start, end, from)) in found.iter().zip(&truth) {
-        assert!((f.start - start).abs() < 2.0 && (f.end - end).abs() < 2.0, "{start}..{end}: {f:#?}");
-        assert!((f.track_start - from).abs() < 2.0 && (f.tempo - 1.0).abs() < 0.005, "from {from}: {f:#?}");
-    }
+    assert_heard_as_its_tracks(&q, frames, &truth);
+}
+
+/// The first track's last notes, just before a short gap, are a bin higher than the second
+/// track's 2.46 s before it comes in. Read through pitched speeds 0.76% and 1.14% faster than
+/// the second track plays at, they matched it there, which put it in 2.46 s early.
+#[test]
+fn a_track_after_a_short_gap_starts_where_it_comes_in() {
+    let (q, frames, truth) = stitch(0.0, &[(1, 0.0, 1.0, 30.0, 1.0), (3, 1.09375, 7.75, 26.0, 1.0)]);
+    assert!(!carries_on(&library().1, &q, &truth));
+    assert_heard_as_its_tracks(&q, frames, &truth);
 }
 
 /// A track heard in pieces (split by breakdowns, looped or cue-jumped further on, or heard
