@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Report } from '../coverage/coverage.ts';
-import { type Numbers, drops, measure, run, table } from './report.ts';
+import { measure, run } from './report.ts';
 
 const ROOT = '/home/runner/work/localnetwork/localnetwork';
 
@@ -39,51 +39,6 @@ describe('measure', () => {
 
 const all = (value: number) => ({ lines: value, functions: value, regions: value });
 
-describe('drops', () => {
-	it('names each metric that fell by a tenth of a point or more', () => {
-		const now: Numbers = { anlz: { lines: 80, functions: 70, regions: 59.95 }, wav: all(50) };
-
-		expect(drops(now, { anlz: all(60), wav: all(50.1) })).toEqual([
-			'wav: lines 50% (was 50.1%), functions 50% (was 50.1%), regions 50% (was 50.1%)'
-		]);
-		expect(drops(now, { anlz: { lines: 80, functions: 72.5, regions: 60 } })).toEqual([
-			'anlz: functions 70% (was 72.5%)'
-		]);
-	});
-
-	it('counts a tenth that floating point makes a little less, and no smaller fall', () => {
-		expect(drops({ wav: all(60.2) }, { wav: all(60.3) })).toHaveLength(1);
-		expect(drops({ wav: all(60.21) }, { wav: all(60.3) })).toEqual([]);
-	});
-
-	it('leaves alone a target with no number last week', () => {
-		expect(drops({ peers: all(10) }, { anlz: all(90) })).toEqual([]);
-	});
-});
-
-describe('table', () => {
-	const now: Numbers = { anlz: { lines: 80.5, functions: 70, regions: 60.25 }, peers: all(10) };
-
-	it("gives each target's change since main's last weekly run", () => {
-		expect(table(now, { anlz: { lines: 80, functions: 71.25, regions: 60.25 } })).toEqual([
-			'## Fuzz coverage',
-			'',
-			"Each target's corpus replayed, as a share of the code its header names (`// coverage:`, or else `// paths:`), in points since main's last weekly run.",
-			'',
-			'| Target | Lines | Functions | Regions |',
-			'| --- | ---: | ---: | ---: |',
-			'| anlz | 80.5% (+0.5) | 70% (-1.25) | 60.25% (same) |',
-			'| peers | 10% | 10% | 10% |'
-		]);
-	});
-
-	it('says when there was nothing to compare with', () => {
-		expect(table(now, undefined).slice(2, 3)).toEqual([
-			"Each target's corpus replayed, as a share of the code its header names (`// coverage:`, or else `// paths:`). No weekly numbers from main to compare with."
-		]);
-	});
-});
-
 describe('run', () => {
 	let root: string;
 
@@ -116,6 +71,7 @@ describe('run', () => {
 			ok: true
 		});
 		expect(JSON.parse(read('coverage.json'))).toEqual({ anlz: { lines: 75, functions: 50, regions: 37.5 } });
+		expect(read('coverage.md')).toContain("in points since main's last weekly run.");
 		expect(read('coverage.md')).toContain(
 			"| anlz | 75% (-5) | 50% (-30) | 37.5% (-42.5) |\n\nDropped since main's last weekly run:\n\n- anlz: lines 75%"
 		);
@@ -146,6 +102,7 @@ describe('run', () => {
 			lines: [],
 			ok: true
 		});
+		expect(read('coverage.md')).toContain('No weekly numbers from main to compare with.');
 		expect(read('coverage.md')).toMatch(/\| anlz \| 75% \| 50% \| 37\.5% \|\n$/);
 		expect(read('drops.md')).toBe('');
 	});

@@ -320,6 +320,8 @@ jobs:
               - 'tools/budgets/*.ts'
               - '!tools/budgets/*.test.ts'
               - 'benchmarks/budgets/web.json'
+              # scripts/fuzz.ts builds its table with it.
+              - 'tools/fuzz/compare.ts'
               - 'packages/tokens/**'
               - 'package.json'
               - 'pnpm-lock.yaml'
@@ -499,6 +501,7 @@ jobs:
               - 'apps/web/fuzz/**'
               - 'apps/web/scripts/fuzz.ts'
               - 'apps/web/scripts/lib/{fuzz,lexicon-files}.ts'
+              - 'tools/fuzz/compare.ts'
               - 'apps/web/src/lib/{capabilities,epk,format,form-values,locale,nsid,web-url}.ts'
               - 'apps/web/src/lib/paraglide/**'
               - 'apps/web/project.inlang/**'
