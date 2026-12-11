@@ -437,15 +437,14 @@ deny contains msg if {
 	msg := sprintf("%s: job %q reads the entry ahead of a merge queue group (base_sha); take main's tip from the workflow that calls it, as `inputs.group-base`", [path, id])
 }
 
-# The step that lets a merge queue group skip Windows (tools/queue), not the pull request's pass keys
-# from the same command line. A group that changes what CI runs never skips, so the step reads the
-# filter that says it does, which has every workflow and action.
+# The step that lets a merge queue group skip Windows (tools/queue): the command line with no
+# subcommand, not the pull request's pass keys or the group's pass lookup. A group that changes what
+# CI runs never skips, so the step reads the filter that says it does, which has every workflow and
+# action.
 windows_skips contains {"path": path, "step": step} if {
 	some path, wf in gated
 	some step in wf.jobs.changes.steps
-	run := object.get(step, "run", "")
-	contains(run, "tools/queue/cli.ts")
-	not contains(run, "tools/queue/cli.ts passes")
+	regex.match(`tools/queue/cli\.ts\s*(>|$)`, object.get(step, "run", ""))
 }
 
 deny contains msg if {

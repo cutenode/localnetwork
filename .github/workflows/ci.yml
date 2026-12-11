@@ -11,7 +11,8 @@ name: CI
 # budgets run there too, and on a pull request that changes what they measure (LOC-1407). The
 # `queue-checks` label runs Windows on a pull request early, and `all-os` runs Windows and macOS.
 # A group skips Windows when its pull request's run passed it on the same files. A group also runs CodeQL,
-# locallibrary's budgets and release build, the web app's verify and Lighthouse jobs, localtoolbox's
+# locallibrary's budgets, release build and Hegel coverage (unless its pull request's run passed
+# Hegel on the same inputs), the web app's verify and Lighthouse jobs, localtoolbox's
 # and atstore's checks, the workflow lint, Bombadil's install and type check, and the repo's
 # policies, spelling and links, on the commit that goes on main; its pull requests passed the rest on Linux. A push to main runs only what main's runs keep for pull requests to use: the
 # web app's and localtoolbox's coverage and sizes to compare with, the Rust and Docker caches when
@@ -81,6 +82,7 @@ jobs:
       locallibrary_lint: ${{ steps.scope.outputs.locallibrary_lint }}
       locallibrary_clippy_windows: ${{ steps.scope.outputs.locallibrary_clippy_windows }}
       locallibrary_msrv: ${{ steps.scope.outputs.locallibrary_msrv }}
+      locallibrary_hegel: ${{ steps.scope.outputs.locallibrary_hegel }}
       web: ${{ steps.scope.outputs.web }}
       web_verify: ${{ steps.scope.outputs.web_verify }}
       web_docs: ${{ steps.scope.outputs.web_docs }}
@@ -709,9 +711,10 @@ jobs:
       # The leaf jobs an earlier run of this pull request passed on the same inputs, which the scope
       # step skips (tools/queue/passes.ts says which jobs, what a key covers, and what never skips).
       # Each of them saves its pass under the key printed here (.github/actions/passed). Only a pull
-      # request's run: a merge queue group and a push to main run all they pick. The keys need only
-      # picomatch and yaml, so the root's packages go in without their install scripts.
-      - if: github.event_name == 'pull_request' && steps.pr.outputs.draft != 'true'
+      # request's run: a merge queue group and a push to main run all they pick, but for the group's
+      # Hegel lookup below. The keys need only picomatch and yaml, so the root's packages go in
+      # without their install scripts.
+      - if: github.event_name == 'merge_group' || (github.event_name == 'pull_request' && steps.pr.outputs.draft != 'true')
         uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
       - if: github.event_name == 'pull_request' && steps.pr.outputs.draft != 'true'
         id: keys
@@ -770,6 +773,25 @@ jobs:
           path: ${{ runner.temp }}/passed
           key: ${{ fromJSON(steps.keys.outputs.passes).locallibrary_msrv }}
           lookup-only: true
+      - if: steps.keys.outputs.passes != ''
+        id: passed_locallibrary_hegel
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/passed
+          key: ${{ fromJSON(steps.keys.outputs.passes).locallibrary_hegel }}
+          lookup-only: true
+      # Whether the group's pull request passed Hegel's coverage on the same inputs, so the group can
+      # skip it (LOC-1451). Its marker is scoped to the pull request's merge ref, which a group can't
+      # restore from, so this asks GitHub's cache list (tools/queue/passes.ts).
+      - if: github.event_name == 'merge_group'
+        id: group_hegel
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_REF: ${{ github.event.merge_group.head_ref }}
+        run: |
+          pnpm install --frozen-lockfile --filter localnetwork-monorepo --ignore-scripts
+          echo "image $ImageOS $ImageVersion" > "$RUNNER_TEMP/runner.txt"
+          node tools/queue/cli.ts group-passed locallibrary_hegel HEAD "$RUNNER_TEMP/runner.txt" >> "$GITHUB_OUTPUT"
       # Which jobs run. Everything runs for a pull request too big for the API's file list (it lists
       # at most 3000), and for a change to this workflow, on the OSes the event runs (see the top of
       # the file). A draft runs nothing.
@@ -784,6 +806,7 @@ jobs:
           BASE: ${{ github.base_ref }}
           LAST_PASSED: ${{ steps.base.outputs.sha }}
           WINDOWS_TESTED: ${{ steps.windows.outputs.tested }}
+          HEGEL_PASSED: ${{ steps.group_hegel.outputs.passed }}
           STEPS: ${{ toJSON(steps) }}
         run: |
           # The filters that matched, read with one jq: a jq per check made the step slow to test
@@ -805,7 +828,7 @@ jobs:
           for name in locallibrary_linux locallibrary_docs locallibrary_cache locallibrary_deny locallibrary_release \
             locallibrary_dist locallibrary_windows locallibrary_macos locallibrary_semver locallibrary_commands locallibrary_fuzz \
             locallibrary_crates locallibrary_budgets locallibrary_coverage web_verify web_docs web_integration web_e2e web_lighthouse \
-            web_docker web_fuzz web_deploy localtoolbox atstore mix_report npm_advisories workflow_lint repo_checks_policy \
+            locallibrary_hegel web_docker web_fuzz web_deploy localtoolbox atstore mix_report npm_advisories workflow_lint repo_checks_policy \
             repo_checks_lexicons repo_checks_diagrams repo_checks_bombadil repo_checks_text repo_checks_commits dependency_review; do
             out[$name]=false
           done
@@ -902,6 +925,12 @@ jobs:
           set_if locallibrary_lint any locallibrary_linux locallibrary_docs locallibrary_cache locallibrary_dist locallibrary_crates
           set_if locallibrary_clippy_windows any locallibrary_linux locallibrary_docs
           set_if locallibrary_msrv any locallibrary_linux locallibrary_docs locallibrary_cache
+          # Hegel's coverage runs with the Linux jobs, and in a merge queue group too, on the commit
+          # that lands: pull requests that each reach its floor alone can land under it together
+          # (LOC-1451). The group's build is the budgets' (locallibrary_budgets holds the workspace).
+          if [ "${out[locallibrary_linux]}" = true ] || { [ "$EVENT" = merge_group ] && { changed locallibrary || changed locallibrary_md; }; }; then
+            out[locallibrary_hegel]=true
+          fi
           set_if repo_checks_knip any repo_checks_policy
           # A leaf job an earlier run of this pull request passed on the same inputs (the passed_ steps
           # found its marker) doesn't run again. Not with `all`: a pull request that changes this
@@ -916,9 +945,12 @@ jobs:
             done < <(jq -r '(.keys.outputs.passes // "{}" | fromjson) as $keys | to_entries[]
               | select((.key | startswith("passed_")) and .value.outputs["cache-hit"] == "true")
               | (.key | ltrimstr("passed_")) as $name | "\($name) \($keys[$name])"' <<< "$STEPS")
+            # A group's Hegel, when its pull request's run passed it on the same inputs (the
+            # group_hegel step's notice names the key).
+            if [ "$HEGEL_PASSED" = true ]; then out[locallibrary_hegel]=false; fi
           fi
           # A call starts when one of its jobs has something to do.
-          set_if locallibrary any locallibrary_linux locallibrary_lint locallibrary_clippy_windows locallibrary_msrv \
+          set_if locallibrary any locallibrary_linux locallibrary_lint locallibrary_clippy_windows locallibrary_msrv locallibrary_hegel \
             locallibrary_cache locallibrary_deny locallibrary_release locallibrary_budgets locallibrary_coverage \
             locallibrary_windows locallibrary_macos locallibrary_semver locallibrary_fuzz
           set_if web any web_verify web_docs web_integration web_e2e web_lighthouse web_docker web_fuzz web_deploy
@@ -1005,6 +1037,7 @@ jobs:
       lint: ${{ needs.changes.outputs.locallibrary_lint == 'true' }}
       clippy-windows: ${{ needs.changes.outputs.locallibrary_clippy_windows == 'true' }}
       msrv: ${{ needs.changes.outputs.locallibrary_msrv == 'true' }}
+      hegel: ${{ needs.changes.outputs.locallibrary_hegel == 'true' }}
       group-base: ${{ needs.changes.outputs.group_base }}
       passes: ${{ needs.changes.outputs.passes }}
 

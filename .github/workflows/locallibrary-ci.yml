@@ -4,6 +4,8 @@ name: locallibrary CI
 # or push touches it: on Linux, everything below but other-os, and on macOS and Windows, other-os.
 # other-os, which takes most of the shared runners' time, waits for the merge queue (LOC-1327): a
 # group runs it on macOS, and on Windows unless the pull request's run passed it on the same files.
+# A group also runs the Hegel coverage, whose floor has to hold on what lands (LOC-1451), unless the
+# pull request's run passed it on the same inputs.
 # A pull request runs Windows with the `queue-checks` label, and Windows and macOS with `all-os`.
 # release-budgets runs on a group and on a pull request that changes what it measures (LOC-1407).
 # The slow suites (Bombadil, every feature
@@ -78,6 +80,10 @@ on:
         required: true
       msrv:
         description: Whether to run msrv, for linux or cache, unless an earlier run of the pull request passed it on the same inputs.
+        type: boolean
+        required: true
+      hegel:
+        description: Whether to run the Hegel coverage, for linux or a merge queue group that changed the workspace, unless the pull request's run passed it on the same inputs.
         type: boolean
         required: true
       group-base:
@@ -250,9 +256,9 @@ jobs:
   # build job compiles the tests once, instrumented for coverage, into a nextest archive that the
   # shards run, and the coverage job merges the shards' profiles and fails below the thresholds in
   # .cargo/config.toml. On a push to main that changed what the caches are keyed on (`cache`), it
-  # only builds, for its cache.
+  # only builds, for its cache, and in a merge queue group, for the budgets and the Hegel coverage.
   build:
-    if: inputs.linux || inputs.cache || inputs.budgets || inputs.coverage
+    if: inputs.linux || inputs.cache || inputs.budgets || inputs.coverage || inputs.hegel
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
@@ -652,11 +658,12 @@ jobs:
   # (`cargo hegel-coverage`): the properties have to reach what the whole suite does. They run
   # from the archive the shards use, beside the shards, and the coverage job puts their totals next
   # to the whole suite's. cargo-llvm-cov fails under a threshold without saying which, so the totals
-  # step names it.
+  # step names it. A merge queue group runs it too, on the commit that becomes main, so main's number
+  # is in the group's summary and held to the floor (LOC-1451).
   hegel:
     name: Hegel coverage
     needs: build
-    if: inputs.linux
+    if: inputs.hegel
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
@@ -688,7 +695,18 @@ jobs:
         with:
           node-version-file: .node-version
       - if: ${{ !cancelled() && hashFiles('target/coverage-hegel.json') != '' }}
-        run: node tools/coverage/cli.ts totals target/coverage-hegel.json
+        run: node tools/coverage/cli.ts totals target/coverage-hegel.json | tee "$RUNNER_TEMP/hegel-totals.txt"
+      # A group's coverage job doesn't run, as its shards don't, so the totals go in its summary here:
+      # main's number once the group lands.
+      - if: ${{ !cancelled() && github.event_name == 'merge_group' && hashFiles('target/coverage-hegel.json') != '' }}
+        run: |
+          {
+            echo "## Hegel coverage of $GITHUB_SHA"
+            echo
+            echo '```'
+            sed 's/^::error title=Coverage threshold:://' "$RUNNER_TEMP/hegel-totals.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -704,6 +722,13 @@ jobs:
           path: target/nextest/hegel/junit.xml
           if-no-files-found: ignore
           retention-days: 14
+      # Last, so only a pass is saved: the pull request's next run, and its merge queue group, on the
+      # same inputs skip this job.
+      - if: inputs.passes != ''
+        uses: ./.github/actions/passed
+        with:
+          passes: ${{ inputs.passes }}
+          name: locallibrary_hegel
 
   # The fuzz targets the pull request reaches: each target's `// paths:` header (tools/fuzz/targets.ts)
   # against the files its merge commit changes over the base, for fuzz and fuzz-coverage. A change to

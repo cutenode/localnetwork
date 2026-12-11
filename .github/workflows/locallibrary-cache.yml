@@ -93,6 +93,7 @@ jobs:
       lint: false
       clippy-windows: false
       msrv: false
+      hegel: false
       group-base: ''
 
   # Each set of apt packages a workflow installs (.github/actions/apt-packages), restored or saved

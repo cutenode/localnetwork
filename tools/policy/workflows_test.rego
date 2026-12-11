@@ -384,13 +384,16 @@ test_windows_skip if {
 		with workflows.reports as reports
 }
 
-# The pull request's pass keys come from the same command line and skip nothing in a merge queue group.
+# The pull request's pass keys and the group's pass lookup come from the same command line, and skip
+# no Windows job.
 test_pass_keys_need_no_filter if {
 	keys := {"run": "node tools/queue/cli.ts passes HEAD runner.txt >> \"$GITHUB_OUTPUT\""}
+	lookup := {"run": "node tools/queue/cli.ts group-passed locallibrary_hegel HEAD runner.txt >> \"$GITHUB_OUTPUT\""}
 	count(workflows.deny) == 0 with input as with_ci(json.patch(ci, [
 		{"op": "replace", "path": "/jobs/changes/steps/1/with/filters", "value": "run:\n  - 'apps/**'\n  - 'packages/**'\nworkflow_lint:\n  - '.github/workflows/**'\n  - '.github/actions/**'\n"},
 		{"op": "add", "path": "/jobs/changes/steps/-", "value": {"run": "node tools/queue/cli.ts >> \"$GITHUB_OUTPUT\"", "env": from_filter}},
 		{"op": "add", "path": "/jobs/changes/steps/-", "value": keys},
+		{"op": "add", "path": "/jobs/changes/steps/-", "value": lookup},
 	]))
 		with workflows.reports as reports
 }
