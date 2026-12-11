@@ -24,8 +24,8 @@
 		capacityMax: 1500,
 		activeSince: 2016,
 		fees: [
-			{ label: 'Club nights', tier: 'established', currency: 'EUR', minAmount: '600', maxAmount: '1500' },
-			{ label: 'Festivals', tier: 'headliner', currency: 'EUR', minAmount: '2000', maxAmount: '' }
+			{ label: 'Club nights', tier: 'established' },
+			{ label: 'Festivals', tier: 'headliner' }
 		],
 		mixes: [
 			{

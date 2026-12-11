@@ -33,10 +33,10 @@ export const COLLECTION = {
 	epk: `${NS}.epk`,
 	epkContent: `${NS}.epk.content`,
 	epkRequest: `${NS}.epk.request`,
-	/** The root's record of a manager's answer to a press kit request, in the project's request space. */
+	/** The root's record of a manager's answer to a press kit request, in the performer's request space. */
 	epkDecision: `${NS}.epk.decision`,
 	epkGrant: `${NS}.epk.grant`,
-	/** A manager's unpublished changes to a press kit, in their repo in the project's backstage. */
+	/** Someone's unpublished changes to a press kit, in their repo in the performer's backstage. */
 	epkDraft: `${NS}.epk.draft`,
 	/** A show a manager announced, in their own repo beside its calendar event. */
 	show: `${NS}.show`,
@@ -102,7 +102,7 @@ export const KEYTRACE_CLAIM = 'dev.keytrace.claim' as const;
 export const DIRECTORY = {
 	searchProjects: `${NS}.directory.searchProjects`,
 	searchPerformers: `${NS}.directory.searchPerformers`,
-	matchProjects: `${NS}.directory.matchProjects`,
+	matchPerformers: `${NS}.directory.matchPerformers`,
 	getProject: `${NS}.directory.getProject`,
 	getProjects: `${NS}.directory.getProjects`,
 	getStats: `${NS}.directory.getStats`,

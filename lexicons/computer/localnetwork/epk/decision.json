@@ -5,7 +5,7 @@
 		"main": {
 			"type": "record",
 			"key": "tid",
-			"description": "A manager's answer to a request to see the private part of a press kit. Written only by the Local Network root account, into the project's computer.localnetwork.space.epkRequests space beside the request. Someone declined can't ask to see that press kit again.",
+			"description": "A manager's answer to a request to see the private part of a press kit. Written only by the Local Network root account, into the performer's computer.localnetwork.space.epkRequests space beside the request. Someone declined can't ask to see that press kit again.",
 			"record": {
 				"type": "object",
 				"required": ["request", "requester", "epk", "outcome", "decidedBy", "createdAt"],

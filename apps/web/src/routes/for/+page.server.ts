@@ -3,14 +3,14 @@ import { pageMeta } from '#lib/server/meta.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ locals }) => {
-	const { projects, config } = locals.app;
+	const { performers, config } = locals.app;
 
 	return {
 		// Streamed, so the two doors paint before the directory answers. Null when it's offline.
 		stats: unlessOffline(locals.log, async () => {
-			const { active, cityCount, unclaimed } = await projects.stats();
+			const { total, cityCount } = await performers.stats();
 
-			return { djs: active, cities: cityCount, unclaimed };
+			return { djs: total, cities: cityCount };
 		}),
 		meta: pageMeta(config.publicUrl, {
 			title: 'Who Local Network is for',

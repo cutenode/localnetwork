@@ -103,9 +103,6 @@ describe('PerformerFields', () => {
 		await page.getByLabelText('Playing since').fill('2016');
 		await page.getByRole('combobox', { name: 'Fee tier' }).selectOptions('Emerging');
 		await page.getByRole('textbox', { name: 'What this fee covers' }).fill('Club nights');
-		await page.getByRole('textbox', { name: 'Currency' }).fill('EUR');
-		await page.getByRole('spinbutton', { name: 'From' }).fill('400');
-		await page.getByRole('spinbutton', { name: 'Up to' }).fill('900');
 		await page.getByRole('textbox', { name: 'Mix title' }).fill('Tidal Hours');
 		await page.getByRole('textbox', { name: 'Mix URL' }).fill('https://mixes.test/tidal');
 		await page.getByLabelText('Highlights').fill('Resident at Distillery');
@@ -127,9 +124,6 @@ describe('PerformerFields', () => {
 				'activeSince',
 				'feeTier',
 				'feeLabel',
-				'feeCurrency',
-				'feeMin',
-				'feeMax',
 				'mixTitle',
 				'mixUrl',
 				'highlights',
@@ -149,9 +143,6 @@ describe('PerformerFields', () => {
 			activeSince: ['2016'],
 			feeTier: ['emerging'],
 			feeLabel: ['Club nights'],
-			feeCurrency: ['EUR'],
-			feeMin: ['400'],
-			feeMax: ['900'],
 			mixTitle: ['Tidal Hours'],
 			mixUrl: ['https://mixes.test/tidal'],
 			highlights: ['Resident at Distillery'],
@@ -177,7 +168,7 @@ describe('PerformerFields', () => {
 
 	it('keeps each fee with its own tier as fees come and go', async () => {
 		const { form } = await renderInForm(PerformerFields, {
-			values: { fees: [{ label: 'Club nights', tier: 'emerging', currency: '', minAmount: '', maxAmount: '' }] }
+			values: { fees: [{ label: 'Club nights', tier: 'emerging' }] }
 		});
 
 		await page.getByRole('button', { name: 'Add fee' }).click();

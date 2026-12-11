@@ -21,13 +21,16 @@ const ROOT = 'did:plc:root';
 
 const MANAGER = 'did:plc:manager';
 
-/** The accounts that manage the root's projects, one project each, so a track all three play charts. */
+/** The accounts that manage the root's projects, one project each, and are listed DJs, so a track all three play charts. */
 const MANAGERS = [MANAGER, 'did:plc:second', 'did:plc:third'];
 
 /** The bug report space, in the root's repo here so the root's writes reach that gate's kept path. */
 const SPACE = `at://${ROOT}/${USERINPUT.space}/3kspace`;
 
 const PROJECT = `at://${ROOT}/${COLLECTION.project}/p0`;
+
+/** The first manager's performer URI as a DJ: their profile, which their own shows name. */
+const PERFORMER = `at://${MANAGER}/${COLLECTION.profile}/self`;
 
 /** One of the root's calendar events, which the RSVP gate looks for. */
 const EVENT = `at://${ROOT}/${CALENDAR_EVENT}/e0`;
@@ -121,8 +124,9 @@ const isJsonObject = (value: Value): value is JsonObject => jsonType(value) === 
 const isText = (value: Value): value is string => jsonType(value) === 'string';
 
 /**
- * A root project for each manager, each with a root press kit that reads its managers' follows, which the show,
- * calendar event, press kit, follow and Bluesky gates look for.
+ * A root project for each manager, their profile and the root's listing of them in Find DJs, so their sets count, and a
+ * root press kit of each manager's that reads their follows, which the show, calendar event, press kit, follow and
+ * Bluesky gates look for.
  */
 const ROOT_RECORDS = MANAGERS.flatMap((manager, i) => {
 	const createdAt = '2026-01-01T00:00:00.000Z';
@@ -138,8 +142,15 @@ const ROOT_RECORDS = MANAGERS.flatMap((manager, i) => {
 		updatedAt: createdAt
 	});
 
+	const profile = validateRecord(COLLECTION.profile, {
+		basics: { name: `D${i}` },
+		performer: { genres: ['techno'] },
+		createdAt,
+		updatedAt: createdAt
+	});
+
 	const epk = validateRecord(COLLECTION.epk, {
-		project: `at://${ROOT}/${COLLECTION.project}/p${i}`,
+		performer: `at://${manager}/${COLLECTION.profile}/self`,
 		title: 'Clubs',
 		access: { bookedWith: 'auto', following: 'auto', promoters: 'review', anyone: 'review' },
 		createdAt
@@ -147,6 +158,14 @@ const ROOT_RECORDS = MANAGERS.flatMap((manager, i) => {
 
 	return [
 		{ did: ROOT, collection: COLLECTION.project, rkey: `p${i}`, cid: CID, record: received(project) },
+		{ did: manager, collection: COLLECTION.profile, rkey: 'self', cid: CID, record: received(profile) },
+		{
+			did: ROOT,
+			collection: COLLECTION.listingProfile,
+			rkey: manager,
+			cid: CID,
+			record: received({ subject: manager, createdAt })
+		},
 		{ did: ROOT, collection: COLLECTION.epk, rkey: `p${i}`, cid: CID, record: received(epk) }
 	];
 });
@@ -189,8 +208,8 @@ const someone = fc.oneof(fc.constantFrom(...MANAGERS.slice(1)), fc.stringMatchin
 
 /**
  * `value` aimed at what the record scripts look for, which generated records rarely hit: a set's date as a day, a URI
- * in `project` or `subject` (a follow's, a show's or a press kit's) as the root's project, an RSVP's subject as the
- * root's calendar event, and a show's place with coordinates.
+ * in `project` or `subject` (a follow's or a press kit's) as the root's project, a show's `performer` as the first
+ * manager's profile, an RSVP's subject as the root's calendar event, and a show's place with coordinates.
  */
 function aim(key: string, value: Value): Value {
 	if (key === 'date') return '2026-05-01';
@@ -200,6 +219,8 @@ function aim(key: string, value: Value): Value {
 	if (key === 'location' && isJsonObject(value) && isText(value.city)) return { ...BERLIN, ...value };
 
 	const isUri = isText(value) && value.startsWith('at://');
+
+	if (isUri && key === 'performer') return PERFORMER;
 
 	return isUri && (key === 'project' || key === 'subject') ? PROJECT : value;
 }
@@ -406,7 +427,9 @@ async function run(hv: FakeHappyView, collection: string, write: Write, check: C
 	await start(hv);
 	const authors = [ROOT, MANAGER, other];
 	const uris = authors.map((author) => `at://${author}/${collection}/${rkey}`);
-	let before = new Map<string, JsonObject>();
+	const read = async () => (await client(hv).query('getRecords', { uris })).records;
+	// start() already stored some, like the managers' profiles, which no version changed yet.
+	let before = new Map((await read()).map(({ uri, value }) => [uri, value]));
 
 	for (const version of [...versions, ...(deleted ? [null] : [])]) {
 		for (const author of authors) {
@@ -414,8 +437,7 @@ async function run(hv: FakeHappyView, collection: string, write: Write, check: C
 			expect(errorsIn(hv)).toEqual([]);
 		}
 
-		const { records } = await client(hv).query('getRecords', { uris });
-		const stored = new Map(records.map(({ uri, value }) => [uri, value]));
+		const stored = new Map((await read()).map(({ uri, value }) => [uri, value]));
 		// A script that skips an update leaves the version before it in place.
 		const changed = [...stored].filter(([uri, value]) => !isDeepStrictEqual(value, before.get(uri)));
 		before = stored;
@@ -543,13 +565,13 @@ const readAccounts = (collection: string) =>
 		: fc.constantFrom(ROOT, ...MANAGERS);
 
 /**
- * Writes to the collections the queries read, by the accounts they read them from. Projects come up three times as
+ * Writes to the collections the queries read, by the accounts they read them from. DJ listings come up three times as
  * often, since every query reads them to find whose records count. Each collection's writes are built once, since that
  * walks its whole lexicon, and every batch is the same length, so the property's time doesn't depend on the draw.
  */
 const batch = fc.array(
 	fc.oneof(
-		...[...QUERIED, COLLECTION.project, COLLECTION.project].map((collection) =>
+		...[...QUERIED, COLLECTION.listingProfile, COLLECTION.listingProfile].map((collection) =>
 			writes(collection, readAccounts(collection)).map((write) => ({ collection, ...write }))
 		)
 	),
@@ -599,7 +621,7 @@ describe('directory queries', () => {
 				await directory.query('listSets', { actors });
 				await directory.query('getShows', { uris: of(COLLECTION.show) });
 				await directory.query('listShows');
-				await directory.query('listShows', { project: PROJECT });
+				await directory.query('listShows', { performers: [PERFORMER] });
 				await directory.query('listShows', near);
 
 				for (const actor of actors) {
@@ -614,7 +636,8 @@ describe('directory queries', () => {
 				await directory.query('searchProjects', near);
 				await directory.query('searchPerformers');
 				await directory.query('searchPerformers', near);
-				await directory.query('matchProjects', near);
+				await directory.query('searchPerformers', { kinds: ['solo'], feeTiers: ['emerging'], q: 'a' });
+				await directory.query('matchPerformers', near);
 				await directory.query('getStats');
 				await directory.query('getCharts');
 				const { artists } = await directory.query('searchArtists');

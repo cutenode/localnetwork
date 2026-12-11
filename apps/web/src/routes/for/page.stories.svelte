@@ -13,7 +13,7 @@
 		parameters: { layout: 'fullscreen', sveltekit_experimental: { state: { page: { url: new URL('https://localnetwork.computer/for'), route: { id: '/for' } } } } }
 	});
 
-	const live: PageData['stats'] = Promise.resolve({ djs: 12, cities: 10, unclaimed: 7 });
+	const live: PageData['stats'] = Promise.resolve({ djs: 12, cities: 10 });
 </script>
 
 {#snippet landing(stats: PageData['stats'])}

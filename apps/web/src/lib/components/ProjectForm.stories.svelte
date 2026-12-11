@@ -16,9 +16,9 @@
 		city: 'Berlin',
 		country: 'DE',
 		fees: [
-			{ label: 'Club nights', tier: 'established', currency: 'EUR', minAmount: '600', maxAmount: '1500' },
-			{ label: 'Festivals', tier: 'headliner', currency: 'EUR', minAmount: '2000', maxAmount: '' },
-			{ label: 'Community and benefit events', tier: 'community', currency: '', minAmount: '', maxAmount: '' }
+			{ label: 'Club nights', tier: 'established' },
+			{ label: 'Festivals', tier: 'headliner' },
+			{ label: 'Community and benefit events', tier: 'community' }
 		]
 	};
 

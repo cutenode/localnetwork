@@ -7,6 +7,7 @@ import {
 	byLabel,
 	chooseOption,
 	click,
+	description,
 	extraction,
 	installClipboard,
 	labelled,
@@ -408,6 +409,9 @@ describe('the list', () => {
 		expect(rowText().map((line) => line.split(' ')[0])).toEqual(['alpha', 'Mid', 'Zed']);
 		const offered = (await openSelect('sort order')).map((option) => option.textContent.trim());
 		expect(offered).toEqual(['by name', 'list order', 'most followed']);
+
+		// The hint says what each order does, so an order added without a line there fails here.
+		for (const order of offered) expect(description('sort order')).toContain(order);
 
 		await chooseOption('sort order', 'list order');
 		expect(rowText().map((line) => line.split(' ')[0])).toEqual(['Zed', 'alpha', 'Mid']);

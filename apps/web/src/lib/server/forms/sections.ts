@@ -8,6 +8,7 @@ import { feeRows, strings } from '#lib/form-values.ts';
 import type {
 	BasicsSection,
 	BlobRefJson,
+	Fee,
 	Location,
 	Mix,
 	PerformerSection,
@@ -15,13 +16,12 @@ import type {
 	ProfileLink,
 	PromoterSection,
 	ProjectDetails,
-	ProjectFee,
 	ProjectProfile,
 	StrongRef
 } from '#lib/types.ts';
 import { parsePublicRecordUri } from '../atproto/spaces';
 import { FieldError, UserError } from '../core';
-import { all, CID, currencyCode, limit, optionalInt, optionalText, text, wholeNumber } from '../http';
+import { all, CID, limit, optionalInt, optionalText, text, wholeNumber } from '../http';
 import { AVATAR_TYPES } from '../images';
 
 const AVATAR_MAX_BYTES = 1_000_000;
@@ -182,34 +182,19 @@ export function parsePerformer(form: FormData): PerformerSection {
 		throw new FieldError('Smallest room is bigger than the biggest room', 'capacityMax');
 	}
 
-	const fees = feeRows(form).flatMap((row, index): ProjectFee[] => {
+	// Only each level's tier and what it covers are public; what it costs stays in the booking details.
+	const fees = feeRows(form).flatMap((row, index): Fee[] => {
 		const label = limit('A fee label', row.label || undefined, 64);
-		const currency = currencyCode(row.currency);
-		const minAmount = wholeNumber(row.minAmount, 'feeMin', 0, 10_000_000);
-		const maxAmount = wholeNumber(row.maxAmount, 'feeMax', 0, 10_000_000);
 
 		if (!row.tier) {
-			if (label || currency || minAmount !== undefined || maxAmount !== undefined)
-				throw new FieldError('Pick a fee tier for each fee, or clear its row', 'feeTier', index);
+			if (label) throw new FieldError('Pick a fee tier for each fee, or clear its row', 'feeTier', index);
 
 			return [];
 		}
 
 		if (!isOneOf(FEE_TIERS, row.tier)) throw new FieldError('Pick a fee tier', 'feeTier', index);
 
-		if (minAmount !== undefined && maxAmount !== undefined && minAmount > maxAmount)
-			throw new FieldError('Minimum fee is above the maximum', 'feeMax', index);
-		const fee: ProjectFee = { tier: row.tier };
-
-		if (label) fee.label = label;
-
-		if (currency) fee.currency = currency;
-
-		if (minAmount !== undefined) fee.minAmount = minAmount;
-
-		if (maxAmount !== undefined) fee.maxAmount = maxAmount;
-
-		return [fee];
+		return [label ? { tier: row.tier, label } : { tier: row.tier }];
 	});
 
 	const radiusKm = optionalInt(form, 'travelRadiusKm', 0, 20_000);
@@ -505,13 +490,7 @@ export function performerToValues(performer: PerformerSection & Pick<ProjectProf
 		activeSince: performer.activeSince,
 		capacityMin: performer.capacity?.min,
 		capacityMax: performer.capacity?.max,
-		fees: feeLevels(performer).map((fee) => ({
-			label: fee.label ?? '',
-			tier: fee.tier,
-			currency: fee.currency ?? '',
-			minAmount: String(fee.minAmount ?? ''),
-			maxAmount: String(fee.maxAmount ?? '')
-		})),
+		fees: feeLevels(performer).map((fee) => ({ label: fee.label ?? '', tier: fee.tier })),
 		mixes: performer.mixes ?? [],
 		highlights: (performer.highlights ?? []).join('\n'),
 		lookingFor: performer.lookingFor

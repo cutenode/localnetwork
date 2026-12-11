@@ -9,8 +9,8 @@ import {
 	performerImage,
 	performerMeta,
 	pressKitMeta,
-	pressKitsMeta,
-	profileMeta
+	profileMeta,
+	projectMixMeta
 } from './meta';
 import type { ShownPerformer } from './shown-performer';
 
@@ -51,6 +51,8 @@ const dj: ShownPerformer = {
 	performer: { genres: ['techno'] },
 	avatarUrl: '/media/did:plc:neon/bafyavatar'
 };
+
+const PATH = '/@neon.test';
 
 describe('pageMeta', () => {
 	it('makes its addresses absolute against the public URL, whatever host the request came in on', () => {
@@ -111,27 +113,15 @@ describe('performers', () => {
 
 	it("keeps pages only their managers can see out of search, with the site's card instead of one that would 404", () => {
 		const hidden: ProjectView = { ...project, status: 'hidden' };
-		const photo = { image: { ref: { $link: 'bafyphoto' } }, alt: 'Live' };
-
 		expect(performerMeta(SITE, hidden)).toMatchObject({ noindex: true, image: SITE_CARD });
-		expect(pressKitsMeta(SITE, { ...project, status: 'archived' })).toMatchObject({
-			title: 'Neon Tide press kit',
-			url: 'https://localnetwork.test/projects/neon-tide/press-kits',
-			type: 'profile',
-			noindex: true,
-			image: SITE_CARD
-		});
-		expect(mixMeta(SITE, hidden, { title: 'Late Room' }, 1, 3).image).toEqual(SITE_CARD);
-		expect(
-			pressKitMeta(SITE, hidden, { rkey: 'k1', cid: 'bafykit', record: { title: 'Kit', photos: [photo] } }).image
-		).toEqual(SITE_CARD);
+		expect(projectMixMeta(SITE, hidden, { title: 'Late Room' }, 1, 3).image).toEqual(SITE_CARD);
 	});
 
 	it("gives a name the cards' fonts can't draw the site's card, rather than a card with no name on it", () => {
 		const named = (name: string): ProjectView => ({ ...project, profile: { ...project.profile, name } });
 
 		expect(performerMeta(SITE, named('ネオンタイド')).image).toEqual(SITE_CARD);
-		expect(mixMeta(SITE, named('🌊🌊'), { title: 'Late Room' }, 1, 3).image).toEqual(SITE_CARD);
+		expect(projectMixMeta(SITE, named('🌊🌊'), { title: 'Late Room' }, 1, 3).image).toEqual(SITE_CARD);
 		expect(artistMeta(SITE, 'ネオン', '/artists/2a8e4f60-1c3b-4d7e-9a05-6b1f0c2d3e41', true).image).toEqual(SITE_CARD);
 		// Some drawable letters are enough: the rest is left out of the card.
 		expect(performerMeta(SITE, named('Neon 🌊 Tide')).image?.url).toMatch(/\/og\/project\//);
@@ -139,38 +129,40 @@ describe('performers', () => {
 	});
 
 	it("shows a press kit's card with its first press photo, or the performer's card", () => {
-		const kit = (photos?: { image: { ref: { $link: string } }; alt: string }[]) => ({
-			rkey: 'k1',
-			cid: 'bafykit',
-			record: { title: 'Bookings 2026', headline: 'Closing sets', photos }
+		const team = { name: 'Neon Tide', avatarUrl: dj.avatarUrl };
+
+		const kit = (photo?: { alt: string }) => ({
+			path: `${PATH}/press-kits/k1`,
+			title: 'Bookings 2026',
+			headline: 'Closing sets',
+			published: { rkey: 'k1', cid: 'bafykit', photo }
 		});
 
-		const photo = { image: { ref: { $link: 'bafyphoto' } }, alt: 'Neon Tide behind the decks' };
-
-		expect(pressKitMeta(SITE, project, kit([photo]))).toMatchObject({
+		expect(pressKitMeta(SITE, team, kit({ alt: 'Neon Tide behind the decks' }), dj)).toMatchObject({
 			title: 'Neon Tide: Bookings 2026',
 			description: "Neon Tide's press kit: Closing sets",
-			url: 'https://localnetwork.test/projects/neon-tide/press-kits/k1',
+			url: 'https://localnetwork.test/@neon.test/press-kits/k1',
 			image: card(
-				'/og/press-kit/neon-tide/k1/bafykit.png',
+				'/og/press-kit/k1/bafykit.png',
 				'Neon Tide, Closing sets, over their press photo: Neon Tide behind the decks'
-			)
+			),
+			noindex: false
 		});
-		expect(pressKitMeta(SITE, project, kit()).image).toEqual(performerMeta(SITE, project).image);
-
-		// Without a headline, the kit says what the performer is.
-		const plain = pressKitMeta(SITE, project, {
-			rkey: 'k2',
-			cid: 'bafykit',
-			record: { title: 'Kit', photos: [{ image: { ref: { $link: 'bafyphoto' } }, alt: '' }] }
+		expect(pressKitMeta(SITE, team, kit(), dj).image).toEqual(
+			card('/og/dj/did:plc:neon/bafyprofile.png', 'Neon Tide, a DJ from Berlin')
+		);
+		expect(pressKitMeta(SITE, team, { ...kit({ alt: '' }), headline: undefined }, dj).image?.alt).toBe(
+			'Neon Tide, over their press photo'
+		);
+		// Its editor, and a DJ without a profile, show their picture, and search engines leave the editor out.
+		expect(pressKitMeta(SITE, team, { ...kit(), editing: true })).toMatchObject({
+			image: { url: 'https://localnetwork.test/media/did:plc:neon/bafyavatar', alt: "Neon Tide's picture" },
+			noindex: true
 		});
-
-		expect(plain.description).toBe("Neon Tide's press kit: Solo DJ from Berlin, DE");
-		expect(plain.image?.alt).toBe('Neon Tide, over their press photo');
 	});
 
 	it('names a mix by its performer and counts its tracks', () => {
-		expect(mixMeta(SITE, project, { title: 'Late Room' }, 2, 31)).toMatchObject({
+		expect(projectMixMeta(SITE, project, { title: 'Late Room' }, 2, 31)).toMatchObject({
 			title: 'Late Room by Neon Tide',
 			description: 'The tracklist of Late Room by Neon Tide: 31 tracks, when each plays, and how they were mixed.',
 			url: 'https://localnetwork.test/projects/neon-tide/mixes/2',
@@ -194,9 +186,23 @@ describe('performers', () => {
 			path: '/media/did:plc:neon/bafyavatar',
 			alt: "ネオン's picture"
 		});
+		expect(mixMeta(SITE, named('🌊🌊'), PATH, { title: 'Late Room' }, 1, 3).image).toEqual(SITE_CARD);
 		// Some drawable letters are enough: the rest is left out of the card.
 		expect(performerImage(named('Neon 🌊 Tide'))?.path).toMatch(/\/og\/dj\//);
 		expect(performerImage(named('Ñandú'))?.path).toMatch(/\/og\/dj\//);
+	});
+
+	it("names a DJ's mix by them and counts its tracks, under their page", () => {
+		expect(mixMeta(SITE, dj, PATH, { title: 'Late Room' }, 2, 31)).toEqual({
+			title: 'Late Room by Neon Tide',
+			description: 'The tracklist of Late Room by Neon Tide: 31 tracks, when each plays, and how they were mixed.',
+			url: 'https://localnetwork.test/@neon.test/mixes/2',
+			type: 'music.song',
+			image: card(
+				'/og/dj/did:plc:neon/mixes/2/bafyprofile.png',
+				"Late Room by Neon Tide, 31 tracks, with the mix's waveform"
+			)
+		});
 	});
 });
 
@@ -333,9 +339,9 @@ describe('listed', () => {
 		);
 
 		expect((await listed({ flags: paused }, performerMeta(SITE, project), {})).image).toEqual(SITE_CARD);
-		expect((await listed({ flags: paused }, mixMeta(SITE, project, { title: 'Late Room' }, 1, 3), {})).image).toEqual(
-			SITE_CARD
-		);
+		expect(
+			(await listed({ flags: paused }, projectMixMeta(SITE, project, { title: 'Late Room' }, 1, 3), {})).image
+		).toEqual(SITE_CARD);
 		expect(await listed({ flags: paused }, avatar, {})).toEqual(avatar);
 		expect((await listed({ flags: flagsOff }, performerMeta(SITE, project), {})).image?.url).toMatch(/\/og\/project\//);
 	});

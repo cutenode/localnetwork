@@ -16,9 +16,9 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 
 		if (!isNew && !show) error(404, 'Show not found');
 		const saves = await locals.app.planner.saves(viewer);
-		const uris = [...new Set([...saves.map((s) => s.project), ...(show?.lineup.map((l) => l.project) ?? [])])];
+		const uris = [...new Set([...saves.map((s) => s.performer), ...(show?.lineup.map((l) => l.performer) ?? [])])];
 		const performers = await plannedPerformers(locals.app, uris);
-		// The booking each act on the lineup was asked through from this show, to open instead of asking again.
+		// The booking each performer on the lineup was asked through from this show, to open instead of asking again.
 		const bookings = show ? await locals.app.bookings.fromPlannerShow(viewer, show.rkey) : {};
 
 		return { show, isNew, saves, performers, bookings };
@@ -38,9 +38,14 @@ export const actions: Actions = {
 		const statuses = form.getAll('slotStatus').map(String);
 		const labels = form.getAll('slotLabel').map(String);
 
-		const lineup: Slot[] = all(form, 'slotProject', 40).map((project, index) => {
+		const lineup: Slot[] = all(form, 'slotPerformer', 40).map((performer, index) => {
 			const status = statuses[index];
-			const slot: Slot = { project, status: status === 'contacted' || status === 'confirmed' ? status : 'considering' };
+
+			const slot: Slot = {
+				performer,
+				status: status === 'contacted' || status === 'confirmed' ? status : 'considering'
+			};
+
 			const label = labels[index]?.trim();
 
 			if (label) slot.slot = label.slice(0, 64);

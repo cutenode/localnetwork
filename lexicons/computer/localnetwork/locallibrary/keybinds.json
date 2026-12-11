@@ -212,7 +212,7 @@
 		"key": {
 			"type": "string",
 			"maxLength": 16,
-			"description": "A key, named the same on every platform: one character as typed (a, A, %, é; a capital is shift and the letter), one of the knownValues, shift- and one of those names but the f keys (shift-up), or ctrl- and a lowercase letter (ctrl-q). A key a reader can't read is skipped.",
+			"description": "A key, named the same on every platform: one character as typed (a, A, %, é; a capital is shift and the letter), one of the knownValues, shift- and one of those names but the f keys (shift-up), or ctrl-, mod- or alt- and a lowercase letter (ctrl-q, mod-k, alt-k). mod- is cmd on macOS and ctrl elsewhere, so a key follows its owner between them; alt- is option on macOS. A key a reader can't read is skipped.",
 			"knownValues": [
 				"space",
 				"enter",

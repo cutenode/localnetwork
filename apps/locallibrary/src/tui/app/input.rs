@@ -133,6 +133,10 @@ impl App {
         }
         self.intro = false;
         let key = capital(key);
+        // Option came as alt, so it doesn't type characters here: what's said of it goes.
+        if key.modifiers.contains(KeyModifiers::ALT) {
+            keymap::effective::hold(keymap::Modifiers { option: true, ..keymap::effective::modifiers() });
+        }
         // Only esc after esc quits.
         if key.code != KeyCode::Esc {
             self.quit_armed = None;

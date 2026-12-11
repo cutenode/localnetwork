@@ -1,7 +1,7 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/addon-svelte-csf';
 	import { PAGE_META } from '#lib/testing/page-meta.ts';
-	import { NEON_CREW } from '#lib/testing/profiles.ts';
+	import { neonProfile } from '#lib/testing/profiles.ts';
 	import { phone } from '#lib/testing/viewports.ts';
 	import Layout from '../+layout.svelte';
 	import type { PageData } from './$types';
@@ -22,13 +22,11 @@
 		lng: '',
 		radiusKm: 50,
 		genres: [],
-		kinds: [],
 		formats: [],
 		setTypes: [],
 		feeTiers: [],
 		country: '',
-		sort: '',
-		unclaimed: false
+		sort: ''
 	};
 
 	const data: PageData = {
@@ -36,7 +34,7 @@
 		filters,
 		placeMissed: false,
 		geocoder: true,
-		result: { items: [{ kind: 'project', project: NEON_CREW }], total: 1, page: 1, pageSize: 24 }
+		result: { items: [{ kind: 'dj', dj: { profile: neonProfile({}), handle: 'neon.test', genres: ['techno'] } }], total: 1, page: 1, pageSize: 24 }
 	};
 </script>
 

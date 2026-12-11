@@ -104,22 +104,19 @@ How a promoter finds a performer and starts a booking.
 
 ```mermaid
 flowchart TD
-  Find["/djs: Find DJs"] --> Search["searchPerformers:<br/>active performers and listed DJs"]
-  Match["/match: describe the night"] --> Rank["matchProjects: ranked,<br/>with reason codes"]
+  Find["/djs: Find DJs"] --> Search["searchPerformers:<br/>listed DJs"]
+  Match["/match: describe the night"] --> Rank["matchPerformers: ranked,<br/>with reason codes"]
   City["City search"] --> Places["/api/places, cached in SQLite"]
   Places --> Find
   Places --> Match
   City -- "typed, not picked" --> Lookup["/djs looks it up once,<br/>same cache"]
   Lookup --> Search
   Search --> Dj["/@[handle] for a listed DJ"]
-  Search --> Page["/projects/[slug]"]
-  Rank --> Page
+  Rank --> Dj
   Rank --> Dated["Inquire from a result:<br/>/dashboard/bookings/new with the night's date"]
   Rank --> Night["Save the night and ticked DJs<br/>as a planned show"]
-  Page --> Save["Save to the planner"]
-  Page --> Inquire["/dashboard/bookings/new"]
-  Dj -- "if they take inquiries" --> Inquire
-  Dj --> Save
+  Dj -- "if they take inquiries" --> Inquire["/dashboard/bookings/new"]
+  Dj --> Save["Save to the planner"]
 ```
 
 Source: [`src/routes/djs/+page.server.ts`](../../src/routes/djs/+page.server.ts), [`src/routes/match/+page.server.ts`](../../src/routes/match/+page.server.ts), [`src/lib/server/services/performers.ts`](../../src/lib/server/services/performers.ts), [`src/routes/@[handle]/+page.svelte`](../../src/routes/@[handle]/+page.svelte), [`src/lib/server/geocode.ts`](../../src/lib/server/geocode.ts), [`happyview/src/lib/directory.ts`](../../happyview/src/lib/directory.ts)
@@ -130,14 +127,14 @@ The promoter's private planner. Only a profile with the promoter sections on has
 
 ```mermaid
 flowchart TD
-  Save["Save on a performer's page"] --> Promoter{"Their profile has<br/>I put on shows on?"}
+  Save["Save on a DJ's profile"] --> Promoter{"Their profile has<br/>I put on shows on?"}
   Night["/match: Save show to planner"] --> Promoter
   Show["/dashboard/planner/shows/[rkey]"] --> Promoter
   Promoter -- "no" --> TurnOn["Link to their profile to turn it on;<br/>a planned show sends them to /dashboard/planner"]
   Promoter -- "yes" --> Client{"spacesCapable,<br/>with a session?"}
   Show --> Inquire["Inquire from a planned show,<br/>filled in from its details"]
   Inquire --> Named["The inquiry names the planner show,<br/>read back from their own planner"]
-  Show --> Booked["Opens the booking for an act<br/>already asked from this show"]
+  Show --> Booked["Opens the booking for a DJ<br/>already asked from this show"]
   Client -- "no" --> Off["Planner unavailable"]
   Client -- "yes" --> Ensure["Create the planner space if it's missing"]
   Ensure --> Records["planner.save and planner.show<br/>in their own repo"]
@@ -151,7 +148,7 @@ Source: [`src/lib/server/services/planner.ts`](../../src/lib/server/services/pla
 
 ## Booking inquiry
 
-Opening a booking thread, with an act or a DJ Find DJs lists who turned on Take inquiries. Only a promoter sends one: a sender whose profile doesn't have I put on shows on is refused before anything is written, and the form shows them a link to their profile instead. It reads an act from the root's own repo, so a new manager is already in the thread. A DJ answers for themself, as the thread's performer.
+Opening a booking thread with a DJ Find DJs lists who turned on Take inquiries. Only a promoter sends one: a sender whose profile doesn't have I put on shows on is refused before anything is written, and the form shows them a link to their profile instead. The DJ answers for themself, as the thread's performer, with the people in their space who answer bookings, read from the root's own repo in that space, so someone just added is already in the thread.
 
 ```mermaid
 sequenceDiagram
@@ -166,12 +163,9 @@ sequenceDiagram
   alt I put on shows is off
     A-->>B: Refused: turn it on first
   end
-  alt An act
-    A->>R: Its project record
-  else A listed DJ
-    A->>H: Their listing, and a profile<br/>with Take inquiries on
-  end
-  A->>S: Root creates the space, adds<br/>the promoter, then the act's<br/>managers or the DJ
+  A->>H: Their listing, and a profile<br/>with Take inquiries on
+  A->>R: The people in their space who<br/>answer bookings, from the root's repo
+  A->>S: Root creates the space, adds<br/>the promoter, then who<br/>answers for the performer
   A->>D: Thread and<br/>participant rows
   A->>S: Root writes the<br/>opening status record
   A->>S: Inquiry in the<br/>promoter's repo
@@ -211,14 +205,14 @@ sequenceDiagram
   A->>S: Message in their repo, or<br/>the root's with onBehalfOf
   A->>D: Index it, inbox items for<br/>the other participants
   A->>D: Audit booking.message,<br/>its length, never its text
-  Note over P,A: A confirmed thread with an act offers<br/>its managers Announce this show, until one is
+  Note over P,A: A confirmed thread offers the booked side<br/>Announce this show, until the show is announced
 ```
 
 Source: [`src/lib/server/services/bookings.ts`](../../src/lib/server/services/bookings.ts), [`src/routes/dashboard/bookings/[skey]/+page.server.ts`](../../src/routes/dashboard/bookings/[skey]/+page.server.ts), [`src/routes/dashboard/bookings/[skey]/+page.svelte`](../../src/routes/dashboard/bookings/[skey]/+page.svelte), [`src/routes/dashboard/+layout.server.ts`](../../src/routes/dashboard/+layout.server.ts)
 
 ## Booking lifecycle
 
-The status of a booking thread. The side being booked is an act's managers or the DJ. The site refuses any other change with a 409 and audits it as denied. A status record a participant writes to the space from elsewhere waits as unapplied until the thread's rules allow that move. The root's own status records, opening the thread and noting the show announced from it, never move it.
+The status of a booking thread. The side being booked is the DJ and the people in their space who answer bookings. The site refuses any other change with a 409 and audits it as denied. A status record a participant writes to the space from elsewhere waits as unapplied until the thread's rules allow that move. The root's own status records, opening the thread and noting the show announced from it, never move it.
 
 ```mermaid
 stateDiagram-v2
