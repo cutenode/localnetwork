@@ -1,0 +1,21 @@
+id: logical-css-direction
+valid:
+  - |
+    <div class="ms-2 pe-4 md:ps-3 -me-2 start-0 end-1 text-start">Swipe right-to-left</div>
+  - |
+    <span class={['text-end', open && 'sm:-ms-1']}></span>
+  - |
+    <ChevronDown class="size-4 slide-in-from-right-2 data-[side=left]:ms-1" style:left={x} />
+invalid:
+  - |
+    <div class="ml-2"></div>
+  - |
+    <div class="flex md:pr-4"></div>
+  - |
+    <span class={['text-left', open && '-left-3']}></span>
+  - |
+    <ChevronDown class={['size-4', open && 'pl-[3px]']} aria-hidden="true" />
+  - |
+    <p class:mr-1={open}></p>
+  - |
+    <td class="text-right">1</td>

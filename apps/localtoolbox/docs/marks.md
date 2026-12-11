@@ -13,7 +13,7 @@ playlist rows and in the player bar, the pill is a check mark.
 A track counts as downloaded when:
 
 - you click SoundCloud's **Download file** or a purchase link on a SoundCloud page,
-- the third-party downloader saves its file,
+- the Downloader saves its file,
 - or you mark it by hand, in the Manager, the downloader or the session queue.
 
 Opening a link from the Manager doesn't mark the track. The file isn't saved yet, so the track goes
@@ -47,7 +47,7 @@ own **Download** button. Hover it to see where the file comes from, such as `hyp
 you, and puts the track in the session queue. Right after you install localtoolbox, the buttons
 stay SoundCloud's own until you've opened the popup once and pressed **continue** on its notice.
 
-A link to Hypeddit is walked there and then, the way the third-party downloader does it: the
+A link to Hypeddit is walked there and then, the way the Downloader does it: the
 file is saved and the track marked downloaded. If the gate needs you (a CAPTCHA, an email address
 Settings doesn't have yet, a Spotify step to connect once), it opens in a tab and the track is
 queued. A link to Droploud, Pump Your Sound or Laylo opens in a tab with the steps outlined and

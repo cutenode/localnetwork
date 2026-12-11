@@ -175,7 +175,7 @@ it('shows managers what visitors see: no nudges', async () => {
 		.toHaveAttribute('href', '/dashboard/projects/neon-tide');
 });
 
-it("links staff who don't manage it to the staff console, and nobody else", async () => {
+it("links nobody who doesn't manage it, staff included, and offers someone else an inquiry or a claim", async () => {
 	const moderator: Viewer = { ...neonViewer, did: 'did:plc:mod', roles: ['moderator'], isStaff: true };
 
 	const { rerender } = await render(Page, {
@@ -184,9 +184,7 @@ it("links staff who don't manage it to the staff console, and nobody else", asyn
 		form: null
 	});
 
-	await expect
-		.element(page.getByRole('link', { name: 'Manage', exact: true }))
-		.toHaveAttribute('href', '/admin/projects/neon-tide');
+	await expect.element(page.getByRole('link', { name: 'Manage', exact: true })).not.toBeInTheDocument();
 
 	await rerender({ data: { ...base, viewer: { ...neonViewer, did: 'did:plc:pat' } } });
 	await expect

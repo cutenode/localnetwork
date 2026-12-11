@@ -20,7 +20,16 @@ const names: Budget = {
 describe('compared', () => {
 	it('gives each metric its growth over the base', () => {
 		expect(compared('size', budget(), { binary: 1000 }, { binary: 1004 })).toEqual([
-			{ metric: 'size/binary', unit: 'bytes', base: 1000, head: 1004, growth: 4, added: [], allowance: 10 }
+			{
+				metric: 'size/binary',
+				unit: 'bytes',
+				base: 1000,
+				head: 1004,
+				growth: 4,
+				added: [],
+				allowance: 10,
+				measures: 'The release binary.'
+			}
 		]);
 	});
 	it('counts the names a list gained, not the ones it lost', () => {
@@ -44,7 +53,7 @@ describe('problems', () => {
 	});
 	it('fails one unit over the allowance', () => {
 		expect(problems(rows({ binary: 1000 }, { binary: 1011 }), 1, none)).toEqual([
-			"size/binary: 11 bytes more than its base, 1 over what's allowed: if it's meant, add a commit with the trailer `Budget-Raise: size/binary +1: <why>`"
+			"size/binary: 11 bytes more than its base, 1 over what's allowed: if it's meant, add a commit with the trailer `Budget-Raise: size/binary +1: <why>`. Measures: The release binary."
 		]);
 	});
 	it("allows each of a merge queue group's pull requests its allowance", () => {
@@ -65,12 +74,14 @@ describe('problems', () => {
 
 		expect(problems(rows({ binary: 1000 }, { binary: 1110 }), 1, raised)).toEqual([]);
 		expect(problems(rows({ binary: 1000 }, { binary: 1115 }), 1, raised)).toEqual([
-			"size/binary: 115 bytes more than its base, 5 over what's allowed: if it's meant, add a commit with the trailer `Budget-Raise: size/binary +5: <why>`"
+			"size/binary: 115 bytes more than its base, 5 over what's allowed: if it's meant, add a commit with the trailer `Budget-Raise: size/binary +5: <why>`. Measures: The release binary."
 		]);
 	});
 	it('passes a metric with no base, and fails one nothing measured', () => {
 		expect(problems(rows(undefined, { binary: 9000 }), 1, none)).toEqual([]);
-		expect(problems(rows({ binary: 1 }, {}), 1, none)).toEqual(['size/binary: not measured']);
+		expect(problems(rows({ binary: 1 }, {}), 1, none)).toEqual([
+			'size/binary: not measured. Measures: The release binary.'
+		]);
 	});
 	it("rounds a release size's raise up to a whole 16 KiB, so a later merge of main needs no second one", () => {
 		const trailer = (head: number) =>
@@ -90,13 +101,13 @@ describe('problems', () => {
 		};
 
 		expect(problems(compared('tui', frame, { 'library.bytes': 10 }, { 'library.bytes': 13 }), 1, none)).toEqual([
-			"tui/library.bytes: 3 bytes more than its base, 3 over what's allowed: if it's meant, add a commit with the trailer `Budget-Raise: tui/library.bytes +3: <why>`"
+			"tui/library.bytes: 3 bytes more than its base, 3 over what's allowed: if it's meant, add a commit with the trailer `Budget-Raise: tui/library.bytes +3: <why>`. Measures: Bytes allocated by a frame."
 		]);
 	});
 	it('names the packages a list gained', () => {
 		const grown = compared('deps', names, { cli: ['a'] }, { cli: ['a', 'b', 'c'] });
 		expect(problems(grown, 1, none)).toEqual([
-			"deps/cli: b, c added, 2 over what's allowed: if it's meant, add a commit with the trailer `Budget-Raise: deps/cli +2: <why>`"
+			"deps/cli: b, c added, 2 over what's allowed: if it's meant, add a commit with the trailer `Budget-Raise: deps/cli +2: <why>`. Measures: Packages the CLI links."
 		]);
 	});
 });
@@ -203,7 +214,7 @@ describe('the commands', () => {
 	});
 
 	describe('check', () => {
-		it('fails growth past the allowance, with the table above', () => {
+		it('fails growth past the allowance, saying what the metric measures, with the table above', () => {
 			write('base/size.json', { binary: 1000 });
 			write('head/size.json', { binary: 1011 });
 			const { lines, ok } = run(['check', 'pull-request', 'base', 'head', 'raises.md']);
@@ -211,7 +222,7 @@ describe('the commands', () => {
 			expect(lines.slice(2)).toEqual([
 				'| size/binary | 1000 | 1011 | +11 | 10 bytes |',
 				'',
-				"size/binary: 11 bytes more than its base, 1 over what's allowed: if it's meant, add a commit with the trailer `Budget-Raise: size/binary +1: <why>`"
+				"size/binary: 11 bytes more than its base, 1 over what's allowed: if it's meant, add a commit with the trailer `Budget-Raise: size/binary +1: <why>`. Measures: The release binary."
 			]);
 		});
 		it('passes growth within the allowance times the entries, and a declared raise', () => {

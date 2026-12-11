@@ -336,6 +336,8 @@ locally, failing examples are also kept in `.hegel/` in the crate's folder (igno
 a hash of the test's path (`it::props_pdb::...`), and tried first next time. Renaming a test
 leaves them under the old hash, where nothing reads them, so turn the ones that matter into fixed
 tests first: a `reproduce_failure` line that no longer fails panics, so it can't stay once fixed.
+On CI (`hegel.toml`'s `ci` profile), every failing case also prints its draws and panic as it
+runs, so a failure Hegel can't replay ("unconfirmed failure") still says what failed.
 
 Pick from a list with Hegel's own `gs::sampled_from`, `subsequences`, `permutations` and `optional`
 rather than by drawn index: they shrink better, and an index drawn up to a hard-coded number never

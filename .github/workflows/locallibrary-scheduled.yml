@@ -313,26 +313,33 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
+      # The open weekly issue, found as scheduled-issue.yml finds it: with no body, the action only looks.
+      - id: issue
+        uses: ./.github/actions/tracking-issue
+        with:
+          label: scheduled-failure
+          title: Weekly ${{ github.workflow }} run failed
+          titles: |
+            Weekly ${{ github.workflow }} run failed
+            Weekly ${{ github.workflow }} run warned
       # Every workspace package but the library and the CLI (the crates below them, the plugins and
       # rekordbox-pdb), whose tests are quick enough to run once per mutant, so a new crate or plugin
-      # is in without an edit here. The issue is found as scheduled-issue.yml finds it.
+      # is in without an edit here.
       - id: plan
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TITLE: Weekly ${{ github.workflow }} run
+          ISSUE: ${{ steps.issue.outputs.number }}
         run: |
           base=$(git rev-list -1 --first-parent --before='1 week ago' HEAD)
           [ -n "$base" ] || echo "::notice::No commit a week old to compare with"
           packages=$(cargo metadata --no-deps --format-version 1 --locked |
             jq -r '.packages[].name | select(. != "locallibrary-core" and . != "locallibrary") | "-p", .')
-          issue=$(gh issue list --label scheduled-failure --state open --limit 100 --json number,title \
-            | jq --arg title "$TITLE" 'first(.[] | select(.title == "\($title) failed" or .title == "\($title) warned") | .number) // empty')
           : > "$RUNNER_TEMP/listed.txt"
           more=
-          if [ -n "$issue" ]; then
-            gh api "repos/$GH_REPO/issues/$issue" > "$RUNNER_TEMP/issue.json"
-            gh api --paginate --slurp "repos/$GH_REPO/issues/$issue/comments?per_page=100" > "$RUNNER_TEMP/comments.json"
+          if [ -n "$ISSUE" ]; then
+            gh api "repos/$GH_REPO/issues/$ISSUE" > "$RUNNER_TEMP/issue.json"
+            gh api --paginate --slurp "repos/$GH_REPO/issues/$ISSUE/comments?per_page=100" > "$RUNNER_TEMP/comments.json"
             mapfile -t args <<< "$packages"
             cargo mutants --list --colors never "${args[@]}" > "$RUNNER_TEMP/names.txt"
             node tools/mutants/cli.ts again "$RUNNER_TEMP"/{issue.json,comments.json,names.txt} > "$RUNNER_TEMP/listed.txt"
@@ -507,6 +514,7 @@ jobs:
         id: corpus
         with:
           name: fuzz-corpus
+          workflow: locallibrary-scheduled.yml
           path: fuzz/corpus
       - if: steps.corpus.outputs.refused == 'true'
         run: echo "GitHub refused the last fuzz corpus, so this run starts from the seeds and keeps neither its corpus nor its coverage. The last one stays the newest." >> "$GITHUB_STEP_SUMMARY"
@@ -567,6 +575,7 @@ jobs:
       - uses: ./.github/actions/fuzz-artifact
         with:
           name: fuzz-coverage
+          workflow: locallibrary-scheduled.yml
           path: ${{ runner.temp }}/fuzz-coverage-last
       - uses: ./.github/actions/fuzz-coverage
         with:
@@ -809,6 +818,7 @@ jobs:
     if: ${{ !cancelled() && github.event_name == 'schedule' }}
     permissions:
       actions: read
+      contents: read
       issues: write
     uses: ./.github/workflows/scheduled-issue.yml
     with:
