@@ -50,7 +50,8 @@
   import { queue } from '$lib/queue.svelte.ts';
   import { queryOf, searchable, searchUrl } from '$lib/search-sites.ts';
   import { searchSites } from '$lib/search-sites.svelte.ts';
-  import { count, OPEN_A_PAGE, readPage } from '$lib/soundcloud.ts';
+  import { addStatus, count, pageSource, readPage } from '$lib/soundcloud.ts';
+  import { UNSAVED } from '$lib/stored.ts';
   import { toasts } from '$lib/toast.svelte.ts';
   import { remembered } from '$lib/view.svelte.ts';
   import { listed } from '../manager/listed.svelte.ts';
@@ -75,7 +76,7 @@
     sorted,
   } from './profiles.ts';
   import type { Fact, Link } from './profiles.ts';
-  import type { Artist, ArtistEntry, PageTrack, PageType, PanelProps } from '$lib/types';
+  import type { Artist, ArtistEntry, PageTrack, PanelProps } from '$lib/types';
 
   let { tool, onback }: PanelProps = $props();
 
@@ -89,14 +90,6 @@
   const LINK_HINT = 'click to copy the address. the arrow opens it in a tab.';
 
   const COPY_HINT = 'copies every artist shown — name, profile and links — as text.';
-
-  const NO_PAGE = 'not a SoundCloud playlist, likes or track page. open one to add its artists.';
-
-  const PAGE_KINDS: Partial<Record<PageType, string>> = {
-    likes: 'a likes page',
-    track: 'a track page',
-    playlist: 'a playlist',
-  };
 
   const LIST_SOURCE = 'the Manager’s list';
 
@@ -156,17 +149,17 @@
         from: '',
         curator: '',
         tracks: [],
-        reason: result.status === OPEN_A_PAGE ? NO_PAGE : result.status,
+        reason: addStatus(result.status, 'its artists'),
       };
 
       return;
     }
 
-    const { title, curator, pageType, tracks: found } = result.data!;
+    const { title, curator, tracks: found } = result.data!;
     page = {
       reading: false,
       name: title || 'this tab',
-      from: title || PAGE_KINDS[pageType] || 'a playlist',
+      from: pageSource(result.data!),
       curator,
       tracks: found,
       reason: '',
@@ -270,6 +263,12 @@
     adding = false;
     const extra = refusal(tally);
 
+    if (!tally.saved) {
+      note = { tone: 'bad', text: UNSAVED };
+
+      return;
+    }
+
     if (extra) note = { tone: 'info', text: `${said(tally, from)}. ${extra}` };
     else toasts.ok(said(tally, from));
 
@@ -337,8 +336,8 @@
   const openLink = (url: string) => openTab(url, { background: background.value });
 
   async function onRemoveRow(entry: ArtistEntry) {
-    await artists.removeMany([entry.permalink]);
-    toasts.ok(`took ${nameOf(entry)} off the list`);
+    if (await artists.removeMany([entry.permalink])) toasts.ok(`took ${nameOf(entry)} off the list`);
+    else toasts.bad(UNSAVED);
   }
 
   async function onCopyList() {

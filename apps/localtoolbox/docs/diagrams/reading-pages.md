@@ -1,6 +1,6 @@
 # localtoolbox diagrams: Reading pages
 
-What the panels ask a tab, and playlist to text. The rest are listed in the [README](../../README.md#diagrams).
+What the panels ask a tab, and Playlist to text. The rest are listed in the [README](../../README.md#diagrams).
 
 - [Reading the active tab](#reading-the-active-tab)
 - [Telling which page is showing](#telling-which-page-is-showing)
@@ -98,7 +98,7 @@ Source: [`content.ts`](../../content.ts), [`src/lib/types.d.ts`](../../src/lib/t
 
 ## Turning tracks into text
 
-The whole of the playlist to text tool. All of it runs in the popup, and the page is read on every opening, whichever source is chosen.
+The whole of the Playlist to text tool. All of it runs in the popup, and the page is read on every opening, whichever source is chosen.
 
 ```mermaid
 flowchart TD

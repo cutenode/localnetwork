@@ -17,7 +17,7 @@ sequenceDiagram
   participant P as Manager panel
   participant L as listed store
   participant C as Content script
-  P->>C: EXTRACT_TRACKS, warmed at boot
+  P->>C: EXTRACT_TRACKS, warmed at boot or by the menu
   C-->>P: the page's tracks
   alt add from the tab
     P->>C: GET_DOWNLOAD_DETAILS
@@ -32,7 +32,7 @@ sequenceDiagram
   else add from the session queue
     P->>L: add the queue's tracks, with the details they were queued with
   end
-  Note over L: each add is one write
+  Note over L: each add is one write, taken back<br/>with a note if storage refuses it
 ```
 
 Source: [`src/tools/manager/Panel.svelte`](../../src/tools/manager/Panel.svelte), [`src/tools/manager/AddBar.svelte`](../../src/tools/manager/AddBar.svelte), [`src/tools/manager/listed.svelte.ts`](../../src/tools/manager/listed.svelte.ts), [`src/tools/manager/links.ts`](../../src/tools/manager/links.ts), [`src/lib/tools.ts`](../../src/lib/tools.ts)

@@ -1,7 +1,7 @@
 # Downloads and gates
 
 Two tools work together here. The **Manager** keeps a list of tracks and shows where each one can
-be downloaded. The **third-party downloader** walks the download gates behind those links and
+be downloaded. The **Downloader** walks the download gates behind those links and
 saves the files. The **session queue** in the header holds what you've picked out in between.
 
 ## The Manager's list
@@ -56,8 +56,8 @@ Opening a link from the Manager, the queue button on SoundCloud's cover art and 
 open by hand all put tracks here.
 
 Once the files are saved, **mark N tracks as downloaded** marks the batch, and **take N marked
-out** clears what's done. **send the queue somewhere** hands it to playlist to text or the
-third-party downloader; a tool already open under the sheet picks it up the next time it opens.
+out** clears what's done. **send the queue somewhere** hands it to Playlist to text or the
+Downloader; a tool already open under the sheet picks it up the next time it opens.
 The queue lasts until you close the browser; to keep a batch longer, add
 it to the Manager's list or [save it to a file](saving.md).
 
