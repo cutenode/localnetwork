@@ -371,6 +371,7 @@ const OWN = {
 	locallibrary_clippy_windows: ['locallibrary_linux', 'locallibrary_docs'],
 	locallibrary_msrv: ['locallibrary_linux', 'locallibrary_docs'],
 	locallibrary_hegel: ['locallibrary_linux'],
+	locallibrary_tests: ['locallibrary_linux', 'locallibrary_coverage'],
 	repo_checks_knip: [POLICY]
 } satisfies Record<string, string[]>;
 
@@ -601,9 +602,10 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 	it('runs everything on Linux but the release budgets for a change to ci.yml, even when its filters match nothing else', () => {
 		const on = runs(modified('.github/workflows/ci.yml'));
 
-		// Other OSes, the release budgets (merge queue only), what main's pushes alone run (the caches and HappyView's deploy), the jobs with switches of their own,
-		// and the docs tests, which verify runs.
-		const linux = DECIDED.filter(
+		// Every switch, the ones only the jobs with switches of their own run on included, but other
+		// OSes, the release budgets (merge queue only), what main's pushes alone run (the caches and
+		// HappyView's deploy), the jobs with switches of their own, and the docs tests, which verify runs.
+		const linux = [...new Set([...DECIDED, ...Object.values(OWN).flat()])].filter(
 			(name) => !/_(cache|windows|macos|release|deploy)$/.test(name) && !(name in OWN) && name !== 'web_docs'
 		);
 
@@ -828,7 +830,8 @@ const LEAF_JOBS = {
 	locallibrary_lint: 'locallibrary/lint',
 	locallibrary_clippy_windows: 'locallibrary/clippy-windows',
 	locallibrary_msrv: 'locallibrary/msrv',
-	locallibrary_hegel: 'locallibrary/hegel'
+	locallibrary_hegel: 'locallibrary/hegel',
+	locallibrary_tests: 'locallibrary/coverage'
 } satisfies Record<keyof typeof LEAVES, string>;
 
 const LEAF_NAMES = Object.keys(LEAF_JOBS).toSorted();
@@ -907,7 +910,7 @@ describe.skipIf(bash < 4)('a pass an earlier run of the pull request saved', () 
 		const { ran, saved, failed } = simulate('pull_request', EVERY_LEAF, LEAF_NAMES);
 
 		expect(ran.filter((name) => Object.values(LEAF_JOBS).includes(name))).toEqual([]);
-		expect(ran).toEqual(expect.arrayContaining(['locallibrary/build', 'locallibrary/test', 'repo-checks/policy']));
+		expect(ran).toEqual(expect.arrayContaining(['locallibrary/build', 'locallibrary/budgets', 'repo-checks/policy']));
 		expect(saved).toEqual([]);
 		expect(failed).toBe(false);
 	});
@@ -927,6 +930,36 @@ describe.skipIf(bash < 4)('a pass an earlier run of the pull request saved', () 
 		expect(without.ran.filter((name) => name.startsWith(call))).not.toEqual([]);
 		expect(ran.filter((name) => name.startsWith(call))).toEqual([]);
 		expect(failed).toBe(false);
+	});
+
+	// #976 was reopened after #977 changed only budget tooling, for its budgets job to judge it against
+	// the new allowances, and reran every job (LOC-1460): the keys of the rest didn't change.
+	it('is found for the Rust tests and Hegel: the shards, Hegel and coverage skip, and the budgets run', () => {
+		const files = modified(
+			'crates/loclib-rekordbox-db/README.md',
+			'crates/loclib-rekordbox-db/src/scratch.rs',
+			'crates/loclib-rekordbox-db/src/scratch/tests.rs'
+		);
+
+		const tests = ['locallibrary/test', 'locallibrary/hegel', 'locallibrary/coverage'];
+
+		expect(simulate('pull_request', files).ran).toEqual(expect.arrayContaining(tests));
+
+		const { ran, failed } = simulate('pull_request', files, LEAF_NAMES);
+
+		expect(ran.filter((name) => tests.includes(name))).toEqual([]);
+		expect(ran).toEqual(expect.arrayContaining(['locallibrary/build', 'locallibrary/budgets']));
+		expect(failed).toBe(false);
+	});
+
+	it('runs the shards and coverage alone for a change to the coverage tools, and skips both on a pass', () => {
+		const rust = (found: string[] = []) =>
+			simulate('pull_request', modified('tools/coverage/patch.json'), found).ran.filter((name) =>
+				name.startsWith('locallibrary/')
+			);
+
+		expect(rust()).toEqual(['locallibrary/build', 'locallibrary/test', 'locallibrary/coverage', 'locallibrary/report']);
+		expect(rust(['locallibrary_tests'])).toEqual([]);
 	});
 
 	it("doesn't skip lint when it has more than the workspace's checks, which it saves no pass for", () => {

@@ -11,13 +11,13 @@
 // the same inputs stands for the group. The group can't restore the marker, which is scoped to the
 // pull request's merge ref, so it asks GitHub's cache list for it.
 //
-// Never here, whatever their inputs: what reads the base (patch coverage, so the policy job and every
-// app's coverage job, the budgets' verdicts, semver, dependency review), the pull request or its
-// commits (diagrams, commits), the network (cargo-deny's advisories, the crates.io names lint checks
-// on a manifest change, goat's breaking check, the website's verify, e2e, Lighthouse and Docker jobs,
-// whose HappyView reads the network's lexicons), fuzzing, the test shards, which the coverage job
-// needs, other-os, CodeQL, the rest of the merge queue and pushes to main. Loaded only for these
-// commands, as they need the root's dependencies.
+// Never here, whatever their inputs: what reads the base, but for the Rust coverage job, whose key
+// covers the base too (patch coverage, so the policy job and the apps' coverage jobs, the budgets'
+// verdicts, semver, dependency review), the pull request or its commits (diagrams, commits), the
+// network (cargo-deny's advisories, the crates.io names lint checks on a manifest change, goat's
+// breaking check, the website's verify, e2e, Lighthouse and Docker jobs, whose HappyView reads the
+// network's lexicons), fuzzing, other-os, CodeQL, the rest of the merge queue and pushes to main.
+// Loaded only for these commands, as they need the root's dependencies.
 //
 //   node tools/queue/cli.ts passes <commit> <runner-file>
 //       prints `passes=<JSON>`: the runner <runner-file> describes, and each job's key by its output
@@ -54,7 +54,10 @@ export const LEAVES = {
 	locallibrary_msrv: ['locallibrary', 'locallibrary_md', 'locallibrary_readmes'],
 	// The Hegel properties alone under coverage, from the build's archive, and the totals check against
 	// .cargo/config.toml's floors (tools/coverage). The coverage job only puts its totals in the summary.
-	locallibrary_hegel: ['locallibrary', 'locallibrary_md', 'locallibrary_readmes', 'locallibrary_coverage']
+	locallibrary_hegel: ['locallibrary', 'locallibrary_md', 'locallibrary_readmes', 'locallibrary_coverage'],
+	// The test shards and the coverage job, one pass the coverage job saves: it merges the shards'
+	// profiles, so the shards can't skip without it. Its patch coverage reads the base too (passKey).
+	locallibrary_tests: ['locallibrary', 'locallibrary_md', 'locallibrary_readmes', 'locallibrary_coverage']
 } satisfies Record<string, string[]>;
 
 export type LeafName = keyof typeof LEAVES;
@@ -77,7 +80,12 @@ const SHARED = [
 
 /** The key `name`'s pass on `commit` is saved under, on the runner `runner` describes. */
 export function passKey(commit: string, name: LeafName, runner: string): string {
-	return inputsKey(`passed-${name}`, commit, [...LEAVES[name].map(filterPaths), SHARED], runner);
+	const globs = [...LEAVES[name].map(filterPaths), SHARED];
+	// The patch coverage diffs against the base the merge commit sits on, its first parent, so the
+	// same files of that count too. A change on main to anything else leaves the pass standing.
+	const base = name === 'locallibrary_tests' ? `\nbase ${inputsKey('base', `${commit}^1`, globs, '')}` : '';
+
+	return inputsKey(`passed-${name}`, commit, globs, `${runner}${base}`);
 }
 
 /** Runs `passes <commit> <runner-file>`. */
