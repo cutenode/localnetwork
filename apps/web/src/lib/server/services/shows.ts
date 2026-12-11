@@ -15,7 +15,7 @@ import type { BackfillFlags } from '../happyview/backfills';
 import type { DirectoryShow, HappyViewClient } from '../happyview/client';
 import { awaitIndexed, INDEX_WAIT_MS, type IndexedRepo, reindex } from '../happyview/indexed';
 import { atVenue, venueEnd, venueTime, zoneOf } from '../venue-time';
-import { ADDRESS, type CalendarEvent, calendarEvent, GEO } from './calendar-event';
+import { ADDRESS, type CalendarEvent, calendarEvent, GEO, TICKETS } from './calendar-event';
 import { writeOwn } from './own-repo';
 import type { PerformerService } from './performer-registry';
 import { actorRole } from './requests';
@@ -75,7 +75,7 @@ const eventSchema = z.object({
 			})
 		)
 		.optional(),
-	uris: z.array(z.object({ uri: z.string() })).optional()
+	uris: z.array(z.object({ uri: z.string(), name: z.string().optional() })).optional()
 });
 
 type EventRecord = z.infer<typeof eventSchema>;
@@ -124,7 +124,7 @@ export function eventRecord(input: ShowInput, previous?: JsonObject | null, list
 			...(input.end && { endsAt: venueEnd(input.date, input.start, input.end, zoneOf(location)) }),
 			status: input.cancelled ? EVENT_STATUS.cancelled : moved ? EVENT_STATUS.rescheduled : EVENT_STATUS.scheduled,
 			locations,
-			uris: input.tickets ? [{ uri: input.tickets, name: 'Tickets' }] : [],
+			uris: input.tickets ? [{ uri: input.tickets, name: TICKETS }] : [],
 			createdAt: before?.createdAt ?? nowIso()
 		},
 		before && previous
@@ -192,7 +192,7 @@ function formValues(show: ShowRecord, event: EventRecord | null): Omit<ShowFormV
 		country: location.country,
 		latE6: latE6?.toString() ?? '',
 		lngE6: lngE6?.toString() ?? '',
-		tickets: (event ? event.uris?.[0]?.uri : show.tickets) ?? '',
+		tickets: (event ? event.uris?.find((link) => link.name === TICKETS)?.uri : show.tickets) ?? '',
 		cancelled: (event?.status ?? show.status) === EVENT_STATUS.cancelled
 	};
 }

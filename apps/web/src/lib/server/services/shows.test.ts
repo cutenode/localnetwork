@@ -348,6 +348,35 @@ describe('shows and follows', () => {
 			expect(await t.shows.values(me, dj, rkey)).toMatchObject({ cancelled: true, end: '06:00' });
 		});
 
+		it('replaces only its own ticket link when edited, keeping links other apps added to the event', async () => {
+			const me = await t.viewer(DJ);
+			const ref = await t.shows.save(me, dj, input());
+			const rkey = ref.uri.split('/').at(-1)!;
+			const event = record(DJ, CALENDAR_EVENT, ref.uri)!;
+			const rsvp = { uri: 'https://rsvp.example/tidal', name: 'RSVP' };
+			const stream = { uri: 'https://stream.example/tidal' };
+			const presale = { uri: 'https://tickets.example/tidal-2', name: 'Presale' };
+
+			await t.net.client(DJ).putRecord({
+				collection: CALENDAR_EVENT,
+				rkey,
+				record: { ...event, uris: [rsvp, { uri: 'https://tickets.example/tidal', name: 'Tickets' }, stream, presale] }
+			});
+			expect((await t.shows.values(me, dj, rkey))?.tickets).toBe('https://tickets.example/tidal');
+
+			await t.shows.save(me, dj, input({ tickets: 'https://tickets.example/tidal-2' }), await opened(rkey));
+			expect(record(DJ, CALENDAR_EVENT, ref.uri)?.uris).toEqual([
+				{ uri: 'https://tickets.example/tidal-2', name: 'Tickets' },
+				rsvp,
+				stream
+			]);
+			expect((await t.shows.forPerformer(dj))[0].record.tickets).toBe('https://tickets.example/tidal-2');
+
+			await t.shows.save(me, dj, input({ tickets: undefined }), await opened(rkey));
+			expect(record(DJ, CALENDAR_EVENT, ref.uri)?.uris).toEqual([rsvp, stream]);
+			expect(await t.shows.values(me, dj, rkey)).toMatchObject({ tickets: '' });
+		});
+
 		it('only lands an edit on the versions its form showed, before writing anything', async () => {
 			const { directory, backfills } = adminDirectory();
 
