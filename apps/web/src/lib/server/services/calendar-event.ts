@@ -1,8 +1,12 @@
+import { isPlainObject } from '@atproto/lex-data';
 import type { JsonObject } from '@atproto/lex-json';
 
 export const ADDRESS = 'community.lexicon.location.address';
 
 export const GEO = 'community.lexicon.location.geo';
+
+/** The name this app gives a night's ticket link, which tells it apart from links other apps add to the same event. */
+export const TICKETS = 'Tickets';
 
 /** A calendar event as this app writes it, with the fields a show copies. */
 export type CalendarEvent = JsonObject & { startsAt: string; endsAt?: string; status: string };
@@ -17,26 +21,33 @@ export type CalendarNight = {
 	status: string;
 	/** Where it is: an address and coordinates (ADDRESS, GEO), and any other location the lexicon takes. */
 	locations: JsonObject[];
-	/** Its links, the ticket link first. */
+	/** Its links, the ticket link (named TICKETS) first. */
 	uris: { uri: string; name: string }[];
 	createdAt: string;
 };
 
 /**
  * The `community.lexicon.calendar.event` for `night`, in person, over `base` (the event as it is now, when another
- * calendar app may have added to it) so what it added stays. The end and links are replaced, and gone when `night` has
- * none; a description is only ever added, since a show never writes one.
+ * calendar app may have added to it) so what it added stays. The end is replaced, and gone when `night` has none. Of
+ * the links, this app's ticket link is replaced (or dropped) and other apps' links follow `night`'s, without repeating
+ * one of them. A description is only ever added, since a show never writes one.
  */
 export function calendarEvent(night: CalendarNight, base: JsonObject | null = null): CalendarEvent {
 	const { endsAt, description, uris, ...rest } = night;
 	const event: CalendarEvent = { ...base, ...rest, mode: 'community.lexicon.calendar.event#inperson' };
+
+	const added = (Array.isArray(base?.uris) ? base.uris : []).filter(
+		(link) => isPlainObject(link) && link.name !== TICKETS && !uris.some((own) => own.uri === link.uri)
+	);
+
+	const links = [...uris, ...added];
 
 	delete event.endsAt;
 	delete event.uris;
 
 	if (endsAt) event.endsAt = endsAt;
 
-	if (uris.length) event.uris = uris;
+	if (links.length) event.uris = links;
 
 	if (description) event.description = description;
 
