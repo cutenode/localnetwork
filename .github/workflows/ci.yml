@@ -724,6 +724,12 @@ jobs:
           pnpm install --frozen-lockfile --filter localnetwork-monorepo --ignore-scripts
           echo "image $ImageOS $ImageVersion" > "$RUNNER_TEMP/runner.txt"
           node tools/queue/cli.ts passes HEAD "$RUNNER_TEMP/runner.txt" >> "$GITHUB_OUTPUT"
+      # The jobs a change to locallibrary-ci.yml, web-ci.yml or cargo's config can fail, which the scope
+      # step runs in place of every job of the call (tools/queue/wiring.ts). The keys step installed
+      # the root's packages it needs.
+      - if: steps.keys.outcome == 'success'
+        id: wiring
+        run: node tools/queue/cli.ts wiring HEAD^1 HEAD >> "$GITHUB_OUTPUT"
       # Whether each key has a marker, without restoring it. The path is the one the markers are saved
       # from, which the cache's version is made of.
       - if: steps.keys.outputs.passes != ''
@@ -816,6 +822,8 @@ jobs:
           LAST_PASSED: ${{ steps.base.outputs.sha }}
           WINDOWS_TESTED: ${{ steps.windows.outputs.tested }}
           HEGEL_PASSED: ${{ steps.group_hegel.outputs.passed }}
+          WIRED_LOCALLIBRARY: ${{ steps.wiring.outputs.locallibrary }}
+          WIRED_WEB: ${{ steps.wiring.outputs.web }}
           STEPS: ${{ toJSON(steps) }}
         run: |
           # The filters that matched, read with one jq: a jq per check made the step slow to test
@@ -823,6 +831,16 @@ jobs:
           names=$(jq -r 'to_entries[] | select(.value == "true") | .key' <<< "$FILTER")
           declare -A matches=()
           for name in $names; do matches[$name]=true; done
+          # A call whose workflow or cargo config changed (the wiring step): its filters as the rest of
+          # the change matches them, and below, the jobs whose definitions changed.
+          declare -A wired=([locallibrary]=$WIRED_LOCALLIBRARY [web]=$WIRED_WEB)
+          for call in "${!wired[@]}"; do
+            if [ -z "${wired[$call]}" ]; then continue; fi
+            for name in "${!matches[@]}"; do
+              if [[ $name == "$call" || $name == "$call"_* ]]; then unset "matches[$name]"; fi
+            done
+            for name in $(jq -r '.filters[]' <<< "${wired[$call]}"); do matches[$name]=true; done
+          done
           matched() { [ "${matches[$1]:-}" = true ]; }
           all=false
           if [ "$CHANGED_FILES" -ge 3000 ] || matched ci; then all=true; fi
@@ -944,6 +962,12 @@ jobs:
           # alone for a change to the coverage tools.
           set_if locallibrary_tests any locallibrary_linux locallibrary_coverage
           set_if repo_checks_knip any repo_checks_policy
+          # The jobs whose definitions a wired call's change touched (the wiring step).
+          for call in "${!wired[@]}"; do
+            if [ -n "${wired[$call]}" ]; then
+              for name in $(jq -r '.jobs[]' <<< "${wired[$call]}"); do out[$name]=true; done
+            fi
+          done
           # A leaf job an earlier run of this pull request passed on the same inputs (the passed_ steps
           # found its marker) doesn't run again. Not with `all`: a pull request that changes this
           # workflow can narrow the filters the keys are made from. lint saves its pass only when it

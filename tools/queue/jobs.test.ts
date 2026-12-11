@@ -12,6 +12,7 @@ import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { reads } from '../reads/reads.ts';
 import { LEAVES } from './passes.ts';
+import type { Narrowed } from './wiring.ts';
 
 /** A filter's entries: globs, other filters' lists, and globs of files changed in certain ways. */
 type Entry = string | Record<string, string> | Entry[];
@@ -287,8 +288,13 @@ function scope(
 				BASE: 'main',
 				LAST_PASSED: '',
 				WINDOWS_TESTED: '',
-				// What the group_hegel step found, as the step's env reads it.
-				HEGEL_PASSED: evaluated(step('scope')?.env?.HEGEL_PASSED ?? "''", { steps }).coerceString(),
+				// What the group_hegel and wiring steps found, as the step's env reads it.
+				...Object.fromEntries(
+					['HEGEL_PASSED', 'WIRED_LOCALLIBRARY', 'WIRED_WEB'].map((name) => [
+						name,
+						evaluated(step('scope')?.env?.[name] ?? "''", { steps }).coerceString()
+					])
+				),
 				STEPS: JSON.stringify(steps)
 			}
 		});
@@ -625,9 +631,10 @@ type Event = 'pull_request' | 'merge_group' | 'push';
 
 /**
  * What a run does with `files` changed on `event`, when the leaf jobs in `found` have a pass marker:
- * for a merge queue group, Hegel's, which its pull request's run saved.
+ * for a merge queue group, Hegel's, which its pull request's run saved. `wired` is what the wiring
+ * step prints (tools/queue/wiring.ts).
  */
-function simulate(event: Event, files: [string, string][], found: string[] = []) {
+function simulate(event: Event, files: [string, string][], found: string[] = [], wired: Record<string, Narrowed> = {}) {
 	const github = {
 		event_name: event,
 		base_ref: event === 'pull_request' ? 'main' : '',
@@ -641,7 +648,8 @@ function simulate(event: Event, files: [string, string][], found: string[] = [])
 		['filter', matching(files)],
 		['pr', { draft: 'false', all_os: 'false', queue_checks: 'false' }],
 		['keys', { passes: JSON.stringify({ image: 'image ubuntu24 1', ...keys }) }],
-		['group_hegel', { passed: String(found.includes('locallibrary_hegel')) }]
+		['group_hegel', { passed: String(found.includes('locallibrary_hegel')) }],
+		['wiring', Object.fromEntries(Object.entries(wired).map(([call, outputs]) => [call, JSON.stringify(outputs)]))]
 	]);
 
 	const steps: Record<string, StepResult> = {};
@@ -953,5 +961,92 @@ describe.skipIf(bash < 4)('Hegel coverage in a merge queue group', () => {
 	it('runs on a pull request with the Linux jobs, and not on a push to main', () => {
 		expect(simulate('pull_request', RUST_CODE).ran).toContain('locallibrary/hegel');
 		expect(simulate('push', modified('Cargo.lock')).ran).not.toContain('locallibrary/hegel');
+	});
+});
+
+// A pull request that changes a call's workflow or cargo's config runs the jobs whose definitions
+// changed, beside what the rest of its files start (LOC-1462), as the wiring step prints them.
+describe.skipIf(bash < 4)("a change to a call's wiring", () => {
+	const of = (call: string, ran: string[]) => ran.filter((name) => name.startsWith(`${call}/`));
+	const none = { filters: [], jobs: [] };
+
+	it('runs the jobs whose steps changed and what the coverage tools start, for #974', () => {
+		const files = modified(
+			'.cargo/config.toml',
+			'.github/workflows/locallibrary-ci.yml',
+			'tools/coverage/coverage.test.ts',
+			'tools/coverage/coverage.ts'
+		);
+
+		const everything = of('locallibrary', simulate('pull_request', files).ran);
+
+		const { ran, failed } = simulate('pull_request', files, [], {
+			locallibrary: { filters: ['locallibrary_coverage'], jobs: ['locallibrary_hegel', 'locallibrary_tests'] }
+		});
+
+		expect(everything).toEqual(
+			expect.arrayContaining(['locallibrary/fuzz-targets', 'locallibrary/semver', 'locallibrary/msrv'])
+		);
+		expect(of('locallibrary', ran)).toEqual([
+			'locallibrary/build',
+			'locallibrary/test',
+			'locallibrary/hegel',
+			'locallibrary/coverage',
+			'locallibrary/report'
+		]);
+		expect(failed).toBe(false);
+	});
+
+	it('runs none of the call for comments alone, and CI passed passes', () => {
+		const files = modified('.github/workflows/locallibrary-ci.yml', '.cargo/config.toml');
+		const { ran, failed } = simulate('pull_request', files, [], { locallibrary: none });
+
+		expect(of('locallibrary', ran)).toEqual([]);
+		expect(failed).toBe(false);
+	});
+
+	it("runs none of web's for a line only main reads, for #984", () => {
+		const files = modified('.github/workflows/web-ci.yml', '.github/workflows/locallibrary-cache.yml');
+
+		expect(of('web', simulate('pull_request', files).ran)).not.toEqual([]);
+		expect(of('web', simulate('pull_request', files, [], { web: none }).ran)).toEqual([]);
+	});
+
+	it('runs what the rest of the files start too', () => {
+		const files = modified('.github/workflows/locallibrary-ci.yml', 'crates/loclib-audio/src/lib.rs');
+
+		const { ran } = simulate('pull_request', files, [], {
+			locallibrary: { filters: ['locallibrary', 'locallibrary_release'], jobs: ['locallibrary_semver'] }
+		});
+
+		expect(of('locallibrary', ran)).toEqual(
+			expect.arrayContaining(['locallibrary/test', 'locallibrary/release-budgets', 'locallibrary/semver'])
+		);
+		expect(of('locallibrary', ran)).not.toContain('locallibrary/deny');
+	});
+
+	it('runs lint with its workspace checks', () => {
+		const files = modified('.github/workflows/locallibrary-ci.yml');
+
+		const { ran } = simulate('pull_request', files, [], {
+			locallibrary: { filters: [], jobs: ['locallibrary_lint', 'locallibrary_linux'] }
+		});
+
+		expect(of('locallibrary', ran)).toContain('locallibrary/lint');
+		expect(of('locallibrary', ran)).not.toContain('locallibrary/test');
+	});
+
+	it('still runs every Linux job when ci.yml changed too', () => {
+		const files = modified('.github/workflows/ci.yml', '.github/workflows/locallibrary-ci.yml');
+		const { ran } = simulate('pull_request', files, [], { locallibrary: none });
+
+		expect(ran).toEqual(
+			expect.arrayContaining([
+				'locallibrary/lint',
+				'locallibrary/test',
+				'locallibrary/fuzz-targets',
+				'locallibrary/semver'
+			])
+		);
 	});
 });
