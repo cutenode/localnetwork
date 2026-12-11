@@ -11,16 +11,20 @@ import { SpaceCredentialManager, XrpcResponseError } from '../../src/lib/server/
 import { AgentRootClient } from '../../src/lib/server/atproto/repo-client.ts';
 import { epkRequestSpace } from '../../src/lib/server/atproto/spaces.ts';
 import { silentLogger } from '../../src/lib/server/logger.ts';
+import { callRoute, loadRoute, type RouteEventInit } from '../../src/lib/testing/route-event.ts';
 import { actions as askActions } from '../../src/routes/dashboard/access/[slug]/[rkey]/+page.server.ts';
 import { actions as newKit } from '../../src/routes/dashboard/projects/[slug]/press-kits/new/+page.server.ts';
+import type { PageServerData as EditorPage } from '../../src/routes/dashboard/projects/[slug]/press-kits/[rkey]/$types';
 import {
 	actions as editorActions,
 	load as editorLoad
 } from '../../src/routes/dashboard/projects/[slug]/press-kits/[rkey]/+page.server.ts';
+import type { PageServerData as KitsPage } from '../../src/routes/dashboard/projects/[slug]/press-kits/$types';
 import {
 	actions as kitsActions,
 	load as kitsLoad
 } from '../../src/routes/dashboard/projects/[slug]/press-kits/+page.server.ts';
+import type { PageServerData as AccessPage } from '../../src/routes/dashboard/projects/[slug]/press-kits/[rkey]/access/$types';
 import {
 	actions as accessActions,
 	load as accessLoad
@@ -30,9 +34,8 @@ import { GET as oldPhoto } from '../../src/routes/epk/[did]/[rkey]/photos/[cid]/
 import { GET as oldList } from '../../src/routes/projects/[slug]/epk/+server.ts';
 import { load as publicKit } from '../../src/routes/projects/[slug]/press-kits/[rkey]/+page.server.ts';
 import { grantKey, type PressKit } from '../../src/lib/server/services/epk.ts';
-import type { ProjectView } from '../../src/lib/types.ts';
+import type { ProjectView, Viewer } from '../../src/lib/types.ts';
 import { TestNetwork } from './network.ts';
-import { flagsOff } from '../../src/lib/testing/flags.ts';
 
 /** A 1x1 PNG. */
 const PNG = Uint8Array.from(
@@ -276,18 +279,20 @@ describe('shared press kits on a real atproto spaces network', () => {
 		const [neon, remy, pat] = [await net.viewer('neon'), await net.viewer('remy'), await net.viewer('pat')];
 		const night = await project('Night Shift', ['neon', 'remy']);
 		const slug = night.slug;
-		const locals = (viewer: typeof neon | null) => ({ app: net.app, viewer, log: silentLogger, flags: flagsOff });
 
-		/** A handler's result as a promise, so a redirect it throws, even synchronously, rejects it. */
-		const handled = async <T>(run: () => T | Promise<T>): Promise<T> => run();
+		const at = (viewer: Viewer | null, url: string, params: Record<string, string> = {}): RouteEventInit => ({
+			app: net.app,
+			viewer,
+			url,
+			params
+		});
 
-		const post = (path: string, viewer: typeof neon, fields: [string, string][], params: Record<string, string>) => {
-			const url = new URL(`http://127.0.0.1${path}`);
-			const body = new FormData();
+		const post = (path: string, viewer: Viewer, fields: [string, string][], params: Record<string, string>) => {
+			const form: Record<string, string[]> = {};
 
-			for (const [name, value] of fields) body.append(name, value);
+			for (const [name, value] of fields) (form[name] ??= []).push(value);
 
-			return { params, url, request: new Request(url, { method: 'POST', body }), locals: locals(viewer) };
+			return { ...at(viewer, path, params), form };
 		};
 
 		const kitForm = (headline: string, bio: string, cid = ''): [string, string][] => [
@@ -298,8 +303,9 @@ describe('shared press kits on a real atproto spaces network', () => {
 			['preset', 'review']
 		];
 
-		const created = await handled(() =>
-			newKit.publish(post(`/dashboard/projects/${slug}/press-kits/new`, neon, kitForm('First', 'First bio'), { slug }))
+		const created = await callRoute(
+			newKit.publish,
+			post(`/dashboard/projects/${slug}/press-kits/new`, neon, kitForm('First', 'First bio'), { slug })
 		).catch((cause: unknown) => cause);
 
 		if (!isRedirect(created)) throw new Error('publishing a new press kit should redirect to it');
@@ -308,62 +314,60 @@ describe('shared press kits on a real atproto spaces network', () => {
 		const page = `/dashboard/projects/${slug}/press-kits/${rkey}`;
 		const params = { slug, rkey };
 
-		const editing = (viewer: typeof neon) =>
-			editorLoad({ params, url: new URL(`http://x${page}`), locals: locals(viewer) });
+		const editing = (viewer: Viewer) => loadRoute<EditorPage>(editorLoad, at(viewer, page, params));
 
 		/** The editor's form as `viewer` opens it now, filled in: it carries the published version it shows. */
-		const opened = async (viewer: typeof neon, headline: string, bio: string) =>
+		const opened = async (viewer: Viewer, headline: string, bio: string) =>
 			kitForm(headline, bio, (await editing(viewer)).values.cid);
 
 		// Links pasted before the move keep working.
-		await expect(
-			handled(() => oldKit({ params: { did: neon.did, rkey }, url: new URL('http://x/'), locals: locals(null) }))
-		).rejects.toMatchObject({
+		await expect(callRoute(oldKit, at(null, '/', { did: neon.did, rkey }))).rejects.toMatchObject({
 			status: 308,
 			location: `/projects/${slug}/press-kits/${rkey}`
 		});
-		await expect(
-			handled(() =>
-				oldPhoto({ params: { did: net.rootDid, rkey, cid: 'bafy' }, url: new URL('http://x/'), locals: locals(null) })
-			)
-		).rejects.toMatchObject({ status: 308, location: `/projects/${slug}/press-kits/${rkey}/photos/bafy` });
-		await expect(handled(() => oldList({ params: { slug }, url: new URL('http://x/?print=1') }))).rejects.toMatchObject(
-			{
-				status: 308,
-				location: `/projects/${slug}/press-kits?print=1`
-			}
-		);
+		await expect(callRoute(oldPhoto, at(null, '/', { did: net.rootDid, rkey, cid: 'bafy' }))).rejects.toMatchObject({
+			status: 308,
+			location: `/projects/${slug}/press-kits/${rkey}/photos/bafy`
+		});
+		await expect(callRoute(oldList, at(null, '/?print=1', { slug }))).rejects.toMatchObject({
+			status: 308,
+			location: `/projects/${slug}/press-kits?print=1`
+		});
 
 		// Remy saves a draft, then drops it.
 		const remyForm = await opened(remy, 'Remy', 'Remy bio');
-		await expect(handled(() => editorActions.save(post(page, remy, remyForm, params)))).rejects.toMatchObject({
+		await expect(callRoute(editorActions.save, post(page, remy, remyForm, params))).rejects.toMatchObject({
 			status: 303,
 			location: `${page}?notice=saved`
 		});
 
 		expect(await editing(remy)).toMatchObject({ draft: { status: 'current' }, values: { headline: 'Remy' } });
 		expect(await editing(neon)).toMatchObject({ draft: null, others: [{ author: { did: remy.did } }] });
-		await expect(handled(() => editorActions.discard(post(page, remy, [], params)))).rejects.toMatchObject({
+		await expect(callRoute(editorActions.discard, post(page, remy, [], params))).rejects.toMatchObject({
 			location: `${page}?notice=discarded`
 		});
 		expect(await editing(remy)).toMatchObject({ draft: null, values: { headline: 'First' } });
 
 		// Both change the headline and bio; Neon publishes first, so Remy's draft is behind.
 		const before = await opened(remy, 'Remy', 'Remy bio');
-		await expect(handled(() => editorActions.save(post(page, remy, before, params)))).rejects.toMatchObject({
+		await expect(callRoute(editorActions.save, post(page, remy, before, params))).rejects.toMatchObject({
 			location: `${page}?notice=saved`
 		});
 		const neonForm = await opened(neon, 'Neon', 'Neon bio');
-		await expect(handled(() => editorActions.publish(post(page, neon, neonForm, params)))).rejects.toMatchObject({
+		await expect(callRoute(editorActions.publish, post(page, neon, neonForm, params))).rejects.toMatchObject({
 			location: `${page}?notice=published`
 		});
 		expect(await editing(remy)).toMatchObject({ draft: { status: 'behind' } });
 
 		// The form Remy still has open shows the version before Neon's, so saving it would take Neon's back: reload.
-		expect(await editorActions.publish(post(page, remy, before, params))).toMatchObject({ status: 409 });
+		expect(await callRoute(editorActions.publish, post(page, remy, before, params))).toMatchObject({ status: 409 });
 
 		// Reloaded, publishing asks about both fields.
-		const conflict = await editorActions.publish(post(page, remy, await opened(remy, 'Remy', 'Remy bio'), params));
+		const conflict = await callRoute(
+			editorActions.publish,
+			post(page, remy, await opened(remy, 'Remy', 'Remy bio'), params)
+		);
+
 		expect(conflict).toMatchObject({
 			conflicts: [
 				{ field: 'headline', published: 'Neon', previous: 'First', draft: 'Remy' },
@@ -378,7 +382,7 @@ describe('shared press kits on a real atproto spaces network', () => {
 			['overwrite', 'headline']
 		] satisfies [string, string][];
 
-		await expect(handled(() => editorActions.resolve(post(page, remy, resolved, params)))).rejects.toMatchObject({
+		await expect(callRoute(editorActions.resolve, post(page, remy, resolved, params))).rejects.toMatchObject({
 			location: `${page}?notice=published`
 		});
 		const root = await net.app.core.root();
@@ -388,21 +392,22 @@ describe('shared press kits on a real atproto spaces network', () => {
 		});
 
 		// Pat asks; Remy, who didn't make it, lets them in; then the press kit shows them the rest.
-		const asked = await askActions.request(
+		const asked = await callRoute(
+			askActions.request,
 			post(`/dashboard/access/${slug}/${rkey}`, pat, [['message', 'For a booking']], params)
 		);
 
 		expect(asked).toMatchObject({ requested: 'pending' });
-		const access = await accessLoad({ params, url: new URL(`http://x${page}/access`), locals: locals(remy) });
+		const access = await loadRoute<AccessPage>(accessLoad, at(remy, `${page}/access`, params));
 		const [request] = access.requests;
 		expect(request).toMatchObject({ requester: { did: pat.did }, message: 'For a booking' });
-		expect(await accessActions.approve(post(`${page}/access`, remy, [['request', request.uri]], params))).toMatchObject(
-			{
-				success: expect.stringContaining('Approved')
-			}
-		);
+		expect(
+			await callRoute(accessActions.approve, post(`${page}/access`, remy, [['request', request.uri]], params))
+		).toMatchObject({
+			success: expect.stringContaining('Approved')
+		});
 
-		const shown = (viewer: typeof neon | null) => publicKit({ params, locals: locals(viewer) });
+		const shown = (viewer: Viewer | null) => callRoute(publicKit, at(viewer, page, params));
 		expect(await shown(pat)).toMatchObject({
 			access: { kind: 'granted' },
 			content: { updatedAt: expect.any(String) },
@@ -414,19 +419,13 @@ describe('shared press kits on a real atproto spaces network', () => {
 		await shown(remy);
 		const kits = `/dashboard/projects/${slug}/press-kits`;
 
-		const receipts = async (viewer: typeof neon) =>
-			(
-				await kitsLoad({
-					url: new URL(`http://x${kits}`),
-					locals: locals(viewer),
-					parent: async () => ({ project: night })
-				})
-			).views;
+		const receipts = async (viewer: Viewer) =>
+			(await loadRoute<KitsPage>(kitsLoad, { ...at(viewer, kits, { slug }), parent: { project: night } })).views;
 
 		const [receipt, ...others] = await receipts(remy);
 		expect(others).toEqual([]);
 		expect(receipt).toMatchObject({ viewer: { did: pat.did }, epk: { rkey, title: 'Night Shift' } });
-		expect(await kitsActions.forgetView(post(kits, neon, [['view', receipt.id]], { slug }))).toMatchObject({
+		expect(await callRoute(kitsActions.forgetView, post(kits, neon, [['view', receipt.id]], { slug }))).toMatchObject({
 			success: 'View deleted.'
 		});
 		expect(await receipts(remy)).toEqual([]);
