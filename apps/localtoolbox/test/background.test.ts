@@ -10,7 +10,7 @@
 // installed over an older version.
 import { describe, it, expect, vi } from 'vitest';
 import { createChrome, type ChromeMock, type PageReply, type Seed } from './helpers/chrome.ts';
-import { flush } from './helpers/flush.ts';
+import { flush, settle } from './helpers/flush.ts';
 import { addPageApis, type PageApis } from './helpers/page-apis.ts';
 import type { GatePagePrefs, WalkGateAnswer } from '$lib/types';
 
@@ -235,7 +235,7 @@ describe('the sign-in the offscreen page cannot walk', () => {
 		);
 
 		await vi.advanceTimersByTimeAsync(300);
-		expect(await trip).toBe(true);
+		expect(await settle(trip)).toEqual({ status: 'fulfilled', value: true });
 		expect(chrome.tabs.create).toHaveBeenCalledWith({ url: AUTHORIZE, active: false });
 	});
 

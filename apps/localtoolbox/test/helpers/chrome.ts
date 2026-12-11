@@ -312,7 +312,10 @@ export function createChrome({
 	// Delivers a message to chrome.runtime.onMessage listeners the way Chrome
 	// does for a `chrome.tabs.sendMessage` from a panel: resolves with the
 	// first listener's response (synchronous via sendResponse, or async when
-	// the listener returned true), or undefined when nobody answers.
+	// the listener returned true), or undefined when nobody answers. A
+	// listener that kept the channel open and then threw never answers, which
+	// a panel would wait out for good, so here the error that went unhandled
+	// fails the question at once rather than leaving the test to its timeout.
 	function testSendMessage<Request extends PageRequest>(
 		message: Request,
 		sender?: chrome.runtime.MessageSender
@@ -322,13 +325,14 @@ export function createChrome({
 		message: DeliveredMessage,
 		sender: chrome.runtime.MessageSender = { id: 'test' }
 	): Promise<PageReply> {
-		return new Promise((resolve) => {
+		return new Promise((resolve, reject) => {
 			let answered = false;
 			let keepOpen = false;
 
 			const sendResponse = (response?: PageReply) => {
 				if (answered) return;
 				answered = true;
+				process.off('unhandledRejection', reject);
 				resolve(response);
 			};
 
@@ -336,7 +340,10 @@ export function createChrome({
 				if (listener(message, sender, sendResponse) === true) keepOpen = true;
 			}
 
-			if (!answered && !keepOpen) resolve(undefined);
+			if (answered) return;
+
+			if (keepOpen) process.once('unhandledRejection', reject);
+			else resolve(undefined);
 		});
 	}
 
