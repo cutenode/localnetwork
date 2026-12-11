@@ -1,4 +1,4 @@
-import type { BrowserContext, Page, Route } from '@playwright/test';
+import type { BrowserContext, Locator, Page, Route } from '@playwright/test';
 import headline from '../../src/lib/headline.json' with { type: 'json' };
 import { z } from 'zod';
 import { APP_PORT, PDS_PORT } from '../ports.ts';
@@ -45,6 +45,17 @@ test.beforeEach(({ context }) => keepPdsCookies(context));
  * fallback sends the browser back to it.
  */
 const hydrated = (page: Page) => expect(page.locator('html')).toHaveAttribute('data-hydrated', '');
+
+/**
+ * Clicks a form's `button` and waits for the server to answer what it sent. A save that changes what the directory
+ * serves waits for HappyView to read it first, up to INDEX_WAIT_MS (src/lib/server/happyview/indexed.ts), as long as
+ * an assertion's own timeout, so what the page says after one is only checked once it has answered.
+ */
+async function submit(button: Locator) {
+	const answered = button.page().waitForResponse((response) => response.request().method() === 'POST');
+	await button.click();
+	await answered;
+}
 
 /** The entry in a ResponsiveTable that mentions `text`: its row in a table on a desktop, its card on a phone. */
 const entry = (page: Page, text: string) =>
@@ -497,7 +508,7 @@ test.describe('signed in', () => {
 		await expect(page.getByText(/Listed in Find DJs since/)).toBeVisible();
 		await expectAccessible(page);
 		page.once('dialog', (dialog) => dialog.accept());
-		await page.getByRole('button', { name: 'Take out of Find DJs' }).click();
+		await submit(page.getByRole('button', { name: 'Take out of Find DJs' }));
 		await expect(page.getByText('Taken out of Find DJs')).toBeVisible();
 		// The directory drops them once it has read the listing's deletion.
 		await expect(async () => {
@@ -510,7 +521,7 @@ test.describe('signed in', () => {
 		await expect(page.getByRole('heading', { level: 1, name: 'Your profile' })).toBeVisible();
 		await expectAccessible(page);
 		await page.getByRole('checkbox', { name: 'Take inquiries' }).check();
-		await page.getByRole('button', { name: 'Save profile' }).click();
+		await submit(page.getByRole('button', { name: 'Save profile' }));
 		await expect(page.getByText('Saved. Your profile shows the changes now.')).toBeVisible();
 		await page.getByRole('button', { name: 'Ask to be listed' }).click();
 		await expect(page.getByText('Sent to staff. Nothing needed from you.')).toBeVisible();
@@ -522,7 +533,7 @@ test.describe('signed in', () => {
 		await expect(page.getByText('Hypnotic techno for the last hours of the night')).toBeVisible();
 		await expectAccessible(page);
 		await page.getByRole('radio', { name: 'Approve and list' }).check();
-		await page.getByRole('button', { name: 'Submit decision' }).click();
+		await submit(page.getByRole('button', { name: 'Submit decision' }));
 		await expect(page.getByText('Approved and listed in Find DJs')).toBeVisible();
 
 		await page.goto('/djs?q=neon');
@@ -657,7 +668,7 @@ test.describe('signed in', () => {
 		await signIn(page, 'ada.test', 'ada-pass', '/admin/verifications?subject=neon.test');
 		await expect(page.getByLabel('Handle or DID')).toHaveValue('neon.test');
 		await expectAccessible(page);
-		await page.getByRole('button', { name: 'Verify', exact: true }).click();
+		await submit(page.getByRole('button', { name: 'Verify', exact: true }));
 		await expect(page.getByText('Verified @neon.test as “Neon”')).toBeVisible();
 		const row = entry(page, '@neon.test');
 		await expect(row.getByText('Verified', { exact: true })).toBeVisible();
@@ -666,7 +677,7 @@ test.describe('signed in', () => {
 		await page.goto('/admin/verifications');
 		page.once('dialog', (dialog) => dialog.accept());
 		await hydrated(page);
-		await row.getByRole('button', { name: 'Remove' }).click();
+		await submit(row.getByRole('button', { name: 'Remove' }));
 		await expect(page.getByText('Verification removed')).toBeVisible();
 		await expect(row).toHaveCount(0);
 	});
@@ -734,7 +745,7 @@ test.describe('signed in', () => {
 
 		// milo.test and pat.test follow neon.test from the seed data, so this is someone who doesn't yet.
 		await signIn(page, 'kestrel.test', 'kestrel-pass', '/@neon.test');
-		await page.getByRole('button', { name: /^Follow \d/ }).click();
+		await submit(page.getByRole('button', { name: /^Follow \d/ }));
 		await expect(page.getByRole('button', { name: /^Following \d/ })).toHaveAttribute('aria-pressed', 'true');
 		await expectAccessible(page);
 
@@ -745,7 +756,7 @@ test.describe('signed in', () => {
 		// Each browser runs against the same network, so the fan unfollows again.
 		await page.goto('/@neon.test');
 		await hydrated(page);
-		await page.getByRole('button', { name: /^Following \d/ }).click();
+		await submit(page.getByRole('button', { name: /^Following \d/ }));
 		await expect(page.getByRole('button', { name: /^Follow \d/ })).toHaveAttribute('aria-pressed', 'false');
 	});
 
@@ -780,7 +791,7 @@ test.describe('signed in', () => {
 		// The e2e network has no geocoder, so this stands in for picking Berlin from the city search.
 		await page.locator('input[name="latE6"]').evaluate((input: HTMLInputElement) => (input.value = '52520000'));
 		await page.locator('input[name="lngE6"]').evaluate((input: HTMLInputElement) => (input.value = '13405000'));
-		await page.getByRole('button', { name: 'Announce show' }).click();
+		await submit(page.getByRole('button', { name: 'Announce show' }));
 		// Saving stays on the show and says so, with the way to where it's listed.
 		await expect(page.getByRole('status').filter({ hasText: 'Announced.' })).toBeVisible();
 		await expect(page.getByRole('link', { name: "See it on Neon's page" })).toHaveAttribute('href', '/@neon.test');
@@ -791,7 +802,7 @@ test.describe('signed in', () => {
 
 		await page.goto(show);
 		await page.getByLabel('This show is cancelled').check();
-		await page.getByRole('button', { name: 'Save changes' }).click();
+		await submit(page.getByRole('button', { name: 'Save changes' }));
 		await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
 		await onProfile(() => expect(listed).toContainText('Cancelled', { timeout: 2_000 }));
 
@@ -800,7 +811,7 @@ test.describe('signed in', () => {
 		// page's scripts.
 		await hydrated(page);
 		await page.getByRole('button', { name: 'Delete…' }).click();
-		await page.getByRole('button', { name: 'Delete show' }).click();
+		await submit(page.getByRole('button', { name: 'Delete show' }));
 		await expect(page).toHaveURL('/@neon.test#shows');
 		await hydrated(page);
 		await onProfile(() => expect(listed).toHaveCount(0, { timeout: 2_000 }));
