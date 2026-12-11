@@ -40,7 +40,7 @@ fn number(heard: &RoleValues, role: Role) -> Option<f64> {
 }
 
 /// The key a track was heard in, if it was.
-fn heard_key(heard: &RoleValues) -> Option<Camelot> {
+pub fn heard_key(heard: &RoleValues) -> Option<Camelot> {
     match heard.get(&Role::Key)? {
         FieldValue::String(code) => Camelot::parse(code),
         _ => None,
