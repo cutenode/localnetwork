@@ -1,4 +1,4 @@
-//! `plugin check`: whether a plugin locallibrary doesn't ship would run, given with
+//! `plugin try`: whether a plugin locallibrary doesn't ship would run, given with
 //! `--dev-plugin`.
 
 use std::ffi::OsString;
@@ -10,65 +10,97 @@ use anyhow::Result;
 use console::style;
 use locallibrary::Error;
 use locallibrary::api::RpcFailure;
-use locallibrary::plugin::{Launch, Options, PluginSpec, Plugins, Reads};
+use locallibrary::plugin::{Launch, Options, PluginSpec, Plugins, Reads, third_party_problems};
 use locallibrary::progress::Ctx;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::output::{Outcome, Output, dim, ok};
+use crate::jobs_cmd::usage;
+use crate::output::{Outcome, Output, dim, ok, warn};
 use crate::plugins;
 
-/// What `plugin check` found.
+/// What `plugin try` found.
 #[derive(Serialize)]
 struct Checked {
-    id: String,
-    version: String,
+    /// None when its manifest can't be read as one.
+    id: Option<String>,
+    version: Option<String>,
     /// The features it and locallibrary both have, once it has shaken hands: none when it hasn't.
     features: Vec<String>,
     /// What keeps it from running: none when it would.
     problems: Vec<String>,
+    /// The manifest's keys this locallibrary doesn't know (`contributes.comands`): a newer one's,
+    /// or typos. It runs without them.
+    unknown: Vec<String>,
 }
 
 /// Checks the plugin `manifest` describes, run as `program` (its arguments after it), as
 /// `--dev-plugin` would run it: its manifest by a third party's rules and beside the plugins
-/// locallibrary ships, then the program started without a store, given nothing (every callback
-/// refused, see [`Options::isolated`]), to shake hands (an account plugin is its manifest alone,
-/// which nothing starts). Exits with 4 when it wouldn't run.
+/// locallibrary ships, listing every rule it breaks, then the program started without a store,
+/// given nothing (every callback refused, see [`Options::isolated`]), to shake hands. An account
+/// plugin is its manifest alone, which needs no program and nothing starts. Keys its manifest has
+/// that locallibrary doesn't know are warnings, since a newer locallibrary's may be among them.
+/// Exits with 4 when it wouldn't run, a manifest parse error (its syntax, or a capability there
+/// isn't) included.
 pub fn check(manifest: &Path, program: Vec<OsString>, out: Output) -> Result<ExitCode> {
-    let m = plugins::dev_manifest(manifest)?;
-    let mut program = program.into_iter();
-    let launch = Launch {
-        program: program.next().map(PathBuf::from).expect("clap requires a program"),
-        args: program.collect(),
-        env_remove: plugins::ENV_REMOVE.map(OsString::from).to_vec(),
-    };
-    let mut checked =
-        Checked { id: m.id.clone(), version: m.version.clone(), features: Vec::new(), problems: Vec::new() };
-    let hosted = PluginSpec::third_party(m.clone(), launch)
-        .and_then(|spec| Plugins::new(vec![spec], Arc::new(NoReads), options()));
-    match hosted {
-        Err(e) => checked.problems.push(e.to_string()),
-        Ok(hosted) => {
-            checked.problems.extend(plugins::unfit_beside_shipped(&m));
-            if !m.is_account_plugin() {
-                match hosted.start(&m.id) {
-                    Ok(features) => checked.features = features,
-                    Err(e) => checked.problems.push(e.to_string()),
-                }
-            }
-            hosted.shutdown();
+    let m = match plugins::dev_manifest(manifest) {
+        Ok(m) => m,
+        Err(e @ Error::Parse { .. }) => {
+            let checked = Checked {
+                id: None,
+                version: None,
+                features: Vec::new(),
+                problems: vec![e.to_string()],
+                unknown: Vec::new(),
+            };
+            return Ok(out.report(&checked, Outcome::Problems, render));
         }
+        Err(e) => return Err(e.into()),
+    };
+    let mut program = program.into_iter();
+    let first = program.next().map(PathBuf::from);
+    if first.is_none() && !m.is_account_plugin() {
+        return Err(usage(format!(
+            "the {} plugin runs a program: give it after the manifest (locallibrary plugin try {} ./my-plugin)",
+            m.id,
+            manifest.display()
+        )));
+    }
+    let mut checked = Checked {
+        id: Some(m.id.clone()),
+        version: Some(m.version.clone()),
+        features: Vec::new(),
+        problems: third_party_problems(&m),
+        unknown: m.unknown().to_vec(),
+    };
+    checked.problems.extend(plugins::unfit_beside_shipped(&m));
+    if checked.problems.is_empty() && !m.is_account_plugin() {
+        let launch = Launch {
+            program: plugins::dev_program(&first.expect("a plugin that isn't an account plugin has one")),
+            args: program.collect(),
+            env_remove: plugins::ENV_REMOVE.map(OsString::from).to_vec(),
+        };
+        let hosted = PluginSpec::third_party(m.clone(), launch)
+            .and_then(|spec| Plugins::new(vec![spec], Arc::new(NoReads), options()))?;
+        match hosted.start(&m.id) {
+            Ok(features) => checked.features = features,
+            Err(e) => checked.problems.push(e.to_string()),
+        }
+        hosted.shutdown();
     }
     let outcome = if checked.problems.is_empty() { Outcome::Applied } else { Outcome::Problems };
     Ok(out.report(&checked, outcome, render))
 }
 
 fn render(c: &Checked) {
-    if c.problems.is_empty() {
-        ok(format!("the {} plugin {} would run", c.id, c.version));
+    if let (true, Some(id), Some(version)) = (c.problems.is_empty(), &c.id, &c.version) {
+        ok(format!("the {id} plugin {version} would run"));
     }
     for problem in &c.problems {
         say!("{} {problem}", style("✗").red().bold());
+    }
+    for key in &c.unknown {
+        warn(format!("{key} isn't a key this locallibrary knows (a newer one's, or a typo)"));
     }
     if !c.features.is_empty() {
         say!("  {} {}", dim("features"), c.features.join(", "));
@@ -85,7 +117,7 @@ struct NoReads;
 
 impl Reads for NoReads {
     fn read(&self, method: &str, _: Value, _: &Ctx<'_>) -> std::result::Result<Value, RpcFailure> {
-        Err(Error::Invalid(format!("`plugin check` gives a plugin nothing to read, {method} included")).into())
+        Err(Error::Invalid(format!("`plugin try` gives a plugin nothing to read, {method} included")).into())
     }
 }
 

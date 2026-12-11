@@ -224,12 +224,22 @@ fn check_built_in(m: &Manifest) -> Result<()> {
     if !cfg!(debug_assertions) {
         return Ok(());
     }
-    m.validate(true).map_err(|e| Error::invalid(format!("the {} plugin's manifest: {e}", m.id)))
+    m.validate(true).map_err(|e| manifest_error(m, e))
 }
 
 /// [`Manifest::validate`] for a plugin locallibrary doesn't ship (see [`PluginSpec::third_party`]).
 fn check_third_party(m: &Manifest) -> Result<()> {
-    m.validate(false).map_err(|e| Error::invalid(format!("the {} plugin's manifest: {e}", m.id)))
+    m.validate(false).map_err(|e| manifest_error(m, e))
+}
+
+/// Each rule `m`, a plugin locallibrary doesn't ship, breaks (see [`Manifest::problems`]).
+pub fn third_party_problems(m: &Manifest) -> Vec<String> {
+    m.problems(false).into_iter().map(|e| manifest_error(m, e).to_string()).collect()
+}
+
+/// `e`, about `m`'s manifest.
+fn manifest_error(m: &Manifest, e: loclib_plugin::ManifestError) -> Error {
+    Error::invalid(format!("the {} plugin's manifest: {e}", m.id))
 }
 
 /// How the host runs plugins.

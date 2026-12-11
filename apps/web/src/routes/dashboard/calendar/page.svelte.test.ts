@@ -2,7 +2,7 @@ import { page } from 'vitest/browser';
 import { expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import type { NightRow } from '#lib/home.ts';
-import type { ProjectView, Viewer } from '#lib/types.ts';
+import type { Viewer } from '#lib/types.ts';
 import Page from './+page.svelte';
 import type { PageProps } from './$types';
 
@@ -27,15 +27,12 @@ const night = (title: string, date: string, overrides: Partial<NightRow> = {}): 
 
 const nights = (rows: NightRow[], failed = false) => Promise.resolve({ nights: rows, more: 0, failed });
 
-// SAFETY: the page reads only an act's slug and status.
-const act = { slug: 'neon-tide', status: 'active' } as ProjectView;
-
 const base: PageProps['data'] = {
 	viewer,
 	pendingRequests: 0,
 	unread: 0,
 	sections: Promise.resolve({ performer: true, promoter: false }),
-	projects: Promise.resolve([act]),
+	projects: Promise.resolve([]),
 	waiting: 0,
 	needs: [],
 	access: Promise.resolve([]),
@@ -67,18 +64,18 @@ it('groups nights by month, soonest first, and flags inquiries that clash', asyn
 	expect(page.getByText(/inquiries on this night/).elements()).toHaveLength(1);
 });
 
-it('offers a DJ with an act a show to announce when nothing is coming up', async () => {
+it('offers a DJ a show to announce when nothing is coming up', async () => {
 	await open({});
 
 	await expect.element(page.getByText('No nights coming up')).toBeInTheDocument();
 	await expect
 		.element(page.getByRole('link', { name: 'Announce a show' }))
-		.toHaveAttribute('href', '/dashboard/projects/neon-tide/shows/new');
+		.toHaveAttribute('href', '/dashboard/shows/new');
 	await expect.element(page.getByRole('link', { name: 'Plan a show' })).not.toBeInTheDocument();
 });
 
 it('offers a promoter a show to plan and DJs to find', async () => {
-	await open({ sections: Promise.resolve({ performer: false, promoter: true }), projects: Promise.resolve([]) });
+	await open({ sections: Promise.resolve({ performer: false, promoter: true }) });
 
 	await expect
 		.element(page.getByRole('link', { name: 'Plan a show' }))

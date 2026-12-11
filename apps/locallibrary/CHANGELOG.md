@@ -492,7 +492,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   your contact details and the player models you play on, each shown before it's applied. It asks in
   a terminal, and takes flags with `--yes` elsewhere. Commands run before there's a store suggest
   it.
-- **Releases.** Prebuilt binaries for macOS (Apple silicon and Intel), Linux (x86_64) and
+- **Releases.** Prebuilt binaries for macOS (Apple silicon), Linux (x86_64) and
   Windows (x86_64), with shell and PowerShell installers and a Homebrew formula.
 - **Smaller builds.** Cargo features: `account` (the Atmosphere account and publishing, in the
   library and the CLI), `tui` (the player) and `playback` (its audio output, and ALSA on Linux),

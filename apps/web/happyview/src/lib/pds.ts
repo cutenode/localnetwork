@@ -131,6 +131,31 @@ export async function fetchThrough(uris: readonly string[]): Promise<Map<string,
 	return found;
 }
 
+/** The records of `listed`, but for any its PDS lists under another account's or collection's URI. */
+const own = (listed: Json[], did: string, collection: string) =>
+	listed
+		.flatMap((record) => view(record) ?? [])
+		.filter((record) => record.uri.startsWith(`at://${did}/${collection}/`));
+
+/**
+ * `did`'s records of `collection` as its PDS lists them now, last record key first, its first 100. Never the index's, and
+ * fails when the PDS doesn't answer, for a decision a stale or missing answer would get wrong. `collection` is never a
+ * caller's.
+ */
+export async function listLive(did: string, collection: string): Promise<recordView[]> {
+	const page = await pdsReader().call(did, 'listRecords', [
+		['collection', collection],
+		['limit', 100],
+		['reverse', 'false']
+	]);
+
+	const listed = page?.records;
+
+	if (!isArray(listed)) throw new Error(`could not list ${collection} at the account's PDS`);
+
+	return own(listed, did, collection);
+}
+
 /**
  * `did`'s records of `collection` from its PDS, as listRecords pages the index: last record key first, at most `limit`,
  * after `cursor` (the last record key of the page before), with the cursor for the next page when there is one.
@@ -162,9 +187,7 @@ export async function listThrough(
 
 	// Only the account's own records of the collection: a PDS can list anything, and the public query would pass on a
 	// record it lists under the root's or another account's URI as that account's.
-	const out = listed
-		.flatMap((record) => view(record) ?? [])
-		.filter((record) => record.uri.startsWith(`at://${did}/${collection}/`));
+	const out = own(listed, did, collection);
 
 	// A full page from the PDS means there may be more, however many of its records were left out.
 	const more = out.length > limit || (listed.length === 100 && page?.cursor != null);

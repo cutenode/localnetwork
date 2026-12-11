@@ -1,0 +1,13 @@
+{
+	"$schema": "../setup.schema.json",
+	"needs": [
+		{ "name": "hpy", "probe": ["hpy", "--version"], "install": "brew install happyproto/tap/hpy" },
+		{
+			"name": "Docker",
+			"probe": ["docker", "info"],
+			"install": "start Docker or OrbStack (brew install --cask orbstack), which `pnpm dev` runs HappyView in"
+		}
+	],
+	"steps": ["pnpm install", "pnpm -C apps/web generate", "pnpm -C apps/web happyview:types"],
+	"next": "`pnpm dev`, then open http://127.0.0.1:5173"
+}

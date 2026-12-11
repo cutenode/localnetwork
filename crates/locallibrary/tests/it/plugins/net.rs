@@ -87,7 +87,10 @@ fn a_plugin_given_nothing_calls_back_for_nothing() {
     let ensure = json!({ "call": "accounts/ensure", "params": { "type": "google", "scopes": [] } });
     let ensured = f.echo_params(ensure).unwrap();
     for (method, refused) in [("net/fetch", fetched), ("drive.library", read), ("accounts/ensure", ensured)] {
-        let why = format!("the echo plugin is given nothing to call back for here, {method} included");
+        let why = format!(
+            "it asked for {method}, and a plugin being tried is given nothing to read, fetch or sign in with: run it \
+             with --dev-plugin"
+        );
         assert_eq!((&refused["error"]["data"]["kind"], &refused["error"]["message"]), (&json!("denied"), &json!(why)));
     }
     assert!(server.got().is_empty(), "{:?}", server.got());

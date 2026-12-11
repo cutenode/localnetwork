@@ -689,24 +689,67 @@ impl Manifest {
         !self.contributes.account_types.is_empty()
     }
 
-    /// Checks what parsing doesn't: names, titles, versions, capabilities, schemas and settings.
-    /// `built_in`: the host ships this plugin itself, so its commands and operations may have
-    /// places of their own on the command line (`cli`), its account type may use Local Network's
-    /// token exchange, and a key it doesn't know is a mistake, refused (another plugin's is left
-    /// out, see [`Manifest::unknown`]).
+    /// Checks what parsing doesn't: names, titles, versions, capabilities, schemas and settings,
+    /// answering the first rule it breaks (see [`Manifest::problems`]). `built_in`: the host ships
+    /// this plugin itself, so its commands and operations may have places of their own on the
+    /// command line (`cli`), its account type may use Local Network's token exchange, and a key it
+    /// doesn't know is a mistake, refused (another plugin's is left out, see
+    /// [`Manifest::unknown`]).
     pub fn validate(&self, built_in: bool) -> Result<(), ManifestError> {
-        if let Some(key) = self.unknown.first().filter(|_| built_in) {
-            return Err(invalid(key, "isn't a key locallibrary knows"));
-        }
-        if !is_name(&self.id) {
-            return Err(invalid("id", format!("{:?} isn't a name: {NAME_RULE}", self.id)));
-        }
-        shown("name", &self.name)?;
-        Version::parse(&self.version).map_err(|e| invalid("version", e.to_string()))?;
+        self.problems(built_in).into_iter().next().map_or(Ok(()), Err)
+    }
+
+    /// Each rule of [`Manifest::validate`]'s this breaks, with the first place it breaks it: what
+    /// `plugin try` lists, so a plugin's author fixes them in one go.
+    pub fn problems(&self, built_in: bool) -> Vec<ManifestError> {
+        let rules = [
+            self.unknown
+                .first()
+                .filter(|_| built_in)
+                .map_or(Ok(()), |key| Err(invalid(key, "isn't a key locallibrary knows"))),
+            match is_name(&self.id) {
+                true => Ok(()),
+                false => Err(invalid("id", format!("{:?} isn't a name: {NAME_RULE}", self.id))),
+            },
+            shown("name", &self.name),
+            Version::parse(&self.version).map(drop).map_err(|e| invalid("version", e.to_string())),
+            self.protocol_fits(),
+            self.capabilities_fit(built_in),
+            self.places_fit(built_in),
+            hooks::account_types::validate(self, built_in),
+            hooks::accounts::validate(self),
+            hooks::analysis::validate(self),
+            hooks::commands::validate(self),
+            hooks::destinations::validate(self),
+            hooks::events::validate(self),
+            hooks::operations::validate(self),
+            hooks::panels::validate(self),
+            hooks::analyzers::validate(self),
+            hooks::atmosphere::validate(self, built_in),
+            hooks::checks::validate(self),
+            hooks::exporters::validate(self),
+            hooks::importers::validate(self),
+            hooks::providers::validate(self),
+            hooks::services::validate(self),
+            hooks::sources::validate(self),
+            hooks::themes::validate(self),
+            self.settings_fit(),
+            self.limits_fit(),
+        ];
+        rules.into_iter().filter_map(Result::err).collect()
+    }
+
+    /// `protocol` is a version range that includes this crate's [`PROTOCOL_VERSION`].
+    fn protocol_fits(&self) -> Result<(), ManifestError> {
         let protocol = VersionReq::parse(&self.protocol).map_err(|e| invalid("protocol", e.to_string()))?;
         if !protocol.matches(&Version::parse(PROTOCOL_VERSION).expect("PROTOCOL_VERSION is a version")) {
             return Err(invalid("protocol", format!("{:?} doesn't include {PROTOCOL_VERSION}", self.protocol)));
         }
+        Ok(())
+    }
+
+    /// Each capability is there once, and only a plugin the host ships deletes without a backup.
+    fn capabilities_fit(&self, built_in: bool) -> Result<(), ManifestError> {
         let mut granted = FxHashSet::default();
         if let Some((i, c)) = self.capabilities.iter().enumerate().find(|(_, c)| !granted.insert(*c)) {
             return Err(invalid(format!("capabilities[{i}]"), format!("{c} is there twice")));
@@ -717,14 +760,29 @@ impl Manifest {
                 "only plugins locallibrary ships delete without a backup",
             ));
         }
+        Ok(())
+    }
+
+    /// Only a plugin the host ships gives its commands and operations places of their own on the
+    /// command line (`cli`), each one or two names and used once. Another's run as
+    /// `locallibrary <id> <name>`.
+    fn places_fit(&self, built_in: bool) -> Result<(), ManifestError> {
         let c = &self.contributes;
-        let commands = c.commands.iter().enumerate().map(|(i, x)| ("contributes.commands", i, x.cli.as_deref()));
-        let operations = c.operations.iter().enumerate().map(|(i, x)| ("contributes.operations", i, x.cli.as_deref()));
+        let commands =
+            c.commands.iter().enumerate().map(|(i, x)| ("contributes.commands", i, &x.name, x.cli.as_deref()));
+        let operations =
+            c.operations.iter().enumerate().map(|(i, x)| ("contributes.operations", i, &x.name, x.cli.as_deref()));
         let mut places = FxHashSet::default();
-        for (at, i, cli) in commands.chain(operations).filter_map(|(at, i, cli)| Some((at, i, cli?))) {
+        for (at, i, name, cli) in commands.chain(operations).filter_map(|(at, i, n, cli)| Some((at, i, n, cli?))) {
             let at = format!("{at}[{i}].cli");
             if !built_in {
-                return Err(invalid(at, "only plugins locallibrary ships add CLI commands"));
+                return Err(invalid(
+                    at,
+                    format!(
+                        "only plugins locallibrary ships get a command of their own: leave cli out, and it runs as `locallibrary {} {name}`",
+                        self.id
+                    ),
+                ));
             }
             if !is_cli_path(cli) {
                 return Err(invalid(
@@ -736,26 +794,16 @@ impl Manifest {
                 return Err(invalid(at, format!("{cli:?} is used twice")));
             }
         }
-        hooks::account_types::validate(self, built_in)?;
-        hooks::accounts::validate(self)?;
-        hooks::analysis::validate(self)?;
-        hooks::commands::validate(self)?;
-        hooks::destinations::validate(self)?;
-        hooks::events::validate(self)?;
-        hooks::operations::validate(self)?;
-        hooks::panels::validate(self)?;
-        hooks::analyzers::validate(self)?;
-        hooks::atmosphere::validate(self, built_in)?;
-        hooks::checks::validate(self)?;
-        hooks::exporters::validate(self)?;
-        hooks::importers::validate(self)?;
-        hooks::providers::validate(self)?;
-        hooks::services::validate(self)?;
-        hooks::sources::validate(self)?;
-        hooks::themes::validate(self)?;
+        Ok(())
+    }
+
+    /// Each setting has a unique key and a title, choices only when it's an enum, and a default
+    /// that fits its type.
+    fn settings_fit(&self) -> Result<(), ManifestError> {
         let at = "contributes.settings";
-        unique_names(at, "key", c.settings.iter().map(|x| x.key.as_str()).enumerate())?;
-        for (i, x) in c.settings.iter().enumerate() {
+        let settings = &self.contributes.settings;
+        unique_names(at, "key", settings.iter().map(|x| x.key.as_str()).enumerate())?;
+        for (i, x) in settings.iter().enumerate() {
             shown(format!("{at}[{i}].title"), &x.title)?;
             let is_enum = x.kind == SettingType::Enum;
             if is_enum == x.choices.is_empty() {
@@ -772,6 +820,11 @@ impl Manifest {
                 ));
             }
         }
+        Ok(())
+    }
+
+    /// Each `[[net]]` limit is for a host it may talk to, once, at a rate the host can wait for.
+    fn limits_fit(&self) -> Result<(), ManifestError> {
         let mut limited = FxHashSet::default();
         for (i, x) in self.net.iter().enumerate() {
             let at = format!("net[{i}]");

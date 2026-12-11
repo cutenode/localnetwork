@@ -1,13 +1,21 @@
 import { nextNights, soon, withOthers } from '#lib/server/home.ts';
+import { performerUri } from '#lib/server/performer-uri.ts';
 import { requireViewer } from '#lib/server/http.ts';
 import { locallibraryStatus } from '#lib/server/locallibrary.ts';
 import { onboardingData } from '#lib/server/onboarding.ts';
 import type { PageServerLoad } from './$types';
 
+/**
+ * How long the overview holds its first paint for the next nights, longer than the rest: "Next up" is the largest
+ * thing on a phone's first screen, so it paints with the heading when the directory answers in time, and still
+ * streams in when it doesn't.
+ */
+const NIGHTS_MS = 500;
+
 export const load: PageServerLoad = async ({ locals, url, parent }) => {
 	const viewer = requireViewer(locals, url);
 	const { app } = locals;
-	const { projects, sections } = await parent();
+	const { sections } = await parent();
 
 	const threads = app.bookings.threadsFor(viewer.did);
 
@@ -30,14 +38,24 @@ export const load: PageServerLoad = async ({ locals, url, parent }) => {
 		([all, requests]) => ({ others: withOthers(all, requests, viewer.did), hasBookings: all.length > 0 })
 	);
 
+	// The DJ they are, unless their profile says they don't perform, whose shows are theirs.
+	const performers = Promise.resolve(sections).then(async (shown) => {
+		const own =
+			shown && !shown.performer
+				? null
+				: await app.performerRegistry.link(performerUri(app.rootDid, { kind: 'dj', did: viewer.did }));
+
+		return own ? [own] : [];
+	});
+
 	// Each streams on its own if it isn't ready at once: shows come from the directory, plans from the account's own
 	// server, and neither holds up the rest.
-	const nights = threads.then(async (all) => nextNights(locals, viewer, all, await projects, await sections));
+	const nights = threads.then(async (all) => nextNights(locals, viewer, all, await performers, await sections));
 
 	const [setup, said, next, steps, published] = await Promise.all([
 		soon(firstRun),
 		soon(summary),
-		soon(nights),
+		soon(nights, NIGHTS_MS),
 		soon(onboardingData(locals, viewer, profile, firstRun)),
 		soon(locallibraryStatus(locals, viewer))
 	]);

@@ -10,6 +10,10 @@ on:
         description: Whether to run the verify job (ci.yml's web paths, or on main web_integration's, for the sizes).
         type: boolean
         required: true
+      docs:
+        description: Whether to run the docs job (ci.yml's web_docs paths, when nothing else of web's changed).
+        type: boolean
+        required: true
       integration:
         description: Whether what the integration tests cover changed (ci.yml's web_integration paths).
         type: boolean
@@ -38,6 +42,10 @@ on:
         description: The commit a merge queue group's sizes are measured over, main's tip when its run started; empty otherwise.
         type: string
         required: true
+    secrets:
+      HPY_HV_API_KEY:
+        description: The HappyView deploy's key, which the happyview environment holds (see happyview-deploy.yml).
+        required: false
 
 permissions:
   contents: read
@@ -78,8 +86,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/web-install
       - run: pnpm format:check
       - name: Lexicon formatting
         working-directory: .
@@ -112,29 +119,10 @@ jobs:
         working-directory: apps/web
       - run: pnpm test:build
       - run: node scripts/bundle-sizes.ts . "$GITHUB_WORKSPACE/target/budgets"
-      # The base as in locallibrary-ci.yml's release-budgets job: a group's base, how many pull
-      # requests it holds, and their Budget-Raise trailers and bodies, or a pull request's.
       - id: base
-        working-directory: .
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          EVENT: ${{ github.event_name }}
-          NUMBER: ${{ github.event.pull_request.number }}
-          GROUP_BASE: ${{ inputs.group-base }}
-        run: |
-          if [ "$EVENT" = merge_group ]; then base=$GROUP_BASE; else base=$(git rev-parse HEAD^1); fi
-          git log --format='%(trailers:key=Budget-Raise)' "$base..HEAD" > "$RUNNER_TEMP/raises.md"
-          if [ "$EVENT" = merge_group ]; then
-            numbers=$(git log --first-parent --merges --format=%s "$base..HEAD" | sed -n 's/^Merge pull request #\([0-9]*\) .*/\1/p')
-            for number in $numbers; do gh api "repos/$GH_REPO/pulls/$number" --jq '.body // ""' >> "$RUNNER_TEMP/raises.md"; done
-            entries=$(git rev-list --first-parent --merges --count "$base..HEAD")
-          else
-            if [ "$EVENT" = pull_request ]; then gh api "repos/$GH_REPO/pulls/$NUMBER" --jq '.body // ""' >> "$RUNNER_TEMP/raises.md"; fi
-            entries=1
-          fi
-          echo "sha=$base" >> "$GITHUB_OUTPUT"
-          echo "entries=$entries" >> "$GITHUB_OUTPUT"
+        uses: ./.github/actions/budget-base
+        with:
+          group-base: ${{ inputs.group-base }}
       # A push to main only measures, for pull requests to compare with.
       - if: github.event_name != 'push'
         id: baseline
@@ -202,8 +190,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/web-install
       - uses: ./.github/actions/hpy
       - run: pnpm happyview:check
       - run: pnpm happyview:types
@@ -220,18 +207,15 @@ jobs:
           SCRIPT_INSTRUCTION_LIMIT: 750000
           SCRIPT_WALL_CLOCK_SECONDS: 10
 
-  # Production's HappyView on a push to main that changed what the deploy sends (ci.yml's web_deploy paths):
-  # scripts/happyview-deploy.ts uploads the dashboard's record scripts, has `hpy happyview deploy` send the project and
-  # install the plugins happyview.lock pins, then checks what HappyView serves, our lexicons' publishing, and that the
-  # queries read the root's data. It's part of main's checks, so the scripts are live before Railway ships the app that
-  # reads them. The key lives in the happyview environment, which only main can use, and only the deploy step gets it;
-  # its permissions are in the script's header.
-  happyview-deploy:
-    name: HappyView deploy
-    if: inputs.deploy
+  # A change to only the docs the app reads (ci.yml's web_docs): the tests of each file that reads them, and of
+  # everything that imports one, which `vitest related` follows. The files are every one tools/reads/reads.ts finds
+  # reading a web_docs file, which tools/queue/jobs.test.ts checks. The Markdown's spelling and links are
+  # repo-checks.yml's text job, which every pull request runs.
+  docs:
+    name: Docs tests
+    if: inputs.docs
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    environment: happyview
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -240,16 +224,25 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - uses: ./.github/actions/hpy
-      # Writes the project's lexicons and taxonomy, and fails on a happyview.lock that doesn't match happyview.toml
-      # before anything reaches the instance (deploy takes no --locked).
-      - run: pnpm happyview:check
-      - run: pnpm happyview:deploy
-        env:
-          HPY_HV_URL: https://happyview.localnetwork.computer
-          HPY_HV_API_KEY: ${{ secrets.HPY_HV_API_KEY }}
+      - uses: ./.github/actions/web-install
+      - run: pnpm exec playwright install chromium
+      - run: >-
+          pnpm exec vitest related --run --project server --project client
+          src/lib/bug-report.test.ts
+          src/lib/testing/link-matrix.ts
+          src/lib/tools/docs.test.ts
+          src/lib/tools/locallibrary.ts
+          src/lib/tools/localtoolbox.ts
+
+  # Production's HappyView on a push to main that changed what the deploy sends (ci.yml's web_deploy paths), in
+  # happyview-deploy.yml, which also runs on its own from main after the key changes:
+  # `gh workflow run happyview-deploy.yml -R cutenode/localnetwork --ref main`.
+  happyview-deploy:
+    name: HappyView
+    if: inputs.deploy
+    uses: ./.github/workflows/happyview-deploy.yml
+    secrets:
+      HPY_HV_API_KEY: ${{ secrets.HPY_HV_API_KEY }}
 
   integration:
     name: Integration (real spaces PDS) + coverage
@@ -266,13 +259,10 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/web-install
       - run: pnpm exec playwright install chromium
-      - name: Pull the HappyView and Postgres images (scripts/lib/happyview.ts)
-        run: |
-          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.25
-          docker pull postgres:17.11-alpine
+      - name: Pull the HappyView and Postgres images
+        run: pnpm happyview:pull
       # Each test's name as it finishes, so a run that stalls says where (LOC-688); the annotations as well. The stories
       # run here for coverage without comparing their screenshots (.storybook/screens-browser.ts).
       - run: pnpm test:coverage --reporter=verbose --reporter=github-actions
@@ -316,13 +306,10 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/web-install
       - run: pnpm exec playwright install chromium
-      - name: Pull the HappyView and Postgres images (scripts/lib/happyview.ts)
-        run: |
-          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.25
-          docker pull postgres:17.11-alpine
+      - name: Pull the HappyView and Postgres images
+        run: pnpm happyview:pull
       - run: pnpm test:e2e --project "$PROJECT"
         env:
           PROJECT: ${{ matrix.project }}
@@ -351,17 +338,14 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/web-install
       - run: pnpm exec playwright install chromium
       # Lighthouse starts Playwright's Chromium itself, with its sandbox. Ubuntu's AppArmor policy
       # keeps programs without a profile of their own from creating the user namespaces the sandbox
       # runs in. Lifted here rather than running Chromium without its sandbox.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: Pull the HappyView and Postgres images (scripts/lib/happyview.ts)
-        run: |
-          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.25
-          docker pull postgres:17.11-alpine
+      - name: Pull the HappyView and Postgres images
+        run: pnpm happyview:pull
       - run: pnpm test:lighthouse
         env:
           LIGHTHOUSE_TIMING: ${{ github.event_name != 'merge_group' }}
@@ -412,17 +396,16 @@ jobs:
           docker run --rm -i hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d \
             hadolint - < Dockerfile
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-      # The image is built to be run here, never pushed, so there's nothing a poisoned cache could
-      # reach beyond this job.
+      # The image is built to be run here, never pushed, so there's nothing the pnpm store web-install
+      # restores could poison beyond this job. setup-node caches nothing for pnpm on its own, which
+      # zizmor can't tell unless it's told.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm # zizmor: ignore[cache-poisoning]
-      - run: pnpm install --frozen-lockfile
-      - name: Pull the HappyView and Postgres images (scripts/lib/happyview.ts)
-        run: |
-          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.25
-          docker pull postgres:17.11-alpine
+          package-manager-cache: false
+      - uses: ./.github/actions/web-install
+      - name: Pull the HappyView and Postgres images
+        run: pnpm happyview:pull
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -432,8 +415,10 @@ jobs:
           load: true
           cache-from: type=gha
           # Main saves the layers and pull requests read them: each pull request's own copy took a
-          # tenth of the repository's 10 GB of caches and pushed main's apt caches out.
-          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max' || '' }}
+          # tenth of the repository's 10 GB of caches and pushed main's apt caches out. Only the
+          # final image's layers (mode=min): with the build stage's too, every push to main saved
+          # 200 to 800 MiB that the next push no longer read (LOC-1353).
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=min' || '' }}
       - run: pnpm test:docker
 
   # The corpus the weekly run keeps (web-scheduled.yml), run once through each Jazzer.js target when a pull request
@@ -456,11 +441,11 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/web-install
       - uses: ./.github/actions/fuzz-artifact
         with:
           name: web-fuzz-corpus
+          workflow: web-scheduled.yml
           path: apps/web/fuzz
       - run: pnpm fuzz --coverage --markdown "$GITHUB_STEP_SUMMARY"
       - if: failure()

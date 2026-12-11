@@ -23,7 +23,7 @@
 
 <div class="flex flex-col gap-6">
 	<a href="/admin/flags/groups" class="inline-flex items-center gap-1.5 text-small text-muted no-underline hover:text-fg"><ArrowLeft class="size-4" />Flag groups</a>
-	<SectionHeader level={1} title={group.name} lede={group.flags.length > 0 ? `Used by ${group.flags.join(', ')}` : 'No flags use this group.'} />
+	<SectionHeader cursor={false} level={1} title={group.name} lede={group.flags.length > 0 ? `Used by ${group.flags.join(', ')}` : 'No flags use this group.'} />
 	<FormMessage {form} />
 	<form method="POST" action="?/save" class="card flex max-w-2xl flex-col gap-4 p-5" use:enhance={() => ({ update }) => update({ reset: false })}>
 		<div><label class="label" for="name">Name</label><input id="name" name="name" class="input" required maxlength="64" bind:value={fields.name} /></div>

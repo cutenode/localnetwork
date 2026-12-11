@@ -1,5 +1,5 @@
 import { error, redirect } from '@sveltejs/kit';
-import { claimTerms } from '#lib/requests.ts';
+import { claimTerms, requestHref } from '#lib/requests.ts';
 import { parseClaim } from '#lib/server/forms/claim.ts';
 import { act, optionalText, requireFlag, requireViewer, stringValues } from '#lib/server/http.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -39,10 +39,10 @@ export const actions: Actions = {
 				message: optionalText(form, 'message', 20_000)
 			});
 
-			return { rkey: submitted.rkey };
+			return { submitted: requestHref(submitted) };
 		}, stringValues(form));
 
-		if ('rkey' in result) redirect(303, `/dashboard/account/requests/${result.rkey}?submitted=1`);
+		if ('submitted' in result) redirect(303, `${result.submitted}?submitted=1`);
 
 		return result;
 	}

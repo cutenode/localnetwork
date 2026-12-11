@@ -33,10 +33,10 @@ export const COLLECTION = {
 	epk: `${NS}.epk`,
 	epkContent: `${NS}.epk.content`,
 	epkRequest: `${NS}.epk.request`,
-	/** The root's record of a manager's answer to a press kit request, in the project's request space. */
+	/** The root's record of a manager's answer to a press kit request, in the performer's request space. */
 	epkDecision: `${NS}.epk.decision`,
 	epkGrant: `${NS}.epk.grant`,
-	/** A manager's unpublished changes to a press kit, in their repo in the project's backstage. */
+	/** Someone's unpublished changes to a press kit, in their repo in the performer's backstage. */
 	epkDraft: `${NS}.epk.draft`,
 	/** A show a manager announced, in their own repo beside its calendar event. */
 	show: `${NS}.show`,
@@ -56,8 +56,12 @@ export const COLLECTION = {
 	listingProfile: `${NS}.listing.profile`,
 	/** Who a performer's space is for, an act or a DJ, written by the root at the key `self`. */
 	performer: `${NS}.performer`,
+	/** Who did something for a party or venue, written by the root into that identity's space. */
+	attribution: `${NS}.attribution`,
 	/** A performer's private booking details, written by the root into its booking details space. */
 	performerDetails: `${NS}.performer.details`,
+	/** A DJ a lineup names who has no profile here yet, in the root's public repo. */
+	performerUnclaimed: `${NS}.performer.unclaimed`,
 	/** A real place events happen, written by the root at the key `self` in the venue's space. */
 	venue: `${NS}.venue`,
 	/** Someone a venue doesn't take events, relationships or inquiries from, written by the root into its own public repo. */
@@ -88,6 +92,9 @@ export const BSKY_PROFILE = 'app.bsky.actor.profile' as const;
 /** Bluesky's follow record, which press kits' "people you follow" audience reads. */
 export const BSKY_FOLLOW = 'app.bsky.graph.follow' as const;
 
+/** Keytrace's record of a proof that its owner controls an account or a site. */
+export const KEYTRACE_CLAIM = 'dev.keytrace.claim' as const;
+
 /**
  * Queries served by the directory, the HappyView AppView that indexes published projects, their managers' DJ records,
  * press kits and shows, follows, and RSVPs to party events.
@@ -95,7 +102,7 @@ export const BSKY_FOLLOW = 'app.bsky.graph.follow' as const;
 export const DIRECTORY = {
 	searchProjects: `${NS}.directory.searchProjects`,
 	searchPerformers: `${NS}.directory.searchPerformers`,
-	matchProjects: `${NS}.directory.matchProjects`,
+	matchPerformers: `${NS}.directory.matchPerformers`,
 	getProject: `${NS}.directory.getProject`,
 	getProjects: `${NS}.directory.getProjects`,
 	getStats: `${NS}.directory.getStats`,
@@ -109,7 +116,8 @@ export const DIRECTORY = {
 	getArtist: `${NS}.directory.getArtist`,
 	searchArtists: `${NS}.directory.searchArtists`,
 	getRecords: `${NS}.directory.getRecords`,
-	listRecords: `${NS}.directory.listRecords`
+	listRecords: `${NS}.directory.listRecords`,
+	listProofs: `${NS}.directory.listProofs`
 } as const;
 
 /**
