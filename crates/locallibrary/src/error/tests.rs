@@ -328,7 +328,8 @@ fn prop_capacity_errors_keep_their_kind_and_message(tc: hegel::TestCase) {
 }
 
 /// loclib-rekordbox-db's errors keep their messages and gain what a front end acts on: a
-/// `master.db` under another key asks for the key, and a My Tag id that's taken, or a collection
+/// `master.db` under another key names the variable that gives the key (the request that takes one
+/// asks for it, see `api::collection`), and a My Tag id that's taken, or a collection
 /// that kept changing, is a conflict.
 #[test]
 fn rekordbox_database_errors_say_what_would_resolve_them() {
@@ -337,7 +338,7 @@ fn rekordbox_database_errors_say_what_would_resolve_them() {
     assert_eq!((wrong.code(), wrong.reason()), ("invalid", Some(Reason::WrongKey)));
     assert_eq!(wrong.detail().fields["env"], loclib_rekordbox_db::masterdb::KEY_ENV);
     assert!(wrong.to_string().starts_with("/x/master.db can't be decrypted with this key"), "{wrong}");
-    assert!(wrong.detail().actions.iter().any(|a| a.method.is_none() && a.params.contains_key("key")));
+    assert!(wrong.detail().actions.is_empty(), "{:?}", wrong.detail().actions);
     let taken = Error::from(E::Exists("My Tag id 5 is already used in exportLibrary.db".into()));
     assert_eq!((taken.code(), taken.reason()), ("conflict", Some(Reason::Exists)));
     assert_eq!(Error::from(E::Changing(PathBuf::from("master.db"))).code(), "conflict");
