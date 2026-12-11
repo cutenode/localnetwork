@@ -5,7 +5,7 @@ import type { BlobJson } from '#lib/server/atproto/repo-client.ts';
 import { silentLogger } from '#lib/server/logger.ts';
 import { ROOT } from '#lib/server/testing/core.ts';
 import { DJ, pressKitServices } from '#lib/server/testing/press-kits.ts';
-import { GET as requestAvatar } from './dashboard/account/requests/[rkey]/avatar/+server.ts';
+import { GET as requestAvatar } from './dashboard/account/requests/[did]/[rkey]/avatar/+server.ts';
 import { GET as media } from './media/[did]/[cid]/+server.ts';
 
 const PDS = 'https://pds.test';
@@ -131,8 +131,8 @@ describe('routes serving stored images', () => {
 
 				return get(
 					requestAvatar,
-					`/dashboard/account/requests/${request.rkey}/avatar${query}`,
-					{ rkey: request.rkey },
+					`/dashboard/account/requests/${request.repoDid}/${request.rkey}/avatar${query}`,
+					{ did: request.repoDid, rkey: request.rkey },
 					DJ
 				);
 			}

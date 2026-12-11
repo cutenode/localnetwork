@@ -28,6 +28,7 @@ use crate::store::Store;
 use crate::{Error, Result, fsutil};
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct NewSet {
     #[serde(flatten)]
     pub fields: SetFields,
@@ -90,12 +91,14 @@ pub fn set_new(store: &Store, req: &NewSet, ctx: &Ctx<'_>) -> Result<SetChange> 
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Move {
     pub from: usize,
     pub to: usize,
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Insert {
     pub at: usize,
     /// A search for one of the drive's tracks (`Artist - Title`, part of it, or a path), else
@@ -110,6 +113,7 @@ pub struct Insert {
 /// against it). Attaching a recording rebuilds the tracklist from it, so it can't come with
 /// changes by position.
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct EditSet {
     /// The set: `last`, an id prefix of 4 or more, a title, or a day.
     pub set: String,
@@ -265,6 +269,7 @@ fn recording(
 }
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SetRef {
     /// The set: `last`, an id prefix of 4 or more, a title, or a day.
     #[serde(default)]
@@ -303,6 +308,7 @@ pub fn set_delete(store: &Store, req: &SetRef) -> Result<Set> {
 }
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SetsQuery {
     /// Only sets at a venue whose name contains this (ignoring case).
     #[serde(default)]
@@ -330,6 +336,7 @@ pub fn sets_list(store: &Store, req: &SetsQuery) -> Result<Vec<Set>> {
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SetExport {
     pub set: String,
     pub format: SetFormat,
@@ -393,6 +400,7 @@ pub fn set_export(store: &Store, req: &SetExport) -> Result<SetExportReport> {
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct TrackPlaysQuery {
     /// Part of `Artist - Title` (ignoring case), or a drive path (`/Contents/...`).
     pub track: String,
@@ -407,6 +415,7 @@ pub fn track_plays(store: &Store, req: &TrackPlaysQuery) -> Result<Vec<Appearanc
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SetPlaylist {
     pub set: String,
     pub drive: String,

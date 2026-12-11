@@ -9,11 +9,13 @@
 //! inserted ones first.
 
 use chrono::NaiveDate;
+use jacquard_common::types::did::validate_did;
+use jacquard_common::types::handle::Handle;
 use rustc_hash::FxHashSet;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-use super::{EntryOrigin, Partner, Set, SetEntry};
+use super::{EntryOrigin, LINK_LIMIT, Partner, Set, SetEntry, SetLink};
 use crate::model::Library;
 use crate::query::{QueryContext, TrackSelector};
 use crate::{Error, Result};
@@ -39,13 +41,14 @@ pub struct SetFields {
     /// The `at://` URI of the event's `community.lexicon.calendar.event` record.
     #[serde(default)]
     pub event: Option<String>,
-    /// Who they played with: names, or `did:...` for an Atmosphere account. Replaces the list;
-    /// empty clears it.
+    /// Who they played with: names, or `NAME=did:...` for someone with an Atmosphere account, who
+    /// confirms the credit from it (a DID alone is refused). Replaces the list; empty clears it.
     #[serde(default)]
     pub with: Option<Vec<String>>,
-    /// Where people can listen to it (`https://...`).
+    /// Where people can listen to it (`https://...`), at most 10. Replaces the list, the links
+    /// destinations published included (one given again keeps its name); empty clears it.
     #[serde(default)]
-    pub link: Option<String>,
+    pub links: Option<Vec<String>>,
     /// Private notes, never published.
     #[serde(default)]
     pub notes: Option<String>,
@@ -79,18 +82,12 @@ impl SetFields {
         {
             return Err(Error::invalid(format!("{e:?} isn't an event: give the at:// URI of its record")));
         }
-        let link = text(&self.link);
-        if let Some(Some(l)) = &link
-            && !(l.starts_with("https://") || l.starts_with("http://"))
-        {
-            return Err(Error::invalid(format!("{l:?} isn't a link: give it with https://")));
-        }
+        let links = self.links.as_deref().map(|given| links(given, &set.links)).transpose()?;
         if let Some(d) = date {
             set.date = d;
         }
-        // The name the plugin gave the link it published names that link alone.
-        if link.is_some() {
-            set.link_name = None;
+        if let Some(links) = links {
+            set.links = links;
         }
         let fields = [
             (&mut set.title, text(&self.title)),
@@ -99,7 +96,6 @@ impl SetFields {
             (&mut set.city, text(&self.city)),
             (&mut set.country, country),
             (&mut set.event, event),
-            (&mut set.link, link),
             (&mut set.notes, text(&self.notes)),
         ];
         for (field, value) in fields {
@@ -108,21 +104,68 @@ impl SetFields {
             }
         }
         if let Some(with) = &self.with {
-            set.with = partners(with);
+            set.with = with.iter().map(|w| partner(w)).filter_map(Result::transpose).collect::<Result<_>>()?;
         }
         Ok(())
     }
 }
 
-/// Who a set was played with: a `did:...` is an Atmosphere account (named by the DID until a
-/// handle is looked up), anything else a name. Handles stay names: resolving one takes the
-/// network.
-fn partners(with: &[String]) -> Vec<Partner> {
-    with.iter()
-        .map(|w| w.trim())
-        .filter(|w| !w.is_empty())
-        .map(|w| Partner { name: w.to_string(), did: w.starts_with("did:").then(|| w.to_string()) })
-        .collect()
+/// The links `given`, each once, in order: one `old` has keeps its name and destination.
+fn links(given: &[String], old: &[SetLink]) -> Result<Vec<SetLink>> {
+    let mut out: Vec<SetLink> = Vec::new();
+    for uri in given.iter().map(|l| l.trim()).filter(|l| !l.is_empty()) {
+        if !(uri.starts_with("https://") || uri.starts_with("http://")) {
+            return Err(Error::invalid(format!("{uri:?} isn't a link: give it with https://")));
+        }
+        if !out.iter().any(|l| l.uri == uri) {
+            let kept = old.iter().find(|l| l.uri == uri).cloned();
+            out.push(kept.unwrap_or_else(|| SetLink { uri: uri.to_string(), name: None, from: None }));
+        }
+    }
+    if out.len() > LINK_LIMIT {
+        return Err(Error::invalid(format!("a set publishes at most {LINK_LIMIT} links: {} given", out.len())));
+    }
+    Ok(out)
+}
+
+/// Who a set was played with, from one `--with`: a name, or `NAME=did:...` for someone with an
+/// Atmosphere account, who confirms the credit from it. A DID alone is refused, so it's never
+/// published as their name, and so is one that isn't a DID. Blank is no one (`""` clears the list).
+pub fn partner(with: &str) -> Result<Option<Partner>> {
+    let with = with.trim();
+    if with.is_empty() {
+        return Ok(None);
+    }
+    let (name, did) = match with.rsplit_once('=') {
+        Some((name, did)) if did.trim_start().starts_with("did:") => (name.trim(), Some(did.trim())),
+        _ => (with, None),
+    };
+    let not_a_did =
+        |did: &str| Error::invalid(format!("{did:?} isn't a DID: give one like did:plc:... or did:web:..."));
+    if let Some(did) = did
+        && validate_did(did).is_err()
+    {
+        return Err(not_a_did(did));
+    }
+    if name.starts_with("did:") {
+        return Err(match validate_did(name) {
+            Err(_) => not_a_did(name),
+            Ok(()) => Error::invalid(format!(
+                "give the name they play under too, so the DID isn't published as their name: Sam={name}"
+            )),
+        });
+    }
+    if name.is_empty() {
+        return Err(Error::invalid("give the name they play under before the DID: Sam=did:..."));
+    }
+    Ok(Some(Partner { name: name.to_string(), did: did.map(str::to_string) }))
+}
+
+/// Whether a name looks like an Atmosphere handle (`@sam`, `sam.bsky.social`): kept as a name, so
+/// they aren't asked to confirm the credit. Looking it up takes the network.
+pub fn looks_like_handle(name: &str) -> bool {
+    let handle: Option<Handle> = Handle::new_owned(name).ok();
+    name.starts_with('@') || handle.is_some()
 }
 
 /// Changes to a tracklist, by position (see the module docs for how they combine).

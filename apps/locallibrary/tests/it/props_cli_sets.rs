@@ -70,8 +70,12 @@ fn set_is_printed(set: &Value, out: &str, said: &str) {
     }
     let n = tracks.len();
     assert!(out.contains(&format!("  {n} track{} · ", if n == 1 { "" } else { "s" })), "{said}");
-    for (label, key) in [("Event", "event"), ("Listen", "link"), ("Notes", "notes")] {
-        if let Some(text) = set[key].as_str() {
+    let links: Vec<&str> = set["links"].as_array().into_iter().flatten().filter_map(|l| l["uri"].as_str()).collect();
+    let listen = Some(links.join(", ")).filter(|l| !l.is_empty());
+    for (label, text) in
+        [("Event", set["event"].as_str()), ("Listen", listen.as_deref()), ("Notes", set["notes"].as_str())]
+    {
+        if let Some(text) = text {
             assert!(out.contains(&format!("  {label:<7} {text}\n")), "{label}: {said}");
         }
     }
@@ -135,7 +139,7 @@ fn prop_sets_agree_with_a_model_and_print_what_their_json_says(tc: TestCase) {
                     ("--city", "London"),
                     ("--country", "gb"),
                     ("--with", "DJ Two"),
-                    ("--with", "did:plc:abc"),
+                    ("--with", "Sam=did:plc:abc"),
                     ("--event", "at://did:plc:abc/x.event/1"),
                     ("--link", "https://www.mixcloud.com/dj/friday/"),
                     ("--notes", "Warm crowd"),

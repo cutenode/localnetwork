@@ -49,11 +49,14 @@ The record types locallibrary writes to the DJ account. Per-drive overrides, not
 flowchart LR
     settings["settings publish"] --> settingsrec["computer.localnetwork.locallibrary.settings<br/>key self: the profile's base values"]
     keys["The player, signed in,<br/>after a key changes"] --> keysrec["computer.localnetwork.locallibrary.keybinds<br/>key self: the keys that differ<br/>from the player's own"]
-    profile["profile publish"] --> profilerec["computer.localnetwork.dj.profile<br/>key self: the profile document: sets,<br/>energy, genres, artists, era, collection"]
+    profile["profile publish"] --> profilerec["computer.localnetwork.dj.profile<br/>key self: the profile document: sets,<br/>energy, genres, artists, era, library, players"]
     sets["sets publish"] --> setrec["computer.localnetwork.dj.set<br/>keyed by the set's id, hidden tracks unnamed"]
+    playlist["playlist publish"] --> playlistrec["computer.localnetwork.dj.playlist<br/>keyed by the playlist's path"]
+    picks["playlist publish --picks"] --> picksrec["computer.localnetwork.dj.picks<br/>key self: your Picks, at most 50"]
     upload["sets publish --upload"] --> recording["computer.localnetwork.dj.recording<br/>the audio as a blob"]
     upload --> setrec
     delete["sets delete"] --> gone["Deletes both from the account"]
+    unpublish["playlist unpublish"] --> takendown["Deletes a shared playlist,<br/>or with --picks, your Picks"]
     bug["bug"] --> discussion["app.userinput.discussion<br/>a bug report"]
     plugin["A command running a plugin<br/>with atmosphere:write:NSID"] --> pluginrec["NSID records, each one<br/>you confirm in a terminal"]
 ```

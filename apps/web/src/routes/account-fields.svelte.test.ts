@@ -101,7 +101,13 @@ const FIELDS = [
 		place: 'blocking someone from a venue',
 		label: 'Handle or link',
 		name: 'name',
-		draw: () => render(VenueSettings, { approval: 'open', can: { edit: false, block: true }, blocks: [] })
+		draw: () =>
+			render(VenueSettings, {
+				place: { name: 'Tresor', address: { country: 'DE' } },
+				approval: 'open',
+				can: { edit: false, block: true },
+				blocks: []
+			})
 	}
 ];
 

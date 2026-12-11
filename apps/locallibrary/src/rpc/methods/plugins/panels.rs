@@ -8,6 +8,7 @@ use crate::plugins::host;
 use crate::rpc::methods::Registry;
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct RenderPluginPanel {
     plugin: String,
     /// One of the plugin's panels (`plugins.describe`).

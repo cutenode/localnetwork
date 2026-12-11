@@ -20,7 +20,7 @@ export const neonProfile = (record: Partial<ProfileRecord>): ProfileView => ({
 	avatarUrl: null
 });
 
-/** Neon's records as locallibrary publishes them: their sets, and their playing stats with `stats`. */
+/** Neon's records as locallibrary publishes them: their sets, and their library stats with `stats`. */
 export const neonPlaying = ({ stats = false } = {}): DjActivity[] => [
 	{
 		did: NEON,

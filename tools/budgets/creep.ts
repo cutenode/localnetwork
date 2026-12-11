@@ -1,7 +1,8 @@
 // How much main's budgets grew over a stretch of commits, and whose pull requests grew them. Each
 // pull request is held to its own growth, so many small ones under their allowances can still add
-// up: this reports the total, split into what `Budget-Raise` trailers declared and what came in
-// under allowances, and fails once the undeclared part passes CAP allowances.
+// up: this reports the total, split into what `Budget-Raise` lines declared (commit trailers and the
+// pull requests' bodies) and what came in under allowances, and fails once the undeclared part passes
+// CAP allowances.
 //
 //   node tools/budgets/cli.ts creep <job> <points-dir>
 //
@@ -105,6 +106,8 @@ export function report(rows: Creep[]): string[] {
 
 const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8' });
 
+const gh = (...args: string[]) => execFileSync('gh', args, { encoding: 'utf8' });
+
 /** The points in `dir`, each with the pull requests merged and the raises declared since the one before. */
 function pointsIn(dir: string): Point[] {
 	const folders = readdirSync(dir).toSorted();
@@ -129,8 +132,14 @@ function pointsIn(dir: string): Point[] {
 		const subjects = git('log', '--first-parent', '--merges', '--format=%s', range).split('\n');
 		const prs = subjects.flatMap((subject) => /^Merge pull request #(\d+) /.exec(subject)?.[1] ?? []).map(Number);
 
-		// Trailers only, as a date past the body lines' end: a body line says no amount.
-		const raised = declared(git('log', '--format=%(trailers:key=Budget-Raise)', range), '9999-12-31');
+		// The trailers, and the merged pull requests' bodies, where a raise counts the same (benchmarks/README.md) and
+		// the merge queue read it. Only lines with an amount, as a date past the amountless body lines' end.
+		const bodies = prs.map((pr) => gh('api', `repos/{owner}/{repo}/pulls/${pr}`, '--jq', '.body // ""'));
+
+		const raised = declared(
+			[git('log', '--format=%(trailers:key=Budget-Raise)', range), ...bodies].join('\n'),
+			'9999-12-31'
+		);
 
 		return { sha, measured, prs, raised };
 	});

@@ -887,17 +887,15 @@ fn fs_name(fs: FsKind) -> &'static str {
     }
 }
 
-/// Without player models, a drive with only one database: some players can't read it.
+/// Without player models, a drive with only one database: some players can't read it. Where to
+/// set them is the front end's to say (the CLI's `--players`, the player's `players` command).
 fn unknown_players_item(layout: &Layout, item: &mut impl FnMut(&'static str, Level, String)) {
     let names = |pick: fn(&Model) -> bool| {
         let v: Vec<&str> = MODELS.iter().filter(|m| !m.is_mixer() && pick(m)).map(|m| m.name).collect();
         v.join(", ")
     };
-    let hint = "`--players` (or `locallibrary players set <MODEL>...`) checks the models you play on";
     let only = |db: &str, readers: String, other: &str| {
-        format!(
-            "no player models given, and the drive has only {db}: {readers} read only {other} and can't use it; {hint}"
-        )
+        format!("no player models given, and the drive has only {db}: {readers} read only {other} and can't use it")
     };
     match (layout.has_pdb, layout.has_plus) {
         (true, false) => {

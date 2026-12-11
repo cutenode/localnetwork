@@ -471,6 +471,22 @@ describe('walking a link', () => {
 		expect(meta()).toBe('1 link · My Playlist · 1 failed');
 	});
 
+	// A request that gets no answer at all rejects with the browser's own
+	// "Failed to fetch", which says nothing about which site or what to do.
+	it('names the site it couldn’t reach', async () => {
+		panelChrome({ response: page(HYPE) });
+		net({
+			'hypeddit.com/886rp1': () => {
+				throw new TypeError('Failed to fetch');
+			}
+		});
+		await load();
+
+		await click(rowButtons('get')[0]);
+		expect(rows()[0].state).toBe('Hypeddit couldn’t reach hypeddit.com. check your connection or open it in a tab.');
+		expect(rowButtons('open')).toHaveLength(1);
+	});
+
 	// A failure is where the work goes back to a person, so the row hands it
 	// over: the gate to open, or the settings sheet when what is missing is an
 	// address.

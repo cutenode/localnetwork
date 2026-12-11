@@ -287,30 +287,19 @@ export const DEMO_DJ_PROFILES = [
 ] satisfies { handle: string; profile: DemoProfile }[];
 
 /**
- * What locallibrary would publish for neon.test, who manages Neon Tide: playing stats and three
- * sets. The tracks, artists and labels are the made-up ones from src/lib/mix/sample.ts.
+ * What locallibrary would publish for neon.test, who manages Neon Tide: library stats and three
+ * sets. The tracks and artists are the made-up ones from src/lib/mix/sample.ts.
  */
 export const DEMO_DJ_PROFILE = {
 	generatedAt: '2026-10-01T09:00:00.000Z',
 	precision: 'rounded',
 	basis: 'plays',
-	headline: 'Hypnotic techno between 126 and 134 BPM, mixed in key',
-	tags: [{ name: 'Mixes in key' }, { name: 'Long blends' }, { name: 'Builds through the night' }],
 	sets: { total: { atLeast: 40 }, since: 2016, medianTracks: 22 },
-	tempo: { low: 126, high: 134, median: 130 },
-	arc: { builds: 70, steady: 20, windsDown: 10 },
-	mixing: { harmonic: 85, smoothTempo: 90, genreChanges: 15 },
-	keys: { top: [{ key: '8A' }, { key: '9A' }, { key: '7A' }, { key: '10A' }], minor: 80 },
 	energy: { high: 40, mid: 45, low: 15 },
 	genres: [
 		{ name: 'techno', share: 55 },
 		{ name: 'dub techno', share: 25 },
 		{ name: 'hypnotic techno', share: 15 }
-	],
-	labels: [
-		{ name: 'Cobble Records', share: 10 },
-		{ name: 'Floor Two', share: 10 },
-		{ name: 'Saltmarsh', share: 5 }
 	],
 	artists: [
 		{ name: 'Ferrule', share: 10 },
@@ -318,13 +307,8 @@ export const DEMO_DJ_PROFILE = {
 		{ name: 'Two Rooms', share: 5 }
 	],
 	era: { medianYear: 2021, recent: 35 },
-	signature: [
-		{ title: 'Night Bus', artist: 'Ferrule', bpmCentis: 12400, key: '8A' },
-		{ title: 'Halogen', artist: 'Two Rooms', bpmCentis: 12600, key: '9A' },
-		{ title: 'Static Bloom', artist: 'Kestrel Unit', bpmCentis: 12800, key: '3B' }
-	],
-	prep: { hotCues: 90, memoryCues: 60, loops: 20 },
-	collection: { tracks: { atLeast: 3000 }, playlists: { count: 48 } }
+	library: { tracks: { atLeast: 3000 }, playlists: { count: 48 } },
+	players: [{ model: 'CDJ-3000' }, { model: 'DJM-A9' }]
 };
 
 /** YYYY-MM-DD `days` before today, so the demo sets stay in the charts' default last 30 days. */
@@ -351,7 +335,7 @@ const ARTIST = {
 
 const TRACK = {
 	nightBus: {
-		title: 'Night Bus',
+		trackName: 'Night Bus',
 		artist: 'Ferrule',
 		artists: [ARTIST.ferrule],
 		isrc: 'DEA622600101',
@@ -360,7 +344,7 @@ const TRACK = {
 		key: '8A'
 	},
 	signalPath: {
-		title: 'Signal Path',
+		trackName: 'Signal Path',
 		artist: 'Mira Okonkwo',
 		artists: [ARTIST.mira],
 		isrc: 'GBKQU2600214',
@@ -369,7 +353,7 @@ const TRACK = {
 		key: '8A'
 	},
 	halogen: {
-		title: 'Halogen',
+		trackName: 'Halogen',
 		artist: 'Two Rooms',
 		artists: [ARTIST.twoRooms],
 		isrc: 'NLA112600087',
@@ -377,7 +361,7 @@ const TRACK = {
 		key: '9A'
 	},
 	lowTide: {
-		title: 'Low Tide (Dub)',
+		trackName: 'Low Tide (Dub)',
 		artist: 'Ferrule, Ava Lind',
 		artists: [ARTIST.ferrule, ARTIST.avaLind],
 		isrc: 'DEA622600102',
@@ -385,9 +369,9 @@ const TRACK = {
 		bpmCentis: 12400,
 		key: '10A'
 	},
-	staticBloom: { title: 'Static Bloom', artist: 'Kestrel Unit', bpmCentis: 12800, key: '3B' },
+	staticBloom: { trackName: 'Static Bloom', artist: 'Kestrel Unit', bpmCentis: 12800, key: '3B' },
 	copperWire: {
-		title: 'Copper Wire',
+		trackName: 'Copper Wire',
 		artist: 'Ava Lind',
 		artists: [ARTIST.avaLind],
 		isrc: 'SEZ8B2600031',
@@ -396,7 +380,7 @@ const TRACK = {
 		key: '7A'
 	},
 	fieldNotes: {
-		title: 'Field Notes',
+		trackName: 'Field Notes',
 		artist: 'Mira Okonkwo & Ferrule',
 		artists: [ARTIST.mira, ARTIST.ferrule],
 		isrc: 'GBKQU2600215',

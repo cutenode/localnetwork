@@ -11,7 +11,7 @@
 
 <div class="flex max-w-3xl flex-col gap-6 sm:gap-8">
 	<header class="flex flex-col gap-1">
-		<h1 class="text-heading">Review requests</h1>
+		<h1 class="text-heading title-cursor">Review requests</h1>
 		<p class="text-body text-muted">What you've asked staff for, and where each one stands.</p>
 	</header>
 	{#await data.requests}

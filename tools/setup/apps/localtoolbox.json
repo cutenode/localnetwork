@@ -1,0 +1,6 @@
+{
+	"$schema": "../setup.schema.json",
+	"needs": [],
+	"steps": ["pnpm install", "pnpm -C apps/localtoolbox build"],
+	"next": "load apps/localtoolbox/dist/ at chrome://extensions (Developer mode, then Load unpacked)"
+}

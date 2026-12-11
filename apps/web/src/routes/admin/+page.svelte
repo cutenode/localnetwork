@@ -2,6 +2,7 @@
 	import Handle from '#lib/components/Handle.svelte';
 	import StatusPill from '#lib/components/StatusPill.svelte';
 	import { requestTitle, timeAgo } from '#lib/format.ts';
+	import { reviewHref } from '#lib/requests.ts';
 	import Card from '#lib/ui/Card.svelte';
 	import Eyebrow from '#lib/ui/Eyebrow.svelte';
 	import SectionHeader from '#lib/ui/SectionHeader.svelte';
@@ -43,7 +44,7 @@
 				{#each data.pending as request (request.uri)}
 					<li class="flex items-center justify-between gap-3 py-3">
 						<div class="min-w-0">
-							<a class="font-medium text-fg no-underline hover:underline" href="/admin/requests/{request.rkey}">{requestTitle(request)}</a>
+							<a class="font-medium text-fg no-underline hover:underline" href={reviewHref(request)}>{requestTitle(request)}</a>
 							<p class="text-label text-fg-subtle"><Handle account={request.requester} /> · {timeAgo(request.createdAt)}</p>
 						</div>
 						<StatusPill status={request.status} />
@@ -58,7 +59,7 @@
 			<ul class="mt-2 divide-y divide-line">
 				{#each data.recent as entry (entry.id)}
 					<li class="py-3 text-small">
-						<a class="font-medium text-fg no-underline hover:underline" href="/admin/audit/{entry.id}">{entry.summary}</a>
+						<a class="block min-h-6 font-medium text-fg no-underline hover:underline" href="/admin/audit/{entry.id}">{entry.summary}</a>
 						<p class="text-label text-fg-subtle"><Handle account={entry.actor} /> · <span class="font-mono">{entry.action}</span> · {timeAgo(entry.createdAt)}</p>
 					</li>
 				{/each}
