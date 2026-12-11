@@ -2,10 +2,11 @@ name: locallibrary CI
 
 # The quick checks of the Rust workspace, which ci.yml calls when a pull request, merge queue group
 # or push touches it: on Linux, everything below but other-os, and on macOS and Windows, other-os.
-# other-os and release-budgets, which take most of the shared runners' time, wait for the merge queue
-# (LOC-1327): a group runs other-os on macOS, and on Windows unless the pull request's run passed it
-# on the same files. A pull request runs Windows and release-budgets with the `queue-checks` label,
-# and Windows and macOS with `all-os`, and release-budgets when it changes how they measure. The slow suites (Bombadil, every feature
+# other-os, which takes most of the shared runners' time, waits for the merge queue (LOC-1327): a
+# group runs it on macOS, and on Windows unless the pull request's run passed it on the same files.
+# A pull request runs Windows with the `queue-checks` label, and Windows and macOS with `all-os`.
+# release-budgets runs on a group and on a pull request that changes what it measures (LOC-1407).
+# The slow suites (Bombadil, every feature
 # combination, mutation testing, fuzzing, a release build) and a weekly advisory check are in
 # locallibrary-scheduled.yml, and locallibrary-cache.yml keeps other-os's caches on main.
 on:
@@ -76,7 +77,7 @@ on:
         type: boolean
         required: true
       msrv:
-        description: Whether to run msrv, for linux or cache, unless an earlier run of the pull request passed it on the same inputs.
+        description: Whether to run msrv, for linux or docs, unless an earlier run of the pull request passed it on the same inputs.
         type: boolean
         required: true
       group-base:
@@ -531,9 +532,13 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - run: rustup toolchain install
+      # Both parts' builds, which locallibrary-cache.yml saves on main every night they could have
+      # changed: main never runs this job, and a merge queue group's cache is scoped to its own
+      # branch, where no later run can restore it (LOC-1434).
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          shared-key: release-budgets
+          save-if: false
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -1029,16 +1034,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      # Wins over rust-toolchain.toml in every step, rust-cache's included.
+      # Wins over rust-toolchain.toml in every step.
       RUSTUP_TOOLCHAIN: "1.91"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: rustup toolchain install 1.91 --profile minimal
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # No rust-cache, as the mix report's fixture job (LOC-1314): about 700 MB of the repository's
+      # 10 GB, for a check a pull request's next run skips once it passed.
       - uses: ./.github/actions/apt-packages
         with:
           packages: libasound2-dev

@@ -3,11 +3,13 @@ import type { QueryCtx } from 'happyview:ctx';
 import type { Output, Params } from 'happyview:lexicons/computer.localnetwork.directory.getShows';
 import { atUris, inOrder } from '../../../../lib/directory';
 import { rootDid } from '../../../../lib/env';
-import { showRows, showViewOf } from '../../../../lib/shows';
+import { showRows, showViews } from '../../../../lib/shows';
 
 export default async function handle(input: Params, ctx: QueryCtx): Promise<Output> {
 	const { clause, values } = atUris(input.uris, 's.');
-	const rows = await showRows(rootDid(ctx.env), ` AND ${clause}`, values, '');
+	const root = rootDid(ctx.env);
+	const rows = await showRows(root, ` AND ${clause}`, values, '');
+	const page = inOrder(input.uris, new Map(rows.map((row) => [row.uri, { row }])));
 
-	return { shows: inOrder(input.uris, new Map(rows.map((row) => [row.uri, row]))).map((row) => showViewOf(row)) };
+	return { shows: await showViews(root, page) };
 }

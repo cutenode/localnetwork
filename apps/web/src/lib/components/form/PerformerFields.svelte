@@ -29,7 +29,7 @@
 	// Fee rows have stable keys too: each holds a tier picker, which must stay with its own row.
 	let nextFeeKey = 0;
 
-	const emptyFee = (): FeeFormRow & { key: number } => ({ label: '', tier: '', currency: '', minAmount: '', maxAmount: '', key: nextFeeKey++ });
+	const emptyFee = (): FeeFormRow & { key: number } => ({ label: '', tier: '', key: nextFeeKey++ });
 
 	const initialFees = () => {
 		const list = values.fees ?? [];
@@ -108,7 +108,8 @@
 	<div class="flex flex-wrap gap-4 sm:items-end">
 		<div class="grow basis-56 sm:grow-0">
 			<label class="label" for="travelRadiusKm">Will travel up to (km)</label>
-			<input id="travelRadiusKm" class="input" type="number" name="travelRadiusKm" min="0" max="20000" bind:value={fields.travelRadiusKm} />
+			<!-- A distance means nothing to someone who goes anywhere, so it is off, and not posted, while they do. -->
+			<input id="travelRadiusKm" class="input disabled:cursor-not-allowed disabled:opacity-50" type="number" name="travelRadiusKm" min="0" max="20000" bind:value={fields.travelRadiusKm} disabled={fields.international} />
 		</div>
 		<label class="flex min-h-11 grow basis-56 items-center gap-2.5 text-small text-fg-soft">
 			<input type="checkbox" class="checkbox" name="international" bind:checked={fields.international} /> Open to international bookings
@@ -165,7 +166,7 @@
 	</div>
 </FormSection>
 
-<FormSection title="Fees" description="One level per kind of booking. Tiers are public and used for budget matching. Amounts are optional.">
+<FormSection title="Fees" description="One level per kind of booking. Tiers are public and used for budget matching.">
 	<div class="flex flex-col gap-4">
 		{#each fees as fee (fee.key)}
 			<div class="flex flex-col gap-2">
@@ -177,11 +178,6 @@
 					</select>
 					<input class="input order-last sm:order-none sm:min-w-0 sm:flex-[1_1_12rem]" name="feeLabel" bind:value={fee.label} maxlength="64" placeholder="What it covers, like club nights" aria-label="What this fee covers" />
 					<RemoveRow label="Remove fee" onclick={() => (fees = fees.filter((f) => f.key !== fee.key))} />
-				</div>
-				<div class="grid grid-cols-[5.5rem_1fr_1fr] gap-2 sm:grid-cols-[11rem_1fr_1fr] sm:pr-13">
-					<input class="input uppercase" name="feeCurrency" bind:value={fee.currency} maxlength="3" placeholder="USD" aria-label="Currency" />
-					<input class="input" type="number" min="0" name="feeMin" bind:value={fee.minAmount} placeholder="From" aria-label="From" />
-					<input class="input" type="number" min={fee.minAmount || 0} name="feeMax" bind:value={fee.maxAmount} placeholder="Up to" aria-label="Up to" />
 				</div>
 			</div>
 		{/each}

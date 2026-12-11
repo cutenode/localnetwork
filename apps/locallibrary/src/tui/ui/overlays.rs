@@ -686,11 +686,15 @@ fn help_footer(width: u16) -> Vec<Line<'static>> {
         Span::styled(icons::NEAR.get(), fg(theme::current().warning)),
         Span::styled(" another copy on the drive", dim()),
     ])];
+    let note = keymap::effective::modifiers().note();
     for text_ in [
         "Mouse: click to select, double-click to play, click a column header to sort, click the waveform to \
          seek, right-click for actions.",
         "Every command is still available on the CLI: locallibrary --help",
-    ] {
+    ]
+    .into_iter()
+    .chain(note.as_deref())
+    {
         lines.extend(wrap_text(text_, width as usize).into_iter().map(|l| Line::styled(l, dim())));
     }
     lines

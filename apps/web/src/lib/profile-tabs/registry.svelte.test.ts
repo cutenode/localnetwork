@@ -3,7 +3,14 @@ import Panel from './About.svelte';
 import { PROFILE_TABS, profileTabs } from './index.ts';
 
 it('collects every tab in its folder, in their order', () => {
-	expect(PROFILE_TABS.map((tab) => tab.label)).toEqual(['About', 'Mixes', 'Sets', 'How they play', 'Plays in']);
+	expect(PROFILE_TABS.map((tab) => tab.label)).toEqual([
+		'About',
+		'Shows',
+		'Mixes',
+		'Sets',
+		'How they play',
+		'Press kits'
+	]);
 });
 
 it('places a new tab among the others by its order, whatever its file is called', () => {

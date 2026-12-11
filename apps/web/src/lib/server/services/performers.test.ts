@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { COLLECTION } from '#lib/nsid.ts';
-import type { ProjectProfile } from '#lib/types.ts';
-import { createTestServices, ROOT } from '../testing/core';
+import type { PerformerResult } from '#lib/types.ts';
+import { createTestServices } from '../testing/core';
+import { BERLIN, listedDj } from '../testing/performers';
 
 const ADMIN = 'did:plc:admin';
 
@@ -10,32 +11,15 @@ const DJ = 'did:plc:dj';
 /** A DJ whose profile the directory keeps but the profile lexicon doesn't allow. */
 const LONG_NAME = 'did:plc:longname';
 
-const BERLIN = { city: 'Berlin', country: 'DE', latE6: 52_520_000, lngE6: 13_405_000 };
-
-const profile = (name: string): ProjectProfile => ({ name, kind: 'solo', genres: ['techno'], location: BERLIN });
+/** Who a result is, by their DID. */
+const who = (item: PerformerResult) => item.dj.profile.did;
 
 describe('PerformerSearch', () => {
 	let t: Awaited<ReturnType<typeof createTestServices>>;
 
 	beforeEach(async () => {
 		t = await createTestServices({ admins: [ADMIN], capable: [ADMIN, DJ, LONG_NAME] });
-		const admin = await t.viewer(ADMIN);
-
-		await t.projectAdmin.create({ actor: admin, profile: profile('Crew') });
-		await t.accounts.recordLogin({
-			did: DJ,
-			handle: 'dj.test',
-			pdsUrl: null,
-			grantedScope: 'atproto',
-			spacesCapable: true,
-			publicWrites: true
-		});
-		await t.profiles.save(await t.viewer(DJ), {
-			basics: { name: 'Neon', location: BERLIN },
-			performer: { genres: ['techno'] },
-			avatar: 'keep',
-			swap: null
-		});
+		await listedDj(t, ADMIN, DJ, { name: 'Neon', handle: 'dj.test' });
 		await t.net.client(LONG_NAME).putRecord({
 			collection: COLLECTION.profile,
 			rkey: 'self',
@@ -47,68 +31,75 @@ describe('PerformerSearch', () => {
 				updatedAt: '2026-10-30T00:00:00.000Z'
 			}
 		});
-
-		for (const did of [DJ, LONG_NAME]) await t.djListings.list(admin, did);
+		await t.djListings.list(await t.viewer(ADMIN), LONG_NAME);
 	});
 	afterEach(async () => {
 		await t.audit.idle();
 		await t.db.destroy();
 	});
 
-	it('finds projects and listed DJs together, with each DJ handle, leaving out what the lexicons refuse', async () => {
+	it('finds listed DJs, with each DJ handle, leaving out what the lexicons refuse', async () => {
 		const { items, total } = await t.performers.search({ sort: 'name' });
 
-		expect(total).toBe(3);
-		expect(items).toMatchObject([
-			{ kind: 'project', project: { profile: { name: 'Crew' } } },
-			{ kind: 'dj', dj: { profile: { did: DJ }, handle: 'dj.test', genres: ['techno'] } }
-		]);
-		expect(items).toHaveLength(2);
-		expect(items.find((item) => item.kind === 'dj')).not.toHaveProperty('dj.distanceKm');
+		expect(total).toBe(2);
+		expect(items).toMatchObject([{ kind: 'dj', dj: { profile: { did: DJ }, handle: 'dj.test', genres: ['techno'] } }]);
+		expect(items).toHaveLength(1);
+		expect(items[0]).not.toHaveProperty('dj.distanceKm');
 	});
 
-	it('gives each DJ distance from a place searched near', async () => {
+	it('gives each DJ a distance from a place searched near', async () => {
 		const { items } = await t.performers.search({ near: { lat: 52.52, lng: 13.405 }, radiusKm: 50 });
 
-		expect(items.find((item) => item.kind === 'dj')).toMatchObject({ dj: { distanceKm: 0 } });
+		expect(items.map((item) => item.dj.distanceKm)).toEqual([0]);
 	});
 
-	it("leaves out a project record the root published that the lexicon doesn't allow", async () => {
-		await t.net.client(ROOT).putRecord({
-			collection: COLLECTION.project,
-			rkey: '3bad',
-			record: {
-				$type: COLLECTION.project,
-				slug: 'bad',
-				profile: { name: 'Bad'.repeat(100), kind: 'solo', genres: ['techno'], location: BERLIN },
-				managers: [],
-				status: 'active',
-				revision: 1,
-				createdBy: ROOT,
-				createdAt: '2026-10-30T00:00:00.000Z',
-				updatedAt: '2026-10-30T00:00:00.000Z'
-			}
+	it('ranks listed DJs for a show, as the same results Find DJs gives', async () => {
+		const matches = await t.performers.match({
+			genres: ['techno'],
+			location: { lat: 52.52, lng: 13.405 },
+			radiusKm: 50
 		});
 
-		const { items, total } = await t.performers.search({ sort: 'name' });
+		expect(matches.map((match) => who(match.candidate))).toEqual([DJ]);
+		expect(matches.every((match) => match.score > 0 && match.reasons.length > 0)).toBe(true);
+	});
 
-		expect(total).toBe(4);
-		expect(items.map((item) => (item.kind === 'project' ? item.project.profile.name : item.dj.profile.did))).toEqual([
-			'Crew',
-			DJ
-		]);
+	it("ranks a show's DJs by its place, leaving out those too far away", async () => {
+		const show = { genres: ['techno'], radiusKm: 50 };
+		const [here] = await t.performers.match({ ...show, location: { lat: 52.52, lng: 13.405 } });
+
+		expect(here).toMatchObject({ candidate: { dj: { profile: { did: DJ }, distanceKm: 0 } } });
+		expect(here.reasons).toContain('Local');
+		// Munich, about 500 km from Berlin.
+		expect(await t.performers.match({ ...show, location: { lat: 48.137, lng: 11.575 } })).toEqual([]);
+	});
+
+	it('counts the listed DJs, and their cities', async () => {
+		expect(await t.performers.stats()).toMatchObject({ total: 2, cityCount: 1 });
 	});
 
 	it("leaves out a DJ while their account isn't active, and shows them again once it is", async () => {
-		const found = async () => (await t.performers.search({ sort: 'name' })).items.map((item) => item.kind);
+		const found = async () => {
+			const [search, matches, stats] = await Promise.all([
+				t.performers.search({ sort: 'name' }),
+				t.performers.match({ genres: ['techno'], radiusKm: 50 }),
+				t.performers.stats()
+			]);
+
+			return {
+				search: search.items.map(who),
+				match: matches.map((match) => who(match.candidate)).toSorted(),
+				total: stats.total
+			};
+		};
 
 		t.accountStatus.set(DJ, 'deactivated');
 		await t.accountStatuses.refresh();
-		expect(await found()).toEqual(['project']);
+		expect(await found()).toEqual({ search: [], match: [], total: 1 });
 
 		t.accountStatus.set(DJ, 'active');
 		await t.accountStatuses.refresh();
-		expect(await found()).toEqual(['project', 'dj']);
+		expect(await found()).toEqual({ search: [DJ], match: [DJ], total: 2 });
 	});
 
 	it("shows a DJ found deleted once their PDS says they're active, as after moving PDS", async () => {
@@ -119,6 +110,6 @@ describe('PerformerSearch', () => {
 		t.accountStatus.set(DJ, 'active');
 		await t.accountStatuses.refresh();
 
-		expect(await found()).toEqual(['project', 'dj']);
+		expect(await found()).toEqual(['dj']);
 	});
 });

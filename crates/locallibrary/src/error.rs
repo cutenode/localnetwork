@@ -450,8 +450,7 @@ impl From<loclib_rekordbox_db::Error> for Error {
             E::Parse { path, message } => Error::Parse { path, message },
             E::WrongKey(_) => Error::invalid(e.to_string())
                 .because(Reason::WrongKey)
-                .with("env", loclib_rekordbox_db::masterdb::KEY_ENV)
-                .action(Action::retry(serde_json::json!({ "key": null }), "Give the key")),
+                .with("env", loclib_rekordbox_db::masterdb::KEY_ENV),
             E::Changing(_) => Error::Conflict(e.to_string()),
             E::OneLibrary(message) => Error::OneLibrary(message),
             E::NotFound(message) => Error::NotFound(message),

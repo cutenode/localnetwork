@@ -442,8 +442,10 @@ jobs:
           load: true
           cache-from: type=gha
           # Main saves the layers and pull requests read them: each pull request's own copy took a
-          # tenth of the repository's 10 GB of caches and pushed main's apt caches out.
-          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max' || '' }}
+          # tenth of the repository's 10 GB of caches and pushed main's apt caches out. Only the
+          # final image's layers (mode=min): with the build stage's too, every push to main saved
+          # 200 to 800 MiB that the next push no longer read (LOC-1353).
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=min' || '' }}
       - run: pnpm test:docker
 
   # The corpus the weekly run keeps (web-scheduled.yml), run once through each Jazzer.js target when a pull request

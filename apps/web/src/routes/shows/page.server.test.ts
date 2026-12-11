@@ -2,7 +2,8 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import type { StrongRef } from '#lib/types.ts';
 import { HappyViewClient } from '#lib/server/happyview/client.ts';
 import { ShowService } from '#lib/server/services/shows.ts';
-import { ADMIN, DJ, FRIEND, pressKitServices } from '#lib/server/testing/press-kits.ts';
+import { djServices } from '#lib/server/testing/performers.ts';
+import { ADMIN, DJ, FRIEND } from '#lib/server/testing/press-kits.ts';
 import { loadRoute, routeEvent } from '#lib/testing/route-event.ts';
 import type { PageServerData } from './$types';
 import { load } from './+page.server.ts';
@@ -12,7 +13,7 @@ const YEAR = new Date().getUTCFullYear() + 1;
 
 const BERLIN = 'place=Berlin&lat=52.52&lng=13.405';
 
-let f: Awaited<ReturnType<typeof pressKitServices>>;
+let f: Awaited<ReturnType<typeof djServices>>;
 
 /** Neon Tide's show in Berlin. */
 let berlin: StrongRef;
@@ -21,10 +22,10 @@ let berlin: StrongRef;
 let hamburg: StrongRef;
 
 beforeEach(async () => {
-	f = await pressKitServices();
+	f = await djServices({ admin: ADMIN, dj: DJ, capable: [ADMIN, DJ, FRIEND] });
 	const dj = await f.t.viewer(DJ);
 
-	berlin = await f.t.shows.save(dj, f.project, {
+	berlin = await f.t.shows.save(dj, f.team.uri, {
 		name: 'Tidal Hours',
 		date: `${YEAR}-11-07`,
 		start: '23:00',
@@ -34,7 +35,7 @@ beforeEach(async () => {
 		cancelled: false
 	});
 
-	hamburg = await f.t.shows.save(dj, f.project, {
+	hamburg = await f.t.shows.save(dj, f.team.uri, {
 		name: 'Harbour Lights',
 		date: `${YEAR}-11-06`,
 		start: '23:00',
@@ -80,7 +81,7 @@ it('lists the shows of the DJs a viewer follows, nearest first once a place is r
 	const fan = await f.t.viewer(FRIEND);
 	const before = await loadRoute<PageServerData>(load, { app: app(), viewer: fan, url: '/shows?view=following' });
 
-	await f.t.follows.follow(fan, f.project);
+	await f.t.follows.follow(fan, (await f.t.profiles.get(DJ))!);
 
 	const after = await loadRoute<PageServerData>(load, { app: app(), viewer: fan, url: '/shows?view=following' });
 	const place = JSON.stringify({ place: 'Berlin', lat: 52.52, lng: 13.405, radiusKm: 25 });
@@ -118,7 +119,7 @@ it("lists parties' published events beside the shows once party pages are on, bu
 		publish: true
 	});
 
-	await f.t.follows.follow(fan, f.project);
+	await f.t.follows.follow(fan, (await f.t.profiles.get(DJ))!);
 
 	const opened = (url: string, flags = { spacePages: true }) =>
 		loadRoute<PageServerData>(load, { app: app(), viewer: fan, url, flags });
@@ -130,14 +131,16 @@ it("lists parties' published events beside the shows once party pages are on, bu
 });
 
 it("shows no one's shows on the Following tab while signed out, without asking the directory", async () => {
-	const shows = new ShowService(f.t.core, f.t.projects, offlineDirectory(), f.t.indexedRepo, 0);
+	const shows = new ShowService(f.t.core, f.t.performerRegistry, offlineDirectory(), f.t.indexedRepo, 0);
+
 	const data = await loadRoute<PageServerData>(load, { app: { ...app(), shows }, url: '/shows?view=following' });
 
 	expect(await data.shows).toEqual({ items: [] });
 });
 
 it('streams null for the shows while the directory is offline, so the form still shows', async () => {
-	const shows = new ShowService(f.t.core, f.t.projects, offlineDirectory(), f.t.indexedRepo, 0);
+	const shows = new ShowService(f.t.core, f.t.performerRegistry, offlineDirectory(), f.t.indexedRepo, 0);
+
 	const data = await loadRoute<PageServerData>(load, { app: { ...app(), shows }, url: '/shows' });
 
 	expect(await data.shows).toBeNull();

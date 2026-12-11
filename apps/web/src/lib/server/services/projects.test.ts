@@ -44,16 +44,13 @@ describe('ProjectService', () => {
 			.client(ROOT)
 			.putRecord({ collection: COLLECTION.project, rkey: '3bad', record: projectRecord('Bad'.repeat(100)) });
 
-	it('leaves projects the lexicon refuses out of searches and matches', async () => {
+	it('leaves projects the lexicon refuses out of searches', async () => {
 		await publish('Good');
 		await publishInvalid();
 
 		const found = await t.projects.search({ sort: 'name' });
 		expect(found.total).toBe(2);
 		expect(found.items.map((project) => project.profile.name)).toEqual(['Good']);
-
-		const matches = await t.projects.match({ location: { lat: 52.52, lng: 13.405 }, radiusKm: 50, genres: ['techno'] });
-		expect(matches.map((match) => match.candidate.profile.name)).toEqual(['Good']);
 	});
 
 	it("reconciles every valid project's spaces, skipping a record the lexicon refuses", async () => {
@@ -63,13 +60,13 @@ describe('ProjectService', () => {
 	});
 
 	it('reads every page of a search that runs past one', async () => {
-		const managers = Array.from({ length: 61 }, (_, index) => `did:plc:m${index}`);
+		const manager = 'did:plc:busy';
 
 		// Stored as they are, since the record script would keep them unchanged and 61 writes only slow the test.
 		await t.happyView.seed(
 			await Promise.all(
-				managers.map(async (did, index) => {
-					const record = projectRecord(`Project ${index}`, [did]);
+				Array.from({ length: 61 }, async (_, index) => {
+					const record = projectRecord(`Project ${index}`, [manager]);
 
 					return {
 						did: ROOT,
@@ -82,7 +79,7 @@ describe('ProjectService', () => {
 			)
 		);
 
-		expect((await t.projects.managers()).toSorted()).toEqual(managers.toSorted());
+		expect(await t.projects.managedBy(manager)).toHaveLength(61);
 	});
 
 	it("names the language of the words in a project's profile and private details, and none once they have none", async () => {

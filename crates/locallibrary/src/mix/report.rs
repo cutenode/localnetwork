@@ -130,6 +130,7 @@ pub type ShownFields<'a> = &'a dyn Fn(&Device, &Track) -> Vec<ShownField>;
 
 /// An analyzer's field, as a page shows it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ShownField {
     /// `<plugin>.<field>` (`sound.lufs`).
     pub label: String,
@@ -161,6 +162,7 @@ impl<'a> Drive<'a> {
 /// and phrases (and, in the HTML report, its cover art), so a front end needn't ask for each
 /// track's analysis.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct PlayExtras {
     /// The track's cover art, a JPEG `data:` URL (the HTML report only; `art.get` and `art.path`
     /// have it otherwise).
@@ -179,6 +181,7 @@ pub struct PlayExtras {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct PhraseSpan {
     pub start: f64,
     pub end: f64,
@@ -187,6 +190,7 @@ pub struct PhraseSpan {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct CueMark {
     /// Seconds into the track.
     pub t: f64,
@@ -473,6 +477,7 @@ fn tokens_css() -> String {
 
 /// A report kept in the store's `reports` folder.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SavedReport {
     /// Names it in `mix.reports.get` and `mix.reports.html`: its files' name, the title's slug
     /// and a hash of the recording's path (see [`id`]).

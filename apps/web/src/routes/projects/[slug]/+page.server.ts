@@ -4,7 +4,7 @@ import { act, requireViewer } from '#lib/server/http.ts';
 import { listed, performerMeta } from '#lib/server/meta.ts';
 import { djProfiles, projectRecords } from '#lib/server/meta-records.ts';
 import { loadProjectPage } from '#lib/server/project-page.ts';
-import { performerProfile } from '#lib/server/structured-data.ts';
+import { performerProfile, projectPage } from '#lib/server/structured-data.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, locals }) => {
@@ -20,7 +20,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 
 	if (viewer?.spacesCapable) {
 		try {
-			saved = (await app.planner.saves(viewer)).some((save) => save.project === project.uri);
+			saved = (await app.planner.saves(viewer)).some((save) => save.performer === project.uri);
 		} catch (cause) {
 			locals.log.debug('could not load planner', { err: cause });
 		}
@@ -30,9 +30,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 
 	return {
 		...shared,
-		// Streamed, so the page shows while the directory looks up the mixes' sets, the shows, and the followers.
+		// Streamed, so the page shows while the directory looks up the mixes' sets and the followers.
 		sets: linked.length ? app.sets.linked(linked) : undefined,
-		shows: unlessOffline(locals.log, () => app.shows.forProject(project)),
 		follow:
 			project.status === 'active'
 				? unlessOffline(locals.log, () => app.follows.state(project, viewer?.did))
@@ -42,7 +41,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		pendingUpdate: openRequests.find((request) => request.kind === 'update') ?? null,
 		meta: await listed(locals, performerMeta(app.config.publicUrl, project), {
 			records: () => projectRecords(app.requests, project, { alternate: djProfiles(shared.dj) }),
-			jsonLd: performerProfile(project)
+			jsonLd: performerProfile(projectPage(project), project)
 		})
 	};
 };

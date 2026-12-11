@@ -1,40 +1,50 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import type { DjActivity } from '#lib/dj.ts';
+	import type { EpkCard } from '#lib/epk.ts';
 	import { PROFILE_TABS } from '#lib/profile-tabs/index.ts';
 	import type { ProfileTabData } from '#lib/profile-tabs/types.ts';
 	import { resolved } from '#lib/resolved.svelte.ts';
-	import type { ProjectView } from '#lib/types.ts';
+	import type { ShowView } from '#lib/types.ts';
 	import EmptyState from './EmptyState.svelte';
 
 	/**
 	 * A profile's sections as tabs (a file each in lib/profile-tabs), leaving out those with nothing in them. Each tab
-	 * links to `?tab=<id>`, so every tab opens without scripts too, and `requested` (that value) is the open one, or
-	 * the first when the profile has no such tab. A profile with one section shows it under a heading instead. Tabs for
-	 * what streams in (`dj`, `playsIn`) join once it arrives.
+	 * links to `?tab=<id>`, so every tab opens without scripts too, and `requested` (that value) is the open one, or the
+	 * first when there's no such tab. One section shows under a heading instead. Tabs for what streams in (`dj`,
+	 * `pressKits`, `shows`) join once it arrives; null is nothing to show.
 	 */
 	let {
 		requested,
 		dj,
-		playsIn,
+		pressKits = null,
+		shows = null,
 		...data
-	}: Pick<ProfileTabData, 'profile' | 'sets'> & {
+	}: Pick<ProfileTabData, 'profile' | 'sets' | 'href'> & {
 		requested: string | null;
 		dj: DjActivity[] | Promise<DjActivity[]>;
-		playsIn: ProjectView[] | null | Promise<ProjectView[] | null>;
+		pressKits?: EpkCard[] | null | Promise<EpkCard[] | null>;
+		shows?: ShowView[] | null | Promise<ShowView[] | null>;
 	} = $props();
 
 	const djNow = resolved(() => dj, undefined);
 
-	const playsInNow = resolved(() => playsIn, undefined);
+	const pressKitsNow = resolved(() => pressKits, undefined);
 
-	const tabData: ProfileTabData = $derived({ ...data, dj: djNow.value, playsIn: playsInNow.value });
+	const showsNow = resolved(() => shows, undefined);
+
+	const tabData: ProfileTabData = $derived({
+		...data,
+		dj: djNow.value,
+		pressKits: pressKitsNow.value,
+		shows: showsNow.value
+	});
 
 	const tabs = $derived(PROFILE_TABS.filter((tab) => tab.has(tabData)));
 
 	const current = $derived(tabs.find((tab) => tab.id === requested) ?? tabs[0]);
 
-	const isPending = $derived(tabData.dj === undefined || tabData.playsIn === undefined);
+	const isPending = $derived([tabData.dj, tabData.pressKits, tabData.shows].includes(undefined));
 
 	// Until scripts run, arrow keys can't move between tabs, so each stays in the tab order like any link.
 	let hydrated = $state(false);

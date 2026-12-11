@@ -55,6 +55,7 @@ const WRITTEN_KEPT: usize = 50;
 
 /// An edit waiting to be written.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Staged {
     pub id: String,
     pub at: DateTime<Utc>,
@@ -68,6 +69,7 @@ pub struct Staged {
 
 /// A write that was made.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Written {
     pub id: String,
     pub at: DateTime<Utc>,
@@ -96,7 +98,7 @@ pub struct Written {
 
 /// What came of writing the collection.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct CollectionWrite {
     /// Edits written now, whole or in part (see `held`).
     pub written: usize,
@@ -581,6 +583,7 @@ fn write_waiting(store: &Store, db: &Path, key: &str, expect: Expect<'_>, ctx: &
 
 /// What's left to do once a write has swapped `master.db` (see [`intend`]).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Writing {
     at: DateTime<Utc>,
     db: PathBuf,
