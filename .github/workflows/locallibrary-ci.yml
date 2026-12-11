@@ -951,7 +951,7 @@ jobs:
       # locallibrary-cache.yml. Only main saves it, from locallibrary-cache.yml's nightly run of this
       # job, and only from the job that runs clippy, which there builds every dependency both ways:
       # checked, and compiled as the tests link it. Windows only: macOS's 1.3 GB cache was gone again
-      # before the next group needed it, so all 111 macOS jobs from 2026-12-04 to 12-11 found none,
+      # before the next group needed it, so all 111 macOS jobs in merge groups from 2026-12-07 to 12-11 found none,
       # and it pushed the repository's caches past 9 GiB (LOC-1314).
       - if: runner.os == 'Windows'
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
