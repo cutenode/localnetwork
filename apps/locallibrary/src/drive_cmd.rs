@@ -14,6 +14,7 @@ use locallibrary::compare::Relation;
 use locallibrary::fleet::{DriveLog, KnownDrive, Role, Standing};
 use locallibrary::format::{self, FormatOptions, FormatPlan};
 use locallibrary::local_time;
+use locallibrary::printable::printable;
 use locallibrary::progress::Ctx;
 use locallibrary::recordings::{CollectOptions, Tracklist};
 use locallibrary::scrub::ScrubReport;
@@ -517,7 +518,7 @@ pub fn drive(args: DriveArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
             }
             let r = plan.apply(store().ok().as_ref(), ctx)?;
             return Ok(out.applied(&plan, &r, Outcome::Applied, || {
-                ok(format!("{} is now {}", r.old_name, r.name));
+                ok(format!("{} is now {}", printable(&r.old_name), printable(&r.name)));
                 if let Some(l) = &r.label {
                     ok(format!("volume label: {l}"));
                 }
@@ -1359,7 +1360,7 @@ pub fn fleet_status(s: &api::FleetStatus) {
     }
     let away = s.libraries.iter().flat_map(|l| &l.offline).chain(loose_away.iter().copied());
     let name_w = (s.mounted.iter().map(|d| drive_name(&d.status.drive).chars().count()))
-        .chain(away.clone().map(|k| k.name.chars().count()))
+        .chain(away.clone().map(|k| printable(&k.name).chars().count()))
         .max()
         .unwrap_or(0);
     let role_w = (s.mounted.iter().map(|d| d.role)).chain(away.map(|k| k.role)).flatten().map(|r| r.name().len()).max();
@@ -1390,7 +1391,7 @@ pub fn fleet_status(s: &api::FleetStatus) {
         if k.log.retired.is_some() {
             state.push_str(&dim(" · retired").to_string());
         }
-        clone(&k.name, k.role, &state);
+        clone(&printable(&k.name), k.role, &state);
     };
     let mounted = |root: &PathBuf| s.mounted.iter().find(|d| d.status.drive.root == *root);
     for lib in &s.libraries {
@@ -1406,7 +1407,7 @@ pub fn fleet_status(s: &api::FleetStatus) {
             (Some(_), true) => style("changes not saved").yellow().to_string(),
             (Some(h), false) => format!("saved ({})", h.short_id),
         });
-        say!("{}  {}", style(&lib.name).bold(), about.join(" · "));
+        say!("{}  {}", style(printable(&lib.name)).bold(), about.join(" · "));
         lib.mounted.iter().filter_map(mounted).for_each(plugged_in);
         lib.offline.iter().for_each(unplugged);
     }
@@ -1431,7 +1432,7 @@ pub fn fleet_status(s: &api::FleetStatus) {
 }
 
 fn drive_name(d: &locallibrary::DeviceInfo) -> String {
-    d.name.clone().unwrap_or_else(|| d.volume_name.clone())
+    printable(d.name.as_ref().unwrap_or(&d.volume_name)).into_owned()
 }
 
 /// What else to know of a mounted drive: write protection, space, an export over recorded edits,

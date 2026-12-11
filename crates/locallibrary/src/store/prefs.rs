@@ -11,7 +11,7 @@ use crate::{Result, fsutil};
 pub const PREFS_FILE: &str = "store-prefs.json";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct StorePrefs {
     /// Whether `pull` makes a track rekordbox's collection holds on the store's volume a
     /// copy-on-write copy of the collection's file rather than copying the drive's. It takes no

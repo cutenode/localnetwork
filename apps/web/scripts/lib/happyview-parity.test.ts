@@ -20,9 +20,12 @@ async function event(did: string, collection: string, rkey: string, record: Json
 	return { did, collection, rkey, cid: (await cidForLex(jsonToLex(record))).toString(), record };
 }
 
+/** The DJ's performer URI: their profile. */
+const DJ_PERFORMER = `at://${DJ}/${COLLECTION.profile}/self`;
+
 /**
- * The root's project, which the DJ manages, the root's calendar event, and the DJ's stats, a set and a show: what each
- * test's old instance holds, so every query has something to ask about.
+ * The root's project, which the DJ manages, the DJ's profile and the root's listing of it, the root's calendar event,
+ * and the DJ's stats, a set and a show: what each test's old instance holds, so every query has something to ask about.
  */
 const records = await Promise.all([
 	event(ROOT, COLLECTION.project, '3kproject0001', {
@@ -40,6 +43,13 @@ const records = await Promise.all([
 		createdAt,
 		updatedAt: createdAt
 	}),
+	event(DJ, COLLECTION.profile, 'self', {
+		basics: { name: 'Neon Tide', location: { city: 'Berlin', country: 'DE', latE6: 52_520_000, lngE6: 13_405_000 } },
+		performer: { genres: ['techno'] },
+		createdAt,
+		updatedAt: createdAt
+	}),
+	event(ROOT, COLLECTION.listingProfile, DJ, { subject: DJ, createdAt }),
 	event(ROOT, CALENDAR_EVENT, '3kevent0001', { name: 'Night Shift', createdAt }),
 	event(DJ, COLLECTION.djProfile, 'self', {
 		generatedAt: createdAt,
@@ -48,11 +58,11 @@ const records = await Promise.all([
 	}),
 	event(DJ, COLLECTION.djSet, '3kset00000001', {
 		date: '2026-01-01',
-		tracks: [{ title: 'One', artist: 'A' }],
+		tracks: [{ trackName: 'One', artist: 'A' }],
 		createdAt
 	}),
 	event(DJ, COLLECTION.show, '3kshow0000001', {
-		project: `at://${ROOT}/${COLLECTION.project}/3kproject0001`,
+		performer: DJ_PERFORMER,
 		event: { uri: `at://${DJ}/${CALENDAR_EVENT}/3kshow0000001`, cid: 'bafyreievent' },
 		name: 'Night Shift live',
 		startsAt: '2099-01-01T20:00:00.000Z',
@@ -116,8 +126,11 @@ describe('happyview parity', () => {
 		expect(await compare(cases, old, client(await indexed()))).toEqual([]);
 	});
 
-	it('asks every query the HappyView project serves', () => {
-		expect(new Set(cases.map(({ name }) => DIRECTORY[name]))).toEqual(new Set(queries));
+	it('asks every query the HappyView project serves from its records', () => {
+		const asked = cases.map(({ name }): string => DIRECTORY[name]);
+
+		// listProofs asks a PDS, so two instances have nothing of their own to differ by.
+		expect(new Set([...asked, DIRECTORY.listProofs])).toEqual(new Set(queries));
 	});
 
 	it('reports what a new instance lacks until it syncs the way the app does', async () => {

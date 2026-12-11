@@ -242,7 +242,7 @@ fn a_suggestion_is_one_of_the_plugins_operations() {
 /// id `drive`, and its tracks those the drive has, each once.
 fn actions(drive: &str) -> Vec<(Value, Option<HostAction>)> {
     let fetch = FetchAction { drive: "USB".into(), tracks: vec![1], provider: Some("tags".into()) };
-    let export = ExportAction { format: "m3u".into(), drive: Some("USB".into()), ..ExportAction::default() };
+    let export = ExportAction { format: "echo-m3u".into(), drive: Some("USB".into()), ..ExportAction::default() };
     let analyze = AnalyzeAction { analyzer: "size".into(), drive: "USB".into(), tracks: Vec::new() };
     let some = AnalyzeAction { tracks: vec![2, 2, 999, 1], ..analyze.clone() };
     let taken = [

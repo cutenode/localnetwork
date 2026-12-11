@@ -40,7 +40,8 @@ async function walk(url: string): Promise<WalkGateAnswer> {
 			ok: true,
 			url: result.url,
 			subfolder: site.subfolder,
-			mark: downloader.mark.value
+			mark: downloader.mark.value,
+			...(result.followed && { followed: true })
 		};
 	} catch (_e) {
 		// Whatever the gate wanted, it is the person's to give it now: the gate opens.

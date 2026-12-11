@@ -163,6 +163,9 @@ fn a_check_that_fails_or_takes_too_long_is_a_warning() {
         assert_eq!(warned(answer), "took longer than 0.2s, so it was stopped");
     }
     assert!(f.logs.lock().unwrap().iter().any(|(id, line)| id == "echo" && line.starts_with("its check found: ")));
+    // Its log line names it once, by its id.
+    let logged = "its check found: its finding 0 says nothing";
+    assert!(f.logs.lock().unwrap().iter().any(|(id, line)| id == "echo" && line == logged), "{:?}", f.logs);
     let cancel = CancelToken::new();
     cancel.cancel();
     let cancelled = f.plugins.run_checks(&f.device(), Some(&f.store), &Ctx::new(&NoProgress, cancel));

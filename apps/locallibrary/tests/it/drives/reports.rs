@@ -166,7 +166,8 @@ fn check_names_the_right_drive_of_two_with_one_name() {
     env.ok(&["--yes", "art", "set", path(&main), path(&env.outside("cover.jpg")), "--track", "1"]);
     let copy = env.blank("Copy");
     env.ok(&["--yes", "sync", "--from", path(&main), path(&copy)]);
-    env.ok(&["--yes", "drive", "adopt", path(&copy), "--name", "USB"]);
+    // Named USB on another computer, as `drive adopt` here refuses a name another drive has.
+    locallibrary::device::Device::open(&copy).unwrap().adopt(Some("USB")).unwrap();
     for root in [&main, &copy] {
         std::fs::remove_dir_all(root.join("PIONEER/Artwork")).unwrap();
     }

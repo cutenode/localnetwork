@@ -141,6 +141,7 @@ pub fn id(act: Act) -> Option<Cow<'static, str>> {
         Act::Undo => s("drive.undo"),
         Act::Pull => s("drive.snapshot"),
         Act::Check => s("drive.check"),
+        Act::Players => s("drive.players"),
         Act::SetPrep => s("drive.set-prep"),
         Act::SyncGroup => s("drive.sync"),
         Act::Pack => s("drive.pack"),

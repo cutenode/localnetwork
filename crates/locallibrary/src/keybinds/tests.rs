@@ -8,18 +8,21 @@ use crate::store::{PLAYER_FILE, Store, player_fallback};
 #[hegel::test_helper]
 fn key(tc: &TestCase) -> Key {
     let named = || gs::sampled_from(Named::ALL.to_vec());
-    match tc.draw(gs::integers::<u8>().max_value(4)) {
+    let letter = || gs::sampled_from(('a'..='z').collect::<Vec<_>>());
+    match tc.draw(gs::integers::<u8>().max_value(6)) {
         0 => Key::Char(tc.draw(gs::characters().exclude_categories(&["Cc", "Cs", "Zs", "Zl", "Zp"]))),
         1 => Key::Named(tc.draw(named())),
         2 => Key::Shift(tc.draw(named())),
-        3 => Key::Ctrl(tc.draw(gs::sampled_from(('a'..='z').collect::<Vec<_>>()))),
+        3 => Key::Ctrl(tc.draw(letter())),
+        4 => Key::Mod(tc.draw(gs::sampled_from(('a'..='z').chain([',']).collect::<Vec<_>>()))),
+        5 => Key::Alt(tc.draw(letter())),
         _ => Key::F(tc.draw(gs::integers::<u8>().min_value(1).max_value(12))),
     }
 }
 
 /// Every key reads back from how it's written, unless no action can have it, which says why; and
-/// written in another case, or `ctrl+` as plugins' settings had it, or with blanks around, it's the
-/// same key.
+/// written in another case, or `+` after its modifier as plugins' settings had it, or with blanks
+/// around, it's the same key.
 #[hegel::test(test_cases = 500)]
 fn prop_key_spellings_round_trip(tc: TestCase) {
     let key = key(&tc);
@@ -30,26 +33,49 @@ fn prop_key_spellings_round_trip(tc: TestCase) {
     }
     let loose = match key {
         Key::Char(_) => format!(" {written}\t"),
-        Key::Ctrl(c) => format!("CTRL+{}", c.to_ascii_uppercase()),
+        Key::Ctrl(_) | Key::Mod(_) | Key::Alt(_) => written.replacen('-', "+", 1).to_uppercase(),
         _ => written.to_uppercase(),
     };
     assert_eq!(Key::parse(&loose), Key::parse(&written), "{loose:?}");
 }
 
-/// What isn't one key is refused, saying why: alt- keys, esc, sequences, f keys past f12, shift-
-/// with a letter or an f key, ctrl- with anything but a letter, and nothing at all.
+/// What isn't one key is refused, saying why: esc, sequences, f keys past f12, shift- with a letter
+/// or an f key, a modifier with anything but a letter (mod- takes the comma, to refuse it as
+/// cmd-comma), cmd- and option- for mod- and alt-, and nothing at all.
 #[hegel::test(test_cases = 200)]
 fn prop_what_isnt_a_key_is_refused(tc: TestCase) {
-    let alt = format!("alt-{}", tc.draw(gs::sampled_from(vec!["a", "x", "enter", "f1"])));
     let other = tc.draw(gs::sampled_from(vec![
-        "", "  ", "g g", "ab", "f0", "f13", "f+5", "f05", "shift-a", "shift-f5", "ctrl-1", "ctrl-é", "ctrl-ab", "pgup",
+        "",
+        "  ",
+        "g g",
+        "ab",
+        "f0",
+        "f13",
+        "f+5",
+        "f05",
+        "shift-a",
+        "shift-f5",
+        "ctrl-1",
+        "ctrl-é",
+        "ctrl-ab",
+        "pgup",
         "\u{7}",
+        "alt-enter",
+        "alt-f1",
+        "alt-,",
+        "alt-1",
+        "mod-1",
+        "mod-é",
+        "mod-ab",
+        "mod-",
+        "cmd-k",
+        "option-k",
+        "ctrl-mod-k",
+        "meta-k",
     ]));
-    let spelled = tc.draw(gs::sampled_from(vec![alt.clone(), other.to_string(), "esc".into(), "Escape".into()]));
+    let spelled = tc.draw(gs::sampled_from(vec![other.to_string(), "esc".into(), "Escape".into()]));
     let why = Key::parse(&spelled).unwrap_err();
-    if spelled == alt {
-        assert!(why.ends_with("the player doesn't take alt- keys"), "{why}");
-    } else if spelled.eq_ignore_ascii_case("esc") || spelled.eq_ignore_ascii_case("escape") {
+    if spelled.eq_ignore_ascii_case("esc") || spelled.eq_ignore_ascii_case("escape") {
         assert_eq!(why, "esc always closes");
     } else {
         assert!(why.contains("isn't a key: one character"), "{spelled:?}: {why}");
@@ -65,6 +91,12 @@ fn the_fixed_keys_are_refused_with_why() {
     assert_eq!(refused("ctrl-h"), "terminals send ctrl-h as backspace");
     assert_eq!(refused("ctrl-i"), "terminals send ctrl-i as tab");
     assert_eq!(refused("ctrl-m"), "terminals send ctrl-m as enter");
+    assert_eq!(refused("mod-q"), "cmd-q quits the terminal");
+    assert_eq!(refused("MOD+,"), "cmd-comma opens the terminal's settings");
+    let shortcuts = ["c", "v", "q", "w", "t", "n", "h", "m", ","].map(|c| Key::parse(&format!("mod-{c}")).is_err());
+    assert_eq!(shortcuts, [true; 9], "the terminal apps' own cmd shortcuts");
+    assert_eq!(Key::parse("mod-k"), Ok(Key::Mod('k')));
+    assert_eq!(Key::parse("alt-k"), Ok(Key::Alt('k')));
     assert_eq!(Key::parse("shift-tab"), Ok(Key::Shift(Named::Tab)));
     assert_eq!(Key::parse("PageDown").map(|k| k.to_string()), Ok("pagedown".into()));
 }
@@ -158,7 +190,7 @@ fn plugin_keys_move_to_the_keybinds_file_once() {
         "sound",
         json!({ "greeting": "hi", "keys.analyze": " F5 ", "keys.tag": "f2", "keys.blank": " ", "services.watch": true }),
     );
-    plugin_settings(&store, "lyrics", json!({ "keys.fetch": "Ctrl+J", "keys.show": "alt-x", "keys.count": 5 }));
+    plugin_settings(&store, "lyrics", json!({ "keys.fetch": "Ctrl+J", "keys.show": "mod-q", "keys.count": 5 }));
     plugin_settings(&store, "zines", json!({ "keys.open": "F", "keys.next": "]", "keys.again": "ctrl-j" }));
     plugin_settings(&store, "quiet", json!({ "colour": "red" }));
 
@@ -166,7 +198,7 @@ fn plugin_keys_move_to_the_keybinds_file_once() {
     assert_eq!(
         dropped,
         [
-            "plugin.lyrics.show: \"alt-x\": the player doesn't take alt- keys",
+            "plugin.lyrics.show: cmd-q quits the terminal",
             "plugin.lyrics.count: 5 isn't a key",
             "plugin.sound.tag: keybinds.json has its keys already",
             "plugin.zines.open: F is another action's",
@@ -296,7 +328,7 @@ mod record {
             let spelled: Vec<String> = (0..n)
                 .map(|_| match tc.draw(gs::booleans()) {
                     true => key(tc).to_string(),
-                    false => tc.draw(gs::sampled_from(vec!["alt-x", "esc", "nonsense key", "?"])).to_string(),
+                    false => tc.draw(gs::sampled_from(vec!["cmd-x", "esc", "nonsense key", "?"])).to_string(),
                 })
                 .collect();
             out.keys.insert(action(tc), spelled);

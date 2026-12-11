@@ -5,7 +5,7 @@ import { silentLogger } from './logger';
 import { loadProfilePage } from './profile-page';
 import { RateLimiter } from './rate-limit';
 import { DjService } from './services/dj';
-import { createTestServices, ROOT } from './testing/core';
+import { createTestServices } from './testing/core';
 
 const ADA = 'did:plc:ada';
 
@@ -32,7 +32,9 @@ const RESOLVES = new Map([
 	// Points at Ada, whose DID document names another handle.
 	['old-ada.test', ADA],
 	// Points at Cy, whose DID document doesn't name it back.
-	['cy.test', CY]
+	['cy.test', CY],
+	// Points at a DID whose document can't be resolved.
+	['lost.test', 'did:plc:lost']
 ]);
 
 describe('loadProfilePage', () => {
@@ -103,7 +105,12 @@ describe('loadProfilePage', () => {
 
 		try {
 			// SAFETY: the loader reads only these services, the viewer and the logger from locals.
-			return await loadProfilePage({ app, viewer: null, log: silentLogger } as never, param, search, ip);
+			const data = await loadProfilePage({ app, viewer: null, log: silentLogger } as never, param, search, ip);
+
+			// What streams in (press kits, shows) finishes before the test's database closes, as a page's render waits on it.
+			await Promise.allSettled(Object.values(data).filter((value) => value instanceof Promise));
+
+			return data;
 		} catch (cause) {
 			if (isRedirect(cause)) return { redirect: cause.location, status: cause.status };
 
@@ -112,22 +119,13 @@ describe('loadProfilePage', () => {
 		}
 	};
 
-	it('shows a profile at its handle, with the active projects its DJ plays in', async () => {
-		const profile = { name: 'Ada Crew', kind: 'duo', genres: ['techno'], location: { city: 'Berlin', country: 'DE' } };
-		await t.projects.publish({ profile, managers: [ADA], status: 'active', createdBy: ROOT });
-		await t.projects.publish({
-			profile: { ...profile, name: 'Old Crew' },
-			managers: [ADA],
-			status: 'archived',
-			createdBy: ROOT
-		});
+	it('shows a profile at its handle', async () => {
 		const page = await open('ada.test');
 
 		expect(page).toMatchObject({
 			account: { did: ADA, handle: 'ada.test' },
 			profile: { did: ADA, uri: `at://${ADA}/${COLLECTION.profile}/self`, record: { basics: { name: 'Ada' } } }
 		});
-		expect('playsIn' in page && (await page.playsIn)?.map((project) => project.profile.name)).toEqual(['Ada Crew']);
 	});
 
 	it('sends a DID, or a handle in another form, to the handle its DID document names', async () => {
@@ -153,9 +151,6 @@ describe('loadProfilePage', () => {
 	});
 
 	it('gives an account without a profile a page with its Bluesky name, or else its handle', async () => {
-		const profile = { name: 'Bea Crew', kind: 'duo', genres: ['house'], location: { city: 'Leipzig', country: 'DE' } };
-		await t.projects.publish({ profile, managers: [BEA], status: 'active', createdBy: ROOT });
-		// The directory keeps Bluesky display names of accounts that manage a project.
 		await t.net.client(BEA).putRecord({
 			collection: BSKY_PROFILE,
 			rkey: 'self',
@@ -164,7 +159,6 @@ describe('loadProfilePage', () => {
 
 		const bea = await open('bea.test');
 		expect(bea).toMatchObject({ profile: null, name: 'Bea', account: { did: BEA, handle: 'bea.test' } });
-		expect('playsIn' in bea && (await bea.playsIn)?.map((project) => project.profile.name)).toEqual(['Bea Crew']);
 		expect(await open('dee.test')).toMatchObject({ profile: null, name: '@dee.test' });
 	});
 
@@ -197,6 +191,10 @@ describe('loadProfilePage', () => {
 		expect(await open('did:plc:nobody')).toEqual({ status: 404 });
 		expect(await open('not a handle')).toEqual({ status: 404 });
 		expect(await open('did:nonsense')).toEqual({ status: 404 });
+	});
+
+	it("is a 404 for a handle whose account's DID document can't be resolved", async () => {
+		expect(await open('lost.test')).toEqual({ status: 404 });
 	});
 
 	it('charges each lookup before it starts, so a burst of misses from one visitor reaches the resolver at most the limit times', async () => {

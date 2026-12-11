@@ -13,6 +13,7 @@ use crate::query::{self, Filter, TrackSelector};
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SmartPlaylist {
     /// Where the playlist goes on a drive, e.g. `Smart/Peak time`.
     pub path: String,
@@ -73,6 +74,7 @@ impl SmartPlaylist {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SmartPlaylists {
     #[serde(default)]
     pub playlists: Vec<SmartPlaylist>,

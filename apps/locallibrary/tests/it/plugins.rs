@@ -502,6 +502,37 @@ fn analyzers_fill_in_track_details() {
     assert!(without.json(&["track", "USB", "--track", "1"])[0].get("fields").is_none());
 }
 
+/// `analyze collection` runs the analyzers on rekordbox's collection on this computer, from its
+/// tracks' audio files where they are; `--apply` doesn't write it yet.
+#[test]
+fn analyze_takes_rekordboxs_collection() {
+    use loclib_rekordbox_db::masterdb::DEFAULT_KEY;
+    let env = env();
+    let music = env.outside("Music");
+    std::fs::create_dir_all(&music).unwrap();
+    std::fs::write(music.join("One More Time.mp3"), "x".repeat(2000)).unwrap();
+    let f = loclib_rekordbox_db::test_util::sample();
+    f.exec(&format!(
+        "UPDATE djmdContent SET FolderPath = '{}/One More Time.mp3' WHERE ID = '84935471';",
+        music.display()
+    ));
+    let db = env.outside("rekordbox/master.db");
+    std::fs::create_dir_all(db.parent().unwrap()).unwrap();
+    std::fs::write(&db, f.encrypted(DEFAULT_KEY)).unwrap();
+    let run = |args: &[&str]| {
+        let out = env.command().env("LOCALLIBRARY_MASTERDB", &db).args(args).output().unwrap();
+        (out.status.code(), String::from_utf8(out.stdout).unwrap(), String::from_utf8(out.stderr).unwrap())
+    };
+    // The sample's other tracks' audio files aren't on this computer.
+    let (code, out, err) = run(&["analyze", "collection", "--analyzer", "size"]);
+    assert_eq!(code, Some(5), "{out}{err}");
+    assert!(out.contains("size (echo): 1 track analyzed, 0 already, 2 failed"), "{out}{err}");
+    assert!(err.contains("isn't on this computer"), "{err}");
+    let (code, _, err) = run(&["analyze", "collection", "--analyzer", "size", "--apply", "bpm"]);
+    assert_eq!(code, Some(2), "{err}");
+    assert!(err.contains("rekordbox's collection is analysed, not written yet"), "{err}");
+}
+
 /// `tracks` filters and sorts by what analyzers worked out (`echo.bytes:>2000`, `-echo.bytes`),
 /// as the sidecar's `tracks.query` does: a track without a value isn't matched and sorts last; a
 /// field no analyzer declares, or a value its type can't hold, is refused.

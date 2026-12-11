@@ -128,6 +128,13 @@ describe('unchecked', () => {
 		expect(unchecked(diagrams, ['apps/app/src/library.ts'], '')).toEqual([]);
 	});
 
+	it('leaves out saved story screenshots under a source, and not the code beside them', () => {
+		const screenshot = 'apps/app/src/lib/__screenshots__/Card.stories.svelte/card-default.png';
+
+		expect(unchecked(diagrams, [screenshot], '')).toEqual([]);
+		expect(unchecked(diagrams, [screenshot, 'apps/app/src/lib/Card.svelte'], '')).toEqual([signIn('apps/app/src/lib')]);
+	});
+
 	it('resolves a source outside the app through ../', () => {
 		expect(unchecked(diagrams, ['crates/core/src/store.rs'], '')).toEqual([
 			reported(PAGE, 'the-store', 'crates/core/src/store.rs')

@@ -1,5 +1,5 @@
 use locallibrary::keybinds::Keybinds;
-use ratatui::crossterm::event::KeyCode;
+use ratatui::crossterm::event::{KeyCode, KeyModifiers};
 
 use crate::tui::app::App;
 #[cfg(feature = "account")]
@@ -43,7 +43,7 @@ fn rows_with<'a>(screen: &'a str, text: &str) -> Vec<&'a str> {
 fn the_row_selected_is_told_of_beside_the_list_or_under_it() {
     let (mut app, _dir) = opened();
     let wide = screen(&mut app, 160, 45);
-    for said in ["Change keys", "PLAYBACK", "168 actions", "enter change", "esc close", "Kept on this computer"] {
+    for said in ["Change keys", "PLAYBACK", "169 actions", "enter change", "esc close", "Kept on this computer"] {
         assert!(wide.contains(said), "{said}:\n{wide}");
     }
     let heading = rows_with(&wide, "PLAYBACK");
@@ -210,12 +210,12 @@ fn an_import_says_what_it_leaves_out() {
 #[test]
 fn a_file_with_problems_says_so() {
     let (mut app, _dir) = app_with(library());
-    let bad = binds(&[("playback.next", &["]"]), ("playback.stop", &["alt-x"]), ("playback.shuffle", &["alt-y"])]);
+    let bad = binds(&[("playback.next", &["]"]), ("playback.stop", &["mod-q"]), ("playback.shuffle", &["cmd-y"])]);
     locallibrary::keybinds::save(&app.store_root, &bad).unwrap();
     app.load_keybinds();
     press(&mut app, ":change the keys\n");
     let s = screen(&mut app, 160, 45);
-    assert!(s.contains("keybinds.json: playback.shuffle: \"alt-y\":") && s.contains("more)"), "{s}");
+    assert!(s.contains("keybinds.json: playback.shuffle: \"cmd-y\" isn't") && s.contains("more)"), "{s}");
 
     let (mut app, _dir) = app_with(library());
     let file = locallibrary::store::player_dir(&app.store_root).unwrap().join(locallibrary::store::KEYBINDS_FILE);
@@ -310,11 +310,36 @@ fn an_action_with_no_key_is_found_by_name() {
 #[test]
 fn a_file_with_one_problem_says_just_that() {
     let (mut app, _dir) = app_with(library());
-    let bad = binds(&[("playback.next", &["]"]), ("playback.stop", &["alt-x"])]);
+    let bad = binds(&[("playback.next", &["]"]), ("playback.stop", &["mod-q"])]);
     locallibrary::keybinds::save(&app.store_root, &bad).unwrap();
     app.load_keybinds();
     press(&mut app, ":change the keys\n");
     let s = screen(&mut app, 160, 45);
-    assert!(s.contains("keybinds.json: playback.stop: \"alt-x\": the player doesn't take alt- keys"), "{s}");
+    assert!(s.contains("keybinds.json: playback.stop: cmd-q quits the terminal"), "{s}");
     assert!(!s.contains("more)"), "{s}");
+}
+
+/// On a Mac terminal that doesn't send cmd, the Keys screen and the help say mod is ctrl there,
+/// and how to change it; option is said of too until it comes as alt. Where both work, or off a
+/// Mac, nothing is said.
+#[test]
+fn a_modifier_that_doesnt_work_here_is_said() {
+    use crate::tui::keymap::{Modifiers, effective};
+    let said = |app: &mut App| {
+        let s = screen(app, 160, 45);
+        (s.contains("mod is ctrl"), s.contains("as Meta"))
+    };
+    let (mut app, _dir) = app_with(library());
+    effective::hold(Modifiers { mac: true, ..Modifiers::default() });
+    press(&mut app, "?");
+    let help = screen(&mut app, 160, 1000);
+    assert!(help.contains("mod is ctrl") && help.contains("as Meta"), "{help}");
+    key(&mut app, KeyCode::Esc);
+    app.on_key(ratatui::crossterm::event::KeyEvent::new(KeyCode::Char('k'), KeyModifiers::ALT));
+    press(&mut app, ":change the keys\n");
+    assert_eq!(said(&mut app), (true, false), "option came as alt");
+    for m in [Modifiers { mac: true, cmd: true, option: true }, Modifiers::default()] {
+        effective::hold(m);
+        assert_eq!(said(&mut app), (false, false), "{m:?}");
+    }
 }

@@ -463,7 +463,7 @@ flowchart TD
     hub --> collection["collection<br/>info, tracks, playlists, export, diff,<br/>and the rekordbox-backup plugin's backup, backups, verify"]
     hub --> export["export<br/>M3U8, CSV, text or a plugin's format"]
     hub --> xml["xml<br/>rekordbox XML"]
-    hub --> analyze["analyze<br/>run plugins' analyzers"]
+    hub --> analyze["analyze<br/>run plugins' analyzers,<br/>on a drive or the collection"]
     tracks ~~~ collection
     library ~~~ export
     store ~~~ xml
@@ -525,7 +525,7 @@ The rest of the command tree, with the commands the help leaves out.
 flowchart TD
     hub["Other"]
     hub --> account["account<br/>status, login, logout, flags, TARGET status, TARGET sign-in, TARGET sign-out, TARGET restore"]
-    hub --> plugin["plugin<br/>list, info, settings, access, roles, checks, providers, check"]
+    hub --> plugin["plugin<br/>list, info, settings, access, roles, checks, providers, try"]
     hub --> misc["bug, completions, help"]
     hub --> more["import, analysis bench"]
     hub --> rpc["Not in the help<br/>rpc, man, drive list, plugin serve, account client-metadata"]

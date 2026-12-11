@@ -26,7 +26,7 @@ afterEach(async () => {
 });
 
 /** The app as the profile pages read it, with the geocoder off. */
-const app = () => ({ ...t, rootDid: ROOT, geocoder: { enabled: false }, sets: t.projects.sets });
+const app = () => ({ ...t, rootDid: ROOT, geocoder: { enabled: false }, sets: t.sets });
 
 /** DJ's Bluesky profile, as their own repo holds it, with a picture when `avatar` is set. */
 async function blueskyProfile(
@@ -206,7 +206,9 @@ it('asks staff to list the profile in Find DJs, and opens the request', async ()
 
 	await expect(sent).rejects.toMatchObject({ status: 303 });
 	const [request] = await t.requests.list({ kind: 'list', requester: DJ });
-	await expect(sent).rejects.toMatchObject({ location: `/dashboard/account/requests/${request.rkey}?submitted=1` });
+	await expect(sent).rejects.toMatchObject({
+		location: `/dashboard/account/requests/${request.repoDid}/${request.rkey}?submitted=1`
+	});
 	expect(request?.record).toMatchObject({
 		listing: { subject: profile.uri, cid: profile.cid },
 		message: 'I play every weekend'
