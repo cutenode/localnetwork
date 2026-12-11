@@ -28,16 +28,16 @@ which shops the Manager's search badges point at, including ones you add (see
 rows carry the same badges), and whether an opened row's words are
 put into Title Case (see [Title Case](#title-case)). Those are typed or ticked once and never
 thought about again, which is what makes them settings rather than one panel's
-options; a failed row that wants one opens this sheet. One section is not a setting at all: most of what the
-extension has saved (the marks, the Manager's list, the artists list, the
-session queue, the search sites you added and three panel options) goes out
-to one JSON file there and
-reads back in, adding to what is here unless a switch is turned on to replace
-it (see [Saving and restoring it all](#saving-and-restoring-it-all)). The last,
-**about**, says which version this is (and the commit it was built from), and
-its **report a bug** link opens GitHub's bug form in a tab with the version,
-the browser and the tool you were in already filled in. Only one sheet is up
-at a time.
+options; a failed row that wants one opens this sheet. Two sections are not
+settings at all. **about** says which version this is (and the commit it was
+built from), and its **report a bug** link opens GitHub's bug form in a tab
+with the version, the browser and the tool you were in already filled in. The
+last, **your data**, writes most of what the extension has saved (the marks,
+the Manager's list, the artists list, the session queue, the search sites you
+added and three panel options) out to one JSON file and reads it back in, adding to what is here unless a switch is turned on to replace
+it (see [Saving and restoring it all](#saving-and-restoring-it-all)). Each
+section folds away from its title, and stays folded for the browser session.
+Only one sheet is up at a time.
 
 Current tools:
 
@@ -289,6 +289,8 @@ src/
                        HintSwitch, …
     components/StateTransfer.svelte  the settings sheet's backup section: the
                        whole saved state out to a JSON file and back
+    components/SettingsSection.svelte  a settings sheet section that folds
+                       away from its title
     components/ui/     shadcn-svelte's components, copied in
     selection.svelte.ts  the tracks ticked in a list, and the mode that shows
                        the tick boxes — the batch a marker is then put on
