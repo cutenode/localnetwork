@@ -72,7 +72,7 @@ Source: [`src/tui/first_run.rs`](../../src/tui/first_run.rs), [`src/tui/app/back
 
 ## Prepare view
 
-A checklist for the drive open in the library: Tonight's steps in the order they're run, then Fix's. Each row is a step of one table (`prepare::STEPS`), says where it stands, and runs as the palette runs it. The Drives view's `e` menu offers the same steps by the same letters.
+A checklist for the drive open in the library and the others going tonight: Tonight's steps in the order they're run, then Fix's. Each row is a step of one table (`prepare::STEPS`), says where it stands, and runs as the palette runs it. The Drives view's `e` menu offers the same steps by the same letters.
 
 ```mermaid
 flowchart TD
@@ -82,11 +82,13 @@ flowchart TD
     steps -->|"the same letters"| menus["e here and in Drives"]
     read["What the player has read: the drives' status,<br/>the latest snapshot, the last check this run"] --> state["Each row's state"]
     tonight --> state
-    tonight --> off["One that can't run now is dimmed and says why:<br/>not here yet, no drive open, or another job to wait for"]
+    tonight --> off["One that can't run now is dimmed and says why:<br/>no drive open, or another job to wait for"]
     fix --> off
     tonight -->|"enter, or its letter in e"| run["The step's job"]
     fix -->|"enter, or its letter in e"| run
     menus --> run
+    run -->|"drives"| lanes["Pick: every drive plugged in, in its lane<br/>(clone, set drive, check only), marks for tonight"]
+    lanes -->|"check, eject: the marked drives<br/>sync: the marked clones"| run
     run -->|"check"| report["Report: the results, kept as the check's state"]
     run -->|"save, sync, replay,<br/>smart apply, undo, eject"| plan["A plan, in the background"]
     run -->|"pack, bring back"| ask["Pick or Prompt: what, or where"]
@@ -94,7 +96,7 @@ flowchart TD
     plan --> confirm["Confirm: y applies, esc stops"]
 ```
 
-Source: [`src/tui/prepare.rs`](../../src/tui/prepare.rs), [`src/tui/prepare/state.rs`](../../src/tui/prepare/state.rs), [`src/tui/keymap.rs`](../../src/tui/keymap.rs), [`src/tui/palette.rs`](../../src/tui/palette.rs), [`src/tui/drives.rs`](../../src/tui/drives.rs), [`src/tui/edits.rs`](../../src/tui/edits.rs), [`src/tui/app/input.rs`](../../src/tui/app/input.rs)
+Source: [`src/tui/prepare.rs`](../../src/tui/prepare.rs), [`src/tui/prepare/state.rs`](../../src/tui/prepare/state.rs), [`src/tui/tonight.rs`](../../src/tui/tonight.rs), [`src/tui/keymap.rs`](../../src/tui/keymap.rs), [`src/tui/palette.rs`](../../src/tui/palette.rs), [`src/tui/drives.rs`](../../src/tui/drives.rs), [`src/tui/edits.rs`](../../src/tui/edits.rs), [`src/tui/app/input.rs`](../../src/tui/app/input.rs)
 
 ## Panes and dialogs
 
@@ -199,6 +201,9 @@ sequenceDiagram
     B-->>U: Sets: the store's sets
     B-->>U: Replay: edits an export replaced
     B-->>U: MyTags, Fields
+    U->>B: The drives' status (opening Drives or Prepare, after a change,<br/>or for a step that needs it)
+    B-->>U: Status: the drives' roles and libraries
+    Note over U,B: A step held for the status (sync, check, eject)<br/>goes on, and tonight's lanes are worked out again
 ```
 
 Source: [`src/tui/app/drives.rs`](../../src/tui/app/drives.rs), [`src/tui/app/library.rs`](../../src/tui/app/library.rs), [`src/tui/app/background.rs`](../../src/tui/app/background.rs), [`src/tui/browse.rs`](../../src/tui/browse.rs), [`crates/loclib-rekordbox-db/src/masterdb.rs`](../../../../crates/loclib-rekordbox-db/src/masterdb.rs)
@@ -214,8 +219,14 @@ stateDiagram-v2
     state "Writing" as Writing
     state "Past stopping" as Committed
     state "Reading the drive again" as Reading
+    state "Waiting for the drives' status" as Held
+    state "Plan ready" as Ready
     [*] --> Idle
     Idle --> Planning: an action
+    Idle --> Held: sync before the drives' status is read,<br/>or check and eject while it's being read
+    Held --> Planning: the status read
+    Planning --> Ready: a sync planned once<br/>its view was left
+    Ready --> Confirm: sync run again
     Planning --> Idle: esc, or nothing to change, or an error
     Planning --> Confirm: a plan
     Planning --> Writing: a plan u takes back whole<br/>(an edit that loses nothing, a hot cue,<br/>on a drive or rekordbox's collection)
@@ -231,7 +242,7 @@ stateDiagram-v2
     Committed --> Planning: a crate saved, now packed,<br/>the read not waited for
 ```
 
-Source: [`src/tui/edits.rs`](../../src/tui/edits.rs), [`src/tui/app/background.rs`](../../src/tui/app/background.rs), [`src/tui/app/input.rs`](../../src/tui/app/input.rs), [`src/tui/app/drives.rs`](../../src/tui/app/drives.rs), [`src/tui/drives.rs`](../../src/tui/drives.rs), [`src/tui/cue_saves.rs`](../../src/tui/cue_saves.rs)
+Source: [`src/tui/edits.rs`](../../src/tui/edits.rs), [`src/tui/app/background.rs`](../../src/tui/app/background.rs), [`src/tui/app/input.rs`](../../src/tui/app/input.rs), [`src/tui/app/drives.rs`](../../src/tui/app/drives.rs), [`src/tui/drives.rs`](../../src/tui/drives.rs), [`src/tui/tonight.rs`](../../src/tui/tonight.rs), [`src/tui/cue_saves.rs`](../../src/tui/cue_saves.rs)
 
 ## Dialogs waiting their turn
 
@@ -279,7 +290,7 @@ flowchart TD
     rows --> drive["A drive"]
     rows --> none["The heading of drives of no library"]
     library -->|enter| open["Opens its lead clone in the Library view"]
-    library -->|e| clones["Sync its clones, check them for a set, eject them"]
+    library -->|e| clones["Sync its clones going tonight,<br/>check them for a set, eject them"]
     drive -->|enter| browse["Browses the drive"]
     drive -->|e| work["Prepare's steps by their letters: players, save, sync, pack,<br/>check, eject, bring back, replay, fill the smart playlists, undo,<br/>then what plugins offer for a drive"]
     none -->|e| select["Says to select one of the drives"]

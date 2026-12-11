@@ -346,13 +346,19 @@ needs.
   the store, then shown filling its playlist on the open drive), "smart apply" fills every rule on
   the drive, and "smart" lists them.
 - **Prepare** (`2`): a checklist for the drive open in the library, each step with where it stands
-  and what it does. **Tonight** gets it ready for a set, in the order you'd run it: the drives it
-  acts on (that drive and its library's others plugged in), the players, save, sync, pack
-  (optional), check, eject. **Fix** puts a drive right: bring back a playlist, replay edits, fill the
-  rule-based playlists, undo. `tab` goes to the next group. `enter` runs the step selected, as the
-  palette does, and `e` lists them by their letters, the same as the Drives view's `e`. Players
-  opens the player models picker. Picking the drives can't be done here yet, and that row says so.
-  Check and eject both take the open drive and its library's others plugged in. The state comes
+  and what it does. **Tonight** gets it ready for a set, in the order you'd run it: the drives going
+  tonight, the players, save, sync, pack (optional), check, eject. **Fix** puts a drive right: bring
+  back a playlist, replay edits, fill the rule-based playlists, undo. `tab` goes to the next group.
+  `enter` runs the step selected, as the palette does, and `e` lists them by their letters, the same
+  as the Drives view's `e`. Players opens the player models picker. Drives lists every drive plugged
+  in, each in its lane: the library's clones are synced, a drive with the set role is the set
+  drive, and an archive, a retired or packed drive, another library's and one the store doesn't
+  know are only checked, each saying why. The open drive and its clones are marked to begin with,
+  and `space` marks another or takes one off. Check and eject take every drive marked, saved or
+  not, and sync the clones marked, the newest copied onto the rest. A step run before the drives'
+  status is read waits for it; a sync then plans and asks, and planned once you've left the view it
+  waits on its row as "plan ready" until you run sync again. A sync that can't tell which drive is
+  newest says "failed" on its row. The state comes
   from what the player has read: how the drive stands against the store and its latest snapshot,
   whether its library's drives are identical, and the last check this run. Eject says ready only
   after a check of all of those drives found no problems and knew the player models. A write to one
@@ -369,8 +375,9 @@ needs.
   be done to the selected drive, Prepare's steps by the same letters, each planned in the background (with progress in the status line;
   `esc` stops it) and confirmed like an edit. **Pull** saves it in the store. **Check** runs the
   checklist of `locallibrary check` against the player models remembered for it, with the other
-  mounted drives of its library, and shows the results in a panel. **Sync**
-  copies the newest drive of its group over the others plugged in, or says why none is newest.
+  drives going tonight (Prepare's drives step), and shows the results in a panel. **Sync**
+  copies the newest of its library's clones going tonight over the others, or says why none is
+  newest.
   **Pack** puts the marked playlists (`m` in the sidebar), the playlist shown or the queue (saved as
   a playlist first) from the drive open in the library onto it, for a set. **Restore** brings back a
   playlist or folder from a snapshot picked from its library's. **Replay** makes recorded edits

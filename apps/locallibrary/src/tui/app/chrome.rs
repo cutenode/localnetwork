@@ -17,6 +17,21 @@ pub fn reading_time(msg: &str) -> Duration {
     Duration::from_secs(5 + (msg.chars().count() as u64).saturating_sub(100) / 20)
 }
 
+/// A drive's name as shown, worked out the same on every system: `name` (its adopted name, else
+/// its volume's), with the drive letter after it for a drive mounted at one, as Explorer shows it
+/// (`SD (E:)`), or the letter alone when the name is only where it's mounted (`E:\`).
+pub fn drive_name(name: &str, root: &Path) -> String {
+    let path = root.to_string_lossy();
+    let letter = path.strip_suffix(['\\', '/']).unwrap_or(&path);
+    if !matches!(letter.as_bytes(), [l, b':'] if l.is_ascii_alphabetic()) {
+        return name.to_string();
+    }
+    match name.is_empty() || name == path {
+        true => letter.to_string(),
+        false => format!("{name} ({letter})"),
+    }
+}
+
 impl App {
     /// Say something on the status line (and in the log).
     pub fn toast(&mut self, msg: impl Into<String>, level: Level) {
@@ -62,12 +77,14 @@ impl App {
         if root == super::drives::collection_root() {
             return COLLECTION_NAME.to_string();
         }
-        self.drives
+        let name = self
+            .drives
             .iter()
             .find(|d| d.root == root)
             .map(|d| d.name.clone().unwrap_or_else(|| d.volume_name.clone()))
             .or_else(|| self.loaded.as_ref().filter(|l| l.root() == root).map(|l| l.device.name()))
-            .unwrap_or_else(|| root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
+            .unwrap_or_else(|| root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
+        drive_name(&name, root)
     }
 
     /// Whether the screen needs redrawing at animation rate. The first drive scan counts: the loop

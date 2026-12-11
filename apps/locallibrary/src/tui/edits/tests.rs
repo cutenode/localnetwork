@@ -399,10 +399,10 @@ fn says_what_a_write_came_to() {
     );
     assert_eq!(applied("eject", serde_json::json!([{ "powered_off": false }])), format!("unmounted {drive}"));
     let synced = serde_json::json!([{ "name": "A", "error": null }, { "name": "B", "error": null }]);
-    assert_eq!(applied("sync.group", synced), "synced 2 drives");
+    assert_eq!(applied("sync.many", synced), "synced 2 drives");
     let failed =
         serde_json::json!([{ "name": "A", "error": null }, { "name": "B", "error": { "message": "it's full" } }]);
-    assert_eq!(applied("sync.group", failed), "sync: B: it's full");
+    assert_eq!(applied("sync.many", failed), "sync: B: it's full");
     let saved = serde_json::json!({ "up_to_date": true, "library": "Main", "snapshot": { "short_id": "3lzabcdefgh" } });
     assert_eq!(applied("pull", saved), format!("{drive} was saved in the store already (Main, 3lzabcde)"));
     let warned = serde_json::json!({ "warnings": ["a track was missing"] });
@@ -597,7 +597,7 @@ fn said_as_what_it_came_to(tc: &hegel::TestCase, kind: u8) {
             } else {
                 format!("sync: {}", said.join("; "))
             };
-            (Ok(Applied { operation: "sync.group".into(), report: json!(rows) }), want, false)
+            (Ok(Applied { operation: "sync.many".into(), report: json!(rows) }), want, false)
         }
         3 => {
             let mut report = json!({ "tracks_changed": n });
@@ -1382,13 +1382,20 @@ fn the_confirmation_says_what_each_operation_does() {
         let w = wording(&*plan, "DEMO");
         (w.ask, w.yes, w.who, w.what, w.doing)
     };
-    let (ask, yes, who, _, doing) = said(&mut plan, "sync.group");
-    assert_eq!((ask.as_str(), yes, who.as_str(), doing.as_str()), ("Sync 1 drive?", "sync", "DEMO", "Syncing"));
+    // Each drive it writes by name, and the one it copies from.
+    let mut source = plan.drives[0].clone();
+    (source.name, source.writes) = ("NEWEST".into(), false);
+    plan.drives.push(source);
+    let (ask, yes, who, _, doing) = said(&mut plan, "sync.many");
+    assert_eq!(
+        (ask.as_str(), yes, who.as_str(), doing.as_str()),
+        ("Sync DEMO from NEWEST?", "sync", "DEMO", "Syncing")
+    );
     let mut other = plan.drives[0].clone();
     other.name = "OTHER".into();
     plan.drives.push(other);
-    let (ask, _, who, ..) = said(&mut plan, "sync.group");
-    assert_eq!((ask.as_str(), who.as_str()), ("Sync 2 drives?", "DEMO, OTHER"));
+    let (ask, _, who, ..) = said(&mut plan, "sync.many");
+    assert_eq!((ask.as_str(), who.as_str()), ("Sync DEMO, OTHER from NEWEST?", "DEMO, OTHER"));
 
     for (op, what) in [
         ("dedupe", "replace duplicates"),

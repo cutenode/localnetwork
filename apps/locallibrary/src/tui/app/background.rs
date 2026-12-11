@@ -349,6 +349,9 @@ impl App {
                 // selected drive. Mounted somewhere else since, it's followed there.
                 let last = self.last_backup.take().and_then(|k| Some(DriveKey { root: self.mounted(&k)?, ..k }));
                 self.last_backup = last;
+                // A drive unplugged goes from tonight's marks: plugged in again, it starts as its lane
+                // says.
+                self.tonight_marks.retain(|r, _| self.drives.iter().any(|d| d.root == *r));
                 self.prepare_states.forget();
                 if !added.is_empty() {
                     let names: Vec<String> = added.iter().map(|r| self.drive_label(r)).collect();
@@ -530,6 +533,7 @@ impl App {
                 });
                 self.status = Some(r);
                 self.prepare_states.forget();
+                self.status_read();
             }
             Msg::History(r) => {
                 self.history = Some(r);

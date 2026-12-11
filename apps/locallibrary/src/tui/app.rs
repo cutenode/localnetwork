@@ -239,6 +239,13 @@ pub struct App {
     pub checked: Option<super::drives::Checked>,
     /// What Prepare's steps say of where they stand, worked out when that changes.
     pub prepare_states: super::prepare::States,
+    /// Tonight's drives as Prepare's Drives step marked them, by where they're mounted (see
+    /// `tui::tonight`).
+    pub tonight_marks: FxHashMap<PathBuf, bool>,
+    /// A step waiting for the drives' status, which says which drives are tonight's.
+    pub(super) held_step: Option<super::tonight::Held>,
+    /// Where Sync stands between being asked for and its confirm.
+    pub syncing: super::tonight::Syncing,
     /// The keys set in `keybinds.json`, as kept (see `tui::keybinds`).
     pub keybinds: locallibrary::keybinds::Keybinds,
     /// `keybinds.json` couldn't be read: the keys are as they came, and it's never saved over.
@@ -525,6 +532,9 @@ impl App {
             fixes: Vec::new(),
             checked: None,
             prepare_states: Default::default(),
+            tonight_marks: Default::default(),
+            held_step: None,
+            syncing: Default::default(),
             keybinds: Default::default(),
             keybinds_unreadable: false,
             keys: None,

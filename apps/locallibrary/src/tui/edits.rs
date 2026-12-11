@@ -707,9 +707,9 @@ pub fn wording(plan: &dyn AnyPlanned, drive: &str) -> Wording {
             format!("Saving {drive} in the store"),
         ),
         "eject" => w(format!("Eject {drive}?"), "eject", "unmount it and power it off", format!("Ejecting {drive}")),
-        "sync.group" => {
-            let n = written.len();
-            let ask = format!("Sync {n} drive{}?", if n == 1 { "" } else { "s" });
+        "sync.many" => {
+            let from = (plan.drives().iter()).find(|t| !t.writes && t.drive).map_or(drive, |t| t.name.as_str());
+            let ask = format!("Sync {} from {from}?", written.join(", "));
             w(ask, "sync", "bring up to date from the newest drive", "Syncing".into())
         }
         "pack" => w(format!("Pack a set onto {drive}?"), "pack", "pack a set onto it", format!("Packing onto {drive}")),
@@ -1500,7 +1500,9 @@ impl App {
             return; // cancelled
         }
         let after = self.job.take().and_then(|j| j.after);
-        self.planned(root, after, result);
+        if let Some(result) = self.sync_planned(job, &root, result) {
+            self.planned(root, after, result);
+        }
     }
 
     /// A plan made for the drive at `root` (`after`: what comes once it's applied): confirmed, or
@@ -1647,7 +1649,7 @@ impl App {
                 self.toast(msg, Level::Info);
                 self.refresh_drives();
             }
-            Ok(Applied { operation, report }) if operation == "sync.group" => {
+            Ok(Applied { operation, report }) if operation == "sync.many" => {
                 let results = report.as_array().cloned().unwrap_or_default();
                 let failed: Vec<String> = (results.iter())
                     .filter(|r| !r["error"].is_null())
