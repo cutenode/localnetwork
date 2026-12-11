@@ -124,31 +124,9 @@ describe('services', () => {
 			expect(
 				(await t.projects.search({ sort: 'name', pageSize: 2, page: 2 })).items.map((p) => p.profile.name)
 			).toEqual(['No Coords']);
-			expect((await t.projects.stats()).genres[0]).toMatchObject({ count: 1 });
-			expect(await t.projects.stats()).toMatchObject({ total: 3, active: 3, unclaimed: 3 });
 		});
 
-		it('ranks matches and words their reasons', async () => {
-			const admin = await t.viewer(ADMIN);
-
-			const project = await t.projectAdmin.create({
-				actor: admin,
-				profile: profile('Matcher', { genres: ['techno'] })
-			});
-
-			const results = await t.projects.match({
-				location: { lat: 52.52, lng: 13.405 },
-				radiusKm: 25,
-				genres: ['techno']
-			});
-
-			expect(results[0].candidate.uri).toBe(project.uri);
-			expect(results[0].score).toBeGreaterThan(90);
-			expect(results[0].breakdown).toMatchObject({ genre: 100, distance: 100 });
-			expect(results[0].reasons).toEqual(['Plays techno', 'Local']);
-		});
-
-		it('lists managed and recent projects, stats, and lookups by URI', async () => {
+		it('lists managed projects, and lookups by URI', async () => {
 			const admin = await t.viewer(ADMIN);
 			const mine = await t.projectAdmin.create({ actor: admin, profile: profile('Zephyr'), managers: [DJ] });
 			const hidden = await t.projectAdmin.create({ actor: admin, profile: profile('Aurora'), managers: [DJ] });
@@ -158,18 +136,6 @@ describe('services', () => {
 			expect((await t.projects.managedBy(DJ)).map((p) => p.profile.name)).toEqual(['Aurora', 'Zephyr']);
 			expect((await t.projects.bySlug(mine.slug))?.counts).toBeUndefined();
 			expect((await t.projects.bySlug(mine.slug, { counts: true }))?.counts).toEqual({ djs: 0 });
-			expect((await t.projects.recent(2)).map((p) => p.profile.name)).toEqual(['Other', 'Zephyr']);
-			expect(await t.projects.stats()).toMatchObject({
-				total: 3,
-				active: 2,
-				unclaimed: 1,
-				cityCount: 1,
-				genres: [
-					{ value: 'disco', count: 1 },
-					{ value: 'house', count: 1 }
-				],
-				cities: [{ city: 'Berlin', country: 'DE', count: 2 }]
-			});
 
 			// 32 root project URIs take two getProjects calls. The rest can't be the root's projects and aren't sent.
 			const unknown = Array.from({ length: 30 }, (_, i) => `at://${ROOT}/${COLLECTION.project}/unknown${i}`);

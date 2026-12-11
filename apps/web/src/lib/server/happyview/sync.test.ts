@@ -14,6 +14,8 @@ class FakeAdmin {
 	/** How many status checks a backfill job reports `running` before it finishes. */
 	backfillPolls = 0;
 	backfillResult = 'completed';
+	/** Whether the status list has forgotten every job, as it does once HappyView prunes finished ones. */
+	forgotten = false;
 	statusChecks = 0;
 	private polls = 0;
 
@@ -27,6 +29,8 @@ class FakeAdmin {
 		if (request.method === 'GET' && path === '/admin/backfill/status') {
 			this.statusChecks++;
 			const status = this.polls++ < this.backfillPolls ? 'running' : this.backfillResult;
+
+			if (this.forgotten) return Response.json([]);
 
 			return Response.json(this.backfills.map((_, index) => ({ id: `job${index}`, status })));
 		}
@@ -43,13 +47,19 @@ const clientFor = (admin: FakeAdmin, apiKey = API_KEY) =>
 	new HappyViewClient({ url: 'http://happyview.test', apiKey, fetch: admin.fetch });
 
 describe('syncHappyView', () => {
-	it("has HappyView re-read the root's projects, and uploads nothing", async () => {
+	it("has HappyView re-read the root's projects and DJ listings, and uploads nothing", async () => {
 		const admin = new FakeAdmin();
 
 		await syncHappyView(clientFor(admin), ROOT);
 
-		expect(admin.backfills).toEqual([{ collection: COLLECTION.project, dids: [ROOT] }]);
-		expect(admin.asked.filter((call) => call !== 'GET /admin/backfill/status')).toEqual(['POST /admin/backfill']);
+		expect(admin.backfills).toEqual([
+			{ collection: COLLECTION.project, dids: [ROOT] },
+			{ collection: COLLECTION.listingProfile, dids: [ROOT] }
+		]);
+		expect(admin.asked.filter((call) => call !== 'GET /admin/backfill/status')).toEqual([
+			'POST /admin/backfill',
+			'POST /admin/backfill'
+		]);
 	});
 
 	it('waits for the backfill, and fails when it fails', async () => {
@@ -58,15 +68,29 @@ describe('syncHappyView', () => {
 		admin.backfillPolls = 2;
 
 		await syncHappyView(client, ROOT);
-		// Two checks see it running, the third sees it done.
-		expect(admin.statusChecks).toBe(3);
+		// For each job, two checks see it running, the third sees it done.
+		expect(admin.statusChecks).toBe(6);
 
 		admin.backfillResult = 'failed';
-		await expect(syncHappyView(client, ROOT)).rejects.toThrow(`HappyView's backfill of ${ROOT} failed`);
+		await expect(syncHappyView(client, ROOT)).rejects.toThrow(
+			`HappyView's backfill of ${ROOT}'s ${COLLECTION.project} failed`
+		);
 
 		// HappyView 3 pauses a job with repos still queued instead of completing it.
 		admin.backfillResult = 'paused';
-		await expect(syncHappyView(client, ROOT)).rejects.toThrow(`HappyView's backfill of ${ROOT} paused`);
+		await expect(syncHappyView(client, ROOT)).rejects.toThrow(
+			`HappyView's backfill of ${ROOT}'s ${COLLECTION.project} paused`
+		);
+	});
+
+	it("goes on when HappyView no longer lists a backfill job, as it can't have failed", async () => {
+		const admin = new FakeAdmin();
+		admin.forgotten = true;
+
+		await syncHappyView(clientFor(admin), ROOT);
+
+		expect(admin.backfills).toHaveLength(2);
+		expect(admin.statusChecks).toBe(2);
 	});
 
 	it('fails without a backfill when HappyView refuses the key', async () => {

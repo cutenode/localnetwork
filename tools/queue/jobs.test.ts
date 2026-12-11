@@ -505,11 +505,21 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 				'locallibrary_budgets',
 				'locallibrary_coverage',
 				'locallibrary_fuzz',
-				'locallibrary_release',
 				'repo_checks_bombadil',
 				'web_fuzz',
 				POLICY
 			]
+		],
+		// Not the release budgets, which measure it in the merge queue only (LOC-1456).
+		[
+			'how the release budgets install their packages',
+			modified('.github/actions/apt-packages/action.yml'),
+			[...RUST, 'mix_report', 'workflow_lint', POLICY]
+		],
+		[
+			'the Rust that ships',
+			modified('crates/locallibrary/src/lib.rs'),
+			[...RUST, 'locallibrary_fuzz', 'locallibrary_release', 'mix_report', POLICY]
 		]
 	])('runs what it can fail for a change to %s', (_, files, jobs) => {
 		expect(runs(files)).toEqual(jobs.toSorted());
@@ -561,6 +571,18 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 			'locallibrary_budgets',
 			'locallibrary_release',
 			POLICY
+		]);
+	});
+
+	// A pull request that only changes how the release budgets are wired up skips them (LOC-1456).
+	it("measures a group whose release budgets' packages changed", () => {
+		expect(runs(modified('.github/actions/apt-packages/action.yml'), 'merge_group')).toEqual([
+			'locallibrary_budgets',
+			'locallibrary_macos',
+			'locallibrary_release',
+			'locallibrary_windows',
+			POLICY,
+			'workflow_lint'
 		]);
 	});
 });

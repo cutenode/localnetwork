@@ -216,7 +216,7 @@ jobs:
             # list too, for the commits a base's numbers carry over to. Test files are left out, the
             # frame test's own included: the weekly locallibrary-bench.yml run measures those. So are
             # the flags, whose names alone are compiled in.
-            locallibrary_release:
+            locallibrary_release: &locallibrary_release
               - 'Cargo.lock'
               - '**/Cargo.toml'
               - 'rust-toolchain.toml'
@@ -245,6 +245,13 @@ jobs:
               - '!crates/loclib-plugin/src/test_util/**'
               - '!**/tests/**'
               - '!**/*.md'
+            # What a pull request's release-budgets run is for: the same, less what only wires the jobs
+            # up, which can't move a number (LOC-1456). The merge queue still measures those.
+            locallibrary_release_code:
+              - *locallibrary_release
+              - '!.github/workflows/locallibrary-ci.yml'
+              - '!.github/actions/{apt-packages,release-budgets}/**'
+              - '!.node-version'
             # What cargo-deny and `cargo notices` read.
             locallibrary_deny:
               - 'Cargo.lock'
@@ -840,8 +847,9 @@ jobs:
             set_if locallibrary_deny changed locallibrary_deny
             # Two release builds, about 40 minutes of runner time beside the tests, for a pull request
             # that changes what they measure, so one that grows the CLI or a frame fails before review
-            # rather than in the queue (LOC-1407). Not `all`: ci.yml's own wiring measures nothing.
-            set_if locallibrary_release matched locallibrary_release
+            # rather than in the queue (LOC-1407). Not `all`, or the rest of the jobs' wiring
+            # (locallibrary_release_code, LOC-1456): a change to how they're wired up measures nothing.
+            set_if locallibrary_release matched locallibrary_release_code
             set_if locallibrary_dist changed locallibrary_dist
             set_if locallibrary_semver changed locallibrary_semver
             set_if locallibrary_commands changed locallibrary_commands

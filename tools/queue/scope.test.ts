@@ -96,7 +96,7 @@ describe.skipIf(bash < 4)('the scope step', () => {
 		outputs({ EVENT: 'pull_request', ...env }, filters).includes('locallibrary_release=true');
 
 	it('measures a pull request that changes what the release budgets measure, and its group (LOC-1407)', () => {
-		expect(measures({}, ['locallibrary_release'])).toBe(true);
+		expect(measures({}, ['locallibrary_release', 'locallibrary_release_code'])).toBe(true);
 		expect(outputs({ EVENT: 'merge_group' }, ['locallibrary_release'])).toContain('locallibrary_release=true');
 	});
 
@@ -104,10 +104,12 @@ describe.skipIf(bash < 4)('the scope step', () => {
 		expect(measures({}, ['locallibrary'])).toBe(false);
 		expect(measures({ QUEUE_CHECKS: 'true', ALL_OS: 'true' }, ['locallibrary'])).toBe(false);
 		expect(measures({}, ['ci'])).toBe(false);
+		// Only how the jobs are wired up, which its group measures (LOC-1456).
+		expect(measures({}, ['locallibrary_release'])).toBe(false);
 	});
 
 	it('measures no draft', () => {
-		expect(measures({ DRAFT: 'true' }, ['locallibrary_release'])).toBe(false);
+		expect(measures({ DRAFT: 'true' }, ['locallibrary_release', 'locallibrary_release_code'])).toBe(false);
 	});
 
 	/** What the step hands codeql.yml when `filters` matched: whether it runs, and what it reuses. */

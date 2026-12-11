@@ -4,7 +4,7 @@
 	"defs": {
 		"main": {
 			"type": "query",
-			"description": "The tracks and artists the directory's DJs supported most in sets played in a time and place, counted the way 1001Tracklists counts its Top 101 Producers: a DJ (a project, however many accounts manage it) supports a track once however often they play it, a track charts once 3 DJs support it, and an artist gets at most 5 supports from one DJ, counting only tracks that chart. Also lists every city there are sets from.",
+			"description": "The tracks and artists the directory's DJs supported most in sets played in a time and place, counted the way 1001Tracklists counts its Top 101 Producers: a DJ supports a track once however often they play it, a track charts once 3 DJs support it, and an artist gets at most 5 supports from one DJ, counting only tracks that chart. Also lists every city there are sets from.",
 			"parameters": {
 				"type": "params",
 				"properties": {

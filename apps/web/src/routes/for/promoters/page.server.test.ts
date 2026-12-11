@@ -1,33 +1,46 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { HappyViewClient } from '#lib/server/happyview/client.ts';
-import { ProjectService } from '#lib/server/services/projects.ts';
-import { ADMIN, PROMOTER, STRANGER } from '#lib/server/testing/press-kits.ts';
-import { projectServices } from '#lib/server/testing/projects.ts';
+import { PerformerSearch } from '#lib/server/services/performers.ts';
+import { listedDj } from '#lib/server/testing/performers.ts';
+import { ADMIN, FRIEND, pressKitServices, PROMOTER, STRANGER } from '#lib/server/testing/press-kits.ts';
 import { loadRoute } from '#lib/testing/route-event.ts';
 import type { PageServerData } from './$types';
 import { load } from './+page.server.ts';
 
-let f: Awaited<ReturnType<typeof projectServices>>;
+let f: Awaited<ReturnType<typeof pressKitServices>>;
+
+/** What the loads streamed, which every test waits for before the database goes. */
+const streams: Promise<unknown>[] = [];
+
+/** The page's data, its streams kept to wait for. */
+const loaded = async (init: Parameters<typeof loadRoute>[1]) => {
+	const data = await loadRoute<PageServerData>(load, init);
+	streams.push(data.directory, data.shortlist, data.promoting);
+
+	return data;
+};
 
 beforeEach(async () => {
-	f = await projectServices();
+	f = await pressKitServices();
 });
 
 afterEach(async () => {
+	// What the page streams reads the database, so it finishes before the database goes.
+	await Promise.allSettled(streams.splice(0));
 	await f.t.audit.idle();
 	await f.t.db.destroy();
 });
 
-const app = (projects: ProjectService = f.t.projects) => ({
+const app = (performers: PerformerSearch = f.t.performers) => ({
 	...f.t,
-	projects,
+	performers,
 	geocoder: { enabled: true },
 	config: { publicUrl: 'https://localnetwork.test' }
 });
 
-const opened = async (did?: string, projects?: ProjectService) =>
-	loadRoute<PageServerData>(load, {
-		app: app(projects),
+const opened = async (did?: string, performers?: PerformerSearch) =>
+	loaded({
+		app: app(performers),
 		viewer: did ? await f.t.viewer(did) : null,
 		url: '/for/promoters'
 	});
@@ -45,38 +58,47 @@ it("describes the page for search engines and link previews at the site's own ad
 });
 
 it("shows a real listing, then the matcher's shortlist for its sound near its city", async () => {
-	await f.t.projectAdmin.create({
-		actor: await f.t.viewer(ADMIN),
-		profile: {
-			name: 'Filled In',
-			kind: 'solo',
-			tagline: 'Late-night jungle',
-			genres: ['jungle'],
-			fees: [{ tier: 'established' }],
-			location: { city: 'Leeds', country: 'GB', latE6: 53_800_000, lngE6: -1_550_000 }
-		}
+	await listedDj(f.t, ADMIN, FRIEND, {
+		name: 'Filled In',
+		location: { city: 'Leeds', country: 'GB', latE6: 53_800_000, lngE6: -1_550_000 },
+		performer: { tagline: 'Late-night jungle', genres: ['jungle'], fees: [{ tier: 'established' }] }
 	});
 
 	const data = await opened();
 
-	expect(await data.directory).toMatchObject({ example: { profile: { name: 'Filled In' } }, djs: 2, cities: 2 });
+	expect(await data.directory).toMatchObject({
+		example: { dj: { profile: { record: { basics: { name: 'Filled In' } } } } },
+		djs: 2,
+		cities: 2
+	});
 	expect(await data.shortlist).toMatchObject({
 		genre: 'jungle',
 		place: 'Leeds, GB',
 		href: '/match?go=1&genres=jungle&radius=50&place=Leeds%2C+GB&lat=53.8&lng=-1.55',
-		results: [{ candidate: { profile: { name: 'Filled In' } }, reasons: expect.arrayContaining(['Plays jungle']) }]
+		results: [
+			{
+				candidate: { dj: { profile: { record: { basics: { name: 'Filled In' } } } } },
+				reasons: expect.arrayContaining(['Plays jungle'])
+			}
+		]
 	});
 });
 
 it('searches by sound alone for a listing with no coordinates', async () => {
+	const bare = await listedDj(f.t, ADMIN, FRIEND, {
+		name: 'Halflight',
+		location: { city: 'Leeds', country: 'GB' },
+		performer: { tagline: 'Garage', genres: ['garage'], fees: [{ tier: 'emerging' }] }
+	});
+
 	const shortlist = await (await opened()).shortlist;
 
-	expect(shortlist).toMatchObject({ genre: 'techno', place: null, href: '/match?go=1&genres=techno&radius=50' });
-	expect(shortlist?.results.map((result) => result.candidate.slug)).toEqual([f.project.slug]);
+	expect(shortlist).toMatchObject({ genre: 'garage', place: null, href: '/match?go=1&genres=garage&radius=50' });
+	expect(shortlist?.results.map((result) => result.candidate.dj.profile.uri)).toEqual([bare]);
 });
 
 it('has an empty shortlist while nobody is listed', async () => {
-	vi.spyOn(f.t.projects, 'recent').mockResolvedValue([]);
+	vi.spyOn(f.t.performers, 'search').mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 12 });
 
 	const data = await opened();
 
@@ -90,7 +112,7 @@ it('still opens while HappyView is down', async () => {
 		fetch: async () => new Response('Service Unavailable', { status: 503 })
 	});
 
-	const data = await opened(PROMOTER, new ProjectService(f.t.core, offline));
+	const data = await opened(PROMOTER, new PerformerSearch(f.t.core, offline, f.t.profiles));
 
 	expect(await data.directory).toBeNull();
 	expect(await data.shortlist).toBeNull();
