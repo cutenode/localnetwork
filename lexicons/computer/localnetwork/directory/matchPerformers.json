@@ -1,10 +1,10 @@
 {
 	"lexicon": 1,
-	"id": "computer.localnetwork.directory.matchProjects",
+	"id": "computer.localnetwork.directory.matchPerformers",
 	"defs": {
 		"main": {
 			"type": "query",
-			"description": "Rank active projects by how well they fit a show, best first.",
+			"description": "Rank the DJs the directory lists by how well they fit a show, best first. Budget fit reads each performer's public fee tiers.",
 			"parameters": {
 				"type": "params",
 				"properties": {
@@ -31,7 +31,13 @@
 					"setType": { "type": "string", "maxLength": 32 },
 					"formats": { "type": "array", "maxLength": 10, "items": { "type": "string", "maxLength": 48 } },
 					"includeOutOfRange": { "type": "boolean", "default": false },
-					"limit": { "type": "integer", "minimum": 1, "maximum": 50, "default": 30 }
+					"limit": { "type": "integer", "minimum": 1, "maximum": 50, "default": 30 },
+					"inactive": {
+						"type": "array",
+						"maxLength": 100,
+						"items": { "type": "string", "format": "did" },
+						"description": "Accounts that aren't active (deactivated, taken down, suspended or deleted). A listed DJ among them is left out."
+					}
 				}
 			},
 			"output": {

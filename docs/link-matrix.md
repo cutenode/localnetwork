@@ -26,7 +26,7 @@ On main an act's page is still `/projects/<slug>`, from before acts, so its link
 | [Artist](link-matrix/artist.md) | `/artists/<id>` | yes |
 | [Track](link-matrix/track.md) | not set yet, behind a flag | no |
 | [Area](link-matrix/area.md) | `/events/<country>/<city>` | no: `/shows` lists shows and parties' events near a city |
-| [Search](link-matrix/search.md) | `/search?q=&type=` | no: Find DJs (`/djs`) searches acts and listed DJs |
+| [Search](link-matrix/search.md) | `/search?q=&type=` | no: Find DJs (`/djs`) searches listed DJs |
 | [Followers and Following](link-matrix/followers-and-following.md) | on every profile, act, party and venue | no ([routes/shows/+page.svelte:16-17](https://github.com/cutenode/localnetwork/blob/fe5cadefac6a3ab54ab995e1e4786b1fd93fc598/apps/web/src/routes/shows/%2Bpage.svelte#L16-L17) is the only use of follows) |
 | [Home](link-matrix/home.md) | `/` | yes |
 | [For](link-matrix/for.md) | `/for` | yes |

@@ -90,7 +90,7 @@
 
 	const record = JSON.stringify(shows[0].record, null, 2);
 
-	/** The matcher's factors and weights, in the order the match page lists them (matchProjects.ts). */
+	/** The matcher's factors and weights, in the order the match page lists them (matchPerformers.ts). */
 	const factors = [
 		['sound', 40],
 		['distance', 25],
@@ -135,10 +135,10 @@
 	</div>
 {/snippet}
 
-<!-- A product shot under the hero: a project page with its latest mix. The live hero has the search form instead. -->
+<!-- A product shot under the hero: a DJ's profile with their latest mix. The live hero has the search form instead. -->
 <Story name="Hero preview" asChild>
 	<Section labelledby="preview-title">
-		<h2 id="preview-title" class="sr-only">A project page</h2>
+		<h2 id="preview-title" class="sr-only">A DJ's profile</h2>
 		<div class="flex flex-wrap">
 			<div class="flex min-w-0 flex-[1_1_20rem] flex-col gap-4 border-line p-5 sm:border-r sm:p-7">
 				<div class="flex items-center gap-3.5"><Monogram name="Neon Tide" size="xl" /><div><p class="text-heading">Neon Tide</p><p class="text-small text-muted">Solo DJ · Berlin, DE · since 2014</p></div></div>
@@ -149,7 +149,7 @@
 					<dt class="text-fg-subtle">Rooms</dt><dd class="font-mono text-label">150–1,500 cap</dd>
 					<dt class="text-fg-subtle">Next</dt><dd>Tidal Hours, Fri 16 Oct, Halle Nord</dd>
 				</dl>
-				<div class="mt-auto flex gap-2 max-sm:hidden"><Button size="sm" href="/dashboard/bookings/new?project=neon-tide">Send inquiry</Button><Button size="sm" variant="secondary">Save</Button></div>
+				<div class="mt-auto flex gap-2 max-sm:hidden"><Button size="sm" href="/dashboard/bookings/new?performer={encodeURIComponent(dj('neon-tide'))}">Send inquiry</Button><Button size="sm" variant="secondary">Save</Button></div>
 			</div>
 			<div class="flex min-w-0 flex-[2_1_30rem] flex-col gap-3.5 border-line p-5 max-sm:border-t sm:p-7">
 				<div class="flex flex-wrap items-baseline justify-between gap-2"><span class="font-semibold">{mix.mix.title}</span><span class="font-mono text-caption text-fg-subtle">{mix.plays.length} tracks · {clock(duration)} · 124–128 BPM</span></div>
@@ -160,7 +160,7 @@
 	</Section>
 </Story>
 
-<!-- A mix report on the homepage: waveform, tracklist, key moves and tempo. Mixes show on project pages today, but the homepage has no mix section. -->
+<!-- A mix report on the homepage: waveform, tracklist, key moves and tempo. Mixes show on profiles today, but the homepage has no mix section. -->
 <Story name="Mixes" asChild>
 	<Section tone="sunken" labelledby="mixes-title">
 		<div class="flex flex-col gap-8 sm:gap-12">
@@ -235,10 +235,10 @@
 									<p class="text-lede font-semibold">{show.record.name}</p>
 									<p class="text-small text-muted">{show.record.venue}, {show.record.location.city} · {hours(show.record)}</p>
 								</div>
-								<p class="flex items-center gap-2.5 text-small"><Monogram name={show.name} size="sm" /><a href="/projects/{show.slug}" class="no-underline">{show.name}</a></p>
-								<a href="/dashboard/bookings/new?project={show.slug}" class="text-small font-semibold text-accent no-underline sm:hidden">Book {show.name} →</a>
+								<p class="flex items-center gap-2.5 text-small"><Monogram name={show.name} size="sm" /><a href="/@{show.slug}.test" class="no-underline">{show.name}</a></p>
+								<a href="/dashboard/bookings/new?performer={encodeURIComponent(show.record.performer)}" class="text-small font-semibold text-accent no-underline sm:hidden">Book {show.name} →</a>
 							</div>
-							<Button size="sm" variant="secondary" href="/dashboard/bookings/new?project={show.slug}" class="ml-auto max-sm:hidden">Book {show.name}</Button>
+							<Button size="sm" variant="secondary" href="/dashboard/bookings/new?performer={encodeURIComponent(show.record.performer)}" class="ml-auto max-sm:hidden">Book {show.name}</Button>
 						</Card>
 					{/each}
 				</ol>
@@ -265,7 +265,7 @@
 				<ol class="flex min-w-0 flex-[2_1_34rem] flex-col gap-3">
 					{#each matches as match (match.name)}
 						<Card as="li" padding="md" radius="2xl" class="flex flex-wrap items-center gap-x-7 gap-y-3 max-sm:p-4">
-							<div class="flex min-w-0 flex-[1_1_14rem] items-center gap-3"><Monogram name={match.name} /><div><a href="/projects/{match.slug}" class="text-emphasis no-underline">{match.name}</a><p class="text-label text-muted">{match.why}</p></div></div>
+							<div class="flex min-w-0 flex-[1_1_14rem] items-center gap-3"><Monogram name={match.name} /><div><a href="/@{match.slug}.test" class="text-emphasis no-underline">{match.name}</a><p class="text-label text-muted">{match.why}</p></div></div>
 							<p class="flex w-full items-center gap-2.5 font-mono text-caption text-fg-subtle sm:hidden"><span class="h-1.5 flex-1 overflow-hidden rounded-full bg-line"><span class="block h-full bg-track-aqua" style:width="{fit(match.bars)}%"></span></span>{fit(match.bars)} fit</p>
 							<dl class="grid min-w-0 flex-[1_1_17rem] grid-cols-[3.75rem_minmax(0,1fr)_3.75rem_minmax(0,1fr)] items-center gap-x-2.5 gap-y-1.5 font-mono text-caption text-fg-subtle max-sm:hidden">
 								{#each factors as [factor], i (factor)}<dt>{factor}</dt><dd class="h-1.5 overflow-hidden rounded-full bg-line"><span class="sr-only">{match.bars[i]} of 100</span><span aria-hidden="true" class="block h-full bg-track-aqua" style:width="{match.bars[i]}%"></span></dd>{/each}

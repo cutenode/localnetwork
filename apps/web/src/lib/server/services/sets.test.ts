@@ -6,6 +6,7 @@ import type { Mix, ProjectProfile, ProjectView, StrongRef } from '#lib/types.ts'
 import { UserError } from '../core';
 import { HappyViewClient } from '../happyview/client';
 import { createTestServices } from '../testing/core';
+import { listedDj } from '../testing/performers';
 import { ProjectService } from './projects';
 import { SetService } from './sets';
 
@@ -52,6 +53,8 @@ describe('linked sets', () => {
 	beforeEach(async () => {
 		t = await createTestServices({ admins: [ADMIN], capable: [ADMIN, MOD, DJ] });
 		await t.staff.grant(await t.viewer(ADMIN), MOD, 'moderator');
+		// The directory serves only the sets of the DJs staff list.
+		await listedDj(t, ADMIN, DJ, { name: 'Linked' });
 		project = await t.projectAdmin.create({ actor: await t.viewer(ADMIN), profile: profile(), managers: [DJ] });
 	});
 	afterEach(async () => {

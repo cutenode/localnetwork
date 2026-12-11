@@ -162,7 +162,7 @@ export async function createTestServices(
 	const profiles = new ProfileService(core, indexedRepo, sets, options.plyr);
 	const planner = new PlannerService(core, profiles);
 	const djListings = new DjListings(core, indexedRepo);
-	const performers = new PerformerSearch(core, directory, projects, profiles);
+	const performers = new PerformerSearch(core, directory, profiles);
 	const follows = new FollowService(core, directory, 0);
 
 	/** Each account's handle, as the identity resolver would report it once checked both ways. */

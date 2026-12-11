@@ -43,7 +43,7 @@ export class PerformerService {
 		private readonly sharedSpaces: SharedSpaces,
 		private readonly projects: ProjectService,
 		private readonly profiles: Pick<ProfileService, 'many'>,
-		private readonly listings: Pick<DjListings, 'listed'>
+		private readonly listings: Pick<DjListings, 'dids'>
 	) {}
 
 	async byUri(uri: string): Promise<PerformerView | null> {
@@ -132,7 +132,7 @@ export class PerformerService {
 	 */
 	async people(): Promise<string[]> {
 		const [listed, djs, people] = await Promise.all([
-			this.listings.listed(),
+			this.listings.dids(),
 			this.core.db.selectFrom('performer').select('did').where('kind', '=', 'dj').execute(),
 			this.core.db
 				.selectFrom('spacePerson')
@@ -142,6 +142,11 @@ export class PerformerService {
 		]);
 
 		return [...new Set([...listed, ...djs.flatMap((row) => row.did ?? []), ...people.map((row) => row.did)])];
+	}
+
+	/** Whether `did` performs here (see {@link people}). */
+	async isPerformer(did: string): Promise<boolean> {
+		return (await this.people()).includes(did);
 	}
 
 	/** How links name each DJ of `uris`, by URI, by their profile. */

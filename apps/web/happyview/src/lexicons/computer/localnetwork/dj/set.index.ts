@@ -1,8 +1,8 @@
 // Runs before HappyView stores a computer.localnetwork.dj.set event: every account's sets played on a YYYY-MM-DD day,
 // with what the site shows of them and each named track's credits.
 //
-// Jetstream sends every account's sets, and all of them are kept, since anyone can come to manage a project; the
-// queries read only managers' sets. What's kept is what the site shows: when and where the set was played, who with,
+// Jetstream sends every account's sets, and all of them are kept, since anyone can come to be listed; the queries read
+// only the directory's DJs' sets. What's kept is what the site shows: when and where the set was played, who with,
 // where to listen (its links, and the record its recording plays from), and its tracklist as written (tempo, keys and
 // transitions included), plus each named track's title, artists, IDs and start, with the key the support queries group
 // a track by when it has no IDs. Its address, sources and createdAt are kept as written too, since locallibrary reads

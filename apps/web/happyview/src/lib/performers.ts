@@ -1,6 +1,7 @@
-// The DJs the directory lists, as searchPerformers and the shows read them: DJs whose profile has the performer section
-// on and that the root lists (a computer.localnetwork.listing.profile keyed by their DID).
-import type { profileView } from 'happyview:lexicons/computer.localnetwork.directory.defs';
+// The performers the directory lists, as searchPerformers, matchPerformers, getStats and the shows read them: DJs whose
+// profile has the performer section on and that the root lists (a computer.localnetwork.listing.profile keyed by their
+// DID).
+import type { performerView } from 'happyview:lexicons/computer.localnetwork.directory.defs';
 import type { Record as ProfileRecord } from 'happyview:lexicons/computer.localnetwork.profile';
 import type {
 	basics as Basics,
@@ -10,21 +11,19 @@ import { DJ_LISTING, DJ_PROFILE, list, marks, PROFILE, query, type SqlValue } fr
 import { isObject, isString } from './records';
 import type { Performer } from './search';
 
-/** A listed DJ: their view (without a distance), and what searching reads of them. */
+/** A listed performer: its view (without a distance), and what searching, matching and counting read of it. */
 export type Listed = {
-	view: { profile: profileView };
+	view: performerView;
 	uri: string;
 	name: string;
 	basics: Basics;
 	section: PerformerSection;
-	/** Their performer section's genres, or when it names none, the ones they play most. */
+	/** Its performer section's genres, or for a DJ whose section names none, the ones they play most. */
 	genres: string[];
-	/** When the root listed them. */
-	listedAt: string;
 };
 
 /** How a list is ordered: by name, or newest listed first. */
-type Order = 'name' | 'recent';
+export type Order = 'name' | 'recent';
 
 /**
  * Listed DJs' profiles (aliased p) with the root's listing of each (l, keyed by the DJ's DID) and their DJ stats (d), up
@@ -33,7 +32,6 @@ type Order = 'name' | 'recent';
  */
 const PROFILES =
 	`SELECT p.uri, p.cid, p.record, l.uri AS listing,` +
-	` l.record::jsonb ->> 'createdAt' AS "listedAt",` +
 	` CASE WHEN left((d.record::jsonb -> 'genres')::text, 1) = '[' THEN d.record::jsonb ->> 'genres' END AS played` +
 	` FROM happyview_records AS p` +
 	` JOIN happyview_records AS l ON l.did = ? AND l.collection = ? AND l.rkey = p.did` +
@@ -78,7 +76,6 @@ export async function listedProfiles(
 		cid: string;
 		record: string;
 		listing: string;
-		listedAt: string;
 		played: string | null;
 	}>(`${PROFILES}${marks(djs.length)})${where}${DJ_ORDER[order]}`, [
 		root,
@@ -101,13 +98,12 @@ export async function listedProfiles(
 			name: record.basics.name,
 			basics: record.basics,
 			section,
-			genres,
-			listedAt: row.listedAt
+			genres
 		};
 	});
 }
 
-/** What a search reads of a listed DJ. */
+/** What a search reads of a listed performer. */
 export function searched(found: Listed): Performer {
 	const { section, basics } = found;
 
@@ -122,4 +118,9 @@ export function searched(found: Listed): Performer {
 		setTypes: section.setTypes,
 		location: basics.location
 	};
+}
+
+/** `found`'s view, `distanceM` from the searched place when there was one. */
+export function withDistance(found: Listed, distanceM: number | undefined): performerView {
+	return { profile: { ...found.view.profile, distanceM } };
 }

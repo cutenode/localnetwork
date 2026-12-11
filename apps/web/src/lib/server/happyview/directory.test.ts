@@ -4,10 +4,10 @@ import { parseLexiconDoc } from '@atproto/lexicon';
 import { describe, expect, it } from 'vitest';
 import { BSKY_PROFILE, CALENDAR_EVENT, CALENDAR_RSVP, COLLECTION, DIRECTORY } from '#lib/nsid.ts';
 import { KNOWN_GENRES } from '#lib/taxonomy/genres.ts';
-import type { DjSetView, ProfileRecord, ProjectRecord, ShowRecord, StrongRef } from '#lib/types.ts';
+import type { DjSetView, ProjectRecord, StrongRef } from '#lib/types.ts';
 import { lexicons } from '../atproto/lexicons';
 import { FakeHappyView } from '../testing/happyview';
-import type { DirectoryMatch, DirectoryOutputs, DirectoryProfile, DirectoryProject, DirectoryShow } from './client';
+import type { DirectoryMatch, DirectoryOutputs, DirectoryProject } from './client';
 
 const ROOT = 'did:plc:root';
 
@@ -19,10 +19,24 @@ const MUNICH = { latE6: 48_135_100, lngE6: 11_582_000 };
 
 const HAMBURG = { latE6: 53_551_000, lngE6: 9_993_000 };
 
-/** The client's output types, with the project record typed so tests can read its fields. */
-type View = Omit<DirectoryProject, 'record'> & { record: ProjectRecord };
+/** A performer the directory found, a listed DJ, with the fields of their profile the tests read typed. */
+type Found = {
+	profile: {
+		uri: string;
+		cid: string;
+		record: { basics: { name: string } } & JsonObject;
+		listing: string;
+		genres: string[];
+		distanceM?: number;
+	};
+};
 
-type Match = Omit<DirectoryMatch, 'project'> & { project: View };
+type Match = Omit<DirectoryMatch, 'performer'> & { performer: Found };
+
+type PerformerPage = Omit<DirectoryOutputs['searchPerformers'], 'performers'> & { performers: Found[] };
+
+/** A project as the directory serves it, with its record typed so tests can read its fields. */
+type View = Omit<DirectoryProject, 'record'> & { record: ProjectRecord };
 
 type Page = Omit<DirectoryOutputs['searchProjects'], 'projects'> & { projects: View[] };
 
@@ -46,6 +60,166 @@ async function query<T>(hv: FakeHappyView, name: keyof typeof DIRECTORY, params:
 
 	// SAFETY: assertValidXrpcOutput just checked `body` against the query's lexicon, which each caller's T mirrors.
 	return body as T;
+}
+
+/** A found performer's name: their profile's. */
+const nameOf = (found: Found) => found.profile.record.basics.name;
+
+/** How far a found performer is in metres, when the search had a place and they have coordinates. */
+const distanceOf = (found: Found) => found.profile.distanceM;
+
+const performerNames = (page: PerformerPage) => page.performers.map(nameOf);
+
+/** A DJ's performer URI: their profile. */
+const profileOf = (did: string) => `at://${did}/${COLLECTION.profile}/self`;
+
+/** The DID of the repo an at:// URI names. */
+const didOf = (uri: string) => uri.slice('at://'.length).split('/')[0];
+
+/** Delivers any record like Jetstream would, with its CID worked out like a PDS does. Returns its URI and CID. */
+async function ingest(hv: FakeHappyView, did: string, collection: string, rkey: string, record: JsonObject) {
+	const value = { $type: collection, ...record };
+	const cid = (await cidForLex(jsonToLex(value))).toString();
+	await hv.ingest({ did, collection, rkey, cid, record: value });
+
+	return { uri: `at://${did}/${collection}/${rkey}`, cid };
+}
+
+/** Deletes a record like Jetstream would. */
+const remove = (hv: FakeHappyView, uri: string) => {
+	const [did, collection, rkey] = uri.slice('at://'.length).split('/');
+
+	return hv.ingest({ did, collection, rkey, cid: '', record: null });
+};
+
+let listings = 0;
+
+type ListingOptions = { people?: string[]; did?: string; rkey?: string; record?: JsonObject };
+
+/**
+ * Delivers a listing of `kind` (an act, party or venue) named `name` the way the root writes one, numbered after the
+ * last, with `people` as its public members and `record` over the record's own. An act's carries the form and sections
+ * its page shows, none of which makes it a performer the directory lists. Returns its URI.
+ */
+async function listListing(hv: FakeHappyView, kind: string, name: string, options: ListingOptions = {}) {
+	listings += 1;
+	const { rkey = `3a${String(listings).padStart(11, '0')}`, did = ROOT, people = [], record = {} } = options;
+	const location = { city: 'Berlin', country: 'DE', ...BERLIN };
+
+	return (
+		await ingest(hv, did, COLLECTION.listing, rkey, {
+			kind,
+			name,
+			people: people.map((person) => ({ did: person, role: 'member' })),
+			...(kind === 'act' && {
+				fields: { form: 'duo', basics: { name, location }, performer: { genres: ['techno'] } }
+			}),
+			updatedAt: '2026-01-01T00:00:00.000Z',
+			...record
+		})
+	).uri;
+}
+
+/** A valid profile record named `name`, in Berlin, with `sections` (the performer section on by default). */
+function profileRecord(name: string, sections: JsonObject = { performer: {} }, basics: JsonObject = {}): JsonObject {
+	return {
+		basics: { name, location: { city: 'Berlin', country: 'DE', ...BERLIN }, ...basics },
+		...sections,
+		createdAt: '2026-01-01T00:00:00.000Z',
+		updatedAt: '2026-01-01T00:00:00.000Z'
+	};
+}
+
+/**
+ * Delivers `did`'s profile, and the root's listing of it, made at `listedAt` (by default a minute after the last one
+ * listed, early in 2026). Returns the listing's URI.
+ */
+async function listDj(
+	hv: FakeHappyView,
+	did: string,
+	name: string,
+	sections?: JsonObject,
+	basics?: JsonObject,
+	listedAt?: string
+) {
+	await ingest(hv, did, COLLECTION.profile, 'self', profileRecord(name, sections, basics));
+	listings += 1;
+	const createdAt = listedAt ?? new Date(Date.UTC(2026, 0, 1) + listings * 60_000).toISOString();
+
+	return (await ingest(hv, ROOT, COLLECTION.listingProfile, did, { subject: did, createdAt })).uri;
+}
+
+/** A listed DJ for each of `names` (did:plc:<name>), so each counts as a DJ of their own. */
+async function listDjs(hv: FakeHappyView, ...names: string[]) {
+	for (const name of names) await listDj(hv, `did:plc:${name}`, name.toUpperCase());
+}
+
+let performers = 0;
+
+/** What listPerformer lists a DJ with: their name, and the rest of their basics and performer section. */
+type PerformerFields = JsonObject & { name?: string };
+
+/**
+ * Lists a DJ numbered after the last (did:plc:performer<n>), the way listDj does: `performer`'s name, bio and location
+ * (Berlin by default; `location: undefined` leaves it out) as their profile's basics, and the rest over
+ * `genres: ['techno']` as its performer section. Returns their performer URI, their profile.
+ */
+async function listPerformer(hv: FakeHappyView, performer: PerformerFields = {}): Promise<string> {
+	performers += 1;
+	const did = `did:plc:performer${performers}`;
+	const { name = `DJ ${performers}`, bio, location, ...section } = performer;
+	const place = 'location' in performer ? location : { city: 'Berlin', country: 'DE', ...BERLIN };
+	const sections: JsonObject = JSON.parse(JSON.stringify({ performer: { genres: ['techno'], ...section } }));
+	const basics: JsonObject = JSON.parse(JSON.stringify({ bio, location: place }));
+
+	// profileRecord gives a place unless basics names one.
+	await listDj(hv, did, name, sections, place === undefined ? { location: undefined, ...basics } : basics);
+
+	return profileOf(did);
+}
+
+/** The lexicon of happyview-fixtures' test.fake.stored, which lists what a record script stored. */
+const STORED = parseLexiconDoc({
+	lexicon: 1,
+	id: 'test.fake.stored',
+	defs: {
+		main: {
+			type: 'query',
+			parameters: { type: 'params', required: ['collection'], properties: { collection: { type: 'string' } } }
+		}
+	}
+});
+
+/** The URIs of the records of `collection` `hv` stored, by record key, which the app's queries filter again. */
+const storedUris = async (hv: FakeHappyView, collection: string) =>
+	(await hv.fetch(`http://happyview.test/xrpc/test.fake.stored?collection=${collection}`)).json();
+
+type Sets = { sets: (DjSetView & { tracks?: unknown })[] };
+
+type Records = DirectoryOutputs['listRecords'];
+
+let played = 0;
+
+/**
+ * Delivers a dj.set record like Jetstream would, with `fields` over valid defaults, each played a day after the
+ * last. Returns its URI and CID.
+ */
+async function publishSet(hv: FakeHappyView, did: string, fields: JsonObject = {}): Promise<StrongRef> {
+	played += 1;
+	const rkey = `3s${String(played).padStart(11, '0')}`;
+
+	const value = {
+		$type: COLLECTION.djSet,
+		date: new Date(Date.UTC(2026, 0, played)).toISOString().slice(0, 10),
+		tracks: [{ trackName: 'One', artist: 'A' }, { unidentified: true }],
+		createdAt: '2026-10-01T00:00:00.000Z',
+		...fields
+	};
+
+	const cid = (await cidForLex(jsonToLex(value))).toString();
+	await hv.ingest({ did, collection: COLLECTION.djSet, rkey, cid, record: value });
+
+	return { uri: `at://${did}/${COLLECTION.djSet}/${rkey}`, cid };
 }
 
 const names = (page: { projects: View[] }) => page.projects.map((project) => project.record.profile.name);
@@ -100,22 +274,6 @@ function projectRecord(
 	return { did, rkey, value };
 }
 
-/** The lexicon of happyview-fixtures' test.fake.stored, which lists what a record script stored. */
-const STORED = parseLexiconDoc({
-	lexicon: 1,
-	id: 'test.fake.stored',
-	defs: {
-		main: {
-			type: 'query',
-			parameters: { type: 'params', required: ['collection'], properties: { collection: { type: 'string' } } }
-		}
-	}
-});
-
-/** The URIs of the records of `collection` `hv` stored, by record key, which the app's queries filter again. */
-const storedUris = async (hv: FakeHappyView, collection: string) =>
-	(await hv.fetch(`http://happyview.test/xrpc/test.fake.stored?collection=${collection}`)).json();
-
 describe('record script', () => {
 	it('indexes valid project records from the root account only', async () => {
 		// The queries only read the root account's records anyway, so a probe shows what got stored at all.
@@ -154,7 +312,7 @@ describe('record script', () => {
 	});
 });
 
-describe('getProject, getProjects, and getStats', () => {
+describe('getProject and getProjects', () => {
 	it('finds a project by URI or slug, in any status', async () => {
 		const hv = new FakeHappyView(ROOT);
 		const first = await publish(hv, { name: 'First' }, { slug: 'echo', status: 'hidden' });
@@ -202,89 +360,96 @@ describe('getProject, getProjects, and getStats', () => {
 		expect(names(await query<Page>(hv, 'getProjects', { uris: [b, missing, a, b] }))).toEqual(['B', 'A']);
 		expect(names(await query<Page>(hv, 'getProjects', { uris: a }))).toEqual(['A']);
 	});
+});
 
-	it('counts projects and lists the genres and cities of active ones, most common first', async () => {
+describe('getStats', () => {
+	it('counts the listed DJs, and lists their genres and cities, most common first', async () => {
 		const hv = new FakeHappyView(ROOT);
 		const empty = await query(hv, 'getStats');
-		expect(empty).toEqual({ total: 0, active: 0, unclaimed: 0, cityCount: 0, genres: [], cities: [] });
+		expect(empty).toEqual({ total: 0, djs: 0, cityCount: 0, genres: [], cities: [] });
 
-		await publish(hv, { genres: ['techno', 'house'] }, { managers: ['did:plc:dj'] });
-		await publish(hv, { genres: ['house'], location: { city: 'Hamburg', country: 'de' } });
-		await publish(hv, { genres: ['ambient'], location: { city: 'Leipzig', country: 'DE' } }, { status: 'hidden' });
+		await listPerformer(hv, { genres: ['techno', 'house'] });
+		await listPerformer(hv, { genres: ['house'], location: { city: 'Hamburg', country: 'de' } });
+		// A DJ whose performer section names no genres counts the ones they play most.
+		await listDj(hv, 'did:plc:ada', 'Ada', { performer: {} }, { location: { city: 'Leipzig', country: 'DE' } });
+		await ingest(hv, 'did:plc:ada', COLLECTION.djProfile, 'self', { genres: [{ name: 'Ambient', share: 80 }] });
+		// None of these is a listed performer.
+		await listListing(hv, 'act', 'Crew');
+		await listListing(hv, 'party', 'Late');
+		await ingest(hv, 'did:plc:unlisted', COLLECTION.profile, 'self', profileRecord('Unlisted'));
 
 		expect(await query(hv, 'getStats')).toEqual({
 			total: 3,
-			active: 2,
-			unclaimed: 2,
+			djs: 3,
 			cityCount: 3,
 			genres: [
 				{ value: 'house', count: 2 },
+				{ value: 'Ambient', count: 1 },
 				{ value: 'techno', count: 1 }
 			],
 			cities: [
 				{ city: 'Berlin', country: 'DE', count: 1 },
-				{ city: 'Hamburg', country: 'DE', count: 1 }
+				{ city: 'Hamburg', country: 'DE', count: 1 },
+				{ city: 'Leipzig', country: 'DE', count: 1 }
+			]
+		});
+	});
+
+	it("counts no DJ the app says isn't active, nor their genres or city", async () => {
+		const hv = new FakeHappyView(ROOT);
+		const disco = { performer: { genres: ['disco'] } };
+		await listDj(hv, 'did:plc:ada', 'Ada', undefined, { location: { city: 'Leipzig', country: 'DE' } });
+		await listDj(hv, 'did:plc:bea', 'Bea', disco, { location: { city: 'Hamburg', country: 'DE' } });
+
+		expect(await query(hv, 'getStats', { inactive: 'did:plc:bea' })).toEqual({
+			total: 1,
+			djs: 1,
+			cityCount: 1,
+			genres: [],
+			cities: [{ city: 'Leipzig', country: 'DE', count: 1 }]
+		});
+		expect(await query(hv, 'getStats')).toMatchObject({ djs: 2, cityCount: 2, genres: [{ value: 'disco', count: 1 }] });
+	});
+
+	it('lists equally common genres by name in any case, then as written, and same-named cities by country', async () => {
+		const hv = new FakeHappyView(ROOT);
+		await listPerformer(hv, { genres: ['house'], location: { city: 'Berlin', country: 'US' } });
+		await listPerformer(hv, { genres: ['House'], location: { city: 'Berlin', country: 'DE' } });
+
+		expect(await query(hv, 'getStats')).toMatchObject({
+			genres: [
+				{ value: 'House', count: 1 },
+				{ value: 'house', count: 1 }
+			],
+			cities: [
+				{ city: 'Berlin', country: 'DE', count: 1 },
+				{ city: 'Berlin', country: 'US', count: 1 }
+			]
+		});
+	});
+
+	it('lists genres past U+FFFF after the rest, in UTF-8 byte order', async () => {
+		const hv = new FakeHappyView(ROOT);
+		await listPerformer(hv, { genres: ['𝄞 jazz', '𝄞', 'Ｚ'] });
+
+		expect(await query(hv, 'getStats')).toMatchObject({
+			genres: [
+				{ value: 'Ｚ', count: 1 },
+				{ value: '𝄞', count: 1 },
+				{ value: '𝄞 jazz', count: 1 }
 			]
 		});
 	});
 });
 
-type Sets = { sets: (DjSetView & { tracks?: unknown })[] };
-
-type Records = DirectoryOutputs['listRecords'];
-
-/** A DJ's performer URI: their profile. */
-const profileOf = (did: string) => `at://${did}/${COLLECTION.profile}/self`;
-
-/** The DID of the repo an at:// URI names. */
-const didOf = (uri: string) => uri.slice('at://'.length).split('/')[0];
-
-/** Delivers any record like Jetstream would, with its CID worked out like a PDS does. Returns its URI and CID. */
-async function ingest(hv: FakeHappyView, did: string, collection: string, rkey: string, record: JsonObject) {
-	const value = { $type: collection, ...record };
-	const cid = (await cidForLex(jsonToLex(value))).toString();
-	await hv.ingest({ did, collection, rkey, cid, record: value });
-
-	return { uri: `at://${did}/${collection}/${rkey}`, cid };
-}
-
-/** Deletes a record like Jetstream would. */
-const remove = (hv: FakeHappyView, uri: string) => {
-	const [did, collection, rkey] = uri.slice('at://'.length).split('/');
-
-	return hv.ingest({ did, collection, rkey, cid: '', record: null });
-};
-
-let played = 0;
-
-/**
- * Delivers a dj.set record like Jetstream would, with `fields` over valid defaults, each played a day after the
- * last. Returns its URI and CID.
- */
-async function publishSet(hv: FakeHappyView, did: string, fields: JsonObject = {}): Promise<StrongRef> {
-	played += 1;
-	const rkey = `3s${String(played).padStart(11, '0')}`;
-
-	const value = {
-		$type: COLLECTION.djSet,
-		date: new Date(Date.UTC(2026, 0, played)).toISOString().slice(0, 10),
-		tracks: [{ trackName: 'One', artist: 'A' }, { unidentified: true }],
-		createdAt: '2026-10-01T00:00:00.000Z',
-		...fields
-	};
-
-	const cid = (await cidForLex(jsonToLex(value))).toString();
-	await hv.ingest({ did, collection: COLLECTION.djSet, rkey, cid, record: value });
-
-	return { uri: `at://${did}/${COLLECTION.djSet}/${rkey}`, cid };
-}
-
 describe('set record script', () => {
-	it("keeps every account's sets and serves those by the root's projects' managers, without their tracks", async () => {
+	it("keeps every account's sets and serves those by the directory's DJs, without their tracks", async () => {
 		const hv = new FakeHappyView(ROOT);
-		// A project in someone else's repo doesn't make its managers count.
-		await publish(hv, {}, { managers: ['did:plc:faker'] }, { did: 'did:plc:stranger' });
-		await publish(hv, {}, { managers: ['did:plc:dj'], status: 'hidden' });
+		// Only listed DJs count: not the people of a listing in someone else's repo, of a party, or of an act.
+		const squat = await listListing(hv, 'act', 'Squat', { did: 'did:plc:stranger', people: ['did:plc:faker'] });
+		await listListing(hv, 'party', 'Late', { people: ['did:plc:host'] });
+		await listDj(hv, 'did:plc:dj', 'DJ');
+		await listListing(hv, 'act', 'Crew', { people: ['did:plc:member'] });
 
 		// Dated here, since publishSet's own dates count on from whichever tests ran first.
 		const kept = await publishSet(hv, 'did:plc:dj', {
@@ -308,11 +473,15 @@ describe('set record script', () => {
 			location: { $type: 'other.place', name: 'Somewhere' }
 		});
 
+		await publishSet(hv, 'did:plc:member', { date: '2026-01-03' });
 		await publishSet(hv, 'did:plc:faker');
+		await publishSet(hv, 'did:plc:host');
 		await publishSet(hv, 'did:plc:nobody');
 		const broken = await publishSet(hv, 'did:plc:dj', { date: 20260101 });
 
-		const { sets } = await query<Sets>(hv, 'listSets', { actors: ['did:plc:dj', 'did:plc:faker', 'did:plc:nobody'] });
+		const { sets } = await query<Sets>(hv, 'listSets', {
+			actors: ['did:plc:dj', 'did:plc:faker', 'did:plc:host', 'did:plc:nobody', 'did:plc:member']
+		});
 
 		expect(sets).toEqual([
 			{ ...bare, date: '2026-01-02', trackCount: 2 },
@@ -331,8 +500,8 @@ describe('set record script', () => {
 				trackCount: 2
 			}
 		]);
-		expect(hv.logs).toEqual([`skipped ${broken.uri}: bad date or tracks`]);
-		// Kept for when they come to manage a project, and the support queries leave them out until then.
+		expect(hv.logs).toEqual([`skipped ${squat}: not the root`, `skipped ${broken.uri}: bad date or tracks`]);
+		// Kept for when they're listed, and the support queries leave them out until then.
 		expect(
 			(await query<Records>(hv, 'listRecords', { actor: 'did:plc:nobody', collection: COLLECTION.djSet })).records
 		).toHaveLength(1);
@@ -384,7 +553,7 @@ describe('set record script', () => {
 
 	it("leaves out strings longer than the directory's views allow, so the queries that show them still answer", async () => {
 		const hv = new FakeHappyView(ROOT);
-		await publish(hv, {}, { managers: ['did:plc:dj'] });
+		await listDj(hv, 'did:plc:dj', 'DJ');
 		const long = (bytes: number) => 'x'.repeat(bytes);
 
 		const set = await publishSet(hv, 'did:plc:dj', {
@@ -414,9 +583,21 @@ describe('set record script', () => {
 		});
 	});
 
+	it("passes over a credited artist that isn't an object", async () => {
+		const hv = new FakeHappyView(ROOT);
+		await listDj(hv, 'did:plc:dj', 'DJ');
+
+		const set = await publishSet(hv, 'did:plc:dj', {
+			tracks: [{ trackName: 'Odd', artists: ['A', { artistName: 'B' }] }]
+		});
+
+		const [record] = (await query<Records>(hv, 'getRecords', { uris: set.uri })).records;
+		expect(record.value).toMatchObject({ namedTracks: [{ title: 'Odd', artists: [{ artistName: 'B' }] }] });
+	});
+
 	it("leaves out an address the set views can't show, so the queries that show the set still answer", async () => {
 		const hv = new FakeHappyView(ROOT);
-		await publish(hv, {}, { managers: ['did:plc:dj'] });
+		await listDj(hv, 'did:plc:dj', 'DJ');
 
 		for (const location of [
 			{ ...address('Berlin'), region: 5 },
@@ -516,11 +697,10 @@ describe('set record script', () => {
 
 	it('removes a deleted set', async () => {
 		const hv = new FakeHappyView(ROOT);
-		await publish(hv, {}, { managers: ['did:plc:dj'] });
+		await listDj(hv, 'did:plc:dj', 'DJ');
 		const set = await publishSet(hv, 'did:plc:dj');
-		const rkey = set.uri.split('/').at(-1)!;
 
-		await hv.ingest({ did: 'did:plc:dj', collection: COLLECTION.djSet, rkey, cid: '', record: null });
+		await remove(hv, set.uri);
 		expect((await query<Sets>(hv, 'getSets', { uris: [set.uri] })).sets).toEqual([]);
 	});
 });
@@ -564,13 +744,7 @@ describe('recording record script', () => {
 		]);
 		expect(hv.logs).toEqual(skipped.map(({ uri }) => `skipped ${uri}: no audio blob`));
 
-		await hv.ingest({
-			did: 'did:plc:anyone',
-			collection: COLLECTION.djRecording,
-			rkey: '3kept',
-			cid: '',
-			record: null
-		});
+		await remove(hv, kept.uri);
 		expect((await query<Records>(hv, 'getRecords', { uris })).records).toEqual([
 			{ ...unmeasured, value: { audio: AUDIO, createdAt } }
 		]);
@@ -580,18 +754,23 @@ describe('recording record script', () => {
 describe('getSets and listSets', () => {
 	it('returns sets in the order asked for, once each, without unknown ones', async () => {
 		const hv = new FakeHappyView(ROOT);
-		await publish(hv, {}, { managers: ['did:plc:a', 'did:plc:b'] });
+		await listDjs(hv, 'a', 'b');
 		const a = await publishSet(hv, 'did:plc:a', { title: 'A' });
 		const b = await publishSet(hv, 'did:plc:b', { title: 'B' });
 		const missing = `at://did:plc:a/${COLLECTION.djSet}/missing`;
 
 		const { sets } = await query<Sets>(hv, 'getSets', { uris: [b.uri, missing, a.uri, b.uri] });
 		expect(sets.map((set) => set.title)).toEqual(['B', 'A']);
+		// A URI naming only an account names no set.
+		expect(await query<Sets>(hv, 'getSets', { uris: ['at://did:plc:a'] })).toEqual({ sets: [] });
+		expect(await query<Sets>(hv, 'getSets', { uris: ['at://did:plc:a', a.uri] })).toMatchObject({
+			sets: [{ uri: a.uri }]
+		});
 	});
 
 	it("leaves out the sets of accounts the app says aren't active", async () => {
 		const hv = new FakeHappyView(ROOT);
-		await publish(hv, {}, { managers: ['did:plc:a', 'did:plc:b'] });
+		await listDjs(hv, 'a', 'b');
 		const a = await publishSet(hv, 'did:plc:a', { title: 'A' });
 		const b = await publishSet(hv, 'did:plc:b', { title: 'B' });
 
@@ -601,7 +780,7 @@ describe('getSets and listSets', () => {
 
 	it('lists only the accounts asked for, most recently played first, up to the limit', async () => {
 		const hv = new FakeHappyView(ROOT);
-		await publish(hv, {}, { managers: ['did:plc:a', 'did:plc:b', 'did:plc:c'] });
+		await listDjs(hv, 'a', 'b', 'c');
 
 		for (const title of ['A1', 'B1', 'C1', 'A2', 'B2'])
 			await publishSet(hv, `did:plc:${title[0].toLowerCase()}`, { title });
@@ -612,19 +791,34 @@ describe('getSets and listSets', () => {
 		expect(await titles({ actors: 'did:plc:c' })).toEqual(['C1']);
 		expect(await titles({ actors: ['did:plc:a', 'did:plc:b'], limit: 1 })).toEqual(['B2']);
 	});
+
+	it('stops reading the sets of a DJ who stops being listed', async () => {
+		const hv = new FakeHappyView(ROOT);
+		await listDj(hv, 'did:plc:a', 'A');
+		const leaving = [await listDj(hv, 'did:plc:b', 'B'), await listDj(hv, 'did:plc:c', 'C')];
+		const sets: string[] = [];
+
+		for (const dj of ['a', 'b', 'c']) sets.push((await publishSet(hv, `did:plc:${dj}`)).uri);
+		const found = async () => (await query<Sets>(hv, 'getSets', { uris: sets })).sets.map((set) => set.uri);
+
+		expect(await found()).toEqual(sets);
+
+		for (const listing of leaving) await remove(hv, listing);
+		expect(await found()).toEqual(sets.slice(0, 1));
+	});
 });
 
 describe('getRecords and listRecords', () => {
 	it('returns records of any collection in the order asked for, once each, without unknown ones', async () => {
 		const hv = new FakeHappyView(ROOT);
-		const project = await publish(hv, { name: 'Neon Tide' });
+		const party = await listListing(hv, 'party', 'Neon Tide');
 		const set = await publishSet(hv, 'did:plc:dj');
 		const missing = `at://did:plc:dj/${COLLECTION.djSet}/missing`;
 
-		const { records } = await query<Records>(hv, 'getRecords', { uris: [set.uri, missing, project, set.uri] });
+		const { records } = await query<Records>(hv, 'getRecords', { uris: [set.uri, missing, party, set.uri] });
 
-		expect(records.map((record) => record.uri)).toEqual([set.uri, project]);
-		expect(records[1]).toMatchObject({ cid: expect.any(String), value: { profile: { name: 'Neon Tide' } } });
+		expect(records.map((record) => record.uri)).toEqual([set.uri, party]);
+		expect(records[1]).toMatchObject({ cid: expect.any(String), value: { name: 'Neon Tide' } });
 	});
 
 	it("lists one account's records of one collection, last record key first, a page at a time", async () => {
@@ -880,18 +1074,13 @@ type Artist = DirectoryOutputs['getArtist'];
 
 const address = (locality: string) => ({ $type: 'community.lexicon.location.address', country: 'DE', locality });
 
-/** An active project for each of `djs` (did:plc:<dj>), so each counts as a DJ of their own. */
-async function acts(hv: FakeHappyView, ...djs: string[]) {
-	for (const dj of djs) await publish(hv, {}, { managers: [`did:plc:${dj}`] });
-}
-
 /** A MusicBrainz ID that's easy to tell apart in a test. */
 const mbid = (n: number) => `bead0000-cafe-4000-8000-${String(n).padStart(12, '0')}`;
 
 describe('getCharts', () => {
 	it('counts a DJ once per track, charts tracks three DJs support, and counts only those for artists', async () => {
 		const hv = new FakeHappyView(ROOT);
-		await acts(hv, 'a', 'b', 'c');
+		await listDjs(hv, 'a', 'b', 'c');
 		const hit = { trackName: 'Hit', artist: 'Ferrule' };
 		const pair = { trackName: 'Pair', artist: 'Ferrule' };
 		await publishSet(hv, 'did:plc:a', { tracks: [hit, pair, hit] });
@@ -909,7 +1098,7 @@ describe('getCharts', () => {
 
 	it('gives an artist at most five supports from one DJ', async () => {
 		const hv = new FakeHappyView(ROOT);
-		await acts(hv, 'a', 'b', 'c');
+		await listDjs(hv, 'a', 'b', 'c');
 		const tracks = Array.from({ length: 7 }, (_, i) => ({ trackName: `Cut ${i}`, artist: 'Kestrel Unit' }));
 
 		for (const dj of ['a', 'b', 'c']) await publishSet(hv, `did:plc:${dj}`, { tracks });
@@ -921,7 +1110,7 @@ describe('getCharts', () => {
 
 	it('narrows to a city and a time, and lists the cities', async () => {
 		const hv = new FakeHappyView(ROOT);
-		await acts(hv, 'a', 'b', 'c');
+		await listDjs(hv, 'a', 'b', 'c');
 
 		for (const dj of ['a', 'b', 'c']) {
 			const did = `did:plc:${dj}`;
@@ -953,7 +1142,7 @@ describe('getCharts', () => {
 
 	it('counts a track as one whether a set names it by MBID (either form), ISRC, or title', async () => {
 		const hv = new FakeHappyView(ROOT);
-		await acts(hv, 'a', 'b', 'c', 'd');
+		await listDjs(hv, 'a', 'b', 'c', 'd');
 
 		const plays = {
 			a: {
@@ -985,7 +1174,7 @@ describe('getCharts', () => {
 
 	it('counts a collaboration for each act when one is credited alone, as one track whatever order it names them in', async () => {
 		const hv = new FakeHappyView(ROOT);
-		await acts(hv, 'a', 'b', 'c', 'd');
+		await listDjs(hv, 'a', 'b', 'c', 'd');
 
 		const together = [
 			{ trackName: 'Together', artist: 'Ninajirachi & Porter Robinson' },
@@ -1043,57 +1232,48 @@ describe('who counts', () => {
 	const supports = async (hv: FakeHappyView) =>
 		(await query<Charts>(hv, 'getCharts')).tracks.map((track) => track.supports);
 
-	it('counts a crew whose managers each publish the gig as one DJ', async () => {
-		const hv = new FakeHappyView(ROOT);
-		await publish(hv, {}, { managers: ['did:plc:a', 'did:plc:b'] });
-		await acts(hv, 'c', 'd');
+	const ferrule = async (hv: FakeHappyView) => (await query<Artist>(hv, 'getArtist', { name: 'Ferrule' })).artist;
 
-		for (const dj of ['a', 'b', 'c']) await publishSet(hv, `did:plc:${dj}`, { tracks: [hit] });
+	it('counts a set once for the DJ who published it, whoever else it names', async () => {
+		const hv = new FakeHappyView(ROOT);
+		const crew = await listListing(hv, 'act', 'Crew', { people: ['did:plc:a', 'did:plc:b'] });
+		await listDjs(hv, 'a', 'b', 'c', 'd');
+
+		// A set credits its DJ alone, even one written when sets could say who they were played as.
+		await publishSet(hv, 'did:plc:a', { tracks: [hit], playedAs: [crew, profileOf('did:plc:b')] });
+		await publishSet(hv, 'did:plc:c', { tracks: [hit] });
 
 		expect(await supports(hv)).toEqual([]);
 		await publishSet(hv, 'did:plc:d', { tracks: [hit] });
 		expect(await supports(hv)).toEqual([3]);
-		expect((await query<Artist>(hv, 'getArtist', { name: 'Ferrule' })).artist).toEqual({
-			name: 'Ferrule',
-			supports: 3,
-			djCount: 3
-		});
+		expect(await ferrule(hv)).toEqual({ name: 'Ferrule', supports: 3, djCount: 3 });
+		const { djs } = await query<Artist>(hv, 'getArtist', { name: 'Ferrule' });
+		expect(djs.toSorted((x, y) => x.did.localeCompare(y.did))).toEqual([
+			{ did: 'did:plc:a' },
+			{ did: 'did:plc:c' },
+			{ did: 'did:plc:d' }
+		]);
 	});
 
-	it("counts nobody as managing a project whose managers aren't a list, and still answers", async () => {
+	it('counts nobody for being in an act or a party, only listed DJs', async () => {
 		const hv = new FakeHappyView(ROOT);
-		// The record script reads an empty JSON object as an empty list, so it keeps this one as written.
-		await publish(hv, {}, { managers: {} });
-		await acts(hv, 'a', 'b', 'c');
+		await listListing(hv, 'act', 'Crew', { people: ['did:plc:member'] });
+		await listListing(hv, 'party', 'Late', { people: ['did:plc:host'] });
+		await listDjs(hv, 'a', 'b', 'c');
 
-		for (const dj of ['a', 'b', 'c']) await publishSet(hv, `did:plc:${dj}`, { tracks: [hit] });
+		for (const dj of ['a', 'b', 'c', 'host', 'member']) await publishSet(hv, `did:plc:${dj}`, { tracks: [hit] });
 
-		expect((await query<Sets>(hv, 'listSets', { actors: ['did:plc:a'] })).sets).toHaveLength(1);
+		const actors = ['did:plc:a', 'did:plc:host', 'did:plc:member'];
+		expect((await query<Sets>(hv, 'listSets', { actors })).sets).toHaveLength(1);
 		expect(await supports(hv)).toEqual([3]);
 		expect((await query<Artist>(hv, 'getArtist', { name: 'Ferrule' })).djs).toHaveLength(3);
 	});
 
-	it("counts a project whose managers aren't a list as unclaimed, in the totals and both searches", async () => {
+	it("stops counting a DJ's sets once they aren't listed, and doesn't show them", async () => {
 		const hv = new FakeHappyView(ROOT);
-		await publish(hv, { name: 'Nobody Yet' }, { managers: {} });
-		await publish(hv, { name: 'Ada Solo' }, { managers: ['did:plc:ada'] });
-		// A listed DJ, so searchPerformers checks which solo projects give way to a profile.
-		await listDj(hv, 'did:plc:ada', 'Ada');
-
-		const performers = async (params: Params) =>
-			performerNames(await query<PerformerPage>(hv, 'searchPerformers', { sort: 'name', ...params }));
-
-		expect(await query(hv, 'getStats')).toMatchObject({ total: 2, unclaimed: 1 });
-		expect(names(await query<Page>(hv, 'searchProjects', { unclaimed: true }))).toEqual(['Nobody Yet']);
-		expect(await performers({})).toEqual(['Ada', 'Nobody Yet']);
-		expect(await performers({ unclaimed: true })).toEqual(['Nobody Yet']);
-	});
-
-	it("stops counting a DJ's sets once they don't manage an active project, and doesn't show them", async () => {
-		const hv = new FakeHappyView(ROOT);
-		await acts(hv, 'a', 'b');
-		await publish(hv, {}, { managers: ['did:plc:c'] }, { rkey: 'crew' });
-		await publish(hv, {}, { managers: ['did:plc:d'] }, { rkey: 'later' });
+		await listDjs(hv, 'a', 'b');
+		const earlier = await listDj(hv, 'did:plc:c', 'C');
+		const later = await listDj(hv, 'did:plc:d', 'D');
 
 		for (const dj of ['a', 'b', 'c', 'd']) {
 			await publishSet(hv, `did:plc:${dj}`, { location: address('Berlin'), tracks: [hit] });
@@ -1105,8 +1285,8 @@ describe('who counts', () => {
 			);
 
 		expect(await supports(hv)).toEqual([4]);
-		await publish(hv, {}, { managers: ['did:plc:c'], status: 'hidden' }, { rkey: 'crew' });
-		await publish(hv, {}, { managers: [] }, { rkey: 'later' });
+		await remove(hv, earlier);
+		await remove(hv, later);
 
 		expect(await supports(hv)).toEqual([]);
 		expect((await plays()).sort()).toEqual(['did:plc:a', 'did:plc:b']);
@@ -1119,7 +1299,7 @@ describe('who counts', () => {
 
 	it("leaves out the sets of accounts the app says aren't active, and counts them again once it doesn't", async () => {
 		const hv = new FakeHappyView(ROOT);
-		await acts(hv, 'a', 'b', 'c');
+		await listDjs(hv, 'a', 'b', 'c');
 
 		for (const dj of ['a', 'b', 'c']) await publishSet(hv, `did:plc:${dj}`, { tracks: [hit] });
 
@@ -1137,7 +1317,7 @@ describe('who counts', () => {
 describe('what counts', () => {
 	it("keeps only sets played on a real day, and doesn't credit placeholders", async () => {
 		const hv = new FakeHappyView(ROOT);
-		await acts(hv, 'a');
+		await listDjs(hv, 'a');
 		const loose = await publishSet(hv, 'did:plc:a', { date: '2026-9-1' });
 
 		await publishSet(hv, 'did:plc:a', {
@@ -1164,7 +1344,7 @@ describe('what counts', () => {
 
 	it('tells same-titled tracks apart by their artists when sets give no credit line', async () => {
 		const hv = new FakeHappyView(ROOT);
-		await acts(hv, 'a', 'b', 'c');
+		await listDjs(hv, 'a', 'b', 'c');
 
 		for (const dj of ['a', 'b', 'c']) {
 			await publishSet(hv, `did:plc:${dj}`, {
@@ -1184,7 +1364,7 @@ describe('what counts', () => {
 
 	it('gives a play with only an ISRC the recording MBID its title has, when that ISRC is the title’s only one', async () => {
 		const hv = new FakeHappyView(ROOT);
-		await acts(hv, 'a', 'b', 'c');
+		await listDjs(hv, 'a', 'b', 'c');
 		await publishSet(hv, 'did:plc:a', { tracks: [{ trackName: 'Glow', artist: 'Two Rooms', recordingMbId: mbid(1) }] });
 		await publishSet(hv, 'did:plc:b', { tracks: [{ trackName: 'Glow', artist: 'Two Rooms', isrc: 'NLA112600087' }] });
 		await publishSet(hv, 'did:plc:c', { tracks: [{ trackName: 'Glow', artist: 'Two Rooms' }] });
@@ -1209,9 +1389,7 @@ describe('getArtist and searchArtists', () => {
 
 	async function network() {
 		const hv = new FakeHappyView(ROOT);
-		await publish(hv, { name: 'Neon Tide' }, { slug: 'neon-tide', managers: ['did:plc:a'] });
-		await publish(hv, { name: 'Hidden' }, { slug: 'hidden', managers: ['did:plc:a'], status: 'hidden' });
-		await publish(hv, { name: 'Halflight' }, { slug: 'halflight', managers: ['did:plc:b'] });
+		await listDjs(hv, 'a', 'b');
 
 		const late = await publishSet(hv, 'did:plc:a', {
 			date: '2026-09-26',
@@ -1227,7 +1405,7 @@ describe('getArtist and searchArtists', () => {
 		return { hv, late, early, first };
 	}
 
-	it("lists an artist's tracks by supports, with every play and the projects of the DJs who played them", async () => {
+	it("lists an artist's tracks by supports, with every play and the DJs who played them", async () => {
 		const { hv, late, early, first } = await network();
 		const result = await query<Artist>(hv, 'getArtist', { mbid: mbid(7) });
 
@@ -1256,10 +1434,7 @@ describe('getArtist and searchArtists', () => {
 			['Night Bus', 1, [expect.objectContaining({ did: 'did:plc:a' }), expect.objectContaining({ did: 'did:plc:a' })]]
 		]);
 		expect(result.tracks[1].track.artists).toEqual([{ name: 'Ferrule' }, { name: 'mira okonkwo' }]);
-		expect(result.djs).toEqual([
-			{ did: 'did:plc:a', projects: [{ slug: 'neon-tide', name: 'Neon Tide' }] },
-			{ did: 'did:plc:b', projects: [{ slug: 'halflight', name: 'Halflight' }] }
-		]);
+		expect(result.djs).toEqual([{ did: 'did:plc:a' }, { did: 'did:plc:b' }]);
 	});
 
 	it('finds an artist by either form of their MBID, or by a name sets give that MBID, and keeps the two apart', async () => {
@@ -1286,6 +1461,119 @@ describe('getArtist and searchArtists', () => {
 			{ name: 'Ferrule', supports: 1, djCount: 1 }
 		]);
 		expect(await search({ q: 'nobody' })).toEqual([]);
+	});
+
+	it("shows each play's own set when two DJs' sets share a record key", async () => {
+		const hv = new FakeHappyView(ROOT);
+		await listDjs(hv, 'a', 'b');
+		const a = await publishSet(hv, 'did:plc:a', { tracks: [signal()] });
+		const b = await publishSet(hv, 'did:plc:b', { tracks: [signal()] });
+		// The sets are read by their DJs and record keys, which turns up DJ a's set at DJ b's record key too.
+		const [, rkey] = /([^/]+)$/.exec(b.uri) ?? [];
+
+		const crossed = await ingest(hv, 'did:plc:a', COLLECTION.djSet, rkey, {
+			date: '2026-01-01',
+			tracks: [{ trackName: 'Other', artist: 'Someone' }],
+			createdAt: '2026-10-01T00:00:00.000Z'
+		});
+
+		const result = await query<Artist>(hv, 'getArtist', { mbid: mbid(7) });
+		const sets = result.tracks.flatMap(({ plays }) => plays.map((play) => play.set.uri));
+		expect(sets.toSorted()).toEqual([a.uri, b.uri].toSorted());
+		expect(sets).not.toContain(crossed.uri);
+	});
+});
+
+describe('profile and listing record scripts', () => {
+	it("keeps every account's profile at the key self when the site can read it", async () => {
+		const hv = new FakeHappyView(ROOT);
+		const add = (did: string, record: JsonObject, rkey = 'self') => ingest(hv, did, COLLECTION.profile, rkey, record);
+
+		const both = profileRecord('Ada', {
+			performer: {
+				genres: ['techno'],
+				fees: [{ tier: 'emerging' }],
+				mixes: [{ title: 'Boiler', url: 'https://mixes.test/boiler' }]
+			},
+			promoter: { cities: [{ city: 'Leipzig', country: 'DE' }] }
+		});
+
+		const valid = await add('did:plc:ada', both);
+		const plain = await add('did:plc:bea', { ...profileRecord('Bea', {}), basics: { name: 'Bea' } });
+		const otherKey = await add('did:plc:ada', both, 'other');
+		const nameless = await add('did:plc:cy', { ...both, basics: {} });
+		const stringly = await add('did:plc:di', profileRecord('Di', { performer: { genres: 'techno' } }));
+		const badFee = await add('did:plc:ed', profileRecord('Ed', { performer: { fees: [{ tier: 2 }] } }));
+		const legacy = await add('did:plc:fi', profileRecord('Fi', {}, { avatar: { cid: 'bafy', mimeType: 'image/png' } }));
+		const cityless = await add('did:plc:gu', profileRecord('Gu', { promoter: { cities: [{ city: 'Leipzig' }] } }));
+		const uris = [valid, plain, otherKey, nameless, stringly, badFee, legacy, cityless].map(({ uri }) => uri);
+		const stored = async () => (await query<Records>(hv, 'getRecords', { uris })).records.map(({ uri }) => uri);
+
+		expect(await stored()).toEqual([valid.uri, plain.uri]);
+		expect(hv.logs).toEqual([
+			`skipped ${nameless.uri}: no basics.name`,
+			`skipped ${stringly.uri}: bad genres`,
+			`skipped ${badFee.uri}: bad fees`,
+			`skipped ${legacy.uri}: bad avatar`,
+			`skipped ${cityless.uri}: bad promoter`
+		]);
+
+		await remove(hv, valid.uri);
+		expect(await stored()).toEqual([plain.uri]);
+	});
+
+	it("keeps only the root's DJ listings, each keyed by the DJ it names", async () => {
+		const hv = new FakeHappyView(ROOT);
+		const createdAt = '2026-01-01T00:00:00.000Z';
+
+		const list = (did: string, rkey: string, subject: string) =>
+			ingest(hv, did, COLLECTION.listingProfile, rkey, { subject, createdAt });
+
+		const kept = await list(ROOT, 'did:plc:ada', 'did:plc:ada');
+		const misKeyed = await list(ROOT, 'did:plc:bea', 'did:plc:ada');
+		const squatter = await list('did:plc:stranger', 'did:plc:ada', 'did:plc:ada');
+		const uris = [kept, misKeyed, squatter].map(({ uri }) => uri);
+
+		expect((await query<Records>(hv, 'getRecords', { uris })).records.map(({ uri }) => uri)).toEqual([kept.uri]);
+	});
+
+	it("keeps the root's act, party and venue listings when the directory can read them", async () => {
+		const hv = new FakeHappyView(ROOT);
+		const people = [{ did: 'did:plc:ada', role: 'member' }];
+
+		const valid = {
+			kind: 'party',
+			name: 'Late',
+			people,
+			fields: { anything: true },
+			updatedAt: '2026-01-01T00:00:00.000Z'
+		};
+
+		const list = (rkey: string, record: JsonObject, did = ROOT) => ingest(hv, did, COLLECTION.listing, rkey, record);
+
+		const act = await list('3kact', { ...valid, kind: 'act', fields: { form: 'duo' } });
+		const party = await list('3kparty', { ...valid, people: [], managers: ['did:plc:bea'] });
+		const venue = await list('3kvenue', { ...valid, kind: 'venue' });
+		const squatter = await list('3ksquat', valid, 'did:plc:stranger');
+		const unknownKind = await list('3kkind', { ...valid, kind: 'label' });
+		const nameless = await list('3kname', { ...valid, name: 7 });
+		const roleless = await list('3krole', { ...valid, people: [{ did: 'did:plc:ada' }] });
+		const undated = await list('3kdate', { ...valid, updatedAt: 1 });
+		const uris = [act, party, venue, squatter, unknownKind, nameless, roleless, undated].map(({ uri }) => uri);
+		const stored = async () => (await query<Records>(hv, 'getRecords', { uris })).records.map(({ uri }) => uri);
+
+		expect(await stored()).toEqual([act.uri, party.uri, venue.uri]);
+		expect(hv.logs).toEqual([
+			`skipped ${squatter.uri}: not the root`,
+			`skipped ${unknownKind.uri}: unknown kind`,
+			`skipped ${nameless.uri}: no name`,
+			`skipped ${roleless.uri}: bad people`,
+			`skipped ${undated.uri}: bad updatedAt`
+		]);
+
+		// Unlisting takes it out.
+		await remove(hv, party.uri);
+		expect(await stored()).toEqual([act.uri, venue.uri]);
 	});
 });
 
@@ -1321,8 +1609,6 @@ describe('searchProjects', () => {
 		expect((await search({ country: 'us' })).total).toBe(1);
 		expect((await search({ unclaimed: true })).total).toBe(3);
 		expect(names(await search({ sort: 'name', limit: 2, cursor: '2' }))).toEqual(['No Coords']);
-		expect((await query<{ genres: { count: number }[] }>(hv, 'getStats')).genres[0]).toMatchObject({ count: 1 });
-		expect(await query(hv, 'getStats')).toMatchObject({ total: 3, active: 3, unclaimed: 3 });
 
 		// Any fee level's tier matches, and so does the one fee of a record written before fee levels.
 		await publish(hv, { name: 'Two Rates', fees: [{ tier: 'community' }, { label: 'Festivals', tier: 'headliner' }] });
@@ -1389,200 +1675,170 @@ describe('searchProjects', () => {
 	});
 });
 
-type ProfileView = Omit<DirectoryProfile, 'record'> & { record: ProfileRecord };
-
-type PerformerPage = Omit<DirectoryOutputs['searchPerformers'], 'performers'> & {
-	performers: ({ project: View } | { profile: ProfileView })[];
-};
-
-const performerNames = (page: PerformerPage) =>
-	page.performers.map((found) =>
-		'project' in found ? found.project.record.profile.name : found.profile.record.basics.name
-	);
-
-/** A valid profile record named `name`, in Berlin, with `sections` (the performer section on by default). */
-function profileRecord(name: string, sections: JsonObject = { performer: {} }, basics: JsonObject = {}): JsonObject {
-	return {
-		basics: { name, location: { city: 'Berlin', country: 'DE', ...BERLIN }, ...basics },
-		...sections,
-		createdAt: '2026-01-01T00:00:00.000Z',
-		updatedAt: '2026-01-01T00:00:00.000Z'
-	};
-}
-
-/**
- * Delivers `did`'s profile, and the root's listing of it a minute after the last project or listing. Returns the
- * listing's URI.
- */
-async function listDj(hv: FakeHappyView, did: string, name: string, sections?: JsonObject, basics?: JsonObject) {
-	await ingest(hv, did, COLLECTION.profile, 'self', profileRecord(name, sections, basics));
-	published += 1;
-	const createdAt = new Date(Date.UTC(2026, 0, 1) + published * 60_000).toISOString();
-
-	return (await ingest(hv, ROOT, COLLECTION.listingProfile, did, { subject: did, createdAt })).uri;
-}
-
-describe('profile and DJ listing record scripts', () => {
-	it("keeps every account's profile at the key self when the site can read it", async () => {
-		const hv = new FakeHappyView(ROOT);
-		const add = (did: string, record: JsonObject, rkey = 'self') => ingest(hv, did, COLLECTION.profile, rkey, record);
-
-		const both = profileRecord('Ada', {
-			performer: {
-				genres: ['techno'],
-				fees: [{ tier: 'emerging' }],
-				mixes: [{ title: 'Boiler', url: 'https://mixes.test/boiler' }]
-			},
-			promoter: { cities: [{ city: 'Leipzig', country: 'DE' }] }
-		});
-
-		const valid = await add('did:plc:ada', both);
-		const plain = await add('did:plc:bea', { ...profileRecord('Bea', {}), basics: { name: 'Bea' } });
-		const otherKey = await add('did:plc:ada', both, 'other');
-		const nameless = await add('did:plc:cy', { ...both, basics: {} });
-		const stringly = await add('did:plc:di', profileRecord('Di', { performer: { genres: 'techno' } }));
-		const badFee = await add('did:plc:ed', profileRecord('Ed', { performer: { fees: [{ tier: 2 }] } }));
-		const legacy = await add('did:plc:fi', profileRecord('Fi', {}, { avatar: { cid: 'bafy', mimeType: 'image/png' } }));
-		const cityless = await add('did:plc:gu', profileRecord('Gu', { promoter: { cities: [{ city: 'Leipzig' }] } }));
-		const uris = [valid, plain, otherKey, nameless, stringly, badFee, legacy, cityless].map(({ uri }) => uri);
-		const stored = async () => (await query<Records>(hv, 'getRecords', { uris })).records.map(({ uri }) => uri);
-
-		expect(await stored()).toEqual([valid.uri, plain.uri]);
-		expect(hv.logs).toEqual([
-			`skipped ${nameless.uri}: no basics.name`,
-			`skipped ${stringly.uri}: bad genres`,
-			`skipped ${badFee.uri}: bad fees`,
-			`skipped ${legacy.uri}: bad avatar`,
-			`skipped ${cityless.uri}: bad promoter`
-		]);
-
-		await hv.ingest({ did: 'did:plc:ada', collection: COLLECTION.profile, rkey: 'self', cid: '', record: null });
-		expect(await stored()).toEqual([plain.uri]);
-	});
-
-	it("keeps only the root's DJ listings, each keyed by the DJ it names", async () => {
-		const hv = new FakeHappyView(ROOT);
-		const createdAt = '2026-01-01T00:00:00.000Z';
-
-		const list = (did: string, rkey: string, subject: string) =>
-			ingest(hv, did, COLLECTION.listingProfile, rkey, { subject, createdAt });
-
-		const listed = await list(ROOT, 'did:plc:ada', 'did:plc:ada');
-		const misKeyed = await list(ROOT, 'did:plc:bea', 'did:plc:ada');
-		const squatter = await list('did:plc:stranger', 'did:plc:ada', 'did:plc:ada');
-		const uris = [listed, misKeyed, squatter].map(({ uri }) => uri);
-
-		expect((await query<Records>(hv, 'getRecords', { uris })).records.map(({ uri }) => uri)).toEqual([listed.uri]);
-	});
-
-	it("keeps the root's act, party and venue listings when the directory can read them", async () => {
-		const hv = new FakeHappyView(ROOT);
-		const people = [{ did: 'did:plc:ada', role: 'member' }];
-		const valid = { kind: 'act', name: 'Crew', people, updatedAt: '2026-01-01T00:00:00.000Z' };
-		const list = (rkey: string, record: JsonObject, did = ROOT) => ingest(hv, did, COLLECTION.listing, rkey, record);
-
-		const act = await list('3kact', { ...valid, managers: ['did:plc:bea'], fields: { form: 'duo' } });
-		const party = await list('3kparty', { ...valid, kind: 'party', people: [] });
-		const squatter = await list('3ksquat', valid, 'did:plc:stranger');
-		const unknownKind = await list('3kkind', { ...valid, kind: 'label' });
-		const nameless = await list('3kname', { ...valid, name: 7 });
-		const roleless = await list('3krole', { ...valid, people: [{ did: 'did:plc:ada' }] });
-		const undated = await list('3kdate', { ...valid, updatedAt: 1 });
-		const uris = [act, party, squatter, unknownKind, nameless, roleless, undated].map(({ uri }) => uri);
-		const stored = async () => (await query<Records>(hv, 'getRecords', { uris })).records.map(({ uri }) => uri);
-
-		expect(await stored()).toEqual([act.uri, party.uri]);
-		expect(hv.logs).toEqual([
-			`skipped ${squatter.uri}: not the root`,
-			`skipped ${unknownKind.uri}: unknown kind`,
-			`skipped ${nameless.uri}: no name`,
-			`skipped ${roleless.uri}: bad people`,
-			`skipped ${undated.uri}: bad updatedAt`
-		]);
-
-		// Unlisting takes it out.
-		await hv.ingest({ did: ROOT, collection: COLLECTION.listing, rkey: '3kact', cid: '', record: null });
-		expect(await stored()).toEqual([party.uri]);
-	});
-});
-
 describe('searchPerformers', () => {
 	const search = (hv: FakeHappyView, params: Params = {}) => query<PerformerPage>(hv, 'searchPerformers', params);
 
-	it('finds active projects and the DJs staff list whose performer section is on, newest first', async () => {
+	it('finds the DJs staff list whose performer section is on, newest listed first', async () => {
 		const hv = new FakeHappyView(ROOT);
-		await publish(hv, { name: 'Crew' });
-		await publish(hv, { name: 'Gone' }, { status: 'hidden' });
-		const ada = await listDj(hv, 'did:plc:ada', 'Ada');
+		// An act's, a party's or a venue's listing isn't a performer the directory lists.
+		await listListing(hv, 'act', 'Crew');
+		await listListing(hv, 'party', 'Party');
+		await listListing(hv, 'venue', 'Venue');
+		const ada = await listDj(hv, 'did:plc:ada', 'Ada', undefined, undefined, '2026-01-01T00:00:00.000Z');
 		await listDj(hv, 'did:plc:pro', 'Promoter Only', { promoter: {} });
 		await ingest(hv, 'did:plc:unlisted', COLLECTION.profile, 'self', profileRecord('Unlisted'));
 		await ingest(hv, 'did:plc:squat', COLLECTION.profile, 'self', profileRecord('Squatter'));
 
 		await ingest(hv, 'did:plc:stranger', COLLECTION.listingProfile, 'did:plc:squat', {
 			subject: 'did:plc:squat',
-			createdAt: '2027-01-01T00:00:00.000Z'
+			createdAt: '2099-01-01T00:00:00.000Z'
 		});
-		await publish(hv, { name: 'Newest', kind: 'duo' });
+		await listDj(hv, 'did:plc:late', 'Late', undefined, undefined, '2099-01-01T00:00:00.000Z');
 
 		const page = await search(hv);
-		expect(performerNames(page)).toEqual(['Newest', 'Ada', 'Crew']);
+		expect(performerNames(page)).toEqual(['Late', 'Ada']);
 		expect(page.performers[1]).toEqual({
 			profile: {
-				uri: `at://did:plc:ada/${COLLECTION.profile}/self`,
+				uri: profileOf('did:plc:ada'),
 				cid: expect.any(String),
 				record: { $type: COLLECTION.profile, ...profileRecord('Ada') },
 				listing: ada,
 				genres: []
 			}
 		});
-		expect(performerNames(await search(hv, { sort: 'name' }))).toEqual(['Ada', 'Crew', 'Newest']);
-		// A DJ's profile is a solo act.
-		expect(performerNames(await search(hv, { kinds: ['solo'] }))).toEqual(['Ada', 'Crew']);
-		expect(performerNames(await search(hv, { kinds: ['duo'] }))).toEqual(['Newest']);
-		expect(await search(hv, { limit: 2 })).toMatchObject({ total: 3, cursor: '2' });
-		expect(performerNames(await search(hv, { limit: 2, cursor: '2' }))).toEqual(['Crew']);
+		expect(performerNames(await search(hv, { sort: 'name' }))).toEqual(['Ada', 'Late']);
+		expect(await search(hv, { limit: 1 })).toMatchObject({ total: 2, cursor: '1' });
+		expect(performerNames(await search(hv, { limit: 1, cursor: '1' }))).toEqual(['Ada']);
 
-		// Unlisting takes the DJ out.
-		await hv.ingest({ did: ROOT, collection: COLLECTION.listingProfile, rkey: 'did:plc:ada', cid: '', record: null });
-		expect(performerNames(await search(hv))).toEqual(['Newest', 'Crew']);
+		// Unlisting takes a DJ out.
+		await remove(hv, ada);
+		expect(performerNames(await search(hv))).toEqual(['Late']);
 	});
 
-	it('orders names by their UTF-8 bytes across projects and DJs, whatever their case, then by URI', async () => {
+	it('filters by kind: a DJ is solo, and no act of any form is found', async () => {
 		const hv = new FakeHappyView(ROOT);
-		await publish(hv, { name: 'alpha' });
+		await listListing(hv, 'act', 'Alias', { record: { fields: { form: 'alias' } } });
+		await listListing(hv, 'act', 'Group', { record: { fields: { form: 'group' } } });
+		await listDj(hv, 'did:plc:ada', 'Ada');
+		const find = async (kinds: string[]) => performerNames(await search(hv, { kinds, sort: 'name' }));
+
+		expect(await find(['solo'])).toEqual(['Ada']);
+		expect(await find(['group'])).toEqual([]);
+		expect(await find(['solo', 'group'])).toEqual(['Ada']);
+		expect(await find(['collective'])).toEqual([]);
+		// HappyView refuses a list longer than the lexicon's maxLength, 10 kinds.
+		const kinds = [...Array.from({ length: 10 }, (_, i) => `kind${i}`), 'group'];
+		expect((await call(hv, 'searchPerformers', { kinds })).status).toBe(400);
+	});
+
+	it('searches DJs by text, distance, genre family, filters, and fee tiers', async () => {
+		const hv = new FakeHappyView(ROOT);
+		await listPerformer(hv, {
+			name: 'Deep Current',
+			genres: ['deep house'],
+			fees: [{ tier: 'emerging' }],
+			formats: ['vinyl'],
+			setTypes: ['warmup']
+		});
+		await listPerformer(hv, {
+			name: 'Iron Pulse',
+			genres: ['hard techno'],
+			location: { city: 'Hamburg', country: 'DE', ...HAMBURG }
+		});
+		await listPerformer(hv, { name: 'No Coords', genres: ['house'], location: { city: 'Somewhere', country: 'US' } });
+		const find = (params: Params) => search(hv, params);
+		const names = async (params: Params) => performerNames(await find({ sort: 'name', ...params }));
+
+		expect(await names({ q: 'current' })).toEqual(['Deep Current']);
+		expect((await find({ q: 'zzz' })).total).toBe(0);
+		expect(await names({ genres: 'house' })).toEqual(['Deep Current', 'No Coords']);
+		const near = await find({ latE6: 52_520_000, lngE6: 13_400_000, radiusKm: 50 });
+		expect(performerNames(near)).toEqual(['Deep Current']);
+		expect(distanceOf(near.performers[0])).toBeLessThan(1000);
+		const wide = await find({ latE6: 52_520_000, lngE6: 13_400_000, radiusKm: 400, sort: 'distance' });
+		expect(performerNames(wide)).toEqual(['Deep Current', 'Iron Pulse']);
+		expect((await find({ formats: 'vinyl', setTypes: ['warmup'] })).total).toBe(1);
+		expect((await find({ country: 'us' })).total).toBe(1);
+		expect(await names({ limit: 2, cursor: '2' })).toEqual(['No Coords']);
+
+		// Any public fee level's tier matches.
+		await listPerformer(hv, {
+			name: 'Two Rates',
+			fees: [{ tier: 'community' }, { label: 'Festivals', tier: 'headliner' }]
+		});
+		expect(await names({ feeTiers: 'emerging' })).toEqual(['Deep Current']);
+		expect(await names({ feeTiers: 'headliner' })).toEqual(['Two Rates']);
+		expect(await names({ feeTiers: ['emerging', 'community'] })).toEqual(['Deep Current', 'Two Rates']);
+		expect(await names({ feeTiers: 'established' })).toEqual([]);
+	});
+
+	it('matches every word as a word prefix and ranks name over other fields', async () => {
+		const hv = new FakeHappyView(ROOT);
+		await listPerformer(hv, { name: 'Pulsewidth', tagline: 'Late night techno' });
+		await listPerformer(hv, { name: 'Night Shift', bio: 'Pulse driven sets' });
+		await listPerformer(hv, { name: 'Impulse', genres: ['minimal'] });
+		await listPerformer(hv, { name: 'Elsewhere', location: { city: 'Leipzig', region: 'Saxony', country: 'DE' } });
+		const find = async (q: string) => performerNames(await search(hv, { q }));
+
+		expect(await find('puls')).toEqual(['Pulsewidth', 'Night Shift']);
+		// Pulsewidth: night in the tagline (4) and pulse in the name (10). Night Shift: 10 and 1 (bio).
+		expect(await find('NIGHT pulse')).toEqual(['Pulsewidth', 'Night Shift']);
+		expect(await find('pulse ambient')).toEqual([]);
+		expect(await find('minimal')).toEqual(['Impulse']);
+		expect(await find('saxo')).toEqual(['Elsewhere']);
+		expect(performerNames(await search(hv, { q: '...', sort: 'name' }))).toEqual([
+			'Elsewhere',
+			'Impulse',
+			'Night Shift',
+			'Pulsewidth'
+		]);
+	});
+
+	it('sorts newest listed first by default and pages with a cursor', async () => {
+		const hv = new FakeHappyView(ROOT);
+
+		for (const [i, name] of ['One', 'Two', 'Three'].entries())
+			await listDj(hv, `did:plc:${name.toLowerCase()}`, name, undefined, undefined, `2026-0${i + 1}-01T00:00:00.000Z`);
+		const first = await search(hv, { limit: 2 });
+		expect(first).toMatchObject({ total: 3, cursor: '2' });
+		expect(performerNames(first)).toEqual(['Three', 'Two']);
+		const last = await search(hv, { limit: 2, cursor: first.cursor ?? '' });
+		expect(last.cursor).toBeUndefined();
+		expect(performerNames(last)).toEqual(['One']);
+		expect(performerNames(await search(hv, { limit: 60, cursor: 'nonsense' }))).toEqual(['Three', 'Two', 'One']);
+		// HappyView refuses a limit past the lexicon's maximum, 60.
+		expect((await call(hv, 'searchPerformers', { limit: 99 })).status).toBe(400);
+	});
+
+	it('orders names by their UTF-8 bytes, whatever their case, then by URI', async () => {
+		const hv = new FakeHappyView(ROOT);
 		await listDj(hv, 'did:plc:beta', 'Beta');
-		await publish(hv, { name: 'NOVA' });
+		await listDj(hv, 'did:plc:alpha', 'alpha');
 		await listDj(hv, 'did:plc:nova', 'Nova');
-		await publish(hv, { name: 'Twin' });
+		await listDj(hv, 'did:plc:caps', 'NOVA');
 		await listDj(hv, 'did:plc:zed', 'Twin');
+		await listDj(hv, 'did:plc:twin', 'Twin');
 		// U+1F600 is past U+FF21 in UTF-8, and before it in UTF-16.
-		await publish(hv, { name: '😀' });
+		await listDj(hv, 'did:plc:smile', '😀');
 		await listDj(hv, 'did:plc:wide', 'Ａ');
 
 		const { performers } = await search(hv, { sort: 'name' });
 
-		const found = performers.map((performer) =>
-			'project' in performer
-				? ['project', performer.project.record.profile.name]
-				: ['DJ', performer.profile.record.basics.name]
-		);
-
-		expect(found).toEqual([
-			['project', 'alpha'],
-			['DJ', 'Beta'],
-			['project', 'NOVA'],
-			['DJ', 'Nova'],
-			['project', 'Twin'],
-			['DJ', 'Twin'],
-			['DJ', 'Ａ'],
-			['project', '😀']
+		expect(performers.map((found) => [nameOf(found), found.profile.uri])).toEqual([
+			['alpha', profileOf('did:plc:alpha')],
+			['Beta', profileOf('did:plc:beta')],
+			['NOVA', profileOf('did:plc:caps')],
+			['Nova', profileOf('did:plc:nova')],
+			['Twin', profileOf('did:plc:twin')],
+			['Twin', profileOf('did:plc:zed')],
+			['Ａ', profileOf('did:plc:wide')],
+			['😀', profileOf('did:plc:smile')]
 		]);
 	});
 
-	it('filters and ranks DJs like projects, by the genres they play most when their profile names none', async () => {
+	it('filters and ranks DJs by the genres they play most when their profile names none', async () => {
 		const hv = new FakeHappyView(ROOT);
 		const at = (place: JsonObject) => ({ location: { country: 'DE', ...place } });
-		await publish(hv, { name: 'Iron Pulse', genres: ['hard techno'], ...at({ city: 'Hamburg', ...HAMBURG }) });
 
 		await listDj(hv, 'did:plc:ada', 'Deep Ada', {
 			performer: {
@@ -1598,10 +1854,7 @@ describe('searchPerformers', () => {
 		await ingest(hv, 'did:plc:bea', COLLECTION.djProfile, 'self', {
 			genres: [
 				{ name: 'Techno', share: 60 },
-				{ name: 'Ambient', share: 20 },
-				// A share without a name, or that isn't one, is passed over.
-				{ share: 10 },
-				'Garage'
+				{ name: 'Ambient', share: 20 }
 			]
 		});
 		// Genres the performer section names come first.
@@ -1610,6 +1863,7 @@ describe('searchPerformers', () => {
 		// DJ stats are kept as written, so genres in another shape are passed over, and a DJ can leave out a place.
 		await listDj(hv, 'did:plc:di', 'Di', { performer: {} }, { location: undefined });
 		await ingest(hv, 'did:plc:di', COLLECTION.djProfile, 'self', { genres: 'techno' });
+		await listPerformer(hv, { name: 'Iron Pulse', genres: ['hard techno'], ...at({ city: 'Hamburg', ...HAMBURG }) });
 		const find = async (params: Params) => performerNames(await search(hv, params));
 
 		expect(await find({ genres: 'house' })).toEqual(['Deep Ada']);
@@ -1627,36 +1881,70 @@ describe('searchPerformers', () => {
 		expect((await search(hv, { q: 'bea' })).performers).toMatchObject([{ profile: { genres: ['Techno', 'Ambient'] } }]);
 	});
 
-	it('shows a listed DJ who manages a solo project alone once, as their profile, and unclaimed projects alone when asked', async () => {
+	it("leaves out a listed DJ the app says isn't active", async () => {
 		const hv = new FakeHappyView(ROOT);
-		await publish(hv, { name: 'Ada Solo' }, { managers: ['did:plc:ada'] });
-		await publish(hv, { name: 'Ada Duo', kind: 'duo' }, { managers: ['did:plc:ada'] });
-		await publish(hv, { name: 'Shared Solo' }, { managers: ['did:plc:ada', 'did:plc:bea'] });
-		await publish(hv, { name: 'Bea Solo' }, { managers: ['did:plc:bea'] });
-		await publish(hv, { name: 'Nobody Yet' });
 		await listDj(hv, 'did:plc:ada', 'Ada');
-		// Bea's profile is listed but has no performer section, so it doesn't stand in for her project.
-		await listDj(hv, 'did:plc:bea', 'Bea', {});
+		await listDj(hv, 'did:plc:bea', 'Bea');
 		const find = async (params: Params = {}) => performerNames(await search(hv, { sort: 'name', ...params }));
 
-		expect(await find()).toEqual(['Ada', 'Ada Duo', 'Bea Solo', 'Nobody Yet', 'Shared Solo']);
-		expect(await find({ kinds: ['duo'] })).toEqual(['Ada Duo']);
-		expect(await find({ unclaimed: true })).toEqual(['Nobody Yet']);
+		expect(await find({ inactive: 'did:plc:ada' })).toEqual(['Bea']);
+		expect(await find()).toEqual(['Ada', 'Bea']);
 	});
 
-	it("leaves out a listed DJ the app says isn't active, and the solo project that gives way to them", async () => {
+	it('breaks ties by name as written, then by URI, and keeps tied ranks newest first', async () => {
 		const hv = new FakeHappyView(ROOT);
-		await publish(hv, { name: 'Ada Solo' }, { managers: ['did:plc:ada'] });
-		await publish(hv, { name: 'Crew' });
-		await listDj(hv, 'did:plc:ada', 'Ada');
-		const find = async (params: Params = {}) => performerNames(await search(hv, { sort: 'name', ...params }));
+		const techno = { performer: { genres: ['techno'] } };
+		await listDj(hv, 'did:plc:up', 'Ada', techno);
+		await listDj(hv, 'did:plc:low', 'ada');
+		await listDj(hv, 'did:plc:bz', 'Bo', techno);
+		await listDj(hv, 'did:plc:bo', 'Bo', undefined, { location: undefined });
 
-		expect(await find({ inactive: 'did:plc:ada' })).toEqual(['Crew']);
-		expect(await find()).toEqual(['Ada', 'Crew']);
+		const find = async (params: Params) =>
+			(await search(hv, params)).performers.map((found) => `${didOf(found.profile.uri)} ${nameOf(found)}`);
+
+		// 'A' sorts before 'a', and did:plc:bo's profile before did:plc:bz's.
+		expect(await find({ sort: 'name' })).toEqual([
+			'did:plc:up Ada',
+			'did:plc:low ada',
+			'did:plc:bo Bo',
+			'did:plc:bz Bo'
+		]);
+		// Both play techno, which ranks them alike.
+		expect(await find({ q: 'techno' })).toEqual(['did:plc:bz Bo', 'did:plc:up Ada']);
+		// A DJ without a place is still found by name.
+		expect(await find({ q: 'bo' })).toEqual(['did:plc:bo Bo', 'did:plc:bz Bo']);
+		// Without a place, nobody is nearer, so distance keeps newest listed first.
+		expect(await find({ sort: 'distance' })).toEqual([
+			'did:plc:bo Bo',
+			'did:plc:bz Bo',
+			'did:plc:low ada',
+			'did:plc:up Ada'
+		]);
+	});
+
+	it('leaves out performers past the radius, blank or repeated genres, and genres past the twelfth', async () => {
+		const hv = new FakeHappyView(ROOT);
+		// Inside the box SQL narrows by first, but 56 km from Berlin.
+		const corner = { city: 'Corner', country: 'DE', latE6: 52_870_000, lngE6: 14_000_000 };
+		await listDj(hv, 'did:plc:bea', 'Bea', { performer: {} });
+		await listPerformer(hv, { name: 'Corner', location: corner });
+		await listPerformer(hv, {
+			name: 'Many',
+			genres: [...Array.from({ length: 12 }, (_, i) => `style ${i}`), 'techno']
+		});
+
+		// DJ stats are kept as written, so shares in another shape are passed over.
+		await ingest(hv, 'did:plc:bea', COLLECTION.djProfile, 'self', {
+			genres: ['Techno', { name: 5 }, { name: 'Ambient', share: 20 }]
+		});
+
+		expect(performerNames(await search(hv, { ...BERLIN, radiusKm: 50 }))).toEqual(['Many', 'Bea']);
+		expect(performerNames(await search(hv, { genres: ['  ', 'Techno', 'techno'], sort: 'name' }))).toEqual(['Corner']);
+		expect((await search(hv, { q: 'bea' })).performers).toMatchObject([{ profile: { genres: ['Ambient'] } }]);
 	});
 });
 
-describe('matchProjects', () => {
+describe('matchPerformers', () => {
 	/** The candidate the scoring tests start from. */
 	const candidate: JsonObject = {
 		genres: ['techno'],
@@ -1670,12 +1958,17 @@ describe('matchProjects', () => {
 
 	const unlocated = { location: { city: 'Berlin', country: 'DE' } };
 
-	/** Scores one project against a show: the only project in a fresh directory, counted even out of range. */
-	async function score(params: Params, profile: JsonObject = {}): Promise<Match> {
-		const hv = new FakeHappyView(ROOT);
-		await publish(hv, { ...candidate, ...profile });
+	type Matches = { matches: Match[] };
 
-		return (await query<{ matches: Match[] }>(hv, 'matchProjects', { includeOutOfRange: true, ...params })).matches[0];
+	/** Scores one DJ against a show: the only performer in a fresh directory, counted even out of range. */
+	async function score(params: Params, performer: PerformerFields = {}): Promise<Match> {
+		const hv = new FakeHappyView(ROOT);
+		await listPerformer(hv, { ...candidate, ...performer });
+		const { matches } = await query<Matches>(hv, 'matchPerformers', { includeOutOfRange: true, ...params });
+
+		expect(matches).toHaveLength(1);
+
+		return matches[0];
 	}
 
 	it('gives a perfect local match a perfect score', async () => {
@@ -1689,65 +1982,60 @@ describe('matchProjects', () => {
 			formats: 'vinyl'
 		});
 
-		expect(result.score).toBe(100);
-		expect(result.inRange).toBe(true);
-		expect(result.reasons).toContainEqual({ code: 'plays', genres: ['techno'] });
-		expect(result.reasons).toContainEqual({ code: 'local' });
-		expect(result.warnings).toEqual([]);
+		expect(result).toMatchObject({
+			score: 100,
+			inRange: true,
+			reasons: [
+				{ code: 'plays', genres: ['techno'] },
+				{ code: 'local' },
+				{ code: 'fitsBudget' },
+				{ code: 'fitsRoom' },
+				{ code: 'setType', setType: 'peak' },
+				{ code: 'formats', formats: ['vinyl'] }
+			],
+			warnings: []
+		});
+		expect(distanceOf(result.performer)).toBe(0);
 	});
 
 	it('is neutral on criteria that are not specified', async () => {
 		const result = await score({ radiusKm: 50 }, unlocated);
-		expect(result.score).toBe(100);
-		expect(result.project.distanceM).toBeUndefined();
+		expect(result).toMatchObject({ score: 100, reasons: [], warnings: [] });
+		expect(distanceOf(result.performer)).toBeUndefined();
 	});
 
-	it('decays with distance and marks far projects out of range unless they travel', async () => {
+	it('decays with distance and marks far performers out of range unless they travel', async () => {
 		const near = await score({ ...BERLIN, radiusKm: 50 }, { location: { city: 'Potsdam', country: 'DE', ...POTSDAM } });
-		expect(near.project.distanceM).toBeGreaterThan(20_000);
-		expect(near.breakdown.distance).toBeLessThan(100);
-		expect(near.inRange).toBe(true);
+		// What the haversine makes of Berlin to Potsdam: 27.19121258777598 km.
+		expect(distanceOf(near.performer)).toBe(27_191);
+		expect(near).toMatchObject({ inRange: true, breakdown: { distance: 78 } });
 
-		const far = await score(
-			{ ...BERLIN, radiusKm: 50 },
-			{ location: { city: 'Munich', country: 'DE', ...MUNICH }, travel: { radiusKm: 100 } }
-		);
+		const munich = { city: 'Munich', country: 'DE', ...MUNICH };
+		const far = await score({ ...BERLIN, radiusKm: 50 }, { location: munich, travel: { radiusKm: 100 } });
+		expect(far).toMatchObject({ inRange: false, breakdown: { distance: 0 }, warnings: [{ code: 'outOfRange' }] });
 
-		expect(far.inRange).toBe(false);
-		expect(far.breakdown.distance).toBe(0);
-
-		const traveller = await score(
-			{ ...BERLIN, radiusKm: 50 },
-			{ location: { city: 'Munich', country: 'DE', ...MUNICH }, travel: { radiusKm: 1000 } }
-		);
-
-		expect(traveller.inRange).toBe(true);
-		expect(traveller.breakdown.distance).toBe(50);
-		expect(traveller.reasons[0].code).toBe('travels');
+		const traveller = await score({ ...BERLIN, radiusKm: 50 }, { location: munich, travel: { radiusKm: 1000 } });
+		expect(traveller).toMatchObject({ inRange: true, breakdown: { distance: 50 }, reasons: [{ code: 'travels' }] });
 
 		const unknown = await score({ ...BERLIN, radiusKm: 50 }, unlocated);
-		expect(unknown.breakdown.distance).toBe(30);
-		expect(unknown.warnings).toContainEqual({ code: 'locationUnknown' });
+		expect(unknown).toMatchObject({ breakdown: { distance: 30 }, warnings: [{ code: 'locationUnknown' }] });
 	});
 
-	it('scores budget tiers', async () => {
+	it('scores budget by the cheapest public fee tier', async () => {
 		const budget = async (tiers: string[], budgetTier = 'established') =>
-			(await score({ radiusKm: 10, budgetTier }, { fees: tiers.map((tier) => ({ tier })) })).breakdown.budget;
+			(await score({ radiusKm: 10, budgetTier }, { fees: tiers.map((tier) => ({ label: 'Clubs', tier })) })).breakdown
+				.budget;
 
 		expect(await budget(['established'])).toBe(100);
 		expect(await budget(['emerging'])).toBe(90);
 		expect(await budget(['headliner'])).toBe(35);
 		expect(await budget([])).toBe(60);
 		expect(await budget(['headliner'], 'community')).toBe(0);
-		// The cheapest level counts: a project fits a budget when any of its levels does.
+		// The cheapest level counts: a performer fits a budget when any of its levels does.
 		expect(await budget(['headliner', 'established', 'nonsense'])).toBe(100);
 		expect(await budget(['nonsense'])).toBe(60);
-
-		const legacy = async (tier: string) =>
-			(await score({ radiusKm: 10, budgetTier: 'established' }, { fees: undefined, fee: { tier } })).breakdown.budget;
-
-		expect(await legacy('emerging')).toBe(90);
-		expect(await legacy('headliner')).toBe(35);
+		// The profile record script reads an empty JSON object as an empty list, so it keeps one as written.
+		expect((await score({ budgetTier: 'established' }, { fees: {} })).breakdown.budget).toBe(60);
 	});
 
 	it('scores capacity, set type, and format fit', async () => {
@@ -1755,6 +2043,9 @@ describe('matchProjects', () => {
 		expect((await score({ capacity: 5000 })).breakdown.capacity).toBe(20);
 		expect((await score({ capacity: 20 })).warnings).toContainEqual({ code: 'smallerRoom' });
 		expect((await score({ capacity: 100 }, { capacity: undefined })).breakdown.capacity).toBe(60);
+		// A room with only a smallest or only a biggest size fits anything on its open side.
+		expect((await score({ capacity: 20 }, { capacity: { max: 800 } })).breakdown.capacity).toBe(100);
+		expect((await score({ capacity: 50_000 }, { capacity: { min: 100 } })).breakdown.capacity).toBe(100);
 		expect((await score({ setType: 'closing' })).breakdown.setType).toBe(50);
 		expect((await score({ setType: 'closing' }, { setTypes: [] })).breakdown.setType).toBe(60);
 		expect((await score({ formats: 'cdj' })).breakdown.format).toBe(40);
@@ -1763,9 +2054,7 @@ describe('matchProjects', () => {
 
 	it('warns when genres do not overlap, which costs the genre weight', async () => {
 		const result = await score({ radiusKm: 10, genres: 'reggaeton' });
-		expect(result.breakdown.genre).toBe(0);
-		expect(result.score).toBe(60);
-		expect(result.warnings).toContainEqual({ code: 'noGenreOverlap' });
+		expect(result).toMatchObject({ score: 60, breakdown: { genre: 0 }, warnings: [{ code: 'noGenreOverlap' }] });
 	});
 
 	it('explains a mixed match with notes', async () => {
@@ -1784,7 +2073,6 @@ describe('matchProjects', () => {
 
 		expect(result.reasons).toEqual([
 			{ code: 'plays', genres: ['techno'] },
-			// What the TypeScript haversine made of Berlin to Potsdam: 27.19121258777598 km.
 			{ code: 'nearby', distanceM: 27_191 },
 			{ code: 'setType', setType: 'peak' },
 			{ code: 'formats', formats: ['vinyl'] }
@@ -1819,33 +2107,111 @@ describe('matchProjects', () => {
 		expect((await score({ genres: 'house' }, { genres: [] })).breakdown.genre).toBe(0);
 	});
 
-	it('ranks active projects, drops out-of-range ones, and limits results', async () => {
+	it('ranks listed DJs, drops out-of-range ones, and limits results', async () => {
 		const hv = new FakeHappyView(ROOT);
-		await publish(hv, { ...candidate, name: 'Disco', genres: ['disco'] });
-		await publish(hv, { ...candidate, name: 'Techno' });
-		await publish(hv, {
+		const { location, ...section } = candidate;
+		await listPerformer(hv, { ...candidate, name: 'Disco', genres: ['disco'] });
+		await listDj(hv, 'did:plc:techno', 'Techno', { performer: section }, { location });
+		await listPerformer(hv, {
 			...candidate,
 			name: 'Far',
 			location: { city: 'Munich', country: 'DE', ...MUNICH },
 			travel: undefined
 		});
-		await publish(hv, { ...candidate, name: 'Hidden' }, { status: 'hidden' });
+		// An act's or a party's listing isn't a performer.
+		await listListing(hv, 'act', 'Crew');
+		await listListing(hv, 'party', 'Party');
 		const show = { ...BERLIN, radiusKm: 40, genres: 'techno' };
 
 		const match = async (params: Params) =>
-			(await query<{ matches: Match[] }>(hv, 'matchProjects', params)).matches.map(
-				(result) => result.project.record.profile.name
-			);
+			(await query<Matches>(hv, 'matchPerformers', params)).matches.map((result) => nameOf(result.performer));
 
 		expect(await match(show)).toEqual(['Techno', 'Disco']);
 		// Far still plays techno (75), which beats Disco's nearby but unrelated sound (60).
 		expect(await match({ ...show, includeOutOfRange: true })).toEqual(['Techno', 'Far', 'Disco']);
 		expect(await match({ radiusKm: 40, limit: 1 })).toHaveLength(1);
 	});
+
+	it("leaves out a listed DJ the app says isn't active", async () => {
+		const hv = new FakeHappyView(ROOT);
+		await listDj(hv, 'did:plc:ada', 'Ada');
+		await listDj(hv, 'did:plc:bea', 'Bea');
+
+		const match = async (params: Params = {}) =>
+			(await query<Matches>(hv, 'matchPerformers', params)).matches.map((result) => nameOf(result.performer));
+
+		expect(await match({ inactive: 'did:plc:ada' })).toEqual(['Bea']);
+		expect((await match()).toSorted()).toEqual(['Ada', 'Bea']);
+	});
+
+	it('matches a DJ by the genres they play most when their profile names none', async () => {
+		const hv = new FakeHappyView(ROOT);
+		await listDj(hv, 'did:plc:bea', 'Bea', { performer: {} });
+		await ingest(hv, 'did:plc:bea', COLLECTION.djProfile, 'self', { genres: [{ name: 'Techno', share: 60 }] });
+
+		const [result] = (await query<Matches>(hv, 'matchPerformers', { genres: 'techno' })).matches;
+		expect(result).toMatchObject({
+			breakdown: { genre: 100 },
+			performer: { profile: { uri: profileOf('did:plc:bea'), genres: ['Techno'] } }
+		});
+	});
+
+	it('takes 50 km without a radius and 1 km for one under it, though the lexicon gives a radius of at least 1', async () => {
+		const hv = new FakeHappyView(ROOT);
+		// 30 km and 500 m east of Berlin's centre.
+		await listPerformer(hv, {
+			name: 'East',
+			location: { city: 'Berlin', country: 'DE', ...BERLIN, lngE6: BERLIN.lngE6 + 440_000 }
+		});
+		await listPerformer(hv, {
+			name: 'Close',
+			location: { city: 'Berlin', country: 'DE', ...BERLIN, lngE6: BERLIN.lngE6 + 7_400 }
+		});
+
+		const names = async (input: JsonObject) => {
+			// SAFETY: the script answers with matchPerformers' output, as the query tests above read it.
+			const { matches } = (await hv.rawQuery(DIRECTORY.matchPerformers, input)) as Matches;
+
+			return matches.map((result) => nameOf(result.performer));
+		};
+
+		expect(await names({ ...BERLIN })).toEqual(['Close', 'East']);
+		expect(await names({ ...BERLIN, radiusKm: 0 })).toEqual(['Close']);
+	});
+
+	it('ranks equal scores nearest first, then newest listed first', async () => {
+		const hv = new FakeHappyView(ROOT);
+		const place = { location: { city: 'Berlin', country: 'DE' } };
+		await listDj(hv, 'did:plc:older', 'Older', undefined, place, '2026-01-01T00:00:00.000Z');
+		await listDj(hv, 'did:plc:newer', 'Newer', undefined, place, '2026-02-01T00:00:00.000Z');
+
+		const { matches } = await query<Matches>(hv, 'matchPerformers', {});
+		expect(matches.map((result) => nameOf(result.performer))).toEqual(['Newer', 'Older']);
+
+		// Metres apart, which leaves their scores alike.
+		const town = new FakeHappyView(ROOT);
+
+		for (const [name, metres] of [
+			['Near', 0],
+			['Far', 30],
+			['Mid', 15]
+		] as const)
+			await listPerformer(town, {
+				name,
+				location: { city: 'Berlin', country: 'DE', ...BERLIN, latE6: BERLIN.latE6 + metres * 9 }
+			});
+
+		const near = await query<Matches>(town, 'matchPerformers', { ...BERLIN, radiusKm: 50 });
+		expect(near.matches.map((result) => [nameOf(result.performer), result.score])).toEqual([
+			['Near', 100],
+			['Mid', 100],
+			['Far', 100]
+		]);
+	});
 });
 
 type ShowPage = {
-	shows: (Omit<DirectoryShow, 'record' | 'project'> & { record: ShowRecord; project: View })[];
+	shows: { uri: string; cid: string; record: { name: string } & JsonObject; performer: Found; distanceM?: number }[];
 	cursor?: string;
 };
 
@@ -1912,8 +2278,7 @@ describe('show record script', () => {
 		const hv = new FakeHappyView(ROOT, { lexicons: [STORED] });
 		await listDj(hv, 'did:plc:dj', 'DJ');
 		const dj = profileOf('did:plc:dj');
-		/** An act's performer URI: the root's listing of it. */
-		const crew = `at://${ROOT}/${COLLECTION.listing}/3kcrew`;
+		const crew = await listListing(hv, 'act', 'Crew', { people: ['did:plc:dj'] });
 		const startsAt = fromNow(48);
 
 		const kept = await publishShow(hv, 'did:plc:dj', dj, {
@@ -2221,9 +2586,8 @@ describe('listShows and getShows', () => {
 
 	it('finds shows near a place, and nearest first among the performers someone follows', async () => {
 		const hv = new FakeHappyView(ROOT);
-		const [tide, other] = [profileOf('did:plc:tide'), profileOf('did:plc:other')];
-		await listDj(hv, 'did:plc:tide', 'Tide');
-		await listDj(hv, 'did:plc:other', 'Other');
+		const tide = await listPerformer(hv, { name: 'Tide' });
+		const other = await listPerformer(hv, { name: 'Other' });
 
 		const at = (city: string, point: { latE6: number; lngE6: number }) => ({
 			location: { city, country: 'DE', ...point }
@@ -2257,8 +2621,7 @@ describe('listShows and getShows', () => {
 
 	it('lists shows at one place soonest first when sorted by distance', async () => {
 		const hv = new FakeHappyView(ROOT);
-		const tide = profileOf('did:plc:tide');
-		await listDj(hv, 'did:plc:tide', 'Tide');
+		const tide = await listPerformer(hv, { name: 'Tide' });
 		const at = (point: { latE6: number; lngE6: number }) => ({ location: { city: 'Here', country: 'DE', ...point } });
 		await publishShow(hv, didOf(tide), tide, { name: 'First', ...at(BERLIN) });
 		await publishShow(hv, didOf(tide), tide, { name: 'Near', ...at(POTSDAM) });
@@ -2274,8 +2637,7 @@ describe('listShows and getShows', () => {
 		const waiyevo = { latE6: -16_790_000, lngE6: 179_980_000 };
 		const vuna = { latE6: -16_950_000, lngE6: -179_900_000 };
 		const location = { city: 'Vuna', country: 'FJ', ...vuna };
-		const island = profileOf('did:plc:island');
-		await listDj(hv, 'did:plc:island', 'Island Time', undefined, { location });
+		const island = await listPerformer(hv, { name: 'Island Time', location });
 		await publishShow(hv, didOf(island), island, { name: 'Beach', location });
 		await publishShow(hv, didOf(island), island, { name: 'Harbour', location: { ...location, ...waiyevo } });
 		const find = async (params: Params) => performerNames(await query<PerformerPage>(hv, 'searchPerformers', params));
@@ -2293,45 +2655,78 @@ describe('listShows and getShows', () => {
 });
 
 // Node can't count QuickJS's instructions, so these check that the queries answer over directories this size;
-// HappyView's own tests hold the record scripts and matchProjects to the limit.
+// HappyView's own tests hold the record scripts to the limit.
 describe('large directories', () => {
 	const tiers = ['community', 'emerging', 'established', 'headliner'];
 
 	const show = { ...BERLIN, budgetTier: 'emerging', capacity: 300, setType: 'peak', formats: 'vinyl' };
 
-	/** A directory of 1,000 projects with `levels` fee levels each. */
+	/** One real CID for every seeded record: the queries return it, and nothing here tells records apart by it. */
+	const seededCid = async () => (await cidForLex(jsonToLex({ seeded: true }))).toString();
+
+	/**
+	 * `count` listed DJs' profiles, DJ stats and listings, as their record scripts keep them, with `levels` fee levels.
+	 */
+	function listedDjs(count: number, levels = 1) {
+		return Array.from({ length: count }, (_unused, i) => {
+			const did = `did:plc:dj${i}`;
+
+			const genres = Array.from(
+				{ length: 1 + (i % 6) },
+				(_, j) => KNOWN_GENRES[(i * 11 + j * 13) % KNOWN_GENRES.length]
+			);
+
+			const profile = profileRecord(
+				`DJ ${i}`,
+				{
+					performer: {
+						tagline: 'Deep grooves all night long',
+						// Every other DJ names no genres, so their DJ stats' are read.
+						genres: i % 2 ? genres : [],
+						highlights: ['Berghain', 'Tresor', 'Panorama Bar'],
+						formats: i % 2 ? ['vinyl'] : ['cdj', 'vinyl'],
+						setTypes: ['peak', 'closing'],
+						fees: Array.from({ length: levels }, (_, j) => ({ label: `Level ${j}`, tier: tiers[(i + j) % 4] })),
+						travel: { radiusKm: i % 500 },
+						capacity: { min: 100, max: 800 + i },
+						lookingFor: 'Warehouse parties and small clubs. '.repeat(5)
+					}
+				},
+				{
+					bio: 'A DJ who plays warehouse parties and small clubs. '.repeat(5),
+					location: {
+						city: `City ${i % 50}`,
+						country: 'DE',
+						latE6: 47_000_000 + ((i * 6007) % 8_000_000),
+						lngE6: 6_000_000 + ((i * 99_991) % 9_000_000)
+					}
+				}
+			);
+
+			const stats = {
+				generatedAt: '2026-10-01T00:00:00.000Z',
+				tempo: { low: 120, high: 132, median: 126 },
+				genres: genres.map((name, j) => ({ name, share: 40 - j * 5 }))
+			};
+
+			const listedAt = new Date(Date.UTC(2026, 1, 1) + i * 60_000).toISOString();
+
+			return [
+				{ did, collection: COLLECTION.profile, rkey: 'self', record: profile },
+				{ did, collection: COLLECTION.djProfile, rkey: 'self', record: stats },
+				{ did: ROOT, collection: COLLECTION.listingProfile, rkey: did, record: { subject: did, createdAt: listedAt } }
+			];
+		}).flat();
+	}
+
+	/** A directory of 1,000 listed DJs with `levels` fee levels each. */
 	async function directory(levels: number): Promise<FakeHappyView> {
 		const hv = new FakeHappyView(ROOT);
+		const cid = await seededCid();
 
-		// Stored without running the record script 1,000 times: it keeps valid records as they are, and only the
+		// Stored without running the record scripts 3,000 times: they keep valid records as they are, and only the
 		// queries over them are measured.
-		const records = Array.from({ length: 1000 }, (_unused, i) =>
-			projectRecord({
-				name: `Project ${i}`,
-				tagline: 'Deep grooves all night long',
-				bio: 'A collective that plays warehouse parties and small clubs. '.repeat(5),
-				highlights: ['Berghain', 'Tresor', 'Panorama Bar'],
-				genres: Array.from({ length: 1 + (i % 6) }, (_, j) => KNOWN_GENRES[(i * 7 + j * 13) % KNOWN_GENRES.length]),
-				location: {
-					city: `City ${i % 50}`,
-					country: 'DE',
-					latE6: 47_000_000 + ((i * 7919) % 8_000_000),
-					lngE6: 6_000_000 + ((i * 104_729) % 9_000_000)
-				},
-				travel: { radiusKm: i % 500 },
-				fees: Array.from({ length: levels }, (_, j) => ({ label: `Level ${j}`, tier: tiers[(i + j) % 4] })),
-				capacity: { min: 100, max: 800 + i },
-				formats: i % 2 ? ['vinyl'] : ['cdj', 'vinyl'],
-				setTypes: ['peak', 'closing']
-			})
-		);
-
-		// One real CID for them all: the queries return it, and nothing here tells records apart by it.
-		const cid = (await cidForLex(jsonToLex(records[0].value))).toString();
-
-		await hv.seed(
-			records.map(({ did, rkey, value }) => ({ did, collection: COLLECTION.project, rkey, cid, record: value }))
-		);
+		await hv.seed(listedDjs(1000, levels).map((record) => ({ ...record, cid })));
 
 		return hv;
 	}
@@ -2341,96 +2736,26 @@ describe('large directories', () => {
 		for (const [name, params] of queries) await query(hv, name, params);
 	}
 
-	it('searches and matches 1,000 projects', { tags: ['large'] }, async () => {
-		const queries: [keyof typeof DIRECTORY, Params][] = [
-			['searchProjects', {}],
-			['searchProjects', { q: 'deep grooves' }],
-			['searchProjects', { ...BERLIN, radiusKm: 2000, genres: ['techno', 'house'] }],
-			['searchProjects', { ...BERLIN, radiusKm: 2000, sort: 'distance' }],
-			['searchProjects', { feeTiers: ['emerging', 'established'] }],
-			['matchProjects', { ...show, genres: ['techno', 'house', 'disco'], includeOutOfRange: true }],
-			['matchProjects', { ...show, genres: KNOWN_GENRES.slice(0, 12), includeOutOfRange: true }]
-		];
-
-		await expect(answers(await directory(1), queries)).resolves.toBeUndefined();
-	});
-
-	it('searches 1,000 projects and 1,000 listed DJs', { tags: ['large'] }, async () => {
-		const hv = await directory(1);
-		const cid = 'bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm';
-
-		await hv.seed(
-			Array.from({ length: 1000 }, (_unused, i) => {
-				const did = `did:plc:dj${i}`;
-
-				const genres = Array.from(
-					{ length: 1 + (i % 6) },
-					(_, j) => KNOWN_GENRES[(i * 11 + j * 13) % KNOWN_GENRES.length]
-				);
-
-				const profile = profileRecord(
-					`DJ ${i}`,
-					{
-						performer: {
-							tagline: 'Deep grooves all night long',
-							// Every other DJ names no genres, so their DJ stats' are read.
-							genres: i % 2 ? genres : [],
-							highlights: ['Berghain', 'Tresor', 'Panorama Bar'],
-							formats: i % 2 ? ['vinyl'] : ['cdj', 'vinyl'],
-							setTypes: ['peak', 'closing'],
-							fees: [{ label: 'Clubs', tier: tiers[i % 4] }],
-							lookingFor: 'Warehouse parties and small clubs. '.repeat(5)
-						}
-					},
-					{
-						bio: 'A DJ who plays warehouse parties and small clubs. '.repeat(5),
-						location: {
-							city: `City ${i % 50}`,
-							country: 'DE',
-							latE6: 47_000_000 + ((i * 6007) % 8_000_000),
-							lngE6: 6_000_000 + ((i * 99_991) % 9_000_000)
-						}
-					}
-				);
-
-				const stats = {
-					generatedAt: '2026-10-01T00:00:00.000Z',
-					tempo: { low: 120, high: 132, median: 126 },
-					genres: genres.map((name, j) => ({ name, share: 40 - j * 5 }))
-				};
-
-				const listedAt = new Date(Date.UTC(2026, 1, 1) + i * 60_000).toISOString();
-
-				return [
-					{ did, collection: COLLECTION.profile, rkey: 'self', cid, record: profile },
-					{ did, collection: COLLECTION.djProfile, rkey: 'self', cid, record: stats },
-					{
-						did: ROOT,
-						collection: COLLECTION.listingProfile,
-						rkey: did,
-						cid,
-						record: { subject: did, createdAt: listedAt }
-					}
-				];
-			}).flat()
-		);
-
+	it('searches and matches 1,000 listed DJs', { tags: ['large'] }, async () => {
 		const queries: [keyof typeof DIRECTORY, Params][] = [
 			['searchPerformers', {}],
 			['searchPerformers', { sort: 'name' }],
 			['searchPerformers', { q: 'deep grooves' }],
 			['searchPerformers', { ...BERLIN, radiusKm: 2000, genres: ['techno', 'house'] }],
 			['searchPerformers', { ...BERLIN, radiusKm: 2000, sort: 'distance' }],
-			['searchPerformers', { feeTiers: ['emerging', 'established'] }]
+			['searchPerformers', { feeTiers: ['emerging', 'established'] }],
+			['matchPerformers', { ...show, genres: ['techno', 'house', 'disco'], includeOutOfRange: true }],
+			['matchPerformers', { ...show, genres: KNOWN_GENRES.slice(0, 12), includeOutOfRange: true }],
+			['getStats', {}]
 		];
 
-		await expect(answers(hv, queries)).resolves.toBeUndefined();
+		await expect(answers(await directory(1), queries)).resolves.toBeUndefined();
 	});
 
-	it('filters and matches 1,000 projects with 10 fee levels each', { tags: ['large'] }, async () => {
+	it('filters and matches 1,000 listed DJs with 10 fee levels each', { tags: ['large'] }, async () => {
 		const queries: [keyof typeof DIRECTORY, Params][] = [
-			['searchProjects', { feeTiers: ['headliner'] }],
-			['matchProjects', { ...show, genres: ['techno', 'house', 'disco'], includeOutOfRange: true }]
+			['searchPerformers', { feeTiers: ['headliner'] }],
+			['matchPerformers', { ...show, genres: ['techno', 'house', 'disco'], includeOutOfRange: true }]
 		];
 
 		await expect(answers(await directory(10), queries)).resolves.toBeUndefined();
@@ -2438,16 +2763,7 @@ describe('large directories', () => {
 
 	it('lists from 1,000 upcoming shows', { tags: ['large'] }, async () => {
 		const hv = new FakeHappyView(ROOT);
-
-		const djs = Array.from({ length: 50 }, (_unused, i) => {
-			const did = `did:plc:dj${i}`;
-			const listedAt = new Date(Date.UTC(2026, 1, 1) + i * 60_000).toISOString();
-
-			return [
-				{ did, collection: COLLECTION.profile, rkey: 'self', record: profileRecord(`DJ ${i}`) },
-				{ did: ROOT, collection: COLLECTION.listingProfile, rkey: did, record: { subject: did, createdAt: listedAt } }
-			];
-		}).flat();
+		const cid = await seededCid();
 
 		const shows = Array.from({ length: 1000 }, (_unused, i) => {
 			const did = `did:plc:dj${i % 50}`;
@@ -2479,8 +2795,7 @@ describe('large directories', () => {
 			record: { subject: profileOf(`did:plc:dj${i}`), createdAt: '2026-10-01T00:00:00.000Z' }
 		}));
 
-		const cid = (await cidForLex(jsonToLex({ seeded: true }))).toString();
-		await hv.seed([...djs, ...shows, ...follows].map((record) => ({ ...record, cid })));
+		await hv.seed([...listedDjs(50), ...shows, ...follows].map((record) => ({ ...record, cid })));
 
 		const queries: Params[] = [
 			{ limit: 100 },
@@ -2496,7 +2811,6 @@ describe('large directories', () => {
 	it('keeps a 500-track set and counts supports over 2,000 sets and 500-track ones', { tags: ['large'] }, async () => {
 		const hv = new FakeHappyView(ROOT);
 		const djs = Array.from({ length: 50 }, (_, i) => `did:plc:dj${i}`);
-		await publish(hv, { name: 'Crew' }, { slug: 'crew', managers: [djs[0]] });
 
 		await publishSet(hv, djs[0], {
 			tracks: Array.from({ length: 500 }, (_, i) => ({
@@ -2511,9 +2825,8 @@ describe('large directories', () => {
 		expect(hv.failures).toEqual([]);
 
 		// Stored as the record script leaves them, without running it 2,000 times (each tracklist as its named tracks):
-		// 50 DJs, each with a project of their own, with 40 sets of 25 tracks, from 3,000 tracks by 600 artists, some
-		// played far more than others, and a third of them without IDs. One of them also has 20 sets of 500 tracks, all
-		// crediting one artist.
+		// 50 listed DJs with 40 sets of 25 tracks, from 3,000 tracks by 600 artists, some played far more than others,
+		// a third of them without IDs. One of them also has 20 sets of 500 tracks, all crediting one artist.
 		let seed = 1;
 
 		const random = () => {
@@ -2533,14 +2846,10 @@ describe('large directories', () => {
 			return { title: `Track ${n}`, artist, artists, ...ids, key: `${artist.toLowerCase()}\ntrack ${n}` };
 		};
 
-		const cid = (await cidForLex(jsonToLex({ seeded: true }))).toString();
+		const cid = await seededCid();
 		const cities = ['Berlin', 'Hamburg', 'Leipzig', 'Cologne', 'Munich'];
 
-		const projects = djs.slice(1).map((did) => projectRecord({}, { managers: [did] }));
-
-		await hv.seed(
-			projects.map(({ did, rkey, value }) => ({ did, collection: COLLECTION.project, rkey, cid, record: value }))
-		);
+		await hv.seed(listedDjs(50).map((record) => ({ ...record, cid })));
 
 		const marathon = Array.from({ length: 500 }, (_track, t) => ({
 			title: `Long ${t}`,
@@ -2566,31 +2875,31 @@ describe('large directories', () => {
 
 		await hv.seed(long);
 
-		await hv.seed(
-			djs.flatMap((did, d) =>
-				Array.from({ length: 40 }, (_set, s) => {
-					const tracks = Array.from({ length: 25 }, (_track, t) => ({
-						...stored(Math.floor(3000 * random() ** 3)),
-						startSeconds: t * 240
-					}));
+		const sets = djs.flatMap((did, d) =>
+			Array.from({ length: 40 }, (_set, s) => {
+				const tracks = Array.from({ length: 25 }, (_track, t) => ({
+					...stored(Math.floor(3000 * random() ** 3)),
+					startSeconds: t * 240
+				}));
 
-					return {
-						did,
-						collection: COLLECTION.djSet,
-						rkey: `3t${String(d * 40 + s).padStart(11, '0')}`,
-						cid,
-						record: {
-							date: new Date(Date.UTC(2026, 0, 1 + ((d * 7 + s * 11) % 280))).toISOString().slice(0, 10),
-							kind: 'club',
-							location: { country: 'DE', locality: cities[(d + s) % cities.length] },
-							trackCount: tracks.length,
-							tracks,
-							namedTracks: tracks
-						}
-					};
-				})
-			)
+				return {
+					did,
+					collection: COLLECTION.djSet,
+					rkey: `3t${String(d * 40 + s).padStart(11, '0')}`,
+					cid,
+					record: {
+						date: new Date(Date.UTC(2026, 0, 1 + ((d * 7 + s * 11) % 280))).toISOString().slice(0, 10),
+						kind: 'club',
+						location: { country: 'DE', locality: cities[(d + s) % cities.length] },
+						trackCount: tracks.length,
+						tracks,
+						namedTracks: tracks
+					}
+				};
+			})
 		);
+
+		await hv.seed(sets);
 
 		const queries: [keyof typeof DIRECTORY, Params][] = [
 			['getCharts', {}],
