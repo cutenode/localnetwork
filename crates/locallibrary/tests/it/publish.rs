@@ -7,6 +7,7 @@
 
 mod recordings;
 mod signing_in;
+mod takedown;
 
 use crate::common;
 use crate::mock_pds;

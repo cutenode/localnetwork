@@ -876,6 +876,15 @@ enum SettingsCommand {
         #[command(flatten)]
         browser: browser::BrowserArgs,
     },
+    /// Take down the My Settings you published
+    #[cfg(feature = "account")]
+    Unpublish {
+        /// Show what would be taken down without taking it down
+        #[arg(long)]
+        dry_run: bool,
+        #[command(flatten)]
+        browser: browser::BrowserArgs,
+    },
 }
 
 /// `art`: with a drive and no subcommand, its tracks without artwork.
@@ -1925,6 +1934,10 @@ fn settings(args: SettingsArgs, store_path: &Option<PathBuf>, out: Output, ctx: 
         #[cfg(feature = "account")]
         SettingsCommand::Publish { dry_run, browser } => {
             return publish_cmd::settings_publish(store_path, dry_run, browser, out, ctx);
+        }
+        #[cfg(feature = "account")]
+        SettingsCommand::Unpublish { dry_run, browser } => {
+            return publish_cmd::own_unpublish(store_path, api::OwnRecord::Settings, dry_run, browser, out, ctx);
         }
         #[cfg(feature = "account")]
         SettingsCommand::Import { from_handle, from_account, replace, dry_run, .. }
