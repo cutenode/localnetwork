@@ -5,13 +5,15 @@ import { SpaceCredentialManager, XrpcResponseError } from '../../src/lib/server/
 import { AgentRootClient } from '../../src/lib/server/atproto/repo-client.ts';
 import { parseSpaceUri } from '../../src/lib/server/atproto/spaces.ts';
 import { silentLogger } from '../../src/lib/server/logger.ts';
+import { callRoute, loadRoute, type RouteEventInit } from '../../src/lib/testing/route-event.ts';
+import type { PageServerData as SpacePage } from '../../src/routes/admin/spaces/[kind]/[skey]/$types';
 import {
 	actions as spaceActions,
 	load as spaceLoad
 } from '../../src/routes/admin/spaces/[kind]/[skey]/+page.server.ts';
+import type { PageServerData as SpacesPage } from '../../src/routes/admin/spaces/$types';
 import { load as spacesLoad } from '../../src/routes/admin/spaces/+page.server.ts';
 import { TestNetwork } from './network.ts';
-import { flagsOff } from '../../src/lib/testing/flags.ts';
 
 const listRecordsOutput = z.object({
 	records: z.array(z.object({ value: z.object({ subject: z.string() }) }))
@@ -95,39 +97,30 @@ describe('shared spaces on a real atproto spaces network', () => {
 	it('shows staff the space and its people in the console, and lets them take someone out', async () => {
 		const staff = await net.viewer('mira');
 		const { kind, skey } = { kind: 'performer', skey: parseSpaceUri(space)!.skey };
-		const url = new URL(`http://127.0.0.1/admin/spaces/${kind}/${skey}`);
-		const locals = { app: net.app, viewer: staff, log: silentLogger, flags: flagsOff };
+		const init: RouteEventInit = { app: net.app, viewer: staff, url: `/admin/spaces/${kind}/${skey}` };
+		const spaceInit = { ...init, params: { kind, skey } };
 
-		const list = await spacesLoad({ url, locals, params: {} });
+		const list = await loadRoute<SpacesPage>(spacesLoad, init);
 		expect(await list.spaces).toMatchObject([{ uri: space, kind, people: 2, listed: true }]);
 
-		await expect(
-			spacesLoad({ url, locals: { ...locals, viewer: await net.viewer('ada') }, params: {} })
-		).rejects.toMatchObject({
+		await expect(callRoute(spacesLoad, { ...init, viewer: await net.viewer('ada') })).rejects.toMatchObject({
 			status: 403
 		});
 
-		const page = await spaceLoad({ url, locals, params: { kind, skey } });
+		const page = await loadRoute<SpacePage>(spaceLoad, spaceInit);
 		expect((await page.people)?.map((person) => [person.did, person.hidden])).toEqual([
 			[net.user('ada').did, false],
 			[net.user('bobo').did, true]
 		]);
 
-		await expect(
-			spaceLoad({ url, locals: { ...locals, viewer: await net.viewer('ada') }, params: { kind, skey } })
-		).rejects.toMatchObject({
+		await expect(callRoute(spaceLoad, { ...spaceInit, viewer: await net.viewer('ada') })).rejects.toMatchObject({
 			status: 403
 		});
-		await expect(spaceLoad({ url, locals, params: { kind: 'project', skey } })).rejects.toMatchObject({ status: 404 });
-
-		const form = new FormData();
-		form.set('did', net.user('bobo').did);
-		await spaceActions.remove({
-			url,
-			locals,
-			params: { kind, skey },
-			request: new Request(url, { method: 'POST', body: form })
+		await expect(callRoute(spaceLoad, { ...init, params: { kind: 'project', skey } })).rejects.toMatchObject({
+			status: 404
 		});
+
+		await callRoute(spaceActions.remove, { ...spaceInit, form: { did: net.user('bobo').did } });
 		expect((await (await net.app.core.root()).listMembers(space)).map((member) => member.did)).toEqual([
 			net.user('ada').did
 		]);
