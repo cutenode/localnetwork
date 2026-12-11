@@ -4,7 +4,7 @@
 	import type { PerformerSummary } from '#lib/performers.ts';
 	import Avatar from './Avatar.svelte';
 
-	/** A performer in a list: a project or a listed DJ, from projectSummary or djSummary. */
+	/** A performer in a list: a listed DJ, from performerSummary. */
 	let { performer, children }: { performer: PerformerSummary; children?: Snippet } = $props();
 
 	const genres = $derived(performer.genres.slice(0, 3));
@@ -22,9 +22,6 @@
 		</div>
 		{#if performer.distanceKm !== null}<span class="self-start font-mono text-caption whitespace-nowrap text-muted">{formatDistance(performer.distanceKm)}</span>{/if}
 	</div>
-	{#if performer.unclaimed}
-		<span class="pill self-start bg-well text-muted" title="Nobody has claimed this project yet">Unclaimed</span>
-	{/if}
 	{#if performer.tagline}<p class="line-clamp-2 text-small text-fg-soft">{performer.tagline}</p>{/if}
 	<p class="mt-auto flex flex-wrap justify-between gap-x-3 gap-y-1 text-caption text-muted">
 		<span class="flex flex-wrap gap-x-1.5">

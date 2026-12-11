@@ -3,30 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { PAGE_META } from '#lib/testing/page-meta.ts';
 import { capture } from '#lib/testing/tools.ts';
-import type { ProjectView, SupportedTrack } from '#lib/types.ts';
+import { listedDemoDj } from '#lib/testing/listed-performers.ts';
+import type { SupportedTrack } from '#lib/types.ts';
 import type { PageData } from './$types';
 import Page from './+page.svelte';
 
-const example: ProjectView = {
-	uri: 'at://did:plc:root/computer.localnetwork.project/1',
-	rkey: '1',
-	cid: 'c',
-	slug: 'neon-tide',
-	profile: {
-		name: 'Neon Tide',
-		kind: 'solo',
-		tagline: 'Rolling techno',
-		genres: ['techno'],
-		location: { city: 'Berlin', country: 'DE' }
-	},
-	managers: ['did:plc:neon'],
-	status: 'active',
-	revision: 1,
-	createdBy: 'did:plc:a',
-	createdAt: '2026-01-01T00:00:00Z',
-	updatedAt: '2026-01-01T00:00:00Z',
-	avatarUrl: null
-};
+/** Pirate Signal, the seed's first DJ. */
+const example = listedDemoDj(0);
 
 const tracks: SupportedTrack[] = [{ id: '1', title: 'Night Bus', artist: 'Ferrule', artists: [], supports: 9 }];
 
@@ -46,13 +29,12 @@ const region = (name: string) => page.getByRole('region', { name });
 
 describe('/for/djs', () => {
 	it('shows a real listing beside what promoters search on, with the totals', async () => {
-		await show(Promise.resolve({ example, djs: 12, cities: 10, unclaimed: 7 }));
+		await show(Promise.resolve({ example, djs: 12, cities: 10 }));
 
-		await expect.element(page.getByRole('link', { name: 'Neon Tide' })).toHaveAttribute('href', '/projects/neon-tide');
-		await expect.element(page.getByText(/12 DJs in 10 cities so far/)).toBeVisible();
 		await expect
-			.element(page.getByRole('link', { name: '7 waiting to be claimed' }))
-			.toHaveAttribute('href', '/djs?unclaimed=1');
+			.element(page.getByRole('link', { name: 'Pirate Signal' }).first())
+			.toHaveAttribute('href', '/@pirate.test');
+		await expect.element(page.getByText(/12 DJs in 10 cities so far\./)).toBeVisible();
 		await expect.element(page.getByText(/within 50 km of their venue/)).toBeVisible();
 	});
 
@@ -64,25 +46,22 @@ describe('/for/djs', () => {
 			.toHaveTextContent('Loading a listing');
 	});
 
-	it('starts a DJ on the DJ section of their profile, or a claim', async () => {
-		await show(Promise.resolve({ example, djs: 1, cities: 1, unclaimed: 0 }));
+	it('starts a DJ on the DJ section of their profile', async () => {
+		await show(Promise.resolve({ example, djs: 1, cities: 1 }));
 
 		const hero = region('Get booked by promoters near you.');
 		await expect
 			.element(hero.getByRole('link', { name: 'Get listed' }))
 			.toHaveAttribute('href', '/dashboard/profile#section-performer');
-		await expect
-			.element(hero.getByRole('link', { name: 'Find and claim yours' }))
-			.toHaveAttribute('href', '/djs?unclaimed=1');
 		await expect.element(region('How listing works.').getByText('Ask to be listed')).toBeVisible();
 	});
 
 	it('shows press kits, locallibrary, the charts and shows with real examples', async () => {
-		await show(Promise.resolve({ example, djs: 1, cities: 1, unclaimed: 0 }));
+		await show(Promise.resolve({ example, djs: 1, cities: 1 }));
 
 		await expect
-			.element(page.getByRole('link', { name: "See Neon Tide's page" }))
-			.toHaveAttribute('href', '/projects/neon-tide');
+			.element(page.getByRole('link', { name: "See Pirate Signal's page" }))
+			.toHaveAttribute('href', '/@pirate.test');
 		await expect
 			.element(region('locallibrary, from the crate to the booth.').getByRole('img', { name: 'The drives view' }))
 			.toBeVisible();
@@ -108,7 +87,7 @@ describe('/for/djs', () => {
 		await expect.element(page.getByText("The directory isn't answering. Try again in a minute.")).toBeVisible();
 
 		await rerender({
-			data: { ...base, directory: Promise.resolve({ example: null, djs: 0, cities: 0, unclaimed: 0 }) }
+			data: { ...base, directory: Promise.resolve({ example: null, djs: 0, cities: 0 }) }
 		});
 		await expect.element(page.getByText('The first listing will show here.')).toBeVisible();
 	});

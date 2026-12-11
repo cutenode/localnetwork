@@ -401,6 +401,19 @@ export class FakeHappyView {
 		}
 	};
 
+	/**
+	 * Answers query `nsid` with `input` as given, without the lexicon filling in its defaults first, for a script's
+	 * fallback for a param it would otherwise always have.
+	 */
+	async rawQuery(nsid: string, input: JsonObject): Promise<JsonValue> {
+		const trigger = `xrpc.query:${nsid}`;
+		const handler = this.handler(trigger);
+
+		if (!handler) throw new Error(`${nsid} is not served here`);
+
+		return (await this.execute(handler, { input, ctx: { trigger, has_pds_auth: false, method: nsid } })).value;
+	}
+
 	/** Upserts records the way HappyView writes one it indexed: a new one gets its created_at, a changed one keeps it. */
 	private async store(records: { did: string; collection: string; rkey: string; cid: string; record: JsonValue }[]) {
 		const column = <T>(read: (record: (typeof records)[number]) => T) => records.map(read);

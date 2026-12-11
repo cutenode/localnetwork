@@ -22,6 +22,7 @@ use crate::progress::{Ctx, Event, Phase};
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct FileEntry {
     /// Normalised key (see [`paths::key`]).
     pub path: String,

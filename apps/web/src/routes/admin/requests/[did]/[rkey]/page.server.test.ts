@@ -196,20 +196,14 @@ it('reads no verification while HappyView is down, rather than calling the accou
 	expect(await data.verification).toBeNull();
 });
 
-it('shows staff a request to be listed with the profile as it is now and any solo act the DJ already manages', async () => {
-	const admin = await t.viewer(ADMIN);
+it('shows staff a request to be listed with the profile as it is now', async () => {
 	const request = await askToList();
-	const solo = await t.projectAdmin.create({ actor: admin, profile: profile('Neon Solo'), managers: [DJ] });
-	await t.projectAdmin.create({ actor: admin, profile: profile('Neon Band', { kind: 'band' }), managers: [DJ] });
-	const hidden = await t.projectAdmin.create({ actor: admin, profile: profile('Old Alias'), managers: [DJ] });
-	await t.projectAdmin.setStatus({ actor: admin, project: hidden, status: 'hidden' });
 
 	const data = await loadRoute<PageServerData>(load, await as(MOD, request));
 
 	expect(data.listing).toMatchObject({
 		profile: { did: DJ },
 		changed: false,
-		soloProjects: [{ slug: solo.slug, name: 'Neon Solo' }],
 		listed: false
 	});
 

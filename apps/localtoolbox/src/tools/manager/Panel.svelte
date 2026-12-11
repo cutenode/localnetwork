@@ -97,7 +97,7 @@
   import { createPainting } from '$lib/painting.svelte.ts';
   import { choicePref, flagPref } from '$lib/prefs.svelte.ts';
   import { remembered, view, type Remembered } from '$lib/view.svelte.ts';
-  import { count, OPEN_A_PAGE, readPage } from '$lib/soundcloud.ts';
+  import { addStatus, count, pageSource, readPage } from '$lib/soundcloud.ts';
   import { queryOf, searchable, searchUrl, siteNames } from '$lib/search-sites.ts';
   import { searchSites } from '$lib/search-sites.svelte.ts';
   import { UNSAVED } from '$lib/stored.ts';
@@ -123,7 +123,6 @@
   import type {
     ListedEntry,
     PageTrack,
-    PageType,
     PanelProps,
   } from '$lib/types';
   import type { LucideIcon } from '@lucide/svelte';
@@ -221,19 +220,6 @@
 
   const UNMARK_HINT = 'takes the downloaded mark off every track. the list stays.';
 
-  // What a page that cannot be added says instead of a count. The shared
-  // sentence only says to open a page; this one says the tab is not one, and
-  // what opening one would do.
-  const NO_PAGE = 'not a SoundCloud playlist, likes or track page. open one to add it.';
-
-  // What to call a page that never rendered a title, by the kind of page it
-  // is. Only used for `from`, which is what a row says it came in from.
-  const PAGE_KINDS: Partial<Record<PageType, string>> = {
-    likes: 'a likes page',
-    track: 'a track page',
-    playlist: 'a playlist',
-  };
-
   const NOT_LOADED_HINT = 'SoundCloud hasn’t loaded these yet. scroll to them or open the track, then add the page again.';
 
   const here = untrack(() => tool.id);
@@ -321,21 +307,17 @@
         curator: '',
         skipped: 0,
         tracks: [],
-        reason: result.status === OPEN_A_PAGE ? NO_PAGE : result.status,
+        reason: addStatus(result.status, 'it'),
       };
 
       return;
     }
 
-    const { title, curator, pageType, skippedPlaylists, tracks: found } = result.data!;
+    const { title, curator, skippedPlaylists, tracks: found } = result.data!;
     page = {
       reading: false,
       name: title || 'this tab',
-      // What the tracks are filed under. A page with no title of its own
-      // (a public likes page with no heading, a track page whose hero has not
-      // drawn its title) renders none at all, and "unknown" on every row of
-      // it would be a worse answer than the kind of page it was.
-      from: title || PAGE_KINDS[pageType] || 'a playlist',
+      from: pageSource(result.data!),
       curator,
       // Likes pages can mix liked tracks with liked playlists, and the content
       // script skips the playlists. Said here rather than in the list's own

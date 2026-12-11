@@ -4,21 +4,31 @@
 	"defs": {
 		"main": {
 			"type": "query",
-			"description": "Directory totals, plus the genres and cities of active projects, most common first.",
+			"description": "How many DJs the directory lists, and their genres and cities, most common first. A DJ's genres are their performer section's, or the ones they play most when it names none.",
+			"parameters": {
+				"type": "params",
+				"properties": {
+					"inactive": {
+						"type": "array",
+						"maxLength": 100,
+						"items": { "type": "string", "format": "did" },
+						"description": "Accounts that aren't active (deactivated, taken down, suspended or deleted). A listed DJ among them is left out."
+					}
+				}
+			},
 			"output": {
 				"encoding": "application/json",
 				"schema": {
 					"type": "object",
-					"required": ["total", "active", "unclaimed", "cityCount", "genres", "cities"],
+					"required": ["total", "djs", "cityCount", "genres", "cities"],
 					"properties": {
 						"total": { "type": "integer", "minimum": 0 },
-						"active": { "type": "integer", "minimum": 0 },
-						"unclaimed": {
+						"djs": { "type": "integer", "minimum": 0 },
+						"cityCount": {
 							"type": "integer",
 							"minimum": 0,
-							"description": "Projects nobody manages yet, in any status."
+							"description": "Distinct cities across every listed DJ."
 						},
-						"cityCount": { "type": "integer", "minimum": 0, "description": "Distinct cities across every project." },
 						"genres": {
 							"type": "array",
 							"items": { "type": "ref", "ref": "computer.localnetwork.directory.defs#facet" }

@@ -3,6 +3,7 @@ import { COLLECTION } from '#lib/nsid.ts';
 import { silentLogger } from '#lib/server/logger.ts';
 import { DjService } from '#lib/server/services/dj.ts';
 import { ADMIN, DJ, FRIEND, NO_SPACES } from '#lib/server/testing/press-kits.ts';
+import { listedDj } from '#lib/server/testing/performers.ts';
 import { projectServices } from '#lib/server/testing/projects.ts';
 import { callRoute, loadRoute, routeEvent } from '#lib/testing/route-event.ts';
 import type { Viewer } from '#lib/types.ts';
@@ -106,6 +107,9 @@ it("leaves whether it's saved unknown when the viewer's planner can't be read", 
 });
 
 it("streams the sets the project's mixes link", async () => {
+	// The directory serves only the sets of the DJs staff list.
+	await listedDj(f.t, ADMIN, DJ, { name: 'Neon' });
+
 	const set = await f.t.net.client(DJ).putRecord({
 		collection: COLLECTION.djSet,
 		rkey: '3kset',

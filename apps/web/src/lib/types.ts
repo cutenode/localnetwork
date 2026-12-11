@@ -106,8 +106,8 @@ export type TrackPlay = { did: string; set: DjSetView; startSeconds?: number };
 /** A track and every time it was played (`#trackPlays`). */
 export type TrackPlays = { track: SupportedTrack; plays: TrackPlay[] };
 
-/** A DJ and the active projects they manage (`#djView`). */
-export type DirectoryDj = { did: string; projects: { slug: string; name: string }[] };
+/** A DJ who played an artist's tracks (`#djView`). */
+export type DirectoryDj = { did: string };
 
 /** What an artist's page shows: their supports, their tracks' plays, and the DJs by DID. No `artist` when no set credits them. */
 export type ArtistSupports = {
@@ -320,8 +320,8 @@ export type PerformerTeam = PerformerLink & {
 	mixes: Mix[];
 };
 
-/** One Find DJs result: a published project, or a listed DJ. */
-export type PerformerResult = { kind: 'project'; project: ProjectView } | { kind: 'dj'; dj: ListedDj };
+/** One Find DJs result: a listed DJ. */
+export type PerformerResult = { kind: 'dj'; dj: ListedDj };
 
 /** A performer as a link names them: a DJ by their profile, with their picture. */
 export type PerformerLink = {

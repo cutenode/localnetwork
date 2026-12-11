@@ -97,7 +97,7 @@ async function beforeHydration(page: Page, path: string, act: () => Promise<void
 }
 
 test.describe('public pages', () => {
-	test('home page lists seeded projects and links to search', async ({ page }) => {
+	test('home page lists seeded DJs and links to search', async ({ page }) => {
 		await page.goto('/');
 		await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName(
 			`${headline.verbs[0]} your ${headline.nouns[0]}.`
@@ -122,11 +122,16 @@ test.describe('public pages', () => {
 	test('directory filters by genre family and opens a profile', async ({ page }) => {
 		await page.goto('/djs?genres=house');
 		await expect(page.getByRole('link', { name: 'Halflight' })).toBeVisible();
-		await expect(page.getByRole('link', { name: 'Coyote Cumbia Club' })).toHaveCount(0);
+		await expect(page.getByRole('link', { name: 'Pirate Signal' })).toHaveCount(0);
 		await expectAccessible(page);
 		await page.getByRole('link', { name: 'Halflight' }).click();
-		await expect(page.getByRole('heading', { name: 'Halflight' })).toBeVisible();
-		await expect(page.getByText('Only the managers see contacts, rates and the tech rider.')).toBeVisible();
+		await expect(page).toHaveURL(/\/@halflight\.test$/);
+		await expect(page.getByRole('heading', { level: 1, name: 'Halflight' })).toBeVisible();
+		// A listed DJ who takes inquiries, so a visitor is asked to sign in to book them.
+		await expect(page.getByRole('link', { name: 'Sign in to book' })).toHaveAttribute(
+			'href',
+			'/login?next=%2F%40halflight.test'
+		);
 		await expectAccessible(page);
 	});
 
@@ -188,12 +193,12 @@ test.describe('public pages', () => {
 		await expectAccessible(page);
 	});
 
-	test('matcher ranks local projects with reasons', async ({ page }) => {
+	test('matcher ranks local DJs with reasons', async ({ page }) => {
 		await page.goto(
 			'/match?go=1&place=Berlin&lat=52.52&lng=13.405&radius=50&genres=techno&budget=established&setType=peak'
 		);
 		const first = page.locator('ol > li').first();
-		await expect(first).toContainText('Neon Tide');
+		await expect(first.getByRole('link', { name: 'Neon', exact: true })).toBeVisible();
 		await expect(first).toContainText('Plays techno');
 		await expectAccessible(page);
 	});
@@ -237,11 +242,8 @@ test.describe('public pages', () => {
 		await expect(page).toHaveURL(/\/artists\/7d0b9c12-5e64-4f3a-8b21-c4e9a6f05d72$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Mira Okonkwo' })).toBeVisible();
 		const plays = page.getByRole('list', { name: 'Plays of Signal Path' });
-		await expect(plays.getByRole('listitem').first()).toContainText('Neon Tide');
-		await expect(plays.getByRole('link', { name: 'Pirate Signal' }).first()).toHaveAttribute(
-			'href',
-			'/projects/pirate-signal'
-		);
+		await expect(plays.getByRole('listitem').first()).toContainText('@neon.test');
+		await expect(plays.getByRole('link', { name: '@pirate.test' }).first()).toHaveAttribute('href', '/@pirate.test');
 		await expectAccessible(page);
 
 		await page.goto('/artists?q=okon');
@@ -263,8 +265,9 @@ test.describe('public pages', () => {
 
 		await page.goto('/tools');
 		await hydrated(page);
-		// locallibrary's hot cues open on the first, and a number picks another with nothing focused.
+		// locallibrary's hot cues open on the first, and a number picks another once focus is in them.
 		await loaded(/^locallibrary playing a track/);
+		await page.getByRole('tab', { name: 'A Play', exact: true }).click();
 		await page.keyboard.press('4');
 		await expect(page.getByRole('tab', { name: 'D Check' })).toHaveAttribute('aria-selected', 'true');
 		// localtoolbox's menu opens on its first tool, and its marks show apart.
@@ -531,11 +534,26 @@ test.describe('signed in', () => {
 		await expectAccessible(page);
 	});
 
-	test('a DJ asks to be listed in Find DJs, staff list them, and they show up there', async ({ page }) => {
+	test('staff take a DJ out of Find DJs, they ask to be listed again, and staff list them', async ({ page }) => {
+		// The seed lists neon.test. Staff's Manage link on their profile goes to the listing, which takes them out.
+		await signIn(page, 'ada.test', 'ada-pass', '/@neon.test');
+		await hydrated(page);
+		await page.getByRole('link', { name: 'Manage' }).click();
+		await expect(page.getByText(/Listed in Find DJs since/)).toBeVisible();
+		await expectAccessible(page);
+		page.once('dialog', (dialog) => dialog.accept());
+		await page.getByRole('button', { name: 'Take out of Find DJs' }).click();
+		await expect(page.getByText('Taken out of Find DJs')).toBeVisible();
+		// The directory drops them once it has read the listing's deletion.
+		await expect(async () => {
+			await page.goto('/djs?q=neon');
+			await expect(page.getByRole('link', { name: 'Neon', exact: true })).toHaveCount(0, { timeout: 2_000 });
+		}).toPass({ timeout: 30_000 });
+		await signOut(page);
+
 		await signIn(page, 'neon.test', 'neon-pass', '/dashboard/profile');
 		await expect(page.getByRole('heading', { level: 1, name: 'Your profile' })).toBeVisible();
 		await expectAccessible(page);
-		// Inquiries stay off until the DJ turns them on.
 		await page.getByRole('checkbox', { name: 'Take inquiries' }).check();
 		await page.getByRole('button', { name: 'Save profile' }).click();
 		await expect(page.getByText('Saved. Your profile shows the changes now.')).toBeVisible();
@@ -546,8 +564,7 @@ test.describe('signed in', () => {
 		await signIn(page, 'ada.test', 'ada-pass', '/admin/requests?kind=list');
 		await page.getByRole('link', { name: 'Listing: @neon.test' }).first().click();
 		await expect(page.getByRole('heading', { name: 'Profile to list' })).toBeVisible();
-		// neon.test manages Neon Tide alone, so its card gives way to their profile once they're listed.
-		await expect(page.getByText(/They also manage Neon Tide, a solo project/)).toBeVisible();
+		await expect(page.getByText('Hypnotic techno for the last hours of the night')).toBeVisible();
 		await expectAccessible(page);
 		await page.getByRole('radio', { name: 'Approve and list' }).check();
 		await page.getByRole('button', { name: 'Submit decision' }).click();
@@ -555,7 +572,6 @@ test.describe('signed in', () => {
 
 		await page.goto('/djs?q=neon');
 		await expect(page.getByRole('link', { name: 'Neon', exact: true })).toHaveAttribute('href', '/@neon.test');
-		await expect(page.getByRole('link', { name: 'Neon Tide', exact: true })).toHaveCount(0);
 		await expectAccessible(page);
 		await signOut(page);
 
@@ -571,19 +587,6 @@ test.describe('signed in', () => {
 		await page.getByRole('button', { name: 'Send inquiry' }).click();
 		await expect(page.getByRole('heading', { name: 'Listed Night' })).toBeVisible();
 		await expect(page.getByRole('link', { name: 'Neon', exact: true })).toHaveAttribute('href', '/@neon.test');
-		await signOut(page);
-
-		// Staff's Manage link on the profile goes to the listing, which takes them out again for the next browser's run.
-		await signIn(page, 'ada.test', 'ada-pass', '/@neon.test');
-		await hydrated(page);
-		await page.getByRole('link', { name: 'Manage' }).click();
-		await expect(page.getByText(/Listed in Find DJs since/)).toBeVisible();
-		await expectAccessible(page);
-		page.once('dialog', (dialog) => dialog.accept());
-		await page.getByRole('button', { name: 'Take out of Find DJs' }).click();
-		await expect(page.getByText('Taken out of Find DJs')).toBeVisible();
-		await page.goto('/djs?q=neon');
-		await expect(page.getByRole('link', { name: 'Neon Tide', exact: true })).toBeVisible();
 	});
 
 	test("a project's manager goes from its public page to its dashboard, and others can't", async ({
@@ -699,21 +702,16 @@ test.describe('signed in', () => {
 		await milo.context().close();
 	});
 
-	test("an admin verifies a project's manager on Bluesky, then removes it", async ({ page }) => {
-		await signIn(page, 'ada.test', 'ada-pass', '/admin/projects/neon-tide');
-		const managers = page.locator('form[action="?/managers"]');
-		await managers.getByRole('link', { name: 'Verify' }).click();
-		// The manager's handle, or their DID until the app has learned the handle.
-		await expect(page.getByLabel('Handle or DID')).not.toHaveValue('');
+	test('an admin verifies a DJ on Bluesky, then removes it', async ({ page }) => {
+		// A listing request's Verify on Bluesky link opens the form with the DJ's handle in it.
+		await signIn(page, 'ada.test', 'ada-pass', '/admin/verifications?subject=neon.test');
+		await expect(page.getByLabel('Handle or DID')).toHaveValue('neon.test');
 		await expectAccessible(page);
 		await page.getByRole('button', { name: 'Verify', exact: true }).click();
 		await expect(page.getByText('Verified @neon.test as “Neon”')).toBeVisible();
 		const row = entry(page, '@neon.test');
 		await expect(row.getByText('Verified', { exact: true })).toBeVisible();
 		await expectAccessible(page);
-
-		await page.goto('/admin/projects/neon-tide');
-		await expect(managers.getByText('Verified', { exact: true })).toBeVisible();
 
 		await page.goto('/admin/verifications');
 		page.once('dialog', (dialog) => dialog.accept());
@@ -876,7 +874,7 @@ test.describe('signed in', () => {
 		await onProfile(() => expect(listed).toHaveCount(0, { timeout: 2_000 }));
 	});
 
-	test('a promoter finds a DJ with no project in Find DJs, and saves them to their planner', async ({ page }) => {
+	test('a promoter finds a DJ in Find DJs, and saves them to their planner', async ({ page }) => {
 		await signIn(page, 'pat.test', 'pat-pass', '/djs?q=kestrel');
 		await page.getByRole('link', { name: 'Kestrel', exact: true }).click();
 		await expect(page).toHaveURL(/\/@kestrel\.test$/);
@@ -1172,11 +1170,11 @@ test.describe('keeps what people entered', () => {
 		await page.goto(`/match?go=1&place=${encodeURIComponent(place)}&lat=52.52&lng=13.405&radius=50&genres=techno`);
 		await page.waitForLoadState('networkidle');
 		const first = page.locator('ol > li').first();
-		await expect(first).toContainText('Neon Tide');
+		await expect(first.getByRole('link', { name: 'Neon', exact: true })).toBeVisible();
 		await first.getByLabel('Lineup').check();
 		await page.getByRole('button', { name: 'Save show to planner' }).click();
 		await expect(page.getByRole('alert')).toBeVisible();
-		await expect(first).toContainText('Neon Tide');
+		await expect(first.getByRole('link', { name: 'Neon', exact: true })).toBeVisible();
 		await expect(first.getByLabel('Lineup')).toBeChecked();
 		await expectAccessible(page);
 	});

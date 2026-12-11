@@ -88,7 +88,7 @@ async function checkPublishing(client: HappyViewClient): Promise<Finding[]> {
 
 /**
  * Whether the queries answer with the root's data, which they read from the ROOT_DID script variable. Every handler that
- * reads it throws when it's unset, so getStats fails then. It answers no projects when ROOT_DID names another account.
+ * reads it throws when it's unset, so getStats fails then. It answers no performers when ROOT_DID names another account.
  */
 async function checkRoot(client: HappyViewClient): Promise<Finding[]> {
 	const help = 'set ROOT_DID to the root account with hpy happyview env push';
@@ -97,8 +97,8 @@ async function checkRoot(client: HappyViewClient): Promise<Finding[]> {
 		const { total } = await client.query('getStats');
 
 		return total > 0
-			? [{ level: 'notice', message: `getStats answers with the root's ${total} projects` }]
-			: [{ level: 'error', message: `getStats answers no projects, so ROOT_DID names the wrong account: ${help}` }];
+			? [{ level: 'notice', message: `getStats answers with the root's ${pluralize(total, 'listed performer')}` }]
+			: [{ level: 'error', message: `getStats answers no performers, so ROOT_DID names the wrong account: ${help}` }];
 	} catch (error) {
 		const reason = error instanceof HappyViewError ? error.message : String(error);
 

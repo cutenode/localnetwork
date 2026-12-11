@@ -27,8 +27,6 @@ import { flagsOff } from '../../src/lib/testing/flags.ts';
 import { load as adminAudit } from '../../src/routes/admin/audit/+page.server.ts';
 import { load as adminAuditEntry } from '../../src/routes/admin/audit/[id]/+page.server.ts';
 import { load as adminOverview } from '../../src/routes/admin/+page.server.ts';
-import { load as adminProject } from '../../src/routes/admin/projects/[slug]/+page.server.ts';
-import { load as adminProjects } from '../../src/routes/admin/projects/+page.server.ts';
 import { load as adminRequest } from '../../src/routes/admin/requests/[did]/[rkey]/+page.server.ts';
 import { load as adminRequests } from '../../src/routes/admin/requests/+page.server.ts';
 import { actions as proposeChanges } from '../../src/routes/dashboard/projects/[slug]/profile/+page.server.ts';
@@ -52,7 +50,7 @@ describe('Local Network on a real atproto spaces network', () => {
 	let net: TestNetwork;
 
 	beforeAll(async () => {
-		net = await TestNetwork.create(['ada', 'milo', 'neon', 'pat', 'lee', 'remy', 'kai', 'sol', 'fan'], {
+		net = await TestNetwork.create(['ada', 'milo', 'neon', 'pat', 'lee', 'remy', 'kai', 'sol', 'fan', 'owl'], {
 			admins: ['ada'],
 			oauth: ['remy', 'fan']
 		});
@@ -160,15 +158,7 @@ describe('Local Network on a real atproto spaces network', () => {
 			locals: { app: net.app, viewer: pat, log: silentLogger, flags: flagsOff }
 		};
 
-		for (const load of [
-			adminOverview,
-			adminAudit,
-			adminAuditEntry,
-			adminProjects,
-			adminProject,
-			adminRequests,
-			adminRequest
-		])
+		for (const load of [adminOverview, adminAudit, adminAuditEntry, adminRequests, adminRequest])
 			await expect(load(event)).rejects.toMatchObject({ status: 403 });
 	});
 
@@ -363,18 +353,31 @@ describe('Local Network on a real atproto spaces network', () => {
 
 	it("searches and matches through HappyView's index", async () => {
 		const near = { lat: 52.52, lng: 13.405 };
-		const found = await net.app.projects.search({ q: 'night owls', near, genres: ['electro'] });
-		expect(found.items.map((project) => project.uri)).toEqual([projectUri]);
-		expect(found.items[0].distanceKm).toBeLessThan(1);
+		const owl = await net.viewer('owl');
+		const djUri = performerUri(net.rootDid, { kind: 'dj', did: owl.did });
 
-		const [best] = await net.app.projects.match({
+		// A DJ staff list, with the sound and fee the search and the match look for.
+		await net.app.profiles.save(owl, {
+			basics: { name: 'Night Owls', location: { city: 'Berlin', country: 'DE', latE6: 52_520_000, lngE6: 13_405_000 } },
+			performer: { tagline: 'Electro for night owls', genres: ['electro'], fees: [{ tier: 'emerging' }] },
+			takesInquiries: true,
+			avatar: 'keep',
+			swap: null
+		});
+		await net.app.djListings.list(await net.viewer('ada'), owl.did);
+
+		const found = await net.app.performers.search({ q: 'night owls', near, genres: ['electro'] });
+		expect(found.items.map((result) => result.dj.profile.uri)).toEqual([djUri]);
+		expect(found.items[0].dj.distanceKm).toBeLessThan(1);
+
+		const [best] = await net.app.performers.match({
 			location: near,
 			radiusKm: 25,
 			genres: ['electro'],
 			budgetTier: 'emerging'
 		});
 
-		expect(best.candidate.uri).toBe(projectUri);
+		expect(best.candidate).toMatchObject({ kind: 'dj', dj: { profile: { uri: djUri } } });
 		expect(best.reasons).toEqual(['Plays electro', 'Local', 'Fits budget']);
 	});
 
@@ -449,12 +452,13 @@ describe('Local Network on a real atproto spaces network', () => {
 	});
 
 	it("links a DJ's published set to a mix, through HappyView, the form, and a moderator's approval", async () => {
-		const sol = net.user('sol');
+		// Owl, whom staff list (see the search above), so the directory serves their sets.
+		const owl = net.user('owl');
 
-		// What locallibrary's `sets publish` writes. Sol manages nothing yet, so HappyView keeps it without listing it.
+		// What locallibrary's `sets publish` writes.
 		const write = (title: string) =>
-			sol.agent.com.atproto.repo.putRecord({
-				repo: sol.did,
+			owl.agent.com.atproto.repo.putRecord({
+				repo: owl.did,
 				collection: COLLECTION.djSet,
 				rkey: '3mixsetlinked',
 				record: {
@@ -471,18 +475,18 @@ describe('Local Network on a real atproto spaces network', () => {
 
 		const project = await net.app.projectAdmin.create({
 			actor: await net.viewer('ada'),
-			profile: profile('Sol Sets', { mixes: [{ title: 'Closing', url: 'https://mixes.test/closing' }] }),
-			managers: [sol.did]
+			profile: profile('Owl Sets', { mixes: [{ title: 'Closing', url: 'https://mixes.test/closing' }] }),
+			managers: [owl.did]
 		});
 
-		// Opening the picker has HappyView read Sol's existing sets now that Sol manages a project.
-		const picked = (await net.app.sets.published([sol.did]))?.find((set) => set.uri === uri);
+		// Opening the picker has HappyView read Owl's existing sets now that Owl manages a project.
+		const picked = (await net.app.sets.published([owl.did]))?.find((set) => set.uri === uri);
 		expect(picked).toMatchObject({ uri, cid, title: 'Closing', date: '2026-09-12', venue: 'Tresor', trackCount: 2 });
 
 		const form = new FormData();
 
 		for (const [key, value] of Object.entries({
-			name: 'Sol Sets',
+			name: 'Owl Sets',
 			genres: 'techno',
 			city: 'Berlin',
 			country: 'DE',
@@ -493,7 +497,7 @@ describe('Local Network on a real atproto spaces network', () => {
 			form.append(key, value);
 
 		const request = await net.app.requests.submit({
-			actor: await net.viewer('sol'),
+			actor: await net.viewer('owl'),
 			kind: 'update',
 			projectUri: project.uri,
 			profile: parseProfile(form)

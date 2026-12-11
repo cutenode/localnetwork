@@ -10,6 +10,7 @@ use super::{resolve_drive, write_estimate};
 use crate::collection_export::{self, CollectionExportOptions, CollectionExportPlan, CollectionExportReport};
 use crate::collection_write;
 use crate::device::Device;
+use crate::error::{Action, Reason};
 use crate::import::{self, MatchKind, Matcher, Status};
 use crate::merge::{self, MergeOptions, PlaylistMode};
 use crate::model::{Library, TrackRef};
@@ -34,9 +35,20 @@ pub struct CollectionRef {
     pub key: Option<String>,
 }
 
-/// Read the collection `req` names.
+/// Read the collection `req` names. Under another key, the request is offered again with the key
+/// to give (`key`, where the request takes a [`CollectionRef`] flattened, as these do).
 pub fn open_collection(req: &CollectionRef) -> Result<Collection> {
-    Ok(masterdb::open(&collection_path(req.db.as_deref())?, &masterdb::resolve_key(req.key.as_deref()))?)
+    masterdb::open(&collection_path(req.db.as_deref())?, &masterdb::resolve_key(req.key.as_deref()))
+        .map_err(|e| ask_for_key(e.into(), serde_json::json!({ "key": null })))
+}
+
+/// `e`, when `master.db` is under another key, with the request offered again with `params` added:
+/// the key to give, where that request takes it.
+pub(crate) fn ask_for_key(e: Error, params: serde_json::Value) -> Error {
+    match e.reason() {
+        Some(Reason::WrongKey) => e.action(Action::retry(params, "Give the key")),
+        _ => e,
+    }
 }
 
 /// The `master.db` to read: `db`, else rekordbox's own ([`masterdb::default_path`]), once it's

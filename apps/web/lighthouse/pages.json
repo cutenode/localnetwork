@@ -41,8 +41,6 @@
 		{ "path": "/dashboard/press-kits", "account": "dj" },
 		{ "path": "/admin", "account": "admin" },
 		{ "path": "/admin/audit", "account": "admin" },
-		{ "path": "/admin/projects", "account": "admin" },
-		{ "path": "/admin/projects/neon-tide", "account": "admin" },
 		{ "path": "/admin/requests", "account": "admin" },
 		{ "path": "/admin/spaces", "account": "admin" },
 		{ "path": "/admin/staff", "account": "admin" },

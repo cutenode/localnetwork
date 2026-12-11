@@ -619,6 +619,11 @@ describe('stylesheets', () => {
 		expect(read('src/lib/theme.svelte.ts')).toContain("classList.toggle('light'");
 	});
 
+	// A popup opened in a tab would otherwise hug the left edge of a wide window.
+	it('centers the popup in a window wider than it', () => {
+		expect(appCss).toMatch(/body \{\s*@apply mx-auto my-0 /);
+	});
+
 	// The shared tokens reset every font and set no mono, so without app.css's own
 	// --font-mono, font-mono would quietly stop being generated (LOC-1225).
 	it('keeps JetBrains Mono for numbers, labels and records', () => {

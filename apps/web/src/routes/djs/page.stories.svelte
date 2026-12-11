@@ -22,13 +22,11 @@
 		lng: '',
 		radiusKm: 50,
 		genres: [],
-		kinds: [],
 		formats: [],
 		setTypes: [],
 		feeTiers: [],
 		country: '',
-		sort: '',
-		unclaimed: false
+		sort: ''
 	};
 
 	const data: PageData = {

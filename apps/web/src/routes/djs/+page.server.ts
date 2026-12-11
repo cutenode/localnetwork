@@ -2,7 +2,7 @@ import { isValidLatLng } from '#lib/geo.ts';
 import { clientIp } from '#lib/server/http.ts';
 import { unlessOffline } from '#lib/server/happyview/offline.ts';
 import { pageMeta } from '#lib/server/meta.ts';
-import { FEE_TIERS, FORMATS, isOneOf, PROJECT_KINDS, SET_TYPES } from '#lib/taxonomy/options.ts';
+import { FEE_TIERS, FORMATS, isOneOf, SET_TYPES } from '#lib/taxonomy/options.ts';
 import type { PageServerLoad } from './$types';
 
 const list = (url: URL, name: string) => [
@@ -51,15 +51,13 @@ export const load: PageServerLoad = async (event) => {
 		lng: hasNear ? String(lng) : '',
 		radiusKm,
 		genres: list(url, 'genres'),
-		kinds: list(url, 'kind').filter((value) => isOneOf(PROJECT_KINDS, value)),
 		formats: list(url, 'format').filter((value) => isOneOf(FORMATS, value)),
 		setTypes: list(url, 'setType').filter((value) => isOneOf(SET_TYPES, value)),
 		feeTiers: list(url, 'fee').filter((value) => isOneOf(FEE_TIERS, value)),
 		country: /^[A-Za-z]{2}$/.test(url.searchParams.get('country') ?? '')
 			? url.searchParams.get('country')!.toUpperCase()
 			: '',
-		sort: sort ?? '',
-		unclaimed: url.searchParams.has('unclaimed')
+		sort: sort ?? ''
 	};
 
 	/** Whether a place was typed that couldn't be found, so no distance filter applies. */
@@ -67,20 +65,17 @@ export const load: PageServerLoad = async (event) => {
 
 	const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
 
-	// Projects and the DJs staff list, together. Null when the directory is offline: the filters still render, so a retry
-	// is one click.
+	// The DJs staff list. Null when the directory is offline: the filters still render, so a retry is one click.
 	const result = await unlessOffline(locals.log, () =>
 		performers.search({
 			q: filters.q || undefined,
 			near: hasNear ? { lat, lng } : undefined,
 			radiusKm,
 			genres: filters.genres,
-			kinds: filters.kinds,
 			formats: filters.formats,
 			setTypes: filters.setTypes,
 			feeTiers: filters.feeTiers,
 			country: filters.country || undefined,
-			unclaimed: filters.unclaimed,
 			sort,
 			page,
 			pageSize: 24

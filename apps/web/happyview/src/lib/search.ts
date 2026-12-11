@@ -152,7 +152,7 @@ export function searchPage<View>(
 			else groups.set(item.rank, [item]);
 		}
 
-		sorted = [...groups.keys()].sort((a, b) => b - a).flatMap((rank) => groups.get(rank) ?? []);
+		sorted = [...groups].sort(([a], [b]) => b - a).flatMap(([, group]) => group);
 	} else if (sort === 'distance') {
 		sorted = [...items].sort((a, b) => {
 			const x = a.km ?? Number.POSITIVE_INFINITY;

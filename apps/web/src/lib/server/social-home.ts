@@ -1,6 +1,7 @@
 import type { Cookies } from '@sveltejs/kit';
 import { chartFilters } from '#lib/supports.ts';
 import type { HomeArea } from '#lib/home-events.ts';
+import { performerSummary } from '#lib/performers.ts';
 import type { ShowView, SupportedTrack, Viewer } from '#lib/types.ts';
 import type { App } from './app';
 import { unlessOffline } from './happyview/offline';
@@ -55,26 +56,35 @@ async function area(
 		unlessOffline(log, async () => (await app.shows.upcoming({ near, radiusKm: place.radiusKm, limit: SHOWS })).items),
 		unlessOffline(
 			log,
-			async () => (await app.projects.search({ near, radiusKm: place.radiusKm, sort: 'distance', pageSize: DJS })).items
+			async () =>
+				(await app.performers.search({ near, radiusKm: place.radiusKm, sort: 'distance', pageSize: DJS })).items
 		),
 		listed
 	]);
 
 	const seen = new Set(already?.map((show) => show.uri));
 
-	const followed = djs
+	const nearby = djs
 		? await Promise.all(
-				djs.map(async (project) => ({
-					project,
-					follow: await unlessOffline(log, () => app.follows.state(project, viewer?.did))
-				}))
+				djs.map(async (result) => {
+					const performer = performerSummary(result);
+					const { profile } = result.dj;
+					const mix = profile.record.performer?.mixes?.[0];
+
+					return {
+						uri: profile.uri,
+						performer,
+						follow: await unlessOffline(log, () => app.follows.state(profile, viewer?.did)),
+						mix: mix ? { title: mix.title, href: performer.href } : null
+					};
+				})
 			)
 		: null;
 
 	return {
 		place,
 		shows: shows?.filter((show) => !seen.has(show.uri)) ?? null,
-		djs: followed?.filter(({ follow }) => !follow?.following) ?? null
+		djs: nearby?.filter(({ follow }) => !follow?.following) ?? null
 	};
 }
 

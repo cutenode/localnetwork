@@ -53,6 +53,7 @@ use crate::{Error, Result};
 pub const KEEP: usize = 10;
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct BackupInfo {
     pub id: String,
     pub created: DateTime<Utc>,
@@ -109,6 +110,7 @@ fn write_info(dir: &Path, info: &BackupInfo) -> Result<()> {
 /// the files its edits staged, is copied below the backup's own state folder, as on a drive. A
 /// backup without it was taken by an earlier version.
 #[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Carried {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     player: Option<DbIdentity>,
