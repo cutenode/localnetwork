@@ -390,6 +390,22 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 				'mix_report',
 				POLICY
 			]
+		],
+		// The HappyView the website is deployed with, which the policy tests hold to locallibrary's
+		// (LOC-1463): no Rust job.
+		[
+			"#983, the Railway project and HappyView's deploy",
+			[
+				...modified(
+					'.railway/railway.ts',
+					'apps/web/README.md',
+					'apps/web/happyview/src/lib/env.ts',
+					'apps/web/scripts/happyview-deploy.ts',
+					'apps/web/scripts/lib/happyview-deploy.ts'
+				),
+				...added('tools/policy/railway.test.ts')
+			],
+			[...WEB_CODE, POLICY]
 		]
 	])('runs what it can fail for %s', (_, files, jobs) => {
 		expect(runs(files)).toEqual(jobs.toSorted());
