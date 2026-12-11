@@ -43,10 +43,12 @@ export const PROFILES_KEY = 'artistProfiles';
 // did not fit.
 export const MAX = 2000;
 
-// How many of an artist's tracks an entry remembers. Enough to say "12
-// tracks" and to name them when the row is opened; a label whose every
-// upload is on the list does not need all four hundred spelled out here.
-export const TRACKS_MAX = 50;
+// How many of an artist's tracks an entry remembers: enough to name what
+// brought it in when the row is opened, and to find it by a title. Most of an
+// entry is its tracks (about 110 bytes each), and the list is two thousand of
+// them in local storage, so this is what keeps a full list of every kind under
+// the 10 MB quota. test/storage-budget.test.ts holds the caps to that.
+export const TRACKS_MAX = 20;
 
 // How soon after a profile arrives the list is written back. Answers come in
 // a few at a time while a lookup runs, and a write per answer would be a write
@@ -369,8 +371,10 @@ class Artists {
 	/** @returns whether storage took the list */
 	async #write(items: ArtistEntry[]) {
 		const before = this.#items;
-		this.#items = items;
-		const snapshot = $state.snapshot(items);
+		// An entry saved under an earlier, higher TRACKS_MAX is cut down the next
+		// time the list is written, rather than by a migration.
+		this.#items = items.map((item) => ({ ...item, tracks: item.tracks.slice(0, TRACKS_MAX) }));
+		const snapshot = $state.snapshot(this.#items);
 		const profiles = snapshot.flatMap((item) => (item.profile ? [[item.permalink, item.profile]] : []));
 
 		// The list first: it is the part that lasts, and a session area that will

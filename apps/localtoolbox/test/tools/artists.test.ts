@@ -117,7 +117,18 @@ describe('the list', () => {
 		expect(stored()[0]).toMatchObject({ from: 'elsewhere', at: 5 });
 	});
 
-	it('takes only what a track is, of an artist’s tracks, and at most fifty of them', async () => {
+	// One saved when an artist kept more tracks than it does now shrinks the
+	// next time the list is written, with no migration of its own.
+	it('cuts an entry saved with more tracks than it keeps now the next time it writes', async () => {
+		const long = Array.from({ length: 50 }, (_, n) => ({ permalink: `/a/t${n}`, title: `T${n}` }));
+		const { artists, TRACKS_MAX } = await freshArtists({ artists: [artist('/a', { tracks: long })] });
+		expect(stored()[0].tracks).toHaveLength(50);
+		await artists.add([artist('/b')]);
+		expect(stored()[0].tracks).toEqual(long.slice(0, TRACKS_MAX));
+		expect(artists.items[0].tracks).toHaveLength(TRACKS_MAX);
+	});
+
+	it('takes only what a track is, of an artist’s tracks, and at most TRACKS_MAX of them', async () => {
 		const { artists, TRACKS_MAX } = await freshArtists();
 		const tracks = Array.from({ length: 60 }, (_, n) => ({ permalink: `/a/t${n}`, title: n }));
 		await artists.add([

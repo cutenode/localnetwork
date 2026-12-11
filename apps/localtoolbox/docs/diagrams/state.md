@@ -124,7 +124,7 @@ erDiagram
   TRACK_PATH ||--o| DETAILS : "in the tab"
   TRACK_PATH ||--o| LISTED_ENTRY : "listed"
   TRACK_PATH ||--o| QUEUE_ENTRY : "queue"
-  ARTIST_ENTRY ||--o{ TRACK_PATH : "up to 50 kept"
+  ARTIST_ENTRY ||--o{ TRACK_PATH : "up to 20 kept"
   LISTED_ENTRY ||--o| TRACK_DETAILS : "own copy"
   QUEUE_ENTRY ||--o| TRACK_DETAILS : "own copy"
   MARK {
