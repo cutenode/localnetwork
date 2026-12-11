@@ -1,6 +1,6 @@
 # Artists
 
-**artists** keeps a list of the people behind your tracks, with the links they put on SoundCloud:
+**Artists** keeps a list of the people behind your tracks, with the links they put on SoundCloud:
 Instagram, Bandcamp, a website, and any web addresses in their bio. It's for following them,
 asking for a track, or crediting them.
 

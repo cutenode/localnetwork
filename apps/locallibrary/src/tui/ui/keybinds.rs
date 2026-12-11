@@ -351,7 +351,8 @@ fn swapped(with: &str, had: &[K], gets: &[K]) -> String {
     }
 }
 
-/// Where the keys are kept, whether they're on the account, and anything wrong with the file.
+/// Where the keys are kept, whether they're on the account, anything wrong with the file,
+/// and the modifiers that don't work here as they're named.
 fn kept(app: &App) -> Vec<(String, Style)> {
     let warning = fg(theme::current().warning);
     let mut out = Vec::new();
@@ -384,6 +385,7 @@ fn kept(app: &App) -> Vec<(String, Style)> {
     if let Some(from) = &app.keybinds.from {
         out.push((format!("Some keys from {from}"), faint()));
     }
+    out.extend(effective::modifiers().note().map(|n| (n, dim())));
     out
 }
 

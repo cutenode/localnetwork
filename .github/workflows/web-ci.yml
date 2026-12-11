@@ -119,29 +119,10 @@ jobs:
         working-directory: apps/web
       - run: pnpm test:build
       - run: node scripts/bundle-sizes.ts . "$GITHUB_WORKSPACE/target/budgets"
-      # The base as in locallibrary-ci.yml's release-budgets job: a group's base, how many pull
-      # requests it holds, and their Budget-Raise trailers and bodies, or a pull request's.
       - id: base
-        working-directory: .
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          EVENT: ${{ github.event_name }}
-          NUMBER: ${{ github.event.pull_request.number }}
-          GROUP_BASE: ${{ inputs.group-base }}
-        run: |
-          if [ "$EVENT" = merge_group ]; then base=$GROUP_BASE; else base=$(git rev-parse HEAD^1); fi
-          git log --format='%(trailers:key=Budget-Raise)' "$base..HEAD" > "$RUNNER_TEMP/raises.md"
-          if [ "$EVENT" = merge_group ]; then
-            numbers=$(git log --first-parent --merges --format=%s "$base..HEAD" | sed -n 's/^Merge pull request #\([0-9]*\) .*/\1/p')
-            for number in $numbers; do gh api "repos/$GH_REPO/pulls/$number" --jq '.body // ""' >> "$RUNNER_TEMP/raises.md"; done
-            entries=$(git rev-list --first-parent --merges --count "$base..HEAD")
-          else
-            if [ "$EVENT" = pull_request ]; then gh api "repos/$GH_REPO/pulls/$NUMBER" --jq '.body // ""' >> "$RUNNER_TEMP/raises.md"; fi
-            entries=1
-          fi
-          echo "sha=$base" >> "$GITHUB_OUTPUT"
-          echo "entries=$entries" >> "$GITHUB_OUTPUT"
+        uses: ./.github/actions/budget-base
+        with:
+          group-base: ${{ inputs.group-base }}
       # A push to main only measures, for pull requests to compare with.
       - if: github.event_name != 'push'
         id: baseline
@@ -280,10 +261,8 @@ jobs:
           node-version-file: .node-version
       - uses: ./.github/actions/web-install
       - run: pnpm exec playwright install chromium
-      - name: Pull the HappyView and Postgres images (scripts/lib/happyview.ts)
-        run: |
-          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.25
-          docker pull postgres:17.11-alpine
+      - name: Pull the HappyView and Postgres images
+        run: pnpm happyview:pull
       # Each test's name as it finishes, so a run that stalls says where (LOC-688); the annotations as well. The stories
       # run here for coverage without comparing their screenshots (.storybook/screens-browser.ts).
       - run: pnpm test:coverage --reporter=verbose --reporter=github-actions
@@ -329,10 +308,8 @@ jobs:
           node-version-file: .node-version
       - uses: ./.github/actions/web-install
       - run: pnpm exec playwright install chromium
-      - name: Pull the HappyView and Postgres images (scripts/lib/happyview.ts)
-        run: |
-          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.25
-          docker pull postgres:17.11-alpine
+      - name: Pull the HappyView and Postgres images
+        run: pnpm happyview:pull
       - run: pnpm test:e2e --project "$PROJECT"
         env:
           PROJECT: ${{ matrix.project }}
@@ -367,10 +344,8 @@ jobs:
       # keeps programs without a profile of their own from creating the user namespaces the sandbox
       # runs in. Lifted here rather than running Chromium without its sandbox.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: Pull the HappyView and Postgres images (scripts/lib/happyview.ts)
-        run: |
-          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.25
-          docker pull postgres:17.11-alpine
+      - name: Pull the HappyView and Postgres images
+        run: pnpm happyview:pull
       - run: pnpm test:lighthouse
         env:
           LIGHTHOUSE_TIMING: ${{ github.event_name != 'merge_group' }}
@@ -429,10 +404,8 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
       - uses: ./.github/actions/web-install
-      - name: Pull the HappyView and Postgres images (scripts/lib/happyview.ts)
-        run: |
-          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.25
-          docker pull postgres:17.11-alpine
+      - name: Pull the HappyView and Postgres images
+        run: pnpm happyview:pull
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -472,6 +445,7 @@ jobs:
       - uses: ./.github/actions/fuzz-artifact
         with:
           name: web-fuzz-corpus
+          workflow: web-scheduled.yml
           path: apps/web/fuzz
       - run: pnpm fuzz --coverage --markdown "$GITHUB_STEP_SUMMARY"
       - if: failure()

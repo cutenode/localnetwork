@@ -268,8 +268,9 @@ test.describe('public pages', () => {
 
 		await page.goto('/tools');
 		await hydrated(page);
-		// locallibrary's hot cues open on the first, and a number picks another with nothing focused.
+		// locallibrary's hot cues open on the first, and a number picks another once focus is in them.
 		await loaded(/^locallibrary playing a track/);
+		await page.getByRole('tab', { name: 'A Play', exact: true }).click();
 		await page.keyboard.press('4');
 		await expect(page.getByRole('tab', { name: 'D Check' })).toHaveAttribute('aria-selected', 'true');
 		// localtoolbox's menu opens on its first tool, and its marks show apart.

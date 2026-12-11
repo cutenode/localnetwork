@@ -44,6 +44,7 @@ pub struct Access {
 
 /// An account kept in a store: the account plugin that signed it in, and its subject there.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct AccountId {
     pub plugin: String,
     pub subject: String,

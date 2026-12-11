@@ -632,6 +632,22 @@ describe('set record script', () => {
 		}
 	);
 
+	it('keeps and logs how many tracks a set leaves uncounted once its credits spend their work', async () => {
+		const hv = new FakeHappyView(ROOT);
+
+		// 40 distinct acts a line: the set's work runs out after its 133rd track.
+		const tracks = Array.from({ length: 150 }, (_, i) => ({
+			trackName: `Track ${i}`,
+			artist: Array.from({ length: 40 }, (_, j) => `Act ${i}-${j}`).join(', ')
+		}));
+
+		const set = await publishSet(hv, 'did:plc:dj', { tracks });
+
+		const [record] = (await query<Records>(hv, 'getRecords', { uris: set.uri })).records;
+		expect(record.value).toMatchObject({ trackCount: 150, uncountedTracks: 17 });
+		expect(hv.logs).toEqual([`set ${set.uri} spent its credits' work: 17 tracks not counted`]);
+	});
+
 	it('credits each name a credit line gives once, without empty names or placeholders', async () => {
 		const hv = new FakeHappyView(ROOT);
 

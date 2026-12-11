@@ -235,6 +235,11 @@ apps/locallibrary/docs/rpc/ the sidecar's contract: schema.json and locallibrary
   other state the two share" means B is behind, and "both moved on from a shared state" means
   they diverged. (A drive edited back to what it was holds a state other drives' histories have
   from before; that doesn't put it behind them.)
+- **Keys it doesn't know.** A key locallibrary doesn't know in the store's files or a drive's
+  records under `.locallibrary/` (the edit journal, a pack's, an export's, backups) is refused,
+  naming the key and the file, rather than dropped. `state.json` is the exception: a drive goes
+  between computers, so an older locallibrary reads a newer one's (an operation it has no name for
+  is `other`). Caches (file hashes, feature flags) leave out what they don't know too.
 - **Libraries and clones.** The drives holding one library are its clones (the library a drive
   holds is in its `.locallibrary/state.json` and the store's registry). A command given a
   library's name works on its lead clone: the newest of its clones plugged in, as `sync` finds it
