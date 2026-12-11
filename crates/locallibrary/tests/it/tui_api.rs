@@ -96,6 +96,7 @@ fn a_volume_label_change_warns_where_it_is_untested() {
 /// While `pauseExperimentalDiskCommands` is on, formatting, `drive fsck --repair` and relabelling
 /// a drive are refused on Linux and Windows before the disk is looked for, naming the flag; on
 /// macOS, or with it off, they go on to look (the drive here is gone, so nothing runs on a disk).
+/// A build without the account has every flag off, so nothing pauses there.
 #[hegel::test(test_cases = 30)]
 fn prop_the_disk_commands_pause_on_linux_and_windows(tc: hegel::TestCase) {
     use hegel::generators as gs;
@@ -126,7 +127,7 @@ fn prop_the_disk_commands_pause_on_linux_and_windows(tc: hegel::TestCase) {
     }
     .unwrap_err();
     locallibrary::testing::os_on_this_thread(None);
-    let refused = paused && os != "macos";
+    let refused = paused && os != "macos" && cfg!(feature = "account");
     assert_eq!(e.reason() == Some(Reason::Unavailable), refused, "{command} on {os}: {e}");
     if refused {
         assert_eq!(e.detail().fields["flag"], PAUSE_EXPERIMENTAL_DISK_COMMANDS, "{e}");
@@ -136,7 +137,8 @@ fn prop_the_disk_commands_pause_on_linux_and_windows(tc: hegel::TestCase) {
 
 /// Formatting and relabelling are refused while they're paused at the plan already, before the
 /// disk is looked for and before anyone is asked to confirm erasing it; otherwise planning goes on
-/// to look (the drive here is gone, so it isn't found).
+/// to look (the drive here is gone, so it isn't found), as it always does in a build without the
+/// account, which has every flag off.
 #[hegel::test(test_cases = 30)]
 fn prop_a_paused_disk_command_is_refused_at_its_plan(tc: hegel::TestCase) {
     use hegel::generators as gs;
@@ -163,6 +165,6 @@ fn prop_a_paused_disk_command_is_refused_at_its_plan(tc: hegel::TestCase) {
     .unwrap_err();
     locallibrary::testing::store_root_on_this_thread(None);
     locallibrary::testing::os_on_this_thread(None);
-    let refused = paused && os != "macos";
+    let refused = paused && os != "macos" && cfg!(feature = "account");
     assert_eq!(e.reason() == Some(Reason::Unavailable), refused, "format {format} on {os}: {e}");
 }

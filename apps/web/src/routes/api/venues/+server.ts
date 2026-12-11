@@ -58,7 +58,9 @@ export const POST: RequestHandler = async (event) => {
 				locality: city.city,
 				...(city.region && { region: city.region })
 			},
-			geo: { latitude: String(city.latE6 / 1e6), longitude: String(city.lngE6 / 1e6) }
+			geo: { latitude: String(city.latE6 / 1e6), longitude: String(city.lngE6 / 1e6) },
+			// The city came from the city search, so its address and coordinates are from the search's dataset.
+			...(app.geocoder.dataset && { sources: { address: app.geocoder.dataset, geo: app.geocoder.dataset } })
 		});
 
 		return json({ venue: venueOption(venue) } satisfies AddVenueResponse);

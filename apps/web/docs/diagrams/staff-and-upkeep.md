@@ -119,7 +119,7 @@ flowchart TD
   Admin -- "revoke" --> Delete["Root deletes each one it issued<br/>for them, audits it"]
 ```
 
-Source: [`src/lib/server/services/verifications.ts`](../../src/lib/server/services/verifications.ts), [`src/routes/admin/verifications/+page.server.ts`](../../src/routes/admin/verifications/+page.server.ts), [`src/routes/admin/requests/[rkey]/+page.server.ts`](../../src/routes/admin/requests/[rkey]/+page.server.ts)
+Source: [`src/lib/server/services/verifications.ts`](../../src/lib/server/services/verifications.ts), [`src/routes/admin/verifications/+page.server.ts`](../../src/routes/admin/verifications/+page.server.ts), [`src/routes/admin/requests/[did]/[rkey]/+page.server.ts`](../../src/routes/admin/requests/[did]/[rkey]/+page.server.ts)
 
 ## Records the root holds
 

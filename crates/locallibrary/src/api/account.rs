@@ -19,6 +19,7 @@ use crate::store::Store;
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct AccountLoginRequest {
     /// A handle (`alice.bsky.social`), a DID, or the account's server (`https://bsky.social`).
     /// Default: the handle last signed in with.
@@ -39,9 +40,9 @@ pub struct AccountLoginRequest {
     /// [`atmosphere::FLAGS_SCOPE`], tokens for two methods of Local Network's website).
     #[serde(default)]
     pub scopes: Vec<String>,
-    /// Also allow publishing: writing the My Settings, profile, set and recording records to the
-    /// account ([`atmosphere::PUBLISH_SCOPES`]) and uploading recordings
-    /// ([`atmosphere::UPLOAD_SCOPE`]), and nothing else.
+    /// Also allow publishing: writing and deleting the My Settings, profile, set, recording, Picks,
+    /// shared playlist and lock records in the account ([`atmosphere::PUBLISH_SCOPES`]), and
+    /// uploading recordings ([`atmosphere::UPLOAD_SCOPE`]), and nothing else.
     #[serde(default)]
     pub publish: bool,
 }
@@ -86,6 +87,7 @@ pub fn account_login_begin(store_root: &Path, req: &AccountLoginRequest) -> Resu
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct AccountLoginFinish {
     pub id: String,
     /// How long to wait for the browser (default 300).
@@ -100,6 +102,7 @@ pub fn account_login_finish(req: &AccountLoginFinish, ctx: &Ctx<'_>) -> Result<A
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct AccountLoginPaste {
     pub id: String,
     /// The address the browser ended up on after approving.
@@ -112,6 +115,7 @@ pub fn account_login_paste(req: &AccountLoginPaste) -> Result<AccountInfo> {
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct AccountLoginCancel {
     pub id: String,
 }
@@ -145,6 +149,7 @@ pub fn account_logout(store_root: &Path) -> Result<LogoutReport> {
 }
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct AccountFlagsRequest {
     /// Ask the website now, however recent its last answer or failure.
     #[serde(default)]
@@ -158,6 +163,7 @@ pub fn account_flags(store_root: &Path, req: &AccountFlagsRequest) -> FlagReport
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ClientMetadataRequest {
     /// Where the document will be hosted (an https:// URL; default: locallibrary's own,
     /// [`atmosphere::CLIENT_ID`]).

@@ -1,4 +1,4 @@
-// Runs before HappyView stores a computer.localnetwork.dj.profile event: every account's DJ playing stats, at the key
+// Runs before HappyView stores a computer.localnetwork.dj.profile event: every account's DJ library stats, at the key
 // `self`, as written.
 //
 // locallibrary publishes them, and DJ profiles and press kits show them. All of them are kept, since any account can

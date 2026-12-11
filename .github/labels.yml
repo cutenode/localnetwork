@@ -145,6 +145,9 @@
 - name: design
   color: "d4c5f9"
   description: Visual design, design reviews and interface copy
+- name: shared look
+  color: "fef2c0"
+  description: Changes design tokens or shared UI, which redraws other open pull requests' screenshots
 
 - name: bug
   color: "d73a4a"
@@ -166,6 +169,12 @@
 - name: blocked
   color: "d93f0b"
   description: Waiting on something outside the repo, like an upstream release, hardware, an account or a key
+
+# Set by .github/workflows/linear.yml on our issue that an outside contributor's open issue is
+# blocked by, so it goes to the front of the queue.
+- name: blocking contributor
+  color: "e99695"
+  description: An outside contributor's issue is blocked by this one, so it goes first
 
 # Dependabot's. It adds github_actions to its own pull requests; the labeler adds ci instead.
 - name: dependencies
@@ -189,11 +198,10 @@
   description: Run the macOS and Windows checks on this pull request
 
 # For pull requests only too. Read by .github/workflows/ci.yml: a pull request with it runs what
-# otherwise waits for the merge queue (locallibrary's Windows jobs and release budgets). Re-run CI
-# after adding it.
+# otherwise waits for the merge queue (locallibrary's Windows jobs). Re-run CI after adding it.
 - name: queue-checks
   color: "5319e7"
-  description: Run the Windows and release budget checks on this pull request
+  description: Run the Windows checks on this pull request
 
 # Opened and closed by .github/workflows/scheduled-issue.yml, which finds its open issue by it.
 - name: scheduled-failure

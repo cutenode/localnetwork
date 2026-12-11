@@ -109,28 +109,32 @@ pub const DEFAULT_SCOPES: [&str; 2] = ["atproto", FLAGS_SCOPE];
 /// locallibrary's are under both `computer.localnetwork.dj` and `computer.localnetwork.locallibrary`.
 pub const PUBLISH_SET: &str = "computer.localnetwork.locallibraryPublishing";
 
-/// What publishing needs besides `atproto`, and what [`PUBLISH_SET`] grants: to create and replace
-/// the record types locallibrary writes (see [`lexicon`]), to delete a set's and its recording's
-/// (`sets delete` unpublishes them; a server writes all three actions as the bare
-/// `repo:<nsid>`), and nothing else in the account, and to have Local Network's directory read
-/// them again ([`directory::request_index`], a service token for that one method). The set lists
+/// What publishing needs besides `atproto`, and what [`PUBLISH_SET`] grants: to create, replace
+/// and delete the record types locallibrary writes (see [`lexicon`]), and nothing else in the
+/// account, and to have Local Network's directory read them again ([`directory::request_index`],
+/// a service token for that one method). `sets delete` unpublishes a set and its recording, and
+/// allowing the rest to be deleted now means taking them down later needs nobody to agree to the
+/// set again. A server writes all three actions as the bare `repo:<nsid>`. The set lists
 /// each record type on its own because servers write a permission for several as
 /// `repo?collection=…`, which jacquard can't read. A set may only name `*` as an `rpc` permission's
 /// audience: servers grant `rpc:…?aud=*`, which jacquard (and so the session's
 /// [`AccountInfo::scopes`]) writes as `rpc:…`. Signing in only asks for them when the DJ publishes
 /// (`account login --publish`, or a publish command that signs in again).
-pub const PUBLISH_SCOPES: [&str; 6] = [
-    "repo:computer.localnetwork.locallibrary.settings?action=create&action=update",
-    "repo:computer.localnetwork.dj.profile?action=create&action=update",
+pub const PUBLISH_SCOPES: [&str; 9] = [
+    "repo:computer.localnetwork.locallibrary.settings",
+    "repo:computer.localnetwork.locallibrary.lock",
+    "repo:computer.localnetwork.dj.profile",
     "repo:computer.localnetwork.dj.set",
     "repo:computer.localnetwork.dj.recording",
-    KEYBINDS_SCOPE,
+    "repo:computer.localnetwork.dj.picks",
+    "repo:computer.localnetwork.dj.playlist",
+    "repo:computer.localnetwork.locallibrary.keybinds",
     "rpc:computer.localnetwork.directory.requestIndex",
 ];
 
 /// What publishing the player's keys ([`lexicon::KEYBINDS`]) needs besides `atproto`: to create and
-/// replace that one record type. [`PUBLISH_SET`] grants it too; the player asks for it alone
-/// ([`player_scopes`]), since keys are all it publishes.
+/// replace that one record type. [`PUBLISH_SET`] grants it too, with deleting; the player asks for
+/// it alone ([`player_scopes`]), since keys are all it publishes.
 pub const KEYBINDS_SCOPE: &str = "repo:computer.localnetwork.locallibrary.keybinds?action=create&action=update";
 
 /// What the player's sign-in asks for: [`DEFAULT_SCOPES`] and [`KEYBINDS_SCOPE`], so the keys set

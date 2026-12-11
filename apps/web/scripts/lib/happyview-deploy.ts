@@ -91,7 +91,7 @@ async function checkPublishing(client: HappyViewClient): Promise<Finding[]> {
  * reads it throws when it's unset, so getStats fails then. It answers no performers when ROOT_DID names another account.
  */
 async function checkRoot(client: HappyViewClient): Promise<Finding[]> {
-	const help = 'set ROOT_DID to the root account under System > ENV Variables';
+	const help = 'set ROOT_DID to the root account with hpy happyview env push';
 
 	try {
 		const { total } = await client.query('getStats');

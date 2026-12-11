@@ -50,7 +50,7 @@
 		/** The list of the performer's press kits. */
 		back: { href: string; label: string };
 		askHref: string;
-		/** The playing stats and sets of the DJ, streamed. */
+		/** The library stats and sets of the DJ, streamed. */
 		dj?: DjActivity[] | Promise<DjActivity[]>;
 		/** Where to send an inquiry instead, when the press kit has no contact details. */
 		inquiryHref?: string | null;

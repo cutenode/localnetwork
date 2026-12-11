@@ -261,7 +261,11 @@ describe('link-preview cards', () => {
 						country: 'DE'
 					},
 					tracks: [
-						{ title: 'Night Bus', artist: 'Ferrule', artists: [{ artistName: 'Ferrule', artistMbId: `mbid:${mbid}` }] }
+						{
+							trackName: 'Night Bus',
+							artist: 'Ferrule',
+							artists: [{ artistName: 'Ferrule', artistMbId: `mbid:${mbid}` }]
+						}
 					],
 					createdAt: '2026-10-01T00:00:00Z'
 				}

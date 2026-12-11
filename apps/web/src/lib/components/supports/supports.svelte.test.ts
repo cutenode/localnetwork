@@ -174,7 +174,7 @@ const set: DjSet = {
 	date: '2026-10-13',
 	tracks: [
 		{
-			title: 'Low Tide (Dub)',
+			trackName: 'Low Tide (Dub)',
 			artist: 'Ferrule, Ava Lind',
 			artists: [
 				{ artistName: 'Ferrule', artistMbId: '2a8e4f60-1c3b-4d7e-9a05-6b1f0c2d3e41' },
@@ -182,7 +182,7 @@ const set: DjSet = {
 			],
 			recordingMbId: '0e7a4c19-6d3f-4b82-a1c5-93f2b8e60d17'
 		},
-		{ title: 'Static Bloom', artist: 'Kestrel Unit' },
+		{ trackName: 'Static Bloom', artist: 'Kestrel Unit' },
 		{ unidentified: true, artist: 'Someone' }
 	]
 };

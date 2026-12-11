@@ -89,7 +89,8 @@
 	});
 </script>
 
-<article class="flex flex-col gap-6 sm:gap-8">
+<!-- Browsers leave background fills off paper unless asked, and the lanes, phrases, cue pads and pills are color. -->
+<article class="flex flex-col gap-6 sm:gap-8 [print-color-adjust:exact]">
 	<header class="flex flex-wrap items-end justify-between gap-x-10 gap-y-5">
 		<div class="flex min-w-0 flex-[1_1_30rem] items-end gap-5">
 			{#if report.mix.cover}<img src={report.mix.cover} alt="" class="size-24 shrink-0 rounded-xl bg-well object-cover sm:size-32" />{/if}

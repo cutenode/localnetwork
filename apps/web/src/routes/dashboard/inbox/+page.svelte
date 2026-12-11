@@ -28,7 +28,7 @@
 
 <div class="flex max-w-3xl flex-col gap-8 sm:gap-10">
 	<header class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-		<h1 class="text-heading">Inbox</h1>
+		<h1 class="text-heading title-cursor">Inbox</h1>
 		{#if data.unread > 0}
 			<form method="POST" action="?/readAll" use:enhance>
 				<button type="submit" class="btn-secondary btn-sm">Mark all read</button>
@@ -48,7 +48,7 @@
 			<div role="status" aria-label="Loading your inbox"><InboxList loading={4} /></div>
 		{:then { rows, older }}
 			{#if rows.length}
-				<InboxList {rows} />
+				<InboxList {rows} streamed={data.inbox instanceof Promise} />
 				{#if older}<Button variant="secondary" size="sm" href="?before={older}" class="self-start">Older</Button>{/if}
 			{:else}
 				<EmptyState title="Nothing new" body="Booking inquiries, messages and status changes show up here." />

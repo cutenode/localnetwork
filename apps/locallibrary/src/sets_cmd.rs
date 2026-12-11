@@ -11,6 +11,7 @@ use clap::{Args, Subcommand, ValueEnum};
 use console::style;
 use locallibrary::api::{self, SetFields, SetFormat};
 use locallibrary::progress::Ctx;
+use locallibrary::sets::edit::looks_like_handle;
 use locallibrary::sets::query::Appearance;
 use locallibrary::sets::{EntryOrigin, Session, Set, SetEntry, describe};
 use loclib_plugin::{ExportFrom, ExportSource};
@@ -227,13 +228,15 @@ struct FieldArgs {
     /// The event it was part of: the at:// URI of its record
     #[arg(long, value_name = "AT-URI")]
     event: Option<String>,
-    /// Who you played with: a name, or did:... for their Atmosphere account (repeatable;
-    /// replaces the list, "" clears it)
-    #[arg(long = "with", value_name = "NAME")]
+    /// Who you played back to back with, published with the set where anyone can read it
+    /// before they confirm: a name, or NAME=did:... to ask their Atmosphere account to confirm the
+    /// credit (repeatable; replaces the list, "" clears it)
+    #[arg(long = "with", value_name = "NAME", value_parser = partner)]
     with: Vec<String>,
-    /// Where people can listen to it: https://...
-    #[arg(long, value_name = "URL")]
-    link: Option<String>,
+    /// Where people can listen to it: https://... (repeatable, up to 10; replaces the list, the
+    /// links publishing kept included, "" clears it)
+    #[arg(long = "link", value_name = "URL")]
+    link: Vec<String>,
     /// Your own notes, never published
     #[arg(long)]
     notes: Option<String>,
@@ -241,6 +244,11 @@ struct FieldArgs {
 
 impl FieldArgs {
     fn fields(self) -> SetFields {
+        for name in self.with.iter().map(|w| w.trim()).filter(|w| looks_like_handle(w)) {
+            crate::output::diag(format!(
+                "{name} is kept as a name, so they won't be asked to confirm the credit: give Name=did:... instead"
+            ));
+        }
         SetFields {
             title: self.title,
             date: self.date,
@@ -250,7 +258,7 @@ impl FieldArgs {
             country: self.country,
             event: self.event,
             with: (!self.with.is_empty()).then_some(self.with),
-            link: self.link,
+            links: (!self.link.is_empty()).then_some(self.link),
             notes: self.notes,
         }
     }
@@ -315,6 +323,11 @@ struct EditArgs {
 /// Tracklist positions: `3`, `1-2`, `1-2,30`.
 #[derive(Clone)]
 struct Positions(Vec<usize>);
+
+/// A `--with`, checked as the set takes it ([`locallibrary::sets::edit::partner`]).
+fn partner(s: &str) -> std::result::Result<String, String> {
+    locallibrary::sets::edit::partner(s).map(|_| s.to_string()).map_err(|e| e.to_string())
+}
 
 fn positions(s: &str) -> std::result::Result<Positions, String> {
     let bad = || format!("{s:?} isn't a list of positions: give them like 3, 1-2 or 1-2,30");
@@ -447,10 +460,11 @@ pub fn run(args: SetsArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<
             let s = api::set_get(&store, &api::SetRef { set: Some(set), venue: None })?;
             let what = format!("delete the set {} (its sessions and recording stay)", describe(&s));
             #[cfg(feature = "account")]
-            let what = match api::set_published_uris(store.root(), &s.id)?.as_slice() {
-                [] => what,
-                [uri] => format!("{what}, and its record on your Atmosphere account ({uri})"),
-                uris => format!("{what}, and its records on your Atmosphere account ({})", uris.join(", ")),
+            let what = match api::set_published_uris(store.root(), &s.id).as_deref() {
+                Ok([]) => what,
+                Ok([uri]) => format!("{what}, and its record on your Atmosphere account ({uri})"),
+                Ok(uris) => format!("{what}, and its records on your Atmosphere account ({})", uris.join(", ")),
+                Err(e) => format!("{what}, and any records of it on your Atmosphere account, not looked up ({e})"),
             };
             let id = api::SetRef { set: Some(s.id.clone()), venue: None };
             return out.one_step(
@@ -705,7 +719,7 @@ fn show(s: &Set) {
         ("Where", Some(place.join(", "))),
         ("With", Some(with.join(", "))),
         ("Event", s.event.clone()),
-        ("Listen", s.link.clone()),
+        ("Listen", Some(s.links.iter().map(|l| l.uri.as_str()).collect::<Vec<_>>().join(", "))),
         ("From", Some(sources.into_iter().flatten().collect::<Vec<_>>().join(" and "))),
         ("Notes", s.notes.clone()),
     ];

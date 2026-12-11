@@ -1,13 +1,14 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/addon-svelte-csf';
 	import type { BookingEventView, BookingShowLinks, BookingThreadView, PerformerLink, ShowDetails, Viewer } from '#lib/types.ts';
+	import WithSiteHeader from '#lib/testing/WithSiteHeader.svelte';
 	import { phone, tablet } from '#lib/testing/viewports.ts';
 	import Page from './+page.svelte';
 
 	/** A booking: the conversation, with the terms and the status moves beside it, or above it on smaller screens. */
 	const { Story } = defineMeta({
 		title: 'Patterns/Booking thread',
-		parameters: { sveltekit_experimental: { state: { page: { url: new URL('https://localnetwork.computer/dashboard/bookings/3k1') } } } }
+		parameters: { layout: 'fullscreen', sveltekit_experimental: { state: { page: { url: new URL('https://localnetwork.computer/dashboard/bookings/3k1') } } } }
 	});
 
 	const NEON = 'did:plc:neon';
@@ -99,117 +100,122 @@
 	const confirmedByDj = [talk[0], event(MARA, 'message', 'Yes, I can do 2 hours from midnight.', mara), moved(PAT, 'confirmed')];
 </script>
 
+<!-- Under the site header and padded as the dashboard pads it, so the terms panel sticks where it does in the app. -->
+{#snippet page(pageData: ReturnType<typeof data>, form: { error: string; values: undefined; reauth: boolean } | null = null)}
+	<WithSiteHeader><div class="container-page py-6 sm:py-10"><Page {params} {form} data={pageData} /></div></WithSiteHeader>
+{/snippet}
+
 <Story name="Your turn" asChild>
-	<Page {params} form={null} data={data(NEON, 'negotiating')} />
+	{@render page(data(NEON, 'negotiating'))}
 </Story>
 
 <Story name="Your turn on a phone" asChild globals={phone}>
-	<Page {params} form={null} data={data(NEON, 'negotiating')} />
+	{@render page(data(NEON, 'negotiating'))}
 </Story>
 
 <Story name="Your turn on a tablet" asChild globals={tablet}>
-	<Page {params} form={null} data={data(NEON, 'negotiating')} />
+	{@render page(data(NEON, 'negotiating'))}
 </Story>
 
 <Story name="New inquiry" asChild>
-	<Page {params} form={null} data={data(NEON, 'open', talk.slice(0, 1))} />
+	{@render page(data(NEON, 'open', talk.slice(0, 1)))}
 </Story>
 
 <!-- The promoter reads the act's name, never who behind it wrote. -->
 <Story name="Waiting on the act" asChild>
-	<Page {params} form={null} data={data(PAT, 'negotiating', talk, { thread: thread('negotiating', PAT) })} />
+	{@render page(data(PAT, 'negotiating', talk, { thread: thread('negotiating', PAT) }))}
 </Story>
 
 <Story name="Waiting on the promoter" asChild>
-	<Page {params} form={null} data={data(NEON, 'negotiating', talk, { thread: thread('negotiating', NEON) })} />
+	{@render page(data(NEON, 'negotiating', talk, { thread: thread('negotiating', NEON) }))}
 </Story>
 
 <Story name="Asking before a move that settles it" asChild play={answer}>
-	<Page {params} form={null} data={data(NEON, 'open')} />
+	{@render page(data(NEON, 'open'))}
 </Story>
 
 <Story name="Asking on a phone" asChild globals={phone} play={answer}>
-	<Page {params} form={null} data={data(NEON, 'open')} />
+	{@render page(data(NEON, 'open'))}
 </Story>
 
 <Story name="Confirmed" asChild>
-	<Page {params} form={null} data={data(NEON, 'confirmed', confirmed)} />
+	{@render page(data(NEON, 'confirmed', confirmed))}
 </Story>
 
 <Story name="Confirmed on a phone" asChild globals={phone}>
-	<Page {params} form={null} data={data(NEON, 'confirmed', confirmed)} />
+	{@render page(data(NEON, 'confirmed', confirmed))}
 </Story>
 
 <!-- The thread links to the planner show it started from, for the promoter only, and to the show announced from it. -->
 <Story name="From a planner show and announced" asChild>
-	<Page {params} form={null} data={data(PAT, 'confirmed', confirmed, { links: linked })} />
+	{@render page(data(PAT, 'confirmed', confirmed, { links: linked }))}
 </Story>
 
 <Story name="From a planner show and announced on a phone" asChild globals={phone}>
-	<Page {params} form={null} data={data(PAT, 'confirmed', confirmed, { links: linked })} />
+	{@render page(data(PAT, 'confirmed', confirmed, { links: linked }))}
 </Story>
 
 <!-- Once it's announced, the DJ edits that show and can't announce another. -->
 <Story name="Announced, for the DJ" asChild>
-	<Page {params} form={null} data={data(NEON, 'confirmed', confirmed, { links: { ...linked, plannerShow: null } })} />
+	{@render page(data(NEON, 'confirmed', confirmed, { links: { ...linked, plannerShow: null } }))}
 </Story>
 
 <Story name="Announced, for the DJ on a phone" asChild globals={phone}>
-	<Page {params} form={null} data={data(NEON, 'confirmed', confirmed, { links: { ...linked, plannerShow: null } })} />
+	{@render page(data(NEON, 'confirmed', confirmed, { links: { ...linked, plannerShow: null } }))}
 </Story>
 
 <!-- A listed DJ answers an inquiry to them for themself. -->
 <Story name="New inquiry to a listed DJ" asChild>
-	<Page {params} form={null} data={data(MARA, 'open', talk.slice(0, 1), withDj('open'))} />
+	{@render page(data(MARA, 'open', talk.slice(0, 1), withDj('open')))}
 </Story>
 
 <!-- A DJ announces their own confirmed booking as a show. -->
 <Story name="Confirmed with a listed DJ" asChild>
-	<Page {params} form={null} data={data(MARA, 'confirmed', confirmedByDj, withDj('confirmed'))} />
+	{@render page(data(MARA, 'confirmed', confirmedByDj, withDj('confirmed')))}
 </Story>
 
 <Story name="Date passed" asChild>
-	<Page {params} form={null} data={data(NEON, 'negotiating', talk, { thread: thread('negotiating', PAT, day(-97)) })} />
+	{@render page(data(NEON, 'negotiating', talk, { thread: thread('negotiating', PAT, day(-97)) }))}
 </Story>
 
 <Story name="Declined" asChild>
-	<Page {params} form={null} data={data(PAT, 'declined', [...talk, moved(NEON, 'declined', 'We are away that weekend, sorry.')])} />
+	{@render page(data(PAT, 'declined', [...talk, moved(NEON, 'declined', 'We are away that weekend, sorry.')]))}
 </Story>
 
 <Story name="Withdrawn" asChild>
-	<Page {params} form={null} data={data(NEON, 'cancelled', [...talk, moved(PAT, 'cancelled')])} />
+	{@render page(data(NEON, 'cancelled', [...talk, moved(PAT, 'cancelled')]))}
 </Story>
 
 <Story name="Cancelled" asChild>
-	<Page {params} form={null} data={data(NEON, 'cancelled', [...confirmed, moved(PAT, 'cancelled', 'The venue fell through.')])} />
+	{@render page(data(NEON, 'cancelled', [...confirmed, moved(PAT, 'cancelled', 'The venue fell through.')]))}
 </Story>
 
 <!-- Everything but the act's name is here already, and it fills in without moving anything. -->
 <Story name="Loading the act" asChild>
-	<Page {params} form={null} data={data(NEON, 'confirmed', confirmed, { performer: new Promise(() => {}) })} />
+	{@render page(data(NEON, 'confirmed', confirmed, { performer: new Promise(() => {}) }))}
 </Story>
 
 <Story name="Loading the act on a phone" asChild globals={phone}>
-	<Page {params} form={null} data={data(PAT, 'negotiating', talk, { performer: new Promise(() => {}) })} />
+	{@render page(data(PAT, 'negotiating', talk, { performer: new Promise(() => {}) }))}
 </Story>
 
 <Story name="Directory down" asChild>
-	<Page {params} form={null} data={data(NEON, 'confirmed', confirmed, { performer: null })} />
+	{@render page(data(NEON, 'confirmed', confirmed, { performer: null }))}
 </Story>
 
 <Story name="Directory down for a promoter" asChild>
-	<Page {params} form={null} data={data(PAT, 'negotiating', talk, { performer: null })} />
+	{@render page(data(PAT, 'negotiating', talk, { performer: null }))}
 </Story>
 
 <Story name="No details, no messages" asChild>
-	<Page {params} form={null} data={data(NEON, 'open', [], { thread: thread('open', PAT, null) })} />
+	{@render page(data(NEON, 'open', [], { thread: thread('open', PAT, null) }))}
 </Story>
 
 <Story name="A send that failed" asChild>
-	<Page {params} form={{ error: "Couldn't send that. Try again.", values: undefined, reauth: false }} data={data(NEON, 'negotiating')} />
+	{@render page(data(NEON, 'negotiating'), { error: "Couldn't send that. Try again.", values: undefined, reauth: false })}
 </Story>
 
 <!-- Staff outside the thread read it with no reply form or moves, and both sides see the read listed. -->
 <Story name="Read by staff" asChild>
-	<Page {params} form={null} data={data('did:plc:mod', 'negotiating', talk, { receipts: [{ staff: { did: 'did:plc:mod', handle: 'mod.test' }, at: '2026-11-06T10:30:00Z' }] })} />
+	{@render page(data('did:plc:mod', 'negotiating', talk, { receipts: [{ staff: { did: 'did:plc:mod', handle: 'mod.test' }, at: '2026-11-06T10:30:00Z' }] }))}
 </Story>

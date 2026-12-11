@@ -18,7 +18,7 @@ export const COLLECTION = {
 	bookingStatus: `${NS}.booking.status`,
 	plannerSave: `${NS}.planner.save`,
 	plannerShow: `${NS}.planner.show`,
-	/** A DJ's playing stats, written by locallibrary to the DJ's own repo. */
+	/** A DJ's library stats, written by locallibrary to the DJ's own repo. */
 	djProfile: `${NS}.dj.profile`,
 	/** A DJ's set, written by locallibrary to the DJ's own repo. */
 	djSet: `${NS}.dj.set`,

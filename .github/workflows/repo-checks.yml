@@ -77,8 +77,9 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile --filter localnetwork-monorepo
+      - uses: ./.github/actions/pnpm-install
+        with:
+          args: --filter localnetwork-monorepo
       - run: pnpm policy
       - run: pnpm exec ast-grep test --skip-snapshot-tests
       - run: pnpm exec ast-grep scan
@@ -129,8 +130,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/web-install
       - run: pnpm knip
       # Last, so only a pass is saved: the pull request's next run on the same inputs skips this job.
       - if: inputs.passes != ''
@@ -162,8 +162,9 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile --filter localnetwork-monorepo
+      - uses: ./.github/actions/pnpm-install
+        with:
+          args: --filter localnetwork-monorepo
       # The strings without a limit are a policy (tools/policy/lexicons.rego), which the policy job runs.
       - run: pnpm lexicons:goat lint --lint-level error
       # Compares with the published lexicons, so it skips any that aren't published yet.
@@ -258,8 +259,9 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile --filter localnetwork-monorepo
+      - uses: ./.github/actions/pnpm-install
+        with:
+          args: --filter localnetwork-monorepo
       - env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}

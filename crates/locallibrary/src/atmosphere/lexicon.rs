@@ -2,10 +2,12 @@
 //! fits its type.
 //!
 //! Each type is a Lexicon document in the repo's `lexicons/`, in the folder its NSID names.
-//! [`SETTINGS`] (My Settings, one per account) and [`KEYBINDS`] (the player's keys, one per
-//! account) are locallibrary's own, under the authority `locallibrary.localnetwork.computer`. [`PROFILE`] (the public profile, one per account), [`SET`]
-//! (a set, one per set) and [`RECORDING`] (a set's recording) are shared by Local Network's tools,
-//! under the authority `dj.localnetwork.computer`, with the definitions they share in [`DEFS`]. The documents others
+//! [`SETTINGS`] (My Settings, one per account), [`KEYBINDS`] (the player's keys, one per account)
+//! and [`LOCK`] (a lock of a library's snapshot, one per label) are locallibrary's own, under the authority `locallibrary.localnetwork.computer`.
+//! [`PROFILE`] (the public profile, one per account), [`SET`] (a set, one per set), [`RECORDING`]
+//! (a set's recording), [`PICKS`] (the DJ's Picks, one per account) and [`PLAYLIST`] (a playlist
+//! the DJ shares) are shared by Local Network's tools, under the authority
+//! `dj.localnetwork.computer`, with the definitions they share in [`DEFS`]. The documents others
 //! maintain are copied in unchanged, in their own authority's folder: [`ADDRESS`], Lexicon
 //! Community's, where a set was played; [`DISCUSSION`], userinput.app's record type, which a bug
 //! report is; and [`STRONG_REF`] (a record's at:// URI and CID), which it uses.
@@ -37,12 +39,19 @@ use crate::{Error, Result};
 pub const SETTINGS: &str = "computer.localnetwork.locallibrary.settings";
 /// The keys someone set in the player (record key `self`; see [`crate::keybinds`]).
 pub const KEYBINDS: &str = "computer.localnetwork.locallibrary.keybinds";
+/// A lock of a library's snapshot: its content root, fingerprint and counts (record key: its
+/// label's, [`crate::publish::lock::key`]).
+pub const LOCK: &str = "computer.localnetwork.locallibrary.lock";
 /// A DJ's public profile (record key `self`).
 pub const PROFILE: &str = "computer.localnetwork.dj.profile";
 /// A set: where and when it was played, and its tracklist (record key: a TID).
 pub const SET: &str = "computer.localnetwork.dj.set";
 /// A set's recording, uploaded to the account (record key: the set's).
 pub const RECORDING: &str = "computer.localnetwork.dj.recording";
+/// The DJ's Picks: tracks they put on a list one by one (record key `self`).
+pub const PICKS: &str = "computer.localnetwork.dj.picks";
+/// A playlist the DJ shares (record key: a random one kept for its path, [`crate::publish::lists::playlist_key`]).
+pub const PLAYLIST: &str = "computer.localnetwork.dj.playlist";
 /// What [`PROFILE`] and [`SET`] share (tracks, keys, partners, shares, counts). Not a record type.
 pub const DEFS: &str = "computer.localnetwork.dj.defs";
 /// A street address, from Lexicon Community: where a set was played. Not a record type.
@@ -54,15 +63,18 @@ pub const DISCUSSION: &str = "app.userinput.discussion";
 pub const STRONG_REF: &str = "com.atproto.repo.strongRef";
 
 /// Every record type locallibrary publishes.
-pub const COLLECTIONS: [&str; 5] = [SETTINGS, PROFILE, SET, RECORDING, KEYBINDS];
+pub const COLLECTIONS: [&str; 8] = [SETTINGS, LOCK, PROFILE, SET, RECORDING, PICKS, PLAYLIST, KEYBINDS];
 
 /// The Lexicon documents locallibrary writes records of, by NSID, and the ones they share.
-pub const DOCUMENTS: [(&str, &str); 9] = [
+pub const DOCUMENTS: [(&str, &str); 12] = [
     (SETTINGS, include_str!("../../../../lexicons/computer/localnetwork/locallibrary/settings.json")),
     (KEYBINDS, include_str!("../../../../lexicons/computer/localnetwork/locallibrary/keybinds.json")),
+    (LOCK, include_str!("../../../../lexicons/computer/localnetwork/locallibrary/lock.json")),
     (PROFILE, include_str!("../../../../lexicons/computer/localnetwork/dj/profile.json")),
     (SET, include_str!("../../../../lexicons/computer/localnetwork/dj/set.json")),
     (RECORDING, include_str!("../../../../lexicons/computer/localnetwork/dj/recording.json")),
+    (PICKS, include_str!("../../../../lexicons/computer/localnetwork/dj/picks.json")),
+    (PLAYLIST, include_str!("../../../../lexicons/computer/localnetwork/dj/playlist.json")),
     (DEFS, include_str!("../../../../lexicons/computer/localnetwork/dj/defs.json")),
     (ADDRESS, include_str!("../../../../lexicons/community/lexicon/location/address.json")),
     (DISCUSSION, include_str!("../../../../lexicons/app/userinput/discussion.json")),

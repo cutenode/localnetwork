@@ -15,13 +15,31 @@ pub fn finish() {
     unix::finish();
 }
 
-/// Writing to a closed pipe (`locallibrary tracks Main | head`) ends the process quietly, as it
-/// does for other command-line tools, instead of failing the write.
-pub fn default_sigpipe() {
+/// Writing to stdout once its reader has gone (`locallibrary tracks Main | head`) ends the process
+/// quietly, by SIGPIPE, as it does for other command-line tools, instead of failing the write. A
+/// plugin that stopped before reading its input fails only the write to it, which says how it
+/// stopped: the process isn't ended for that.
+pub fn stop_on_closed_stdout() {
     #[cfg(unix)]
-    // SAFETY: setting a signal's disposition to the default has no preconditions.
+    // SAFETY: the handler calls only async-signal-safe functions.
     unsafe {
-        libc::signal(libc::SIGPIPE, libc::SIG_DFL);
+        libc::signal(libc::SIGPIPE, on_sigpipe as *const () as libc::sighandler_t);
+    }
+}
+
+/// SIGPIPE's handler: ends the process by SIGPIPE when stdout's reader has gone, and otherwise
+/// lets the write that raised it fail.
+#[cfg(unix)]
+extern "C" fn on_sigpipe(_: libc::c_int) {
+    let mut stdout = libc::pollfd { fd: libc::STDOUT_FILENO, events: libc::POLLOUT, revents: 0 };
+    // SAFETY: poll, signal and raise are async-signal-safe. Raised while it's handled, SIGPIPE is
+    // delivered as the handler returns, with its default disposition.
+    unsafe {
+        let gone = libc::poll(&mut stdout, 1, 0) == 1 && stdout.revents & (libc::POLLERR | libc::POLLHUP) != 0;
+        if gone {
+            libc::signal(libc::SIGPIPE, libc::SIG_DFL);
+            libc::raise(libc::SIGPIPE);
+        }
     }
 }
 
@@ -78,3 +96,6 @@ mod unix {
         let _ = child.wait();
     }
 }
+
+#[cfg(all(test, unix))]
+mod tests;

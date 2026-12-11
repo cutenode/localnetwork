@@ -13,8 +13,6 @@ const section = <T extends z.ZodType>(schema: T) => schema.optional().catch(unde
 
 const percent = z.number().int().min(0).max(100);
 
-const bpm = z.number().int().min(20).max(400);
-
 /** A count that's exact (`count`) or rounded down to a round number (`atLeast`). */
 const count = z.union([z.object({ count: z.number().int().min(0) }), z.object({ atLeast: z.number().int().min(0) })]);
 
@@ -26,7 +24,7 @@ const share = z.object({ name: z.string().max(200), share: percent });
 const mbid = z.string().transform(bareMbid).optional().catch(undefined);
 
 const track = z.object({
-	title: z.string().max(400).optional(),
+	trackName: z.string().max(400).optional(),
 	artist: z.string().max(400).optional(),
 	artists: section(z.array(z.object({ artistName: z.string().min(1).max(2560), artistMbId: mbid })).max(32)),
 	isrc: section(z.string().length(12)),
@@ -41,34 +39,15 @@ const track = z.object({
 export const djProfileSchema = z.object({
 	generatedAt: z.string(),
 	precision: section(z.enum(['rounded', 'exact'])),
-	basis: section(z.enum(['plays', 'sessions'])),
-	headline: section(z.string().max(300)),
-	tags: section(z.array(z.object({ name: z.string().max(100) })).max(20)),
+	basis: section(z.enum(['plays', 'history', 'library'])),
 	sets: section(
 		z.object({ total: count.optional(), since: z.number().int().optional(), medianTracks: z.number().int().optional() })
 	),
-	tempo: section(z.object({ low: bpm, high: bpm, median: bpm })),
-	arc: section(z.object({ builds: percent.optional(), steady: percent.optional(), windsDown: percent.optional() })),
-	mixing: section(
-		z.object({ harmonic: percent.optional(), smoothTempo: percent.optional(), genreChanges: percent.optional() })
-	),
-	keys: section(
-		z.object({
-			top: z
-				.array(z.object({ key: camelot }))
-				.max(12)
-				.optional(),
-			minor: percent.optional()
-		})
-	),
 	energy: section(z.object({ high: percent, mid: percent, low: percent })),
 	genres: section(z.array(share).max(10)),
-	labels: section(z.array(share).max(10)),
 	artists: section(z.array(share).max(10)),
 	era: section(z.object({ medianYear: z.number().int().optional(), recent: percent.optional() })),
-	signature: section(z.array(track).max(50)),
-	prep: section(z.object({ hotCues: percent.optional(), memoryCues: percent.optional(), loops: percent.optional() })),
-	collection: section(z.object({ tracks: count.optional(), playlists: count.optional() }))
+	library: section(z.object({ tracks: count.optional(), playlists: count.optional() }))
 });
 
 export const djSetSchema = z.object({

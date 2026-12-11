@@ -158,9 +158,12 @@ describe('sets', () => {
 		venue: 'Halle Nord',
 		location: { country: 'DE', locality: 'Berlin' },
 		tracks: [
-			{ title: 'Night Bus', artists: [{ artistName: 'Ferrule', artistMbId: '1b4f1c3e-0000-4000-8000-000000000001' }] },
-			{ title: 'Halogen', artist: 'Two Rooms' },
-			{ title: 'Kept back', unidentified: true },
+			{
+				trackName: 'Night Bus',
+				artists: [{ artistName: 'Ferrule', artistMbId: '1b4f1c3e-0000-4000-8000-000000000001' }]
+			},
+			{ trackName: 'Halogen', artist: 'Two Rooms' },
+			{ trackName: 'Kept back', unidentified: true },
 			{ startSeconds: 600 }
 		]
 	};
@@ -212,7 +215,7 @@ describe('sets', () => {
 			title: undefined,
 			venue: undefined,
 			location: undefined,
-			tracks: [{ title: 'Alone' }]
+			tracks: [{ trackName: 'Alone' }]
 		});
 
 		expect(page).toMatchObject({ title: 'Untitled set by Mira', description: 'Mira played 1 track on Sep 1, 2026.' });
