@@ -46,3 +46,29 @@ test_pnpm_store_saved_on_main if {
 		count(caches.deny) == 0 with input as fixtures.with_file(".github/actions/build/action.yml", action(step))
 	}
 }
+
+buildkit := {"uses": "docker/build-push-action@sha", "if": "github.ref == 'refs/heads/main'", "with": {"target": "base", "cache-to": "type=gha,mode=min"}}
+
+buildkit_off_main := ".github/workflows/build.yml: save BuildKit's cache on main only, from a stage the next build reuses; give the step `if: github.ref == 'refs/heads/main'` and a `target`"
+
+buildkit_workflow(step) := {"true": ["push"], "jobs": {"build": {"steps": [step]}}}
+
+test_buildkit_cache_saved_off_main_or_from_the_final_image if {
+	every step in [
+		object.remove(buildkit, ["if"]),
+		object.union(buildkit, {"if": "github.ref != 'refs/heads/main'"}),
+		{"uses": "docker/build-push-action@sha", "with": {"load": true, "cache-to": "${{ github.ref == 'refs/heads/main' && 'type=gha,mode=min' || '' }}"}},
+		{"uses": "docker/build-push-action@sha", "if": "github.ref == 'refs/heads/main'", "with": {"cache-to": "type=gha,mode=min"}},
+	] {
+		buildkit_off_main in caches.deny with input as fixtures.with_file(".github/workflows/build.yml", buildkit_workflow(step))
+	}
+}
+
+test_buildkit_cache_saved_on_main_from_a_stage if {
+	every step in [
+		buildkit,
+		{"uses": "docker/build-push-action@sha", "with": {"load": true, "cache-from": "type=gha"}},
+	] {
+		count(caches.deny) == 0 with input as fixtures.with_file(".github/workflows/build.yml", buildkit_workflow(step))
+	}
+}
