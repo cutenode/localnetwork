@@ -720,6 +720,7 @@ test/
   page-script.test.ts    each page script as it ships: no comments, and every
                          token where the source had it
   docs.test.ts           this README against the code it describes
+  chrome-stub.test.ts    the chrome mock fails a question a listener threw on
   app.test.ts            the tool menu, the routing between tools, where the
                          popup was left, the theme
   queue-sheet.test.ts    the session queue's sheet and the button that opens it:
