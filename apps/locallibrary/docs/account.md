@@ -185,10 +185,8 @@ ones. The plan says when a record is bigger than that.
 The record types are Lexicons in the repo's [`lexicons/`](../../../lexicons/computer/localnetwork/):
 My Settings and a library's lock are locallibrary's own (`locallibrary/`), and the profile, set,
 recording, Picks and shared playlist are DJ records Local Network's tools share (`dj/`, with the
-definitions they use in `dj/defs.json`). The address Lexicon
-they use is [Lexicon Community](https://tangled.org/lexicon.community/lexicons)'s, copied into
-[`lexicons/community/`](../../../lexicons/community/lexicon/location/address.json) as it publishes
-it. Each record is checked against its Lexicon before it's written. Everything published is public
+definitions they use in `dj/defs.json`). The address Lexicon they use is [Lexicon Community](https://tangled.org/lexicon.community/lexicons)'s, fetched from
+where Lexicon Community publishes it and kept on this computer for a week. Each record is checked against its Lexicon before it's written. Everything published is public
 and copied around the network: deleting a record later doesn't delete the copies.
 
 ## Where records are read
@@ -257,9 +255,8 @@ Signed in, it posts the report from your account to Local Network's space on
 title and what happened (or takes `--title` and `--message`), shows the report and asks before
 posting it, then prints its link. The report is an `app.userinput.discussion` record in your own
 repository, tagged `bug` and `locallibrary`: like anything published, anyone can read it. Its
-Lexicon is userinput.app's, copied into the repo's
-[`lexicons/app/userinput/`](../../../lexicons/app/userinput/) with the AT Protocol's
-`com.atproto.repo.strongRef` it uses, and each report is checked against it before it's posted:
+Lexicon is userinput.app's, fetched from where userinput.app publishes it, as is the AT
+Protocol's `com.atproto.repo.strongRef` it uses, and each report is checked against it before it's posted:
 titles take up to 300 characters and the rest up to 10,000. The first time, it asks you to sign in again
 to allow it (`repo:app.userinput.discussion?action=create`: creating bug reports, not changing or
 deleting them, and nothing else in the account). Signing in again keeps what the session allowed

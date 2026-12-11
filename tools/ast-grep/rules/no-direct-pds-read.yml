@@ -48,7 +48,7 @@ id: no-direct-pds-read-rust
 language: Rust
 severity: error
 message: This reads records straight from a PDS or Bluesky's AppView.
-note: Read through HappyView (crates/locallibrary/src/atmosphere/directory.rs). Approved exceptions are this rule's ignores in tools/ast-grep/rules/no-direct-pds-read.yml.
+note: Read through HappyView (crates/locallibrary/src/atmosphere/directory.rs). Approved exceptions are this rule's ignores in tools/ast-grep/rules/no-direct-pds-read.yml, or carry an `ast-grep-ignore` comment saying why.
 ignores:
   # Tests and the mock PDS answer and count these reads, to check none is made.
   - '**/tests/**'

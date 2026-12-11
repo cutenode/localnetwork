@@ -7,15 +7,20 @@
 //! jacquard 0.12.2's `with_system_dns` builds a resolver with no name servers, which finds
 //! nothing, and doesn't take one from outside.
 
+use std::cell::RefCell;
+use std::net::SocketAddr;
+
 use hickory_resolver::TokioResolver;
+use hickory_resolver::config::{NameServerConfig, ResolverConfig};
 use hickory_resolver::proto::rr::RData;
 use jacquard_common::BosStr;
+use jacquard_common::deps::fluent_uri::Uri;
 use jacquard_common::http_client::HttpClient;
 use jacquard_common::types::did::Did;
 use jacquard_common::types::string::Handle;
 use jacquard_identity::JacquardResolver;
 use jacquard_identity::resolver::{
-    self, DidDocResponse, HandleStep, IdentityError, IdentityErrorKind, IdentityResolver, ResolverOptions,
+    self, DidDocResponse, HandleStep, IdentityError, IdentityErrorKind, IdentityResolver, PlcSource, ResolverOptions,
 };
 use jacquard_oauth::dpop::DpopExt;
 use jacquard_oauth::resolver::OAuthResolver;
@@ -36,7 +41,14 @@ pub(crate) struct Resolver {
 /// The resolver, whose requests go only to public https addresses with `public_only` (signing in,
 /// where the servers are whatever the handle's DID document says).
 pub(crate) fn resolver(public_only: bool) -> Result<Resolver> {
-    Ok(Resolver::new(Http::new(public_only)?, system_dns()))
+    // Only tests set stand-ins, and `cfg!` leaves them and what they build out of a release.
+    let stand_ins = if cfg!(test) { THREAD_IDENTITY.with(|s| s.borrow().clone()) } else { None };
+    let Some((dns, plc)) = stand_ins else {
+        return Ok(Resolver::new(Http::new(public_only)?, system_dns(), PlcSource::default()));
+    };
+    let _guard = runtime().enter();
+    let base = Uri::parse(format!("{plc}/")).expect("a stand-in PLC directory's address");
+    Ok(Resolver::new(Http::new(false)?, Some(dns_at(dns)), PlcSource::PlcDirectory { base }))
 }
 
 /// The DNS servers the system is set to use, or `None` when its DNS settings can't be read.
@@ -45,17 +57,51 @@ pub(crate) fn system_dns() -> Option<TokioResolver> {
     TokioResolver::builder_tokio().and_then(|builder| builder.build()).ok()
 }
 
+thread_local! {
+    /// The DNS server and PLC directory this thread's lookups ask instead, wherever they are:
+    /// tests' stand-ins on this computer, so none reaches the network.
+    static THREAD_IDENTITY: RefCell<Option<(SocketAddr, String)>> = const { RefCell::new(None) };
+}
+
+/// Whether `url` is on this thread's stand-in PLC directory, which is the data server its DID
+/// documents name unless a test says otherwise: the one place on this computer a request found
+/// from a DID document goes.
+pub(crate) fn on_stand_in(url: &str) -> bool {
+    let origin = |url: &str| reqwest::Url::parse(url).map(|u| u.origin()).ok();
+    cfg!(test)
+        && THREAD_IDENTITY
+            .with(|s| s.borrow().as_ref().is_some_and(|(_, plc)| origin(plc).is_some_and(|o| origin(url) == Some(o))))
+}
+
+/// A DNS resolver asking only the server at `server`, made inside the runtime.
+fn dns_at(server: SocketAddr) -> TokioResolver {
+    let mut config = NameServerConfig::udp(server.ip());
+    config.connections[0].port = server.port();
+    TokioResolver::builder_with_config(ResolverConfig::from_name_servers(vec![config]), Default::default())
+        .build()
+        .expect("a resolver asking one server")
+}
+
 impl Resolver {
-    fn new(http: Http, dns: Option<TokioResolver>) -> Resolver {
+    fn new(http: Http, dns: Option<TokioResolver>, plc: PlcSource) -> Resolver {
         // jacquard's own DNS step asks Cloudflare's DNS over HTTPS (without its `dns` feature) and
         // its last step asks Bluesky's AppView, so of a handle it's only asked the web address.
-        let options = ResolverOptions { handle_order: vec![HandleStep::HttpsWellKnown], ..ResolverOptions::default() };
+        let options = ResolverOptions {
+            handle_order: vec![HandleStep::HttpsWellKnown],
+            plc_source: plc,
+            ..ResolverOptions::default()
+        };
         Resolver { jacquard: JacquardResolver::new(http, options), dns }
     }
 
     /// The DID `handle`'s `_atproto` TXT record names, or why DNS gives none.
     async fn dns_did(&self, handle: &str) -> std::result::Result<Did, String> {
-        let name = format!("_atproto.{handle}");
+        self.txt_did(&format!("_atproto.{handle}")).await
+    }
+
+    /// The DID the TXT record `name` names (`did=…`), or why DNS gives none: a handle's
+    /// `_atproto`, or a Lexicon authority's `_lexicon`.
+    pub(crate) async fn txt_did(&self, name: &str) -> std::result::Result<Did, String> {
         let Some(dns) = &self.dns else {
             return Err(format!("{name} wasn't looked up: this computer's DNS settings couldn't be read"));
         };
@@ -88,7 +134,7 @@ impl std::fmt::Display for HandleNotFound {
 
 impl std::error::Error for HandleNotFound {}
 
-/// The DID in a handle's TXT strings: the first `did=` one that holds a valid DID, as jacquard
+/// The DID in a TXT record's strings: the first `did=` one that holds a valid DID, as jacquard
 /// reads them.
 fn did_in(txts: impl IntoIterator<Item = String>) -> Option<Did> {
     txts.into_iter().find_map(|txt| Did::new_owned(txt.strip_prefix("did=")?).ok())

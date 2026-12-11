@@ -92,6 +92,7 @@ jobs:
               - 'about.{toml,hbs}'
               - '.github/actions/install-dist/**'
               - '.github/actions/notices/**'
+              - '.github/actions/network-lexicons/**'
               - '.github/workflows/locallibrary-scheduled.yml'
               - '!**/*.md'
             readmes:
@@ -138,6 +139,8 @@ jobs:
           tool: cargo-nextest@0.9.148
       - run: cargo nextest run -p locallibrary-core --no-default-features --locked --no-fail-fast
       - run: cargo nextest run -p locallibrary --no-default-features --locked --no-fail-fast
+      # The account's records are checked against other authorities' lexicons.
+      - uses: ./.github/actions/network-lexicons
       - run: cargo nextest run -p locallibrary --no-default-features --features account --locked --no-fail-fast
       - run: cargo clippy -p locallibrary --no-default-features --features tui,account --all-targets --locked -- -D warnings
 
@@ -396,6 +399,7 @@ jobs:
         with:
           name: listed-survivors
           path: ${{ runner.temp }}
+      - uses: ./.github/actions/network-lexicons
       # `--in-place` mutates this checkout rather than a copy of it. A step timeout, inside the job's,
       # still leaves the partial results to report and upload.
       - timeout-minutes: 90
@@ -645,6 +649,7 @@ jobs:
           path: .hegel
           key: hegel-${{ matrix.shard }}-${{ github.run_id }}
           restore-keys: hegel-${{ matrix.shard }}-
+      - uses: ./.github/actions/network-lexicons
       - run: cargo nextest run --workspace --locked --no-fail-fast --partition "$SHARD" --stress-duration 40m
       - if: ${{ !cancelled() }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
