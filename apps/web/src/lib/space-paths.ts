@@ -1,27 +1,34 @@
 /** The kinds of space with a public page, which its key addresses. */
 type SpacePageKind = 'act' | 'party' | 'venue';
 
-/** `input` as an address part: lowercase letters, numbers and dashes, at most 48. Empty when nothing's left. */
+/**
+ * `input` as an address part: lowercase letters and numbers from any script, with dashes between words, at most 48
+ * characters. Latin letters lose their accents, as people type them in addresses, while other scripts keep their marks,
+ * since there they make a different letter. Empty when nothing's left.
+ */
 export function nameSlug(input: string): string {
-	return input
+	const words = input
 		.normalize('NFKD')
-		.replace(/[̀-ͯ]/g, '')
+		.replace(/(\p{Script=Latin})[\u0300-\u036f]+/gu, '$1')
+		.normalize('NFC')
 		.toLowerCase()
 		.replace(/&/g, ' and ')
-		.replace(/[^a-z0-9]+/g, '-')
-		.replace(/^-+|-+$/g, '')
-		.slice(0, 48)
-		.replace(/-+$/g, '');
+		.replace(/[^\p{L}\p{M}\p{N}]+/gu, '-')
+		.replace(/^-+|-+$/g, '');
+
+	// Counted in characters, so a cut never splits one in two.
+	return Array.from(words).slice(0, 48).join('').replace(/-+$/g, '');
 }
 
 /**
- * `path` with `name` after it, only there to read. A name with nothing to keep leaves `path` alone, and so does one
- * that reads `new`, since `/party/<key>/new` is where a party's next event is made.
+ * `path` with `name` after it, only there to read, percent-encoded as a request's path arrives so the pages that send
+ * any other name on can compare the two. A name with nothing to keep leaves `path` alone, and so does one that reads
+ * `new`, since `/party/<key>/new` is where a party's next event is made.
  */
 function named(path: string, name: string): string {
 	const slug = nameSlug(name);
 
-	return slug && slug !== 'new' ? `${path}/${slug}` : path;
+	return slug && slug !== 'new' ? `${path}/${encodeURIComponent(slug)}` : path;
 }
 
 /**
