@@ -2027,6 +2027,10 @@ fn prop_packing_puts_the_set_on_the_other_drive(tc: TestCase) {
         panic!("nothing to pack: {}", super::app::testing::last_message(&app))
     };
     let Then::PackWhat { .. } = &p.then else { panic!("not what to pack") };
+    if name == "Packed" {
+        // The crate comes after picking playlists, which is offered while none are marked.
+        app.on_key(key_event("<end>"));
+    }
     app.on_key(key_event("<enter>"));
     let Some(Modal::Pick(p)) = &app.modal else { panic!("no drive to pack onto") };
     assert_eq!(p.items.len(), 1, "the other drive, not the one packed from");

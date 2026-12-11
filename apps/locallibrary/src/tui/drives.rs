@@ -28,11 +28,13 @@ use super::keymap::{self, Act};
 use super::palette::{Item, Picker, Then};
 
 /// What happens once a confirmed change has been made: the next step of something that takes
-/// two (saving the crate as a playlist, then packing it).
+/// two (saving the crate as a playlist, then packing it), or what to remember of it.
 #[derive(Debug, Clone)]
 pub enum After {
     /// Pack `playlist` from `source` onto `target`.
     Pack { source: PathBuf, target: PathBuf, playlist: String },
+    /// A sync copied from the drive at the path: a pack copies from it next.
+    Synced(PathBuf),
 }
 
 /// What goes onto a drive packed for a set.
@@ -40,13 +42,18 @@ pub enum After {
 pub enum PackWhat {
     /// These playlists and folders, by path.
     Playlists(Vec<String>),
+    /// Playlists and folders picked from the source's tree next.
+    Pick,
     /// The crate's tracks (from the source), saved there as a playlist first.
     Crate(Vec<String>),
     /// The crate's tracks from rekordbox's collection (their ids there), exported as a playlist
     /// of their own, named first.
     Queue(Vec<u32>),
-    /// What the target was packed with last time.
+    /// What the target was exported with last time, from rekordbox's collection.
     Again,
+    /// What the drive at the path was packed with last time, as its `pack.json` says, from
+    /// whichever drive this pack copies from.
+    Last(PathBuf, PackOptions),
 }
 
 /// How the last check went: the drives it checked, what it found, whether it knew the player
@@ -456,24 +463,28 @@ impl App {
     // Packing a set onto a drive
     // -----------------------------------------------------------------------------------------
 
-    /// Pack a set: from the drive open in the library, the marked playlists, the playlist shown
-    /// or the crate, onto another drive (`onto`, unless it's that one, or one picked). From
-    /// rekordbox's collection (open, or what the crate has from it), they're exported instead.
+    /// Pack a set: from the drive Sync copied from tonight, else the drive open in the library,
+    /// the marked playlists, the playlist shown, the crate, playlists picked from its tree or
+    /// what a drive was packed with last time, onto another drive (`onto`, when a pack can go
+    /// there, or one picked). From rekordbox's collection (open, or what the crate has from it),
+    /// they're exported instead.
     pub(super) fn pack(&mut self, onto: Option<PathBuf>) {
         let queued = self.queued_from_collection();
-        let open = self.loaded.as_ref().filter(|l| !l.stale);
-        let Some(source) = open.map(|l| l.root().to_path_buf()).or_else(|| (!queued.is_empty()).then(collection_root))
-        else {
-            self.toast("open the drive to pack from in the library first", Level::Info);
-            return;
-        };
-        let from_collection = self.exports_collection(&source);
-        let target = onto.filter(|r| *r != source);
-        let mut choices = Vec::new();
-        let mut items = Vec::new();
-        let Some(l) = open else {
+        let Some(l) = self.loaded.as_ref().filter(|l| !l.stale) else {
+            if queued.is_empty() {
+                return self.toast("open the drive to pack from in the library first", Level::Info);
+            }
+            let source = collection_root();
+            let target = onto.filter(|r| *r != source);
             return self.pack_queue_only(source, target, queued);
         };
+        let open = l.root().to_path_buf();
+        let source = self.pack_source(&open);
+        let from_collection = self.exports_collection(&source);
+        let targets = self.pack_targets(&source);
+        let target = onto.filter(self.packs_onto(&source));
+        let mut choices = Vec::new();
+        let mut items = Vec::new();
         if !self.list_marks.is_empty() {
             items.push(Item::new(format!("the marked playlists: {}", self.list_marks.join(", ")), ""));
             choices.push(PackWhat::Playlists(self.list_marks.clone()));
@@ -482,15 +493,17 @@ impl App {
             (_, Focus::Playlists) => self.playlist_state.selected().and_then(|i| l.tree.get(i)).map(|n| n.id.clone()),
             (id, _) => Some(id.clone()),
         };
-        if let Some(NodeId::Playlist(id)) = shown
-            && self.list_marks.is_empty()
-        {
-            let path = l.playlist_path(id);
-            items.push(Item::new(format!("the playlist {path}"), ""));
-            choices.push(PackWhat::Playlists(vec![path]));
+        if self.list_marks.is_empty() {
+            if let Some(NodeId::Playlist(id)) = shown {
+                let path = l.playlist_path(id);
+                items.push(Item::new(format!("the playlist {path}"), ""));
+                choices.push(PackWhat::Playlists(vec![path]));
+            }
+            items.push(Item::new("pick playlists…", ""));
+            choices.push(PackWhat::Pick);
         }
         let crated: Vec<String> =
-            (self.crate_list.items.iter()).filter(|t| t.root == source).map(|t| t.track.file_path.clone()).collect();
+            (self.crate_list.items.iter()).filter(|t| t.root == open).map(|t| t.track.file_path.clone()).collect();
         if !crated.is_empty() && !from_collection {
             let n = crated.len();
             items.push(Item::new(format!("the queue's {n} track{} (saved as a playlist first)", s(n)), "t"));
@@ -500,12 +513,18 @@ impl App {
             items.push(Item::new(queue_label(queued.len()), "t"));
             choices.push(PackWhat::Queue(queued));
         }
-        let again = match from_collection {
-            true => "what the drive was exported with last time",
-            false => "what the drive was packed with last time",
-        };
-        items.push(Item::new(again, ""));
-        choices.push(PackWhat::Again);
+        if from_collection {
+            items.push(Item::new("what the drive was exported with last time", ""));
+            choices.push(PackWhat::Again);
+        } else {
+            // A drive packed before, by what its pack.json says: onto it again, with the same.
+            let packed = target.as_ref().map_or(targets, |t| vec![t.clone()]).into_iter().filter_map(last_pack);
+            for (root, last) in packed {
+                let label = format!("last time's playlists: {}", last.playlists.join(", "));
+                items.push(Item::new(label, self.drive_label(&root)));
+                choices.push(PackWhat::Last(root, last));
+            }
+        }
         let title = format!("Pack from {} · what goes on", self.drive_label(&source));
         self.modal = Some(Modal::Pick(Picker::new(title, items, Then::PackWhat { source, target, choices })));
     }
@@ -533,18 +552,26 @@ impl App {
         self.collection_db.is_some() && source == collection_root()
     }
 
-    /// What to pack was picked: now the drive (unless it's known).
+    /// What to pack was picked: now the playlists, when they're to be picked, and the drive
+    /// (unless it's known).
     pub(super) fn pack_what(&mut self, source: PathBuf, target: Option<PathBuf>, what: PackWhat) {
-        if let Some(target) = target {
+        if let Some(target) = target.or_else(|| match &what {
+            PackWhat::Last(root, _) => Some(root.clone()),
+            _ => None,
+        }) {
             return self.pack_onto(source, target, what);
         }
-        // The collection's queue can go onto the drive open, too.
+        if let PackWhat::Pick = what {
+            return self.pick_playlists(source, None);
+        }
+        // The collection's queue can go onto the drive open, too: it adds to what's there.
         let queue = matches!(what, PackWhat::Queue(_));
-        let roots: Vec<PathBuf> =
-            self.drives.iter().map(|d| d.root.clone()).filter(|r| queue || *r != source).collect();
+        let plugged: Vec<PathBuf> = self.drives.iter().map(|d| d.root.clone()).collect();
+        let roots = if queue { plugged.clone() } else { self.pack_targets(&source) };
         if roots.is_empty() {
-            self.toast("plug in the drive to pack onto", Level::Info);
-            return;
+            let only_clones = plugged.iter().any(|r| *r != source);
+            let why = if only_clones { ": tonight's clones are synced, not packed" } else { "" };
+            return self.toast(format!("plug in the drive to pack onto{why}"), Level::Info);
         }
         let items = roots
             .iter()
@@ -585,22 +612,39 @@ impl App {
                     root: target,
                 }));
             }
-            PackWhat::Playlists(playlists) => self.plan_pack(source, target, playlists),
-            PackWhat::Again => self.plan_pack(source, target, Vec::new()),
+            PackWhat::Playlists(playlists) => {
+                self.plan_pack(source, target, PackOptions { playlists, ..Default::default() })
+            }
+            PackWhat::Pick => self.pick_playlists(source, Some(target)),
+            PackWhat::Again => self.plan_pack(source, target, PackOptions::default()),
+            PackWhat::Last(_, options) => self.plan_pack(source, target, options),
         }
     }
 
-    /// Plan packing `playlists` (none: the selection it was packed with) from `source` onto
-    /// `target`. From rekordbox's collection, it's exported.
-    pub(super) fn plan_pack(&mut self, source: PathBuf, target: PathBuf, playlists: Vec<String>) {
-        if self.exports_collection(&source) {
-            return self.plan_collection_pack(target, CollectionExportOptions { playlists, ..Default::default() });
+    /// Pick the playlists and folders to pack from the tree of the drive open, any number of
+    /// them (space marks one; enter with none marked takes the one selected).
+    fn pick_playlists(&mut self, source: PathBuf, target: Option<PathBuf>) {
+        let tree = self.loaded.as_ref().map(|l| l.playlist_tree()).unwrap_or_default();
+        if tree.is_empty() {
+            return self.toast(format!("{} has no playlists to pack", self.drive_label(&source)), Level::Info);
         }
-        let req = api::PackRequest {
-            source: source.display().to_string(),
-            target: target.display().to_string(),
-            options: PackOptions { playlists, ..Default::default() },
-        };
+        let items = tree.iter().map(|(path, folder)| Item::new(path, if *folder { "folder" } else { "" })).collect();
+        let paths: Vec<String> = tree.into_iter().map(|(path, _)| path).collect();
+        let title = format!("Pack from {} · which playlists?", self.drive_label(&source));
+        let mut p = Picker::new(title, items, Then::PackPlaylists { source, target, paths });
+        p.marks = Some(vec![false; p.items.len()]);
+        self.modal = Some(Modal::Pick(p));
+    }
+
+    /// Plan packing from `source` onto `target` as `options` say (no playlists: the selection it
+    /// was packed with from there). From rekordbox's collection, it's exported.
+    pub(super) fn plan_pack(&mut self, source: PathBuf, target: PathBuf, options: PackOptions) {
+        if self.exports_collection(&source) {
+            let options = CollectionExportOptions { playlists: options.playlists, ..Default::default() };
+            return self.plan_collection_pack(target, options);
+        }
+        let req =
+            api::PackRequest { source: source.display().to_string(), target: target.display().to_string(), options };
         self.plan(target, move |ctx| Ok(Box::new(api::pack_plan(&req, ctx)?)));
     }
 
@@ -866,4 +910,13 @@ mod tests;
 /// The pack menu's line for the crate's `n` tracks from rekordbox's collection.
 fn queue_label(n: usize) -> String {
     format!("the queue's {n} track{} from rekordbox's collection (added as a playlist)", s(n))
+}
+
+/// What the drive at `root` was packed with last time, as its `pack.json` says, as the options
+/// that pack it the same again from any drive.
+fn last_pack(root: PathBuf) -> Option<(PathBuf, PackOptions)> {
+    let r = locallibrary::pack::record(&locallibrary::Device::open(&root).ok()?).ok().flatten()?;
+    let options =
+        PackOptions { playlists: r.playlists, history: r.history, transcode: r.transcode, ..Default::default() };
+    Some((root, options))
 }

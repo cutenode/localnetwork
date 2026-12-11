@@ -1,14 +1,15 @@
 use hegel::generators as gs;
 use locallibrary::DeviceInfo;
-use locallibrary::api::{FleetDrive, FleetStatus};
+use locallibrary::api::{EditRequest, FleetDrive, FleetStatus};
 use locallibrary::error::Reason;
 use locallibrary::fleet::DriveLog;
 use ratatui::crossterm::event::KeyCode;
 use tempfile::TempDir;
 
 use super::super::app::Msg;
-use super::super::app::testing::{app_on, demo_drive, demo_drive_in, fleet, key, last_message, press, wait};
-use super::super::drives::Report;
+use super::super::app::testing::{app_on, demo_drive, demo_drive_in, fleet, key, last_message, press, say_yes, wait};
+use super::super::drives::{PackWhat, Report};
+use super::super::edits::create;
 use super::super::prepare::STEPS;
 use super::super::ui::screen;
 use super::*;
@@ -345,4 +346,110 @@ fn a_drive_is_named_by_its_letter_on_windows() {
     assert_eq!(app.drive_label(Path::new(r"F:\")), "F:");
     assert_eq!(app.drive_label(Path::new("G:")), "G:");
     assert_eq!(app.drive_label(Path::new("/Volumes/SD")), "SD");
+}
+
+/// With nothing marked, Pack starts with picking playlists from the drive's tree, any number of
+/// them, then asks for the drive: the set drive or any other, never a clone Sync takes tonight.
+/// Packed, the set drive goes tonight, and Pack then offers its last playlists, straight onto it.
+#[test]
+fn pack_picks_playlists_then_a_drive_out_of_syncs_set() {
+    let others = [other("B", Some("Home"), None), Other { export: false, ..other("SD", None, Some(Role::Set)) }];
+    let (mut app, _dir, roots) = plugged(&others);
+    let tracks: Vec<String> = app.loaded.as_ref().unwrap().library.tracks.iter().map(|t| t.file_path.clone()).collect();
+    let edits =
+        [create("Sets", true, &[]), create("Sets/Friday", false, &tracks), create("Warmup", false, &tracks[..1])];
+    let req = EditRequest { drive: roots[0].display().to_string(), edits: edits.concat(), options: Default::default() };
+    api::edit_apply(&req, &locallibrary::Ctx::silent()).unwrap();
+    app.load_library(roots[0].clone());
+    wait(&mut app, |a| a.loading.is_none());
+
+    run(&mut app, "pack");
+    let Some(Modal::Pick(p)) = &app.modal else { panic!("no picker: {}", last_message(&app)) };
+    assert_eq!(p.items.iter().map(|i| i.label.as_str()).collect::<Vec<_>>(), ["pick playlists…"]);
+    press(&mut app, "\n");
+    let Some(Modal::Pick(p)) = &app.modal else { panic!("no tree: {}", last_message(&app)) };
+    assert_eq!(p.title, "Pack from DEMO · which playlists?");
+    let listed: Vec<(&str, &str)> = p.items.iter().map(|i| (i.label.as_str(), i.detail.as_str())).collect();
+    assert_eq!(listed, [("Sets", "folder"), ("Sets/Friday", ""), ("Warmup", "")]);
+    // Two of them marked: Friday and Warmup.
+    key(&mut app, KeyCode::Down);
+    press(&mut app, " ");
+    key(&mut app, KeyCode::Down);
+    press(&mut app, " \n");
+    let Some(Modal::Pick(p)) = &app.modal else { panic!("no drives: {}", last_message(&app)) };
+    assert_eq!(p.items.iter().map(|i| i.label.as_str()).collect::<Vec<_>>(), ["SD"], "B is synced tonight");
+    press(&mut app, "\n");
+    assert!(say_yes(&mut app).starts_with("packed onto SD"), "{}", last_message(&app));
+    run(&mut app, "check");
+    assert_eq!(report(&mut app).title, "Check · DEMO, B, SD");
+
+    run(&mut app, "pack");
+    let Some(Modal::Pick(p)) = &app.modal else { panic!("no picker: {}", last_message(&app)) };
+    let listed: Vec<(&str, &str)> = p.items.iter().map(|i| (i.label.as_str(), i.detail.as_str())).collect();
+    assert_eq!(listed, [("pick playlists…", ""), ("last time's playlists: Sets/Friday, Warmup", "SD")]);
+    key(&mut app, KeyCode::End);
+    press(&mut app, "\n");
+    wait(&mut app, |a| a.job.is_none());
+    let Some(Modal::Confirm(c)) = &app.modal else { panic!("no confirm: {}", last_message(&app)) };
+    assert_eq!(c.drive, "SD");
+
+    // Out of Sync's set in the Drives step, a clone can take a pack.
+    app.modal = None;
+    app.tonight_marks.insert(roots[1].clone(), false);
+    app.pack_what(roots[0].clone(), None, PackWhat::Playlists(vec!["Warmup".into()]));
+    let Some(Modal::Pick(p)) = &app.modal else { panic!("no drives: {}", last_message(&app)) };
+    assert_eq!(p.items.iter().map(|i| i.label.as_str()).collect::<Vec<_>>(), ["B", "SD"]);
+}
+
+/// After a sync, Pack copies from the drive Sync copied from, not the drive open in the library,
+/// which may have been behind.
+#[test]
+fn pack_copies_from_the_drive_sync_copied_from() {
+    let (mut app, _dir, roots) = plugged(&[Other { export: false, ..other("B", Some("Home"), None) }]);
+    run(&mut app, "sync");
+    assert!(say_yes(&mut app).starts_with("synced"), "{}", last_message(&app));
+    app.load_library(roots[1].clone());
+    wait(&mut app, |a| a.loading.is_none());
+    assert_eq!(app.loaded.as_ref().map(|l| l.root()), Some(roots[1].as_path()));
+    run(&mut app, "pack");
+    let Some(Modal::Pick(p)) = &app.modal else { panic!("no picker: {}", last_message(&app)) };
+    assert_eq!(p.title, "Pack from DEMO · what goes on");
+}
+
+/// A pack can go onto any drive plugged in but the one it's from and the clones Sync takes
+/// tonight, whatever their lanes and marks; with none, it says what to plug in.
+#[hegel::test(test_cases = 20)]
+fn prop_a_pack_goes_onto_any_drive_but_tonights_clones(tc: hegel::TestCase) {
+    let names = ["A", "B", "C"];
+    let n = tc.draw(gs::integers::<usize>().max_value(names.len()));
+    let others: Vec<Other> = names[..n]
+        .iter()
+        .map(|&name| Other {
+            name,
+            export: true,
+            library: tc.draw(gs::sampled_from(&[Some("Home"), Some("Away"), None][..])),
+            role: tc.draw(gs::sampled_from(&[None, Some(Role::Set), Some(Role::Archive)][..])),
+            retired: false,
+        })
+        .collect();
+    let (mut app, _dir, roots) = plugged(&others);
+    let marks: Vec<Option<bool>> = others.iter().map(|_| tc.draw(gs::optional(gs::booleans()))).collect();
+    for (r, mark) in roots[1..].iter().zip(&marks) {
+        if let Some(mark) = mark {
+            app.tonight_marks.insert(r.clone(), *mark);
+        }
+    }
+    let synced = |o: &Other, mark: Option<bool>| {
+        let clone = o.library == Some("Home") && o.role.is_none();
+        clone && mark.unwrap_or(true)
+    };
+    let want: Vec<&str> = others.iter().zip(&marks).filter(|(o, m)| !synced(o, **m)).map(|(o, _)| o.name).collect();
+    app.pack_what(roots[0].clone(), None, PackWhat::Playlists(vec!["Sets".into()]));
+    if want.is_empty() {
+        let why = if n > 0 { ": tonight's clones are synced, not packed" } else { "" };
+        return assert_eq!(last_message(&app), format!("plug in the drive to pack onto{why}"));
+    }
+    let Some(Modal::Pick(p)) = &app.modal else { panic!("no drives: {}", last_message(&app)) };
+    assert_eq!(p.title, "Pack onto which drive? (what's on it is replaced)");
+    assert_eq!(p.items.iter().map(|i| i.label.as_str()).collect::<Vec<_>>(), want);
 }

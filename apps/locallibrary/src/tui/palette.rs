@@ -84,6 +84,9 @@ pub enum Then {
     PackWhat { source: PathBuf, target: Option<PathBuf>, choices: Vec<PackWhat> },
     /// Packing `what`: onto the drive picked (one per item).
     PackOnto { source: PathBuf, what: PackWhat, roots: Vec<PathBuf> },
+    /// Packing the playlists and folders at `paths` (one per item) marked, else the one chosen,
+    /// onto `target` when it's known.
+    PackPlaylists { source: PathBuf, target: Option<PathBuf>, paths: Vec<String> },
     /// Bring `playlist` back onto the drive at `root` from the snapshot picked (one per item;
     /// `None` for the newest that has it).
     Snapshot { root: PathBuf, playlist: String, snapshots: Vec<Option<String>> },
@@ -542,6 +545,13 @@ impl App {
             Then::Library { id, acts } => self.library_act(acts[i], id),
             Then::PackWhat { source, target, mut choices } => self.pack_what(source, target, choices.swap_remove(i)),
             Then::PackOnto { source, what, mut roots } => self.pack_onto(source, roots.swap_remove(i), what),
+            Then::PackPlaylists { source, target, mut paths } => {
+                let marked = p.marks.unwrap_or_default();
+                let picked: Vec<String> =
+                    paths.iter().zip(&marked).filter(|(_, m)| **m).map(|(path, _)| path.clone()).collect();
+                let picked = if picked.is_empty() { vec![paths.swap_remove(i)] } else { picked };
+                self.pack_what(source, target, PackWhat::Playlists(picked))
+            }
             Then::Snapshot { root, playlist, mut snapshots } => {
                 self.plan_restore(root, playlist, snapshots.swap_remove(i))
             }

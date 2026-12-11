@@ -358,7 +358,11 @@ needs.
   not, and sync the clones marked, the newest copied onto the rest. A step run before the drives'
   status is read waits for it; a sync then plans and asks, and planned once you've left the view it
   waits on its row as "plan ready" until you run sync again. A sync that can't tell which drive is
-  newest says "failed" on its row. The state comes
+  newest says "failed" on its row. Pack copies from the drive sync copied from (the open drive
+  when sync hasn't run) onto any drive but the clones sync takes. With no playlists marked it
+  starts with "pick playlists…", where `space` marks any of the drive's playlists and folders, and
+  a drive packed before offers last time's playlists, straight onto it. The drive packed goes
+  tonight, so check and eject take it. The state comes
   from what the player has read: how the drive stands against the store and its latest snapshot,
   whether its library's drives are identical, and the last check this run. Eject says ready only
   after a check of all of those drives found no problems and knew the player models. A write to one
@@ -378,8 +382,10 @@ needs.
   drives going tonight (Prepare's drives step), and shows the results in a panel. **Sync**
   copies the newest of its library's clones going tonight over the others, or says why none is
   newest.
-  **Pack** puts the marked playlists (`m` in the sidebar), the playlist shown or the queue (saved as
-  a playlist first) from the drive open in the library onto it, for a set. **Restore** brings back a
+  **Pack** puts the marked playlists (`m` in the sidebar), the playlist shown, playlists picked
+  from the tree, last time's or the queue (saved as a playlist first) onto it, for a set, from the
+  drive open in the library or the one sync copied from. A clone sync takes tonight is never
+  packed onto. **Restore** brings back a
   playlist or folder from a snapshot picked from its library's. **Replay** makes recorded edits
   again, **undo** takes its last change back (`u` undoes the last change made this run, on whichever
   drive it was made to, which may not be the selected one), and **eject** unmounts it and powers it
