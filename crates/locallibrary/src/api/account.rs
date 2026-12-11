@@ -144,6 +144,7 @@ pub fn account_check(store_root: &Path, ctx: &Ctx<'_>) -> Result<AccountInfo> {
 }
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct TealPlaysRequest {
     pub on: bool,
 }
@@ -164,6 +165,7 @@ pub fn teal_plays_set(store_root: &Path, req: &TealPlaysRequest) -> Result<TealP
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct TealListen {
     /// The track, as a set keeps one.
     pub track: crate::sets::SetEntry,

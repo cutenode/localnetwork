@@ -9698,6 +9698,7 @@
     },
     "TealPlaysRequest": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "on": {
           "type": "boolean"
@@ -9714,6 +9715,7 @@
     },
     "TealListen": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "track": {
           "$ref": "#/$defs/SetEntry",
