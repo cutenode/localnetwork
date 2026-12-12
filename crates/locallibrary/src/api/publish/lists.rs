@@ -33,7 +33,6 @@ pub struct PlaylistPublishRequest {
 /// The playlist `req` names as a record: shared under the key kept for it (see [`lists::playlist_key`]), or as the DJ's Picks.
 /// Tracks the profile hides go out unidentified. Planned signed out, it can only be looked at.
 pub fn playlist_publish_plan(store_root: &Path, req: &PlaylistPublishRequest) -> Result<PlannedPublish> {
-    publish::available(store_root)?;
     let prefs = Store::open(store_root).ok().map(|s| ProfilePrefs::load(&s)).transpose()?.unwrap_or_default();
     let (_, _, lib) = LibraryCache::none().read(&req.library)?;
     let list =

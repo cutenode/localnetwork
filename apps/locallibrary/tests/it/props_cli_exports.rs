@@ -323,13 +323,13 @@ fn prop_the_collection_prints_what_its_json_says(tc: TestCase) {
 
     let limit = tc.draw(gs::integers::<usize>().min_value(1).max_value(5)).to_string();
     let (tracks, out) = both(&["tracks", "-n", &limit, "--sort", "-bpm"]);
-    let tracks = tracks.as_array().unwrap();
+    let tracks = tracks["result"].as_array().unwrap();
     assert!(tracks.len() <= limit.parse().unwrap());
     for t in tracks {
         assert!(out.contains(t["title"].as_str().unwrap()), "{t}: {out}");
     }
     let (lists, out) = both(&["playlists"]);
-    for l in lists.as_array().unwrap() {
+    for l in lists["result"].as_array().unwrap() {
         assert!(out.contains(l["name"].as_str().unwrap()), "{l}: {out}");
     }
     // A playlist the collection hasn't got, and a plugin's library source that isn't one.
