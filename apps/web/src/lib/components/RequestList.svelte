@@ -43,7 +43,7 @@
 		{/each}
 	</ul>
 {:else}
-	<EmptyState title="No review requests yet" body="New projects, claims and profile changes you ask staff for show up here.">
-		<Button variant="secondary" size="sm" href="/dashboard/projects/new">List a project</Button>
+	<EmptyState title="No review requests yet" body="Claims and listings you ask staff for show up here.">
+		<Button variant="secondary" size="sm" href="/dashboard/profile">Your profile</Button>
 	</EmptyState>
 {/if}

@@ -1,0 +1,82 @@
+name: Tracking issue
+description: >-
+  Keeps one open issue about something that's wrong: finds the open issue with `label` and one of
+  `titles`, then closes it when `resolved`, or comments on it, or opens it, with `body`. An empty
+  `body` leaves it alone, so with neither it only finds it (`number`). Needs `issues: write`, or
+  `issues: read` to find it only.
+
+inputs:
+  label:
+    description: The label it's found by, added when it's opened.
+    required: true
+  title:
+    description: The title it's opened with.
+    required: true
+  titles:
+    description: The titles an open one may have, one a line. Empty is `title` alone.
+    default: ""
+  labels:
+    description: More labels for an issue it opens, one a line.
+    default: ""
+  resolved:
+    description: Whether what it's about is fixed, which closes it with `closing`.
+    default: "false"
+  closing:
+    description: The comment it's closed with.
+    default: ""
+  body:
+    description: What's wrong, for the issue it opens and a comment on the open one. Empty leaves it alone.
+    default: ""
+  comment:
+    description: >-
+      When set, the open issue's body is kept as `body` instead: one that differs is replaced, with
+      this as a comment, and one that doesn't is left alone.
+    default: ""
+
+outputs:
+  number:
+    description: The open issue's number, empty when none was open.
+    value: ${{ steps.issue.outputs.number }}
+
+runs:
+  using: composite
+  steps:
+    # tools/policy/tracking-issue.test.ts runs this step against a stand-in for gh.
+    - id: issue
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        LABEL: ${{ inputs.label }}
+        TITLE: ${{ inputs.title }}
+        TITLES: ${{ inputs.titles }}
+        LABELS: ${{ inputs.labels }}
+        RESOLVED: ${{ inputs.resolved }}
+        CLOSING: ${{ inputs.closing }}
+        BODY: ${{ inputs.body }}
+        COMMENT: ${{ inputs.comment }}
+      run: |
+        issue=$(gh issue list --label "$LABEL" --state open --limit 100 --json number,title \
+          | jq --arg titles "${TITLES:-$TITLE}" 'first(.[] | select(.title as $t | any($titles | split("\n")[]; . == $t)) | .number) // empty')
+        echo "number=$issue" >> "$GITHUB_OUTPUT"
+        if [ "$RESOLVED" = true ]; then
+          if [ -n "$issue" ]; then
+            gh issue close "$issue" --comment "$CLOSING"
+          fi
+          exit 0
+        fi
+        if [ -z "$BODY" ]; then
+          exit 0
+        fi
+        if [ -z "$issue" ]; then
+          args=(--title "$TITLE" --label "$LABEL")
+          while IFS= read -r label; do
+            if [ -n "$label" ]; then args+=(--label "$label"); fi
+          done <<< "$LABELS"
+          gh issue create "${args[@]}" --body "$BODY"
+        elif [ -z "$COMMENT" ]; then
+          gh issue comment "$issue" --body "$BODY"
+        elif [ "$(gh issue view "$issue" --json body --jq .body)" != "$BODY" ]; then
+          gh issue edit "$issue" --body "$BODY"
+          gh issue comment "$issue" --body "$COMMENT"
+        fi

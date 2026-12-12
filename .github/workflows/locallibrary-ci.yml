@@ -466,22 +466,14 @@ jobs:
           cargo llvm-cov nextest-archive --workspace --locked --archive-file "$RUNNER_TEMP/base.tar.zst"
           "$RUNNER_TEMP/measure-archive.sh" "$RUNNER_TEMP/base.tar.zst" "$PWD/target/budgets-base"
           git checkout -q --detach "$head"
+      - if: github.event_name == 'pull_request'
+        uses: ./.github/actions/budget-base
       # `shell: bash` adds pipefail, so tee doesn't hide a failed check.
       - if: github.event_name == 'pull_request'
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          # The pull request's commits' Budget-Raise trailers, and its body, from the API: a body
-          # edited since this run's event wouldn't be in it.
-          {
-            git log --format='%(trailers:key=Budget-Raise)' HEAD^1..HEAD
-            gh api "repos/$GH_REPO/pulls/$NUMBER" --jq '.body // ""'
-          } > "$RUNNER_TEMP/raises.md"
           node tools/budgets/cli.ts check pull-request target/budgets-base target/budgets "$RUNNER_TEMP/raises.md" | tee -a "$GITHUB_STEP_SUMMARY"
-          node tools/budgets/cli.ts raises HEAD^1 "$RUNNER_TEMP/raises.md"
+          node tools/budgets/cli.ts raises HEAD^1 "$RUNNER_TEMP/raises.md" | tee -a "$GITHUB_STEP_SUMMARY"
       # Under the run's own commit: for a group, the commit main becomes, so it's main's measurement.
       # The repository's default retention, so a quiet stretch on main doesn't leave pull requests
       # without a base.
@@ -596,29 +588,10 @@ jobs:
         with:
           path: target/budgets
           key: ${{ steps.key.outputs.key }}
-      # A merge queue group's base, how many pull requests it adds to it, and their commits' Budget-Raise
-      # trailers and bodies, or a pull request's base, trailers and body.
       - id: base
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          EVENT: ${{ github.event_name }}
-          NUMBER: ${{ github.event.pull_request.number }}
-          GROUP_BASE: ${{ inputs.group-base }}
-        run: |
-          if [ "$EVENT" = merge_group ]; then base=$GROUP_BASE; else base=$(git rev-parse HEAD^1); fi
-          git log --format='%(trailers:key=Budget-Raise)' "$base..HEAD" > "$RUNNER_TEMP/raises.md"
-          if [ "$EVENT" = merge_group ]; then
-            numbers=$(git log --first-parent --merges --format=%s "$base..HEAD" | sed -n 's/^Merge pull request #\([0-9]*\) .*/\1/p')
-            for number in $numbers; do gh api "repos/$GH_REPO/pulls/$number" --jq '.body // ""' >> "$RUNNER_TEMP/raises.md"; done
-            entries=$(git rev-list --first-parent --merges --count "$base..HEAD")
-          else
-            # From the API: a body edited since this run's event wouldn't be in it.
-            if [ "$EVENT" = pull_request ]; then gh api "repos/$GH_REPO/pulls/$NUMBER" --jq '.body // ""' >> "$RUNNER_TEMP/raises.md"; fi
-            entries=1
-          fi
-          echo "sha=$base" >> "$GITHUB_OUTPUT"
-          echo "entries=$entries" >> "$GITHUB_OUTPUT"
+        uses: ./.github/actions/budget-base
+        with:
+          group-base: ${{ inputs.group-base }}
       - id: baseline
         env:
           GH_TOKEN: ${{ github.token }}
@@ -781,6 +754,7 @@ jobs:
       - uses: ./.github/actions/fuzz-artifact
         with:
           name: fuzz-corpus
+          workflow: locallibrary-scheduled.yml
           path: fuzz/corpus
       - uses: ./.github/actions/fuzz
         with:
@@ -821,6 +795,7 @@ jobs:
         uses: ./.github/actions/fuzz-artifact
         with:
           name: fuzz-corpus
+          workflow: locallibrary-scheduled.yml
           path: fuzz/corpus
       # The seeds alone reach less than the corpus the weekly numbers are of, so without it there's
       # nothing to compare with.
@@ -828,6 +803,7 @@ jobs:
         uses: ./.github/actions/fuzz-artifact
         with:
           name: fuzz-coverage
+          workflow: locallibrary-scheduled.yml
           path: ${{ runner.temp }}/fuzz-coverage-last
       - uses: ./.github/actions/fuzz-coverage
         with:

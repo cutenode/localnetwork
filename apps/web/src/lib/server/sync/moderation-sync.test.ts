@@ -54,8 +54,8 @@ describe('syncing the moderation space into an empty database', () => {
 
 			await host.put(ROOT, COLLECTION.request, '3req', {
 				$type: COLLECTION.request,
-				kind: 'create',
-				profile: { name: 'Filed', kind: 'solo', genres: ['techno'], location: { city: 'Berlin', country: 'DE' } },
+				kind: 'list',
+				listing: { subject: `at://${ALICE}/${COLLECTION.profile}/self` },
 				onBehalfOf: ALICE,
 				createdAt
 			});

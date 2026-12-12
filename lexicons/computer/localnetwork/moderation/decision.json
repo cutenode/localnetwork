@@ -10,26 +10,50 @@
 				"type": "object",
 				"required": ["request", "requester", "outcome", "decidedBy", "createdAt"],
 				"properties": {
-					"request": { "type": "string", "format": "at-uri" },
-					"requestCid": { "type": "string", "format": "cid" },
-					"requester": { "type": "string", "format": "did" },
-					"outcome": { "type": "string", "maxLength": 32, "knownValues": ["approved", "rejected", "changesRequested"] },
-					"reason": { "type": "string", "maxLength": 10000, "maxGraphemes": 1000 },
+					"request": {
+						"type": "string",
+						"format": "at-uri"
+					},
+					"requestCid": {
+						"type": "string",
+						"format": "cid"
+					},
+					"requester": {
+						"type": "string",
+						"format": "did"
+					},
+					"outcome": {
+						"type": "string",
+						"maxLength": 32,
+						"knownValues": ["approved", "rejected", "changesRequested"]
+					},
+					"reason": {
+						"type": "string",
+						"maxLength": 10000,
+						"maxGraphemes": 1000
+					},
 					"langs": {
 						"type": "array",
 						"description": "The languages the reason is written in.",
 						"maxLength": 3,
-						"items": { "type": "string", "format": "language" }
+						"items": {
+							"type": "string",
+							"format": "language"
+						}
 					},
-					"decidedBy": { "type": "string", "format": "did" },
-					"project": { "type": "string", "format": "at-uri" },
-					"projectRevision": { "type": "integer", "minimum": 1 },
+					"decidedBy": {
+						"type": "string",
+						"format": "did"
+					},
 					"listing": {
 						"type": "string",
 						"format": "at-uri",
 						"description": "The listing an approved list request made, like a computer.localnetwork.listing.profile record."
 					},
-					"createdAt": { "type": "string", "format": "datetime" }
+					"createdAt": {
+						"type": "string",
+						"format": "datetime"
+					}
 				}
 			}
 		}

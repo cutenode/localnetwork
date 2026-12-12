@@ -7,6 +7,7 @@ import { HappyViewClient, HappyViewError } from '../happyview/client';
 import { IndexedRepo } from '../happyview/indexed';
 import { silentLogger } from '../logger';
 import { createTestServices, ROOT } from '../testing/core';
+import { listedDj } from '../testing/performers';
 import { VerificationService } from './verifications';
 
 const ADMIN = 'did:plc:admin';
@@ -29,16 +30,12 @@ describe('VerificationService', () => {
 	const rootRecords = () => [...t.net.records.values()].filter((record) => record.uri.includes(`/${VERIFICATION}/`));
 
 	beforeEach(async () => {
-		t = await createTestServices({ admins: [ADMIN], capable: [ADMIN, MOD] });
+		t = await createTestServices({ admins: [ADMIN], capable: [ADMIN, MOD, DJ] });
 		const admin = await t.viewer(ADMIN);
 		await t.staff.grant(admin, MOD, 'moderator');
 
-		const project = await t.projectAdmin.create({
-			actor: admin,
-			profile: { name: 'Neon Tide', kind: 'solo', genres: ['techno'], location: { city: 'Berlin', country: 'DE' } }
-		});
-
-		await t.projectAdmin.setManagers({ actor: admin, project, managers: [DJ] });
+		// Staff list the DJ, which makes them a performer here.
+		await listedDj(t, ADMIN, DJ, { name: 'Neon Tide' });
 	});
 	afterEach(async () => {
 		vi.restoreAllMocks();
@@ -89,14 +86,14 @@ describe('VerificationService', () => {
 		await expect(t.verifications.grant(admin, DJ)).rejects.toThrow('@neon.example is already verified');
 	});
 
-	it("verifies only project managers, even when HappyView has the account's display name", async () => {
+	it("verifies only performers, even when HappyView has the account's display name", async () => {
 		t.handles.set(MOD, 'mod.example');
 		await t.net
 			.client(MOD)
 			.putRecord({ collection: BSKY_PROFILE, rkey: 'self', record: { $type: BSKY_PROFILE, displayName: 'Mod' } });
 
 		await expect(t.verifications.grant(await t.viewer(ADMIN), MOD)).rejects.toEqual(
-			new UserError('Only project managers can be verified')
+			new UserError('Only performers can be verified')
 		);
 		expect(rootRecords()).toEqual([]);
 		expect(await t.verifications.live(MOD)).toEqual({ handle: 'mod.example', displayName: 'Mod' });
@@ -192,7 +189,7 @@ describe('VerificationService', () => {
 	it("reads a handle that can't be resolved as none, and won't verify the account", async () => {
 		await identify('neon.example', 'Neon Tide');
 
-		const unresolvable = new VerificationService(t.core, t.indexedRepo, t.projects, {
+		const unresolvable = new VerificationService(t.core, t.indexedRepo, t.performerRegistry, {
 			resolve: async () => {
 				throw new Error('no DID document');
 			}
@@ -212,7 +209,7 @@ describe('VerificationService', () => {
 				silentLogger,
 				0
 			),
-			t.projects,
+			t.performerRegistry,
 			{ resolve: async () => ({ handle: 'neon.example' }) }
 		);
 

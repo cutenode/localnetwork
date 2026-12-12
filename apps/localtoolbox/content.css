@@ -236,6 +236,33 @@
 	white-space: nowrap;
 }
 
+/* While it says the walk followed someone on Spotify (content.ts saveGate): seen
+   too, in a corner, in the Download button's colors. */
+.tbx-status.tbx-status.tbx-status--shown {
+	position: fixed;
+	right: 16px;
+	bottom: 16px;
+	z-index: 2147483647;
+	width: auto;
+	height: auto;
+	margin: 0;
+	padding: 8px 12px;
+	border-radius: 8px;
+	overflow: visible;
+	clip-path: none;
+	background: oklch(0.72 0.17 68);
+	color: oklch(0.16 0.02 68);
+	font:
+		600 12px/16px -apple-system,
+		BlinkMacSystemFont,
+		'Segoe UI',
+		Roboto,
+		Helvetica,
+		Arial,
+		sans-serif;
+	box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+}
+
 /* Doubled class selectors, here and on the three variants below: this element
    is the extension's, but the page's own rules can still reach it by tag.
    SoundCloud's More menu styles `button`s inside it, and its rows style their

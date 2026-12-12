@@ -24,7 +24,7 @@ pub(super) use player::*;
 pub(super) use shell::Density;
 use shell::{Shell, draw_too_small};
 pub(super) use strip::DeckWaves;
-use strip::{draw_overview, draw_strip, keep_waves};
+use strip::{after_mark, draw_overview, draw_strip, keep_waves, mark};
 
 use ratatui::Frame;
 

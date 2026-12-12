@@ -514,6 +514,24 @@ fn a_rename_waits_for_a_look_to_finish() {
     assert_eq!(fs::read(&path).unwrap(), b"new");
 }
 
+/// A file someone else has open is replaced all the same, and their handle goes on reading what
+/// it opened. Regression: on Windows the rename failed ("Access is denied") while another process
+/// had the file open, so a `drive verify` beside the sidecar, whose watcher opens the store's
+/// `drives.json` every second, failed now and then.
+#[test]
+fn a_file_open_elsewhere_is_replaced() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("drives.json");
+    fs::write(&path, b"old").unwrap();
+    // Opened as another process opens it: not a look `unreplaced` takes.
+    let mut open = File::open(&path).unwrap();
+    write_atomic(&path, b"new").unwrap();
+    assert_eq!(fs::read(&path).unwrap(), b"new");
+    let mut held = Vec::new();
+    std::io::Read::read_to_end(&mut open, &mut held).unwrap();
+    assert_eq!(held, b"old");
+}
+
 /// One thread reads a JSON file while another writes it over and over: every read finds the file
 /// whole, and every write lands. Regression: on Windows a rename over the file while a read held
 /// it open failed ("Access is denied"), as a plugin's settings changed while its service ran.

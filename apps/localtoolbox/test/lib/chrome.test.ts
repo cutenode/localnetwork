@@ -6,6 +6,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createChrome, type ChromeMock, type TabStub } from '../helpers/chrome.ts';
 import { SOUNDCLOUD_TAB } from '../helpers/panel.ts';
+import { settle } from '../helpers/flush.ts';
 
 declare const chrome: ChromeMock;
 
@@ -68,6 +69,26 @@ describe('a tab sent out through a sign-in', () => {
 			url: urls[Math.min(at++, urls.length - 1)]
 		}));
 	};
+
+	// First, and on the fake clock: a wait that never stopped looking, or never
+	// looked again, fails here once the timeout has passed, where the tests
+	// below would wait on it until their own timeout. The tab closes after the
+	// last look, so one look too many is a no without the tab taken away.
+	it('looks the timeout over the interval times, and no more', async () => {
+		vi.useFakeTimers();
+		const { roundTrip } = await fresh();
+		const looks = 100;
+
+		for (let i = 0; i < looks; i++) chrome.tabs.get.mockResolvedValueOnce({ id: 99 });
+		chrome.tabs.get.mockRejectedValue(new Error('No tab with id'));
+
+		const trip = roundTrip('https://accounts.spotify.com/authorize', { ...TRIP, every: 2 });
+		await vi.advanceTimersByTimeAsync(TRIP.timeout);
+
+		expect(await settle(trip)).toEqual({ status: 'fulfilled', value: false });
+		expect(chrome.tabs.get).toHaveBeenCalledTimes(looks);
+		expect(chrome.tabs.remove).toHaveBeenCalledWith(99);
+	});
 
 	it('says so when it comes back, and takes the tab away with it', async () => {
 		const { roundTrip } = await fresh();

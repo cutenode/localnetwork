@@ -38,10 +38,10 @@
 
 	const requests = [
 		request('claim', { status: 'changes_requested', decision: { at: hoursAgo(50), by: null, reason: 'One more link?' }, rkey: 'c' }),
-		request('create', { updatedAt: hoursAgo(72), rkey: 'a', uri: 'at://a' }),
+		request('claim', { updatedAt: hoursAgo(72), rkey: 'a', uri: 'at://a' }),
 		request('list', { updatedAt: hoursAgo(24), rkey: 'b' }),
-		request('create', { status: 'approved', decision: { at: hoursAgo(900), by: null, reason: null }, rkey: 'd', uri: 'at://d' }),
-		request('create', { status: 'withdrawn', updatedAt: hoursAgo(9000), rkey: 'e', uri: 'at://e' })
+		request('list', { status: 'approved', decision: { at: hoursAgo(900), by: null, reason: null }, rkey: 'd', uri: 'at://d' }),
+		request('claim', { status: 'withdrawn', updatedAt: hoursAgo(9000), rkey: 'e', uri: 'at://e' })
 	];
 
 	const held = (kind: HeldRecordView['kind'], uri: string): HeldRecordView => ({ uri, kind, title: 'A record', excerpt: null, createdAt: hoursAgo(4) });

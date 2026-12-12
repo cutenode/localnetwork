@@ -135,7 +135,7 @@ flowchart LR
   Queue[("queue<br/>chrome.storage.session")]
   Header["count in every header"]
   Sheet["the queue sheet"]
-  Tools["playlist to text and<br/>Downloader, as a source"]
+  Tools["Playlist to text and<br/>Downloader, as a source"]
   Add["Manager and artists add bars"]
   Rows["Manager list button,<br/>Downloader's in the queue, hide queued"]
   Page["queue button on the page"]
@@ -167,7 +167,7 @@ flowchart TD
   Sheet["Queue sheet"]
   MarkAll["mark the batch"]
   TakeOut["take the marked out"]
-  Send["send to playlist to text<br/>or the Downloader"]
+  Send["send to Playlist to text<br/>or the Downloader"]
   RowCheck["a row's check button"]
   RowX["a row's remove button"]
   Clear["clear, asks once more"]
@@ -201,8 +201,8 @@ flowchart LR
   Down["downloads<br/>email, name, mark"]
   Badges["search badges<br/>switches, sites you add"]
   Look["appearance<br/>theme, title case"]
-  Data["your data"]
   About["about<br/>version, report a bug"]
+  Data["your data"]
   Settings[("settings<br/>chrome.storage.local")]
   Prefs[("pref keys<br/>localStorage")]
   Content["Content script, in every tab"]
@@ -216,8 +216,8 @@ flowchart LR
   Badges --> Prefs
   Look --> Prefs
   Prefs --> Pages
-  Data <--> File
   About --> Bug
+  Data <--> File
 ```
 
 Source: [`src/lib/components/SettingsSheet.svelte`](../../src/lib/components/SettingsSheet.svelte), [`src/lib/settings.svelte.ts`](../../src/lib/settings.svelte.ts), [`src/lib/downloader.svelte.ts`](../../src/lib/downloader.svelte.ts), [`src/lib/search-sites.svelte.ts`](../../src/lib/search-sites.svelte.ts), [`src/lib/components/SearchSiteForm.svelte`](../../src/lib/components/SearchSiteForm.svelte), [`src/lib/components/StateTransfer.svelte`](../../src/lib/components/StateTransfer.svelte), [`src/lib/bug-report.ts`](../../src/lib/bug-report.ts)

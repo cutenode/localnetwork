@@ -25,8 +25,6 @@ export default {
 				dj: Promise.resolve(row === MEMBERS ? [NEON_DJ, KAI] : [NEON_DJ]),
 				isManager: false,
 				saved: null,
-				pendingClaim: null,
-				pendingUpdate: null,
 				follow: Promise.resolve({ followers: 0, following: false })
 			},
 			form: null

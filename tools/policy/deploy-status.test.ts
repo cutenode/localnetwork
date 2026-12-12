@@ -1,38 +1,15 @@
-import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { parse } from 'yaml';
+import { load, runSteps, type Step, standIns } from './run-steps.ts';
 
-const repo = resolve(import.meta.dirname, '../..');
+const steps = load<{ jobs: { issue: { steps: Step[] } } }>('.github/workflows/deploy-status.yml').jobs.issue.steps;
 
-const workflow = parse(readFileSync(resolve(repo, '.github/workflows/deploy-status.yml'), 'utf8'));
+// GitHub, as the steps use it through gh: `issue list` answers with ISSUES, and every other call is
+// recorded.
+const gh = standIns();
 
-const step = workflow.jobs.issue.steps[0];
+afterAll(gh.remove);
 
-// GitHub, as the step uses it through gh: `issue list` answers with ISSUES, and every other call is
-// written to CALLS, one JSON array of arguments a line.
-const bin = mkdtempSync(join(tmpdir(), 'deploy-status-'));
-
-const calls = join(bin, 'calls');
-
-afterAll(() => rmSync(bin, { recursive: true, force: true }));
-
-writeFileSync(
-	join(bin, 'gh'),
-	[
-		'#!/usr/bin/env node',
-		'const args = process.argv.slice(2);',
-		"if (args[0] === 'issue' && args[1] === 'list') process.stdout.write(process.env.ISSUES);",
-		"else require('node:fs').appendFileSync(process.env.CALLS, JSON.stringify(args) + '\\n');",
-		''
-	].join('\n')
-);
-
-chmodSync(join(bin, 'gh'), 0o755);
-
-beforeEach(() => rmSync(calls, { force: true }));
+beforeEach(gh.reset);
 
 const SERVER = 'https://github.com';
 
@@ -47,31 +24,23 @@ const OPEN = { number: 806, title: 'Production deploy skipped or failed' };
 // Another issue labelled ci, such as a weekly run's.
 const WEEKLY = { number: 790, title: 'Weekly locallibrary-scheduled run failed' };
 
-/** Runs the workflow's own step as the runner does, for Railway's status, with these issues open. */
+/** Runs the workflow's own steps as the runner does, for Railway's status, with these issues open. */
 const run = (STATE: string, DESCRIPTION: string, open: { number: number; title: string }[], MESSAGE = MERGE) => {
-	execFileSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', step.run], {
-		env: {
-			PATH: `${bin}:${process.env.PATH}`,
-			CALLS: calls,
-			ISSUES: JSON.stringify(open),
-			GH_REPO: 'cutenode/localnetwork',
-			STATE,
-			DESCRIPTION,
-			SHA,
-			MESSAGE,
-			TARGET,
-			SERVER,
-			TITLE: step.env.TITLE
+	runSteps(
+		steps,
+		{ ...gh.env, ISSUES: JSON.stringify(open) },
+		{
+			'github.repository': 'cutenode/localnetwork',
+			'github.server_url': SERVER,
+			'github.event.state': STATE,
+			'github.event.description': DESCRIPTION,
+			'github.event.sha': SHA,
+			'github.event.commit.commit.message': MESSAGE,
+			'github.event.target_url': TARGET
 		}
-	});
+	);
 
-	// SAFETY: the stand-in gh above writes each line as JSON.stringify of its string arguments.
-	return existsSync(calls)
-		? readFileSync(calls, 'utf8')
-				.trim()
-				.split('\n')
-				.map((line) => JSON.parse(line) as string[])
-		: [];
+	return gh.calls();
 };
 
 const commit = `${SERVER}/cutenode/localnetwork/commit/${SHA}`;

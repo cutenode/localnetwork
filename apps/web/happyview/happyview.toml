@@ -7,14 +7,16 @@
 # deploy ignores it.
 version = "3.0.0-beta.25"
 
+# Exact versions, not a channel: a newer plugin can need a newer HappyView than the one above (the TypeScript
+# interpreter's 1.0.0-beta.3 imports `host_cache_refresh`, which 3.0.0-beta.25 lacks). The registry drops old
+# betas, so `--locked` fails once a pinned one is gone, and the fix is a version that's still listed and loads.
 [interpreters]
-typescript = { did = "did:plc:mo7vq4jbioxwafy5zkcc3eux", name = "happyview-typescript", channel = "beta" }
+typescript = { did = "did:plc:mo7vq4jbioxwafy5zkcc3eux", name = "happyview-typescript", version = "1.0.0-beta.2" }
 
-# The versions production runs.
 [libraries]
-"happyview.db" = { did = "did:plc:mo7vq4jbioxwafy5zkcc3eux", name = "happyview-db", version = "1.0.0-beta.1" }
-"happyview.http" = { did = "did:plc:mo7vq4jbioxwafy5zkcc3eux", name = "happyview-http", version = "1.0.0-beta.1" }
-"happyview.sql" = { did = "did:plc:mo7vq4jbioxwafy5zkcc3eux", name = "happyview-sql", version = "1.0.0-beta.1" }
+"happyview.db" = { did = "did:plc:mo7vq4jbioxwafy5zkcc3eux", name = "happyview-db", version = "1.0.0-beta.3" }
+"happyview.http" = { did = "did:plc:mo7vq4jbioxwafy5zkcc3eux", name = "happyview-http", version = "1.0.0-beta.3" }
+"happyview.sql" = { did = "did:plc:mo7vq4jbioxwafy5zkcc3eux", name = "happyview-sql", version = "1.0.0-beta.3" }
 
 # Other authorities' lexicons, tracked from the network and never copied here: the collections the dashboard's record
 # scripts handle (the deploy uploads those), and the definitions ours refer to.

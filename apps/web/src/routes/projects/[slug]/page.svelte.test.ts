@@ -47,8 +47,6 @@ it('renders a record that repeats genres, highlights, links, and mixes', async (
 			dj: Promise.resolve([]),
 			isManager: false,
 			saved: null,
-			pendingClaim: null,
-			pendingUpdate: null,
 			follow: Promise.resolve({ followers: 0, following: false })
 		},
 		form: null
@@ -84,8 +82,6 @@ const base = {
 	managers: [{ did: 'did:plc:neon', handle: 'neon.test' }],
 	isManager: false,
 	saved: null,
-	pendingClaim: null,
-	pendingUpdate: null,
 	follow: Promise.resolve({ followers: 0, following: false }),
 	dj: Promise.resolve([])
 };
@@ -170,12 +166,10 @@ it('shows managers what visitors see: no nudges', async () => {
 
 	await expect.element(page.getByRole('link', { name: 'Propose changes' })).not.toBeInTheDocument();
 	await expect.element(page.getByRole('heading', { name: 'Show how you play' })).not.toBeInTheDocument();
-	await expect
-		.element(page.getByRole('link', { name: 'Manage', exact: true }))
-		.toHaveAttribute('href', '/dashboard/projects/neon-tide');
+	await expect.element(page.getByRole('link', { name: 'Manage', exact: true })).not.toBeInTheDocument();
 });
 
-it("links staff who don't manage it to the staff console, and nobody else", async () => {
+it('offers someone else an inquiry, and nobody a Manage link or a claim', async () => {
 	const moderator: Viewer = { ...neonViewer, did: 'did:plc:mod', roles: ['moderator'], isStaff: true };
 
 	const { rerender } = await render(Page, {
@@ -184,17 +178,13 @@ it("links staff who don't manage it to the staff console, and nobody else", asyn
 		form: null
 	});
 
-	await expect
-		.element(page.getByRole('link', { name: 'Manage', exact: true }))
-		.toHaveAttribute('href', '/admin/projects/neon-tide');
+	await expect.element(page.getByRole('link', { name: 'Manage', exact: true })).not.toBeInTheDocument();
 
 	await rerender({ data: { ...base, viewer: { ...neonViewer, did: 'did:plc:pat' } } });
 	await expect
 		.element(page.getByRole('link', { name: 'Send inquiry' }))
 		.toHaveAttribute('href', '/dashboard/bookings/new?project=neon-tide');
-	await expect
-		.element(page.getByRole('link', { name: 'Request to co-manage' }))
-		.toHaveAttribute('href', '/dashboard/claim/neon-tide');
+	await expect.element(page.getByRole('link', { name: 'Request to co-manage' })).not.toBeInTheDocument();
 	await expect.element(page.getByRole('link', { name: 'Manage', exact: true })).not.toBeInTheDocument();
 
 	await rerender({ data: base });

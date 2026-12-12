@@ -168,10 +168,6 @@ export async function createTestServices(
 	/** Each account's handle, as the identity resolver would report it once checked both ways. */
 	const handles = new Map<string, string>();
 
-	const verifications = new VerificationService(core, indexedRepo, projects, {
-		resolve: async (did) => ({ handle: handles.get(did) ?? null })
-	});
-
 	const listings = new ListingWriter(core, flags, {
 		performer: performerListingSource(db),
 		venue: venueListingSource(db),
@@ -210,6 +206,11 @@ export async function createTestServices(
 
 	const shows = new ShowService(core, performerRegistry, directory, indexedRepo, 0);
 	const bookingDetails = new BookingDetailsService(core, performerRegistry);
+
+	const verifications = new VerificationService(core, indexedRepo, performerRegistry, {
+		resolve: async (did) => ({ handle: handles.get(did) ?? null })
+	});
+
 	const spaceJoins = new SpaceJoins(core, sharedSpaces, new RateLimiter(30, 30 / 60));
 	const parties = new PartyService(core, sharedSpaces);
 	const venues = new VenueService(core, sharedSpaces, new RateLimiter(30, 30 / 60));
@@ -245,7 +246,7 @@ export async function createTestServices(
 		new RateLimiter(30, 30 / 60)
 	);
 
-	const requests = new RequestService(core, projects, profiles, djListings, venues, sharedSpaces, unclaimedDjs);
+	const requests = new RequestService(core, profiles, djListings, venues, sharedSpaces, unclaimedDjs);
 	const heldRecords = new HeldRecords(core, requests, performerRegistry, new RateLimiter(30, 30 / 60));
 
 	await ensureRootSpaces(core);

@@ -226,6 +226,36 @@ export type SessionStore = SessionArea & PopupSession;
  */
 type ReadBack<Area> = { [Key in keyof Area]: Area[Key] };
 
+/**
+ * Holds the next read of an area (of `key`, where one is named) open: it takes what is stored now,
+ * but answers only once `release` is called. `reached` settles when that read starts. That is how a
+ * test lands a write while a store's first read is out.
+ */
+export function holdNextRead(chrome: ChromeMock, area: AreaName = 'local', key?: string) {
+	const get = chrome.storage[area].get;
+	const read = get.getMockImplementation()!;
+	let release = () => {};
+
+	let reach = () => {};
+
+	const released = new Promise<void>((resolve) => (release = resolve));
+	const reached = new Promise<void>((resolve) => (reach = resolve));
+	let held = false;
+
+	get.mockImplementation(async (keys) => {
+		const answer = await read(keys);
+
+		if (held || (key !== undefined && keys !== key)) return answer;
+		held = true;
+		reach();
+		await released;
+
+		return answer;
+	});
+
+	return { reached, release };
+}
+
 // `sessionOpen: false` is the session area as a content script finds it before
 // the popup has opened it up: every read and write refuses, with Chrome's own
 // words, until setAccessLevel lets untrusted contexts in. The stub keeps one
@@ -312,7 +342,10 @@ export function createChrome({
 	// Delivers a message to chrome.runtime.onMessage listeners the way Chrome
 	// does for a `chrome.tabs.sendMessage` from a panel: resolves with the
 	// first listener's response (synchronous via sendResponse, or async when
-	// the listener returned true), or undefined when nobody answers.
+	// the listener returned true), or undefined when nobody answers. A
+	// listener that kept the channel open and then threw never answers, which
+	// a panel would wait out for good, so here the error that went unhandled
+	// fails the question at once rather than leaving the test to its timeout.
 	function testSendMessage<Request extends PageRequest>(
 		message: Request,
 		sender?: chrome.runtime.MessageSender
@@ -322,13 +355,14 @@ export function createChrome({
 		message: DeliveredMessage,
 		sender: chrome.runtime.MessageSender = { id: 'test' }
 	): Promise<PageReply> {
-		return new Promise((resolve) => {
+		return new Promise((resolve, reject) => {
 			let answered = false;
 			let keepOpen = false;
 
 			const sendResponse = (response?: PageReply) => {
 				if (answered) return;
 				answered = true;
+				process.off('unhandledRejection', reject);
 				resolve(response);
 			};
 
@@ -336,7 +370,10 @@ export function createChrome({
 				if (listener(message, sender, sendResponse) === true) keepOpen = true;
 			}
 
-			if (!answered && !keepOpen) resolve(undefined);
+			if (answered) return;
+
+			if (keepOpen) process.once('unhandledRejection', reject);
+			else resolve(undefined);
 		});
 	}
 

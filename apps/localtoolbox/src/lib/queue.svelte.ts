@@ -43,6 +43,7 @@
 // to mark it. Panels read `items` as they would a page's `tracks`.
 
 import type { QueueEntry, Track } from '$lib/types';
+import { readAndFollow } from './follow.ts';
 import { storedList, storedTrack } from './stored.ts';
 
 const KEY = 'queue';
@@ -228,24 +229,21 @@ class Queue {
 		if (this.#started) return;
 		this.#started = true;
 		this.#opened = openToContentScripts();
-		let session: QueueEntry[] = [];
 
 		try {
-			session = queueOf((await chrome.storage.session.get(KEY))[KEY]);
+			await readAndFollow(
+				async () => this.#settle(queueOf((await chrome.storage.session.get(KEY))[KEY])),
+				(changes, area) => {
+					// Another window's popup, or the queue button on a SoundCloud page.
+					if (area === 'session' && changes[KEY]) this.#hold(queueOf(changes[KEY].newValue));
+				}
+			);
 		} catch (_e) {
 			// No session storage to read: the queue is empty and is kept in memory
 			// for as long as this popup is open. The mirror goes with it, since it
 			// is a guess about a session and there is no session to guess at.
-			this.#settle(session);
-
-			return;
+			this.#settle([]);
 		}
-
-		this.#settle(session);
-		chrome.storage.onChanged.addListener((changes, area) => {
-			// Another window's popup, or the queue button on a SoundCloud page.
-			if (area === 'session' && changes[KEY]) this.#hold(queueOf(changes[KEY].newValue));
-		});
 	}
 
 	// What the session held, unless this popup has since said otherwise.
