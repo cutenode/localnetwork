@@ -44,8 +44,10 @@ const PAIRS = [
 /** Each seed's ground: near black, tinted. */
 const GROUND = ['#14061f', '#1a0608', '#170c02', '#05140a', '#03121a', '#060a24', '#10061e'];
 
-/** The light ink for the parts of a cover drawn in a text color (the waveform's core, the beat grid, quiet characters). */
-/** The light ink covers draw in, which text set on a cover uses too, since a cover is dark in every mode. */
+/**
+ * The light ink for the parts of a cover drawn in a text color (the waveform's core, the beat grid, quiet characters),
+ * which text set on a cover uses too, since a cover is dark in every mode.
+ */
 export const INK = '#f5f7fb';
 
 /** The mark over each bar's first beat on the waveform's grid, as locallibrary draws it. */
@@ -413,10 +415,10 @@ export function drawCover(
 	DRAW[spec.style](g, w, h, { seed: spec.seed, c1, c2, c3, ptr });
 }
 
-/** The two shapes a cover is saved in: 1:1 for a thumbnail, 3:2 for a header. */
 /** The ground a cover is drawn on, which anything set on it fades into. */
 export const groundOf = (spec: CoverSpec) => GROUND[spec.seed % GROUND.length];
 
+/** The two shapes a cover is saved in: 1:1 for a thumbnail, 3:2 for a header. */
 export const STILL_RATIOS = { thumbnail: [1, 1], header: [3, 2] } as const;
 
 /** A still of `spec`, `width` pixels wide, at a thumbnail's 1:1 or a header's 3:2, for writing into an event's media. */

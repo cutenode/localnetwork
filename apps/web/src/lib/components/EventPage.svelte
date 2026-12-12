@@ -133,7 +133,7 @@
 				<div class="relative flex aspect-4/3 flex-col justify-end sm:aspect-3/1" style:color={INK}>
 					<Cover {cover} kind="banner" class="absolute inset-0 h-full rounded-sm" />
 					<div class="pointer-events-none absolute inset-x-0 bottom-0 h-3/4 rounded-b-sm" style:background="linear-gradient(transparent, color-mix(in srgb, {groundOf(cover)} 85%, transparent))"></div>
-					{#if event?.startsAt && !view.editing}<time datetime={event.startsAt} class="absolute top-3 left-3 rounded-xs bg-fg px-2.5 py-1 text-small font-extrabold text-bg sm:top-5 sm:left-5">{nightLabel(asShowDate(event.startsAt), otherYear)}</time>{/if}
+					{#if event?.startsAt && !view.editing}<time datetime={event.startsAt} class="absolute top-3 start-3 rounded-xs bg-fg px-2.5 py-1 text-small font-extrabold text-bg sm:top-5 sm:start-5">{nightLabel(asShowDate(event.startsAt), otherYear)}</time>{/if}
 					<div class="pointer-events-none relative flex flex-col gap-2 px-4 pt-14 pb-4 sm:px-6 sm:pt-18 sm:pb-6" style:text-shadow="0 1px 18px {groundOf(cover)}">
 						<p class="pointer-events-auto text-small font-medium"><a class="underline decoration-current/40 underline-offset-4 hover:decoration-current" href={party.href}>{party.name}</a></p>
 						<h1 class={['pointer-events-auto text-page text-balance wrap-anywhere', isCancelled && !view.editing && 'line-through opacity-70']}>
