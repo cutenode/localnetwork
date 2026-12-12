@@ -81,6 +81,17 @@ fn a_guess_at_the_newer_drive_is_taken_only_when_asked() {
     assert_eq!(offered(&err), ["Copy Main over Copy", "Copy Copy over Main", "Take the guess"]);
     let err = api::sync_many_plan(&sync_many(&[&main, &copy]), &Ctx::silent()).unwrap_err();
     assert_eq!(err.reason(), Some(Reason::Uncertain), "{err}");
+    assert!(offered(&err).contains(&"Take the guess".to_string()));
+    // A command on the library asked for its lead, and takes no guess: none is offered.
+    let group = api::DriveGroup {
+        library: Some("Main".into()),
+        library_id: None,
+        drives: vec![main.clone(), copy.clone()],
+        excluded: Vec::new(),
+    };
+    let err = api::lead_clone(None, &group, &Ctx::silent()).unwrap_err();
+    assert_eq!(err.reason(), Some(Reason::Uncertain), "{err}");
+    assert_eq!(offered(&err), ["Copy Main over Copy", "Copy Copy over Main"]);
 
     let guess = SyncRequest { allow_low_confidence: true, ..sync_pair(&main, &copy) };
     let planned = plan(&guess).unwrap();

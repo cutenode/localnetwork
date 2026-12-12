@@ -19,7 +19,7 @@
 			{ term: 'Rooms', value: profile.capacity ? `${profile.capacity.min ?? 0}–${profile.capacity.max ?? 'any'} people` : null },
 			{
 				term: 'Travel',
-				value: profile.travel ? `${profile.travel.radiusKm ? `Up to ${profile.travel.radiusKm} km` : 'Local only'}${profile.travel.international ? ', international' : ''}` : null,
+				value: profile.travel ? (profile.travel.international ? 'International' : profile.travel.radiusKm ? `Up to ${profile.travel.radiusKm} km` : 'Local only') : null,
 				note: profile.travel?.notes
 			},
 			{ term: 'Playing since', value: profile.activeSince ? String(profile.activeSince) : null }

@@ -52,7 +52,7 @@ export function isCredentialRejected(cause: unknown): boolean {
  * Whether a response's MAC didn't verify. Not a RepoVerificationError: that also covers an archive that doesn't
  * parse, which a fresh KEM key can't fix.
  */
-export function isMacFailure(cause: unknown): boolean {
+export function isMacFailure(cause: unknown): cause is SpaceMacError {
 	return cause instanceof SpaceMacError;
 }
 
@@ -289,7 +289,9 @@ export class SpaceCredentialManager {
 			return await attempt(false);
 		} catch (error) {
 			if (!isMacFailure(error)) throw error;
-			this.deps.logger.info('MAC did not verify; retrying with a refreshed KEM key', { err: error, did });
+			// The reason alone: the line this lands on can name who is reading, so the repo's DID or the record's URI beside
+			// it would say whose private space they read.
+			this.deps.logger.info('space MAC did not verify; retrying with a refreshed KEM key', { reason: error.message });
 
 			return attempt(true);
 		}
@@ -327,7 +329,7 @@ export class SpaceCredentialManager {
 				// verifyRecord re-encodes the value to check its CID, so it needs the CIDs and bytes decoded.
 				const value = jsonToLex(record.value);
 
-				if (!isLexMap(value)) throw new SpaceMacError(`${uri} does not match its MAC`);
+				if (!isLexMap(value)) throw new SpaceMacError('record value does not match its MAC');
 
 				try {
 					await verifyRecord({ ...record, value }, { uri, ...mac });

@@ -204,6 +204,53 @@ fn any_plugin_gives_operations_a_cli_place() {
     assert_eq!(m.contributes.operations[0].cli.as_deref(), Some("playlist import"));
 }
 
+/// Each rule a manifest breaks is listed, in the order they're checked, and `validate` answers
+/// the first.
+#[test]
+fn every_rule_a_manifest_breaks_is_listed() {
+    let mut m = Manifest::parse(ECHO).unwrap();
+    m.name = " ".into();
+    m.version = "one".into();
+    m.protocol = "^9".into();
+    let problems: Vec<String> = m.problems().iter().map(ToString::to_string).collect();
+    assert_eq!(problems.len(), 3, "{problems:?}");
+    assert!(problems[0].starts_with("name: "), "{problems:?}");
+    assert!(problems[1].starts_with("version: "), "{problems:?}");
+    assert!(problems[2].starts_with("protocol: "), "{problems:?}");
+    assert_eq!(m.validate().unwrap_err().to_string(), problems[0]);
+}
+
+/// Any valid manifest given some of these mistakes has each listed, in the order they're checked,
+/// and nothing else.
+#[hegel::test(test_cases = 60)]
+fn prop_every_mistake_a_manifest_has_is_listed(tc: TestCase) {
+    let mut m = manifest(&tc);
+    let mut expected = Vec::new();
+    if tc.draw(gs::booleans()) {
+        m.name = " ".into();
+        expected.push("name".to_string());
+    }
+    if tc.draw(gs::booleans()) {
+        m.version = "one".into();
+        expected.push("version".into());
+    }
+    if tc.draw(gs::booleans()) {
+        m.protocol = "^9".into();
+        expected.push("protocol".into());
+    }
+    let found: Vec<String> = (m.problems().into_iter())
+        .map(|e| match e {
+            ManifestError::Invalid { at, .. } => at,
+            ManifestError::Parse(e) => panic!("{e}"),
+        })
+        .collect();
+    assert_eq!(found, expected);
+    assert_eq!(
+        m.validate().err().map(|e| e.to_string().split(':').next().unwrap().to_string()),
+        expected.first().cloned()
+    );
+}
+
 #[test]
 fn a_cli_place_is_one_or_two_names() {
     let place =

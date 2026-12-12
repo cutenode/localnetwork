@@ -104,19 +104,8 @@ export const artistSupports: ArtistSupports = {
 		}
 	],
 	djs: {
-		'did:plc:neon': {
-			did: 'did:plc:neon',
-			handle: 'neon.test',
-			projects: [
-				{ slug: 'neon-tide', name: 'Neon Tide' },
-				{ slug: 'saffron-social', name: 'Saffron Social' }
-			]
-		},
-		'did:plc:pirate': {
-			did: 'did:plc:pirate',
-			handle: 'pirate.test',
-			projects: [{ slug: 'pirate-signal', name: 'Pirate Signal' }]
-		},
-		'did:plc:harbour': { did: 'did:plc:harbour', handle: null, projects: [] }
+		'did:plc:neon': { did: 'did:plc:neon', handle: 'neon.test' },
+		'did:plc:pirate': { did: 'did:plc:pirate', handle: 'pirate.test' },
+		'did:plc:harbour': { did: 'did:plc:harbour', handle: null }
 	}
 };

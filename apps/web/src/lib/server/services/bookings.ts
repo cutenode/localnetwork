@@ -11,15 +11,14 @@ import type {
 	BookingShowLinks,
 	BookingThreadView,
 	ShowDetails,
-	ThreadProjects,
+	StaffRead,
+	ThreadPerformers,
 	Viewer
 } from '#lib/types.ts';
-import { RecordValidationError, validateRecord } from '../atproto/lexicons';
+import { isValidRecord, validateRecord } from '../atproto/lexicons';
 import { type JsonRecord, memberSpacePolicy, type RecordRef } from '../atproto/repo-client';
 import {
-	writtenAs,
 	bookingSpace,
-	currentSpaceUri,
 	parsePublicRecordUri,
 	parseSpaceRecordUri,
 	parseSpaceUri,
@@ -31,6 +30,7 @@ import { nowIso, parseJson } from '../db';
 import type { BookingThreadRow } from '../db/schema';
 import { unlessOffline } from '../happyview/offline';
 import { isFresh } from '../notifications/notifier';
+import { staffReads } from '../staff-reads';
 import type { BookingPerformers } from './booking-performers';
 import type { ProfileService } from './profiles';
 import { spaceWriter } from './own-repo';
@@ -52,7 +52,7 @@ const KIND_BY_COLLECTION = new Map<string, EventKind>([
  * record carries its own collection's subset.
  */
 export type BookingRecord = {
-	project?: string;
+	performer?: string;
 	show?: ShowDetails;
 	message?: string;
 	text?: string;
@@ -85,58 +85,26 @@ function activityAfter(lastActivityAt: string, createdAt: string): string {
 }
 
 /** What a status record read from a repo says opened its thread, or null when it doesn't fit its lexicon. */
-function readStatus(value: JsonRecord): Pick<BookingRecord, 'project' | 'promoter'> | null {
-	try {
-		// SAFETY: validateRecord checked `value` against the booking status lexicon, whose `project` is an at-uri string
-		// and `promoter` a DID string, both optional.
-		return validateRecord(COLLECTION.bookingStatus, value) as Pick<BookingRecord, 'project' | 'promoter'>;
-	} catch (error) {
-		if (error instanceof RecordValidationError) return null;
-		throw error;
-	}
+function readStatus(value: JsonRecord): Pick<BookingRecord, 'performer' | 'promoter'> | null {
+	// The booking status lexicon's `performer` is an at-uri string and its `promoter` a DID string, both optional.
+	return isValidRecord<Pick<BookingRecord, 'performer' | 'promoter'>>(COLLECTION.bookingStatus, value) ? value : null;
 }
 
-const OPENED_PROJECT = sql<string>`json_extract(record, '$.project')`;
+const OPENED_PERFORMER = sql<string>`json_extract(record, '$.performer')`;
 
 const OPENED_BY = sql<string | null>`json_extract(record, '$.promoter')`;
 
 /**
- * The project and promoter each thread's opening record names, or only threads it names `project` for. The root writes
- * that record into its own repo in the space, so unlike the promoter's inquiry, nobody else can rewrite it. Threads
- * opened before it named the project have none, and those opened before it named the promoter have no promoter.
+ * The performer and promoter each thread's opening record names, or only threads it names `performer` for. The root
+ * writes that record into its own repo in the space, so unlike the promoter's inquiry, nobody else can rewrite it.
  */
-export const openedProjects = (core: Pick<Core, 'db' | 'rootDid'>, project?: string) =>
+export const openedPerformers = (core: Pick<Core, 'db' | 'rootDid'>, performer?: string) =>
 	core.db
 		.selectFrom('bookingEvent')
-		.select(['spaceUri', OPENED_PROJECT.as('project'), OPENED_BY.as('promoter')])
+		.select(['spaceUri', OPENED_PERFORMER.as('performer'), OPENED_BY.as('promoter')])
 		.where('authorDid', '=', core.rootDid)
 		.where('kind', '=', 'status')
-		.where(OPENED_PROJECT, project ? '=' : 'is not', project ?? null);
-
-const AUDITED_PROJECT = sql<string>`json_extract(details, '$.project')`;
-
-/**
- * The project each thread's `booking.create` audit entry names, for `project` or `spaces` only when given. The server
- * writes that entry when the thread opens, and a lost one is rebuilt only from the root's chained copy, never from the
- * promoter's own (AuditLog.onSyncedCopy), so it vouches for threads opened before the opening record named a project.
- */
-export async function auditedProjects(
-	core: Pick<Core, 'db'>,
-	{ project, spaces }: { project?: string; spaces?: string[] }
-): Promise<{ spaceUri: string; project: string }[]> {
-	let query = core.db
-		.selectFrom('auditEntry')
-		.select(['subject as spaceUri', AUDITED_PROJECT.as('project')])
-		.where('action', '=', 'booking.create')
-		.where('outcome', '=', 'success')
-		.where('subject', 'is not', null)
-		.where(AUDITED_PROJECT, project ? '=' : 'is not', project ?? null)
-		.$narrowType<{ spaceUri: string }>();
-
-	if (spaces) query = query.where('subject', 'in', spaces.flatMap(writtenAs));
-
-	return (await query.execute()).map((row) => ({ ...row, spaceUri: currentSpaceUri(row.spaceUri) }));
-}
+		.where(OPENED_PERFORMER, performer ? '=' : 'is not', performer ?? null);
 
 /** The key of `promoter`'s planner show `uri` names, or null for anything else, since the promoter writes the inquiry. */
 function plannerShowKey(promoter: string, uri: string | undefined): string | null {
@@ -155,8 +123,8 @@ function announcedShow(uri: string | undefined): BookingShowLinks['announcedShow
 /**
  * Booking threads. Each thread is its own space under the root authority
  * whose member list is the promoter plus whoever answers for the performer
- * (an act's managers, or a listed DJ); each party writes messages into their
- * own repo in that space.
+ * (a listed DJ and the people who answer for them); each party writes
+ * messages into their own repo in that space.
  */
 export class BookingService {
 	constructor(
@@ -166,21 +134,21 @@ export class BookingService {
 	) {}
 
 	/**
-	 * Opens a thread with the act or listed DJ `projectUri` names (BookingPerformers.forInquiry). `plannerShow` is the
+	 * Opens a thread with the listed DJ `performerUri` names (BookingPerformers.forInquiry). `plannerShow` is the
 	 * key of the actor's planner show it starts from, which the caller has read back from their planner: the inquiry
 	 * names it only under the actor's own planner space. Only a promoter (their profile has the promoter sections on)
 	 * sends one, whether or not they hold a party's bookings.send: the thread's promoter is always the person.
 	 */
 	async start(input: {
 		actor: Viewer;
-		projectUri: string;
+		performerUri: string;
 		show: ShowDetails;
 		message: string;
 		plannerShow?: string;
 	}): Promise<string> {
 		const { actor } = input;
 		await this.profiles.requireSection(actor.did, 'promoter', INQUIRY_REFUSAL);
-		const performer = await this.performers.forInquiry(input.projectUri, actor.did);
+		const performer = await this.performers.forInquiry(input.performerUri, actor.did);
 		const message = input.message.trim();
 
 		if (!message) throw new UserError('Write a message');
@@ -190,7 +158,7 @@ export class BookingService {
 		const { client, onBehalf } = await spaceWriter(this.core, actor);
 
 		const draft: BookingRecord = {
-			project: performer.uri,
+			performer: performer.uri,
 			show: JSON.parse(JSON.stringify(input.show)),
 			message,
 			langs: writerLangs(),
@@ -255,7 +223,7 @@ export class BookingService {
 			const opened = validateRecord(COLLECTION.bookingStatus, {
 				status: 'open',
 				note: 'Thread opened',
-				project: performer.uri,
+				performer: performer.uri,
 				promoter: actor.did,
 				createdAt: now
 			});
@@ -299,7 +267,7 @@ export class BookingService {
 				subject: space,
 				subjectKind: 'booking',
 				summary: `Sent a booking inquiry to ${performer.name}`,
-				details: { project: performer.uri, inquiry: ref.uri, showDate: input.show.date, onBehalf }
+				details: { performer: performer.uri, inquiry: ref.uri, showDate: input.show.date, onBehalf }
 			},
 			{ actorClient: onBehalf ? null : client }
 		);
@@ -317,7 +285,15 @@ export class BookingService {
 		return new UserError("Couldn't send your inquiry. Try again in a minute.", 503);
 	}
 
-	private async requireParticipant(actor: Viewer, space: string): Promise<BookingThreadRow & { role: BookingRole }> {
+	/**
+	 * The thread with `actor`'s side in it. With `staffReads`, staff outside it read it as the DJ's side would, and the
+	 * audit log keeps each read.
+	 */
+	private async requireParticipant(
+		actor: Viewer,
+		space: string,
+		staffReads = false
+	): Promise<BookingThreadRow & { role: BookingRole }> {
 		const thread = await this.core.db
 			.selectFrom('bookingThread')
 			.selectAll()
@@ -333,9 +309,20 @@ export class BookingService {
 			.where('did', '=', actor.did)
 			.executeTakeFirst();
 
-		if (!participant) throw new ForbiddenError('You are not part of this booking thread');
+		if (participant) return { ...thread, role: participant.role };
 
-		return { ...thread, role: participant.role };
+		if (!staffReads || !actor.isStaff) throw new ForbiddenError('You are not part of this booking thread');
+
+		await this.core.audit.record({
+			actor: actor.did,
+			actorRole: actorRole(actor),
+			action: 'booking.read',
+			subject: space,
+			subjectKind: 'booking',
+			summary: 'Read a booking thread as staff'
+		});
+
+		return { ...thread, role: 'manager' };
 	}
 
 	/** Whether anyone on the side being booked has written in the thread yet. */
@@ -442,11 +429,12 @@ export class BookingService {
 	}
 
 	/**
-	 * Notes in the booking `skey` that `actor`, one of its managers, announced it as the public show `show`. The root
+	 * Notes in the booking `skey` that `actor`, on the performer's side, announced it as the public show `show`. The root
 	 * writes it into the booking space, so the link stays private, and as a status record that keeps the thread
-	 * confirmed: the thread only trusts the root's records for it, and they never move its status or show in it.
+	 * confirmed: the thread only trusts the root's records for it, and they never move its status or show in it. The show
+	 * is in the repo of whoever announced it.
 	 */
-	async announced(input: { actor: Viewer; skey: string; projectUri: string; show: string }): Promise<void> {
+	async announced(input: { actor: Viewer; skey: string; performerUri: string; show: string }): Promise<void> {
 		const space = await this.bySkey(input.skey);
 
 		if (!space) throw new NotFoundError('Booking thread not found');
@@ -454,9 +442,9 @@ export class BookingService {
 		const shown = parsePublicRecordUri(input.show);
 
 		if (
-			thread.role !== 'manager' ||
+			thread.role === 'promoter' ||
 			thread.status !== 'confirmed' ||
-			thread.projectUri !== input.projectUri ||
+			thread.projectUri !== input.performerUri ||
 			shown?.did !== input.actor.did ||
 			shown.collection !== COLLECTION.show
 		)
@@ -528,8 +516,8 @@ export class BookingService {
 	 * since a sync can read an inquiry before it. Undefined for a thread with no opening record, or none that can be
 	 * read right now.
 	 */
-	private async openingRecord(space: string): Promise<{ project: string; promoter: string | null } | undefined> {
-		const indexed = await openedProjects(this.core).where('spaceUri', '=', space).executeTakeFirst();
+	private async openingRecord(space: string): Promise<{ performer: string; promoter: string | null } | undefined> {
+		const indexed = await openedPerformers(this.core).where('spaceUri', '=', space).executeTakeFirst();
 
 		if (indexed) return indexed;
 		const root = await this.core.root();
@@ -544,9 +532,9 @@ export class BookingService {
 					cursor
 				});
 
-				const opening = page.records.map((record) => readStatus(record.value)).find((status) => status?.project);
+				const opening = page.records.map((record) => readStatus(record.value)).find((status) => status?.performer);
 
-				if (opening?.project) return { project: opening.project, promoter: opening.promoter ?? null };
+				if (opening?.performer) return { performer: opening.performer, promoter: opening.promoter ?? null };
 				cursor = page.cursor;
 			} while (cursor);
 		} catch (error) {
@@ -598,18 +586,18 @@ export class BookingService {
 			.where('spaceUri', '=', input.space)
 			.executeTakeFirst();
 
-		if (!thread && kind === 'inquiry' && value.project) {
-			// The promoter can rewrite their inquiry, so the root's opening record names the project, and who the promoter
-			// is, over whichever inquiry a sync reads first.
+		if (!thread && kind === 'inquiry' && value.performer) {
+			// The promoter can rewrite their inquiry, so the root's opening record names the performer, and who the
+			// promoter is, over whichever inquiry a sync reads first.
 			const opened = await this.openingRecord(input.space);
-			const projectUri = opened?.project ?? value.project;
-			const performer = await this.performers.get(projectUri);
+			const performerUri = opened?.performer ?? value.performer;
+			const answerers = await this.performers.answerers(performerUri);
 
-			// Threads opened before the record named the promoter go by who sent it: nobody can send an inquiry to their
-			// own project (start), so one from the act's side never opens a thread.
+			// Without an opening record to read, it goes by who sent it: nobody can send an inquiry to a performer they
+			// answer for (start), so one from the performer's side never opens a thread.
 			const promoter = opened?.promoter
 				? opened.promoter === author
-				: !performer?.answerers.some((answerer) => answerer.did === author);
+				: !answerers.some((answerer) => answerer.did === author);
 
 			if (!promoter) {
 				this.core.logger.warn("not opening a booking thread from an inquiry its promoter didn't send", {
@@ -622,7 +610,7 @@ export class BookingService {
 					.values({
 						spaceUri: input.space,
 						skey: ref.skey,
-						projectUri,
+						projectUri: performerUri,
 						promoterDid: author,
 						status: 'open',
 						title: value.show?.title ?? null,
@@ -636,7 +624,7 @@ export class BookingService {
 
 				const members = [
 					{ did: author, role: 'promoter' as const },
-					...(performer?.answerers ?? []).filter((answerer) => participants.has(answerer.did))
+					...answerers.filter((answerer) => participants.has(answerer.did))
 				];
 
 				await db
@@ -686,8 +674,8 @@ export class BookingService {
 			// those noting the show announced from it, which the thread page shows by its details.
 			const own = kind === 'status' && author === this.core.rootDid;
 
-			// Whatever project the inquiry named, the root's opening record decides it.
-			if (own && value.project) update.projectUri = value.project;
+			// Whatever performer the inquiry named, the root's opening record decides it.
+			if (own && value.performer) update.projectUri = value.performer;
 			await db.updateTable('bookingThread').set(update).where('spaceUri', '=', input.space).execute();
 
 			if (!own) await this.notifyParticipants({ kind, uri: input.uri, author, thread, value });
@@ -813,11 +801,11 @@ export class BookingService {
 			if (participants.length === 0) return;
 			const performer = await this.performers.get(thread.projectUri).catch(() => null);
 
-			// The act speaks as itself: which of its people wrote stays out (docs/adr/0004).
+			// The performer speaks as itself: which of its people wrote stays out (docs/adr/0004).
 			const data = {
 				skey: thread.skey,
 				title: thread.title,
-				projectName: performer?.name ?? null,
+				performerName: performer?.name ?? null,
 				from: author === thread.promoterDid ? ('promoter' as const) : ('act' as const)
 			};
 
@@ -844,6 +832,7 @@ export class BookingService {
 		}
 	}
 
+	/** `did`'s threads, newest activity first. */
 	private rowsFor(did: string): Promise<BookingThreadRow[]> {
 		return this.core.db
 			.selectFrom('bookingThread')
@@ -859,13 +848,14 @@ export class BookingService {
 	}
 
 	/**
-	 * `did`'s threads from the site's index, so a list can render at once: `project` is null on each until `projects`
-	 * answers with them by space, or with null if the directory is offline. `acts` says how many there'll be.
+	 * `did`'s threads from the site's index, so a list can render at once: `performer` is null on each until
+	 * `performers` answers with them by space, or with null if the directory is offline. `performerCount` says how many there'll
+	 * be.
 	 */
 	async listFor(did: string): Promise<{
 		threads: BookingListThread[];
-		acts: number;
-		projects: Promise<ThreadProjects | null>;
+		performerCount: number;
+		performers: Promise<ThreadPerformers | null>;
 	}> {
 		const rows = await this.rowsFor(did);
 		const threads = await this.indexViews(rows);
@@ -876,8 +866,8 @@ export class BookingService {
 				...thread,
 				withdrawn: thread.status === 'cancelled' && !confirmed.has(thread.space)
 			})),
-			acts: new Set(rows.map((row) => row.projectUri)).size,
-			projects: this.projectsOf(rows)
+			performerCount: new Set(rows.map((row) => row.projectUri)).size,
+			performers: this.performersOf(rows)
 		};
 	}
 
@@ -903,12 +893,7 @@ export class BookingService {
 
 	/** How many of `did`'s threads wait on them. It reads only the site's index, so it answers without the directory. */
 	async waitingOn(did: string): Promise<number> {
-		const rows = await this.core.db
-			.selectFrom('bookingThread')
-			.innerJoin('bookingParticipant', 'bookingParticipant.spaceUri', 'bookingThread.spaceUri')
-			.selectAll('bookingThread')
-			.where('bookingParticipant.did', '=', did)
-			.execute();
+		const rows = await this.rowsFor(did);
 
 		if (rows.length === 0) return 0;
 		const { participants, lastAuthors } = await this.parties(rows);
@@ -926,14 +911,15 @@ export class BookingService {
 		viewer: Viewer,
 		space: string
 	): Promise<{ thread: BookingThreadView; events: BookingEventView[]; links: BookingShowLinks }> {
-		const { thread, events, links, project } = await this.openThread(viewer, space);
+		const { thread, events, links, performer } = await this.openThread(viewer, space);
 
-		return { thread: { ...thread, project: await project }, events, links };
+		return { thread: { ...thread, performer: await performer }, events, links };
 	}
 
 	/**
 	 * The thread, its events and the shows it links to from the site's index, so the page can render at once:
-	 * `thread.project` stays null, and `project` answers with it, or with null if the directory is offline.
+	 * `thread.performer` stays null, and `performer` answers with it, or with null if the directory is offline.
+	 * `receipts` are staff's reads of it, which both sides see.
 	 */
 	async openThread(
 		viewer: Viewer,
@@ -942,9 +928,10 @@ export class BookingService {
 		thread: BookingThreadView;
 		events: BookingEventView[];
 		links: BookingShowLinks;
-		project: Promise<BookingThreadView['project']>;
+		performer: Promise<BookingThreadView['performer']>;
+		receipts: StaffRead[];
 	}> {
-		const row = await this.requireParticipant(viewer, space);
+		const row = await this.requireParticipant(viewer, space, true);
 		const [thread] = await this.indexViews([row]);
 
 		const rows = await this.core.db
@@ -961,7 +948,7 @@ export class BookingService {
 
 		return {
 			thread,
-			project: this.projectsOf([row]).then((projects) => projects?.get(space) ?? null),
+			performer: this.performersOf([row]).then((performers) => performers?.get(space) ?? null),
 			events: events
 				.filter((event) => event.authorDid !== this.core.rootDid)
 				.map(({ uri, kind, authorDid, createdAt, value }) => ({
@@ -986,7 +973,8 @@ export class BookingService {
 					events.findLast((event) => event.authorDid === this.core.rootDid && event.value.announcedShow)?.value
 						.announcedShow
 				)
-			}
+			},
+			receipts: await staffReads(this.core, 'booking.read', space)
 		};
 	}
 
@@ -1019,13 +1007,13 @@ export class BookingService {
 
 	private async toViews(rows: BookingThreadRow[]): Promise<BookingThreadView[]> {
 		const threads = await this.indexViews(rows);
-		const projects = await this.projectsOf(rows);
+		const performers = await this.performersOf(rows);
 
-		return threads.map((thread) => ({ ...thread, project: projects?.get(thread.space) ?? null }));
+		return threads.map((thread) => ({ ...thread, performer: performers?.get(thread.space) ?? null }));
 	}
 
-	/** Who each thread is with (an act or a listed DJ) as the directory has it, keyed by space, or null while it's down. */
-	private async projectsOf(rows: BookingThreadRow[]): Promise<ThreadProjects | null> {
+	/** Who each thread is with (a listed DJ), keyed by space, or null while the directory is down. */
+	private async performersOf(rows: BookingThreadRow[]): Promise<ThreadPerformers | null> {
 		if (rows.length === 0) return new Map();
 
 		// Who it's with is all the directory adds, so a thread stays readable without it while it's down.
@@ -1039,19 +1027,12 @@ export class BookingService {
 			rows.flatMap((row) => {
 				const performer = performers.get(row.projectUri);
 
-				return performer
-					? [
-							[
-								row.spaceUri,
-								{ uri: performer.uri, slug: performer.slug, name: performer.name, href: performer.href }
-							] as const
-						]
-					: [];
+				return performer ? [[row.spaceUri, performer] as const] : [];
 			})
 		);
 	}
 
-	/** The threads as the site's index has them, which is everything but the project. */
+	/** The threads as the site's index has them, which is everything but who they're with. */
 	private async indexViews(rows: BookingThreadRow[]): Promise<BookingThreadView[]> {
 		if (rows.length === 0) return [];
 		const { members: participants, lastAuthors } = await this.parties(rows);
@@ -1064,7 +1045,7 @@ export class BookingService {
 			status: row.status,
 			title: row.title,
 			showDate: row.showDate,
-			project: null,
+			performer: null,
 			promoter: accounts.get(row.promoterDid),
 			participants: participants
 				.filter((p) => p.spaceUri === row.spaceUri)
@@ -1075,7 +1056,7 @@ export class BookingService {
 		}));
 	}
 
-	/** The threads `actor` started from their planner show `rkey`, as each one's key by the project it's with. */
+	/** The threads `actor` started from their planner show `rkey`, as each one's key by the performer it's with. */
 	async fromPlannerShow(actor: Viewer, rkey: string): Promise<Record<string, string>> {
 		const uri = spaceRecordUri(plannerSpace(actor.did), actor.did, COLLECTION.plannerShow, rkey);
 
@@ -1090,7 +1071,7 @@ export class BookingService {
 			.orderBy('bookingThread.createdAt')
 			.execute();
 
-		// Oldest first, so a project asked twice links to the newest thread.
+		// Oldest first, so a performer asked twice links to the newest thread.
 		return Object.fromEntries(rows.map((row) => [row.projectUri, row.skey]));
 	}
 

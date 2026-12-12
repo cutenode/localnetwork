@@ -1,25 +1,44 @@
 import { isRedirect } from '@sveltejs/kit';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { ADMIN, NO_SPACES, pressKitServices, PROMOTER, STRANGER } from '#lib/server/testing/press-kits.ts';
+import { shortDid } from '#lib/format.ts';
+import { createTestServices } from '#lib/server/testing/core.ts';
+import { listedDj } from '#lib/server/testing/performers.ts';
 import { callRoute, loadRoute } from '#lib/testing/route-event.ts';
-import type { ProjectView } from '#lib/types.ts';
 import { actions, load } from './+page.server.ts';
 import type { PageServerData } from './$types';
 
-let f: Awaited<ReturnType<typeof pressKitServices>>;
+const ADMIN = 'did:plc:admin';
 
-/** A second act, saved to the promoter's planner but not on any show. */
-let saved: ProjectView;
+const DJ = 'did:plc:dj';
+
+const PROMOTER = 'did:plc:promoter';
+
+const STRANGER = 'did:plc:stranger';
+
+/** A second DJ, saved to the promoter's planner but not on any show. */
+const ORBIT = 'did:plc:orbit';
+
+/** Another DJ called Low Orbit, under another handle. */
+const TWIN = 'did:plc:twin';
+
+/** An account whose PDS can't write to spaces. */
+const NO_SPACES = 'did:plc:nospaces';
+
+/** The services, and the listed DJ whose show the promoter plans. */
+type Fixture = { t: Awaited<ReturnType<typeof createTestServices>>; dj: string };
+
+let f: Fixture;
+
+/** ORBIT's performer URI. */
+let saved: string;
 
 beforeEach(async () => {
-	f = await pressKitServices();
-	await f.t.turnOn(PROMOTER, 'promoter');
-	await f.t.turnOn(NO_SPACES, 'promoter');
-	saved = await f.t.projectAdmin.create({
-		actor: await f.t.viewer(ADMIN),
-		profile: { ...f.project.profile, name: 'Low Orbit' }
-	});
-	await f.t.planner.save(await f.t.viewer(PROMOTER), saved.uri);
+	const t = await createTestServices({ admins: [ADMIN], capable: [ADMIN, DJ, ORBIT, TWIN, PROMOTER, STRANGER] });
+	f = { t, dj: await listedDj(t, ADMIN, DJ, { name: 'Neon Tide' }) };
+	await t.turnOn(PROMOTER, 'promoter');
+	await t.turnOn(NO_SPACES, 'promoter');
+	saved = await listedDj(t, ADMIN, ORBIT, { name: 'Low Orbit' });
+	await f.t.planner.save(await f.t.viewer(PROMOTER), saved);
 });
 
 afterEach(async () => {
@@ -61,37 +80,48 @@ async function redirectOf(running: Promise<unknown>) {
 it('opens a new show with the saved performers to pick from', async () => {
 	const data = await opened('new');
 
-	expect(data).toMatchObject({ show: null, isNew: true, saves: [{ project: saved.uri }] });
-	expect(Object.keys(data.performers)).toEqual([saved.uri]);
+	expect(data).toMatchObject({ show: null, isNew: true, saves: [{ performer: saved }] });
+	expect(Object.keys(data.performers)).toEqual([saved]);
+});
+
+it('tells saved DJs of the same name apart by their handle', async () => {
+	const twin = await listedDj(f.t, ADMIN, TWIN, { name: 'low orbit', handle: 'twin.test' });
+	await f.t.planner.save(await f.t.viewer(PROMOTER), twin);
+	await f.t.planner.save(await f.t.viewer(PROMOTER), f.dj);
+	const { performers } = await opened('new');
+
+	expect(performers[twin].detail).toBe('@twin.test');
+	expect(performers[saved].detail).toBe(shortDid(ORBIT));
+	expect(performers[f.dj]).not.toHaveProperty('detail');
 });
 
 it("opens a planned show with its lineup's performers as well as the saved ones", async () => {
 	const rkey = await f.t.planner.saveShow(await f.t.viewer(PROMOTER), {
 		details: { title: 'Rooftop Rave' },
-		lineup: [{ project: f.project.uri, status: 'contacted' }]
+		lineup: [{ performer: f.dj, status: 'contacted' }]
 	});
 
 	const data = await opened(rkey);
 
 	expect(data).toMatchObject({ isNew: false, show: { rkey, details: { title: 'Rooftop Rave' } }, bookings: {} });
-	expect(Object.keys(data.performers).sort()).toEqual([saved.uri, f.project.uri].sort());
+	expect(Object.keys(data.performers).sort()).toEqual([saved, f.dj].sort());
 });
 
-it('names the booking each lineup project was asked through from this show', async () => {
+it('names the booking each lineup performer was asked through from this show', async () => {
 	const promoter = await f.t.viewer(PROMOTER);
-	const lineup = [{ project: f.project.uri, status: 'contacted' as const }];
+	const lineup = [{ performer: f.dj, status: 'contacted' as const }];
 	const rkey = await f.t.planner.saveShow(promoter, { details: { title: 'Rooftop Rave' }, lineup });
 	const other = await f.t.planner.saveShow(promoter, { details: { title: 'Afterparty' }, lineup });
 
 	const space = await f.t.bookings.start({
 		actor: promoter,
-		projectUri: f.project.uri,
+		performerUri: f.dj,
 		show: { title: 'Rooftop Rave' },
 		message: 'Free?',
 		plannerShow: rkey
 	});
 
-	expect((await opened(rkey)).bookings).toEqual({ [f.project.uri]: space.split('/').at(-1) });
+	expect((await opened(rkey)).bookings).toEqual({ [f.dj]: space.split('/').at(-1) });
 	expect((await opened(other)).bookings).toEqual({});
 	expect((await opened('new')).bookings).toEqual({});
 });
@@ -109,7 +139,7 @@ it("sends someone who doesn't promote to the planner page, which says how to tur
 });
 
 it('lets an unexpected failure through as it is', async () => {
-	const broken = { ...f.t, projects: { byUris: () => Promise.reject(new Error('directory down')) } };
+	const broken = { ...f.t, profiles: { many: () => Promise.reject(new Error('directory down')) } };
 
 	await expect(
 		loadRoute<PageServerData>(load, {
@@ -132,7 +162,7 @@ it('plans a new show with its lineup, and opens it', async () => {
 		submit('new', {
 			title: 'Rooftop Rave',
 			date: '2026-12-31',
-			slotProject: [f.project.uri, saved.uri, 'at://did:plc:other/xyz.localnetwork.project/3lother'],
+			slotPerformer: [f.dj, saved, 'at://did:plc:other/xyz.localnetwork.thing/3lother'],
 			slotStatus: ['confirmed', 'maybe'],
 			slotLabel: ['  Headliner  ', ' ']
 		})
@@ -143,9 +173,9 @@ it('plans a new show with its lineup, and opens it', async () => {
 	expect(redirect).toMatchObject({ status: 303, location: `/dashboard/planner/shows/${show.rkey}` });
 	expect(show.details.title).toBe('Rooftop Rave');
 	expect(show.lineup).toEqual([
-		{ project: f.project.uri, status: 'confirmed', slot: 'Headliner' },
-		{ project: saved.uri, status: 'considering' },
-		{ project: 'at://did:plc:other/xyz.localnetwork.project/3lother', status: 'considering' }
+		{ performer: f.dj, status: 'confirmed', slot: 'Headliner' },
+		{ performer: saved, status: 'considering' },
+		{ performer: 'at://did:plc:other/xyz.localnetwork.thing/3lother', status: 'considering' }
 	]);
 });
 
@@ -156,7 +186,7 @@ it('updates a planned show in place, cutting a long slot label', async () => {
 	await expect(
 		submit(rkey, {
 			title: 'Rooftop Rave',
-			slotProject: f.project.uri,
+			slotPerformer: f.dj,
 			slotStatus: 'contacted',
 			slotLabel: 'x'.repeat(80)
 		})
@@ -165,19 +195,19 @@ it('updates a planned show in place, cutting a long slot label', async () => {
 		{
 			rkey,
 			details: { title: 'Rooftop Rave' },
-			lineup: [{ project: f.project.uri, status: 'contacted', slot: 'x'.repeat(64) }]
+			lineup: [{ performer: f.dj, status: 'contacted', slot: 'x'.repeat(64) }]
 		}
 	]);
 });
 
 it('keeps what was typed, lineup included, when the show is refused', async () => {
-	const result = await submit('new', { title: '', venue: 'The Lot', slotProject: f.project.uri });
+	const result = await submit('new', { title: '', venue: 'The Lot', slotPerformer: f.dj });
 
 	expect(result).toMatchObject({
 		status: 400,
 		data: {
 			error: 'Give the show a name',
-			values: { venue: 'The Lot', lineup: [{ project: f.project.uri, status: 'considering' }] }
+			values: { venue: 'The Lot', lineup: [{ performer: f.dj, status: 'considering' }] }
 		}
 	});
 	expect(await f.t.planner.shows(await f.t.viewer(PROMOTER))).toEqual([]);

@@ -14,6 +14,7 @@ use crate::store::Store;
 use crate::{Error, Result, fsutil};
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ExportPlaylist {
     pub drive: String,
     /// Playlist or folder (path like `Folder/Name`, or a unique name). The whole library when

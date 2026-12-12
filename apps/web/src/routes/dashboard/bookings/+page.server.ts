@@ -4,16 +4,24 @@ import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url }) => {
 	const viewer = requireViewer(locals, url);
-	const { threads, acts, projects } = await locals.app.bookings.listFor(viewer.did);
+	const { threads, performerCount, performers } = await locals.app.bookings.listFor(viewer.did);
 
-	// The threads are the site's own and show at once; the directory only adds act names, which stream if it's slow.
+	// The threads are the site's own and show at once; the directory only adds who they're with, which stream if it's slow.
+	// Each says what tells it apart when another shares its name, for the filter.
+	const named = performers.then(async (found) => {
+		if (!found) return found;
+		const detailed = await locals.app.performerRegistry.withDetails([...found.values()]);
+
+		return new Map([...found.keys()].map((space, index) => [space, detailed[index]]));
+	});
+
 	const names = await soon(
-		projects.catch((error) => {
-			locals.log.warn("couldn't read the acts of booking threads", { err: error });
+		named.catch((error) => {
+			locals.log.warn("couldn't read who booking threads are with", { err: error });
 
 			return null;
 		})
 	);
 
-	return { threads, acts, names: names.value };
+	return { threads, performerCount, names: names.value };
 };
