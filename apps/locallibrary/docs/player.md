@@ -300,8 +300,9 @@ needs.
 - **Setting hot cues**: an empty pad sets its hot cue where the playhead is, on the nearest beat
   with quantize on, as a CDJ does. It's drawn at once and written to the drive's analysis files
   and OneLibrary in the background (pads pressed in quick succession are written in turn); `u`
-  takes it back. In player mode `del` and then a pad deletes that hot cue: the hot cues turn
-  red until a pad is pressed (`del` again or esc deletes none). In `:`, "set a hot cue here"
+  takes it back. In player mode shift and a pad (`!` … `*` on a US keyboard) deletes that hot
+  cue in one key. `del` and then a pad does too: the hot cues turn red until a pad is pressed
+  (`del` again or esc deletes none). In `:`, "set a hot cue here"
   sets one on the first empty pad and "delete a hot cue" waits for its pad in any view. On
   rekordbox's collection a pad's hot cue is a cue edit of `master.db`, written at once with
   rekordbox and its agent closed, else kept to write later (the status line says it's waiting);
@@ -644,6 +645,7 @@ Deck:
 | --- | --- |
 | `del` | in player mode: the next pad pressed deletes its hot cue (the hot cues turn red; del again or esc doesn't) |
 | `1 … 8` | in player mode (browsing over it too), or with the pads on: hot cue A … H (jumps there and plays; an empty pad sets it where the playhead is) |
+| `shift 1 … 8` | in player mode (browsing over it too), or with the pads on: delete hot cue A … H, shift and its pad (the keys a US keyboard types) |
 | `,  .` | beat jump: one beat back / forward |
 | `l` | loop: the saved loop the playhead is in, else 4 beats from the nearest bar; again to exit |
 |  | A hot cue saved as a loop plays the loop. Seeking out of a loop leaves it. |

@@ -133,7 +133,7 @@ Source: [`src/tui/jobs.rs`](../../src/tui/jobs.rs), [`src/tui/app/input.rs`](../
 
 ## Deck layout
 
-The Library view's two layouts. In the Deck layout the deck has the screen, as on a CDJ: the digits play hot cues (in Browse over it too; an empty pad sets one, `del` and a pad deletes one) and `enter` plays the pick of what mixes in next. Other views keep the deck strip under them.
+The Library view's two layouts. In the Deck layout the deck has the screen, as on a CDJ: the digits play hot cues (in Browse over it too; an empty pad sets one, shift and a pad, or `del` then a pad, deletes one) and `enter` plays the pick of what mixes in next. Other views keep the deck strip under them.
 
 ```mermaid
 stateDiagram-v2
@@ -369,7 +369,7 @@ flowchart TD
     beat -->|"paused, quantize on"| landBeat["On a beat"]
     beat -->|"quantize off"| asked["So many beats from the playhead"]
     pads -->|"a hot cue saved as a loop"| looping["A loop playing"]
-    pads -->|"empty: set there, or del then a pad: deleted"| saved["Drawn at once; written to the drive, or to<br/>rekordbox's collection's master.db (kept to<br/>write later while rekordbox runs); u takes it back"]
+    pads -->|"empty: set there; shift and a pad,<br/>or del then a pad: deleted"| saved["Drawn at once; written to the drive, or to<br/>rekordbox's collection's master.db (kept to<br/>write later while rekordbox runs); u takes it back"]
     loopKey["l"] -->|"the loop the playhead is in, else 4 beats from<br/>the nearest bar (from the playhead, quantize off)"| looping
     active["Playback reaching a loop<br/>rekordbox marked active"] --> looping
     looping -->|"loop halve or double (in :)"| looping

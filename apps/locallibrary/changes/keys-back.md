@@ -1,3 +1,8 @@
+### Added
+
+- **Shift and a pad deletes its hot cue in one key** (`!` … `*` on a US keyboard; the AZERTY
+  preset types them with shift too). `del` then a pad still works. The deck's footer says `⇧1-8`.
+
 ### Changed
 
 - **`esc` goes back from the track list, and never quits.** In Browse › Artist › an artist,

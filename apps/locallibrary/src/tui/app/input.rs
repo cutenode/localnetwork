@@ -345,6 +345,11 @@ impl App {
                 }
             }
             Act::DeleteCues => deck::delete_cues(self),
+            Act::DeleteHotCue => {
+                if let Some(pad) = key.as_ref().and_then(keymap::deleted_pad_of) {
+                    deck::delete_pad(self, pad);
+                }
+            }
             Act::SetHotCue => deck::set_next_hot_cue(self),
             Act::BeatJump(beats) => deck::beat_jump(self, beats as f64),
             Act::Quantize => deck::toggle_quantize(self),
