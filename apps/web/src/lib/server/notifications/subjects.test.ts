@@ -20,7 +20,7 @@ const row = (
 	readAt
 });
 
-const inquiry = { skey: '3k', title: null, from: 'promoter', projectName: null };
+const inquiry = { skey: '3k', title: null, from: 'promoter', performerName: null };
 
 describe('summarize', () => {
 	it('counts the same thing done twice, and falls back to the thread kind when it has no title or act', () => {

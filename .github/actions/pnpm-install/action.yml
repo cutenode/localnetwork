@@ -1,0 +1,40 @@
+name: pnpm-install
+description: >-
+  `pnpm install --frozen-lockfile` with pnpm's store from the Actions cache, after pnpm/action-setup and
+  actions/setup-node (without its own `cache: pnpm`). Only a full install on main saves the store, which pull
+  requests and merge queue groups restore: setup-node's cache saved a 391 MB copy for each ref whose lockfile
+  differed from main's, which served only that ref's reruns and pushed the caches past GitHub's 10 GB.
+
+inputs:
+  args:
+    description: >-
+      More arguments for pnpm install, such as a --filter. An install with them doesn't save the store, which would
+      hold only the packages they install.
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - id: store
+      shell: bash
+      run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+    # An exact key, as setup-node's was: a store restored from an older lockfile's would keep that one's packages too,
+    # and grow with every lockfile main has had.
+    - if: github.ref == 'refs/heads/main' && inputs.args == ''
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.store.outputs.path }}
+        key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+    # Main's newest store when the lockfile changed, so only the packages that changed are downloaded.
+    - if: github.ref != 'refs/heads/main' || inputs.args != ''
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.store.outputs.path }}
+        key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: pnpm-store-${{ runner.os }}-${{ runner.arch }}-
+    - shell: bash
+      env:
+        INSTALL_ARGS: ${{ inputs.args }}
+      run: |
+        read -ra args <<< "$INSTALL_ARGS"
+        pnpm install --frozen-lockfile "${args[@]}"

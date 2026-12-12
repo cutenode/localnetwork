@@ -75,7 +75,7 @@ struct Expected {
 
 /// Where a damaged or missing file can be rewritten from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(tag = "from", rename_all = "snake_case")]
+#[serde(tag = "from", rename_all = "snake_case", deny_unknown_fields)]
 pub enum RepairSource {
     Store,
     Drive {
@@ -90,6 +90,7 @@ pub enum RepairSource {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct FileProblem {
     pub path: String,
     pub class: FileClass,

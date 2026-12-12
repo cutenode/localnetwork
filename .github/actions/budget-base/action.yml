@@ -1,0 +1,45 @@
+name: Budget base
+description: >-
+  What tools/budgets holds a run to: its base (a merge queue group's, or the commit a pull
+  request's merge commit sits on), how many pull requests it adds to that base, and their commits'
+  Budget-Raise trailers and bodies, in $RUNNER_TEMP/raises.md. A push's base is its parent, with
+  no bodies. Needs the history back to the base.
+
+inputs:
+  group-base:
+    description: A merge queue group's base commit (ci.yml's group-base).
+    default: ""
+
+outputs:
+  sha:
+    description: The base commit.
+    value: ${{ steps.base.outputs.sha }}
+  entries:
+    description: How many pull requests the run adds to the base.
+    value: ${{ steps.base.outputs.entries }}
+
+runs:
+  using: composite
+  steps:
+    - id: base
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        EVENT: ${{ github.event_name }}
+        NUMBER: ${{ github.event.pull_request.number }}
+        GROUP_BASE: ${{ inputs.group-base }}
+      run: |
+        if [ "$EVENT" = merge_group ]; then base=$GROUP_BASE; else base=$(git rev-parse HEAD^1); fi
+        git log --format='%(trailers:key=Budget-Raise)' "$base..HEAD" > "$RUNNER_TEMP/raises.md"
+        if [ "$EVENT" = merge_group ]; then
+          numbers=$(git log --first-parent --merges --format=%s "$base..HEAD" | sed -n 's/^Merge pull request #\([0-9]*\) .*/\1/p')
+          for number in $numbers; do gh api "repos/$GH_REPO/pulls/$number" --jq '.body // ""' >> "$RUNNER_TEMP/raises.md"; done
+          entries=$(git rev-list --first-parent --merges --count "$base..HEAD")
+        else
+          # From the API: a body edited since this run's event wouldn't be in it.
+          if [ "$EVENT" = pull_request ]; then gh api "repos/$GH_REPO/pulls/$NUMBER" --jq '.body // ""' >> "$RUNNER_TEMP/raises.md"; fi
+          entries=1
+        fi
+        echo "sha=$base" >> "$GITHUB_OUTPUT"
+        echo "entries=$entries" >> "$GITHUB_OUTPUT"

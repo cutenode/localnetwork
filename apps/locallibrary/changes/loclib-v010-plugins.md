@@ -9,7 +9,6 @@
 - `collection export --grant` is `--folder`, and `plugins.source.plan`'s `grants` is `folders`.
 - `sets publish SET --upload` is `sets publish SET --to atmosphere:recording`: a new atmosphere plugin uploads the recording to your own account and writes its recording record, which you confirm. `--max-mib` is its `max_mib` setting. It waits on the `atmosphereRecordingUploads` flag. Plugins that write records may upload a file for one to link to (`atmosphere/upload_blob`). A plugin's records and uploads, the plans of a set destination of a plugin that writes records, and teal plays wait on `atmospherePublishing` as locallibrary's own records do. A set destination of such a plugin says your session doesn't allow publishing, or that publishing isn't open yet, before the plugin starts, not at its upload.
 - The plugin protocol is at 0.3.0. Its versioning rule is written down: additions raise the patch, breaking changes the minor before 1.0, and a host refuses a plugin built for a newer minor (from 1.0, a plugin takes a newer host).
-- `plugin check` warns of each key a manifest has that locallibrary doesn't know (`unknown_keys` with `--json`): it's left out, so a slip like `capability` for `capabilities` no longer passes unseen. A plugin with such a key runs, where it failed saying it describes itself otherwise than its manifest.
 
 ### Added
 

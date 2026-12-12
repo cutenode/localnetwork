@@ -3,7 +3,7 @@
 	import { djSetLabel } from '#lib/format.ts';
 	import { formFields } from '#lib/form-fields.svelte.ts';
 	import { FEE_TIERS, FORMATS, SET_TYPES } from '#lib/taxonomy/options.ts';
-	import type { DjSetView, FeeFormRow, ProjectFormValues, ProjectMix, StrongRef } from '#lib/types.ts';
+	import type { DjSetView, FeeFormRow, ProfileFormValues, Mix, StrongRef } from '#lib/types.ts';
 	import GenreInput from '../GenreInput.svelte';
 	import FormSection from './FormSection.svelte';
 	import RemoveRow from './RemoveRow.svelte';
@@ -13,9 +13,9 @@
 	 * mixes. A project shows the same fields. `sets` are the account's published sets for a picker on each mix (null
 	 * when they can't be loaded); without them there's no picker.
 	 */
-	let { values = {}, sets }: { values?: ProjectFormValues; sets?: Promise<DjSetView[] | null> } = $props();
+	let { values = {}, sets }: { values?: ProfileFormValues; sets?: Promise<DjSetView[] | null> } = $props();
 
-	const fields = $derived(formFields<ProjectFormValues>({ ...values, setTypes: values.setTypes ?? [], formats: values.formats ?? [] }));
+	const fields = $derived(formFields<ProfileFormValues>({ ...values, setTypes: values.setTypes ?? [], formats: values.formats ?? [] }));
 
 	// Mix rows have stable keys: each holds a file input, which must stay with its own mix.
 	let nextMixKey = 0;
@@ -29,7 +29,7 @@
 	// Fee rows have stable keys too: each holds a tier picker, which must stay with its own row.
 	let nextFeeKey = 0;
 
-	const emptyFee = (): FeeFormRow & { key: number } => ({ label: '', tier: '', currency: '', minAmount: '', maxAmount: '', key: nextFeeKey++ });
+	const emptyFee = (): FeeFormRow & { key: number } => ({ label: '', tier: '', key: nextFeeKey++ });
 
 	const initialFees = () => {
 		const list = values.fees ?? [];
@@ -39,7 +39,7 @@
 
 	let fees = $state<(FeeFormRow & { key: number })[]>(initialFees());
 
-	let mixes = $state<(ProjectMix & { key: number })[]>(initialMixes());
+	let mixes = $state<(Mix & { key: number })[]>(initialMixes());
 
 	type Picker = { state: 'loading' } | { state: 'ready'; sets: DjSetView[] } | { state: 'error' };
 
@@ -63,7 +63,7 @@
 		return () => (current = false);
 	});
 
-	/** A set's picker value: its URI and the CID of the version picked (read by setRef in forms/project.ts). */
+	/** A set's picker value: its URI and the CID of the version picked (read by setRef in forms/sections.ts). */
 	const setValue = (ref: StrongRef) => `${ref.uri} ${ref.cid}`;
 
 	/** The picker's choices for a mix linked to `linked`, which stays one even while sets load or can't. */
@@ -83,7 +83,7 @@
 		picker.state === 'loading' ? 'Loading sets…' : picker.state === 'error' ? "Couldn't load sets" : picker.sets.length === 0 ? 'No published sets yet' : null
 	);
 
-	function pickSet(mix: ProjectMix, value: string) {
+	function pickSet(mix: Mix, value: string) {
 		const [uri, cid] = value.split(' ');
 		mix.set = uri && cid ? { uri, cid } : undefined;
 	}
@@ -108,7 +108,8 @@
 	<div class="flex flex-wrap gap-4 sm:items-end">
 		<div class="grow basis-56 sm:grow-0">
 			<label class="label" for="travelRadiusKm">Will travel up to (km)</label>
-			<input id="travelRadiusKm" class="input" type="number" name="travelRadiusKm" min="0" max="20000" bind:value={fields.travelRadiusKm} />
+			<!-- A distance means nothing to someone who goes anywhere, so it is off, and not posted, while they do. -->
+			<input id="travelRadiusKm" class="input disabled:cursor-not-allowed disabled:opacity-50" type="number" name="travelRadiusKm" min="0" max="20000" bind:value={fields.travelRadiusKm} disabled={fields.international} />
 		</div>
 		<label class="flex min-h-11 grow basis-56 items-center gap-2.5 text-small text-fg-soft">
 			<input type="checkbox" class="checkbox" name="international" bind:checked={fields.international} /> Open to international bookings
@@ -165,7 +166,7 @@
 	</div>
 </FormSection>
 
-<FormSection title="Fees" description="One level per kind of booking. Tiers are public and used for budget matching. Amounts are optional.">
+<FormSection title="Fees" description="One level per kind of booking. Tiers are public and used for budget matching.">
 	<div class="flex flex-col gap-4">
 		{#each fees as fee (fee.key)}
 			<div class="flex flex-col gap-2">
@@ -177,11 +178,6 @@
 					</select>
 					<input class="input order-last sm:order-none sm:min-w-0 sm:flex-[1_1_12rem]" name="feeLabel" bind:value={fee.label} maxlength="64" placeholder="What it covers, like club nights" aria-label="What this fee covers" />
 					<RemoveRow label="Remove fee" onclick={() => (fees = fees.filter((f) => f.key !== fee.key))} />
-				</div>
-				<div class="grid grid-cols-[5.5rem_1fr_1fr] gap-2 sm:grid-cols-[11rem_1fr_1fr] sm:pr-13">
-					<input class="input uppercase" name="feeCurrency" bind:value={fee.currency} maxlength="3" placeholder="USD" aria-label="Currency" />
-					<input class="input" type="number" min="0" name="feeMin" bind:value={fee.minAmount} placeholder="From" aria-label="From" />
-					<input class="input" type="number" min={fee.minAmount || 0} name="feeMax" bind:value={fee.maxAmount} placeholder="Up to" aria-label="Up to" />
 				</div>
 			</div>
 		{/each}

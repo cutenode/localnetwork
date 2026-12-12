@@ -55,7 +55,7 @@ describe('Outbox', () => {
 			to: [neon, remy],
 			key,
 			subject: thread,
-			data: { skey: '3mabc', title: key, projectName: 'Neon Tide', from: 'promoter' },
+			data: { skey: '3mabc', title: key, performerName: 'Neon Tide', from: 'promoter' },
 			href: '/dashboard/bookings/3mabc',
 			at: new Date().toISOString(),
 			...overrides

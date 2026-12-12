@@ -18,5 +18,6 @@
           - "apps/web/src/lib/server/services/mix-recordings.*"
           - "apps/web/src/lib/server/audio.*"
           - "apps/web/src/lib/server/plyr.*"
+          - "apps/web/src/lib/server/mix-page.*"
           - "apps/web/src/lib/server/media/**"
           - "apps/web/scripts/mix-fixture.ts"

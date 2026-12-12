@@ -5,7 +5,6 @@
 import type { RecordEvent } from 'happyview:ctx';
 import log from 'internal.logging';
 import { byteLength } from './checks';
-import type { ProjectView } from './directory';
 
 /** A JSON object, as a record holds one. */
 export type Fields = { [key: string]: Json };
@@ -74,13 +73,3 @@ const fits = (value: string, max: number) =>
 /** `value` when it's a string, and at most `max` UTF-8 bytes long when there's a max. */
 export const text = (value: Json | undefined, max?: number): string | undefined =>
 	isString(value) && (max === undefined || fits(value, max)) ? value : undefined;
-
-/**
- * Whether `account` manages `project`. The project record script keeps an empty object as an empty list of managers,
- * and managers that aren't a list count as none.
- */
-export const managedBy = (project: ProjectView, account: string): boolean => {
-	const { managers } = project.record;
-
-	return isArray(managers) && managers.includes(account);
-};

@@ -10,7 +10,7 @@
 <svelte:head><title>{data.venue.name} events · Local Network</title></svelte:head>
 
 <div class="flex max-w-3xl flex-col gap-8">
-	<SectionHeader level={1} title="{data.venue.name} events" lede="Approve an event naming {data.venue.name} to mark it Confirmed." />
+	<SectionHeader cursor={false} level={1} title="{data.venue.name} events" lede="Approve an event naming {data.venue.name} to mark it Confirmed." />
 	<FormMessage {form} />
 	<WaitingEvents waiting={data.waiting} />
 </div>

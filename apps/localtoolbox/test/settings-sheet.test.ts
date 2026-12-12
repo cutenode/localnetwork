@@ -79,8 +79,8 @@ describe('the button in the header', () => {
 		await openApp();
 		expect(settingsButton()).toBeTruthy();
 
-		await click(button('playlist to text'));
-		expect(heading()).toBe('SoundCloud playlist to text');
+		await click(button('Playlist to text'));
+		expect(heading()).toBe('Playlist to text');
 		expect(settingsButton()).toBeTruthy();
 	});
 
@@ -591,10 +591,10 @@ describe('reporting a bug', () => {
 
 	it('picks the tool under the sheet as the part it is about', async () => {
 		await openApp();
-		await click(button('playlist to text'));
+		await click(button('Playlist to text'));
 		await openSettings();
 
-		expect(reported()).toMatchObject({ tool: 'SoundCloud playlist to text', version: manifest.version });
+		expect(reported()).toMatchObject({ tool: 'Playlist to text', version: manifest.version });
 	});
 });
 
@@ -660,6 +660,56 @@ describe('when the browser says no', () => {
 
 		expect(text()).toMatch(/couldn’t open settings/);
 		expect(document.querySelector('[role="alert"]')).not.toBe(null);
+	});
+});
+
+// The sheet runs to a few screens: the sections come in the order they are
+// used, the one that can replace everything comes last, and each folds away.
+describe('the sections', () => {
+	const titles = () => [...settingsSheet()!.querySelectorAll('h3')].map(clean);
+
+	/** Whether something is on screen: a folded section keeps its body, hidden. */
+	const shown = (node: Element | null | undefined) => !!node && !node.closest('[hidden]');
+
+	/** The button a section's title is, found by its words. */
+	const toggle = (title: string) =>
+		[...settingsSheet()!.querySelectorAll('h3 > button')].find((b) => clean(b) === title)!;
+
+	it('come in the order they are used, with your data last', async () => {
+		await openApp();
+		await openSettings();
+		expect(titles()).toEqual(['SoundCloud pages', 'downloads', 'search badges', 'appearance', 'about', 'your data']);
+	});
+
+	it('are open to begin with, and each folds away from its title and back', async () => {
+		await openApp();
+		await openSettings();
+		expect(toggle('downloads').getAttribute('aria-expanded')).toBe('true');
+		expect(shown(field('email'))).toBe(true);
+
+		await click(toggle('downloads'));
+		expect(toggle('downloads').getAttribute('aria-expanded')).toBe('false');
+		expect(shown(field('email'))).toBe(false);
+		expect(shown(field('mark'))).toBe(false);
+		// The others stay as they were.
+		expect(shown(replaceSwitch())).toBe(true);
+		expect(audit()).toEqual([]);
+
+		await click(toggle('downloads'));
+		expect(toggle('downloads').getAttribute('aria-expanded')).toBe('true');
+		expect(shown(field('email'))).toBe(true);
+	});
+
+	it('stay folded when the popup comes back', async () => {
+		await openApp();
+		await openSettings();
+		await click(toggle('your data'));
+		expect(shown(button('import…'))).toBe(false);
+
+		await mountApp();
+		expect(toggle('your data').getAttribute('aria-expanded')).toBe('false');
+		expect(shown(button('import…'))).toBe(false);
+		expect(toggle('about').getAttribute('aria-expanded')).toBe('true');
 	});
 });
 

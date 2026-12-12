@@ -1,7 +1,7 @@
 {
 	"lexicon": 1,
 	"id": "computer.localnetwork.directory.defs",
-	"description": "Views served by the Local Network directory, the HappyView AppView that indexes published projects, their managers' DJ records, press kits and shows, and follows.",
+	"description": "Views served by the Local Network directory, the HappyView AppView that indexes published projects, listed DJs and their DJ records, press kits and shows, and follows.",
 	"defs": {
 		"projectView": {
 			"type": "object",
@@ -45,9 +45,9 @@
 		},
 		"performerView": {
 			"type": "object",
-			"description": "A performer the directory found: a published project, or a listed DJ's profile. Exactly one of the two is set.",
+			"description": "A performer the directory found: a listed DJ's profile.",
+			"required": ["profile"],
 			"properties": {
-				"project": { "type": "ref", "ref": "#projectView" },
 				"profile": { "type": "ref", "ref": "#profileView" }
 			}
 		},
@@ -63,7 +63,7 @@
 		},
 		"setView": {
 			"type": "object",
-			"description": "A computer.localnetwork.dj.set by one of a project's managers, as the directory keeps it: what it was and where, without its tracks.",
+			"description": "A computer.localnetwork.dj.set by one of the directory's DJs, as the directory keeps it: what it was and where, without its tracks.",
 			"required": ["uri", "cid", "date", "trackCount"],
 			"properties": {
 				"uri": { "type": "string", "format": "at-uri" },
@@ -83,13 +83,13 @@
 		},
 		"showView": {
 			"type": "object",
-			"description": "A show as the directory keeps it, with the project it's for.",
-			"required": ["uri", "cid", "record", "project"],
+			"description": "A show as the directory keeps it, with the performer it's for.",
+			"required": ["uri", "cid", "record", "performer"],
 			"properties": {
 				"uri": { "type": "string", "format": "at-uri" },
 				"cid": { "type": "string", "format": "cid" },
 				"record": { "type": "unknown", "description": "The computer.localnetwork.show record." },
-				"project": { "type": "ref", "ref": "#projectView" },
+				"performer": { "type": "ref", "ref": "#performerView" },
 				"distanceM": {
 					"type": "integer",
 					"minimum": 0,
@@ -99,10 +99,10 @@
 		},
 		"match": {
 			"type": "object",
-			"description": "How well a project fits a show.",
-			"required": ["project", "score", "inRange", "breakdown", "reasons", "warnings"],
+			"description": "How well a performer fits a show.",
+			"required": ["performer", "score", "inRange", "breakdown", "reasons", "warnings"],
 			"properties": {
-				"project": { "type": "ref", "ref": "#projectView" },
+				"performer": { "type": "ref", "ref": "#performerView" },
 				"score": {
 					"type": "integer",
 					"minimum": 0,
@@ -111,7 +111,7 @@
 				},
 				"inRange": {
 					"type": "boolean",
-					"description": "False when the project is farther than the search radius and doesn't travel that far."
+					"description": "False when the performer is farther than the search radius and doesn't travel that far."
 				},
 				"breakdown": { "type": "ref", "ref": "#matchBreakdown" },
 				"reasons": { "type": "array", "items": { "type": "ref", "ref": "#matchNote" } },
@@ -133,7 +133,7 @@
 		},
 		"matchNote": {
 			"type": "object",
-			"description": "One reason a project fits a show, or one concern. Clients turn the code into text.",
+			"description": "One reason a performer fits a show, or one concern. Clients turn the code into text.",
 			"required": ["code"],
 			"properties": {
 				"code": {
@@ -162,7 +162,7 @@
 				"genres": {
 					"type": "array",
 					"items": { "type": "string", "maxLength": 48 },
-					"description": "For plays: the project's closely matching genres."
+					"description": "For plays: the performer's closely matching genres."
 				},
 				"distanceM": { "type": "integer", "minimum": 0, "description": "For nearby, travels, and outOfRange." },
 				"setType": { "type": "string", "maxLength": 32, "description": "For setType." },
@@ -189,7 +189,7 @@
 		},
 		"supportedArtist": {
 			"type": "object",
-			"description": "An artist whose tracks DJs played. An artist is their MusicBrainz ID, else their name in any case; a name some sets give one MBID counts as that MBID's. A DJ is an act: a project whose managers are all counted as one, and only while it's active.",
+			"description": "An artist whose tracks DJs played. An artist is their MusicBrainz ID, else their name in any case; a name some sets give one MBID counts as that MBID's. A play counts for the DJ who published its set.",
 			"required": ["name", "supports", "djCount"],
 			"properties": {
 				"name": { "type": "string", "maxLength": 3000, "description": "The name sets credit them as most." },
@@ -269,17 +269,11 @@
 		},
 		"djView": {
 			"type": "object",
-			"description": "A DJ and the active projects they manage.",
-			"required": ["did", "projects"],
+			"description": "A DJ.",
+			"required": ["did"],
 			"properties": {
-				"did": { "type": "string", "format": "did" },
-				"projects": { "type": "array", "items": { "type": "ref", "ref": "#projectLink" } }
+				"did": { "type": "string", "format": "did" }
 			}
-		},
-		"projectLink": {
-			"type": "object",
-			"required": ["slug", "name"],
-			"properties": { "slug": { "type": "string", "maxLength": 64 }, "name": { "type": "string", "maxLength": 640 } }
 		}
 	}
 }
