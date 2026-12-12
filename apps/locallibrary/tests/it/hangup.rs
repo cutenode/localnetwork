@@ -160,21 +160,20 @@ fn the_player_exits_when_its_terminal_closes() {
     assert!(status < 128, "the player ended with status {status}");
 }
 
-/// Esc twice with nothing open quits, read from the terminal as keys are: each esc on its own, as a
-/// key pressed twice arrives (two at once would read as one key with alt). An idle player writes
-/// nothing, so what it shows after the first esc (the footer saying a second quits) means that one
-/// was read; the second goes then.
+/// Ctrl-c twice with nothing open quits, read from the terminal as keys are. An idle player writes
+/// nothing, so what it shows after the first ctrl-c (the footer saying a second quits) means that
+/// one was read; the second goes then.
 #[test]
-fn the_player_quits_on_esc_twice() {
+fn the_player_quits_on_ctrl_c_twice() {
     let fx = Env::new();
     let (session, status_file, seen) = idle_player(&fx);
-    (&session.terminal).write_all(b"\x1b").unwrap();
-    assert_eq!(seen.recv_timeout(Duration::from_secs(10)), Ok("shown"), "the first esc drew nothing");
-    (&session.terminal).write_all(b"\x1b").unwrap();
+    (&session.terminal).write_all(b"\x03").unwrap();
+    assert_eq!(seen.recv_timeout(Duration::from_secs(10)), Ok("shown"), "the first ctrl-c drew nothing");
+    (&session.terminal).write_all(b"\x03").unwrap();
     assert_eq!(exit_status(&session, &status_file), 0);
 }
 
-/// SIGTERM, with the terminal still there, quits as esc twice does.
+/// SIGTERM, with the terminal still there, quits as ctrl-c twice does.
 #[test]
 fn the_player_quits_on_sigterm() {
     let fx = Env::new();

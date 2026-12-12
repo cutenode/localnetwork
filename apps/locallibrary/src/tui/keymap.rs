@@ -699,7 +699,7 @@ pub static KEYMAP: &[Binding] = &[
     note(S::Library, "", "in the box: ↑↓ and pgup pgdn move the list, enter keeps it, esc clears it, ctrl-u empties it, ctrl-w deletes a word, tab searches the whole drive or the list shown", G::Browsing),
     note(S::Library, "Browse", "the sidebar's menu: all tracks, the playlists, and by artist, album, genre, key, BPM, rating, colour, date added, My Tags, sets, history, problems; enter opens one, esc goes back", G::Browsing),
     key(S::Library, &[], "", A::OpenFolder, "open a folder holding an export", "open a folder holding a rekordbox export, by its path", G::Browsing).label("open…").words("open an export, load a folder"),
-    key(S::Global, &[], "", A::BrowseMenu, "browse the drive", "back to the sidebar's menu: all tracks, the playlists, and the drive by artist, album, genre, key and the rest (esc in the sidebar goes back a step; clicking its title goes back here)", G::Browsing).words("browse, menu, categories, artist, album, genre, playlists, back"),
+    key(S::Global, &[], "", A::BrowseMenu, "browse the drive", "back to the sidebar's menu: all tracks, the playlists, and the drive by artist, album, genre, key and the rest (esc goes back a step, from the sidebar or the track list; clicking its title goes back here)", G::Browsing).words("browse, menu, categories, artist, album, genre, playlists, back"),
     key(S::Library, &[], "", A::ResetPlayed, "forget what's been played", "bring back the tracks dimmed as played since starting", G::Browsing).words("unplayed, forget played"),
     key(S::Library, &[], "", A::WriteCollection, "write the cue edits waiting for rekordbox's collection", "write the cue edits waiting for rekordbox's collection, once rekordbox and its agent have quit, after showing every one", G::Changing).words("write to rekordbox, apply the waiting cue edits"),
     key(S::Library, &[], "", A::Sort, "sort by the next column", "sort by the next column / the other way (or click a header)", G::Browsing).label("sort").words("sort by, order"),
@@ -848,7 +848,7 @@ pub static KEYMAP: &[Binding] = &[
     key(S::Global, &[K::Code(C::End)], "", A::End(1), "", "", G::Moving),
     key(S::Global, &[K::Code(C::Tab)], "tab", A::Focus(false), "", "next pane (shift-tab: back)", G::Moving).label("next pane"),
     key(S::Global, &[K::Code(C::BackTab)], "", A::Focus(true), "", "", G::Moving),
-    key(S::Global, &[K::Code(C::Esc)], "esc", A::Escape, "", "back one step: go back a level in the sidebar, leave player mode, stop a change before it writes, hide an error, clear the search, close the details or the queue, then clear the marks (twice); with nothing left, twice quits", G::Moving).label("close"),
+    key(S::Global, &[K::Code(C::Esc)], "esc", A::Escape, "", "back one step: go back a level in the sidebar (from the track list too), leave player mode, stop a change before it writes, hide an error, clear the search, close the details or the queue, then clear the marks (twice); it never quits", G::Moving).label("close"),
     key(S::Global, &[K::Code(C::F(5))], "f5", A::Refresh, "refresh: read the drive and the view again", "read again: the drive, the drives' status, the snapshots, the profile, the recordings", G::Player).label("refresh"),
     key(S::Global, &[K::Ch('q')], "q", A::QueueNext, "play next", "play the marked (or selected) tracks next, before the other picks (in player mode, the match picked)", G::Playback).label("play next"),
     key(S::Global, &[K::Ch('1')], "1", A::ShowView(View::Library), "go to Library", "Library (in player mode the digits are hot cues)", G::Player),
@@ -921,7 +921,7 @@ pub static KEYMAP: &[Binding] = &[
         .words("backup, back up, NAS, cloud, offsite, mirror"),
     key(S::Global, &[], "bug", A::Copy("bug"), "report a bug (in a terminal)", "the command that reports a bug, with this version and system filled in", G::Commands)
         .words("problem, issue, crash, feedback"),
-    key(S::Global, &[K::Ctrl('c'), K::Ctrl('q')], "ctrl-c", A::Quit, "quit", "quit, also esc twice with nothing open, or ctrl-q (a write to the drive finishes first)", G::Player)
+    key(S::Global, &[K::Ctrl('c'), K::Ctrl('q')], "ctrl-c", A::Quit, "quit", "quit: ctrl-c twice, or ctrl-q (a write to the drive finishes first)", G::Player)
         .words("exit, close, leave"),
     // -----------------------------------------------------------------------------------------
     // The actions menu's letters (`e`): each runs its action when the menu offers it. A view's
@@ -952,7 +952,7 @@ pub static KEYMAP: &[Binding] = &[
     key(S::Actions, &[K::Ch('o')], "", A::MixGoTo, "", "", G::Dialogs),
     key(S::Actions, &[K::Ch('x')], "", A::MixExport, "", "", G::Dialogs),
     key(S::Actions, &[K::Ch('w')], "", A::MixReport, "", "", G::Dialogs),
-    key(S::SubMenu, &[K::Code(C::Left), K::Code(C::Backspace)], "", A::Escape, "", "", G::Dialogs),
+    key(S::SubMenu, &[K::Code(C::Left)], "", A::Escape, "", "", G::Dialogs),
     tip(S::SubMenu, "", A::Activate, 2).label("set"),
     tip(S::SubMenu, "esc", A::Escape, 1).label("back"),
     // -----------------------------------------------------------------------------------------

@@ -20,9 +20,10 @@ what's playing, its waveform, tempo, key, time left, hot cues and loop. Dialogs 
 (`e`) is the same in every view, each action with its letter, and `/` filters it. The Library view
 has two layouts, and `f` switches between them: the track table with the strip, and player mode,
 where the deck takes the screen. From any other tab `f` opens player mode too, and closing it (`f`
-or `esc`) goes back there. The footer's hints are buttons: click one to do what it says. With
-nothing left to close, `esc` says a second quits, and `esc` again does (`ctrl-c` and `ctrl-q` quit
-too).
+or `esc`) goes back there. The footer's hints are buttons: click one to do what it says. `esc`
+never quits, so it's safe to press as often as you like: in the track list it goes back a level in
+the sidebar (`Browse › Artist` from an artist's tracks) and puts you there. `ctrl-c` says a second
+quits, and `ctrl-c` again does; `ctrl-q` quits at once.
 
 With rekordbox on this computer, the library opens rekordbox's collection (below) unless a drive
 was open at the last quit and is plugged in. A drive holding a copy of the whole collection (from
@@ -60,8 +61,8 @@ needs.
   month added, My Tag, the sets in the store (newest first, each with its tracks on this drive in
   the order played, and a count of the rest), the history lists players recorded, and problems.
   `enter` on one lists what's in it in the sidebar (a folder of playlists the same, a folder at a
-  time), and its title says where it is (`Browse › Artist`). `esc` in the sidebar goes back a
-  step, and "browse the drive" in the palette, or a click on the sidebar's title, goes straight
+  time), and its title says where it is (`Browse › Artist`). `esc` in the sidebar or the track list goes back
+  a step, and "browse the drive" in the palette, or a click on the sidebar's title, goes straight
   back to the menu. In an artist's tracks, the artist's name is lit where each credits them. A
   track is under each artist it
   credits and each remixer (its Remixer, else its title's "(… Remix)", Edit, Bootleg, Flip or
@@ -655,7 +656,7 @@ Moving about:
 | `pgup  pgdn` | a page up / down |
 | `home  end` | the first / last row |
 | `tab` | next pane (shift-tab: back) |
-| `esc` | back one step: go back a level in the sidebar, leave player mode, stop a change before it writes, hide an error, clear the search, close the details or the queue, then clear the marks (twice); with nothing left, twice quits |
+| `esc` | back one step: go back a level in the sidebar (from the track list too), leave player mode, stop a change before it writes, hide an error, clear the search, close the details or the queue, then clear the marks (twice); it never quits |
 
 The player:
 
@@ -671,7 +672,7 @@ The player:
 | `?` | this help: type to narrow it, enter runs the row selected |
 |  | with no hints the footer still says ? help; "no ? help with no hints" in : turns that off too |
 | `&` | jobs: what's running, with a cancel for each that can still stop |
-| `ctrl-c` | quit, also esc twice with nothing open, or ctrl-q (a write to the drive finishes first) |
+| `ctrl-c` | quit: ctrl-c twice, or ctrl-q (a write to the drive finishes first) |
 
 Changing the drive:
 
@@ -713,7 +714,7 @@ By name, in :
 | `:` | zoom the detail waveform out / in |
 | `:` | messages: everything the status line said since starting |
 | `:` | change any key, or give an action one: pick it and press the new key |
-| `:` | back to the sidebar's menu: all tracks, the playlists, and the drive by artist, album, genre, key and the rest (esc in the sidebar goes back a step; clicking its title goes back here) |
+| `:` | back to the sidebar's menu: all tracks, the playlists, and the drive by artist, album, genre, key and the rest (esc goes back a step, from the sidebar or the track list; clicking its title goes back here) |
 
 [//]: # (End of the key tables.)
 
