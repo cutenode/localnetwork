@@ -489,6 +489,7 @@ export async function createApp(options: CreateAppOptions) {
 		credentials,
 		syncer,
 		happyView,
+		indexedRepo,
 		backfills,
 		audit,
 		accounts,

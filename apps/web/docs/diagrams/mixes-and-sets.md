@@ -11,21 +11,20 @@ Tracklists, sets, recordings, stats and artist pages. The rest are listed in the
 
 ## Mix tracklist flow
 
-How a tracklist gets from locallibrary onto a performer's page. Projects' mixes aren't edited any more; their pages read the tracklists the root already holds.
+How a tracklist gets from locallibrary onto a DJ's profile.
 
 ```mermaid
 flowchart TD
   Export["locallibrary mix ... --export"] --> Preview["/mixes/preview, in the browser only"]
   Export --> Profile["/dashboard/profile, at most 1 MB:<br/>blob in their own repo"]
   Profile --> DjPage["/@[handle]/mixes/[n]:<br/>getBlob from the DJ's repo, validated, cached in memory"]
-  Root["A project's tracklist,<br/>a blob in the root's repo"] --> Page["/projects/[slug]/mixes/[n]:<br/>getBlob, validated, cached in memory"]
 ```
 
-Source: [`src/lib/server/services/tracklists.ts`](../../src/lib/server/services/tracklists.ts), [`src/lib/mix/schema.ts`](../../src/lib/mix/schema.ts), [`src/routes/projects/[slug]/mixes/[n]/+page.server.ts`](../../src/routes/projects/[slug]/mixes/[n]/+page.server.ts), [`src/lib/server/mix-page.ts`](../../src/lib/server/mix-page.ts)
+Source: [`src/lib/server/services/tracklists.ts`](../../src/lib/server/services/tracklists.ts), [`src/lib/mix/schema.ts`](../../src/lib/mix/schema.ts), [`src/lib/server/mix-page.ts`](../../src/lib/server/mix-page.ts)
 
 ## Linking a set to a mix
 
-How a mix links a set its DJ published, and what the page says afterwards. A mix on someone's own profile links their own sets; a project's mixes keep the links they have. HappyView serves only the sets of the DJs staff list.
+How a mix links a set its DJ published, and what the page says afterwards. HappyView serves only the sets of the DJs staff list.
 
 ```mermaid
 flowchart TD
@@ -41,15 +40,15 @@ flowchart TD
   Page -- "HappyView down" --> Links["Still links the set's page"]
 ```
 
-Source: [`src/lib/server/services/sets.ts`](../../src/lib/server/services/sets.ts), [`src/lib/components/LinkedSet.svelte`](../../src/lib/components/LinkedSet.svelte), [`src/lib/format.ts`](../../src/lib/format.ts), [`src/lib/server/services/projects.ts`](../../src/lib/server/services/projects.ts), [`src/lib/server/services/profiles.ts`](../../src/lib/server/services/profiles.ts), [`src/routes/projects/[slug]/+page.server.ts`](../../src/routes/projects/[slug]/+page.server.ts)
+Source: [`src/lib/server/services/sets.ts`](../../src/lib/server/services/sets.ts), [`src/lib/components/LinkedSet.svelte`](../../src/lib/components/LinkedSet.svelte), [`src/lib/format.ts`](../../src/lib/format.ts), [`src/lib/server/services/projects.ts`](../../src/lib/server/services/projects.ts), [`src/lib/server/services/profiles.ts`](../../src/lib/server/services/profiles.ts)
 
 ## DJ stats on a page
 
-How a performer page, a profile or Overview's locallibrary card gets the stats and recent sets DJs publish. The app stores none of it. A profile link with `?tab=` waits for them, and for a DJ's press kits and next shows, so the tab it opens works without scripts.
+How a profile or Overview's locallibrary card gets the stats and recent sets DJs publish. The app stores none of it. A profile link with `?tab=` waits for them, and for a DJ's press kits and next shows, so the tab it opens works without scripts.
 
 ```mermaid
 flowchart TD
-  Page["Performer page, /@[handle]<br/>or /dashboard's locallibrary card"] --> Fresh["Every account cached,<br/>under 5 minutes old?"]
+  Page["/@[handle]<br/>or /dashboard's locallibrary card"] --> Fresh["Every account cached,<br/>under 5 minutes old?"]
   Fresh -- "yes" --> Now["Rendered with the page"]
   Fresh -- "no" --> Stream["Streamed in after the page"]
   Fresh -- "no, ?tab= in the URL" --> Waited["Fetched first,<br/>rendered with the page"]
@@ -61,7 +60,7 @@ flowchart TD
   Sets --> Cache
 ```
 
-Source: [`src/lib/server/services/dj.ts`](../../src/lib/server/services/dj.ts), [`src/lib/server/project-page.ts`](../../src/lib/server/project-page.ts), [`src/lib/server/profile-page.ts`](../../src/lib/server/profile-page.ts), [`src/lib/server/locallibrary.ts`](../../src/lib/server/locallibrary.ts), [`src/lib/components/ProfileTabs.svelte`](../../src/lib/components/ProfileTabs.svelte), [`src/lib/profile-tabs/`](../../src/lib/profile-tabs/)
+Source: [`src/lib/server/services/dj.ts`](../../src/lib/server/services/dj.ts), [`src/lib/server/profile-page.ts`](../../src/lib/server/profile-page.ts), [`src/lib/server/locallibrary.ts`](../../src/lib/server/locallibrary.ts), [`src/lib/components/ProfileTabs.svelte`](../../src/lib/components/ProfileTabs.svelte), [`src/lib/profile-tabs/`](../../src/lib/profile-tabs/)
 
 ## Sets and recordings
 

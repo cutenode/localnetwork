@@ -1,7 +1,6 @@
 import { AtUri, isValidAtUri, isValidDid } from '@atproto/syntax';
-import type { DjActivity } from '#lib/dj.ts';
 import { COLLECTION } from '#lib/nsid.ts';
-import type { ProfileView, ProjectView } from '#lib/types.ts';
+import type { ProfileView } from '#lib/types.ts';
 
 /**
  * The records behind a page, for its at-tags. Canonical is the record whose deletion takes the page down, alternate a
@@ -26,24 +25,6 @@ export const recordTags = (records: PageRecords) =>
 export const byDid = (uris: (string | undefined)[]) => [
 	...new Set(uris.filter((uri): uri is string => isValidAtUri(uri) && isValidDid(new AtUri(uri).host)))
 ];
-
-/**
- * A project page's records: the project by default. It credits no author: nobody asks to manage a project any more,
- * and its managers may be ones an admin named without asking.
- */
-export const projectRecords = (
-	project: Pick<ProjectView, 'uri'>,
-	{ canonical = project.uri, alternate = [] }: { canonical?: string; alternate?: (string | undefined)[] } = {}
-): PageRecords => ({ canonical: byDid([canonical]), alternate: byDid(alternate), author: [] });
-
-/**
- * The managers' DJ stats records, when they're already at hand. Streamed ones are left out rather than waited for:
- * the head is written before they arrive.
- */
-export const djProfiles = (dj: DjActivity[] | Promise<DjActivity[]>): string[] =>
-	Array.isArray(dj)
-		? dj.flatMap((entry) => (entry.profile ? [`at://${entry.did}/${COLLECTION.djProfile}/self`] : []))
-		: [];
 
 /** A DJ's set's page's records: the set, which they wrote. */
 export const setRecords = (uri: string, did: string): PageRecords => ({

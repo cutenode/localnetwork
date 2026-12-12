@@ -2,7 +2,6 @@
 	import { defineMeta } from '@storybook/addon-svelte-csf';
 	import type { RequestView, Viewer } from '#lib/types.ts';
 	import ManageLink from './ManageLink.svelte';
-	import PreviewBanner from './PreviewBanner.svelte';
 	import RequestList from './RequestList.svelte';
 
 	const { Story } = defineMeta({ title: 'Dashboard/Manage link', component: ManageLink, tags: ['autodocs'] });
@@ -36,14 +35,6 @@
 <!-- A visitor gets no link at all, so a frame shows that empty result and gives its screenshot something to hold. -->
 <Story name="Visitor (nothing)" args={{ viewer: null, profile: { did: 'did:plc:neon' } }}>
 	{#snippet template(args)}<div class="min-h-16 border border-dashed border-line"><ManageLink {...args} /></div>{/snippet}
-</Story>
-
-<Story name="Not public yet" asChild>
-	<PreviewBanner status="hidden" />
-</Story>
-
-<Story name="Archived" asChild>
-	<PreviewBanner status="archived" />
 </Story>
 
 <Story name="Review requests" asChild>
