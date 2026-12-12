@@ -25,15 +25,19 @@
   are in the popup's own localStorage because nothing outside the popup has
   any use for them.
 
-  One section is not a setting at all. Everything the extension has saved (the
-  marks, the Manager's list, the artists list, the session queue, the search
-  sites and three panel options) goes out to one file there and reads
-  back in (StateTransfer.svelte). It is here rather than in the Manager panel's
-  footer because the file carries other tools' state too, and a backup is
-  something you take before opening a playlist rather than while looking at
-  one. The last section is not one either: which version this is, and a link
-  to report a bug with that version already filled in ($lib/bug-report.ts),
-  since this sheet is about the extension rather than any one tool.
+  Two sections are not settings at all. One says which version this is, with
+  a link to report a bug with that version already filled in
+  ($lib/bug-report.ts), since this sheet is about the extension rather than
+  any one tool. The other, last because it is the one that can replace
+  everything, is everything the extension has saved (the marks, the Manager's
+  list, the artists list, the session queue, the search sites and three panel
+  options), out to one file and back in (StateTransfer.svelte). It is here
+  rather than in the Manager panel's footer because the file carries other
+  tools' state too, and a backup is something you take before opening a
+  playlist rather than while looking at one.
+
+  Each section folds away from its title (SettingsSection.svelte), since the
+  whole sheet runs to a few screens.
 
   A sheet rather than a tool, and for the reason the session queue is one: it
   is about the tools rather than beside them. It comes up over whichever one is
@@ -51,6 +55,7 @@
   import Sun from '@lucide/svelte/icons/sun';
   import X from '@lucide/svelte/icons/x';
   import SearchSiteForm from '$lib/components/SearchSiteForm.svelte';
+  import SettingsSection from '$lib/components/SettingsSection.svelte';
   import Sheet from '$lib/components/Sheet.svelte';
   import StateTransfer from '$lib/components/StateTransfer.svelte';
   import { Button } from '$lib/components/ui/button/index.ts';
@@ -134,8 +139,7 @@
 
 <Sheet title="settings" icon={Settings} meta="for the whole extension" closeLabel="close settings" {onclose}>
   <div class="flex flex-col gap-2.5">
-    <section class="flex flex-col gap-2 rounded-lg border border-line bg-card p-3">
-      <h3 class="section-title m-0">SoundCloud pages</h3>
+    <SettingsSection title="SoundCloud pages">
 
       <div class="flex items-start gap-2.5">
         <Switch
@@ -173,7 +177,7 @@
           </p>
         </div>
       </div>
-    </section>
+    </SettingsSection>
 
     <!--
       What the Downloader gives a gate that asks, and what it does with
@@ -182,8 +186,7 @@
       typed on the day one gate asks for them, and a failed row that
       wants either sends you straight to this sheet.
     -->
-    <section class="flex flex-col gap-2 rounded-lg border border-line bg-card p-3">
-      <h3 class="section-title m-0">downloads</h3>
+    <SettingsSection title="downloads">
 
       <div class="flex flex-col gap-1.5">
         <Label for="email" class="text-caption text-muted">email</Label>
@@ -223,7 +226,7 @@
           </p>
         </div>
       </div>
-    </section>
+    </SettingsSection>
 
     <!--
       The badges a link-less track carries in Manager, one switch each.
@@ -238,8 +241,7 @@
       buy from is a fact about you, settled once, and the panel's own
       options are the two that say how its list is drawn.
     -->
-    <section class="flex flex-col gap-2 rounded-lg border border-line bg-card p-3">
-      <h3 class="section-title m-0">search badges</h3>
+    <SettingsSection title="search badges">
       <p class="m-0 text-caption leading-relaxed text-muted">{SEARCH_HINT}</p>
 
       <div class="flex flex-col gap-2">
@@ -306,15 +308,9 @@
           add a site
         </Button>
       {/if}
-    </section>
+    </SettingsSection>
 
-    <!-- A section of its own (StateTransfer.svelte): it is the only
-         thing here that writes anything but a setting, and the one
-         control in the sheet that can take something away. -->
-    <StateTransfer />
-
-    <section class="flex flex-col gap-2 rounded-lg border border-line bg-card p-3">
-      <h3 class="section-title m-0">appearance</h3>
+    <SettingsSection title="appearance">
       <div class="flex gap-1.5">
         {#each THEMES as option (option.mode)}
           {@const Icon = option.icon}
@@ -353,10 +349,9 @@
           </p>
         </div>
       </div>
-    </section>
+    </SettingsSection>
 
-    <section class="flex flex-col gap-2 rounded-lg border border-line bg-card p-3">
-      <h3 class="section-title m-0">about</h3>
+    <SettingsSection title="about">
       <div class="flex items-center gap-2.5">
         <p class="m-0 min-w-0 flex-1 truncate font-mono text-caption text-muted">
           {`localtoolbox ${version}`}
@@ -372,6 +367,12 @@
           report a bug
         </Button>
       </div>
-    </section>
+    </SettingsSection>
+
+    <!-- A section of its own (StateTransfer.svelte): it is the only
+         thing here that writes anything but a setting, and the one
+         control in the sheet that can take something away, so it is
+         last, past everything somebody comes here to change. -->
+    <StateTransfer />
   </div>
 </Sheet>

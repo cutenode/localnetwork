@@ -553,6 +553,20 @@ describe('walking a link', () => {
 		expect(rowButtons('open')).toHaveLength(0);
 	});
 
+	// The address went to the artist and Hypeddit, and nothing else on screen says so.
+	it('says a gate was given the email, and only one that asked for it', async () => {
+		alreadySet({ email: 'me@example.com' });
+		panelChrome({ response: page(HYPE, HYPE2) });
+		net({
+			'hypeddit.com/886rp1': () => res(gateHtml().replace('value="sc"', 'value="email"')),
+			'/verifyEmailAddress': () => json({ status: 'T' })
+		});
+		await load();
+
+		await click(allButton());
+		expect(rows().map((row) => row.state)).toEqual(['Hypeddit gave the gate your email', 'Hypeddit saved']);
+	});
+
 	it('sends a gate that wants an email to settings, not to a tab', async () => {
 		panelChrome({ response: page(HYPE) });
 		net({
@@ -716,6 +730,23 @@ describe('a step that needs a tab', () => {
 		expect(chrome.tabs.remove).toHaveBeenCalledWith(99);
 		// The follow happened on the person's own Spotify, so the row says whose.
 		expect(rows()[0].state).toBe('Hypeddit followed KAKU on Spotify, saved the track');
+	});
+
+	// The row is the one place that says what happened on the person's Spotify,
+	// so a name Chrome refused is said beside the follow, not over it.
+	it('says both the follow and a file Chrome renamed', async () => {
+		spotifyGates();
+		panelChrome({ response: page(HYPE) });
+		chrome.tabs.get.mockResolvedValue({ id: 99, url: 'https://hypeddit.com/spotify_callback?c=1' });
+		chrome.downloads.download.mockRejectedValueOnce(new Error('Invalid filename'));
+		await load();
+
+		await click(rowButtons('get')[0]);
+		await walked();
+
+		expect(rows()[0].state).toBe(
+			'Hypeddit followed KAKU on Spotify, saved the track · saved, but Chrome renamed it. check your downloads folder'
+		);
 	});
 
 	it('asks for the one press it needs, and does not post a download without it', async () => {
@@ -969,6 +1000,40 @@ describe('what the panel remembers', () => {
 		await settle();
 		expect(rows()[1].state).toBe('Laylo you RSVP’d on Laylo’s page.');
 		expect(rowButtons('open')).toHaveLength(1);
+	});
+
+	// The person may still be working through a gate "get all" opened before,
+	// so pressing it again leaves that one be.
+	it('leaves gates already opened on their own page out of get all', async () => {
+		panelChrome({
+			response: page(DROP, LAYLO),
+			session: {
+				downloader: {
+					listed: [DROP, LAYLO],
+					known: {
+						[DROP]: { url: DROP, permalink: '/artist/track1', label: 'Track 1' },
+						[LAYLO]: { url: LAYLO, permalink: '/artist/track2', label: 'Track 2' }
+					}
+				},
+				'gate-outcomes': { [LAYLO]: { state: 'opened', detail: 'finish it on Laylo’s page.', label: '' } }
+			}
+		});
+		chrome.runtime.sendMessage.mockResolvedValue(true);
+		await load();
+
+		expect(clean(allButton()!)).toBe('get all (1)');
+		await click(allButton());
+		expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({
+			type: 'OPEN_GATES',
+			gates: [{ url: DROP, permalink: '/artist/track1' }]
+		});
+
+		// Its own Get still opens it again.
+		await click(rowButtons('get')[1]);
+		expect(chrome.runtime.sendMessage).toHaveBeenLastCalledWith({
+			type: 'OPEN_GATES',
+			gates: [{ url: LAYLO, permalink: '/artist/track2' }]
+		});
 	});
 
 	it('does not let the gate tab a row sent you to become the whole list', async () => {

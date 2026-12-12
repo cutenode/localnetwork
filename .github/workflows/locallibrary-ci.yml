@@ -467,7 +467,7 @@ jobs:
         shell: bash
         run: |
           node tools/budgets/cli.ts check pull-request target/budgets-base target/budgets "$RUNNER_TEMP/raises.md" | tee -a "$GITHUB_STEP_SUMMARY"
-          node tools/budgets/cli.ts raises HEAD^1 "$RUNNER_TEMP/raises.md"
+          node tools/budgets/cli.ts raises HEAD^1 "$RUNNER_TEMP/raises.md" | tee -a "$GITHUB_STEP_SUMMARY"
       # Under the run's own commit: for a group, the commit main becomes, so it's main's measurement.
       # The repository's default retention, so a quiet stretch on main doesn't leave pull requests
       # without a base.

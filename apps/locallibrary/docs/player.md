@@ -166,8 +166,13 @@ needs.
   by path too, which the plugin can read only while it runs on it). What plugins log goes to the
   messages. See
   [Plugins](plugins.md).
-- **Analyzers**: "analyze the tracks: …" in the palette (or a drive's `e` menu) runs a plugin's
-  analyzer over the drive's tracks in the background, those not analysed already. "show the
+- **Analyzers**: "analyze the playing track: …" in the palette runs a plugin's analyzer on the
+  playing track in the background; in the library it's the marked tracks or the selected one
+  ("analyze 3 marked tracks: …"), and a drive's `e` menu has it too, for tracks on that drive. "analyze all unanalyzed tracks: …" (in the palette or a drive's `e`
+  menu) runs it over the tracks rekordbox hasn't analysed (no key or no BPM), those it analysed
+  already left as they are, and "reanalyze all tracks: …" over every one, again. A track with no key or BPM shows the analyzer's in those columns after a `~` (`~8A`, `~124.0`: it
+  isn't on the drive), and as its key when it plays. On the deck and the strip, a grid or waveform an
+  analyzer worked out for a track whose drive has none has a dim `~` to its left too. "show the
   sound.bpm column" adds a column of what it worked out (remembered for the next run; `-` where
   it found nothing to show; shown as its analyzer says, in bytes or as a meter, say), sorted by a click on its header like any column, and the search box
   filters by it: `sound.bpm:>120`. Sorted by it, a playlist is sorted on the drive by it too
@@ -434,7 +439,8 @@ With [`NO_COLOR`](https://no-color.org) set, the player draws no colours and ask
 nothing: the selection is in reverse video, the focused pane has a heavy border, keys that mix are
 marked `⇄` and underlined, track colours show as their numbers (1 pink to 8 purple) and cover art
 is left out. `LOCALLIBRARY_REDUCED_MOTION=1` redraws only a few times a second and stops the
-spinning record, the pulsing logo, the cue flashes and the fades.
+spinning record, the pulsing logo, the cue flashes and the fades, and work under way is marked
+`⟳` instead of a spinner.
 
 Cover art is drawn in half blocks, in as many colours as the terminal has. The player remembers the drive, list, view, sort, volume, visualiser,
 panels and columns, colours and icons, shuffle, repeat, quantize, single play, auto cue and fill, the output,

@@ -43,7 +43,9 @@ An import adds to what you have, and removes nothing:
 
 To restore an exact copy instead, turn on **replace what's here instead of adding to it**. The
 button changes to **replace everything**: your marks, lists, queue and those three options become
-the file's, and anything not in the file is gone. SoundCloud tabs already open show the new marks
+the file's, and anything not in the file is gone. Once a file is in the box, the line under the switch
+says what goes and what takes its place, for example "replaces 6 marks, 20 tracks listed with 1
+mark". SoundCloud tabs already open show the new marks
 straight away.
 
 A file saved by an older version may also hold download details for each track. It still imports,

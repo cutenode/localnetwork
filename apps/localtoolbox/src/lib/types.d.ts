@@ -243,7 +243,7 @@ export interface Artist {
 	permalink: string;
 	/** What the page called the artist, or '' where no row named one. */
 	name: string;
-	/** The tracks that brought it in, in the order seen; the store keeps fifty. */
+	/** The tracks that brought it in, in the order seen; the store keeps twenty. */
 	tracks: ArtistTrack[];
 }
 
@@ -317,10 +317,14 @@ export interface SaveGateRequest {
 	permalink: string;
 }
 
-/** What became of it: saved (and whether that marks the track), or opened in a tab instead. */
+/**
+ * What became of it: saved (and whether that marks the track, and whether the walk followed the
+ * artist on Spotify), or opened in a tab instead.
+ */
 export interface SaveGateAnswer {
 	saved: boolean;
 	mark: boolean;
+	followed?: true;
 }
 
 /** The worker's errand for the offscreen page: one gate walked to its file. */
@@ -405,7 +409,7 @@ export interface GateOutcome {
 
 /** The end of a walk: the file and where it goes, or the page to send the person to instead. */
 export type WalkGateAnswer =
-	| { ok: true; url: string; subfolder: string; mark: boolean }
+	| { ok: true; url: string; subfolder: string; mark: boolean; followed?: true }
 	| { ok: false; openUrl: string };
 
 /** The offscreen page's errand for the worker: a sign-in walked in a tab (chrome.ts roundTrip). */
