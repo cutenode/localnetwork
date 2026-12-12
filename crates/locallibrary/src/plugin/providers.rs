@@ -42,6 +42,7 @@ const AUTO_PICK_SETTING: &str = "providers.auto_pick";
 
 /// What to find, and for which tracks.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Provide {
     pub kind: ProviderKind,
     /// The library or drive whose tracks to find it for.
@@ -89,6 +90,7 @@ pub struct Offer {
 
 /// A candidate a provider found for a track.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Found {
     /// Its provider, `<plugin>.<provider>`.
     pub provider: String,
@@ -108,6 +110,7 @@ pub struct Found {
 
 /// The edits to make of what was found.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct PlanProvided {
     pub kind: ProviderKind,
     /// The library or drive whose tracks they're for.
@@ -125,6 +128,7 @@ pub struct PlanProvided {
 
 /// A candidate chosen for a track.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Pick {
     pub track: u32,
     pub candidate: Found,

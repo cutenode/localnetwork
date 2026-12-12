@@ -1,6 +1,13 @@
 import { redirect } from '@sveltejs/kit';
-import { parseAvatar, parseDetails, parseProfile, profileToValues, withTracklists } from '#lib/server/forms/project.ts';
-import { formValues } from '#lib/project-form.ts';
+import { requestHref } from '#lib/requests.ts';
+import {
+	parseAvatar,
+	parseDetails,
+	parseProfile,
+	profileToValues,
+	withTracklists
+} from '#lib/server/forms/sections.ts';
+import { formValues } from '#lib/form-values.ts';
 import { act, optionalText, requireViewer } from '#lib/server/http.ts';
 import { requireManager } from '#lib/server/manage.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -11,7 +18,7 @@ export const load: PageServerLoad = async ({ locals, url, parent }) => {
 	// Keep editing the request that's already open instead of starting over from the published profile.
 	const open = await locals.app.requests.openUpdate(project.uri, viewer.did);
 
-	if (open) redirect(303, `/dashboard/account/requests/${open.rkey}`);
+	if (open) redirect(303, requestHref(open));
 	const details = await locals.app.projects.details(project.uri);
 
 	return {
@@ -45,10 +52,10 @@ export const actions: Actions = {
 				message: optionalText(form, 'message', 20_000)
 			});
 
-			return { rkey: submitted.rkey };
+			return { submitted: requestHref(submitted) };
 		}, formValues(form));
 
-		if ('rkey' in result) redirect(303, `/dashboard/account/requests/${result.rkey}?submitted=1`);
+		if ('submitted' in result) redirect(303, `${result.submitted}?submitted=1`);
 
 		return result;
 	}

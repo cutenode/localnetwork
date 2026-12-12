@@ -1,12 +1,11 @@
-import { isValidDid } from '@atproto/syntax';
 import { error, redirect } from '@sveltejs/kit';
 import { performerFacts } from '#lib/components/PerformerFacts.svelte';
-import { feeLevels, placeLabel, profileHref } from '#lib/format.ts';
+import { placeLabel, profileHref } from '#lib/format.ts';
 import { rkeyOf } from '#lib/server/atproto/spaces.ts';
 import { parseShow } from '#lib/server/forms/show.ts';
 import { act, requireViewer, stringValues, text } from '#lib/server/http.ts';
+import { parsePerformerUri } from '#lib/server/performer-uri.ts';
 import { takesInquiries } from '#lib/server/services/booking-performers.ts';
-import { profileUri } from '#lib/server/services/profiles.ts';
 import { inquiryDefaults, inquiryValues } from '#lib/shows.ts';
 import type { Viewer } from '#lib/types.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -25,51 +24,43 @@ async function plannerShow(locals: App.Locals, viewer: Viewer, rkey: string) {
 	}
 }
 
+/** The DJ `?performer=` names, or a 404 when it names none. */
+function named(locals: App.Locals, url: URL) {
+	const uri = url.searchParams.get('performer') ?? '';
+	const ref = parsePerformerUri(locals.app.core.rootDid, uri);
+
+	if (ref?.kind !== 'dj') error(404, 'Pick a DJ to contact first');
+
+	return { uri, ref };
+}
+
 /**
- * Who the inquiry goes to, as the form shows them: the listed DJ `?dj=<did>` names, else the active project
- * `?project=<slug>` names. Anyone else is a 404, and the DJ or a manager is sent back to the public page.
+ * Who the inquiry goes to, as the form shows them: the listed DJ `?performer=<URI>` names. Anyone else is a 404, and
+ * the DJ themself is sent back to their public page.
  */
 async function recipient(locals: App.Locals, viewer: Viewer, url: URL) {
 	const { app } = locals;
-	const did = url.searchParams.get('dj');
+	const { uri, ref } = named(locals, url);
 
-	if (did !== null) {
-		const [listing, profile, account] = isValidDid(did)
-			? await Promise.all([app.djListings.get(did), app.profiles.get(did), app.accounts.view(did)])
-			: [];
+	const [listing, profile] = await Promise.all([app.djListings.get(ref.did), app.profiles.get(ref.did)]);
 
-		const performer = takesInquiries(listing ?? null, profile ?? null) ? profile?.record.performer : undefined;
+	const performer = takesInquiries(listing, profile) ? profile?.record.performer : undefined;
 
-		if (!profile || !performer || !account) error(404, 'Pick a DJ to contact first');
+	// The account is looked up only for a DJ who takes inquiries, so `?performer=` can't have the site resolve any DID.
+	const account = profile && performer ? await app.accounts.view(ref.did) : undefined;
 
-		if (did === viewer.did) redirect(303, profileHref(account));
-		const { name, location } = profile.record.basics;
+	if (!profile || !performer || !account) error(404, 'Pick a DJ to contact first');
 
-		return {
-			uri: profile.uri,
-			name,
-			avatarUrl: profile.avatarUrl,
-			place: location ? placeLabel({ location }) : null,
-			href: profileHref(account),
-			dj: true,
-			performer
-		};
-	}
-
-	const project = await app.projects.bySlug(url.searchParams.get('project') ?? '');
-
-	if (!project || project.status !== 'active') error(404, 'Pick a project to contact first');
-
-	if (project.managers.includes(viewer.did)) redirect(303, `/projects/${project.slug}`);
+	if (ref.did === viewer.did) redirect(303, profileHref(account));
+	const { name, location } = profile.record.basics;
 
 	return {
-		uri: project.uri,
-		name: project.profile.name,
-		avatarUrl: project.avatarUrl,
-		place: placeLabel(project.profile),
-		href: `/projects/${project.slug}`,
-		dj: false,
-		performer: project.profile
+		uri,
+		name,
+		avatarUrl: profile.avatarUrl,
+		place: location ? placeLabel({ location }) : null,
+		href: profileHref(account),
+		performer
 	};
 }
 
@@ -82,16 +73,14 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		locals.app.profiles.hasSection(viewer.did, 'promoter')
 	]);
 
-	// From the planner, the show's details go in; from the matcher, only its date, with the budget in the performer's
-	// currency.
+	// From the planner, the show's details go in; from the matcher, only its date.
 	const show = promoting ? await plannerShow(locals, viewer, url.searchParams.get('show') ?? '') : null;
 
 	const values = show
 		? inquiryValues(show.details)
 		: {
 				...inquiryDefaults,
-				date: url.searchParams.get('date')?.slice(0, 10) ?? '',
-				currency: feeLevels(performer)[0]?.currency ?? inquiryDefaults.currency
+				date: url.searchParams.get('date')?.slice(0, 10) ?? ''
 			};
 
 	return {
@@ -111,15 +100,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 export const actions: Actions = {
 	default: async ({ request, locals, url }) => {
 		const viewer = requireViewer(locals, url);
-		const did = url.searchParams.get('dj');
-
-		if (did !== null && !isValidDid(did)) error(404, 'Pick a DJ to contact first');
-
-		// A DJ's profile URI goes as it is: starting the thread checks they're listed.
-		const projectUri =
-			did === null ? (await locals.app.projects.bySlug(url.searchParams.get('project') ?? ''))?.uri : profileUri(did);
-
-		if (!projectUri) error(404, 'Project not found');
+		// Starting the thread checks the performer takes inquiries.
+		const { uri: performerUri } = named(locals, url);
 		const form = await request.formData();
 		// The form posts back to the URL it came from, so the planner show is read again here rather than taken from it.
 		const fromPlanner = await plannerShow(locals, viewer, url.searchParams.get('show') ?? '');
@@ -127,7 +109,7 @@ export const actions: Actions = {
 		const result = await act(async () => {
 			const space = await locals.app.bookings.start({
 				actor: viewer,
-				projectUri,
+				performerUri,
 				show: parseShow(form),
 				message: text(form, 'message', 20_000),
 				plannerShow: fromPlanner?.rkey

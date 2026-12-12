@@ -1,4 +1,4 @@
-import type { BasicsSection, PerformerSection, ProjectDetails } from '#lib/types.ts';
+import type { BasicsSection, BookingDetails, PerformerSection } from '#lib/types.ts';
 
 /**
  * A record's prose, the fields its `langs` is about: what someone wrote in sentences, like a bio or a message, and not
@@ -31,7 +31,7 @@ export const sectionsText = (
 ): Text => [basics?.bio, performer?.lookingFor, performer?.travel?.notes];
 
 /** The prose of a project's or performer's private booking details. */
-export const detailsText = (details: ProjectDetails | null | undefined): Text => [
+export const detailsText = (details: BookingDetails | null | undefined): Text => [
 	details?.rateNotes,
 	details?.techRider,
 	details?.hospitality

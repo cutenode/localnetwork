@@ -1,5 +1,5 @@
 import { COLLECTION } from '#lib/nsid.ts';
-import type { DjSetView, ProjectProfile, StrongRef } from '#lib/types.ts';
+import type { DjSetView, PerformerSection, StrongRef } from '#lib/types.ts';
 import { parsePublicRecordUri } from '../atproto/spaces';
 import { type Core, UserError } from '../core';
 import { Backfills } from '../happyview/backfills';
@@ -11,9 +11,9 @@ const PICKER_LIMIT = 100;
 const sameRef = (a: StrongRef | undefined, b: StrongRef) => a?.uri === b.uri && a.cid === b.cid;
 
 /**
- * DJ sets (`computer.localnetwork.dj.set`) that a project's mixes link. They live in the managers' own repos, and
- * HappyView keeps them (happyview/src/lexicons/computer/localnetwork/dj/set.index.ts) and serves the ones by accounts
- * that manage a project, so every read goes through it.
+ * DJ sets (`computer.localnetwork.dj.set`) that mixes on profiles and projects link. They live in the DJs' own repos,
+ * and HappyView keeps them (happyview/src/lexicons/computer/localnetwork/dj/set.index.ts) and serves the ones by
+ * accounts that manage a project, so every read goes through it.
  */
 export class SetService {
 	/**
@@ -27,7 +27,7 @@ export class SetService {
 	) {}
 
 	/**
-	 * The sets `accounts` published, most recently played first, for the project form's picker, or null when
+	 * The sets `accounts` published, most recently played first, for the performer form's picker, or null when
 	 * HappyView can't answer (the picker then keeps the sets already linked). Jetstream only brings sets published
 	 * after HappyView started keeping an account's, so it first refreshes them.
 	 */
@@ -74,17 +74,17 @@ export class SetService {
 	}
 
 	/**
-	 * Checks the sets `profile` links before root publishes it: each must be a set HappyView has, by one of
-	 * `managers`. A link `published` already has, to the same version, stays as it is.
+	 * Checks the sets `performer` links before it's saved: each must be a set HappyView has, by one of `dids` (the DJ,
+	 * or a project's managers). A link `published` already has, to the same version, stays as it is.
 	 */
 	async assertLinkable(
-		profile: ProjectProfile,
-		published: ProjectProfile | undefined,
-		managers: string[]
+		performer: PerformerSection,
+		published: PerformerSection | undefined,
+		dids: string[]
 	): Promise<void> {
 		const kept = published?.mixes ?? [];
 
-		const linked = (profile.mixes ?? []).flatMap((mix) =>
+		const linked = (performer.mixes ?? []).flatMap((mix) =>
 			mix.set && !kept.some((other) => sameRef(other.set, mix.set!)) ? [{ title: mix.title, set: mix.set }] : []
 		);
 
@@ -95,8 +95,7 @@ export class SetService {
 
 			if (parts?.collection !== COLLECTION.djSet) throw new UserError(`“${title}” links something that isn't a set`);
 
-			if (!managers.includes(parts.did))
-				throw new UserError(`“${title}” links a set by someone who doesn't manage this project`);
+			if (!dids.includes(parts.did)) throw new UserError(`“${title}” links a set by someone else`);
 		}
 
 		let found: Map<string, DjSetView>;

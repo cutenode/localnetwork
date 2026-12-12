@@ -26,6 +26,7 @@ use crate::{Error, Result};
 use loclib_model::diff::PlaylistDiff;
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct UndoRequest {
     /// The drive [default: the mounted drive holding `backup`, else the only mounted drive with
     /// backups].
@@ -268,6 +269,7 @@ pub fn undo_apply(req: &UndoRequest, ctx: &Ctx<'_>) -> Result<BackupInfo> {
 }
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct UndoListRequest {
     /// Only this drive's changes [default: every mounted drive's, and art embedded on this
     /// computer].

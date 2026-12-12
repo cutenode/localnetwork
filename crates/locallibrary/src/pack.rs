@@ -75,6 +75,7 @@ pub struct PackOptions {
 
 /// Which players a packed drive's copies are for, and how they're made.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Transcode {
     /// Player models (see `players models`); none: the ones remembered for the source's library.
     #[serde(default)]
@@ -90,6 +91,7 @@ pub struct Transcode {
 
 /// What a target was packed with, kept on the target.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct PackRecord {
     pub source: Option<Uuid>,
     pub source_name: String,

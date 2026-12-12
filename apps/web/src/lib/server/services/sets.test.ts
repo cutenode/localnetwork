@@ -1,11 +1,12 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { BSKY_FOLLOW, BSKY_PROFILE, CALENDAR_EVENT, COLLECTION, DIRECTORY } from '#lib/nsid.ts';
-import type { ProjectProfile, ProjectView, StrongRef } from '#lib/types.ts';
+import { BSKY_PROFILE, CALENDAR_EVENT, COLLECTION, DIRECTORY, KEYTRACE_CLAIM } from '#lib/nsid.ts';
+import type { Mix, ProjectProfile, ProjectView, StrongRef } from '#lib/types.ts';
 import { UserError } from '../core';
 import { HappyViewClient } from '../happyview/client';
 import { createTestServices } from '../testing/core';
+import { listedDj } from '../testing/performers';
 import { ProjectService } from './projects';
 import { SetService } from './sets';
 
@@ -37,11 +38,23 @@ describe('linked sets', () => {
 			record: { $type: COLLECTION.djSet, title, date: '2026-09-01', tracks: [{}], createdAt: '2026-09-02T00:00:00Z' }
 		});
 
-	const mix = (set?: StrongRef) => ({ title: 'Warehouse', url: 'https://mixes.test/warehouse', ...(set && { set }) });
+	const mix = (set?: StrongRef, title = 'Warehouse'): Mix => ({
+		title,
+		url: 'https://mixes.test/warehouse',
+		...(set && { set })
+	});
+
+	/** HappyView hears the set is deleted. */
+	const dropSet = (did: string, rkey: string) =>
+		t.net.onRecord({ did, collection: COLLECTION.djSet, rkey, cid: '', record: null });
+
+	const isGone = /The set linked to “Warehouse” isn't published anymore/;
 
 	beforeEach(async () => {
 		t = await createTestServices({ admins: [ADMIN], capable: [ADMIN, MOD, DJ] });
 		await t.staff.grant(await t.viewer(ADMIN), MOD, 'moderator');
+		// The directory serves only the sets of the DJs staff list.
+		await listedDj(t, ADMIN, DJ, { name: 'Linked' });
 		project = await t.projectAdmin.create({ actor: await t.viewer(ADMIN), profile: profile(), managers: [DJ] });
 	});
 	afterEach(async () => {
@@ -51,9 +64,7 @@ describe('linked sets', () => {
 
 	it("publishes a manager's set once a moderator approves, pinned to the version picked", async () => {
 		const set = await publishSet(DJ, '3kset', 'Closing');
-		expect(await t.projects.sets.published([DJ])).toEqual([
-			{ ...set, title: 'Closing', date: '2026-09-01', trackCount: 1 }
-		]);
+		expect(await t.sets.published([DJ])).toEqual([{ ...set, title: 'Closing', date: '2026-09-01', trackCount: 1 }]);
 
 		const dj = await t.viewer(DJ);
 
@@ -71,7 +82,7 @@ describe('linked sets', () => {
 
 		// Editing the set later doesn't move the link: the page says it changed instead.
 		const edited = await publishSet(DJ, '3kset', 'Closing (extended)');
-		expect((await t.projects.sets.byUri([set])).get(set.uri)?.cid).toBe(edited.cid);
+		expect((await t.sets.byUri([set])).get(set.uri)?.cid).toBe(edited.cid);
 		expect(edited.cid).not.toBe(set.cid);
 	});
 
@@ -80,19 +91,19 @@ describe('linked sets', () => {
 		const theirs = await publishSet(STRANGER, '3kset', 'Not theirs');
 		const link = (set: StrongRef) => t.projectAdmin.update({ actor: admin, project, profile: profile([mix(set)]) });
 
-		await expect(link(theirs)).rejects.toThrow(/someone who doesn't manage this project/);
+		await expect(link(theirs)).rejects.toThrow(/a set by someone else/);
 		await expect(link({ uri: `at://${DJ}/${COLLECTION.djSet}/gone`, cid: theirs.cid })).rejects.toThrow(
 			/“Warehouse” isn't published anymore/
 		);
 		await expect(link({ uri: project.uri, cid: project.cid })).rejects.toThrow(/isn't a set/);
-		expect(await t.projects.sets.published([STRANGER])).toEqual([]);
+		expect(await t.sets.published([STRANGER])).toEqual([]);
 	});
 
 	it('keeps a published link as it is, even once the set is gone', async () => {
 		const admin = await t.viewer(ADMIN);
 		const set = await publishSet(DJ, '3kset', 'Closing');
 		const linked = await t.projectAdmin.update({ actor: admin, project, profile: profile([mix(set)]) });
-		await t.net.onRecord({ did: DJ, collection: COLLECTION.djSet, rkey: '3kset', cid: '', record: null });
+		await dropSet(DJ, '3kset');
 
 		const edited = await t.projectAdmin.update({
 			actor: admin,
@@ -101,7 +112,45 @@ describe('linked sets', () => {
 		});
 
 		expect(edited.profile.mixes?.[0]?.set).toEqual(set);
-		expect(await t.projects.sets.linked([set])).toEqual(new Map());
+		expect(await t.sets.linked([set])).toEqual(new Map());
+	});
+
+	describe('on a profile', () => {
+		const stored = () => t.net.records.get(`${DJ}|${COLLECTION.profile}|self`);
+
+		/** Saves DJ's own profile with `mixes`, over the version stored. */
+		const save = async (mixes: Mix[]) =>
+			t.profiles.save(await t.viewer(DJ), {
+				basics: { name: 'Linked', location: { city: 'Berlin', country: 'DE' } },
+				performer: { mixes },
+				avatar: 'keep',
+				swap: stored()?.cid ?? null
+			});
+
+		it("refuses a new link to a set that isn't there, isn't a set, or is someone else's", async () => {
+			const theirs = await publishSet(STRANGER, '3kset', 'Not theirs');
+			await save([]);
+			const { uri, cid } = stored()!;
+
+			await expect(save([mix(theirs)])).rejects.toThrow('“Warehouse” links a set by someone else');
+			await expect(save([mix({ uri: `at://${DJ}/${COLLECTION.djSet}/gone`, cid: theirs.cid })])).rejects.toThrow(
+				isGone
+			);
+			await expect(save([mix({ uri, cid })])).rejects.toThrow("“Warehouse” links something that isn't a set");
+			expect(stored()?.cid).toBe(cid);
+		});
+
+		it('keeps a link it has as it is, even once the set is gone', async () => {
+			const set = await publishSet(DJ, '3kset', 'Closing');
+			await save([mix(set)]);
+			await dropSet(DJ, '3kset');
+
+			await save([mix(set, 'Renamed')]);
+			expect(stored()?.value).toHaveProperty('performer.mixes', [mix(set, 'Renamed')]);
+
+			// Another version of it is a new link.
+			await expect(save([mix({ ...set, cid: project.cid })])).rejects.toThrow(isGone);
+		});
 	});
 
 	it("says so when HappyView can't answer: the picker gets null, and publishing asks to try again", async () => {
@@ -209,7 +258,7 @@ describe('linked sets', () => {
 		expect(calls).toEqual(['/admin/backfill', '/admin/backfill/status', `/xrpc/${DIRECTORY.listSets}`]);
 	});
 
-	it("has HappyView read a project's new managers' sets, recordings, stats, press kits, calendar events, profiles, and Bluesky profiles and follows once it's published", async () => {
+	it("has HappyView read a project's new managers' sets, recordings, stats, press kits, calendar events, profiles, Keytrace claims, and Bluesky profiles once it's published", async () => {
 		const backfilled: string[] = [];
 
 		// Reads go to the test's HappyView; only the backfills are watched.
@@ -246,13 +295,13 @@ describe('linked sets', () => {
 			.toEqual(
 				[
 					BSKY_PROFILE,
-					BSKY_FOLLOW,
 					CALENDAR_EVENT,
 					COLLECTION.djProfile,
 					COLLECTION.djRecording,
 					COLLECTION.djSet,
 					COLLECTION.epk,
-					COLLECTION.profile
+					COLLECTION.profile,
+					KEYTRACE_CLAIM
 				].map((collection) => `${collection} ${STRANGER}`)
 			);
 	});

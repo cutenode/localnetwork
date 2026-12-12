@@ -86,6 +86,54 @@ fn prop_params_that_dont_fit_say_where(tc: TestCase) {
     assert_eq!(whole.data.unwrap().fields.get("path"), None);
 }
 
+/// Params that refuse keys they don't have, one object inside another.
+#[derive(Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Known {
+    #[serde(default)]
+    list: Vec<Known>,
+    #[serde(flatten)]
+    flat: Flat,
+}
+
+/// Fields `Known` takes from a struct of their own (serde names an unknown key differently then).
+#[derive(Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Flat {
+    #[serde(default)]
+    n: u32,
+}
+
+/// A key params don't have is refused as `invalid_params` with `fields.path` naming the key
+/// itself: at the top (`zz`), inside a list (`list[1].zz`), and with a flattened struct in the way
+/// or not. The keys they do have read as before.
+#[hegel::test(test_cases = 50)]
+fn prop_a_key_params_dont_have_is_named(tc: TestCase) {
+    // None of these spell a field's name.
+    let key: String = tc.draw(gs::text().alphabet("abz_ 9é").min_size(1).max_size(6));
+    let n = tc.draw(gs::integers::<u32>());
+    let at = tc.draw(gs::integers::<usize>().max_value(2));
+    let mut list = vec![serde_json::json!({}); 3];
+    list[at] = serde_json::json!({ "n": n });
+    let fits = serde_json::json!({ "n": n, "list": list.clone() });
+    let mut read =
+        Known { list: (0..3).map(|_| Known { list: Vec::new(), flat: Flat { n: 0 } }).collect(), flat: Flat { n } };
+    read.list[at].flat.n = n;
+    assert_eq!(params::<Known>(fits), Ok(read));
+    list[at][&key] = serde_json::json!(1);
+    let refused = [
+        (params::<Flat>(serde_json::json!({ "n": n, key.clone(): 1 })).map(drop), key.clone()),
+        (params::<Known>(serde_json::json!({ "n": n, key.clone(): 1 })).map(drop), key.clone()),
+        (params::<Known>(serde_json::json!({ "list": list })).map(drop), format!("list[{at}].{key}")),
+    ];
+    for (got, path) in refused {
+        let e = got.unwrap_err();
+        assert_eq!(e.kind(), Some("invalid_params"));
+        assert!(e.message.contains(&format!("unknown field `{key}`")), "{}", e.message);
+        assert_eq!(e.data.unwrap().fields.get("path"), Some(&serde_json::json!(path)));
+    }
+}
+
 /// Any result is sent as its JSON, and one that has none (a map keyed by what isn't a string) is
 /// an internal error rather than a response.
 #[hegel::test(test_cases = 50)]

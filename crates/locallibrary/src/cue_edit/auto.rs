@@ -61,6 +61,7 @@ impl std::str::FromStr for CueStyle {
 
 /// What `cues auto` does to the tracks it's given.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct AutoCues {
     pub style: CueStyle,
     /// Replace hot cues already in the slots the style uses (by letter). Without it they're kept

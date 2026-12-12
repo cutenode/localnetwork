@@ -16,7 +16,7 @@
 </Story>
 
 <Story name="Monogram sizes" asChild>
-	<div class="flex items-end gap-3"><Monogram name="Neon Tide" size="sm" /><Monogram name="Neon Tide" /><Monogram name="Neon Tide" size="lg" /><Monogram name="Neon Tide" size="xl" /></div>
+	<div class="flex items-end gap-3"><Monogram name="Neon Tide" size="sm" /><Monogram name="Neon Tide" /><Monogram name="Neon Tide" size="lg" /><Monogram name="Neon Tide" size="xl" /><Monogram name="Neon Tide" size="2xl" /></div>
 </Story>
 
 {#snippet dates()}

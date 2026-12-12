@@ -17,6 +17,7 @@
 		projectUri: null,
 		project: { slug: rkey, name },
 		venue: null,
+		performer: null,
 		record: { kind, onBehalfOf, createdAt: '2026-10-01T00:00:00Z' },
 		createdAt: '2026-10-01T00:00:00Z',
 		updatedAt: '2026-10-01T00:00:00Z',
