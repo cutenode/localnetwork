@@ -65,8 +65,8 @@ const held = () =>
 		])
 	);
 
-/** The section's own note, which is where an export or an import reports. */
-const note = () => clean(section()!.querySelector(':scope > p:last-child'));
+/** The section's own note, last in its body, which is where an export or an import reports. */
+const note = () => clean(section()!.querySelector(':scope > :last-child > p:last-child'));
 
 const pasteBox = () => document.querySelector('textarea');
 
@@ -503,6 +503,26 @@ describe('importing, which adds to what is here', () => {
 		expect(held()).toMatchObject({ listed: LISTED_MAX, artists: ARTISTS_MAX });
 	});
 
+	// A list that no longer fits in storage: it counts as none imported, and
+	// the note says which one storage refused.
+	it('counts only what storage took, and says which list it refused', async () => {
+		await openApp({ storage: { listed: [listedEntry('/a/one')], artists: [artistEntry('/a')] } });
+		const set = chrome.storage.local.set.getMockImplementation()!;
+		chrome.storage.local.set.mockImplementation(async (items) =>
+			'listed' in items || 'artists' in items ? Promise.reject(new Error('QUOTA_BYTES quota exceeded')) : set(items)
+		);
+		await openImport();
+		await type(pasteBox(), JSON.stringify(file({ listed: [listedEntry('/b/two')], artists: [artistEntry('/b')] })));
+		await click(importNow());
+
+		expect(note()).toBe(
+			'imported 0 new marks. couldn’t save the list: storage refused the write. ' +
+				'couldn’t save the artists: storage refused the write.'
+		);
+		expect(chrome.testStore().listed.map((one) => one.permalink)).toEqual(['/a/one']);
+		expect(held()).toMatchObject({ listed: 1, artists: 1 });
+	});
+
 	// The promise, in the one case that would break it: an option somebody has
 	// already chosen here is a thing they have, and adding does not overwrite
 	// what you have.
@@ -559,6 +579,42 @@ describe('importing, asked to replace', () => {
 		await click(replaceSwitch());
 		expect(replacing()).toBe(true);
 		expect(clean(importNow())).toBe('replace everything');
+	});
+
+	// What goes is on screen before the button that loses it is pressed.
+	it('names what it would remove, and what takes its place, before anything is written', async () => {
+		localStorage.setItem(
+			'pref:search-sites',
+			JSON.stringify([{ id: 'juno', name: 'Juno', badge: 'J', url: 'https://www.juno.co.uk/search/?q={query}' }])
+		);
+		await openApp({
+			storage: {
+				downloaded: { '/gone/one': ISO, '/gone/two': ISO },
+				listed: [listedEntry('/gone/one')],
+				artists: [artistEntry('/gone')]
+			},
+			session: { queue: [queueEntry('/gone/one')] }
+		});
+		await openImport();
+		await type(pasteBox(), JSON.stringify(STATE));
+		expect(text()).not.toContain('replaces 2 marks');
+
+		await click(replaceSwitch());
+		expect(text()).toContain(
+			'replaces 2 marks, 1 track listed, 1 artist, 1 queued track, 1 search site with 1 mark, 3 options.'
+		);
+		expect(chrome.testStore().downloaded).toEqual({ '/gone/one': ISO, '/gone/two': ISO });
+		expect(held()).toEqual({ marks: 2, listed: 1, artists: 1, queued: 1 });
+	});
+
+	it('says there is nothing to remove when nothing is here, and waits for a file to say more', async () => {
+		await openApp();
+		await openImport();
+		await click(replaceSwitch());
+		expect(text()).toContain('on, it replaces the lot.');
+
+		await type(pasteBox(), JSON.stringify(file()));
+		expect(text()).toContain('replaces nothing at all with nothing at all.');
 	});
 
 	it('makes every part of what is kept exactly what the file says', async () => {

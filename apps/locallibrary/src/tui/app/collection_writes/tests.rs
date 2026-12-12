@@ -263,7 +263,7 @@ fn playing(app: &mut App) {
         root: collection_root(),
         analysis: locallibrary::anlz::TrackAnalysis { beats: grid(100, 120.0, 400), ..Default::default() },
         waves: Default::default(),
-        from_plugins: None,
+        filled: Default::default(),
         art: None,
         duration: std::time::Duration::from_secs(200),
         phrases: Vec::new(),
