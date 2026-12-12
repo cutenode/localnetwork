@@ -604,6 +604,24 @@ fn what_a_newer_version_added_to_a_record_stays_in_it() {
 }
 
 #[test]
+fn what_a_newer_version_added_inside_a_set_stays_in_it() {
+    let pds = MockPds::start();
+    let (_a, here) = computer(&pds);
+    turn(&here, true, &[]).unwrap();
+    let id = new_set(&here, "warm-up");
+    sync(&here, None).unwrap();
+    newer(&pds, lexicon::DRAFT, "set", &id, |s| s["with"] = json!([{ "name": "Sam", "pronouns": "they" }]));
+
+    sync(&here, None).unwrap();
+    assert_eq!(set(&here, &id).unwrap().with[0].name, "Sam");
+
+    edit(&here, &id, |s| s.notes = Some("closing".into()));
+    sync(&here, None).unwrap();
+    let set = there_now(&pds, lexicon::DRAFT, "set", &id);
+    assert_eq!((&set["notes"], &set["with"][0]["pronouns"]), (&json!("closing"), &json!("they")));
+}
+
+#[test]
 fn a_record_of_a_shape_this_version_cant_read_stops_nothing_else() {
     let pds = MockPds::start();
     let (_a, here) = computer(&pds);

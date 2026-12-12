@@ -1,4 +1,5 @@
 import type { Cookies } from '@sveltejs/kit';
+import { stringify } from 'devalue';
 import { type Logger, silentLogger } from '#lib/server/logger.ts';
 import { flagsOff } from '#lib/testing/flags.ts';
 import type { FlagPreview, Flags, Viewer } from '#lib/types.ts';
@@ -115,10 +116,19 @@ export function routeEvent(init: RouteEventInit = {}) {
 		// SAFETY: the event carries every field a route here reads, and the app the services its test gives.
 		route(event as never);
 
-	/** Calls a load with this event, and gives its data its route's type, as {@link loadRoute} does. */
-	const loadData = async <Data>(load: (event: never) => MaybePromise<object | void>): Promise<Data> =>
+	/**
+	 * Calls a load with this event, and gives its data its route's type, as {@link loadRoute} does. Data SvelteKit
+	 * couldn't send to the browser (a function, an instance of a class of its own) throws here, as the page would
+	 * answer 500. Promises it streams, so they're left to resolve on their own.
+	 */
+	const loadData = async <Data>(load: (event: never) => MaybePromise<object | void>): Promise<Data> => {
+		const data = await call(load);
+
+		stringify(data, { Promise: (value) => value instanceof Promise && 'streamed' });
+
 		// SAFETY: SvelteKit generates the route's PageServerData or LayoutServerData from what this load returns.
-		(await call(load)) as Data;
+		return data as Data;
+	};
 
 	return { event, cookies, headers, locals, call, loadData };
 }

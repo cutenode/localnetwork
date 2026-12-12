@@ -121,6 +121,7 @@ loclib-drive-speed = { workspace = true, features = ["schemars"] }
 loclib-format = { workspace = true, features = ["schemars"] }
 loclib-disk.workspace = true
 loclib-rekordbox-db = { workspace = true, features = ["files", "schemars"] }
+serde_path_to_error.workspace = true
 
 [dev-dependencies]
 hegeltest = { workspace = true, features = ["chrono"] }

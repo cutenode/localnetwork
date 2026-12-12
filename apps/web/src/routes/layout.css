@@ -63,9 +63,22 @@
 	min-width: 32rem;
 }
 
+/* The header stays at the top of the window, so a jump to an anchor or to focus stops short of it. */
+html {
+	scroll-padding-top: 5rem;
+}
+
 /* A form's sticky action bar covers the bottom of the window, so focus and scrolling stop short of it. */
 html:has([data-form-actions]) {
 	scroll-padding-bottom: 6rem;
+}
+
+/* The phone menu drops down from the header, and on a short window the edit bar would cover its last rows, so the bar
+   steps aside while the menu is open (LOC-1406). */
+html:has([data-site-menu]) [data-edit-bar] {
+	@variant max-lg {
+		display: none;
+	}
 }
 
 /* Loading placeholders hold still for people who ask for less motion. */

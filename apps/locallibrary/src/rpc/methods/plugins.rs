@@ -24,6 +24,7 @@ use super::Registry;
 use crate::plugins::{Described, Listed, Secrets, Settings, host, left_out};
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub(super) struct PluginRef {
     /// The plugin's id.
     pub(super) plugin: String,
@@ -31,6 +32,7 @@ pub(super) struct PluginRef {
 
 /// Where the user is, for a plugin's command or operation.
 #[derive(Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct PluginContext {
     /// A library's name, or a drive's mount path, name or id prefix. An operation needs one.
     #[serde(default)]
@@ -53,6 +55,7 @@ impl From<PluginContext> for Context {
 }
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct SetPluginSetting {
     plugin: String,
     key: String,

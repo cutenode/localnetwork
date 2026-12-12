@@ -249,15 +249,15 @@ fn hot_cue_name(slot: u8) -> String {
     format!("hot cue {}", (b'A' + slot) as char)
 }
 
-/// Whether the playing track's cues can be written: not rekordbox's collection, nor a drive
-/// unplugged since (each says so).
+/// Whether the playing track's cues can be written: rekordbox's collection's can (an edit of it
+/// waits in the store while rekordbox runs), a drive's unless it was unplugged since (said).
 fn cues_writable(app: &mut App) -> bool {
     let Some(root) = app.now.as_ref().map(|n| n.root.clone()) else { return false };
-    !app.read_only(&root) && !app.unplugged(&root)
+    app.is_collection(&root) || (!app.read_only(&root) && !app.unplugged(&root))
 }
 
 /// Set hot cue `slot` where the playhead is, on the nearest beat with quantize on: drawn at once,
-/// written to the drive in the background.
+/// written to the drive in the background (or to rekordbox's collection, see `cue_saves`).
 pub fn set_hot_cue(app: &mut App, slot: u8) {
     if !cues_writable(app) {
         return;
@@ -293,6 +293,7 @@ pub fn set_hot_cue(app: &mut App, slot: u8) {
     let save = CueSave {
         root: now.root.clone(),
         file: now.track.file_path.clone(),
+        id: now.track.id,
         op: CueOp::Set(set),
         what: hot_cue_name(slot),
         undo: Undo::Added(cue),
@@ -335,7 +336,7 @@ pub fn delete_cues(app: &mut App) {
     app.deck.deleting = cues_writable(app);
 }
 
-/// Delete hot cue `slot`: off the deck at once, off the drive in the background.
+/// Delete hot cue `slot`: off the deck at once, off the drive (or the collection) in the background.
 pub fn delete_hot_cue(app: &mut App, slot: u8) {
     let Some(now) = app.now.as_mut() else { return };
     let Some(i) = now.analysis.cues.iter().position(|c| c.hot_cue == Some(slot)) else {
@@ -346,6 +347,7 @@ pub fn delete_hot_cue(app: &mut App, slot: u8) {
     let save = CueSave {
         root: now.root.clone(),
         file: now.track.file_path.clone(),
+        id: now.track.id,
         op: CueOp::Delete { cue: CueRef::Hot(HotCue(slot)) },
         what: format!("{} deleted", hot_cue_name(slot)),
         undo: Undo::Removed(cue),

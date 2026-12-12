@@ -42,6 +42,7 @@ export const request = (kind: RequestKind, overrides: Partial<RequestView> = {})
 	projectUri: neonTide.uri,
 	project: { slug: neonTide.slug, name: neonTide.profile.name },
 	venue: null,
+	performer: null,
 	record: {
 		kind,
 		baseRevision: 1,

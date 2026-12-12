@@ -5,7 +5,8 @@
 	 * localtoolbox's "pick a tool" menu as the extension draws it (apps/localtoolbox/src/lib/tools.ts):
 	 * each tool's name, line, icon and tile colour, in the menu's order, keyed by the cue that shows
 	 * it. A tool with no cue (the third-party downloader, until it has a capture) is left out.
-	 * Spelled out so Tailwind generates the classes.
+	 * Spelled out so Tailwind generates the classes. Its test runs localtoolbox's real cues through it,
+	 * so renaming a cue fails there instead of quietly dropping its row.
 	 */
 	export const MENU = [
 		{ cue: 'Text', name: 'SoundCloud playlist to text', line: 'A playlist, likes or track page as text you can paste.', icon: ListMusic, tile: 'bg-band-mid' },
@@ -35,6 +36,9 @@
 	const marks = $derived(cues.find((cue) => cue.name === 'Marks')?.capture);
 
 	const tabs: HTMLButtonElement[] = $state([]);
+
+	/** The pad under the pointer, whose capture loads after a moment. */
+	let pointed = $state<number>();
 
 	function onkeydown(event: KeyboardEvent) {
 		if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -72,6 +76,8 @@
 				]}
 				{onkeydown}
 				onclick={() => (selected = i)}
+				onpointerenter={() => (pointed = i)}
+				onpointerleave={() => (pointed = undefined)}
 			>
 				<span aria-hidden="true" class={['grid size-10 shrink-0 place-items-center rounded-lg text-black', tile]}><Glyph class="size-5" /></span>
 				<span class="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -84,7 +90,7 @@
 		{/each}
 	</div>
 	<div role="tabpanel" id="{id}-panel" aria-labelledby="{id}-tab-{selected}">
-		<Screen captures={items.map(({ capture }) => capture)} {selected} />
+		<Screen captures={items.map(({ capture }) => capture)} {selected} {pointed} />
 	</div>
 </div>
 

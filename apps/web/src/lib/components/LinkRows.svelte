@@ -15,7 +15,7 @@
 <ul class="card divide-y divide-line overflow-hidden">
 	{#each rows as row (row.label)}
 		<li class={['relative flex items-center gap-3 px-4 py-3 sm:gap-4 sm:px-5 sm:py-3.5', row.href && 'transition-colors hover:bg-raised']}>
-			{#if row.icon}<span class="grid size-8 shrink-0 place-items-center rounded-[9px] bg-well text-muted"><row.icon class="size-4" aria-hidden="true" /></span>{/if}
+			{#if row.icon}<span class="grid size-8 shrink-0 place-items-center rounded-sm bg-well text-muted"><row.icon class="size-4" aria-hidden="true" /></span>{/if}
 			<div class="flex min-w-0 flex-1 flex-col gap-0.5">
 				{#if row.href}
 					<a href={row.href} class="text-small font-medium text-fg no-underline after:absolute after:inset-0">{row.label}</a>

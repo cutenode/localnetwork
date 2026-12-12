@@ -3,7 +3,7 @@
  * start with that type's signature, and a photo it accepts gets a size in whole pixels or none (forms/epk.ts).
  */
 import { dimensions } from '../src/lib/server/forms/epk.ts';
-import { sniffImage } from '../src/lib/server/forms/project.ts';
+import { sniffImage } from '../src/lib/server/forms/sections.ts';
 
 export const seeds = ['fuzz/seeds/image'];
 

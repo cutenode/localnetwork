@@ -102,6 +102,10 @@ _Avoid_: friends, connections, following (when meaning the people)
 A profile with the performer sections turned on.
 _Avoid_: project (when meaning the person)
 
+**Unclaimed DJ**:
+A DJ a lineup names who has no profile yet. A party's host adds them by name, with their links if they have them, and the next lineup that names the same person picks the same one, links and all. Their page says they can't be booked yet. Once the DJ claims it, by proving one of its links with Keytrace or through a claim staff check, their profile takes over every lineup that named it. They stay out of Find DJs.
+_Avoid_: placeholder DJ, guest DJ, ghost profile
+
 **Alias**:
 A name a DJ plays under, kept on their profile. A DJ can make an alias its own act, with its own page and people. Their profile then links to that act, and credits move to it only when the DJ moves them.
 _Avoid_: stage name, one-member act
@@ -203,7 +207,7 @@ Where a promoter works out shows before they're public, privately in their own s
 _Avoid_: draft show, plan (a plan is what someone's going to)
 
 **Booking**:
-The conversation between a promoter and a performer about a show, in a thread only they and the performer's managers can read. A performer can be sent an inquiry once they're in the directory and have turned on taking inquiries. A booking starts open, can go through negotiating, and can be confirmed. Once declined or cancelled, or confirmed and its night has passed, it's settled, and nothing reopens it.
+The conversation between a promoter and a performer about a show, in a thread only they, the performer's managers and staff can read. Both sides see each time staff read it. A performer can be sent an inquiry once they're in the directory and have turned on taking inquiries. A booking starts open, can go through negotiating, and can be confirmed. Once declined or cancelled, or confirmed and its night has passed, it's settled, and nothing reopens it.
 _Avoid_: gig, inquiry (the inquiry is what opens one)
 
 **Turn**:
