@@ -2,7 +2,9 @@
 	import { defineMeta } from '@storybook/addon-svelte-csf';
 	import { expect, userEvent, within } from 'storybook/test';
 	import type { LineupEntry } from '#lib/events.ts';
-	import { phone } from '#lib/testing/viewports.ts';
+	import { light } from '#lib/testing/light.ts';
+	import { desktop, phone } from '#lib/testing/viewports.ts';
+	import type { UnclaimedDjOption } from '#lib/unclaimed-djs.ts';
 	import LineupFields from './LineupFields.svelte';
 
 	const { Story } = defineMeta({ title: 'Patterns/Lineup fields', component: LineupFields, tags: ['autodocs'] });
@@ -12,6 +14,57 @@
 		{ name: 'Sam', href: '/@sam.test', value: '@sam.test', start: '01:00' },
 		{ name: 'Night Shift Residents', href: '/act/3lzact/residents', value: 'https://localnetwork.test/act/3lzact/residents' }
 	];
+
+	const party = 'at://did:plc:root/computer.localnetwork.space.party/3kparty';
+
+	const ada: UnclaimedDjOption = {
+		uri: 'at://did:plc:root/computer.localnetwork.performer.unclaimed/3kada22222222',
+		rkey: '3kada22222222',
+		name: 'DJ Ada',
+		links: [{ kind: 'soundcloud', url: 'https://soundcloud.com/ada' }],
+		path: '/dj/3kada22222222/dj-ada'
+	};
+
+	/** A lineup with a DJ a host added who isn't on Local Network yet. */
+	const withUnclaimed: LineupEntry[] = [...saved.slice(0, 1), { name: ada.name, href: ada.path, value: ada.path, start: '01:00' }];
+
+	/** Stands in for /api/unclaimed-djs, which finds DJ Ada by any name and by any link. */
+	const serveDjs = () => {
+		const real = window.fetch;
+
+		window.fetch = async () => Response.json({ djs: [ada] });
+
+		return () => {
+			window.fetch = real;
+		};
+	};
+
+	/** As serveDjs, in the light palette. */
+	const serveDjsInLight = () => {
+		const [stopServing, stopLight] = [serveDjs(), light()];
+
+		return () => {
+			stopServing();
+			stopLight();
+		};
+	};
+
+	/** The picker, open with what another lineup has: DJ Ada, by name and by their link. */
+	const picking = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+		const canvas = within(canvasElement);
+
+		await userEvent.click(canvas.getByRole('button', { name: 'Add someone not on Local Network' }));
+		await userEvent.type(canvas.getByRole('textbox', { name: 'Links (optional)' }), 'soundcloud.com/ada');
+		await userEvent.type(canvas.getByRole('combobox', { name: 'Name' }), 'Ada');
+		await expect(await canvas.findByRole('option', { name: 'DJ Ada soundcloud.com/ada' })).toBeInTheDocument();
+		await expect(canvas.getByRole('button', { name: 'Use DJ Ada' })).toBeInTheDocument();
+	};
+
+	/** A DJ not on Local Network shows by name, and still posts their page. */
+	const byName = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+		await expect(within(canvasElement).getByText('Not on Local Network yet')).toBeInTheDocument();
+		await expect(values(canvasElement, 'Performer')).toEqual([saved[0].value]);
+	};
 
 	/** The 50 an event holds. */
 	const full: LineupEntry[] = Array.from({ length: 50 }, (_, index) => ({ name: `DJ ${index + 1}`, href: null, value: `@dj${index + 1}.test` }));
@@ -74,3 +127,15 @@
 <Story name="Sending" args={{ saved, readonly: true }} play={locked} />
 
 <Story name="Phone" args={{ saved }} globals={phone} />
+
+<Story name="With someone not on Local Network" args={{ saved: withUnclaimed, party }} globals={desktop} play={byName} />
+
+<Story name="With someone not on Local Network, phone, light" args={{ saved: withUnclaimed, party }} globals={phone} beforeEach={light} play={byName} />
+
+<Story name="Adding someone not on Local Network" args={{ saved, party }} globals={desktop} beforeEach={serveDjs} play={picking} />
+
+<Story name="Adding someone not on Local Network, light" args={{ saved, party }} globals={desktop} beforeEach={serveDjsInLight} play={picking} />
+
+<Story name="Adding someone not on Local Network, phone" args={{ saved, party }} globals={phone} beforeEach={serveDjs} play={picking} />
+
+<Story name="Adding someone not on Local Network, phone, light" args={{ saved, party }} globals={phone} beforeEach={serveDjsInLight} play={picking} />

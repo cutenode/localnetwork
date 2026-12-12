@@ -18,14 +18,14 @@ fn with_no_store_there_are_no_sets_and_nothing_played() {
 fn a_set_declared_by_hand_shows_every_detail() {
     let env = Env::ascii();
     let details = ["--kind", "club", "--venue", "Warehouse", "--city", "London", "--country", "gb"];
-    let more = ["--with", "DJ Two", "--with", "did:plc:abc", "--event", "at://did:plc:abc/x.event/1"];
+    let more = ["--with", "DJ Two", "--with", "Sam=did:plc:abc", "--event", "at://did:plc:abc/x.event/1"];
     let rest = ["--link", "https://www.mixcloud.com/dj/friday/", "--notes", "Warm crowd"];
     let new = [&["sets", "new", "--title", "Friday", "--date", "2026-10-03"][..], &details, &more, &rest].concat();
     let out = env.ok(&new);
     assert!(out.starts_with("v declared 2026-10-03 Friday ("), "{out}");
     for line in [
         "  Where   Warehouse, London, GB\n",
-        "  With    DJ Two, did:plc:abc\n",
+        "  With    DJ Two, Sam (did:plc:abc)\n",
         "  Event   at://did:plc:abc/x.event/1\n",
         "  Listen  https://www.mixcloud.com/dj/friday/\n",
         "  Notes   Warm crowd\n",
@@ -123,4 +123,27 @@ fn a_set_from_a_recording_is_timed_and_says_where_each_track_came_from() {
     // A track typed in has no time in the recording.
     let out = env.ok(&["sets", "edit", "Friday", "--insert", "2:Someone - Dubplate"]);
     assert!(out.contains("    2            Someone - Dubplate  added\n"), "{out}");
+}
+
+/// A partner given by a handle is kept as a name, with a warning that they won't be asked to
+/// confirm the credit; a DID alone or one that isn't a DID is a usage error, and nothing is kept.
+#[test]
+fn with_warns_of_a_handle_and_refuses_a_did_without_a_name() {
+    let env = Env::ascii();
+    let made = env.run(&["sets", "new", "--title", "Friday", "--date", "2026-10-03", "--with", "@sam.bsky.social"]);
+    assert_eq!(made.code, 0, "{}", made.err);
+    assert!(
+        made.err.contains("@sam.bsky.social is kept as a name, so they won't be asked to confirm the credit"),
+        "{}",
+        made.err
+    );
+    for (with, said) in [
+        ("did:plc:abc", "give the name they play under too"),
+        ("Sam=did:plc:SAM TYPO", "\"did:plc:SAM TYPO\" isn't a DID"),
+    ] {
+        let err = env.fails(2, &["sets", "edit", "Friday", "--with", with]);
+        assert!(err.contains(said), "{with}: {err}");
+    }
+    let shown = env.ok(&["sets", "show", "Friday"]);
+    assert!(shown.contains("  With    @sam.bsky.social\n"), "{shown}");
 }

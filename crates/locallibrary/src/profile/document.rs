@@ -203,6 +203,7 @@ pub enum Precision {
 
 /// The DJ's choices about their profile, kept in the store.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ProfilePrefs {
     /// Sections the document includes (`None`: the defaults, see
     /// [`Section::published_by_default`]). One that isn't [publishable](Section::publishable)
@@ -409,6 +410,7 @@ impl ProfilePrefs {
 
 /// Changes to [`ProfilePrefs`], applied in field order after `reset`.
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct PrefsUpdate {
     /// Start again from the defaults.
     #[serde(default)]

@@ -53,8 +53,8 @@ export default async function handle(input: Params, ctx: QueryCtx): Promise<Outp
 	const { rows, djs } = await queryPlays<Row>(
 		root,
 		`, played AS (SELECT * FROM plays WHERE 1 = 1${where})` +
-			`, charted AS (SELECT trackId, count(DISTINCT act) AS supports, max(date COLLATE "C") AS last FROM played` +
-			` GROUP BY trackId HAVING count(DISTINCT act) >= ${MIN_DJS_TO_CHART})` +
+			`, charted AS (SELECT trackId, count(DISTINCT did) AS supports, max(date COLLATE "C") AS last FROM played` +
+			` GROUP BY trackId HAVING count(DISTINCT did) >= ${MIN_DJS_TO_CHART})` +
 			`, topTracks AS (SELECT * FROM charted ORDER BY supports DESC, last DESC, trackId COLLATE "C" LIMIT ?)` +
 			// The track as its latest play names it.
 			`, latestTracks AS (SELECT DISTINCT ON (trackId) trackId, track FROM plays` +

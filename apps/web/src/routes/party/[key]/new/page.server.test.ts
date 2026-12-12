@@ -77,7 +77,7 @@ it("opens an empty event page in edit mode for the party's people who run its ev
 		subject: { kind: 'event', uri: 'event:new' },
 		can: ['page.edit', 'events.manage'],
 		role: 'owner',
-		party: { name: 'Night Shift', href: `/party/${key}/night-shift` },
+		party: { name: 'Night Shift', href: `/party/${key}/night-shift`, space: party },
 		// A new draft starts on its party's area's time zone, until it has a venue.
 		timeZone: 'Europe/Berlin',
 		timeZones: expect.arrayContaining(['UTC', 'Europe/Berlin']),

@@ -8,12 +8,12 @@
 			"description": "The opening message of a booking thread, written by the promoter into their repo in the thread's booking space.",
 			"record": {
 				"type": "object",
-				"required": ["project", "show", "message", "createdAt"],
+				"required": ["performer", "show", "message", "createdAt"],
 				"properties": {
-					"project": {
+					"performer": {
 						"type": "string",
 						"format": "at-uri",
-						"description": "Who the inquiry is for: an act's computer.localnetwork.project, or the computer.localnetwork.profile of a listed DJ, who answers for themself."
+						"description": "Who the inquiry is for: a listed DJ's computer.localnetwork.profile, who answers for themself."
 					},
 					"show": {
 						"type": "ref",

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { HappyViewError } from '#lib/server/happyview/client.ts';
-import { NO_SPACES, pressKitServices, PROMOTER } from '#lib/server/testing/press-kits.ts';
+import { performerUri } from '#lib/server/performer-uri.ts';
+import { listedDj } from '#lib/server/testing/performers.ts';
+import { ADMIN, DJ, FRIEND, NO_SPACES, pressKitServices, PROMOTER, STRANGER } from '#lib/server/testing/press-kits.ts';
 import { callRoute, loadRoute } from '#lib/testing/route-event.ts';
 import type { PageServerData } from './$types';
 import { actions, load } from './+page.server.ts';
@@ -105,13 +107,29 @@ it('drops a location off the map, and values the form never offers', async () =>
 it('lists the DJs that fit the show', async () => {
 	const data = await loadRoute<PageServerData>(load, { app: app(), url: '/match?genres=techno&go=1' });
 
-	expect(data).toMatchObject({ searched: true, results: [{ candidate: { profile: { name: 'Neon Tide' } } }] });
+	expect(data).toMatchObject({
+		searched: true,
+		results: [{ candidate: { kind: 'dj', dj: { profile: { record: { basics: { name: 'Neon Tide' } } } } } }]
+	});
+});
+
+it('tells DJs of the same name apart by their handle', async () => {
+	const namesake = await listedDj(f.t, ADMIN, FRIEND, { name: 'neon tide', handle: 'tide.test' });
+	const unique = await listedDj(f.t, ADMIN, STRANGER, { name: 'Kiln' });
+	const data = await loadRoute<PageServerData>(load, { app: app(), url: '/match?genres=techno&go=1' });
+	const details = new Map(data.results?.map((result) => [result.uri, result.detail]));
+
+	expect(details.get(namesake)).toBe('@tide.test');
+	// A DJ without a handle goes by their DID.
+	expect(details.get(performerUri(f.t.core.rootDid, { kind: 'dj', did: DJ }))).toBe(DJ);
+	expect(details.has(unique)).toBe(true);
+	expect(details.get(unique)).toBeUndefined();
 });
 
 it('keeps the form when the directory is offline', async () => {
 	const offline = {
 		...app(),
-		projects: {
+		performers: {
 			match: async () => {
 				throw new HappyViewError(503, 'HappyView is down');
 			}
@@ -134,7 +152,7 @@ it('saves the show and its shortlist to the planner', async () => {
 			app: app(),
 			viewer: promoter,
 			url: `/match?/saveShow&${query}`,
-			form: { project: [f.project.uri, ' '] }
+			form: { performer: [f.team.uri, ' '] }
 		})
 	).rejects.toMatchObject({ status: 303, location: expect.stringMatching(/^\/dashboard\/planner\/shows\/\w+$/) });
 
@@ -149,7 +167,7 @@ it('saves the show and its shortlist to the planner', async () => {
 				setType: 'peak',
 				genres: ['techno']
 			},
-			lineup: [{ project: f.project.uri, status: 'considering' }]
+			lineup: [{ performer: f.team.uri, status: 'considering' }]
 		}
 	]);
 });
@@ -172,7 +190,7 @@ it("says why the show can't be saved for an account without spaces", async () =>
 		app: app(),
 		viewer: await f.t.viewer(NO_SPACES),
 		url: '/match?/saveShow&title=Rooftop+Rave',
-		form: { project: f.project.uri }
+		form: { performer: f.team.uri }
 	});
 
 	expect(result).toMatchObject({

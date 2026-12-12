@@ -1,6 +1,6 @@
 import { error, redirect } from '@sveltejs/kit';
 import PerformerCard from '#lib/og/cards/PerformerCard.svelte';
-import { performerCard, projectAvatar } from '#lib/server/og/cards.ts';
+import { projectAvatar, projectCard } from '#lib/server/og/cards.ts';
 import { cardPaths } from '#lib/server/og/paths.ts';
 import { renderCard } from '#lib/server/og/render.ts';
 import { cards, sendToSiteCard } from '#lib/server/og/serve.ts';
@@ -21,6 +21,6 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	if (locals.flags.pauseOgCards) return cards.kept(path) ?? sendToSiteCard(log, path);
 
 	return cards.respond(log, path, async () =>
-		renderCard(PerformerCard, performerCard(project, await projectAvatar(app.core, project, 360, log)))
+		renderCard(PerformerCard, projectCard(project, await projectAvatar(app.core, project, 360, log)))
 	);
 };

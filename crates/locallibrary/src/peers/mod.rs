@@ -74,6 +74,7 @@ impl FromStr for ShareCode {
 }
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ServeOptions {
     /// Stay on the local network: no relays, so only computers that can reach this one directly
     /// can fetch.
@@ -96,6 +97,7 @@ pub struct FetchOptions {
 
 /// `store.fetch`: the code to fetch with, and what to fetch.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct FetchRequest {
     /// The share code the other computer's `store.serve` gave (its `ready` event).
     pub code: String,

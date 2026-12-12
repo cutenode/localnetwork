@@ -934,6 +934,37 @@ describe('a gate the extension walks', () => {
 		expect(said()).toEqual(['saved']);
 	});
 
+	// A follow on the person's Spotify is said on screen too, for a while, in
+	// words of its own: SoundCloud's page reads whatever is put on it.
+	it('says a Spotify follow aloud and on screen, in fixed words', async () => {
+		const answer = await setUp();
+		const shown = () => document.querySelector('[role="status"]')!.classList.contains('tbx-status--shown');
+
+		await click(ours());
+		vi.useFakeTimers();
+		answer({ saved: true, mark: false, followed: true });
+		await vi.advanceTimersByTimeAsync(0);
+		expect(said()).toEqual(['saved, followed the artist on Spotify']);
+		expect(shown()).toBe(true);
+
+		await vi.advanceTimersByTimeAsync(6000);
+		expect(shown()).toBe(false);
+		// Gone from sight, still there to be read.
+		expect(said()).toEqual(['saved, followed the artist on Spotify']);
+		vi.useRealTimers();
+
+		// The next walk starts from a hidden, empty region.
+		await click(ours());
+		expect(said()).toEqual(['']);
+		answer({ saved: false, mark: false, followed: true });
+		await flush();
+		expect(said()).toEqual(['opened the gate, followed the artist on Spotify']);
+		expect(shown()).toBe(true);
+
+		await click(ours());
+		expect(shown()).toBe(false);
+	});
+
 	it('hands the worker a gate done on its own page, which it opens with help there', async () => {
 		globalThis.chrome = createChrome();
 		const LAYLO = 'https://laylo.com/hairitage/9PWcf';
