@@ -139,37 +139,36 @@ pub struct Shown {
     pub waveform_from: Option<Analyzer>,
 }
 
+/// What [`Shown::fill`] put in of the grid and waveforms, for the player to mark as an analyzer's.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Filled {
+    pub grid: bool,
+    /// The overview's waveform.
+    pub preview: bool,
+    /// The zoomed view's.
+    pub detail: bool,
+}
+
 impl Shown {
     /// Fills in what a track's analysis from its drive (`a`) lacks: its grid, its phrases (only
-    /// on the grid they count), its waveforms. What it filled in, as a line to show
-    /// (`grid and waveform from echo.heard, not on the drive`), if anything.
-    pub fn fill(self, a: &mut TrackAnalysis) -> Option<String> {
-        let mut filled: Vec<(&str, Analyzer)> = Vec::new();
-        if let (Some(beats), Some(from), true) = (self.overlay.beats, self.beats_from, a.beats.is_empty()) {
+    /// on the grid they count), its waveforms. Says which of the grid and waveforms it put in.
+    pub fn fill(self, a: &mut TrackAnalysis) -> Filled {
+        let grid = a.beats.is_empty() && self.overlay.beats.is_some();
+        if let (Some(beats), true) = (self.overlay.beats, grid) {
             a.beats = beats;
-            filled.push(("grid", from));
         }
         let counts = self.phrases_grid.as_deref().is_none_or(|own| crate::plugin::same_grid(own, &a.beats));
-        if let (Some(phrases), Some(from), true) =
-            (self.overlay.phrases, self.phrases_from, a.structure.is_none() && counts)
-        {
+        if let (Some(phrases), true) = (self.overlay.phrases, a.structure.is_none() && counts) {
             a.structure = Some(phrases);
-            filled.push(("phrases", from));
         }
-        if let (Some(bands), Some(from)) = (self.overlay.waveform, self.waveform_from)
-            && (a.preview.is_none() || a.detail.is_none())
-        {
-            a.preview = a.preview.take().or_else(|| Some(bands.pooled(1200).waveform(None)));
-            a.detail = a.detail.take().or_else(|| Some(bands.waveform(Some(DETAIL_RATE))));
-            filled.push(("waveform", from));
+        let Some(bands) = self.overlay.waveform else { return Filled { grid, ..Filled::default() } };
+        let (preview, detail) = (a.preview.is_none(), a.detail.is_none());
+        if preview {
+            a.preview = Some(bands.pooled(1200).waveform(None));
         }
-        if filled.is_empty() {
-            return None;
+        if detail {
+            a.detail = Some(bands.waveform(Some(DETAIL_RATE)));
         }
-        let (parts, mut from): (Vec<&str>, Vec<String>) =
-            filled.into_iter().map(|(part, a)| (part, format!("{}.{}", a.plugin, a.analyzer))).unzip();
-        from.dedup();
-        let from: Vec<&str> = from.iter().map(String::as_str).collect();
-        Some(format!("{} from {}, not on the drive", crate::op::and_list(&parts), crate::op::and_list(&from)))
+        Filled { grid, preview, detail }
     }
 }

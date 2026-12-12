@@ -25,30 +25,22 @@ beforeEach(async () => {
 	const dj = await t.viewer(DJ);
 	await t.staff.grant(admin, MOD, 'moderator');
 
-	const profile = (name: string) => ({
-		name,
-		kind: 'solo' as const,
-		genres: ['techno'],
-		location: { city: 'Berlin', country: 'DE' }
-	});
+	await t.profiles.save(dj, { basics: { name: 'Neon Tide' }, performer: {}, avatar: 'keep', swap: null });
+	const profile = (await t.profiles.get(DJ))!;
+	pending = await t.requests.submit({ actor: dj, kind: 'list', listing: { subject: profile.uri, cid: profile.cid } });
 
-	pending = await t.requests.submit({ actor: dj, kind: 'create', profile: profile('Neon Tide') });
-	rejected = await t.requests.submit({ actor: dj, kind: 'create', profile: profile('Deep Current') });
+	const evidence = { relationship: 'owner', evidence: 'Our site lists me' };
+	const tresor = await t.venues.add(admin, { name: 'Tresor', address: { country: 'DE' } });
+	rejected = await t.requests.submit({ actor: dj, kind: 'claim', space: tresor.space, claim: evidence });
 	await t.requests.decide({
 		actor: await t.viewer(MOD),
 		uri: rejected.uri,
 		outcome: 'rejected',
-		reason: 'Already listed'
+		reason: 'Not on the site'
 	});
 
-	const project = await t.projectAdmin.create({ actor: admin, profile: profile('Iron Pulse') });
-
-	claim = await t.requests.submit({
-		actor: dj,
-		kind: 'claim',
-		projectUri: project.uri,
-		claim: { relationship: 'self', evidence: 'It me' }
-	});
+	const berghain = await t.venues.add(admin, { name: 'Berghain', address: { country: 'DE' } });
+	claim = await t.requests.submit({ actor: dj, kind: 'claim', space: berghain.space, claim: evidence });
 });
 
 afterEach(async () => {
@@ -76,6 +68,7 @@ it('shows every status, one status, or one kind', async () => {
 
 	const claims = await queue('/admin/requests?kind=claim');
 	expect(uris(claims)).toEqual([claim.uri]);
+	expect(uris(await queue('/admin/requests?kind=list'))).toEqual([pending.uri]);
 	expect(claims.kind).toBe('claim');
 });
 

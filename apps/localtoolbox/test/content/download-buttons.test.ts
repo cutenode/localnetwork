@@ -13,7 +13,7 @@
 // this reads; test/consistency.test.ts holds the key and the default together.
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { loadContentScript, disposeContentScripts } from '../helpers/load.ts';
-import { createChrome, type ChromeMock, type PageReply } from '../helpers/chrome.ts';
+import { createChrome, holdNextRead, type ChromeMock, type PageReply } from '../helpers/chrome.ts';
 import { flush } from '../helpers/flush.ts';
 import {
 	render,
@@ -587,6 +587,21 @@ describe('before the first-run notice is read', () => {
 		await flush();
 		expect(allOurs()).toHaveLength(1);
 		expect(hidden(document.querySelector('.soundActions__purchaseLink'))).toBe(true);
+	});
+
+	// A fresh install sets the hold while a SoundCloud page is still loading.
+	it('leaves SoundCloud’s own buttons when the hold is set while it is read', async () => {
+		globalThis.chrome = createChrome();
+		const { reached, release } = holdNextRead(chrome, 'local', 'noticePending');
+		render(likesWithPurchase(), '/dj/likes');
+		const loading = loadContentScript();
+		await reached;
+		await chrome.storage.local.set({ noticePending: true });
+		await flush();
+		release();
+		await loading;
+		expect(allOurs()).toEqual([]);
+		expect(hidden(document.querySelector('.soundActions__purchaseLink'))).toBe(false);
 	});
 });
 

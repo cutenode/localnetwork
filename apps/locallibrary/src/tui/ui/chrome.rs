@@ -160,7 +160,11 @@ pub(super) fn compact(n: usize) -> String {
     }
 }
 
+/// The mark for work under way: a spinner, or a still mark with reduced motion.
 pub(super) fn spinner(app: &App) -> &'static str {
+    if theme::reduced_motion() {
+        return icons::BUSY.get();
+    }
     let frames = icons::spinner();
     frames[(app.started.elapsed().as_secs_f32() * 12.0) as usize % frames.len()]
 }

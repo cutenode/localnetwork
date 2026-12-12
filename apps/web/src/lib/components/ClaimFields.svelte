@@ -3,7 +3,7 @@
 	import { claimTerms } from '#lib/requests.ts';
 	import type { AccountView } from '#lib/types.ts';
 
-	/** The evidence a claim gives, on a project unless `terms` say a venue. A claim with one relationship doesn't ask for it. */
+	/** The evidence a claim gives, on an unclaimed DJ unless `terms` say a venue. Each has one relationship, so it isn't asked. */
 	let {
 		values,
 		claimant,
@@ -18,18 +18,7 @@
 	const proof = $derived(`localnetwork ${claimant.handle ? `@${claimant.handle}` : claimant.did}`);
 </script>
 
-{#if relationships.length === 1}
-	<input type="hidden" name="relationship" value={relationships[0].value} />
-{:else}
-	<fieldset>
-		<legend class="label">How are you connected?</legend>
-		<div class="flex flex-col gap-2.5">
-			{#each relationships as option (option.value)}
-				<label class="flex items-center gap-2.5 text-body text-fg-soft"><input type="radio" class="checkbox rounded-full" name="relationship" value={option.value} required bind:group={fields.relationship} />{option.label}</label>
-			{/each}
-		</div>
-	</fieldset>
-{/if}
+<input type="hidden" name="relationship" value={relationships[0].value} />
 <div>
 	<label class="label" for="evidence">How can a moderator verify this?</label>
 	<textarea id="evidence" name="evidence" class="input min-h-32" required maxlength="2000" aria-describedby="evidence-hint" placeholder={example} bind:value={fields.evidence}></textarea>

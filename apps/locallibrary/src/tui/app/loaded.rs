@@ -8,7 +8,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use indexmap::IndexMap;
 use locallibrary::anlz::{self, Cue, TrackAnalysis};
 use locallibrary::api;
-use locallibrary::fields::{OverlayStore, TrackValues, roles};
+use locallibrary::fields::overlay::Filled;
+use locallibrary::fields::{FieldValue, OverlayStore, Role, TrackValues, roles};
 use locallibrary::query::SortField;
 use locallibrary::sets::Set;
 use locallibrary::settings::{self, DriveSettings, SettingValue, SettingsFile, SettingsLocation};
@@ -46,6 +47,49 @@ pub enum Fields {
     Reading,
     Read(Arc<TrackValues>),
     Failed(String),
+}
+
+/// The fields the library's key and BPM are read from when a track has none: the analyzer's
+/// chosen for each role (`sound.key`), as its values in [`TrackValues`] name them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AnalyzedRoles {
+    pub key: Option<String>,
+    pub bpm: Option<String>,
+}
+
+impl AnalyzedRoles {
+    /// As the settings in `store` choose them.
+    pub fn chosen(store: Option<&Store>) -> AnalyzedRoles {
+        let named = |role| roles::chosen(store, role).map(|f| format!("{}.{}", f.analyzer.plugin, f.field));
+        AnalyzedRoles { key: named(Role::Key), bpm: named(Role::Bpm) }
+    }
+
+    /// Whether an analyzer of the plugins loaded works out a key or a BPM (so the library reads
+    /// its values). Plugins not loaded yet aren't loaded for it.
+    pub fn any_installed() -> bool {
+        [Role::Key, Role::Bpm].into_iter().any(|r| roles::chosen(None, r).is_some())
+    }
+
+    /// `t`'s key and BPM as its analyzer worked them out, in `values`, where `t` has none.
+    pub fn of(&self, values: Option<&TrackValues>, t: &Track) -> (Option<Camelot>, Option<f64>) {
+        let Some(v) = values else { return (None, None) };
+        let get = |name: &Option<String>| v.get(t.id, name.as_deref()?);
+        let key = (Camelot::parse(&t.key).is_none())
+            .then(|| match get(&self.key)? {
+                FieldValue::String(s) => Camelot::parse(s),
+                _ => None,
+            })
+            .flatten();
+        let bpm = (t.bpm <= 0.0)
+            .then(|| match get(&self.bpm)? {
+                FieldValue::Number(n) => Some(*n),
+                FieldValue::Integer(n) => Some(*n as f64),
+                _ => None,
+            })
+            .flatten()
+            .filter(|b| *b > 0.0);
+        (key, bpm)
+    }
 }
 
 /// A drive's library, loaded for browsing.
@@ -378,8 +422,10 @@ pub struct Details {
 pub struct TrackInfo {
     pub(in crate::tui) analysis: TrackAnalysis,
     pub(in crate::tui) waves: DriveWaves,
-    /// What of the analysis is a plugin's, not the drive's: a line to show.
-    pub(in crate::tui) from_plugins: Option<String>,
+    /// What of the grid and waveforms in `analysis` an analyzer put in.
+    pub(in crate::tui) filled: Filled,
+    /// The key an analyzer worked out, for a track with none.
+    pub(in crate::tui) key: Option<Camelot>,
     pub(in crate::tui) art: Option<Art>,
     pub(in crate::tui) matches: Option<Matches>,
     pub(in crate::tui) playlists: Vec<String>,
@@ -400,11 +446,18 @@ pub(super) fn track_info(
     }
     let analyzers = crate::plugins::host().map(|p| p.analyzers()).unwrap_or_default();
     let audio = device.as_ref().and_then(|d| d.checked_path(&paths::key(&track.file_path)).ok());
-    let from_plugins = audio.filter(|_| !analyzers.is_empty()).and_then(|audio| {
-        let store = Store::open(store_root).ok()?;
-        let chosen = roles::parts_chosen(Some(&store));
-        OverlayStore::in_store(&store).first(&audio, &analyzers, &chosen, true).fill(&mut analysis)
+    let store = Store::open(store_root).ok().filter(|_| !analyzers.is_empty());
+    // What the drive lacks (a grid, a waveform), an analyzer's, drawn as the drive's would be.
+    let filled = audio.as_ref().zip(store.as_ref()).map_or_else(Filled::default, |(audio, store)| {
+        let chosen = roles::parts_chosen(Some(store));
+        OverlayStore::in_store(store).first(audio, &analyzers, &chosen, true).fill(&mut analysis)
     });
+    let key = (Camelot::parse(&track.key).is_none())
+        .then(|| {
+            let (store, device) = (store.as_ref()?, device.as_ref()?);
+            locallibrary::sound::heard_key(&roles::by_role(store, &[Role::Key], device, &[track]).remove(&track.id)?)
+        })
+        .flatten();
     let art = (device.as_ref().and_then(|d| artwork::file_on_drive(d, track)))
         .and_then(|f| std::fs::read(f).ok())
         .and_then(|b| Art::decode(&b));
@@ -416,7 +469,7 @@ pub(super) fn track_info(
         kinds.band_detail.as_ref().map_or(1.0, |(bands, _)| band_gain(bands)),
     );
     let waves = DriveWaves { kinds, bands: drive_bands(root), gains };
-    TrackInfo { analysis, waves, from_plugins, art, matches, playlists }
+    TrackInfo { analysis, waves, filled, key, art, matches, playlists }
 }
 
 /// How the drive's My Settings colour waveforms. Only `DEVSETTING.DAT` says, and rekordbox writes

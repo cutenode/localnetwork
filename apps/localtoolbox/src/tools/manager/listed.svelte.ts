@@ -22,6 +22,7 @@
 // two things the list itself knows, which the page never said: where the track
 // came in from, and when.
 
+import { readAndFollow } from '$lib/follow';
 import { storedList, storedTrack } from '$lib/stored';
 import type { ListedEntry, SavedListedEntry, Track, TrackDetails } from '$lib/types';
 
@@ -175,20 +176,19 @@ class Listed {
 		this.#started = true;
 
 		try {
-			const stored = await chrome.storage.local.get(LISTED_KEY);
-			this.#items = listOf(stored[LISTED_KEY]);
+			await readAndFollow(
+				async () => {
+					this.#items = listOf((await chrome.storage.local.get(LISTED_KEY))[LISTED_KEY]);
+				},
+				(changes, area) => {
+					// Another window's popup, or an import, can move it under us.
+					if (area === 'local' && changes[LISTED_KEY]) this.#items = listOf(changes[LISTED_KEY].newValue);
+				}
+			);
 		} catch (_e) {
-			// No storage to read (or none granted): the list starts empty and is
-			// held in memory for as long as this popup is open.
-			return;
+			// No storage to read (or none granted): the list starts empty, and an
+			// add that storage refuses says so (see #write).
 		}
-
-		// Another window's popup, or an import, can move it under us.
-		chrome.storage.onChanged.addListener((changes, area) => {
-			if (area === 'local' && changes[LISTED_KEY]) {
-				this.#items = listOf(changes[LISTED_KEY].newValue);
-			}
-		});
 	}
 
 	/**
@@ -200,7 +200,8 @@ class Listed {
 	 *
 	 * @param tracks a page's, the queue's or an imported file's.
 	 * @param options what to file the new ones under.
-	 * @returns how many were new, how many were already here, and how many did not fit.
+	 * @returns how many were new, how many were already here, how many did not fit, and whether storage
+	 *   took it. A refused write adds and refreshes nothing.
 	 */
 	async add(tracks: Listable[], { from = '' }: { from?: string } = {}) {
 		const at = Date.now();
@@ -239,9 +240,9 @@ class Listed {
 			added += 1;
 		}
 
-		if (added > 0 || refreshed > 0) await this.#write([...held.values()]);
+		const saved = (added === 0 && refreshed === 0) || (await this.#write([...held.values()]));
 
-		return { added, refreshed, refused };
+		return saved ? { added, refreshed, refused, saved } : { added: 0, refreshed: 0, refused, saved };
 	}
 
 	/**
@@ -251,7 +252,8 @@ class Listed {
 	 * twice still lands once, and a file longer than the list can hold is cut
 	 * off at MAX rather than allowed to overflow storage.
 	 *
-	 * @returns how many are on it afterwards, and how many did not fit.
+	 * @returns how many are on it afterwards, how many did not fit, and whether storage took it. A
+	 *   refused write leaves the list as it was, so none are counted.
 	 */
 	async replace(tracks: SavedListedEntry[]) {
 		const at = Date.now();
@@ -276,29 +278,35 @@ class Listed {
 			held.set(track.permalink, fresh);
 		}
 
-		await this.#write([...held.values()]);
+		const saved = await this.#write([...held.values()]);
 
-		return { added: held.size, refused };
+		return { added: saved ? held.size : 0, refused, saved };
 	}
 
-	/** Takes a whole set of tracks off the list in one write. */
+	/** Takes a whole set of tracks off the list in one write, and says whether storage took it. */
 	removeMany(permalinks: string[]) {
 		const gone = new Set(permalinks);
 
 		return this.#write(this.#items.filter((item) => !gone.has(item.permalink)));
 	}
 
-	// The list on screen is the list in memory: it is written back on every
-	// change, and a write that cannot happen costs it only its life beyond this
-	// popup, which is still better than a panel that shows one thing and holds
-	// another.
+	// The list on screen is the list in storage: it is written back on every
+	// change, and one storage refuses (a list that no longer fits) is taken back
+	// off the screen too. Left there, it would look saved and be gone when the
+	// popup closed. The caller says it was refused.
+	/** @returns whether storage took it */
 	async #write(items: ListedEntry[]) {
+		const before = this.#items;
 		this.#items = items;
 
 		try {
 			await chrome.storage.local.set({ [LISTED_KEY]: $state.snapshot(items) });
+
+			return true;
 		} catch (_e) {
-			// Nothing to do: the panel already shows what it holds.
+			this.#items = before;
+
+			return false;
 		}
 	}
 }

@@ -9,6 +9,7 @@
 // store.
 
 import type { DownloadedMarks } from '$lib/types';
+import { readAndFollow } from './follow.ts';
 import { store } from './globals.ts';
 
 class Downloaded {
@@ -35,22 +36,23 @@ class Downloaded {
 		this.#started = true;
 
 		try {
-			this.#map = await store().load();
+			await readAndFollow(
+				async () => {
+					this.#map = await store().load();
+				},
+				(changes, area) => {
+					if (area === 'local' && changes[store().KEY]) {
+						// The map the change leaves, by the store's own test; a removed key leaves none.
+						const marks = changes[store().KEY].newValue;
+
+						this.#map = store().isMarks(marks) ? marks : {};
+					}
+				}
+			);
 		} catch (_e) {
 			// No storage to read (or none granted): nothing is marked.
 			this.#map = {};
-
-			return;
 		}
-
-		chrome.storage.onChanged.addListener((changes, area) => {
-			if (area === 'local' && changes[store().KEY]) {
-				// The map the change leaves, by the store's own test; a removed key leaves none.
-				const marks = changes[store().KEY].newValue;
-
-				this.#map = store().isMarks(marks) ? marks : {};
-			}
-		});
 	}
 
 	set(permalink: string, value: boolean) {

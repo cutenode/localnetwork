@@ -14,7 +14,7 @@ const open = (changes: Partial<PageProps['data']> = {}) =>
 it('links each page with where things stand there', async () => {
 	await open({
 		channels: ['paused', 'off'],
-		requests: [request('create'), request('claim', { status: 'changes_requested' })],
+		requests: [request('list'), request('claim', { status: 'changes_requested' })],
 		held: [{ uri: 'a', kind: 'booking', title: 'Inquiry', excerpt: null, createdAt: '2026-10-30T20:00:00Z' }]
 	});
 

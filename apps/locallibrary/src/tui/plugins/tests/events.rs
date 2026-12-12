@@ -323,7 +323,7 @@ fn a_suggested_action_opens_the_players_own_flow() {
     assert_eq!(question, &format!("Analyze every track on {name} with file size?"));
     assert!(screen(&mut app, 120, 40).contains("Analyze every track on"));
     press(&mut app, "y");
-    assert_eq!(app.job.as_ref().map(|j| j.label.as_str()), Some("Analyzing"));
+    assert_eq!(app.job.as_ref().map(|j| j.label.starts_with("Analyzing")), Some(true));
     wait(&mut app, |a| a.job.is_none());
     assert_eq!(last_message(&app), "file size: 2 tracks analyzed, 0 already");
 

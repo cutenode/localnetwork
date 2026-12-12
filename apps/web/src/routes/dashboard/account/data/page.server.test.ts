@@ -24,8 +24,9 @@ it('lists what the root holds for the viewer', async () => {
 
 	const request = await f.t.requests.submit({
 		actor,
-		kind: 'create',
-		profile: { name: 'Proxy', kind: 'solo', genres: ['house'], location: { city: 'Berlin', country: 'DE' } }
+		kind: 'claim',
+		space: (await f.t.venues.add(actor, { name: 'Tresor', address: { country: 'DE' } })).space,
+		claim: { relationship: 'owner', evidence: 'Our site lists me' }
 	});
 
 	const data = await loadRoute<PageServerData>(load, { app: f.t, viewer: actor, url: PAGE });

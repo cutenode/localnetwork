@@ -61,13 +61,6 @@ export const LINK_KINDS = [
 	{ value: 'other', label: 'Other' }
 ] as const satisfies readonly Option[];
 
-export const CLAIM_RELATIONSHIPS = [
-	{ value: 'self', label: 'This is me / my project' },
-	{ value: 'member', label: "I'm a member of this group" },
-	{ value: 'manager', label: "I'm their manager" },
-	{ value: 'agent', label: "I'm their booking agent" }
-] as const satisfies readonly Option[];
-
 /** How someone claiming an unclaimed DJ is connected to them: only the DJ claims, since their profile takes the credits. */
 export const DJ_CLAIM_RELATIONSHIPS = [{ value: 'self', label: "I'm this DJ" }] as const satisfies readonly Option[];
 

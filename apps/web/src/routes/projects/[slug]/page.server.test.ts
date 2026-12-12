@@ -51,50 +51,33 @@ it('shows an active project to someone signed out, streaming its followers', asy
 
 	const data = await loadData<PageServerData>(load);
 
-	expect(data).toMatchObject({ details: null, saved: null, pendingClaim: null, pendingUpdate: null, sets: undefined });
+	expect(data).toMatchObject({ details: null, saved: null, sets: undefined });
 	expect(data.project.uri).toBe(f.project.uri);
 	expect(await data.follow).toEqual({ followers: 0, following: false });
 	expect(data.meta.url).toBe(`https://localnetwork.test/projects/${f.project.slug}`);
 	expect(locals).toMatchObject({ crawlerHead: expect.stringContaining('application/ld+json') });
 });
 
-it('tells a viewer the project is in their planner, that they follow it, and about their open claim', async () => {
+it('tells a viewer the project is in their planner, and that they follow it', async () => {
 	const friend = await f.t.viewer(FRIEND);
 	await f.t.turnOn(FRIEND, 'promoter');
 
 	await f.t.planner.save(friend, f.project.uri);
 	await f.t.follows.follow(friend, f.project);
-	await f.t.requests.submit({
-		actor: friend,
-		kind: 'claim',
-		projectUri: f.project.uri,
-		claim: { relationship: 'self', evidence: 'I play as Neon Tide; see my Bluesky bio' }
-	});
 
 	const data = await page(friend);
 
 	expect(data.saved).toBe(true);
 	expect(await data.follow).toEqual({ followers: 1, following: true });
-	expect(data.pendingClaim).toMatchObject({ kind: 'claim', requester: { did: FRIEND } });
-	expect(data.pendingUpdate).toBeNull();
 });
 
-it('shows a manager the changes they have waiting for review, and the booking details', async () => {
+it('shows a manager the booking details', async () => {
 	const dj = await f.t.viewer(DJ);
 	// A manager who also books, so their planner is read.
 	await f.t.turnOn(DJ, 'promoter');
 
-	await f.t.requests.submit({
-		actor: dj,
-		kind: 'update',
-		projectUri: f.project.uri,
-		profile: { ...f.project.profile, tagline: 'Rolling techno for late rooms' }
-	});
-
 	const data = await page(dj);
 
-	expect(data.pendingUpdate).toMatchObject({ kind: 'update', requester: { did: DJ } });
-	expect(data.pendingClaim).toBeNull();
 	expect(data.details).toEqual({});
 	expect(data.saved).toBe(false);
 });

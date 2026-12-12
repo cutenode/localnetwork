@@ -292,7 +292,6 @@ export async function createApp(options: CreateAppOptions) {
 	const supports = new SupportService(happyView, core, logger.child({ component: 'supports' }));
 
 	const follows = new FollowService(core, happyView, INDEX_WAIT_MS, flags);
-	const verifications = new VerificationService(core, indexedRepo, projects, identity);
 
 	const listings = new ListingWriter(core, flags, {
 		performer: performerListingSource(db),
@@ -336,6 +335,7 @@ export async function createApp(options: CreateAppOptions) {
 
 	const shows = new ShowService(core, performerRegistry, happyView, indexedRepo, INDEX_WAIT_MS, flags);
 	const bookingDetails = new BookingDetailsService(core, performerRegistry);
+	const verifications = new VerificationService(core, indexedRepo, performerRegistry, identity);
 
 	const limits = {
 		login: new RateLimiter(10, 10 / 60),
@@ -375,7 +375,7 @@ export async function createApp(options: CreateAppOptions) {
 		limits.write
 	);
 
-	const requests = new RequestService(core, projects, profiles, djListings, venues, sharedSpaces, unclaimedDjs);
+	const requests = new RequestService(core, profiles, djListings, venues, sharedSpaces, unclaimedDjs);
 	const heldRecords = new HeldRecords(core, requests, performerRegistry, limits.write);
 
 	const bugReports = new BugReportService({

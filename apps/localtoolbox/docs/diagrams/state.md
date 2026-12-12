@@ -124,7 +124,7 @@ erDiagram
   TRACK_PATH ||--o| DETAILS : "in the tab"
   TRACK_PATH ||--o| LISTED_ENTRY : "listed"
   TRACK_PATH ||--o| QUEUE_ENTRY : "queue"
-  ARTIST_ENTRY ||--o{ TRACK_PATH : "up to 50 kept"
+  ARTIST_ENTRY ||--o{ TRACK_PATH : "up to 20 kept"
   LISTED_ENTRY ||--o| TRACK_DETAILS : "own copy"
   QUEUE_ENTRY ||--o| TRACK_DETAILS : "own copy"
   MARK {
@@ -245,8 +245,8 @@ flowchart TD
   Refused["says what is wrong,<br/>writes nothing"]
   Holds["says what the file holds,<br/>Import is pressed"]
   Switch{"replace switch"}
-  Add["Adds<br/>marks: merged, the earlier time kept<br/>listed, artists: appended, the better answer kept,<br/>past the cap refused and counted<br/>queue: appended, a held track left alone<br/>the three options: only where unset<br/>search sites: added unless already a badge"]
-  Replace["Replaces<br/>marks: the file's<br/>listed, artists: the file's, past the cap<br/>refused and counted<br/>queue: the file's<br/>the three options: the file's, or back to default<br/>search sites: the file's"]
+  Add["Adds<br/>marks: merged, the earlier time kept<br/>listed, artists: appended, the better answer kept,<br/>past the cap refused and counted,<br/>none counted where storage refuses the write<br/>queue: appended, a held track left alone<br/>the three options: only where unset<br/>search sites: added unless already a badge"]
+  Replace["Replaces<br/>marks: the file's<br/>listed, artists: the file's, past the cap<br/>refused and counted, none counted<br/>where storage refuses the write<br/>queue: the file's<br/>the three options: the file's, or back to default<br/>search sites: the file's"]
   Warn["names what is here<br/>and what takes its place"]
   Reload["panels re-read their options"]
 

@@ -2,7 +2,7 @@
 // changed, as GitHub lists them, and the outputs that start the jobs they can fail. The rows are
 // samples, at least one for each output: they don't hold every entry of every filter.
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, posix } from 'node:path';
 import { data, Evaluator, Lexer, Parser } from '@actions/expressions';
@@ -14,7 +14,7 @@ import { WEB, checkout, loaded, pageFiles, reaching, resolver } from '../imports
 import { reads } from '../reads/reads.ts';
 import { LEAVES } from './passes.ts';
 
-type Step = { id?: string; run?: string; with?: { filters?: string } };
+type Step = { id?: string; if?: string; run?: string; with?: { filters?: string } };
 
 type Call = { with?: Record<string, string> };
 
@@ -249,6 +249,7 @@ function scope(
 				EVENT: event,
 				CHANGED_FILES: String(files.length),
 				FILTER: JSON.stringify(matching(files)),
+				FLAG_FIELDS: steps.flags?.outputs.fields ?? '',
 				DRAFT: '',
 				ALL_OS: '',
 				QUEUE_CHECKS: '',
@@ -938,5 +939,91 @@ describe.skipIf(bash < 4)('a pass an earlier run of the pull request saved', () 
 		expect(
 			holds(keys?.if, { github: { event_name: 'pull_request' }, steps: { pr: { outputs: { draft: 'false' } } } })
 		).toBe(true);
+	});
+});
+
+// A flag's description shows only in the staff console, so an edit to it alone doesn't run the
+// website's e2e, Lighthouse and Docker jobs (LOC-1461). The flags step compares the rest.
+describe.skipIf(bash < 4)('a flag change', () => {
+	const FLAG = 'flags/catalog/atmospherePublishing.json';
+
+	/** A flag file as flags/flag.schema.json describes it. */
+	type Flag = { $schema: string; key: string; description: string; type: string; removeBy?: string };
+
+	const flag: Flag = {
+		$schema: '../flag.schema.json',
+		key: 'atmospherePublishing',
+		description: 'Publishing to the signed-in account.',
+		type: 'release',
+		removeBy: '2027-03-01'
+	};
+
+	/** The flags step's `fields` for a flag that was `before` on the base and is `after` now. */
+	function compared(before: Flag, after: Flag, base?: string): string {
+		const dir = mkdtempSync(join(tmpdir(), 'flags-'));
+
+		const git = (...args: string[]) =>
+			execFileSync('git', ['-c', 'commit.gpgsign=false', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
+				cwd: dir,
+				encoding: 'utf8'
+			}).trim();
+
+		const commit = (value: Flag) => {
+			writeFileSync(join(dir, FLAG), `${JSON.stringify(value, null, '\t')}\n`);
+			git('add', '.');
+			git('commit', '-q', '-m', 'flag');
+
+			return git('rev-parse', 'HEAD');
+		};
+
+		try {
+			git('init', '-q');
+			mkdirSync(join(dir, 'flags/catalog'), { recursive: true });
+			const first = commit(before);
+			commit(after);
+			execFileSync('bash', ['-eo', 'pipefail', '-c', step('flags')?.run ?? ''], {
+				cwd: dir,
+				env: { ...process.env, BASE: base ?? first, GITHUB_OUTPUT: join(dir, 'output') },
+				stdio: 'pipe'
+			});
+
+			return readFileSync(join(dir, 'output'), 'utf8').trim();
+		} finally {
+			rmSync(dir, { recursive: true });
+		}
+	}
+
+	it.each([
+		['its description alone, as #847 did', 'fields=false', { description: 'Something else.' }],
+		['its key', 'fields=true', { key: 'atmospherePublishingTwo' }],
+		['its type', 'fields=true', { type: 'ops', removeBy: undefined }],
+		['its description and removeBy', 'fields=true', { description: 'Something else.', removeBy: '2027-04-01' }]
+	])('says %2$s for a flag that changed %1$s', (_, expected, change) => {
+		expect(compared(flag, { ...flag, ...change })).toBe(expected);
+	});
+
+	it("counts as a change when the base can't be fetched", () => {
+		expect(compared(flag, { ...flag, description: 'Something else.' }, '0'.repeat(40))).toBe('fields=true');
+	});
+
+	/** The website's jobs that run for `files`, with `fields` the flags step's output when it runs. */
+	const pages = (files: [string, string][], fields = 'false') => {
+		const runs = holds(step('flags')?.if, { steps: { filter: { outputs: matching(files) } } });
+		const on = scope(files, 'pull_request', runs ? { flags: { outputs: { fields }, outcome: 'success' } } : {});
+
+		return ['web_verify', 'web_integration', ...WEB_PAGES].filter((name) => on[name] === 'true');
+	};
+
+	it("runs verify and integration, and not the pages' jobs, for #847's description edit", () => {
+		expect(pages(modified(FLAG), 'false')).toEqual(['web_verify', 'web_integration']);
+	});
+
+	it.each([
+		['a modified flag whose other fields changed', modified(FLAG), 'true'],
+		['an added flag', added('flags/catalog/newPlanner.json'), 'false'],
+		['a deleted flag', [['deleted', FLAG]] satisfies [string, string][], 'false'],
+		['the shared decision vectors', modified('flags/vectors.json'), 'false']
+	])("runs the pages' jobs too for %s", (_, files, fields) => {
+		expect(pages(files, fields)).toEqual(['web_verify', 'web_integration', ...WEB_PAGES]);
 	});
 });

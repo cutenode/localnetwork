@@ -243,7 +243,7 @@ export interface Artist {
 	permalink: string;
 	/** What the page called the artist, or '' where no row named one. */
 	name: string;
-	/** The tracks that brought it in, in the order seen; the store keeps fifty. */
+	/** The tracks that brought it in, in the order seen; the store keeps twenty. */
 	tracks: ArtistTrack[];
 }
 

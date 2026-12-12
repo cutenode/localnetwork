@@ -68,7 +68,6 @@ export const promoterPage = (overrides: Partial<PageData> = {}): PageData => ({
 	waiting: 0,
 	needs: [],
 	access: Promise.resolve([]),
-	projects: Promise.resolve([]),
 	sections: Promise.resolve({ performer: false, promoter: true }),
 	geocoder: false,
 	inquiries: INQUIRIES,
