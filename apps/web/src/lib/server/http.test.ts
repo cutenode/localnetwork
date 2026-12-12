@@ -286,7 +286,7 @@ describe('guards', () => {
 		});
 		// Only whole route segments count, and public pages and unmatched paths stay open.
 		expect(guard(null, '/dashboards', null)).toBeUndefined();
-		expect(guard(viewer(), '/projects/neon-tide', '/projects/[slug]')).toBeUndefined();
+		expect(guard(viewer(), '/party/3kparty/night-shift', '/party/[key]/[...rest]')).toBeUndefined();
 		expect(guard(viewer(), '/administer', null)).toBeUndefined();
 	});
 
@@ -296,7 +296,7 @@ describe('guards', () => {
 		expect(isUnlisted('/login')).toBe(true);
 		expect(isUnlisted('/notifications/unsubscribe')).toBe(true);
 		expect(isUnlisted('/mixes/preview')).toBe(true);
-		expect(isUnlisted('/projects/[slug]')).toBe(false);
+		expect(isUnlisted('/party/[key]/[...rest]')).toBe(false);
 		expect(isUnlisted('/@[handle]')).toBe(false);
 		expect(isUnlisted('/reports')).toBe(false);
 		expect(isUnlisted(null)).toBe(false);

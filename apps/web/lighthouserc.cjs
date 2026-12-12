@@ -1,5 +1,5 @@
 // Lighthouse CI (`pnpm test:lighthouse`, which builds first). It measures the production build on the
-// same local network and seeded projects as the end-to-end tests (scripts/dev-network.ts), so the
+// same local network and seeded DJs and acts as the end-to-end tests (scripts/dev-network.ts), so the
 // pages have real data in them. Ports apart from the e2e run's, so the two can run side by side.
 // The pages are the ones lighthouse/pages.json marks `pr`; scripts/lighthouse.ts measures all of them
 // weekly, on phones and desktops, and tracks each against its history.

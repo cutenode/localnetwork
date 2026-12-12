@@ -1,21 +1,18 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/addon-svelte-csf';
 	import { phone } from '#lib/testing/viewports.ts';
-	import type { ProjectProfile } from '#lib/types.ts';
+	import type { Fee, PerformerSection } from '#lib/types.ts';
 	import PerformerFacts from './PerformerFacts.svelte';
 
 	const { Story } = defineMeta({ title: 'Patterns/Performer facts', component: PerformerFacts, tags: ['autodocs'] });
 
-	const profile: ProjectProfile = {
-		name: 'Neon Tide',
-		kind: 'solo',
+	const profile: PerformerSection = {
 		genres: ['techno'],
-		location: { city: 'Berlin', country: 'DE' },
 		setTypes: ['peak', 'closing'],
 		travel: { radiusKm: 600, international: true }
 	};
 
-	const fees: ProjectProfile['fees'] = [
+	const fees: Fee[] = [
 		{ label: 'Club nights', tier: 'established' },
 		{ label: 'Festivals', tier: 'headliner' },
 		{ tier: 'community' }

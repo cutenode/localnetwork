@@ -4,8 +4,8 @@ import type { BookingDetails } from '#lib/types.ts';
 import { spaceUri } from '../atproto/spaces';
 import { ForbiddenError } from '../core';
 import { createTestServices, ROOT } from '../testing/core';
-import { djServices, listedDj } from '../testing/performers';
-import { ADMIN, CODJ, DJ, PROMOTER } from '../testing/press-kits';
+import { listedDj } from '../testing/performers';
+import { ADMIN, CODJ, DJ, PROMOTER, pressKitServices } from '../testing/press-kits';
 import { DETAILS_KEY } from './booking-details';
 
 /** A moderator, staff who aren't an admin. */
@@ -21,10 +21,10 @@ const DETAILS = {
 };
 
 describe("a DJ's booking details", () => {
-	let f: Awaited<ReturnType<typeof djServices>>;
+	let f: Awaited<ReturnType<typeof pressKitServices>>;
 
 	beforeEach(async () => {
-		f = await djServices({ admin: ADMIN, dj: DJ, manager: CODJ, capable: [ADMIN, DJ, CODJ, PROMOTER] });
+		f = await pressKitServices();
 		const admin = await f.t.viewer(ADMIN);
 		await f.t.turnOn(QUIET, 'performer');
 		await f.t.sharedSpaces.addPerson(admin, f.space, { did: QUIET, role: 'member' });

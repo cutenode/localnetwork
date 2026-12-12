@@ -45,11 +45,10 @@ it('lists the whole log newest first, with its stats and the action groups to fi
 		'system.bootstrap',
 		'system.space',
 		'system.space',
-		'system.space',
 		'system.space'
 	]);
 	expect(data.entries[0].actor).toEqual({ did: ADMIN, handle: null });
-	expect(data.stats.total).toBe(6);
+	expect(data.stats.total).toBe(5);
 	expect(data.orphans).toBe(0);
 	expect(data.actionGroups).toContain('role');
 	expect(data.actionGroups).not.toContain('role.grant');
@@ -89,8 +88,8 @@ it('pages back to entries before a sequence number', async () => {
 	const [newest] = (await audit('/admin/audit')).entries;
 	const older = await audit(`/admin/audit?before=${newest.seq}`);
 
-	expect(older.entries.map((entry) => entry.seq)).toEqual([5, 4, 3, 2, 1]);
-	expect((await audit('/admin/audit?before=soon')).entries).toHaveLength(6);
+	expect(older.entries.map((entry) => entry.seq)).toEqual([4, 3, 2, 1]);
+	expect((await audit('/admin/audit?before=soon')).entries).toHaveLength(5);
 });
 
 it('verifies the hash chain on request', async () => {
@@ -101,7 +100,7 @@ it('verifies the hash chain on request', async () => {
 		form: {}
 	});
 
-	expect(result).toEqual({ verification: { ok: true, checked: 6 } });
+	expect(result).toEqual({ verification: { ok: true, checked: 5 } });
 });
 
 it('refuses an account without a role', async () => {

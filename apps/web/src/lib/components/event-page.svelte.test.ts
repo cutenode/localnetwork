@@ -349,6 +349,66 @@ describe('EventPage', () => {
 		await expect.element(page.getByRole('button', { name: 'Publish' })).toBeInTheDocument();
 	});
 
+	it("puts an event with no venue or time zone on UTC, and offers a zone the list doesn't have", async () => {
+		const { unmount } = await render(EventPage, {
+			...host,
+			timeZone: 'Europe/London',
+			timeZones,
+			event: { ...event, venue: null, timeZone: null },
+			status: 'draft',
+			editing: true
+		});
+
+		await expect.element(page.getByRole('combobox', { name: 'Time zone' })).toHaveValue('UTC');
+		await unmount();
+
+		await render(EventPage, {
+			...host,
+			timeZones,
+			event: { ...event, venue: null, timeZone: 'America/New_York' },
+			status: 'draft',
+			editing: true
+		});
+
+		const zone = page.getByRole('combobox', { name: 'Time zone' });
+		await expect.element(zone).toHaveValue('America/New_York');
+		expect([...zone.element().querySelectorAll('option')].map((option) => option.value)).toEqual([
+			'America/New_York',
+			...timeZones
+		]);
+	});
+
+	it("names a venue's country when it has no town", async () => {
+		await render(EventPage, {
+			...host,
+			event: { ...event, venue: { ...tresor, locality: undefined } },
+			status: 'listed'
+		});
+
+		await expect.element(page.getByText('Tresor, DE')).toBeInTheDocument();
+	});
+
+	it("gives a private draft's people its link, selected whole once it has focus, with no way to cancel it", async () => {
+		await render(EventPage, { ...host, event: { ...event, audience: 'private' }, status: 'draft', link });
+
+		const field = page.getByRole('textbox', { name: 'Private link' });
+		await expect.element(field).toHaveValue(link);
+		expect(page.getByRole('button', { name: 'Cancel event' }).elements()).toHaveLength(0);
+
+		field.element().focus();
+		await expect.element(field).toHaveSelection(link);
+	});
+
+	it('shows nothing under the buttons when a refusal says no more than that', async () => {
+		vi.spyOn(window, 'confirm').mockReturnValue(true);
+		const server = answering({ type: 'failure', status: 400, location: host.url.pathname, data: {} });
+		await render(EventPage, { ...host, enhance: server.enhance, event, status: 'listed' });
+
+		await page.getByRole('button', { name: 'Cancel event' }).click();
+		await expect.poll(() => server.sent).toHaveLength(1);
+		expect(page.getByRole('alert').elements()).toHaveLength(0);
+	});
+
 	it('names the time zone of an event with no venue yet', async () => {
 		await render(EventPage, {
 			...host,

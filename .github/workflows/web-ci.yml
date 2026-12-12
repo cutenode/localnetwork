@@ -319,7 +319,7 @@ jobs:
           name: playwright-report-${{ matrix.project }}
           path: apps/web/playwright-report/
 
-  # Lighthouse on the production build, with the e2e tests' network and seeded projects behind it,
+  # Lighthouse on the production build, with the e2e tests' network and seeded DJs behind it,
   # against the floors and budgets in lighthouserc.cjs, when something the pages are built from
   # changed (ci.yml's web_lighthouse paths). A merge queue group checks only the assertions that
   # don't depend on the runner's speed, so a regression one pull request got past by luck can't

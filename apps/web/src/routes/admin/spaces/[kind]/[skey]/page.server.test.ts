@@ -89,9 +89,7 @@ it("shows the space without its people, invites or requests when they can't be r
 });
 
 it("answers 404 for a kind of space there isn't, or a space that isn't there", async () => {
-	await expect(
-		loadRoute<PageServerData>(load, await asMod({ params: { kind: 'project', skey } }))
-	).rejects.toMatchObject({
+	await expect(loadRoute<PageServerData>(load, await asMod({ params: { kind: 'band', skey } }))).rejects.toMatchObject({
 		status: 404
 	});
 	await expect(loadRoute<PageServerData>(load, await asMod({ params: { kind: 'venue', skey } }))).rejects.toMatchObject(
@@ -100,7 +98,7 @@ it("answers 404 for a kind of space there isn't, or a space that isn't there", a
 		}
 	);
 	await expect(
-		callRoute(actions.list, await asMod({ params: { kind: 'project', skey }, form: {} }))
+		callRoute(actions.list, await asMod({ params: { kind: 'band', skey }, form: {} }))
 	).rejects.toMatchObject({ status: 404 });
 });
 

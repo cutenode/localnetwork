@@ -12,4 +12,8 @@ describe('SET_KINDS', () => {
 		expect(labelFor(SET_KINDS, 'studio')).toBe('Studio');
 		expect(labelFor(SET_KINDS, 'warehouse rave')).toBe('warehouse rave');
 	});
+
+	it('labels a set with no kind as nothing', () => {
+		for (const missing of [null, undefined, '']) expect(labelFor(SET_KINDS, missing)).toBe('');
+	});
 });

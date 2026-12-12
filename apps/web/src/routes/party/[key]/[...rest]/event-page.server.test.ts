@@ -641,6 +641,16 @@ it("keeps an event never confirmed to its party's people, marked, and a past con
 	});
 });
 
+describe("the party's upcoming events", () => {
+	it('lists a draft without a venue yet to its people as at no venue', async () => {
+		const rkey = await make({ venue: undefined, timeZone: 'Europe/Berlin', publish: false });
+
+		expect((await opened(HOST, `/party/${key}/night-shift`)).events).toMatchObject([
+			{ href: `/party/${key}/${rkey}/winter-opening`, venue: null, draft: true }
+		]);
+	});
+});
+
 describe('an event another app wrote', () => {
 	it('shows no clock without a venue or time zone, and empties a row for an unclaimed DJ who is gone', async () => {
 		const rkey = await make();

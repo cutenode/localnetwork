@@ -47,7 +47,7 @@ it('sums up the queue, the directory, the audit log, and sync for staff', async 
 	expect(data.requests.pending).toBe(1);
 	expect(data.pending.map((item) => item.uri)).toEqual([request.uri]);
 	expect(data.directory).toMatchObject({ total: 0 });
-	expect(data.audit.total).toBe(7);
+	expect(data.audit.total).toBe(6);
 	expect(data.recent[0]).toMatchObject({ action: 'request.submit', actor: { did: DJ, handle: null } });
 	expect(data.recent.at(-1)).toMatchObject({ action: 'system.space', actor: { did: ROOT } });
 	expect({ syncErrors: data.syncErrors, spaces: data.spaces }).toEqual({ syncErrors: 1, spaces: 2 });

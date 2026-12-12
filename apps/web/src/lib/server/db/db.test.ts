@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { COLLECTION } from '#lib/nsid.ts';
 import { writtenAs } from '../atproto/spaces';
 import { type Db, nowIso, openDatabase, parseJson } from './index';
-import { migrations } from './migrations';
+import { migrateToLatest, migrations } from './migrations';
 import { type Database, SERVER_ONLY_COLUMNS, TABLE_SOURCE } from './schema';
 import { NodeSqliteDatabase } from './sqlite';
 
@@ -13,6 +13,23 @@ describe('database', () => {
 	afterEach(async () => {
 		await db?.destroy();
 		db = undefined;
+	});
+
+	it('names the migration that failed', async () => {
+		db = new Kysely<Database>({
+			dialect: new SqliteDialect({ database: new NodeSqliteDatabase(':memory:') }),
+			plugins: [new CamelCasePlugin()]
+		});
+		await sql`CREATE TABLE kv (key TEXT)`.execute(db);
+
+		await expect(migrateToLatest(db)).rejects.toThrow(/^Database migration failed at 001_init$/);
+	});
+
+	it('fails without naming a migration when the database ran one this app does not have', async () => {
+		db = await openDatabase(':memory:');
+		await sql`INSERT INTO kysely_migration (name, timestamp) VALUES ('999_from_a_newer_app', ${nowIso()})`.execute(db);
+
+		await expect(migrateToLatest(db)).rejects.toThrow(/^Database migration failed$/);
 	});
 
 	it('migrates and round-trips rows through node:sqlite', async () => {
@@ -174,7 +191,7 @@ describe('database', () => {
 			bookingThread: {
 				spaceUri: uriOf(space),
 				skey: '3gig',
-				projectUri: `at://${ROOT}/${COLLECTION.project}/3p`,
+				projectUri: `at://${ROOT}/computer.localnetwork.project/3p`,
 				promoterDid: 'did:plc:promoter',
 				status: 'open',
 				title: null,
@@ -361,6 +378,20 @@ describe('database', () => {
 			.execute();
 		const account = await db.selectFrom('account').select('spacesCapable').executeTakeFirstOrThrow();
 		expect(account.spacesCapable).toBe(1);
+	});
+
+	it('names performers on threads and press kit views, and keeps no per-project tables or columns', async () => {
+		db = await openDatabase(':memory:');
+
+		const columns = async (table: string) =>
+			(await sql<{ name: string }>`SELECT name FROM pragma_table_info(${table})`.execute(db!)).rows.map(
+				(row) => row.name
+			);
+
+		expect(await columns('booking_thread')).toContain('performer_uri');
+		expect(await columns('epk_view')).toContain('performer_uri');
+		expect((await columns('request')).filter((name) => name.includes('project'))).toEqual([]);
+		expect(await columns('project_details')).toEqual([]);
 	});
 
 	it('parses JSON defensively', () => {

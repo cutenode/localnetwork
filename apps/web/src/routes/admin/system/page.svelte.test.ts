@@ -256,7 +256,7 @@ describe('System page HappyView health', () => {
 
 	const PROBE = { trigger: 'xrpc.query:computer.localnetwork.probe.sql', runs: 17, failures: 0, p95Ms: 71.577 };
 
-	const PROJECT = { trigger: 'record:computer.localnetwork.project', runs: 1_204, failures: 3, p95Ms: 1_250 };
+	const LISTING = { trigger: 'record:computer.localnetwork.listing', runs: 1_204, failures: 3, p95Ms: 1_250 };
 
 	const DEPLOYED = {
 		project: 23,
@@ -271,7 +271,7 @@ describe('System page HappyView health', () => {
 		deployed = DEPLOYED,
 		jetstream = { connected: true, lagMs: 956 },
 		deadLetters = 0,
-		scripts = { enabled: true, scripts: [PROJECT, PROBE] }
+		scripts = { enabled: true, scripts: [LISTING, PROBE] }
 	}: { [K in keyof Stats]?: Awaited<Stats[K]> } = {}) =>
 		render(Page, {
 			params: {},
@@ -305,7 +305,7 @@ describe('System page HappyView health', () => {
 		const rows = table.getByRole('row').elements();
 		expect(rows.map((tr) => [...tr.children].map((cell) => cell.textContent))).toEqual([
 			['Trigger', 'Runs', 'Failed', 'p95'],
-			['record:computer.localnetwork.project', '1,204', '3', '1.3s'],
+			['record:computer.localnetwork.listing', '1,204', '3', '1.3s'],
 			['xrpc.query:computer.localnetwork.probe.sql', '17', '0', '71.6ms']
 		]);
 		expect(table.getByRole('cell', { name: '3', exact: true }).element()).toHaveClass('text-critical');
@@ -333,7 +333,7 @@ describe('System page HappyView health', () => {
 				shadowing: ['record.index:computer.localnetwork.venue'],
 				lua: ['xrpc.query:computer.localnetwork.directory.getArtist'],
 				inert: [
-					'record.index:computer.localnetwork.project',
+					'record.index:computer.localnetwork.listing',
 					'record.index:computer.localnetwork.dj.set',
 					'record.index:computer.localnetwork.show',
 					'record.index:computer.localnetwork.venue',
@@ -345,7 +345,7 @@ describe('System page HappyView health', () => {
 		const problems = page.getByRole('listitem').filter({ hasText: /^\d+ / });
 		await expect.element(problems.first()).toBeVisible();
 		expect(problems.elements().map((problem) => problem.textContent)).toEqual([
-			"5 won't run (records stored unfiltered): record.index:computer.localnetwork.project, record.index:computer.localnetwork.dj.set, record.index:computer.localnetwork.show and 2 more",
+			"5 won't run (records stored unfiltered): record.index:computer.localnetwork.listing, record.index:computer.localnetwork.dj.set, record.index:computer.localnetwork.show and 2 more",
 			'1 still in Lua: xrpc.query:computer.localnetwork.directory.getArtist',
 			'1 with a leftover dashboard copy: record.index:computer.localnetwork.venue'
 		]);

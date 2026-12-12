@@ -375,7 +375,6 @@ describe('BookingService', () => {
 			const project = createProjections({
 				core: t.core,
 				audit: t.audit,
-				projects: t.projects,
 				requests: t.requests,
 				staff: t.staff,
 				flags: t.flags,

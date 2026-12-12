@@ -146,7 +146,7 @@ it("shows an admin the root account, its spaces' policies, sync, HappyView, back
 	expect(data.spaces.map((space) => space.name)).toEqual(Object.keys(t.spaces));
 	expect(data.spaces[0].uri).toBe(Object.values(t.spaces)[0]);
 	expect(data.sync).toHaveLength(1);
-	expect(data.audit).toMatchObject({ total: 6, pending: 0, failed: 0 });
+	expect(data.audit).toMatchObject({ total: 5, pending: 0, failed: 0 });
 	expect(data.failed).toEqual([]);
 	const { stats, ...happyView } = data.happyView;
 	expect(happyView).toEqual({ url: 'http://happyview.test', reachable: true, sync: null });
@@ -210,8 +210,8 @@ it("lists audit entries whose copies haven't been written yet, newest first", as
 	const { failed } = await loadRoute<PageServerData>(load, await as(ADMIN));
 
 	expect(failed.map((entry) => [entry.seq, entry.rootStatus, entry.actorStatus])).toEqual([
-		[8, 'pending', 'written'],
-		[7, 'pending', 'written']
+		[7, 'pending', 'written'],
+		[6, 'pending', 'written']
 	]);
 	expect(failed[0].rootError).toMatch(/UpstreamFailure/);
 });
@@ -236,14 +236,14 @@ it('leaves the System page and its actions to admins', async () => {
 
 it('bootstraps and syncs every space and the directory', async () => {
 	const app = systemApp();
-	const industry = t.net.spaces.get(t.spaces.industry)!;
-	industry.policy = { ...industry.policy, publicRead: !industry.policy.publicRead };
+	const staff = t.net.spaces.get(t.spaces.staff)!;
+	staff.policy = { ...staff.policy, publicRead: !staff.policy.publicRead };
 
 	expect(await callRoute(actions.resync, await as(ADMIN, { app, form: {} }))).toEqual({
 		success: 'Bootstrapped and synced every space and the directory'
 	});
 	expect(app.directorySync).toEqual({ at: '2026-11-02T12:00:00.000Z', error: null });
-	expect((await t.audit.list({ action: 'system.space' }))[0].summary).toBe('Corrected the industry space policies');
+	expect((await t.audit.list({ action: 'system.space' }))[0].summary).toBe('Corrected the staff space policies');
 });
 
 it("leaves the directory out of what it synced when this app doesn't manage HappyView", async () => {

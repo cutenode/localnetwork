@@ -47,10 +47,8 @@
 
 	const keys = $derived(keyPath(report));
 
-	// The link comes from the project's record, or the requester's on a request, so only a web address shows.
+	// The link comes from the performer's record, which anyone can write, so only a web address shows.
 	const link = $derived(webHref(listen));
-
-	const platform = $derived(link ? mixPlatform(link) : null);
 
 	/** What the link alone plays, when the server didn't say. */
 	const fromLink = $derived(preferred(linkSources(link ? [{ uri: link }] : [])));
@@ -120,7 +118,7 @@
 				<!-- Shown while the server looks, and kept unless it finds nothing to play. -->
 				{#await playable}{@render play()}{:then found}{#if found}{@render play()}{/if}{/await}
 				{#if link}
-					<Button variant={fromLink || source ? 'secondary' : 'primary'} href={link} rel="noopener noreferrer nofollow" target="_blank">{fromLink ? 'Open' : 'Listen'} on {platform}<ExternalLink class="size-4" /></Button>
+					<Button variant={fromLink || source ? 'secondary' : 'primary'} href={link} rel="noopener noreferrer nofollow" target="_blank">{fromLink ? 'Open' : 'Listen'} on {mixPlatform(link)}<ExternalLink class="size-4" /></Button>
 				{/if}
 				{@render actions?.()}
 			</div>

@@ -18,7 +18,7 @@ Every kind of space, what creates it, and how the app reads it.
 ```mermaid
 flowchart LR
   App["App"]
-  App -- "bootstrap" --> Four["audit, moderation,<br/>staff, industry"]
+  App -- "bootstrap" --> Three["audit, moderation,<br/>staff"]
   App -- "a booking inquiry" --> Booking["booking,<br/>one per thread"]
   App -- "first press kit publish" --> Epk["epk,<br/>one per press kit"]
   App -- "first request or grant" --> Requests["epkRequests,<br/>one per performer"]
@@ -26,7 +26,7 @@ flowchart LR
   App -- "SharedSpaces.create or createAct,<br/>no page calls them yet" --> Shared["performer, party, venue"]
   App -- "first planner read or write" --> Planner["planner, under the<br/>person's own DID"]
   App -- "a DJ's first booking<br/>details save" --> Details["bookingDetails, one per<br/>performer, root only"]
-  Four --> Watch["Syncer watches it,<br/>reading with the<br/>root's credential"]
+  Three --> Watch["Syncer watches it,<br/>reading with the<br/>root's credential"]
   Booking --> Watch
   Epk --> Watch
   Requests --> Watch
@@ -173,7 +173,6 @@ flowchart LR
   Sync -- "moderation.request" --> A2["request"]
   Sync -- "moderation.decision,<br/>root only" --> A3["request's decision"]
   Sync -- "staff.role, root only" --> A4["staff_role"]
-  Sync -- "project.details, root only" --> A5["project_details"]
   Sync -- "booking.inquiry, message, status,<br/>participants and the root" --> A6["booking_thread, booking_event,<br/>inbox items"]
   Sync -- "epk.request, and epk.grant<br/>from the authority only" --> A7["epk_request, epk_grant"]
   Sync -- "epk.decision in a request space,<br/>root only" --> A11["the request's answer,<br/>its row if it has none"]
@@ -190,18 +189,15 @@ What keeps each space's member list right. Every run compares with the live list
 
 ```mermaid
 flowchart TD
-  Publish["A publish that changes managers"] --> Managers["ManagerSpaces.sync"]
-  Hourly["Startup, hourly, System page"] --> All["reconcileManagerSpaces,<br/>from the root's own repo"]
-  All --> Managers
   Managers --> Threads["Booking spaces: who stops answering<br/>its bookings goes, who starts joins live<br/>threads, the promoter and a DJ stay"]
   Managers --> Back["backstage: press kit managers<br/>read and write"]
   Managers --> Asks["epkRequests: press kit managers read"]
   Managers --> Kits["epk spaces: press kit managers read,<br/>granted people stay"]
-  Hourly --> Shared["SharedSpaces:<br/>members follow people records"]
+  Hourly["Startup, hourly, System page"] --> Shared["SharedSpaces:<br/>members follow people records"]
   People["A change to a space's people"] --> Shared
   Shared -- "a DJ's space" --> Teams["PerformerTeams.syncSpaces"]
   Teams --> Managers
-  Boot["Startup, every 5 minutes,<br/>System page"] --> Staff["audit, moderation, staff and<br/>industry spaces: staff join,<br/>leavers go"]
+  Boot["Startup, every 5 minutes,<br/>System page"] --> Staff["audit, moderation and<br/>staff spaces: staff join,<br/>leavers go"]
   Threads -. "only where the root's opening<br/>record names the performer" .-> Root["Opening record"]
 ```
 

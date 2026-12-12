@@ -93,7 +93,7 @@ flowchart LR
   Console -- "/admin/requests" --> T1["Decision, and the listing<br/>or claim it approves"]
   Console -- "/admin/listings/[did]" --> T3["Deletes listing.profile"]
   Console -- "/admin/spaces" --> T4["People records,<br/>list and unlist"]
-  Console -- "/admin/staff" --> T5["staff.role with a moderator's grants,<br/>and membership of the four root spaces"]
+  Console -- "/admin/staff" --> T5["staff.role with a moderator's grants,<br/>and membership of the three root spaces"]
   Console -- "/admin/flags" --> T9["staff.flag and staff.group<br/>in the staff space, a preview cookie"]
   Console -- "/admin/verifications" --> T6["app.bsky.graph.verification<br/>in the root's repo"]
   Console -- "/admin/system" --> T7["Bootstrap, resync,<br/>retry audit delivery"]

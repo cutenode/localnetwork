@@ -74,6 +74,12 @@ const approve = async (did: string, uri: string) =>
 		form: { event: uri }
 	});
 
+it('lists a waiting event by itself while the index has no party for it', async () => {
+	await t.db.deleteFrom('party').where('spaceUri', '=', party).execute();
+
+	expect((await opened(BOOKER)).waiting).toEqual([expect.objectContaining({ uri: event, party: null })]);
+});
+
 it("lists the venue's events waiting for the venue, and confirms one", async () => {
 	expect(await opened(BOOKER)).toEqual({
 		venue: { name: 'Tresor' },

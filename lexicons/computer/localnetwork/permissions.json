@@ -5,7 +5,7 @@
 		"main": {
 			"type": "permission-set",
 			"title": "Local Network",
-			"detail": "Keep your profile, submit and manage DJ projects, publish press kits and decide who sees them, edit your sets, announce shows, follow DJs, book DJs, keep a private planner, and record an audit trail of your actions.",
+			"detail": "Keep your profile, publish press kits and decide who sees them, edit your sets, announce shows, follow DJs, book DJs, keep a private planner, and record an audit trail of your actions.",
 			"description": "did:web:root.invalid stands for the root account: each network's root publishes this set with its own DID in its place, so the shared spaces it grants writes to are that network's only.",
 			"permissions": [
 				{

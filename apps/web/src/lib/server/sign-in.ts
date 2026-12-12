@@ -1,6 +1,6 @@
 import { isValidHandle } from '@atproto/syntax';
 import hostList from '#lib/hosts.json' with { type: 'json' };
-import type { AccountHost, ProjectView } from '#lib/types.ts';
+import type { AccountHost } from '#lib/types.ts';
 import { isLoopback } from './atproto/oauth';
 import type { Config } from './config';
 import type { Logger } from './logger';
@@ -23,13 +23,13 @@ export function accountHosts(config: Pick<Config, 'dev' | 'root'>): AccountHost[
 
 /**
  * Why someone was sent to sign in, from where they go after (`next`), finishing "Sign in … to <purpose>." Null when
- * the page they came from doesn't say. A project's page, or the inquiry form for it, is about booking it, unless
- * they came from its Follow button (`#follow`). A profile's Follow button names the handle in its address, which
- * says who without looking anyone up.
+ * the page they came from doesn't say. The inquiry form is about booking the performer it names, by the name
+ * `performerName` gives (none for one that isn't public). A profile's Follow button names the handle in its address,
+ * which says who without looking anyone up.
  */
 export async function signInPurpose(
 	next: string,
-	deps: { bySlug: (slug: string) => Promise<ProjectView | null>; log: Logger }
+	deps: { performerName: (uri: string) => Promise<string | null>; log: Logger }
 ): Promise<string | null> {
 	const url = new URL(next, 'http://same.site');
 
@@ -39,23 +39,17 @@ export async function signInPurpose(
 
 	if (handle) return isValidHandle(handle) ? `follow @${handle}` : null;
 
-	const slug =
-		url.pathname.match(/^\/projects\/([^/]+)/)?.[1] ??
-		(url.pathname === '/dashboard/bookings/new' ? url.searchParams.get('project') : null);
+	const performer = url.pathname === '/dashboard/bookings/new' ? url.searchParams.get('performer') : null;
 
-	if (!slug) return null;
-	let project: ProjectView | null;
+	if (!performer) return null;
 
 	try {
-		project = await deps.bySlug(slug);
+		const name = await deps.performerName(performer);
+
+		return name && `book ${name}`;
 	} catch (error) {
-		deps.log.debug('could not name the project behind a sign-in', { err: error, slug });
+		deps.log.debug('could not name the performer behind a sign-in', { err: error, performer });
 
 		return null;
 	}
-
-	// Only a public project's name: a hidden or archived one stays private to its managers and staff.
-	if (project?.status !== 'active') return null;
-
-	return `${url.hash === '#follow' ? 'follow' : 'book'} ${project.profile.name}`;
 }

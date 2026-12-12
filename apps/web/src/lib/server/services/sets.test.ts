@@ -1,13 +1,10 @@
-import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { z } from 'zod';
-import { BSKY_PROFILE, CALENDAR_EVENT, COLLECTION, DIRECTORY, KEYTRACE_CLAIM } from '#lib/nsid.ts';
-import type { Mix, ProjectProfile, ProjectView, StrongRef } from '#lib/types.ts';
+import { COLLECTION, DIRECTORY } from '#lib/nsid.ts';
+import type { Mix, StrongRef } from '#lib/types.ts';
 import { UserError } from '../core';
 import { HappyViewClient } from '../happyview/client';
 import { createTestServices } from '../testing/core';
-import { listedDj } from '../testing/performers';
-import { ProjectService } from './projects';
+import { BERLIN, listedDj } from '../testing/performers';
 import { SetService } from './sets';
 
 const ADMIN = 'did:plc:admin';
@@ -16,17 +13,11 @@ const DJ = 'did:plc:dj';
 
 const STRANGER = 'did:plc:stranger';
 
-const profile = (mixes: ProjectProfile['mixes'] = []): ProjectProfile => ({
-	name: 'Linked',
-	kind: 'solo',
-	genres: ['house'],
-	location: { city: 'Berlin', country: 'DE' },
-	mixes
-});
+/** A CID a set could have, for links to sets HappyView never answers about. */
+const SET_CID = 'bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm';
 
 describe('linked sets', () => {
 	let t: Awaited<ReturnType<typeof createTestServices>>;
-	let project: ProjectView;
 
 	/** What locallibrary's `sets publish` writes, straight to the DJ's repo, reaching HappyView over Jetstream. */
 	const publishSet = (did: string, rkey: string, title: string): Promise<StrongRef> =>
@@ -49,10 +40,8 @@ describe('linked sets', () => {
 	const isGone = /The set linked to “Warehouse” isn't published anymore/;
 
 	beforeEach(async () => {
-		t = await createTestServices({ admins: [ADMIN], capable: [ADMIN, DJ] });
-		// The directory serves only the sets of the DJs staff list.
+		t = await createTestServices({ admins: [ADMIN], capable: [ADMIN, DJ, STRANGER] });
 		await listedDj(t, ADMIN, DJ, { name: 'Linked' });
-		project = await t.projectAdmin.create({ actor: await t.viewer(ADMIN), profile: profile(), managers: [DJ] });
 	});
 	afterEach(async () => {
 		await t.audit.idle();
@@ -65,65 +54,33 @@ describe('linked sets', () => {
 
 		expect(await t.sets.published([DJ])).toEqual([view]);
 		expect(await t.sets.linked([set])).toEqual(new Map([[set.uri, view]]));
-
-		// Editing the set later doesn't move a link: the page says it changed instead.
-		const edited = await publishSet(DJ, '3kset', 'Closing (extended)');
-		expect((await t.sets.byUri([set])).get(set.uri)?.cid).toBe(edited.cid);
-		expect(edited.cid).not.toBe(set.cid);
-	});
-
-	it("refuses a set that isn't there, isn't a set, or isn't by a manager", async () => {
-		const admin = await t.viewer(ADMIN);
-		const theirs = await publishSet(STRANGER, '3kset', 'Not theirs');
-		const link = (set: StrongRef) => t.projectAdmin.update({ actor: admin, project, profile: profile([mix(set)]) });
-
-		await expect(link(theirs)).rejects.toThrow(/a set by someone else/);
-		await expect(link({ uri: `at://${DJ}/${COLLECTION.djSet}/gone`, cid: theirs.cid })).rejects.toThrow(
-			/“Warehouse” isn't published anymore/
-		);
-		await expect(link({ uri: project.uri, cid: project.cid })).rejects.toThrow(/isn't a set/);
 		expect(await t.sets.published([STRANGER])).toEqual([]);
 	});
 
-	it('keeps a published link as it is, even once the set is gone', async () => {
-		const admin = await t.viewer(ADMIN);
-		const set = await publishSet(DJ, '3kset', 'Closing');
-		const linked = await t.projectAdmin.update({ actor: admin, project, profile: profile([mix(set)]) });
-		await dropSet(DJ, '3kset');
-
-		const edited = await t.projectAdmin.update({
-			actor: admin,
-			project: linked,
-			profile: { ...profile([mix(set)]), tagline: 'Still linked' }
-		});
-
-		expect(edited.profile.mixes?.[0]?.set).toEqual(set);
-		expect(await t.sets.linked([set])).toEqual(new Map());
-	});
-
 	describe('on a profile', () => {
-		const stored = () => t.net.records.get(`${DJ}|${COLLECTION.profile}|self`);
+		const stored = () => t.net.records.get(`${DJ}|${COLLECTION.profile}|self`)!;
 
-		/** Saves DJ's own profile with `mixes`, over the version stored. */
 		const save = async (mixes: Mix[]) =>
 			t.profiles.save(await t.viewer(DJ), {
-				basics: { name: 'Linked', location: { city: 'Berlin', country: 'DE' } },
+				basics: { name: 'Linked', location: BERLIN },
 				performer: { mixes },
 				avatar: 'keep',
-				swap: stored()?.cid ?? null
+				swap: stored().cid
 			});
 
 		it("refuses a new link to a set that isn't there, isn't a set, or is someone else's", async () => {
+			await listedDj(t, ADMIN, STRANGER, { name: 'Stranger' });
 			const theirs = await publishSet(STRANGER, '3kset', 'Not theirs');
-			await save([]);
-			const { uri, cid } = stored()!;
+			const { cid } = stored();
 
 			await expect(save([mix(theirs)])).rejects.toThrow('“Warehouse” links a set by someone else');
 			await expect(save([mix({ uri: `at://${DJ}/${COLLECTION.djSet}/gone`, cid: theirs.cid })])).rejects.toThrow(
 				isGone
 			);
-			await expect(save([mix({ uri, cid })])).rejects.toThrow("“Warehouse” links something that isn't a set");
-			expect(stored()?.cid).toBe(cid);
+			await expect(save([mix({ uri: stored().uri, cid })])).rejects.toThrow(
+				"“Warehouse” links something that isn't a set"
+			);
+			expect(stored().cid).toBe(cid);
 		});
 
 		it('keeps a link it has as it is, even once the set is gone', async () => {
@@ -132,25 +89,25 @@ describe('linked sets', () => {
 			await dropSet(DJ, '3kset');
 
 			await save([mix(set, 'Renamed')]);
-			expect(stored()?.value).toHaveProperty('performer.mixes', [mix(set, 'Renamed')]);
+			expect(stored().value).toHaveProperty('performer.mixes', [mix(set, 'Renamed')]);
 
 			// Another version of it is a new link.
-			await expect(save([mix({ ...set, cid: project.cid })])).rejects.toThrow(isGone);
+			await expect(save([mix({ ...set, cid: SET_CID })])).rejects.toThrow(isGone);
 		});
 	});
 
-	it("says so when HappyView can't answer: the picker gets null, and publishing asks to try again", async () => {
+	it("says so when HappyView can't answer: the picker and a mix's set get null, and saving asks to try again", async () => {
 		const down = new SetService(
 			t.core,
 			new HappyViewClient({ url: 'http://happyview.test', fetch: async () => new Response('down', { status: 503 }) })
 		);
 
-		const set = { uri: `at://${DJ}/${COLLECTION.djSet}/3kset`, cid: project.cid };
+		const set = { uri: `at://${DJ}/${COLLECTION.djSet}/3kset`, cid: SET_CID };
 
 		expect(await down.published([DJ])).toBeNull();
 		expect(await down.linked([set])).toBeNull();
 		expect(await down.published([])).toEqual([]);
-		await expect(down.assertLinkable(profile([mix(set)]), undefined, [DJ])).rejects.toEqual(
+		await expect(down.assertLinkable({ mixes: [mix(set)] }, undefined, [DJ])).rejects.toEqual(
 			new UserError("Couldn't check the linked sets. Try again in a minute.", 503)
 		);
 	});
@@ -170,12 +127,12 @@ describe('linked sets', () => {
 			})
 		);
 
-		const set = { uri: `at://${DJ}/${COLLECTION.djSet}/3kset`, cid: project.cid };
+		const set = { uri: `at://${DJ}/${COLLECTION.djSet}/3kset`, cid: SET_CID };
 
 		for (const call of [
 			() => garbled.published([DJ]),
 			() => garbled.linked([set]),
-			() => garbled.assertLinkable(profile([mix(set)]), undefined, [DJ])
+			() => garbled.assertLinkable({ mixes: [mix(set)] }, undefined, [DJ])
 		])
 			await expect(call()).rejects.toThrow(/Output/);
 		expect(asked).toEqual([`/xrpc/${DIRECTORY.listSets}`, ...Array(2).fill(`/xrpc/${DIRECTORY.getSets}`)]);
@@ -242,84 +199,6 @@ describe('linked sets', () => {
 		await sets.published([DJ]);
 		await running;
 		expect(calls).toEqual(['/admin/backfill', '/admin/backfill/status', `/xrpc/${DIRECTORY.listSets}`]);
-	});
-
-	it("has HappyView read a project's new managers' sets, recordings, stats, press kits, calendar events, profiles, Keytrace claims, and Bluesky profiles once it's published", async () => {
-		const backfilled: string[] = [];
-
-		// Reads go to the test's HappyView; only the backfills are watched.
-		const admin = new HappyViewClient({
-			url: 'http://happyview.test',
-			apiKey: 'hv_test',
-			fetch: async (input, init) => {
-				const request = new Request(input, init);
-				const { pathname } = new URL(request.url);
-
-				if (pathname === '/admin/backfill') {
-					const backfill = z.object({ collection: z.string(), dids: z.array(z.string()) });
-					const { collection, dids } = backfill.parse(await request.json());
-					backfilled.push(...dids.map((did) => `${collection} ${did}`));
-
-					return Response.json({ id: 'job', status: 'running' });
-				}
-
-				if (pathname === '/admin/backfill/status') return Response.json([{ id: 'job', status: 'completed' }]);
-
-				return t.happyView.fetch(request);
-			}
-		});
-
-		await new ProjectService(t.core, admin).publish({
-			existing: project,
-			profile: project.profile,
-			managers: [DJ, STRANGER],
-			status: 'active',
-			createdBy: ADMIN
-		});
-		await expect
-			.poll(() => backfilled.toSorted())
-			.toEqual(
-				[
-					BSKY_PROFILE,
-					CALENDAR_EVENT,
-					COLLECTION.djProfile,
-					COLLECTION.djRecording,
-					COLLECTION.djSet,
-					COLLECTION.epk,
-					COLLECTION.profile,
-					KEYTRACE_CLAIM
-				].map((collection) => `${collection} ${STRANGER}`)
-			);
-	});
-
-	it("doesn't have HappyView read new managers' records before it serves the project that lets them in", async () => {
-		const backfilled: string[] = [];
-
-		const admin = new HappyViewClient({
-			url: 'http://happyview.test',
-			apiKey: 'hv_test',
-			fetch: async (input, init) => {
-				const request = new Request(input, init);
-				const { pathname } = new URL(request.url);
-
-				if (pathname === '/admin/backfill') backfilled.push('backfill');
-
-				// HappyView is behind: it never serves the new version.
-				if (pathname === `/xrpc/${DIRECTORY.getProject}`) return Response.json({});
-
-				return t.happyView.fetch(request);
-			}
-		});
-
-		await new ProjectService(t.core, admin, 50).publish({
-			existing: project,
-			profile: project.profile,
-			managers: [DJ, STRANGER],
-			status: 'active',
-			createdBy: ADMIN
-		});
-		await sleep(50);
-		expect(backfilled).toEqual([]);
 	});
 
 	it("tries a picker's re-read again when HappyView says it failed", async () => {

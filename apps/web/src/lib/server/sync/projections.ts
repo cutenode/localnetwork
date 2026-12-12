@@ -1,14 +1,13 @@
 import type { JsonObject } from '@atproto/lex-json';
 import { COLLECTION, SPACE_TYPE } from '#lib/nsid.ts';
-import type { ProjectDetails, RequestRecord } from '#lib/types.ts';
-import { RecordValidationError, validateRecord } from '../atproto/lexicons';
+import type { RequestRecord } from '#lib/types.ts';
+import { validateRecord } from '../atproto/lexicons';
 import { currentSpaceUris, parseSpaceUri, sharedSpaceKind } from '../atproto/spaces';
 import type { AuditLog } from '../audit/log';
 import type { Core } from '../core';
 import type { BookingRecord, BookingService } from '../services/bookings';
 import type { EpkService } from '../services/epk';
 import { type FlagService, flagGroupRecord, flagRecord } from '../services/flags';
-import type { ProjectService } from '../services/projects';
 import { isRequestKind, type RequestService } from '../services/requests';
 import type { ListingWriter } from '../services/listings';
 import type { SharedSpaces } from '../services/shared-spaces';
@@ -40,7 +39,6 @@ const SHARED_SPACE_COLLECTIONS = new Set<string>([
 export function createProjections(deps: {
 	core: Core;
 	audit: AuditLog;
-	projects: ProjectService;
 	requests: RequestService;
 	staff: StaffService;
 	flags: FlagService;
@@ -49,7 +47,7 @@ export function createProjections(deps: {
 	sharedSpaces: SharedSpaces;
 	listings: ListingWriter;
 }): ChangeHandler {
-	const { core, audit, projects, requests, staff, flags, bookings, epks, sharedSpaces, listings } = deps;
+	const { core, audit, requests, staff, flags, bookings, epks, sharedSpaces, listings } = deps;
 	const { spaces, rootDid } = core;
 
 	return async (change) => {
@@ -110,7 +108,7 @@ export function createProjections(deps: {
 			const read = change.collection === COLLECTION.auditEntry ? change.value : currentSpaceUris(change.value);
 			value = validateRecord(change.collection, read);
 		} catch (error) {
-			if (!(error instanceof RecordValidationError)) throw error;
+			// validateRecord throws nothing but RecordValidationError.
 			core.logger.warn('ignoring invalid synced record', { uri: change.uri, err: error });
 
 			return;
@@ -187,15 +185,6 @@ export function createProjections(deps: {
 				return;
 			}
 
-			case COLLECTION.projectDetails:
-				if (change.space === spaces.industry && fromRoot) {
-					// SAFETY: validateRecord checked `value` against the project details lexicon, which requires these three
-					// fields, and ProjectDetails mirrors its `details` object (every field an optional string).
-					const record = value as { project: string; details: ProjectDetails; updatedAt: string };
-					await projects.indexDetails(record.project, change.uri, change.cid, record.details, record.updatedAt);
-				}
-
-				return;
 			case COLLECTION.bookingInquiry:
 			case COLLECTION.bookingMessage:
 			case COLLECTION.bookingStatus:

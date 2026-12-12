@@ -11,9 +11,9 @@ const PICKER_LIMIT = 100;
 const sameRef = (a: StrongRef | undefined, b: StrongRef) => a?.uri === b.uri && a.cid === b.cid;
 
 /**
- * DJ sets (`computer.localnetwork.dj.set`) that mixes on profiles and projects link. They live in the DJs' own repos,
- * and HappyView keeps them (happyview/src/lexicons/computer/localnetwork/dj/set.index.ts) and serves the ones by
- * accounts that manage a project, so every read goes through it.
+ * DJ sets (`computer.localnetwork.dj.set`) that performers' mixes link. They live in the DJs' own repos, and HappyView
+ * keeps them (happyview/src/lexicons/computer/localnetwork/dj/set.index.ts) and serves the ones by performers, so every
+ * read goes through it.
  */
 export class SetService {
 	/**
@@ -74,8 +74,8 @@ export class SetService {
 	}
 
 	/**
-	 * Checks the sets `performer` links before it's saved: each must be a set HappyView has, by one of `dids` (the DJ,
-	 * or a project's managers). A link `published` already has, to the same version, stays as it is.
+	 * Checks the sets `performer` links before it's saved: each must be a set HappyView has, by one of `dids` (the DJ). A
+	 * link `published` already has, to the same version, stays as it is.
 	 */
 	async assertLinkable(
 		performer: PerformerSection,

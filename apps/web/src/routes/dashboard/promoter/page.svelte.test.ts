@@ -10,7 +10,7 @@ describe('/dashboard/promoter', () => {
 	it('searches Find DJs, and links the matcher and the promoters page', async () => {
 		await render(Page, { params: {}, form: null, data: promoterPage() });
 
-		expect(page.getByRole('search', { name: 'Find DJs' }).element().getAttribute('action')).toBe('/projects');
+		expect(page.getByRole('search', { name: 'Find DJs' }).element().getAttribute('action')).toBe('/djs');
 		await expect.element(page.getByRole('link', { name: 'Match a show' })).toHaveAttribute('href', '/match');
 		await expect
 			.element(page.getByRole('link', { name: "What's new for promoters" }))

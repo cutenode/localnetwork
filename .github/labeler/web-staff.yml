@@ -19,7 +19,6 @@
           - "apps/web/src/lib/verification.*"
           - "apps/web/src/lib/server/services/staff.*"
           - "apps/web/src/lib/server/services/flags.*"
-          - "apps/web/src/lib/server/services/project-admin.*"
           - "apps/web/src/lib/server/services/requests.*"
           - "apps/web/src/lib/server/services/diff.*"
           - "apps/web/src/lib/server/services/bug-reports.*"

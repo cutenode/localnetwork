@@ -86,7 +86,7 @@
 		scripts: {
 			enabled: true,
 			scripts: [
-				script('record:computer.localnetwork.project', 1_204, 0, 12.4),
+				script('record:computer.localnetwork.listing', 1_204, 0, 12.4),
 				script('xrpc.query:computer.localnetwork.directory.searchPerformers', 312, 0, 84.2),
 				script('xrpc.query:computer.localnetwork.probe.sql', 17, 0, 71.577),
 				script('record:computer.localnetwork.dj.set', 9, 0, 6.1)
@@ -124,7 +124,7 @@
 	const leftovers = {
 		...healthy.deployed,
 		inert: [
-			'record.index:computer.localnetwork.project',
+			'record.index:computer.localnetwork.listing',
 			'record.index:computer.localnetwork.dj.set',
 			'record.index:computer.localnetwork.show',
 			'xrpc.query:computer.localnetwork.directory.searchPerformers'
@@ -143,7 +143,7 @@
 
 	const failing = {
 		enabled: true,
-		scripts: [script('record:computer.localnetwork.project', 1_204, 37, 2_480), ...healthy.scripts.scripts.slice(1)]
+		scripts: [script('record:computer.localnetwork.listing', 1_204, 37, 2_480), ...healthy.scripts.scripts.slice(1)]
 	};
 </script>
 

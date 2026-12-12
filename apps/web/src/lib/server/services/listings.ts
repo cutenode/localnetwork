@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import type { JsonObject } from '@atproto/lex-json';
+import { isObject } from '@atproto/lex-data';
+import type { JsonObject, JsonValue } from '@atproto/lex-json';
 import { isListedRole, SPACE_KINDS, type SpaceKind } from '#lib/capabilities.ts';
 import { COLLECTION } from '#lib/nsid.ts';
 import { validateRecord } from '../atproto/lexicons';
@@ -8,6 +9,7 @@ import { parseSpaceUri, publicRecordUri, rkeyOf, sharedSpace } from '../atproto/
 import { canonicalJson } from '../audit/chain';
 import type { Core } from '../core';
 import { nowIso } from '../db';
+import type { IndexedRepo } from '../happyview/indexed';
 import { type AttributionWrite, recordAttribution } from './attributions';
 import type { FlagService } from './flags';
 
@@ -36,6 +38,26 @@ export type ListingCause = Pick<AttributionWrite, 'author' | 'staff' | 'hidden'>
 
 const digestOf = (record: JsonObject) => createHash('sha256').update(canonicalJson(record)).digest('base64url');
 
+/** How deep a listing's fields are taken apart to leave something out: its sections, and the fields of each. */
+const SECTION_LEVELS = 2;
+
+/**
+ * `value` without what `names` finds someone hidden in, or undefined when it's gone whole. Lists lose the entries that
+ * name them and objects the fields, down to `levels` of them: below that it goes whole, so a section's location never
+ * loses just a part it needs.
+ */
+function without(value: JsonValue, names: (value: JsonValue) => boolean, levels: number): JsonValue | undefined {
+	if (!names(value)) return value;
+
+	if (Array.isArray(value)) return value.filter((entry) => !names(entry));
+
+	if (!isObject(value) || levels === 0) return undefined;
+
+	return Object.fromEntries(
+		Object.entries(value).map(([key, field]) => [key, field === undefined ? field : without(field, names, levels - 1)])
+	);
+}
+
 /** A published listing's digest, leaving out what changes on every write. */
 const publishedDigest = ({ value }: StoredRecord) => {
 	const { $type: _type, updatedAt: _updatedAt, ...record } = value;
@@ -46,10 +68,12 @@ const publishedDigest = ({ value }: StoredRecord) => {
 /**
  * Writes each listed act's, party's or venue's public listing to the root's repo, from its space, so HappyView can
  * index what spaces keep from it. A listing holds only what the public page shows, the people in a listed role who
- * haven't hidden, and a performer's managers who haven't; it never holds capabilities, how anyone came in, invites or requests. It's rewritten only when it
- * would change, and deleted when the space isn't listed or its kind has nothing to list. A listing points at a public
- * page, so none is written until the `spacePages` flag is on for signed-out visitors, and turning it off takes them
- * down.
+ * haven't hidden, and a performer's managers who haven't; it never holds capabilities, how anyone came in, invites or
+ * requests. What its public sections say of someone hidden (a link to their account, say) is left out too, and a
+ * listing that would still name them is deleted. It's rewritten only when it would change, and deleted when the space
+ * isn't listed or its kind has nothing to list. A listing points at a public page, so none is written until the
+ * `spacePages` flag is on for signed-out visitors, and turning it off takes them down. A refresh waits for HappyView to
+ * serve what it wrote, so the next page and search show it.
  */
 export class ListingWriter {
 	/** The latest refresh of each space, and one that hasn't started yet, which later calls share. */
@@ -61,13 +85,15 @@ export class ListingWriter {
 	constructor(
 		private readonly core: Core,
 		private readonly flags: Pick<FlagService, 'evaluate'>,
-		private readonly sources: Partial<Record<SpaceKind, ListingSource>>
+		private readonly sources: Partial<Record<SpaceKind, ListingSource>>,
+		private readonly repos: Pick<IndexedRepo, 'awaitWrite'>
 	) {}
 
 	/**
 	 * Brings the space's listing in line with the space, attributing a write or delete to `cause` (the root without
 	 * one). Calls while one runs share the next run, so a burst of synced records writes once, attributed to the person
-	 * among them if any. A failure is logged; the hourly reconcile tries again.
+	 * among them if any, then waits for HappyView to serve the write. A failure is logged; the hourly reconcile tries
+	 * again.
 	 */
 	refresh(space: string, cause?: ListingCause): Promise<void> {
 		if (cause) this.causes.set(space, cause);
@@ -83,7 +109,10 @@ export class ListingWriter {
 			this.causes.delete(space);
 
 			try {
-				await this.update(space, undefined, by);
+				const written = await this.update(space, undefined, by);
+
+				if (written !== undefined)
+					await this.repos.awaitWrite(this.core.rootDid, COLLECTION.listing, rkeyOf(space), written);
 			} catch (error) {
 				this.core.logger.warn("could not update a space's listing", { err: error, space });
 			}
@@ -135,13 +164,17 @@ export class ListingWriter {
 
 	/**
 	 * Writes or deletes the space's listing, attributed to `cause`. `published` is the listing as the root's repo has
-	 * it, when known.
+	 * it, when known. Returns the CID it wrote, null when it deleted the listing, or undefined when it changed nothing.
 	 */
-	private async update(space: string, published?: StoredRecord | null, cause?: ListingCause): Promise<void> {
+	private async update(
+		space: string,
+		published?: StoredRecord | null,
+		cause?: ListingCause
+	): Promise<string | null | undefined> {
 		const { db } = this.core;
 		const rkey = parseSpaceUri(space)?.skey;
 
-		if (!rkey) return;
+		if (!rkey) return undefined;
 
 		const status = await db
 			.selectFrom('sharedSpace')
@@ -154,13 +187,14 @@ export class ListingWriter {
 		const { spacePages } = await this.flags.evaluate(null);
 		const fields = status?.listed === 1 && source && spacePages ? await source.publicFields(space) : null;
 		const stored = await db.selectFrom('kv').select('value').where('key', '=', digestKey(space)).executeTakeFirst();
+		const record = status && fields && (await this.build(space, status.kind, fields));
 		const root = await this.core.root();
 
 		const current = () => (published === undefined ? this.published(rkey) : published);
 
-		if (!status || !fields) {
+		if (!status || !record) {
 			// Nothing was written since the last check, so there's nothing to delete.
-			if (published === undefined && !stored) return;
+			if (published === undefined && !stored) return undefined;
 
 			const had = !!(await current());
 
@@ -178,15 +212,12 @@ export class ListingWriter {
 					action: 'delete'
 				});
 
-			return;
+			return had ? null : undefined;
 		}
 
-		const record = await this.build(space, status.kind, fields);
-
-		if (!record) return;
 		const digest = digestOf(record);
 
-		if (published === undefined && stored?.value === digest) return;
+		if (published === undefined && stored?.value === digest) return undefined;
 		const before = await current();
 
 		const ref = !before || publishedDigest(before) !== digest ? await this.write(space, rkey, record, before) : null;
@@ -197,12 +228,14 @@ export class ListingWriter {
 			.onConflict((oc) => oc.column('key').doUpdateSet({ value: digest }))
 			.execute();
 
-		if (!ref) return;
+		if (!ref) return undefined;
 		await this.attribute(space, status.kind, cause, {
 			record: ref.uri,
 			cid: ref.cid,
 			action: before ? 'update' : 'create'
 		});
+
+		return ref.cid;
 	}
 
 	/** Records a party's or venue's listing write in its log (Q1a), named by its space. A performer's has no log. */
@@ -221,7 +254,7 @@ export class ListingWriter {
 		});
 	}
 
-	/** The listing, or null when it would name someone hidden, which is never written. */
+	/** The listing, without what its fields say of anyone hidden in it, or null when it'd still name them. */
 	private async build(space: string, kind: SpaceKind, fields: ListingFields): Promise<JsonObject | null> {
 		const rows = await this.core.db
 			.selectFrom('spacePerson')
@@ -249,16 +282,27 @@ export class ListingWriter {
 			JSON.stringify({ kind: LISTING_KIND[kind], ...fields, people, ...(managers.length > 0 && { managers }) })
 		);
 
-		const json = JSON.stringify(record);
-		const leaked = rows.filter((row) => row.hidden === 1 && json.includes(row.did));
+		const hidden = rows.flatMap((row) => (row.hidden === 1 ? [row.did] : []));
 
-		if (leaked.length > 0) {
-			this.core.logger.error('refusing to write a listing that names someone hidden', { space });
+		const names = (value: JsonValue) => {
+			const json = JSON.stringify(value);
+
+			return hidden.some((did) => json.includes(did));
+		};
+
+		if (!names(record)) return record;
+
+		const unnamed: JsonObject = JSON.parse(
+			JSON.stringify({ ...record, fields: without(record.fields ?? {}, names, SECTION_LEVELS) })
+		);
+
+		if (names(unnamed)) {
+			this.core.logger.error("taking down a listing that can't be written without naming someone hidden", { space });
 
 			return null;
 		}
 
-		return record;
+		return unnamed;
 	}
 
 	/** The listing as the root's own repo has it now, which is what each write swaps out. */

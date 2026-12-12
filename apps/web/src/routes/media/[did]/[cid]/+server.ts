@@ -41,11 +41,11 @@ async function spaceAvatar(locals: App.Locals, cid: string): Promise<Response> {
 }
 
 /**
- * Serves avatars through our origin (CIDs are immutable, so public ones cache forever): project and party pictures
- * from the root account's PDS, public ones from its repo and a party's other ones through its space (spaceAvatar),
- * and a person's profile avatar from theirs, only for the CID their indexed profile names as its avatar. Their PDS
- * comes from their DID document, which anyone can publish, so that request goes through the identity resolver's
- * guarded fetch: no redirects, and no private or loopback address, checked as it connects.
+ * Serves avatars through our origin (CIDs are immutable, so public ones cache forever): party pictures from the
+ * root account's PDS, public ones from its repo and the rest through their space (spaceAvatar), and a person's profile
+ * avatar from theirs, only for the CID their indexed profile names as its avatar. Their PDS comes from their DID
+ * document, which anyone can publish, so that request goes through the identity resolver's guarded fetch: no
+ * redirects, and no private or loopback address, checked as it connects.
  */
 export const GET: RequestHandler = async ({ params, locals, fetch }) => {
 	const { app } = locals;

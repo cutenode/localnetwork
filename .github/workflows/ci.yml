@@ -552,6 +552,9 @@ jobs:
               - '.github/actions/pnpm-install/**'
             localtoolbox:
               - 'apps/localtoolbox/**'
+              # The block-edge space check its `pnpm lint` runs.
+              - 'apps/web/scripts/block-edge-spaces.ts'
+              - 'apps/web/scripts/lib/block-edge-spaces.ts'
               - '.github/ISSUE_TEMPLATE/localtoolbox-bug.yml'
               - 'packages/tokens/**'
               - '.oxlintrc.json'

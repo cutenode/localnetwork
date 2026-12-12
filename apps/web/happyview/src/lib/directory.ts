@@ -1,5 +1,4 @@
-// Shared by the directory's query scripts: their params, the SQL they build, the root's projects and listed DJs, and
-// the accounts whose sets they read.
+// Shared by the directory's query scripts: their params, the SQL they build, and the accounts whose sets they read.
 //
 // HappyView reads the records from its record store, which is Postgres, keeps each record as JSON text (so SQL reads it
 // through record::jsonb), and answers within its time limit only when a query names the accounts it reads: one that
@@ -8,13 +7,8 @@
 // and sorted COLLATE "C", byte by byte, and lowered that way too (Postgres's lower() would also lower non-ASCII letters,
 // which the scripts' asciiLower doesn't). A query that fits happyview.db goes through it instead, since that also runs
 // under `hpy happyview test`.
-import db, { type RecordEnvelope } from 'happyview.db';
 import sql from 'happyview.sql';
-import type { projectView, setView } from 'happyview:lexicons/computer.localnetwork.directory.defs';
-import type { Record as ProjectRecord } from 'happyview:lexicons/computer.localnetwork.project';
-import { compareBytes } from './checks';
-
-export const PROJECT = 'computer.localnetwork.project';
+import type { setView } from 'happyview:lexicons/computer.localnetwork.directory.defs';
 
 export const EPK = 'computer.localnetwork.epk';
 
@@ -24,6 +18,9 @@ export const FOLLOW = 'computer.localnetwork.follow';
 
 export const PROFILE = 'computer.localnetwork.profile';
 
+/** The root's listing of an act, party or venue, keyed by its space's key. */
+export const LISTING = 'computer.localnetwork.listing';
+
 /** The root's listing of a DJ, keyed by their DID. */
 export const DJ_LISTING = 'computer.localnetwork.listing.profile';
 
@@ -31,12 +28,6 @@ export const DJ_PROFILE = 'computer.localnetwork.dj.profile';
 
 /** A DJ's performer URI: their profile. */
 export const profileUri = (did: string) => `at://${did}/${PROFILE}/self`;
-
-/** Newest first, then by URI so ties have a stable order. */
-const RECENT = ` ORDER BY (record::jsonb ->> 'createdAt') COLLATE "C" DESC, uri COLLATE "C"`;
-
-/** One of the root's projects as the queries answer with it. */
-export type ProjectView = Omit<projectView, 'record'> & { record: ProjectRecord };
 
 // Params ----------------------------------------------------------------------------------------------------------
 
@@ -138,88 +129,7 @@ export function atUris(uris: readonly string[], prefix: string): Condition {
 	return { clause: `(${either.length > 0 ? either.join(' OR ') : 'false'})`, values };
 }
 
-// Projects --------------------------------------------------------------------------------------------------------
-
-/**
- * The root account's project records, narrowed by `where` (SQL starting with ' AND ', its placeholders filled from
- * `args`) and sorted by `order` (newest first by default).
- */
-export async function projects(
-	root: string,
-	where: string,
-	args: readonly SqlValue[],
-	order = RECENT
-): Promise<ProjectView[]> {
-	const rows = await query<{ uri: string; cid: string; record: string }>(
-		`SELECT uri, cid, record FROM happyview_records WHERE did = ? AND collection = ?${where}${order}`,
-		[root, PROJECT, ...args]
-	);
-
-	return rows.map((row) => ({ uri: row.uri, cid: row.cid, record: JSON.parse(row.record) }));
-}
-
-/**
- * A project the db library read, as a projectView. A record HappyView wrote itself has no CID until the network echoes
- * it, which raw SQL reads as an empty one.
- */
-function projectOf(envelope: RecordEnvelope): ProjectView {
-	// SAFETY: the project record script keeps only records whose fields have the types the lexicon gives them.
-	return { uri: envelope.uri, cid: envelope.cid ?? '', record: envelope.record as ProjectRecord };
-}
-
-/** One of the root's projects by URI, or undefined when the URI names anything else or nothing. */
-export async function rootProject(root: string, uri: string): Promise<ProjectView | undefined> {
-	const [did, collection] = uriParts(uri) ?? [];
-
-	if (did !== root || collection !== PROJECT) return undefined;
-
-	const found = await db.get(uri);
-
-	return found ? projectOf(found) : undefined;
-}
-
-/** Sorts projects newest or oldest first by createdAt (which the project record script makes a string), then by URI. */
-export function byCreated(order: 'newest' | 'oldest'): (a: ProjectView, b: ProjectView) => number {
-	return (a, b) => {
-		const created = compareBytes(a.record.createdAt, b.record.createdAt);
-
-		return (order === 'newest' ? -created : created) || compareBytes(a.uri, b.uri);
-	};
-}
-
-/**
- * Every one of the root's projects whose `field` is `value`, a page of the db library's at a time, in the order it
- * reads them (callers sort).
- */
-export async function rootProjects(root: string, field: string, value: string): Promise<ProjectView[]> {
-	const out: ProjectView[] = [];
-	let cursor: string | null | undefined;
-
-	do {
-		const page = await db.records(PROJECT).did(root).where(field, '=', value).limit(100).cursor(cursor).run();
-
-		for (const envelope of page.records) out.push(projectOf(envelope));
-		cursor = page.cursor;
-	} while (cursor);
-
-	return out;
-}
-
-/**
- * SQL for the managers a project record (`column`) lists, a row each. Managers that aren't a list count as none, rather
- * than failing the query: the project record script checks a list by its items, so it keeps an empty JSON object as an
- * empty list.
- */
-export function managersOf(column: string): string {
-	const listed = `${column}::jsonb -> 'managers'`;
-
-	return `jsonb_array_elements_text(CASE WHEN left((${listed})::text, 1) = '[' THEN ${listed} END)`;
-}
-
-/** SQL true when a project record (`column`) has no managers, read as managersOf reads them. */
-export function unclaimed(column: string): string {
-	return `NOT EXISTS (SELECT FROM ${managersOf(column)})`;
-}
+// Who the directory lists -----------------------------------------------------------------------------------------
 
 /**
  * The DIDs of the DJs listed: the root lists each by their DID as its key, and their profile has the performer section

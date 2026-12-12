@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import type { SignedInAccount } from '#lib/server/atproto/oauth.ts';
 import { RateLimiter } from '#lib/server/rate-limit.ts';
 import { createTestServices } from '#lib/server/testing/core.ts';
+import { listedDj } from '#lib/server/testing/performers.ts';
 import { callRoute, loadRoute } from '#lib/testing/route-event.ts';
 import type { PageServerData } from './$types';
 import { actions, load } from './+page.server.ts';
@@ -30,7 +31,7 @@ let t: Awaited<ReturnType<typeof createTestServices>>;
 let oauth: FakeOAuth;
 
 beforeEach(async () => {
-	t = await createTestServices({ admins: [ADMIN] });
+	t = await createTestServices({ admins: [ADMIN], capable: [ADMIN, DJ] });
 	oauth = new FakeOAuth();
 });
 
@@ -76,29 +77,26 @@ it('says why someone was sent to sign in, and whether their session needs it aga
 	});
 });
 
-it('names the project someone was about to book, and says their session has to sign in again', async () => {
-	const project = await t.projectAdmin.create({
-		actor: await t.viewer(ADMIN),
-		profile: { name: 'Neon Tide', kind: 'solo', genres: ['techno'], location: { city: 'Berlin', country: 'DE' } }
-	});
+it('names the DJ someone was about to book, and says their session has to sign in again', async () => {
+	const dj = await listedDj(t, ADMIN, DJ, { name: 'Neon Tide' });
 
 	const data = await loadRoute<PageServerData>(load, {
 		app: app(),
 		reauth: true,
-		url: `/login?next=/projects/${project.slug}`
+		url: `/login?next=${encodeURIComponent(`/dashboard/bookings/new?performer=${encodeURIComponent(dj)}`)}`
 	});
 
 	expect(data).toMatchObject({ purpose: 'book Neon Tide', error: null, reauth: true });
 });
 
 it('starts sign-in at the account host, carrying where to go after', async () => {
-	await expect(signIn({ handle: '@fan.test', next: '/projects/neon-tide' })).rejects.toMatchObject({
+	await expect(signIn({ handle: '@fan.test', next: '/@neon.test' })).rejects.toMatchObject({
 		status: 303,
 		location: 'https://pds.test/oauth/authorize?request_uri=urn:request:1'
 	});
 
 	expect(oauth.started).toEqual([
-		{ identifier: 'fan.test', state: JSON.stringify({ next: '/projects/neon-tide' }), account: undefined }
+		{ identifier: 'fan.test', state: JSON.stringify({ next: '/@neon.test' }), account: undefined }
 	]);
 });
 

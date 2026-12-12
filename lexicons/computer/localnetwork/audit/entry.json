@@ -18,10 +18,6 @@
 						"knownValues": [
 							"auth.login",
 							"auth.logout",
-							"project.create",
-							"project.update",
-							"project.status",
-							"project.managers",
 							"request.submit",
 							"request.update",
 							"request.withdraw",
@@ -94,7 +90,6 @@
 						"maxLength": 32,
 						"knownValues": [
 							"account",
-							"project",
 							"performer",
 							"profile",
 							"request",

@@ -108,11 +108,11 @@ describe('readCollections', () => {
 
 	it('reads a collection a module names, but not one only a test names', () => {
 		const project = projectWith({
-			'lib/directory.ts': "export const PROJECT = 'computer.localnetwork.project';\n",
+			'lib/directory.ts': "export const LISTING = 'computer.localnetwork.listing';\n",
 			'lib/directory.test.ts': "const SHOW = 'computer.localnetwork.show';\n"
 		});
 
-		expect([...readCollections(project)]).toEqual(['computer.localnetwork.project']);
+		expect([...readCollections(project)]).toEqual(['computer.localnetwork.listing']);
 	});
 });
 

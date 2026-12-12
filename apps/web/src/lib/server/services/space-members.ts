@@ -6,7 +6,7 @@ export type MemberAccess = { read: boolean; write: boolean };
 
 /**
  * A space under the root, created the first time with `members` in it, and watched from then on. After that,
- * ManagerSpaces keeps its members in step with their project.
+ * ManagerSpaces keeps its members in step with their performer.
  */
 export async function ensureRootSpace(
 	core: Core,

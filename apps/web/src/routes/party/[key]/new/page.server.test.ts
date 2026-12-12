@@ -91,6 +91,12 @@ it("opens an empty event page in edit mode for the party's people who run its ev
 	});
 });
 
+it('marks a host who is staff as staff', async () => {
+	await t.sharedSpaces.addPerson(await t.viewer(ADMIN), party, { did: ADMIN, role: 'cohost' });
+
+	expect(await opened(ADMIN)).toMatchObject({ role: 'owner-staff' });
+});
+
 it('saves a draft and goes on to edit it at its own address', async () => {
 	const saving = save({
 		name: 'Winter Opening',

@@ -41,14 +41,13 @@ Source: [`src/lib/server/services/shows.ts`](../../src/lib/server/services/shows
 
 ## Follows and the shows list
 
-Following a performer or a person, and what that does to `/shows` and the home page. `/shows` also lists parties' events beside the shows while `spacePages` is on.
+Following a person or a listed party, and what that does to `/shows` and the home page. `/shows` also lists parties' events beside the shows while `spacePages` is on.
 
 ```mermaid
 flowchart TD
-  Button["Follow on a performer's page"] --> Signed{"Signed in?"}
-  Person["Follow on a profile"] --> Signed
+  Person["Follow on a profile"] --> Signed{"Signed in?"}
   Signed -- "no" --> Login["/login, then back"]
-  Signed -- "yes" --> Active{"Performer active,<br/>or someone else's profile?"}
+  Signed -- "yes" --> Active{"Someone else's profile,<br/>or a listed party?"}
   Active -- "no" --> Gone["404, or refused"]
   Active -- "yes" --> Write["computer.localnetwork.follow<br/>in the follower's repo"]
   Write --> Wait["Wait for getFollowStatus to show it"]

@@ -78,7 +78,10 @@ export function repoStatusLookup(identity: Pick<IdentityResolver, 'resolve' | 's
 
 type AccountStatusOptions = {
 	lookup: StatusLookup;
-	/** Every account whose records the directory reads: the managers of the root's projects and the DJs staff list. */
+	/**
+	 * Every account whose records the directory reads: the DJs staff list, DJs with a space of their own, and the people
+	 * in their spaces.
+	 */
 	accounts: () => Promise<string[]>;
 	logger: Logger;
 	/** Called when an account taken down or suspended is active again, since HappyView dropped its records then. */
