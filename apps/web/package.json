@@ -59,7 +59,8 @@
 		"happyview:deploy": "tsx scripts/happyview-deploy.ts",
 		"happyview:prune": "tsx scripts/happyview-prune.ts",
 		"happyview:pull": "tsx scripts/happyview-pull.ts",
-		"fixtures:captures": "node scripts/capture-fixtures.ts"
+		"fixtures:captures": "node scripts/capture-fixtures.ts",
+		"projects:move": "tsx scripts/move-projects.ts"
 	},
 	"dependencies": {
 		"@atproto-labs/did-resolver": "0.0.0-spaces-alpha-20261124235736",
