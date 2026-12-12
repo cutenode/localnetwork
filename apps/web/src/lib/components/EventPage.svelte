@@ -1,10 +1,12 @@
 <script lang="ts">
 	import type { ComponentProps } from 'svelte';
-	import { Check, Copy, ExternalLink, MapPin } from '@lucide/svelte';
+	import { Check, Copy, ExternalLink } from '@lucide/svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { page } from '$app/state';
 	import type { EventPageView, RsvpState } from '#lib/events.ts';
-	import { asShowDate, formatShowDate } from '#lib/format.ts';
+	import Cover from '#lib/cover/Cover.svelte';
+	import { defaultCover, groundOf, INK } from '#lib/cover/render.ts';
+	import { asShowDate, nightLabel } from '#lib/format.ts';
 	import { EVENT_STATUS, showHours, venueClock, venueDay } from '#lib/shows.ts';
 	import { spacePagePath } from '#lib/space-paths.ts';
 	import { webHref } from '#lib/web-url.ts';
@@ -49,6 +51,12 @@
 	const id = $props.id();
 
 	const name = $derived(event?.name ?? 'New event');
+
+	/** Its generated cover, seeded from its record key; one being made gets a stand-in until it's saved. */
+	const cover = $derived(defaultCover(event?.rkey ?? 'new'));
+
+	/** Whether its night carries its year: once it's in another year than this one, past or coming. */
+	const otherYear = $derived(!!event?.startsAt && event.startsAt.slice(0, 4) !== String(new Date().getFullYear()));
 
 	// Picked here while editing; starts from the saved one, and from it again once a save comes back.
 	let venue = $derived(event?.venue ?? null);
@@ -118,47 +126,55 @@
 	{#snippet children(view)}
 		{#if edit.status === 'draft' && !view.visitor}<div class="container-page pt-6"><p class="notice notice-info">This is a draft. Only the party's people can see it.</p></div>{/if}
 		<div class="border-b border-line">
-			<!-- The RSVP side wraps under the title when both don't fit, so a wide notice can't squeeze the title to nothing. -->
-			<div class="container-page flex flex-col gap-5 py-10 sm:flex-row sm:flex-wrap sm:items-end sm:py-14">
-				<div class="flex min-w-0 flex-1 flex-col gap-2 sm:flex-[999_1_15rem]">
-					<p class="text-small"><a class="entity-link text-fg-soft" href={party.href}>{party.name}</a></p>
-					<h1 class={['text-title', isCancelled && !view.editing && 'text-muted line-through']}>
-						{#if view.editing}<InlineText name="name" label="Name" required placeholder="Event name" value={view.value('name', event?.name ?? '')} error={view.error('name')} readonly={view.busy} class="text-title" />{:else}{event?.name}{/if}
-					</h1>
-					{#if event && !view.editing}
-						{#if event.startsAt}
-							<p class="flex flex-wrap gap-x-1.5 text-small text-muted">
-								<time datetime={event.startsAt}>{formatShowDate(asShowDate(event.startsAt))}</time>
-								<span aria-hidden="true">·</span><span class="font-mono">{showHours({ startsAt: event.startsAt, endsAt: event.endsAt })}</span>
-								{#if !event.venue}<span aria-hidden="true">·</span><span>{clock}</span>{/if}
-							</p>
-						{/if}
-						{#if event.venue}
-							<p class="inline-flex items-center gap-1.5 text-small text-muted"><MapPin aria-hidden="true" class="size-4" /><span><a class="entity-link" href={spacePagePath('venue', event.venue.skey, event.venue.name)}>{event.venue.name}</a>, {event.venue.locality ?? event.venue.country}</span></p>
-						{/if}
-						<p class="flex flex-wrap gap-2">
-							{#if isCancelled}
-								<span class="pill bg-raised text-critical">Cancelled</span>
-							{:else}
-								{#if event.status === EVENT_STATUS.rescheduled}<span class="pill bg-raised text-fg-soft">New date</span>{/if}
-								{#if event.venue && isPublished}<span class={['pill', event.confirmed ? 'bg-raised text-good' : 'bg-well text-muted']}>{event.neverConfirmed ? 'Never confirmed' : event.confirmed ? 'Confirmed' : 'Waiting for the venue'}</span>{/if}
-							{/if}
-							{#if event.audience === 'private' && !view.visitor}<span class="pill bg-well text-muted">Private</span>{/if}
-						</p>
-					{/if}
+			<div class="container-page flex flex-col gap-5 py-6 sm:py-10">
+				<!-- The cover with the night on it: its date in the corner and its name along the foot, over a fade into the cover's ground. -->
+				<!-- The cover keeps its shape, and grows taller rather than cut a long name off: a box with an aspect ratio and
+				     nothing clipping it is at least as tall as what's in it. -->
+				<div class="relative flex aspect-4/3 flex-col justify-end sm:aspect-3/1" style:color={INK}>
+					<Cover {cover} kind="banner" class="absolute inset-0 h-full rounded-sm" />
+					<div class="pointer-events-none absolute inset-x-0 bottom-0 h-3/4 rounded-b-sm" style:background="linear-gradient(transparent, color-mix(in srgb, {groundOf(cover)} 85%, transparent))"></div>
+					{#if event?.startsAt && !view.editing}<time datetime={event.startsAt} class="absolute top-3 left-3 rounded-xs bg-fg px-2.5 py-1 text-small font-extrabold text-bg sm:top-5 sm:left-5">{nightLabel(asShowDate(event.startsAt), otherYear)}</time>{/if}
+					<div class="pointer-events-none relative flex flex-col gap-2 px-4 pt-14 pb-4 sm:px-6 sm:pt-18 sm:pb-6" style:text-shadow="0 1px 18px {groundOf(cover)}">
+						<p class="pointer-events-auto text-small font-medium"><a class="underline decoration-current/40 underline-offset-4 hover:decoration-current" href={party.href}>{party.name}</a></p>
+						<h1 class={['pointer-events-auto text-page text-balance wrap-anywhere', isCancelled && !view.editing && 'line-through opacity-70']}>
+							{#if view.editing}<InlineText name="name" label="Name" required placeholder="Event name" value={view.value('name', event?.name ?? '')} error={view.error('name')} readonly={view.busy} class="text-page" />{:else}{event?.name}{/if}
+						</h1>
+					</div>
 				</div>
-				{#snippet tickets()}
-					{#if event?.tickets && !isCancelled}<a class="btn-primary self-start sm:self-auto" href={webHref(event.tickets)} rel="noopener noreferrer nofollow" target="_blank">Tickets<ExternalLink aria-hidden="true" class="size-4" /></a>{/if}
-				{/snippet}
-				{#if rsvp && !view.editing}
-					<RsvpButtons {rsvp} loginHref={viewer ? undefined : `/login?next=${encodeURIComponent(`${path}#rsvp`)}`} did={viewer?.did} next={path} refused={answered} enhance={send}>{@render tickets()}</RsvpButtons>
-				{:else if !view.editing}
-					{@render tickets()}
+				{#if event && !view.editing}
+					<!-- Going and Interested wrap under the venue when both don't fit, so a wide notice can't squeeze it to nothing. -->
+					<div class="flex flex-col gap-4 px-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-6">
+						<div class="flex min-w-0 flex-col gap-0.5 sm:flex-[999_1_15rem]">
+							<p class="flex flex-wrap items-center gap-2 text-emphasis font-bold">
+								{#if event.venue}<a class="entity-link" href={spacePagePath('venue', event.venue.skey, event.venue.name)}>{event.venue.name}</a>{/if}
+								{#if isCancelled}
+									<span class="pill bg-raised text-critical">Cancelled</span>
+								{:else}
+									{#if event.status === EVENT_STATUS.rescheduled}<span class="pill bg-raised text-fg-soft">New date</span>{/if}
+									{#if event.venue && isPublished}<span class={['pill', event.confirmed ? 'bg-raised text-good' : 'bg-well text-muted']}>{event.neverConfirmed ? 'Never confirmed' : event.confirmed ? 'Confirmed' : 'Waiting for the venue'}</span>{/if}
+								{/if}
+								{#if event.audience === 'private' && !view.visitor}<span class="pill bg-well text-muted">Private</span>{/if}
+							</p>
+							<!-- Where and when, as a show card puts them under its art: the town, then the hours on its clock. -->
+							<p class="text-body text-muted">
+								{#each [event.venue && (event.venue.locality ?? event.venue.country), event.startsAt && showHours({ startsAt: event.startsAt, endsAt: event.endsAt }), event.startsAt && !event.venue && clock].filter(Boolean) as part, index (index)}{#if index}{', '}{/if}<span>{part}</span>{/each}
+							</p>
+						</div>
+						{#snippet tickets()}
+							{#if event?.tickets && !isCancelled}<a class="btn-primary self-start sm:self-auto" href={webHref(event.tickets)} rel="noopener noreferrer nofollow" target="_blank">Tickets<ExternalLink aria-hidden="true" class="size-4" /></a>{/if}
+						{/snippet}
+						{#if rsvp}
+							<RsvpButtons {rsvp} loginHref={viewer ? undefined : `/login?next=${encodeURIComponent(`${path}#rsvp`)}`} did={viewer?.did} next={path} refused={answered} enhance={send}>{@render tickets()}</RsvpButtons>
+						{:else}
+							{@render tickets()}
+						{/if}
+					</div>
 				{/if}
 			</div>
 		</div>
 
-		<div class="container-page flex flex-wrap gap-x-10 gap-y-8 py-10">
+		<!-- In from the page's edge as far as the name sits in from the cover's, so the cover frames what's under it. -->
+		<div class="container-page"><div class="flex flex-wrap gap-x-10 gap-y-8 px-4 py-10 sm:px-6">
 			<div class="flex min-w-0 flex-[999_1_34rem] flex-col gap-8">
 				{#if view.editing}
 					<InlineText name="description" label="About" multiline placeholder="What the night is about" value={view.value('description', event?.description ?? '')} error={view.error('description')} readonly={view.busy} class="text-body text-fg-soft" />
@@ -258,6 +274,6 @@
 					<FormMessage form={{ error: problem }} />
 				</aside>
 			{/if}
-		</div>
+		</div></div>
 	{/snippet}
 </EditMode>

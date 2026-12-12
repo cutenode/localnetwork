@@ -110,14 +110,15 @@ export function formatShowDate(iso: string | null | undefined, withTime = false)
 export const asShowDate = (iso: string): string => `${iso.slice(0, 19)}Z`;
 
 /**
- * A night the way lists lead with it, like "Sat 14 Nov", from a show date, which is in UTC. In English the day comes
- * first, as British English writes it; another language takes its own order.
+ * A night the way lists lead with it, like "Sat 14 Nov", from a show date, which is in UTC, and `withYear`, like
+ * "Sat 14 Nov 2025". In English the day comes first, as British English writes it; another language takes its own order.
  */
-export const nightLabel = (iso: string): string =>
+export const nightLabel = (iso: string, withYear = false): string =>
 	new Intl.DateTimeFormat(languageOf() === 'en' ? 'en-GB' : languageOf(), {
 		weekday: 'short',
 		day: 'numeric',
 		month: 'short',
+		year: withYear ? 'numeric' : undefined,
 		timeZone: 'UTC'
 	})
 		.format(new Date(iso))
