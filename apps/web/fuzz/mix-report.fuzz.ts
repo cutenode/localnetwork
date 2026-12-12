@@ -19,7 +19,7 @@ export function fuzz(data: Buffer): void {
 
 	if (transitions.some((t) => t.from >= plays.length || t.to >= plays.length))
 		throw new Error('a transition points past the plays');
-	// The site stores the parsed report as JSON (forms/project.ts), which has to parse again to the same JSON.
+	// The site stores the parsed report as JSON (forms/sections.ts), which has to parse again to the same JSON.
 	const stored = JSON.stringify(result.report);
 	const again = parseMixReport(JSON.parse(stored));
 

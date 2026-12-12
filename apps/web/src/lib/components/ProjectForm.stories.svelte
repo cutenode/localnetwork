@@ -4,21 +4,21 @@
 	import { draftKey } from '#lib/form-draft.page-only.svelte.ts';
 	import { submit } from '#lib/testing/submits.ts';
 	import { phone } from '#lib/testing/viewports.ts';
-	import type { DjSetView, ProjectFormValues } from '#lib/types.ts';
+	import type { DjSetView, ProfileFormValues } from '#lib/types.ts';
 	import ProjectForm from './ProjectForm.svelte';
 
 	const { Story } = defineMeta({ title: 'Patterns/Project form', component: ProjectForm, tags: ['autodocs'] });
 
-	const values: ProjectFormValues = {
+	const values: ProfileFormValues = {
 		name: 'Neon Tide',
 		kind: 'solo',
 		genres: 'techno, dub techno',
 		city: 'Berlin',
 		country: 'DE',
 		fees: [
-			{ label: 'Club nights', tier: 'established', currency: 'EUR', minAmount: '600', maxAmount: '1500' },
-			{ label: 'Festivals', tier: 'headliner', currency: 'EUR', minAmount: '2000', maxAmount: '' },
-			{ label: 'Community and benefit events', tier: 'community', currency: '', minAmount: '', maxAmount: '' }
+			{ label: 'Club nights', tier: 'established' },
+			{ label: 'Festivals', tier: 'headliner' },
+			{ label: 'Community and benefit events', tier: 'community' }
 		]
 	};
 

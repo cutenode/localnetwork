@@ -1,8 +1,12 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import type { JsonObject } from '@atproto/lex-json';
 import type { Database } from './store';
 
-/** What answers a script's HTTP GET of `url`, in place of the network: a response, or nothing when it can't connect. */
-export type Web = (url: string) => { status: number; body: string } | undefined;
+/**
+ * What answers a script's HTTP GET of `url`, in place of the network: a response, or nothing when it can't connect. The
+ * body is text, or the JSON object HappyView parsed it into, as `happyview.http` declares.
+ */
+export type Web = (url: string) => { status: number; body: string | JsonObject } | undefined;
 
 /** The FakeHappyView a script runs in: its records, where its logs go, and what answers its HTTP requests. */
 export type Run = { db: Database; logs: string[]; web: Web };

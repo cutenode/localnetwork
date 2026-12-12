@@ -207,5 +207,6 @@ mod store;
 mod sync;
 mod tags;
 mod tui_api;
+mod unknown_keys;
 mod upgrade;
 mod watch;

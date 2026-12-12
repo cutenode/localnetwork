@@ -8,7 +8,6 @@
 - Providers' candidates are suggestions: none is picked for you unless you set `plugin providers --auto-pick`, which no longer defaults to 0.9.
 - `collection export --grant` is `--folder`, and `plugins.source.plan`'s `grants` is `folders`.
 - The plugin protocol is at 0.3.0. Its versioning rule is written down: additions raise the patch, breaking changes the minor before 1.0, and a host refuses a plugin built for a newer minor (from 1.0, a plugin takes a newer host).
-- `plugin check` warns of each key a manifest has that locallibrary doesn't know (`unknown_keys` with `--json`): it's left out, so a slip like `capability` for `capabilities` no longer passes unseen. A plugin with such a key runs, where it failed saying it describes itself otherwise than its manifest.
 
 ### Added
 

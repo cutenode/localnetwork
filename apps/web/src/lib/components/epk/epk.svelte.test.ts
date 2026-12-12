@@ -145,7 +145,7 @@ describe('EpkPhotos', () => {
 
 describe('EpkForm', () => {
 	it('keeps what was entered in the rows it adds, and starts over from new values', async () => {
-		const props = { photoBase: null, editHref: '/dashboard/projects/neon-tide/profile', submitLabel: 'Save changes' };
+		const props = { photoBase: null, editHref: '/dashboard/profile', submitLabel: 'Save changes' };
 		const { rerender } = await render(EpkForm, { ...props, values: epkFormDefaults });
 		const extraMix = page.getByRole('textbox', { name: 'Extra mix 2 name' });
 		const quote = page.getByRole('textbox', { name: 'Quote 2', exact: true });
@@ -176,7 +176,7 @@ describe('EpkForm', () => {
 	it('drops a row when asked', async () => {
 		await render(EpkForm, {
 			photoBase: null,
-			editHref: '/dashboard/projects/neon-tide/profile',
+			editHref: '/dashboard/profile',
 			submitLabel: 'Save changes',
 			values: {
 				...epkFormDefaults,
@@ -199,7 +199,7 @@ describe('EpkForm', () => {
 	it('counts the press photo checks', async () => {
 		await render(EpkForm, {
 			photoBase: null,
-			editHref: '/dashboard/projects/neon-tide/profile',
+			editHref: '/dashboard/profile',
 			submitLabel: 'Save changes',
 			values: epkFormDefaults
 		});
@@ -219,7 +219,7 @@ describe('EpkForm', () => {
 				extraMixes: [{ title: 'Promo', url: 'https://soundcloud.com/neon/promo', visibility: 'private' }]
 			},
 			photoBase: '/epk/did:plc:dj/3k/photos',
-			editHref: '/dashboard/projects/neon-tide/profile',
+			editHref: '/dashboard/profile',
 			submitLabel: 'Save changes'
 		});
 
@@ -234,21 +234,21 @@ describe('EpkForm', () => {
 		await expect.element(page.getByRole('textbox', { name: 'Extra mix 1 name' })).toHaveValue('Promo');
 		await expect.element(page.getByRole('radio', { name: 'On request' }).nth(2)).toBeChecked();
 		await expect
-			.element(page.getByRole('link', { name: 'Add some to the project' }))
-			.toHaveAttribute('href', '/dashboard/projects/neon-tide/profile');
+			.element(page.getByRole('link', { name: 'Add some to your page' }))
+			.toHaveAttribute('href', '/dashboard/profile');
 		await expect
 			.element(page.getByRole('listitem').filter({ hasText: 'Every photo credited' }))
 			.not.toHaveClass(/text-good/);
 	});
 
-	it("lists the project's mixes, each with who can play it", async () => {
+	it("lists the performer's mixes, each with who can play it", async () => {
 		await render(EpkForm, {
 			values: {
 				...epkFormDefaults,
 				mixes: [{ title: 'Halle Nord closing', url: 'https://soundcloud.com/neon/halle-nord', visibility: 'public' }]
 			},
 			photoBase: null,
-			editHref: '/dashboard/projects/neon-tide/profile',
+			editHref: '/dashboard/profile',
 			submitLabel: 'Save changes'
 		});
 		const mix = page.getByRole('group', { name: 'Who can play Halle Nord closing' });
@@ -257,7 +257,7 @@ describe('EpkForm', () => {
 		await userEvent.click(mix.getByRole('radio', { name: 'On request' }));
 
 		await expect.element(mix.getByRole('radio', { name: 'On request' })).toBeChecked();
-		await expect.element(page.getByRole('link', { name: 'Add some to the project' })).not.toBeInTheDocument();
+		await expect.element(page.getByRole('link', { name: 'Add some to your page' })).not.toBeInTheDocument();
 	});
 
 	it('ticks off each press check a set of photos passes', async () => {
@@ -276,7 +276,7 @@ describe('EpkForm', () => {
 				photos: [photo('bafywide', 4500, 3000), photo('bafytall', 3000, 4500), photo('bafysquare', 3000, 3000)]
 			},
 			photoBase: null,
-			editHref: '/dashboard/projects/neon-tide/profile',
+			editHref: '/dashboard/profile',
 			submitLabel: 'Save changes'
 		});
 		const checks = page.getByRole('list', { name: 'Press photo checklist' }).getByRole('listitem');
@@ -291,7 +291,7 @@ describe('EpkForm', () => {
 		await render(EpkForm, {
 			values: { ...epkFormDefaults, photos: [{ cid: 'bafyold', alt: 'Old flyer', credit: '', visibility: 'public' }] },
 			photoBase: '/epk/did:plc:dj/3k/photos',
-			editHref: '/dashboard/projects/neon-tide/profile',
+			editHref: '/dashboard/profile',
 			submitLabel: 'Save changes'
 		});
 		const photo = page.getByRole('group', { name: 'Who sees photo 1' });
@@ -301,15 +301,43 @@ describe('EpkForm', () => {
 		await expect.element(photo.getByRole('radio', { name: 'Remove' })).toBeChecked();
 	});
 
+	it('takes new values over the mixes and photos it shows, dropping a photo they leave out', async () => {
+		const mix = { title: 'Halle Nord closing', url: 'https://soundcloud.com/neon/halle-nord' };
+		const wide = { cid: 'bafywide', alt: 'Wide', credit: 'Mara', visibility: 'public' as const };
+		const tall = { cid: 'bafytall', alt: 'Tall', credit: 'Mara', visibility: 'private' as const };
+		const props = { photoBase: null, editHref: '/dashboard/profile', submitLabel: 'Save changes' };
+
+		const { rerender } = await render(EpkForm, {
+			...props,
+			values: { ...epkFormDefaults, mixes: [{ ...mix, visibility: 'public' }], photos: [wide, tall] }
+		});
+
+		await rerender({
+			...props,
+			values: { ...epkFormDefaults, mixes: [{ ...mix, visibility: 'private' }], photos: [tall] }
+		});
+
+		await expect
+			.element(
+				page.getByRole('group', { name: 'Who can play Halle Nord closing' }).getByRole('radio', { name: 'On request' })
+			)
+			.toBeChecked();
+		await expect
+			.element(page.getByRole('group', { name: 'Who sees photo 1' }).getByRole('radio', { name: 'On request' }))
+			.toBeChecked();
+		await expect.element(page.getByRole('textbox', { name: 'Description' })).toHaveValue('Tall');
+		await expect.element(page.getByRole('group', { name: 'Who sees photo 2' })).not.toBeInTheDocument();
+	});
+
 	it("sends what's entered, holding the button while it saves", async () => {
 		const action = stubFormAction();
 		await render(EpkForm, {
 			values: epkFormDefaults,
 			action: '?/publish',
 			photoBase: null,
-			editHref: '/dashboard/projects/neon-tide/profile',
+			editHref: '/dashboard/profile',
 			submitLabel: 'Publish',
-			actions: createRawSnippet(() => ({ render: () => '<a href="/dashboard/projects/neon-tide">Cancel</a>' }))
+			actions: createRawSnippet(() => ({ render: () => '<a href="/dashboard">Cancel</a>' }))
 		});
 
 		await page.getByRole('textbox', { name: 'Name' }).fill('Clubs');

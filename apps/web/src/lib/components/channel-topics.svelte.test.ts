@@ -1,10 +1,12 @@
 import { page } from 'vitest/browser';
-import { expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import type { ChannelView } from '#lib/types.ts';
 import ChannelTopics from './ChannelTopics.svelte';
 
 const on: ChannelView = { status: 'active', pausedReason: null, address: null, topics: ['bookings'] };
+
+afterEach(() => vi.unstubAllGlobals());
 
 it('lays inbox sections against Email and Bluesky DM, each column saving to its own action', async () => {
 	await render(ChannelTopics, {
@@ -56,4 +58,15 @@ it("can't tick a channel that's off", async () => {
 
 	await expect.element(page.getByRole('columnheader', { name: 'Bluesky DM Off' })).toBeVisible();
 	await expect.element(page.getByRole('checkbox', { name: 'Bookings by Bluesky DM' })).toBeDisabled();
+});
+
+it('says Saved. once a save goes through', async () => {
+	// What an action says back is decoded by the app's transport, which a component test doesn't start, so this
+	// save says nothing and the line falls back to Saved.
+	vi.stubGlobal('fetch', async () => Response.json({ type: 'success', status: 200 }));
+	await render(ChannelTopics, { topics: ['bookings', 'events'], channels: [{ channel: 'email', view: on }] });
+
+	await page.getByRole('checkbox', { name: 'Events by Email' }).click();
+	await expect.element(page.getByRole('status')).toHaveTextContent('Saved.');
+	await expect.element(page.getByRole('checkbox', { name: 'Events by Email' })).toBeChecked();
 });

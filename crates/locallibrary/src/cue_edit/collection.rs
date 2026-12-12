@@ -27,7 +27,7 @@ pub type Row = Vec<(String, serde_json::Value)>;
 
 /// What a track's cues were when an edit was planned on them.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "on", rename_all = "snake_case")]
+#[serde(tag = "on", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Base {
     /// Its rows in `master.db`, as read.
     Rows { rows: Vec<Row> },
@@ -38,6 +38,7 @@ pub enum Base {
 /// A cue edit of the collection's, as it's kept until it's written (see
 /// [`crate::collection_write`]): its tracks by `djmdContent.ID`, which stays put, and the edit.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CollectionCueEdit {
     pub tracks: Vec<CollectionTrack>,
     pub change: CueChange,
@@ -48,6 +49,7 @@ pub struct CollectionCueEdit {
 
 /// The track a copy is from, by `djmdContent.ID`, and its cues and grid as the copy was planned.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Source {
     pub id: String,
     pub base: Base,
@@ -57,6 +59,7 @@ pub struct Source {
 
 /// A track a collection cue edit changes.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CollectionTrack {
     /// Its `djmdContent.ID`.
     pub id: String,

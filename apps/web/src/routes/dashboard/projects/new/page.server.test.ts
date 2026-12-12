@@ -18,7 +18,7 @@ afterEach(async () => {
 });
 
 /** The app with the geocoder off and the DJ's sets. */
-const app = () => ({ ...t, geocoder: { enabled: false }, sets: t.projects.sets });
+const app = () => ({ ...t, geocoder: { enabled: false }, sets: t.sets });
 
 /** The new project form, filled in. */
 const form = { name: 'Neon Tide', kind: 'duo', genres: 'techno', city: 'Berlin', country: 'de' };
@@ -49,7 +49,9 @@ it('asks staff for the new project, and opens the request', async () => {
 
 	await expect(sent).rejects.toMatchObject({ status: 303 });
 	const [request] = await t.requests.list({ requester: DJ });
-	await expect(sent).rejects.toMatchObject({ location: `/dashboard/account/requests/${request.rkey}?submitted=1` });
+	await expect(sent).rejects.toMatchObject({
+		location: `/dashboard/account/requests/${request.repoDid}/${request.rkey}?submitted=1`
+	});
 	expect(request?.record).toMatchObject({
 		kind: 'create',
 		profile: { name: 'Neon Tide', kind: 'duo', genres: ['techno'], location: { city: 'Berlin', country: 'DE' } },

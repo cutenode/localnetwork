@@ -26,7 +26,20 @@ runs:
       shell: bash
       env:
         PACKAGES: ${{ inputs.packages }}
+      # Some AWS machines on image 20261207.23.1 boot with an empty ubuntu.sources, so apt sees only
+      # Microsoft's repository (https://github.com/actions/runner-images/issues/15501). The image
+      # keeps the finished file as cloud-init's template, so copying it back is what cloud-init
+      # meant to write.
       run: |
+        sources=/etc/apt/sources.list.d/ubuntu.sources
+        template=/etc/cloud/templates/sources.list.ubuntu.deb822.tmpl
+        echo "::group::$template"
+        head -1 "$template" && grep -Ev '^(#|$)' "$template" || true
+        echo "::endgroup::"
+        if [[ ! -s $sources && -s $template ]]; then
+          echo "::warning title=Empty apt sources::$sources was empty, restored it from $template"
+          sudo cp "$template" "$sources"
+        fi
         mkdir -p ~/apt-packages/partial
         sudo apt-get update
         sudo apt-get install -y --download-only -o Dir::Cache::archives="$HOME/apt-packages" $PACKAGES
