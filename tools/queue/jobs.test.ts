@@ -17,7 +17,7 @@ import { LEAVES } from './passes.ts';
 /** A filter's entries: globs, other filters' lists, and globs of files changed in certain ways. */
 type Entry = string | Record<string, string> | Entry[];
 
-type Step = { id?: string; if?: string; run?: string; with?: { filters?: string } };
+type Step = { id?: string; if?: string; run?: string; with?: { filters?: string }; env?: Record<string, string> };
 
 type Call = { with?: Record<string, string> };
 
@@ -286,6 +286,8 @@ function scope(
 				BASE: 'main',
 				LAST_PASSED: '',
 				WINDOWS_TESTED: '',
+				// What the group_hegel step found, as the step's env reads it.
+				HEGEL_PASSED: evaluated(step('scope')?.env?.HEGEL_PASSED ?? "''", { steps }).coerceString(),
 				STEPS: JSON.stringify(steps),
 				...env
 			}
@@ -315,8 +317,13 @@ const OWN = {
 	],
 	locallibrary_clippy_windows: ['locallibrary_linux', 'locallibrary_docs'],
 	locallibrary_msrv: ['locallibrary_linux', 'locallibrary_docs'],
+	locallibrary_hegel: ['locallibrary_linux'],
 	repo_checks_knip: [POLICY]
 } satisfies Record<string, string[]>;
+
+// The filters that turn on a job of OWN in a merge queue group whatever its switches do: Hegel's
+// coverage runs on the commit that lands when the group changes the workspace (LOC-1451).
+const IN_GROUP = new Map<string, string[]>([['locallibrary_hegel', ['locallibrary', 'locallibrary_md']]]);
 
 const LINT_STEPS = new Set(['locallibrary_docs', 'locallibrary_dist', 'locallibrary_crates', 'locallibrary_commands']);
 
@@ -329,9 +336,14 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 		const started = CALLS.filter((call) => on.some((name) => name.startsWith(`${call}_`) && !LINT_STEPS.has(name)));
 		expect(on.filter((name) => CALLS.includes(name)).toSorted()).toEqual(started.toSorted());
 
-		// With no pass found, a job with a switch of its own runs when one it runs on does.
-		for (const [own, parents] of Object.entries(OWN))
-			expect(on.includes(own), own).toBe(parents.some((name) => on.includes(name)));
+		// With no pass found, a job with a switch of its own runs when one it runs on does, or in a
+		// group, when one of its IN_GROUP filters matched.
+		const matched = matching(files);
+
+		for (const [own, parents] of Object.entries(OWN)) {
+			const grouped = event === 'merge_group' && (IN_GROUP.get(own) ?? []).some((name) => matched[name] === 'true');
+			expect(on.includes(own), own).toBe(grouped || parents.some((name) => on.includes(name)));
+		}
 
 		return on.filter((name) => ![...ALWAYS, ...CALLS, ...Object.keys(OWN)].includes(name)).toSorted();
 	};
@@ -708,7 +720,10 @@ const statusFree = (condition = '') => !/\b(success|always|cancelled|failure)\(/
 
 type Event = 'pull_request' | 'merge_group' | 'push';
 
-/** What a run does with `files` changed on `event`, when the leaf jobs in `found` have a pass marker. */
+/**
+ * What a run does with `files` changed on `event`, when the leaf jobs in `found` have a pass marker:
+ * for a merge queue group, Hegel's, which its pull request's run saved.
+ */
 function simulate(event: Event, files: [string, string][], found: string[] = []) {
 	const github = {
 		event_name: event,
@@ -722,7 +737,8 @@ function simulate(event: Event, files: [string, string][], found: string[] = [])
 	const made = new Map([
 		['filter', matching(files)],
 		['pr', { draft: 'false', all_os: 'false', queue_checks: 'false' }],
-		['keys', { passes: JSON.stringify({ image: 'image ubuntu24 1', ...keys }) }]
+		['keys', { passes: JSON.stringify({ image: 'image ubuntu24 1', ...keys }) }],
+		['group_hegel', { passed: String(found.includes('locallibrary_hegel')) }]
 	]);
 
 	const steps: Record<string, StepResult> = {};
@@ -826,7 +842,8 @@ const LEAF_JOBS = {
 	repo_checks_knip: 'repo-checks/knip',
 	locallibrary_lint: 'locallibrary/lint',
 	locallibrary_clippy_windows: 'locallibrary/clippy-windows',
-	locallibrary_msrv: 'locallibrary/msrv'
+	locallibrary_msrv: 'locallibrary/msrv',
+	locallibrary_hegel: 'locallibrary/hegel'
 } satisfies Record<keyof typeof LEAVES, string>;
 
 const LEAF_NAMES = Object.keys(LEAF_JOBS).toSorted();
@@ -962,6 +979,46 @@ describe.skipIf(bash < 4)('a pass an earlier run of the pull request saved', () 
 		expect(
 			holds(keys?.if, { github: { event_name: 'pull_request' }, steps: { pr: { outputs: { draft: 'false' } } } })
 		).toBe(true);
+	});
+});
+
+// Hegel's floor holds on the commit that lands, so a merge queue group runs it, on the build the
+// budgets job makes, unless its pull request's run passed it on the same inputs (LOC-1451).
+describe.skipIf(bash < 4)('Hegel coverage in a merge queue group', () => {
+	const RUST_CODE = modified('crates/loclib-audio/src/lib.rs');
+
+	it.each([
+		['the workspace', RUST_CODE],
+		['the Markdown the tests read', modified('apps/locallibrary/docs/player.md')],
+		['ci.yml, even with a pass found', modified('.github/workflows/ci.yml'), ['locallibrary_hegel']]
+	])('runs for a group that changes %s, and CI passed passes', (_, files, found: string[] = []) => {
+		const { ran, failed } = simulate('merge_group', files, found);
+
+		expect(ran).toEqual(expect.arrayContaining(['locallibrary/build', 'locallibrary/hegel']));
+		// The shards and the whole suite's coverage stay on pull requests.
+		expect(ran).not.toContain('locallibrary/test');
+		expect(failed).toBe(false);
+	});
+
+	it("is skipped when the group's pull request passed it on the same inputs, and the rest still run", () => {
+		const { ran, saved, failed } = simulate('merge_group', RUST_CODE, ['locallibrary_hegel']);
+
+		expect(ran).not.toContain('locallibrary/hegel');
+		expect(ran).toEqual(expect.arrayContaining(['locallibrary/build', 'locallibrary/budgets']));
+		expect(saved).toEqual([]);
+		expect(failed).toBe(false);
+	});
+
+	it.each([
+		["the website's code", modified('apps/web/src/lib/x.ts')],
+		['the budget tools', modified('tools/budgets/measure-archive.sh')]
+	])("doesn't run for a group that changes only %s", (_, files) => {
+		expect(simulate('merge_group', files).ran).not.toContain('locallibrary/hegel');
+	});
+
+	it('runs on a pull request with the Linux jobs, and not on a push to main', () => {
+		expect(simulate('pull_request', RUST_CODE).ran).toContain('locallibrary/hegel');
+		expect(simulate('push', modified('Cargo.lock')).ran).not.toContain('locallibrary/hegel');
 	});
 });
 

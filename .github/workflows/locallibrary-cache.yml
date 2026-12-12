@@ -98,6 +98,7 @@ jobs:
       lint: false
       clippy-windows: false
       msrv: false
+      hegel: false
       group-base: ''
 
   # locallibrary-ci.yml's release-budgets builds, both parts, saved on main for its jobs and the
