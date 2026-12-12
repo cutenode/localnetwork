@@ -1,8 +1,15 @@
-import { setTimeout as sleep } from 'node:timers/promises';
 import { bookingGroup, isBookedSide } from '#lib/bookings.page-only.ts';
 import { formatDate, nightLabel, pluralize, requestTitle, timeAgo, accountLabel } from '#lib/format.ts';
 import type { NeedsRow, NightRow } from '#lib/home.ts';
-import type { BookingThreadView, PlannerShowView, ProjectView, RequestView, Viewer } from '#lib/types.ts';
+import { requestHref } from '#lib/requests.ts';
+import type {
+	BookingThreadView,
+	PerformerLink,
+	PerformerTeam,
+	PlannerShowView,
+	RequestView,
+	Viewer
+} from '#lib/types.ts';
 import { unlessOffline } from './happyview/offline';
 import type { Logger } from './logger';
 import { loadPlanner, type PlannerApp } from './planner-page';
@@ -14,8 +21,8 @@ import type { ShowService } from './services/shows';
 
 type Log = Pick<Logger, 'warn'>;
 
-/** How many of an account's projects Overview asks the directory about, so nobody's page waits on dozens of lookups. */
-const PROJECTS_READ = 10;
+/** How many of the performers an account acts for Overview asks the directory about, so no page waits on dozens. */
+const PERFORMERS_READ = 10;
 
 const DAY_MS = 86_400_000;
 
@@ -23,16 +30,16 @@ const DAY_MS = 86_400_000;
 const SOON_MS = 150;
 
 /**
- * `work` as a load should return it: its result if that's ready within {@link SOON_MS}, else the promise itself to
- * stream. A failure streams too, for the page to show where the result would have gone.
+ * `work` as a load should return it: its result if that's ready within `ms` ({@link SOON_MS} unless given), else the
+ * promise itself to stream. A failure streams too, for the page to show where the result would have gone.
  */
-export const soon = async <T>(work: Promise<T>): Promise<{ value: T | Promise<T> }> =>
+export const soon = async <T>(work: Promise<T>, ms = SOON_MS): Promise<{ value: T | Promise<T> }> =>
 	Promise.race([
 		work.then(
 			(value) => ({ value }),
 			() => ({ value: work })
 		),
-		sleep(SOON_MS).then(() => ({ value: work }))
+		new Promise<{ value: Promise<T> }>((resolve) => setTimeout(() => resolve({ value: work }), ms))
 	]);
 
 const dayOf = (iso: string) => iso.slice(0, 10);
@@ -45,7 +52,7 @@ const roleIn = (thread: BookingThreadView, did: string) =>
 /** A thread waiting on `viewer`, with its night first when it has one. */
 function bookingRow(thread: BookingThreadView, viewer: Viewer, now: number): NeedsRow {
 	const title = thread.title ?? 'a booking';
-	const act = thread.project?.name;
+	const act = thread.performer?.name;
 	const isBooked = isBookedSide(roleIn(thread, viewer.did));
 	const isPast = !!thread.showDate && dayOf(thread.showDate) < today(now);
 	const night = thread.showDate ? nightLabel(thread.showDate) : 'No date yet';
@@ -83,7 +90,7 @@ const requestRow = (request: RequestView, now: number): NeedsRow => ({
 	scope: requestTitle(request),
 	title: 'Update your review request',
 	detail: `${requestTitle(request)} · Staff asked for changes · ${timeAgo(request.decision?.at ?? request.updatedAt, now)}`,
-	href: `/dashboard/account/requests/${request.rkey}`,
+	href: requestHref(request),
 	action: 'Update'
 });
 
@@ -120,21 +127,26 @@ export async function needsYou(
 	];
 }
 
-/** People asking to see a press kit of one of `projects`. It takes the directory to know the kits, so this streams. */
+/**
+ * People asking to see a press kit of one of `teams`, the performers whose press kits the viewer manages. It takes
+ * the directory to know the kits, so this streams.
+ */
 export async function accessWaiting(
 	{ app, log }: { app: { epks: Pick<EpkService, 'waiting'> }; log: Log },
-	projects: ProjectView[],
+	teams: PerformerTeam[],
 	now = Date.now()
 ): Promise<NeedsRow[]> {
 	try {
-		const waiting = await Promise.all(projects.slice(0, PROJECTS_READ).map((project) => app.epks.waiting(project)));
+		const waiting = await Promise.all(
+			teams.slice(0, PERFORMERS_READ).map(async (team) => (await app.epks.waiting(team)).map((ask) => ({ team, ask })))
+		);
 
-		return waiting.flat().map(({ project, epk, requester, createdAt }): NeedsRow => ({
+		return waiting.flat().map(({ team, ask: { epk, requester, createdAt } }): NeedsRow => ({
 			key: `${epk.uri} ${requester.did}`,
-			scope: project.profile.name,
+			scope: team.name,
 			title: `Let ${accountLabel(requester)} see ${epk.record.title}?`,
 			detail: `Asked ${timeAgo(createdAt, now)}`,
-			href: `/dashboard/projects/${project.slug}/press-kits/${epk.rkey}/access`,
+			href: `/dashboard/press-kits/${epk.rkey}/access`,
 			action: 'Review'
 		}));
 	} catch (error) {
@@ -164,7 +176,7 @@ export function withOthers(threads: BookingThreadView[], requests: RequestView[]
 
 const bookingNight = (thread: BookingThreadView, did: string): NightRow => {
 	const isConfirmed = thread.status === 'confirmed';
-	const act = thread.project?.name;
+	const act = thread.performer?.name;
 
 	return {
 		key: thread.skey,
@@ -213,14 +225,15 @@ export async function nextNights(
 		log
 	}: {
 		app: {
-			shows: Pick<ShowService, 'forProject'>;
+			shows: Pick<ShowService, 'forPerformer'>;
 			planner: Pick<PlannerService, 'saves' | 'shows'>;
 		} & PlannerApp;
 		log: Log;
 	},
 	viewer: Viewer,
 	threads: BookingThreadView[],
-	projects: ProjectView[] | null,
+	/** The DJ the viewer is, or null while that can't be read. */
+	performers: PerformerLink[] | null,
 	sections: { promoter: boolean } | null,
 	{ shown = 5, ahead = Infinity }: NightWindow = {},
 	now = Date.now()
@@ -229,22 +242,22 @@ export async function nextNights(
 	const until = Number.isFinite(ahead) ? today(now + ahead * DAY_MS) : '9999';
 
 	const shows = await unlessOffline(log, () =>
-		Promise.all((projects ?? []).slice(0, PROJECTS_READ).map((project) => app.shows.forProject(project)))
+		Promise.all((performers ?? []).slice(0, PERFORMERS_READ).map((performer) => app.shows.forPerformer(performer.uri)))
 	);
 
 	const planner = !sections || sections.promoter ? await loadPlanner({ app, log }, viewer) : null;
 
-	const announced = (shows ?? []).flat().map(({ uri, rkey, record, project }): NightRow => ({
+	const announced = (shows ?? []).flat().map(({ uri, record, performer }): NightRow => ({
 		key: uri,
 		date: dayOf(record.startsAt),
 		title: record.name,
 		detail: [
-			`You play ${formatDate(record.startsAt, { timeStyle: 'short', timeZone: 'UTC', hourCycle: 'h23' })} as ${project.profile.name}`,
+			`You play ${formatDate(record.startsAt, { timeStyle: 'short', timeZone: 'UTC', hourCycle: 'h23' })}`,
 			record.venue
 		]
 			.filter(Boolean)
 			.join(' · '),
-		href: `/dashboard/projects/${project.slug}/shows/${rkey}`,
+		href: performer.href,
 		tentative: false
 	}));
 
@@ -269,11 +282,11 @@ export async function nextNights(
 
 	const nights = [...once.values()].sort((a, b) => a.date.localeCompare(b.date));
 
-	// Asked about one night twice, an act has to choose; a promoter asking two acts is building a lineup.
+	// Asked about one night twice, a performer has to choose; a promoter asking two is building a lineup.
 	const asked = new Set(
 		booked
 			.values()
-			.filter((thread) => roleIn(thread, viewer.did) === 'manager')
+			.filter((thread) => isBookedSide(roleIn(thread, viewer.did)))
 			.map((thread) => thread.skey)
 	);
 
@@ -287,6 +300,6 @@ export async function nextNights(
 	return {
 		nights: nights.slice(0, shown),
 		more: Math.max(nights.length - shown, 0),
-		failed: shows === null || projects === null || (!!planner && 'problem' in planner)
+		failed: shows === null || performers === null || (!!planner && 'problem' in planner)
 	};
 }

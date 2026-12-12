@@ -1,43 +1,33 @@
 import { describe, expect, it } from 'internal.test';
 import { keepCalendarEvent } from './calendar-event';
-import type { ManagedProject } from './root-reads';
 
 const ROOT = 'did:plc:root';
 
-const PROJECT = {
-	uri: `at://${ROOT}/computer.localnetwork.project/3kproject`,
-	managers: ['did:plc:other', 'did:plc:dj']
-};
+/** Reads that find a Local Network profile for the accounts `withProfiles` lists. */
+const profiles = (withProfiles: string[]) => ({ hasProfile: async (did: string) => withProfiles.includes(did) });
 
 describe('keepCalendarEvent', () => {
-	it("should keep calendar events as written by an account that manages one of the root's projects", async () => {
+	it('should keep calendar events as written by an account with a Local Network profile', async () => {
 		// Act
-		const outcome = await keepCalendarEvent({ did: 'did:plc:dj' }, ROOT, managing([PROJECT]));
+		const outcome = await keepCalendarEvent({ did: 'did:plc:dj' }, ROOT, profiles(['did:plc:dj']));
 
 		// Assert
 		expect(outcome).toBe(true);
 	});
 
-	it("should keep the root's own calendar events, though it manages no project", async () => {
+	it("should keep the root's own calendar events, though it has no profile", async () => {
 		// Act
-		const outcome = await keepCalendarEvent({ did: ROOT }, ROOT, managing([PROJECT]));
+		const outcome = await keepCalendarEvent({ did: ROOT }, ROOT, profiles([]));
 
 		// Assert
 		expect(outcome).toBe(true);
 	});
 
-	it("should skip calendar events by an account that manages none of the root's projects", async () => {
+	it('should skip calendar events by an account without a profile', async () => {
 		// Act
-		const outcome = await keepCalendarEvent({ did: 'did:plc:nobody' }, ROOT, managing([PROJECT]));
+		const outcome = await keepCalendarEvent({ did: 'did:plc:nobody' }, ROOT, profiles(['did:plc:dj']));
 
 		// Assert
 		expect(outcome).toBeNull();
 	});
-});
-
-// Helpers
-
-/** Reads that find `projects` as the root's, each managed by the accounts it lists. */
-const managing = (projects: ManagedProject[]) => ({
-	managesProject: async (did: string) => projects.some((project) => project.managers.includes(did))
 });

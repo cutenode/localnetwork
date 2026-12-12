@@ -13,11 +13,11 @@ export const PAT: Viewer = {
 const thread = (
 	skey: string,
 	title: string,
-	project: string,
+	name: string,
 	status: string,
 	showDate: string | null = null
 ): BookingThreadView => {
-	const slug = project.toLowerCase().replaceAll(' ', '-');
+	const handle = `${name.toLowerCase().replaceAll(' ', '')}.test`;
 
 	return {
 		space: `at:space/did:plc:root/computer.localnetwork.space.booking/${skey}`,
@@ -25,11 +25,12 @@ const thread = (
 		status,
 		title,
 		showDate,
-		project: {
-			uri: `at://did:plc:root/computer.localnetwork.project/${skey}`,
-			slug,
-			name: project,
-			href: `/projects/${slug}`
+		performer: {
+			uri: `at://did:plc:${skey}/computer.localnetwork.profile/self`,
+			kind: 'dj',
+			name,
+			href: `/@${handle}`,
+			avatarUrl: null
 		},
 		promoter: { did: PAT.did, handle: PAT.handle },
 		participants: [{ did: PAT.did, handle: PAT.handle, role: 'promoter' }],
@@ -49,7 +50,7 @@ const show = (rkey: string, title: string, lineup: number, date?: string, venue?
 	rkey,
 	details: { title, date, venue },
 	lineup: Array.from({ length: lineup }, (_, index) => ({
-		project: `at://did:plc:root/computer.localnetwork.project/${index}`
+		performer: `at://did:plc:dj${index}/computer.localnetwork.profile/self`
 	})),
 	createdAt: '2026-11-01T12:00:00Z'
 });

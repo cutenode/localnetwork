@@ -488,3 +488,120 @@ fn prop_a_set_published_at_a_destination_publishes_its_record_too(tc: TestCase) 
     let named = format!(", and its record on your Atmosphere account ({uri})");
     assert_eq!(out.contains(&named), record.is_some(), "{out}\n{said}");
 }
+
+/// `playlist unpublish --picks` or `playlist unpublish AT_URI`, however it's run: a dry run or an
+/// unconfirmed `--json` run shows the plan and deletes nothing; confirmed (`--yes`, or "y" in a
+/// terminal) by a session that may delete, the record is gone from the data server, which says
+/// whether it had one; declined, it stays. Signed out it says how to sign in, and a session that may
+/// not delete says it has to sign in again, which only a terminal can. The plan says whether the
+/// directory had the record or couldn't be asked.
+#[cfg(unix)]
+#[hegel::test(test_cases = 12)]
+fn prop_taking_down_picks_or_a_playlist_leaves_nothing_published(tc: TestCase) {
+    const DELETE: &str = "com.atproto.repo.deleteRecord";
+    let pds = crate::support::account::publishing_server();
+    let picks = tc.draw(gs::booleans());
+    let (collection, key, what) = match picks {
+        true => ("computer.localnetwork.dj.picks", "self", "your Picks"),
+        false => ("computer.localnetwork.dj.playlist", "0123456789abcdef", "this playlist"),
+    };
+    let uri = format!("at://{DID}/{collection}/{key}");
+    let (published, indexed, reachable) = (tc.draw(gs::booleans()), tc.draw(gs::booleans()), tc.draw(gs::booleans()));
+    if published {
+        let record = json!({ "$type": collection, "name": "Set", "items": [] });
+        match indexed {
+            true => pds.put(DID, collection, key, record),
+            false => pds.put_unindexed(DID, collection, key, record),
+        };
+    }
+    let fx = Env::new().with_directory(if reachable { &pds.url } else { "http://127.0.0.1:9" });
+    // 0: signed out, 1: a session that may not delete, 2: one that may.
+    let session = tc.draw(gs::integers::<u8>().max_value(2));
+    match session {
+        1 => sign_in(&fx.store, &pds.url, &["atproto"], json!({})),
+        2 => sign_in(&fx.store, &pds.url, &PUBLISHING, json!({})),
+        _ => {}
+    }
+    let named: Vec<&str> = match picks {
+        true => vec!["playlist", "unpublish", "--picks"],
+        false => vec!["playlist", "unpublish", &uri],
+    };
+    // 0: --dry-run, 1: --json, 2: --yes, 3: --yes --json, 4: "y" typed, 5: "n" typed.
+    let how = tc.draw(gs::integers::<u8>().max_value(5));
+    let r = match how {
+        0 => fx.run(&[&named[..], &["--dry-run"]].concat()),
+        1 => fx.run(&[&["--json"][..], &named].concat()),
+        2 => fx.run(&[&["--yes"][..], &named].concat()),
+        3 => fx.run(&[&["--yes", "--json"][..], &named].concat()),
+        // Saying yes to signing in again would open a browser: a session that may not delete is
+        // only ever told no.
+        4 if session != 1 => fx.typed_ahead(&named, "y\n"),
+        _ => fx.typed_ahead(&named, "n\n"),
+    };
+    let said = format!(
+        "picks {picks}, published {published}, indexed {indexed}, reachable {reachable}, session {session}, how {how}: exited {}\n{}\n{}",
+        r.code, r.out, r.err
+    );
+    // A --json run says its error on stdout.
+    let says = |words: &str| r.out.contains(words) || r.err.contains(words);
+    let on_server = pds.record(DID, collection, key).is_some();
+    let taken = session == 2 && matches!(how, 2..=4);
+    assert_eq!(on_server, published && !taken, "{said}");
+    if !taken {
+        assert!(pds.calls(DELETE).is_empty(), "{said}");
+    }
+
+    let json = matches!(how, 1 | 3);
+    if !json {
+        let heading = match (session, published && indexed && reachable) {
+            (0, _) => format!("Take down {what}\n"),
+            (_, true) => format!("Take down {what}, published as @dj.example.com\n"),
+            _ => format!("Take down {what} as @dj.example.com\n"),
+        };
+        assert!(r.out.contains(&heading), "{said}");
+        let directory = match (session, published && indexed && reachable, reachable) {
+            (0, ..) | (_, true, _) => None,
+            (_, false, true) => Some("Local Network's directory doesn't have it, so this asks your data server"),
+            (_, false, false) => Some("Local Network's directory couldn't be asked (couldn't reach"),
+        };
+        if let Some(line) = directory {
+            assert!(r.out.contains(line), "{said}");
+        }
+        if session == 1 {
+            assert!(r.out.contains("this session can't take it down yet: taking it down signs in again"), "{said}");
+        }
+    }
+    match (session, how) {
+        (_, 0) => assert_eq!(r.code, 0, "{said}"),
+        (_, 1) => assert_eq!(r.code, 3, "{said}"),
+        (0, _) => {
+            assert_eq!(r.code, 1, "{said}");
+            assert!(says("not signed in to an Atmosphere account"), "{said}");
+        }
+        (1, 2 | 3) => {
+            assert_eq!(r.code, 1, "{said}");
+            assert!(says("session doesn't allow publishing yet"), "{said}");
+        }
+        (1, _) => {
+            assert_eq!(r.code, 3, "{said}");
+            assert!(r.err.contains("? Sign in again to allow publishing? [y/N] "), "{said}");
+        }
+        (_, 5) => {
+            assert_eq!(r.code, 3, "{said}");
+            assert!(r.err.contains("? Take it down? [y/N] "), "{said}");
+        }
+        (_, 3) => {
+            assert_eq!(r.code, 0, "{said}");
+            let v: Value = serde_json::from_str(&r.out).unwrap();
+            assert_eq!((&v["outcome"], &v["report"]["deleted"]), (&json!("applied"), &json!(published)), "{said}");
+        }
+        _ => {
+            assert_eq!(r.code, 0, "{said}");
+            let done = match published {
+                true => format!("took down {what}"),
+                false => format!("your data server didn't say it had {what}; nothing's published there now"),
+            };
+            assert!(r.out.contains(&done) && r.out.contains(&uri), "{said}");
+        }
+    }
+}

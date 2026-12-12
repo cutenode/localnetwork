@@ -18,7 +18,7 @@
 		]
 	});
 
-	const data = { profile: neon, sets: undefined, dj: [], playsIn: [] };
+	const data = { profile: neon, sets: undefined, dj: [] };
 </script>
 
 <Story name="Mixes" args={{ data }} />

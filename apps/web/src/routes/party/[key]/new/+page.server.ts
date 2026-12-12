@@ -36,7 +36,7 @@ export const load: PageServerLoad = async (event) => {
 
 	return {
 		...context,
-		party: { name, href: spacePagePath('party', party.skey, name) },
+		party: { name, href: spacePagePath('party', party.skey, name), space: party.space },
 		timeZone: await event.locals.app.events.homeZone(party.space, viewer.did),
 		timeZones: TIME_ZONES,
 		meta: pageMeta(event.locals.app.config.publicUrl, {

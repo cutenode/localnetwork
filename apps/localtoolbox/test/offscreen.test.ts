@@ -85,12 +85,12 @@ describe('a gate whose walk ends in a file', () => {
 		expect(posts['/verifyEmailAddress']).toMatchObject({ validateEmailAddress: 'dj@example.com' });
 	});
 
-	it('sends the Spotify step back to the worker, which has the tabs', async () => {
+	it('sends the Spotify step back to the worker, which has the tabs, and says it followed', async () => {
 		hypeddit({ steps: 'sc,sp' });
 		await start();
 		chrome.runtime.sendMessage.mockResolvedValue(true);
 
-		expect(await walk()).toMatchObject({ ok: true, url: FILE });
+		expect(await walk()).toMatchObject({ ok: true, url: FILE, followed: true });
 		expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({
 			type: 'ROUND_TRIP',
 			url: AUTHORIZE,

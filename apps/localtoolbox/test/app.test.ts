@@ -39,7 +39,7 @@ beforeEach(() => {
 describe('the tool menu', () => {
 	it('lists every tool with its description and its own tone', async () => {
 		await mountApp();
-		expect(names()).toEqual(['SoundCloud playlist to text', 'Manager', 'third-party downloader', 'artists']);
+		expect(names()).toEqual(['Playlist to text', 'Manager', 'Downloader', 'Artists']);
 
 		for (const [index, button] of menuButtons().entries()) {
 			expect(button.type).toBe('button');
@@ -51,6 +51,37 @@ describe('the tool menu', () => {
 		for (const button of menuButtons().slice(0, 2)) {
 			expect(button.textContent).toMatch(/playlist, likes (or|and) track page/);
 		}
+	});
+
+	// Every tool reads a SoundCloud page, so the line under the bar says what the tab in front is,
+	// or what to open.
+	it.each([
+		[
+			'sums up a playlist in front',
+			SOUNDCLOUD_TAB,
+			extraction({
+				title: 'warm-up, october',
+				curator: '',
+				tracks: Array.from({ length: 20 }, (_, i) => ({ title: String(i) }))
+			}),
+			'warm-up, october · 20 tracks'
+		],
+		[
+			'says another SoundCloud page has nothing to read',
+			{ id: 7, url: 'https://soundcloud.com/discover' },
+			extraction({ pageType: 'other' }),
+			'that’s not a playlist, likes or track page.'
+		],
+		[
+			'asks for a SoundCloud page over any other tab',
+			{ id: 1, url: 'https://example.com/' },
+			undefined,
+			'open a SoundCloud playlist, likes or track page in this tab.'
+		]
+	])('%s', async (_, tab, response, line) => {
+		panelChrome({ tab, response });
+		await mountApp();
+		expect(document.querySelector('header + p')!.textContent.trim()).toBe(line);
 	});
 
 	it('opens a tool, wears its tone in the header, and comes back', async () => {
@@ -240,8 +271,8 @@ describe('opening a tool that is not there yet', () => {
 		localStorage.setItem('view:open', 'third-party-downloads');
 
 		await mountApp();
-		expect(ghostHeading()).toBe('third-party downloader');
-		expect(heading()).toBe('third-party downloader');
+		expect(ghostHeading()).toBe('Downloader');
+		expect(heading()).toBe('Downloader');
 		expect(wears('third-party-downloads')).toBe(true);
 	});
 

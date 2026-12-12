@@ -126,6 +126,17 @@ describe('a gate the offscreen page walks to a file', () => {
 		expect(await press()).toEqual({ saved: false, mark: false });
 		expect(chrome.tabs.create).toHaveBeenCalledWith({ url: FILE, index: 3, openerTabId: 7 });
 	});
+
+	// The follow is done on the person's Spotify by the time the file is asked
+	// for, so the page is told about it whether the file lands or not.
+	it('says the walk followed the artist on Spotify, saved or not', async () => {
+		await start(async () => walked({ followed: true }));
+
+		expect(await press()).toEqual({ saved: true, mark: true, followed: true });
+
+		chrome.downloads.download.mockRejectedValue(new Error('Download failed'));
+		expect(await press()).toEqual({ saved: false, mark: false, followed: true });
+	});
 });
 
 describe('a gate that does not end in a file here', () => {

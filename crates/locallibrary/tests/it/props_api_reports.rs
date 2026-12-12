@@ -647,9 +647,9 @@ fn prop_sidecar_messages_round_trip(tc: TestCase) {
     round_trip(&api::Unsubscribed { unsubscribed: flag() });
     let watch = api::StartWatch { pull: flag(), sync_group: flag(), settle_ms: ms(), interval_ms: ms() };
     round_trip(&watch);
-    // `sync_set`, a development build's name for `sync_group`, syncs nothing.
-    let old: api::StartWatch = serde_json::from_value(serde_json::json!({ "sync_set": true })).unwrap();
-    assert_eq!((old.sync_group, old.pull, old.settle_ms), (false, false, None));
+    // `sync_set`, a development build's name for `sync_group`, is refused rather than syncing.
+    let old = serde_json::from_value::<api::StartWatch>(serde_json::json!({ "sync_set": true })).unwrap_err();
+    assert!(old.to_string().starts_with("unknown field `sync_set`"), "{old}");
     round_trip(&api::WatchStarted { watching: flag() });
     round_trip(&api::StopWatch { cancel: flag() });
     round_trip(&api::WatchStopped { stopped: flag() });
@@ -658,7 +658,9 @@ fn prop_sidecar_messages_round_trip(tc: TestCase) {
     round_trip(&api::DescribeRequest { method: tc.draw(gs::optional(gs::text().max_size(6))) });
     let data = api::ErrorData { kind: text(), reason: None, fields: serde_json::Map::new(), actions: Vec::new() };
     round_trip(&data);
-    let _: api::NoParams = serde_json::from_value(serde_json::json!({ "anything": id })).unwrap();
+    let _: api::NoParams = serde_json::from_value(serde_json::json!({})).unwrap();
+    let refused = serde_json::from_value::<api::NoParams>(serde_json::json!({ "anything": id })).unwrap_err();
+    assert!(refused.to_string().starts_with("unknown field `anything`"), "{refused}");
     let finished = api::JobEvent::Finished {
         id: id.clone(),
         method: text(),
