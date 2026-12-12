@@ -130,7 +130,8 @@ so one renamed or deleted since, or shared from another computer, goes by the at
 published at (`playlist unpublish at://...`), which `playlist publish`
 printed, when it's on the account you're signed in to. Each shows what Local Network's directory
 has there and asks first; `--dry-run` stops there. Your own data server deletes it, whether or not
-the directory has it yet.
+the directory has it yet. `profile unpublish` and `settings unpublish` take down your profile and
+My Settings the same way.
 
 A set keeps up to 10 links. Publishing it at a destination (`sets publish <set> --to`) replaces the
 link that destination gave before and keeps the others; an 11th is refused before anything is

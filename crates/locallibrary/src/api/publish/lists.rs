@@ -8,6 +8,7 @@ use chrono::Utc;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
+use super::takedown::planned_unpublish;
 use super::{PlannedPublish, planned};
 use crate::api::{LibraryCache, LibraryRef, Published, TracksQuery, tracks_query_cached};
 use crate::atmosphere::{self, AccountInfo, lexicon};
@@ -142,34 +143,7 @@ pub fn playlist_unpublish_plan(store_root: &Path, req: &PlaylistUnpublishRequest
             (publish::unpublish_plan(store_root, lexicon::PLAYLIST, &key)?, "this playlist")
         }
     };
-    let mut warnings = Vec::new();
-    let line = match (&plan.account, &plan.uri, &plan.current) {
-        (Some(info), Some(uri), Some(_)) => format!("take down {what}, published as {} ({uri})", info.name()),
-        (Some(info), Some(uri), None) => {
-            let directory = match &plan.unasked {
-                None => "doesn't have".to_string(),
-                Some(why) => format!("couldn't be asked about ({why})"),
-            };
-            format!("take down {what} as {} ({uri}), which Local Network's directory {directory}", info.name())
-        }
-        _ => {
-            warnings.push("not signed in to an Atmosphere account: sign in to take it down".to_string());
-            format!("{what} can't be looked up signed out")
-        }
-    };
-    if plan.missing_scope.is_some() {
-        warnings.push(
-            "this session can't take it down yet: sign in again allowing publishing (`account.login.begin` with \
-             `publish: true`)"
-                .into(),
-        );
-    }
-    let signed_in = plan.account.is_some();
-    Ok(Planned::new("playlist.unpublish", plan, store_root.to_path_buf())
-        .summary(vec![line])
-        .warnings(warnings)
-        .noop(!signed_in)
-        .destructive(signed_in))
+    Ok(planned_unpublish("playlist.unpublish", what, store_root, plan))
 }
 
 /// Take down a shared playlist or the Picks (planned and taken down in one go).

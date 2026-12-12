@@ -782,3 +782,62 @@ fn sign_in_publish_and_unpublish_end_to_end() {
     assert!(env.ok(&["account"]).contains("`locallibrary account login dj.example.com` signs in"));
     assert_eq!(env.run(&["account", "status", "--check"]).code, 1);
 }
+
+/// `profile unpublish` and `settings unpublish`: a dry run shows what's published and deletes
+/// nothing; with --yes the record goes, with publishing off too.
+#[test]
+fn profile_and_settings_unpublish_from_the_command_line() {
+    const PROFILE: &str = "computer.localnetwork.dj.profile";
+    let pds = crate::support::account::publishing_server();
+    let env = Env::ascii().with_directory(&pds.url);
+    let club = env.club("Club");
+    play(&club, "HISTORY 001", &[1, 2, 3, 4, 5, 6]);
+    play(&club, "HISTORY 002", &[9, 10, 1, 2, 12, 7]);
+    env.ok(&["--yes", "settings", "set", "quantize=off"]);
+    sign_in(&env.store, &pds.url, &PUBLISHING, json!({}));
+    env.ok(&["--yes", "profile", "publish", path(&club)]);
+    env.ok(&["--yes", "settings", "publish"]);
+
+    let out = env.ok(&["profile", "unpublish", "--dry-run"]);
+    assert!(out.starts_with("Take down your profile, published as @dj.example.com\n"), "{out}");
+    assert!(out.contains("  Genres            "), "{out}");
+    let out = env.ok(&["settings", "unpublish", "--dry-run"]);
+    assert!(out.starts_with("Take down your My Settings, published as @dj.example.com\n"), "{out}");
+    assert!(out.contains("  Player\n    Quantize                           Off\n"), "{out}");
+    assert!(pds.calls(DELETE).is_empty(), "a dry run deletes nothing");
+
+    // Publishing turned off since: what's public still comes down.
+    pds.set_flags(&[], &[]);
+    env.ok(&["account", "flags", "--refresh"]);
+    let v = env.json(&["--yes", "profile", "unpublish"]);
+    assert_eq!((&v["outcome"], &v["report"]["deleted"]), (&json!("applied"), &json!(true)), "{v}");
+    assert!(pds.record(DID, PROFILE, "self").is_none());
+    let out = env.ok(&["--yes", "settings", "unpublish"]);
+    assert!(out.contains("took down your My Settings"), "{out}");
+    assert!(pds.record(DID, SETTINGS, "self").is_none());
+}
+
+/// The sidecar takes them down as the commands do: a plan applied by its id, or planned and
+/// applied in one go.
+#[test]
+fn rpc_unpublish_methods() {
+    const PROFILE: &str = "computer.localnetwork.dj.profile";
+    let pds = crate::support::account::publishing_server();
+    let env = Env::new().with_directory(&pds.url);
+    sign_in(&env.store, &pds.url, &PUBLISHING, json!({}));
+    pds.put(DID, SETTINGS, "self", json!({ "$type": SETTINGS }));
+    pds.put(DID, PROFILE, "self", json!({ "$type": PROFILE }));
+    let mut s = Rpc::start(env.command());
+    let plan = s.call(1, "settings.unpublish.plan", json!({}))["result"].clone();
+    assert_eq!((&plan["operation"], &plan["destructive"]), (&json!("settings.unpublish"), &json!(true)), "{plan}");
+    let summary = plan["summary"][0].as_str().unwrap();
+    assert!(summary.starts_with("take down your My Settings, published as @dj.example.com"), "{plan}");
+    let done = s.call(2, "settings.unpublish.apply", json!({ "plan_id": plan["plan_id"] }));
+    assert_eq!(done["result"]["deleted"], true, "{done}");
+    assert!(pds.record(DID, SETTINGS, "self").is_none());
+    let done = s.call(3, "profile.unpublish.apply", json!({}));
+    assert_eq!(done["result"]["deleted"], true, "{done}");
+    assert!(pds.record(DID, PROFILE, "self").is_none());
+    let plan = s.call(4, "profile.unpublish.plan", json!({}))["result"].clone();
+    assert_eq!(plan["current"], Value::Null, "gone: {plan}");
+}

@@ -11609,6 +11609,14 @@ export interface Methods {
   "settings.import_published.plan": { params: ImportPublishedSettings; result: SettingsImportPlan & PlanFields };
   /** apply method; paired with `settings.import_published.plan`; can delete or overwrite something */
   "settings.import_published.apply": { params: ApplyPlan | ImportPublishedSettings; result: SettingsProfile };
+  /** plan method; paired with `profile.unpublish.apply`; can delete or overwrite something */
+  "profile.unpublish.plan": { params: WriteOptions; result: UnpublishPlan & PlanFields };
+  /** apply method; paired with `profile.unpublish.plan`; can delete or overwrite something */
+  "profile.unpublish.apply": { params: ApplyPlan | WriteOptions; result: Unpublished };
+  /** plan method; paired with `settings.unpublish.apply`; can delete or overwrite something */
+  "settings.unpublish.plan": { params: WriteOptions; result: UnpublishPlan & PlanFields };
+  /** apply method; paired with `settings.unpublish.plan`; can delete or overwrite something */
+  "settings.unpublish.apply": { params: ApplyPlan | WriteOptions; result: Unpublished };
   /** read method */
   "sets.list": { params: SetsQuery; result: Set[] };
   /** read method */
