@@ -117,7 +117,8 @@ fn a_drive_is_found_by_its_identity_and_a_shared_name_is_refused() {
     let main = common::demo_drive(dir.path(), "Main");
     let stick = common::demo_drive(&volumes, "Stick");
     common::adopt(Some(&store), &main, "Main");
-    common::adopt(None, &stick, "Main");
+    // Named Main elsewhere: adopting it here under a name the registry has is refused.
+    Device::open(&stick).unwrap().adopt(Some("Main")).unwrap();
     locallibrary::testing::volumes_on_this_thread(Some(vec![volumes.clone()]));
     let main_id = Device::open(&main).unwrap().id().unwrap().to_string();
     let find = |drive: &str| api::drive_find(&store, &api::DriveRef { drive: drive.into() });
@@ -133,7 +134,7 @@ fn a_drive_is_found_by_its_identity_and_a_shared_name_is_refused() {
     assert_eq!(find(&main_id).unwrap().id.to_string(), main_id);
 
     let spare = common::demo_drive(&volumes, "Spare");
-    common::adopt(None, &spare, "Main");
+    Device::open(&spare).unwrap().adopt(Some("Main")).unwrap();
     let refused = find("Main").unwrap_err().to_string();
     assert!(refused.contains("Spare") && refused.contains("Stick"), "{refused}");
     // Regression: a role went to the registry's Main, which neither of them is.

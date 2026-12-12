@@ -65,8 +65,8 @@ const held = () =>
 		])
 	);
 
-/** The section's own note, which is where an export or an import reports. */
-const note = () => clean(section()!.querySelector(':scope > p:last-child'));
+/** The section's own note, last in its body, which is where an export or an import reports. */
+const note = () => clean(section()!.querySelector(':scope > :last-child > p:last-child'));
 
 const pasteBox = () => document.querySelector('textarea');
 
@@ -559,6 +559,42 @@ describe('importing, asked to replace', () => {
 		await click(replaceSwitch());
 		expect(replacing()).toBe(true);
 		expect(clean(importNow())).toBe('replace everything');
+	});
+
+	// What goes is on screen before the button that loses it is pressed.
+	it('names what it would remove, and what takes its place, before anything is written', async () => {
+		localStorage.setItem(
+			'pref:search-sites',
+			JSON.stringify([{ id: 'juno', name: 'Juno', badge: 'J', url: 'https://www.juno.co.uk/search/?q={query}' }])
+		);
+		await openApp({
+			storage: {
+				downloaded: { '/gone/one': ISO, '/gone/two': ISO },
+				listed: [listedEntry('/gone/one')],
+				artists: [artistEntry('/gone')]
+			},
+			session: { queue: [queueEntry('/gone/one')] }
+		});
+		await openImport();
+		await type(pasteBox(), JSON.stringify(STATE));
+		expect(text()).not.toContain('replaces 2 marks');
+
+		await click(replaceSwitch());
+		expect(text()).toContain(
+			'replaces 2 marks, 1 track listed, 1 artist, 1 queued track, 1 search site with 1 mark, 3 options.'
+		);
+		expect(chrome.testStore().downloaded).toEqual({ '/gone/one': ISO, '/gone/two': ISO });
+		expect(held()).toEqual({ marks: 2, listed: 1, artists: 1, queued: 1 });
+	});
+
+	it('says there is nothing to remove when nothing is here, and waits for a file to say more', async () => {
+		await openApp();
+		await openImport();
+		await click(replaceSwitch());
+		expect(text()).toContain('on, it replaces the lot.');
+
+		await type(pasteBox(), JSON.stringify(file()));
+		expect(text()).toContain('replaces nothing at all with nothing at all.');
 	});
 
 	it('makes every part of what is kept exactly what the file says', async () => {

@@ -9,6 +9,7 @@ use super::{Track, TrackColor};
 /// artist, album, genre, label, key and the like (an empty ISRC or release date clears it too).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
 pub struct TrackFields {
     /// The title.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -188,6 +189,7 @@ impl TrackFields {
 /// What a track's rows say about its audio file, for a track pointed at another encoding.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
 pub struct AudioFile {
     /// Size in bytes.
     pub size: u64,

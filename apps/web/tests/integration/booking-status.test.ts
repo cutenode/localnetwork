@@ -6,24 +6,14 @@ const FAR_FUTURE = '2099-01-01T00:00:00.000Z';
 
 describe('booking status from a modified client on a real atproto spaces network', () => {
 	let net: TestNetwork;
-	let projectUri: string;
+	let performerUri: string;
 
 	beforeAll(async () => {
 		net = await TestNetwork.create(['ada', 'neon', 'pat'], { admins: ['ada'] });
 		await net.turnOn('pat', 'promoter');
 
-		const project = await net.app.projectAdmin.create({
-			actor: await net.viewer('ada'),
-			profile: {
-				name: 'Neon',
-				kind: 'solo',
-				genres: ['house'],
-				location: { city: 'Berlin', country: 'DE', latE6: 52_520_000, lngE6: 13_405_000 }
-			},
-			managers: [net.user('neon').did]
-		});
-
-		projectUri = project.uri;
+		// Neon, a DJ staff list so they take inquiries.
+		performerUri = (await net.listedDj('neon', 'Neon', 'ada')).uri;
 	});
 	afterAll(async () => {
 		await net?.close();
@@ -32,7 +22,7 @@ describe('booking status from a modified client on a real atproto spaces network
 	const start = async () =>
 		net.app.bookings.start({
 			actor: await net.viewer('pat'),
-			projectUri,
+			performerUri,
 			show: { title: 'Night' },
 			message: 'Free on the 1st?'
 		});

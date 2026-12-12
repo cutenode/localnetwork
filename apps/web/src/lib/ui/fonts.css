@@ -114,12 +114,15 @@
  * about a third narrower than either, so without these a title gained a line when Archivo landed and moved the page.
  * size-adjust matches the average letter width (English letter frequencies) and the overrides match each face's
  * ascent and descent, measured with fontkit from the Fontsource files. The ranges are the Latin faces' own, so a name
- * in another script skips to Onest. A system without Arial skips these too.
+ * in another script skips to Onest. Linux and ChromeOS have no Arial, but Liberation Sans and Arimo share its widths and
+ * metrics, so the same numbers hold for them. A system with none of the three (Android) skips these too.
  */
 @font-face {
 	font-family: 'Archivo Fallback';
 	font-weight: 100 900;
-	src: local('Arial Bold'), local('Arial-BoldMT');
+	src:
+		local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('LiberationSans-Bold'),
+		local('Arimo Bold'), local('Arimo-Bold');
 	size-adjust: 133.91%;
 	ascent-override: 65.57%;
 	descent-override: 15.68%;
@@ -134,7 +137,9 @@
 @font-face {
 	font-family: 'Dela Gothic One Fallback';
 	font-weight: 400;
-	src: local('Arial Bold'), local('Arial-BoldMT');
+	src:
+		local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('LiberationSans-Bold'),
+		local('Arimo Bold'), local('Arimo-Bold');
 	size-adjust: 120.31%;
 	ascent-override: 96.42%;
 	descent-override: 23.94%;
