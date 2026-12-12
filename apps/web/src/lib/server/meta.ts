@@ -1,9 +1,9 @@
 import { type DjSet, setName, setPlace } from '#lib/dj.ts';
-import { formatShowDate, kindLabel, placeLabel, pluralize, profileHref, setHref } from '#lib/format.ts';
+import { formatShowDate, placeLabel, pluralize, profileHref, setHref } from '#lib/format.ts';
 import { type PageImage, type PageMeta, SITE_NAME } from '#lib/meta.ts';
 import { CARD } from '#lib/og/style.ts';
 import { bareMbid } from '#lib/supports.ts';
-import type { AccountView, PerformerTeam, ProfileView, ProjectView } from '#lib/types.ts';
+import type { AccountView, PerformerTeam, ProfileView } from '#lib/types.ts';
 import { type PageRecords, recordTags } from './meta-records';
 import { isDrawable } from './og/drawable';
 import { cardPaths } from './og/paths';
@@ -26,13 +26,6 @@ type MetaInput = Omit<PageMeta, 'url' | 'type' | 'image'> & {
 const card = (path: string, alt: string) => ({ path, alt, ...CARD });
 
 const SITE_CARD = card(cardPaths.site, `${SITE_NAME}: find local DJs for your show`);
-
-/**
- * One of a project's cards, while it's active. Otherwise the site's: crawlers ask signed out, and a card follows its
- * page, which only managers and staff can open then. A name the card's fonts can't draw gets the site's too.
- */
-const projectCard = (project: ProjectView, path: string, alt: string) =>
-	project.status === 'active' && isDrawable(project.profile.name) ? card(path, alt) : undefined;
 
 /** `image`, its address made absolute against `base`. */
 const absolute = ({ path, ...picture }: NonNullable<MetaInput['image']>, base: string): PageImage => ({
@@ -71,37 +64,6 @@ function clip(text: string): string {
 	return `${(space > 0 ? cut.slice(0, space) : cut).replace(/[\s,.;:]+$/, '')}…`;
 }
 
-/** A performer's one-line summary: their tagline, or what and where they are. */
-const summary = (profile: ProjectView['profile']) =>
-	profile.tagline ?? `${kindLabel(profile.kind)} from ${placeLabel(profile)}`;
-
-/** What a project's card says of it: "Neon Tide, a solo DJ from Berlin". */
-function projectAlt({ name, kind, location }: ProjectView['profile']): string {
-	const label = kindLabel(kind).split(' / ')[0];
-	const noun = label.charAt(0).toLowerCase() + label.slice(1);
-
-	return `${name}, ${/^[aeiou]/i.test(noun) ? 'an' : 'a'} ${noun} from ${location.city}`;
-}
-
-/**
- * What every page of a performer's shares: it's about them, it shows their card, and while they aren't active only
- * their managers and staff can open it, so search engines are told to skip it.
- */
-const performerPage = (project: ProjectView) => ({
-	type: 'profile' as const,
-	image: projectCard(project, cardPaths.project(project), projectAlt(project.profile)),
-	noindex: project.status !== 'active'
-});
-
-/** A performer's page. Pages of performers who aren't active only open for their managers and staff. */
-export const performerMeta = (publicUrl: string, project: ProjectView): PageMeta =>
-	pageMeta(publicUrl, {
-		title: project.profile.name,
-		description: summary(project.profile),
-		path: `/projects/${project.slug}`,
-		...performerPage(project)
-	});
-
 /** Someone's own picture, for a page without a card of its own. */
 const pictureOf = (name: string, avatarUrl: string | null) =>
 	avatarUrl ? { path: avatarUrl, alt: `${name}'s picture` } : undefined;
@@ -123,6 +85,28 @@ const performerCard = (shown: ShownPerformer, path: string, alt: string) =>
 export const performerImage = (shown: ShownPerformer) =>
 	performerCard(shown, cardPaths.performer(shown.ref, shown.cid), performerAlt(shown)) ??
 	pictureOf(shown.name, shown.avatarUrl);
+
+/**
+ * A person's profile, at their current handle, with a DJ's card (a profile with the performer section) or their
+ * picture. An account without a profile record has only its name.
+ */
+export function profileMeta(
+	publicUrl: string,
+	account: AccountView,
+	profile: ProfileView | null,
+	name: string
+): PageMeta {
+	const location = profile?.record.basics.location;
+	const place = location && placeLabel({ location });
+
+	return pageMeta(publicUrl, {
+		title: name,
+		description: profile?.record.performer?.tagline ?? (place ? `${name}, ${place}` : name),
+		path: profileHref(account),
+		type: 'profile',
+		image: profile?.record.performer ? performerImage(djShown(profile)) : pictureOf(name, profile?.avatarUrl ?? null)
+	});
+}
 
 /**
  * A performer's press kit, under their page. Its card shows its first press photo, which is in the public part, or the
@@ -161,28 +145,6 @@ export function pressKitMeta(
 		type: 'profile',
 		image: image ?? pictureOf(team.name, team.avatarUrl),
 		noindex: !!kit.editing
-	});
-}
-
-/**
- * A person's profile, at their current handle, with a DJ's card (a profile with the performer section) or their
- * picture. An account without a profile record has only its name.
- */
-export function profileMeta(
-	publicUrl: string,
-	account: AccountView,
-	profile: ProfileView | null,
-	name: string
-): PageMeta {
-	const location = profile?.record.basics.location;
-	const place = location && placeLabel({ location });
-
-	return pageMeta(publicUrl, {
-		title: name,
-		description: profile?.record.performer?.tagline ?? (place ? `${name}, ${place}` : name),
-		path: profileHref(account),
-		type: 'profile',
-		image: profile?.record.performer ? performerImage(djShown(profile)) : pictureOf(name, profile?.avatarUrl ?? null)
 	});
 }
 
@@ -244,27 +206,6 @@ export function artistMeta(publicUrl: string, name: string | null, path: string,
 		noindex: !credited
 	});
 }
-
-/** A project's mix's tracklist page, the nth mix on its page. */
-export const projectMixMeta = (
-	publicUrl: string,
-	project: ProjectView,
-	mix: { title: string },
-	n: number,
-	tracks: number
-): PageMeta =>
-	pageMeta(publicUrl, {
-		title: `${mix.title} by ${project.profile.name}`,
-		description: `The tracklist of ${mix.title} by ${project.profile.name}: ${pluralize(tracks, 'track')}, when each plays, and how they were mixed.`,
-		path: `/projects/${project.slug}/mixes/${n}`,
-		...performerPage(project),
-		image: projectCard(
-			project,
-			cardPaths.projectMix(project, n),
-			`${mix.title} by ${project.profile.name}, ${pluralize(tracks, 'track')}, with the mix's waveform`
-		),
-		type: 'music.song'
-	});
 
 /**
  * `meta`, with what only a page search engines may list carries set aside for the server hook to write into its head:

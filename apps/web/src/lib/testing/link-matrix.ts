@@ -1,6 +1,6 @@
 import { DEMO_DJ_PROFILE, DEMO_DJ_SETS, DEMO_PROFILE } from '../../../scripts/seed-data.ts';
 import { djProfileSchema, djSetSchema } from '#lib/dj-schema.ts';
-import type { ListedDj, ProjectView, Viewer } from '#lib/types.ts';
+import type { ListedDj, Mix, Viewer } from '#lib/types.ts';
 
 /** A row of a page type's table in docs/link-matrix/: the page type, what it links to, and where main stands. */
 export type MatrixRow = { pageType: string; linksTo: string; onMain: string };
@@ -90,36 +90,15 @@ export const NEON_LISTED: ListedDj = {
 	}
 };
 
+/** A mix with a tracklist, which its Tracklist button links to its page by. */
+export const MIX: Mix = {
+	title: 'Late Room',
+	url: 'https://soundcloud.com/neon/late-room',
+	tracklist: { $type: 'blob', ref: { $link: 'bafytracklist' }, mimeType: 'application/json', size: 2048 }
+};
+
 /** NEON_LISTED's page. */
 export const NEON_PAGE = '/@neon.test';
-
-/** neon.test's act, with a mix that has a tracklist. */
-export const NEON_TIDE: ProjectView = {
-	uri: 'at://did:plc:root/computer.localnetwork.project/2',
-	rkey: '2',
-	cid: 'c',
-	slug: 'neon-tide',
-	profile: {
-		name: 'Neon Tide',
-		kind: 'solo',
-		genres: ['techno'],
-		location: { city: 'Berlin', country: 'DE' },
-		mixes: [
-			{
-				title: 'Tidal Hours',
-				url: 'https://soundcloud.com/neon/tidal-hours',
-				tracklist: { $type: 'blob', ref: { $link: 'bafytracklist' }, mimeType: 'application/json', size: 2 }
-			}
-		]
-	},
-	managers: [NEON.did],
-	status: 'active',
-	revision: 1,
-	createdBy: 'did:plc:root',
-	createdAt: '2026-01-01T00:00:00Z',
-	updatedAt: '2026-01-01T00:00:00Z',
-	avatarUrl: null
-};
 
 /** neon.test's library stats and published sets, from the demo network's seed. */
 export const NEON_DJ = {

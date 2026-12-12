@@ -8,7 +8,7 @@ const MOVED = [
 	['/for-promoters', '/for/promoters']
 ] as const;
 
-/** Pages that moved while what's under them stayed: Find DJs left `/projects`, where project pages still are. */
+/** Pages that moved while what's under them didn't: Find DJs left `/projects`; an old page under it redirects on its own. */
 const MOVED_ALONE = [['/projects', '/djs']] as const;
 
 /** Where `url` lives now, keeping what's under it and its query, or null when it hasn't moved. */

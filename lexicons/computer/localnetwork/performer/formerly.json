@@ -1,0 +1,31 @@
+{
+	"lexicon": 1,
+	"id": "computer.localnetwork.performer.formerly",
+	"defs": {
+		"main": {
+			"type": "record",
+			"key": "any",
+			"description": "Where a project's page went when it became a performer, keyed by the project's old address. Written only by the Local Network root account into its public repo, so a link to the old page still finds the performer.",
+			"record": {
+				"type": "object",
+				"required": ["project", "performer", "createdAt"],
+				"properties": {
+					"project": {
+						"type": "string",
+						"format": "at-uri",
+						"description": "The computer.localnetwork.project record it was."
+					},
+					"performer": {
+						"type": "string",
+						"format": "at-uri",
+						"description": "The DJ's computer.localnetwork.profile it became."
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "datetime"
+					}
+				}
+			}
+		}
+	}
+}

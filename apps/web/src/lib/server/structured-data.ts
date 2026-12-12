@@ -9,15 +9,7 @@ import type { PageMeta } from '#lib/meta.ts';
 import type { MixReport } from '#lib/mix/report.ts';
 import type { JsonLd, JsonLdNode } from '#lib/structured-data.ts';
 import { musicBrainzUrl, trackArtists } from '#lib/supports.ts';
-import type {
-	BasicsSection,
-	Location,
-	PerformerSection,
-	ProfileLink,
-	ProfileRecord,
-	ProfileView,
-	ProjectView
-} from '#lib/types.ts';
+import type { BasicsSection, Location, PerformerSection, ProfileLink, ProfileRecord, ProfileView } from '#lib/types.ts';
 import { isWebUrl } from '#lib/web-url.ts';
 
 /** A page's structured data, from its metadata. */
@@ -58,7 +50,7 @@ const isoDate = (date: string | undefined) => (date && /^\d{4}-\d{2}-\d{2}$/.tes
 const picture = (avatarUrl: string | null, base: string): { image?: string } =>
 	avatarUrl ? { image: new URL(avatarUrl, base).href } : {};
 
-/** What a performer's structured data reads of a DJ or a project: who they are, where their page is, and what they play. */
+/** What a performer's structured data reads of a DJ: who they are, where their page is, and what they play. */
 export type PerformerPage = {
 	name: string;
 	/** Their public page. */
@@ -69,21 +61,6 @@ export type PerformerPage = {
 	location?: Location;
 	links?: ProfileLink[];
 };
-
-/** A project as its pages' structured data reads it, at `/projects/<slug>`. */
-export const projectPage = ({
-	slug,
-	avatarUrl,
-	profile
-}: Pick<ProjectView, 'slug' | 'avatarUrl' | 'profile'>): PerformerPage => ({
-	name: profile.name,
-	href: `/projects/${slug}`,
-	avatarUrl,
-	tagline: profile.tagline,
-	genres: profile.genres,
-	location: profile.location,
-	links: profile.links
-});
 
 /** A performer, as schema.org has one: a MusicGroup, which it says can be a solo musician too. */
 function musicGroup(performer: PerformerPage, base: string) {

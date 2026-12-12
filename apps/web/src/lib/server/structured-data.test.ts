@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { DjSet } from '#lib/dj.ts';
 import type { PageMeta } from '#lib/meta.ts';
 import type { MixReport } from '#lib/mix/report.ts';
-import type { ProfileView, ProjectView } from '#lib/types.ts';
+import type { ProfileView } from '#lib/types.ts';
 import { artistMeta, pageMeta, profileMeta, setMeta } from './meta';
 import {
 	mixRecording,
@@ -12,7 +12,6 @@ import {
 	personProfile,
 	jsonLdFor,
 	pressKitProfile,
-	projectPage,
 	setPlaylist
 } from './structured-data';
 
@@ -112,30 +111,6 @@ describe('performers', () => {
 			mainEntity: neonTide
 		});
 		expect(jsonLdFor(at('/kit'), pressKitProfile(bare, { title: 'Summer 2026' }))).not.toHaveProperty('description');
-	});
-
-	it("describes a project at its page, with what it's filled in", () => {
-		const project: ProjectView = {
-			uri: 'at://did:plc:root/computer.localnetwork.project/1',
-			rkey: '1',
-			cid: 'c',
-			slug: 'neon-tide',
-			profile: { name: 'Neon Tide', kind: 'solo', genres: ['techno'], location: { city: 'Berlin', country: 'DE' } },
-			managers: [],
-			status: 'active',
-			revision: 1,
-			createdBy: 'did:plc:a',
-			...dates,
-			avatarUrl: null
-		};
-
-		expect(projectPage(project)).toEqual({
-			name: 'Neon Tide',
-			href: '/projects/neon-tide',
-			avatarUrl: null,
-			genres: ['techno'],
-			location: { city: 'Berlin', country: 'DE' }
-		});
 	});
 });
 
