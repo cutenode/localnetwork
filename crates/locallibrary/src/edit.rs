@@ -35,7 +35,7 @@ use crate::fsutil;
 use crate::harmony;
 use crate::hash::Hash;
 use crate::model::{
-    AudioFile, Library, LibraryDiff, MAX_DEPTH, Playlist, PlaylistKey, Track, TrackFields, TrackRef, is_isrc,
+    AudioFile, Library, LibraryDiff, MAX_DEPTH, Playlist, PlaylistKey, Track, TrackFields, TrackRef, is_isrc, nfc,
 };
 use crate::onelibrary::OneLibrary;
 use crate::paths;
@@ -56,7 +56,7 @@ use loclib_rekordbox_db::onelibrary::Tree;
 // caller box them.
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(tag = "op", rename_all = "snake_case")]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Edit {
     /// Create a playlist (or folder) at `path`, creating missing folders above it. Nothing
     /// happens if it exists already.
@@ -215,6 +215,8 @@ pub enum Edit {
     },
     /// A My Tag edit (see [`crate::tags`]), its tracks named by file. `tags` edits are recorded
     /// this way too.
+    // Closed in the schema too: its variants' keys come with `op` from beside them.
+    #[schemars(extend("unevaluatedProperties" = false))]
     MyTag(crate::tags::TagChange),
     /// A cue edit (see [`crate::cue_edit`]) on the tracks of these audio files (device paths).
     /// `cues` edits are recorded this way too.
@@ -242,6 +244,7 @@ pub enum Edit {
 /// A history list as the journal names it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "HistoryListName")]
+#[serde(deny_unknown_fields)]
 pub struct HistoryList {
     pub name: String,
     /// Its entries' audio files (device paths), in order.
@@ -361,7 +364,7 @@ fn find_node(lib: &Library, path: &[String], folder: Option<bool>) -> Option<u32
         let kind = if rest.is_empty() { folder } else { Some(true) };
         lib.children(parent)
             .into_iter()
-            .filter(|p| p.name == *name && kind.is_none_or(|f| p.is_folder == f))
+            .filter(|p| nfc(&p.name) == nfc(name) && kind.is_none_or(|f| p.is_folder == f))
             .find_map(|p| below(lib, Some(p.id), rest, folder))
     }
     below(lib, None, path, folder)
@@ -509,9 +512,21 @@ fn rows_by_id(db: &Database) -> FxHashMap<u32, usize> {
     db.tracks.iter().enumerate().rev().map(|(i, t)| (t.id, i)).collect()
 }
 
-/// `what` (a name) is too long for export.pdb.
-fn too_long(what: &str, name: &str) -> Error {
-    Error::invalid(format!("{what} is too long for export.pdb ({} characters)", name.chars().count()))
+/// Why a playlist name with a control character in it is refused.
+const CONTROL_IN_NAME: &str = "a playlist name can't hold control characters (a line break, tab or escape)";
+
+/// `what` (a name) is too long for export.pdb, which `fits` tells of a name: the message says how
+/// long it is and how much of it fits.
+fn too_long(what: &str, name: &str, fits: impl Fn(&str) -> bool) -> Error {
+    let chars: Vec<char> = name.chars().collect();
+    let fit = |n: usize| fits(&chars[..n].iter().collect::<String>());
+    // The longest start of it that fits, found by halving: fitting only gets harder as it grows.
+    let (mut lo, mut hi) = (0, chars.len());
+    while lo < hi {
+        let mid = (lo + hi).div_ceil(2);
+        if fit(mid) { lo = mid } else { hi = mid - 1 }
+    }
+    Error::invalid(format!("{what} is too long for export.pdb: it's {} characters, and {lo} of them fit", chars.len()))
 }
 
 impl EditDb for ModelDb<'_> {
@@ -524,7 +539,9 @@ impl EditDb for ModelDb<'_> {
         {
             let what = if folder { "folder" } else { "playlist" };
             let parent = shown(&self.lib.playlist_names(parent));
-            return Err(too_long(&format!("the name of the new {what} in {parent}"), name));
+            return Err(too_long(&format!("the name of the new {what} in {parent}"), name, |n| {
+                db.check_playlist_name(n).is_ok()
+            }));
         }
         Ok(self.lib.playlists.iter().map(|p| p.id).max().unwrap_or(0) + 1)
     }
@@ -532,7 +549,9 @@ impl EditDb for ModelDb<'_> {
         if let Some(db) = self.pdb
             && db.check_playlist_name(name).is_err()
         {
-            return Err(too_long(&format!("the new name for {}", self.lib.playlist_path(id)), name));
+            return Err(too_long(&format!("the new name for {}", self.lib.playlist_path(id)), name, |n| {
+                db.check_playlist_name(n).is_ok()
+            }));
         }
         Ok(())
     }
@@ -562,7 +581,7 @@ impl EditDb for ModelDb<'_> {
             if let Some(name) = name.as_deref().filter(|n| !n.trim().is_empty())
                 && db.check_lookup_name(table, name).is_err()
             {
-                return Err(too_long(&format!("the {field} name"), name));
+                return Err(too_long(&format!("the {field} name"), name, |n| db.check_lookup_name(table, n).is_ok()));
             }
         }
         // Titles, comments, mix names, ISRCs and release dates share a row with the track's other
@@ -614,7 +633,9 @@ impl EditDb for ModelDb<'_> {
         if let Some((db, row)) = row
             && db.check_track_strings(row, &[("file_path", path), ("filename", file_name(path))]).is_err()
         {
-            return Err(too_long("the audio file's path", path));
+            return Err(too_long("the audio file's path", path, |p| {
+                db.check_track_strings(row, &[("file_path", p), ("filename", file_name(p))]).is_ok()
+            }));
         }
         Ok(())
     }
@@ -1261,8 +1282,14 @@ struct Resolver<'a> {
     elsewhere: FxHashSet<String>,
 }
 
+/// A playlist path as names, each composed (NFC) as names are kept and compared: refused with
+/// control characters, which a player would show as junk and a terminal would act on.
 fn split_path(path: &str) -> Result<NodePath> {
-    let names: NodePath = path.split('/').map(str::trim).filter(|n| !n.is_empty()).map(str::to_string).collect();
+    if path.contains(char::is_control) {
+        return Err(Error::invalid(CONTROL_IN_NAME));
+    }
+    let names: NodePath =
+        path.split('/').map(str::trim).filter(|n| !n.is_empty()).map(|n| nfc(n).into_owned()).collect();
     if names.is_empty() {
         return Err(Error::invalid("give a playlist name"));
     }
@@ -1457,9 +1484,13 @@ impl<'a> Resolver<'a> {
             }
             Edit::RenamePlaylist { playlist: spec, name } => {
                 let p = playlist(spec)?;
-                let name = name.trim();
+                let name = nfc(name.trim());
+                let name: &str = &name;
                 if name.is_empty() || name.contains('/') {
                     return Err(Error::invalid("names can't be empty or contain /"));
+                }
+                if name.contains(char::is_control) {
+                    return Err(Error::invalid(CONTROL_IN_NAME));
                 }
                 let node = lib.playlist_names(p.id);
                 let canonical = Edit::RenamePlaylist { playlist: named(p), name: name.to_string() };
@@ -3419,6 +3450,7 @@ pub mod journal {
     }
 
     #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+    #[serde(deny_unknown_fields)]
     pub struct JournalEntry {
         pub at: DateTime<Utc>,
         pub edits: Vec<Edit>,

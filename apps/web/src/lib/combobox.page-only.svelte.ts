@@ -2,7 +2,8 @@
  * The state behind a text input that suggests as someone types: the suggestions, whether the list is open, and which
  * one the arrow keys are on. The input keeps focus and points at that option with aria-activedescendant. Arrows move,
  * Enter picks the active one (and only then, so Enter on its own still submits the form), Escape and leaving the
- * input close the list. `find` answers a query, and a newer keystroke drops the answer to an older one.
+ * input close the list. `find` answers a query, and a newer keystroke or Escape drops the answer to an older one, so a
+ * slow answer can't open the list again.
  */
 export class Combobox<T> {
 	items = $state<T[]>([]);
@@ -33,8 +34,7 @@ export class Combobox<T> {
 
 	/** Asks for `query` after a pause in typing; under two characters it asks nothing and closes the list. */
 	search(query: string) {
-		clearTimeout(this.#timer);
-		this.#pending?.abort();
+		this.#drop();
 		this.active = -1;
 
 		if (query.trim().length < 2) {
@@ -46,6 +46,12 @@ export class Combobox<T> {
 		}
 
 		this.#timer = setTimeout(() => void this.#ask(query), this.#delay);
+	}
+
+	/** Stops the search waiting for a pause in typing or on its way, so its answer never lands. */
+	#drop() {
+		clearTimeout(this.#timer);
+		this.#pending?.abort();
 	}
 
 	async #ask(query: string) {
@@ -87,7 +93,12 @@ export class Combobox<T> {
 		} else if (event.key === 'Enter' && this.open && this.active >= 0) {
 			event.preventDefault();
 			this.choose(this.items[this.active]);
-		} else if (event.key === 'Escape' && this.open) {
+		} else if (event.key === 'Escape') {
+			this.#drop();
+			this.searching = false;
+
+			if (!this.open) return;
+
 			event.preventDefault();
 			this.close();
 		}

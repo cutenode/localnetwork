@@ -15,7 +15,7 @@
 <svelte:head><title>{page.error?.title ?? page.status} · Local Network</title></svelte:head>
 
 <div class="container-page flex flex-col gap-6 py-20 text-center sm:py-30">
-	<SectionHeader level={1} align="center" {eyebrow} {title} {lede}>
+	<SectionHeader cursor={false} level={1} align="center" {eyebrow} {title} {lede}>
 		{#snippet actions()}<Button href="/">Back to home</Button><Button variant="secondary" href="/djs">Find DJs</Button>{/snippet}
 	</SectionHeader>
 	<!-- A reference is for reporting a fault, so a missing or refused page doesn't show one. -->

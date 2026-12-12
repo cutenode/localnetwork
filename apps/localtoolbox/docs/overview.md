@@ -8,11 +8,11 @@ Click its icon in the toolbar and pick a tool:
 - **Manager** keeps a list of tracks and shows where each one can be downloaded: SoundCloud's own
   Download file, or the link the uploader set, grouped by site (Hypeddit, Droploud, Bandcamp and
   so on).
-- **third-party downloader** gets the files behind download gates like Hypeddit and Droploud,
+- **Downloader** gets the files behind download gates like Hypeddit and Droploud,
   opening the ones you do on the site's own page with the steps outlined.
-- **SoundCloud playlist to text** turns a playlist, Likes page or track page into plain text,
+- **Playlist to text** turns a playlist, Likes page or track page into plain text,
   CSV, TSV or JSON.
-- **artists** keeps a list of the artists behind your tracks, with their socials.
+- **Artists** keeps a list of the artists behind your tracks, with their socials.
 
 Every view's header has two more buttons. The **session queue** holds the tracks you've picked
 out while working through a page, until you mark the batch as downloaded or hand it to another

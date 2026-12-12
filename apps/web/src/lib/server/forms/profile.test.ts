@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formValues } from '#lib/project-form.ts';
+import { formValues } from '#lib/form-values.ts';
 import { parseProfileForm, profileFormValues, sectionsOf } from './profile';
 
 function form(entries: [string, string][]): FormData {
@@ -57,7 +57,7 @@ describe('parseProfileForm', () => {
 		expect((await parseProfileForm(form(basics), undefined)).basics).not.toHaveProperty('pronouns');
 	});
 
-	it('reads the performer section like a project, with genres optional, and an empty section as on', async () => {
+	it('reads the performer section with genres optional, and an empty section as on', async () => {
 		const input = await parseProfileForm(
 			form([...basics, ...performer, ['section', 'performer'], ['city', 'Berlin'], ['country', 'de']]),
 			undefined

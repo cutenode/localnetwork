@@ -24,7 +24,7 @@ export const recordTags = (records: PageRecords) =>
 		.join('');
 
 /** Only addresses that name their repo by DID, since a handle can move to another account; each once. */
-const byDid = (uris: (string | undefined)[]) => [
+export const byDid = (uris: (string | undefined)[]) => [
 	...new Set(uris.filter((uri): uri is string => isValidAtUri(uri) && isValidDid(new AtUri(uri).host)))
 ];
 

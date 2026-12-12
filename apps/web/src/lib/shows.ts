@@ -1,7 +1,7 @@
 import type { ShowDetails, ShowRecord } from './types';
 
-/** The most upcoming shows a project's page lists. */
-export const PROJECT_SHOWS = 20;
+/** The most upcoming shows a performer's page lists. */
+export const PERFORMER_SHOWS = 20;
 
 /** The lexicon-community calendar event statuses this app writes. */
 export const EVENT_STATUS = {

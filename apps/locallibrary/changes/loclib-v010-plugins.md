@@ -7,7 +7,6 @@
 - `library:delete-without-undo-copy` and the new `collection:sign-in` are agreed to on their own, with a `capabilities.<name>` switch among the plugin's settings, and until then only what needs one fails. `plugin list`, `plugin info`, `plugin check` and the `--dev-plugin` warning show them apart from the rest. rekordbox-backup strips sign-in tokens from its collection backups unless you agree to `collection:sign-in`, and its `credentials` setting is gone. demos keeps an undo copy of the demo tracks' files until you agree to `library:delete-without-undo-copy`.
 - `collection export --grant` is `--folder`, and `plugins.source.plan`'s `grants` is `folders`.
 - The plugin protocol is at 0.3.0. Its versioning rule is written down: additions raise the patch, breaking changes the minor before 1.0, and a host refuses a plugin built for a newer minor (from 1.0, a plugin takes a newer host).
-- `plugin check` warns of each key a manifest has that locallibrary doesn't know (`unknown_keys` with `--json`): it's left out, so a slip like `capability` for `capabilities` no longer passes unseen. A plugin with such a key runs, where it failed saying it describes itself otherwise than its manifest.
 
 ### Added
 

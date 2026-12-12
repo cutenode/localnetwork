@@ -13,6 +13,7 @@ use crate::rpc::RpcError;
 use crate::rpc::methods::{Call, PlanStore, Registry};
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct SetAutoPick {
     /// A candidate alone scoring this or more (0 to 1; more than 1: never) is picked for the user;
     /// `null` (or left out) puts it back to its default.

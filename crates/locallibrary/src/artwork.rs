@@ -164,6 +164,7 @@ pub fn embed_in_file(path: &Path, art: &Artwork) -> Result<()> {
 /// Copies of the audio files one embed rewrote, as they were, kept in the store
 /// (`embed-backups/<id>/`) so [`restore_embedded`] can put them back.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct EmbedBackup {
     pub id: String,
     pub created: chrono::DateTime<chrono::Utc>,
@@ -173,6 +174,7 @@ pub struct EmbedBackup {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct EmbeddedFile {
     /// The audio file.
     pub path: PathBuf,

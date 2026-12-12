@@ -6,14 +6,13 @@ import { inquiryDefaults, inquiryValues } from '#lib/shows.ts';
 import type { Viewer } from '#lib/types.ts';
 import Page from './+page.svelte';
 
-/** The act Neon Tide, as the form shows who the inquiry goes to. */
-const act = {
-	uri: 'at://did:plc:root/computer.localnetwork.project/2',
+/** The DJ Neon Tide, as the form shows who the inquiry goes to. */
+const neonTide = {
+	uri: 'at://did:plc:tide/computer.localnetwork.profile/self',
 	name: 'Neon Tide',
 	avatarUrl: null,
 	place: 'Berlin, DE',
-	href: '/projects/neon-tide',
-	dj: false
+	href: '/@tide.test'
 };
 
 const viewer: Viewer = {
@@ -32,9 +31,9 @@ const fromShow = {
 	waiting: 0,
 	needs: [],
 	access: Promise.resolve([]),
-	sections: Promise.resolve(null),
 	projects: Promise.resolve([]),
-	to: act,
+	sections: Promise.resolve(null),
+	to: neonTide,
 	promoting: true,
 	values: inquiryValues({ title: 'Rooftop Rave', date: '2026-12-12T23:30:00.000Z', venue: 'The Lot', capacity: 300 }),
 	show: { rkey: '3kshow', title: 'Rooftop Rave' },
@@ -44,7 +43,7 @@ const fromShow = {
 
 const posted = () => new FormData(page.getByRole('button', { name: 'Send inquiry' }).element().closest('form')!);
 
-const KEY = draftKey(viewer, `inquiry:${act.uri}:3kshow`)!;
+const KEY = draftKey(viewer, `inquiry:${neonTide.uri}:3kshow`)!;
 
 afterEach(() => localStorage.removeItem(KEY));
 
@@ -64,7 +63,7 @@ it("starts from the planner show's details and links back to it", async () => {
 	});
 });
 
-it('brings back an unsent inquiry to the same project from the same show', async () => {
+it('brings back an unsent inquiry to the same performer from the same show', async () => {
 	const first = await render(Page, { params: {}, data: fromShow, form: null });
 
 	await page.getByLabelText('Message').fill('Would you close our rooftop night?');
@@ -85,7 +84,7 @@ it('opens without a planner show, with only the defaults', async () => {
 	expect(Object.fromEntries(posted())).toMatchObject({ title: '', time: '22:00', currency: 'USD' });
 });
 
-it('shows what the project asks for beside the budget, and leaves the venue city optional', async () => {
+it('shows what the performer asks for beside the budget, and leaves the venue city optional', async () => {
 	await render(Page, {
 		params: {},
 		data: { ...fromShow, values: inquiryDefaults, show: null, asks: ['Fee: Established.', 'Slots: Peak time.'] },
@@ -98,7 +97,7 @@ it('shows what the project asks for beside the budget, and leaves the venue city
 	await expect.element(page.getByLabelText('City')).not.toBeRequired();
 });
 
-it('keeps the venue city after a failed send, with nothing beside the budget for a project that asks nothing', async () => {
+it('keeps the venue city after a failed send, with nothing beside the budget for a performer that asks nothing', async () => {
 	await render(Page, {
 		params: {},
 		data: { ...fromShow, values: inquiryDefaults, show: null },
@@ -119,15 +118,13 @@ it('tells a promoter writing to a listed DJ that the thread is with them, and go
 		name: 'Neon',
 		avatarUrl: null,
 		place: null,
-		href: '/@neon.test',
-		dj: true
+		href: '/@neon.test'
 	};
 
 	await render(Page, { params: {}, data: { ...fromShow, to: dj, values: inquiryDefaults, show: null }, form: null });
 
 	await expect.element(page.getByRole('heading', { level: 1, name: 'Inquire with Neon' })).toBeInTheDocument();
 	await expect.element(page.getByText('This opens a private thread with Neon.', { exact: false })).toBeInTheDocument();
-	await expect.element(page.getByText("the project's managers", { exact: false })).not.toBeInTheDocument();
 	await expect.element(page.getByRole('link', { name: 'Cancel' })).toHaveAttribute('href', '/@neon.test');
 });
 

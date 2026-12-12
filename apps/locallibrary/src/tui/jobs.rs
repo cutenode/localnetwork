@@ -185,4 +185,6 @@ fn row_line(r: &Row, width: u16) -> Line<'static> {
 }
 
 #[cfg(test)]
+mod props;
+#[cfg(test)]
 mod tests;

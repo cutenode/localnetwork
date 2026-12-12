@@ -22,7 +22,7 @@ use serde_json::{Map, json};
 use super::PROTOCOL;
 use super::methods::registry;
 #[cfg(not(contract_from_docs))]
-use super::methods::{Method, Registry};
+use super::methods::{Kind, Method, Registry};
 use super::typescript;
 
 /// What the files `--emit-schema` writes are called.
@@ -78,6 +78,15 @@ fn build(registry: &Registry, methods: Vec<&Method>) -> Value {
     // written (every field is there unless it's skipped).
     let mut params = SchemaSettings::draft2020_12().for_deserialize().into_generator();
     let mut results = SchemaSettings::draft2020_12().for_serialize().into_generator();
+    // The requests methods that don't write take too, which a writing method's options can't
+    // be added to (see `with_write_options`).
+    let mut names = SchemaSettings::draft2020_12().for_deserialize().into_generator();
+    let shared: Vec<String> = registry
+        .methods()
+        .filter(|m| matches!(m.kind, Kind::Read | Kind::Control))
+        .filter_map(|m| m.params_name(&mut names))
+        .collect();
+    let unshared = |name: &str| !shared.iter().any(|s| s == name);
     let mut described = Vec::new();
     for m in methods {
         let mut d = Map::new();
@@ -91,7 +100,7 @@ fn build(registry: &Registry, methods: Vec<&Method>) -> Value {
         }
         d.insert("long_running".into(), m.long_running.into());
         d.insert("destructive".into(), m.destructive.into());
-        d.insert("params".into(), m.params_schema(&mut params).to_value());
+        d.insert("params".into(), m.params_schema(&mut params, &unshared).to_value());
         d.insert("result".into(), m.result_schema(&mut results, registry).to_value());
         described.push(Value::Object(d));
     }

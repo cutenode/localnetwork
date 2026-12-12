@@ -34,9 +34,10 @@
    own scroll areas well under it. The website's body size is too big for a
    400px panel, so the popup reads at label size. The width is in rem so the
    whole popup grows with Chrome's font size setting rather than squeezing
-   bigger text into 400px. */
+   bigger text into 400px. Opened in a tab, the popup sits in the middle of the
+   window: a popup window is exactly its width, so the side margins there are 0. */
 body {
-	@apply m-0 bg-bg font-sans text-label;
+	@apply mx-auto my-0 bg-bg font-sans text-label;
 	width: min(25rem, 800px);
 }
 
