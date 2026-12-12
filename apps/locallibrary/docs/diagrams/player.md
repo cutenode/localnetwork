@@ -96,7 +96,7 @@ Where keys go in the Library view, and what takes them first, in the order it's 
 
 ```mermaid
 flowchart TD
-    first["Taken first, in order: the Keys screen, help ?, messages (in :),<br/>the outputs (in :), a dialog, the search box,<br/>picking a playlist"] --> panes["Panes, tab to move: drive list,<br/>Browse (esc in it goes back a level), tracks, queue, details"]
+    first["Taken first, in order: the Keys screen, help ?, messages (in :),<br/>the outputs (in :), a dialog, the search box,<br/>picking a playlist"] --> panes["Panes, tab to move: drive list,<br/>Browse, tracks (esc in either goes back a level<br/>in Browse; it never quits), queue, details"]
     panes -->|"e, or the right mouse<br/>button but on the drive list"| menu["Menu"]
     panes -->|":"| pick["Pick: the palette"]
     panes -->|"&"| jobs["Jobs: what's running"]
@@ -145,7 +145,7 @@ stateDiagram-v2
     Panes --> Deck: f
     Deck --> Panes: f or esc
     Deck --> Browse: b, or nothing to open at the first read
-    Browse --> Deck: a track played from the list, or esc
+    Browse --> Deck: a track played from the list,<br/>or esc at the top of Browse
     Browse --> Panes: f
 ```
 
