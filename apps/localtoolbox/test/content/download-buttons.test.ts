@@ -13,7 +13,7 @@
 // this reads; test/consistency.test.ts holds the key and the default together.
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { loadContentScript, disposeContentScripts } from '../helpers/load.ts';
-import { createChrome, type ChromeMock, type PageReply } from '../helpers/chrome.ts';
+import { createChrome, holdNextRead, type ChromeMock, type PageReply } from '../helpers/chrome.ts';
 import { flush } from '../helpers/flush.ts';
 import {
 	render,
@@ -588,6 +588,21 @@ describe('before the first-run notice is read', () => {
 		expect(allOurs()).toHaveLength(1);
 		expect(hidden(document.querySelector('.soundActions__purchaseLink'))).toBe(true);
 	});
+
+	// A fresh install sets the hold while a SoundCloud page is still loading.
+	it('leaves SoundCloud’s own buttons when the hold is set while it is read', async () => {
+		globalThis.chrome = createChrome();
+		const { reached, release } = holdNextRead(chrome, 'local', 'noticePending');
+		render(likesWithPurchase(), '/dj/likes');
+		const loading = loadContentScript();
+		await reached;
+		await chrome.storage.local.set({ noticePending: true });
+		await flush();
+		release();
+		await loading;
+		expect(allOurs()).toEqual([]);
+		expect(hidden(document.querySelector('.soundActions__purchaseLink'))).toBe(false);
+	});
 });
 
 describe('the setting behind it', () => {
@@ -932,6 +947,37 @@ describe('a gate the extension walks', () => {
 		answer({ saved: true, mark: false });
 		await flush();
 		expect(said()).toEqual(['saved']);
+	});
+
+	// A follow on the person's Spotify is said on screen too, for a while, in
+	// words of its own: SoundCloud's page reads whatever is put on it.
+	it('says a Spotify follow aloud and on screen, in fixed words', async () => {
+		const answer = await setUp();
+		const shown = () => document.querySelector('[role="status"]')!.classList.contains('tbx-status--shown');
+
+		await click(ours());
+		vi.useFakeTimers();
+		answer({ saved: true, mark: false, followed: true });
+		await vi.advanceTimersByTimeAsync(0);
+		expect(said()).toEqual(['saved, followed the artist on Spotify']);
+		expect(shown()).toBe(true);
+
+		await vi.advanceTimersByTimeAsync(6000);
+		expect(shown()).toBe(false);
+		// Gone from sight, still there to be read.
+		expect(said()).toEqual(['saved, followed the artist on Spotify']);
+		vi.useRealTimers();
+
+		// The next walk starts from a hidden, empty region.
+		await click(ours());
+		expect(said()).toEqual(['']);
+		answer({ saved: false, mark: false, followed: true });
+		await flush();
+		expect(said()).toEqual(['opened the gate, followed the artist on Spotify']);
+		expect(shown()).toBe(true);
+
+		await click(ours());
+		expect(shown()).toBe(false);
 	});
 
 	it('hands the worker a gate done on its own page, which it opens with help there', async () => {

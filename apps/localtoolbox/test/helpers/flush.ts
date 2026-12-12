@@ -7,6 +7,18 @@ export const flush = async (rounds = 5) => {
 	}
 };
 
+/**
+ * Where a promise stands after `flush`: settled, with its value or reason, or
+ * still pending. A test that awaited one that never settles would hang to its
+ * timeout and fail on the clock; this fails on the assertion, at once.
+ */
+export const settle = async <T>(promise: Promise<T>) => {
+	const pending = { status: 'pending' } as const;
+	const [state] = await Promise.race([Promise.allSettled([promise]), flush().then(() => [pending])]);
+
+	return state;
+};
+
 // The real timer and the real clock, taken before any test can replace them.
 // `vi.useFakeTimers()` freezes `setTimeout`, and `vi.setSystemTime`, which
 // every test gets from test/setup.ts, freezes `Date`, so neither can be used

@@ -301,7 +301,7 @@ export default defineConfig({
 			{
 				name: 'large',
 				description:
-					'Runs the HappyView scripts over the longest records or a thousand-odd of them, whose wall time coverage multiplies, so test:coverage leaves it to pnpm test',
+					'Runs the HappyView scripts over the longest records or a thousand-odd of them, or axe over every guide, whose wall time coverage multiplies, so test:coverage leaves it to pnpm test',
 				// No deadline for these tests, which a busy machine stretches past the 5s default.
 				timeout: 0
 			}

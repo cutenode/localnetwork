@@ -110,8 +110,9 @@ it.each([
 	// The headline's first pair, which the server renders.
 	['/', `${headline.verbs[0]} your ${headline.nouns[0]}.`],
 	['/@halflight.test', 'Halflight'],
-	// The tools' guides come from apps/<tool>/, which only the image's build context brings in.
-	['/tools/locallibrary/docs/install', 'Installing locallibrary']
+	// The tools' guides come from apps/<tool>/, which only the image's build context brings in. The
+	// page names its file, so this holds whatever the guide says (its title is the docs tests').
+	['/tools/locallibrary/docs/install', 'apps/locallibrary/docs/install.md']
 ])('answers %s with 200 and the page', async (path, text) => {
 	const response = await fetch(`${APP}${path}`, { redirect: 'manual' });
 

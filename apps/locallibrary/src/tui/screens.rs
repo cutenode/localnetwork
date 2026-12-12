@@ -48,6 +48,9 @@ pub(super) fn fixture() -> Fixture {
 
 /// The fixture drive at `root` and its store (`store` in `dir`), shown in the player.
 pub(super) fn shown(dir: tempfile::TempDir, root: PathBuf) -> Fixture {
+    // No analyzer's keys and BPMs: once another job has loaded the plugins, the library would read
+    // them, and whether that lands before the sets do would change the Key column's width.
+    locallibrary::testing::roles_on_this_thread(Some(Default::default()));
     let lib = Device::open_export(&root).unwrap().library().unwrap();
     let store_root = dir.path().join("store");
     let store = Store::open(&store_root).unwrap();
