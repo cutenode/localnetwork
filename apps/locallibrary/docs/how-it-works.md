@@ -214,7 +214,7 @@ apps/locallibrary/          `locallibrary` (clap), the JSON-RPC sidecar (rpc.rs;
                             linked in from the table build.rs writes, each run as `locallibrary plugin serve
                             <id>`, and the manifest of every account plugin in plugins/accounts/, which nothing
                             runs, and those --dev-plugin gives for a run; plugin_cmd/: what they add to the
-                            command line, and `plugin check`), and the player (tui/:
+                            command line, and `plugin try`), and the player (tui/:
                             ratatui + rodio, drawing with loclib-waveform, the `tui` and `playback` features;
                             account_off.rs and the `playback`-less audio.rs stand in for what a build leaves
                             out)

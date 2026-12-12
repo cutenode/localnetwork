@@ -142,7 +142,7 @@ fn an_export_is_confirmed_before_it_overwrites() {
     let out = f.store.root().parent().unwrap().join("out.m3u");
     let source = ExportSource { drive: "USB".into(), ..ExportSource::default() };
     let plan = |options: Value| {
-        f.plugins.export_plan("echo", "m3u", source.clone(), &out, options, Some(&f.store), &Ctx::silent())
+        f.plugins.export_plan("echo", "echo-m3u", source.clone(), &out, options, Some(&f.store), &Ctx::silent())
     };
     let planned = plan(Value::Null).unwrap();
     let lines: Vec<String> = common::library(&f.drive).tracks.iter().map(|t| t.file_path.clone()).collect();
@@ -160,7 +160,7 @@ fn an_export_is_confirmed_before_it_overwrites() {
     assert_eq!(std::fs::read_to_string(&out).unwrap(), text);
 
     let again = plan(Value::Null).unwrap();
-    assert_eq!(&*again.operation, "echo.export.m3u");
+    assert_eq!(&*again.operation, "echo.export.echo-m3u");
     assert!(again.destructive);
     assert!(again.files[0].exists);
     let size = locallibrary::op::bytes(text.len() as u64);
@@ -182,8 +182,15 @@ fn an_export_is_confirmed_before_it_overwrites() {
     );
     let outside = plan(json!({ "outside": f.drive.join("x.m3u") })).map_err(failure).err().unwrap();
     assert!(outside.contains("it would write") && outside.ends_with("outside the output"), "{outside}");
-    let relative =
-        f.plugins.export_plan("echo", "m3u", source.clone(), Path::new("out.m3u"), Value::Null, None, &Ctx::silent());
+    let relative = f.plugins.export_plan(
+        "echo",
+        "echo-m3u",
+        source.clone(),
+        Path::new("out.m3u"),
+        Value::Null,
+        None,
+        &Ctx::silent(),
+    );
     assert_eq!(relative.err().unwrap().to_string(), "the export's output must be an absolute path, not out.m3u");
     // Never onto a drive, or into the store, also by way of a folder that isn't there yet (made
     // before the plugin writes). Regression: that `..` was left in, so the path didn't start with
@@ -193,7 +200,7 @@ fn an_export_is_confirmed_before_it_overwrites() {
         for output in [root.join("x.m3u"), around.join("x.m3u")] {
             let e = f.plugins.export_plan(
                 "echo",
-                "m3u",
+                "echo-m3u",
                 source.clone(),
                 &output,
                 Value::Null,
@@ -386,7 +393,8 @@ fn an_export_kept_doesnt_keep_its_plugin() {
     let Fixture { _dir, store, plugins, .. } = Fixture::echo();
     let out = store.root().parent().unwrap().join("out.m3u");
     let source = ExportSource { drive: "USB".into(), ..ExportSource::default() };
-    let planned = plugins.export_plan("echo", "m3u", source, &out, Value::Null, Some(&store), &Ctx::silent()).unwrap();
+    let planned =
+        plugins.export_plan("echo", "echo-m3u", source, &out, Value::Null, Some(&store), &Ctx::silent()).unwrap();
     drop(plugins);
     let e = planned.apply(None, &Ctx::silent()).err().unwrap();
     assert_eq!(
@@ -402,7 +410,8 @@ fn an_export_kept_doesnt_keep_its_plugin_through_a_callback() {
     let Fixture { _dir, store, plugins, entered, release, .. } = Fixture::echo();
     let out = store.root().parent().unwrap().join("out.m3u");
     let source = ExportSource { drive: "USB".into(), ..ExportSource::default() };
-    let planned = plugins.export_plan("echo", "m3u", source, &out, Value::Null, Some(&store), &Ctx::silent()).unwrap();
+    let planned =
+        plugins.export_plan("echo", "echo-m3u", source, &out, Value::Null, Some(&store), &Ctx::silent()).unwrap();
     let cancel = locallibrary::CancelToken::new();
     std::thread::scope(|s| {
         let held = s.spawn(|| {
@@ -434,7 +443,7 @@ fn an_export_kept_doesnt_keep_its_plugin_as_it_stops() {
     let out = f.store.root().parent().unwrap().join("out.m3u");
     let source = ExportSource { drive: "USB".into(), ..ExportSource::default() };
     let planned =
-        f.plugins.export_plan("echo", "m3u", source, &out, Value::Null, Some(&f.store), &Ctx::silent()).unwrap();
+        f.plugins.export_plan("echo", "echo-m3u", source, &out, Value::Null, Some(&f.store), &Ctx::silent()).unwrap();
     eventually("it's stopped as idle", || !f.plugins.is_running("echo"));
     drop(f.plugins);
     let e = planned.apply(None, &Ctx::silent()).err().unwrap();

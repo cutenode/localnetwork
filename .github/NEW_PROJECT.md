@@ -85,7 +85,7 @@ Workflow conventions, which `workflow-lint.yml` checks with [actionlint](https:/
 
 - actions pinned to a commit SHA with the version in a comment;
 - `permissions: contents: read` unless a job needs more, and `persist-credentials: false` on checkout;
-- Node from `.node-version` with `actions/setup-node`, pnpm from `packageManager` with `pnpm/action-setup`, and `pnpm install --frozen-lockfile`;
+- Node from `.node-version` with `actions/setup-node`, pnpm from `packageManager` with `pnpm/action-setup`, and `./.github/actions/pnpm-install` (`pnpm install --frozen-lockfile` with the store cache only main saves), never setup-node's `cache: pnpm`;
 - a concurrency group per ref that cancels superseded runs (but a push to `main`'s), except in a workflow `ci.yml` calls.
 
 Slow suites (mutation testing, fuzzing, every browser, release builds) run weekly in `<tool>-scheduled.yml`, on a Monday cron plus `workflow_dispatch` so they can run on any branch. They have no `passed` job. A `changes` job skips each suite on a scheduled run when nothing it tests changed since its last run that passed (`.github/actions/last-passed` with `events`); a manual run runs everything.
@@ -147,6 +147,7 @@ Then do the steps every app shares, below.
 6. `.github/ISSUE_TEMPLATE/<tool>-bug.yml` (labels `["bug", "<tool>"]`, `type: Bug`), and the tool in the description and "Which tool?" dropdown of `feature_request.yml`.
 7. A line in `.github/CODEOWNERS` if someone other than the default owner reviews it.
 8. Its row in the root `README.md`'s table and layout; its docs and its label in `.github/CONTRIBUTING.md`; and in `.github/SECURITY.md`, its supported version and where to find the version it's on.
+9. Its setup in `tools/setup/apps/<tool>.json`: the tools it needs, the steps from a fresh clone to running it, and what to run next (`tools/setup/setup.schema.json`). Add a `bootstrap:<tool>` script to the root `package.json` that runs `node tools/setup/cli.ts <tool>`; `pnpm bootstrap` picks the file up on its own.
 
 ## A locallibrary plugin
 

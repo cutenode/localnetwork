@@ -21,7 +21,7 @@ Ask first, on an issue, before writing code:
 1. Open a LOC issue, or an early draft pull request, that says the outcome and where in the code.
 2. Assign yourself and move the issue to In Progress.
 3. Put `Fixes LOC-n` or `Part of LOC-n` in the pull request's description. Linear then moves the issue to In Review and Done by itself.
-4. If it changes `packages/tokens/` or `apps/web/src/lib/ui/`, say so in the description and list the open pull requests it will redraw (see "Changes to the shared look"). Add the `shared look` label once it exists.
+4. If it changes `packages/tokens/` or `apps/web/src/lib/ui/`, say so in the description and list the open pull requests it will redraw (see "Changes to the shared look"). Add the `shared look` label.
 
 ## See what's ours
 

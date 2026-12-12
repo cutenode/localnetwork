@@ -18,7 +18,7 @@
 
 	/**
 	 * A project's press kits: the ones its managers publish as records, listed first, then one put
-	 * together from what's on file (the profile, its mixes, the managers' playing stats and sets, and
+	 * together from what's on file (the profile, its mixes, the managers' library stats and sets, and
 	 * booking details for its managers). That one reads like a document and prints on white.
 	 */
 	let { data }: PageProps = $props();
@@ -136,7 +136,7 @@
 	{#await data.dj}
 		<!-- None when no manager has DJ records, so nothing comes and goes above the mixes. -->
 		{#if project.counts?.djs !== 0}
-			<div role="status" aria-busy="true" aria-label="Loading playing stats" class="flex flex-col gap-4 print:hidden">
+			<div role="status" aria-busy="true" aria-label="Loading library stats" class="flex flex-col gap-4 print:hidden">
 				<div class="h-7 w-48 animate-pulse rounded-md bg-raised"></div>
 				<div class="h-28 animate-pulse rounded-xl bg-card"></div>
 			</div>

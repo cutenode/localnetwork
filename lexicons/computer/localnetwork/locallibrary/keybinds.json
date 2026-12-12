@@ -197,7 +197,8 @@
 						"deck.delete-hot-cue",
 						"deck.set-hot-cue",
 						"library.browse-menu",
-						"library.write-collection"
+						"library.write-collection",
+						"drive.players"
 					]
 				},
 				"keys": {

@@ -1,6 +1,7 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/addon-svelte-csf';
 	import { Activity, CalendarPlus, ClipboardCheck, ClipboardList, Disc3, Globe, History, House, Inbox, LayoutDashboard, NotebookPen, Plus, ScrollText, ShieldCheck } from '@lucide/svelte';
+	import WithSiteHeader from '#lib/testing/WithSiteHeader.svelte';
 	import { phone } from '#lib/testing/viewports.ts';
 	import SidebarLayout, { type SidebarGroup } from './SidebarLayout.svelte';
 
@@ -66,37 +67,37 @@
 {/snippet}
 
 <Story name="Dashboard" asChild>
-	<SidebarLayout label="Dashboard" title="Dashboard" groups={dashboard(listed)} {footer} current="/party/3kneon/neon-tide">{@render content()}</SidebarLayout>
+	<WithSiteHeader><SidebarLayout label="Dashboard" title="Dashboard" groups={dashboard(listed)} {footer} current="/party/3kneon/neon-tide">{@render content()}</SidebarLayout></WithSiteHeader>
 </Story>
 
 <Story name="Dashboard, parties loading" asChild>
-	<SidebarLayout label="Dashboard" title="Dashboard" groups={dashboard(new Promise(() => {}))} footer={footer.slice(1)} current="/dashboard">{@render content()}</SidebarLayout>
+	<WithSiteHeader><SidebarLayout label="Dashboard" title="Dashboard" groups={dashboard(new Promise(() => {}))} footer={footer.slice(1)} current="/dashboard">{@render content()}</SidebarLayout></WithSiteHeader>
 </Story>
 
 <Story name="Staff console" asChild>
-	<SidebarLayout label="Staff" title="Admin" groups={staff} current="/admin/requests">{@render content()}</SidebarLayout>
+	<WithSiteHeader><SidebarLayout label="Staff" title="Admin" groups={staff} current="/admin/requests">{@render content()}</SidebarLayout></WithSiteHeader>
 </Story>
 
 <Story name="Phone" asChild globals={phone}>
-	<SidebarLayout label="Dashboard" title="Dashboard" groups={dashboard(listed)} {footer} current="/dashboard/bookings">{@render content()}</SidebarLayout>
+	<WithSiteHeader><SidebarLayout label="Dashboard" title="Dashboard" groups={dashboard(listed)} {footer} current="/dashboard/bookings">{@render content()}</SidebarLayout></WithSiteHeader>
 </Story>
 
 <Story name="Phone, menu open" asChild globals={phone}>
-	<SidebarLayout label="Dashboard" title="Dashboard" groups={dashboard(listed)} {footer} current="/dashboard/bookings" open>{@render content()}</SidebarLayout>
+	<WithSiteHeader><SidebarLayout label="Dashboard" title="Dashboard" groups={dashboard(listed)} {footer} current="/dashboard/bookings" open>{@render content()}</SidebarLayout></WithSiteHeader>
 </Story>
 
 <Story name="With tabs" asChild>
-	<SidebarLayout label="Dashboard" groups={yours(own)} tabs={main} current="/dashboard">{@render content()}</SidebarLayout>
+	<WithSiteHeader><SidebarLayout label="Dashboard" groups={yours(own)} tabs={main} current="/dashboard">{@render content()}</SidebarLayout></WithSiteHeader>
 </Story>
 
 <Story name="With tabs, yours loading" asChild>
-	<SidebarLayout label="Dashboard" groups={yours(new Promise(() => {}))} tabs={main} current="/dashboard">{@render content()}</SidebarLayout>
+	<WithSiteHeader><SidebarLayout label="Dashboard" groups={yours(new Promise(() => {}))} tabs={main} current="/dashboard">{@render content()}</SidebarLayout></WithSiteHeader>
 </Story>
 
 <Story name="Phone, tabs" asChild globals={phone}>
-	<SidebarLayout label="Dashboard" groups={yours(own)} tabs={main} current="/dashboard/bookings">{@render content()}</SidebarLayout>
+	<WithSiteHeader><SidebarLayout label="Dashboard" groups={yours(own)} tabs={main} current="/dashboard/bookings">{@render content()}</SidebarLayout></WithSiteHeader>
 </Story>
 
 <Story name="Phone, tabs, sheet open" asChild globals={phone}>
-	<SidebarLayout label="Dashboard" groups={yours(own)} tabs={main} current="/party/3kneon/neon-tide" open>{@render content()}</SidebarLayout>
+	<WithSiteHeader><SidebarLayout label="Dashboard" groups={yours(own)} tabs={main} current="/party/3kneon/neon-tide" open>{@render content()}</SidebarLayout></WithSiteHeader>
 </Story>

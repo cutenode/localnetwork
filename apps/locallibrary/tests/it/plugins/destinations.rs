@@ -130,15 +130,16 @@ fn a_set(env: &Env, link: Option<&str>, unnamed: &[bool]) -> PathBuf {
         "created_at": at,
         "updated_at": at,
     });
+    // A link the destination gave when it published the set before.
     if let Some(link) = link {
-        set["link"] = json!(link);
+        set["links"] = json!([{ "uri": link, "from": "echo:nowhere" }]);
     }
     std::fs::write(env.store.join("sets.json"), json!({ "sets": [set] }).to_string()).unwrap();
     recording
 }
 
 fn link(env: &Env) -> Value {
-    env.json(&["sets", "show", "Friday"])["link"].clone()
+    env.json(&["sets", "show", "Friday"])["links"][0]["uri"].clone()
 }
 
 /// Publishing a set at a plugin's destination shows the plugin's dry run and always asks first:
@@ -504,8 +505,9 @@ fn prop_destinations_do_what_the_model_says_wherever_they_are_asked(tc: hegel::T
                             }
                             false => {
                                 assert!(r.out.contains(&summary), "step {i}: {}", r.out);
-                                let replaced =
-                                    linked.as_ref().is_some_and(|l| r.out.contains(&format!("replace its link {l}")));
+                                let replaced = linked.as_ref().is_some_and(|l| {
+                                    r.out.contains(&format!("replace the link it gave last time, {l}"))
+                                });
                                 assert_eq!(replaced, linked.is_some(), "step {i}: {}", r.out);
                                 let warned = format!("{tracks} tracks would be published");
                                 assert!(r.out.contains(&warned) || r.err.contains(&warned), "step {i}: {}", r.out);

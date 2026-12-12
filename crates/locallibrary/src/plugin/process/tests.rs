@@ -317,3 +317,35 @@ fn prop_an_account_plugin_is_never_started_and_a_bare_host_has_none(tc: TestCase
     assert_eq!(e.to_string(), said);
     assert!(!slot.is_running());
 }
+
+/// For any two JSON documents, a difference is found exactly when they differ, and it's two values
+/// that differ and aren't both tables or both lists (whose insides it would have looked in).
+#[hegel::test(test_cases = 300)]
+fn prop_a_difference_is_found_exactly_when_two_documents_differ(tc: TestCase) {
+    let ours = answer(&tc, 3).0;
+    let theirs = if tc.draw(gs::booleans()) { ours.clone() } else { answer(&tc, 3).0 };
+    let found = difference(String::new(), &ours, &theirs);
+    assert_eq!(found.is_none(), ours == theirs, "{found:?}");
+    if let Some((_, a, b)) = found {
+        assert_ne!(a, b);
+        assert!(!(a.is_object() && b.is_object() || a.is_array() && b.is_array()), "{a} {b}");
+    }
+}
+
+/// A manifest its program describes otherwise is refused naming where, and each value there: a
+/// table's key, a list's place, and what one side lacks.
+#[test]
+fn a_description_differing_from_the_manifest_says_where() {
+    let ours = json!({ "name": "Echo", "contributes": { "exporters": [{ "format": "m3u" }] } });
+    let at = |theirs: Value| {
+        difference(String::new(), &ours, &theirs).map(|(at, a, b)| (at, shown_value(a), shown_value(b)))
+    };
+    let renamed = json!({ "name": "Echo", "contributes": { "exporters": [{ "format": "mine" }] } });
+    let format = ("contributes.exporters[0].format".to_string(), "\"m3u\"".to_string(), "\"mine\"".to_string());
+    assert_eq!(at(renamed), Some(format));
+    let more = json!({ "name": "Echo", "contributes": { "exporters": [{ "format": "m3u" }, {}] } });
+    assert_eq!(at(more), Some(("contributes.exporters[1]".into(), "nothing".into(), "a table".into())));
+    let fewer = json!({ "name": "Echo", "contributes": {} });
+    assert_eq!(at(fewer), Some(("contributes.exporters".into(), "a list".into(), "nothing".into())));
+    assert_eq!(at(ours.clone()), None);
+}

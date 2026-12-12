@@ -169,7 +169,7 @@ export const setPlaylist =
 	): JsonLdBuilder =>
 	(meta) => {
 		const tracks = set.tracks.flatMap((track) => {
-			if (track.unidentified || !track.title) return [];
+			if (track.unidentified || !track.trackName) return [];
 
 			const artists = trackArtists(track).map(({ name, mbid }) => ({
 				'@type': 'MusicGroup',
@@ -177,7 +177,7 @@ export const setPlaylist =
 				...(mbid && { sameAs: [musicBrainzUrl('artist', mbid)] })
 			}));
 
-			return [{ '@type': 'MusicRecording', name: track.title, ...(artists.length > 0 && { byArtist: artists }) }];
+			return [{ '@type': 'MusicRecording', name: track.trackName, ...(artists.length > 0 && { byArtist: artists }) }];
 		});
 
 		return {

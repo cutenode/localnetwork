@@ -14,7 +14,7 @@ use crate::support::{Env, path, play};
 
 /// Every section, in the order the report prints them, with its heading (a session report's own
 /// for two of them).
-const SECTIONS: [(&str, &str); 15] = [
+const SECTIONS: [(&str, &str); 16] = [
     ("summary", "Summary"),
     ("sets", "Sets"),
     ("tempo", "Tempo"),
@@ -28,24 +28,25 @@ const SECTIONS: [(&str, &str); 15] = [
     ("era", "Era"),
     ("signature", "Signature tracks"),
     ("prep", "Prep"),
-    ("collection", "Collection"),
+    ("library", "Library"),
+    ("players", "Players"),
     ("style", "Player style"),
 ];
 
 /// The sections that can be published: the rest are only ever in the report.
-const PUBLISHABLE: [&str; 6] = ["sets", "energy", "genres", "artists", "era", "collection"];
+const PUBLISHABLE: [&str; 7] = ["sets", "energy", "genres", "artists", "era", "library", "players"];
 
 /// Published unless they're turned off.
 fn by_default() -> BTreeSet<String> {
-    let opt_in = ["artists", "collection"];
+    let opt_in = ["artists", "library"];
     PUBLISHABLE.iter().map(|s| s.to_string()).filter(|s| !opt_in.contains(&s.as_str())).collect()
 }
 
 /// A section's heading in a report on `basis`.
 fn title(section: &str, basis: &str) -> &'static str {
     match (section, basis) {
-        ("sets", "sessions") => "Sessions",
-        ("arc", "sessions") => "Session shape",
+        ("sets", "history") => "History lists",
+        ("arc", "history") => "History list shape",
         _ => SECTIONS.iter().find(|(s, _)| *s == section).unwrap().1,
     }
 }
@@ -130,7 +131,7 @@ fn prop_the_printed_report_says_what_the_json_does(tc: TestCase) {
         fx.ok(&["--yes", "profile", "pin", "Somebody - Never Played", "--exact"]);
     }
     if tc.draw(gs::booleans()) {
-        fx.ok(&["--yes", "profile", "include", "artists,collection"]);
+        fx.ok(&["--yes", "profile", "include", "artists,library"]);
     }
     // Drive A has analysis files (phrase moods, cues) and a session; Club neither.
     for drive in ["Club", "A"] {
@@ -214,19 +215,19 @@ fn report_agrees(tc: &TestCase, fx: &Env, drive: &str) {
     let asked: Vec<&str> = if only.is_empty() { names } else { only };
     let expected: Vec<(String, bool)> = asked
         .iter()
-        .map(|s| (title(s, basis).to_string(), published.contains(s) && !(basis == "sessions" && *s == "sets")))
+        .map(|s| (title(s, basis).to_string(), published.contains(s) && !(basis == "history" && *s == "sets")))
         .collect();
     assert_eq!(headings(&out), expected, "{said}");
 
     let sets = &r["sets"];
     let count = sets["count"].as_u64().unwrap();
-    let unit = if basis == "sessions" { "session" } else { "set" };
+    let unit = if basis == "history" { "history list" } else { "set" };
     let overall = match basis {
-        "collection" => "no sets found: describing the collection".to_string(),
-        "sessions" => format!(
+        "library" => "no sets found: describing the library".to_string(),
+        "history" => format!(
             "no sets declared: {} in {}",
             plural(sets["plays"].as_u64().unwrap(), "play"),
-            plural(count, "session")
+            plural(count, "history list")
         ),
         _ => format!("{} in {}", plural(sets["plays"].as_u64().unwrap(), "play"), plural(count, "set")),
     };
@@ -607,7 +608,7 @@ fn prop_the_signature_section_says_what_its_json_does(tc: TestCase) {
     let out = fx.ok(&words);
     let said = format!("{run:?} x{again}, hidden {hidden:?}, pins {pins:?}\n{out}\n{v}");
     let r = &v["report"];
-    let unit = if r["basis"] == "sessions" { "session" } else { "set" };
+    let unit = if r["basis"] == "history" { "history list" } else { "set" };
     let of_sets = plural(r["sets"]["count"].as_u64().unwrap(), unit);
     let s = &r["signature"];
     let played = s["played"].as_array().unwrap();
@@ -680,7 +681,7 @@ fn prop_the_summary_and_shape_say_what_the_json_does(tc: TestCase) {
         "  opening {:.1} → closing {:.1} BPM, averaged over {}\n",
         bpm("opening_bpm"),
         bpm("closing_bpm"),
-        plural(sets, "session")
+        plural(sets, "history list")
     );
     assert!(out.contains(&line), "{line:?}: {said}");
     let pct = |k: &str| format!("{:.0}%", a[k].as_f64().unwrap() * 100.0);
@@ -688,7 +689,7 @@ fn prop_the_summary_and_shape_say_what_the_json_does(tc: TestCase) {
     assert!(out.contains(&runs), "{runs:?}: {said}");
     let curve: Vec<f64> = a["curve"].as_array().unwrap().iter().filter_map(Value::as_f64).collect();
     if let (Some(lo), Some(hi)) = (curve.iter().copied().reduce(f64::min), curve.iter().copied().reduce(f64::max)) {
-        let range = format!("BPM against each session's median: {lo:+.1} to {hi:+.1}\n");
+        let range = format!("BPM against each history list's median: {lo:+.1} to {hi:+.1}\n");
         assert!(out.lines().any(|l| l.starts_with("  start ") && out.contains(&range)), "{range:?}: {said}");
     }
 }

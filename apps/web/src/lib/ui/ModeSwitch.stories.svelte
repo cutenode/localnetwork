@@ -34,7 +34,7 @@
 		await expect(within(modes).getByRole('radio', { name: 'Green' })).toBeChecked();
 		const light = within(modes).getByRole('radio', { name: 'Light' });
 		await userEvent.click(light);
-		// The sweep starts from the picked swatch's centre. Storybook's instrumenter wraps a bare function argument, so
+		// The sweep starts from the picked mode's centre. Storybook's instrumenter wraps a bare function argument, so
 		// `expect.any(Number)` never matches in a play function.
 		const box = light.getBoundingClientRect();
 		await expect(args.onpick).toHaveBeenCalledWith('light', { x: box.left + box.width / 2, y: box.top + box.height / 2 });

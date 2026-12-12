@@ -5,7 +5,7 @@ import type { LexiconRead } from './types.ts';
 
 /**
  * What locallibrary publishes about a DJ to their own repo, as HappyView serves it: `computer.localnetwork.dj.profile`
- * (one per account, their playing stats) and `computer.localnetwork.dj.set` (one per set played).
+ * (one per account, their library stats) and `computer.localnetwork.dj.set` (one per set played).
  * The schemas live in dj-schema.ts, for the server; this module is what pages need to show them.
  */
 export type DjProfile = LexiconRead<z.infer<typeof djProfileSchema>, localnetwork.dj.profile.Main>;

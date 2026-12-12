@@ -39,12 +39,12 @@ it("opens the first tab when the link names one the profile doesn't have", async
 		.toBeInTheDocument();
 });
 
-it('opens how they play from their playing stats', async () => {
+it('opens how they play from their library stats', async () => {
 	await open('how-they-play', { stats: true });
 
 	await expect.element(tab('How they play')).toHaveAttribute('aria-selected', 'true');
 	await expect
-		.element(page.getByRole('tabpanel', { name: 'How they play' }).getByText('Night Bus', { exact: true }))
+		.element(page.getByRole('tabpanel', { name: 'How they play' }).getByText('dub techno', { exact: true }))
 		.toBeInTheDocument();
 });
 

@@ -253,3 +253,149 @@ fn prop_the_status_line_and_the_toast_say_what_a_write_came_to(tc: hegel::TestCa
     assert_eq!(said.contains(&format!("(and {more} more)")), more > 0, "{said}");
     assert_eq!(app.collection_writes.waiting, w.waiting);
 }
+
+/// [`TRACK`] playing from 1.23 s in player mode, on a 120 BPM grid from 0.1 s.
+fn playing(app: &mut App) {
+    let track = app.loaded.as_ref().unwrap().library.tracks.iter().find(|t| t.id == TRACK).cloned().unwrap();
+    app.now = Some(crate::tui::app::NowPlaying {
+        id: 1,
+        key: None,
+        root: collection_root(),
+        analysis: locallibrary::anlz::TrackAnalysis { beats: grid(100, 120.0, 400), ..Default::default() },
+        waves: Default::default(),
+        from_plugins: None,
+        art: None,
+        duration: std::time::Duration::from_secs(200),
+        phrases: Vec::new(),
+        matches: None,
+        playlists: Vec::new(),
+        loading: false,
+        opening: true,
+        advancing: false,
+        track,
+    });
+    app.pending_seek = Some(std::time::Duration::from_millis(1_230));
+    app.view = View::Library;
+    app.deck_layout = true;
+}
+
+/// rekordbox's settings in `dir`, for this test's process alone: its agent's options naming a
+/// version whose collection is known (as on a computer without the app, such as CI's), and its
+/// log, when there's `log`, which says whether Cloud Library Sync is off.
+fn rekordbox_settings(dir: &Path, log: Option<&str>) {
+    let agent = dir.join("Pioneer/rekordboxAgent");
+    std::fs::create_dir_all(agent.join("storage")).unwrap();
+    let options = serde_json::json!({ "options": [["app_ver", loclib_rekordbox_db::masterdb::write::VERSIONS[0]]] });
+    std::fs::write(agent.join("storage/options.json"), options.to_string()).unwrap();
+    if let Some(log) = log {
+        std::fs::write(agent.join("log.log"), log).unwrap();
+    }
+    // SAFETY: nextest runs each test in a process of its own.
+    unsafe { std::env::set_var("LOCALLIBRARY_REKORDBOX_SETTINGS", dir.join("Pioneer")) };
+}
+
+/// A pad on a collection track sets its hot cue as `cues set collection` does: drawn at once,
+/// then written to `master.db` with rekordbox and its agent closed, or kept in the store while
+/// either runs (whether rekordbox runs here isn't up to the test); either way kept as the
+/// collection's cues, for the track played again, and `u` takes it back from the collection.
+#[test]
+fn a_pad_sets_a_hot_cue_on_the_collection() {
+    let (mut app, dir, db) = opened_with(Vec::new());
+    let log = "[261126T012209.793-0600] I/main\n  rekordboxAgent/3.1.4 (darwin_arm64; 27.0.0)\n\
+               [261126T012213.828-0600] I/sync mode: null => standalone\n";
+    rekordbox_settings(dir.path(), Some(log));
+    let before = std::fs::read(&db).unwrap();
+    playing(&mut app);
+    let on_deck = |app: &App| app.now.as_ref().unwrap().analysis.cues.iter().any(|c| c.hot_cue == Some(7));
+    press(&mut app, "8");
+    assert!(on_deck(&app), "drawn at once");
+    wait(&mut app, |a| a.job.is_none() && a.cue_saving.is_none() && a.cue_saves.is_empty());
+    let said = last_message(&app).to_string();
+    assert!(!said.contains(crate::tui::edits::COLLECTION_READ_ONLY), "{said}");
+    let store = Store::open_or_init(&app.store_root).unwrap();
+    let waiting = collection_write::staged(&store, &db).unwrap().len();
+    if said == format!("hot cue H: waiting for rekordbox and its agent to quit{UNDO_HINT}") {
+        assert!(on_deck(&app) && kept(&app) && waiting == 1, "{said}");
+        assert_eq!(std::fs::read(&db).unwrap(), before, "kept to write later");
+    } else {
+        assert_eq!(said, format!("hot cue H{UNDO_HINT}"));
+        assert!(on_deck(&app) && kept(&app) && waiting == 0, "{said}");
+        assert!(at_1_1_s(&db), "written to master.db");
+
+        // del, then the pad: off the deck, and off master.db.
+        crate::tui::app::testing::key(&mut app, ratatui::crossterm::event::KeyCode::Delete);
+        press(&mut app, "8");
+        assert!(!on_deck(&app));
+        wait(&mut app, |a| a.job.is_none() && a.cue_saving.is_none() && a.cue_saves.is_empty());
+        assert_eq!(last_message(&app), format!("hot cue H deleted{UNDO_HINT}"));
+        assert!(!at_1_1_s(&db) && !kept(&app), "deleted from master.db");
+    }
+    let undo = app.undo_drive().unwrap();
+    assert_eq!(undo, collection_root());
+    app.undo_on(undo);
+    assert_eq!(confirming(&mut app).0, "collection.undo");
+}
+
+/// Whether the open collection's cues for [`TRACK`] have hot cue H.
+fn kept(app: &App) -> bool {
+    let l = app.loaded.as_ref().unwrap();
+    l.collection_cues.as_ref().unwrap().get(&TRACK).is_some_and(|c| c.iter().any(|c| c.hot_cue == Some(7)))
+}
+
+/// The pad's hot cue being written answered with `w`, as `cues set collection` reports it.
+fn written(app: &mut App, w: CollectionWrite) {
+    app.job = Some(job(true, false));
+    let report = serde_json::json!({ "collection": w });
+    app.on_applied(99, collection_root(), Ok(Box::new(Applied { operation: "cues".into(), report })));
+}
+
+/// A pad's hot cue kept to write later, while rekordbox or its agent runs: the status line says
+/// it waits, and the deck and the collection's cues keep it.
+#[test]
+fn a_pad_on_the_collection_waits_while_rekordbox_runs() {
+    let (mut app, _dir, _db) = opened_with(Vec::new());
+    playing(&mut app);
+    let why = "rekordbox is running";
+    press(&mut app, "8");
+    written(&mut app, CollectionWrite { waiting: 1, why: Some(why.into()), ..Default::default() });
+    assert_eq!(last_message(&app), format!("hot cue H: waiting for rekordbox and its agent to quit{UNDO_HINT}"));
+    assert_eq!((app.collection_writes.waiting, app.collection_writes.why.as_deref()), (1, Some(why)));
+    assert!(kept(&app));
+    assert_eq!(app.undo_drive(), Some(collection_root()));
+}
+
+/// A pad's hot cue written once another track plays leaves the collection's cues as they were:
+/// the deck playing now isn't that track's.
+#[test]
+fn a_pad_written_after_the_track_changed_keeps_no_cues() {
+    let (mut app, _dir, _db) = opened_with(Vec::new());
+    playing(&mut app);
+    press(&mut app, "8");
+    app.now.as_mut().unwrap().track.file_path = "/Contents/other.mp3".into();
+    written(&mut app, CollectionWrite { written: 1, tracks: 1, ..Default::default() });
+    assert_eq!(last_message(&app), format!("hot cue H{UNDO_HINT}"));
+    assert!(!kept(&app));
+}
+
+/// Whether [`TRACK`] has a cue at 1.1 s in the collection at `db`.
+fn at_1_1_s(db: &Path) -> bool {
+    let key = loclib_rekordbox_db::masterdb::resolve_key(None);
+    let cues = loclib_rekordbox_db::masterdb::write::cue_rows_at(db, &key, &[&TRACK.to_string()]).unwrap();
+    cues[0].rows.iter().any(|r| r.iter().any(|(c, v)| c == "InMsec" && v == 1_100))
+}
+
+/// A pad's hot cue whose write is refused (here, as nothing says Cloud Library Sync is off) is
+/// taken back off the deck, saying why.
+#[test]
+fn a_refused_pad_on_the_collection_is_taken_back() {
+    let (mut app, dir, db) = opened_with(Vec::new());
+    rekordbox_settings(dir.path(), None);
+    let before = std::fs::read(&db).unwrap();
+    playing(&mut app);
+    press(&mut app, "8");
+    wait(&mut app, |a| a.job.is_none() && a.cue_saving.is_none() && a.cue_saves.is_empty());
+    let said = last_message(&app).to_string();
+    assert!(said.contains("Cloud Library Sync is off"), "{said}");
+    assert!(app.now.as_ref().unwrap().analysis.cues.iter().all(|c| c.hot_cue != Some(7)), "taken back");
+    assert_eq!(std::fs::read(&db).unwrap(), before);
+}

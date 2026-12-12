@@ -123,7 +123,7 @@ const show = (did: string, rkey: string, name: string, fields: Partial<ShowView[
 	}
 });
 
-it("shows the managers' playing stats and sets once they arrive", async () => {
+it("shows the managers' library stats and sets once they arrive", async () => {
 	const profile = djProfileSchema.parse(DEMO_DJ_PROFILE);
 
 	const sets = DEMO_DJ_SETS.map((set, i) => ({
@@ -138,7 +138,7 @@ it("shows the managers' playing stats and sets once they arrive", async () => {
 	});
 
 	await expect.element(page.getByRole('heading', { name: 'How they play' })).toBeInTheDocument();
-	await expect.element(page.getByText(/126–134 BPM/)).toBeInTheDocument();
+	await expect.element(page.getByRole('region', { name: 'Genres in their library' })).toBeInTheDocument();
 	await expect.element(page.getByRole('heading', { name: 'Recent sets' })).toBeInTheDocument();
 	await expect.element(page.getByText('Halle Nord, Berlin · with Halflight · 5 tracks')).toBeInTheDocument();
 	await expect.element(page.getByRole('link', { name: 'Tidal Hours' })).toHaveAttribute('href', '/@neon.test/sets/0');

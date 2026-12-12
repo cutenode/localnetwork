@@ -716,23 +716,32 @@ locallibrary adds kinds of hooks without breaking older plugins.
 
 To run one you're writing, give locallibrary its manifest and the program that serves it, for that
 run only: `locallibrary --dev-plugin locallibrary-plugin.toml:target/debug/my-plugin plugin list`
-(`;` between the two on Windows). `LOCALLIBRARY_DEV_PLUGINS` does the same when there's no
-`--dev-plugin`, several plugins one after another as `PATH` lists folders. It works for every
+(`;` between the two on Windows). A program path is read from the folder you run locallibrary in,
+though the program runs in the plugin's own work folder (`plugins/ID/work/` in the store), so a
+file it's handed needs a full path. The program takes no arguments here: wrap them in a script. An
+account plugin is its manifest alone, given with no program. `LOCALLIBRARY_DEV_PLUGINS` does the
+same when there's no `--dev-plugin`, several plugins one after another as `PATH` lists folders. It works for every
 command, the player (`locallibrary --dev-plugin ... tui`) and the sidecar (`locallibrary
 --dev-plugin ... rpc`). Nothing is installed, though what you set for it (its settings, its access
 to your accounts) is kept under its id like any plugin's. It's held to the rules for a plugin
-locallibrary doesn't ship: no place of its own on the command line (`cli`), no
+locallibrary doesn't ship: no command of its own (`cli`), so its commands run as `locallibrary ID
+NAME`, no
 `library:delete-unbacked`, no token exchange for its account types, and an id none of
 locallibrary's plugins has, so it can't take their settings or access. Every run warns that it's
 loaded, naming its capabilities, and one that breaks a rule or clashes with locallibrary's
 commands or plugins fails the run, saying why.
 
-`locallibrary plugin check MANIFEST -- PROGRAM [ARGS...]` tries one first. It checks the manifest
-by those rules, then starts the program, refusing anything it calls back for (a read, `net/fetch`,
-an account): it must answer `hello` and `describe` exactly as its manifest says, and have the
-features its contributions need. It lists
-the features it and locallibrary both have, or what's wrong, with exit status 4 (`--json`: `{id,
-version, features, problems, outcome}`).
+`locallibrary plugin try MANIFEST PROGRAM` tries one first, the program given as `--dev-plugin`
+takes it, or after `--` with its arguments (`plugin try MANIFEST -- python3 "$PWD/plugin.py"`). It
+checks the manifest by those rules, listing every rule it breaks, then starts the program,
+refusing anything it calls back for (a read, `net/fetch`, an account): it must answer `hello` and
+`describe` exactly as its manifest says, and have the features its contributions need. It lists
+the features it and locallibrary both have, or what's wrong, with exit status 4, a manifest parse
+error (its syntax, or a capability there isn't) included (`--json`: `{id, version, features,
+problems, unknown, outcome}`). A key or section in the manifest locallibrary doesn't know, such as
+a misspelt `[[contributes.comands]]`, is a warning (`unknown`) rather than a problem: the plugin
+runs without it, since a newer locallibrary's keys may be among them. `plugin check` is the same
+command.
 
 ## Safety
 

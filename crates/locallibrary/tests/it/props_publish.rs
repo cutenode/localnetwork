@@ -20,21 +20,23 @@ use locallibrary::atmosphere::directory::Fetched;
 use locallibrary::atmosphere::lexicon::{self, ADDRESS, PROFILE, SET, SETTINGS};
 use locallibrary::atmosphere::repo;
 use locallibrary::atmosphere::{self, AccountInfo, Client, Storage};
+use locallibrary::equipment;
 use locallibrary::error::Reason;
 use locallibrary::fields::roles::{RoleField, RoleOrPart};
 use locallibrary::fields::{Analyzer, FieldStore, FieldValue, Role};
 use locallibrary::flags::keys;
 use locallibrary::plugin::Analyzed;
 use locallibrary::profile::{
-    self, ArcShape, Basis, Count, DocArc, DocCollection, DocEnergy, DocEra, DocKeys, DocMixing, DocPrep, DocSets,
-    DocShare, DocTempo, DocTrack, Precision, PrefsUpdate, ProfileDocument, Section,
+    self, Basis, Count, DocEnergy, DocEra, DocLibrary, DocSets, DocShare, Precision, PrefsUpdate, ProfileDocument,
+    Section,
 };
 use locallibrary::progress::Ctx;
 use locallibrary::publish;
-use locallibrary::sets::{EntryOrigin, MusicBrainzIds, Partner, Recording, Set, SetBook, SetEntry};
+use locallibrary::sets::{
+    EntryOrigin, LINK_LIMIT, MusicBrainzIds, Partner, Recording, Set, SetBook, SetEntry, SetLink,
+};
 use locallibrary::settings::{self, Category, SCHEMA, SettingDef};
 use locallibrary::store::Store;
-use loclib_model::test_util::keys;
 use loclib_plugin::StrongRef;
 use serde_json::{Map, Value, json};
 use unicode_segmentation::UnicodeSegmentation;
@@ -287,12 +289,6 @@ fn assert_percent(p: &Value, x: f64) {
     }
 }
 
-/// A tempo as the record should have it: a whole BPM, 0 for anything below.
-fn assert_bpm(b: &Value, x: f64) {
-    let b = b.as_i64().unwrap();
-    assert!(b >= 0 && (b as f64 - x.max(0.0)).abs() <= 0.5, "{x} became {b}");
-}
-
 fn share() -> impl hegel::PrintableGenerator<f64> {
     hegel::one_of!(gs::floats::<f64>().min_value(0.0).max_value(1.0), gs::floats::<f64>())
 }
@@ -303,77 +299,39 @@ fn count(tc: &TestCase) -> Count {
     if tc.draw(gs::booleans()) { Count::Exact { count: n } } else { Count::AtLeast { at_least: n } }
 }
 
-/// A profile document as `profile::document` makes one: any sections, shares and tempos (even
-/// out of range), and lists within the Lexicon's limits, except the signature tracks, which can
-/// run past the 50 a record names.
+/// A profile document as `profile::document` makes one: any sections and shares (even out of
+/// range), and lists within the Lexicon's limits, except the players, which can run past the 16 a
+/// record lists.
 #[hegel::test_helper]
 fn document(tc: &TestCase) -> ProfileDocument {
     let some = || tc.draw(gs::booleans());
     let x = || tc.draw(share());
-    let tempo = || tc.draw(gs::floats::<f64>().min_value(-20.0).max_value(400.0));
     let shares = || {
         let names: Vec<String> = tc.draw(gs::vecs(gs::text().max_size(12)).max_size(10));
         names.into_iter().map(|name| DocShare { name, share: x() }).collect::<Vec<_>>()
     };
-    let key = || tc.draw(keys()).code();
     let opt = |v: f64| some().then_some(v);
     ProfileDocument {
         version: profile::DOCUMENT_VERSION,
         generated_at: time(tc),
         precision: if some() { Precision::Exact } else { Precision::Rounded },
-        basis: tc.draw(gs::sampled_from(vec![Basis::Plays, Basis::Sessions, Basis::Collection])),
-        headline: tc.draw(gs::optional(gs::text().max_size(120))),
-        tags: tc.draw(gs::vecs(gs::text().max_size(60)).max_size(20)),
+        basis: tc.draw(gs::sampled_from(vec![Basis::Plays, Basis::History, Basis::Library])),
         sets: some().then(|| DocSets {
             count: count(tc),
             since: tc.draw(gs::optional(gs::integers::<i32>().min_value(1950).max_value(2100))),
             median_tracks: tc.draw(gs::integers::<u64>().max_value(500)),
         }),
-        tempo: some().then(|| DocTempo { low: tempo(), high: tempo(), median: tempo() }),
-        arc: some().then(|| DocArc {
-            shape: tc.draw(gs::sampled_from(vec![
-                ArcShape::Builds,
-                ArcShape::Steady,
-                ArcShape::WindsDown,
-                ArcShape::Varies,
-            ])),
-            builds: x(),
-            steady: x(),
-            winds_down: x(),
-        }),
-        mixing: some().then(|| DocMixing { harmonic: opt(x()), smooth_tempo: opt(x()), genre_changes: opt(x()) }),
-        keys: some().then(|| DocKeys {
-            top: (0..tc.draw(gs::integers::<usize>().max_value(12))).map(|_| key()).collect(),
-            minor: opt(x()),
-        }),
         energy: some().then(|| DocEnergy { high: x(), mid: x(), low: x() }),
         genres: some().then(&shares),
-        labels: some().then(&shares),
         artists: some().then(&shares),
         era: some().then(|| DocEra {
             median_year: tc.draw(gs::optional(gs::integers::<i32>().min_value(1900).max_value(2100))),
             recent: opt(x()),
         }),
-        signature: some().then(|| {
-            let tracks = tc.draw(
-                gs::vecs(gs::tuples!(
-                    hegel::one_of!(gs::just(String::new()), gs::text().max_size(8)),
-                    gs::text().max_size(8)
-                ))
-                .max_size(60),
-            );
-            tracks.into_iter().map(|(artist, title)| DocTrack { artist, title }).collect()
-        }),
-        prep: some().then(|| DocPrep { hot_cues: x(), memory_cues: x(), loops: x() }),
-        collection: some().then(|| DocCollection { tracks: count(tc), playlists: count(tc) }),
-        style: some().then(|| {
-            tc.draw(gs::subsequences(&profile::STYLE_SETTINGS))
-                .into_iter()
-                .map(|k| {
-                    let def = settings::find(k).unwrap();
-                    (publish::camel(k), tc.draw(gs::sampled_from(def.choices)).id.to_string())
-                })
-                .collect()
+        library: some().then(|| DocLibrary { tracks: count(tc), playlists: count(tc) }),
+        players: some().then(|| {
+            let models: Vec<&str> = equipment::MODELS.iter().map(|m| m.name).collect();
+            tc.draw(gs::vecs(gs::sampled_from(models)).max_size(20)).into_iter().map(String::from).collect()
         }),
     }
 }
@@ -386,10 +344,9 @@ fn assert_count(v: &Value, c: Count) {
 }
 
 /// Whatever the document holds, its profile record fits the profile Lexicon and survives JSON:
-/// shares become whole percents and tempos whole BPM, counts keep whether they're exact, the
-/// signature names at most 50 tracks (an artist only when there is one), and a section the
-/// document leaves out stays out. A share over 100, a missing basis or more than 20 tags is
-/// refused.
+/// shares become whole percents, counts keep whether they're exact, at most 16 players are
+/// listed, and a section the document leaves out stays out. A share over 100, a missing basis or a
+/// section older versions wrote is refused.
 #[hegel::test(test_cases = 200)]
 fn prop_a_profile_record_fits_its_lexicon_whatever_the_document_holds(tc: TestCase) {
     let doc = document(&tc);
@@ -397,65 +354,32 @@ fn prop_a_profile_record_fits_its_lexicon_whatever_the_document_holds(tc: TestCa
     lexicon::validate(PROFILE, &r).unwrap();
     assert_eq!(serde_json::from_str::<Value>(&r.to_string()).unwrap(), r);
     assert_eq!(r["generatedAt"], publish::timestamp(doc.generated_at));
-    assert_eq!(r.get("headline").and_then(Value::as_str), doc.headline.as_deref());
-    let tags: Vec<Value> = doc.tags.iter().map(|t| json!({ "name": t })).collect();
-    assert_eq!(r.get("tags"), (!tags.is_empty()).then(|| json!(tags)).as_ref());
     let present = |field: &str, section: bool| assert_eq!(r.get(field).is_some(), section, "{field}");
     present("sets", doc.sets.is_some());
-    present("tempo", doc.tempo.is_some());
-    present("arc", doc.arc.is_some());
-    present("mixing", doc.mixing.is_some());
-    present("keys", doc.keys.is_some());
     present("energy", doc.energy.is_some());
     present("genres", doc.genres.is_some());
     present("era", doc.era.is_some());
-    present("signature", doc.signature.is_some());
-    present("prep", doc.prep.is_some());
-    present("collection", doc.collection.is_some());
-    present("style", doc.style.is_some());
+    present("library", doc.library.is_some());
+    present("players", doc.players.is_some());
     if let Some(s) = &doc.sets {
         assert_count(&r["sets"]["total"], s.count);
         assert_eq!(r["sets"].get("since").and_then(Value::as_i64), s.since.map(i64::from));
     }
-    if let Some(t) = &doc.tempo {
-        for (field, v) in [("low", t.low), ("high", t.high), ("median", t.median)] {
-            assert_bpm(&r["tempo"][field], v);
-        }
-    }
-    if let Some(a) = &doc.arc {
-        for (field, v) in [("builds", a.builds), ("steady", a.steady), ("windsDown", a.winds_down)] {
-            assert_percent(&r["arc"][field], v);
-        }
-    }
-    if let Some(m) = &doc.mixing {
-        for (field, v) in [("harmonic", m.harmonic), ("smoothTempo", m.smooth_tempo), ("genreChanges", m.genre_changes)]
-        {
-            match v {
-                Some(v) => assert_percent(&r["mixing"][field], v),
-                None => assert!(r["mixing"].get(field).is_none()),
-            }
-        }
-    }
-    if let Some(k) = &doc.keys {
-        assert_eq!(r["keys"]["top"], json!(k.top.iter().map(|key| json!({ "key": key })).collect::<Vec<_>>()));
-    }
-    for (field, list) in [("genres", &doc.genres), ("labels", &doc.labels), ("artists", &doc.artists)] {
+    for (field, list) in [("genres", &doc.genres), ("artists", &doc.artists)] {
         for (s, v) in list.iter().flatten().zip(r[field].as_array().into_iter().flatten()) {
             assert_eq!(v["name"], s.name);
             assert_percent(&v["share"], s.share);
         }
     }
-    if let Some(tracks) = &doc.signature {
-        let named = r["signature"].as_array().unwrap();
-        assert_eq!(named.len(), tracks.len().min(publish::SIGNATURE_LIMIT));
-        for (t, v) in tracks.iter().zip(named) {
-            let artist = (!t.artist.is_empty()).then(|| json!(t.artist));
-            assert_eq!((v.get("artist"), &v["title"]), (artist.as_ref(), &json!(t.title)));
-        }
+    if let Some(c) = &doc.library {
+        assert_count(&r["library"]["tracks"], c.tracks);
+        assert_count(&r["library"]["playlists"], c.playlists);
     }
-    if let Some(c) = &doc.collection {
-        assert_count(&r["collection"]["tracks"], c.tracks);
-        assert_count(&r["collection"]["playlists"], c.playlists);
+    if let Some(players) = &doc.players {
+        let published: Vec<&str> =
+            r["players"].as_array().unwrap().iter().map(|p| p["model"].as_str().unwrap()).collect();
+        let kept: Vec<&str> = players.iter().take(publish::PLAYERS_LIMIT).map(String::as_str).collect();
+        assert_eq!(published, kept);
     }
 
     let mut broken = r.clone();
@@ -468,9 +392,10 @@ fn prop_a_profile_record_fits_its_lexicon_whatever_the_document_holds(tc: TestCa
             broken.as_object_mut().unwrap().remove("basis");
             "missing basis"
         }
+        // A section older versions wrote isn't one locallibrary writes.
         _ => {
-            broken["tags"] = json!(vec![json!({ "name": "x" }); 21]);
-            "tags has 21 entries"
+            broken["tempo"] = json!({ "low": 122, "high": 128, "median": 125 });
+            "tempo isn't in the Lexicon"
         }
     };
     let err = lexicon::validate(PROFILE, &broken).unwrap_err().to_string();
@@ -511,6 +436,7 @@ fn entry(tc: &TestCase, i: usize, may_break: bool) -> (SetEntry, Option<&'static
     ));
     let e = SetEntry {
         title,
+        mix_name: tc.draw(gs::sampled_from(vec![String::new(), " Extended Mix ".into(), "m".repeat(129)])),
         artist: tc.draw(hegel::one_of!(
             gs::sampled_from(vec!["", "Bicep", "Four Tet", "Overmono"]).map(String::from),
             gs::text().max_size(10)
@@ -584,19 +510,26 @@ fn set(tc: &TestCase, may_break: bool) -> (Set, Vec<Named>, Vec<&'static str>) {
     if breaks("the partners") {
         with.extend((0..21).map(|i| Partner { name: format!("P{i}"), did: None }));
     }
-    let link = if breaks("the link") {
-        Some("mixcloud dot com".to_string())
+    let uris: Vec<String> = if breaks("a link") {
+        vec!["mixcloud dot com".to_string()]
     } else {
-        tc.draw(gs::optional(
-            gs::from_regex("[a-z0-9-]{1,12}").fullmatch(true).map(|s| format!("https://www.mixcloud.com/dj/{s}/")),
-        ))
+        let uri =
+            gs::from_regex("[a-z0-9-]{1,12}").fullmatch(true).map(|s| format!("https://www.mixcloud.com/dj/{s}/"));
+        tc.draw(gs::vecs(uri).max_size(LINK_LIMIT).unique(true))
     };
-    // The link's name goes out only with the link.
-    let link_name = if link.is_some() && breaks("the link's name") {
-        Some("n".repeat(65))
-    } else {
-        tc.draw(gs::optional(gs::text().max_size(64)))
-    };
+    let broken_name = !uris.is_empty() && breaks("a link's name");
+    let links: Vec<SetLink> = uris
+        .into_iter()
+        .enumerate()
+        .map(|(i, uri)| {
+            let name = if broken_name && i == 0 {
+                Some("n".repeat(65))
+            } else {
+                tc.draw(gs::optional(gs::text().max_size(64)))
+            };
+            SetLink { uri, name, from: tc.draw(gs::optional(gs::just("mixcloud:mix".to_string()))) }
+        })
+        .collect();
     let recording_record = if breaks("the recording's record") {
         Some(tc.draw(gs::sampled_from(vec![
             StrongRef { uri: "https://plyr.fm/track/1".into(), cid: CID.into() },
@@ -629,8 +562,7 @@ fn set(tc: &TestCase, may_break: bool) -> (Set, Vec<Named>, Vec<&'static str>) {
         country,
         event,
         with,
-        link,
-        link_name,
+        links,
         recording_record,
         recording: tc.draw(gs::booleans()).then(|| Recording {
             path: format!("/Users/dj/{PRIVATE}-REC.wav").into(),
@@ -679,11 +611,15 @@ fn assert_set_record(r: &Value, set: &Set, names: &[Named], hidden: &BTreeSet<us
         })
         .collect();
     assert_eq!(r.get("playedWith"), (!with.is_empty()).then(|| json!(with)).as_ref());
-    let link = |uri| match trimmed(&set.link_name) {
-        Some(name) => json!([{ "uri": uri, "name": name }]),
-        None => json!([{ "uri": uri }]),
-    };
-    assert_eq!(r.get("links"), trimmed(&set.link).map(link).as_ref());
+    let links: Vec<Value> = set
+        .links
+        .iter()
+        .map(|l| match trimmed(&l.name) {
+            Some(name) => json!({ "uri": l.uri.trim(), "name": name }),
+            None => json!({ "uri": l.uri.trim() }),
+        })
+        .collect();
+    assert_eq!(r.get("links"), (!links.is_empty()).then(|| json!(links)).as_ref());
     assert_eq!(
         r.get("recording"),
         set.recording_record.as_ref().map(|rec| json!({ "uri": rec.uri, "cid": rec.cid })).as_ref()
@@ -708,14 +644,20 @@ fn assert_set_record(r: &Value, set: &Set, names: &[Named], hidden: &BTreeSet<us
             continue;
         }
         let text = |s: &str| Some(s.trim()).filter(|s| !s.is_empty()).map(Value::from);
-        assert_eq!(t.get("title").cloned(), text(&e.title), "track {}", i + 1);
+        assert_eq!(t.get("trackName").cloned(), text(&e.title), "track {}", i + 1);
+        // The key it's known by everywhere, so readers group it with the same track in other sets.
+        let track_key = e.track_key().filter(|k| k.len() <= 4096);
+        assert_eq!(t.get("trackKey").and_then(Value::as_str), track_key.as_deref(), "track {}", i + 1);
+        let discriminant = text(&e.mix_name).filter(|d| d.as_str().is_some_and(|d| d.len() <= 128));
+        assert_eq!(t.get("trackDiscriminant").cloned(), discriminant);
+        assert_eq!(t.get("duration").cloned(), (e.duration_secs > 0).then(|| e.duration_secs.into()));
         assert_eq!(t.get("artist").cloned(), text(&e.artist));
         assert_eq!(t.get("isrc").and_then(Value::as_str), *isrc);
         assert_eq!(t.get("key").and_then(Value::as_str), *key);
         assert_eq!(t.get("startSeconds"), start.as_ref());
         let release = text(&e.album).filter(|a| a.as_str().is_some_and(|a| a.chars().count() <= 256));
         assert_eq!(t.get("releaseName").cloned(), release);
-        let mbid = |id: Option<Uuid>| id.map(|id| Value::from(id.to_string()));
+        let mbid = |id: Option<Uuid>| id.map(|id| Value::from(format!("mbid:{id}")));
         assert_eq!(t.get("recordingMbId").cloned(), mbid(e.musicbrainz.recording));
         assert_eq!(t.get("releaseMbId").cloned(), mbid(e.musicbrainz.release));
         // Artists one by one, as the profile counts them, when the credit names more than one or
@@ -733,7 +675,7 @@ fn assert_set_record(r: &Value, set: &Set, names: &[Named], hidden: &BTreeSet<us
                     .iter()
                     .enumerate()
                     .map(|(i, n)| match paired {
-                        true => json!({ "artistName": n, "artistMbId": ids[i].to_string() }),
+                        true => json!({ "artistName": n, "artistMbId": format!("mbid:{}", ids[i]) }),
                         false => json!({ "artistName": n }),
                     })
                     .collect();
@@ -828,7 +770,7 @@ fn prop_the_lexicon_check_refuses_each_break_and_takes_each_allowed_change(tc: T
                 ("unidentified", json!("yes"), "should be true or false"),
                 ("key", json!("10AB"), "is 4 bytes long"),
                 ("isrc", json!("GB"), "is 2 bytes long"),
-                ("title", json!(["Glue"]), "should be text"),
+                ("trackName", json!(["Glue"]), "should be text"),
             ]));
             r["tracks"][i][field] = value;
             Some(format!("tracks[{i}].{field} {why}"))
@@ -872,10 +814,12 @@ fn prop_the_lexicon_check_refuses_each_break_and_takes_each_allowed_change(tc: T
             None
         }
         15 if n > 0 => {
-            // As locallibrary writes it, or as early records have it.
-            let prefix = tc.draw(gs::sampled_from(vec!["", "mbid:"]));
-            r["tracks"][track()]["recordingMbId"] = format!("{prefix}c1a3e5c0-7b5e-4d51-9d0e-3c8b1f1f8a2b").into();
-            None
+            // As locallibrary and teal.fm write it; a bare UUID isn't the URI the Lexicon takes.
+            let i = track();
+            let bare = tc.draw(gs::booleans());
+            let prefix = if bare { "" } else { "mbid:" };
+            r["tracks"][i]["recordingMbId"] = format!("{prefix}c1a3e5c0-7b5e-4d51-9d0e-3c8b1f1f8a2b").into();
+            bare.then(|| format!("tracks[{i}].recordingMbId isn't a URI"))
         }
         16 if n > 0 => {
             let i = track();

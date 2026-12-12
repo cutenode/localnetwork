@@ -475,17 +475,9 @@ deny contains msg if {
 }
 
 # The steps that install apt packages, in a workflow's jobs or a composite action's.
-apt_steps contains {"path": path, "step": step} if {
-	some path in lib.paths(".github/workflows/*.yml")
-	some job in lib.file(path).jobs
-	some step in object.get(job, "steps", [])
-	step.uses == "./.github/actions/apt-packages"
-}
-
-apt_steps contains {"path": path, "step": step} if {
-	some path in lib.paths(".github/actions/*/action.yml")
-	some step in object.get(object.get(lib.file(path), "runs", {}), "steps", [])
-	step.uses == "./.github/actions/apt-packages"
+apt_steps contains s if {
+	some s in lib.steps
+	s.step.uses == "./.github/actions/apt-packages"
 }
 
 # locallibrary-cache.yml warms each set of apt packages by reading the steps' `packages`, so each is

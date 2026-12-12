@@ -479,3 +479,53 @@ fn prop_a_session_shared_by_name_is_refused_naming_each(tc: TestCase) {
         (got, same) => panic!("{q}: {got:?} for {} sessions so named", same.len()),
     }
 }
+
+fn link(uri: &str, from: Option<&str>) -> SetLink {
+    SetLink { uri: uri.into(), name: from.map(|f| f.to_uppercase()), from: from.map(String::from) }
+}
+
+/// Publishing to a second destination keeps the first one's link; publishing there again
+/// replaces its own, after the ones the DJ added, and a link given twice is kept once.
+#[test]
+fn each_destination_keeps_one_link_beside_the_ones_added() {
+    let mut s = set("3m2abcdefgh22", "2026-10-03", Some("Friday"));
+    s.links = vec![link("https://radio.example/friday", None)];
+    s.keep_link(link("https://mixcloud.com/dj/friday/", Some("mixcloud:mix"))).unwrap();
+    s.keep_link(link("https://youtube.com/watch?v=1", Some("youtube:video"))).unwrap();
+    s.keep_link(link("https://mixcloud.com/dj/friday-2/", Some("mixcloud:mix"))).unwrap();
+    let uris: Vec<&str> = s.links.iter().map(|l| l.uri.as_str()).collect();
+    assert_eq!(
+        uris,
+        ["https://radio.example/friday", "https://mixcloud.com/dj/friday-2/", "https://youtube.com/watch?v=1"]
+    );
+    // A destination's link at an address the DJ added takes its place.
+    s.keep_link(link("https://radio.example/friday", Some("archive:item"))).unwrap();
+    assert_eq!(s.links[0], link("https://radio.example/friday", Some("archive:item")));
+    assert_eq!(s.links.len(), 3);
+    #[cfg(feature = "account")]
+    {
+        let record = crate::publish::set_record(&s, &Default::default(), None, chrono::Utc::now());
+        assert_eq!(record["links"].as_array().unwrap().len(), 3, "{record}");
+    }
+}
+
+/// An 11th link is refused, before anything's published and as it's kept, and changes nothing.
+#[test]
+fn a_set_keeps_at_most_ten_links() {
+    let mut s = set("3m2abcdefgh22", "2026-10-03", Some("Friday"));
+    s.links = (0..LINK_LIMIT).map(|i| link(&format!("https://added.example/{i}"), None)).collect();
+    let before = s.links.clone();
+    assert!(s.has_room_for("mixcloud:mix").is_err());
+    let e = s.keep_link(link("https://mixcloud.com/dj/friday/", Some("mixcloud:mix"))).unwrap_err();
+    assert_eq!(
+        e.to_string(),
+        "the set has 10 links, as many as it can publish: take one off first (`sets edit --link`)"
+    );
+    assert_eq!(s.links, before);
+    // Its own link replaced, or one at an address it has, still fits.
+    s.links[9] = link("https://mixcloud.com/dj/friday/", Some("mixcloud:mix"));
+    s.has_room_for("mixcloud:mix").unwrap();
+    s.keep_link(link("https://mixcloud.com/dj/friday-2/", Some("mixcloud:mix"))).unwrap();
+    s.keep_link(link("https://added.example/0", Some("archive:item"))).unwrap();
+    assert_eq!(s.links.len(), LINK_LIMIT);
+}

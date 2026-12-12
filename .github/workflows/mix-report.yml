@@ -42,8 +42,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/pnpm-install
       - run: pnpm --filter localnetwork fixtures:mix
       - name: The checked-in fixture is current
         run: git diff --exit-code -I '"analysedAt"' -- apps/web/src/lib/mix/fixtures

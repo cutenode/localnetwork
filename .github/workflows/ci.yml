@@ -337,6 +337,7 @@ jobs:
               - 'tools/oxlint/**'
               - '.github/workflows/web-ci.yml'
               - '.github/actions/web-install/**'
+              - '.github/actions/pnpm-install/**'
               # scripts/lib/screenshots-pull.test.ts reads it.
               - '.github/workflows/web-screenshots.yml'
               # scripts/lib/fuzz.test.ts reads web_fuzz below.
@@ -396,6 +397,7 @@ jobs:
               - '.node-version'
               - '.github/workflows/web-ci.yml'
               - '.github/actions/web-install/**'
+              - '.github/actions/pnpm-install/**'
               - '!apps/web/{README.md,docs/**,fuzz/**,lighthouse/**,.oxlintrc.json}'
               - '!apps/web/**/*.test.ts'
               - '!apps/web/**/*.stories.svelte'
@@ -427,6 +429,7 @@ jobs:
               - '.dockerignore'
               - '.github/workflows/web-ci.yml'
               - '.github/actions/web-install/**'
+              - '.github/actions/pnpm-install/**'
               - '!apps/web/{README.md,docs/**,fuzz/**,lighthouse/**,.oxlintrc.json}'
               - '!apps/web/{src,scripts}/**/*.test.ts'
               - '!apps/web/**/*.stories.svelte'
@@ -469,6 +472,7 @@ jobs:
               - '.node-version'
               - '.github/workflows/web-ci.yml'
               - '.github/actions/web-install/**'
+              - '.github/actions/pnpm-install/**'
               - '!apps/web/**/*.test.ts'
               - '!apps/web/**/*.spec.ts'
               - '!apps/web/**/*.stories.svelte'
@@ -506,6 +510,7 @@ jobs:
               - '.node-version'
               - '.github/workflows/web-ci.yml'
               - '.github/actions/web-install/**'
+              - '.github/actions/pnpm-install/**'
               - '.github/actions/fuzz-artifact/**'
             # What the HappyView deploy sends (happyview-deploy.yml, which web-ci.yml calls on main): the project, our
             # lexicons and the taxonomy its copy step writes into it (scripts/happyview-project.ts and the files it reads
@@ -526,6 +531,7 @@ jobs:
               - '.github/workflows/web-ci.yml'
               - '.github/workflows/happyview-deploy.yml'
               - '.github/actions/web-install/**'
+              - '.github/actions/pnpm-install/**'
             localtoolbox:
               - 'apps/localtoolbox/**'
               - '.github/ISSUE_TEMPLATE/localtoolbox-bug.yml'
@@ -539,6 +545,7 @@ jobs:
               - 'patches/**'
               - '.node-version'
               - '.github/workflows/localtoolbox-ci.yml'
+              - '.github/actions/pnpm-install/**'
               - '.github/actions/main-artifact/**'
               - '.github/actions/size-report/**'
               - '.github/actions/pr-comment/**'
@@ -562,6 +569,7 @@ jobs:
               - 'patches/**'
               - '.node-version'
               - '.github/workflows/atstore-ci.yml'
+              - '.github/actions/pnpm-install/**'
             # The mix report's writer and its reader in the web app. The writer is locallibrary's
             # CLI, built from the workspace (scripts/mix-fixture.ts runs it on rekordcrate's demo
             # tracks), so it's every Rust crate the CLI builds from: the plugins it links and the
@@ -596,6 +604,7 @@ jobs:
               - 'packages/tokens/colors.json'
               - 'packages/tokens/mix.json'
               - '.github/workflows/mix-report.yml'
+              - '.github/actions/pnpm-install/**'
               - '!**/*.md'
               # Not the tests' fixtures: the demo tracks it runs on are among them.
               - '!**/{tests,testing,test_util,screens,props}.rs'

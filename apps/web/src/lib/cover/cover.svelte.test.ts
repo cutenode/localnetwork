@@ -1,0 +1,168 @@
+import { cdp } from 'vitest/browser';
+import { afterEach, describe, expect, it } from 'vitest';
+import { render } from 'vitest-browser-svelte';
+import Cover from './Cover.svelte';
+import { COVER_STYLES, coverStill, defaultCover, drawCover, seedFor, type CoverSpec } from './render.ts';
+
+/** `spec` drawn at 300 by 200, as its pixels. */
+function pixels(spec: CoverSpec) {
+	const c = document.createElement('canvas');
+	c.width = 300;
+	c.height = 200;
+	const g = c.getContext('2d', { willReadFrequently: true })!;
+	drawCover(g, 300, 200, spec);
+
+	return Array.from(g.getImageData(0, 0, 300, 200).data);
+}
+
+const read = (canvas: HTMLCanvasElement) => {
+	const g = canvas.getContext('2d', { willReadFrequently: true })!;
+
+	return Array.from(g.getImageData(0, 0, canvas.width, canvas.height).data);
+};
+
+const frames = (n: number) =>
+	new Promise<void>((done) => {
+		const next = (left: number) => (left ? requestAnimationFrame(() => next(left - 1)) : done());
+		next(n);
+	});
+
+describe('drawCover', () => {
+	it.each(COVER_STYLES)('draws %s the same twice from the same seed, and differently from another', async (style) => {
+		await document.fonts.ready;
+
+		expect(pixels({ style, seed: 42 })).toEqual(pixels({ style, seed: 42 }));
+		expect(pixels({ style, seed: 42 })).not.toEqual(pixels({ style, seed: 43 }));
+	});
+
+	it('takes its colors from the rekordbox names it is given', () => {
+		expect(pixels({ style: 'dither', seed: 7, colors: ['pink', 'aqua'] })).not.toEqual(
+			pixels({ style: 'dither', seed: 7, colors: ['red', 'blue'] })
+		);
+		expect(pixels({ style: 'dither', seed: 7, colors: ['pink', 'aqua'] })).toEqual(
+			pixels({ style: 'dither', seed: 7, colors: ['pink', 'aqua'] })
+		);
+	});
+});
+
+describe('defaultCover', () => {
+	it('is Dither, seeded the same from the same record key, with at most two colors', () => {
+		expect(defaultCover('3lbq2w7a2xk2c')).toEqual({ style: 'dither', seed: seedFor('3lbq2w7a2xk2c') });
+		expect(defaultCover('3lbq2w7a2xk2c').seed).not.toBe(defaultCover('3lbq2w7a2xk2d').seed);
+		expect(defaultCover('x', ['pink', 'aqua', 'red']).colors).toEqual(['pink', 'aqua']);
+	});
+});
+
+describe('coverStill', () => {
+	it('saves a thumbnail at exactly 1:1 and a header at exactly 3:2', () => {
+		const thumbnail = coverStill({ style: 'glow', seed: 1 }, 'thumbnail', 600);
+		const header = coverStill({ style: 'glow', seed: 1 }, 'header', 600);
+
+		expect([thumbnail.width, thumbnail.height]).toEqual([600, 600]);
+		expect([header.width, header.height]).toEqual([600, 400]);
+	});
+});
+
+describe('Cover', () => {
+	it('is hidden from screen readers and drawn at its kind of ratio', async () => {
+		const { container } = await render(Cover, {
+			cover: { style: 'dither', seed: 3 },
+			kind: 'thumbnail',
+			class: 'w-40'
+		});
+
+		const canvas = container.querySelector('canvas')!;
+		await frames(2);
+
+		expect(canvas).toHaveAttribute('aria-hidden', 'true');
+		expect(canvas).toHaveClass('aspect-square');
+		expect(read(canvas).some((v, i) => i % 4 !== 3 && v > 0)).toBe(true);
+	});
+
+	it('holds still under the pointer when `still` is set', async () => {
+		const { container } = await render(Cover, { cover: { style: 'spectrum', seed: 3 }, still: true, class: 'w-80' });
+		const canvas = container.querySelector('canvas')!;
+		await frames(2);
+		const before = read(canvas);
+		const box = canvas.getBoundingClientRect();
+		canvas.dispatchEvent(
+			new PointerEvent('pointermove', { clientX: box.left + box.width * 0.2, clientY: box.top + 10, bubbles: true })
+		);
+		await frames(20);
+
+		expect(read(canvas)).toEqual(before);
+	});
+
+	it('leans toward the pointer when it may move', async () => {
+		const { container } = await render(Cover, { cover: { style: 'spectrum', seed: 3 }, class: 'w-80' });
+		const canvas = container.querySelector('canvas')!;
+		await frames(2);
+		const before = read(canvas);
+		const box = canvas.getBoundingClientRect();
+		canvas.dispatchEvent(
+			new PointerEvent('pointermove', { clientX: box.left + box.width * 0.2, clientY: box.top + 10, bubbles: true })
+		);
+		await frames(20);
+
+		expect(read(canvas)).not.toEqual(before);
+	});
+});
+
+describe('Cover in motion', () => {
+	const reducedMotion = (value: 'reduce' | 'no-preference') =>
+		cdp().send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
+
+	afterEach(() => reducedMotion('no-preference'));
+
+	/** A spectrum cover, drawn, with what it looks like at rest and a way to point at it. */
+	async function spectrum() {
+		const { container } = await render(Cover, { cover: { style: 'spectrum', seed: 3 }, class: 'w-80' });
+		const canvas = container.querySelector('canvas')!;
+		await frames(2);
+		const box = canvas.getBoundingClientRect();
+
+		const point = () =>
+			canvas.dispatchEvent(
+				new PointerEvent('pointermove', { clientX: box.left + box.width * 0.2, clientY: box.top + 10, bubbles: true })
+			);
+
+		return { canvas, rest: read(canvas), point };
+	}
+
+	it('eases back to how it looks at rest once the pointer leaves', async () => {
+		const { canvas, rest, point } = await spectrum();
+		point();
+		await frames(20);
+		expect(read(canvas)).not.toEqual(rest);
+
+		canvas.dispatchEvent(new PointerEvent('pointerleave'));
+		// Each frame closes 12% of the gap, so it's within 1% of rest, and settles there, in under 40.
+		await frames(60);
+
+		expect(read(canvas)).toEqual(rest);
+	});
+
+	it('stops drawing once it has settled under a pointer that stopped', async () => {
+		const { canvas, point } = await spectrum();
+		point();
+		// Each frame closes 12% of the gap to the pointer's lean, so it's within 0.1% of it in under 60.
+		await frames(90);
+		// A mark of the test's own, which the cover would paint over if it were still drawing.
+		const g = canvas.getContext('2d')!;
+		g.fillStyle = '#00ff00';
+		g.fillRect(0, 0, 4, 4);
+		const marked = read(canvas);
+		await frames(10);
+
+		expect(read(canvas)).toEqual(marked);
+	});
+
+	it('holds still under the pointer with reduced motion', async () => {
+		await reducedMotion('reduce');
+		const { canvas, rest, point } = await spectrum();
+		point();
+		await frames(20);
+
+		expect(read(canvas)).toEqual(rest);
+	});
+});

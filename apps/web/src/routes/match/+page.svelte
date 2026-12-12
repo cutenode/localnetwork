@@ -45,7 +45,7 @@
 	</div>
 
 	<div class="grid items-start gap-6 lg:grid-cols-[22rem_minmax(0,1fr)] lg:gap-10">
-		<form method="GET" class="card flex flex-col gap-4 p-5 lg:sticky lg:top-20">
+		<form method="GET" class="card flex flex-col gap-4 p-5 lg:sticky lg:top-below-header">
 			<input type="hidden" name="go" value="1" />
 			<h2 class="text-emphasis">Your show</h2>
 			<div>

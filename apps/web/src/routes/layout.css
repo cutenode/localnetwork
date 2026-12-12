@@ -73,6 +73,14 @@ html:has([data-form-actions]) {
 	scroll-padding-bottom: 6rem;
 }
 
+/* The phone menu drops down from the header, and on a short window the edit bar would cover its last rows, so the bar
+   steps aside while the menu is open (LOC-1406). */
+html:has([data-site-menu]) [data-edit-bar] {
+	@variant max-lg {
+		display: none;
+	}
+}
+
 /* Loading placeholders hold still for people who ask for less motion. */
 @media (prefers-reduced-motion: reduce) {
 	.animate-pulse {

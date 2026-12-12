@@ -23,6 +23,7 @@ use loclib_rekordbox_db::masterdb::{self, CloudFolders, Collection, CollectionIn
 
 /// Which `master.db` to read, and how.
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct CollectionRef {
     /// Default: `$LOCALLIBRARY_MASTERDB`, else rekordbox's own (see [`masterdb::default_path`]).
     #[serde(default)]
@@ -80,6 +81,7 @@ pub fn collection_library(req: &CollectionRef) -> Result<CollectionView> {
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct CollectionDiffRequest {
     #[serde(flatten)]
     pub collection: CollectionRef,
@@ -162,6 +164,7 @@ fn diff_drive(
 mod tests;
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct CollectionExportRequest {
     #[serde(flatten)]
     pub collection: CollectionRef,

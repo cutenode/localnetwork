@@ -71,6 +71,11 @@
 	--text-heading--line-height: 1.2;
 	--text-heading--letter-spacing: -0.01em;
 	--text-heading--font-weight: 400;
+	/* The header's wordmark and links, set in the title face, the same size on every screen. */
+	--text-nav: 1.0625rem;
+	/* The initials on the biggest Monogram, a project page's stand-in photo: monogram on a phone, monogram-lg above. */
+	--text-monogram: 1.75rem;
+	--text-monogram-lg: 2.5rem;
 	--text-title: clamp(1.75rem, 3.4vw, 3rem);
 	--text-title--line-height: 1.02;
 	--text-title--letter-spacing: -0.03em;

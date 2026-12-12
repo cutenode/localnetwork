@@ -95,7 +95,7 @@ How the plugins in `plugins/`, and any a developer gives for one run, end up in 
 flowchart TD
     folders["plugins/ID, plugins/accounts/ID"] --> build["build.rs writes the table:<br/>each manifest and how it serves"]
     build --> specs["Compiled in. A spec for each:<br/>run this binary, plugin serve ID"]
-    dev["--dev-plugin MANIFEST:PROGRAM,<br/>or LOCALLIBRARY_DEV_PLUGINS"] --> rules{"Its manifest keeps<br/>a third party's rules?"}
+    dev["--dev-plugin MANIFEST[:PROGRAM],<br/>or LOCALLIBRARY_DEV_PLUGINS"] --> rules{"Its manifest keeps<br/>a third party's rules?"}
     rules -->|no| fail["The run fails, saying why"]
     rules -->|yes| given["A spec: run that program"]
     specs --> check{"Debug builds, or plugins<br/>given: a clash?"}

@@ -251,7 +251,7 @@ fn an_id_in_flight_is_refused_until_its_response() {
 #[test]
 fn initialize_describes_the_sidecar() {
     let mut s = Sidecar::start();
-    let v = s.call(1, "initialize", json!({ "client": "test" }))["result"].clone();
+    let v = s.call(1, "initialize", json!({}))["result"].clone();
     assert_eq!(v["protocol"], 1, "{v}");
     assert_eq!(v["version"], env!("CARGO_PKG_VERSION"));
     let has = |list: &Value, x: &str| list.as_array().unwrap().contains(&json!(x));
@@ -857,6 +857,50 @@ fn errors_say_why_and_what_would_resolve_them() {
     assert_eq!((&anyway["overwrite_archive"], &anyway["left"]), (&json!(true), &json!(a)));
     let plan = s.call(8, "sync.plan", anyway.clone());
     assert!(plan["result"]["plan_id"].is_string(), "{plan}");
+    assert!(s.exit().success());
+}
+
+/// A key a method doesn't take is refused as `invalid_params`, with `fields.path` naming it at the
+/// top of the params or inside them, rather than dropped: a misspelt option can't pass for one
+/// that took. Methods that write still take `overwrite_archive`, an apply by plan id included, and
+/// a method without params takes `{}` or none, as before.
+#[test]
+fn keys_a_method_doesnt_take_are_refused_by_name() {
+    let mut s = Sidecar::start();
+    let root = s.root().to_path_buf();
+    let (a, b) = (demo_drive(&root, "A"), demo_drive(&root, "B"));
+    let refused = |v: &Value, path: &str| {
+        assert_eq!((kind(v), &v["error"]["data"]["fields"]["path"]), (&json!("invalid_params"), &json!(path)), "{v}");
+        assert!(
+            v["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains(&format!("unknown field `{}`", path.rsplit('.').next().unwrap())),
+            "{v}"
+        );
+    };
+    refused(&s.call(1, "tracks.query", json!({ "drive": a, "bogus": 1 })), "bogus");
+    assert!(s.call(2, "tracks.query", json!({ "drive": a }))["result"]["total"].is_u64());
+    let moves = json!([{ "from": 0, "to": 1 }, { "from": 1, "to": 0, "bogus": 1 }]);
+    refused(&s.call(3, "sets.edit", json!({ "set": "x", "moves": moves })), "moves[1].bogus");
+    let delete = json!({ "op": "delete", "cue": "all", "bogus": 1 });
+    refused(&s.call(3, "cues.plan", json!({ "drive": a, "edit": delete })), "edit.bogus");
+    refused(&s.call(4, "edit.plan", json!({ "drive": a, "edits": [], "overwrite_archve": true })), "overwrite_archve");
+    refused(&s.call(5, "sync.plan", json!({ "left": a, "right": b, "keepExtra": true })), "keepExtra");
+    let plan = s.call(6, "edit.plan", json!({ "drive": a, "edits": [], "overwrite_archive": true }));
+    let id = plan["result"]["plan_id"].clone();
+    assert!(id.is_string(), "{plan}");
+    refused(&s.call(7, "edit.apply", json!({ "plan_id": id, "bogus": true })), "bogus");
+    assert!(s.call(8, "edit.apply", json!({ "plan_id": id, "overwrite_archive": false }))["error"].is_null());
+    for method in ["version", "initialize", "jobs.list", "events.unsubscribe"] {
+        refused(&s.call(9, method, json!({ "client": "test" })), "client");
+        assert!(s.call(10, method, json!({}))["error"].is_null(), "{method}");
+        s.write(format!("{}\n", json!({ "jsonrpc": "2.0", "id": 11, "method": method })).as_bytes());
+        assert!(s.reply_to(json!(11))["error"].is_null(), "{method}");
+    }
+    // A method that writes and takes nothing else takes the options alone.
+    refused(&s.call(12, "store.gc.plan", json!({ "client": "test" })), "client");
+    assert_ne!(kind(&s.call(13, "store.gc.plan", json!({ "overwrite_archive": true }))), "invalid_params");
     assert!(s.exit().success());
 }
 
