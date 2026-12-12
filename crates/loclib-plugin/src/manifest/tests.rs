@@ -200,13 +200,15 @@ fn only_built_in_plugins_give_operations_a_cli_place() {
 fn every_rule_a_manifest_breaks_is_listed() {
     let mut m = Manifest::parse(ECHO).unwrap();
     m.version = "one".into();
-    m.capabilities.push(Capability::LibraryDeleteUnbacked);
+    ask(&mut m.capabilities, Capability::LibraryDeleteUnbacked);
     m.contributes.commands[0].cli = Some("say".into());
     let problems: Vec<String> = m.problems(false).iter().map(ToString::to_string).collect();
     assert_eq!(problems.len(), 3, "{problems:?}");
     assert!(problems[0].starts_with("version: "), "{problems:?}");
-    let unbacked =
-        format!("capabilities[{}]: only plugins locallibrary ships delete without a backup", m.capabilities.len() - 1);
+    let unbacked = format!(
+        "capabilities[{}]: only plugins locallibrary ships delete without a backup",
+        m.capabilities.needs().len() - 1
+    );
     assert_eq!(problems[1], unbacked);
     let name = &m.contributes.commands[0].name;
     assert_eq!(problems[2], cli_refused("contributes.commands[0].cli", &m.id, name));
@@ -232,8 +234,8 @@ fn prop_every_mistake_a_manifest_has_is_listed(tc: TestCase) {
         expected.push("protocol".into());
     }
     if tc.draw(gs::booleans()) {
-        expected.push(format!("capabilities[{}]", m.capabilities.len()));
-        m.capabilities.push(Capability::LibraryDeleteUnbacked);
+        expected.push(format!("capabilities[{}]", m.capabilities.needs().len()));
+        ask(&mut m.capabilities, Capability::LibraryDeleteUnbacked);
     }
     let found: Vec<String> = (m.problems(false).into_iter())
         .map(|e| match e {
