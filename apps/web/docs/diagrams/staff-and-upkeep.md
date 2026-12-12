@@ -90,7 +90,7 @@ What each part of the staff console changes. Changes to records go in the audit 
 ```mermaid
 flowchart LR
   Console["Staff console"]
-  Console -- "/admin/requests" --> T1["Decision, and the performer<br/>or listing it publishes"]
+  Console -- "/admin/requests" --> T1["Decision, and the listing<br/>or claim it approves"]
   Console -- "/admin/listings/[did]" --> T3["Deletes listing.profile"]
   Console -- "/admin/spaces" --> T4["People records,<br/>list and unlist"]
   Console -- "/admin/staff" --> T5["staff.role with a moderator's grants,<br/>and membership of the four root spaces"]
@@ -100,18 +100,18 @@ flowchart LR
   Console -- "/admin/audit" --> T8["Read only: filter, verify<br/>the chain, export JSONL"]
 ```
 
-Source: [`src/routes/admin/+layout.server.ts`](../../src/routes/admin/+layout.server.ts), [`src/lib/server/services/staff.ts`](../../src/lib/server/services/staff.ts), [`src/lib/server/services/flags.ts`](../../src/lib/server/services/flags.ts), [`src/lib/server/services/verifications.ts`](../../src/lib/server/services/verifications.ts), [`src/lib/server/services/project-admin.ts`](../../src/lib/server/services/project-admin.ts), [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts)
+Source: [`src/routes/admin/+layout.server.ts`](../../src/routes/admin/+layout.server.ts), [`src/lib/server/services/staff.ts`](../../src/lib/server/services/staff.ts), [`src/lib/server/services/flags.ts`](../../src/lib/server/services/flags.ts), [`src/lib/server/services/verifications.ts`](../../src/lib/server/services/verifications.ts), [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts)
 
 ## Bluesky verifications
 
-How an admin verifies a manager's account from the root. Apps that trust the root show a badge while the handle and display name still match.
+How an admin verifies a performer's account from the root. Apps that trust the root show a badge while the handle and display name still match.
 
 ```mermaid
 flowchart TD
-  Claim["An approved claim from the act's<br/>own account or a member, or on an<br/>unclaimed DJ that says it's them"] -- "link" --> Verify["/admin/verifications"]
+  Claim["An approved claim on an<br/>unclaimed DJ that says it's them"] -- "link" --> Verify["/admin/verifications"]
   Verify --> Admin["requireAdmin: 403 for anyone else"]
-  Admin --> Who["Manages a performer,<br/>or is verified already?"]
-  Who -- "no" --> Refused["Only project managers can be verified"]
+  Admin --> Who["Performs here,<br/>or is verified already?"]
+  Who -- "no" --> Refused["Only performers can be verified"]
   Who -- "yes" --> Live["Handle from their DID document,<br/>display name from HappyView"]
   Live -- "either is missing,<br/>or nothing changed" --> Stop["Error on the form"]
   Live --> Write["Root writes the verification,<br/>a re-issue over the version HappyView serves"]

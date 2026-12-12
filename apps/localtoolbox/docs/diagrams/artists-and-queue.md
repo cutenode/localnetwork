@@ -201,8 +201,8 @@ flowchart LR
   Down["downloads<br/>email, name, mark"]
   Badges["search badges<br/>switches, sites you add"]
   Look["appearance<br/>theme, title case"]
-  Data["your data"]
   About["about<br/>version, report a bug"]
+  Data["your data"]
   Settings[("settings<br/>chrome.storage.local")]
   Prefs[("pref keys<br/>localStorage")]
   Content["Content script, in every tab"]
@@ -216,8 +216,8 @@ flowchart LR
   Badges --> Prefs
   Look --> Prefs
   Prefs --> Pages
-  Data <--> File
   About --> Bug
+  Data <--> File
 ```
 
 Source: [`src/lib/components/SettingsSheet.svelte`](../../src/lib/components/SettingsSheet.svelte), [`src/lib/settings.svelte.ts`](../../src/lib/settings.svelte.ts), [`src/lib/downloader.svelte.ts`](../../src/lib/downloader.svelte.ts), [`src/lib/search-sites.svelte.ts`](../../src/lib/search-sites.svelte.ts), [`src/lib/components/SearchSiteForm.svelte`](../../src/lib/components/SearchSiteForm.svelte), [`src/lib/components/StateTransfer.svelte`](../../src/lib/components/StateTransfer.svelte), [`src/lib/bug-report.ts`](../../src/lib/bug-report.ts)

@@ -32,7 +32,6 @@ const base: PageProps['data'] = {
 	pendingRequests: 0,
 	unread: 0,
 	sections: Promise.resolve({ performer: true, promoter: false }),
-	projects: Promise.resolve([]),
 	waiting: 0,
 	needs: [],
 	access: Promise.resolve([]),

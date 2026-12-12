@@ -2,7 +2,6 @@ import { AtUri, isValidAtUri, isValidDid } from '@atproto/syntax';
 import type { DjActivity } from '#lib/dj.ts';
 import { COLLECTION } from '#lib/nsid.ts';
 import type { ProfileView, ProjectView } from '#lib/types.ts';
-import type { RequestService } from './services/requests';
 
 /**
  * The records behind a page, for its at-tags. Canonical is the record whose deletion takes the page down, alternate a
@@ -29,22 +28,13 @@ export const byDid = (uris: (string | undefined)[]) => [
 ];
 
 /**
- * A performer's page's records: the project by default. Its authors are the managers who asked to manage it
- * themselves, so nobody an admin named without asking is credited with it.
+ * A project page's records: the project by default. It credits no author: nobody asks to manage a project any more,
+ * and its managers may be ones an admin named without asking.
  */
-export async function projectRecords(
-	requests: Pick<RequestService, 'joinedManagers'>,
-	project: Pick<ProjectView, 'uri' | 'managers'>,
+export const projectRecords = (
+	project: Pick<ProjectView, 'uri'>,
 	{ canonical = project.uri, alternate = [] }: { canonical?: string; alternate?: (string | undefined)[] } = {}
-): Promise<PageRecords> {
-	const joined = await requests.joinedManagers(project);
-
-	return {
-		canonical: byDid([canonical]),
-		alternate: byDid(alternate),
-		author: byDid(project.managers.filter((did) => joined.has(did)).map((did) => `at://${did}`))
-	};
-}
+): PageRecords => ({ canonical: byDid([canonical]), alternate: byDid(alternate), author: [] });
 
 /**
  * The managers' DJ stats records, when they're already at hand. Streamed ones are left out rather than waited for:

@@ -373,7 +373,7 @@ impl App {
         if self.show_tags_column {
             self.read_my_tags();
         }
-        if !self.field_columns.is_empty() {
+        if !self.field_columns.is_empty() || AnalyzedRoles::any_installed() {
             self.read_fields();
         }
     }

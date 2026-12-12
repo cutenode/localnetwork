@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { Bookmark, BookmarkCheck, CalendarPlus, Clock, ExternalLink, Flag, Lock, MapPin, Users } from '@lucide/svelte';
+	import { Bookmark, BookmarkCheck, CalendarPlus, Clock, ExternalLink, Lock, MapPin, Users } from '@lucide/svelte';
 	import { page } from '$app/state';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import BookingDetails from '#lib/components/BookingDetails.svelte';
@@ -9,14 +9,12 @@
 	import FollowButton from '#lib/components/FollowButton.page-only.svelte';
 	import FormMessage from '#lib/components/FormMessage.svelte';
 	import Handle from '#lib/components/Handle.svelte';
-	import ManageLink from '#lib/components/ManageLink.svelte';
 	import MixList from '#lib/components/MixList.svelte';
 	import PreviewBanner from '#lib/components/PreviewBanner.svelte';
 	import PerformerFacts from '#lib/components/PerformerFacts.svelte';
 	import SignInAgain from '#lib/components/SignInAgain.svelte';
 	import StatusPill from '#lib/components/StatusPill.svelte';
 	import { formatDate, kindLabel, placeLabel } from '#lib/format.ts';
-	import { requestHref } from '#lib/requests.ts';
 	import { LINK_KINDS, labelFor } from '#lib/taxonomy/options.ts';
 	import Tag from '#lib/ui/Tag.svelte';
 	import type { PageProps } from './$types';
@@ -77,19 +75,13 @@
 					<button class="btn-secondary">{#if data.saved}<BookmarkCheck class="size-4" />Saved{:else}<Bookmark class="size-4" />Save{/if}</button>
 				</form>
 			{/if}
-			<ManageLink {viewer} {project} />
-			{#if viewer && !data.isManager && !data.pendingClaim && project.status !== 'archived'}
-				<a href="/dashboard/claim/{project.slug}" class="btn-ghost"><Flag class="size-4" />{claimed ? 'Request to co-manage' : 'Claim this project'}</a>
-			{/if}
 		</div>
 	</div>
 </div>
 
-{#if form || data.pendingClaim || data.pendingUpdate}
+{#if form}
 	<div class="container-page mt-6 flex flex-col gap-3">
 		{#if form?.reauth && form.error && viewer}<SignInAgain did={viewer.did} next={page.url.pathname} error={form.error} />{:else}<FormMessage {form} />{/if}
-		{#if data.pendingClaim}<p class="notice">Your claim is waiting for a moderator. <a class="link" href={requestHref(data.pendingClaim)}>View review request</a></p>{/if}
-		{#if data.pendingUpdate}<p class="notice">Your proposed changes are waiting for review. <a class="link" href={requestHref(data.pendingUpdate)}>View review request</a></p>{/if}
 	</div>
 {/if}
 
@@ -178,7 +170,7 @@
 			{#if data.managers.length}
 				<ul class="flex flex-col gap-1.5">{#each data.managers as manager (manager.did)}<li><Handle account={manager} /></li>{/each}</ul>
 			{:else}
-				<p class="text-muted">Nobody yet. Listed by Local Network staff.{#if viewer && project.status !== 'archived'}{' '}<a class="link" href="/dashboard/claim/{project.slug}">Is this you?</a>{/if}</p>
+				<p class="text-muted">Nobody yet. Listed by Local Network staff.</p>
 			{/if}
 		</section>
 		<div class="flex flex-col gap-1.5 px-1 text-caption text-fg-subtle">

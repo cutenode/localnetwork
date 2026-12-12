@@ -230,7 +230,7 @@ pub fn playing_in(lib: Library, analysis: TrackAnalysis) -> (App, TempDir) {
         root,
         analysis,
         waves: Default::default(),
-        from_plugins: None,
+        filled: Default::default(),
         art: None,
         duration: Duration::from_secs(300),
         phrases: Vec::new(),

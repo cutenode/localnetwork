@@ -175,15 +175,15 @@ it("answers with the tracklist's own error when it can't be fetched", async () =
 it('lets an unexpected failure through as it is', async () => {
 	const failing = new Error('database is locked');
 
-	const requests = {
-		joinedManagers: async () => {
+	const recordings = {
+		forMix: () => {
 			throw failing;
 		}
 	};
 
 	await expect(
 		callRoute(load, {
-			app: { ...app(), requests },
+			app: { ...app(), recordings },
 			params: { slug: project.slug, n: '1' },
 			url: `/projects/${project.slug}/mixes/1`
 		})

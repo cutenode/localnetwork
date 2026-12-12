@@ -17,7 +17,9 @@
   twice, and an option you have already chosen is left alone. Replacing is a
   switch you have to find and turn on, and then it is the exact opposite in
   every one of those parts. See `apply` in state-transfer.ts, which does the
-  writing for the two that have no store of their own.
+  writing for the two that have no store of their own. Once it is on and a
+  file reads, the line under it names what is here now and what takes its
+  place, so what goes is on screen before anything is written.
 
   The file's shape is specified in docs/manager-state.schema.json.
 -->
@@ -26,6 +28,7 @@
   import FileDown from '@lucide/svelte/icons/file-down';
   import FolderOpen from '@lucide/svelte/icons/folder-open';
   import Upload from '@lucide/svelte/icons/upload';
+  import SettingsSection from '$lib/components/SettingsSection.svelte';
   import StatusNote from '$lib/components/StatusNote.svelte';
   import { Button } from '$lib/components/ui/button/index.ts';
   import { Label } from '$lib/components/ui/label/index.ts';
@@ -129,8 +132,23 @@
 
   const ready = $derived(!!reading?.doc);
 
-  /** What a file holds, as a sentence, or that it holds nothing at all. */
-  function holdings(holds: ReturnType<typeof TbxState.summary>) {
+  // What a replace would take away, counted the way a file is, so the line
+  // reads "replaces 6 marks, 20 tracks listed with 1 mark". Options are left
+  // out: a replace sets them to the file's, or back to their defaults, and
+  // none of them is something to lose.
+  const here = $derived(
+    holdings({
+      marks: downloaded.count,
+      listed: listed.count,
+      artists: artists.count,
+      queue: queue.count,
+      searchSites: searchSites.entries.length,
+      prefs: 0,
+    })
+  );
+
+  /** What a file, or what is here, holds, as a sentence, or that it holds nothing at all. */
+  function holdings(holds: Omit<ReturnType<typeof TbxState.summary>, 'exportedAt'>) {
     const parts = [];
 
     if (holds.marks > 0) parts.push(count(holds.marks, 'mark'));
@@ -248,10 +266,13 @@
 
     const tail =
       (put.refused > 0 ? ` ${count(put.refused, 'track')} didn’t fit on the list.` : '') +
-      (who.refused > 0 ? ` ${count(who.refused, 'artist')} didn’t fit on the artists.` : '');
+      (who.refused > 0 ? ` ${count(who.refused, 'artist')} didn’t fit on the artists.` : '') +
+      // A list storage refused is left as it was, and counted above as none.
+      (put.saved ? '' : ' couldn’t save the list: storage refused the write.') +
+      (who.saved ? '' : ' couldn’t save the artists: storage refused the write.');
 
     note = {
-      tone: 'ok',
+      tone: put.saved && who.saved ? 'ok' : 'bad',
       text:
         `${replace ? 'replaced everything with' : 'imported'} ${parts.join(', ')}.${tail}`,
     };
@@ -262,13 +283,10 @@
   }
 </script>
 
-<section class="flex flex-col gap-2.5 rounded-lg border border-line bg-card p-3">
-  <div>
-    <h3 class="section-title m-0">your data</h3>
-    <p class="m-0 mt-1 text-caption leading-relaxed text-muted">
-      your marks, lists, queue, search sites and a few options, out to one file and back.
-    </p>
-  </div>
+<SettingsSection title="your data" class="flex flex-col gap-2.5">
+  <p class="m-0 -mt-1 text-caption leading-relaxed text-muted">
+    your marks, lists, queue, search sites and a few options, out to one file and back.
+  </p>
 
   <!-- What there is to lose, which is the argument for taking a backup. A
        definition list rather than five spans: each number is the answer to the
@@ -369,7 +387,9 @@
           >
             replace what’s here instead of adding to it
           </Label>
-          <p class="m-0 mt-1 text-caption leading-relaxed text-muted">{REPLACE_HINT}</p>
+          <p class="m-0 mt-1 text-caption leading-relaxed text-muted">
+            {replacing && ready ? `replaces ${here} with ${holdings(reading!.holds!)}.` : REPLACE_HINT}
+          </p>
         </div>
       </div>
 
@@ -402,4 +422,4 @@
       {note.text}
     </p>
   {/if}
-</section>
+</SettingsSection>

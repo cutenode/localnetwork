@@ -9,8 +9,6 @@
 
 	const viewer = (did: string, isStaff = false): Viewer => ({ did, handle: null, roles: isStaff ? ['moderator'] : [], isAdmin: false, isStaff, spacesCapable: true });
 
-	const project = { slug: 'neon-tide', managers: ['did:plc:neon'] };
-
 	const request = (rkey: string, status: RequestView['status'], name: string): RequestView => ({
 		uri: `at://did:plc:pat/computer.localnetwork.moderation.request/${rkey}`,
 		cid: 'c',
@@ -19,27 +17,24 @@
 		status,
 		requester: { did: 'did:plc:pat', handle: 'pat.test' },
 		repoDid: 'did:plc:pat',
-		projectUri: null,
-		project: { slug: rkey, name },
-		venue: null,
+		venue: { key: rkey, name },
 		performer: null,
 		record: { kind: 'claim', createdAt: '2026-10-01T00:00:00Z' },
 		createdAt: '2026-10-01T00:00:00Z',
 		updatedAt: '2026-10-01T00:00:00Z',
 		decision: null,
-		resultProjectSlug: null,
 		deletedAt: null
 	});
 </script>
 
-<Story name="Manager" args={{ viewer: viewer('did:plc:neon'), project }} />
+<Story name="Owner" args={{ viewer: viewer('did:plc:neon'), profile: { did: 'did:plc:neon' } }} />
 
-<Story name="Manager, small" args={{ viewer: viewer('did:plc:neon'), project, size: 'sm' }} />
+<Story name="Owner, small" args={{ viewer: viewer('did:plc:neon'), profile: { did: 'did:plc:neon' }, size: 'sm' }} />
 
 <Story name="Staff" args={{ viewer: viewer('did:plc:mod', true), profile: { did: 'did:plc:neon' } }} />
 
 <!-- A visitor gets no link at all, so a frame shows that empty result and gives its screenshot something to hold. -->
-<Story name="Visitor (nothing)" args={{ viewer: null, project }}>
+<Story name="Visitor (nothing)" args={{ viewer: null, profile: { did: 'did:plc:neon' } }}>
 	{#snippet template(args)}<div class="min-h-16 border border-dashed border-line"><ManageLink {...args} /></div>{/snippet}
 </Story>
 
