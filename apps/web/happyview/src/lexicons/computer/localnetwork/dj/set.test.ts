@@ -331,6 +331,138 @@ describe('dj.set record script', () => {
 		});
 	});
 
+	it('should name every track of the longest set when each credits a few artists', async () => {
+		// Arrange
+		const tracks = Array.from({ length: 500 }, (_, i) => ({ trackName: 'Run', artist: `A${i} & B${i} feat. C${i}` }));
+
+		// Act
+		const kept = await publishSet({ tracks });
+
+		// Assert
+		expect(kept).toMatchObject({
+			namedTracks: tracks.map((_, i): JsonObject => ({
+				artists: [
+					{ artistName: `A${i} & B${i}`, parts: [{ artistName: `A${i}` }, { artistName: `B${i}` }] },
+					{ artistName: `C${i}` }
+				],
+				key: `a${i}, b${i}, c${i}\nrun`
+			}))
+		});
+	});
+
+	it('should name tracks of distinct 40-act credit lines until the set spends its work, within the limit', async () => {
+		// Arrange
+		const acts = (i: number) => Array.from({ length: 40 }, (_, j) => `Act ${i}-${j}`);
+		const tracks = Array.from({ length: 500 }, (_, i) => ({ trackName: `Track ${i}`, artist: acts(i).join(', ') }));
+
+		// Act
+		const kept = await publishSet({ tracks });
+
+		// Assert: 392 of the set's 52,000 a track, 32 pieces of each line read twice and 8 of them for collaborations.
+		expect(kept).toMatchObject({
+			trackCount: 500,
+			uncountedTracks: 367,
+			namedTracks: tracks.slice(0, 133).map(({ trackName }, i) => ({
+				title: trackName,
+				artists: acts(i)
+					.slice(0, 8)
+					.map((artistName) => ({ artistName }))
+			}))
+		});
+	});
+
+	it('should name tracks of distinct long acts until the set spends its work, within the limit', async () => {
+		// Arrange: 40 acts of 80 bytes a line, cut at the most bytes a credit holds.
+		const credit = (i: number) =>
+			Array.from({ length: 40 }, (_, j) => `${i} ${j} ${'Long Name '.repeat(7)}`)
+				.join(', ')
+				.slice(0, 3000);
+
+		const tracks = Array.from({ length: 500 }, (_, i) => ({ trackName: `Track ${i}`, artist: credit(i) }));
+
+		// Act
+		const kept = await publishSet({ tracks });
+
+		// Assert: 13 pieces of each line in its first 1,000 characters, the last running on to its end.
+		expect(kept).toMatchObject({
+			trackCount: 500,
+			uncountedTracks: 183,
+			namedTracks: tracks.slice(0, 317).map((_, i) => ({
+				artists: Array.from({ length: 8 }, (__, j) => ({ artistName: `${i} ${j} ${'Long Name '.repeat(6)}Long Name` }))
+			}))
+		});
+	});
+
+	it('should name tracks of eight collaborations of distinct acts until the set spends its work, within the limit', async () => {
+		// Arrange
+		const artists = (i: number) =>
+			Array.from({ length: 8 }, (_, j) => ({
+				artistName: Array.from({ length: 8 }, (__, k) => `A${i}-${j}-${k}`).join(' & ')
+			}));
+
+		const tracks = Array.from({ length: 500 }, (_, i) => ({ trackName: `Track ${i}`, artists: artists(i) }));
+
+		// Act
+		const kept = await publishSet({ tracks });
+
+		// Assert
+		expect(kept).toMatchObject({
+			trackCount: 500,
+			uncountedTracks: 409,
+			namedTracks: tracks.slice(0, 91).map((_, i) => ({
+				artists: artists(i).map(({ artistName }) => ({
+					artistName,
+					parts: artistName.split(' & ').map((act) => ({ artistName: act }))
+				}))
+			}))
+		});
+	});
+
+	it('should credit a 3,000-byte credit line without marks as one artist across the longest set, within the limit', async () => {
+		// Arrange: one with nothing but letters, and one that nearly marks every other byte (" f", but no "feat.").
+		const credits = [long(3000), `a${' f'.repeat(1499)}z`];
+		const tracks = Array.from({ length: 500 }, (_, i) => ({ trackName: `Track ${i}`, artist: credits[i % 2] }));
+
+		// Act
+		const kept = await publishSet({ tracks });
+
+		// Assert
+		expect(kept).toMatchObject({
+			trackCount: 500,
+			namedTracks: tracks.map(({ artist }) => ({ artists: [{ artistName: artist }] }))
+		});
+	});
+
+	it("should look for marks in a credit line's first 1,000 characters only", async () => {
+		// Act
+		const kept = await publishSet({
+			tracks: [
+				{ trackName: 'Late', artist: `${long(990)}, A, B` },
+				{ trackName: 'Past', artist: `${long(1000)}, B` }
+			]
+		});
+
+		// Assert
+		expect(kept).toMatchObject({
+			namedTracks: [
+				{ artists: [{ artistName: long(990) }, { artistName: 'A' }, { artistName: 'B' }] },
+				{ artists: [{ artistName: `${long(1000)}, B` }] }
+			]
+		});
+	});
+
+	it("should leave out a track whose artists' keys run past a credit line's length, across the longest set", async () => {
+		// Arrange
+		const artists = (i: number) => Array.from({ length: 8 }, (_, j) => ({ artistName: `${i}-${j} ${long(2500)}` }));
+		const tracks = Array.from({ length: 500 }, (_, i) => ({ trackName: `Track ${i}`, artists: artists(i) }));
+
+		// Act
+		const kept = await publishSet({ tracks });
+
+		// Assert
+		expect(kept).toMatchObject({ trackCount: 500, namedTracks: [] });
+	});
+
 	it('should key names in lowercase with their spaces evened out, lowering ASCII letters only', async () => {
 		// Act
 		const kept = await publishSet({

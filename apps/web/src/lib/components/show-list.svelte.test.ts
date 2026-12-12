@@ -3,27 +3,15 @@ import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { EVENT_STATUS } from '#lib/shows.ts';
 import { listedEvent } from '#lib/testing/listed-events.ts';
-import { NEON_TIDE } from '#lib/testing/link-matrix.ts';
-import type { ShowView } from '#lib/types.ts';
+import { djLink, showOf } from '#lib/testing/shows.ts';
 import ShowList from './ShowList.svelte';
 
-const show: ShowView = {
-	uri: 'at://did:plc:neon/computer.localnetwork.show/3s',
-	cid: 'c',
-	did: 'did:plc:neon',
-	rkey: '3s',
-	project: NEON_TIDE,
-	record: {
-		project: NEON_TIDE.uri,
-		event: { uri: 'at://did:plc:neon/community.lexicon.calendar.event/3s', cid: 'e' },
-		name: 'Tidal Hours',
-		startsAt: '2026-12-04T23:00:00+01:00',
-		venue: 'Halle Nord',
-		location: { city: 'Berlin', country: 'DE' },
-		status: EVENT_STATUS.scheduled,
-		createdAt: '2026-10-01T00:00:00Z'
-	}
-};
+/** A DJ's show, which they announced. */
+const show = showOf('3s', djLink('did:plc:neon', 'neon.test', 'Neon Tide'), {
+	startsAt: '2026-12-04T23:00:00+01:00',
+	endsAt: undefined,
+	tickets: undefined
+});
 
 const empty = { title: 'Nothing on' };
 
@@ -49,11 +37,23 @@ describe('ShowList', () => {
 			.element(winter)
 			.toMatchTextContent(/Waiting for the venue.*23:00 to 06:00\s*·\s*Tresor, Berlin\s*·\s*1\.5 km\s*Tickets/);
 		await expect.element(row('New Year')).toMatchTextContent(/New Year\s*New date\s*Confirmed/);
-		// A show names its project and venue as before, with no link of its own and no standing.
+		// A show names its performer, linking their page, and its venue, with no link of its own and no standing.
 		await expect
 			.element(row('Tidal Hours'))
 			.toMatchTextContent(/Tidal Hours\s*Neon Tide\s*23:00\s*·\s*Halle Nord, Berlin$/);
+		await expect
+			.element(row('Tidal Hours').getByRole('link', { name: 'Neon Tide' }))
+			.toHaveAttribute('href', '/@neon.test');
 		expect(row('Tidal Hours').getByRole('link', { name: 'Tidal Hours' }).elements()).toHaveLength(0);
+	});
+
+	it("gives the viewer's own show with no tickets just its edit link", async () => {
+		await render(ShowList, { shows: [show], empty, editable: () => '/dashboard/shows/3s' });
+
+		await expect
+			.element(page.getByRole('link', { name: `Edit ${show.record.name}` }))
+			.toHaveAttribute('href', '/dashboard/shows/3s');
+		expect(page.getByRole('link', { name: 'Tickets' }).elements()).toHaveLength(0);
 	});
 
 	it('marks a cancelled event Cancelled, without its standing or tickets', async () => {

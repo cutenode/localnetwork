@@ -516,7 +516,8 @@ fn a_plugin_must_speak_the_protocol_and_be_what_its_manifest_says() {
     assert_eq!(run("stranger"), "the Echo plugin failed: it says it's echo 0.1.0, not stranger 0.1.0");
     assert_eq!(
         run("otherwise"),
-        "the Echo plugin failed: it describes itself otherwise than the manifest locallibrary has for it"
+        "the Echo plugin failed: it describes itself otherwise than its manifest at name (\"Echoes\" in the program, \
+         \"Echo\" in the manifest): rebuild it after editing the manifest"
     );
     assert!(run("missing").starts_with("the Echo plugin failed: it couldn't be started: "));
     // Its manifest adds an analyzer, which it says it can't run.
@@ -591,7 +592,7 @@ fn a_plugin_crashing_starts_again_on_next_use() {
     let f = Fixture::echo();
     assert_eq!(
         failure(f.echo_params(json!({ "exit": 3 })).unwrap_err()),
-        "the Echo plugin failed: it stopped unexpectedly"
+        "the Echo plugin failed: it stopped unexpectedly (exit status 3)"
     );
     assert!(!f.plugins.is_running("echo"));
     assert_eq!(f.echo_params(json!({ "again": true })).unwrap(), json!({ "again": true }));

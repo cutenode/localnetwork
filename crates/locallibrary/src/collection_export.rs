@@ -93,6 +93,7 @@ pub struct CollectionExportOptions {
 /// Tracks of the collection to export as one playlist of their own, in their order: a queue
 /// arranged in the player, which the collection has no playlist for.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct QueueExport {
     /// The playlist's path on the target, like `Sets/2026-11-27`: the folders above it are made.
     pub playlist: String,
@@ -102,6 +103,7 @@ pub struct QueueExport {
 
 /// What a target was exported from, kept on the target.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct CollectionExportRecord {
     /// The `master.db` it was exported from (empty for a plugin's library source).
     pub collection: PathBuf,

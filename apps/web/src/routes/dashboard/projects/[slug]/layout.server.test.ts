@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { CODJ, DJ, pressKitServices, STRANGER } from '#lib/server/testing/press-kits.ts';
+import { CODJ, DJ, STRANGER } from '#lib/server/testing/press-kits.ts';
+import { projectServices } from '#lib/server/testing/projects.ts';
 import { loadRoute } from '#lib/testing/route-event.ts';
 import type { LayoutServerData } from './$types';
 import { load } from './+layout.server.ts';
 
-let f: Awaited<ReturnType<typeof pressKitServices>>;
+let f: Awaited<ReturnType<typeof projectServices>>;
 
 beforeEach(async () => {
-	f = await pressKitServices();
+	f = await projectServices();
 });
 
 afterEach(async () => {
@@ -24,15 +25,13 @@ const loaded = async (did: string | null, slug = f.project.slug) =>
 		params: { slug }
 	});
 
-it('gives a manager the project, with its press kit and show counts', async () => {
-	await f.publish(DJ);
-
+it('gives a manager the project, with its counts', async () => {
 	const { project } = await loaded(CODJ);
 
 	expect(project).toMatchObject({
 		uri: f.project.uri,
 		managers: [DJ, CODJ],
-		counts: { pressKits: 1, upcomingShows: 0, djs: 0 }
+		counts: { djs: 0 }
 	});
 });
 

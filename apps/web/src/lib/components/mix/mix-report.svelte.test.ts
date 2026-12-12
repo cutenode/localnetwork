@@ -43,11 +43,11 @@ describe('MixReport', () => {
 		await expect.element(page.getByRole('link', { name: /^(Listen|Open) on/ })).not.toBeInTheDocument();
 	});
 
-	it('puts the project in place of the artist the export names, with its own actions', async () => {
-		const project = createRawSnippet(() => ({ render: () => '<a href="/@neon.test">Neon Tide</a>' }));
+	it('puts the performer in place of the artist the export names, with its own actions', async () => {
+		const performer = createRawSnippet(() => ({ render: () => '<a href="/@neon.test">Neon Tide</a>' }));
 		const actions = createRawSnippet(() => ({ render: () => '<a href="/edit">Edit</a>' }));
 
-		await render(MixReport, { report: sampleReport, title: 'Tidal Hours', project, actions });
+		await render(MixReport, { report: sampleReport, title: 'Tidal Hours', performer, actions });
 
 		await expect.element(page.getByRole('link', { name: 'Neon Tide' })).toBeInTheDocument();
 		await expect.element(page.getByText('Sample DJ')).not.toBeInTheDocument();

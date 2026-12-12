@@ -1,0 +1,128 @@
+{
+	"team": {
+		"states": {
+			"nodes": [
+				{
+					"id": "550d78a8-e700-4efb-acc2-82f1c57ca81d",
+					"name": "Triage"
+				},
+				{
+					"id": "2161cca4-f50c-4732-bc22-e0d5711ab3a2",
+					"name": "In Review"
+				},
+				{
+					"id": "e648c600-2145-473e-9272-df3b26edb71b",
+					"name": "Canceled"
+				},
+				{
+					"id": "dd745f23-4f06-4af1-aa1e-33625e1b3ce2",
+					"name": "Duplicate"
+				},
+				{
+					"id": "c63bca80-b931-4c0d-9de4-a26247e047fd",
+					"name": "Done"
+				},
+				{
+					"id": "abb3c552-753b-4c92-a9f6-632c26f2dcd3",
+					"name": "In Progress"
+				},
+				{
+					"id": "7f04c377-1c9e-4d14-9124-36f8100d725e",
+					"name": "Todo"
+				},
+				{
+					"id": "7af3c4e3-fa3d-4c58-a148-83c8c56acd5b",
+					"name": "Backlog"
+				}
+			]
+		},
+		"gitAutomationStates": {
+			"nodes": [
+				{
+					"id": "cbf6bdd5-7d50-4c31-a601-606d76847a4e",
+					"event": "draft",
+					"state": {
+						"name": "In Progress"
+					},
+					"targetBranch": null
+				},
+				{
+					"id": "c4932b00-d679-4513-b55d-43e048a0ed9d",
+					"event": "merge",
+					"state": {
+						"name": "Done"
+					},
+					"targetBranch": null
+				},
+				{
+					"id": "82bcd1e2-7c7d-4f87-9b32-ab64910ef490",
+					"event": "start",
+					"state": {
+						"name": "In Progress"
+					},
+					"targetBranch": null
+				},
+				{
+					"id": "03640efc-bb4f-456e-b8ac-ecb0d4b3752d",
+					"event": "review",
+					"state": {
+						"name": "In Review"
+					},
+					"targetBranch": null
+				}
+			]
+		},
+		"pinnedResources": [
+			{
+				"document": {
+					"id": "54903acb-18e5-4971-8b0e-d4bc74ef68ea"
+				}
+			}
+		],
+		"labels": {
+			"nodes": [
+				{
+					"id": "bb01e3c8-b695-4bf7-bd64-097b2c0d943c",
+					"name": "shared look",
+					"color": "#fef2c0",
+					"description": "Changes design tokens or shared UI, so open PRs with screenshots may need a redraw"
+				}
+			]
+		}
+	},
+	"customViews": {
+		"nodes": [
+			{
+				"id": "203904dd-eb45-4526-8938-5a902b0800f1",
+				"name": "In flight",
+				"description": "Everything someone is working on right now, grouped by who. Check it before starting something new.",
+				"filterData": {
+					"state": {
+						"type": {
+							"eq": "started"
+						}
+					}
+				},
+				"shared": true,
+				"team": {
+					"id": "26c9ea6e-192d-4d76-95e1-e89e5ddb3a8f"
+				}
+			}
+		]
+	},
+	"templates": [
+		{
+			"id": "e2b75afa-2136-4be6-9078-47133e855636",
+			"name": "Task",
+			"type": "issue",
+			"team": {
+				"id": "26c9ea6e-192d-4d76-95e1-e89e5ddb3a8f"
+			},
+			"templateData": "{\"descriptionData\":{\"type\":\"doc\",\"content\":[{\"type\":\"heading\",\"attrs\":{\"level\":2,\"id\":\"a689eca9-c07f-4d3f-aa35-00f85fd4c0b5\"},\"content\":[{\"type\":\"text\",\"text\":\"Outcome\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"What changes for the person using it, in a sentence or two.\"}]},{\"type\":\"heading\",\"attrs\":{\"level\":2,\"id\":\"da1be9cc-a2b3-4bf4-ae64-a4cea8962212\"},\"content\":[{\"type\":\"text\",\"text\":\"Where\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"The files and lines, as links.\"}]},{\"type\":\"heading\",\"attrs\":{\"level\":2,\"id\":\"bdc0c56b-e1c0-427e-920f-618ad5d314d2\"},\"content\":[{\"type\":\"text\",\"text\":\"How to test\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"What proves it works.\"}]},{\"type\":\"heading\",\"attrs\":{\"level\":2,\"id\":\"a36ca1de-e522-4011-be02-42af339f49b4\"},\"content\":[{\"type\":\"text\",\"text\":\"Lands after\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Issues or PRs this waits for (also add them as \\\"blocked by\\\").\"}]},{\"type\":\"heading\",\"attrs\":{\"level\":2,\"id\":\"eddf546b-df9f-48f4-9a37-6e70ea92ff84\"},\"content\":[{\"type\":\"text\",\"text\":\"Shared look\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Yes or no: does it change packages/tokens/ or apps/web/src/lib/ui/? If yes, list the open PRs whose screenshots it redraws.\"}]}]}}"
+		}
+	],
+	"document": {
+		"title": "Working with bnb on Local Network",
+		"content": "For you, and for anything working on your behalf. Read it before you start something new. It's short.\n\nbnb usually has a few long stacks of pull requests open at once. This page says how to start your own work alongside them, how to tell us about it, and what we do when the two meet. The short version: build what you like, tell us early, and we'll adapt.\n\n## Build your own ideas\n\nGo ahead, no need to ask:\n\n* web UI, copy and components\n* tests, docs and tools\n\nAsk first, on an issue, before writing code:\n\n* lexicon changes (`lexicons/`)\n* data migrations\n* auth, sessions and anything security-related\n* anything that needs an ADR (`docs/adr/`)\n\n## Say what you're building\n\n1. Open a LOC issue, or an early draft pull request, that says the outcome and where in the code.\n2. Assign yourself and move the issue to In Progress.\n3. Put `Fixes LOC-n` or `Part of LOC-n` in the pull request's description. Linear then moves the issue to In Review and Done by itself.\n4. If it changes `packages/tokens/` or `apps/web/src/lib/ui/`, say so in the description and list the open pull requests it will redraw (see \"Changes to the shared look\"). Add the `shared look` label.\n\n## See what's ours\n\n* **In flight** view in Linear: everything In Progress or In Review, grouped by assignee. Ours are assigned to Tierney Cyren or accountsbotandbang.\n* Open pull requests in an area: `gh pr list -R cutenode/localnetwork --state open --label \"web: ui\"`. Any area label from `.github/labels.yml` works. They're set from the files each pull request changes, so the list is always current.\n* **Stacks open now**, below.\n\nOverlapping an open stack is fine. Carry on.\n\n## If something of ours blocks you\n\nAdd a \"blocked by\" relation from your issue to ours, or say so in your issue. We'll move it to the front.\n\n## How we adapt\n\n* We read your new issues and draft pull requests every time we plan what lands next.\n* When your work overlaps one of our stacks, we rebase or redraw ours.\n* You only wait when the overlap risks data loss or security, and we'll say why on your issue.\n* Questions on your issues get an answer within a day.\n\n## Changes to the shared look\n\nA change to `packages/tokens/theme.css` or `apps/web/src/lib/ui/` redraws screenshots across the site, so every open web pull request with saved screenshots has to redraw after it lands. Open one whenever you like and list the open pull requests it redraws. We redraw ours. The order is in the table below.\n\n## Stacks open now\n\nKept current by bnb's side whenever a stack opens, lands or changes order. Last updated Dec 9th.\n\n| What | Issue | Pull requests | Areas | State |\n| -- | -- | -- | -- | -- |\n| Green mode (yours) | [LOC-1373](https://linear.app/localnetwork/issue/LOC-1373/web-dark-light-and-green-modes-picked-from-a-switch-in-the-header) | [feat(web): add a Green mode and a swatch switch for colours in the header](https://linear.app/localnetwork/review/featweb-add-a-green-mode-and-a-swatch-switch-for-colours-in-the-header-38a38731e7ea) | web: ui | lands as soon as its fix passes CI |\n| Acts replace projects | [LOC-287](https://linear.app/localnetwork/issue/LOC-287/web-acts-replace-projects-plan-4) | [feat(web): an unclaimed DJ's page at /dj/rkey/name](https://linear.app/localnetwork/review/featweb-an-unclaimed-djs-page-at-djrkeyname-3b4dca0c58b9) to [feat(web): move production's projects to their DJs](https://linear.app/localnetwork/review/featweb-move-productions-projects-to-their-djs-057488f247e6) | most of web, incl. web: ui | in review, 0 of 16 approved; redraws once after [feat(web): add a Green mode and a swatch switch for colours in the header](https://linear.app/localnetwork/review/featweb-add-a-green-mode-and-a-swatch-switch-for-colours-in-the-header-38a38731e7ea) |\n| locallibrary v0.1.0 | [LOC-660](https://linear.app/localnetwork/issue/LOC-660/web-say-library-stats-not-collection-stats-on-dj-profiles) and others | [feat(locallibrary): players and library size on the profile, and drop the profile fields nothing published](https://linear.app/localnetwork/review/featlocallibrary-players-and-library-size-on-the-profile-and-drop-the-dbcebb98a277) to [feat(locallibrary): take down Picks and shared playlists, and delete what a set published from the data server](https://linear.app/localnetwork/review/featlocallibrary-take-down-picks-and-shared-playlists-and-delete-what-ac965672ae95) | locallibrary, web: server, web: ui | redrawing screenshots after [cutenode/localnetwork#942](https://linear.app/localnetwork/review/featweb-give-buttons-cards-fields-and-pictures-the-style-labs-square-fd566725d186), then lands |\n| locallibrary v0.1.0, the rest | several | [feat(locallibrary): resolve other authorities' lexicons at run time](https://linear.app/localnetwork/review/featlocallibrary-resolve-other-authorities-lexicons-at-run-time-28195a30d7bb) to [refactor(locallibrary): call the store the vault, what a drive holds an export, and what undo keeps an undo copy](https://linear.app/localnetwork/review/refactorlocallibrary-call-the-store-the-vault-what-a-drive-holds-an-1fa3c0b09dbb), [docs(locallibrary): say how to replace a built-in plugin, starting with atmosphere](https://linear.app/localnetwork/review/docslocallibrary-say-how-to-replace-a-built-in-plugin-starting-with-db088d58a139), [ci(release): give only the Windows build the OIDC token Azure trusts](https://linear.app/localnetwork/review/cirelease-give-only-the-windows-build-the-oidc-token-azure-trusts-3bddd5374998) | all of locallibrary, web: tools, ci | in review, after [feat(locallibrary): take down Picks and shared playlists, and delete what a set published from the data server](https://linear.app/localnetwork/review/featlocallibrary-take-down-picks-and-shared-playlists-and-delete-what-ac965672ae95) |\n| Storybook 11 | [LOC-1367](https://linear.app/localnetwork/issue/LOC-1367/web-upgrade-storybook-to-11-and-use-its-sveltekit-mocks-in-place-of) | [build(web): upgrade Storybook to 11.0.3](https://linear.app/localnetwork/review/buildweb-upgrade-storybook-to-1103-88d1271eef1a) | web: ui, redraws screenshots | held until [feat(web): add a Green mode and a swatch switch for colours in the header](https://linear.app/localnetwork/review/featweb-add-a-green-mode-and-a-swatch-switch-for-colours-in-the-header-38a38731e7ea) and the djs redraw land |\n| CLI review fixes | [LOC-1382](https://linear.app/localnetwork/issue/LOC-1382/locallibrary-check-names-and-partner-credits-before-theyre-printed), [LOC-1381](https://linear.app/localnetwork/issue/LOC-1381/locallibrary-a-test-that-keeps-the-clis-help-accurate-and-complete) | none yet | locallibrary: cli | [LOC-1382](https://linear.app/localnetwork/issue/LOC-1382/locallibrary-check-names-and-partner-credits-before-theyre-printed) starting; [LOC-1381](https://linear.app/localnetwork/issue/LOC-1381/locallibrary-a-test-that-keeps-the-clis-help-accurate-and-complete) waits for [LOC-1374](https://linear.app/localnetwork/issue/LOC-1374/locallibrary-analyze-and-apply-work-on-rekordboxs-collection-as-they) |\n\n## Questions\n\nAsk on your issue, or mention @bnb. A question never has to stop you: keep going on something else meanwhile."
+	}
+}

@@ -29,6 +29,7 @@ use loclib_drive_speed::Work;
 // ---------------------------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct EditRequest {
     pub drive: String,
     pub edits: Vec<Edit>,
@@ -115,6 +116,7 @@ fn replay_options() -> EditOptions {
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ClearEdits {
     pub drive: String,
     /// Only entries recorded before this time.
@@ -172,6 +174,7 @@ pub fn edits_clear(req: &ClearEdits) -> Result<ClearedEdits> {
 // ---------------------------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct DedupeRequest {
     pub drive: String,
     /// Also find copies by audio content (see [`crate::doctor`]).
@@ -333,6 +336,7 @@ pub fn dedupe_apply(req: &DedupeRequest, ctx: &Ctx<'_>) -> Result<EditReport> {
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct RelocateRequest {
     pub drive: String,
     #[serde(default, flatten)]
@@ -403,6 +407,7 @@ pub fn relocate_apply(req: &RelocateRequest, ctx: &Ctx<'_>) -> Result<EditReport
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct UpgradeRequest {
     pub drive: String,
     #[serde(default, flatten)]
@@ -456,6 +461,7 @@ pub fn upgrade_apply(req: &UpgradeRequest, ctx: &Ctx<'_>) -> Result<EditReport> 
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct DeleteHistoryRequest {
     pub drive: String,
     /// History lists by name; all of them when empty.
@@ -535,6 +541,7 @@ pub fn delete_history_apply(store: Option<&Store>, req: &DeleteHistoryRequest, c
 // ---------------------------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct TracksQuery {
     #[serde(flatten)]
     pub library: LibraryRef,
@@ -629,6 +636,7 @@ pub fn track_analysis(req: &TrackRequest) -> Result<TrackAnalysis> {
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct TrackDetailsRequest {
     #[serde(flatten)]
     pub library: LibraryRef,
@@ -761,6 +769,7 @@ pub fn track_details_cached(cache: &LibraryCache, req: &TrackDetailsRequest) -> 
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct MatchesRequest {
     #[serde(flatten)]
     pub library: LibraryRef,
@@ -811,6 +820,7 @@ pub fn harmonic_matches_cached(cache: &LibraryCache, req: &MatchesRequest) -> Re
 // ---------------------------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct PackRequest {
     pub source: String,
     pub target: String,
@@ -909,6 +919,7 @@ pub fn smart_list(store: &Store) -> Result<SmartPlaylists> {
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SetSmartPlaylist {
     pub path: String,
     pub filter: String,
@@ -946,6 +957,7 @@ pub fn smart_set(store: &Store, req: &SetSmartPlaylist) -> Result<SmartPlaylists
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct RemoveSmartPlaylist {
     pub path: String,
 }

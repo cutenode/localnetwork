@@ -6,7 +6,7 @@
 //! for a report instead ([`Plugins::measure`]), nothing is kept, and the audio files may be on no
 //! drive.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -15,6 +15,7 @@ use std::io::Read;
 use indexmap::IndexMap;
 
 use loclib_plugin::{Analysis, AnalyzeTrack, Context, FieldType, Output, Track, method};
+use loclib_rekordbox_db::masterdb::CloudFolders;
 use schemars::JsonSchema;
 use serde::Serialize;
 
@@ -22,6 +23,7 @@ use super::Plugins;
 use super::blobs::Scratch;
 use super::process::Slot;
 use crate::anlz::{self, Bands};
+use crate::api::{self, CollectionRef};
 use crate::audio_cache::TrackFailure;
 use crate::device::Device;
 use crate::fields::{Analyzer, FieldStore, Fields, Overlay, OverlayStore};
@@ -29,21 +31,30 @@ use crate::progress::{Ctx, Event, NoProgress, Phase};
 use crate::store::Store;
 use crate::{Error, Result, paths};
 
-/// What analysing a drive's tracks did.
+/// What analysing a drive's tracks (or the collection's) did.
 #[derive(Debug, Clone, Default, Serialize, JsonSchema)]
 pub struct Analyzed {
     /// Tracks the analyzer worked out fields for, now kept.
     pub analyzed: usize,
     /// Tracks with fields kept already, for their audio file as it is.
     pub kept: usize,
-    /// Tracks left out, each with a warning: their audio file isn't on the drive, or the plugin
-    /// failed on them.
+    /// Tracks left out, each with a warning: their audio file isn't on the drive (or this
+    /// computer), or the plugin failed on them.
     pub failed: usize,
     /// The tracks the plugin failed on, and why (as their warnings say it): for a report of its
     /// own, as doctor's analysis has.
     #[serde(skip)]
     #[schemars(skip)]
     pub failures: Vec<TrackFailure>,
+}
+
+/// Whose tracks [`Plugins::analyze`] and [`Plugins::analyze_collection`] hand an analyzer.
+#[derive(Debug, Clone, Copy)]
+enum On<'a> {
+    /// The drive this names (by id, name or path).
+    Drive(&'a str),
+    /// rekordbox's collection on this computer.
+    Collection(&'a CollectionRef),
 }
 
 /// What [`Plugins::measure`] hands an analyzer.
@@ -71,7 +82,25 @@ impl Plugins {
         store: &Store,
         ctx: &Ctx<'_>,
     ) -> Result<Analyzed> {
-        self.analyzing(plugin, analyzer, drive, tracks, false, store, ctx)
+        self.analyzing(plugin, analyzer, On::Drive(drive), tracks, false, store, ctx)
+    }
+
+    /// [`Plugins::analyze`] on the tracks of rekordbox's collection on this computer (`master.db`
+    /// as `collection` names it): its audio files are where it says, wherever that is on this
+    /// computer, and its analysis files in rekordbox's `share` folder. The plugin is given no
+    /// drive, and its reads of a library are refused meanwhile, as for files on no drive
+    /// ([`Audio::Files`]). What it works out is kept by audio file, as a drive's is, so a drive
+    /// holding the same file reads it too.
+    pub fn analyze_collection(
+        &self,
+        plugin: &str,
+        analyzer: &str,
+        collection: &CollectionRef,
+        tracks: Option<&[u32]>,
+        store: &Store,
+        ctx: &Ctx<'_>,
+    ) -> Result<Analyzed> {
+        self.analyzing(plugin, analyzer, On::Collection(collection), tracks, false, store, ctx)
     }
 
     /// [`Plugins::analyze`] on the tracks with ids `tracks`, over what it kept for them: for
@@ -86,7 +115,7 @@ impl Plugins {
         store: &Store,
         ctx: &Ctx<'_>,
     ) -> Result<Analyzed> {
-        self.analyzing(plugin, analyzer, drive, Some(tracks), true, store, ctx)
+        self.analyzing(plugin, analyzer, On::Drive(drive), Some(tracks), true, store, ctx)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -94,7 +123,7 @@ impl Plugins {
         &self,
         plugin: &str,
         analyzer: &str,
-        drive: &str,
+        on: On<'_>,
         tracks: Option<&[u32]>,
         again: bool,
         store: &Store,
@@ -102,10 +131,23 @@ impl Plugins {
     ) -> Result<Analyzed> {
         let slot = self.slot(plugin)?;
         let declared = slot.declared("analyzer", analyzer, &slot.manifest.contributes.analyzers, |a| &a.name)?;
-        let (context, device, _given) =
-            slot.context(Context { drive: Some(drive.into()), ..Context::default() }, Some(store))?;
-        let device = device.expect("a drive was named");
-        let library = device.library()?;
+        let drive = match on {
+            On::Drive(drive) => Some(drive.to_string()),
+            On::Collection(_) => None,
+        };
+        let (context, device, _given) = slot.context(Context { drive, ..Context::default() }, Some(store))?;
+        let (device, library, _loose) = match on {
+            On::Drive(_) => {
+                let device = device.expect("a drive was named");
+                let library = device.library()?;
+                (device, library, None)
+            }
+            // Its files are full paths on this computer, which its root reads as they are.
+            On::Collection(c) => {
+                let library = api::open_collection(c)?.library_from_root(&CloudFolders::this_computer());
+                (Device::open(Path::new("/"))?, library, Some(slot.plugin.hand_loose()))
+            }
+        };
         let selected = match tracks {
             Some(ids) => super::tracks_named(&library, ids)?,
             None => library.tracks.iter().collect::<Vec<_>>(),
@@ -117,7 +159,8 @@ impl Plugins {
         for t in selected {
             match on_drive(&device, t) {
                 None => {
-                    ctx.warn(format!("{}: its audio file isn't on the drive", t.file_path));
+                    let place = if matches!(on, On::Collection(_)) { "this computer" } else { "the drive" };
+                    ctx.warn(format!("{}: its audio file isn't on {place}", t.file_path));
                     done.failed += 1;
                 }
                 Some(track) if !again && !fields.get(&track.audio_path, std::slice::from_ref(&key)).is_empty() => {

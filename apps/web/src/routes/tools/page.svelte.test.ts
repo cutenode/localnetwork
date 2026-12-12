@@ -5,7 +5,7 @@ import ToolsPage from './+page.svelte';
 import ToolPage from './[tool]/+page.svelte';
 import GuidePage from './[tool]/docs/[page]/+page.svelte';
 import HotCues, { LETTERS } from '#lib/components/tools/HotCues.svelte';
-import { hotkeyTarget, setHotkeysEnabled } from '#lib/hotkeys.svelte.ts';
+import { hotkeyTarget } from '#lib/hotkeys.svelte.ts';
 import { PAGE_META } from '#lib/testing/page-meta.ts';
 import { capture, cues, track } from '#lib/testing/tools.ts';
 import { demoTrack, tools } from '#lib/tools/index.ts';
@@ -89,25 +89,18 @@ describe('/tools', () => {
 		await expect.element(deck.getByRole('tab', { name: 'A Sync' })).toHaveAttribute('aria-selected', 'true');
 	});
 
-	it('picks a cue by its number with nothing focused, and leaves the keys alone while typing or with shortcuts off', async () => {
+	it('picks a cue by its number only while focus is in its widget, and leaves digits typed elsewhere alone', async () => {
 		await renderTools();
 		const deck = page.getByRole('region', { name: 'localthing' });
 
+		// Nothing focused: the digit isn't the widget's.
 		await userEvent.keyboard('3');
-		await expect.element(deck.getByRole('tab', { name: 'C Check' })).toHaveAttribute('aria-selected', 'true');
-		await expect.element(deck.getByText('Checks drives before a set.')).toBeVisible();
-		// Past the last cue: nothing moves.
-		await userEvent.keyboard('9');
-		await expect.element(deck.getByRole('tab', { name: 'C Check' })).toHaveAttribute('aria-selected', 'true');
+		await expect.element(deck.getByRole('tab', { name: 'A Sync' })).toHaveAttribute('aria-selected', 'true');
 
-		setHotkeysEnabled(false);
-
-		try {
-			await userEvent.keyboard('1');
-			await expect.element(deck.getByRole('tab', { name: 'C Check' })).toHaveAttribute('aria-selected', 'true');
-		} finally {
-			setHotkeysEnabled(true);
-		}
+		// In the other tool's menu.
+		page.getByRole('region', { name: 'localother' }).getByRole('tab').first().element().focus();
+		await userEvent.keyboard('2');
+		await expect.element(deck.getByRole('tab', { name: 'A Sync' })).toHaveAttribute('aria-selected', 'true');
 
 		const field = document.createElement('input');
 
@@ -116,11 +109,19 @@ describe('/tools', () => {
 		try {
 			field.focus();
 			await userEvent.keyboard('2');
-			await expect.element(deck.getByRole('tab', { name: 'C Check' })).toHaveAttribute('aria-selected', 'true');
+			await expect.element(deck.getByRole('tab', { name: 'A Sync' })).toHaveAttribute('aria-selected', 'true');
 			expect(field.value).toBe('2');
 		} finally {
 			field.remove();
 		}
+
+		deck.getByRole('tabpanel').element().focus();
+		await userEvent.keyboard('3');
+		await expect.element(deck.getByRole('tab', { name: 'C Check' })).toHaveAttribute('aria-selected', 'true');
+		await expect.element(deck.getByText('Checks drives before a set.')).toBeVisible();
+		// Past the last cue: nothing moves.
+		await userEvent.keyboard('9');
+		await expect.element(deck.getByRole('tab', { name: 'C Check' })).toHaveAttribute('aria-selected', 'true');
 	});
 
 	it("shows a SoundCloud tool as its own menu, in the menu's order, with its marks apart", async () => {
