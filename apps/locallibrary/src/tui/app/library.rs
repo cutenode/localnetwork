@@ -214,6 +214,7 @@ impl App {
         l.fields = Fields::Reading;
         let (root, library, generation) = (l.root().to_path_buf(), l.library.clone(), l.generation);
         let store_root = self.store_root.clone();
+        self.analyzed_roles = AnalyzedRoles::chosen(Store::open(&store_root).ok().as_ref());
         let job = move || {
             let read = Device::open(&root).map(|device| {
                 let installed = crate::plugins::installed(Store::open(&store_root).ok());

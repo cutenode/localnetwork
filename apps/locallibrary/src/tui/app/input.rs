@@ -6,7 +6,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::tui::browse::{self, Category, NodeId};
 use crate::tui::edits::Action;
-use crate::tui::keymap::{self, Act, dialogs};
+use crate::tui::keymap::{self, Act, Over, dialogs};
 
 use super::*;
 
@@ -133,6 +133,10 @@ impl App {
         }
         self.intro = false;
         let key = capital(key);
+        // Option came as alt, so it doesn't type characters here: what's said of it goes.
+        if key.modifiers.contains(KeyModifiers::ALT) {
+            keymap::effective::hold(keymap::Modifiers { option: true, ..keymap::effective::modifiers() });
+        }
         // Only ctrl-c after ctrl-c quits.
         let ctrl_c = keymap::K::Ctrl('c').matches(&key);
         if !ctrl_c {
@@ -433,7 +437,8 @@ impl App {
             Act::SmartNew => self.smart_from_search(),
             Act::ExportList => self.export_list(),
             Act::Plugin(plugin, name) => self.plugin_here(plugin, name),
-            Act::Analyze(plugin, analyzer) => self.analyze(plugin, analyzer, self.action_drive(), None),
+            Act::Analyze(plugin, analyzer, Over::Picked) => self.analyze_picked(plugin, analyzer),
+            Act::Analyze(plugin, analyzer, over) => self.analyze(plugin, analyzer, self.action_drive(), None, over),
             Act::ApplyFields(plugin, analyzer) => self.apply_fields(plugin, analyzer, self.action_drive()),
             Act::FieldColumn(name) => self.toggle_field_column(name),
             Act::PluginSettings(plugin) => self.plugin_settings(plugin),

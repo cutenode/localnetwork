@@ -267,7 +267,8 @@ pub fn flat() -> bool {
 }
 
 /// LOCALLIBRARY_REDUCED_MOTION: redraw only as often as when nothing moves, and leave out
-/// motion that's only decoration (the spinning record, the pulsing logo, cue flashes).
+/// motion that's only decoration (the spinning record, the pulsing logo, cue flashes, the
+/// spinner beside work under way).
 pub fn reduced_motion() -> bool {
     #[cfg(test)]
     if TEST_REDUCED_MOTION.with(std::cell::Cell::get) {

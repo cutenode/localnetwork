@@ -7,12 +7,12 @@
 
 	const labels = { auto: 'Match system', dark: 'Dark', light: 'Light', green: 'Green' };
 
-	// The header's colour mode switch in each mode, drawn on that mode's ground, and picked by click and by arrow key.
+	// The header's color mode switch in each mode, drawn on that mode's ground, and picked by click and by arrow key.
 	const { Story } = defineMeta({
 		title: 'Primitives/Mode switch',
 		component: ModeSwitch,
 		parameters: { layout: 'centered' },
-		args: { scheme: 'dark', label: 'Colours', labels, onpick: fn() }
+		args: { scheme: 'dark', label: 'Colors', labels, onpick: fn() }
 	});
 
 </script>
@@ -30,11 +30,11 @@
 	args={{ scheme: 'green' }}
 	globals={phone}
 	play={async ({ canvasElement, args }) => {
-		const modes = within(canvasElement).getByRole('radiogroup', { name: 'Colours' });
+		const modes = within(canvasElement).getByRole('radiogroup', { name: 'Colors' });
 		await expect(within(modes).getByRole('radio', { name: 'Green' })).toBeChecked();
 		const light = within(modes).getByRole('radio', { name: 'Light' });
 		await userEvent.click(light);
-		// The sweep starts from the picked mode's centre. Storybook's instrumenter wraps a bare function argument, so
+		// The sweep starts from the picked mode's center. Storybook's instrumenter wraps a bare function argument, so
 		// `expect.any(Number)` never matches in a play function.
 		const box = light.getBoundingClientRect();
 		await expect(args.onpick).toHaveBeenCalledWith('light', { x: box.left + box.width / 2, y: box.top + box.height / 2 });
@@ -46,7 +46,8 @@
 	play={async ({ canvasElement, args }) => {
 		within(canvasElement).getByRole('radio', { name: 'Dark' }).focus();
 		await userEvent.keyboard('{ArrowRight}');
-		await expect(args.onpick).toHaveBeenCalledWith('light', expect.anything());
+		// No point to sweep from: a keyboard pick switches without the sweep.
+		await expect(args.onpick).toHaveBeenCalledWith('light', undefined);
 		await expect(within(canvasElement).getByRole('radio', { name: 'Light' })).toHaveFocus();
 	}}
 />

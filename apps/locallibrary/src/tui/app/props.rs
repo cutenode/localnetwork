@@ -840,9 +840,17 @@ fn prop_the_queue_plays_on_through_what_goes_wrong(tc: TestCase) {
     // Whether `out` is the playing output's (an output opened again plays to nowhere).
     let mut fed = true;
     let kinds = turns(&tc, 16);
+    // Each step acts on the tracks opened before it, and holds the track opener as it acts, so a
+    // track it starts is still opening and nothing opened lands at its end: never on whichever
+    // the threads got to first. Steps 7, 9 and 14 wait for tracks to open, and 15 holds the
+    // opener itself.
+    let opener = app.opener_idle();
     for step in 0..tc.draw(gs::integers::<usize>().min_value(16).max_value(40)) {
         let (len, pos) = (app.queue.len(), app.queue.pos);
-        match kinds[step % kinds.len()] {
+        let kind = kinds[step % kinds.len()];
+        opens_done(&mut app);
+        let _held = (![7, 9, 14, 15].contains(&kind)).then(|| opener.lock().unwrap());
+        match kind {
             15 => {
                 // Holding n while a track is being opened: only the last one asked for is opened.
                 if !app.playing_queue() {
@@ -1257,6 +1265,8 @@ fn prop_the_queue_plays_on_through_what_goes_wrong(tc: TestCase) {
                 app.view = View::Library;
             }
         }
+        // (An output the step asked for opens before the tick, not as its thread gets there.)
+        output_first(&mut app);
         app.tick();
         let q = &app.queue;
         let mut order = q.order.clone();
@@ -1277,6 +1287,37 @@ fn prop_the_queue_plays_on_through_what_goes_wrong(tc: TestCase) {
         let (w, h) = (tc.draw(gs::integers::<u16>().min_value(1).max_value(200)), 40);
         assert_eq!(super::super::ui::screen(&mut app, w, h).lines().count(), h as usize);
     }
+}
+
+/// With no output open, a track plays once both it and an output are open, whichever opens
+/// first (a slow drive, or a slow Bluetooth or AirPlay device): from where it was sent to while
+/// they opened, paused or not as space last said.
+#[hegel::test(test_cases = 10)]
+fn prop_a_track_plays_whichever_of_it_and_its_output_opens_first(tc: TestCase) {
+    use std::sync::{Condvar, Mutex};
+    static GATE: Gate = (Mutex::new(false), Condvar::new());
+    let (_dir, mut app, _out) = playing_wavs(&[8000, 8000]);
+    opened(&mut app);
+    app.stop();
+    app.audio = None;
+    *GATE.0.lock().unwrap() = false;
+    app.outputs =
+        super::super::audio::Outputs { open: |name| open_when_let(&GATE, name), ..super::super::audio::tests::OUTPUTS };
+    let (library, root) = (app.queue.library.clone(), app.queue.root.clone());
+    app.play_tracks(library, vec![0, 1], root, tc.draw(gs::integers::<usize>().max_value(1)));
+    let at = Duration::from_millis(tc.draw(gs::integers::<u64>().max_value(200)));
+    app.seek_to(at);
+    let paused = tc.draw(gs::booleans());
+    if paused {
+        press(&mut app, " ");
+    }
+    if tc.draw(gs::booleans()) {
+        // The track's file first: it waits for the output.
+        wait(&mut app, |a| a.waiting_file.is_some());
+    }
+    let_open(&GATE);
+    opened(&mut app);
+    assert_eq!((app.position(), app.is_playing()), (at, !paused));
 }
 
 /// What esc puts away, in the order it does.
@@ -2282,12 +2323,23 @@ fn prop_an_analyzers_column_shows_sorts_filters_and_is_kept(tc: TestCase) {
             None => std::fs::remove_file(file).unwrap(),
         }
     }
+    // Opening the drive can start a read of what analyzers worked out: it's in before going on.
+    wait(&mut app, |a| !matches!(a.loaded.as_ref().unwrap().fields, Fields::Reading));
     let column_first = tc.draw(gs::booleans());
     if column_first {
         press(&mut app, ":show the echo.bytes column\n");
+        wait(&mut app, |a| matches!(a.loaded.as_ref().unwrap().fields, Fields::Read(_)));
     }
-    press(&mut app, ":analyze the tracks: file\n");
-    wait(&mut app, |a| a.job.is_none());
+    press(&mut app, ":reanalyze all tracks: file\n");
+    // Not `wait`: its ticks could take in the read the analysis starts as it ends, on a busy
+    // machine before the filter below is typed. That read is held until the test wants it.
+    handle_only(&mut app, |a| a.job.is_some(), |_| true);
+    let read = loop {
+        match app.rx.recv_timeout(Duration::from_secs(60)).expect("what analyzers worked out, read") {
+            msg @ Msg::Fields(..) => break msg,
+            msg => app.handle_msg(msg),
+        }
+    };
     let analyzed = sizes.iter().flatten().count();
     let failed = sizes.len() - analyzed;
     let mut said = format!("file size: {analyzed} track{} analyzed, 0 already", if analyzed == 1 { "" } else { "s" });
@@ -2295,13 +2347,15 @@ fn prop_an_analyzers_column_shows_sorts_filters_and_is_kept(tc: TestCase) {
         said.push_str(&format!(", {failed} failed (! says why)"));
     }
     assert_eq!(last_message(&app), said);
-    if !column_first {
+    if column_first {
+        app.handle_msg(read);
+    } else {
         // Filtered by it before what's worked out is read: nothing matches until it's in, then
         // what does.
         press(&mut app, "/echo.bytes:>0");
         assert_eq!(app.filter_note.as_deref(), Some("reading what analyzers worked out…"));
         assert!(app.visible.is_empty());
-        wait(&mut app, |a| matches!(a.loaded.as_ref().unwrap().fields, Fields::Read(_)));
+        app.handle_msg(read);
         let mut shown = app.visible.clone();
         shown.sort();
         let over: Vec<usize> = (0..sizes.len()).filter(|&i| sizes[i].is_some_and(|n| n > 0)).collect();

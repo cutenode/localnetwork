@@ -11,6 +11,7 @@ import { silentLogger } from '../logger';
 import { ROOT } from '../testing/core';
 import { EpkService } from './epk';
 import { FakeRootClient } from '../testing/fakes';
+import { listedDj } from '../testing/performers';
 import { ADMIN, CODJ, DJ, NO_SPACES, pressKitServices, STRANGER, values } from '../testing/press-kits';
 
 describe('EpkDrafts', () => {
@@ -26,23 +27,23 @@ describe('EpkDrafts', () => {
 	});
 
 	const save = async (did: string, rkey: string | undefined, overrides: Parameters<typeof values>[0] = {}) =>
-		f.t.epks.drafts.save(await f.t.viewer(did), f.project, {
+		f.t.epks.drafts.save(await f.t.viewer(did), f.team, {
 			rkey,
 			cid: await f.opened(rkey),
 			values: values(overrides)
 		});
 
 	const publish = async (did: string, rkey: string, overwrite?: Parameters<typeof f.t.epks.drafts.publish>[3]) =>
-		f.t.epks.drafts.publish(await f.t.viewer(did), f.project, rkey, overwrite);
+		f.t.epks.drafts.publish(await f.t.viewer(did), f.team, rkey, overwrite);
 
 	const published = (rkey: string) => f.t.net.records.get(`${ROOT}|${COLLECTION.epk}|${rkey}`)!;
 
 	const content = (space: string) =>
 		f.t.net.spaceRecords.get(`${space}|${ROOT}|${COLLECTION.epkContent}|${EPK_CONTENT_KEY}`)!.value;
 
-	it("keeps each manager's draft in their repo in the backstage, holding only the fields it changes", async () => {
+	it("keeps each person's draft in their repo in the performer's backstage, holding only the fields it changes", async () => {
 		const epk = await f.publish(DJ);
-		const backstage = f.t.epks.drafts.space(f.project);
+		const backstage = f.team.draftSpace!;
 
 		const draft = await save(CODJ, epk.rkey, { title: 'Clubs 2027', content: { ...values().content, techRider: '' } });
 
@@ -67,7 +68,7 @@ describe('EpkDrafts', () => {
 		// Changing it back leaves nothing to publish, so the draft goes.
 		expect(await save(CODJ, epk.rkey)).toBeNull();
 		expect(f.t.net.spaceRecordsIn(backstage, CODJ)).toEqual([]);
-		expect((await f.t.epks.dashboard(f.project)).kits[0].drafts).toEqual([]);
+		expect((await f.t.epks.dashboard(f.team)).kits[0].drafts).toEqual([]);
 	});
 
 	it("applies only a draft's changes onto the published press kit, so a co-manager's publish in between stays", async () => {
@@ -75,14 +76,14 @@ describe('EpkDrafts', () => {
 
 		await save(DJ, epk.rkey, { title: 'Clubs 2027' });
 		await save(CODJ, epk.rkey, { content: { ...values().content, bio: 'A newer long bio' } });
-		expect((await f.t.epks.dashboard(f.project)).kits[0].drafts.map((draft) => draft.status)).toEqual([
+		expect((await f.t.epks.dashboard(f.team)).kits[0].drafts.map((draft) => draft.status)).toEqual([
 			'current',
 			'current'
 		]);
 
 		expect((await publish(CODJ, epk.rkey)).kind).toBe('published');
 		// DJ's draft started from the version before, so it reads as behind until it's published too.
-		const [behind] = (await f.t.epks.dashboard(f.project)).kits[0].drafts;
+		const [behind] = (await f.t.epks.dashboard(f.team)).kits[0].drafts;
 		expect(behind).toMatchObject({ author: { did: DJ }, status: 'behind' });
 
 		const result = await publish(DJ, epk.rkey);
@@ -90,14 +91,14 @@ describe('EpkDrafts', () => {
 		expect(result).toMatchObject({ kind: 'published', epk: { rkey: epk.rkey, record: { title: 'Clubs 2027' } } });
 		expect(content(epk.space)).toMatchObject({ bio: 'A newer long bio', techRider: '2x CDJ-3000' });
 		expect(published(epk.rkey).value).toMatchObject({ createdAt: epk.record.createdAt, headline: epk.record.headline });
-		expect(f.t.net.spaceRecordsIn(f.t.epks.drafts.space(f.project))).toEqual([]);
-		expect((await f.t.epks.dashboard(f.project)).kits[0].drafts).toEqual([]);
+		expect(f.t.net.spaceRecordsIn(f.team.draftSpace!)).toEqual([]);
+		expect((await f.t.epks.dashboard(f.team)).kits[0].drafts).toEqual([]);
 	});
 
 	it('names the language of the words a draft changes, on just the records whose words it changes', async () => {
 		const wordless = { headline: undefined, bio: undefined, content: { mixes: values().content?.mixes } };
 		const epk = await f.publish(DJ, wordless);
-		const backstage = f.t.epks.drafts.space(f.project);
+		const backstage = f.team.draftSpace!;
 		const draft = () => f.t.net.spaceRecordsIn(backstage, DJ)[0]?.value;
 		expect(published(epk.rkey).value.langs).toBeUndefined();
 		expect(content(epk.space).langs).toBeUndefined();
@@ -200,14 +201,14 @@ describe('EpkDrafts', () => {
 		expect((await publish(DJ, epk.rkey)).kind).toBe('published');
 		expect(published(epk.rkey).value.title).toBe('Clubs 2027');
 		// The draft left behind holds nothing the published press kit doesn't.
-		expect((await f.t.epks.dashboard(f.project)).kits[0].drafts.map((draft) => draft.status)).toEqual(['behind']);
+		expect((await f.t.epks.dashboard(f.team)).kits[0].drafts.map((draft) => draft.status)).toEqual(['behind']);
 	});
 
 	it('makes a new press kit from a draft, under a key the root chooses', async () => {
 		const draft = await save(CODJ, undefined, { title: 'Festivals' });
 
 		expect(draft?.status).toBe('new');
-		expect((await f.t.epks.dashboard(f.project)).drafts.map((entry) => entry.rkey)).toEqual([draft!.rkey]);
+		expect((await f.t.epks.dashboard(f.team)).drafts.map((entry) => entry.rkey)).toEqual([draft!.rkey]);
 		expect(await save(CODJ, draft!.rkey, { title: 'Festivals 2027' })).toMatchObject({ rkey: draft!.rkey });
 
 		const result = await publish(CODJ, draft!.rkey);
@@ -216,7 +217,7 @@ describe('EpkDrafts', () => {
 		expect(result.epk).toMatchObject({ record: { title: 'Festivals 2027' } });
 		expect(result.epk.rkey).not.toBe(draft!.rkey);
 		expect(f.t.net.records.has(`${ROOT}|${COLLECTION.epk}|${draft!.rkey}`)).toBe(false);
-		expect((await f.t.epks.dashboard(f.project)).drafts).toEqual([]);
+		expect((await f.t.epks.dashboard(f.team)).drafts).toEqual([]);
 	});
 
 	it("finishes a new press kit's publish under the key it started with, and keeps a leftover draft with it", async () => {
@@ -227,18 +228,18 @@ describe('EpkDrafts', () => {
 		const result = await publish(DJ, draft!.rkey);
 
 		if (result.kind !== 'published') throw new Error('a new press kit has nothing to conflict with');
-		const { kits } = await f.t.epks.dashboard(f.project);
+		const { kits } = await f.t.epks.dashboard(f.team);
 
 		expect(kits.map((kit) => [kit.epk.rkey, kit.drafts.map((entry) => entry.status)])).toEqual([
 			[result.epk.rkey, ['behind']]
 		]);
 		expect(await publish(DJ, result.epk.rkey)).toMatchObject({ kind: 'published', epk: { rkey: result.epk.rkey } });
-		expect(await f.t.epks.forProject(f.project)).toHaveLength(1);
+		expect(await f.t.epks.forTeam(f.team)).toHaveLength(1);
 	});
 
-	it("writes a draft on the behalf of a manager whose PDS can't, under a key of its own", async () => {
+	it("writes a draft on the behalf of someone whose PDS can't, under a key of its own", async () => {
 		const epk = await f.publish(DJ);
-		await f.setManagers([DJ, CODJ, NO_SPACES]);
+		await f.addManager(NO_SPACES);
 		const manager = await f.t.viewer(NO_SPACES);
 
 		const photo = {
@@ -246,20 +247,93 @@ describe('EpkDrafts', () => {
 			alt: 'tiny'
 		};
 
-		const draft = await f.t.epks.drafts.save(manager, f.project, {
+		const draft = await f.t.epks.drafts.save(manager, f.team, {
 			rkey: epk.rkey,
 			cid: epk.cid,
 			values: values({ photos: [photo] })
 		});
 
 		expect(draft).toMatchObject({ rkey: epk.rkey, author: { did: NO_SPACES }, repo: ROOT });
-		const [written] = f.t.net.spaceRecordsIn(f.t.epks.drafts.space(f.project), ROOT);
+		const [written] = f.t.net.spaceRecordsIn(f.team.draftSpace!, ROOT);
 		expect(written.uri).not.toContain(epk.rkey);
 		expect(written.value).toMatchObject({ onBehalfOf: NO_SPACES, base: { uri: epk.uri } });
 
-		expect((await f.t.epks.drafts.publish(manager, f.project, epk.rkey)).kind).toBe('published');
+		expect((await f.t.epks.drafts.publish(manager, f.team, epk.rkey)).kind).toBe('published');
 		expect(published(epk.rkey).value.photos).toMatchObject([{ alt: 'tiny' }]);
-		expect(f.t.net.spaceRecordsIn(f.t.epks.drafts.space(f.project), ROOT)).toEqual([]);
+		expect(f.t.net.spaceRecordsIn(f.team.draftSpace!, ROOT)).toEqual([]);
+	});
+
+	/** CODJ saves a draft while only the root can write it for them, then can write their own again. */
+	const heldByRoot = async (rkey: string | undefined, overrides: Parameters<typeof values>[0]) => {
+		f.t.capable.delete(CODJ);
+		const draft = await save(CODJ, rkey, overrides);
+		f.t.capable.add(CODJ);
+
+		return draft!;
+	};
+
+	it('drops the copy of a draft the root held once its author saves their own over it, so it never comes back', async () => {
+		const epk = await f.publish(DJ);
+		const space = f.team.draftSpace!;
+		const drafts = async () => (await f.t.epks.dashboard(f.team)).kits[0].drafts.map((draft) => draft.repo);
+
+		for (const finish of [
+			async () => f.t.epks.drafts.discard(await f.t.viewer(CODJ), f.team, epk.rkey),
+			async () => expect((await publish(CODJ, epk.rkey)).kind).toBe('published')
+		]) {
+			await heldByRoot(epk.rkey, { title: 'Held' });
+			expect(await drafts()).toEqual([ROOT]);
+
+			await save(CODJ, epk.rkey, { title: 'Clubs 2027' });
+			expect(await drafts()).toEqual([CODJ]);
+			expect(f.t.net.spaceRecordsIn(space, ROOT)).toEqual([]);
+
+			await finish();
+			expect(await drafts()).toEqual([]);
+			expect(f.t.net.spaceRecordsIn(space)).toEqual([]);
+		}
+	});
+
+	it("keeps a new press kit's photos and address when its author saves their own draft over the root's", async () => {
+		await f.publish(DJ);
+		f.t.capable.delete(CODJ);
+
+		const photo = {
+			image: await f.t.epks.drafts.uploadPhoto(await f.t.viewer(CODJ), new Uint8Array([3, 4]), 'image/png'),
+			alt: 'held'
+		};
+
+		const { rkey } = await heldByRoot(undefined, { title: 'Festivals', photos: [photo] });
+		const own = await save(CODJ, rkey, { title: 'Festivals 2027', photos: [photo] });
+
+		expect(own).toMatchObject({ rkey, repo: CODJ });
+		// CODJ's PDS takes the draft only once they hold the photo the root uploaded for them.
+		expect(f.t.net.blobHolders.get(photo.image.ref.$link)).toEqual(new Set([ROOT, CODJ]));
+
+		// Read again as it syncs, it's still the draft at that address.
+		const [{ uri, cid, value }] = f.t.net.spaceRecordsIn(f.team.draftSpace!, CODJ);
+		await f.t.epks.drafts.index({
+			space: f.team.draftSpace!,
+			uri,
+			repoDid: CODJ,
+			rkey: uri.split('/').at(-1)!,
+			cid,
+			value
+		});
+		expect(await save(CODJ, rkey, { title: 'Festivals 2028', photos: [photo] })).toMatchObject({ rkey, repo: CODJ });
+	});
+
+	it('still saves a draft when the copy the root held could not be deleted, and tries again with the next save', async () => {
+		const epk = await f.publish(DJ);
+		await heldByRoot(epk.rkey, { title: 'Held' });
+		const held = () => f.t.net.spaceRecordsIn(f.team.draftSpace!, ROOT);
+
+		vi.spyOn(FakeRootClient.prototype, 'deleteSpaceRecord').mockRejectedValueOnce(new Error('the PDS is down'));
+		expect(await save(CODJ, epk.rkey, { title: 'Clubs 2027' })).toMatchObject({ repo: CODJ });
+		expect(held()).toHaveLength(1);
+
+		await save(CODJ, epk.rkey, { title: 'Clubs 2028' });
+		expect(held()).toEqual([]);
 	});
 
 	it("says when a draft's press kit was deleted, and lets its manager discard it", async () => {
@@ -267,23 +341,23 @@ describe('EpkDrafts', () => {
 		await save(DJ, epk.rkey, { title: 'Clubs 2027' });
 		await f.t.epks.remove(await f.t.viewer(CODJ), f.kit(epk));
 
-		expect((await f.t.epks.dashboard(f.project)).drafts.map((draft) => draft.status)).toEqual(['deleted']);
+		expect((await f.t.epks.dashboard(f.team)).drafts.map((draft) => draft.status)).toEqual(['deleted']);
 		await expect(publish(DJ, epk.rkey)).rejects.toThrow(/was deleted/);
 
-		await f.t.epks.drafts.discard(await f.t.viewer(DJ), f.project, epk.rkey);
-		expect((await f.t.epks.dashboard(f.project)).drafts).toEqual([]);
+		await f.t.epks.drafts.discard(await f.t.viewer(DJ), f.team, epk.rkey);
+		expect((await f.t.epks.dashboard(f.team)).drafts).toEqual([]);
 		await expect(publish(DJ, epk.rkey)).rejects.toBeInstanceOf(NotFoundError);
 	});
 
-	it("only lets the project's managers draft, and only the current ones' drafts count", async () => {
+	it('only lets the people who manage its press kits draft, and only their drafts count', async () => {
 		const epk = await f.publish(DJ);
 
 		await expect(save(STRANGER, epk.rkey)).rejects.toBeInstanceOf(ForbiddenError);
 		await expect(save(DJ, '3mynzwtu72z2t', { title: 'Nope' })).rejects.toThrow(/does not exist/);
 
 		await save(CODJ, epk.rkey, { title: 'Clubs 2027' });
-		await f.setManagers([DJ]);
-		expect((await f.t.epks.dashboard(f.project)).kits.flatMap((kit) => kit.drafts)).toEqual([]);
+		await f.removePerson(CODJ);
+		expect((await f.t.epks.dashboard(f.team)).kits.flatMap((kit) => kit.drafts)).toEqual([]);
 	});
 
 	it('asks for a name before publishing a new press kit, and for a retry when someone published at the same moment', async () => {
@@ -305,10 +379,10 @@ describe('EpkDrafts', () => {
 		// DJ publishes again while CODJ's form is still open on the first version.
 		await f.publish(DJ, { headline: 'Warehouse techno' }, epk.rkey);
 		await expect(
-			f.t.epks.drafts.save(codj, f.project, { rkey: epk.rkey, cid: epk.cid, values: values({ title: 'Clubs 2027' }) })
+			f.t.epks.drafts.save(codj, f.team, { rkey: epk.rkey, cid: epk.cid, values: values({ title: 'Clubs 2027' }) })
 		).rejects.toEqual(stale);
-		await expect(f.t.epks.drafts.save(codj, f.project, { rkey: epk.rkey, values: values() })).rejects.toEqual(stale);
-		expect(f.t.net.spaceRecordsIn(f.t.epks.drafts.space(f.project), CODJ)).toEqual([]);
+		await expect(f.t.epks.drafts.save(codj, f.team, { rkey: epk.rkey, values: values() })).rejects.toEqual(stale);
+		expect(f.t.net.spaceRecordsIn(f.team.draftSpace!, CODJ)).toEqual([]);
 
 		// Reloaded, it saves.
 		expect(await save(CODJ, epk.rkey, { title: 'Clubs 2027', headline: 'Warehouse techno' })).toMatchObject({
@@ -335,38 +409,35 @@ describe('EpkDrafts', () => {
 			}
 		});
 
-		const epks = new EpkService(f.t.core, f.t.projects, new IndexedRepo(admin, silentLogger, 0), async (id) => id);
+		const epks = new EpkService(f.t.core, f.t.teams, new IndexedRepo(admin, silentLogger, 0), async (id) => id);
 
 		const epk = await f.publish(DJ);
 		const dj = await f.t.viewer(DJ);
-		await epks.drafts.save(dj, f.project, { rkey: epk.rkey, cid: epk.cid, values: values({ title: 'Clubs 2027' }) });
+		await epks.drafts.save(dj, f.team, { rkey: epk.rkey, cid: epk.cid, values: values({ title: 'Clubs 2027' }) });
 
 		// Another app changes it in the root's repo, and HappyView hasn't heard yet.
 		const key = `${ROOT}|${COLLECTION.epk}|${epk.rkey}`;
 		const elsewhere = { ...published(epk.rkey).value, headline: 'Changed elsewhere' };
 		f.t.net.records.set(key, { uri: epk.uri, cid: await recordCid(elsewhere), value: elsewhere });
 
-		await expect(epks.drafts.publish(dj, f.project, epk.rkey)).rejects.toMatchObject({ status: 409 });
+		await expect(epks.drafts.publish(dj, f.team, epk.rkey)).rejects.toMatchObject({ status: 409 });
 		expect(published(epk.rkey).value.headline).toBe('Changed elsewhere');
 		expect(backfilled).toEqual([`${COLLECTION.epk} ${ROOT}`]);
 	});
 
-	it("won't publish a draft onto another project's press kit, whatever key it names", async () => {
-		const other = await f.t.projectAdmin.create({
-			actor: await f.t.viewer(ADMIN),
-			profile: { name: 'Elsewhere', kind: 'solo', genres: ['house'], location: { city: 'Leeds', country: 'GB' } },
-			managers: [STRANGER]
-		});
+	it("won't publish a draft onto another performer's press kit, whatever key it names", async () => {
+		await listedDj(f.t, ADMIN, STRANGER, { name: 'Elsewhere' });
+		const other = await f.t.teams.forDj(STRANGER);
 
 		const theirs = await f.t.epks.drafts.save(await f.t.viewer(STRANGER), other, { values: values() });
 		const result = await f.t.epks.drafts.publish(await f.t.viewer(STRANGER), other, theirs!.rkey);
 
 		if (result.kind !== 'published') throw new Error('a new press kit has nothing to conflict with');
 		const target = result.epk;
-		const space = f.t.epks.drafts.space(f.project);
+		const space = f.team.draftSpace!;
 		const now = new Date().toISOString();
 
-		// CODJ writes drafts under the other project's key straight into this project's backstage.
+		// CODJ writes drafts under the other performer's key straight into this one's backstage.
 		const write = (rkey: string, value: JsonObject) =>
 			f.t.epks.drafts.index({
 				space,
@@ -392,13 +463,13 @@ describe('EpkDrafts', () => {
 			updatedAt: now
 		});
 		const made = await publish(CODJ, target.rkey);
-		expect(made).toMatchObject({ kind: 'published', epk: { record: { project: f.project.uri, title: 'Taken over' } } });
-		expect(published(target.rkey).value).toMatchObject({ project: other.uri, title: 'Clubs' });
+		expect(made).toMatchObject({ kind: 'published', epk: { record: { performer: f.team.uri, title: 'Taken over' } } });
+		expect(published(target.rkey).value).toMatchObject({ performer: other.uri, title: 'Clubs' });
 	});
 
-	it('never has the root write a draft under a key a manager picked, and lists a new draft apart from the press kits', async () => {
+	it('never has the root write a draft under a key someone picked, and lists a new draft apart from the press kits', async () => {
 		const epk = await f.publish(DJ);
-		const space = f.t.epks.drafts.space(f.project);
+		const space = f.team.draftSpace!;
 		await save(CODJ, epk.rkey, { title: 'Clubs 2027' });
 		f.t.capable.delete(CODJ);
 
@@ -418,14 +489,14 @@ describe('EpkDrafts', () => {
 			cid: 'c',
 			value: { changes: { title: 'Fresh' }, createdAt: now, updatedAt: now }
 		});
-		const dashboard = await f.t.epks.dashboard(f.project);
+		const dashboard = await f.t.epks.dashboard(f.team);
 		expect(dashboard.kits[0].drafts.map((draft) => draft.author.did)).not.toContain(DJ);
 		expect(dashboard.drafts).toMatchObject([{ author: { did: DJ }, status: 'new' }]);
 	});
 
 	it("indexes drafts synced from a backstage, by the manager they're for", async () => {
 		const epk = await f.publish(DJ);
-		const space = f.t.epks.drafts.space(f.project);
+		const space = f.team.draftSpace!;
 		const now = new Date().toISOString();
 
 		const draft = {
@@ -452,14 +523,14 @@ describe('EpkDrafts', () => {
 		await index(CODJ, '3mynzwtu72z2v', draft);
 		await index(CODJ, epk.rkey, { ...draft, base: { uri: `at://${DJ}/${COLLECTION.epk}/${epk.rkey}`, cid: 'c' } });
 
-		const drafts = (await f.t.epks.dashboard(f.project)).kits[0].drafts;
+		const drafts = (await f.t.epks.dashboard(f.team)).kits[0].drafts;
 		expect(drafts.map((entry) => `${entry.author.did} ${entry.repo} ${entry.fields.join()}`).sort()).toEqual([
 			`${CODJ} ${CODJ} title`,
 			`${DJ} ${ROOT} title`
 		]);
 
 		await f.t.epks.drafts.unindex(drafts[0].uri);
-		expect((await f.t.epks.dashboard(f.project)).kits[0].drafts).toHaveLength(1);
+		expect((await f.t.epks.dashboard(f.team)).kits[0].drafts).toHaveLength(1);
 	});
 });
 
@@ -475,28 +546,37 @@ describe('EpkDrafts edges', () => {
 		await f.t.db.destroy();
 	});
 
-	const backstageDrafts = () => f.t.net.spaceRecordsIn(f.t.epks.drafts.space(f.project));
+	const backstageDrafts = () => f.t.net.spaceRecordsIn(f.team.draftSpace!);
 
 	it('saves nothing when the form matches the published press kit, and discards a draft that was never saved', async () => {
 		const epk = await f.publish(DJ);
 		const dj = await f.t.viewer(DJ);
 
-		expect(await f.t.epks.drafts.save(dj, f.project, { rkey: epk.rkey, cid: epk.cid, values: values() })).toBeNull();
-		await f.t.epks.drafts.discard(dj, f.project, epk.rkey);
+		expect(await f.t.epks.drafts.save(dj, f.team, { rkey: epk.rkey, cid: epk.cid, values: values() })).toBeNull();
+		await f.t.epks.drafts.discard(dj, f.team, epk.rkey);
 		expect(backstageDrafts()).toEqual([]);
+	});
+
+	it('has no draft to discard or publish for a DJ before their space starts', async () => {
+		const stranger = await f.t.viewer(STRANGER);
+		const team = await f.t.teams.forDj(STRANGER);
+
+		await f.t.epks.drafts.discard(stranger, team, '3kxxxxxxxxx22');
+		await expect(f.t.epks.drafts.publish(stranger, team, '3kxxxxxxxxx22')).rejects.toThrow('That draft does not exist');
+		expect((await f.t.teams.forDj(STRANGER)).key).toBeNull();
 	});
 
 	it('passes on a PDS failure while publishing other than a lost race, keeping the draft', async () => {
 		const epk = await f.publish(DJ);
 		const dj = await f.t.viewer(DJ);
-		await f.t.epks.drafts.save(dj, f.project, {
+		await f.t.epks.drafts.save(dj, f.team, {
 			rkey: epk.rkey,
 			cid: epk.cid,
 			values: values({ title: 'Clubs 2027' })
 		});
 		vi.spyOn(FakeRootClient.prototype, 'putRecord').mockRejectedValueOnce(new XRPCError(502, 'UpstreamFailure'));
 
-		await expect(f.t.epks.drafts.publish(dj, f.project, epk.rkey)).rejects.toMatchObject({ status: 502 });
+		await expect(f.t.epks.drafts.publish(dj, f.team, epk.rkey)).rejects.toMatchObject({ status: 502 });
 		expect(backstageDrafts()).toHaveLength(1);
 	});
 
@@ -504,7 +584,7 @@ describe('EpkDrafts edges', () => {
 		const epk = await f.publish(DJ);
 		const square = await f.photo(CODJ, 'square');
 
-		const draft = await f.t.epks.drafts.save(await f.t.viewer(CODJ), f.project, {
+		const draft = await f.t.epks.drafts.save(await f.t.viewer(CODJ), f.team, {
 			rkey: epk.rkey,
 			cid: epk.cid,
 			values: values({ photos: [square] })
@@ -512,23 +592,23 @@ describe('EpkDrafts edges', () => {
 
 		const cid = square.image.ref.$link;
 
-		const found = await f.t.epks.drafts.photo(f.project, draft!, cid);
+		const found = await f.t.epks.drafts.photo(f.team, draft!, cid);
 		expect(found && new TextDecoder().decode(found.bytes)).toBe('square');
-		expect(await f.t.epks.drafts.photo(f.project, draft!, 'bafkreinotthere')).toBeNull();
+		expect(await f.t.epks.drafts.photo(f.team, draft!, 'bafkreinotthere')).toBeNull();
 
 		const blind = new EpkService(
 			{ ...f.t.core, fetchSpaceBlob: undefined },
-			f.t.projects,
+			f.t.teams,
 			f.t.indexedRepo,
 			async (id) => id
 		);
 
-		expect(await blind.drafts.photo(f.project, draft!, cid)).toBeNull();
+		expect(await blind.drafts.photo(f.team, draft!, cid)).toBeNull();
 	});
 
 	it("doesn't index a draft outside the root's backstages, or one that isn't a draft", async () => {
 		const epk = await f.publish(DJ);
-		const space = f.t.epks.drafts.space(f.project);
+		const space = f.team.draftSpace!;
 		const now = new Date().toISOString();
 		const elsewhere = space.replace(ROOT, STRANGER);
 
@@ -556,7 +636,7 @@ describe('EpkDrafts edges', () => {
 
 	it('leaves out a stored draft that no longer parses', async () => {
 		const epk = await f.publish(DJ);
-		await f.t.epks.drafts.save(await f.t.viewer(CODJ), f.project, {
+		await f.t.epks.drafts.save(await f.t.viewer(CODJ), f.team, {
 			rkey: epk.rkey,
 			cid: epk.cid,
 			values: values({ title: 'Clubs 2027' })
@@ -564,6 +644,6 @@ describe('EpkDrafts edges', () => {
 		// As a row an older version of the app indexed would read now.
 		await f.t.db.updateTable('epkDraft').set({ record: '{"changes":1}' }).execute();
 
-		expect((await f.t.epks.dashboard(f.project)).kits[0].drafts).toEqual([]);
+		expect((await f.t.epks.dashboard(f.team)).kits[0].drafts).toEqual([]);
 	});
 });

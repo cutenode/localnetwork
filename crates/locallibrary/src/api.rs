@@ -116,9 +116,9 @@ fn mounted_exports() -> Vec<Device> {
 /// Find what a command acting on a library means by `spec`: a drive by mount path, adopted name
 /// (case-insensitive), volume name or id prefix, or else a library's name, meaning its lead clone
 /// (see [`jobs::lead_clone`]). A bare word (no `/`, not starting with `.` or `~`) is a drive's
-/// name first: a folder of that name in the working directory is taken only when no drive or
-/// library has the name, and is refused as ambiguous when a drive does (`sync Main Backup` run
-/// where a `Backup/` folder is must not write there).
+/// or a library's name, never a folder of that name in the working directory, which is given by its
+/// path (`./Backup`). A drive's name that's also a folder here is refused as ambiguous (`sync Main
+/// Backup` run where a `Backup/` folder is must not write there).
 pub fn resolve_drive(spec: &str) -> Result<Device> {
     resolve(spec, true, true)
 }
@@ -173,9 +173,9 @@ pub fn expand_libraries(specs: &[String]) -> Result<(Vec<String>, Vec<String>)> 
     Ok((drives, left_out))
 }
 
-/// [`resolve_drive`]. Without `labels`, a name must be an adopted drive's, and a folder here is
-/// taken only as a path (`./Backup`): for erasing, where the label of an unrelated volume could
-/// match while the drive meant isn't plugged in. Without `libraries`, a library's name isn't taken.
+/// [`resolve_drive`]. Without `labels`, a name must be an adopted drive's: for erasing, where the
+/// label of an unrelated volume could match while the drive meant isn't plugged in. Without
+/// `libraries`, a library's name isn't taken.
 fn resolve(spec: &str, labels: bool, libraries: bool) -> Result<Device> {
     found(find(spec, labels, libraries, true)?)
 }
@@ -232,10 +232,13 @@ fn find(spec: &str, labels: bool, libraries: bool, folders: bool) -> Result<Foun
         let group = jobs::drive_group(Some(&store), Some(&library.name))?;
         return Ok(Found::Library(store, group));
     }
-    // A folder here is taken only when folders are.
+    // A folder here is taken only by its path: a bare word naming no drive or library isn't the
+    // folder of that name, which a write could land in by mistake.
     let folder = folders && p.is_dir();
     match matches.len() {
-        0 if labels && folder => open(p).map(|d| Found::Drive(Box::new(d))),
+        0 if labels && folder => Err(Error::invalid(format!(
+            "no drive or library is named {spec:?}; for the folder here, give its path: ./{spec}"
+        ))),
         0 => match others.iter().find(|d| labelled(d)) {
             Some(d) => Err(Error::invalid(format!(
                 "{spec:?} is the label of the volume at {}, not the name of a drive locallibrary adopted: give its path, or the disk's identifier",
@@ -332,6 +335,9 @@ pub struct AdoptPlan {
 
 pub fn adopt_plan(req: &AdoptDrive) -> Result<Planned<AdoptPlan, AdoptDrive>> {
     let d = resolve_one_drive(&req.drive)?;
+    if let Some(name) = &req.name {
+        crate::fleet::check_name(registry().as_ref(), d.id(), name)?;
+    }
     let name = req.name.clone().unwrap_or_else(|| d.name());
     let line = match d.id() {
         None => format!("give {} an identity, named {name:?}", d.root().display()),

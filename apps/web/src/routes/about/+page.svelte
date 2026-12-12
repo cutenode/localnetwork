@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatasetCredit from '#lib/components/DatasetCredit.svelte';
 	import SectionHeader from '#lib/ui/SectionHeader.svelte';
 </script>
 
@@ -9,10 +10,10 @@
 		<p>Local Network stores its data on the <a href="https://atproto.com">AT Protocol</a>, not in a private database. Public profiles are ordinary atproto records. Everything else sits in <a href="https://atproto.com/blog/atproto-spaces-alpha">atproto spaces</a>, the protocol's permissioned-data extension, and each space's read policy decides who can read it. The app keeps a local index for fast search, and it can rebuild that index from the network.</p>
 
 		<h2 id="projects">Projects</h2>
-		<p>A <em>project</em> is a DJ act: a solo DJ, a b2b duo, a group, or a whole collective. Published projects are <code>computer.localnetwork.project</code> records in the Local Network root account's public repo. Only the root account writes them, after an admin adds a project or a moderator approves a review request, so nobody can change a profile without review.</p>
+		<p>A <em>project</em> is a DJ act: a solo DJ, a b2b duo, a group, or a whole collective. Published projects are <code>computer.localnetwork.project</code> records in the Local Network root account's public repo. Only the root account writes them.</p>
 
 		<h2 id="requests">Review requests and claims</h2>
-		<p>Anyone with an atproto account can list a new project, claim one an admin added, or propose changes to a project they manage. Each review request is written <strong>into your own repo</strong>, inside the root account's moderation space, which only staff can read. Decisions are recorded by the root account in the same space.</p>
+		<p>Anyone with an atproto account can ask to be listed, or claim a venue or a DJ a lineup named before they joined. Each review request is written <strong>into your own repo</strong>, inside the root account's moderation space, which only staff can read. Decisions are recorded by the root account in the same space.</p>
 
 		<h2 id="spaces">Spaces we use</h2>
 		<ul>
@@ -33,5 +34,13 @@
 
 		<h2>If your PDS doesn't support spaces yet</h2>
 		<p>Spaces are new. If your PDS hasn't adopted them, you can still sign in; the root account files your requests and booking messages on your behalf, marking each record with <code>onBehalfOf</code>, and your audit trail notes that your own copy couldn't be written. You can delete those records from <a href="/dashboard/account/data">Your data</a>.</p>
+
+		<h2 id="place-data">Place data</h2>
+		<p>Cities you pick in the city search come from GeoNames, through Open-Meteo. A venue's name, address and coordinates can come from OpenStreetMap or Foursquare, and its page credits the ones it shows.</p>
+		<ul>
+			<li><DatasetCredit dataset="geonames" /></li>
+			<li><DatasetCredit dataset="osm" />, under the <a href="https://opendatacommons.org/licenses/odbl/">Open Database License</a></li>
+			<li><DatasetCredit dataset="fsq" /></li>
+		</ul>
 	</div>
 </div>

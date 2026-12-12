@@ -1,10 +1,9 @@
 import { render } from 'vitest-browser-svelte';
-import { DEMO_PROFILE } from '../../../../scripts/seed-data.ts';
 import Page from '../../../routes/djs/+page.svelte';
-import { NEON, NEON_TIDE, type LinkChecks } from '#lib/testing/link-matrix.ts';
+import { NEON_LISTED, NEON_PAGE, type LinkChecks } from '#lib/testing/link-matrix.ts';
 import { PAGE_META } from '#lib/testing/page-meta.ts';
 
-// Search isn't on main: Find DJs (/djs) searches acts and listed DJs.
+// Search isn't on main: Find DJs (/djs) searches listed DJs.
 export default {
 	pageType: 'Search',
 	render: () =>
@@ -21,35 +20,17 @@ export default {
 					lng: '',
 					radiusKm: 50,
 					genres: [],
-					kinds: [],
 					formats: [],
 					setTypes: [],
 					feeTiers: [],
 					country: '',
-					sort: '',
-					unclaimed: false
+					sort: ''
 				},
 				placeMissed: false,
 				geocoder: true,
 				result: {
-					items: [
-						{ kind: 'project', project: NEON_TIDE },
-						{
-							kind: 'dj',
-							dj: {
-								handle: NEON.handle,
-								genres: ['techno'],
-								profile: {
-									did: NEON.did,
-									uri: `at://${NEON.did}/computer.localnetwork.profile/self`,
-									cid: 'bafyprofile',
-									record: { ...DEMO_PROFILE, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' },
-									avatarUrl: null
-								}
-							}
-						}
-					],
-					total: 2,
+					items: [{ kind: 'dj', dj: NEON_LISTED }],
+					total: 1,
 					page: 1,
 					pageSize: 24
 				}
@@ -58,10 +39,7 @@ export default {
 		}),
 	links: {
 		// Each card is one link named for everything on it, starting with the performer's name.
-		'Acts and listed DJs': [
-			{ name: /^Neon Tide/, href: '/projects/neon-tide' },
-			{ name: /^Neon(?! Tide)/, href: '/@neon.test' }
-		],
+		'Listed DJs': [{ name: /^Neon/, href: NEON_PAGE }],
 		locallibrary: [{ name: 'Get locallibrary', href: '/tools/locallibrary' }]
 	}
 } satisfies LinkChecks;

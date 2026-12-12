@@ -1,6 +1,5 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/addon-svelte-csf';
-	import BookingDetails from '#lib/components/BookingDetails.svelte';
 	import type { EpkViewReceipt } from '#lib/epk.ts';
 	import { phone } from '#lib/testing/viewports.ts';
 	import EpkViewList from './EpkViewList.svelte';
@@ -31,7 +30,7 @@
 		return promise;
 	};
 
-	const list = { slug: 'neon-tide', retentionDays: 90 };
+	const list = { href: '/@neon.test', performer: 'at://did:plc:neon/computer.localnetwork.profile/self', retentionDays: 90 };
 </script>
 
 <Story name="Views" args={{ ...list, views: Promise.resolve(full) }} />
@@ -43,15 +42,3 @@
 <Story name="Loading" args={{ ...list, views: pending<EpkViewReceipt[]>() }} />
 
 <Story name="Couldn't load" args={{ ...list, views: failed<EpkViewReceipt[]>() }} />
-
-<Story name="Booking details, outside a press kit" asChild>
-	<BookingDetails details={null} claimed kitsHref="/projects/neon-tide/press-kits" />
-</Story>
-
-<Story name="Booking details, with access" asChild>
-	<BookingDetails details={{ bookingEmail: 'bookings@neon-tide.test', rateNotes: 'Clubs from 400 EUR', techRider: '2x CDJ-3000, DJM-V10' }} claimed />
-</Story>
-
-<Story name="Booking details, none on file" asChild>
-	<BookingDetails details={{}} claimed />
-</Story>

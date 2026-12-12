@@ -25,7 +25,7 @@
 </script>
 
 <script lang="ts">
-	import { clock } from '#lib/mix/report.ts';
+	import { clock, colors } from '#lib/mix/report.ts';
 	import { pluralize } from '#lib/format.ts';
 	import Waveform from '#lib/ui/Waveform.svelte';
 	import { CARD, clamp, ink, MONO, nameSize } from '../style.ts';
@@ -55,7 +55,7 @@
 	</div>
 	{#if bands.low.length}
 		<div style="display: flex; width: {CARD.width - 144}px; height: 112px; margin-top: auto;">
-			<Waveform {bands} width={CARD.width - 144} height={112} />
+			<Waveform {bands} palette={colors.bands} width={CARD.width - 144} height={112} />
 		</div>
 	{/if}
 </CardFrame>

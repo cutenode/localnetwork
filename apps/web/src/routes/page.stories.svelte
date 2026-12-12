@@ -4,41 +4,32 @@
 	import { defineMeta } from '@storybook/addon-svelte-csf';
 	import { toolCards } from '#lib/tools/index.ts';
 	import type { HomeArea } from '#lib/home-events.ts';
-	import type { FollowState, ProjectView, ShowView, SupportedTrack, Viewer } from '#lib/types.ts';
-	import { DEMO_PROJECTS } from '../../scripts/seed-data.ts';
+	import { performerSummary } from '#lib/performers.ts';
+	import { listedDemoPerformers } from '#lib/testing/listed-performers.ts';
+	import { showOf } from '#lib/testing/shows.ts';
+	import type { FollowState, PerformerLink, ShowView, SupportedTrack, Viewer } from '#lib/types.ts';
 	import { flagsOff } from '#lib/testing/flags.ts';
 	import { green } from '#lib/testing/light.ts';
 	import Layout from './+layout.svelte';
 	import Page from './+page.svelte';
 
 	/**
-	 * The live homepage: the real `+layout.svelte` around the real `+page.svelte`, fed the seed data's
-	 * projects and the real tool cards, so it can't drift from the site. Section ideas that aren't on
-	 * the site are under Proposals/Homepage. The stories named Social are the home page with the socialHome flag on.
+	 * The live homepage: the real `+layout.svelte` around the real `+page.svelte`, fed the seed data's DJs and the real
+	 * tool cards, so it can't drift from the site. Section ideas that aren't on the site are under Proposals/Homepage.
+	 * The stories named Social are the home page with the socialHome flag on.
 	 */
 	const { Story } = defineMeta({
 		title: 'Patterns/Homepage',
 		parameters: { layout: 'fullscreen', sveltekit_experimental: { state: { page: { url: new URL('https://localnetwork.computer/') } } } }
 	});
 
-	const projects: ProjectView[] = DEMO_PROJECTS.map((profile, index) => ({
-		uri: `at://did:plc:localnetwork/computer.localnetwork.project/${index + 1}`,
-		rkey: String(index + 1),
-		cid: `cid${index + 1}`,
-		slug: profile.name.toLowerCase().replaceAll(/[^a-z0-9]+/g, '-'),
-		profile,
-		managers: index % 3 ? ['did:plc:neon'] : [],
-		status: 'active',
-		revision: 1,
-		createdBy: 'did:plc:neon',
-		createdAt: '2026-10-01T00:00:00Z',
-		updatedAt: '2026-10-01T00:00:00Z',
-		avatarUrl: null
-	}));
+	const performers = listedDemoPerformers();
 
-	const recent = projects.slice(0, 6);
+	const summaries = performers.map(performerSummary);
 
-	/** Counts of each value across the seed projects, most first, the way the directory's stats list them. */
+	const recent = performers.slice(0, 6);
+
+	/** Counts of each value across the seed's DJs, most first, the way the directory's stats list them. */
 	function tally<T>(keys: T[], id: (key: T) => string) {
 		const counts = new Map<string, { key: T; count: number }>();
 
@@ -47,29 +38,34 @@
 		return [...counts.values()].sort((a, b) => b.count - a.count);
 	}
 
-	const cities = tally(
-		DEMO_PROJECTS.map(({ location }) => ({ city: location.city, country: location.country })),
-		(place) => `${place.city},${place.country}`
-	).map(({ key, count }) => ({ ...key, count }));
+	const places = performers.flatMap(({ dj }) => {
+		const { location } = dj.profile.record.basics;
 
-	/** Three upcoming shows by the seed projects, a night apart. */
-	const shows: ShowView[] = recent.slice(0, 3).map((project, index) => ({
-		uri: `at://did:plc:neon/computer.localnetwork.show/${index + 1}`,
-		cid: `show${index + 1}`,
-		did: 'did:plc:neon',
-		rkey: String(index + 1),
-		project,
-		record: {
-			project: project.uri,
-			event: { uri: `at://did:plc:neon/community.lexicon.calendar.event/${index + 1}`, cid: `event${index + 1}` },
+		return location ? [{ city: location.city, country: location.country }] : [];
+	});
+
+	const cities = tally(places, (place) => `${place.city},${place.country}`).map(({ key, count }) => ({ ...key, count }));
+
+	/** A summary as a show names its performer. */
+	const linkOf = ({ uri, href, name, avatarUrl }: (typeof summaries)[number]): PerformerLink => ({
+		uri,
+		kind: 'dj',
+		href,
+		name,
+		avatarUrl
+	});
+
+	/** Three upcoming shows by the seed's first DJs, a night apart. */
+	const shows: ShowView[] = summaries.slice(0, 3).map((summary, index) =>
+		showOf(String(index + 1), linkOf(summary), {
 			name: ['Tidal Hours', 'Rooftop Social', 'Basement Sessions'][index],
 			startsAt: `2026-11-${13 + index}T23:00:00+01:00`,
 			endsAt: `2026-11-${14 + index}T05:00:00+01:00`,
 			venue: ['Halle Nord', 'Klunkerkranich', 'Arches Yard'][index],
-			location: project.profile.location,
-			createdAt: '2026-11-01T00:00:00Z'
-		}
-	}));
+			location: { city: summary.place?.split(', ')[0] ?? 'Berlin', country: summary.place?.split(', ')[1] ?? 'DE' },
+			tickets: undefined
+		})
+	);
 
 	/** The month's most played tracks, as the charts count them. */
 	const tracks: SupportedTrack[] = [
@@ -84,9 +80,9 @@
 		shows: Promise.resolve(shows),
 		tracks: Promise.resolve(tracks),
 		recent,
-		stats: { active: DEMO_PROJECTS.length, cities: cities.length, unclaimed: recent.filter((project) => !project.managers.length).length },
+		stats: { listed: performers.length, cities: cities.length },
 		genres: tally(
-			DEMO_PROJECTS.flatMap((project) => project.genres),
+			summaries.flatMap((summary) => summary.genres),
 			(genre) => genre
 		)
 			.slice(0, 14)
@@ -94,7 +90,7 @@
 		cities: cities.slice(0, 8)
 	};
 
-	const empty = { shows: Promise.resolve([]), tracks: Promise.resolve([]), recent: [], stats: { active: 0, cities: 0, unclaimed: 0 }, genres: [], cities: [] };
+	const empty = { shows: Promise.resolve([]), tracks: Promise.resolve([]), recent: [], stats: { listed: 0, cities: 0 }, genres: [], cities: [] };
 
 	const offline = { shows: Promise.resolve(null), tracks: Promise.resolve(null), recent: [], stats: null, genres: [], cities: [] };
 
@@ -109,24 +105,24 @@
 
 	const inBerlin = (show: ShowView) => show.record.location.city === 'Berlin';
 
-	/** The seed's DJs within 50 km of Berlin (Halflight is in Potsdam), nearest first. */
-	const berliners = ['Neon Tide', 'Saffron Social', 'Halflight'].map((name) => projects.find((project) => project.profile.name === name)!);
+	/** The seed's DJs within 50 km of Berlin (Halflight is in Potsdam). */
+	const berliners = summaries.filter((summary) => /^(Berlin|Potsdam),/.test(summary.place ?? ''));
 
 	/** Berlin with the seed's shows there and its DJs, the way the home page gets an area. */
 	const area: HomeArea = {
 		place: berlin,
 		shows: shows.filter(inBerlin),
-		djs: berliners.map((project, index) => ({ project, follow: followers([128, 42, 7][index]) }))
+		djs: berliners.map((performer, index) => ({ uri: performer.uri, performer, follow: followers([128, 42, 7][index] ?? 3), mix: null }))
 	};
 
-	/** A viewer following Neon Tide and Lowkey Lagos, whose shows are their network's. */
-	const follows = (show: ShowView) => ['Neon Tide', 'Lowkey Lagos'].includes(show.project.profile.name);
+	/** A viewer following the first two shows' performers, whose shows are their network's. */
+	const follows = (show: ShowView) => shows.slice(0, 2).some((followed) => followed.performer.uri === show.performer.uri);
 
 	/** What's near Berlin for that viewer: neither their network's shows nor the DJs they follow. */
 	const nearViewer: HomeArea = {
 		...area,
 		shows: shows.filter((show) => inBerlin(show) && !follows(show)),
-		djs: area.djs!.filter(({ project }) => project.profile.name !== 'Neon Tide')
+		djs: area.djs!.filter(({ uri }) => !shows.slice(0, 2).some((show) => show.performer.uri === uri))
 	};
 
 	/** What the social home page loads. A promise that never settles is one still loading. */
@@ -176,7 +172,7 @@
 
 <Story name="Signed in" asChild>{@render home(member, directory)}</Story>
 
-<!-- A new directory, before anyone lists a project: the browse section is left out. -->
+<!-- A new directory, before anyone is listed: the browse section is left out. -->
 <Story name="Empty directory" asChild>{@render home(null, empty)}</Story>
 
 <!-- The directory isn't answering. Search and listing still work, so the rest of the page stays. -->

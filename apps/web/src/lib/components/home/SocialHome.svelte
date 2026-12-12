@@ -33,15 +33,9 @@
 	/** /shows near the same place, further out. */
 	const further = ({ place, lat, lng }: HomeArea['place']) => `/shows?${new URLSearchParams({ place, lat: String(lat), lng: String(lng), radius: '250' })}`;
 
-	/** The first mix of each of the area's DJs, linking its tracklist page when it has one and its act's page if not. */
+	/** The first mix of each of the area's DJs, linking their page. */
 	const mixesOf = (djs: NonNullable<HomeArea['djs']>) =>
-		djs
-			.flatMap(({ project }) => {
-				const mix = project.profile.mixes?.[0];
-
-				return mix ? [{ project, title: mix.title, href: `/projects/${project.slug}${mix.tracklist ? '/mixes/1' : ''}` }] : [];
-			})
-			.slice(0, MIXES);
+		djs.flatMap(({ uri, performer, mix }) => (mix ? [{ uri, performer, ...mix }] : [])).slice(0, MIXES);
 </script>
 
 {#snippet offline()}
@@ -137,14 +131,14 @@
 					<div class="flex flex-wrap items-end justify-between gap-2"><h2 id="djs-title" class="text-title">Who's playing near {area.place.place}</h2><a class="link text-small" href="/djs">All DJs</a></div>
 					<!-- A row to swipe on a phone, like the events above, and relative for the same reason. -->
 					<ul class="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-3 relative max-sm:-mx-4 max-sm:flex max-sm:snap-x max-sm:snap-mandatory max-sm:scroll-px-4 max-sm:overflow-x-auto max-sm:px-4 max-sm:pb-2">
-						{#each area.djs as { project, follow } (project.uri)}
+						{#each area.djs as { uri, performer, follow } (uri)}
 							<li class="card flex flex-col items-center gap-3 p-4 text-center max-sm:w-44 max-sm:shrink-0 max-sm:snap-start">
-								<Avatar src={project.avatarUrl} name={project.profile.name} size="xl" />
+								<Avatar src={performer.avatarUrl} name={performer.name} size="xl" />
 								<span class="flex min-w-0 flex-col gap-0.5">
-									<a class="entity-link font-semibold break-words" href="/projects/{project.slug}">{project.profile.name}</a>
-									{#if project.profile.genres[0]}<span class="text-label text-muted">{project.profile.genres[0]}</span>{/if}
+									<a class="entity-link font-semibold break-words" href={performer.href}>{performer.name}</a>
+									{#if performer.genres[0]}<span class="text-label text-muted">{performer.genres[0]}</span>{/if}
 								</span>
-								<FollowButton {follow} loginHref={login(`/projects/${project.slug}#follow`)} />
+								<FollowButton {follow} loginHref={login(`${performer.href}#follow`)} />
 							</li>
 						{/each}
 					</ul>
@@ -161,8 +155,8 @@
 					<div class="flex flex-col gap-3">
 						<h2 class="text-heading">Mixes from around {area.place.place}</h2>
 						<ul class="flex flex-col gap-2.5">
-							{#each mixes as mix (mix.project.uri)}
-								<li><a class="card flex items-center gap-3 p-3 no-underline transition-colors hover:border-line-strong" href={mix.href}><Avatar src={mix.project.avatarUrl} name={mix.project.profile.name} /><span class="flex min-w-0 flex-col"><span class="truncate font-semibold text-fg">{mix.title}</span> <span class="truncate text-small text-muted">{mix.project.profile.name}</span></span></a></li>
+							{#each mixes as mix (mix.uri)}
+								<li><a class="card flex items-center gap-3 p-3 no-underline transition-colors hover:border-line-strong" href={mix.href}><Avatar src={mix.performer.avatarUrl} name={mix.performer.name} /><span class="flex min-w-0 flex-col"><span class="truncate font-semibold text-fg">{mix.title}</span> <span class="truncate text-small text-muted">{mix.performer.name}</span></span></a></li>
 							{/each}
 						</ul>
 					</div>
@@ -186,7 +180,7 @@
 {:else}
 	<div class="container-page grid grid-cols-[minmax(0,1fr)] gap-10 py-8 sm:py-12 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-14">
 		<section aria-labelledby="network-title" class="flex min-w-0 flex-col gap-5">
-			<h1 id="network-title" class="text-title title-cursor">Your network</h1>
+			<h1 id="network-title" class="text-page title-cursor">Your network</h1>
 			{#await data.network}
 				{@render ghosts(3, true)}
 			{:then shows}
@@ -197,11 +191,11 @@
 				{:else}
 					<ol class="flex flex-col gap-6">
 						{#each eventsOf(shows) as event (event.uri)}
-							{@const names = event.shows.map((show) => show.project.profile.name)}
+							{@const names = event.shows.map((show) => show.performer.name)}
 							<li class="flex flex-col gap-2.5">
 								<p class="flex items-center gap-2.5 text-small">
-									<Avatar src={event.shows[0].project.avatarUrl} name={names[0]} size="sm" />
-									<span><a class="entity-link font-semibold" href="/projects/{event.shows[0].project.slug}">{names[0]}</a><span class="text-muted">{names.length > 1 ? ` and ${pluralize(names.length - 1, 'other')} play` : ' plays'} {night(event.shows[0])}</span></span>
+									<Avatar src={event.shows[0].performer.avatarUrl} name={names[0]} size="sm" />
+									<span><a class="entity-link font-semibold" href={event.shows[0].performer.href}>{names[0]}</a><span class="text-muted">{names.length > 1 ? ` and ${pluralize(names.length - 1, 'other')} play` : ' plays'} {night(event.shows[0])}</span></span>
 								</p>
 								<EventCard {event} wide lineup={names.length > 1} />
 							</li>
@@ -229,8 +223,8 @@
 									<li class="flex items-start gap-3">
 										<DateBlock date={venueDay(event.shows[0].record.startsAt)} compact />
 										<span class="flex min-w-0 flex-col">
-											<a class="entity-link font-semibold" href="/projects/{event.shows[0].project.slug}">{event.shows[0].record.name}</a>
-											<span class="text-small text-muted">{[event.shows[0].record.venue, ...event.shows.map((show) => show.project.profile.name)].filter(Boolean).join(' · ')}</span>
+											<a class="entity-link font-semibold" href={event.shows[0].performer.href}>{event.shows[0].record.name}</a>
+											<span class="text-small text-muted">{[event.shows[0].record.venue, ...event.shows.map((show) => show.performer.name)].filter(Boolean).join(' · ')}</span>
 										</span>
 									</li>
 								{/each}
@@ -241,11 +235,11 @@
 						<section aria-labelledby="djs-title" class="flex flex-col gap-4">
 							<h2 id="djs-title" class="text-heading">DJs near {area.place.place}</h2>
 							<ul class="flex flex-col gap-3">
-								{#each area.djs as { project, follow } (project.uri)}
+								{#each area.djs as { uri, performer, follow } (uri)}
 									<li class="flex flex-wrap items-center gap-3">
-										<Avatar src={project.avatarUrl} name={project.profile.name} />
-										<a class="entity-link min-w-0 flex-1 truncate font-semibold" href="/projects/{project.slug}">{project.profile.name}</a>
-										<FollowButton {follow} page="/projects/{project.slug}" />
+										<Avatar src={performer.avatarUrl} name={performer.name} />
+										<a class="entity-link min-w-0 flex-1 truncate font-semibold" href={performer.href}>{performer.name}</a>
+										<FollowButton {follow} page={performer.href} />
 									</li>
 								{/each}
 							</ul>

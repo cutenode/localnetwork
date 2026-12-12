@@ -117,12 +117,13 @@ Signing in asks who you are. Signing in from the player also asks to publish the
 		},
 		{
 			title: 'Publishing',
-			markdown: `The first time you publish, locallibrary asks for one more permission: to create and replace five kinds of record in your account, to delete sets and their recordings, and to upload a set's recording. It can't touch anything else.
+			markdown: `The first time you publish, locallibrary asks for one more permission: to create, replace and delete eight kinds of record in your account, and to upload a set's recording. It can't touch anything else.
 
 - \`locallibrary sets publish\` writes a set: the day, venue, event and tracks in order. With \`--upload\` it uploads the set's recording too.
 - \`locallibrary sets delete\` takes a set and its recording off your account.
 - \`locallibrary settings publish\` writes your My Settings.
 - \`locallibrary profile publish\` writes a rounded summary of how you play.
+- \`locallibrary playlist publish\` writes a playlist you share, or with \`--picks\` your Picks.
 
 Each one shows what it will publish and asks first. Tracks you mark unnamed go out without a name, and a set's notes, file paths and recording (unless you upload it) stay on your computer. What's published is public, on [your Local Network profile](/@me). [Atmosphere account](docs/account.md#publishing) has the details.
 

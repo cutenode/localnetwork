@@ -8,7 +8,6 @@ use hegel::generators as gs;
 use serde_json::{Value, json};
 
 use crate::props_rpc::{at, contract, excluded, params_for, run_batch, violation};
-use crate::schema::resolved;
 use crate::support::Env;
 
 /// The methods random calls may make, control methods left out (the server answers those), and
@@ -95,8 +94,7 @@ fn prop_every_method_answers_as_the_contract_says(tc: TestCase) {
 /// drawn from a method's schema, is refused as `invalid_params` naming it (`fields.path`) wherever
 /// the params without it aren't refused: it's never dropped, so a client can't think an option it
 /// misspelt took. Params drawn from the schema are never refused for a key the method doesn't know,
-/// `overwrite_archive` on a method that writes included. An untagged request (`art.get`'s, one track
-/// or several) is refused too, but serde can't say which key.
+/// `overwrite_archive` on a method that writes included, and `art.get`'s one track or several too.
 #[hegel::test(test_cases = 3)]
 fn prop_a_key_no_method_takes_is_refused_by_name(tc: TestCase) {
     let fx = Env::from_template();
@@ -118,9 +116,7 @@ fn prop_a_key_no_method_takes_is_refused_by_name(tc: TestCase) {
             continue;
         }
         assert_eq!(refused["error"]["data"]["kind"], "invalid_params", "{} {typo}: {refused}", m["name"]);
-        let untagged = m["kind"] != "apply" && resolved(contract(), &m["params"]).get("anyOf").is_some();
-        let named = if untagged { Value::Null } else { json!(key) };
-        assert_eq!(refused["error"]["data"]["fields"]["path"], named, "{} {typo}: {refused}", m["name"]);
+        assert_eq!(refused["error"]["data"]["fields"]["path"], json!(key), "{} {typo}: {refused}", m["name"]);
     }
 }
 

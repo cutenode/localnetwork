@@ -480,7 +480,7 @@ The commands that change what's on a drive.
 ```mermaid
 flowchart TD
     hub["Editing"]
-    hub --> playlist["playlist<br/>ls, new, rename, move, delete, add, remove, reorder, sort, dedupe, order, fill, unfiled, import"]
+    hub --> playlist["playlist<br/>ls, new, rename, move, delete, add, remove, reorder, sort, dedupe, order, fill, unfiled, import, publish, unpublish"]
     hub --> track["track<br/>set, rm, replace, dedupe, relocate, upgrade, show, fetch, matches"]
     hub --> tags["tags<br/>list, add, untag, rename, delete"]
     hub --> cues["cues<br/>list, set, rename, colour, rm, copy, auto"]
@@ -489,7 +489,7 @@ flowchart TD
     hub --> smart["smart<br/>list, add, rm, apply"]
     hub --> whole["Whole libraries<br/>merge, pack, convert"]
     hub --> clean["clean<br/>the demos plugin's operation"]
-    hub --> settings["settings<br/>schema, base, set, unset, show, apply, export, import, publish"]
+    hub --> settings["settings<br/>schema, base, set, unset, show, apply, export, import, publish, unpublish"]
     playlist ~~~ art
     track ~~~ edits
     tags ~~~ smart
@@ -510,7 +510,7 @@ flowchart TD
     hub --> plays["plays<br/>lists, stats, export, import"]
     hub --> sets["sets<br/>list, show, new, edit, delete, suggest, export, played, playlist, publish"]
     hub --> mix["mix<br/>which tracks a recording plays"]
-    hub --> profile["profile<br/>show, document, publish, sections, include, exclude, default-sections, pin, unpin, hide, unhide, alias, collab, headline, precision, prefs, reset"]
+    hub --> profile["profile<br/>show, document, publish, unpublish, sections, include, exclude, default-sections, pin, unpin, hide, unhide, alias, collab, headline, precision, prefs, reset"]
     hub --> players["players<br/>show, set, clear, models"]
     plays ~~~ profile
     sets ~~~ players

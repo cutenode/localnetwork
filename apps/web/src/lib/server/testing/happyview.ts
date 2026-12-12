@@ -255,6 +255,8 @@ export type RecordEvent = { did: string; collection: string; rkey: string; cid: 
  * or type params the way HappyView binds them (Postgres infers each from the SQL here).
  */
 export class FakeHappyView {
+	/** Collections whose record script isn't deployed yet: what arrives for one isn't kept, and nothing reads it later. */
+	readonly undeployed = new Set<string>();
 	/** An account's records of a collection as its PDS lists them, for backfills; without it, there are none. */
 	repo?: (did: string, collection: string) => RecordEvent[];
 	/** Whether it completes an account's backfill without reading anything, as the hosted instance does. */
@@ -306,7 +308,7 @@ export class FakeHappyView {
 		const handler = this.handler(trigger);
 
 		// HappyView only indexes a collection a record script handles (happyview.toml turns the others off).
-		if (!handler) return;
+		if (!handler || this.undeployed.has(collection)) return;
 		const uri = `at://${did}/${collection}/${rkey}`;
 		const action = !record ? 'delete' : this.stored.has(uri) ? 'update' : 'create';
 		let stored: JsonValue = record;
@@ -400,6 +402,19 @@ export class FakeHappyView {
 			);
 		}
 	};
+
+	/**
+	 * Answers query `nsid` with `input` as given, without the lexicon filling in its defaults first, for a script's
+	 * fallback for a param it would otherwise always have.
+	 */
+	async rawQuery(nsid: string, input: JsonObject): Promise<JsonValue> {
+		const trigger = `xrpc.query:${nsid}`;
+		const handler = this.handler(trigger);
+
+		if (!handler) throw new Error(`${nsid} is not served here`);
+
+		return (await this.execute(handler, { input, ctx: { trigger, has_pds_auth: false, method: nsid } })).value;
+	}
 
 	/** Upserts records the way HappyView writes one it indexed: a new one gets its created_at, a changed one keeps it. */
 	private async store(records: { did: string; collection: string; rkey: string; cid: string; record: JsonValue }[]) {

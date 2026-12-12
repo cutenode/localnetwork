@@ -29,7 +29,7 @@ on:
         type: string
         required: true
       base:
-        description: The commit ci.yml diffed a push or a merge queue group against; empty for a pull request, whose merge commit's first parent is the one.
+        description: The commit ci.yml diffed a push, a merge queue group or a stacked pull request against (its merge base with main); empty for a pull request into main, whose merge commit's first parent is the one.
         type: string
         required: true
 
@@ -94,7 +94,7 @@ jobs:
               echo "sarif=$RUNNER_TEMP/reused.sarif" >> "$GITHUB_OUTPUT"
               exit 0
             fi
-            echo "No $CATEGORY analysis of $commit to reuse"
+            echo "No $LANGUAGE analysis of $commit to reuse"
           done
       - if: steps.reuse.outputs.sarif != ''
         uses: github/codeql-action/upload-sarif@6f2ac81f5cd81fe351a197ba0b00d91d03cd2aee # v4.39.0

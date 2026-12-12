@@ -167,8 +167,13 @@ needs.
   by path too, which the plugin can read only while it runs on it). What plugins log goes to the
   messages. See
   [Plugins](plugins.md).
-- **Analyzers**: "analyze the tracks: …" in the palette (or a drive's `e` menu) runs a plugin's
-  analyzer over the drive's tracks in the background, those not analysed already. "show the
+- **Analyzers**: "analyze the playing track: …" in the palette runs a plugin's analyzer on the
+  playing track in the background; in the library it's the marked tracks or the selected one
+  ("analyze 3 marked tracks: …"), and a drive's `e` menu has it too, for tracks on that drive. "analyze all unanalyzed tracks: …" (in the palette or a drive's `e`
+  menu) runs it over the tracks rekordbox hasn't analysed (no key or no BPM), those it analysed
+  already left as they are, and "reanalyze all tracks: …" over every one, again. A track with no key or BPM shows the analyzer's in those columns after a `~` (`~8A`, `~124.0`: it
+  isn't on the drive), and as its key when it plays. On the deck and the strip, a grid or waveform an
+  analyzer worked out for a track whose drive has none has a dim `~` to its left too. "show the
   sound.bpm column" adds a column of what it worked out (remembered for the next run; `-` where
   it found nothing to show; shown as its analyzer says, in bytes or as a meter, say), sorted by a click on its header like any column, and the search box
   filters by it: `sound.bpm:>120`. Sorted by it, a playlist is sorted on the drive by it too
@@ -436,7 +441,8 @@ With [`NO_COLOR`](https://no-color.org) set, the player draws no colours and ask
 nothing: the selection is in reverse video, the focused pane has a heavy border, keys that mix are
 marked `⇄` and underlined, track colours show as their numbers (1 pink to 8 purple) and cover art
 is left out. `LOCALLIBRARY_REDUCED_MOTION=1` redraws only a few times a second and stops the
-spinning record, the pulsing logo, the cue flashes and the fades.
+spinning record, the pulsing logo, the cue flashes and the fades, and work under way is marked
+`⟳` instead of a spinner.
 
 Cover art is drawn in half blocks, in as many colours as the terminal has. The player remembers the drive, list, view, sort, volume, visualiser,
 panels and columns, colours and icons, shuffle, repeat, quantize, single play, auto cue and fill, the output,
@@ -463,10 +469,17 @@ others have is refused. Pressing the key an action came with puts it back as it 
 back to their defaults" in the palette puts every key back, after listing what changes.
 
 A key is one character as typed (a capital is shift and the letter), a named key (`space`,
-`pageup`, `f5`), `shift-` and a named key (`shift-up`), or `ctrl-` and a letter. `alt-` keys and
-keys pressed one after another can't be used. Nor can `esc`, `ctrl-c`, `?` and `:`, or `ctrl-h`,
-`ctrl-i` and `ctrl-m`, which terminals send as `backspace`, `tab` and `enter`. The keys the player
-comes with stay single lowercase keys. Wherever the player shows a key (the footer, the help, the
+`pageup`, `f5`), `shift-` and a named key (`shift-up`), or `ctrl-`, `alt-` or `mod-` and a letter.
+`mod-` is cmd on macOS and ctrl elsewhere, so a key set on a Mac works the same way on Linux. cmd
+comes through only from a terminal with the kitty keyboard protocol (kitty, WezTerm, Ghostty, or
+iTerm2 with CSI u reporting on), which the player turns on while it runs; in any other terminal,
+Terminal.app included, `mod-` is ctrl. `alt-` is option on macOS. Where option types characters
+(`option-k` typing `˚`), the Keys screen keeps the character it typed, not `alt-k`. The Keys screen
+and the help name each modifier as it works in your terminal, and say when cmd or option doesn't
+work as a modifier there. Keys pressed one after another can't be used. Nor can `esc`, `ctrl-c`, `?` and `:`, `ctrl-h`, `ctrl-i` and `ctrl-m`,
+which terminals send as `backspace`, `tab` and `enter`, or the terminal apps' own cmd shortcuts:
+`mod-` and `c`, `v`, `q`, `w`, `t`, `n`, `h`, `m` or a comma. The keys the player comes with stay
+single lowercase keys. Wherever the player shows a key (the footer, the help, the
 palette, the tab numbers, the actions menu's letters) it shows yours; the tables below are the keys
 it comes with.
 
@@ -492,8 +505,9 @@ Signed in to your [Atmosphere account](account.md), the player publishes your ke
 `computer.localnetwork.locallibrary.keybinds` record a couple of seconds after the last change (a
 session from before the player published keys is told to sign in again). While publishing to an
 account isn't available yet, they stay on this computer, and the Keys screen says why. Signing in
-on another computer loads them. When that computer has keys of its own that differ, it lists each
-action that differs (`yours → theirs`) with every row marked instead: `space` unmarks one, and
+on another computer loads them, once publishing is available. When that computer has keys of its
+own that differ, it lists each action that differs (`yours → theirs`) with every row marked
+instead: `space` unmarks one, and
 `enter` takes the marked ones after asking. "import someone's keys…" in the palette shows the same
 list for anyone's keys, by handle or DID, read through Local Network's directory, and `from` keeps
 whose they were.

@@ -1,5 +1,6 @@
 import { redirect } from '@sveltejs/kit';
 import { isValidLatLng } from '#lib/geo.ts';
+import { performerSummary } from '#lib/performers.ts';
 import { unlessOffline } from '#lib/server/happyview/offline.ts';
 import { normalizeGenres } from '#lib/taxonomy/genres.ts';
 import { FEE_TIERS, FORMATS, isOneOf, SET_TYPES } from '#lib/taxonomy/options.ts';
@@ -37,7 +38,18 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 	const criteria = criteriaFrom(url.searchParams);
 	const searched = url.searchParams.has('go');
 	// Null when the directory is offline: the form keeps what was entered, so a retry is one click.
-	const results = searched ? await unlessOffline(locals.log, () => locals.app.projects.match(criteria, 30)) : [];
+	const found = searched ? await unlessOffline(locals.log, () => locals.app.performers.match(criteria, 30)) : [];
+
+	// Each is told apart from another of its name, since a promoter picks from them for a lineup.
+	const results =
+		found &&
+		(await locals.app.performerRegistry.withDetails(
+			found.map((result) => {
+				const { uri, name } = performerSummary(result.candidate);
+
+				return { ...result, uri, name };
+			})
+		));
 
 	return {
 		criteria,
@@ -58,7 +70,7 @@ export const actions: Actions = {
 		const form = await request.formData();
 		// The action URL carries the search, so a failed save re-renders the same results.
 		const criteria = criteriaFrom(url.searchParams);
-		const lineup = all(form, 'project', 40).map((project) => ({ project, status: 'considering' as const }));
+		const lineup = all(form, 'performer', 40).map((performer) => ({ performer, status: 'considering' as const }));
 
 		const result = await act(async () => {
 			const details: ShowDetails = { title: criteria.title || `Show${criteria.date ? ` on ${criteria.date}` : ''}` };

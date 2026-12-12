@@ -1,6 +1,6 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/addon-svelte-csf';
-	import { light } from '#lib/testing/light.ts';
+	import { green, light } from '#lib/testing/light.ts';
 	import { desktop, phone } from '#lib/testing/viewports.ts';
 	import Cover from './Cover.svelte';
 	import { COVER_STYLES, defaultCover, type CoverStyle } from './render.ts';
@@ -30,8 +30,10 @@
 
 <Story name="Every style on a phone" globals={phone} asChild>{@render gallery()}</Story>
 
-<!-- A cover is content, like a flyer: the same pixels in Light as in Dark. -->
+<!-- A cover is content, like a flyer: the same pixels in Light and Green as in Dark. -->
 <Story name="Every style in Light" globals={desktop} beforeEach={light} asChild>{@render gallery()}</Story>
+
+<Story name="Every style in Green" globals={desktop} beforeEach={green} asChild>{@render gallery()}</Story>
 
 <Story name="Thumbnails" globals={desktop} asChild>
 	<div class="flex flex-wrap gap-3">

@@ -5,6 +5,7 @@
 	import { tick } from 'svelte';
 	import FormMessage from '#lib/components/FormMessage.svelte';
 	import Handle from '#lib/components/Handle.svelte';
+	import StaffReads from '#lib/components/StaffReads.svelte';
 	import StatusPill from '#lib/components/StatusPill.svelte';
 	import { type BookingAction, bookingActions, bookingGroup, datePassed, isBookedSide } from '#lib/bookings.page-only.ts';
 	import { accountLabel, formatDateTime, formatShowDate, nightLabel } from '#lib/format.ts';
@@ -18,9 +19,9 @@
 	let { data, form }: PageProps = $props();
 
 	// Undefined until the directory answers, and null when it can't say.
-	const act = resolved(() => data.project, undefined);
+	const act = resolved(() => data.performer, undefined);
 
-	const thread = $derived({ ...data.thread, project: act.value ?? null });
+	const thread = $derived({ ...data.thread, performer: act.value ?? null });
 
 	const me = $derived(data.viewer?.did ?? '');
 
@@ -48,6 +49,9 @@
 	const roleOf = (did: string) => thread.participants.find((p) => p.did === did)?.role;
 
 	const role = $derived(roleOf(me));
+
+	// Staff outside the thread read it through the site and can't write in it.
+	const staff = $derived(!role);
 
 	const group = $derived(bookingGroup(thread, me));
 
@@ -85,12 +89,11 @@
 
 	const announcedShow = $derived(data.links.announcedShow);
 
-	// A confirmed booking is a show the act's managers can announce, once, filled in from these details. Shows belong to
-	// projects, so a listed DJ's own bookings have no announce step.
-	const canAnnounce = $derived(thread.status === 'confirmed' && role === 'manager' && !announcedShow);
+	// A confirmed booking is a show the DJ can announce, once, filled in from these details.
+	const canAnnounce = $derived(thread.status === 'confirmed' && !announcedShow && role === 'performer');
 
-	// Whoever announced the show edits it from here; everyone else finds it with the act's other shows.
-	const announcedHref = $derived(announcedShow && thread.project?.slug ? (announcedShow.did === me ? `/dashboard/projects/${thread.project.slug}/shows/${announcedShow.rkey}` : `/projects/${thread.project.slug}#shows`) : null);
+	// Whoever announced the show edits it from here; everyone else finds it with the performer's other shows.
+	const announcedHref = $derived(announcedShow && thread.performer ? (announcedShow.did === me ? `/dashboard/shows/${announcedShow.rkey}` : `${thread.performer.href}#shows`) : null);
 
 	const ghost = 'rounded-md bg-well motion-safe:animate-pulse';
 </script>
@@ -99,10 +102,10 @@
 
 <!-- The name fills in when the directory answers. `fallback` stands in when it doesn't. `linked` makes it a link to their public page. -->
 {#snippet actName(fallback: string, linked = false)}
-	{#if thread.project}{#if linked}<a class="link" href={thread.project.href}>{thread.project.name}</a>{:else}{thread.project.name}{/if}{:else if act.value === undefined}<span class={['inline-block h-3 w-20', ghost]}></span>{:else}{fallback}{/if}
+	{#if thread.performer}{#if linked}<a class="link" href={thread.performer.href}>{thread.performer.name}</a>{:else}{thread.performer.name}{/if}{:else if act.value === undefined}<span class={['inline-block h-3 w-20', ghost]}></span>{:else}{fallback}{/if}
 {/snippet}
 
-<!-- The act speaks as itself, so a promoter reads its name and not whichever of its people wrote (docs/adr/0004). -->
+<!-- The performer speaks as itself, so a promoter reads its name and not whichever of its people wrote (docs/adr/0004). -->
 {#snippet author(event: BookingEventView)}
 	{#if role === 'promoter' && isBookedSide(roleOf(event.author.did))}
 		<span class="text-muted">{@render actName('The act')}</span>
@@ -118,8 +121,8 @@
 			<div class="flex min-w-0 flex-col gap-1">
 				<h1 class="text-heading">{thread.title ?? 'Booking inquiry'}</h1>
 				<p class="min-h-lh text-body text-muted">
-					{#if isBookedSide(role)}
-						{#if thread.project || act.value === undefined}{@render actName('', true)} and{/if}
+					{#if staff || isBookedSide(role)}
+						{#if thread.performer || act.value === undefined}{@render actName('', true)} and{/if}
 						<Handle account={thread.promoter} class="text-muted" />
 					{:else}
 						You and {@render actName('the act', true)}
@@ -176,8 +179,8 @@
 						<p role="status" class="sr-only">{announced}</p>
 					</div>
 					{#if canAnnounce}
-						{#if thread.project}
-							<a class="btn-secondary btn-sm" href="/dashboard/projects/{thread.project.slug}/shows/new?booking={thread.skey}"><Megaphone class="size-4" aria-hidden="true" />Announce this show</a>
+						{#if thread.performer}
+							<a class="btn-secondary btn-sm" href="/dashboard/shows/new?booking={thread.skey}"><Megaphone class="size-4" aria-hidden="true" />Announce this show</a>
 						{:else if act.value === undefined}
 							<span class={['h-9', ghost]}></span>
 						{:else}
@@ -243,7 +246,8 @@
 					{#if sent === 'status' && formError}<p role="alert" class="notice notice-error">{formError}</p>{/if}
 				</div>
 			</Card>
-			<p class="px-1 text-caption text-fg-subtle">Only the promoter and the act or DJ they asked can read this.</p>
+			<p class="px-1 text-caption text-fg-subtle">Only the promoter, the act or DJ they asked, and staff can read this. Both sides see when staff do.</p>
+			<StaffReads reads={data.receipts} empty="No staff have read this." class="px-1" />
 		</aside>
 
 		<section aria-labelledby="conversation" class="flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-start-1">
@@ -271,26 +275,30 @@
 				<p class="text-small text-muted">No messages yet.</p>
 			{/if}
 			{#if sent === 'message' && formError}<p role="alert" class="notice notice-error">{formError}</p>{/if}
-			<form
-				method="POST"
-				action="?/message"
-				class="card flex items-end gap-2 p-2"
-				use:enhance={() => {
-					sent = 'message';
-					sending = true;
+			{#if staff}
+				<p class="text-small text-muted">You're reading this as staff.</p>
+			{:else}
+				<form
+					method="POST"
+					action="?/message"
+					class="card flex items-end gap-2 p-2"
+					use:enhance={() => {
+						sent = 'message';
+						sending = true;
 
-					return async ({ update, result }) => {
-						await update();
-						sending = false;
+						return async ({ update, result }) => {
+							await update();
+							sending = false;
 
-						if (result.type === 'success') draft = '';
-					};
-				}}
-			>
-				<label class="sr-only" for="text">Message</label>
-				<textarea id="text" name="text" class="input max-h-60 min-h-11 flex-1 field-sizing-content resize-none border-transparent bg-transparent py-2.5" placeholder="Write a message…" bind:value={draft} required maxlength="2000"></textarea>
-				<button class="btn-primary px-3.5" aria-label="Send" disabled={sending}><Send class="size-4" aria-hidden="true" /><span class="max-sm:hidden">Send</span></button>
-			</form>
+							if (result.type === 'success') draft = '';
+						};
+					}}
+				>
+					<label class="sr-only" for="text">Message</label>
+					<textarea id="text" name="text" class="input max-h-60 min-h-11 flex-1 field-sizing-content resize-none border-transparent bg-transparent py-2.5" placeholder="Write a message…" bind:value={draft} required maxlength="2000"></textarea>
+					<button class="btn-primary px-3.5" aria-label="Send" disabled={sending}><Send class="size-4" aria-hidden="true" /><span class="max-sm:hidden">Send</span></button>
+				</form>
+			{/if}
 		</section>
 	</div>
 </div>

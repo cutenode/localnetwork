@@ -106,30 +106,31 @@ fn prop_missing_scope_agrees_with_what_was_granted(tc: TestCase) {
     assert_eq!(atmosphere::missing_scope(&account, collection), expected, "{:?}", account.scopes);
 }
 
-/// Publishing asks for `atproto`, the permission set, which a server grants as one
-/// create-and-replace scope per record type (deleting too for sets and their recordings) and one
-/// for asking the directory to read them again, and uploading audio files; a session granted them
-/// may write each of locallibrary's record types and nothing else's, and upload audio and nothing
-/// else.
+/// Publishing asks for `atproto`, the permission set, which a server grants as one scope per record
+/// type for creating, replacing and deleting it and one for asking the directory to read them
+/// again, and uploading audio files; a session granted them may write and delete each of
+/// locallibrary's record types and nothing else's, and upload audio and nothing else.
 #[hegel::test(test_cases = 50)]
 fn prop_the_publish_scopes_cover_exactly_locallibrarys_records(tc: TestCase) {
     let asked = ["atproto".to_string(), FLAGS_SCOPE.into(), format!("include:{PUBLISH_SET}"), UPLOAD_SCOPE.into()];
     assert_eq!(publish_scopes(), asked);
     let granted = crate::mock_pds::granted(&publish_scopes());
     let mut want: Vec<String> = PUBLISH_SCOPES.map(String::from).to_vec();
-    // Servers write the `rpc` one with the audience jacquard leaves out.
-    want[5] += "?aud=*";
+    // Servers write the `rpc` one (the last) with the audience jacquard leaves out.
+    *want.last_mut().unwrap() += "?aud=*";
     want.extend(["atproto".into(), FLAGS_SCOPE.into(), UPLOAD_SCOPE.into()]);
     assert_eq!(granted, want);
     let order = tc.draw(gs::permutations(granted));
     let account = info("did:plc:abc", None, order, Utc::now());
     for c in [SETTINGS, PROFILE, SET, RECORDING, KEYBINDS] {
         assert_eq!(atmosphere::missing_scope(&account, c), None, "{c}");
+        assert!(atmosphere::may_delete(&account, c), "{c}");
     }
     // Audio files go up, and nothing else does.
     assert!(atmosphere::may_upload(&account, "audio/mp4") && atmosphere::may_upload(&account, "audio/mpeg"));
     assert!(!atmosphere::may_upload(&account, "video/mp4") && !atmosphere::may_upload(&account, "image/png"));
     assert!(atmosphere::missing_scope(&account, "app.example.thing").is_some());
+    assert!(!atmosphere::may_delete(&account, "app.example.thing"));
 }
 
 /// Whole days left until signing in again, whether that's passed, and whether it's due within

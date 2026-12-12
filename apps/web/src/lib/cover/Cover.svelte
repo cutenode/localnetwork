@@ -1,13 +1,13 @@
 <script lang="ts">
-	import { drawCover, MONO, type CoverSpec, type Pointer } from './render.ts';
+	import { drawCover, mono, type CoverSpec, type Pointer } from './render.ts';
 
 	/**
-	 * A generated cover (LOC-1260), drawn on a canvas at the size of its box: as a `header` it's 3:2 and as a `thumbnail` 1:1.
+	 * A generated cover (LOC-1260), drawn on a canvas at the size of its box: as a `header` it's 3:2, as a `thumbnail` 1:1, and as a `banner` (an event page's, with its name set on it) 3:1, or 4:3 on a phone.
 	 * It leans toward the pointer while it's over the cover and eases back when it leaves. It holds still under
 	 * reduced motion, or with `still` (the viewer's own "cover motion off"). It's a picture of nothing in particular,
 	 * so screen readers pass over it; the title beside it says what it's for.
 	 */
-	let { cover, kind = 'header', still = false, class: extra = '' }: { cover: CoverSpec; kind?: 'header' | 'thumbnail'; still?: boolean; class?: string } = $props();
+	let { cover, kind = 'header', still = false, class: extra = '' }: { cover: CoverSpec; kind?: 'header' | 'thumbnail' | 'banner'; still?: boolean; class?: string } = $props();
 
 	/** Where the pointer is over the cover, 0 to 1, and whether it's over it at all. */
 	type Aim = { x: number; y: number; on: boolean };
@@ -82,7 +82,7 @@
 		paint();
 
 		// The Text style's face can still be loading on the first paint, which then draws in a fallback; draw again once it's in.
-		if (cover.style === 'text') void document.fonts.load(`500 12px ${MONO}`).then(paint);
+		if (cover.style === 'text') void document.fonts.load(`500 12px ${mono()}`).then(paint);
 	});
 
 	$effect(() => {
@@ -103,5 +103,5 @@
 	data-cover={cover.style}
 	{onpointermove}
 	{onpointerleave}
-	class={['block w-full bg-[#14061f]', kind === 'header' ? 'aspect-3/2' : 'aspect-square', extra]}
+	class={['block w-full bg-[#14061f]', { header: 'aspect-3/2', thumbnail: 'aspect-square', banner: 'aspect-4/3 sm:aspect-3/1' }[kind], extra]}
 ></canvas>

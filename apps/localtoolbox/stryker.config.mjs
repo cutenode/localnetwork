@@ -6,8 +6,9 @@ export default {
 	// The runner is named rather than found: Stryker looks for its plugins beside
 	// its own package, and pnpm installs the runner somewhere else.
 	plugins: ['@stryker-mutator/vitest-runner', './stryker-load-time.mjs'],
-	// Leaves three test files out (see that file). Stryker's own `testFiles` would
-	// too, but it also switches every mutant on only after the modules loaded.
+	// Leaves three test files out and runs the quickest files first (see that
+	// file). Stryker's own `testFiles` would leave them out too, but it also
+	// switches every mutant on only after the modules loaded.
 	vitest: { configFile: 'vitest.stryker.config.ts' },
 	// Each sandbox is a copy of this folder, so it has to sit as deep in the repo
 	// as this folder does for paths that reach out of it to resolve, like

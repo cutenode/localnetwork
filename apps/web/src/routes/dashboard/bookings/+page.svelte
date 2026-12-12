@@ -4,6 +4,7 @@
 	import BookingRows from '#lib/components/BookingRows.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import { bookingsByTurn } from '#lib/bookings.page-only.ts';
+	import { withDetail } from '#lib/format.ts';
 	import { resolved } from '#lib/resolved.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import type { PageProps } from './$types';
@@ -17,7 +18,7 @@
 	} = $props();
 
 	// Read on the page rather than in a load, so a filter chip answers from the threads already loaded.
-	const filter = $derived((url ?? page.url).searchParams.get('project'));
+	const filter = $derived((url ?? page.url).searchParams.get('performer'));
 
 	const viewer = $derived(data.viewer?.did ?? '');
 
@@ -26,23 +27,19 @@
 
 	const actsPending = $derived(names.value === undefined);
 
-	const threads = $derived(data.threads.map((thread) => ({ ...thread, project: names.value?.get(thread.space) ?? null })));
+	const threads = $derived(data.threads.map((thread) => ({ ...thread, performer: names.value?.get(thread.space) ?? null })));
 
-	// Who the threads are with, for the filter, keyed by an act's slug or a listed DJ's `@handle`; it shows once there's
-	// more than one.
-	const filterKey = (project: NonNullable<(typeof threads)[number]['project']>) => project.slug ?? project.href.slice(1);
-
-	const acts = $derived([...new Map(threads.flatMap((thread) => (thread.project ? [[filterKey(thread.project), thread.project.name] as const] : []))).entries()]);
+	// Who the threads are with, for the filter, keyed by their performer URI; it shows once there's more than one. A chip
+	// holds one line, so what tells a performer apart from another of their name follows it there.
+	const acts = $derived([...new Map(threads.flatMap(({ performer }) => (performer ? [[performer.uri, withDetail(performer.name, performer.detail)] as const] : []))).entries()]);
 
 	// The filter goes by what only the directory knows, so without it every booking shows.
 	const groups = $derived(
 		bookingsByTurn(
-			threads.filter((thread) => !filter || !names.value || (thread.project && filterKey(thread.project) === filter)),
+			threads.filter((thread) => !filter || !names.value || thread.performer?.uri === filter),
 			viewer
 		)
 	);
-
-	const managed = resolved(() => data.projects, undefined);
 
 	const sections = resolved(() => data.sections, undefined);
 
@@ -63,13 +60,9 @@
 	</header>
 
 	{#if data.threads.length === 0}
-		{#if managed.value === undefined || sections.value === undefined}
+		{#if sections.value === undefined}
 			<EmptyState title="No bookings yet">
 				<div role="status" aria-label="Loading" class="flex flex-col items-center gap-3"><span class={['h-4 w-64 max-w-full', ghost]}></span><span class="min-h-10 w-28 rounded-xs bg-well motion-safe:animate-pulse"></span></div>
-			</EmptyState>
-		{:else if managed.value?.[0]}
-			<EmptyState title="No bookings yet" body="When a promoter sends an inquiry, it starts here. A full page helps them find you.">
-				<Button variant="secondary" href="/dashboard/projects/{managed.value[0].slug}">Edit your page</Button>
 			</EmptyState>
 		{:else if sections.value?.performer}
 			<EmptyState title="No bookings yet" body="When a promoter sends an inquiry to you, it starts here. A full profile helps them find you.">
@@ -82,20 +75,20 @@
 		{/if}
 	{:else}
 		<div class="flex flex-col gap-6 sm:gap-8">
-			{#if actsPending && data.acts > 1}
+			{#if actsPending && data.performerCount > 1}
 				<div role="status" aria-label="Loading acts" class="flex flex-wrap gap-2">
 					<span class={['h-9 w-12 rounded-full', ghost]}></span>
-					{#each { length: data.acts }, act (act)}<span class={['h-9 w-28 rounded-full', ghost]}></span>{/each}
+					{#each { length: data.performerCount }, act (act)}<span class={['h-9 w-28 rounded-full', ghost]}></span>{/each}
 				</div>
 			{:else if acts.length > 1}
 				<nav aria-label="Filter by act" class="flex flex-wrap gap-2">
 					<a href="/dashboard/bookings" aria-current={filter ? undefined : 'page'} class="chip-toggle">All</a>
-					{#each acts as [slug, name] (slug)}<a href="/dashboard/bookings?project={slug}" aria-current={filter === slug ? 'page' : undefined} class="chip-toggle">{name}</a>{/each}
+					{#each acts as [uri, name] (uri)}<a href="/dashboard/bookings?performer={encodeURIComponent(uri)}" aria-current={filter === uri ? 'page' : undefined} class="chip-toggle">{name}</a>{/each}
 				</nav>
 			{/if}
 
 			{#if names.value === null}
-				<p class="notice notice-info flex flex-wrap items-center justify-between gap-x-4 gap-y-2">Act names didn't load{filter ? ', so this shows every booking' : ''}.<a class="btn-secondary btn-sm" href={filter ? `/dashboard/bookings?project=${filter}` : '/dashboard/bookings'} data-sveltekit-reload>Try again</a></p>
+				<p class="notice notice-info flex flex-wrap items-center justify-between gap-x-4 gap-y-2">Act names didn't load{filter ? ', so this shows every booking' : ''}.<a class="btn-secondary btn-sm" href={filter ? `/dashboard/bookings?performer=${encodeURIComponent(filter)}` : '/dashboard/bookings'} data-sveltekit-reload>Try again</a></p>
 			{/if}
 
 			{#if filter && actsPending}

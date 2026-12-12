@@ -822,6 +822,12 @@ fn build() -> Registry {
         r.immediate("sets.lookup", |c, req| Ok(crate::plugins::roles::set_lookup(c.root, &req, c.ctx)?))
             .long()
             .keeps_cache();
+        r.plan("playlist.publish.plan", |c, req| Ok(api::playlist_publish_plan(c.root, &req)?)).destructive();
+        r.apply("playlist.publish.apply", PlanStore::None, |c, req| Ok(api::playlist_publish_apply(c.root, &req)?))
+            .destructive();
+        r.plan("playlist.unpublish.plan", |c, req| Ok(api::playlist_unpublish_plan(c.root, &req)?)).destructive();
+        r.apply("playlist.unpublish.apply", PlanStore::None, |c, req| Ok(api::playlist_unpublish_apply(c.root, &req)?))
+            .destructive();
         r.plan("sets.publish.plan", |c, req| Ok(api::set_publish_plan(c.root, &req)?)).destructive();
         r.apply("sets.publish.apply", PlanStore::None, |c, req| Ok(api::set_publish_apply(c.root, &req)?))
             .destructive();
@@ -834,6 +840,14 @@ fn build() -> Registry {
             Ok(api::settings_import_published_apply(c.root, &req)?)
         })
         .destructive();
+        for (record, plan, apply) in [
+            (api::OwnRecord::Profile, "profile.unpublish.plan", "profile.unpublish.apply"),
+            (api::OwnRecord::Settings, "settings.unpublish.plan", "settings.unpublish.apply"),
+        ] {
+            r.plan(plan, move |c, _: NoParams| Ok(api::own_unpublish_plan(c.root, record)?)).destructive();
+            r.apply(apply, PlanStore::None, move |c, _: NoParams| Ok(api::own_unpublish_apply(c.root, record)?))
+                .destructive();
+        }
     }
 
     // Sets, in the store's `sets.json` (written at once), and the sessions they're made from.

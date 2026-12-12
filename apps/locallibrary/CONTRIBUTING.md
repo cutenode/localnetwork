@@ -13,6 +13,8 @@ cargo fmt --all --check
 cargo doc-strict                         # the docs, with rustdoc's warnings as errors
 ```
 
+The tests read the Lexicons other authorities publish from `lexicons/network/`, which `pnpm install`
+fills (`pnpm --filter localnetwork lexicons:install` again after `lexicons/network.json` changes).
 Run the tests with nextest, as CI does: `.config/nextest.toml` gives each test its timeout and
 the wall-clock budget tests the whole machine, which plain `cargo test` ignores. `pnpm verify:rust`
 runs all five and the rest of CI's lint job. CI expects them to pass, and the builds without the
@@ -59,10 +61,10 @@ the msrv job in `locallibrary-ci.yml`.
 
 CI (`.github/workflows/locallibrary-ci.yml`, which `ci.yml` calls) runs the quick checks on
 pull requests and pushes to `main` that change the workspace (not when only Markdown changed), on
-Linux. Windows and macOS (`other-os`) and `release-budgets` run in the merge queue, once for each
-group of pull requests about to merge, and `release-budgets` on a pull request that changes its action,
-`tools/budgets/` or `benchmarks/budgets/`. To run them on a pull request first, add the `queue-checks`
-label (Windows and `release-budgets`) or `all-os` (Windows and macOS), then re-run CI. The queue
+Linux. Windows and macOS (`other-os`) run in the merge queue, once for each group of pull requests
+about to merge. To run them on a pull request first, add the `queue-checks` label (Windows) or
+`all-os` (Windows and macOS), then re-run CI. `release-budgets` runs on a pull request that
+changes the Rust that ships or how it's measured, and again in the merge queue. The queue
 skips Windows when the pull request passed it on the same files:
 
 | Job | What it runs |
@@ -334,6 +336,8 @@ locally, failing examples are also kept in `.hegel/` in the crate's folder (igno
 a hash of the test's path (`it::props_pdb::...`), and tried first next time. Renaming a test
 leaves them under the old hash, where nothing reads them, so turn the ones that matter into fixed
 tests first: a `reproduce_failure` line that no longer fails panics, so it can't stay once fixed.
+On CI (`hegel.toml`'s `ci` profile), every failing case also prints its draws and panic as it
+runs, so a failure Hegel can't replay ("unconfirmed failure") still says what failed.
 
 Pick from a list with Hegel's own `gs::sampled_from`, `subsequences`, `permutations` and `optional`
 rather than by drawn index: they shrink better, and an index drawn up to a hard-coded number never
@@ -489,7 +493,7 @@ repository root, `.github/workflows/locallibrary-release.yml`) when a version ta
    A version with a suffix (`0.2.0-beta.1`, tagged `locallibrary-v0.2.0-beta.1`) is a prerelease,
    which leaves the Homebrew formula alone.
 
-The workflow builds an archive for each of macOS (Apple silicon, Intel), Linux (x86_64 glibc) and
+The workflow builds an archive for each of macOS (Apple silicon), Linux (x86_64 glibc) and
 Windows (x86_64), plus `locallibrary-installer.sh`, `locallibrary-installer.ps1` and a
 Homebrew formula, creates the GitHub Release with all of them and pushes the formula to the tap.
 On pull requests that change a `Cargo.toml`, `dist-workspace.toml`, `rust-toolchain.toml`,

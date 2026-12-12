@@ -313,7 +313,7 @@ impl Prefs {
             "hidden_artists": self.hidden_artists,
             "pinned": self.pinned,
             "precision": if self.exact { "exact" } else { "rounded" },
-            "schema": 1,
+            "schema": 2,
         });
         if let Some(s) = &self.sections {
             // In the order the sections come in.
@@ -477,7 +477,7 @@ fn prop_profile_choices_agree_with_a_model(tc: TestCase) {
             assert!(printed.contains(&format!("{from} → {to}")), "{printed}");
         }
         let sections = fx.json(&["profile", "sections"]);
-        let on: BTreeSet<String> = sections
+        let on: BTreeSet<String> = sections["result"]
             .as_array()
             .unwrap()
             .iter()

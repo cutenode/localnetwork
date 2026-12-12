@@ -1,9 +1,13 @@
-import { createRawSnippet } from 'svelte';
+import { createRawSnippet, mount, unmount } from 'svelte';
 import { cdp, page, userEvent } from 'vitest/browser';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { LayoutDashboard } from '@lucide/svelte';
 import EditBarFrame from '#lib/components/edit/EditBarFrame.svelte';
+import { siteNav } from '#lib/nav.ts';
+import { sticksOut } from '#lib/testing/sideways.ts';
+import { largeText } from '#lib/testing/text-size.ts';
+import ModeSwitch from './ModeSwitch.svelte';
 import SectionHeader from './SectionHeader.svelte';
 import SidebarLayout from './SidebarLayout.svelte';
 import SiteHeader from './SiteHeader.svelte';
@@ -163,5 +167,87 @@ describe('the site header', () => {
 		await expect.poll(() => editBar.query()).toBeNull();
 		await userEvent.keyboard('{Escape}');
 		await expect.element(editBar).toBeVisible();
+	});
+});
+
+describe('the site header with text at 200%', () => {
+	const staff = siteNav(
+		{
+			did: 'did:plc:ada',
+			handle: 'ada.test',
+			roles: ['moderator'],
+			isAdmin: false,
+			isStaff: true,
+			spacesCapable: true
+		},
+		3
+	);
+
+	// The color mode switch, the widest thing the bar can hold besides the links.
+	const modes = createRawSnippet(() => ({
+		render: () => '<div></div>',
+		setup: (target) => {
+			const modeSwitch = mount(ModeSwitch, {
+				target,
+				props: {
+					scheme: 'dark',
+					label: 'Colors',
+					labels: { auto: 'Match system', dark: 'Dark', light: 'Light', green: 'Green' },
+					onpick: () => undefined
+				}
+			});
+
+			return () => void unmount(modeSwitch);
+		}
+	}));
+
+	// Text enlarged by the page's own root size (as a user style sheet does) and by the browser's text size setting,
+	// which media queries follow too.
+	const enlarge = {
+		root: async () => onTestFinished(largeText()),
+		browser: async () => {
+			await cdp().send('Page.setFontSizes', { fontSizes: { standard: 32 } });
+		}
+	};
+
+	afterEach(async () => {
+		await cdp().send('Page.setFontSizes', { fontSizes: { standard: 16 } });
+	});
+
+	/** The pairs of the bar's controls that overlap, as their names. */
+	const overlapping = (bar: Element) => {
+		const boxes = [...bar.querySelectorAll('a, button')].filter((control) =>
+			control.checkVisibility({ visibilityProperty: true })
+		);
+
+		return boxes.flatMap((control, i) =>
+			boxes.slice(i + 1).flatMap((other) => {
+				const [a, b] = [control.getBoundingClientRect(), other.getBoundingClientRect()];
+				const isOverlapping = a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+				const isNested = control.contains(other) || other.contains(control);
+
+				return isOverlapping && !isNested ? [`${control.textContent?.trim()} and ${other.textContent?.trim()}`] : [];
+			})
+		);
+	};
+
+	describe.each(Object.entries(enlarge))('enlarged by the %s', (_how, grow) => {
+		it.each([390, 768, 1280])('fits at %ipx with nothing overlapping, with its menu closed and open', async (width) => {
+			await grow();
+			await page.viewport(width, 900);
+			const { container } = await render(SiteHeader, { ...staff, current: '/djs', modes, modesLabel: 'Colors' });
+			const bar = container.querySelector('header > div');
+
+			if (!bar) throw new Error('SiteHeader drew no bar');
+
+			expect(sticksOut()).toBeUndefined();
+			expect(overlapping(bar)).toEqual([]);
+			await page.getByRole('button', { name: /^Menu/ }).click();
+			const menu = page.getByRole('navigation', { name: 'Menu' }).element();
+
+			expect(sticksOut()).toBeUndefined();
+			// The menu scrolls, so it would hide a row too wide for it rather than widen the page.
+			expect(menu.scrollWidth).toBeLessThanOrEqual(menu.clientWidth);
+		});
 	});
 });

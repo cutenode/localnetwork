@@ -52,8 +52,7 @@ describe('writeProject', () => {
 	it("leaves no query or procedure in the project without its handler, so HappyView answers every one it's given", () => {
 		const project = emptyProject();
 
-		for (const folder of ['src', 'dashboard'])
-			cpSync(join(PROJECT, folder), join(project, folder), { recursive: true });
+		for (const folder of ['src/lexicons', 'dashboard']) copyScripts(project, folder);
 
 		writeProject(project, ROOT);
 		const { queries } = projectHandlers(project);
@@ -136,7 +135,7 @@ describe('projectHandlers', () => {
 describe('happyview.toml', () => {
 	it('turns indexing off for exactly the record lexicons no script reads', () => {
 		const project = emptyProject();
-		cpSync(join(PROJECT, 'src'), join(project, 'src'), { recursive: true });
+		copyScripts(project, 'src');
 		writeProject(project, ROOT);
 		const read = readCollections(project);
 
@@ -171,6 +170,18 @@ function projectWith(files: Record<string, string>): string {
 	}
 
 	return project;
+}
+
+/**
+ * Copies the HappyView project's `folder` into `project`, scripts only. Tests and lexicon copies stay behind: nothing
+ * here reads a test, and writeProject replaces every copy. Each file copied costs time on a busy disk, and copying all
+ * of them pushed a test past 5 s.
+ */
+function copyScripts(project: string, folder: string): void {
+	cpSync(join(PROJECT, folder), join(project, folder), {
+		recursive: true,
+		filter: (source) => !source.endsWith('.json') && !source.endsWith('.test.ts')
+	});
 }
 
 function lexiconPath(project: string, nsid: string): string {

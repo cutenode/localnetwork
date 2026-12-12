@@ -10,7 +10,7 @@
 // installed over an older version.
 import { describe, it, expect, vi } from 'vitest';
 import { createChrome, type ChromeMock, type PageReply, type Seed } from './helpers/chrome.ts';
-import { flush } from './helpers/flush.ts';
+import { flush, settle } from './helpers/flush.ts';
 import { addPageApis, type PageApis } from './helpers/page-apis.ts';
 import type { GatePagePrefs, WalkGateAnswer } from '$lib/types';
 
@@ -126,6 +126,17 @@ describe('a gate the offscreen page walks to a file', () => {
 		expect(await press()).toEqual({ saved: false, mark: false });
 		expect(chrome.tabs.create).toHaveBeenCalledWith({ url: FILE, index: 3, openerTabId: 7 });
 	});
+
+	// The follow is done on the person's Spotify by the time the file is asked
+	// for, so the page is told about it whether the file lands or not.
+	it('says the walk followed the artist on Spotify, saved or not', async () => {
+		await start(async () => walked({ followed: true }));
+
+		expect(await press()).toEqual({ saved: true, mark: true, followed: true });
+
+		chrome.downloads.download.mockRejectedValue(new Error('Download failed'));
+		expect(await press()).toEqual({ saved: false, mark: false, followed: true });
+	});
 });
 
 describe('a gate that does not end in a file here', () => {
@@ -235,7 +246,7 @@ describe('the sign-in the offscreen page cannot walk', () => {
 		);
 
 		await vi.advanceTimersByTimeAsync(300);
-		expect(await trip).toBe(true);
+		expect(await settle(trip)).toEqual({ status: 'fulfilled', value: true });
 		expect(chrome.tabs.create).toHaveBeenCalledWith({ url: AUTHORIZE, active: false });
 	});
 

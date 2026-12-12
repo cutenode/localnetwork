@@ -213,7 +213,7 @@ export function createProjections(deps: {
 
 				return;
 			case COLLECTION.epkRequest:
-				// indexRequest checks the space: a project's request space.
+				// indexRequest checks the space: a performer's request space.
 				await epks.indexRequest({ space: change.space, uri: change.uri, repoDid: change.repoDid, value });
 
 				return;

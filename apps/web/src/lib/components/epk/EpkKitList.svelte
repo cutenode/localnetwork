@@ -2,19 +2,18 @@
 	import { ExternalLink, KeyRound, Lock, Pencil, Plus } from '@lucide/svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import Handle from '#lib/components/Handle.svelte';
-	import { type EpkDashboard, type EpkDraftView, presetFor, pressKitPath } from '#lib/epk.ts';
+	import { type EpkDashboard, type EpkDraftView, type KitLinks, presetFor } from '#lib/epk.ts';
 	import { formatDate } from '#lib/format.ts';
 	import DraftStatus from './DraftStatus.svelte';
 
 	/**
-	 * A project's press kits on its dashboard: each with how it's shared and every manager's open draft of it, then drafts
+	 * A performer's press kits on its dashboard: each with how it's shared and everyone's open draft of it, then drafts
 	 * of press kits that aren't published. Only the viewer's own drafts of unpublished ones open, since nobody else's
-	 * changes have anything to show over. While they load, `count` placeholders (how many press kits the project has) stand
-	 * in, each shaped like a card with a line of title, headline and access, wrapping its buttons the way a card does.
+	 * changes have anything to show over. While they load, `count` placeholders (how many press kits the performer has)
+	 * stand in, each shaped like a card with a line of title, headline and access, wrapping its buttons the way a card
+	 * does. `links` says where each press kit's pages are.
 	 */
-	let { dashboard, slug, viewerDid, count = 1 }: { dashboard: Promise<EpkDashboard>; slug: string; viewerDid: string; count?: number } = $props();
-
-	const editor = (rkey: string) => `/dashboard/projects/${slug}/press-kits/${rkey}`;
+	let { dashboard, links, viewerDid, count = 1 }: { dashboard: Promise<EpkDashboard>; links: KitLinks; viewerDid: string; count?: number } = $props();
 
 	const card = 'card flex flex-wrap items-start justify-between gap-x-6 gap-y-3 p-4 sm:px-5';
 </script>
@@ -32,7 +31,7 @@
 
 {#snippet empty()}
 	<EmptyState title="No press kits yet" body="Make one for each kind of booking, like clubs or festivals.">
-		<a class="btn-primary btn-sm" href="/dashboard/projects/{slug}/press-kits/new"><Plus class="size-4" />New press kit</a>
+		<a class="btn-primary btn-sm" href={links.create}><Plus class="size-4" />New press kit</a>
 	</EmptyState>
 {/snippet}
 
@@ -65,15 +64,15 @@
 					{@const mine = open.some((draft) => draft.author.did === viewerDid)}
 					<li class={card}>
 						<div class="flex min-w-0 flex-col gap-1.5">
-							<a class="text-emphasis text-fg no-underline hover:underline" href={editor(epk.rkey)}>{epk.record.title}</a>
+							<a class="text-emphasis text-fg no-underline hover:underline" href={links.edit(epk.rkey)}>{epk.record.title}</a>
 							{#if epk.record.headline}<p class="text-small text-fg-soft">{epk.record.headline}</p>{/if}
 							<p class="inline-flex flex-wrap items-center gap-1.5 text-caption text-fg-subtle"><Lock class="size-3" aria-hidden="true" />{preset?.label ?? 'Custom access'} · Updated {formatDate(epk.record.updatedAt ?? epk.record.createdAt)}</p>
 							{#if open.length}{@render drafts(open)}{/if}
 						</div>
 						<div class="flex flex-wrap gap-2">
-							<a class="btn-secondary btn-sm" href={editor(epk.rkey)} aria-label="{mine ? 'Continue draft of' : 'Edit'} {epk.record.title}"><Pencil class="size-4" />{mine ? 'Continue draft' : 'Edit'}</a>
-							<a class="btn-secondary btn-sm" href="{editor(epk.rkey)}/access" aria-label="Access to {epk.record.title}"><KeyRound class="size-4" />Access</a>
-							<a class="btn-ghost btn-sm" href={pressKitPath(slug, epk.rkey)} aria-label="View {epk.record.title}"><ExternalLink class="size-4" />View</a>
+							<a class="btn-secondary btn-sm" href={links.edit(epk.rkey)} aria-label="{mine ? 'Continue draft of' : 'Edit'} {epk.record.title}"><Pencil class="size-4" />{mine ? 'Continue draft' : 'Edit'}</a>
+							<a class="btn-secondary btn-sm" href={links.access(epk.rkey)} aria-label="Access to {epk.record.title}"><KeyRound class="size-4" />Access</a>
+							<a class="btn-ghost btn-sm" href={links.view(epk.rkey)} aria-label="View {epk.record.title}"><ExternalLink class="size-4" />View</a>
 						</div>
 					</li>
 				{/each}
@@ -90,7 +89,7 @@
 								<p class="text-emphasis">{title}</p>
 								{@render drafts([draft])}
 							</div>
-							{#if draft.author.did === viewerDid}<a class="btn-secondary btn-sm" href={editor(draft.rkey)} aria-label="Continue draft of {title}"><Pencil class="size-4" />Continue draft</a>{/if}
+							{#if draft.author.did === viewerDid}<a class="btn-secondary btn-sm" href={links.edit(draft.rkey)} aria-label="Continue draft of {title}"><Pencil class="size-4" />Continue draft</a>{/if}
 						</li>
 					{/each}
 				</ul>

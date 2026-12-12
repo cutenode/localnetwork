@@ -10,7 +10,7 @@ const open = (requests: PageProps['data']['requests']) =>
 	render(Page, { params: {}, form: null, data: { ...accountLayout, requests } });
 
 it('says who has each request', async () => {
-	await open([request('create')]);
+	await open([request('claim')]);
 
 	await expect.element(page.getByRole('heading', { level: 1 })).toHaveTextContent('Review requests');
 	await expect.element(page.getByText(/With staff since .*\. Nothing needed from you\./)).toBeVisible();

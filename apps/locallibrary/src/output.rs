@@ -12,6 +12,7 @@ use console::style;
 use indicatif::{ProgressBar, ProgressStyle};
 use locallibrary::api;
 use locallibrary::op::Planned;
+use locallibrary::printable::printable;
 use locallibrary::progress::{Event, Phase, Progress};
 use loclib_drive_speed::WriteEstimate;
 use serde::Serialize;
@@ -70,6 +71,12 @@ impl Outcome {
         ExitCode::from(self.code())
     }
 
+    /// What a read-only check came to: `problems`, or `nothing_to_do` when it found none (nothing
+    /// was applied).
+    pub fn checked(problems: bool) -> Outcome {
+        if problems { Outcome::Problems } else { Outcome::NothingToDo }
+    }
+
     pub fn code(self) -> u8 {
         match self {
             Outcome::Applied | Outcome::NothingToDo | Outcome::DryRun => 0,
@@ -80,9 +87,9 @@ impl Outcome {
     }
 }
 
-/// The version of the shapes `--json` prints, in every JSON object it prints as `"schema"`.
+/// The version of the shapes `--json` prints, in every JSON document it prints as `"schema"`.
 /// Raised when a change would break a script written for the previous one.
-pub const SCHEMA: u32 = 1;
+pub const SCHEMA: u32 = 2;
 
 /// What every command that writes prints with `--json`: `{"schema", "plan", "report",
 /// "applied", "outcome"}`. `plan` is what was planned (`{"summary": [...]}` for a change made in
@@ -97,15 +104,37 @@ pub fn envelope(plan: &impl Serialize, report: &impl Serialize, applied: bool, o
     })
 }
 
-/// `v` with `"schema"` in it when it's an object (a list has none).
-pub fn with_schema(mut v: serde_json::Value) -> serde_json::Value {
-    if let Some(map) = v.as_object_mut() {
-        map.insert("schema".into(), SCHEMA.into());
+/// `v` with `"schema"` in it: an object gets it as a key, and anything else (a list) is put under
+/// `"result"` beside it, so every document says its version.
+pub fn with_schema(v: serde_json::Value) -> serde_json::Value {
+    match v {
+        serde_json::Value::Object(mut map) => {
+            map.insert("schema".into(), SCHEMA.into());
+            serde_json::Value::Object(map)
+        }
+        v => serde_json::json!({ "schema": SCHEMA, "result": v }),
     }
-    v
 }
 
-/// A JSON document on stdout, with `"schema"` in it when it's an object.
+/// An error as `--json` prints it, at the top level and for each drive of several: `kind` as the
+/// sidecar's `error.data.kind`, with its `reason`, `fields` and `actions` (see
+/// [`locallibrary::Error::detail`]).
+pub fn error_json(kind: &str, detail: locallibrary::error::Detail, message: &str) -> serde_json::Value {
+    serde_json::json!({
+        "kind": kind,
+        "reason": detail.reason,
+        "fields": detail.fields,
+        "actions": detail.actions,
+        "message": message,
+    })
+}
+
+/// [`error_json`] of a library error, under its own kind.
+pub fn library_error_json(e: &locallibrary::Error) -> serde_json::Value {
+    error_json(e.code(), e.detail(), &e.to_string())
+}
+
+/// A JSON document on stdout, with `"schema"` in it (see [`with_schema`]).
 pub fn print_json(v: serde_json::Value) {
     println!("{}", serde_json::to_string_pretty(&with_schema(v)).expect("serialisable"));
 }
@@ -464,13 +493,13 @@ macro_rules! say {
     };
 }
 
-/// A plan's summary lines and warnings.
+/// A plan's summary lines and warnings, printable: they name what's on drives and in the store.
 pub fn summary(lines: &[String], warnings: &[String]) {
     for l in lines {
-        say!("{} {l}", style("•").cyan());
+        say!("{} {}", style("•").cyan(), printable(l));
     }
     for w in warnings {
-        warn(w);
+        warn(printable(w));
     }
 }
 
@@ -479,7 +508,7 @@ pub fn summary(lines: &[String], warnings: &[String]) {
 pub fn more_warnings<P, R>(plan: &Planned<P, R>, shown: &[String]) {
     let about_clones = |w: &String| plan.clones.iter().any(|c| c.left_alone.as_ref() == Some(w));
     for w in plan.warnings.iter().filter(|w| !shown.contains(w) && !about_clones(w)) {
-        warn(w);
+        warn(printable(w));
     }
 }
 
@@ -487,10 +516,10 @@ pub fn more_warnings<P, R>(plan: &Planned<P, R>, shown: &[String]) {
 /// left alone (see `Planned::reaching_clones`).
 pub fn clones<P, R>(plan: &Planned<P, R>) {
     if let Some(line) = plan.copied_onto() {
-        say!("  {line}");
+        say!("  {}", printable(&line));
     }
     for why in plan.clones.iter().filter_map(|c| c.left_alone.as_ref()) {
-        warn(why);
+        warn(printable(why));
     }
 }
 
@@ -556,12 +585,25 @@ pub fn fit(s: &str, width: usize) -> String {
     fit_with(s, width, if ASCII.load(Ordering::Relaxed) { "..." } else { "…" })
 }
 
-/// [`fit`], with `ellipsis` marking a cut.
+/// [`fit`], with `ellipsis` marking a cut, printable: a cell names what's on a drive or in
+/// the store.
 pub fn fit_with(s: &str, width: usize, ellipsis: &str) -> String {
     use unicode_width::UnicodeWidthStr;
-    let s = clip(s, width, ellipsis);
-    let pad = width.saturating_sub(s.width());
-    format!("{s}{}", " ".repeat(pad))
+    let s = printable(s);
+    // Measured once and built in one allocation: a table fits thousands of cells.
+    let (s, used) = match s.width() {
+        used if used <= width => (s, used),
+        _ => {
+            let clipped = clip(&s, width, ellipsis);
+            let used = clipped.width();
+            (clipped.into(), used)
+        }
+    };
+    let pad = width - used;
+    let mut out = String::with_capacity(s.len() + pad);
+    out.push_str(&s);
+    out.extend(std::iter::repeat_n(' ', pad));
+    out
 }
 
 /// At most `max` columns of `s`, measured as a terminal (and ratatui) measures them: CJK and

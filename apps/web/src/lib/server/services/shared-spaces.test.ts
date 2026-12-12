@@ -8,6 +8,7 @@ import { FakeRootClient } from '../testing/fakes';
 import { createTestServices, ROOT } from '../testing/core';
 import { ForbiddenError, NotFoundError, UserError } from '../core';
 import { ACT_TYPE, performerRecord } from './performer-index';
+import { SharedSpaces } from './shared-spaces';
 
 const ADMIN = 'did:plc:admin';
 
@@ -667,6 +668,33 @@ describe('SharedSpaces', () => {
 				{ actor: ADA, actorRole: 'member', subject: space, details: {} }
 			]);
 			expect(await log()).toBe(before);
+		});
+
+		it('starts a space with nothing to bring in line after when nothing follows its people', async () => {
+			const spaces = new SharedSpaces(t.core, t.listings, t.profiles);
+			const warn = vi.spyOn(t.core.logger, 'warn');
+
+			const space = await spaces.create(await t.viewer(ADA), 'party');
+
+			expect(access(space)).toEqual({ [ADA]: readWrite });
+			expect(person(space, ADA)).toMatchObject({ subject: ADA, role: 'host' });
+			expect(warn).not.toHaveBeenCalled();
+		});
+
+		it("keeps a change when the spaces following its people can't be brought in line, and logs it", async () => {
+			const spaces = new SharedSpaces(t.core, t.listings, t.profiles, async () => {
+				throw new Error('press kit space is down');
+			});
+
+			const warn = vi.spyOn(t.core.logger, 'warn');
+
+			const space = await spaces.create(await t.viewer(ADA), 'party');
+
+			expect(access(space)).toEqual({ [ADA]: readWrite });
+			expect(warn).toHaveBeenCalledWith("could not bring the spaces that follow a shared space's people in line", {
+				err: new Error('press kit space is down'),
+				space
+			});
 		});
 	});
 

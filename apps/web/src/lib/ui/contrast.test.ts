@@ -41,7 +41,7 @@ describe('the light palette', () => {
 	});
 
 	test('a picked cue keeps its white label at 4.5:1 or better', () => {
-		// The picked pad and flag fill with the cue's colour under fg-inverse, white in the light palette (theme.css).
+		// The picked pad and flag fill with the cue's color under fg-inverse, white in the light palette (theme.css).
 		for (const fill of [colors.hotCueTextLight, colors.trackColorsLight.aqua])
 			expect(contrast('#ffffff', fill), `white on ${fill}`).toBeGreaterThanOrEqual(4.5);
 	});
@@ -129,14 +129,14 @@ describe('a status pill', () => {
 });
 
 describe('onColour', () => {
-	test('every track colour gets an ink that reads at 4.5:1 or better', () => {
+	test('every track color gets an ink that reads at 4.5:1 or better', () => {
 		for (const hex of Object.values(colors.trackColors)) {
 			const { background, ink } = onColour(hex);
 			expect(contrast(background, ink), hex).toBeGreaterThanOrEqual(4.5);
 		}
 	});
 
-	test('keeps a colour that already reads, picking the better ink', () => {
+	test('keeps a color that already reads, picking the better ink', () => {
 		expect(onColour(colors.trackColors.yellow)).toEqual({ background: colors.trackColors.yellow, ink: '#09090b' });
 		expect(onColour(colors.trackColors.blue)).toEqual({ background: colors.trackColors.blue, ink: '#f4f4f5' });
 	});
@@ -160,7 +160,7 @@ const over = (hex: string, alpha: number, surface: string) =>
 		.join('')}`;
 
 describe('the green palette', () => {
-	// Green's tokens as theme.css writes them, laid over Dark's data colours, which it keeps but for the ones it lightens.
+	// Green's tokens as theme.css writes them, laid over Dark's data colors, which it keeps but for the ones it lightens.
 	const css = readFileSync(join(import.meta.dirname, 'theme.css'), 'utf8');
 
 	const block = css.slice(css.indexOf('@variant green {'));
@@ -174,7 +174,7 @@ describe('the green palette', () => {
 
 	const ground = [green.bg, green.sunken, green.card, green.raised, green.well];
 
-	/** Each colour as Green draws it: its own value where it has one, Dark's otherwise. */
+	/** Each color as Green draws it: its own value where it has one, Dark's otherwise. */
 	const named = (prefix: string, set: Record<string, string>) =>
 		Object.entries(set).map(([name, hex]) => [`${prefix}-${name}`, green[`${prefix}-${name}`] ?? hex] as const);
 
@@ -208,4 +208,34 @@ describe('the green palette', () => {
 			for (const surface of ground) expect(contrast(hex, surface), `${role} on ${surface}`).toBeGreaterThanOrEqual(4.5);
 		}
 	});
+
+	test("a date's weekday reads at 4.5:1 or better on every surface, in a hue well away from the accent's", () => {
+		// Green points the weekday at one of its own colors (theme.css), so it doesn't read as a link.
+		const [, source = ''] = block.slice(0, block.indexOf('}')).match(/--color-weekday: var\(--color-([a-z-]+)\)/) ?? [];
+		const weekday = green[source];
+
+		for (const surface of ground)
+			expect(contrast(weekday, surface), `weekday on ${surface}`).toBeGreaterThanOrEqual(4.5);
+		expect(hueGap(weekday, green.accent)).toBeGreaterThanOrEqual(60);
+	});
 });
+
+/** How far apart two colors' hues sit on the color wheel, in degrees. */
+function hueGap(a: string, b: string) {
+	const gap = Math.abs(hue(a) - hue(b));
+
+	return Math.min(gap, 360 - gap);
+}
+
+/** A #rrggbb color's hue, in degrees. */
+function hue(hex: string) {
+	const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+	const max = Math.max(r, g, b);
+	const span = max - Math.min(r, g, b);
+
+	if (span === 0) return 0;
+
+	const sector = max === r ? (g - b) / span : max === g ? (b - r) / span + 2 : (r - g) / span + 4;
+
+	return (sector * 60 + 360) % 360;
+}

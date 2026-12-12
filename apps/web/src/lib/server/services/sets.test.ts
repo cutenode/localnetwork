@@ -1,17 +1,16 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { BSKY_FOLLOW, BSKY_PROFILE, CALENDAR_EVENT, COLLECTION, DIRECTORY, KEYTRACE_CLAIM } from '#lib/nsid.ts';
+import { BSKY_PROFILE, CALENDAR_EVENT, COLLECTION, DIRECTORY, KEYTRACE_CLAIM } from '#lib/nsid.ts';
 import type { Mix, ProjectProfile, ProjectView, StrongRef } from '#lib/types.ts';
 import { UserError } from '../core';
 import { HappyViewClient } from '../happyview/client';
 import { createTestServices } from '../testing/core';
+import { listedDj } from '../testing/performers';
 import { ProjectService } from './projects';
 import { SetService } from './sets';
 
 const ADMIN = 'did:plc:admin';
-
-const MOD = 'did:plc:mod';
 
 const DJ = 'did:plc:dj';
 
@@ -50,8 +49,9 @@ describe('linked sets', () => {
 	const isGone = /The set linked to “Warehouse” isn't published anymore/;
 
 	beforeEach(async () => {
-		t = await createTestServices({ admins: [ADMIN], capable: [ADMIN, MOD, DJ] });
-		await t.staff.grant(await t.viewer(ADMIN), MOD, 'moderator');
+		t = await createTestServices({ admins: [ADMIN], capable: [ADMIN, DJ] });
+		// The directory serves only the sets of the DJs staff list.
+		await listedDj(t, ADMIN, DJ, { name: 'Linked' });
 		project = await t.projectAdmin.create({ actor: await t.viewer(ADMIN), profile: profile(), managers: [DJ] });
 	});
 	afterEach(async () => {
@@ -59,25 +59,14 @@ describe('linked sets', () => {
 		await t.db.destroy();
 	});
 
-	it("publishes a manager's set once a moderator approves, pinned to the version picked", async () => {
+	it("lists a DJ's published sets for the picker, and finds a mix's set by its link", async () => {
 		const set = await publishSet(DJ, '3kset', 'Closing');
-		expect(await t.sets.published([DJ])).toEqual([{ ...set, title: 'Closing', date: '2026-09-01', trackCount: 1 }]);
+		const view = { ...set, title: 'Closing', date: '2026-09-01', trackCount: 1 };
 
-		const dj = await t.viewer(DJ);
+		expect(await t.sets.published([DJ])).toEqual([view]);
+		expect(await t.sets.linked([set])).toEqual(new Map([[set.uri, view]]));
 
-		const request = await t.requests.submit({
-			actor: dj,
-			kind: 'update',
-			projectUri: project.uri,
-			profile: profile([mix(set)])
-		});
-
-		await t.requests.decide({ actor: await t.viewer(MOD), uri: request.uri, outcome: 'approved' });
-
-		const published = (await t.projects.bySlug(project.slug))!;
-		expect(published.profile.mixes?.[0]?.set).toEqual(set);
-
-		// Editing the set later doesn't move the link: the page says it changed instead.
+		// Editing the set later doesn't move a link: the page says it changed instead.
 		const edited = await publishSet(DJ, '3kset', 'Closing (extended)');
 		expect((await t.sets.byUri([set])).get(set.uri)?.cid).toBe(edited.cid);
 		expect(edited.cid).not.toBe(set.cid);
@@ -255,7 +244,7 @@ describe('linked sets', () => {
 		expect(calls).toEqual(['/admin/backfill', '/admin/backfill/status', `/xrpc/${DIRECTORY.listSets}`]);
 	});
 
-	it("has HappyView read a project's new managers' sets, recordings, stats, press kits, calendar events, profiles, Keytrace claims, and Bluesky profiles and follows once it's published", async () => {
+	it("has HappyView read a project's new managers' sets, recordings, stats, press kits, calendar events, profiles, Keytrace claims, and Bluesky profiles once it's published", async () => {
 		const backfilled: string[] = [];
 
 		// Reads go to the test's HappyView; only the backfills are watched.
@@ -292,7 +281,6 @@ describe('linked sets', () => {
 			.toEqual(
 				[
 					BSKY_PROFILE,
-					BSKY_FOLLOW,
 					CALENDAR_EVENT,
 					COLLECTION.djProfile,
 					COLLECTION.djRecording,

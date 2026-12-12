@@ -57,7 +57,7 @@
 {/snippet}
 
 <div class="container-page flex flex-col gap-8 py-10 sm:gap-10 sm:py-14">
-	<SectionHeader level={1} eyebrow="Shows" title="Upcoming shows" align="split" lede="Where DJs on Local Network play next, near you or from the DJs you follow." />
+	<SectionHeader level={1} title="Upcoming shows" />
 
 	<div class="grid items-start gap-6 lg:grid-cols-[18rem_minmax(0,1fr)] lg:gap-10">
 		<!-- Folded above the shows on a phone, always open beside them on a wide screen. -->

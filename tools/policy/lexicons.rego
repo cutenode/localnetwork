@@ -26,18 +26,10 @@ deny contains msg if {
 	msg := sprintf("%s: put a tool's records under computer.localnetwork.<tool>, or add %q to the shared groups in tools/policy/lexicons.rego", [path, group])
 }
 
-# Other authorities' lexicons come from the network, pinned in the manifest `lex install` reads, never vendored. The
-# three below are compiled into locallibrary until it resolves them at runtime (LOC-804).
-compiled_into_locallibrary := {
-	"lexicons/app/userinput/discussion.json",
-	"lexicons/com/atproto/repo/strongRef.json",
-	"lexicons/community/lexicon/location/address.json",
-}
-
+# Other authorities' lexicons come from the network, pinned in the manifest `lex install` reads, never vendored.
 deny contains msg if {
 	some path in documents
 	not startswith(path, "lexicons/computer/")
-	not path in compiled_into_locallibrary
 	msg := sprintf("%s: other authorities' lexicons come from the network, not the repo: add the NSID to the lexicon manifest instead", [path])
 }
 

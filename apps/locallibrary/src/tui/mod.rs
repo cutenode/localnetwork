@@ -45,17 +45,22 @@ mod ui;
 
 use std::io::{IsTerminal, Write, stdout};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::time::Duration;
 
 use anyhow::Result;
-use ratatui::crossterm::event::{self, DisableMouseCapture, EnableMouseCapture, Event, KeyEventKind};
+use ratatui::crossterm::event::{
+    self, DisableMouseCapture, EnableMouseCapture, Event, KeyEventKind, KeyboardEnhancementFlags,
+    PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
+};
 use ratatui::crossterm::execute;
 use ratatui::crossterm::terminal::{
     BeginSynchronizedUpdate, EndSynchronizedUpdate, EnterAlternateScreen, enable_raw_mode,
+    supports_keyboard_enhancement,
 };
 
 use self::app::App;
+use self::keymap::Modifiers;
 
 /// Run the player. `store_root` is the store's directory, where the player also remembers what
 /// it was showing (see `state.rs`).
@@ -86,6 +91,7 @@ pub fn run(store_root: PathBuf, drive: Option<String>) -> Result<()> {
     // (Not `ratatui::init`, whose panic hook would put the screen back for a worker's panic.)
     enable_raw_mode()?;
     execute!(stdout(), EnterAlternateScreen)?;
+    enhance_keys(on_terminal);
     let mut terminal = ratatui::Terminal::new(ratatui::backend::CrosstermBackend::new(stdout()))?;
     // What's written to stderr (alsa-lib's, with no sound card) would draw over the screen too.
     let log = app.plugin_log();
@@ -93,7 +99,7 @@ pub fn run(store_root: PathBuf, drive: Option<String>) -> Result<()> {
     let _ = execute!(stdout(), EnableMouseCapture);
     SIGNAL.store(RUNNING, Ordering::Relaxed);
     let result = event_loop(&mut terminal, &mut app);
-    let _ = execute!(stdout(), DisableMouseCapture);
+    put_back_input();
     ratatui::restore();
     stderr::restore();
     crate::plugins::log_to(None);
@@ -109,6 +115,27 @@ pub fn run(store_root: PathBuf, drive: Option<String>) -> Result<()> {
     result
 }
 
+/// Keyboard enhancement is on, so it's turned off as the player ends or crashes.
+static ENHANCED: AtomicBool = AtomicBool::new(false);
+
+/// Where the terminal can tell more keys apart (kitty's keyboard protocol), ask it to: then cmd
+/// comes through on macOS, and mod is cmd. The modifiers are held as they then work.
+fn enhance_keys(on_terminal: bool) {
+    let flags = PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES);
+    let enhanced = on_terminal && supports_keyboard_enhancement().unwrap_or(false) && execute!(stdout(), flags).is_ok();
+    ENHANCED.store(enhanced, Ordering::Relaxed);
+    let mac = cfg!(target_os = "macos");
+    keymap::effective::hold(Modifiers { mac, cmd: mac && enhanced, option: false });
+}
+
+/// The mouse and the keyboard back as the terminal had them before the player.
+fn put_back_input() {
+    let _ = execute!(stdout(), DisableMouseCapture);
+    if ENHANCED.swap(false, Ordering::Relaxed) {
+        let _ = execute!(stdout(), PopKeyboardEnhancementFlags);
+    }
+}
+
 /// A panic on the UI thread ends the player: the screen is put back before the message prints.
 /// One on a worker leaves the screen to the UI, which keeps running and says what went wrong
 /// (see `app::caught`). Installed before any worker starts, so the quiet hook the library sets
@@ -118,7 +145,7 @@ fn on_panic() {
     let hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         if std::thread::current().id() == ui {
-            let _ = execute!(stdout(), DisableMouseCapture);
+            put_back_input();
             ratatui::restore();
             stderr::restore();
             hook(info);
