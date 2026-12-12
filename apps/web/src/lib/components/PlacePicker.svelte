@@ -2,7 +2,7 @@
 	import { LocateFixed, Search } from '@lucide/svelte';
 	import { Combobox } from '#lib/combobox.page-only.svelte.ts';
 	import { placeKey, placeText, searchPlaces, type Place } from '#lib/places.ts';
-	import type { ProjectFormValues } from '#lib/types.ts';
+	import type { ProfileFormValues } from '#lib/types.ts';
 	import ComboboxOptions from './ComboboxOptions.svelte';
 
 	let {
@@ -11,7 +11,7 @@
 		required = true,
 		missing = 'Pick a city from the search to enable distance search.'
 	}: {
-		values?: Pick<ProjectFormValues, 'city' | 'region' | 'country' | 'latE6' | 'lngE6'>;
+		values?: Pick<ProfileFormValues, 'city' | 'region' | 'country' | 'latE6' | 'lngE6'>;
 		geocoder?: boolean;
 		required?: boolean;
 		/** What the hint says while no city from the search has set coordinates. */

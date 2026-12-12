@@ -171,7 +171,9 @@ fn provision_pushes_the_one_plugged_in_first() {
     std::fs::remove_dir_all(&new).unwrap();
     let other = dir.path().join("Other");
     std::fs::create_dir(&other).unwrap();
-    let err = plan(&other).unwrap_err();
+    // A name of its own: "Spare" is the drive just set up, still registered.
+    let req = ProvisionRequest { name: Some("Other".into()), ..request(&other) };
+    let err = api::provision_plan(&store, &req, &Ctx::silent()).unwrap_err();
     assert!(err.to_string().contains("several libraries; choose one"), "{err}");
 }
 

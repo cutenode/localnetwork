@@ -3,8 +3,10 @@
 	import { phone } from '#lib/testing/viewports.ts';
 	import VenueSettings from './VenueSettings.svelte';
 
-	/** A venue's settings: how events naming it show, and who it blocks. */
+	/** A venue's settings: its name and address, how events naming it show, and who it blocks. */
 	const { Story } = defineMeta({ title: 'Patterns/Venue settings', component: VenueSettings, tags: ['autodocs'] });
+
+	const place = { name: 'Tresor', address: { country: 'DE', locality: 'Berlin', street: 'Köpenicker Str. 70' } };
 
 	const owner = { edit: true, block: true };
 
@@ -15,12 +17,12 @@
 	];
 </script>
 
-<Story name="Owner, nobody blocked" args={{ approval: 'open', can: owner, blocks: [] }} />
+<Story name="Owner, nobody blocked" args={{ place, approval: 'open', can: owner, blocks: [] }} />
 
-<Story name="Owner, with blocks" args={{ approval: 'approval', can: owner, blocks }} />
+<Story name="Owner, with blocks" args={{ place, approval: 'approval', can: owner, blocks }} />
 
-<Story name="Blocks only" args={{ approval: 'open', can: { edit: false, block: true }, blocks }} />
+<Story name="Blocks only" args={{ place, approval: 'open', can: { edit: false, block: true }, blocks }} />
 
-<Story name="Block refused" args={{ approval: 'open', can: owner, blocks: [], values: { kind: 'profile', name: 'nobody.test' } }} />
+<Story name="Block refused" args={{ place, approval: 'open', can: owner, blocks: [], values: { kind: 'profile', name: 'nobody.test' } }} />
 
-<Story name="Phone, with blocks" args={{ approval: 'approval', can: owner, blocks }} globals={phone} />
+<Story name="Phone, with blocks" args={{ place, approval: 'approval', can: owner, blocks }} globals={phone} />

@@ -4,6 +4,7 @@ import { silentLogger } from '../logger';
 import { COLLECTION } from '#lib/nsid.ts';
 import { chartFilters } from '#lib/supports.ts';
 import { createTestServices } from '../testing/core';
+import { listedDj } from '../testing/performers';
 import { SupportService } from './supports';
 
 const ADMIN = 'did:plc:admin';
@@ -37,16 +38,10 @@ describe('SupportService', () => {
 		});
 
 	beforeEach(async () => {
-		t = await createTestServices({ admins: [ADMIN], capable: [ADMIN] });
-		const actor = await t.viewer(ADMIN);
+		t = await createTestServices({ admins: [ADMIN], capable: [ADMIN, ...DJS], flagOverrides: { spacePages: true } });
 
-		for (const [i, name] of ['Neon Tide', 'Saffron Social', 'Pirate Signal'].entries()) {
-			await t.projectAdmin.create({
-				actor,
-				profile: { name, kind: 'solo', genres: ['techno'], location: { city: 'Berlin', country: 'DE' } },
-				managers: [DJS[i]]
-			});
-		}
+		for (const [i, name] of ['Neon Tide', 'Saffron Social', 'Pirate Signal'].entries())
+			await listedDj(t, ADMIN, DJS[i], { name });
 	});
 	afterEach(async () => {
 		await t.audit.idle();
@@ -74,7 +69,7 @@ describe('SupportService', () => {
 		]);
 	});
 
-	it("shows an artist's plays with each DJ's handle and projects", async () => {
+	it("shows an artist's plays with each DJ's handle", async () => {
 		await t.accounts.recordLogin({
 			did: DJS[0],
 			handle: 'neon.test',
@@ -97,7 +92,7 @@ describe('SupportService', () => {
 			{ did: DJS[0], startSeconds: 300, set: expect.objectContaining({ uri: set.uri, date: '2026-09-12' }) }
 		]);
 		expect(supports.djs).toEqual({
-			[DJS[0]]: { did: DJS[0], handle: 'neon.test', projects: [{ slug: 'neon-tide', name: 'Neon Tide' }] }
+			[DJS[0]]: { did: DJS[0], handle: 'neon.test' }
 		});
 	});
 
@@ -109,16 +104,11 @@ describe('SupportService', () => {
 		expect(await t.supports.artist({ name: 'Nobody' })).toEqual({ tracks: [], djs: {} });
 	});
 
-	it('lists every manager once, whatever their projects say', async () => {
-		const actor = await t.viewer(ADMIN);
+	it("lists everyone who performs once, a DJ's managers too", async () => {
+		const space = await t.sharedSpaces.createDj(await t.viewer(DJS[0]), DJS[0]);
+		await t.sharedSpaces.addPerson(await t.viewer(ADMIN), space, { did: 'did:plc:d', role: 'manager' });
 
-		await t.projectAdmin.create({
-			actor,
-			profile: { name: 'Halflight', kind: 'duo', genres: ['house'], location: { city: 'Potsdam', country: 'DE' } },
-			managers: [DJS[0], 'did:plc:d']
-		});
-
-		expect((await t.projects.managers()).sort()).toEqual([...DJS, 'did:plc:d']);
+		expect((await t.performerRegistry.people()).sort()).toEqual([...DJS, 'did:plc:d'].sort());
 	});
 
 	it('reuses an answer for a minute, and asks again after a failure', async () => {

@@ -9,9 +9,9 @@ const CID = /^[a-z2-7]{20,100}$/;
 const CACHE_SIZE = 64;
 
 /**
- * Mix tracklists: locallibrary mix reports attached to a project's mixes. Published ones live in
- * the root account's repo; ones proposed in a moderation request live in the requester's repo in
- * the moderation space until approval copies them over.
+ * Mix tracklists: locallibrary mix reports attached to a performer's mixes, in the repo of the record the mix is in:
+ * a DJ's own, or the root's for a project. Ones proposed in a moderation request live in the requester's repo in the
+ * moderation space until approval copies them over.
  */
 export class TracklistService {
 	private readonly cache = new Map<string, MixReport>();
@@ -37,8 +37,8 @@ export class TracklistService {
 		return this.remember(cid, result.report);
 	}
 
-	/** A published tracklist, from the root account's repo. */
-	async published(ref: BlobRefJson): Promise<MixReport> {
+	/** A tracklist, from `repo`: the DJ's whose profile the mix is in, or the root's for a project's mix. */
+	async published(ref: BlobRefJson, repo: string): Promise<MixReport> {
 		const cid = ref.ref.$link;
 
 		if (!CID.test(cid)) throw new UserError('Not a tracklist', 404);
@@ -50,7 +50,7 @@ export class TracklistService {
 		let bytes: Uint8Array;
 
 		try {
-			({ bytes } = await this.core.fetchBlob(this.core.rootDid, cid, MIX_REPORT_MAX_BYTES));
+			({ bytes } = await this.core.fetchBlob(repo, cid, MIX_REPORT_MAX_BYTES));
 		} catch (error) {
 			this.core.logger.warn('could not fetch tracklist', { err: error, cid });
 			throw new UserError('This tracklist could not be fetched right now.', 502);
@@ -82,6 +82,6 @@ export class TracklistService {
 			}
 		}
 
-		return this.published(ref);
+		return this.published(ref, this.core.rootDid);
 	}
 }

@@ -2,13 +2,13 @@ import { sql } from 'kysely';
 import { requestTitle } from '#lib/format.ts';
 import { COLLECTION, SPACE_TYPE } from '#lib/nsid.ts';
 import type { HeldRecordKind, HeldRecordView, Viewer } from '#lib/types.ts';
-import { parseSpaceRecordUri, parseSpaceUri, publicRecordUri, spaceOfRecord } from '../atproto/spaces';
+import { parseSpaceRecordUri, parseSpaceUri, spaceOfRecord } from '../atproto/spaces';
 import type { SubjectKind } from '../audit/log';
 import { type Core, NotFoundError, UserError } from '../core';
 import { nowIso, parseJson } from '../db';
 import type { RateLimiter } from '../rate-limit';
 import type { BookingRecord } from './bookings';
-import type { ProjectService } from './projects';
+import type { PerformerService } from './performer-registry';
 import { actorRole, type RequestService } from './requests';
 
 /**
@@ -46,7 +46,7 @@ export class HeldRecords {
 	constructor(
 		private readonly core: Core,
 		private readonly requests: RequestService,
-		private readonly projects: ProjectService,
+		private readonly performers: Pick<PerformerService, 'byKey' | 'links'>,
 		private readonly limiter: RateLimiter
 	) {}
 
@@ -85,7 +85,7 @@ export class HeldRecords {
 
 		const kitRequests = epkRequests.filter(byRoot);
 		const kitDrafts = drafts.filter(byRoot);
-		const names = await this.projectNames([...kitRequests, ...kitDrafts].map((row) => row.spaceUri));
+		const names = await this.performerNames([...kitRequests, ...kitDrafts].map((row) => row.spaceUri));
 		const of = (space: string) => (names.has(space) ? ` for ${names.get(space)}` : '');
 
 		return [
@@ -229,25 +229,23 @@ export class HeldRecords {
 		await db.deleteFrom(KINDS[kind].table).where('uri', '=', uri).execute();
 	}
 
-	/** The project each press kit request or draft space belongs to, by name, where it's known. */
-	private async projectNames(spaces: string[]): Promise<Map<string, string>> {
-		const projectOf = new Map(
-			spaces.flatMap((space) => {
-				const ref = parseSpaceUri(space);
-				const perProject = ref?.type === SPACE_TYPE.epkRequests || ref?.type === SPACE_TYPE.backstage;
+	/** The performer each press kit request or draft space belongs to, by name, where it's known. */
+	private async performerNames(spaces: string[]): Promise<Map<string, string>> {
+		const keyed = spaces.flatMap((space) => {
+			const ref = parseSpaceUri(space);
+			const perPerformer = ref?.type === SPACE_TYPE.epkRequests || ref?.type === SPACE_TYPE.backstage;
 
-				return perProject ? [[space, publicRecordUri(this.core.rootDid, COLLECTION.project, ref.skey)] as const] : [];
-			})
-		);
+			return perPerformer ? [[space, ref.skey] as const] : [];
+		});
 
-		if (projectOf.size === 0) return new Map();
-		const projects = await this.projects.byUris([...projectOf.values()]);
+		const performers = await Promise.all(keyed.map(([, skey]) => this.performers.byKey(skey)));
+		const links = await this.performers.links(performers.flatMap((performer) => performer?.uri ?? []));
 
 		return new Map(
-			[...projectOf].flatMap(([space, uri]) => {
-				const project = projects.get(uri);
+			keyed.flatMap(([space], index) => {
+				const link = links.get(performers[index]?.uri ?? '');
 
-				return project ? [[space, project.profile.name] as const] : [];
+				return link ? [[space, link.name] as const] : [];
 			})
 		);
 	}

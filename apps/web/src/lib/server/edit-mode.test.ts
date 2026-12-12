@@ -151,7 +151,7 @@ describe('openEditor and savePage', () => {
 
 		it('saves over the version the form opened on and goes back to the page without ?edit', async () => {
 			const ada = await t.viewer(ADA);
-			const space = await t.sharedSpaces.createAct(ada, { slug: 'crew', form: 'duo', basics: { name: 'Crew' } });
+			const space = await t.sharedSpaces.createAct(ada, { form: 'duo', basics: { name: 'Crew' } });
 
 			await expect(saveAct(ada, space, { cid: page(space).cid, name: 'Crew Two' })).rejects.toMatchObject({
 				status: 303,
@@ -162,7 +162,7 @@ describe('openEditor and savePage', () => {
 
 		it("hands back the latest values and version when someone saved since, and the form's own", async () => {
 			const ada = await t.viewer(ADA);
-			const space = await t.sharedSpaces.createAct(ada, { slug: 'crew', form: 'duo', basics: { name: 'Crew' } });
+			const space = await t.sharedSpaces.createAct(ada, { form: 'duo', basics: { name: 'Crew' } });
 			const openedOn = page(space).cid;
 			await expect(saveAct(await t.viewer(ADMIN), space, { cid: openedOn, name: 'Crew Two' })).rejects.toMatchObject({
 				status: 303

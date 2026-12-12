@@ -1,4 +1,4 @@
-// The script variables the scripts read, which an instance keeps under System > ENV Variables and a test run reads from
+// The script variables the scripts read, which `hpy happyview env push` sets on an instance and a test run reads from
 // .env.test. A deploy doesn't send them, and one the instance can't decrypt reads as unset.
 
 type Env = { [key: string]: string };
@@ -7,7 +7,7 @@ type Env = { [key: string]: string };
 function variable(env: Env, name: string): string {
 	const value = env[name];
 
-	if (!value) throw new Error(`${name} is not set: add it under System > ENV Variables`);
+	if (!value) throw new Error(`${name} is not set: set it with hpy happyview env push`);
 
 	return value;
 }
