@@ -37,6 +37,7 @@ use loclib_rekordbox_db::masterdb::{TagCategory, TagEntry};
 
 /// Building a drive from a plugin's library source.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SourceExport {
     pub plugin: String,
     /// One of its library sources, by name.

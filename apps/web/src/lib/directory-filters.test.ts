@@ -7,12 +7,10 @@ const none: DirectoryFilters = {
 	lat: '',
 	radiusKm: 50,
 	genres: [],
-	kinds: [],
 	formats: [],
 	setTypes: [],
 	feeTiers: [],
-	country: '',
-	unclaimed: false
+	country: ''
 };
 
 describe('activeFilters', () => {
@@ -22,7 +20,7 @@ describe('activeFilters', () => {
 
 	it('names each filter that is on, with the search without it', () => {
 		const search = new URLSearchParams(
-			'q=neon&place=Berlin&lat=52.5&lng=13.4&radius=25&genres=techno,house&fee=community&setType=closing&format=vinyl&kind=solo&country=DE&unclaimed=on&page=3'
+			'q=neon&place=Berlin&lat=52.5&lng=13.4&radius=25&genres=techno,house&fee=community&setType=closing&format=vinyl&country=DE&page=3'
 		);
 
 		const filters = {
@@ -35,9 +33,7 @@ describe('activeFilters', () => {
 			feeTiers: ['community'],
 			setTypes: ['closing'],
 			formats: ['vinyl'],
-			kinds: ['solo'],
-			country: 'DE',
-			unclaimed: true
+			country: 'DE'
 		};
 
 		const found = activeFilters(filters, search);
@@ -50,9 +46,7 @@ describe('activeFilters', () => {
 			'Community',
 			'Closing',
 			'Vinyl',
-			'Solo DJ',
-			'DE',
-			'Unclaimed only'
+			'DE'
 		]);
 
 		const without = (label: string) =>
@@ -79,7 +73,7 @@ describe('emptyHint', () => {
 		expect(emptyHint({ ...none, place: 'Berlin', lat: '52.5', setTypes: ['closing'], feeTiers: ['community'] })).toBe(
 			'Try a wider radius, another slot or another fee tier.'
 		);
-		expect(emptyHint({ ...none, kinds: ['solo'] })).toBe('Try fewer filters under More filters.');
+		expect(emptyHint({ ...none, formats: ['vinyl'] })).toBe('Try fewer filters under More filters.');
 	});
 
 	it('points a text search at the genres, and says when nobody is listed', () => {

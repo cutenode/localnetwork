@@ -164,6 +164,7 @@ pub struct BaseChange {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SettingsProfile {
     /// Applied to every drive.
     #[serde(default)]
@@ -174,6 +175,7 @@ pub struct SettingsProfile {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct DriveOverrides {
     /// Drive name when the override was last edited (for display only).
     #[serde(default)]

@@ -1,7 +1,7 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/addon-svelte-csf';
 	import { phone } from '#lib/testing/viewports.ts';
-	import type { ProjectFormValues } from '#lib/types.ts';
+	import type { ProfileFormValues } from '#lib/types.ts';
 	import BasicsFields from './BasicsFields.svelte';
 
 	const { Story } = defineMeta({
@@ -11,7 +11,7 @@
 		args: { description: 'How people see you across Local Network.', geocoder: false }
 	});
 
-	const values: ProjectFormValues = {
+	const values: ProfileFormValues = {
 		name: 'Neon Tide',
 		pronouns: 'they/them',
 		bio: 'Hypnotic, rolling techno for late rooms. Resident at Tresor, playing out since 2016.',

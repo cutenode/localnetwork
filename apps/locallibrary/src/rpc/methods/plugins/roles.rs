@@ -7,6 +7,7 @@ use serde::Deserialize;
 use crate::rpc::methods::Registry;
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct ChooseRole {
     /// The role, or the part of the analysis (`grid`, `phrases`, `waveform`).
     role: RoleOrPart,

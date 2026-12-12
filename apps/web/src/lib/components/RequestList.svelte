@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { requestTitle } from '#lib/format.ts';
+	import { requestHref } from '#lib/requests.ts';
 	import { requestStanding } from '#lib/request-standing.ts';
 	import type { RequestView } from '#lib/types.ts';
 	import Button from '#lib/ui/Button.svelte';
@@ -33,11 +34,11 @@
 					{#if isYourTurn}
 						<p class="text-small font-medium break-words text-fg">{requestTitle(request)}</p>
 					{:else}
-						<a class="text-small font-medium break-words text-fg no-underline after:absolute after:inset-0" href="/dashboard/account/requests/{request.rkey}">{requestTitle(request)}</a>
+						<a class="text-small font-medium break-words text-fg no-underline after:absolute after:inset-0" href={requestHref(request)}>{requestTitle(request)}</a>
 					{/if}
 					<p class="text-label text-muted">{requestStanding(request)}</p>
 				</div>
-				{#if isYourTurn}<Button href="/dashboard/account/requests/{request.rkey}" size="sm" variant="secondary" aria-label="Update: {requestTitle(request)}" class="shrink-0 after:absolute after:inset-0">Update</Button>{/if}
+				{#if isYourTurn}<Button href={requestHref(request)} size="sm" variant="secondary" aria-label="Update: {requestTitle(request)}" class="shrink-0 after:absolute after:inset-0">Update</Button>{/if}
 			</li>
 		{/each}
 	</ul>

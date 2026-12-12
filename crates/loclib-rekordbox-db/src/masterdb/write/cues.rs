@@ -79,6 +79,7 @@ const LAST_HOT_CUE: u8 = 15;
 
 /// A cue to write: what [`Edit::set_cues`] takes for each of a track's cues.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CueEntry {
     /// `None` for a memory cue or loop; `Some(0)` = hot cue A ... `Some(15)` = P.
     pub hot_cue: Option<u8>,
@@ -118,6 +119,7 @@ impl From<&Cue> for CueEntry {
 /// What a track's cues were before an edit replaced them: its `djmdCue` rows (every column, as
 /// stored) and its `contentCue` row, when it had one. [`Edit::restore_cues`] puts the rows back.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CuesBefore {
     /// The track's `djmdContent.ID`.
     pub track_id: String,

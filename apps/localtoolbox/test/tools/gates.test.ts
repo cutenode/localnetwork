@@ -195,7 +195,11 @@ describe('Hypeddit', () => {
 
 	it('hands a real address to the gates that ask for one, and only those', async () => {
 		const calls = net(routes({ 'hypeddit.com/886rp1': () => res(page({ steps: 'sc,email' })) }));
-		await hypeddit.unlock(GATE, { email: 'me@example.com', name: 'Me' });
+		// And says it did, for the row to say.
+		expect(await hypeddit.unlock(GATE, { email: 'me@example.com', name: 'Me' })).toEqual({
+			url: signed(),
+			emailed: true
+		});
 		expect(form(calls, '/verifyEmailAddress')).toMatchObject({
 			validateEmailAddress: 'me@example.com',
 			email_name: 'Me',
@@ -295,7 +299,7 @@ describe('Hypeddit', () => {
 			expect(await hypeddit.unlock(GATE, details({ connect }))).toEqual({
 				url: signed(),
 				// The follow happened on the person's own Spotify, so the row names whose.
-				note: 'followed KAKU, D4VIS on Spotify, saved the track'
+				followed: 'KAKU, D4VIS'
 			});
 
 			expect(connect).toHaveBeenCalledWith(AUTHORIZE, {
@@ -308,7 +312,7 @@ describe('Hypeddit', () => {
 				net(spotify({ 'hypeddit.com/886rp1': () => res(page({ steps: 'sc,sp', title })) }));
 				const answer = await hypeddit.unlock(GATE, details({ connect: async () => true }));
 
-				expect('note' in answer && answer.note).toBe('followed the artist on Spotify, saved the track');
+				expect(answer.followed).toBe('the artist');
 			}
 		});
 

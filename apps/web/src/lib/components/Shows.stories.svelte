@@ -4,7 +4,8 @@
 	import { light } from '#lib/testing/light.ts';
 	import { listedEvent } from '#lib/testing/listed-events.ts';
 	import { phone } from '#lib/testing/viewports.ts';
-	import type { ProjectView, ShowView } from '#lib/types.ts';
+	import { djLink, showOf } from '#lib/testing/shows.ts';
+	import type { ShowView } from '#lib/types.ts';
 	import FollowButton from './FollowButton.page-only.svelte';
 	import ShowForm from './ShowForm.svelte';
 	import ShowList from './ShowList.svelte';
@@ -12,48 +13,13 @@
 
 	const { Story } = defineMeta({ title: 'Patterns/Show list', component: ShowList, tags: ['autodocs'] });
 
-	const project = (slug: string, name: string): ProjectView => ({
-		uri: `at://did:plc:root/computer.localnetwork.project/${slug}`,
-		rkey: slug,
-		cid: 'c',
-		slug,
-		profile: { name, kind: 'solo', genres: ['techno'], location: { city: 'Berlin', country: 'DE' } },
-		managers: ['did:plc:neon'],
-		status: 'active',
-		revision: 1,
-		createdBy: 'did:plc:ada',
-		createdAt: '2026-01-01T00:00:00Z',
-		updatedAt: '2026-01-01T00:00:00Z',
-		avatarUrl: null
-	});
+	const tide = djLink('did:plc:neon', 'neon.test', 'Neon Tide');
 
-	const tide = project('neon-tide', 'Neon Tide');
-
-	const show = (rkey: string, record: Partial<ShowView['record']>, extra: Partial<ShowView> = {}): ShowView => ({
-		uri: `at://did:plc:neon/computer.localnetwork.show/${rkey}`,
-		cid: 'c',
-		did: 'did:plc:neon',
-		rkey,
-		project: tide,
-		record: {
-			project: tide.uri,
-			event: { uri: `at://did:plc:neon/community.lexicon.calendar.event/${rkey}`, cid: 'e' },
-			name: 'Tidal Hours',
-			startsAt: '2026-11-07T23:00:00+01:00',
-			endsAt: '2026-11-08T06:00:00+01:00',
-			venue: 'Halle Nord',
-			location: { city: 'Berlin', country: 'DE' },
-			status: EVENT_STATUS.scheduled,
-			tickets: 'https://tickets.example/tidal',
-			createdAt: '2026-10-01T00:00:00Z',
-			...record
-		},
-		...extra
-	});
+	const show = (rkey: string, record: Partial<ShowView['record']>, extra: Partial<ShowView> = {}): ShowView => showOf(rkey, extra.performer ?? tide, record, extra);
 
 	const shows = [
 		show('a', {}, { distanceKm: 2.4 }),
-		show('b', { name: 'Saffron Social on the roof', startsAt: '2026-11-14T15:00:00+01:00', endsAt: '2026-11-14T22:00:00+01:00', venue: 'Klunkerkranich', tickets: undefined }, { project: project('saffron-social', 'Saffron Social'), distanceKm: 4.1 }),
+		show('b', { name: 'Saffron Social on the roof', startsAt: '2026-11-14T15:00:00+01:00', endsAt: '2026-11-14T22:00:00+01:00', venue: 'Klunkerkranich', tickets: undefined }, { performer: djLink('did:plc:saffron', 'saffron.test', 'Saffron Social'), distanceKm: 4.1 }),
 		show('c', { name: 'Warehouse all-nighter', startsAt: '2026-11-21T22:00:00+01:00', endsAt: undefined, venue: undefined, location: { city: 'Potsdam', country: 'DE' }, status: EVENT_STATUS.rescheduled }, { distanceKm: 26.3 }),
 		show('d', { name: 'Closing party', startsAt: '2026-11-28T23:00:00+01:00', status: EVENT_STATUS.cancelled }, { distanceKm: 2.4 })
 	];
@@ -97,8 +63,8 @@
 
 <Story name="With parties' events on a phone" args={{ shows: withEvents, empty }} globals={phone} />
 
-<Story name="On a project's page, for its manager" asChild>
-	<ShowList shows={shows.slice(0, 2)} project={tide.uri} editable={(entry) => (entry.did === 'did:plc:neon' ? `/projects/neon-tide/shows/${entry.rkey}` : null)} edited={[shows[0].uri]} {empty} />
+<Story name="On a DJ's page, for the DJ" asChild>
+	<ShowList shows={shows.slice(0, 2)} performer={tide.uri} editable={(entry) => (entry.did === 'did:plc:neon' ? `/dashboard/shows/${entry.rkey}` : null)} edited={[shows[0].uri]} {empty} />
 </Story>
 
 <Story name="Loading" args={{ shows: undefined, rows: 3, empty }} />
@@ -129,7 +95,7 @@
 
 <Story name="Follow, offline" asChild><FollowButton follow={null} /></Story>
 
-<Story name="Sign in again" asChild><SignInAgain did="did:plc:neon" next="/projects/neon-tide" error="Sign in again to follow DJs" /></Story>
+<Story name="Sign in again" asChild><SignInAgain did="did:plc:neon" next="/@neon.test" error="Sign in again to follow DJs" /></Story>
 
 <Story name="Announce form" asChild><ShowForm values={showFormDefaults} geocoder={false} /></Story>
 

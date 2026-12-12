@@ -109,6 +109,7 @@ pub(super) struct Copies {
 
 /// A copy as recorded on the target.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Record {
     source: String,
     hash: Hash,
@@ -117,6 +118,7 @@ struct Record {
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Records {
     copies: IndexMap<String, Record>,
 }
