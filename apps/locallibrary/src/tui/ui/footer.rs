@@ -216,7 +216,7 @@ fn keys(app: &App, mode: Option<&'static str>, width: u16) -> Keys {
     Keys::Hints(keymap::effective::memo(|k| *k == key, || key, || hints_row(app, mode, width)))
 }
 
-/// After one esc with nothing open, for the second it lasts.
+/// After one ctrl-c, for the second it lasts.
 pub(super) fn quit_line() -> Vec<Span<'static>> {
     vec![Span::styled("ctrl-c", theme::key()), Span::styled(" again to quit", dim())]
 }

@@ -145,7 +145,7 @@ impl App {
         // The player may have gone on to the next track since the last tick: keys act on the one
         // playing (a seek asked of the one that ended would be lost).
         self.follow_queue();
-        // The Keys screen takes every key but ctrl-c, which always quits: it's waiting for one.
+        // The Keys screen takes every key but ctrl-c, the way out: it's waiting for one.
         if self.keys.is_some() && !ctrl_c {
             return self.on_keys_key(key);
         }
@@ -534,8 +534,8 @@ impl App {
 
     /// Esc: the view's own (closing the document, going back a pane, stopping an identification)
     /// first; then staying when asked to quit after a write, going back a level in the sidebar
-    /// (from the track list too, landing in the sidebar), leaving player mode, leaving the pads, asking to stop the job under way, hiding errors,
-    /// clearing the search, closing the pane with focus, and (pressed twice) the marks. The
+    /// (from the track list too, landing in the sidebar), leaving player mode, leaving the pads,
+    /// asking to stop the job under way, hiding errors, clearing the search, closing the pane with focus, and (pressed twice) the marks. The
     /// sidebar comes before player mode so esc steps back through Browse over the deck, and
     /// before a job or an error so stepping back never asks to stop one. Returns whether it
     /// closed anything.
