@@ -4,9 +4,10 @@
 import { parseArgs } from 'node:util';
 import { changedFiles, verifyChanged } from './changed.ts';
 import { verifyCrate } from './crate.ts';
-import { type Verdict, verify } from './run.ts';
+import { type Outcome, report } from '../outcome.ts';
+import { verify } from './run.ts';
 
-const result = (): Verdict => {
+const result = (): Outcome => {
 	let parsed;
 
 	try {
@@ -38,8 +39,4 @@ const result = (): Verdict => {
 	return verify(script);
 };
 
-const { lines, ok } = result();
-
-for (const line of lines) console.log(line);
-
-process.exitCode = ok ? 0 : 1;
+report(result());

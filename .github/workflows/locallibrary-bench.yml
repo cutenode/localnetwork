@@ -71,6 +71,7 @@ jobs:
               - 'rust-toolchain.toml'
               - '.cargo/**'
               - 'tools/budgets/**'
+              - 'tools/{ci-filters,outcome}.ts'
               - 'benchmarks/**'
               - '.github/actions/release-budgets/**'
               - '.github/workflows/locallibrary-bench.yml'

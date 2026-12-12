@@ -31,6 +31,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { Outcome } from '../outcome.ts';
 
 export type Metric = { allowance: number; noise?: number; unit: string; measures: string };
 
@@ -311,9 +312,6 @@ function current(base: string, branch: string, repo: string, number: string): Ou
 		};
 	}
 }
-
-/** What a command prints, and whether it passed. */
-export type Outcome = { lines: string[]; ok: boolean };
 
 /** Runs a command and gives the lines to print and whether it passed. */
 export function run([command, ...args]: string[]): Outcome {

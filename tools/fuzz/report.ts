@@ -12,8 +12,9 @@
 //       each target that fell, empty when none did), and prints a warning for each drop
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { selecting } from '../budgets/baseline.ts';
-import { METRICS, type Metric, type Outcome, type Percents, type Report } from '../coverage/coverage.ts';
+import { selecting } from '../ci-filters.ts';
+import { METRICS, type Metric, type Percents, type Report } from '../coverage/coverage.ts';
+import type { Outcome } from '../outcome.ts';
 import { EXCLUDED, readTargets } from './targets.ts';
 
 /** Each target's percentages, as coverage.json keeps them. */

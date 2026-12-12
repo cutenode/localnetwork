@@ -7,41 +7,9 @@
 //       downloads <artifact> into <dir>; prints `found=true` and `from=<commit>`, or `found=false`
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
-import picomatch from 'picomatch';
-import { parse } from 'yaml';
-import type { Outcome } from './budgets.ts';
-
-/** The paths ci.yml's `changes` job gives `filter`, as dorny/paths-filter reads them. */
-export function filterPaths(filter: string): string[] {
-	// SAFETY: ci.yml is the repository's own workflow, and tools/policy/workflows.rego checks its shape.
-	const workflow = parse(readFileSync('.github/workflows/ci.yml', 'utf8')) as {
-		jobs: { changes: { steps: { id?: string; with: { filters: string } }[] } };
-	};
-
-	const filters = workflow.jobs.changes.steps.flatMap((step) => (step.id === 'filter' ? [step.with.filters] : []));
-	// SAFETY: the filter step's `filters` is a YAML map of filter names to lists of globs, and of other filters' lists.
-	const paths = (parse(filters.join('\n')) as Record<string, (string | string[])[] | undefined>)[filter];
-
-	if (paths === undefined) throw new Error(`ci.yml has no ${filter} paths filter`);
-
-	return paths.flat();
-}
-
-/** Whether `paths` select a file: it matches a glob and none of the `!` ones, as with `some-with-excludes`. Compiled once, for many files. */
-export function selecting(paths: string[]): (file: string) => boolean {
-	const glob = (patterns: string[]) => picomatch(patterns, { dot: true });
-	const include = glob(paths.filter((path) => !path.startsWith('!')));
-	const exclude = glob(paths.flatMap((path) => (path.startsWith('!') ? [path.slice(1)] : [])));
-
-	return (file) => include(file) && !exclude(file);
-}
-
-/** The first of `files` that `paths` select (see [`selecting`]). */
-export function selected(paths: string[], files: string[]): string | undefined {
-	return files.find(selecting(paths));
-}
+import { filterPaths, selected } from '../ci-filters.ts';
+import type { Outcome } from '../outcome.ts';
 
 const gh = (...args: string[]) => execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
 

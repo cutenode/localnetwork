@@ -16,8 +16,8 @@
 //   node tools/queue/cli.ts passes <commit> <runner-file>
 //       prints `passes=<JSON>`: the runner <runner-file> describes, and each job's key by its output
 import { readFileSync } from 'node:fs';
-import { filterPaths } from '../budgets/baseline.ts';
-import type { Outcome } from '../budgets/budgets.ts';
+import { filterPaths } from '../ci-filters.ts';
+import type { Outcome } from '../outcome.ts';
 import { inputsKey } from '../budgets/key.ts';
 
 /**
@@ -59,7 +59,8 @@ const SHARED = [
 	'pnpm-workspace.yaml',
 	'patches/**',
 	'tools/queue/passes.ts',
-	'tools/budgets/{key,baseline}.ts'
+	'tools/budgets/key.ts',
+	'tools/ci-filters.ts'
 ];
 
 /** The key `name`'s pass on `commit` is saved under, on the runner `runner` describes. */

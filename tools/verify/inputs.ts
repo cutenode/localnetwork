@@ -4,11 +4,10 @@
 // which is how CI already decides to skip a job. A pass on one key stands for any tree with the same
 // key (passes.ts).
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { selecting } from '../budgets/baseline.ts';
+import { entriesKey } from '../budgets/key.ts';
 import { EVERY_CHANGE, SCRIPTS, paths } from './scripts.ts';
 
 // Each step that has filters of its own, which a step's own command looks up.
@@ -40,14 +39,11 @@ export function workingTree(): string {
 	}
 }
 
-/** Each file of `tree`, as ls-tree prints it: `<mode> blob <object>\t<path>`. */
-export const treeEntries = (tree: string): string[] =>
-	git(['ls-tree', '-r', '-z', '--full-tree', tree]).split('\0').filter(Boolean);
-
 /**
- * The key of `command`, a step of `script`, on a tree's `entries`, run with `outside` (the tools'
- * versions and what the preflight noted) and `env`. A step reads the files of its own filters when
- * it has them (verify:changed's steps are scripts), else its script's, else every file.
+ * The key of `command`, a step of `script`, on a tree's `entries` (key.ts's treeEntries), run with
+ * `outside` (the tools' versions and what the preflight noted) and `env`. A step reads the files of
+ * its own filters when it has them (verify:changed's steps are scripts), else its script's, else
+ * every file.
  */
 export function inputKey(
 	script: string,
@@ -57,14 +53,7 @@ export function inputKey(
 	env: NodeJS.ProcessEnv
 ): string {
 	const filters = FILTERS.get(command) ?? FILTERS.get(`pnpm ${script}`) ?? [EVERY_CHANGE];
-	const picks = filters.map((filter) => selecting(paths(filter)));
-	const hash = createHash('sha256');
+	const lines = [command, ...outside, ...ENV.map((name) => `${name}=${env[name] ?? ''}`)];
 
-	for (const line of [command, ...outside, ...ENV.map((name) => `${name}=${env[name] ?? ''}`)])
-		hash.update(`${line}\n`);
-
-	for (const entry of entries)
-		if (picks.some((pick) => pick(entry.slice(entry.indexOf('\t') + 1)))) hash.update(`\0${entry}`);
-
-	return hash.digest('hex');
+	return entriesKey(entries, filters.map(paths), lines.join('\n'));
 }

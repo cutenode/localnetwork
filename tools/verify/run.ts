@@ -8,18 +8,15 @@
 // a failure runs only what failed and what its changes reach (passes.ts). VERIFY_ALL=1, which `--all`
 // sets, runs every step anyway.
 import { spawnSync } from 'node:child_process';
-import { inputKey, treeEntries, workingTree } from './inputs.ts';
+import type { Outcome } from '../outcome.ts';
+import { treeEntries } from '../budgets/key.ts';
+import { inputKey, workingTree } from './inputs.ts';
 import { plan } from './nextest.ts';
 import { cacheable, earlier, keep } from './passes.ts';
 import { steps } from './scripts.ts';
 import { preflight, versions } from './tools.ts';
 
-export interface Verdict {
-	lines: string[];
-	ok: boolean;
-}
-
-interface Outcome {
+interface Ran {
 	command: string;
 	status: 'passed' | 'failed' | 'skipped' | 'earlier';
 	seconds: number;
@@ -28,7 +25,7 @@ interface Outcome {
 }
 
 // With the environment the tool check saw, so a step runs the tools it found.
-const step = (command: string, env: NodeJS.ProcessEnv): Outcome => {
+const step = (command: string, env: NodeJS.ProcessEnv): Ran => {
 	console.log(`\n> ${command}`);
 
 	const start = performance.now();
@@ -37,11 +34,11 @@ const step = (command: string, env: NodeJS.ProcessEnv): Outcome => {
 	return { command, status: status === 0 ? 'passed' : 'failed', seconds: (performance.now() - start) / 1000 };
 };
 
-const line = ({ command, status, seconds, at }: Outcome): string =>
+const line = ({ command, status, seconds, at }: Ran): string =>
 	`  ${status.padEnd(7)} ${seconds.toFixed(1).padStart(6)}s  ${command}${at === undefined ? '' : ` (passed ${at.slice(0, 16).replace('T', ' ')} UTC)`}`;
 
 /** Runs `script`'s steps, once every tool it needs is on `env`'s PATH. */
-export const verify = (script: string, from = steps, env = process.env): Verdict => {
+export const verify = (script: string, from = steps, env = process.env): Outcome => {
 	const commands = from.get(script);
 
 	if (commands === undefined) return { lines: [`tools/verify/steps.json has no ${script}`], ok: false };
@@ -55,7 +52,7 @@ export const verify = (script: string, from = steps, env = process.env): Verdict
 	const outside = [`node ${process.version}`, ...versions(script, env), ...notes];
 	const keyOn = (files: string[], command: string) => inputKey(script, command, files, outside, env);
 
-	const outcomes = commands.map((command): Outcome => {
+	const outcomes = commands.map((command): Ran => {
 		if (skipped.includes(command)) return { command, status: 'skipped', seconds: 0 };
 
 		const key = keyOn(entries, command);
@@ -76,7 +73,7 @@ export const verify = (script: string, from = steps, env = process.env): Verdict
 		return outcome;
 	});
 
-	const count = (status: Outcome['status']) => outcomes.filter((outcome) => outcome.status === status).length;
+	const count = (status: Ran['status']) => outcomes.filter((outcome) => outcome.status === status).length;
 	const [failed, left, before] = [count('failed'), count('skipped'), count('earlier')];
 
 	const verdict =
