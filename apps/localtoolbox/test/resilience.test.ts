@@ -396,7 +396,7 @@ describe('the network', () => {
 
 		expect(fetch).toHaveBeenCalled();
 		// The row says what went wrong with it, and the run says how it went.
-		expect(text()).toContain('Failed to fetch');
+		expect(text()).toContain('couldn’t reach hypeddit.com. check your connection or open it in a tab.');
 		expect(text()).toContain('saved 0 of 1. check the rows that failed');
 		expect(audit()).toEqual([]);
 	});

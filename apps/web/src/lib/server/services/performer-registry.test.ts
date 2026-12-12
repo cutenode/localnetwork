@@ -31,8 +31,7 @@ describe('PerformerService', () => {
 		await t.db.destroy();
 	});
 
-	const startAct = async () =>
-		t.sharedSpaces.createAct(await t.viewer(ADA), { slug: 'crew', form: 'duo', basics: { name: 'Crew' } });
+	const startAct = async () => t.sharedSpaces.createAct(await t.viewer(ADA), { form: 'duo', basics: { name: 'Crew' } });
 
 	/** A performer space Ada keeps under her own name, its record written by the root and synced back. */
 	const djSpace = async (formerly?: string[]) => {
@@ -48,20 +47,19 @@ describe('PerformerService', () => {
 
 	const skeyOf = (space: string) => space.split('/').at(-1)!;
 
-	it('finds an act by the URI that names it, its slug and its space key', async () => {
+	it('finds an act by the URI that names it and its space key', async () => {
 		const space = await startAct();
 		const uri = performerUri(ROOT, { kind: 'act', skey: skeyOf(space) });
 		const act = await t.performerRegistry.byUri(uri);
 
-		expect(act).toMatchObject({ kind: 'act', uri, space, act: { slug: 'crew', basics: { name: 'Crew' } } });
-		expect(await t.performerRegistry.bySlug('crew')).toEqual(act);
+		expect(act).toMatchObject({ kind: 'act', uri, space, act: { form: 'duo', basics: { name: 'Crew' } } });
 		expect(await t.performerRegistry.byKey(skeyOf(space))).toEqual(act);
-		expect(await t.performerRegistry.bySlug('nobody')).toBeNull();
+		expect(await t.performerRegistry.byKey('nobody')).toBeNull();
 		// A listing in anyone else's repo names nothing.
 		expect(await t.performerRegistry.byUri(`at://${BO}/${COLLECTION.listing}/${skeyOf(space)}`)).toBeNull();
 	});
 
-	it("finds a DJ's own space by their profile's URI, and the performer a project became", async () => {
+	it("finds a DJ's own space by their profile's URI and the performer a project became, never one for an unclaimed DJ", async () => {
 		const project = await t.projectAdmin.create({ actor: await t.viewer(ADMIN), profile, managers: [BO] });
 		const space = await djSpace([project.uri]);
 		const uri = performerUri(ROOT, { kind: 'dj', did: ADA });
@@ -77,6 +75,7 @@ describe('PerformerService', () => {
 		expect(await t.performerRegistry.aliases(project.uri)).toMatchObject({ kind: 'dj', space });
 		expect(await t.performerRegistry.aliases(`at://${ROOT}/${COLLECTION.project}/other`)).toBeNull();
 		expect(await t.performerRegistry.forDj(BO)).toBeNull();
+		expect(await t.performerRegistry.byRef({ kind: 'unclaimed', rkey: '3kdj' })).toBeNull();
 
 		// The project itself, until callers move to what it became.
 		expect(await t.performerRegistry.byUri(project.uri)).toMatchObject({
@@ -96,6 +95,7 @@ describe('PerformerService', () => {
 		expect(await t.performerRegistry.holders(act, 'bookings.answer')).toEqual([ADA, CY]);
 		expect(await t.performerRegistry.holders(act, 'people.manage')).toEqual([ADA]);
 		expect(await t.performerRegistry.holders({ kind: 'act', skey: 'nothing' }, 'page.edit')).toEqual([]);
+		expect(await t.performerRegistry.holders({ kind: 'unclaimed', rkey: '3kdj' }, 'page.edit')).toEqual([]);
 	});
 
 	it('counts a DJ as holding every capability for themselves, and every project manager for their project', async () => {

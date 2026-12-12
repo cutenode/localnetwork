@@ -21,10 +21,12 @@ use std::time::{Duration, SystemTime};
 
 use jacquard_common::types::cid::Cid;
 use jacquard_common::types::did::Did;
-use jacquard_identity::resolver::IdentityResolver;
+use jacquard_common::types::ident::AtIdentifier;
+use jacquard_identity::resolver::{IdentityError, IdentityResolver};
 use serde_json::Value;
 use sha2::Digest;
 
+use super::super::identity::Resolver;
 use super::{ADDRESS, DISCUSSION, STRONG_REF};
 use crate::export::one_line;
 use crate::{Error, Result, fsutil};
@@ -67,7 +69,10 @@ thread_local! {
 /// (never fetched into: a document missing there is an error saying to install it), else
 /// `lexicons` in the platform's cache folder for locallibrary.
 fn cache() -> Option<(PathBuf, bool)> {
-    if let Some(given) = THREAD_CACHE.with(|c| c.borrow().clone()) {
+    // Only tests set one, and `cfg!` leaves that out of a release.
+    if cfg!(test)
+        && let Some(given) = THREAD_CACHE.with(|c| c.borrow().clone())
+    {
         return Some(given);
     }
     if let Some(dir) = std::env::var_os(CACHE_ENV).filter(|v| !v.is_empty()) {
@@ -159,7 +164,7 @@ fn fetch(nsid: &str) -> std::result::Result<Value, String> {
     let name = authority_name(nsid);
     super::super::block_on(async {
         let did: Did = resolver.txt_did(&name).await?;
-        let pds = resolver.pds_for_did(&did).await.map_err(|e| crate::net::with_causes(&e))?;
+        let pds = pds_for(&resolver, &did).await.map_err(|e| crate::net::with_causes(&e))?;
         // Lexicon resolution: the AT Protocol publishes a schema as a record in its authority's own
         // repo, which HappyView doesn't index.
         // ast-grep-ignore: no-direct-pds-read-rust
@@ -183,6 +188,19 @@ fn fetch(nsid: &str) -> std::result::Result<Value, String> {
             .map_err(|e| format!("{} answered with what isn't JSON ({e})", pds.as_str()))?;
         checked(nsid, body).map_err(|why| format!("{} ({status}): {why}", pds.as_str()))
     })
+}
+
+/// The data server `did`'s document names, as jacquard's `pds_for_did` finds it (with its check
+/// that the document is `did`'s), but reading the document the way signing in does
+/// (`resolve_ident_owned` on a borrowed identifier): `pds_for_did` parses it another way, which
+/// would build a second DID document parser into the binary.
+async fn pds_for(resolver: &Resolver, did: &Did) -> std::result::Result<String, IdentityError> {
+    let doc = resolver.resolve_ident_owned(&AtIdentifier::Did(did.borrow())).await?;
+    if doc.id.as_str() != did.as_str() {
+        return Err(IdentityError::doc_id_mismatch(did.clone(), doc));
+    }
+    let pds = doc.pds_endpoint().ok_or_else(|| IdentityError::missing_pds_endpoint(did.as_str()))?;
+    Ok(pds.as_str().to_string())
 }
 
 /// The document in a `getRecord` answer `body`, once it's `nsid`'s, without its `$type`.

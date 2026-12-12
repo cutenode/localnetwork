@@ -1,7 +1,8 @@
+import { isDeepStrictEqual } from 'node:util';
 import { type Selectable, type SqlBool, sql } from 'kysely';
 import { COLLECTION } from '#lib/nsid.ts';
 import { labelFor, VENUE_APPROVALS } from '#lib/taxonomy/options.ts';
-import type { VenueApproval, VenueRecord, Viewer } from '#lib/types.ts';
+import type { VenueApproval, VenueRecord, VenueSources, Viewer } from '#lib/types.ts';
 import type { VenueOption, VenueRole } from '#lib/venues.ts';
 import { isValidRecord, validateRecord } from '../atproto/lexicons';
 import { rkeyOf } from '../atproto/spaces';
@@ -12,8 +13,14 @@ import type { RateLimiter } from '../rate-limit';
 import type { SharedSpaces } from './shared-spaces';
 import { nameKey, VENUE_KEY } from './venue-index';
 
-/** What adding a venue takes: its name and where it is, with its Foursquare place when known. */
-export type VenueInput = Pick<VenueRecord, 'name' | 'address' | 'geo' | 'fsq'>;
+/**
+ * What adding a venue takes: its name and where it is, with its Foursquare place when known, and the dataset each field
+ * came from.
+ */
+export type VenueInput = Pick<VenueRecord, 'name' | 'address' | 'geo' | 'fsq' | 'sources'>;
+
+/** What a hand edit can change. */
+export type VenueEdit = Pick<VenueRecord, 'name' | 'address'>;
 
 /** A venue's block record (`computer.localnetwork.venue.block`): the venue's space, and who it blocks. */
 type VenueBlockRecord = { venue: string; subject: string; createdAt: string };
@@ -28,6 +35,7 @@ export type VenueView = {
 	address: VenueRecord['address'];
 	geo?: VenueRecord['geo'];
 	fsqPlaceId?: string;
+	sources: VenueSources;
 	approval: VenueApproval;
 	cid: string;
 };
@@ -82,6 +90,7 @@ export class VenueService {
 				address: input.address,
 				...(input.geo && { geo: input.geo }),
 				...(input.fsq && { fsq: input.fsq }),
+				...(input.sources && { sources: input.sources }),
 				approval: 'open',
 				createdAt: now,
 				updatedAt: now
@@ -115,6 +124,43 @@ export class VenueService {
 
 	/** Sets how the venue takes events that name it. Needs page.edit. */
 	async setApproval(actor: Viewer, space: string, approval: VenueApproval): Promise<void> {
+		await this.rewrite(actor, space, (current) => ({
+			record: { ...current, approval },
+			summary: `Set ${current.name} to ${labelFor(VENUE_APPROVALS, approval)}`,
+			details: { approval }
+		}));
+	}
+
+	/**
+	 * Changes the venue's name and address by hand. Needs page.edit. A field that changes loses its source, since a
+	 * person entered it now, so the page stops crediting a dataset for it; one that stays the same keeps its source.
+	 */
+	async edit(actor: Viewer, space: string, edit: VenueEdit): Promise<void> {
+		const name = edit.name.trim();
+
+		if (!name) throw new UserError("Enter the venue's name");
+
+		await this.rewrite(actor, space, ({ sources = {}, ...current }) => {
+			const kept = { ...sources };
+
+			if (name !== current.name) delete kept.name;
+
+			if (!isDeepStrictEqual(edit.address, current.address)) delete kept.address;
+
+			return {
+				record: { ...current, name, address: edit.address, ...(Object.keys(kept).length > 0 && { sources: kept }) },
+				summary: `Edited ${name}'s name and address`,
+				details: { name }
+			};
+		});
+	}
+
+	/** Rewrites the venue record with `change`, and records why. Needs page.edit. */
+	private async rewrite(
+		actor: Viewer,
+		space: string,
+		change: (current: VenueRecord) => { record: VenueRecord; summary: string; details: Record<string, string> }
+	): Promise<void> {
 		await this.sharedSpaces.change(space, async (live) => {
 			const actingAs = this.sharedSpaces.authorize(actor, live, 'page.edit');
 
@@ -127,19 +173,12 @@ export class VenueService {
 
 			if (!stored || !isValidRecord<VenueRecord>(COLLECTION.venue, stored.value))
 				throw new NotFoundError('That venue does not exist');
-			const current = stored.value;
-			const record = validateRecord(COLLECTION.venue, { ...current, approval, updatedAt: nowIso() });
+			const { record: changed, summary, details } = change(stored.value);
+			const record = validateRecord(COLLECTION.venue, { ...changed, updatedAt: nowIso() });
 
 			await live.root.putSpaceRecord({ space, collection: COLLECTION.venue, rkey: VENUE_KEY, record });
 			await this.sharedSpaces.index({ space, collection: COLLECTION.venue, rkey: VENUE_KEY, value: record });
-			await this.sharedSpaces.record(
-				actor,
-				actingAs,
-				'page.update',
-				space,
-				`Set ${current.name} to ${labelFor(VENUE_APPROVALS, approval)}`,
-				{ approval }
-			);
+			await this.sharedSpaces.record(actor, actingAs, 'page.update', space, summary, details);
 		});
 	}
 
@@ -320,6 +359,7 @@ function toView(row: Selectable<VenueTable>): VenueView {
 		address: record.address,
 		...(record.geo && { geo: record.geo }),
 		...(row.fsqPlaceId && { fsqPlaceId: row.fsqPlaceId }),
+		sources: record.sources ?? {},
 		approval: record.approval === 'approval' ? 'approval' : 'open',
 		cid: row.cid
 	};

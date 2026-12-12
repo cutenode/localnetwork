@@ -120,18 +120,17 @@ describe('OAuth scopes', () => {
 		).toBe(false);
 	});
 
-	it("lets a DJ run their own press kit spaces, and anyone ask for access in a project's request space", () => {
+	it("lets anyone ask for access in a project's request space, and write no press kit of their own", () => {
 		const permissions = new ScopePermissions(granted);
 		const own = { spaceType: SPACE_TYPE.epk, authority: user, skey: '3mabc' } as const;
 		const theirs = { ...own, authority: root } as const;
 		const requests = { spaceType: SPACE_TYPE.epkRequests, authority: root, skey: '3mproj' } as const;
-		// Another DJ's own press kit space, made before the root held them.
-		const legacy = { ...own, authority: 'did:plc:other' } as const;
 
-		expect(permissions.allowsRepo({ collection: COLLECTION.epk, action: 'create' })).toBe(true);
+		// Press kits are the root's, so nothing writes one in the user's repo or a press kit space of their own.
+		expect(permissions.allowsRepo({ collection: COLLECTION.epk, action: 'create' })).toBe(false);
 		expect(permissions.allowsRepo({ collection: COLLECTION.project, action: 'create' })).toBe(false);
-		expect(permissions.allowsSpace(own, { manage: 'update' })).toBe(true);
-		expect(permissions.allowsSpace(own, { action: 'create', collection: COLLECTION.epkGrant })).toBe(true);
+		expect(permissions.allowsSpace(own, { manage: 'create' })).toBe(false);
+		expect(permissions.allowsSpace(own, { action: 'create', collection: COLLECTION.epkGrant })).toBe(false);
 		expect(permissions.allowsSpace(requests, { action: 'create', collection: COLLECTION.epkRequest })).toBe(true);
 		expect(permissions.allowsSpace(requests, { action: 'read' })).toBe(false);
 		// Not in a press kit's own space, which everyone granted the press kit reads.
@@ -139,7 +138,6 @@ describe('OAuth scopes', () => {
 		expect(permissions.allowsSpace(theirs, { action: 'delete', collection: COLLECTION.epkRequest })).toBe(false);
 		expect(permissions.allowsSpace(theirs, { action: 'create', collection: COLLECTION.epkGrant })).toBe(false);
 		expect(permissions.allowsSpace(theirs, { action: 'read' })).toBe(false);
-		expect(permissions.allowsSpace(legacy, { action: 'create', collection: COLLECTION.epkRequest })).toBe(false);
 	});
 
 	it("lets users keep their profile, edit their sets and draft in a performer's space", () => {
@@ -197,7 +195,6 @@ describe('OAuth scopes', () => {
 			for (const collection of [COLLECTION.show, CALENDAR_EVENT, CALENDAR_RSVP])
 				for (const action of ['create', 'update', 'delete'] as const)
 					expect(permissions.allowsRepo({ collection, action })).toBe(true);
-			expect(permissions.allowsRepo({ collection: COLLECTION.epk, action: 'create' })).toBe(scopes === granted);
 		}
 	});
 
@@ -259,10 +256,16 @@ describe('OAuth scopes', () => {
 		expect(grantsAll(before, full, user, root)).toBe(false);
 		expect(grantsPublicRecords(before, user, root)).toBe(false);
 
-		// Every space write it had is still needed, drafts in a project's backstage included.
+		// Every space write it had is still needed, drafts in a project's backstage included, but the press kit writes in
+		// the user's own repo and press kit space, which nothing makes now.
 		const publicRecords = (scope: string) => /localnetwork\.(show|follow)|calendar\.(event|rsvp)/.test(scope);
 
-		for (const dropped of held.filter((scope) => !publicRecords(scope)))
+		const ownKits = (scope: string) =>
+			scope === 'repo:computer.localnetwork.epk' || scope.includes(`epk?authority=${user}`);
+
+		expect(held.filter(ownKits)).toHaveLength(2);
+
+		for (const dropped of held.filter((scope) => !publicRecords(scope) && !ownKits(scope)))
 			expect(grantsSpaces(held.filter((scope) => scope !== dropped).join(' '), user, root)).toBe(false);
 	});
 

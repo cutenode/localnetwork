@@ -133,3 +133,43 @@ fn rows_sharing_a_file_go_together_or_not_at_all() {
     assert!(titles.contains(&"Twin".to_string()) && titles.len() == 13, "{titles:?}");
     assert!(root.join(paths::key(&file)).is_file());
 }
+
+/// A playlist name with a control character is refused, made or renamed; one too long for
+/// export.pdb says how much of it fits; and one typed decomposed (`e` and a combining accent, as
+/// macOS hands it over) is the playlist written composed, not a second one beside it.
+#[test]
+fn playlist_names_print_fit_and_are_compared_composed() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = common::demo_drive(dir.path(), "Main");
+    let made = |path: &str| Edit::CreatePlaylist { path: path.into(), folder: false };
+    let refused = |edits: &[Edit]| plan(&root, edits, false).map(drop).unwrap_err().to_string();
+    let control = "a playlist name can't hold control characters (a line break, tab or escape)";
+    for name in ["a\nb", "tab\there", "x\u{1b}[31mRED"] {
+        assert_eq!(refused(&[made(name)]), control, "{name:?}");
+        let renamed = Edit::RenamePlaylist { playlist: "Café".into(), name: name.into() };
+        assert_eq!(refused(&[made("Café"), renamed]), control, "{name:?}");
+    }
+    let long = "x".repeat(5_000);
+    let e = refused(&[made(&long)]);
+    assert!(
+        e.starts_with(
+            "the name of the new playlist in the top level is too long for export.pdb: it's 5000 characters, and "
+        ),
+        "{e}"
+    );
+    let fit: usize = e.rsplit("and ").next().and_then(|n| n.strip_suffix(" of them fit")).unwrap().parse().unwrap();
+    assert!(plan(&root, &[made(&"x".repeat(fit))], false).is_ok() && fit < 5_000, "{fit}");
+    assert!(plan(&root, &[made(&"x".repeat(fit + 1))], false).is_err(), "{fit}");
+
+    // A drive whose playlist was written decomposed: either form typed finds it.
+    let pdb = root.join(paths::EXPORT_PDB);
+    let mut ed = rekordbox_pdb::PdbEditor::from_file(&pdb).unwrap();
+    ed.create_playlist("Cafe\u{301}", 0, false).unwrap();
+    ed.save(&pdb).unwrap();
+    let p = plan(&root, &[made("Café"), made("Cafe\u{301}")], false).unwrap();
+    edit::apply(&p, &mut Device::open_export(&root).unwrap(), &Ctx::silent()).unwrap();
+    let lib = Device::open_export(&root).unwrap().library().unwrap();
+    let names: Vec<&str> = lib.playlists.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names, ["Cafe\u{301}"]);
+    assert_eq!(lib.find_playlist("Café").map(|p| p.id), Some(lib.playlists[0].id));
+}
