@@ -5,26 +5,37 @@
 		"main": {
 			"type": "record",
 			"key": "literal:self",
-			"description": "A real place events happen, one per place, identified by its space's key: two venues can share a name. Written only by the Local Network root account, into the venue's space. Adding a venue doesn't make anyone its owner: that takes a confirmed claim.",
+			"description": "A real place events happen, one per place, identified by its space's key: two venues can share a name. Written only by the Local Network root account, into the venue's space. Adding a venue doesn't make anyone its owner: that takes a confirmed claim. Its name, address and geo can come from OpenStreetMap, whose data is under the Open Database License (ODbL 1.0, https://www.openstreetmap.org/copyright), from Foursquare Open Source Places, under the Apache License 2.0, or from GeoNames (through a city search), under CC BY 4.0. sources says which.",
 			"record": {
 				"type": "object",
 				"required": ["name", "address", "createdAt", "updatedAt"],
 				"properties": {
-					"name": { "type": "string", "minLength": 1, "maxLength": 640, "maxGraphemes": 64 },
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 640,
+						"maxGraphemes": 64,
+						"description": "Can come from OpenStreetMap (ODbL) or Foursquare (Apache 2.0), as sources says."
+					},
 					"address": {
 						"type": "ref",
 						"ref": "community.lexicon.location.address",
-						"description": "Its street address, or at least its city and country."
+						"description": "Its street address, or at least its city and country. Can come from OpenStreetMap (ODbL), Foursquare (Apache 2.0) or GeoNames (CC BY 4.0), as sources says."
 					},
 					"geo": {
 						"type": "ref",
 						"ref": "community.lexicon.location.geo",
-						"description": "Its coordinates, or its city's until someone adds the place's own."
+						"description": "Its coordinates, or its city's until someone adds the place's own. Can come from OpenStreetMap (ODbL), Foursquare (Apache 2.0) or GeoNames (CC BY 4.0), as sources says."
 					},
 					"fsq": {
 						"type": "ref",
 						"ref": "community.lexicon.location.fsq",
-						"description": "The place in the Foursquare Open Source Places dataset. No two venues have the same one."
+						"description": "The place in the Foursquare Open Source Places dataset (Apache 2.0). No two venues have the same one."
+					},
+					"sources": {
+						"type": "ref",
+						"ref": "#sources",
+						"description": "Which dataset each of name, address and geo came from. A field it leaves out was entered by a person."
 					},
 					"approval": {
 						"type": "string",
@@ -37,6 +48,20 @@
 					"updatedAt": { "type": "string", "format": "datetime" }
 				}
 			}
+		},
+		"sources": {
+			"type": "object",
+			"description": "Where a venue's fields came from: osm is OpenStreetMap, under the ODbL, fsq is Foursquare Open Source Places, under Apache 2.0, and geonames is GeoNames, under CC BY 4.0. Editing a field by hand drops its source.",
+			"properties": {
+				"name": { "type": "ref", "ref": "#source" },
+				"address": { "type": "ref", "ref": "#source" },
+				"geo": { "type": "ref", "ref": "#source" }
+			}
+		},
+		"source": {
+			"type": "string",
+			"maxLength": 32,
+			"knownValues": ["osm", "fsq", "geonames"]
 		}
 	}
 }

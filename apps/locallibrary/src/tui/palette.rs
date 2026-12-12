@@ -93,6 +93,9 @@ pub enum Then {
     Choose(Box<Asking>),
     /// Take someone's keys, or a preset's: those of the actions marked.
     Keys(Box<super::keybinds::KeysImport>),
+    /// Remember the player models marked (one item per [`locallibrary::api::player_models`]) for
+    /// the library `library`, called `name`.
+    Players { library: Uuid, name: String },
 }
 
 impl Picker {
@@ -382,15 +385,16 @@ impl App {
             need(!drive, no_drive).or(busy)
         };
         let silent = need(self.now.is_none(), "nothing's playing");
-        // A library's row in the Drives view has its own sync, check and eject.
+        // A library's row in the Drives view has its own sync, check, eject and player models.
         let header = self.view == View::Drives && self.drive_header.is_some();
         match act {
-            Act::SyncGroup | Act::SetPrep | Act::Eject if header => None,
+            Act::SyncGroup | Act::SetPrep | Act::Eject | Act::Players if header => None,
             Act::Pull | Act::Check | Act::RestorePlaylist | Act::Replay | Act::SmartApply | Act::Run(_) if header => {
                 Some("select one of the library's drives".into())
             }
             Act::Pull
             | Act::Check
+            | Act::Players
             | Act::SetPrep
             | Act::SyncGroup
             | Act::Pack
@@ -506,14 +510,14 @@ impl App {
             let Then::Choose(asking) = p.then else { unreachable!("matched above") };
             return self.answer(*asking, values);
         }
-        // An import of keys takes its marked rows too, whatever's selected.
-        let import = matches!(p.then, Then::Keys(_));
+        // An import of keys, and the player models, take their marked rows too, whatever's selected.
+        let takes_marks = matches!(p.then, Then::Keys(_) | Then::Players { .. });
         let selected = p.selected();
         let why = match selected {
             None => Some(p.empty.to_string()),
             Some(i) => p.items[i].unavailable.clone(),
         };
-        if let Some(why) = why.filter(|_| !import) {
+        if let Some(why) = why.filter(|_| !takes_marks) {
             self.toast(why, super::app::Level::Info);
             self.modal = Some(Modal::Pick(p));
             return;
@@ -545,6 +549,7 @@ impl App {
             }
             // `preview_keys` makes it with every row marked.
             Then::Keys(import) => self.take_keys(*import, p.marks.unwrap_or_default()),
+            Then::Players { library, name } => self.remember_players(library, name, &p.marks.unwrap_or_default()),
         }
     }
 }

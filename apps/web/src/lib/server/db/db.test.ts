@@ -116,6 +116,40 @@ describe('database', () => {
 		]);
 	});
 
+	it("drops the performer table's slug and keeps its rows", async () => {
+		db = await openDatabase(':memory:');
+		// Run on their own, as the migrator can't run them again once later migrations have.
+		await sql`DROP TABLE performer`.execute(db);
+		await migrations['015_performers'].up(db);
+		await sql`INSERT INTO performer (space_uri, skey, kind, slug, did, record, formerly, cid, updated_at)
+			VALUES ('ats://root/act/a', 'a', 'act', 'crew', NULL, '{}', '[]', 'bafya', 'now')`.execute(db);
+
+		await migrations['025_performer_without_slug'].up(db);
+
+		expect(await db.selectFrom('performer').selectAll().execute()).toEqual([
+			{
+				spaceUri: 'ats://root/act/a',
+				skey: 'a',
+				kind: 'act',
+				did: null,
+				record: '{}',
+				formerly: '[]',
+				cid: 'bafya',
+				updatedAt: 'now'
+			}
+		]);
+
+		const indexes = await sql<{ name: string }>`SELECT name FROM pragma_index_list('performer') ORDER BY name`.execute(
+			db
+		);
+
+		expect(indexes.rows.map((row) => row.name)).toEqual([
+			'performer_did',
+			'performer_skey',
+			'sqlite_autoindex_performer_1'
+		]);
+	});
+
 	describe('rewriting space URIs from the alpha', () => {
 		const ROOT = 'did:plc:root';
 		const space = `at:space/${ROOT}/computer.localnetwork.space.booking/3gig`;

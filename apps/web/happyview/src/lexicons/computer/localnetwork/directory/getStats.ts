@@ -1,44 +1,44 @@
-// Directory totals across every status, and the genres and cities of active projects, most common first.
+// How many DJs the directory lists, and their genres and cities, most common first. A DJ's genres are the ones they're
+// searched by.
 import type { QueryCtx } from 'happyview:ctx';
-import type { Output } from 'happyview:lexicons/computer.localnetwork.directory.getStats';
 import type { facet, place } from 'happyview:lexicons/computer.localnetwork.directory.defs';
-import { PROJECT, query, unclaimed } from '../../../../lib/directory';
+import type { Output, Params } from 'happyview:lexicons/computer.localnetwork.directory.getStats';
+import { asciiLower, compareBytes } from '../../../../lib/checks';
+import { listedDjs } from '../../../../lib/directory';
 import { rootDid } from '../../../../lib/env';
+import { listedProfiles } from '../../../../lib/performers';
 
-const WHERE = ' WHERE collection = ? AND did = ?';
+/** Most common first, then by name in any case, then byte by byte. */
+const byCount =
+	<T extends { count: number }>(name: (item: T) => string) =>
+	(a: T, b: T) =>
+		b.count - a.count || compareBytes(asciiLower(name(a)), asciiLower(name(b))) || compareBytes(name(a), name(b));
 
-const ACTIVE = `${WHERE} AND record::jsonb ->> 'status' = 'active'`;
+export default async function handle(input: Params, ctx: QueryCtx): Promise<Output> {
+	const root = rootDid(ctx.env);
+	const djs = await listedProfiles(root, await listedDjs(root, input.inactive));
+	const genres = new Map<string, number>();
+	const cities = new Map<string, place>();
 
-const CITY = `(record::jsonb #>> '{profile,location,city}')`;
+	for (const performer of djs) {
+		for (const genre of new Set(performer.genres)) genres.set(genre, (genres.get(genre) ?? 0) + 1);
+		const { city, country } = performer.basics.location ?? {};
 
-const COUNTRY = `upper((record::jsonb #>> '{profile,location,country}') COLLATE "C")`;
+		if (!city || !country) continue;
+		// Cities are told apart as written, and countries in any case.
+		const at = { city, country: country.toUpperCase() };
+		const key = `${at.city}|${at.country}`;
 
-export default async function handle(_input: { [param: string]: never }, ctx: QueryCtx): Promise<Output> {
-	const base = [PROJECT, rootDid(ctx.env)];
+		cities.set(key, { ...at, count: (cities.get(key)?.count ?? 0) + 1 });
+	}
 
-	const [totals] = await query<{ total: number; active: number; unclaimed: number; cityCount: number }>(
-		`SELECT count(*) AS total,` +
-			` count(CASE WHEN record::jsonb ->> 'status' = 'active' THEN 1 END) AS active,` +
-			` count(CASE WHEN ${unclaimed('record')} THEN 1 END) AS unclaimed,` +
-			` count(DISTINCT ${CITY} || '|' || ${COUNTRY}) AS "cityCount"` +
-			` FROM happyview_records${WHERE}`,
-		base
-	);
-
-	const genres = await query<facet>(
-		`SELECT genre AS value, count(*) AS count` +
-			` FROM happyview_records, jsonb_array_elements_text(CASE WHEN left((record::jsonb #> '{profile,genres}')::text, 1)` +
-			` = '[' THEN record::jsonb #> '{profile,genres}' ELSE '[]' END) AS genre${ACTIVE}` +
-			` GROUP BY genre ORDER BY count DESC, lower(genre COLLATE "C"), genre COLLATE "C"`,
-		base
-	);
-
-	const cities = await query<place>(
-		`SELECT city, country, count(*) AS count FROM (SELECT ${CITY} AS city, ${COUNTRY} AS country` +
-			` FROM happyview_records${ACTIVE}) AS active GROUP BY city, country` +
-			` ORDER BY count DESC, lower(city COLLATE "C"), city COLLATE "C", country COLLATE "C"`,
-		base
-	);
-
-	return { ...totals, genres, cities };
+	return {
+		total: djs.length,
+		djs: djs.length,
+		cityCount: cities.size,
+		genres: [...genres].map(([value, count]): facet => ({ value, count })).sort(byCount((item) => item.value)),
+		cities: [...cities.values()].sort(
+			(a, b) => byCount<place>((item) => item.city)(a, b) || compareBytes(a.country, b.country)
+		)
+	};
 }

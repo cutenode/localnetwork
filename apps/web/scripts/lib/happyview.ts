@@ -18,12 +18,11 @@ import { offlineProject } from './happyview-network-lexicons.ts';
 import { PROJECT } from './happyview-project.ts';
 import { startJetstream } from './jetstream.ts';
 
-/** Also pulled by the jobs that start it in .github/workflows/web-ci.yml and web-scheduled.yml. */
+/** The HappyView production runs, as happyview/happyview.toml pins it. */
 const IMAGE = 'ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.25';
 
 /**
  * HappyView's database, as in production, whose dialect the scripts' SQL is written in. v3 needs Postgres 17 or later.
- * CI pulls it beside IMAGE.
  */
 const POSTGRES_IMAGE = 'postgres:17.11-alpine';
 
@@ -77,20 +76,7 @@ export async function startHappyView(options: {
 	rootDid: string;
 	userinputSpace?: string;
 }): Promise<HappyView> {
-	await checkDocker();
-
-	for (const image of [IMAGE, POSTGRES_IMAGE]) {
-		const hasImage = await docker('image', 'inspect', image).then(
-			() => true,
-			() => false
-		);
-
-		if (!hasImage) {
-			console.log(`Pulling ${image} (first run only)`);
-			await docker('pull', image);
-		}
-	}
-
+	await pullImages();
 	await cachePlugins();
 
 	const project = offlineProject(await readFile(join(PROJECT, 'happyview.toml'), 'utf8'));
@@ -355,6 +341,26 @@ async function freePort(): Promise<number> {
 	server.close();
 
 	return port;
+}
+
+/**
+ * Pulls the images HappyView runs in that Docker doesn't have yet. The jobs that start HappyView in CI run it first
+ * (`pnpm happyview:pull`), so no test's time goes on a pull.
+ */
+export async function pullImages(): Promise<void> {
+	await checkDocker();
+
+	for (const image of [IMAGE, POSTGRES_IMAGE]) {
+		const hasImage = await docker('image', 'inspect', image).then(
+			() => true,
+			() => false
+		);
+
+		if (!hasImage) {
+			console.log(`Pulling ${image} (first run only)`);
+			await docker('pull', image);
+		}
+	}
 }
 
 /**

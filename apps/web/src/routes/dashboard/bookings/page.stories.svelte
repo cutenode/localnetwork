@@ -1,6 +1,6 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/addon-svelte-csf';
-	import type { BookingListThread, ProjectView, ThreadProjects, Viewer } from '#lib/types.ts';
+	import type { BookingListThread, PerformerLink, ThreadPerformers, Viewer } from '#lib/types.ts';
 	import { phone } from '#lib/testing/viewports.ts';
 	import Page from './+page.svelte';
 
@@ -23,7 +23,7 @@
 		status,
 		title,
 		showDate,
-		project: null,
+		performer: null,
 		promoter: { did: PAT, handle: 'pat.test' },
 		participants: [
 			{ did: PAT, handle: 'pat.test', role: 'promoter' },
@@ -55,13 +55,14 @@
 
 	const threads = [...live, ...settled];
 
-	const act = (slug: string, name: string) => ({ uri: `at://did:plc:root/computer.localnetwork.project/${slug}`, slug, name, href: `/projects/${slug}` });
+	const dj = (handle: string, name: string): PerformerLink => ({ uri: `at://did:plc:${handle}/computer.localnetwork.profile/self`, kind: 'dj', name, href: `/@${handle}.test`, avatarUrl: null });
+
+	const neonTide = dj('neon', 'Neon Tide');
+
+	const saffronSocial = dj('saffron', 'Saffron Social');
 
 	/** Every thread with Neon Tide, but for the ones listed, with Saffron Social. */
-	const names = (list: BookingListThread[], saffron: string[] = []): ThreadProjects => new Map(list.map(({ space, skey }) => [space, saffron.includes(skey) ? act('saffron-social', 'Saffron Social') : act('neon-tide', 'Neon Tide')]));
-
-	// SAFETY: the empty state only reads the slug.
-	const neonTide = { slug: 'neon-tide' } as ProjectView;
+	const names = (list: BookingListThread[], saffron: string[] = []): ThreadPerformers => new Map(list.map(({ space, skey }) => [space, saffron.includes(skey) ? saffronSocial : neonTide]));
 
 	const data = (did: string, list: BookingListThread[], overrides = {}) => ({
 		viewer: viewer(did),
@@ -70,38 +71,44 @@
 		waiting: 0,
 		needs: [],
 		access: Promise.resolve([]),
+		projects: Promise.resolve([]),
 		sections: Promise.resolve(null),
-		projects: Promise.resolve([neonTide]),
 		threads: list,
-		acts: 1,
+		performerCount: 1,
 		names: names(list),
 		...overrides
 	});
 
-	/** The page's address, filtered to an act. */
-	const at = (project: string) => new URL(`https://localnetwork.test/dashboard/bookings?project=${project}`);
+	/** The page's address, filtered to a performer. */
+	const at = (performer: string) => new URL(`https://localnetwork.test/dashboard/bookings?performer=${encodeURIComponent(performer)}`);
 
-	const twoActs = data(NEON, threads, { acts: 2, names: names(threads, ['3', '6']) });
+	const twoActs = data(NEON, threads, { performerCount: 2, names: names(threads, ['3', '6']) });
 
-	const promoter = data(PAT, threads, { acts: 2, names: names(threads, ['3', '6']), projects: Promise.resolve([]) });
+	const promoter = data(PAT, threads, { performerCount: 2, names: names(threads, ['3', '6']) });
 
 	const MARA = 'did:plc:mara';
 
-	const mara = { uri: `at://${MARA}/computer.localnetwork.profile/self`, slug: null, name: 'Mara', href: '/@mara.test' };
+	const mara: PerformerLink = { uri: `at://${MARA}/computer.localnetwork.profile/self`, kind: 'dj', name: 'Mara', href: '/@mara.test', avatarUrl: null };
 
 	/** The live threads again, with a DJ Find DJs lists, who answers for themself. */
 	const withDj = live.map((item) => ({ ...item, participants: [item.participants[0], { did: MARA, handle: 'mara.test', role: 'performer' as const }], lastAuthor: item.lastAuthor === NEON ? MARA : item.lastAuthor }));
 
-	const listedDj = data(MARA, withDj, { names: new Map(withDj.map(({ space }) => [space, mara])), projects: Promise.resolve([]) });
+	const listedDj = data(MARA, withDj, { names: new Map(withDj.map(({ space }) => [space, mara])) });
 
 	// The promoter's bookings with an act, and with the listed DJ.
 	const actAndDj = [...threads.slice(0, 4), ...withDj.slice(4).map((item) => ({ ...item, skey: `dj${item.skey}`, space: `${item.space}-dj` }))];
 
-	const promoterWithDj = data(PAT, actAndDj, { acts: 2, names: new Map(actAndDj.map(({ space, skey }) => [space, skey.startsWith('dj') ? mara : act('neon-tide', 'Neon Tide')])), projects: Promise.resolve([]) });
+	const promoterWithDj = data(PAT, actAndDj, { performerCount: 2, names: new Map(actAndDj.map(({ space, skey }) => [space, skey.startsWith('dj') ? mara : neonTide])) });
+
+	/** The promoter's threads with two DJs called Neon Tide, each told apart by their handle. */
+	const namesakes = data(PAT, threads, {
+		performerCount: 2,
+		names: new Map(threads.map(({ space, skey }) => [space, ['3', '6'].includes(skey) ? { ...dj('twin', 'Neon Tide'), detail: '@twin.test' } : { ...neonTide, detail: '@neon.test' }]))
+	});
 
 	const waiting = new Promise<never>(() => {});
 
-	const slow = { names: waiting, acts: 2 };
+	const slow = { names: waiting, performerCount: 2 };
 
 	const openSettled = async ({ canvasElement }: { canvasElement: HTMLElement }) => canvasElement.querySelector('summary')?.click();
 </script>
@@ -138,7 +145,16 @@
 </Story>
 
 <Story name="Filtered to a listed DJ" asChild>
-	<Page params={{}} form={null} data={promoterWithDj} url={at('@mara.test')} />
+	<Page params={{}} form={null} data={promoterWithDj} url={at(mara.uri)} />
+</Story>
+
+<!-- Two DJs of the same name, each chip with what tells them apart. -->
+<Story name="DJs of the same name" asChild>
+	<Page params={{}} form={null} data={namesakes} />
+</Story>
+
+<Story name="DJs of the same name on a phone" asChild globals={phone}>
+	<Page params={{}} form={null} data={namesakes} />
 </Story>
 
 <Story name="Settled, opened" asChild play={openSettled}>
@@ -168,11 +184,11 @@
 
 <!-- Only the directory can say which threads a filter keeps, so the rows hold their room. -->
 <Story name="Loading a filter" asChild>
-	<Page params={{}} form={null} data={data(NEON, threads, slow)} url={at('neon-tide')} />
+	<Page params={{}} form={null} data={data(NEON, threads, slow)} url={at(neonTide.uri)} />
 </Story>
 
 <Story name="Filtered to one act" asChild>
-	<Page params={{}} form={null} data={twoActs} url={at('saffron-social')} />
+	<Page params={{}} form={null} data={twoActs} url={at(saffronSocial.uri)} />
 </Story>
 
 <Story name="Nothing with this act" asChild>
@@ -188,25 +204,21 @@
 </Story>
 
 <Story name="Directory down while filtering" asChild>
-	<Page params={{}} form={null} data={data(NEON, threads, { names: null })} url={at('neon-tide')} />
-</Story>
-
-<Story name="Empty for a DJ" asChild>
-	<Page params={{}} form={null} data={data(NEON, [])} />
+	<Page params={{}} form={null} data={data(NEON, threads, { names: null })} url={at(neonTide.uri)} />
 </Story>
 
 <Story name="Empty for a listed DJ" asChild>
-	<Page params={{}} form={null} data={data(MARA, [], { projects: Promise.resolve([]), sections: Promise.resolve({ performer: true, promoter: false }) })} />
+	<Page params={{}} form={null} data={data(MARA, [], { sections: Promise.resolve({ performer: true, promoter: false }) })} />
 </Story>
 
 <Story name="Empty for a promoter" asChild>
-	<Page params={{}} form={null} data={data(PAT, [], { projects: Promise.resolve([]) })} />
+	<Page params={{}} form={null} data={data(PAT, [], {})} />
 </Story>
 
 <Story name="Empty for a promoter on a phone" asChild globals={phone}>
-	<Page params={{}} form={null} data={data(PAT, [], { projects: Promise.resolve([]) })} />
+	<Page params={{}} form={null} data={data(PAT, [], {})} />
 </Story>
 
 <Story name="Empty while the directory is slow" asChild>
-	<Page params={{}} form={null} data={data(NEON, [], { projects: waiting })} />
+	<Page params={{}} form={null} data={data(NEON, [], { sections: waiting })} />
 </Story>

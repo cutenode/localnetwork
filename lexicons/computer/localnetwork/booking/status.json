@@ -15,10 +15,10 @@
 						"maxLength": 32,
 						"knownValues": ["open", "negotiating", "confirmed", "declined", "cancelled"]
 					},
-					"project": {
+					"performer": {
 						"type": "string",
 						"format": "at-uri",
-						"description": "The project the thread is with. Set on the root account's opening record, which the app trusts over the project the inquiry names."
+						"description": "The performer the thread is with. Set on the root account's opening record, which the app trusts over the performer the inquiry names."
 					},
 					"promoter": {
 						"type": "string",
@@ -28,7 +28,7 @@
 					"announcedShow": {
 						"type": "string",
 						"format": "at-uri",
-						"description": "The public show a manager announced from the thread. Set on a record the root writes, which keeps the thread's status and is the only one the app trusts for it. The show names no booking, so nothing public points at this space."
+						"description": "The public show the performer's side announced from the thread. Set on a record the root writes, which keeps the thread's status and is the only one the app trusts for it. The show names no booking, so nothing public points at this space."
 					},
 					"note": {
 						"type": "string",

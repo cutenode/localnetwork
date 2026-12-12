@@ -19,7 +19,7 @@
 </Story>
 
 <Story name="Secondary" args={{ variant: 'secondary' }}>
-	{#snippet template(args)}<Button variant={args.variant} size={args.size}>List your project</Button>{/snippet}
+	{#snippet template(args)}<Button variant={args.variant} size={args.size}>Get listed</Button>{/snippet}
 </Story>
 
 <Story name="Ghost" args={{ variant: 'ghost' }}>
@@ -37,7 +37,7 @@
 <Story name="As a link" asChild>
 	<div class="flex flex-wrap gap-3">
 		<Button href="/djs">Find DJs near you</Button>
-		<Button href="/dashboard/projects/new" variant="secondary">List your project</Button>
+		<Button href="/dashboard/profile#section-performer" variant="secondary">Get listed</Button>
 	</div>
 </Story>
 

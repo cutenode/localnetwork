@@ -39,12 +39,12 @@
 				"following": {
 					"type": "ref",
 					"ref": "#accessRule",
-					"description": "Accounts one of the project's managers follows on Bluesky."
+					"description": "Accounts the DJ follows on Bluesky."
 				},
 				"bookedWith": {
 					"type": "ref",
 					"ref": "#accessRule",
-					"description": "Accounts that have a booking thread with the project."
+					"description": "Accounts that have a booking thread with the performer."
 				}
 			}
 		},

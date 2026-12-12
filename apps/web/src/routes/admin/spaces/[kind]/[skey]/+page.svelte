@@ -19,7 +19,7 @@
 <svelte:head><title>{title} · Spaces · Staff</title></svelte:head>
 
 <div class="flex flex-col gap-6">
-	<SectionHeader level={1} {title} lede="Started {formatDate(data.space.createdAt)}.">
+	<SectionHeader cursor={false} level={1} {title} lede="Started {formatDate(data.space.createdAt)}.">
 		{#snippet actions()}
 			<a class="btn-secondary" href="/admin/audit?q={encodeURIComponent(data.space.uri)}"><ScrollText class="size-4" />Audit log</a>
 			<form method="POST" action={data.space.listed ? '?/unlist' : '?/list'} use:enhance>

@@ -31,6 +31,7 @@ rm "$measured/archive.tar.xz"
 
 # The commands run on two copies of the fixture, with a home and a store of their own.
 scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
 for drive in LARGE LARGE2; do
   mkdir -p "$scratch/volumes/$drive/PIONEER/rekordbox"
   cp crates/locallibrary/tests/fixtures/rekordcrate/large/export.pdb "$scratch/volumes/$drive/PIONEER/rekordbox/"

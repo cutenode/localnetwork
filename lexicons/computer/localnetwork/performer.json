@@ -36,9 +36,8 @@
 		"act": {
 			"type": "object",
 			"description": "A name DJs play under other than their own.",
-			"required": ["slug", "form", "basics", "performer"],
+			"required": ["form", "basics", "performer"],
 			"properties": {
-				"slug": { "type": "string", "minLength": 2, "maxLength": 64 },
 				"form": {
 					"type": "string",
 					"maxLength": 32,

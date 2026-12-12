@@ -15,6 +15,7 @@ use crate::store::Store;
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct CheckRequest {
     /// The drives going to the set (a library's name: its mounted clones, but archive and retired
     /// ones); the first is the reference the others must match.
@@ -74,6 +75,7 @@ pub fn players_show(store: &Store) -> Result<RememberedPlayers> {
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SetPlayers {
     /// Model names (`CDJ-3000X`, `cdj-2000nxs2`...); stored as the table spells them.
     pub models: Vec<String>,
@@ -193,6 +195,7 @@ pub fn players_set(store: &Store, req: &SetPlayers) -> Result<RememberedPlayers>
 }
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ClearPlayers {
     /// The library (name or id) whose models to forget; without one, the default.
     #[serde(default)]

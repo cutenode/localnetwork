@@ -2,8 +2,8 @@ import { page } from 'vitest/browser';
 import { expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import type { DjActivity } from '#lib/dj.ts';
-import { NEON, NEON_CREW, neonPlaying, neonProfile as view } from '#lib/testing/profiles.ts';
-import type { FollowState, ProfileView, ProjectView, Viewer } from '#lib/types.ts';
+import { NEON, neonPlaying, neonProfile as view } from '#lib/testing/profiles.ts';
+import type { FollowState, ProfileView, Viewer } from '#lib/types.ts';
 import Page from './+page.svelte';
 import { PAGE_META } from '#lib/testing/page-meta.ts';
 
@@ -13,7 +13,6 @@ const withMixes = view({
 
 type Extras = {
 	dj?: DjActivity[];
-	playsIn?: ProjectView[];
 	follow?: Promise<FollowState | null>;
 	pronouns?: string | null;
 	bookable?: boolean;
@@ -22,15 +21,14 @@ type Extras = {
 
 /**
  * The page's data for `profile` (null for an account without one, shown as `name`), as `viewer`, with their pronouns
- * and what streams in: their DJ records, the projects they play in, and their followers when they can be followed.
- * `bookable` is a DJ Find DJs lists, and `saved` whether they're in the viewer's planner (null when the viewer can't
- * save them).
+ * and what streams in: their DJ records and their followers when they can be followed. `bookable` is a DJ Find DJs
+ * lists, and `saved` whether they're in the viewer's planner (null when the viewer can't save them).
  */
 const pageData = (
 	profile: ProfileView | null,
 	viewer: Viewer | null = null,
 	name = profile?.record.basics.name ?? '',
-	{ dj = [], playsIn = [NEON_CREW], follow, pronouns = null, bookable = false, saved = null }: Extras = {}
+	{ dj = [], follow, pronouns = null, bookable = false, saved = null }: Extras = {}
 ) => ({
 	viewer,
 	pendingRequests: 0,
@@ -42,7 +40,8 @@ const pageData = (
 	meta: PAGE_META,
 	dj: Promise.resolve(dj),
 	sets: undefined,
-	playsIn: Promise.resolve(playsIn),
+	pressKits: Promise.resolve([]),
+	shows: Promise.resolve([]),
 	follow,
 	saved
 });
@@ -65,7 +64,7 @@ const fan: Viewer = {
 	spacesCapable: true
 };
 
-it("shows a DJ's details, with the projects they play in a tab away", async () => {
+it("shows a DJ's details", async () => {
 	await open(
 		view({
 			basics: {
@@ -94,8 +93,23 @@ it("shows a DJ's details, with the projects they play in a tab away", async () =
 	await expect.element(page.getByText('Closing')).toBeInTheDocument();
 	await expect.element(page.getByText('Leipzig, DE')).toBeInTheDocument();
 	await expect.element(page.getByRole('link', { name: 'Website' })).toHaveAttribute('href', 'https://neon.example/');
-	await expect.element(page.getByRole('tab', { name: 'Plays in' })).toHaveAttribute('href', '?tab=plays-in');
 	await expect.element(page.getByRole('link', { name: 'Manage' })).not.toBeInTheDocument();
+});
+
+it('puts At a glance before the tabs, so a phone shows the booking facts first', async () => {
+	await open(
+		view({ basics: { name: 'Neon Tide', bio: 'Warehouse techno.' }, performer: { setTypes: ['closing'] } }),
+		null,
+		undefined,
+		{
+			dj: neonPlaying()
+		}
+	);
+
+	const glance = page.getByRole('heading', { name: 'At a glance' }).element();
+	const tabs = page.getByRole('tablist').element();
+
+	expect(glance.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 it('leaves out sections that are off or empty, and offers its owner a way to change it', async () => {
@@ -136,18 +150,17 @@ it("makes only web addresses clickable, since people write their profiles' links
 	expect(document.querySelectorAll('a[href^="javascript:"]')).toHaveLength(0);
 });
 
-it("gives an account without a profile its name, what it plays in, and a line saying it hasn't set one up", async () => {
+it("gives an account without a profile its name and a line saying it hasn't set one up", async () => {
 	await open(null, null, 'Neon');
 
 	await expect.element(page.getByRole('heading', { level: 1, name: 'Neon' })).toBeInTheDocument();
 	await expect.element(page.getByText('@neon.test')).toBeInTheDocument();
 	await expect.element(page.getByText("Hasn't set up a profile yet.")).toBeInTheDocument();
-	await expect.element(page.getByRole('link', { name: 'Neon Crew' })).toHaveAttribute('href', '/projects/neon-crew');
 	await expect.element(page.getByRole('heading', { name: 'On the AT Protocol' })).not.toBeInTheDocument();
 });
 
 it('shows a profile with one section as that section, without tabs', async () => {
-	await open(view({ basics: { name: 'Neon Tide', bio: 'Warehouse techno.' } }), null, undefined, { playsIn: [] });
+	await open(view({ basics: { name: 'Neon Tide', bio: 'Warehouse techno.' } }));
 
 	await expect.element(page.getByRole('heading', { name: 'About' })).toBeInTheDocument();
 	await expect.element(page.getByText('Warehouse techno.')).toBeInTheDocument();
@@ -156,12 +169,7 @@ it('shows a profile with one section as that section, without tabs', async () =>
 
 it("shows what they're looking for and their highlights under About", async () => {
 	await open(
-		view({ performer: { lookingFor: 'Sunday closing slots', highlights: ['Four-year residency at Halle Nord'] } }),
-		null,
-		undefined,
-		{
-			playsIn: []
-		}
+		view({ performer: { lookingFor: 'Sunday closing slots', highlights: ['Four-year residency at Halle Nord'] } })
 	);
 
 	await expect.element(page.getByRole('heading', { name: 'About' })).toBeInTheDocument();
@@ -170,12 +178,12 @@ it("shows what they're looking for and their highlights under About", async () =
 });
 
 it('says when a profile has nothing to show yet, and shows nothing more for an account without one', async () => {
-	const { unmount } = await open(view({ performer: {} }), null, undefined, { playsIn: [] });
+	const { unmount } = await open(view({ performer: {} }));
 
 	await expect.element(page.getByText('Nothing on this profile yet')).toBeInTheDocument();
 	await unmount();
 
-	await open(null, null, 'Neon', { playsIn: [] });
+	await open(null, null, 'Neon');
 	await expect.element(page.getByText("Hasn't set up a profile yet.")).toBeInTheDocument();
 	await expect.element(page.getByText('Nothing on this profile yet')).not.toBeInTheDocument();
 });
@@ -183,13 +191,12 @@ it('says when a profile has nothing to show yet, and shows nothing more for an a
 it('gives each section with something in it a tab, opening the first', async () => {
 	await open(withMixes, null, undefined, { dj: neonPlaying() });
 
-	await expect.element(page.getByRole('tab', { name: 'Plays in' })).toBeInTheDocument();
 	expect(
 		page
 			.getByRole('tab')
 			.elements()
 			.map((tab) => tab.textContent)
-	).toEqual(['Mixes', 'Sets', 'Plays in']);
+	).toEqual(['Mixes', 'Sets']);
 	await expect.element(page.getByRole('tab', { name: 'Mixes' })).toHaveAttribute('aria-selected', 'true');
 	await expect
 		.element(page.getByRole('tabpanel', { name: 'Mixes' }).getByText('Warehouse Hours', { exact: true }))
@@ -214,7 +221,9 @@ it('offers an inquiry to a listed DJ, or sign-in to send one, but not on their o
 	const signIn = page.getByRole('link', { name: 'Sign in to book' });
 
 	let shown = await open(dj, pat, undefined, { bookable: true });
-	await expect.element(inquiry).toHaveAttribute('href', `/dashboard/bookings/new?dj=${NEON}`);
+	await expect
+		.element(inquiry)
+		.toHaveAttribute('href', `/dashboard/bookings/new?performer=${encodeURIComponent(dj.uri)}`);
 	await shown.unmount();
 
 	shown = await open(dj, null, undefined, { bookable: true });

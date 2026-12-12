@@ -17,7 +17,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, Mo
 use ratatui::layout::{Position, Rect};
 use rustc_hash::FxHashSet;
 
-use super::app::testing::{Template, esc_and_yes, last_message, mouse, overlay, wait};
+use super::app::testing::{Template, esc_and_yes, last_message, mouse, overlay, read_back, wait};
 use super::app::{App, Focus, View};
 use super::browse;
 use super::edits::{Modal, PromptFor};
@@ -188,7 +188,7 @@ fn settle(app: &mut App) {
     if app.job.as_ref().is_some_and(|j| SIGNING_IN.contains(&j.label.as_str())) {
         app.cancel_job();
     }
-    wait(app, |a| a.job.is_none() && a.loading.is_none());
+    wait(app, read_back);
     if let Some(Modal::Confirm(c)) = &mut app.modal {
         c.shown -= std::time::Duration::from_secs(1);
     }
@@ -1256,7 +1256,7 @@ fn prop_edits_write_what_they_say(tc: TestCase) {
     }
     "Friday".chars().for_each(|c| app.on_key(key_event(&c.to_string())));
     app.on_key(key_event("<enter>"));
-    wait(&mut app, |a| a.job.is_none() && a.loading.is_none());
+    wait(&mut app, read_back);
     assert!(app.modal.is_none(), "`u` takes it back: nothing asks");
     app.perform(Act::MarkAll, None);
     assert!(app.marks.is_empty());
@@ -1398,13 +1398,13 @@ fn prop_edits_write_what_they_say(tc: TestCase) {
             // `u` takes these back, so nothing asks.
             _ => {
                 assert!(!asked, "{edit:?} asked");
-                wait(&mut app, |a| a.job.is_none() && a.loading.is_none());
+                wait(&mut app, read_back);
             }
         }
         if asked && app.modal.is_some() {
             check(&mut app, (120, 40));
             app.on_key(key_event("y"));
-            wait(&mut app, |a| a.job.is_none() && a.loading.is_none());
+            wait(&mut app, read_back);
             assert!(app.modal.is_none() || matches!(app.modal, Some(Modal::Report(_))), "after writing");
         }
         app.on_key(key_event("<esc>"));
@@ -1569,7 +1569,7 @@ fn prop_my_tags_go_on_and_come_off(tc: TestCase) {
         if matches!(app.modal, Some(Modal::Confirm(_))) {
             check(&mut app, (100, 30));
             app.on_key(key_event("y"));
-            wait(&mut app, |a| a.job.is_none() && a.loading.is_none());
+            wait(&mut app, read_back);
         }
         app.on_key(key_event("<esc>"));
         assert_eq!(tags_on(&root), model, "after {label:?} for {chosen:?}");
@@ -1648,7 +1648,7 @@ fn yes(app: &mut App) {
     assert!(matches!(app.modal, Some(Modal::Confirm(_))), "no plan: {}", super::app::testing::last_message(app));
     check(app, (120, 40));
     app.on_key(key_event("y"));
-    wait(app, |a| a.job.is_none() && a.loading.is_none());
+    wait(app, read_back);
 }
 
 /// A playlist saved in a snapshot (with the player's "save a snapshot") comes back from it as it
