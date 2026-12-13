@@ -61,6 +61,9 @@ pub const PLAYER_FILE: &str = "tui.json";
 /// The keys set in the player, beside [`PLAYER_FILE`] (see [`crate::keybinds`]).
 pub const KEYBINDS_FILE: &str = "keybinds.json";
 
+/// Marks the keys as taken down, beside [`KEYBINDS_FILE`] (see [`crate::keybinds::kept_off`]).
+pub const KEYBINDS_OFF_FILE: &str = "keybinds.unpublished";
+
 /// Where the player keeps [`PLAYER_FILE`] while there's no store at `store_root`: a folder beside
 /// it (`locallibrary-player` next to `locallibrary`), since the store refuses to be set up in a
 /// folder that holds anything else.

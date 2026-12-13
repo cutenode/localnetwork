@@ -11691,6 +11691,10 @@ export interface Methods {
   "settings.unpublish.plan": { params: WriteOptions; result: UnpublishPlan & PlanFields };
   /** apply method; paired with `settings.unpublish.plan`; can delete or overwrite something */
   "settings.unpublish.apply": { params: ApplyPlan | WriteOptions; result: Unpublished };
+  /** plan method; paired with `keys.unpublish.apply`; can delete or overwrite something */
+  "keys.unpublish.plan": { params: WriteOptions; result: UnpublishPlan & PlanFields };
+  /** apply method; paired with `keys.unpublish.plan`; can delete or overwrite something */
+  "keys.unpublish.apply": { params: ApplyPlan | WriteOptions; result: Unpublished };
   /** read method */
   "sets.list": { params: SetsQuery; result: Set[] };
   /** read method */

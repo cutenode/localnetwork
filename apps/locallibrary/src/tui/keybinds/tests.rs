@@ -826,3 +826,64 @@ fn importing_someones_keys_reads_them_and_shows_the_changes() {
     assert!(app.modal.is_none(), "{}", last_message(&app));
     assert!(matches!(app.log.back(), Some((_, crate::tui::app::Level::Error, _))), "{:?}", app.log.back());
 }
+
+/// `take down your published keys…` asks with what's published, then deletes it. After that a
+/// change stays on this computer, and the Keys screen says so, until `publish your keys`.
+#[cfg(feature = "account")]
+#[test]
+fn taking_the_keys_down_keeps_changes_here_until_published() {
+    let keybinds = locallibrary::atmosphere::lexicon::KEYBINDS;
+    let pds = network();
+    let (mut app, _dir) = app_with(library());
+    press(&mut app, ":take down your published keys\n");
+    assert_eq!(last_message(&app), "sign in to take your keys down");
+    press(&mut app, ":publish your keys\n");
+    assert_eq!(last_message(&app), "sign in to publish your keys");
+    pds.put(session::DID, keybinds, "self", record("]"));
+    app.set_keybinds(binds(&[("playback.next", &["]"])]));
+    signs_in(&mut app, &pds.url);
+    wait(&mut app, |a| a.publishing.published);
+
+    press(&mut app, ":take down your published keys\n");
+    wait(&mut app, |a| matches!(a.modal, Some(Modal::Ask(..))));
+    let Some(Modal::Ask(question, _)) = &app.modal else { unreachable!() };
+    assert!(question.starts_with("take down your keys, published as"), "{question}");
+    press(&mut app, "y");
+    wait(&mut app, |a| said(a, "took your keys down; they stay on this computer until you publish them"));
+    assert!(pds.record(session::DID, keybinds, "self").is_none());
+    app.set_keybinds(binds(&[("playback.next", &["["])]));
+    assert!(app.publishing.due.is_none(), "a change after the takedown isn't published");
+    press(&mut app, ":change the keys\n");
+    let s = crate::tui::ui::screen(&mut app, 160, 45);
+    assert!(s.contains("Taken down from your account."), "{s}");
+    press(&mut app, "\u{1b}");
+
+    press(&mut app, ":publish your keys\n");
+    wait(&mut app, |a| a.publishing.published && !a.publishing.running);
+    let (stored, _) = pds.record(session::DID, keybinds, "self").unwrap();
+    assert_eq!(stored["bindings"], json!([{ "action": "playback.next", "keys": ["["] }]));
+    assert!(!app.publishing.kept_off);
+}
+
+/// A session from before the player could take keys down is asked about it with a warning, and a
+/// yes says why nothing came down.
+#[cfg(feature = "account")]
+#[test]
+fn a_session_that_cant_take_the_keys_down_says_why() {
+    let keybinds = locallibrary::atmosphere::lexicon::KEYBINDS;
+    let pds = network();
+    pds.put(session::DID, keybinds, "self", record("]"));
+    let (mut app, _dir) = app_with(library());
+    let old = format!("atproto repo:{keybinds}?action=create&action=update");
+    let session = session::session_json(session::DID, "s1", &pds.url, &old, None, "2099-01-01T00:00:00.000Z");
+    session::sign_in_as(&app.store_root, session);
+    app.profile.account.load(&app.store_root);
+    press(&mut app, ":take down your published keys\n");
+    wait(&mut app, |a| matches!(a.modal, Some(Modal::Ask(..))));
+    let Some(Modal::Ask(question, _)) = &app.modal else { unreachable!() };
+    assert!(question.contains("this session can't take it down yet: sign in again"), "{question}");
+    press(&mut app, "y");
+    wait(&mut app, |a| last_message(a).starts_with("your keys weren't taken down: "));
+    assert!(pds.record(session::DID, keybinds, "self").is_some());
+    assert!(!app.publishing.kept_off);
+}

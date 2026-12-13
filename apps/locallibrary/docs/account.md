@@ -18,8 +18,8 @@ locallibrary never sees your password. Give your handle, a DID, or your server
 one). Signing in asks to know who you are, and for tokens for two of Local Network's website's
 methods: one says which [feature flags](#feature-flags) are on for you, the other has its directory
 read your records again ([below](#where-records-are-read)). Signing in from the player also asks
-to publish the keys you set in it ([Your own keys](player.md#your-own-keys)),
-`repo:computer.localnetwork.locallibrary.keybinds?action=create&action=update`; otherwise
+to publish the keys you set in it ([Your own keys](player.md#your-own-keys)), and to take them down,
+`repo:computer.localnetwork.locallibrary.keybinds`; otherwise
 locallibrary can't post or change anything. [Publishing](#publishing) asks for more the first
 time, by signing in again: permission to create, replace and delete the eight record types it
 publishes (`sets delete` takes a set and its recording off the account), to upload audio

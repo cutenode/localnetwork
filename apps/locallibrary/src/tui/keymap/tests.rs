@@ -515,6 +515,8 @@ fn reached(act: Act) -> Reached {
         | Act::Keys
         | Act::KeysImport
         | Act::KeysReset
+        | Act::KeysUnpublish
+        | Act::KeysPublish
         | Act::KeysPreset(_)
         | Act::SetHotCue
         | Act::DeleteCues

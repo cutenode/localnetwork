@@ -28,8 +28,8 @@ pub struct KeybindsFetched {
 /// What [`keybinds_after_sign_in`] found, and did.
 #[derive(Debug, Clone, PartialEq)]
 pub enum AfterSignIn {
-    /// The account has none published. `published_here`: there were keys set here, so they're
-    /// published now.
+    /// The account has none published. `published_here`: there were keys set here, not taken
+    /// down ([`keybinds::kept_off`]), so they're published now.
     NonePublished { published_here: bool },
     /// No keys are set here, so the account's are: written to `keybinds.json`.
     Loaded(Keybinds),
@@ -43,12 +43,15 @@ pub enum AfterSignIn {
 
 /// Publish `keybinds.json` as the signed-in account's keybinds record (written only when it
 /// changes what's published, and only over the version Local Network's directory has). Refused
-/// while publishing isn't [`publish::available`], before the plan reads the directory.
+/// while publishing isn't [`publish::available`], before the plan reads the directory. Keys taken
+/// down ([`keybinds::kept_off`]) aren't kept off any longer once this publishes them.
 pub fn keybinds_publish(store_root: &Path) -> Result<Published> {
     publish::available(store_root)?;
     let record = keybinds::load(store_root)?.to_record(Utc::now());
     let plan = publish::plan(store_root, lexicon::KEYBINDS, "self", record)?;
-    publish::apply(store_root, &plan)
+    let published = publish::apply(store_root, &plan)?;
+    keybinds::keep_off(store_root, false)?;
+    Ok(published)
 }
 
 /// The keybinds record of the account at `did`, as Local Network's directory has it.
@@ -85,7 +88,7 @@ pub fn keybinds_after_sign_in(store_root: &Path) -> Result<AfterSignIn> {
     directory::request_index(store_root, &info)?;
     let here = keybinds::load(store_root)?;
     let Some((fetched, theirs, skipped)) = published(&info.did)? else {
-        let published_here = !here.keys.is_empty();
+        let published_here = !here.keys.is_empty() && !keybinds::kept_off(store_root);
         if published_here {
             keybinds_publish(store_root)?;
         }

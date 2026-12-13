@@ -568,21 +568,34 @@ pub fn playlist_unpublish(
     unpublish_flow(run, what, || api::playlist_unpublish_plan(&root, req), render_list)
 }
 
-/// `locallibrary profile unpublish` and `settings unpublish`.
-pub fn own_unpublish(
+/// `locallibrary profile unpublish`.
+pub fn profile_unpublish(
     store: &Option<PathBuf>,
-    record: api::OwnRecord,
     dry_run: bool,
     browser: BrowserArgs,
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<ExitCode> {
     let root = root(store);
-    let show: fn(&Value, Option<&Value>) = match record {
-        api::OwnRecord::Profile => render_profile,
-        api::OwnRecord::Settings => render_settings,
-    };
-    let run = Run { root: &root, dry_run, browser, out, ctx };
+    own_unpublish(Run { root: &root, dry_run, browser, out, ctx }, api::OwnRecord::Profile, render_profile)
+}
+
+/// `locallibrary settings unpublish`.
+pub fn settings_unpublish(
+    store: &Option<PathBuf>,
+    dry_run: bool,
+    browser: BrowserArgs,
+    out: Output,
+    ctx: &Ctx<'_>,
+) -> Result<ExitCode> {
+    let root = root(store);
+    own_unpublish(Run { root: &root, dry_run, browser, out, ctx }, api::OwnRecord::Settings, render_settings)
+}
+
+/// Take down the account's `record`, showing what's published with `show`. The player takes its
+/// keys down itself.
+fn own_unpublish(run: Run<'_>, record: api::OwnRecord, show: fn(&Value, Option<&Value>)) -> Result<ExitCode> {
+    let root = run.root.to_path_buf();
     unpublish_flow(run, record.what(), || api::own_unpublish_plan(&root, record), show)
 }
 
