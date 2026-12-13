@@ -545,6 +545,7 @@ flowchart LR
   App -- "directory" --> HV["HappyView"]
   App -- "account suggestions" --> Tern["tern (typeahead.cove.town)"]
   App -- "city search" --> Geo["Open-Meteo or Nominatim"]
+  App -- "venue search and place details" --> Osm["Photon and Nominatim"]
   App -- "track records" --> Plyr["api.plyr.fm"]
   App -- "inbox email" --> Resend["Resend"]
   App -- "inbox DMs from the root" --> Chat["Bluesky chat"]
@@ -552,7 +553,7 @@ flowchart LR
   App -- "backups" --> S3["S3 bucket"]
 ```
 
-Source: [`src/lib/server/atproto/identity.ts`](src/lib/server/atproto/identity.ts), [`src/lib/server/atproto/account-status.ts`](src/lib/server/atproto/account-status.ts), [`src/lib/server/actor-search.ts`](src/lib/server/actor-search.ts), [`src/lib/server/geocode.ts`](src/lib/server/geocode.ts), [`src/lib/server/plyr.ts`](src/lib/server/plyr.ts), [`src/lib/server/notifications/email.ts`](src/lib/server/notifications/email.ts), [`src/lib/server/notifications/dm.ts`](src/lib/server/notifications/dm.ts), [`src/lib/server/token-exchange/services.json`](src/lib/server/token-exchange/services.json), [`src/lib/server/backup/store.ts`](src/lib/server/backup/store.ts)
+Source: [`src/lib/server/atproto/identity.ts`](src/lib/server/atproto/identity.ts), [`src/lib/server/atproto/account-status.ts`](src/lib/server/atproto/account-status.ts), [`src/lib/server/actor-search.ts`](src/lib/server/actor-search.ts), [`src/lib/server/geocode.ts`](src/lib/server/geocode.ts), [`src/lib/server/osm-places.ts`](src/lib/server/osm-places.ts), [`src/lib/server/plyr.ts`](src/lib/server/plyr.ts), [`src/lib/server/notifications/email.ts`](src/lib/server/notifications/email.ts), [`src/lib/server/notifications/dm.ts`](src/lib/server/notifications/dm.ts), [`src/lib/server/token-exchange/services.json`](src/lib/server/token-exchange/services.json), [`src/lib/server/backup/store.ts`](src/lib/server/backup/store.ts)
 
 ### What the browser reaches
 
@@ -583,7 +584,7 @@ flowchart TD
   end
   subgraph Server["On the server"]
     Index[("SQLite, rebuilt by sync:<br/>requests and their answers, threads, grants,<br/>people, performers, flags and flag groups")]
-    Only[("SQLite, not rebuilt:<br/>sessions, accounts, inboxes, email settings,<br/>receipts, the geocode cache, and columns like<br/>deletion marks and booking status as first read")]
+    Only[("SQLite, not rebuilt:<br/>sessions, accounts, inboxes, email settings,<br/>receipts, the geocode and place caches, and columns like<br/>deletion marks and booking status as first read")]
     Outbox[("SQLite audit log:<br/>delivered entries rebuilt from the root's copies")]
     Memory["Memory:<br/>rate limits, credentials, caches"]
     Config["Environment:<br/>ADMIN_DIDS, secrets"]
