@@ -12,6 +12,7 @@ use crate::rpc::RpcError;
 use crate::rpc::methods::{Call, PlanVault, Registry};
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct AnalyzeWithPlugin {
     plugin: String,
     analyzer: String,

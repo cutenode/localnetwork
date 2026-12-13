@@ -541,6 +541,16 @@
       "cols": 160,
       "rows": 45,
       "moves": false
+    },
+    "keys/mac-terminal-narrow": {
+      "cols": 80,
+      "rows": 24,
+      "moves": false
+    },
+    "keys/mac-terminal-wide": {
+      "cols": 160,
+      "rows": 45,
+      "moves": false
     }
   }
 }

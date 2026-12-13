@@ -1,3 +1,3 @@
 # Private booking details
 
-Private booking details (email, phone, rates, tech rider, hospitality), shown to the project's managers and staff on its pages, and to everyone else only inside a press kit they've been let into, so each look at them leaves a receipt.
+A DJ's private booking details (email, phone, rates, tech rider, hospitality, and what each fee level costs) sit in their own booking details space (`BookingDetailsService`), which only the root reads. The people who answer their bookings read and edit them through the site, which checks bookings.answer on every read: the DJ at `/dashboard/profile/booking`. Staff read them there too, never change them, and each staff read goes in the audit log, which the panel lists for the DJ's people as a receipt. Everyone else gets nothing. A project's details are the older kind: shown to its managers and staff on its pages, and to everyone else only inside a press kit they've been let into.

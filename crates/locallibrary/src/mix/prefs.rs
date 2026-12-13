@@ -14,7 +14,7 @@ pub const PREFS_FILE: &str = "mix.json";
 pub const DEFAULT_INDEX_LIMIT_MIB: u64 = 512;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct MixPrefs {
     /// The largest fingerprint index kept for a drive between runs, in MiB: a bigger one is built
     /// again each run instead. 0 keeps none. Unset, [`DEFAULT_INDEX_LIMIT_MIB`].

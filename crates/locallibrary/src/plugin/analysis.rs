@@ -58,6 +58,7 @@ impl AnalysisPart {
 
 /// What to write to a drive's tracks' analysis files, from what analyzers kept.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ApplyAnalysis {
     /// The plugin to write from, named with its analyzer [default: each part from the analyzer
     /// chosen for it alone (`plugin roles`), else the first with one for a track].

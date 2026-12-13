@@ -39,13 +39,17 @@ pub fn draw(tc: &TestCase, root: &Value, schema: &Value, key: &str, depth: usize
     if let Some(Value::Array(choices)) = s.get("enum") {
         return choices[pick(choices.len())].clone();
     }
+    // A struct with a flattened enum: one variant's fields, and then its own.
+    let mut out = Map::new();
     for keyword in ["anyOf", "oneOf"] {
         if let Some(Value::Array(options)) = s.get(keyword) {
-            return draw(tc, root, &options[pick(options.len())], key, depth, strings);
+            match (draw(tc, root, &options[pick(options.len())], key, depth, strings), s.contains_key("properties")) {
+                (Value::Object(m), true) => out.extend(m),
+                (one, _) => return one,
+            }
         }
     }
     // A flattened struct: its parts' fields, and then its own.
-    let mut out = Map::new();
     for part in s.get("allOf").and_then(Value::as_array).into_iter().flatten() {
         if let Value::Object(m) = draw(tc, root, part, key, depth, strings) {
             out.extend(m);

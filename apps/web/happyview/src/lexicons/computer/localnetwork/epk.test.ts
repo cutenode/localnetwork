@@ -1,15 +1,17 @@
-import { beforeEach, describe, expect, it } from 'internal.test';
-import { deliver, type JsonObject, property, publishProject, ROOT } from '../../../lib/record-testing';
+import { describe, expect, it } from 'internal.test';
+import { deliver, type JsonObject, property, ROOT } from '../../../lib/record-testing';
 
 const EPK = 'computer.localnetwork.epk';
 
-let project = '';
+/** A DJ's performer URI: their profile. */
+const DJ = 'at://did:plc:dj/computer.localnetwork.profile/self';
 
-let fake = '';
+/** An act's performer URI: the root's listing of it. */
+const ACT = `at://${ROOT}/computer.localnetwork.listing/3kact`;
 
-/** A press kit for `project`, with `fields` over the defaults. */
+/** A press kit for the DJ, with `fields` over the defaults. */
 const epk = (fields: JsonObject = {}): JsonObject => ({
-	project,
+	performer: DJ,
 	title: 'Clubs',
 	access: { anyone: 'review' },
 	createdAt: '2026-10-01T00:00:00.000Z',
@@ -20,28 +22,19 @@ const epk = (fields: JsonObject = {}): JsonObject => ({
 const write = async (did: string, rkey: string, record: JsonObject) => (await deliver(EPK, did, rkey, record)).kept;
 
 describe('epk record script', () => {
-	beforeEach(async () => {
-		project = await publishProject('3kproject', ['did:plc:dj']);
-		// A project in someone else's repo doesn't make its managers count.
-		fake = await publishProject('3kfake', ['did:plc:faker'], 'did:plc:stranger');
+	it("should keep the root's press kits of a DJ as written", async () => {
+		expect(await write(ROOT, 'dj', epk())).toEqual({ $type: EPK, ...epk() });
 	});
 
-	it("should keep the root's press kits of its projects as written", async () => {
-		expect(await write(ROOT, 'held', epk())).toEqual({ $type: EPK, ...epk() });
-	});
-
-	it("should keep legacy press kits by the project's managers as written", async () => {
-		expect(await write('did:plc:dj', 'kept', epk())).toEqual({ $type: EPK, ...epk() });
-	});
-
-	it("should skip press kits of anything but the root's projects, and by anyone else", async () => {
+	it("should skip press kits by anyone but the root, and of anything but a DJ's profile", async () => {
 		// Act
 		const kept = [
-			await write(ROOT, 'elsewhere', epk({ project: fake })),
-			await write('did:plc:nobody', 'theirs', epk()),
-			await write('did:plc:faker', 'fake', epk({ project: fake })),
-			await write('did:plc:dj', 'odd', epk({ project: 7 })),
-			await write(ROOT, 'missing', epk({ project: `at://${ROOT}/computer.localnetwork.project/3kmissing` }))
+			await write('did:plc:dj', 'theirs', epk()),
+			await write(ROOT, 'act', epk({ performer: ACT })),
+			await write(ROOT, 'elsewhere', epk({ performer: 'at://did:plc:stranger/computer.localnetwork.listing/3kact' })),
+			await write(ROOT, 'other', epk({ performer: 'at://did:plc:dj/computer.localnetwork.profile/other' })),
+			await write(ROOT, 'set', epk({ performer: 'at://did:plc:dj/computer.localnetwork.dj.set/3kset' })),
+			await write(ROOT, 'odd', epk({ performer: 7 }))
 		];
 
 		// Assert
@@ -50,10 +43,10 @@ describe('epk record script', () => {
 
 	it('should remove a deleted press kit', async () => {
 		// Arrange
-		await write('did:plc:dj', 'gone', epk());
+		await write(ROOT, 'gone', epk());
 
 		// Act
-		const { kept } = await deliver(EPK, 'did:plc:dj', 'gone', null);
+		const { kept } = await deliver(EPK, ROOT, 'gone', null);
 
 		// Assert
 		expect(kept).toBeNull();

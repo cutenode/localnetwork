@@ -17,7 +17,7 @@ const message = (overrides: Partial<NotifyInput<'booking.message'>> = {}): Notif
 	to: [neon, remy],
 	key: `${thread}/${pat}/computer.localnetwork.booking.message/1`,
 	subject: thread,
-	data: { skey: '3mabc', title: 'Warehouse night', projectName: 'Neon Tide', from: 'promoter' },
+	data: { skey: '3mabc', title: 'Warehouse night', performerName: 'Neon Tide', from: 'promoter' },
 	href: '/dashboard/bookings/3mabc',
 	at: ago(60_000),
 	...overrides
@@ -54,17 +54,17 @@ describe('Notifier', () => {
 	});
 
 	it('words each booking kind from the side that acted, naming the act and never who in it', async () => {
-		const data = { skey: '3mabc', title: null, projectName: 'Neon Tide', from: 'act' } as const;
+		const data = { skey: '3mabc', title: null, performerName: 'Neon Tide', from: 'act' } as const;
 		await inbox.notify({
 			...message({ key: 'inquiry', data: { ...data, from: 'promoter' } }),
 			kind: 'booking.inquiry'
 		});
 		await inbox.notify({
-			...message({ key: 'nameless', data: { ...data, projectName: null, from: 'promoter' } }),
+			...message({ key: 'nameless', data: { ...data, performerName: null, from: 'promoter' } }),
 			kind: 'booking.inquiry'
 		});
 		await inbox.notify(message({ key: 'reply', data }));
-		await inbox.notify(message({ key: 'reply, unlisted', data: { ...data, projectName: null } }));
+		await inbox.notify(message({ key: 'reply, unlisted', data: { ...data, performerName: null } }));
 		await inbox.notify({
 			...message({ key: 'status' }),
 			kind: 'booking.status',
@@ -95,7 +95,7 @@ describe('Notifier', () => {
 		// SAFETY: deliberately not one of the sides the kind allows, as a producer with a bug would pass.
 		const from = 'manager' as 'act';
 		await expect(
-			inbox.notify(message({ data: { skey: '3mabc', title: null, projectName: null, from } }))
+			inbox.notify(message({ data: { skey: '3mabc', title: null, performerName: null, from } }))
 		).rejects.toThrow(ZodError);
 
 		await inbox.notify(message({ href: 'https://elsewhere.example/phish' }));
@@ -157,7 +157,7 @@ describe('Notifier', () => {
 	describe('subjects', () => {
 		const other = 'at:space/did:plc:root/computer.localnetwork.booking/other';
 
-		const act = { skey: 'other', title: 'Closing Night', projectName: 'Neon Tide', from: 'act' } as const;
+		const act = { skey: 'other', title: 'Closing Night', performerName: 'Neon Tide', from: 'act' } as const;
 
 		/** A thread the promoter wrote in twice, then moved on, and an older one where the act wrote. */
 		async function threads() {

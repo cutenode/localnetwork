@@ -15,6 +15,7 @@ use crate::rpc::RpcError;
 use crate::rpc::methods::{Call, PlanVault, Registry};
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct CopyTo {
     /// `<plugin>:<destination>`: one of a plugin's vault destinations.
     destination: String,
@@ -27,6 +28,7 @@ struct CopyTo {
 }
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct RestoreFrom {
     destination: String,
     #[serde(flatten)]
@@ -34,6 +36,7 @@ struct RestoreFrom {
 }
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct VerifyFrom {
     /// Whose good copies the files the vault and the drives lack are offered from.
     destination: String,
@@ -42,6 +45,7 @@ struct VerifyFrom {
 }
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct RepairFrom {
     /// Whose good copies are fetched into the vault first.
     destination: String,
@@ -50,6 +54,7 @@ struct RepairFrom {
 }
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct PublishSetAt {
     /// `<plugin>:<destination>`: one of a plugin's set destinations.
     destination: String,

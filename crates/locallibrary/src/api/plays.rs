@@ -18,6 +18,7 @@ pub fn drive_history(req: &DriveRef) -> Result<DriveHistory> {
 }
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct HistoryArchiveRequest {
     /// Only this export (name or id).
     #[serde(default)]
@@ -41,6 +42,7 @@ pub fn history_archive(vault: &Vault, req: &HistoryArchiveRequest, ctx: &Ctx<'_>
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct PlayStatsRequest {
     /// An export (its newest drive plugged in, else its latest snapshot), a drive, or
     /// `snapshot:<id prefix>`.

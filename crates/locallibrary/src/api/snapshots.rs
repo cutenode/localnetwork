@@ -52,6 +52,7 @@ pub fn exports_list(vault: &Vault) -> Result<Vec<ExportListing>> {
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct RenameExport {
     /// The export's name (any case) or id.
     pub export: String,
@@ -85,6 +86,7 @@ pub(super) fn known_exports(vault: &Vault) -> Result<String> {
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct LabelRequest {
     pub label: String,
     /// The snapshot to label: an id prefix or another label. Not needed with `remove`.
@@ -108,6 +110,7 @@ pub fn snapshot_label(vault: &Vault, req: &LabelRequest) -> Result<SnapshotLabel
 
 /// `snapshot.contents`, optionally paged as `drive.contents` is.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SnapshotContentsRequest {
     /// A label, or an id or its first 4 or more characters, with or without `snapshot:` in front.
     pub snapshot: String,
@@ -129,6 +132,7 @@ pub use crate::offsite::{CopyOptions, CopyRecord, CopyReport, CopyStatus};
 pub use crate::retention::{ExportPrune, KeepReason, KeptSnapshot, PruneOptions, PruneReport};
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct VaultCopyRequest {
     /// Where the copy goes: a folder on a NAS, another disk, a cloud-synced folder.
     pub path: std::path::PathBuf,

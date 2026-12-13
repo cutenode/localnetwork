@@ -2,9 +2,9 @@
 // blob, with what the site plays them by.
 //
 // locallibrary uploads a recording to the DJ's own repo, and the set's record points at it. All of them are kept, as
-// sets are, since anyone can come to manage a project. What's kept is the audio blob as written, how long it plays, and
-// createdAt, since locallibrary reads its recordings back through getRecords before replacing one, and keeps the first
-// createdAt. Anything else is dropped. HappyView keeps the event's CID either way.
+// sets are, since any account can come to start a profile. What's kept is the audio blob as written, how long it
+// plays, and createdAt, since locallibrary reads its recordings back through getRecords before replacing one, and
+// keeps the first createdAt. Anything else is dropped. HappyView keeps the event's CID either way.
 import type { Event } from 'happyview:lexicons/computer.localnetwork.dj.recording';
 import { skipOnError } from '../../../../lib/record-scripts/skip';
 import { type Decision, isInteger, isObject, isString, recordOf, skip, text } from '../../../../lib/records';

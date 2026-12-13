@@ -61,10 +61,10 @@ the msrv job in `locallibrary-ci.yml`.
 
 CI (`.github/workflows/locallibrary-ci.yml`, which `ci.yml` calls) runs the quick checks on
 pull requests and pushes to `main` that change the workspace (not when only Markdown changed), on
-Linux. Windows and macOS (`other-os`) and `release-budgets` run in the merge queue, once for each
-group of pull requests about to merge, and `release-budgets` on a pull request that changes its action,
-`tools/budgets/` or `benchmarks/budgets/`. To run them on a pull request first, add the `queue-checks`
-label (Windows and `release-budgets`) or `all-os` (Windows and macOS), then re-run CI. The queue
+Linux. Windows and macOS (`other-os`) run in the merge queue, once for each group of pull requests
+about to merge. To run them on a pull request first, add the `queue-checks` label (Windows) or
+`all-os` (Windows and macOS), then re-run CI. `release-budgets` runs on a pull request that
+changes the Rust that ships or how it's measured, and again in the merge queue. The queue
 skips Windows when the pull request passed it on the same files:
 
 | Job | What it runs |
@@ -336,6 +336,8 @@ locally, failing examples are also kept in `.hegel/` in the crate's folder (igno
 a hash of the test's path (`it::props_pdb::...`), and tried first next time. Renaming a test
 leaves them under the old hash, where nothing reads them, so turn the ones that matter into fixed
 tests first: a `reproduce_failure` line that no longer fails panics, so it can't stay once fixed.
+On CI (`hegel.toml`'s `ci` profile), every failing case also prints its draws and panic as it
+runs, so a failure Hegel can't replay ("unconfirmed failure") still says what failed.
 
 Pick from a list with Hegel's own `gs::sampled_from`, `subsequences`, `permutations` and `optional`
 rather than by drawn index: they shrink better, and an index drawn up to a hard-coded number never
@@ -501,7 +503,7 @@ repository root, `.github/workflows/locallibrary-release.yml`) when a version ta
 
    ````markdown
    Each version of locallibrary is a [GitHub Release](https://github.com/cutenode/localnetwork/releases)
-   with `locallibrary` for macOS (Apple silicon and Intel), Linux (x86_64) and Windows (x86_64), and
+   with `locallibrary` for macOS (Apple silicon), Linux (x86_64) and Windows (x86_64), and
    installers for it. The Linux and Windows builds are experimental and untested on hardware (see
    [Platforms](#platforms)).
 
@@ -524,7 +526,7 @@ repository root, `.github/workflows/locallibrary-release.yml`) when a version ta
    and ALSA's library (`libasound2`, which desktops already have) for the player's audio.
    ````
 
-The workflow builds an archive for each of macOS (Apple silicon, Intel), Linux (x86_64 glibc) and
+The workflow builds an archive for each of macOS (Apple silicon), Linux (x86_64 glibc) and
 Windows (x86_64), plus `locallibrary-installer.sh`, `locallibrary-installer.ps1` and a
 Homebrew formula, creates the GitHub Release with all of them and pushes the formula to the tap.
 On pull requests that change a `Cargo.toml`, `dist-workspace.toml`, `rust-toolchain.toml`,

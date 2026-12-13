@@ -94,8 +94,18 @@ pub(crate) fn answer(
             continue;
         }
         if plugin.host.options.isolated {
-            let id = &plugin.manifest.id;
-            let why = format!("the {id} plugin is given nothing to call back for here, {} included", req.method);
+            // A program sending what the host sends (`cat`, echoing hello back) isn't a plugin.
+            let why = match req.method.as_str() {
+                method::HELLO | method::DESCRIBE => format!(
+                    "it sent a {} request instead of answering one: it doesn't speak the plugin protocol",
+                    req.method
+                ),
+                _ => format!(
+                    "it asked for {}, and a plugin being tried is given nothing to read, fetch or sign in with: \
+                     run it with --dev-plugin",
+                    req.method
+                ),
+            };
             peer.respond(&req.id, Err(RpcError::failed("denied", why)));
             continue;
         }

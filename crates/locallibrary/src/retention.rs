@@ -33,6 +33,7 @@ use crate::vault::{SnapshotInfo, Vault};
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct PruneOptions {
     /// Keep each export's newest N snapshots.
     #[serde(default)]
