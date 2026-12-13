@@ -63,7 +63,8 @@ impl App {
     /// Read the keys `who` published, to show what they'd change.
     pub(in crate::tui) fn fetch_keys(&mut self, who: String) {
         self.toast(format!("reading {who}'s keys…"), Level::Info);
-        let job = move || send(KeysEvent::Fetched(api::keybinds_fetch(&who).map_err(|e| e.to_string())));
+        let root = self.store_root.clone();
+        let job = move || send(KeysEvent::Fetched(api::keybinds_fetch(&root, &who).map_err(|e| e.to_string())));
         self.spawn_or(job, |e| send(KeysEvent::Fetched(Err(e))));
     }
 
@@ -101,7 +102,9 @@ impl App {
             KeysEvent::AfterSignIn(Ok(AfterSignIn::NonePublished { published_here: true })) => {
                 self.toast("published your keys", Level::Info);
             }
-            KeysEvent::AfterSignIn(Ok(AfterSignIn::NonePublished { published_here: false } | AfterSignIn::Same)) => {}
+            KeysEvent::AfterSignIn(Ok(
+                AfterSignIn::NonePublished { published_here: false } | AfterSignIn::Same | AfterSignIn::Unavailable,
+            )) => {}
             KeysEvent::AfterSignIn(Ok(AfterSignIn::Differs(f))) => {
                 // The account's own: credited to whoever its record credits, not to itself.
                 let title = format!("Your keys from {}", f.from.name());

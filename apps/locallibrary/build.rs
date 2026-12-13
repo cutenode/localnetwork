@@ -1,13 +1,43 @@
-//! Lists the plugins locallibrary ships, and gives `locallibrary` on Windows the 8 MiB
-//! main-thread stack it has on Linux and macOS.
+//! Lists the plugins locallibrary ships, gives `locallibrary` on Windows the 8 MiB main-thread
+//! stack it has on Linux and macOS, and says which commit it was built from.
 
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     built_in();
     stack();
     contract_from_docs();
+    version();
+}
+
+/// Sets `LOCALLIBRARY_VERSION`, what `--version` says: the package's version, and in a git checkout
+/// the commit it was built from (`0.1.0 (680570e7f)`, the commit alone in `LOCALLIBRARY_COMMIT`), so
+/// a bug report from a source build says which. It's worked out again when HEAD moves.
+fn version() {
+    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let git = |args: &[&str]| {
+        let out = Command::new("git").args(args).current_dir(here).output().ok().filter(|o| o.status.success())?;
+        Some(String::from_utf8(out.stdout).ok()?.trim().to_string())
+    };
+    let package = std::env::var("CARGO_PKG_VERSION").unwrap();
+    let Some(commit) = git(&["rev-parse", "--short=9", "HEAD"]) else {
+        println!("cargo:rustc-env=LOCALLIBRARY_VERSION={package}");
+        println!("cargo:rustc-env=LOCALLIBRARY_COMMIT=");
+        return;
+    };
+    // HEAD names the branch, whose commit is in a file of its own or in packed-refs.
+    let branch = git(&["symbolic-ref", "-q", "HEAD"]);
+    for name in ["HEAD", "packed-refs"].into_iter().chain(branch.as_deref()) {
+        if let Some(path) = git(&["rev-parse", "--path-format=absolute", "--git-path", name]).map(PathBuf::from)
+            && path.exists()
+        {
+            println!("cargo:rerun-if-changed={}", path.display());
+        }
+    }
+    println!("cargo:rustc-env=LOCALLIBRARY_VERSION={package} ({commit})");
+    println!("cargo:rustc-env=LOCALLIBRARY_COMMIT={commit}");
 }
 
 /// Sets `contract_from_docs` for a release build of the features `docs/rpc/` describes (the

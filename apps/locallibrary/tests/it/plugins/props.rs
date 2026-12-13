@@ -577,7 +577,7 @@ fn prop_plugins_are_listed_and_described_in_text_as_in_json(tc: TestCase) {
     let env = env_with(&manifests);
 
     let listed = env.json(&["plugin", "list"]);
-    let listed = listed.as_array().unwrap();
+    let listed = listed["result"].as_array().unwrap();
     let ids: Vec<&str> = listed.iter().map(|p| p["id"].as_str().unwrap()).collect();
     let drawn: Vec<&str> = manifests.iter().map(|m| m["id"].as_str().unwrap()).collect();
     assert_eq!(ids, [&SHIPPED[..], &drawn[..]].concat());
@@ -1480,7 +1480,7 @@ fn prop_analyzers_work_out_each_file_once(tc: TestCase) {
                     }
                 }
                 let shown = env.json(&["track", "USB", "--track", &track]);
-                let got = shown[0]["fields"][id].as_object().cloned().unwrap_or_default();
+                let got = shown["result"][0]["fields"][id].as_object().cloned().unwrap_or_default();
                 // In the order the manifest declares them, whichever ran first.
                 assert_eq!(got.keys().collect::<Vec<_>>(), fields.keys().collect::<Vec<_>>(), "{shown}");
                 assert_eq!(Value::Object(got), Value::Object(fields.clone()));
@@ -1549,7 +1549,7 @@ fn prop_a_plugin_that_clashes_is_left_out_saying_why(tc: TestCase) {
     assert_eq!(r.code, 0, "{}", r.err);
     assert!(r.err.contains(&format!("the {id} plugin is left out: {why}\n")), "{}", r.err);
     let listed: Value = serde_json::from_str(&r.out).unwrap();
-    let ids: Vec<&str> = listed.as_array().unwrap().iter().map(|p| p["id"].as_str().unwrap()).collect();
+    let ids: Vec<&str> = listed["result"].as_array().unwrap().iter().map(|p| p["id"].as_str().unwrap()).collect();
     assert_eq!(ids, [&SHIPPED[..], &["kept"]].concat());
     assert_eq!(env.json(&["kept", "echo", "--params", r#"{"a": 1}"#])["a"], 1);
 
@@ -1649,7 +1649,7 @@ fn prop_the_sidecar_hosts_plugins_as_the_command_line_does(tc: TestCase) {
     let env = env_with(&manifests);
     let root = env.demo("USB");
     let drive = path(&root).to_string();
-    let mut listed = env.json(&["plugin", "list"]);
+    let mut listed = env.json(&["plugin", "list"])["result"].clone();
     let mut described: Vec<Value> =
         manifests.iter().map(|m| unschema(env.json(&["plugin", "info", m["id"].as_str().unwrap()]))).collect();
     for p in listed.as_array_mut().unwrap().iter_mut().chain(&mut described) {
@@ -1785,11 +1785,12 @@ fn prop_the_sidecar_hosts_plugins_as_the_command_line_does(tc: TestCase) {
         let bytes = read.map_or(&Value::Null, |r| &r["plugins"][&id]["size"]["bytes"]);
         match analyzed.contains(&t) {
             true => {
-                let file = root.join(shown[0]["track"]["file_path"].as_str().unwrap().trim_start_matches('/'));
+                let file =
+                    root.join(shown["result"][0]["track"]["file_path"].as_str().unwrap().trim_start_matches('/'));
                 assert_eq!(bytes, &json!(std::fs::metadata(file).unwrap().len()), "{fields}");
             }
             false => assert!(bytes.is_null(), "{fields}"),
         }
-        assert_eq!(&shown[0]["fields"][&id]["size"]["bytes"], bytes, "{shown}");
+        assert_eq!(&shown["result"][0]["fields"][&id]["size"]["bytes"], bytes, "{shown}");
     }
 }

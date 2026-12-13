@@ -5,7 +5,8 @@
 //
 //   node tools/coverage/cli.ts report <coverage.json>   warns of a crate under its floor, or with none
 //   node tools/coverage/cli.ts ratchet <coverage.json>  raises the floors of the crates the run measured to
-//                                                       just under its numbers, and keeps the rest
+//                                                       just under its numbers, keeps the rest, and
+//                                                       prints each floor it raised
 //   node tools/coverage/cli.ts patch <lcov.info> ...    the lines the branch changes, against patch.json
 //   node tools/coverage/cli.ts totals <coverage.json>   the workspace's totals against the thresholds in
 //                                                       .cargo/config.toml, failing on a miss
@@ -125,6 +126,19 @@ export function ratcheted(measured: Map<string, Percents>, floors: Floors['floor
 	return Object.fromEntries(Object.entries(merged).sort(([a], [b]) => a.localeCompare(b)));
 }
 
+/** One line for each floor `ratcheted` raised or added, as `<crate>: <metric> <old> to <new>`. */
+function raises(before: Floors['floors'], after: Floors['floors']): string[] {
+	return Object.entries(after).flatMap(([crate, percents]) =>
+		METRICS.flatMap((metric) => {
+			const old = before[crate]?.[metric];
+
+			if (percents[metric] === old) return [];
+
+			return [`${crate}: ${metric} ${old === undefined ? 'no floor' : `${old}%`} to ${percents[metric]}%`];
+		})
+	);
+}
+
 // SAFETY: the report is cargo-llvm-cov's own JSON export, and floors.json follows floors.schema.json
 // (tools/schemas/schemas.test.ts checks it).
 const readJson = <T>(path: string) => JSON.parse(readFileSync(path, 'utf8')) as T;
@@ -189,9 +203,12 @@ export function run(args: string[]): Outcome {
 	const floors = readJson<Floors>(FLOORS);
 
 	if (command === 'ratchet') {
-		writeFileSync(FLOORS, `${JSON.stringify({ ...floors, floors: ratcheted(measured, floors.floors) }, null, '\t')}\n`);
+		const raised = ratcheted(measured, floors.floors);
+		const changes = raises(floors.floors, raised);
 
-		return { lines: [`wrote ${FLOORS}`], ok: true };
+		writeFileSync(FLOORS, `${JSON.stringify({ ...floors, floors: raised }, null, '\t')}\n`);
+
+		return { lines: [...(changes.length > 0 ? changes : ['no floor raised']), `wrote ${FLOORS}`], ok: true };
 	}
 
 	return { lines: problems(measured, floors.floors).map((problem) => `::warning title=Coverage floor::${problem}`), ok: true };

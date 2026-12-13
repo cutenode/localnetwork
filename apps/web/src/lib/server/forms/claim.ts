@@ -4,10 +4,7 @@ import type { ClaimEvidence } from '#lib/types.ts';
 import { UserError } from '../core';
 import { text } from '../http';
 
-/**
- * Parses the claim form, both when filing a claim and when revising one, on a project unless `terms` say a venue or an
- * unclaimed DJ.
- */
+/** Parses the claim form, both when filing a claim and when revising one, on an unclaimed DJ unless `terms` say a venue. */
 export function parseClaim(form: FormData, { relationships, noun } = claimTerms({})): ClaimEvidence {
 	const relationship = text(form, 'relationship', 32);
 

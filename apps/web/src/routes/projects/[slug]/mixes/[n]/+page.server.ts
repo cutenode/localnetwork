@@ -43,7 +43,7 @@ export const load: PageServerLoad = async (event) => {
 			report,
 			meta: await listed(locals, projectMixMeta(app.config.publicUrl, project, mix, n, report.plays.length), {
 				// The mix lives in the project's record, so the project is the record that takes this page down.
-				records: () => projectRecords(app.requests, project, { alternate: [mix.set?.uri] }),
+				records: () => projectRecords(project, { alternate: [mix.set?.uri] }),
 				jsonLd: mixRecording(projectPage(project), mix, report)
 			})
 		};
