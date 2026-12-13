@@ -1,11 +1,11 @@
-// Upcoming shows, soonest first, or nearest first and then soonest. SQL narrows by project, follower, and a bounding box
+// Upcoming shows, soonest first, or nearest first and then soonest. SQL narrows by performer, follower, and a bounding box
 // around the place, and pages when it can; the script measures exact distances, then sorts and pages the rest.
 import type { QueryCtx } from 'happyview:ctx';
 import type { Output, Params } from 'happyview:lexicons/computer.localnetwork.directory.listShows';
-import { FOLLOW, integer, offset, pageSize, type SqlValue, text } from '../../../../lib/directory';
+import { FOLLOW, integer, marks, offset, pageSize, type SqlValue, text } from '../../../../lib/directory';
 import { rootDid } from '../../../../lib/env';
 import { distanceKm, point, withinBox } from '../../../../lib/geo';
-import { type ShowRow, showRows, showViewOf, UPCOMING } from '../../../../lib/shows';
+import { type ShowRow, showRows, showViews, UPCOMING } from '../../../../lib/shows';
 
 const SOONEST = ` ORDER BY (s.record::jsonb ->> 'startsAt')::timestamptz, s.uri COLLATE "C"`;
 
@@ -18,15 +18,15 @@ export default async function handle(input: Params, ctx: QueryCtx): Promise<Outp
 		args.push(...values);
 	};
 
-	const project = text(input.project);
+	const performers = input.performers ?? [];
 
-	if (project) filter(`s.record::jsonb ->> 'project' = ?`, [project]);
+	if (performers.length > 0) filter(`s.record::jsonb ->> 'performer' IN (${marks(performers.length)})`, performers);
 
 	const follower = text(input.follower);
 
 	if (follower)
 		filter(
-			`s.record::jsonb ->> 'project' IN` +
+			`s.record::jsonb ->> 'performer' IN` +
 				` (SELECT record::jsonb ->> 'subject' FROM happyview_records WHERE did = ? AND collection = ?)`,
 			[follower, FOLLOW]
 		);
@@ -50,8 +50,10 @@ export default async function handle(input: Params, ctx: QueryCtx): Promise<Outp
 
 	if (paged) args.push(limit + 1, after);
 
+	const root = rootDid(ctx.env);
+
 	const rows = await showRows(
-		rootDid(ctx.env),
+		root,
 		where.join(''),
 		args,
 		paged ? `${SOONEST} LIMIT ? OFFSET ?` : SOONEST,
@@ -72,7 +74,7 @@ export default async function handle(input: Params, ctx: QueryCtx): Promise<Outp
 	const first = paged ? 0 : after;
 
 	return {
-		shows: items.slice(first, first + limit).map((item) => showViewOf(item.row, item.km)),
+		shows: await showViews(root, items.slice(first, first + limit)),
 		cursor: first + limit < items.length ? String(after + limit) : undefined
 	};
 }

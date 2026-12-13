@@ -14,6 +14,7 @@ use crate::sound::TempoFinding;
 use crate::vault::Vault;
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct DoctorRequest {
     pub drive: String,
     #[serde(default, flatten)]

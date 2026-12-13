@@ -41,9 +41,11 @@ describe('Geocoder', () => {
 		]);
 		await geocoder.search('berlin');
 		expect(fetch).toHaveBeenCalledTimes(1);
+		// Open-Meteo's places are GeoNames'.
+		expect(geocoder.dataset).toBe('geonames');
 	});
 
-	it('supports Nominatim with a user agent', async () => {
+	it("supports Nominatim with a user agent, and says its places are OpenStreetMap's", async () => {
 		const fetch = vi.fn<typeof globalThis.fetch>(async (_url, init) => {
 			expect(new Headers(init?.headers).get('user-agent')).toBe('LocalNetwork test');
 
@@ -68,11 +70,13 @@ describe('Geocoder', () => {
 		expect(await geocoder.search('Leeds')).toEqual([
 			{ label: 'Leeds, England, UK', city: 'Leeds', region: 'England', country: 'GB', latE6: 53800000, lngE6: -1550000 }
 		]);
+		expect(geocoder.dataset).toBe('osm');
 	});
 
 	it('returns nothing when disabled, for short queries, or on upstream errors', async () => {
 		const off = new Geocoder({ db, logger: silentLogger, provider: 'none', userAgent: 'x' });
 		expect(off.enabled).toBe(false);
+		expect(off.dataset).toBeUndefined();
 		expect(await off.search('Berlin')).toEqual([]);
 
 		const failing = new Geocoder({

@@ -52,12 +52,14 @@
 								</form>
 							</div>
 							<ol class="flex flex-col divide-y divide-line border-t border-line">
-								{#each show.lineup as slot (slot.project)}
-									{@const name = data.performers[slot.project]?.name ?? 'No longer listed'}
+								{#each show.lineup as slot (slot.performer)}
+									{@const performer = data.performers[slot.performer]}
+									{@const name = performer?.name ?? 'No longer listed'}
 									<li class="flex items-center gap-3 px-5 py-3">
 										<Monogram {name} size="sm" />
 										<div class="flex min-w-0 flex-1 flex-col">
 											<span class="truncate text-fg">{name}</span>
+											{#if performer?.detail}<span class="truncate text-caption text-muted">{performer.detail}</span>{/if}
 											{#if slot.slot}<span class="font-mono text-caption text-fg-subtle">{slot.slot}</span>{/if}
 										</div>
 										<StatusPill status={slot.status ?? 'considering'} />
@@ -79,11 +81,11 @@
 			{:else}
 				<div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
 					{#each data.saves as save (save.rkey)}
-						{@const performer = data.performers[save.project]}
+						{@const performer = data.performers[save.performer]}
 						{#if performer}
 							<PerformerCard {performer}>
 								<form method="POST" action="?/unsave" use:enhance>
-									<input type="hidden" name="project" value={save.project} />
+									<input type="hidden" name="performer" value={save.performer} />
 									<button class="btn-ghost btn-sm">Remove</button>
 								</form>
 							</PerformerCard>

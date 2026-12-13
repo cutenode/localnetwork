@@ -3,7 +3,7 @@ import type { DjSet } from '#lib/dj.ts';
 import { djSetSchema } from '#lib/dj-schema.ts';
 import { linkSources, PLYR_TRACK, type PlayerSource, preferred } from '#lib/mix/source.ts';
 import { COLLECTION } from '#lib/nsid.ts';
-import type { Flags, ProjectMix } from '#lib/types.ts';
+import type { Flags, Mix } from '#lib/types.ts';
 import { parsePublicRecordUri } from '../atproto/spaces';
 import { RECORDING_MAX_BYTES, RECORDING_TYPES } from '../audio';
 import type { IndexedRepo } from '../happyview/indexed';
@@ -109,7 +109,7 @@ export class RecordingService {
 	 * What a mix on a profile plays: its own recording record, then its linked set's recording or links, else the mix's
 	 * own link. Never rejects, since the mix's page streams it. `flags` is the request's, for pauseRecordingStream.
 	 */
-	async forMix(mix: Pick<ProjectMix, 'url' | 'set' | 'recording'>, flags: Flags): Promise<PlayerSource | null> {
+	async forMix(mix: Pick<Mix, 'url' | 'set' | 'recording'>, flags: Flags): Promise<PlayerSource | null> {
 		const own = linkSources([{ uri: mix.url }]);
 
 		try {

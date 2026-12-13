@@ -118,3 +118,30 @@ fn prop_signals_go_to_the_player_only_while_it_runs(tc: hegel::TestCase) {
     }
     SIGNAL.store(IDLE, Ordering::Relaxed);
 }
+
+/// A crash on the UI thread with keyboard enhancement on turns it off again (kitty's pop), as the
+/// screen is put back; the next one, with it off, leaves the terminal's keyboard alone. Panic hooks
+/// are global, so this runs in a process of its own.
+#[cfg(unix)]
+#[test]
+fn a_crash_puts_the_keyboard_back() {
+    const ALONE: &str = "LOCALLIBRARY_TEST_KEYBOARD";
+    const POP: &str = "\x1b[<1u";
+    if std::env::var_os(ALONE).is_none() {
+        let name = "tui::tests::a_crash_puts_the_keyboard_back";
+        let out = Command::new(std::env::current_exe().unwrap())
+            .args([name, "--exact", "--nocapture"])
+            .env(ALONE, "1")
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success() && said.contains("1 passed"), "{said}{}", String::from_utf8_lossy(&out.stderr));
+        assert_eq!(said.matches(POP).count(), 1, "{said:?}");
+        return;
+    }
+    on_panic();
+    ENHANCED.store(true, Ordering::Relaxed);
+    assert!(std::panic::catch_unwind(|| panic!("the player broke")).is_err());
+    assert!(!ENHANCED.load(Ordering::Relaxed));
+    assert!(std::panic::catch_unwind(|| panic!("and again")).is_err());
+}

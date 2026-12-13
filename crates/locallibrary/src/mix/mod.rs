@@ -71,6 +71,7 @@ pub const TENTATIVE: f64 = 0.5;
 
 /// What was analysed.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct MixInfo {
     pub path: PathBuf,
     /// `audio` or `audacity`.
@@ -94,7 +95,7 @@ pub struct MixInfo {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-#[serde(tag = "kind", content = "path", rename_all = "snake_case")]
+#[serde(tag = "kind", content = "path", rename_all = "snake_case", deny_unknown_fields)]
 pub enum CoverSource {
     Embedded(PathBuf),
     /// An image found next to the recording.
@@ -138,6 +139,7 @@ impl CoverSource {
 
 /// One track heard in the mix.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Play {
     pub track: Track,
     /// Seconds into the mix where the track is first and last heard.
@@ -236,6 +238,7 @@ impl Play {
 
 /// A stretch of a [`Play`] at one speed, from `start` until the next line's.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct PlayLine {
     /// Seconds into the mix.
     pub start: f64,
@@ -273,6 +276,7 @@ pub fn percent(speed: f64) -> String {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Alternate {
     pub track_id: u32,
     pub name: String,
@@ -289,6 +293,7 @@ pub const BLEND_SECS: f64 = 8.0;
 
 /// The change from one play to the next.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Transition {
     /// Indexes into [`MixReport::plays`].
     pub from: usize,
@@ -312,6 +317,7 @@ impl Transition {
 
 /// Stretch of the mix with no track found.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Span {
     pub start: f64,
     pub end: f64,
@@ -319,6 +325,7 @@ pub struct Span {
 
 /// The mix's loudness for drawing it: per column, 0-255.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct MixWaveform {
     pub columns_per_sec: f64,
     pub peak: Vec<u8>,
@@ -329,6 +336,7 @@ pub struct MixWaveform {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct MixReport {
     pub mix: MixInfo,
     pub drive: String,

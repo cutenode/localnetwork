@@ -10,6 +10,7 @@ use crate::plugins::host;
 use crate::rpc::methods::Registry;
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct SetCheck {
     plugin: String,
     /// The check's name.
@@ -19,6 +20,7 @@ struct SetCheck {
 }
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct SetTimeout {
     /// How long a check has to answer, in seconds (0.001 to 3600), before it's
     /// stopped (a warning says so); `null` (or left out) puts it back to its default.

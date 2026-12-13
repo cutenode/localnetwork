@@ -112,6 +112,7 @@ pub mod personal_space;
 pub mod player;
 pub mod plays;
 pub mod plugin;
+pub mod printable;
 pub mod probe;
 pub mod profile;
 pub mod progress;

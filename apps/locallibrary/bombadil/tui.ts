@@ -143,8 +143,10 @@ function typingLine(s: Screen): string | null {
 	return s.lines.find((l) => l.includes(' Atmosphere handle or server: ')) ?? null;
 }
 
+/** Keys go to a line being typed. The footer's TYPING chip says so even when what's asked is cut
+ *  short of its colon (a long "New playlist with ..." in a narrow terminal). */
 function typing(s: Screen): boolean {
-	return typingLine(s) !== null;
+	return typingLine(s) !== null || /^ +TYPING /.test(s.footer);
 }
 
 /** Picking a playlist to add tracks to: most keys are ignored. */
@@ -245,11 +247,12 @@ export const tooSmallNamesTheSize = always(() => {
 	return !deckOnly(s) || boxed || s.rows < 2 || s.columns < 5 || has(s, `${SMALLEST.columns}x${SMALLEST.rows}`);
 });
 
-/** Exactly one view is active whenever the tabs are on screen. */
+/** Exactly one view is active whenever the tabs are on screen. A dialog can cover the header, and
+ *  its title can name a view ("Keys · Recordings"), so the tabs aren't read under one. */
 export const oneActiveView = always(() => {
 	const s = screen.current;
 
-	return s.tabs < VIEWS.length || s.activeCount === 1;
+	return overlay(s) || s.tabs < VIEWS.length || s.activeCount === 1;
 });
 
 /** The footer always says something: key hints, a toast, a prompt or the search box. Each starts

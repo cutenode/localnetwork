@@ -9,6 +9,7 @@ use indexmap::IndexMap;
 
 use serde_json::Value;
 
+use super::merge::read;
 use crate::sets::{Set, SetBook};
 use crate::vault::Vault;
 use crate::{Error, Result};
@@ -30,7 +31,7 @@ pub(super) fn here(vault: &Vault) -> Result<IndexMap<String, Value>> {
 
 /// What this version keeps of a set's content, refused when it isn't a set this version reads.
 pub(super) fn known(set: &Value) -> Result<Value> {
-    content(&serde_json::from_value(set.clone()).map_err(|e| Error::invalid(e.to_string()))?)
+    content(&read::<Set>(set).map_err(|e| Error::invalid(e.to_string()))?)
 }
 
 /// Keeps the sets in `changes` (by id) in `sets.json`, and removes those that are `None`.
@@ -47,8 +48,8 @@ pub(super) fn keep(vault: &Vault, changes: &IndexMap<String, Option<Value>>) -> 
             }
             continue;
         };
-        let mut set: Set = serde_json::from_value(content.clone())
-            .map_err(|e| Error::invalid(format!("the set {id} from the personal space: {e}")))?;
+        let mut set: Set =
+            read(content).map_err(|e| Error::invalid(format!("the set {id} from the personal space: {e}")))?;
         set.id = id.clone();
         match at {
             Some(i) => {

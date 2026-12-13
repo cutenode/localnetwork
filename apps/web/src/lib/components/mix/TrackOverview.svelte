@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { bandColor, clock, colors, phraseAt, phraseBackground, type MixPlay } from '#lib/mix/report.ts';
+	import { bandColor, bandFills, clock, phraseAt, phraseBackground, type MixPlay } from '#lib/mix/report.ts';
 	import Waveform from '#lib/ui/Waveform.svelte';
 
 	let { play }: { play: MixPlay } = $props();
@@ -22,7 +22,7 @@
 	const hi = $derived(at(Math.max(play.trackStart, play.trackEnd)));
 
 	// The part played in the mix in the band colours, the rest dimmed.
-	const fills = $derived(heights.map((_, x) => (x + 1 > lo && x < hi ? (track.overview ? bandColor(track.overview.colors[x]) : colors.bands.high) : 'var(--color-line-strong)')));
+	const fills = $derived(heights.map((_, x) => (x + 1 > lo && x < hi ? (track.overview ? bandColor(track.overview.colors[x]) : bandFills.high) : 'var(--color-line-strong)')));
 
 	const into = $derived(phraseAt(track, play.trackStart));
 

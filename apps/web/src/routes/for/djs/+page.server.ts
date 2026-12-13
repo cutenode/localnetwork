@@ -15,12 +15,12 @@ const TRACKS = 5;
 const CUES = ['Sync', 'Tracklist'];
 
 export const load: PageServerLoad = ({ locals }) => {
-	const { projects, shows, supports, config } = locals.app;
+	const { performers, shows, supports, config } = locals.app;
 
 	return {
 		// Streamed, so the page paints before the directory answers: a real listing as promoters see it with the
 		// directory's totals, the next shows and this month's most played tracks. Each is null when it's offline.
-		directory: unlessOffline(locals.log, () => directorySample(projects)),
+		directory: unlessOffline(locals.log, () => directorySample(performers)),
 		shows: unlessOffline(locals.log, async () => (await shows.upcoming({ limit: SHOWS })).items),
 		tracks: unlessOffline(locals.log, async () =>
 			(await supports.charts(chartFilters(new URLSearchParams(), new Date()))).tracks.slice(0, TRACKS)
@@ -30,7 +30,7 @@ export const load: PageServerLoad = ({ locals }) => {
 			.map((cue) => ({ line: cue.line, capture: slimCapture(cue.capture) })),
 		meta: pageMeta(config.publicUrl, {
 			title: 'For DJs',
-			description: 'Get listed, or claim the listing an admin made, so promoters near you can find and book you.',
+			description: 'Get listed so promoters near you can find and book you.',
 			path: '/for/djs'
 		})
 	};

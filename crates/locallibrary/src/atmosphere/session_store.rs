@@ -36,6 +36,7 @@ const KEYCHAIN_SERVICE: &str = "locallibrary";
 const SECRET_FIELDS: [&str; 2] = ["dpop_key", "refresh_token"];
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct AccountFile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account: Option<StoredAccount>,
@@ -57,6 +58,7 @@ pub struct AccountFile {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct StoredAccount {
     pub info: AccountInfo,
     pub session_id: String,

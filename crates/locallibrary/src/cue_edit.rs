@@ -98,6 +98,7 @@ pub enum CuePosition {
 /// Add a cue, or replace the hot cue in its slot (or the memory cue at its position). A replaced
 /// cue keeps its name and colour unless new ones are given.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SetCue {
     /// The hot cue slot; a memory cue when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -130,6 +131,7 @@ pub enum CueRef {
 
 /// Rename and/or recolour cues (`""` clears a name, `"none"` a colour).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct UpdateCue {
     pub cue: CueRef,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -165,7 +167,7 @@ pub enum CueEdit {
 /// by its audio file (a device path), like the tracks edited, so a replay on a later export, where
 /// ids differ, finds them.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum CueChange {
     Set(SetCue),
     /// Several cues set in turn, each as `set` sets one (what an import adds to a track).

@@ -386,4 +386,6 @@ pub fn stats_lines(s: &PlayStats) -> Vec<(Tone, String)> {
 }
 
 #[cfg(test)]
+mod props;
+#[cfg(test)]
 mod tests;

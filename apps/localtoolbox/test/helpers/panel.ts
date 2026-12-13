@@ -240,6 +240,10 @@ export const byLabel = (label: string) =>
 	document.querySelector(`[aria-label="${label}"]`) ??
 	[...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === label);
 
+/** What the element with this aria-label is described by: its hint, as a screen reader hears it. */
+export const description = (label: string) =>
+	document.getElementById(byLabel(label)?.getAttribute('aria-describedby') ?? '')?.textContent ?? '';
+
 /** The element with this aria-label, which has to be a `kind`: the button, the input, a test needs. */
 export function labelled<Kind extends Element>(label: string, kind: new () => Kind): Kind {
 	const found = byLabel(label);

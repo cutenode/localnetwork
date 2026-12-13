@@ -123,7 +123,7 @@ fn a_set_is_built_from_a_kept_report() {
         fields: SetFields {
             title: Some("Friday".into()),
             venue: Some("The Warehouse".into()),
-            with: Some(vec!["Someone".into(), "did:plc:abc".into()]),
+            with: Some(vec!["Someone".into(), "Sam=did:plc:abc".into()]),
             ..Default::default()
         },
         report: Some(id.clone()),

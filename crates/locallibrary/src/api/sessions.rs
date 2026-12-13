@@ -16,6 +16,7 @@ use crate::sets::{ImportedSession, Session, SetBook, import};
 use crate::vault::Vault;
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SessionsRequest {
     /// Only this drive's sessions and those of its export in the vault. Default: every mounted
     /// rekordbox drive's and the whole vault's.
@@ -58,6 +59,7 @@ pub(super) fn gather(
 }
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct DismissSessions {
     /// Ids (any unique prefix of 4 or more characters) or list names.
     pub sessions: Vec<String>,
@@ -86,6 +88,7 @@ pub fn sessions_dismiss(vault: &Vault, req: &DismissSessions, ctx: &Ctx<'_>) -> 
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ImportSessionLog {
     /// A Beat Link Trigger Playlist Writer CSV.
     pub file: PathBuf,
@@ -111,6 +114,7 @@ pub fn sessions_import(vault: &Vault, req: &ImportSessionLog) -> Result<Imported
 }
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SuggestSets {
     /// Only this drive's sessions and those of its export in the vault. Default: every mounted
     /// rekordbox drive's and the whole vault's.

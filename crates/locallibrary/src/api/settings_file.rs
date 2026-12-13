@@ -18,6 +18,7 @@ pub fn settings_export(vault: &Vault) -> Result<SettingsExport> {
 }
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ImportSettingsFile {
     /// A file `settings.export` wrote (`locallibrary settings export`).
     pub file: PathBuf,

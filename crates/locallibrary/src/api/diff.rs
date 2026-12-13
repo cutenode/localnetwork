@@ -61,6 +61,7 @@ pub(super) fn resolve_endpoint<'s>(vault: Option<&'s Vault>, spec: &str) -> Resu
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct DiffRequest {
     /// An export (its newest drive plugged in, else its latest snapshot), a drive, or
     /// `snapshot:<id prefix>`.
