@@ -39,5 +39,6 @@ test_string_without_a_limit if {
 
 test_other_authorities_strings_are_theirs if {
 	address := {"id": "community.lexicon.location.address", "defs": {"main": {"type": "string"}}}
-	count(lexicons.deny) == 0 with input as fixtures.with_file("lexicons/community/lexicon/location/address.json", address)
+	denied := lexicons.deny with input as fixtures.with_file("lexicons/community/lexicon/location/address.json", address)
+	denied == {"lexicons/community/lexicon/location/address.json: other authorities' lexicons come from the network, not the repo: add the NSID to the lexicon manifest instead"}
 }
