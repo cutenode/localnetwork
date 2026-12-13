@@ -927,7 +927,7 @@ fn verify(a: VerifyArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_
     }
     // Without --repair it's a check: the report and its outcome. With --repair, the check is the
     // plan and the repair its report.
-    let found = if report.is_clean() { Outcome::Applied } else { Outcome::Problems };
+    let found = Outcome::checked(!report.is_clean());
     if report.is_clean() || !repair {
         return Ok(out.report(&report, found, |_| {}));
     }

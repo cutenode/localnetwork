@@ -1,5 +1,5 @@
 // Shared by the directory's query scripts: their params, the SQL they build, the root's projects and listed DJs, and
-// the sets of the accounts that manage projects.
+// the accounts whose sets they read.
 //
 // HappyView reads the records from its record store, which is Postgres, keeps each record as JSON text (so SQL reads it
 // through record::jsonb), and answers within its time limit only when a query names the accounts it reads: one that
@@ -222,25 +222,6 @@ export function unclaimed(column: string): string {
 }
 
 /**
- * The accounts that manage one of the root's projects (an active one, with `active`), each once, without the
- * `inactive` ones: the accounts whose records the directory reads beyond the root's own. `inactive` is a query's param
- * of the accounts the app found deactivated, taken down, suspended or deleted, since HappyView keeps a deactivated
- * account's records.
- */
-export async function managers(root: string, active: boolean, inactive: readonly string[] = []): Promise<string[]> {
-	const rows = await query<{ did: string }>(
-		`SELECT DISTINCT m AS did FROM happyview_records, ${managersOf('record')} AS m WHERE did = ? AND collection = ?${
-			active ? ` AND record::jsonb ->> 'status' = 'active'` : ''
-		} ORDER BY 1`,
-		[root, PROJECT]
-	);
-
-	const skipped = new Set(inactive);
-
-	return rows.map((row) => row.did).filter((did) => !skipped.has(did));
-}
-
-/**
  * The DIDs of the DJs listed: the root lists each by their DID as its key, and their profile has the performer section
  * on. Read first, so the queries after name the accounts they read. `inactive` is a query's param of the accounts the
  * app found deactivated, taken down, suspended or deleted, left out since HappyView keeps a deactivated account's
@@ -284,8 +265,8 @@ export const SET_FIELDS =
 
 /**
  * Sets as setViews: the set record script stores each one's view fields, tracklist, and named tracks. It keeps every
- * account's, so only sets by accounts that manage one of the root's projects, in any status, and aren't `inactive`, are
- * read here. Narrowed (with `where` on a set aliased s) and sorted like projects(), with `order` required.
+ * account's, so only sets by the DJs the directory lists (listedDjs), other than the `inactive` ones, are read here.
+ * Narrowed (with `where` on a set aliased s) and sorted by `order`, their placeholders filled from `args`.
  */
 export async function sets(
 	root: string,
@@ -294,7 +275,7 @@ export async function sets(
 	order: string,
 	inactive: readonly string[] = []
 ): Promise<setView[]> {
-	const djs = await managers(root, false, inactive);
+	const djs = await listedDjs(root, inactive);
 
 	if (djs.length === 0) return [];
 

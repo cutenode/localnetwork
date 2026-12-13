@@ -18,11 +18,11 @@ off:
 
 - `account`: the Atmosphere account and publishing to it (`account`, `profile publish`, `sets
   publish`, `settings publish`, `settings import --from-handle` and `--from-account`, posting
-  with `bug`, the player's sign-in, and the sidecar's `account.*` and `*.publish.*` methods). The
-  AT Protocol sign-in and identity clients and their DNS lookups are for this alone, about 40 of
-  the 600 crates the command builds; the HTTP client, async runtime, TLS and keychain are built
-  either way, for plugins. Without it the profile and its document are still made, just not
-  published, and `bug` opens GitHub's bug report form.
+  with `bug`, the player's sign-in, and the sidecar's `account.*`, `*.publish.*` and
+  `*.unpublish.*` methods). The AT Protocol sign-in and identity clients and their DNS lookups are
+  for this alone, about 40 of the 600 crates the command builds; the HTTP client, async runtime,
+  TLS and keychain are built either way, for plugins. Without it the profile and its document are
+  still made, just not published, and `bug` opens GitHub's bug report form.
 - `tui`: the player (`locallibrary tui`, and `locallibrary` on its own in a terminal).
 - `playback`: the player's audio output, and with it ALSA on Linux. Without it the player
   browses, edits and shows waveforms, but has no output to play through.

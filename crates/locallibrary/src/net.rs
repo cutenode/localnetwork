@@ -4,7 +4,8 @@
 //!
 //! What a name resolves to isn't checked: reqwest resolves a proxy's name the same way, and
 //! proxies are usually on the local network. A name that leads to a private address gets no
-//! request: the server there would need a certificate for that name first.
+//! request: the server there would need a certificate for that name first. Names only a local
+//! network gives out (`.local`, `home.arpa`, `.internal`) are refused as its addresses are.
 //!
 //! Requests that can be cancelled go out on a runtime of their own ([`Requests`]), so they stop at
 //! once, even while a server has stopped reading what they send; the rest go out on one shared
@@ -123,7 +124,7 @@ pub(crate) fn public(url: &str) -> Result<reqwest::Url, String> {
         return Err(format!("{shown} isn't an https address"));
     }
     let host = parsed.host_str().unwrap_or_default();
-    if host.is_empty() || this_computer(&parsed) || ip(&parsed).is_some_and(local) {
+    if host.is_empty() || this_computer(&parsed) || local_name(host) || ip(&parsed).is_some_and(local) {
         return Err(format!("{shown} is on this computer or its local network"));
     }
     Ok(parsed)
@@ -133,6 +134,13 @@ pub(crate) fn public(url: &str) -> Result<reqwest::Url, String> {
 pub(crate) fn this_computer(url: &reqwest::Url) -> bool {
     let host = url.host_str().unwrap_or_default().trim_end_matches('.');
     host == "localhost" || host.ends_with(".localhost") || ip(url).is_some_and(|ip| ip.to_canonical().is_loopback())
+}
+
+/// Whether `host` is a name only a local network gives out: below mDNS's `.local` (RFC 6762),
+/// `home.arpa` (RFC 8375) or `.internal`, which ICANN keeps for private networks.
+fn local_name(host: &str) -> bool {
+    let host = host.trim_end_matches('.');
+    ["local", "home.arpa", "internal"].iter().any(|name| host == *name || host.ends_with(&format!(".{name}")))
 }
 
 /// The address `url` names, when it's given as one.

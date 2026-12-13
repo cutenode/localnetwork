@@ -5,7 +5,7 @@ import type { PerformerSummary } from '#lib/performers.ts';
 import Page from './+page.svelte';
 
 /** A listed DJ's card, by their profile. */
-const dj = (handle: string, name: string): PerformerSummary => ({
+const dj = (handle: string, name: string, inquiries: boolean): PerformerSummary => ({
 	uri: `at://did:plc:${handle}/computer.localnetwork.profile/self`,
 	href: `/@${handle}.test`,
 	name,
@@ -15,14 +15,14 @@ const dj = (handle: string, name: string): PerformerSummary => ({
 	distanceKm: null,
 	genres: ['techno'],
 	fee: '',
-	unclaimed: false
+	inquiries
 });
 
 /** A DJ who takes inquiries. */
-const neon = dj('neon', 'Neon Tide');
+const neon = dj('neon', 'Neon Tide', true);
 
 /** A DJ nobody can ask, since they don't take inquiries. */
-const closed = dj('bloom', 'Static Bloom');
+const closed = dj('bloom', 'Static Bloom', false);
 
 const show = {
 	rkey: '3kshow',

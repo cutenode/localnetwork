@@ -119,6 +119,7 @@ fn plausible_serial(s: &str) -> bool {
 
 /// A drive's logbook, kept in the store's registry.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct DriveLog {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_seen: Option<DateTime<Utc>>,
@@ -143,6 +144,7 @@ pub struct DriveLog {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct CheckEntry {
     pub at: DateTime<Utc>,
     pub ok: bool,
@@ -151,6 +153,7 @@ pub struct CheckEntry {
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "FleetProblem")]
+#[serde(deny_unknown_fields)]
 pub struct Problem {
     pub at: DateTime<Utc>,
     /// `damaged_files`, `unreadable_files`, `missing_files`, `repair_failed`, `fs_errors`.

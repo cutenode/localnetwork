@@ -270,7 +270,8 @@ can_fail(job) if {
 
 # A push diffed against the commit before it drops what a cancelled or failed run never checked
 # whenever the next push touches other files, so it's diffed against the last commit the workflow
-# passed on, from an earlier .github/actions/last-passed step.
+# passed on, from an earlier .github/actions/last-passed step. A step only a pull request runs (its
+# `if:` asks for one) never sees a push, so it diffs against the base it names (ci.yml's stack_filter).
 deny contains msg if {
 	some path, wf in gated
 	runs_on(triggers(wf), "push")
@@ -278,6 +279,7 @@ deny contains msg if {
 	some i, step in job.steps
 	startswith(step.uses, "dorny/paths-filter@")
 	not base_from_last_passed(job, i)
+	not regex.match(`^github\.event_name == 'pull_request'( &&|$)`, object.get(step, "if", ""))
 	msg := sprintf("%s: job %q's paths-filter needs `base` from an earlier ./.github/actions/last-passed step", [path, id])
 }
 

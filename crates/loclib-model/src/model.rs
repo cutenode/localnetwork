@@ -236,6 +236,7 @@ pub type PlaylistKey<'a> = Vec<(&'a str, bool, usize)>;
 /// What a library holds, counted: [`Library::summary`].
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
 pub struct LibrarySummary {
     /// Tracks.
     pub tracks: usize,

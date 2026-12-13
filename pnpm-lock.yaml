@@ -250,6 +250,9 @@ importers:
       ajv-formats:
         specifier: ^3.0.1
         version: 3.0.1(ajv@8.20.0)
+      github-slugger:
+        specifier: ^2.0.0
+        version: 2.0.0
       jsdom:
         specifier: ^30.1.3
         version: 30.1.3(@noble/hashes@1.8.0)
@@ -627,6 +630,9 @@ importers:
       fast-check:
         specifier: ^4.10.2
         version: 4.10.2
+      flatted:
+        specifier: 3.4.4
+        version: 3.4.4
       libpg-query:
         specifier: ^18.2.4
         version: 18.2.4

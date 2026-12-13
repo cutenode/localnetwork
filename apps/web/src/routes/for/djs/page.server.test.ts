@@ -1,70 +1,79 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { HappyViewClient } from '#lib/server/happyview/client.ts';
-import { ProjectService } from '#lib/server/services/projects.ts';
-import { ADMIN } from '#lib/server/testing/press-kits.ts';
-import { projectServices } from '#lib/server/testing/projects.ts';
+import { PerformerSearch } from '#lib/server/services/performers.ts';
+import { listedDj } from '#lib/server/testing/performers.ts';
+import { ADMIN, FRIEND, pressKitServices, STRANGER } from '#lib/server/testing/press-kits.ts';
 import { loadRoute } from '#lib/testing/route-event.ts';
 import type { PageServerData } from './$types';
 import { load } from './+page.server.ts';
 
-let f: Awaited<ReturnType<typeof projectServices>>;
+let f: Awaited<ReturnType<typeof pressKitServices>>;
+
+/** What the loads streamed, which every test waits for before the database goes. */
+const streams: Promise<unknown>[] = [];
+
+/** The page's data, its streams kept to wait for. */
+const loaded = async (init: Parameters<typeof loadRoute>[1]) => {
+	const data = await loadRoute<PageServerData>(load, init);
+	streams.push(data.directory, data.shows, data.tracks);
+
+	return data;
+};
 
 beforeEach(async () => {
-	f = await projectServices();
+	f = await pressKitServices();
 });
 
 afterEach(async () => {
+	// What the page streams reads the database, so it finishes before the database goes.
+	await Promise.allSettled(streams.splice(0));
 	await f.t.audit.idle();
 	await f.t.db.destroy();
 });
 
-const app = (projects: ProjectService = f.t.projects) => ({
+const app = (performers: PerformerSearch = f.t.performers) => ({
 	...f.t,
-	projects,
+	performers,
 	config: { publicUrl: 'https://localnetwork.test' }
 });
 
 it("describes the page for search engines and link previews at the site's own address", async () => {
-	const data = await loadRoute<PageServerData>(load, { app: app(), url: '/for/djs' });
+	const data = await loaded({ app: app(), url: '/for/djs' });
 
 	expect(data).toMatchObject({
 		meta: {
 			title: 'For DJs',
-			description: 'Get listed, or claim the listing an admin made, so promoters near you can find and book you.',
+			description: 'Get listed so promoters near you can find and book you.',
 			url: 'https://localnetwork.test/for/djs'
 		}
 	});
 });
 
 it('shows a listing with enough filled in, and the directory totals', async () => {
-	const admin = await f.t.viewer(ADMIN);
 	// The filled-in listing first, so the newest one is bare and only the pick finds it.
-	await f.t.projectAdmin.create({
-		actor: admin,
-		profile: {
-			name: 'Filled In',
-			kind: 'solo',
-			tagline: 'Late-night jungle',
-			genres: ['jungle'],
-			fees: [{ tier: 'established' }],
-			location: { city: 'Leeds', country: 'GB' }
-		}
+	await listedDj(f.t, ADMIN, FRIEND, {
+		name: 'Filled In',
+		location: { city: 'Leeds', country: 'GB', latE6: 53_800_000, lngE6: -1_550_000 },
+		performer: { tagline: 'Late-night jungle', genres: ['jungle'], fees: [{ tier: 'established' }] }
 	});
-	await f.t.projectAdmin.create({
-		actor: admin,
-		profile: { name: 'Bare', kind: 'solo', genres: ['house'], location: { city: 'Leeds', country: 'GB' } }
+	await listedDj(f.t, ADMIN, STRANGER, { name: 'Bare', location: { city: 'Leeds', country: 'GB' } });
+
+	const directory = await (await loaded({ app: app(), url: '/for/djs' })).directory;
+
+	expect(directory?.example).toMatchObject({
+		kind: 'dj',
+		dj: { profile: { record: { basics: { name: 'Filled In' } } } }
 	});
-
-	const directory = await (await loadRoute<PageServerData>(load, { app: app(), url: '/for/djs' })).directory;
-
-	expect(directory?.example?.profile.name).toBe('Filled In');
-	expect(directory).toMatchObject({ djs: 3, cities: 2, unclaimed: 2 });
+	expect(directory).toMatchObject({ djs: 3, cities: 2 });
 });
 
 it('falls back to the newest listing when none is filled in', async () => {
-	const directory = await (await loadRoute<PageServerData>(load, { app: app(), url: '/for/djs' })).directory;
+	const directory = await (await loaded({ app: app(), url: '/for/djs' })).directory;
 
-	expect(directory?.example?.slug).toBe(f.project.slug);
+	expect(directory?.example).toMatchObject({
+		kind: 'dj',
+		dj: { profile: { did: f.team.ref.kind === 'dj' ? f.team.ref.did : '' } }
+	});
 });
 
 it('still opens while HappyView is down', async () => {
@@ -73,8 +82,8 @@ it('still opens while HappyView is down', async () => {
 		fetch: async () => new Response('Service Unavailable', { status: 503 })
 	});
 
-	const data = await loadRoute<PageServerData>(load, {
-		app: app(new ProjectService(f.t.core, offline)),
+	const data = await loaded({
+		app: app(new PerformerSearch(f.t.core, offline, f.t.profiles)),
 		url: '/for/djs'
 	});
 
@@ -82,7 +91,7 @@ it('still opens while HappyView is down', async () => {
 });
 
 it("streams the next shows and the month's most played tracks, with two locallibrary captures", async () => {
-	const data = await loadRoute<PageServerData>(load, { app: app(), url: '/for/djs' });
+	const data = await loaded({ app: app(), url: '/for/djs' });
 
 	expect(await data.shows).toEqual([]);
 	expect(await data.tracks).toEqual([]);

@@ -60,6 +60,8 @@ export const COLLECTION = {
 	attribution: `${NS}.attribution`,
 	/** A performer's private booking details, written by the root into its booking details space. */
 	performerDetails: `${NS}.performer.details`,
+	/** Where an old `/projects/<slug>` page went, keyed by that slug, in the root's public repo. */
+	performerFormerly: `${NS}.performer.formerly`,
 	/** A DJ a lineup names who has no profile here yet, in the root's public repo. */
 	performerUnclaimed: `${NS}.performer.unclaimed`,
 	/** A real place events happen, written by the root at the key `self` in the venue's space. */
@@ -102,7 +104,7 @@ export const KEYTRACE_CLAIM = 'dev.keytrace.claim' as const;
 export const DIRECTORY = {
 	searchProjects: `${NS}.directory.searchProjects`,
 	searchPerformers: `${NS}.directory.searchPerformers`,
-	matchProjects: `${NS}.directory.matchProjects`,
+	matchPerformers: `${NS}.directory.matchPerformers`,
 	getProject: `${NS}.directory.getProject`,
 	getProjects: `${NS}.directory.getProjects`,
 	getStats: `${NS}.directory.getStats`,

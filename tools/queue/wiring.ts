@@ -19,9 +19,9 @@ import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { parse as parseToml } from 'smol-toml';
 import { isScalar, parse, parseDocument, visit } from 'yaml';
-import { filterPaths, selecting } from '../budgets/baseline.ts';
-import type { Outcome } from '../budgets/budgets.ts';
+import { filterPaths, selecting } from '../ci-filters.ts';
 import type { Json } from '../linear/graphql.ts';
+import type { Outcome } from '../outcome.ts';
 
 /** A call's wiring: its workflow, cargo's config if it reads it, and the jobs in the workflow, by the changes job's outputs that start each one. */
 type Wiring = { workflow: string; config: string | undefined; jobs: Record<string, string[]> };
@@ -69,6 +69,7 @@ export const CALLS = {
 			happyview: ['web_verify'],
 			docs: ['web_docs'],
 			'happyview-deploy': [],
+			'coverage-shard': ['web_integration'],
 			integration: ['web_integration'],
 			e2e: ['web_e2e'],
 			lighthouse: ['web_lighthouse'],
@@ -133,11 +134,11 @@ const callFilters = (call: string, names: string[]) =>
 
 /** Whether `filter` selects one of `files`, taking its globs for files changed in certain ways as any change. */
 function reaches(filter: string, files: string[]) {
-	// SAFETY: a filter's entries are globs, or maps of the ways a file changed to a glob (web_e2e's).
-	const entries = filterPaths(filter) as (string | Record<string, string>)[];
-	const selects = selecting(entries.flatMap((entry) => (entry instanceof Object ? Object.values(entry) : [entry])));
+	const selects = selecting(
+		filterPaths(filter).flatMap((entry) => (entry instanceof Object ? Object.values(entry) : [entry]))
+	);
 
-	return files.some(selects);
+	return files.some((file) => selects(file));
 }
 
 /** A file at a commit, or undefined where it doesn't exist. */

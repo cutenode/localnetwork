@@ -12,8 +12,7 @@
 
 	const tiles = $derived([
 		{ label: 'Waiting for review', value: data.requests.pending, href: '/admin/requests' },
-		{ label: 'Live projects', value: data.projects.active, href: '/admin/projects' },
-		{ label: 'Unclaimed', value: data.projects.unclaimed, href: '/admin/projects?unclaimed=1' },
+		{ label: 'In Find DJs', value: data.directory.total, href: '/djs' },
 		{ label: 'Audit entries', value: data.audit.total, href: '/admin/audit' }
 	]);
 </script>
@@ -23,7 +22,7 @@
 <div class="flex flex-col gap-8">
 	<SectionHeader level={1} title="Overview" />
 
-	<div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
+	<div class="grid grid-cols-2 gap-3 xl:grid-cols-3">
 		{#each tiles as tile (tile.label)}
 			<Card href={tile.href} padding="sm"><Eyebrow>{tile.label}</Eyebrow><p class="mt-2 font-mono text-heading font-normal text-fg">{tile.value}</p></Card>
 		{/each}

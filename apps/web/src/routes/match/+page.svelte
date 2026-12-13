@@ -10,8 +10,8 @@
 	import NearInput from '#lib/components/NearInput.svelte';
 	import ScoreBar from '#lib/components/ScoreBar.svelte';
 	import { formFields } from '#lib/form-fields.svelte.ts';
-	import { feeSummary, kindLabel, placeLabel } from '#lib/format.ts';
 	import type { MatchBreakdown } from '#lib/matching.ts';
+	import { performerSummary } from '#lib/performers.ts';
 	import { FEE_TIERS, FORMATS, SET_TYPES } from '#lib/taxonomy/options.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import Card from '#lib/ui/Card.svelte';
@@ -117,23 +117,24 @@
 			{:else}
 				{#if data.viewer?.spacesCapable}
 					<form method="POST" action="?{page.url.searchParams}&/saveShow" class="card flex flex-wrap items-center justify-between gap-3 px-5 py-4" use:enhance>
-						{#each selected as uri (uri)}<input type="hidden" name="project" value={uri} />{/each}
+						{#each selected as uri (uri)}<input type="hidden" name="performer" value={uri} />{/each}
 						<p class="text-small text-fg-soft">{selected.length ? `${selected.length} selected for the lineup.` : 'Tick DJs to start a lineup in your private planner.'}</p>
 						<button class="btn-primary btn-sm" disabled={selected.length === 0}>Save show to planner</button>
 					</form>
 				{/if}
 				<ol class="flex flex-col gap-3">
-					{#each data.results as result, index (result.candidate.uri)}
-						{@const project = result.candidate}
+					{#each data.results.map((result) => ({ ...result, performer: performerSummary(result.candidate) })) as result, index (result.performer.uri)}
+						{@const performer = result.performer}
 						<Card as="li" radius="2xl" class="flex flex-col gap-4 max-sm:p-4">
 							<div class="flex flex-wrap items-start gap-x-8 gap-y-4">
 								<div class="flex min-w-0 flex-[1_1_16rem] flex-col gap-3">
 									<div class="flex items-center gap-3">
 										<span class="w-5 shrink-0 font-mono text-caption text-fg-subtle">{index + 1}</span>
-										<Avatar src={project.avatarUrl} name={project.profile.name} />
+										<Avatar src={performer.avatarUrl} name={performer.name} />
 										<div class="min-w-0 flex-1">
-											<a class="text-emphasis text-fg no-underline hover:underline" href="/projects/{project.slug}">{project.profile.name}</a>
-											<p class="text-label text-muted">{[kindLabel(project.profile.kind), placeLabel(project.profile), feeSummary(project.profile)].filter(Boolean).join(' · ')}</p>
+											<a class="text-emphasis text-fg no-underline hover:underline" href={performer.href}>{performer.name}</a>
+											<p class="text-label text-muted">{[performer.kind, performer.place, performer.fee].filter(Boolean).join(' · ')}</p>
+											{#if result.detail}<p class="text-label text-muted">{result.detail}</p>{/if}
 										</div>
 									</div>
 									<ul class="flex flex-wrap gap-x-4 gap-y-1 text-small text-fg-soft">
@@ -152,11 +153,11 @@
 								</div>
 							</div>
 							<div class="flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-line pt-4">
-								<div class="flex min-w-0 flex-[1_1_16rem] flex-wrap gap-1.5">{#each project.profile.genres.slice(0, 6) as genre, i (i)}<Tag>{genre}</Tag>{/each}</div>
+								<div class="flex min-w-0 flex-[1_1_16rem] flex-wrap gap-1.5">{#each performer.genres.slice(0, 6) as genre, i (i)}<Tag>{genre}</Tag>{/each}</div>
 								{#if data.viewer?.spacesCapable}
-									<label class="flex items-center gap-2 text-small text-fg-soft"><input type="checkbox" class="checkbox" value={project.uri} bind:group={selected} />Add to lineup</label>
+									<label class="flex items-center gap-2 text-small text-fg-soft"><input type="checkbox" class="checkbox" value={performer.uri} bind:group={selected} />Add to lineup</label>
 								{/if}
-								{#if project.managers.length}<Button size="sm" variant="secondary" href="/dashboard/bookings/new?project={project.slug}{c.date ? `&date=${c.date}` : ''}">Inquire</Button>{/if}
+								{#if performer.inquiries}<Button size="sm" variant="secondary" href="/dashboard/bookings/new?performer={encodeURIComponent(performer.uri)}{c.date ? `&date=${c.date}` : ''}">Inquire</Button>{/if}
 							</div>
 						</Card>
 					{/each}

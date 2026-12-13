@@ -163,6 +163,14 @@ describe('before anything is added', () => {
 		expect(addButton()!.getAttribute('aria-label')).toBe('add from this tab');
 	});
 
+	it('says it is still looking while the tab has not answered', async () => {
+		panelChrome();
+		chrome.tabs.sendMessage.mockReturnValue(new Promise(() => {}));
+		await load();
+		expect(text()).toMatch(/looking at this tab…/);
+		expect(addButton()!.disabled).toBe(true);
+	});
+
 	it('explains a page that could not be read', async () => {
 		panelChrome({ response: new Error('Could not establish connection') });
 		await load();
@@ -211,6 +219,13 @@ describe('adding from the tab', () => {
 		await load();
 		await addTab();
 		expect(stored().map((one) => one.from)).toEqual(['a playlist', 'a playlist']);
+	});
+
+	it('files artists from an untitled likes page under “a likes page”', async () => {
+		chromeAnswering({ page: extraction({ tracks: TRACKS, title: '', pageType: 'likes' }) });
+		await load();
+		await addTab();
+		expect(stored().map((one) => one.from)).toEqual(['a likes page', 'a likes page']);
 	});
 
 	it('says so when the tab could not be read, and keeps the artists', async () => {
@@ -576,6 +591,15 @@ describe('a row opened out', () => {
 		expect(text()).toMatch(/took Mid off the list/);
 		expect(rowText()).toEqual(['other not loaded yet']);
 		expect(stored().map((one) => one.permalink)).toEqual(['/other']);
+	});
+
+	it('keeps the artist, and says so, when storage refuses taking it off', async () => {
+		await load();
+		await click(chevron('Mid'));
+		chrome.storage.local.set.mockRejectedValue(new Error('QUOTA_BYTES quota exceeded'));
+		await click(byLabel('take Mid off the list'));
+		expect(text()).toContain('couldn’t save the list. storage refused the write.');
+		expect(stored()).toHaveLength(2);
 	});
 
 	// A state file can restore a profile as little as `{ at }`: a follower count

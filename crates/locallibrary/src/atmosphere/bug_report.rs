@@ -88,8 +88,8 @@ pub fn check(title: &str, body: &str) -> Result<()> {
 /// `text` within the discussion Lexicon's limits for `field`: characters as readers see them
 /// (graphemes), and bytes.
 fn fits(field: &str, what: &str, text: &str) -> Result<()> {
-    let limits =
-        &lexicon::document(lexicon::DISCUSSION).expect("embedded")["defs"]["main"]["record"]["properties"][field];
+    let discussion = lexicon::network::document(lexicon::DISCUSSION)?;
+    let limits = &discussion["defs"]["main"]["record"]["properties"][field];
     let (most, bytes) = (limits["maxGraphemes"].as_u64().unwrap_or(u64::MAX), limits["maxLength"].as_u64());
     let n = text.graphemes(true).count() as u64;
     if n > most {

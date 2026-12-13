@@ -103,11 +103,21 @@ jobs:
       # No --with-deps, here or below: the runner has the libraries Chromium needs, and the fonts it
       # would add come from Ubuntu's mirror, which has taken long enough to cancel the job.
       - run: pnpm exec playwright install chromium
-      - run: pnpm test
+      # On a pull request whose coverage shards run, they already run the server and client tests and the desktop
+      # stories, comparing their screenshots, so only what test:coverage leaves out runs here: the `large` server tests
+      # and the phone-width stories (LOC-1233). Merge groups and pushes don't always run the shards, so they keep the
+      # whole run.
+      - if: github.event_name != 'pull_request' || !inputs.integration
+        run: pnpm test
+      - if: github.event_name == 'pull_request' && inputs.integration
+        run: pnpm exec vitest run --project server --tags-filter=large
       # Each story is also compared with its saved screenshots (.storybook/screens.setup.ts), which
       # web-screenshots.yml draws again. Its artifact is named apart from that workflow's, which
       # `pnpm screenshots:pull` reads.
-      - run: pnpm test:storybook
+      - if: github.event_name != 'pull_request' || !inputs.integration
+        run: pnpm test:storybook
+      - if: github.event_name == 'pull_request' && inputs.integration
+        run: pnpm exec vitest run --project storybook-phone --project storybook-tui-phone
       - if: failure()
         uses: ./.github/actions/story-screenshots
         with:
@@ -119,29 +129,10 @@ jobs:
         working-directory: apps/web
       - run: pnpm test:build
       - run: node scripts/bundle-sizes.ts . "$GITHUB_WORKSPACE/target/budgets"
-      # The base as in locallibrary-ci.yml's release-budgets job: a group's base, how many pull
-      # requests it holds, and their Budget-Raise trailers and bodies, or a pull request's.
       - id: base
-        working-directory: .
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          EVENT: ${{ github.event_name }}
-          NUMBER: ${{ github.event.pull_request.number }}
-          GROUP_BASE: ${{ inputs.group-base }}
-        run: |
-          if [ "$EVENT" = merge_group ]; then base=$GROUP_BASE; else base=$(git rev-parse HEAD^1); fi
-          git log --format='%(trailers:key=Budget-Raise)' "$base..HEAD" > "$RUNNER_TEMP/raises.md"
-          if [ "$EVENT" = merge_group ]; then
-            numbers=$(git log --first-parent --merges --format=%s "$base..HEAD" | sed -n 's/^Merge pull request #\([0-9]*\) .*/\1/p')
-            for number in $numbers; do gh api "repos/$GH_REPO/pulls/$number" --jq '.body // ""' >> "$RUNNER_TEMP/raises.md"; done
-            entries=$(git rev-list --first-parent --merges --count "$base..HEAD")
-          else
-            if [ "$EVENT" = pull_request ]; then gh api "repos/$GH_REPO/pulls/$NUMBER" --jq '.body // ""' >> "$RUNNER_TEMP/raises.md"; fi
-            entries=1
-          fi
-          echo "sha=$base" >> "$GITHUB_OUTPUT"
-          echo "entries=$entries" >> "$GITHUB_OUTPUT"
+        uses: ./.github/actions/budget-base
+        with:
+          group-base: ${{ inputs.group-base }}
       # A push to main only measures, for pull requests to compare with.
       - if: github.event_name != 'push'
         id: baseline
@@ -263,11 +254,68 @@ jobs:
     secrets:
       HPY_HV_API_KEY: ${{ secrets.HPY_HV_API_KEY }}
 
-  integration:
-    name: Integration (real spaces PDS) + coverage
+  # test:coverage split by file into two shards, each saving a blob report that the integration job below merges,
+  # so the run waits on half the suite (LOC-1233). Each shard runs whichever integration tests it draws.
+  coverage-shard:
+    name: Tests with coverage (shard ${{ matrix.shard }}/2)
     if: inputs.integration
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - uses: ./.github/actions/web-install
+      - run: pnpm exec playwright install chromium
+      - name: Pull the HappyView and Postgres images
+        run: pnpm happyview:pull
+      # Each test's name as it finishes, so a run that stalls says where (LOC-688); the annotations as well. The desktop
+      # stories are compared with their saved screenshots here, as verify compares them (.storybook/screens.setup.ts). A
+      # shard covers part of the app, so its thresholds are zeroed: the merge holds the whole to vite.config.ts's.
+      - run: >-
+          pnpm test:coverage --shard="$SHARD/2" --reporter=blob --reporter=verbose --reporter=github-actions
+          --coverage.thresholds.lines=0 --coverage.thresholds.functions=0
+          --coverage.thresholds.statements=0 --coverage.thresholds.branches=0
+        env:
+          SHARD: ${{ matrix.shard }}
+      - if: failure()
+        uses: ./.github/actions/story-screenshots
+        with:
+          name: story-screenshot-diffs-${{ matrix.shard }}
+      # Failed tests too, which the merge reports again.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: web-coverage-blob-${{ matrix.shard }}
+          path: apps/web/.vitest/blob/
+          if-no-files-found: ignore
+          include-hidden-files: true
+          retention-days: 1
+      # What a failed browser test showed when it failed.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: failure-screenshots-coverage-${{ matrix.shard }}
+          path: apps/web/.vitest/attachments/
+          if-no-files-found: ignore
+
+  # The shards' blob reports merged into one coverage report, held to vite.config.ts's thresholds, with its patch
+  # coverage. It keeps the name the unsharded job had, and runs when a shard's tests failed too, so the report job
+  # still gets the coverage.
+  integration:
+    name: Integration (real spaces PDS) + coverage
+    needs: coverage-shard
+    if: ${{ !cancelled() && inputs.integration }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       # With the base the merge commit sits on, for the patch coverage.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -279,21 +327,15 @@ jobs:
         with:
           node-version-file: .node-version
       - uses: ./.github/actions/web-install
-      - run: pnpm exec playwright install chromium
-      - name: Pull the HappyView and Postgres images (scripts/lib/happyview.ts)
-        run: |
-          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.25
-          docker pull postgres:17.11-alpine
-      # Each test's name as it finishes, so a run that stalls says where (LOC-688); the annotations as well. The stories
-      # run here for coverage without comparing their screenshots (.storybook/screens-browser.ts).
-      - run: pnpm test:coverage --reporter=verbose --reporter=github-actions
-      # What a failed browser test showed when it failed.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: failure-screenshots-coverage
-          path: apps/web/.vitest/attachments/
-          if-no-files-found: ignore
+          pattern: web-coverage-blob-*
+          path: apps/web/.vitest/blob
+          merge-multiple: true
+      # Without the copies of a file the shard that never ran it adds, which the merge would count twice
+      # (scripts/shard-coverage.ts).
+      - run: node scripts/shard-coverage.ts .vitest/blob
+      - run: pnpm exec vitest run --merge-reports --coverage
       # The lines the pull request changed (tools/coverage/patch.json).
       - if: github.event_name == 'pull_request'
         uses: ./.github/actions/patch-coverage
@@ -329,10 +371,8 @@ jobs:
           node-version-file: .node-version
       - uses: ./.github/actions/web-install
       - run: pnpm exec playwright install chromium
-      - name: Pull the HappyView and Postgres images (scripts/lib/happyview.ts)
-        run: |
-          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.25
-          docker pull postgres:17.11-alpine
+      - name: Pull the HappyView and Postgres images
+        run: pnpm happyview:pull
       - run: pnpm test:e2e --project "$PROJECT"
         env:
           PROJECT: ${{ matrix.project }}
@@ -367,10 +407,8 @@ jobs:
       # keeps programs without a profile of their own from creating the user namespaces the sandbox
       # runs in. Lifted here rather than running Chromium without its sandbox.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: Pull the HappyView and Postgres images (scripts/lib/happyview.ts)
-        run: |
-          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.25
-          docker pull postgres:17.11-alpine
+      - name: Pull the HappyView and Postgres images
+        run: pnpm happyview:pull
       - run: pnpm test:lighthouse
         env:
           LIGHTHOUSE_TIMING: ${{ github.event_name != 'merge_group' }}
@@ -429,11 +467,24 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
       - uses: ./.github/actions/web-install
-      - name: Pull the HappyView and Postgres images (scripts/lib/happyview.ts)
-        run: |
-          docker pull ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.25
-          docker pull postgres:17.11-alpine
+      - name: Pull the HappyView and Postgres images
+        run: pnpm happyview:pull
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # Main saves the layers and pull requests read them: each pull request's own copy took a
+      # tenth of the repository's 10 GB of caches and pushed main's apt caches out (LOC-1353). It
+      # saves only the base stage's layers (the Node image, its Debian updates and corepack), the one
+      # stage a later build reuses: every layer after it changes with each commit, and saving the
+      # final image's left about 76 MiB a push that no build read again (LOC-1314).
+      - name: Save the base stage's build cache
+        if: github.ref == 'refs/heads/main'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: apps/web/Dockerfile
+          target: base
+          outputs: type=cacheonly
+          cache-from: type=gha
+          cache-to: type=gha,mode=min
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -441,11 +492,6 @@ jobs:
           tags: localnetwork
           load: true
           cache-from: type=gha
-          # Main saves the layers and pull requests read them: each pull request's own copy took a
-          # tenth of the repository's 10 GB of caches and pushed main's apt caches out. Only the
-          # final image's layers (mode=min): with the build stage's too, every push to main saved
-          # 200 to 800 MiB that the next push no longer read (LOC-1353).
-          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=min' || '' }}
       - run: pnpm test:docker
 
   # The corpus the weekly run keeps (web-scheduled.yml), run once through each Jazzer.js target when a pull request
@@ -472,6 +518,7 @@ jobs:
       - uses: ./.github/actions/fuzz-artifact
         with:
           name: web-fuzz-corpus
+          workflow: web-scheduled.yml
           path: apps/web/fuzz
       - run: pnpm fuzz --coverage --markdown "$GITHUB_STEP_SUMMARY"
       - if: failure()

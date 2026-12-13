@@ -212,7 +212,9 @@ fn remembered_players() {
         "{said}"
     );
     let models = env.json(&["players", "models"]);
-    assert!(models.as_array().unwrap().iter().any(|m| m["name"] == "OMNIS-DUO" && m["exfat"]["value"] == "yes"));
+    assert!(
+        models["result"].as_array().unwrap().iter().any(|m| m["name"] == "OMNIS-DUO" && m["exfat"]["value"] == "yes")
+    );
     assert_eq!(env.json(&["players", "models", "cdj-3000"])["exfat"]["value"]["firmware"], "1.20");
 }
 
@@ -296,7 +298,7 @@ fn mix_keeps_its_fingerprints_in_a_store_it_makes() {
     let out = env.root.join("out");
     let (v, ok) = env.run(&["mix", path(&set), "--drive", path(&a), "--export", &format!("{}/", out.display())]);
     assert!(ok, "{v}");
-    assert_eq!(v[0]["library"]["failed"].as_array().unwrap().len(), 2, "the placeholders don't decode: {v}");
+    assert_eq!(v["result"][0]["library"]["failed"].as_array().unwrap().len(), 2, "the placeholders don't decode: {v}");
     assert!(env.root.join("store/store.json").is_file());
     assert!(env.run(&["status"]).1, "the store works after mix");
 

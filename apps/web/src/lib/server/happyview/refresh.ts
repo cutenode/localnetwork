@@ -5,11 +5,13 @@ import type { Core } from '../core';
 import type { HappyViewClient } from './client';
 
 /**
- * The collections HappyView keeps that the site reads per project manager (their Local Network profile, their Bluesky
- * profile for verification statuses, and their Keytrace proofs). Jetstream only brings records written after HappyView started keeping them, so each manager's older ones
- * are re-read: once per version of the collection's record script, and when they become a manager.
+ * The collections HappyView keeps that the site reads per DJ the directory lists, re-read from the root too: their
+ * sets, recordings and stats, press kits and calendar events, their Local Network profile, their Bluesky profile for
+ * verification statuses, and their Keytrace proofs. Jetstream only brings records written after HappyView started
+ * keeping them, so each DJ's older ones are re-read: once per version of the collection's record script, and when
+ * they're listed.
  */
-export const MANAGER_COLLECTIONS = [
+export const DJ_COLLECTIONS = [
 	COLLECTION.djSet,
 	COLLECTION.djRecording,
 	COLLECTION.djProfile,
@@ -24,22 +26,22 @@ export const MANAGER_COLLECTIONS = [
 export type RefreshTarget = { collection: string; accounts: () => Promise<string[]> };
 
 /**
- * What the app has HappyView re-read for older records: each of MANAGER_COLLECTIONS from the root and every manager
- * (`managers`, asked once), the follows `followReaders` names, the root's verifications, DJ listings, listings and
+ * What the app has HappyView re-read for older records: each of DJ_COLLECTIONS from the root and every DJ the directory
+ * lists (`djs`, asked once), the follows `followReaders` names, the root's verifications, DJ listings, listings and
  * unclaimed DJs, and the bug report space from its owner when there is one.
  */
 export function refreshTargets(
 	rootDid: string,
-	sources: { managers: () => Promise<string[]>; followReaders: () => Promise<string[]>; userinputSpace?: string }
+	sources: { djs: () => Promise<string[]>; followReaders: () => Promise<string[]>; userinputSpace?: string }
 ): RefreshTarget[] {
-	let managers: Promise<string[]> | undefined;
+	let djs: Promise<string[]> | undefined;
 	const root = async () => [rootDid];
 	const spaceOwner = sources.userinputSpace && new AtUri(sources.userinputSpace).host;
 
 	return [
-		...MANAGER_COLLECTIONS.map((collection) => ({
+		...DJ_COLLECTIONS.map((collection) => ({
 			collection,
-			accounts: () => (managers ??= sources.managers().then((dids) => [rootDid, ...dids]))
+			accounts: () => (djs ??= sources.djs().then((dids) => [rootDid, ...dids]))
 		})),
 		{ collection: BSKY_FOLLOW, accounts: sources.followReaders },
 		{ collection: VERIFICATION, accounts: root },

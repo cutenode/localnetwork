@@ -7,7 +7,6 @@ import type { RequestView, Viewer } from '#lib/types.ts';
 import Handle from './Handle.svelte';
 import ManageLink from './ManageLink.svelte';
 import OnboardingChecklist from './OnboardingChecklist.svelte';
-import PreviewBanner from './PreviewBanner.svelte';
 import ProfileSetupForm from './ProfileSetupForm.svelte';
 import RequestList from './RequestList.svelte';
 
@@ -21,33 +20,6 @@ const viewer = (did: string, staff = false): Viewer => ({
 });
 
 describe('ManageLink', () => {
-	const project = { slug: 'neon-tide', managers: ['did:plc:neon'] };
-
-	it("takes a manager to the project's dashboard", async () => {
-		const { rerender } = await render(ManageLink, { viewer: viewer('did:plc:neon'), project });
-
-		await expect
-			.element(page.getByRole('link', { name: 'Manage', exact: true }))
-			.toHaveAttribute('href', '/dashboard/projects/neon-tide');
-		await rerender({ viewer: viewer('did:plc:neon', true), project });
-		// Staff who also manage it go to the dashboard too.
-		await expect
-			.element(page.getByRole('link', { name: 'Manage', exact: true }))
-			.toHaveAttribute('href', '/dashboard/projects/neon-tide');
-	});
-
-	it('takes other staff to the staff console, and shows nobody else anything', async () => {
-		const { rerender } = await render(ManageLink, { viewer: viewer('did:plc:mod', true), project });
-
-		await expect
-			.element(page.getByRole('link', { name: 'Manage', exact: true }))
-			.toHaveAttribute('href', '/admin/projects/neon-tide');
-		await rerender({ viewer: viewer('did:plc:fan'), project });
-		await expect.element(page.getByRole('link', { name: 'Manage', exact: true })).not.toBeInTheDocument();
-		await rerender({ viewer: null, project });
-		await expect.element(page.getByRole('link', { name: 'Manage', exact: true })).not.toBeInTheDocument();
-	});
-
 	it("takes a profile's owner to their profile editor, staff to its listing, and nobody else anywhere", async () => {
 		const profile = { did: 'did:plc:neon' };
 		const { rerender } = await render(ManageLink, { viewer: viewer('did:plc:neon'), profile });
@@ -74,19 +46,6 @@ describe('Handle', () => {
 	});
 });
 
-describe('PreviewBanner', () => {
-	it("says when visitors can't see a project, and nothing when they can", async () => {
-		const { rerender } = await render(PreviewBanner, { status: 'hidden' });
-
-		await expect.element(page.getByText('Not public yet.')).toBeInTheDocument();
-		await expect.element(page.getByText(/Only its managers and staff can see this page/)).toBeInTheDocument();
-		await rerender({ status: 'archived' });
-		await expect.element(page.getByText('Archived.')).toBeInTheDocument();
-		await rerender({ status: 'active' });
-		await expect.element(page.getByText(/can see this page/)).not.toBeInTheDocument();
-	});
-});
-
 describe('RequestList', () => {
 	const request = (rkey: string, fields: Partial<RequestView>): RequestView => ({
 		uri: `at://did:plc:pat/computer.localnetwork.moderation.request/${rkey}`,
@@ -96,31 +55,24 @@ describe('RequestList', () => {
 		status: 'pending',
 		requester: { did: 'did:plc:pat', handle: 'pat.test' },
 		repoDid: 'did:plc:pat',
-		projectUri: null,
-		project: null,
 		venue: null,
 		performer: null,
 		record: { kind: 'claim', createdAt: '2026-10-01T00:00:00Z' },
 		createdAt: '2026-10-01T00:00:00Z',
 		updatedAt: '2026-10-01T00:00:00Z',
 		decision: null,
-		resultProjectSlug: null,
 		deletedAt: null,
 		...fields
 	});
 
-	it("names each request by its kind and project, linking to where it's followed", async () => {
+	it("names each request by its kind and what it's for, linking to where it's followed", async () => {
 		await render(RequestList, {
 			requests: [
-				request('a', { project: { slug: 'halflight', name: 'Halflight' } }),
+				request('a', { venue: { key: '3kv', name: 'Halflight' } }),
 				request('b', {
-					kind: 'create',
+					kind: 'list',
 					status: 'approved',
-					record: {
-						kind: 'create',
-						profile: { name: 'Night Shift', kind: 'solo', genres: [], location: { city: 'Leeds', country: 'GB' } },
-						createdAt: '2026-10-01T00:00:00Z'
-					}
+					record: { kind: 'list', createdAt: '2026-10-01T00:00:00Z' }
 				})
 			]
 		});
@@ -129,7 +81,7 @@ describe('RequestList', () => {
 			.element(page.getByRole('link', { name: 'Claim: Halflight' }))
 			.toHaveAttribute('href', '/dashboard/account/requests/did:plc:pat/a');
 		await expect
-			.element(page.getByRole('link', { name: 'New project: Night Shift' }))
+			.element(page.getByRole('link', { name: 'Listing: @pat.test' }))
 			.toHaveAttribute('href', '/dashboard/account/requests/did:plc:pat/b');
 		await expect.element(page.getByText(/^Approved on/)).toBeInTheDocument();
 	});
@@ -141,7 +93,7 @@ describe('RequestList', () => {
 				request('b', { status: 'pending', updatedAt: '2026-10-02T12:00:00Z' }),
 				request('c', {
 					status: 'changes_requested',
-					project: { slug: 'neon-tide', name: 'Neon Tide' },
+					venue: { key: '3kv', name: 'Neon Tide' },
 					decision: { at: '2026-10-04T12:00:00Z', by: null, reason: 'One more link?' }
 				})
 			]
@@ -170,8 +122,8 @@ describe('RequestList', () => {
 
 		await expect.element(page.getByText('No review requests yet')).toBeInTheDocument();
 		await expect
-			.element(page.getByRole('link', { name: 'List a project' }))
-			.toHaveAttribute('href', '/dashboard/projects/new');
+			.element(page.getByRole('link', { name: 'Your profile' }))
+			.toHaveAttribute('href', '/dashboard/profile');
 	});
 });
 

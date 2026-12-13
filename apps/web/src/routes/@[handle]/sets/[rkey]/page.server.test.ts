@@ -8,6 +8,7 @@ import { PlyrClient } from '#lib/server/plyr.ts';
 import { RateLimiter } from '#lib/server/rate-limit.ts';
 import { RecordingService } from '#lib/server/services/recordings.ts';
 import { ADMIN, DJ } from '#lib/server/testing/press-kits.ts';
+import { listedDj } from '#lib/server/testing/performers.ts';
 import { projectServices } from '#lib/server/testing/projects.ts';
 import { callRoute, routeEvent } from '#lib/testing/route-event.ts';
 import type { StrongRef } from '#lib/types.ts';
@@ -126,6 +127,8 @@ it('names the event a set was part of, when the directory keeps it', async () =>
 });
 
 it("links the mixes on the DJ's active projects that record the set, and their tracklists", async () => {
+	// The directory serves only the sets of the DJs staff list, which a mix can link.
+	await listedDj(f.t, ADMIN, DJ, { name: 'Neon' });
 	const set = await publishSet('3kset');
 	const tracklist = { bytes: new TextEncoder().encode(JSON.stringify(sampleReport)), mimeType: 'application/json' };
 

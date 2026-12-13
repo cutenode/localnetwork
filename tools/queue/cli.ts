@@ -6,7 +6,7 @@
 // Windows step runs on Node alone.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import type { Outcome } from '../budgets/budgets.ts';
+import type { Outcome } from '../outcome.ts';
 import { windowsTested } from './windows.ts';
 
 const { GITHUB_REPOSITORY: repo = '', GITHUB_SHA: sha = '', HEAD_REF: headRef = '' } = process.env;

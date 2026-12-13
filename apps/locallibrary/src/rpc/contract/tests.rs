@@ -118,35 +118,10 @@ fn open_objects(s: &Value, at: String, out: &mut Vec<String>) {
     }
 }
 
-/// The parts of requests that are read from elsewhere too, where a newer locallibrary's or a
-/// plugin's keys must be left out rather than refused, so they take keys they don't have.
-const READ_ELSEWHERE: [(&str, &str); 20] = [
-    ("Edit", "a drive's edit journal, and a plugin's operation"),
-    ("TrackSelector", "a drive's edit journal, in an edit"),
-    ("TrackFields", "a drive's edit journal, in an edit"),
-    ("AudioFile", "a drive's edit journal, and pack's record of transcodes"),
-    ("HistoryListName", "a drive's edit journal, in an edit"),
-    ("TagChange", "a drive's edit journal, in an edit"),
-    ("CueChange", "a drive's edit journal, and cue edits staged in the store"),
-    ("SetCue", "as a cue change"),
-    ("UpdateCue", "as a cue change"),
-    ("AutoCues", "as a cue change"),
-    ("CueOp/oneOf/0", "a set cue (`SetCue`)"),
-    ("CueOp/oneOf/1", "an updated cue (`UpdateCue`)"),
-    ("CueOp/oneOf/4", "auto cues (`AutoCues`)"),
-    ("Beat", "an analyzer's answer, the analysis overlay, and the journal"),
-    ("Phrase", "an analyzer's answer, the analysis overlay, and the journal"),
-    ("SongStructure", "an analyzer's answer, the analysis overlay, and the journal"),
-    ("TrackMetadata", "a provider plugin's answer"),
-    ("AccountId", "the store's accounts.json"),
-    ("QueueExport", "a drive's record of a collection export"),
-    ("Transcode", "a drive's record of a pack"),
-];
-
 /// Every method's params refuse keys they don't have, at every depth: each object a request is
 /// made of is closed in the contract (`additionalProperties: false`), as serde reads it
-/// (`#[serde(deny_unknown_fields)]`), so a misspelt or newer option is refused, not dropped. The
-/// parts read from elsewhere too are left open ([`READ_ELSEWHERE`]).
+/// (`#[serde(deny_unknown_fields)]`), so a misspelled or newer option is refused, not dropped, the
+/// parts also read from a drive, the store or a plugin included.
 #[test]
 fn every_request_refuses_keys_it_doesnt_have() {
     let c = contract();
@@ -165,18 +140,7 @@ fn every_request_refuses_keys_it_doesnt_have() {
         }
     }
     assert!(seen.len() > 100, "{seen:?}");
-    let elsewhere =
-        |at: &str| READ_ELSEWHERE.iter().any(|(part, _)| at == *part || at.starts_with(&format!("{part}/")));
-    open.retain(|at| !elsewhere(at));
     assert!(open.is_empty(), "requests that take keys they don't have: {open:#?}");
-    // Each part left open is still one: the list doesn't outlive what it's about.
-    let mut all = Vec::new();
-    for name in &seen {
-        open_objects(&c["$defs"][name], name.clone(), &mut all);
-    }
-    for (part, _) in READ_ELSEWHERE {
-        assert!(all.iter().any(|at| at == part || at.starts_with(&format!("{part}/"))), "{part} is closed now");
-    }
     let edit = c["methods"].as_array().unwrap().iter().find(|m| m["name"] == "edit.plan").unwrap();
     assert_eq!(edit["params"], json!({ "$ref": "#/$defs/EditRequest" }));
     let options = &c["$defs"]["WriteOptions"]["properties"]["overwrite_archive"];

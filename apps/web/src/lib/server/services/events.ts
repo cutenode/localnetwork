@@ -35,7 +35,7 @@ import {
 	zoneOf
 } from '../venue-time';
 import { authorOf, recordAttribution } from './attributions';
-import { ADDRESS, type CalendarEvent, calendarEvent, GEO } from './calendar-event';
+import { ADDRESS, type CalendarEvent, calendarEvent, GEO, TICKETS } from './calendar-event';
 import { savedChanges } from './diff';
 import type { PartyService } from './parties';
 import type { PerformerService } from './performer-registry';
@@ -224,7 +224,7 @@ export function calendarCopy(event: EventView, publicUrl: string): CalendarEvent
 			{ $type: `${CALENDAR_EVENT}#uri`, uri: `${publicUrl}${spacePagePath('venue', venue.skey, name)}`, name }
 		],
 		uris: [
-			...(record.tickets ? [{ uri: record.tickets, name: 'Tickets' }] : []),
+			...(record.tickets ? [{ uri: record.tickets, name: TICKETS }] : []),
 			{ uri: `${publicUrl}${eventPagePath(party.skey, event.rkey, record.name)}`, name: 'Local Network' }
 		],
 		createdAt: record.publishedAt

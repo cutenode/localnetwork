@@ -4,7 +4,7 @@
 	import Screen from '#lib/components/landing/Screen.svelte';
 	import Capture from '#lib/components/tools/Capture.svelte';
 	import { pluralize } from '#lib/format.ts';
-	import { projectSummary } from '#lib/performers.ts';
+	import { performerSummary } from '#lib/performers.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import Section from '#lib/ui/Section.svelte';
 	import SectionHeader from '#lib/ui/SectionHeader.svelte';
@@ -16,16 +16,16 @@
 	const searched = [
 		['Sound', 'Your genres, matched by family: a search for house finds your deep house and afro house sets too.'],
 		['Distance', 'Your city. Promoters search within 50 km of their venue by default, and your travel radius brings in gigs further out.'],
-		['Fee', 'Your fee tier, matched against their budget. Amounts are optional.'],
+		['Fee', 'Your fee tier, matched against their budget. What you charge stays private.'],
 		['Slot and room', 'The slots you play and the room sizes that suit you, from opener to closing in a 1,500 cap room.']
 	];
 
 	/** What happens once a promoter has found you. */
 	const after = [
 		['Inquiries with the details', 'Every inquiry arrives with the date, venue, capacity, budget and slot. Reply and confirm in a private thread.'],
-		['Crews and agents', 'Up to ten people can answer for one listing, so duos, collectives and booking agents all can.'],
+		['Crews and managers', 'Add managers who answer inquiries with you.'],
 		['Private details stay private', 'Your booking email, rates and tech rider show only to people you let into a press kit, and you see when they look.'],
-		['Reviewed changes', 'Moderators review every claim and edit, so nobody else can take over or deface your page.']
+		['Reviewed listings', 'Staff review every listing before it shows in Find DJs.']
 	];
 
 	/** Why the profile is the DJ's own. */
@@ -39,7 +39,7 @@
 		['One for each kind of booking', 'Up to 20: a club night and a festival can get different bios, mixes and photos.'],
 		['You choose who sees them', 'Let in anyone signed in, promoters, people you follow or have played for, or only the people you approve.'],
 		['Receipts', 'See who opened a press kit and when.'],
-		['Shared with your crew', 'Everyone who manages the listing edits the same kits, and sees what the others changed.']
+		['Shared with your crew', 'Everyone who manages your press kits edits the same ones, and sees what the others changed.']
 	];
 
 	const soon = [
@@ -52,13 +52,12 @@
 	const steps = [
 		['Sign in', 'With your Atmosphere account.'],
 		['Turn on the DJ section', 'Tick “I play out as a DJ” on your profile and fill in your sound, city, slots and fees.'],
-		['Ask to be listed', 'Staff look at your profile and list you in Find DJs. Playing as a duo, crew or alias? List it as its own act.']
+		['Ask to be listed', 'Staff look at your profile and list you in Find DJs.']
 	];
 </script>
 
 {#snippet calls()}
 	<Button size="lg" href="/dashboard/profile#section-performer">Get listed</Button>
-	<Button size="lg" variant="secondary" href="/djs?unclaimed=1">Find and claim yours</Button>
 {/snippet}
 
 <Section tone="grid" labelledby="hero-title">
@@ -89,7 +88,7 @@
 						</div>
 					{:then directory}
 						{#if directory?.example}
-							<PerformerCard performer={projectSummary(directory.example)} />
+							<PerformerCard performer={performerSummary(directory.example)} />
 						{:else}
 							<div class="card flex h-37 items-center p-5 text-small text-muted">{directory ? 'The first listing will show here.' : "The directory isn't answering. Try again in a minute."}</div>
 						{/if}
@@ -99,7 +98,7 @@
 					{#await data.directory}
 						A listing from the directory, as promoters see it in search.
 					{:then directory}
-						{#if directory?.djs}A listing from the directory, as promoters see it. {pluralize(directory.djs, 'DJ')} in {pluralize(directory.cities, 'city', 'cities')} so far{#if directory.unclaimed}, <a class="link" href="/djs?unclaimed=1">{directory.unclaimed} waiting to be claimed</a>{/if}.{:else}A listing from the directory, as promoters see it in search.{/if}
+						{#if directory?.djs}A listing from the directory, as promoters see it. {pluralize(directory.djs, 'DJ')} in {pluralize(directory.cities, 'city', 'cities')} so far.{:else}A listing from the directory, as promoters see it in search.{/if}
 					{/await}
 				{/snippet}
 			</Screen>
@@ -145,7 +144,7 @@
 		<SectionHeader id="kits-title" align="split" title="Press kits for every kind of booking." lede="Bio, mixes, photos, press quotes, contact and rider. The public part shows to everyone, and the rest to the people you let in.">
 			{#snippet actions()}
 				{#await data.directory then directory}
-					{#if directory?.example}<Button variant="secondary" href="/projects/{directory.example.slug}">See {directory.example.profile.name}'s page</Button>{/if}
+					{#if directory?.example}{@const example = performerSummary(directory.example)}<Button variant="secondary" href={example.href}>See {example.name}'s page</Button>{/if}
 				{/await}
 			{/snippet}
 		</SectionHeader>
@@ -181,7 +180,7 @@
 
 <Section labelledby="sets-title">
 	<div class="grid items-start gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-14">
-		<SectionHeader id="sets-title" title="Sets, mixes and the charts." lede="Every set you publish gets its own page, with the tracklist and a player when there's a recording. Mixes link their sets. The tracks you play count toward the charts, by city and by month, and fans can follow your act.">
+		<SectionHeader id="sets-title" title="Sets, mixes and the charts." lede="Every set you publish gets its own page, with the tracklist and a player when there's a recording. Mixes link their sets. The tracks you play count toward the charts, by city and by month, and fans can follow you.">
 			{#snippet actions()}<Button variant="secondary" href="/charts">See the charts</Button>{/snippet}
 		</SectionHeader>
 		<Screen path="/charts">
@@ -212,7 +211,7 @@
 <Section tone="sunken" labelledby="shows-title">
 	<div class="flex flex-col gap-10 sm:gap-14">
 		<div class="grid items-start gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-14">
-			<SectionHeader id="shows-title" title="Announce your shows." lede="Add a show from your dashboard, or straight from a confirmed booking. It's a calendar event on your own account, so calendar apps like Smoke Signal show it too, and the people who follow your act find it on Shows.">
+			<SectionHeader id="shows-title" title="Announce your shows." lede="Add a show from your dashboard, or straight from a confirmed booking. It's a calendar event on your own account, so calendar apps like Smoke Signal show it too, and the people who follow you find it on Shows.">
 				{#snippet actions()}<Button variant="secondary" href="/shows">See what's on</Button>{/snippet}
 			</SectionHeader>
 			<Screen path="/shows">
@@ -254,5 +253,5 @@
 </Section>
 
 <Section tone="grid" labelledby="closing-title">
-	<SectionHeader id="closing-title" align="center" title="Already on Local Network?" lede="An admin may have listed you already. Claim it, or get listed yourself. A moderator reviews both." actions={calls} />
+	<SectionHeader id="closing-title" align="center" title="Already on Local Network?" lede="Ask to be listed. A moderator reviews it." actions={calls} />
 </Section>

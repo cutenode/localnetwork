@@ -115,8 +115,8 @@ describe('createProjections', () => {
 	it('indexes valid records and enforces authority rules', async () => {
 		const now = new Date().toISOString();
 		await upsert(t.spaces.moderation, ALICE, COLLECTION.request, 'r1', {
-			kind: 'create',
-			profile: { name: 'A', kind: 'solo', genres: ['x'], location: { city: 'c', country: 'DE' } },
+			kind: 'list',
+			listing: { subject: `at://${ALICE}/${COLLECTION.profile}/self` },
 			createdAt: now
 		});
 		expect((await t.requests.byKey(ALICE, 'r1'))?.status).toBe('pending');
@@ -174,7 +174,7 @@ describe('createProjections', () => {
 	});
 
 	it('ignores invalid records and booking records from non-participants', async () => {
-		await upsert(t.spaces.moderation, ALICE, COLLECTION.request, 'bad', { kind: 'create' });
+		await upsert(t.spaces.moderation, ALICE, COLLECTION.request, 'bad', { kind: 'list' });
 		expect(await t.requests.byKey(ALICE, 'bad')).toBeNull();
 		await upsert(bookingSpace(ROOT, 'b1'), ALICE, COLLECTION.bookingMessage, 'm1', {
 			text: 'spam',
@@ -213,8 +213,8 @@ describe('createProjections', () => {
 	it('marks requests withdrawn when their record disappears and audit copies failed when deleted', async () => {
 		const now = new Date().toISOString();
 		await upsert(t.spaces.moderation, ALICE, COLLECTION.request, 'r2', {
-			kind: 'create',
-			profile: { name: 'A', kind: 'solo', genres: ['x'], location: { city: 'c', country: 'DE' } },
+			kind: 'list',
+			listing: { subject: `at://${ALICE}/${COLLECTION.profile}/self` },
 			createdAt: now
 		});
 		await project({
@@ -606,8 +606,8 @@ describe('createProjections', () => {
 		const p1 = 'at://did:plc:root/computer.localnetwork.project/p1';
 
 		await upsert(t.spaces.staff, ROOT, COLLECTION.request, 'r1', {
-			kind: 'create',
-			profile: { name: 'A', kind: 'solo', genres: ['x'], location: { city: 'c', country: 'DE' } },
+			kind: 'list',
+			listing: { subject: `at://${ALICE}/${COLLECTION.profile}/self` },
 			createdAt: now
 		});
 		expect(await t.requests.byKey(ROOT, 'r1')).toBeNull();
@@ -1047,8 +1047,8 @@ describe('createProjections', () => {
 		it('changes nothing for a record its author has no say over, whatever it holds', async () => {
 			const request = `${t.spaces.moderation}/${ALICE}/${COLLECTION.request}/3req`;
 			await upsert(t.spaces.moderation, ALICE, COLLECTION.request, '3req', {
-				kind: 'create',
-				profile: { name: 'A', kind: 'solo', genres: ['x'], location: { city: 'c', country: 'DE' } },
+				kind: 'list',
+				listing: { subject: `at://${ALICE}/${COLLECTION.profile}/self` },
 				createdAt: new Date().toISOString()
 			});
 

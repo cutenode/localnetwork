@@ -2973,6 +2973,90 @@
       }
     },
     {
+      "name": "profile.unpublish.plan",
+      "kind": "plan",
+      "pair": "profile.unpublish.apply",
+      "operation": "profile.unpublish",
+      "long_running": false,
+      "destructive": true,
+      "params": {
+        "$ref": "#/$defs/WriteOptions"
+      },
+      "result": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/UnpublishPlan"
+          },
+          {
+            "$ref": "#/$defs/PlanFields"
+          }
+        ]
+      }
+    },
+    {
+      "name": "profile.unpublish.apply",
+      "kind": "apply",
+      "pair": "profile.unpublish.plan",
+      "operation": "profile.unpublish",
+      "long_running": false,
+      "destructive": true,
+      "params": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/ApplyPlan"
+          },
+          {
+            "$ref": "#/$defs/WriteOptions"
+          }
+        ]
+      },
+      "result": {
+        "$ref": "#/$defs/Unpublished"
+      }
+    },
+    {
+      "name": "settings.unpublish.plan",
+      "kind": "plan",
+      "pair": "settings.unpublish.apply",
+      "operation": "settings.unpublish",
+      "long_running": false,
+      "destructive": true,
+      "params": {
+        "$ref": "#/$defs/WriteOptions"
+      },
+      "result": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/UnpublishPlan"
+          },
+          {
+            "$ref": "#/$defs/PlanFields"
+          }
+        ]
+      }
+    },
+    {
+      "name": "settings.unpublish.apply",
+      "kind": "apply",
+      "pair": "settings.unpublish.plan",
+      "operation": "settings.unpublish",
+      "long_running": false,
+      "destructive": true,
+      "params": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/ApplyPlan"
+          },
+          {
+            "$ref": "#/$defs/WriteOptions"
+          }
+        ]
+      },
+      "result": {
+        "$ref": "#/$defs/Unpublished"
+      }
+    },
+    {
       "name": "sets.list",
       "kind": "read",
       "long_running": false,
@@ -6294,6 +6378,7 @@
       "oneOf": [
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6315,6 +6400,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6335,6 +6421,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6368,6 +6455,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6388,6 +6476,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6430,6 +6519,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6467,6 +6557,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6499,6 +6590,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6540,6 +6632,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6567,6 +6660,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6588,6 +6682,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6609,6 +6704,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6644,6 +6740,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6664,6 +6761,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6685,6 +6783,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6702,6 +6801,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6727,6 +6827,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6762,6 +6863,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6786,6 +6888,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6805,7 +6908,91 @@
           "description": "Delete history lists, each the one with exactly its name and entries. The journal records\ndeleting history lists this way, so a replay leaves lists players recorded since, under a\nreused name too."
         },
         {
-          "$ref": "#/$defs/TagChange",
+          "oneOf": [
+            {
+              "type": "object",
+              "required": [
+                "action",
+                "tag",
+                "tracks"
+              ],
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "const": "add"
+                },
+                "tag": {
+                  "type": "string"
+                },
+                "tracks": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "action",
+                "tag",
+                "tracks"
+              ],
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "const": "remove"
+                },
+                "tag": {
+                  "type": "string"
+                },
+                "tracks": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "action",
+                "tag",
+                "to"
+              ],
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "const": "rename"
+                },
+                "tag": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "action",
+                "tag"
+              ],
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "const": "delete"
+                },
+                "tag": {
+                  "type": "string"
+                }
+              }
+            }
+          ],
+          "description": "A My Tag edit (see [`crate::tags`]), its tracks named by file. `tags` edits are recorded\nthis way too.",
           "type": "object",
           "properties": {
             "op": {
@@ -6816,10 +7003,11 @@
           "required": [
             "op"
           ],
-          "description": "A My Tag edit (see [`crate::tags`]), its tracks named by file. `tags` edits are recorded\nthis way too."
+          "unevaluatedProperties": false
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6844,6 +7032,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6865,6 +7054,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6916,6 +7106,7 @@
     },
     "TrackSelector": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "ids": {
           "type": "array",
@@ -6971,6 +7162,7 @@
     },
     "TrackFields": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "title": {
           "type": [
@@ -7139,6 +7331,7 @@
     },
     "AudioFile": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "size": {
           "type": "integer",
@@ -7176,6 +7369,7 @@
     },
     "HistoryListName": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "name": {
           "type": "string"
@@ -7193,93 +7387,6 @@
         "tracks"
       ],
       "description": "A history list as the journal names it."
-    },
-    "TagChange": {
-      "oneOf": [
-        {
-          "type": "object",
-          "properties": {
-            "action": {
-              "type": "string",
-              "const": "add"
-            },
-            "tag": {
-              "type": "string"
-            },
-            "tracks": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          },
-          "required": [
-            "action",
-            "tag",
-            "tracks"
-          ]
-        },
-        {
-          "type": "object",
-          "properties": {
-            "action": {
-              "type": "string",
-              "const": "remove"
-            },
-            "tag": {
-              "type": "string"
-            },
-            "tracks": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          },
-          "required": [
-            "action",
-            "tag",
-            "tracks"
-          ]
-        },
-        {
-          "type": "object",
-          "properties": {
-            "action": {
-              "type": "string",
-              "const": "rename"
-            },
-            "tag": {
-              "type": "string"
-            },
-            "to": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "action",
-            "tag",
-            "to"
-          ]
-        },
-        {
-          "type": "object",
-          "properties": {
-            "action": {
-              "type": "string",
-              "const": "delete"
-            },
-            "tag": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "action",
-            "tag"
-          ]
-        }
-      ],
-      "description": "A My Tag edit as the drive's journal records it (see [`crate::edit::journal`]): tracks by\ntheir audio files (device paths), so a replay on a later export, where ids differ, finds them."
     },
     "CueChange": {
       "oneOf": [
@@ -7345,6 +7452,7 @@
                   "type": "string"
                 }
               },
+              "additionalProperties": false,
               "required": [
                 "from"
               ]
@@ -7369,6 +7477,7 @@
                   "format": "int32"
                 }
               },
+              "additionalProperties": false,
               "required": [
                 "from",
                 "shift_ms"
@@ -7398,6 +7507,7 @@
     },
     "SetCue": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "hot_cue": {
           "anyOf": [
@@ -7485,6 +7595,7 @@
     },
     "UpdateCue": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "cue": {
           "$ref": "#/$defs/CueRef"
@@ -7545,6 +7656,7 @@
     },
     "AutoCues": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "style": {
           "$ref": "#/$defs/CueStyle"
@@ -7630,6 +7742,7 @@
     },
     "Beat": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "beat_number": {
           "type": "integer",
@@ -7659,6 +7772,7 @@
     },
     "SongStructure": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "mood": {
           "$ref": "#/$defs/Mood",
@@ -7700,6 +7814,7 @@
     },
     "Phrase": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "kind": {
           "$ref": "#/$defs/PhraseKind",
@@ -8100,6 +8215,7 @@
     },
     "Transcode": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "players": {
           "type": "array",
@@ -8508,30 +8624,88 @@
     "CueOp": {
       "oneOf": [
         {
-          "$ref": "#/$defs/SetCue",
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
               "const": "set"
+            },
+            "hot_cue": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/HotCue"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The hot cue slot; a memory cue when absent."
+            },
+            "at": {
+              "$ref": "#/$defs/CuePosition"
+            },
+            "snap": {
+              "type": "boolean",
+              "description": "Move a time to the nearest beat of the grid."
+            },
+            "loop_beats": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double",
+              "description": "Make it a loop this many beats long (a whole number, or 0.5, 0.25...)."
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "color": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "See [`set_color`]."
             }
           },
           "required": [
-            "op"
-          ]
+            "op",
+            "at"
+          ],
+          "description": "Add a cue, or replace the hot cue in its slot (or the memory cue at its position). A replaced\ncue keeps its name and colour unless new ones are given."
         },
         {
-          "$ref": "#/$defs/UpdateCue",
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
               "const": "update"
+            },
+            "cue": {
+              "$ref": "#/$defs/CueRef"
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "color": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "required": [
-            "op"
-          ]
+            "op",
+            "cue"
+          ],
+          "description": "Rename and/or recolour cues (`\"\"` clears a name, `\"none\"` a colour)."
         },
         {
           "type": "object",
@@ -8569,16 +8743,24 @@
           "description": "Replace the selected tracks' cues with a copy of one other track's."
         },
         {
-          "$ref": "#/$defs/AutoCues",
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
               "const": "auto"
+            },
+            "style": {
+              "$ref": "#/$defs/CueStyle"
+            },
+            "overwrite": {
+              "type": "boolean",
+              "description": "Replace hot cues already in the slots the style uses (by letter). Without it they're kept\nand the style's cue there is left out. A memory cue within a bar of the first downbeat is\nthe track's first cue either way, and is never replaced."
             }
           },
           "required": [
-            "op"
+            "op",
+            "style"
           ],
           "description": "Place the cues a style puts on each track, from its own beat grid and phrases."
         }
@@ -11893,6 +12075,7 @@
     },
     "QueueExport": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "playlist": {
           "type": "string",
@@ -12096,6 +12279,7 @@
     },
     "AccountId": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "plugin": {
           "type": "string"
@@ -13159,6 +13343,7 @@
     },
     "TrackMetadata": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "title": {
           "type": [
@@ -13788,6 +13973,7 @@
     },
     "LibrarySummary": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "tracks": {
           "type": "integer",
@@ -14272,6 +14458,7 @@
     },
     "SnapshotSource": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive_id": {
           "type": [
@@ -16114,6 +16301,7 @@
     },
     "BackupInfo": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "id": {
           "type": "string"
@@ -16421,6 +16609,7 @@
     },
     "PhraseOutput": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "kind": {
           "$ref": "#/$defs/PhraseKind",
@@ -16461,6 +16650,7 @@
     },
     "JournalEntry": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "at": {
           "type": "string",
@@ -16568,6 +16758,16 @@
     },
     "UndoableBackup": {
       "type": "object",
+      "required": [
+        "id",
+        "created",
+        "reason",
+        "files",
+        "seq",
+        "audio",
+        "journal",
+        "next"
+      ],
       "properties": {
         "id": {
           "type": "string"
@@ -16654,20 +16854,11 @@
           "type": "boolean",
           "description": "It's the one `undo` puts back."
         }
-      },
-      "required": [
-        "id",
-        "created",
-        "reason",
-        "files",
-        "seq",
-        "audio",
-        "journal",
-        "next"
-      ]
+      }
     },
     "EmbedBackup": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "id": {
           "type": "string"
@@ -16697,6 +16888,7 @@
     },
     "EmbeddedFile": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "path": {
           "type": "string",
@@ -18107,6 +18299,7 @@
     },
     "LibraryRecord": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "id": {
           "type": "string",
@@ -18144,6 +18337,7 @@
     },
     "CopyRecord": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "path": {
           "type": "string"
@@ -18507,6 +18701,7 @@
     },
     "CopyStatus": {
       "type": "object",
+      "description": "A copy the store made, and how it stands now.",
       "properties": {
         "path": {
           "type": "string"
@@ -18596,11 +18791,11 @@
         "bytes",
         "available",
         "up_to_date"
-      ],
-      "description": "A copy the store made, and how it stands now."
+      ]
     },
     "SnapshotLabel": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "name": {
           "type": "string"
@@ -19084,6 +19279,7 @@
     },
     "SmartPlaylists": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "playlists": {
           "type": "array",
@@ -19099,6 +19295,7 @@
     },
     "SmartPlaylist": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "path": {
           "type": "string",
@@ -19668,6 +19865,7 @@
       "oneOf": [
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -19690,6 +19888,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -19710,6 +19909,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -19745,6 +19945,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -19765,6 +19966,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -19810,6 +20012,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -19849,6 +20052,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -19881,6 +20085,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -19925,6 +20130,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -19952,6 +20158,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -19973,6 +20180,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -19995,6 +20203,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -20032,6 +20241,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -20052,6 +20262,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -20074,6 +20285,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -20091,6 +20303,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -20117,6 +20330,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -20152,6 +20366,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -20178,6 +20393,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -20197,7 +20413,91 @@
           "description": "Delete history lists, each the one with exactly its name and entries. The journal records\ndeleting history lists this way, so a replay leaves lists players recorded since, under a\nreused name too."
         },
         {
-          "$ref": "#/$defs/TagChange",
+          "oneOf": [
+            {
+              "type": "object",
+              "required": [
+                "action",
+                "tag",
+                "tracks"
+              ],
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "const": "add"
+                },
+                "tag": {
+                  "type": "string"
+                },
+                "tracks": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "action",
+                "tag",
+                "tracks"
+              ],
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "const": "remove"
+                },
+                "tag": {
+                  "type": "string"
+                },
+                "tracks": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "action",
+                "tag",
+                "to"
+              ],
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "const": "rename"
+                },
+                "tag": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "action",
+                "tag"
+              ],
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "const": "delete"
+                },
+                "tag": {
+                  "type": "string"
+                }
+              }
+            }
+          ],
+          "description": "A My Tag edit (see [`crate::tags`]), its tracks named by file. `tags` edits are recorded\nthis way too.",
           "type": "object",
           "properties": {
             "op": {
@@ -20208,10 +20508,11 @@
           "required": [
             "op"
           ],
-          "description": "A My Tag edit (see [`crate::tags`]), its tracks named by file. `tags` edits are recorded\nthis way too."
+          "unevaluatedProperties": false
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -20236,6 +20537,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -20257,6 +20559,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -20857,6 +21160,7 @@
     },
     "CollectionWrite": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "written": {
           "type": "integer",
@@ -21204,6 +21508,7 @@
     },
     "SettingsProfile": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "base": {
           "type": "object",
@@ -21229,6 +21534,7 @@
     },
     "DriveOverrides": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "name": {
           "type": "string",
@@ -21602,6 +21908,7 @@
     },
     "SettingsExport": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "version": {
           "type": "integer",
@@ -26586,6 +26893,7 @@
     },
     "ProfilePrefs": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "sections": {
           "type": [
@@ -27238,6 +27546,7 @@
     },
     "Set": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "id": {
           "type": "string",
@@ -27364,6 +27673,7 @@
     },
     "Partner": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "name": {
           "type": "string"
@@ -27383,6 +27693,7 @@
     },
     "SetLink": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "uri": {
           "type": "string",
@@ -27428,6 +27739,7 @@
     },
     "SetRecording": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "path": {
           "type": "string"
@@ -27447,6 +27759,7 @@
     },
     "SetEntry": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "title": {
           "type": "string"
@@ -27540,6 +27853,7 @@
     },
     "MusicBrainzIds": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "recording": {
           "type": [
@@ -27891,6 +28205,7 @@
     },
     "ImportedSession": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "id": {
           "type": "string",
@@ -27930,6 +28245,7 @@
     },
     "TimedPlay": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "entry": {
           "$ref": "#/$defs/SetEntry"
@@ -27961,6 +28277,7 @@
     },
     "IndexReport": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "tracks": {
           "type": "integer",
@@ -28020,6 +28337,20 @@
     },
     "IdentifiedMix": {
       "type": "object",
+      "required": [
+        "mix",
+        "drive",
+        "library",
+        "plays",
+        "transitions",
+        "unidentified",
+        "coverage",
+        "waveform",
+        "tempo_range",
+        "analysed_at",
+        "elapsed_secs",
+        "audio"
+      ],
       "properties": {
         "mix": {
           "$ref": "#/$defs/MixInfo"
@@ -28098,24 +28429,11 @@
           "description": "The id the report is kept under in the store's reports (`mix.reports.get`), when saved."
         }
       },
-      "required": [
-        "mix",
-        "drive",
-        "library",
-        "plays",
-        "transitions",
-        "unidentified",
-        "coverage",
-        "waveform",
-        "tempo_range",
-        "analysed_at",
-        "elapsed_secs",
-        "audio"
-      ],
       "description": "A mix's report with what a front end needs to show it and follow along."
     },
     "MixInfo": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "path": {
           "type": "string"
@@ -28204,6 +28522,7 @@
     },
     "Label": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "start": {
           "type": "number",
@@ -28243,7 +28562,8 @@
           "required": [
             "kind",
             "path"
-          ]
+          ],
+          "additionalProperties": false
         },
         {
           "type": "object",
@@ -28260,6 +28580,7 @@
             "kind",
             "path"
           ],
+          "additionalProperties": false,
           "description": "An image found next to the recording."
         },
         {
@@ -28277,12 +28598,14 @@
             "kind",
             "path"
           ],
+          "additionalProperties": false,
           "description": "An image the DJ gave for it."
         }
       ]
     },
     "Play": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "track": {
           "$ref": "#/$defs/Track"
@@ -28429,6 +28752,7 @@
     },
     "PlayLine": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "start": {
           "type": "number",
@@ -28455,6 +28779,7 @@
     },
     "Alternate": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "track_id": {
           "type": "integer",
@@ -28481,6 +28806,7 @@
     },
     "Transition": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "from": {
           "type": "integer",
@@ -28531,6 +28857,7 @@
     },
     "Span": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "start": {
           "type": "number",
@@ -28549,6 +28876,7 @@
     },
     "MixWaveform": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "columns_per_sec": {
           "type": "number",
@@ -28603,6 +28931,7 @@
     },
     "PlayExtras": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "art": {
           "type": [
@@ -28649,6 +28978,7 @@
     },
     "PhraseSpan": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "start": {
           "type": "number",
@@ -28671,6 +29001,7 @@
     },
     "CueMark": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "t": {
           "type": "number",
@@ -28697,6 +29028,7 @@
     },
     "ShownField": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "label": {
           "type": "string",
@@ -29278,6 +29610,7 @@
     },
     "SavedReport": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "id": {
           "type": "string",
@@ -29564,6 +29897,7 @@
     },
     "DriveLog": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "first_seen": {
           "type": [
@@ -29637,6 +29971,7 @@
     },
     "CheckEntry": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "at": {
           "type": "string",
@@ -29657,6 +29992,7 @@
     },
     "FleetProblem": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "at": {
           "type": "string",
@@ -29967,6 +30303,7 @@
     },
     "DriveRecord": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "id": {
           "type": "string",
@@ -30464,6 +30801,7 @@
     },
     "TranscodeOutput": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "players": {
           "type": "array",
@@ -36690,6 +37028,11 @@
           "type": "string",
           "const": "missing_param",
           "description": "A parameter it needs is missing (`fields.param`)."
+        },
+        {
+          "type": "string",
+          "const": "syntax",
+          "description": "Text it was given can't be read (a filter, a sort order, a plugin given as\nMANIFEST:PROGRAM): fix it and ask again."
         },
         {
           "type": "string",

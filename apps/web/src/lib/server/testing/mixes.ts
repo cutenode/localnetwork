@@ -1,27 +1,18 @@
 import { sampleReport } from '#lib/mix/sample.ts';
 import { COLLECTION } from '#lib/nsid.ts';
 import type { Mix } from '#lib/types.ts';
-import type { ResolvedIdentity } from '../atproto/identity';
 import { silentLogger } from '../logger';
 import { PlyrClient } from '../plyr';
-import { RateLimiter } from '../rate-limit';
 import { RecordingService } from '../services/recordings';
-import { PUBLIC_URL } from './core';
-import { DJ, STRANGER } from './press-kits';
-import { projectServices } from './projects';
-
-/** The accounts' handles, verified both ways, as the identity resolver reports them. */
-const HANDLES = new Map([
-	[DJ, 'dj.test'],
-	[STRANGER, 'stranger.test']
-]);
+import { BERLIN } from './performers';
+import { DJ, kitPageApp, pressKitServices } from './press-kits';
 
 /**
- * Services for a DJ's mix pages: DJ's profile as Neon Tide, a DJ in Berlin, with three mixes: two with a tracklist, the
- * second linking DJ's set `set`, and one without. Their tracklists are in their own repo.
+ * Services for a DJ's mix pages: Neon Tide (DJ under their own name; see pressKitServices) with three mixes: two with a
+ * tracklist, the second linking DJ's set `set`, and one without. Their tracklists are in their own repo.
  */
 export async function mixPageServices() {
-	const f = await projectServices();
+	const f = await pressKitServices();
 	const { t } = f;
 
 	const set = await t.net.client(DJ).putRecord({
@@ -48,12 +39,12 @@ export async function mixPageServices() {
 	const tracklists = [tracklist, tracklist];
 
 	await t.profiles.save(await t.viewer(DJ), {
-		basics: { name: 'Neon Tide', location: { city: 'Berlin', country: 'DE' } },
+		basics: { name: 'Neon Tide', location: BERLIN },
 		performer,
 		takesInquiries: true,
 		avatar: 'keep',
 		tracklists,
-		swap: null
+		swap: (await t.profiles.get(DJ))!.cid
 	});
 
 	return {
@@ -63,28 +54,9 @@ export async function mixPageServices() {
 		async mixes(): Promise<Mix[]> {
 			return (await t.profiles.get(DJ))?.record.performer?.mixes ?? [];
 		},
-		/**
-		 * The app as the mix pages read it: the services, with an identity resolver over the accounts' handles, the site's
-		 * address, and a plyr.fm that has no tracks.
-		 */
+		/** The app as the mix pages read it, with a plyr.fm that has no tracks. */
 		app: () => ({
-			...t,
-			config: { publicUrl: PUBLIC_URL },
-			identity: {
-				resolve: async (did: string): Promise<ResolvedIdentity> => {
-					if (!HANDLES.has(did)) throw new Error(`could not resolve ${did}`);
-
-					return {
-						did,
-						handle: HANDLES.get(did) ?? null,
-						pds: 'https://pds.test',
-						signingKey: 'did:key:z',
-						kemKey: null
-					};
-				},
-				resolveHandle: async (handle: string) => [...HANDLES].find(([, known]) => known === handle)?.[0] ?? null
-			},
-			limits: { profileMisses: new RateLimiter(30, 30 / 600) },
+			...kitPageApp(t),
 			recordings: new RecordingService(
 				t.indexedRepo,
 				new PlyrClient(silentLogger, async () => new Response('{}', { status: 404 })),

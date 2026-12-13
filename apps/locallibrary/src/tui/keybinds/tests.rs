@@ -10,13 +10,13 @@ use ratatui::crossterm::event::{KeyCode, KeyModifiers, MouseEventKind};
 use serde_json::json;
 
 use super::*;
-#[cfg(feature = "account")]
-use crate::tui::app::testing::signed_in;
 use crate::tui::app::testing::{
     LEFT, app_on, app_with, key, last_message, library, mouse, plugged, plugins_once, press, wait,
 };
+#[cfg(feature = "account")]
+use crate::tui::app::testing::{publishing_on, signed_in};
 use crate::tui::app::{Focus, View};
-use crate::tui::keymap::Scope;
+use crate::tui::keymap::{Modifiers, Scope};
 
 #[cfg(feature = "account")]
 use crate::{mock_pds, session};
@@ -62,6 +62,64 @@ fn remapped_through_the_screen_then_pressed() {
     assert_ne!(app.show_details, shown, "] does it");
     press(&mut app, "i");
     assert_ne!(app.show_details, shown, "i does nothing now");
+}
+
+/// Alt and a letter is kept as `alt-` and does the action. Where option types characters, the
+/// character it sent is what's kept, never `alt-`.
+#[test]
+fn alt_keys_are_kept_as_the_terminal_sent_them() {
+    let (mut app, _dir) = app_with(library());
+    app.focus = Focus::Tracks;
+    capturing(&mut app, "library.info");
+    app.on_key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::ALT));
+    press(&mut app, "\n\u{1b}");
+    capturing(&mut app, "library.sort");
+    press(&mut app, "˚\n\u{1b}");
+    assert_eq!(
+        (&kept(&app).keys["library.info"], &kept(&app).keys["library.sort"]),
+        (&vec!["alt-k".into()], &vec!["˚".into()])
+    );
+    let shown = app.show_details;
+    app.on_key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::ALT));
+    assert_ne!(app.show_details, shown, "alt-k does it");
+    press(&mut app, "k");
+    assert_ne!(app.show_details, shown, "k alone doesn't");
+}
+
+/// A `mod-` key answers to cmd on a terminal that reports cmd, and to ctrl on one that doesn't,
+/// named as it works there.
+#[test]
+fn a_mod_key_is_cmd_where_cmd_is_read_and_ctrl_elsewhere() {
+    let (mut app, _dir) = app_with(library());
+    app.focus = Focus::Tracks;
+    keybinds::save(&app.store_root, &binds(&[("library.info", &["mod-j"])])).unwrap();
+    app.load_keybinds();
+    let [ctrl_j, cmd_j] = [KeyModifiers::CONTROL, KeyModifiers::SUPER].map(|m| KeyEvent::new(KeyCode::Char('j'), m));
+    for (cmd, does, doesnt, name) in [(false, ctrl_j, cmd_j, "ctrl-j"), (true, cmd_j, ctrl_j, "cmd-j")] {
+        effective::hold(Modifiers { mac: true, cmd, option: false });
+        assert_eq!(effective::current().keys(Act::Details).iter().map(K::name).collect::<Vec<_>>(), [name]);
+        let shown = app.show_details;
+        app.on_key(doesnt);
+        assert_eq!(app.show_details, shown, "{doesnt:?} doesn't do it");
+        app.on_key(does);
+        assert_ne!(app.show_details, shown, "{name} does it");
+    }
+}
+
+/// Where cmd is read, cmd and a letter is kept as `mod-`, but the terminal apps' own cmd shortcuts
+/// are refused, saying why.
+#[test]
+fn cmd_keys_are_kept_as_mod_but_the_terminals_own_are_refused() {
+    let (mut app, _dir) = app_with(library());
+    effective::hold(Modifiers { mac: true, cmd: true, option: true });
+    capturing(&mut app, "library.info");
+    app.on_key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::SUPER));
+    let Some(Stage::Answer(a)) = app.keys.as_ref().map(|k| &k.stage) else { panic!("{:?}", app.keys) };
+    assert_eq!(a.verdict, Verdict::Refused("cmd-q quits the terminal".into()));
+    press(&mut app, "\n");
+    app.on_key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::SUPER));
+    press(&mut app, "\n");
+    assert_eq!(kept(&app).keys["library.info"], ["mod-j"]);
 }
 
 /// Esc goes back a step: from the answer to the list, from waiting for a key to the list, and
@@ -194,10 +252,10 @@ fn the_azerty_keys_go_on_the_digit_row() {
 #[test]
 fn the_keys_are_read_at_the_start_and_an_unreadable_file_kept() {
     let (mut app, _dir) = app_with(library());
-    keybinds::save(&app.store_root, &binds(&[("playback.next", &["]"]), ("playback.stop", &["alt-x"])])).unwrap();
+    keybinds::save(&app.store_root, &binds(&[("playback.next", &["]"]), ("playback.stop", &["mod-q"])])).unwrap();
     app.load_keybinds();
     assert_eq!(effective::current().keys(Act::Next), [K::Ch(']')]);
-    assert_eq!(last_message(&app), "keybinds.json: playback.stop: \"alt-x\": the player doesn't take alt- keys");
+    assert_eq!(last_message(&app), "keybinds.json: playback.stop: cmd-q quits the terminal");
 
     let (mut app, _dir) = app_with(library());
     let file = locallibrary::store::player_dir(&app.store_root).unwrap().join(locallibrary::store::KEYBINDS_FILE);
@@ -274,6 +332,19 @@ fn signing_in_installs_the_published_keys() {
     assert_eq!(last_message(&app), "loaded your keys from @dj.example.com");
 }
 
+/// Signing in while publishing isn't available yet says nothing and leaves the keys here as they are.
+#[cfg(feature = "account")]
+#[test]
+fn signing_in_before_publishing_is_available_says_nothing() {
+    let (mut app, _dir) = app_with(library());
+    app.profile.account.info = Some(signed_in());
+    let (said, keys) = (app.log.len(), app.keybinds.clone());
+    app.on_keys_event(KeysEvent::AfterSignIn(Ok(locallibrary::api::AfterSignIn::Unavailable)));
+    assert_eq!(app.log.len(), said, "{:?}", app.log.back());
+    assert!(!app.publishing.published);
+    assert_eq!(app.keybinds, keys);
+}
+
 /// A session from before the player published keys is told once to sign in again.
 #[cfg(feature = "account")]
 #[test]
@@ -306,16 +377,16 @@ fn the_wheel_moves_and_a_click_steps_back() {
 }
 
 /// What's said of a key the player can't take while waiting for one.
-const NOT_TAKEN: &str = "the player doesn't take that key (alt- keys aren't kept)";
+const NOT_TAKEN: &str = "the player doesn't take that key";
 
-/// Waiting for a key, one the player can't take (a key with no name, or alt held) is said, and
-/// it goes on waiting.
+/// Waiting for a key, one the player can't take (a key with no name, or alt and a key that isn't a
+/// letter) is said, and it goes on waiting.
 #[test]
 fn a_key_the_player_cant_take_is_said_and_it_waits_on() {
     let (mut app, _dir) = app_with(library());
     capturing(&mut app, "library.info");
     key(&mut app, KeyCode::CapsLock);
-    app.on_key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::ALT));
+    app.on_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::ALT));
     assert_eq!(app.log.iter().filter(|(m, ..)| m == NOT_TAKEN).count(), 2);
     assert!(matches!(app.keys.as_ref().unwrap().stage, Stage::Capture { act: Act::Details }), "{:?}", app.keys);
 }
@@ -646,6 +717,7 @@ fn signing_in_when_the_directory_cant_be_reached_says_so() {
     let closed = format!("http://{}", std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap());
     directory_at(&closed);
     let (mut app, _dir) = app_with(library());
+    publishing_on(&app);
     signs_in(&mut app, &closed);
     let failed = |a: &App| a.log.iter().any(|(m, ..)| m.starts_with("your published keys couldn't be read: "));
     wait(&mut app, failed);
@@ -675,6 +747,9 @@ fn prop_signing_in_settles_the_keys_here_and_the_accounts(tc: hegel::TestCase) {
         pds.put(session::DID, locallibrary::atmosphere::lexicon::KEYBINDS, "self", record(k));
     }
     let (mut app, _dir) = app_with(library());
+    if !reachable {
+        publishing_on(&app);
+    }
     if let Some(k) = here {
         app.set_keybinds(binds(&[("playback.next", &[k])]));
     }

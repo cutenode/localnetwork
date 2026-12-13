@@ -5,7 +5,6 @@ Listings, moderation, search, the planner and booking threads. The rest are list
 - [Profiles and DJ listings](#profiles-and-dj-listings)
 - [Moderation requests](#moderation-requests)
 - [Request lifecycle](#request-lifecycle)
-- [Performer status](#performer-status)
 - [Search and the show matcher](#search-and-the-show-matcher)
 - [Planner flow](#planner-flow)
 - [Booking inquiry](#booking-inquiry)
@@ -34,7 +33,7 @@ Source: [`src/lib/server/services/profiles.ts`](../../src/lib/server/services/pr
 
 ## Moderation requests
 
-A request from filing to decision. `create`, `claim` and `update` publish a performer; `list` lists a DJ; a `claim` on a venue makes the claimant an owner; a `claim` on an unclaimed DJ gives the DJ to the claimant.
+A request from filing to decision. `list` lists a DJ; a `claim` on a venue makes the claimant an owner; a `claim` on an unclaimed DJ gives the DJ to the claimant.
 
 ```mermaid
 sequenceDiagram
@@ -44,21 +43,19 @@ sequenceDiagram
   participant T as Staff
   participant P as Root's repo
   R->>A: Send the form
-  A->>S: Request in their repo,<br/>files as blobs
+  A->>S: Request in their repo
   Note over A,S: Without spaces, the root files it<br/>with onBehalfOf
   A->>A: Index it,<br/>audit request.submit
   T->>A: Open /admin/requests/[did]/[rkey]
-  A->>S: Read proposed files<br/>with the space credential
   T->>A: Decide
   alt Approved
-    A->>S: Copy and check<br/>avatar and tracklists
-    A->>P: Publish the performer<br/>or the DJ listing, add a venue's<br/>owner, or mark an unclaimed DJ claimed
+    A->>P: List the DJ, add a venue's owner,<br/>or mark an unclaimed DJ claimed
   end
   A->>S: Root writes the decision
   A->>A: Audit the decision
 ```
 
-Source: [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts), [`src/routes/admin/requests/[did]/[rkey]/+page.server.ts`](../../src/routes/admin/requests/[did]/[rkey]/+page.server.ts), [`src/routes/dashboard/projects/new/+page.server.ts`](../../src/routes/dashboard/projects/new/+page.server.ts), [`src/routes/dashboard/claim/[slug]/+page.server.ts`](../../src/routes/dashboard/claim/[slug]/+page.server.ts), [`src/routes/dashboard/claim/dj/[rkey]/+page.server.ts`](../../src/routes/dashboard/claim/dj/[rkey]/+page.server.ts), [`src/routes/dashboard/venues/[key]/claim/+page.server.ts`](../../src/routes/dashboard/venues/[key]/claim/+page.server.ts)
+Source: [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts), [`src/routes/admin/requests/[did]/[rkey]/+page.server.ts`](../../src/routes/admin/requests/[did]/[rkey]/+page.server.ts), [`src/routes/dashboard/claim/dj/[rkey]/+page.server.ts`](../../src/routes/dashboard/claim/dj/[rkey]/+page.server.ts), [`src/routes/dashboard/venues/[key]/claim/+page.server.ts`](../../src/routes/dashboard/venues/[key]/claim/+page.server.ts)
 
 ## Request lifecycle
 
@@ -81,45 +78,25 @@ stateDiagram-v2
 
 Source: [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts), [`src/lib/server/sync/projections.ts`](../../src/lib/server/sync/projections.ts), [`src/lib/server/db/schema.ts`](../../src/lib/server/db/schema.ts)
 
-## Performer status
-
-The `status` on a `computer.localnetwork.project` record. Moderators can hide and show a performer; only admins can archive.
-
-```mermaid
-stateDiagram-v2
-  [*] --> active: request approved, or an admin adds it
-  active --> hidden: staff
-  hidden --> active: staff
-  active --> archived: admin
-  hidden --> archived: admin
-  archived --> active: staff
-  archived --> hidden: staff
-```
-
-Source: [`src/lib/server/services/project-admin.ts`](../../src/lib/server/services/project-admin.ts), [`src/lib/types.ts`](../../src/lib/types.ts), [`src/routes/admin/projects/[slug]/+page.server.ts`](../../src/routes/admin/projects/[slug]/+page.server.ts)
-
 ## Search and the show matcher
 
 How a promoter finds a performer and starts a booking.
 
 ```mermaid
 flowchart TD
-  Find["/djs: Find DJs"] --> Search["searchPerformers:<br/>active performers and listed DJs"]
-  Match["/match: describe the night"] --> Rank["matchProjects: ranked,<br/>with reason codes"]
+  Find["/djs: Find DJs"] --> Search["searchPerformers:<br/>listed DJs"]
+  Match["/match: describe the night"] --> Rank["matchPerformers: ranked,<br/>with reason codes"]
   City["City search"] --> Places["/api/places, cached in SQLite"]
   Places --> Find
   Places --> Match
   City -- "typed, not picked" --> Lookup["/djs looks it up once,<br/>same cache"]
   Lookup --> Search
   Search --> Dj["/@[handle] for a listed DJ"]
-  Search --> Page["/projects/[slug]"]
-  Rank --> Page
+  Rank --> Dj
   Rank --> Dated["Inquire from a result:<br/>/dashboard/bookings/new with the night's date"]
   Rank --> Night["Save the night and ticked DJs<br/>as a planned show"]
-  Page --> Save["Save to the planner"]
-  Page --> Inquire["/dashboard/bookings/new"]
-  Dj -- "if they take inquiries" --> Inquire
-  Dj --> Save
+  Dj -- "if they take inquiries" --> Inquire["/dashboard/bookings/new"]
+  Dj --> Save["Save to the planner"]
 ```
 
 Source: [`src/routes/djs/+page.server.ts`](../../src/routes/djs/+page.server.ts), [`src/routes/match/+page.server.ts`](../../src/routes/match/+page.server.ts), [`src/lib/server/services/performers.ts`](../../src/lib/server/services/performers.ts), [`src/routes/@[handle]/+page.svelte`](../../src/routes/@[handle]/+page.svelte), [`src/lib/server/geocode.ts`](../../src/lib/server/geocode.ts), [`happyview/src/lib/directory.ts`](../../happyview/src/lib/directory.ts)

@@ -145,6 +145,15 @@ enum ProfileCommand {
         #[command(flatten)]
         browser: crate::browser::BrowserArgs,
     },
+    /// Take down the profile you published
+    #[cfg(feature = "account")]
+    Unpublish {
+        /// Show what would be taken down without taking it down
+        #[arg(long)]
+        dry_run: bool,
+        #[command(flatten)]
+        browser: crate::browser::BrowserArgs,
+    },
     /// The sections that can be published: whether the document includes each, and what it reveals
     Sections,
     /// Put sections in the document (e.g. `include artists library`)
@@ -253,6 +262,11 @@ pub fn run(args: ProfileArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
         #[cfg(feature = "account")]
         ProfileCommand::Publish { source, dry_run, browser } => {
             return crate::publish_cmd::profile_publish(store_path, &source.request(), dry_run, browser, out, ctx);
+        }
+        #[cfg(feature = "account")]
+        ProfileCommand::Unpublish { dry_run, browser } => {
+            let record = api::OwnRecord::Profile;
+            return crate::publish_cmd::own_unpublish(store_path, record, dry_run, browser, out, ctx);
         }
         ProfileCommand::Sections => {
             let on = crate::diff_cmd::read_or_empty(store_path, ProfilePrefs::load)?.published();

@@ -6,18 +6,18 @@
 
 	const { Story } = defineMeta({ title: 'Patterns/Performer card', component: PerformerCard, tags: ['autodocs'] });
 
-	const project: PerformerSummary = {
-		uri: 'at://did:plc:root/computer.localnetwork.project/1',
-		href: '/projects/saffron-social',
+	const full: PerformerSummary = {
+		uri: 'at://did:plc:saffron/computer.localnetwork.profile/self',
+		href: '/@saffron.test',
 		name: 'Saffron Social',
 		avatarUrl: null,
-		kind: 'Duo',
+		kind: 'Solo DJ',
 		place: 'Berlin, DE',
 		distanceKm: 3.2,
-		unclaimed: false,
 		tagline: 'Disco, boogie, and edits for daytime dancers',
 		genres: ['disco', 'boogie', 'edits', 'nu-disco'],
-		fee: 'Emerging'
+		fee: 'Emerging',
+		inquiries: true
 	};
 
 	const dj: PerformerSummary = {
@@ -28,16 +28,14 @@
 		kind: 'Solo DJ',
 		place: null,
 		distanceKm: null,
-		unclaimed: false,
 		genres: ['Techno', 'Ambient'],
-		fee: ''
+		fee: '',
+		inquiries: false
 	};
 </script>
 
-<Story name="A project" args={{ performer: project }} />
+<Story name="A listed DJ" args={{ performer: full }} />
 
 <Story name="A listed DJ with only what they filled in" args={{ performer: dj }} />
 
-<Story name="Unclaimed project" args={{ performer: { ...project, unclaimed: true, distanceKm: null } }} />
-
-<Story name="Phone, a project" args={{ performer: project }} globals={phone} />
+<Story name="Phone, a listed DJ" args={{ performer: full }} globals={phone} />

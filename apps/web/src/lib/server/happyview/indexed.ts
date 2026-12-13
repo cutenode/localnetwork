@@ -137,17 +137,17 @@ export class IndexedRepo {
 		return (await this.directory.query('listProofs', { actor: did })).records;
 	}
 
-	/** One account's records of `collection`, a page of 100 at a time, up to `pages` pages. */
+	/** One account's records of `collection`, a page of `limit` (100 by default) at a time, up to `pages` pages. */
 	async listAll(
 		did: string,
 		collection: string,
-		options: ReadOptions & { pages?: number } = {}
+		options: ReadOptions & { limit?: number; pages?: number } = {}
 	): Promise<DirectoryRecord[]> {
 		const records: DirectoryRecord[] = [];
 		let cursor: string | undefined;
 
 		for (let page = 0; page < (options.pages ?? Infinity); page++) {
-			const result = await this.listRecords(did, collection, { strict: options.strict, cursor });
+			const result = await this.listRecords(did, collection, { strict: options.strict, limit: options.limit, cursor });
 			records.push(...result.records);
 			cursor = result.cursor;
 

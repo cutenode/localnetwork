@@ -3,18 +3,17 @@ import { COLLECTION } from '#lib/nsid.ts';
 import { HappyViewClient } from '#lib/server/happyview/client.ts';
 import { silentLogger } from '#lib/server/logger.ts';
 import { SupportService } from '#lib/server/services/supports.ts';
-import { DJ } from '#lib/server/testing/press-kits.ts';
-import { projectServices } from '#lib/server/testing/projects.ts';
+import { DJ, pressKitServices } from '#lib/server/testing/press-kits.ts';
 import { callRoute, loadRoute, routeEvent } from '#lib/testing/route-event.ts';
 import type { PageServerData } from './$types';
 import { load } from './+page.server.ts';
 
 const MBID = '2a8e4f60-1c3b-4d7e-9a05-6b1f0c2d3e41';
 
-let f: Awaited<ReturnType<typeof projectServices>>;
+let f: Awaited<ReturnType<typeof pressKitServices>>;
 
 beforeEach(async () => {
-	f = await projectServices();
+	f = await pressKitServices();
 	// A set by Neon Tide's manager, playing a track by Ferrule, credited by MusicBrainz ID.
 	await f.t.net.client(DJ).putRecord({
 		collection: COLLECTION.djSet,

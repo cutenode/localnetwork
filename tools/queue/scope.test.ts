@@ -1,5 +1,5 @@
 // What ci.yml's scope step decides about macOS, Windows and the rest of what waits for the merge
-// queue (LOC-1327), and about CodeQL (LOC-1349), from the step's own script.
+// queue (LOC-1327), and about CodeQL (LOC-1349, LOC-1465), from the step's own script.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -96,7 +96,7 @@ describe.skipIf(bash < 4)('the scope step', () => {
 		outputs({ EVENT: 'pull_request', ...env }, filters).includes('locallibrary_release=true');
 
 	it('measures a pull request that changes what the release budgets measure, and its group (LOC-1407)', () => {
-		expect(measures({}, ['locallibrary_release'])).toBe(true);
+		expect(measures({}, ['locallibrary_release', 'locallibrary_release_code'])).toBe(true);
 		expect(outputs({ EVENT: 'merge_group' }, ['locallibrary_release'])).toContain('locallibrary_release=true');
 	});
 
@@ -104,10 +104,12 @@ describe.skipIf(bash < 4)('the scope step', () => {
 		expect(measures({}, ['locallibrary'])).toBe(false);
 		expect(measures({ QUEUE_CHECKS: 'true', ALL_OS: 'true' }, ['locallibrary'])).toBe(false);
 		expect(measures({}, ['ci'])).toBe(false);
+		// Only how the jobs are wired up, which its group measures (LOC-1456).
+		expect(measures({}, ['locallibrary_release'])).toBe(false);
 	});
 
 	it('measures no draft', () => {
-		expect(measures({ DRAFT: 'true' }, ['locallibrary_release'])).toBe(false);
+		expect(measures({ DRAFT: 'true' }, ['locallibrary_release', 'locallibrary_release_code'])).toBe(false);
 	});
 
 	/** What the step hands codeql.yml when `filters` matched: whether it runs, and what it reuses. */
@@ -117,13 +119,43 @@ describe.skipIf(bash < 4)('the scope step', () => {
 	it('runs CodeQL on a pull request into main, reusing the languages it leaves alone', () => {
 		expect(codeql({ EVENT: 'pull_request' }, ['codeql_rust'])).toEqual([
 			'codeql=true',
-			'codeql_unchanged=["javascript-typescript"]',
+			'codeql_unchanged=["actions","javascript-typescript"]',
 			'codeql_base='
+		]);
+		expect(codeql({ EVENT: 'pull_request' }, ['codeql_actions', 'codeql_javascript', 'codeql_rust'])).toContain(
+			'codeql_unchanged=[]'
+		);
+	});
+
+	/** What the step hands codeql.yml for a stacked pull request whose stack changed `stacked` since its merge base with main. */
+	const stack = (stacked: string[], filters: string[] = []) =>
+		codeql(
+			{
+				EVENT: 'pull_request',
+				BASE: 'bnb/below',
+				MAIN_BASE: 'merge-base',
+				STACK_FILTER: JSON.stringify(Object.fromEntries(stacked.map((name) => [name, 'true'])))
+			},
+			filters
+		);
+
+	it("runs CodeQL on a stacked pull request, reusing main's analysis of its merge base for the languages the stack leaves alone", () => {
+		expect(stack(['codeql_javascript'], ['codeql_javascript'])).toEqual([
+			'codeql=true',
+			'codeql_unchanged=["actions","rust"]',
+			'codeql_base=merge-base'
 		]);
 	});
 
-	it('runs CodeQL on a stacked pull request, analysing every language (LOC-1349)', () => {
-		expect(codeql({ EVENT: 'pull_request', BASE: 'bnb/below' }, ['codeql_rust'])).toEqual([
+	// The layer below changed Rust: the merge commit holds it, so Rust analyses, whatever this layer changed.
+	it('analyses a language the stack changed since its merge base with main, even one this layer leaves alone', () => {
+		expect(stack(['codeql_rust', 'codeql_javascript'], ['codeql_javascript'])).toContain(
+			'codeql_unchanged=["actions"]'
+		);
+	});
+
+	it('analyses every language of a stacked pull request whose merge base with main it has no word of (LOC-1349)', () => {
+		expect(codeql({ EVENT: 'pull_request', BASE: 'bnb/below' }, [])).toEqual([
 			'codeql=true',
 			'codeql_unchanged=[]',
 			'codeql_base='
@@ -140,7 +172,7 @@ describe.skipIf(bash < 4)('the scope step', () => {
 
 		expect(codeql(group, ['codeql_javascript'])).toEqual([
 			'codeql=true',
-			'codeql_unchanged=["rust"]',
+			'codeql_unchanged=["actions","rust"]',
 			'codeql_base=abc'
 		]);
 		expect(codeql({ EVENT: 'push', BASE: '' })).toEqual(['codeql=true', 'codeql_unchanged=[]', 'codeql_base=']);

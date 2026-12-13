@@ -1,10 +1,8 @@
 import { TID } from '@atproto/common-web';
 import type { JsonValue } from '@atproto/lex-json';
-import { type LatLng, toE6 } from '#lib/geo.ts';
-import { type MatchCriteria, type MatchResult, noteTexts } from '#lib/matching.ts';
+import type { LatLng } from '#lib/geo.ts';
 import { COLLECTION } from '#lib/nsid.ts';
 import { nameSlug } from '#lib/space-paths.ts';
-import { normalizeGenres } from '#lib/taxonomy/genres.ts';
 import type {
 	FieldChange,
 	ProjectDetails,
@@ -19,15 +17,15 @@ import { parsePublicRecordUri } from '../atproto/spaces';
 import { type Core, UserError } from '../core';
 import { nowIso, parseJson } from '../db';
 import type { BackfillFlags } from '../happyview/backfills';
-import { type DirectoryProject, type DirectoryStats, type HappyViewClient, QUERY_BYTES } from '../happyview/client';
+import type { DirectoryProject, HappyViewClient } from '../happyview/client';
 import { awaitIndexed, INDEX_WAIT_MS, IndexedRepo, reindex } from '../happyview/indexed';
-import { MANAGER_COLLECTIONS } from '../happyview/refresh';
+import { DJ_COLLECTIONS } from '../happyview/refresh';
 import { detailsText, editedLangs, sectionsText, withLangs } from '../langs';
 import type { PlyrClient } from '../plyr';
-import { truncateUtf8 } from '../utf8';
 import { diff } from './diff';
 import { ManagerSpaces } from './manager-spaces';
 import { withRecordings } from './mix-recordings';
+import { searchQuery } from './performers';
 import { SetService } from './sets';
 
 export type ProjectSearch = {
@@ -53,35 +51,6 @@ export type ProjectSearch = {
 };
 
 export type ProjectSearchResult = { items: ProjectView[]; total: number; page: number; pageSize: number };
-
-/**
- * The page asked for, and the directory params every performer search takes (searchProjects and searchPerformers):
- * words, place, the filters, sort, and paging.
- */
-export function searchQuery(params: ProjectSearch) {
-	const page = Math.max(1, params.page ?? 1);
-	const pageSize = Math.min(60, Math.max(1, params.pageSize ?? 24));
-
-	const query = {
-		q: params.q && truncateUtf8(params.q, QUERY_BYTES),
-		latE6: params.near && toE6(params.near.lat),
-		lngE6: params.near && toE6(params.near.lng),
-		radiusKm: params.radiusKm && Math.round(params.radiusKm),
-		// The directory normalizes genres itself. Doing it here keeps the list within the lexicon's limits.
-		genres: params.genres && normalizeGenres(params.genres, 20),
-		kinds: params.kinds,
-		formats: params.formats,
-		setTypes: params.setTypes,
-		feeTiers: params.feeTiers,
-		country: params.country,
-		unclaimed: params.unclaimed,
-		sort: params.sort,
-		limit: pageSize,
-		cursor: page > 1 ? String((page - 1) * pageSize) : undefined
-	};
-
-	return { page, pageSize, query };
-}
 
 const PROJECT_STATUSES: readonly ProjectStatus[] = ['active', 'hidden', 'archived'];
 
@@ -251,13 +220,6 @@ export class ProjectService {
 		return this.everyPage({ manager: did, includeInactive: true, sort: 'name' });
 	}
 
-	/** Every account that manages a project, in any status. */
-	async managers(): Promise<string[]> {
-		const projects = await this.everyPage({ includeInactive: true, sort: 'name' });
-
-		return [...new Set(projects.flatMap((project) => project.managers))];
-	}
-
 	/** Every project a search finds, page by page. */
 	private async everyPage(params: Omit<ProjectSearch, 'page' | 'pageSize'>): Promise<ProjectView[]> {
 		const items: ProjectView[] = [];
@@ -270,56 +232,19 @@ export class ProjectService {
 		}
 	}
 
-	async recent(limit = 8): Promise<ProjectView[]> {
-		return (await this.search({ sort: 'recent', pageSize: limit })).items;
-	}
-
-	/** Directory totals, plus the genres and cities of active projects, most common first. */
-	stats(): Promise<DirectoryStats> {
-		return this.directory.query('getStats');
-	}
-
 	async search(params: ProjectSearch): Promise<ProjectSearchResult> {
 		const { page, pageSize, query } = searchQuery(params);
 
 		const output = await this.directory.query('searchProjects', {
 			...query,
+			kinds: params.kinds,
+			unclaimed: params.unclaimed,
 			manager: params.manager,
 			status: params.status,
 			includeInactive: params.includeInactive
 		});
 
 		return { items: this.toViews(output.projects), total: output.total, page, pageSize };
-	}
-
-	async match(criteria: MatchCriteria, limit = 30): Promise<MatchResult[]> {
-		const { matches } = await this.directory.query('matchProjects', {
-			latE6: criteria.location && toE6(criteria.location.lat),
-			lngE6: criteria.location && toE6(criteria.location.lng),
-			radiusKm: Math.round(criteria.radiusKm),
-			genres: normalizeGenres(criteria.genres),
-			budgetTier: criteria.budgetTier,
-			capacity: criteria.capacity,
-			setType: criteria.setType,
-			formats: criteria.formats,
-			limit
-		});
-
-		return matches.flatMap((match) => {
-			const candidate = this.toView(match.project);
-
-			if (!candidate) return [];
-
-			return [
-				{
-					candidate,
-					score: match.score,
-					breakdown: match.breakdown,
-					reasons: noteTexts(match.reasons),
-					warnings: noteTexts(match.warnings)
-				}
-			];
-		});
 	}
 
 	async uniqueSlug(name: string): Promise<string> {
@@ -445,7 +370,7 @@ export class ProjectService {
 		if (indexed) {
 			void this.sets.refresh(added);
 
-			for (const collection of MANAGER_COLLECTIONS.filter((nsid) => nsid !== COLLECTION.djSet))
+			for (const collection of DJ_COLLECTIONS.filter((nsid) => nsid !== COLLECTION.djSet))
 				void reindex(this.directory, this.core.logger, this.flags, collection, added);
 		}
 

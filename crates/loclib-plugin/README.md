@@ -19,7 +19,9 @@ results), `net` (fetching through the host), `choose` (asking the user first), `
 an account in a request, see [accounts](#accounts)), `atmosphere` (writing a record in the user's
 Atmosphere account, see [atmosphere](#atmosphere)), `views` (trees, charts, images, sections
 and typed table columns, see [views](#views)) and `plans` (commands planned and confirmed first,
-see [commands](#commands)).
+see [commands](#commands)). What the host applies from an answer is the
+exception to leaving keys out: a key it doesn't know in an edit, an analysis or a provider's
+metadata is refused, naming it.
 
 1. The host's first message is `hello`
    (`{"protocol": "0.2.1", "host": {"name", "version"}, "features": [...]}`, the features it

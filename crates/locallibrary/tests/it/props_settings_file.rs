@@ -501,8 +501,8 @@ fn importing_the_players_preferences_keeps_where_it_was() {
 
 /// A file whose version isn't this one's, or with a section that isn't what that section holds
 /// (a value of the wrong kind, a setting that doesn't exist, in the base or a drive's
-/// overrides, a plugin's entry that isn't one), is refused naming the version or the section,
-/// before anything is planned or written.
+/// overrides, a plugin's entry that isn't one), or a section it has no name for, is refused naming
+/// the version or the section, before anything is planned or written.
 #[hegel::test(test_cases = 10)]
 fn prop_a_file_with_a_section_it_cant_read_is_refused(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
@@ -510,12 +510,13 @@ fn prop_a_file_with_a_section_it_cant_read_is_refused(tc: TestCase) {
     let drive = Uuid::from_u128(1).to_string();
     let drive = drive.as_str();
     let replace = tc.draw(gs::booleans());
-    for case in 0..12u8 {
+    for case in 0..13u8 {
         let (doc, says) = match case {
             0 => (json!({ "version": 0 }), "not one locallibrary wrote".to_string()),
             1 => {
                 let v = tc.draw(gs::integers::<u32>().min_value(2));
-                (json!({ "version": v }), format!("its version is {v}: a newer"))
+                // With a section this version has no name for, which the version explains.
+                (json!({ "version": v, "later": {} }), format!("its version is {v}: a newer"))
             }
             2 => (json!({ "version": 1, "my_settings": { "base": 5 } }), "my_settings".into()),
             3 => {
@@ -531,6 +532,7 @@ fn prop_a_file_with_a_section_it_cant_read_is_refused(tc: TestCase) {
             8 => (json!({ "version": 1, "mix": { "index_limit_mib": "lots" } }), "mix".into()),
             9 => (json!({ "version": 1, "store": { "copy_on_write": "yes" } }), "store".into()),
             10 => (json!({ "version": 1, "keybinds": { "keys": { "playback.next": "]" } } }), "keybinds".into()),
+            11 => (json!({ "version": 1, "my_settings_old": {} }), "unknown field `my_settings_old`".into()),
             _ => {
                 let id = tc.draw(gs::sampled_from(vec!["../up", "a b", ""]));
                 (json!({ "version": 1, "plugins": { id: {} } }), "plugins".into())

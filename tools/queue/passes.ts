@@ -25,8 +25,8 @@
 //       prints `passed=true` when the group's pull request saved a pass for <name> under the key of
 //       <commit>, and `passed=false` otherwise
 import { readFileSync } from 'node:fs';
-import { filterPaths } from '../budgets/baseline.ts';
-import type { Outcome } from '../budgets/budgets.ts';
+import { filterPaths } from '../ci-filters.ts';
+import type { Outcome } from '../outcome.ts';
 import { inputsKey } from '../budgets/key.ts';
 import type { Get } from './windows.ts';
 
@@ -75,7 +75,8 @@ const SHARED = [
 	'pnpm-workspace.yaml',
 	'patches/**',
 	'tools/queue/passes.ts',
-	'tools/budgets/{key,baseline}.ts'
+	'tools/budgets/key.ts',
+	'tools/ci-filters.ts'
 ];
 
 /** The key `name`'s pass on `commit` is saved under, on the runner `runner` describes. */

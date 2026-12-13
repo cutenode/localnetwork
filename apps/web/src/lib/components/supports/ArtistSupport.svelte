@@ -29,7 +29,6 @@
 		<DateBlock date={item.set.date} />
 		<div class="flex min-w-0 flex-1 flex-col gap-1">
 			<p>
-				{#each dj?.projects ?? [] as project, i (project.slug)}{#if i > 0},{' '}{/if}<a class="entity-link font-semibold text-fg" href="/projects/{project.slug}">{project.name}</a>{/each}
 				<Handle account={dj ?? { did: item.did, handle: null }} class="text-small text-muted" />
 			</p>
 			<p class="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-small text-muted">

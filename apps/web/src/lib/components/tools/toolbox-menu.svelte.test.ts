@@ -2,6 +2,7 @@ import { page, userEvent } from 'vitest/browser';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { capture } from '#lib/testing/tools.ts';
+import { localtoolbox } from '#lib/tools/localtoolbox.ts';
 import type { Cue } from '#lib/tools/types.ts';
 import { DWELL } from './capture-stage.svelte.ts';
 import ToolboxMenu from './ToolboxMenu.svelte';
@@ -28,6 +29,14 @@ afterEach(() => {
 });
 
 describe('ToolboxMenu', () => {
+	it("gives each of localtoolbox's cues a row, but the marks shown apart and the menu itself", async () => {
+		await render(ToolboxMenu, { cues: localtoolbox.cues });
+
+		expect(page.getByRole('tab').elements()).toHaveLength(
+			localtoolbox.cues.filter(({ name }) => name !== 'Marks' && name !== 'Tools').length
+		);
+	});
+
 	it('loads the capture of a pad the pointer rests on, after a moment', async () => {
 		await render(ToolboxMenu, { cues });
 

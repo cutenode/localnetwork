@@ -106,8 +106,8 @@ export type TrackPlay = { did: string; set: DjSetView; startSeconds?: number };
 /** A track and every time it was played (`#trackPlays`). */
 export type TrackPlays = { track: SupportedTrack; plays: TrackPlay[] };
 
-/** A DJ and the active projects they manage (`#djView`). */
-export type DirectoryDj = { did: string; projects: { slug: string; name: string }[] };
+/** A DJ who played an artist's tracks (`#djView`). */
+export type DirectoryDj = { did: string };
 
 /** What an artist's page shows: their supports, their tracks' plays, and the DJs by DID. No `artist` when no set credits them. */
 export type ArtistSupports = {
@@ -320,8 +320,8 @@ export type PerformerTeam = PerformerLink & {
 	mixes: Mix[];
 };
 
-/** One Find DJs result: a published project, or a listed DJ. */
-export type PerformerResult = { kind: 'project'; project: ProjectView } | { kind: 'dj'; dj: ListedDj };
+/** One Find DJs result: a listed DJ. */
+export type PerformerResult = { kind: 'dj'; dj: ListedDj };
 
 /** A performer as a link names them: a DJ by their profile, with their picture. */
 export type PerformerLink = {
@@ -508,7 +508,7 @@ export type ShowView = {
 /** A project's follower count, and whether the viewer is one of them. */
 export type FollowState = { followers: number; following: boolean };
 
-export type RequestKind = 'create' | 'claim' | 'update' | 'list';
+export type RequestKind = 'claim' | 'list';
 
 export type RequestStatus = 'pending' | 'approved' | 'rejected' | 'changes_requested' | 'withdrawn';
 
@@ -517,16 +517,12 @@ export type ClaimEvidence = { relationship: string; evidence: string; links?: st
 export type RequestRecord = LexiconRead<
 	{
 		kind: RequestKind;
-		project?: string;
 		/** For a claim on an unclaimed DJ: their record in the root's repo. */
 		performer?: string;
 		/** For a claim on a venue: its space. */
 		space?: string;
-		baseRevision?: number;
-		profile?: ProjectProfile;
-		details?: ProjectDetails;
 		claim?: ClaimEvidence;
-		/** For a list request: the profile to list, and the version it was asked for with. */
+		/** For a list request: the DJ's profile to list, and the version it was asked for with. */
 		listing?: { subject: string; cid?: string };
 		message?: string;
 		/** The languages the requester wrote its text in. */
@@ -547,8 +543,6 @@ export type RequestView = {
 	status: RequestStatus;
 	requester: AccountView;
 	repoDid: string;
-	projectUri: string | null;
-	project: { slug: string; name: string } | null;
 	/** The venue a claim is for, when it's a venue's. */
 	venue: { key: string; name: string } | null;
 	/** The unclaimed DJ a claim is for, when it's one's, with their page and links to check. */
@@ -557,7 +551,6 @@ export type RequestView = {
 	createdAt: string;
 	updatedAt: string;
 	decision: { by: AccountView | null; at: string | null; reason: string | null } | null;
-	resultProjectSlug: string | null;
 	/** When the requester deleted what it said (the root's record of it), after it was decided. */
 	deletedAt: string | null;
 };

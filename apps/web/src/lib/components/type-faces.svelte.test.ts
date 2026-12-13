@@ -56,7 +56,7 @@ describe('labels inside a heading', () => {
 			meta: PAGE_META,
 			geocoder: false,
 			recent: [],
-			stats: { active: 0, cities: 0, unclaimed: 0 },
+			stats: { listed: 0, cities: 0 },
 			genres: [],
 			cities: [],
 			tools: [{ id: 'localthing', name: 'localthing', kind: 'Chrome extension', tagline: 'Does a thing.', lines: [] }]

@@ -1,7 +1,4 @@
-import type { CLAIM_RELATIONSHIPS } from '../src/lib/taxonomy/options.ts';
 import type { ProfileRecord, ProjectProfile } from '../src/lib/types.ts';
-
-type ClaimRelationship = (typeof CLAIM_RELATIONSHIPS)[number]['value'];
 
 const at = (lat: number, lng: number) => ({ latE6: Math.round(lat * 1e6), lngE6: Math.round(lng * 1e6) });
 
@@ -165,6 +162,126 @@ export const DEMO_PROJECTS: ProjectProfile[] = [
 		fees: [{ tier: 'community' }]
 	}
 ];
+
+/** A demo profile, as its account's own repo holds it. */
+type DemoProfile = Omit<ProfileRecord, 'createdAt' | 'updatedAt'>;
+
+/**
+ * DJs who play under their own name besides neon.test and kestrel.test: each one's handle and profile, which staff
+ * list in Find DJs. All fictional.
+ */
+export const DEMO_DJ_PROFILES = [
+	{
+		handle: 'pirate.test',
+		profile: {
+			basics: { name: 'Pirate Signal', location: { city: 'London', country: 'GB', ...at(51.54, -0.05) } },
+			performer: {
+				tagline: 'Jungle, garage, and everything in between',
+				genres: ['jungle', 'drum and bass', 'uk garage', 'breaks'],
+				travel: { radiusKm: 120 },
+				formats: ['vinyl', 'cdj'],
+				setTypes: ['peak', 'afterhours'],
+				capacity: { min: 80, max: 800 },
+				fees: [{ tier: 'emerging' }]
+			},
+			takesInquiries: true
+		}
+	},
+	{
+		handle: 'velvet.test',
+		profile: {
+			basics: {
+				name: 'Velvet Static',
+				pronouns: 'she/they',
+				location: { city: 'Brooklyn', region: 'New York', country: 'US', ...at(40.6782, -73.9442) }
+			},
+			performer: {
+				tagline: 'Queer club classics and ballroom heat',
+				genres: ['ballroom', 'house', 'jersey club', 'hyperpop'],
+				travel: { radiusKm: 300 },
+				formats: ['cdj', 'controller'],
+				setTypes: ['peak', 'warmup'],
+				capacity: { min: 100, max: 1200 },
+				fees: [{ tier: 'established' }]
+			},
+			takesInquiries: true
+		}
+	},
+	{
+		handle: 'footwork.test',
+		profile: {
+			basics: {
+				name: 'Footwork Fever',
+				location: { city: 'Chicago', region: 'Illinois', country: 'US', ...at(41.8781, -87.6298) }
+			},
+			performer: {
+				tagline: '160 bpm and climbing',
+				genres: ['footwork', 'juke', 'ghetto house', 'chicago house'],
+				travel: { radiusKm: 500 },
+				formats: ['cdj'],
+				setTypes: ['peak', 'b2b'],
+				capacity: { min: 50, max: 900 },
+				fees: [{ tier: 'emerging' }]
+			}
+		}
+	},
+	{
+		handle: 'harbour.test',
+		profile: {
+			basics: {
+				name: 'Harbour Lights',
+				location: { city: 'Melbourne', region: 'Victoria', country: 'AU', ...at(-37.8136, 144.9631) }
+			},
+			performer: {
+				tagline: 'Melodic house and progressive journeys',
+				genres: ['melodic techno', 'progressive house', 'deep house'],
+				travel: { radiusKm: 900, international: true },
+				formats: ['cdj'],
+				setTypes: ['warmup', 'peak', 'closing'],
+				capacity: { min: 100, max: 3000 },
+				fees: [{ tier: 'headliner' }]
+			},
+			takesInquiries: true
+		}
+	},
+	{
+		handle: 'glasshouse.test',
+		profile: {
+			basics: {
+				name: 'Glasshouse',
+				location: { city: 'Toronto', region: 'Ontario', country: 'CA', ...at(43.6532, -79.3832) }
+			},
+			performer: {
+				tagline: 'Wedding-proof open format with taste',
+				genres: ['open format', 'top 40', 'r&b', 'throwbacks'],
+				travel: { radiusKm: 200 },
+				formats: ['controller'],
+				setTypes: ['allNight', 'warmup'],
+				capacity: { min: 50, max: 800 },
+				fees: [{ tier: 'established' }]
+			}
+		}
+	},
+	{
+		handle: 'halflight.test',
+		profile: {
+			basics: {
+				name: 'Halflight',
+				location: { city: 'Potsdam', region: 'Brandenburg', country: 'DE', ...at(52.3906, 13.0645) }
+			},
+			performer: {
+				tagline: 'Deep, dubby house for small rooms',
+				genres: ['deep house', 'lo-fi house', 'dub techno'],
+				travel: { radiusKm: 80 },
+				formats: ['vinyl'],
+				setTypes: ['opener', 'warmup'],
+				capacity: { min: 30, max: 300 },
+				fees: [{ tier: 'community' }]
+			},
+			takesInquiries: true
+		}
+	}
+] satisfies { handle: string; profile: DemoProfile }[];
 
 /**
  * What locallibrary would publish for neon.test, who manages Neon Tide: library stats and three
@@ -454,25 +571,25 @@ export const DEMO_MANAGERS = [
 ];
 
 /**
- * Approved claims on the demo projects (by index in DEMO_PROJECTS): who claimed each one and how they said they're
- * connected. The seed makes every claimant a manager, and the first one the project's creator.
+ * Who manages each demo project (by index in DEMO_PROJECTS), in the order they joined. The seed makes the first one
+ * the project's creator.
  */
-export const DEMO_CLAIMS: { handle: string; project: number; relationship: ClaimRelationship }[] = [
-	{ handle: 'neon.test', project: 0, relationship: 'self' },
-	{ handle: 'neon.test', project: 1, relationship: 'member' },
-	{ handle: 'tunde.test', project: 2, relationship: 'member' },
-	{ handle: 'pirate.test', project: 3, relationship: 'self' },
-	{ handle: 'velvet.test', project: 4, relationship: 'self' },
-	{ handle: 'imani.test', project: 5, relationship: 'member' },
-	{ handle: 'footwork.test', project: 6, relationship: 'self' },
-	{ handle: 'rowan.test', project: 7, relationship: 'member' },
-	{ handle: 'harbour.test', project: 8, relationship: 'self' },
-	{ handle: 'marisol.test', project: 9, relationship: 'manager' },
-	{ handle: 'glasshouse.test', project: 10, relationship: 'self' },
-	{ handle: 'halflight.test', project: 11, relationship: 'self' }
+export const DEMO_CLAIMS: { handle: string; project: number }[] = [
+	{ handle: 'neon.test', project: 0 },
+	{ handle: 'neon.test', project: 1 },
+	{ handle: 'tunde.test', project: 2 },
+	{ handle: 'pirate.test', project: 3 },
+	{ handle: 'velvet.test', project: 4 },
+	{ handle: 'imani.test', project: 5 },
+	{ handle: 'footwork.test', project: 6 },
+	{ handle: 'rowan.test', project: 7 },
+	{ handle: 'harbour.test', project: 8 },
+	{ handle: 'marisol.test', project: 9 },
+	{ handle: 'glasshouse.test', project: 10 },
+	{ handle: 'halflight.test', project: 11 }
 ];
 
-/** The handles of a demo project's managers, in the order they claimed it. */
+/** The handles of a demo project's managers, in the order they joined. */
 export const managersOf = (project: number) =>
 	DEMO_CLAIMS.flatMap((claim) => (claim.project === project ? [claim.handle] : []));
 
@@ -515,7 +632,7 @@ export const DEMO_EPKS = [
 	}
 ];
 
-/** The listed DJ kestrel.test's shows, `days` after the network starts. Times are on the venue's clock. */
+/** neon.test's shows, `days` after the network starts. Times are on the venue's clock. */
 export const DEMO_SHOWS = [
 	{
 		days: 3,

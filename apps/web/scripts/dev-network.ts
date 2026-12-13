@@ -19,15 +19,7 @@ import { capabilitiesFor, isWriter } from '../src/lib/capabilities.ts';
 import { USERINPUT } from '../src/lib/bug-report.ts';
 import { LEXICON_DOCS, publishLexicons, validateRecord } from '../src/lib/server/atproto/lexicons.ts';
 import { AgentRepoClient, memberSpacePolicy } from '../src/lib/server/atproto/repo-client.ts';
-import {
-	BSKY_PROFILE,
-	CALENDAR_EVENT,
-	COLLECTION,
-	EPK_CONTENT_KEY,
-	ROOT_SPACE_KEY,
-	SPACE_TYPE
-} from '../src/lib/nsid.ts';
-import { ROOT_SPACE_POLICIES } from '../src/lib/server/bootstrap.ts';
+import { BSKY_PROFILE, CALENDAR_EVENT, COLLECTION, EPK_CONTENT_KEY, SPACE_TYPE } from '../src/lib/nsid.ts';
 import { sampleReport } from '../src/lib/mix/sample.ts';
 import { HappyViewClient } from '../src/lib/server/happyview/client.ts';
 import { performerUri } from '../src/lib/server/performer-uri.ts';
@@ -37,6 +29,7 @@ import { checkDocker, startHappyView } from './lib/happyview.ts';
 import {
 	DEMO_CLAIMS,
 	DEMO_DJ_PROFILE,
+	DEMO_DJ_PROFILES,
 	DEMO_PROFILE,
 	DEMO_PROMOTER_PROFILE,
 	DEMO_DJ_SETS,
@@ -87,7 +80,7 @@ const ACCOUNTS = [
 		handle: 'neon.test',
 		password: 'neon-pass',
 		displayName: 'Neon',
-		note: 'DJ with a profile; manages Neon Tide and Saffron Social, has three sets'
+		note: 'DJ with a profile, listed in Find DJs; manages Neon Tide and Saffron Social, has three sets and three shows'
 	},
 	{
 		handle: 'pat.test',
@@ -106,7 +99,7 @@ const ACCOUNTS = [
 		handle: DEMO_LISTED_DJ.handle,
 		password: DEMO_LISTED_DJ.password,
 		displayName: DEMO_LISTED_DJ.displayName,
-		note: 'DJ listed in Find DJs under their own name, with no project; takes inquiries and has three shows'
+		note: 'DJ listed in Find DJs under their own name, with no project; takes inquiries'
 	}
 ];
 
@@ -226,7 +219,8 @@ async function main() {
 		record: validateRecord(COLLECTION.profile, { ...DEMO_PROMOTER_PROFILE, createdAt: profiled, updatedAt: profiled })
 	});
 
-	// kestrel.test's profile, and the root's listing of them in Find DJs, as staff would list them.
+	// kestrel.test's profile, and the root's listings of them, neon.test and the other demo DJs in Find DJs, as staff
+	// would list them.
 	const kestrel = new AtpAgent({ service: pds.url });
 	await kestrel.login({ identifier: DEMO_LISTED_DJ.handle, password: DEMO_LISTED_DJ.password });
 	await kestrel.com.atproto.repo.putRecord({
@@ -235,12 +229,36 @@ async function main() {
 		rkey: 'self',
 		record: validateRecord(COLLECTION.profile, { ...DEMO_LISTED_DJ.profile, createdAt: profiled, updatedAt: profiled })
 	});
-	await rootAgent.com.atproto.repo.putRecord({
-		repo: root.did,
-		collection: COLLECTION.listingProfile,
-		rkey: dids[DEMO_LISTED_DJ.handle],
-		record: validateRecord(COLLECTION.listingProfile, { subject: dids[DEMO_LISTED_DJ.handle], createdAt: profiled })
-	});
+
+	/** Lists `handle` in Find DJs, as staff would. */
+	const list = (handle: string) =>
+		rootAgent.com.atproto.repo.putRecord({
+			repo: root.did,
+			collection: COLLECTION.listingProfile,
+			rkey: dids[handle],
+			record: validateRecord(COLLECTION.listingProfile, { subject: dids[handle], createdAt: profiled })
+		});
+
+	await list(DEMO_LISTED_DJ.handle);
+	await list('neon.test');
+
+	// The other DJs' profiles, each listed too.
+	for (const { handle, profile } of DEMO_DJ_PROFILES) {
+		const agent = new AtpAgent({ service: pds.url });
+		await agent.login({
+			identifier: handle,
+			password: ACCOUNTS.find((account) => account.handle === handle)!.password
+		});
+		await agent.com.atproto.repo.putRecord({
+			repo: dids[handle],
+			collection: COLLECTION.profile,
+			rkey: 'self',
+			record: validateRecord(COLLECTION.profile, { ...profile, createdAt: profiled, updatedAt: profiled })
+		});
+		await list(handle);
+	}
+
+	log(`Seeded ${DEMO_DJ_PROFILES.length + 2} DJ profiles, each listed in Find DJs`);
 
 	// HappyView isn't running yet, so it reads these sets through backfillSeeds below, and again when the app first
 	// syncs its scripts, as it would for older ones.
@@ -320,46 +338,6 @@ async function main() {
 	}
 
 	log(`Seeded ${DEMO_PROJECTS.length} demo projects`);
-
-	// The claims that made each claimant a manager, filed by the root on their behalf and approved by ada.test. The app
-	// creates the moderation space on boot unless it's there, as here.
-	const moderation = await rootClient.createSpace({
-		spaceType: SPACE_TYPE.moderation,
-		skey: ROOT_SPACE_KEY,
-		policy: ROOT_SPACE_POLICIES.moderation
-	});
-
-	for (const { handle, project, relationship } of DEMO_CLAIMS) {
-		const request = await rootClient.createSpaceRecord({
-			space: moderation,
-			collection: COLLECTION.request,
-			record: validateRecord(COLLECTION.request, {
-				kind: 'claim',
-				project: projectUris[project],
-				baseRevision: 1,
-				claim: { relationship, evidence: `It's linked from ${DEMO_PROJECTS[project].name}'s SoundCloud bio.` },
-				onBehalfOf: dids[handle],
-				createdAt: now
-			})
-		});
-
-		await rootClient.createSpaceRecord({
-			space: moderation,
-			collection: COLLECTION.decision,
-			record: validateRecord(COLLECTION.decision, {
-				request: request.uri,
-				requestCid: request.cid,
-				requester: dids[handle],
-				outcome: 'approved',
-				decidedBy: dids['ada.test'],
-				project: projectUris[project],
-				projectRevision: 1,
-				createdAt: now
-			})
-		});
-	}
-
-	log(`Seeded ${DEMO_CLAIMS.length} approved claims`);
 
 	const neonUri = performerUri(root.did, { kind: 'dj', did: dids['neon.test'] });
 
@@ -450,9 +428,8 @@ async function main() {
 
 	log(`Seeded ${DEMO_EPKS.length} press kits for neon.test`);
 
-	// kestrel.test's shows, written the way the announce form writes them: the calendar event, then the show copying it.
-	const kestrelClient = new AgentRepoClient(dids[DEMO_LISTED_DJ.handle], kestrel);
-	const kestrelUri = performerUri(root.did, { kind: 'dj', did: dids[DEMO_LISTED_DJ.handle] });
+	// neon.test's shows, written the way the announce form writes them: the calendar event, then the show copying it.
+	const neonClient = new AgentRepoClient(dids['neon.test'], neon);
 
 	for (const { days, show } of DEMO_SHOWS) {
 		const input = {
@@ -463,9 +440,9 @@ async function main() {
 
 		const rkey = TID.nextStr();
 		const event = validateRecord(CALENDAR_EVENT, eventRecord(input));
-		const ref = await kestrelClient.putRecord({ collection: CALENDAR_EVENT, rkey, record: event });
-		const record = JSON.parse(JSON.stringify(showRecord(kestrelUri, ref, input, event)));
-		await kestrelClient.putRecord({
+		const ref = await neonClient.putRecord({ collection: CALENDAR_EVENT, rkey, record: event });
+		const record = JSON.parse(JSON.stringify(showRecord(neonUri, ref, input, event)));
+		await neonClient.putRecord({
 			collection: COLLECTION.show,
 			rkey,
 			record: validateRecord(COLLECTION.show, record)
@@ -507,11 +484,12 @@ async function main() {
 		{ collection: COLLECTION.djProfile, did: dids['neon.test'] },
 		{ collection: COLLECTION.profile, did: dids['neon.test'] },
 		{ collection: COLLECTION.profile, did: dids[DEMO_LISTED_DJ.handle] },
+		...DEMO_DJ_PROFILES.map(({ handle }) => ({ collection: COLLECTION.profile, did: dids[handle] })),
 		{ collection: COLLECTION.profile, did: dids['pat.test'] },
 		{ collection: COLLECTION.listingProfile, did: root.did },
 		...djs.map(({ handle }) => ({ collection: COLLECTION.djSet, did: dids[handle] })),
-		{ collection: COLLECTION.show, did: dids[DEMO_LISTED_DJ.handle] },
-		{ collection: CALENDAR_EVENT, did: dids[DEMO_LISTED_DJ.handle] },
+		{ collection: COLLECTION.show, did: dids['neon.test'] },
+		{ collection: CALENDAR_EVENT, did: dids['neon.test'] },
 		...DEMO_FOLLOWS.map(({ handle }) => ({ collection: COLLECTION.follow, did: dids[handle] }))
 	]);
 
