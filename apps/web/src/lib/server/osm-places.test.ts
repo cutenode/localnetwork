@@ -3,6 +3,8 @@ import { type Db, openDatabase } from './db';
 import { silentLogger } from './logger';
 import { OsmPlaces } from './osm-places';
 import { ELSEWHERE, fixtureOsmPlaces, NOMINATIM, osmFixtures, PHOTON } from './testing/osm';
+import nominatim from './testing/osm/nominatim-w279780209.json' with { type: 'json' };
+import photon from './testing/osm/photon-elsewhere.json' with { type: 'json' };
 
 const NEW_YORK = { latE6: 40_712_800, lngE6: -73_950_000 };
 
@@ -13,6 +15,7 @@ describe('OsmPlaces', () => {
 	});
 	afterEach(async () => {
 		vi.useRealTimers();
+		vi.unstubAllGlobals();
 		await db.destroy();
 	});
 
@@ -46,6 +49,68 @@ describe('OsmPlaces', () => {
 		now = 11 * 60_000;
 		await places.search('elsewhere', NEW_YORK);
 		expect(asked).toHaveLength(2);
+	});
+
+	it('keeps the last 500 searches, dropping the oldest first', async () => {
+		let now = 0;
+		const { asked, fetch } = osmFixtures();
+		const places = fixtureOsmPlaces(db, fetch, () => now);
+
+		// A second apart, within Photon's budget, and all inside the ten minutes a search is kept.
+		for (let n = 0; n <= 500; n++) {
+			await places.search(`place ${n}`, NEW_YORK);
+			now += 1_000;
+		}
+
+		expect(asked).toHaveLength(501);
+		await places.search('place 1', NEW_YORK);
+		expect(asked).toHaveLength(501);
+		await places.search('place 0', NEW_YORK);
+		expect(asked).toHaveLength(502);
+	});
+
+	it('leaves out Photon places with no name or country', async () => {
+		const [named, nameless, countryless] = photon.features;
+
+		const places = fixtureOsmPlaces(db, async () =>
+			Response.json({
+				features: [
+					named,
+					{ ...nameless, properties: { ...nameless.properties, name: undefined } },
+					{ ...countryless, properties: { ...countryless.properties, countrycode: undefined } }
+				]
+			})
+		);
+
+		expect(await places.search('elsewhere', NEW_YORK)).toEqual([
+			{ osm: 'W279780209', name: 'Elsewhere', street: '599 Johnson Avenue', locality: 'Brooklyn', country: 'US' }
+		]);
+	});
+
+	it.each(['town', 'village', 'hamlet'])("takes a place's locality from its %s when it has no city", async (kind) => {
+		const [found] = nominatim;
+
+		const places = fixtureOsmPlaces(db, async () =>
+			Response.json([{ ...found, address: { ...found.address, city: undefined, [kind]: 'Bushwick' } }])
+		);
+
+		expect((await places.lookup(ELSEWHERE))?.address.locality).toBe('Bushwick');
+	});
+
+	it("asks with the platform's fetch when given none", async () => {
+		const { asked, fetch } = osmFixtures();
+		vi.stubGlobal('fetch', fetch);
+
+		const places = new OsmPlaces({
+			db,
+			logger: silentLogger,
+			photon: PHOTON,
+			nominatim: NOMINATIM,
+			userAgent: 'test'
+		});
+
+		expect(await places.search('elsewhere', NEW_YORK)).toHaveLength(3);
+		expect(asked).toHaveLength(1);
 	});
 
 	it('names the project as its contact in the User-Agent, on searches and lookups', async () => {
