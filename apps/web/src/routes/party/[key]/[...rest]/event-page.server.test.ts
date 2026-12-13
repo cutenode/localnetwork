@@ -148,6 +148,7 @@ it('shows a published event to anyone at its own address under the party, waitin
 			endsAt: '2026-12-06T06:00:00+01:00',
 			tickets: 'https://tickets.example/winter',
 			status: EVENT_STATUS.scheduled,
+			rkey,
 			audience: 'public',
 			venue: { space: venue.space, skey: venue.skey, name: 'Tresor', locality: 'Berlin', country: 'DE' },
 			timeZone: 'Europe/Berlin',

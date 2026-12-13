@@ -57,6 +57,7 @@ flowchart LR
     upload --> setrec
     delete["sets delete"] --> gone["Deletes both from the account"]
     unpublish["playlist unpublish"] --> takendown["Deletes a shared playlist,<br/>or with --picks, your Picks"]
+    ownunpublish["profile unpublish,<br/>settings unpublish"] --> owngone["Deletes your profile<br/>or My Settings"]
     bug["bug"] --> discussion["app.userinput.discussion<br/>a bug report"]
     plugin["A command running a plugin<br/>with atmosphere:write:NSID"] --> pluginrec["NSID records, each one<br/>you confirm in a terminal"]
 ```

@@ -2973,6 +2973,90 @@
       }
     },
     {
+      "name": "profile.unpublish.plan",
+      "kind": "plan",
+      "pair": "profile.unpublish.apply",
+      "operation": "profile.unpublish",
+      "long_running": false,
+      "destructive": true,
+      "params": {
+        "$ref": "#/$defs/WriteOptions"
+      },
+      "result": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/UnpublishPlan"
+          },
+          {
+            "$ref": "#/$defs/PlanFields"
+          }
+        ]
+      }
+    },
+    {
+      "name": "profile.unpublish.apply",
+      "kind": "apply",
+      "pair": "profile.unpublish.plan",
+      "operation": "profile.unpublish",
+      "long_running": false,
+      "destructive": true,
+      "params": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/ApplyPlan"
+          },
+          {
+            "$ref": "#/$defs/WriteOptions"
+          }
+        ]
+      },
+      "result": {
+        "$ref": "#/$defs/Unpublished"
+      }
+    },
+    {
+      "name": "settings.unpublish.plan",
+      "kind": "plan",
+      "pair": "settings.unpublish.apply",
+      "operation": "settings.unpublish",
+      "long_running": false,
+      "destructive": true,
+      "params": {
+        "$ref": "#/$defs/WriteOptions"
+      },
+      "result": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/UnpublishPlan"
+          },
+          {
+            "$ref": "#/$defs/PlanFields"
+          }
+        ]
+      }
+    },
+    {
+      "name": "settings.unpublish.apply",
+      "kind": "apply",
+      "pair": "settings.unpublish.plan",
+      "operation": "settings.unpublish",
+      "long_running": false,
+      "destructive": true,
+      "params": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/ApplyPlan"
+          },
+          {
+            "$ref": "#/$defs/WriteOptions"
+          }
+        ]
+      },
+      "result": {
+        "$ref": "#/$defs/Unpublished"
+      }
+    },
+    {
       "name": "sets.list",
       "kind": "read",
       "long_running": false,
@@ -36944,6 +37028,11 @@
           "type": "string",
           "const": "missing_param",
           "description": "A parameter it needs is missing (`fields.param`)."
+        },
+        {
+          "type": "string",
+          "const": "syntax",
+          "description": "Text it was given can't be read (a filter, a sort order, a plugin given as\nMANIFEST:PROGRAM): fix it and ask again."
         },
         {
           "type": "string",

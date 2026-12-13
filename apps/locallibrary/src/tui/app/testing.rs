@@ -474,7 +474,7 @@ pub fn output_opened(app: &mut App) {
 }
 
 /// Handle the background's `wanted` messages while `pending`, leaving the rest for later.
-fn handle_only(app: &mut App, pending: impl Fn(&App) -> bool, wanted: impl Fn(&Msg) -> bool) {
+pub fn handle_only(app: &mut App, pending: impl Fn(&App) -> bool, wanted: impl Fn(&Msg) -> bool) {
     let (t, mut later) = (Instant::now(), Vec::new());
     while pending(app) && t.elapsed() < Duration::from_secs(60) {
         match app.rx.recv_timeout(Duration::from_millis(5)) {
@@ -882,4 +882,12 @@ pub fn signed_in() -> locallibrary::api::AccountInfo {
         "storage": "file"
     }))
     .unwrap()
+}
+
+/// Publishing to an account on in `app`'s store, as the website said when last asked, so flag
+/// checks ask nothing.
+#[cfg(feature = "account")]
+pub fn publishing_on(app: &App) {
+    locallibrary::Store::open_or_init(&app.store_root).unwrap();
+    locallibrary::testing::flags_answered(&app.store_root, &[locallibrary::flags::keys::ATMOSPHERE_PUBLISHING]);
 }

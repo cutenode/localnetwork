@@ -109,7 +109,7 @@ it wasn't confirmed (see `locallibrary --help`). The first time, it asks you to 
 allow publishing (`--paste`, `--no-browser` and `--timeout` work as for `account login`), then
 shows the plan again for the account you approved. Publishing again replaces the record.
 
-Publishing, and importing published settings, wait on the `atmospherePublishing`
+Publishing, and importing published settings and keys, wait on the `atmospherePublishing`
 [feature flag](#feature-flags): while it's off for you, they say publishing isn't available yet.
 Taking down what you published never waits on it. Uploading a recording also needs
 `atmosphereRecordingUploads`.
@@ -130,7 +130,8 @@ so one renamed or deleted since, or shared from another computer, goes by the at
 published at (`playlist unpublish at://...`), which `playlist publish`
 printed, when it's on the account you're signed in to. Each shows what Local Network's directory
 has there and asks first; `--dry-run` stops there. Your own data server deletes it, whether or not
-the directory has it yet.
+the directory has it yet. `profile unpublish` and `settings unpublish` take down your profile and
+My Settings the same way.
 
 A set keeps up to 10 links. Publishing it at a destination (`sets publish <set> --to`) replaces the
 link that destination gave before and keeps the others; an 11th is refused before anything is
