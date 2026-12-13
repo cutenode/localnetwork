@@ -510,7 +510,13 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 		// What the pages run (LOC-1464): a src/lib file counts for e2e, Lighthouse and Docker only when a
 		// route, hook, script, e2e or Docker test or config loads it.
 		[
-			'#969, a new component no page uses yet',
+			'a component only stories load',
+			modified('apps/web/src/lib/tui/Terminal.svelte'),
+			['web_verify', 'web_integration', POLICY]
+		],
+		// #969 and #980 changed the cover before any page used it; the event page has loaded it since #1051.
+		[
+			'#969, a new component',
 			[
 				...modified('.github/labeler/web-ui.yml', 'PERSONAS.md', 'knip.jsonc'),
 				...added(
@@ -522,7 +528,7 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 					'apps/web/src/lib/cover/render.ts'
 				)
 			],
-			['web_verify', 'web_integration', POLICY]
+			[...WEB_CODE, POLICY]
 		],
 		[
 			'#980, the component again',
@@ -535,7 +541,7 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 				),
 				...added('apps/web/src/lib/cover/__screenshots__/Cover.stories.svelte/EveryStyleInGreen-1-storybook.png')
 			],
-			['web_verify', 'web_integration', POLICY]
+			[...WEB_CODE, POLICY]
 		],
 		[
 			"#981, a stories' helper and a route's stories",
@@ -549,7 +555,7 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 		['a page', modified('apps/web/src/routes/+page.svelte'), [...WEB_CODE, POLICY]],
 		[
 			'a component a page loads, beside one none does',
-			modified('apps/web/src/lib/ui/SiteHeader.svelte', 'apps/web/src/lib/cover/Cover.svelte'),
+			modified('apps/web/src/lib/ui/SiteHeader.svelte', 'apps/web/src/lib/tui/Terminal.svelte'),
 			[...WEB_CODE, POLICY]
 		],
 		[
