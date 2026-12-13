@@ -10,6 +10,7 @@
 	import PromoterFields from '#lib/components/form/PromoterFields.svelte';
 	import SignInAgain from '#lib/components/SignInAgain.svelte';
 	import { profileHref } from '#lib/format.ts';
+	import { requestHref } from '#lib/requests.ts';
 	import SectionHeader from '#lib/ui/SectionHeader.svelte';
 	import type { PageProps } from './$types';
 
@@ -55,7 +56,7 @@
 			{#if data.listing}
 				<p class="text-small text-muted">Staff list you in Find DJs, so promoters searching there find you.</p>
 			{:else if data.listRequest}
-				<p class="text-small text-muted">You asked to be listed. <a class="link" href="/dashboard/account/requests/{data.listRequest.rkey}">See your review request</a></p>
+				<p class="text-small text-muted">You asked to be listed. <a class="link" href={requestHref(data.listRequest)}>See your review request</a></p>
 			{:else}
 				<p class="text-small text-muted">Ask staff to list you, so promoters searching Find DJs find you. They look at your profile as it is when they review.</p>
 				<form method="POST" action="?/requestListing" class="flex flex-col gap-3" use:enhance>
@@ -121,6 +122,7 @@
 						<p id="takes-inquiries-hint" class="text-small text-muted">Your profile gets a Send inquiry button once staff list you in Find DJs.</p>
 					</div>
 				</div>
+				<p class="m-0 text-small text-muted">Your booking contact and what each fee level costs stay private: <a class="link" href="/dashboard/profile/booking">Booking details</a>.</p>
 			</FormSection>
 		{/if}
 		{#if promoter}<PromoterFields {values} />{/if}

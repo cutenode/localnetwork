@@ -68,6 +68,9 @@ export const CLAIM_RELATIONSHIPS = [
 	{ value: 'agent', label: "I'm their booking agent" }
 ] as const satisfies readonly Option[];
 
+/** How someone claiming an unclaimed DJ is connected to them: only the DJ claims, since their profile takes the credits. */
+export const DJ_CLAIM_RELATIONSHIPS = [{ value: 'self', label: "I'm this DJ" }] as const satisfies readonly Option[];
+
 /** How someone claiming a venue is connected to it. Only an owner's claim is taken; booking managers come in through owners. */
 export const VENUE_CLAIM_RELATIONSHIPS = [
 	{ value: 'owner', label: 'I own or run it' }

@@ -58,11 +58,7 @@ describe('format helpers', () => {
 
 	it('formats fees, kinds, places, and counts', () => {
 		expect(feeLabel({ tier: 'emerging' })).toBe('Emerging');
-		expect(feeLabel({ tier: 'established', currency: 'GBP', minAmount: 200, maxAmount: 500 })).toBe(
-			'Established · £200–£500'
-		);
-		expect(feeLabel({ tier: 'community', minAmount: 50 })).toBe('Community · from 50');
-		expect(feeLabel({ tier: 'community', maxAmount: 80 })).toBe('Community · up to 80');
+		expect(feeLabel({ tier: 'established', label: 'Club nights' })).toBe('Established');
 		expect(feeSummary(profile())).toBe('');
 		expect(feeSummary(profile([{ tier: 'emerging' }]))).toBe('Emerging');
 		expect(feeSummary(profile([{ tier: 'emerging' }, { tier: 'headliner' }, { tier: 'community' }]))).toBe(
@@ -126,7 +122,6 @@ describe("formatting in the reader's locale", () => {
 		nightLabel('2026-11-14T22:00:00.000Z'),
 		timeAgo('2026-10-04T10:00:00Z', now),
 		timeAgo('2026-10-04T10:00:00Z', now, 'narrow'),
-		feeLabel({ tier: 'established', currency: 'EUR', minAmount: 1500, maxAmount: 2500 }),
 		pluralize(1200, 'show')
 	];
 
@@ -137,7 +132,6 @@ describe("formatting in the reader's locale", () => {
 			'Sat 14 Nov',
 			'2 hours ago',
 			'2h ago',
-			'Established · €1,500–€2,500',
 			'1,200 shows'
 		]);
 	});

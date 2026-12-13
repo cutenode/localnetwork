@@ -27,7 +27,8 @@
 	const classes = $derived([
 		{ card: 'border border-line bg-card', outline: 'border border-line', well: 'bg-well' }[tone],
 		{ none: '', sm: 'p-4', md: 'p-5', lg: 'p-6' }[padding],
-		{ lg: 'rounded-lg', xl: 'rounded-xl', '2xl': 'rounded-2xl' }[radius],
+		// The Terminal details' square-ish corners (LOC-1368): 6px, and 8px on the largest panels.
+		{ lg: 'rounded-sm', xl: 'rounded-sm', '2xl': 'rounded-md' }[radius],
 		href && 'block text-fg no-underline transition-colors hover:border-line-strong',
 		extra
 	]);

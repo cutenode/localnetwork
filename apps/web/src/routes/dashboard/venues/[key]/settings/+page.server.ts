@@ -4,9 +4,13 @@ import { UserError } from '#lib/server/core.ts';
 import { act, requireFlag, requireViewer, text } from '#lib/server/http.ts';
 import { blockSubject, blockViews } from '#lib/server/venue-blocks.ts';
 import { BLOCK_KINDS, isOneOf, labelFor, VENUE_APPROVALS } from '#lib/taxonomy/options.ts';
+import { VENUE_PLACE_FIELDS, type VenuePlaceField } from '#lib/venues.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-/** The venue, and what the viewer can change on it: its approval mode with page.edit, its blocks with venue.block. */
+/**
+ * The venue, and what the viewer can change on it: its name, address and approval mode with page.edit, its blocks with
+ * venue.block.
+ */
 async function settings(locals: App.Locals, url: URL, key: string) {
 	const viewer = requireViewer(locals, url);
 
@@ -32,13 +36,38 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 	const { venue, can } = await settings(locals, url, params.key);
 
 	return {
-		venue: { name: venue.name, approval: venue.approval },
+		venue: { name: venue.name, address: venue.address, approval: venue.approval },
 		can,
 		blocks: can.block ? await blockViews(locals.app, await locals.app.venues.blocks(venue.space)) : []
 	};
 };
 
 export const actions: Actions = {
+	place: async ({ request, params, locals, url }) => {
+		const { viewer, venue } = await settings(locals, url, params.key);
+		const form = await request.formData();
+
+		// SAFETY: one entry for each of the fields.
+		const values = Object.fromEntries(
+			VENUE_PLACE_FIELDS.map(({ name, max }) => [name, text(form, name, max)])
+		) as Record<VenuePlaceField, string>;
+
+		const { venueName, country, ...rest } = values;
+
+		return act(async () => {
+			if (!/^[a-z]{2}$/i.test(country)) throw new UserError('Enter the country as its two-letter code, like DE');
+
+			const address = {
+				country: country.toUpperCase(),
+				...Object.fromEntries(Object.entries(rest).filter(([, value]) => value))
+			};
+
+			await locals.app.venues.edit(viewer, venue.space, { name: venueName, address });
+
+			return { success: 'Saved.' };
+		}, values);
+	},
+
 	approval: async ({ request, params, locals, url }) => {
 		const { viewer, venue } = await settings(locals, url, params.key);
 		const form = await request.formData();

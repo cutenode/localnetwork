@@ -11,6 +11,7 @@ use locallibrary::format::{self, Compatibility, DiskView, FormatPlan, FormatRepo
 use locallibrary::harmony::Camelot;
 use locallibrary::local_time;
 use locallibrary::merge::{MergePlan, MergeReport};
+use locallibrary::printable::printable;
 use locallibrary::settings::{self, ApplyReport, SettingsProfile};
 use locallibrary::store::SnapshotInfo;
 use locallibrary::sync::{CopyReason, PullReport, SyncPlan, SyncReport};
@@ -33,9 +34,9 @@ pub fn drives(list: &[ListedDrive]) {
     }
     groups.sort_unstable_keys();
     for (library, drives) in groups.values() {
-        heading(library);
+        heading(&printable(library));
         for d in drives {
-            let name = d.name.clone().unwrap_or_else(|| d.volume_name.clone());
+            let name = printable(d.name.as_ref().unwrap_or(&d.volume_name));
             let lib = match &d.summary {
                 Some(s) => format!("{} tracks, {} playlists", s.tracks, s.playlists),
                 None if d.has_export => "unreadable export".into(),
@@ -79,7 +80,7 @@ pub fn drive_state(s: &locallibrary::api::DriveStatus) -> String {
 }
 
 pub fn info(d: &DeviceInfo) {
-    heading(&d.name.clone().unwrap_or_else(|| d.volume_name.clone()));
+    heading(&printable(d.name.as_ref().unwrap_or(&d.volume_name)));
     say!("  mount       {}", d.root.display());
     match d.id {
         Some(id) => say!("  id          {id}"),
@@ -510,10 +511,10 @@ pub fn playlist_tree(lib: &Library) {
         for p in lib.children(parent) {
             let indent = "  ".repeat(depth);
             if p.is_folder {
-                say!("{indent}{}/", style(&p.name).bold());
+                say!("{indent}{}/", style(printable(&p.name)).bold());
                 walk(lib, Some(p.id), depth + 1);
             } else {
-                say!("{indent}{} {}", p.name, dim(format!("({})", p.track_ids.len())));
+                say!("{indent}{} {}", printable(&p.name), dim(format!("({})", p.track_ids.len())));
             }
         }
     }

@@ -1,8 +1,21 @@
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { type Floors, type Percents, type Report, byCrate, crateOf, problems, ratcheted, run } from './coverage.ts';
+import {
+	type Floors,
+	type Percents,
+	type Report,
+	type Totals,
+	byCrate,
+	checkTotals,
+	crateOf,
+	problems,
+	ratcheted,
+	run,
+	thresholds
+} from './coverage.ts';
 
 const counts = (count: number, covered: number) => ({
 	lines: { count, covered },
@@ -16,10 +29,33 @@ const report = (...files: [string, number, number][]): Report => ({
 
 const all = (value: number): Percents => ({ lines: value, functions: value, regions: value });
 
-describe('the cargo aliases', () => {
-	it('leave out the same files from both reports', () => {
-		const config = readFileSync(join(import.meta.dirname, '../../.cargo/config.toml'), 'utf8');
+// Line totals of two Hegel coverage runs of one commit (LOC-1425), the second just under 95.1%.
+const totals = (linesCovered: number): Totals => ({
+	data: [
+		{
+			totals: {
+				lines: { count: 107190, covered: linesCovered },
+				functions: { count: 17979, covered: 16955 },
+				regions: { count: 241588, covered: 225484 }
+			}
+		}
+	]
+});
 
+const ciFloors = new Map([
+	['lines', 95.1],
+	['functions', 93.9],
+	['regions', 93.3]
+] as const);
+
+describe('the cargo aliases', () => {
+	const config = readFileSync(join(import.meta.dirname, '../../.cargo/config.toml'), 'utf8');
+
+	it('hold the workspace to a threshold for each metric', () => {
+		expect([...thresholds(config).keys()].sort()).toEqual(['functions', 'lines', 'regions']);
+	});
+
+	it('leave out the same files from both reports', () => {
 		const ignored = (alias: string) =>
 			new RegExp(`^${alias} = ".*--ignore-filename-regex (\\S+)"$`, 'm').exec(config)?.[1];
 
@@ -109,6 +145,78 @@ describe('ratcheted', () => {
 	});
 });
 
+describe('thresholds', () => {
+	it("reads the coverage alias's --fail-under-* flags, and no other alias's", () => {
+		const config = [
+			'[alias]',
+			'coverage = "llvm-cov nextest --fail-under-lines 95.1 --no-fail-fast --fail-under-regions 93.3"',
+			'other = "llvm-cov --fail-under-functions 10"'
+		].join('\n');
+
+		expect(thresholds(config)).toEqual(
+			new Map([
+				['lines', 95.1],
+				['regions', 93.3]
+			])
+		);
+	});
+
+	it('finds none with no coverage alias', () => {
+		expect(thresholds('[alias]\nother = "llvm-cov --fail-under-lines 10"').size).toBe(0);
+	});
+});
+
+describe('checkTotals', () => {
+	it('passes totals at or over every threshold, and prints each', () => {
+		expect(checkTotals(totals(101949), ciFloors)).toEqual({
+			lines: [
+				'lines 95.1106% >= floor 95.1% (101949 of 107190)',
+				'functions 94.3045% >= floor 93.9% (16955 of 17979)',
+				'regions 93.3341% >= floor 93.3% (225484 of 241588)'
+			],
+			ok: true
+		});
+	});
+
+	it('fails a miss, and names the threshold and the number', () => {
+		expect(checkTotals(totals(101935), ciFloors)).toEqual({
+			lines: [
+				'::error title=Coverage threshold::lines 95.0975% < floor 95.1% (101935 of 107190)',
+				'functions 94.3045% >= floor 93.9% (16955 of 17979)',
+				'regions 93.3341% >= floor 93.3% (225484 of 241588)'
+			],
+			ok: false
+		});
+	});
+
+	it('adds up every export, and counts nothing to cover as 0%, as cargo-llvm-cov does', () => {
+		const empty = { count: 0, covered: 0 };
+
+		const exports: Totals = {
+			data: [
+				{ totals: { lines: { count: 10, covered: 9 }, functions: empty, regions: empty } },
+				{ totals: { lines: { count: 10, covered: 10 }, functions: empty, regions: empty } }
+			]
+		};
+
+		expect(checkTotals(exports, ciFloors)).toEqual({
+			lines: [
+				'::error title=Coverage threshold::lines 95.0000% < floor 95.1% (19 of 20)',
+				'::error title=Coverage threshold::functions 0.0000% < floor 93.9% (0 of 0)',
+				'::error title=Coverage threshold::regions 0.0000% < floor 93.3% (0 of 0)'
+			],
+			ok: false
+		});
+	});
+
+	it('fails with no thresholds to check', () => {
+		expect(checkTotals(totals(101949), new Map())).toEqual({
+			lines: [`::error title=Coverage threshold::no --fail-under-* in .cargo/config.toml's coverage alias`],
+			ok: false
+		});
+	});
+});
+
 describe('the commands', () => {
 	const start = process.cwd();
 	let dir: string;
@@ -168,7 +276,37 @@ describe('the commands', () => {
 	it.each([[[]], [['report']], [['check', 'coverage.json']], [['report', 'coverage.json', 'extra']]])(
 		'%j prints how to use it',
 		(args) => {
-			expect(run(args)).toEqual({ lines: ['usage: cli.ts report|ratchet <coverage.json>'], ok: false });
+			expect(run(args)).toEqual({ lines: ['usage: cli.ts report|ratchet|totals <coverage.json>'], ok: false });
 		}
 	);
+
+	describe('totals', () => {
+		beforeEach(() => {
+			mkdirSync('.cargo');
+			writeFileSync('.cargo/config.toml', '[alias]\ncoverage = "llvm-cov nextest --fail-under-lines 95.1"\n');
+		});
+
+		it('checks the totals against the thresholds in .cargo/config.toml', () => {
+			writeFileSync('totals.json', JSON.stringify(totals(101949)));
+			expect(run(['totals', 'totals.json'])).toEqual({
+				lines: ['lines 95.1106% >= floor 95.1% (101949 of 107190)'],
+				ok: true
+			});
+		});
+
+		it('prints the miss and exits 1 from the command line', () => {
+			writeFileSync('totals.json', JSON.stringify(totals(101935)));
+
+			const { status, stdout } = spawnSync(
+				process.execPath,
+				[join(import.meta.dirname, 'cli.ts'), 'totals', 'totals.json'],
+				{ encoding: 'utf8' }
+			);
+
+			expect({ status, stdout }).toEqual({
+				status: 1,
+				stdout: '::error title=Coverage threshold::lines 95.0975% < floor 95.1% (101935 of 107190)\n'
+			});
+		});
+	});
 });

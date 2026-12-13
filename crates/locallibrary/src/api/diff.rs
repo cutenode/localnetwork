@@ -61,6 +61,7 @@ pub(super) fn resolve_endpoint<'s>(store: Option<&'s Store>, spec: &str) -> Resu
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct DiffRequest {
     /// A library (its newest drive plugged in, else its latest snapshot), a drive, or
     /// `snapshot:<id prefix>`.

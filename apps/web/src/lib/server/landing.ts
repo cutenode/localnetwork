@@ -1,36 +1,49 @@
 import { feeSummary, placeLabel } from '#lib/format.ts';
 import type { MatchCriteria } from '#lib/matching.ts';
-import type { ProjectService } from '#lib/server/services/projects.ts';
-import type { ProjectView } from '#lib/types.ts';
+import type { PerformerSearch } from '#lib/server/services/performers.ts';
+import type { PerformerResult, PerformerSection } from '#lib/types.ts';
 
 /** How many of the newest listings to look through for one with enough filled in to show. */
 const CANDIDATES = 12;
 
-/** A real listing from the directory, as the landing pages show it, and the directory's totals. */
-export async function directorySample(projects: ProjectService) {
-	const [recent, stats] = await Promise.all([projects.recent(CANDIDATES), projects.stats()]);
+/** A found DJ's basics and performer section, which a listing's example reads. */
+export function sectionsOf({ dj }: PerformerResult) {
+	const performer: PerformerSection = dj.profile.record.performer ?? {};
 
-	const isComplete = (project: ProjectView) =>
-		!!project.profile.tagline && !!feeSummary(project.profile) && project.profile.genres.length > 0;
+	return { basics: dj.profile.record.basics, performer };
+}
+
+/** A real listing from the directory, as the landing pages show it, and the directory's totals. */
+export async function directorySample(performers: Pick<PerformerSearch, 'search' | 'stats'>) {
+	const [recent, stats] = await Promise.all([
+		performers.search({ sort: 'recent', pageSize: CANDIDATES }),
+		performers.stats()
+	]);
+
+	const isComplete = (result: PerformerResult) => {
+		const { performer } = sectionsOf(result);
+
+		return !!performer.tagline && !!feeSummary(performer) && (performer.genres?.length ?? 0) > 0;
+	};
 
 	return {
-		example: recent.find(isComplete) ?? recent.at(0) ?? null,
-		djs: stats.active,
-		cities: stats.cityCount,
-		unclaimed: stats.unclaimed
+		example: recent.items.find(isComplete) ?? recent.items.at(0) ?? null,
+		djs: stats.total,
+		cities: stats.cityCount
 	};
 }
 
 /** The night a landing page asks the matcher about: the example listing's main sound, near its city. */
-export function sampleNight(example: ProjectView) {
-	const genre = example.profile.genres.at(0);
+export function sampleNight(example: PerformerResult) {
+	const { basics, performer } = sectionsOf(example);
+	const genre = performer.genres?.at(0);
 
 	if (!genre) return null;
 
-	const { latE6, lngE6 } = example.profile.location;
+	const { latE6, lngE6 } = basics.location ?? {};
 	const hasLocation = latE6 !== undefined && lngE6 !== undefined;
 	const location = hasLocation ? { lat: latE6 / 1e6, lng: lngE6 / 1e6 } : undefined;
-	const place = placeLabel(example.profile);
+	const place = basics.location ? placeLabel({ location: basics.location }) : '';
 	const criteria: MatchCriteria = { genres: [genre], location, radiusKm: 50 };
 
 	// The same search on /match, so the full shortlist is a click away.

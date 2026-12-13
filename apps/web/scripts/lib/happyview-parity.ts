@@ -51,6 +51,17 @@ async function walk<K extends Paged>(client: HappyViewClient, name: K, params: P
 	return { cases, answers };
 }
 
+/** The DJs the root lists, by DID (each DJ listing's key), whether or not `client` has their profiles yet. */
+async function listedDjs(client: HappyViewClient, rootDid: string): Promise<string[]> {
+	const { answers } = await walk(client, 'listRecords', {
+		actor: rootDid,
+		collection: COLLECTION.listingProfile,
+		limit: 100
+	});
+
+	return answers.flatMap((page) => page.records.map((record) => new AtUri(record.uri).rkey));
+}
+
 /** Every project `client` knows, in any status, and the accounts that manage them. */
 async function projects(client: HappyViewClient) {
 	const walked = await walk(client, 'searchProjects', { includeInactive: true, sort: 'name', limit: 60 });
@@ -62,9 +73,10 @@ async function projects(client: HappyViewClient) {
 }
 
 /**
- * The queries to compare: every computer.localnetwork.directory.* query, asked about the root and about the projects,
- * DJs, shows, sets, artists, records and the root's calendar events `old` knows (each page of the paged ones), and
- * each record collection in `collections` for every one of those accounts.
+ * The queries to compare: every computer.localnetwork.directory.* query but listProofs, which answers with a PDS's
+ * records rather than the instance's, asked about the root and about the projects, DJs, shows, sets, artists, records
+ * and the root's calendar events `old` knows (each page of the paged ones), and each record collection in
+ * `collections` for every one of those accounts.
  */
 export async function parityCases(old: HappyViewClient, rootDid: string, collections: string[]): Promise<ParityCase[]> {
 	const found = await projects(old);
@@ -99,7 +111,7 @@ export async function parityCases(old: HappyViewClient, rootDid: string, collect
 	return [
 		{ name: 'getStats', params: {} },
 		{ name: 'searchProjects', params: {} },
-		{ name: 'matchProjects', params: { includeOutOfRange: true, limit: 50 } },
+		{ name: 'matchPerformers', params: { includeOutOfRange: true, limit: 50 } },
 		{ name: 'getCharts', params: { limit: 100 } },
 		{ name: 'searchArtists', params: { limit: 50 } },
 		...found.cases,
@@ -153,26 +165,24 @@ export async function compare(cases: ParityCase[], old: HappyViewClient, next: H
 }
 
 /**
- * Brings `next` in step with this app the way it does on boot: re-reads the root's projects (syncHappyView), then re-reads what refreshTargets lists and every manager's shows, a collection
- * per job (per 500 accounts), and waits up to `waitMs` for each job. The managers stand in for the follow readers too:
- * a manager whose press kits don't read follows has their follows dropped by the follow script. Returns how many jobs
- * ended in each status, with a collection HappyView turned away counted once, as its error.
+ * Brings `next` in step with this app the way it does on boot: re-reads the root's projects and DJ listings
+ * (syncHappyView), then re-reads what refreshTargets lists and every listed DJ's shows, a collection per job (per 500
+ * accounts), and waits up to `waitMs` for each job. The DJs come from the root's DJ listings, since `next` has none of
+ * their profiles before those re-reads, and they stand in for the follow readers too: a DJ whose press kits don't read
+ * follows has their follows dropped by the follow script. Returns how many jobs ended in each status, with a
+ * collection HappyView turned away counted once, as its error.
  */
 export async function syncLikeTheApp(
 	next: HappyViewClient,
 	options: { rootDid: string; userinputSpace?: string; waitMs: number }
 ): Promise<Record<string, number>> {
 	await syncHappyView(next, options.rootDid);
-	const { managers } = await projects(next);
-	const fromManagers = async () => managers;
+	const djs = await listedDjs(next, options.rootDid);
+	const listed = async () => djs;
 
 	const targets = [
-		...refreshTargets(options.rootDid, {
-			managers: fromManagers,
-			followReaders: fromManagers,
-			userinputSpace: options.userinputSpace
-		}),
-		{ collection: COLLECTION.show, accounts: fromManagers }
+		...refreshTargets(options.rootDid, { djs: listed, followReaders: listed, userinputSpace: options.userinputSpace }),
+		{ collection: COLLECTION.show, accounts: listed }
 	];
 
 	const queue = new PQueue({ concurrency: CONCURRENCY });

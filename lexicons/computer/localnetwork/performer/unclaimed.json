@@ -1,0 +1,49 @@
+{
+	"lexicon": 1,
+	"id": "computer.localnetwork.performer.unclaimed",
+	"defs": {
+		"main": {
+			"type": "record",
+			"key": "tid",
+			"description": "A DJ named on a lineup who has no profile on Local Network yet. Written only by the Local Network root account into its public repo, for the hosts who add them, so every lineup naming the same DJ points at one record. Once the DJ proves who they are, claimedBy names their account and their profile takes over its credits.",
+			"record": {
+				"type": "object",
+				"required": ["name", "createdAt", "updatedAt"],
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 640,
+						"maxGraphemes": 64
+					},
+					"links": {
+						"type": "array",
+						"maxLength": 12,
+						"description": "Where to find them, like their SoundCloud or Instagram. A claim proves one of these.",
+						"items": {
+							"type": "ref",
+							"ref": "computer.localnetwork.defs#link"
+						}
+					},
+					"claimedBy": {
+						"type": "string",
+						"format": "did",
+						"description": "The DJ's account, once they claimed it."
+					},
+					"claimedAt": {
+						"type": "string",
+						"format": "datetime"
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "datetime"
+					},
+					"updatedAt": {
+						"type": "string",
+						"format": "datetime"
+					}
+				}
+			}
+		}
+	}
+}

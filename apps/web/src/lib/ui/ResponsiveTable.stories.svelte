@@ -23,7 +23,7 @@
 		{/snippet}
 		{#snippet card(show)}
 			<p class="font-medium">{show.name}</p>
-			<p class="text-label text-muted">{show.date}{#if wide} · {show.venue} · {show.capacity}{/if}</p>
+			<p class="text-label text-muted">{show.date}{#if wide}{' · '}{show.venue} · {show.capacity}{/if}</p>
 		{/snippet}
 	</ResponsiveTable>
 {/snippet}
