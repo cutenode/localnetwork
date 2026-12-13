@@ -104,7 +104,9 @@ it('makes a picked place a venue with its OSM id, address and coordinates, once 
 
 	for (const spelling of ['way/279780209', 'osm:way:279780209', 'https://www.openstreetmap.org/way/279780209'])
 		expect(await (await add({ osm: spelling })).json()).toEqual({ venue });
-	expect(await t.db.selectFrom('venue').select('name').execute()).toEqual([{ name: 'Elsewhere' }]);
+	expect(await t.db.selectFrom('venue').select(['name', 'osmType', 'osmId']).execute()).toEqual([
+		{ name: 'Elsewhere', osmType: 'way', osmId: 279_780_209 }
+	]);
 	expect(osm.asked).toHaveLength(1);
 });
 

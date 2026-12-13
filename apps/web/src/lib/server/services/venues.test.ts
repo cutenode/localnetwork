@@ -239,6 +239,13 @@ describe('VenueService', () => {
 			expect(await venues.pick(await t.viewer(ADMIN), { ...ELSEWHERE })).toEqual(first);
 			expect(await venues.byOsm(ELSEWHERE)).toEqual(first);
 			expect(asked).toHaveLength(1);
+
+			// Nor with Nominatim unreachable.
+			const offline = new VenueService(t.core, t.sharedSpaces, new RateLimiter(30, 30 / 60), {
+				lookup: () => Promise.reject(new Error('offline'))
+			});
+
+			expect(await offline.pick(ada, ELSEWHERE)).toEqual(first);
 			expect(await t.db.selectFrom('venue').select('name').execute()).toEqual([{ name: 'Elsewhere' }]);
 		});
 
