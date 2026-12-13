@@ -238,12 +238,12 @@
 		<div class="relative">
 			<Search class="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-fg-subtle" />
 			<input
-				id="{id}-city"
+				id={`${id}-city`}
 				class="input ps-9"
 				role="combobox"
 				aria-autocomplete="list"
 				aria-expanded={cities.open}
-				aria-controls="{id}-cities"
+				aria-controls={`${id}-cities`}
 				aria-activedescendant={cities.open && cities.active >= 0 ? `${id}-cities-${cities.active}` : undefined}
 				bind:value={cityQuery}
 				oninput={() => {

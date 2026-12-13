@@ -86,6 +86,9 @@ describe('VenuePicker', () => {
 		await page.getByRole('button', { name: 'Add a new venue' }).click();
 		await page.getByRole('combobox', { name: 'City' }).fill('Berl');
 		await expect.element(page.getByRole('option', { name: 'Berlin, Germany' })).toBeVisible();
+		// The city field names the list of places it opens, for screen readers.
+		const places = page.getByRole('listbox', { name: 'Places' }).element().id;
+		await expect.element(page.getByRole('combobox', { name: 'City' })).toHaveAttribute('aria-controls', places);
 		await userEvent.keyboard('{ArrowDown}{Enter}');
 		await expect.element(page.getByRole('combobox', { name: 'City' })).toHaveValue('Berlin, Germany');
 	});
