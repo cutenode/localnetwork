@@ -26,6 +26,7 @@ import { performerListingSource } from '../services/performer-index';
 import { partyListingSource } from '../services/party-index';
 import { PartyService } from '../services/parties';
 import { venueListingSource } from '../services/venue-index';
+import { VenuePlaceSuggestions } from '../services/venue-place-suggestions';
 import { VenueService } from '../services/venues';
 import { UnclaimedDjs } from '../services/unclaimed-djs';
 import { VenueRules } from '../services/venue-rules';
@@ -216,13 +217,9 @@ export async function createTestServices(
 	const spaceJoins = new SpaceJoins(core, sharedSpaces, new RateLimiter(30, 30 / 60));
 	const parties = new PartyService(core, sharedSpaces);
 	// No OpenStreetMap service: tests that pick places make their own, with a fixture for its answers.
-
-	const venues = new VenueService(
-		core,
-		sharedSpaces,
-		new RateLimiter(30, 30 / 60),
-		new OsmPlaces({ db, logger: silentLogger, userAgent: 'localnetwork/test' })
-	);
+	const osmPlaces = new OsmPlaces({ db, logger: silentLogger, userAgent: 'localnetwork/test' });
+	const venues = new VenueService(core, sharedSpaces, new RateLimiter(30, 30 / 60), osmPlaces);
+	const venuePlaces = new VenuePlaceSuggestions(core, venues, osmPlaces);
 
 	const venueRules = new VenueRules(core);
 
@@ -335,6 +332,7 @@ export async function createTestServices(
 		performerRegistry,
 		teams,
 		venues,
+		venuePlaces,
 		venueRules,
 		events,
 		dj,

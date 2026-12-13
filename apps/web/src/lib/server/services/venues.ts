@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { type Selectable, type SqlBool, sql } from 'kysely';
 import { COLLECTION } from '#lib/nsid.ts';
-import type { OsmElement } from '#lib/osm.ts';
+import { type OsmElement, osmShort } from '#lib/osm.ts';
 import { labelFor, VENUE_APPROVALS } from '#lib/taxonomy/options.ts';
 import type { VenueApproval, VenueRecord, VenueSources, Viewer } from '#lib/types.ts';
 import type { VenueOption, VenueRole } from '#lib/venues.ts';
@@ -82,17 +82,7 @@ export class VenueService {
 		const existing = await this.byOsm(element);
 
 		if (existing) return existing;
-		let place: OsmPlace | null;
-
-		try {
-			place = await this.places.lookup(element);
-		} catch (error) {
-			this.core.logger.warn('place lookup failed', { err: error, osm: element });
-
-			throw new UserError("Couldn't reach OpenStreetMap. Try again in a minute.", 503);
-		}
-
-		if (!place) throw new UserError("That place isn't on OpenStreetMap anymore", 404);
+		const place = await this.lookup(element);
 		const { name, address, geo } = place;
 
 		return this.adding(actor, {
@@ -230,6 +220,47 @@ export class VenueService {
 				details: { name }
 			};
 		});
+	}
+
+	/**
+	 * Gives the venue its OpenStreetMap place, with its name, address and coordinates from OSM. Needs page.edit. Refused
+	 * when another venue has that place.
+	 */
+	async setPlace(actor: Viewer, space: string, element: OsmElement): Promise<void> {
+		const holder = await this.byOsm(element);
+
+		if (holder && holder.space !== space) throw new UserError(`${holder.name} has that place already`, 409);
+		const { name, address, geo, element: osm } = await this.lookup(element);
+
+		await this.rewrite(actor, space, (current) => ({
+			record: {
+				...current,
+				name,
+				address,
+				geo,
+				osm,
+				sources: { ...current.sources, name: 'osm', address: 'osm', geo: 'osm' }
+			},
+			summary: `Set ${name}'s OpenStreetMap place`,
+			details: { osm: osmShort(osm) }
+		}));
+	}
+
+	/** The place OpenStreetMap has for `element`, or a UserError saying why there's none. */
+	private async lookup(element: OsmElement): Promise<OsmPlace> {
+		let place: OsmPlace | null;
+
+		try {
+			place = await this.places.lookup(element);
+		} catch (error) {
+			this.core.logger.warn('place lookup failed', { err: error, osm: element });
+
+			throw new UserError("Couldn't reach OpenStreetMap. Try again in a minute.", 503);
+		}
+
+		if (!place) throw new UserError("That place isn't on OpenStreetMap anymore", 404);
+
+		return place;
 	}
 
 	/** Rewrites the venue record with `change`, and records why. Needs page.edit. */

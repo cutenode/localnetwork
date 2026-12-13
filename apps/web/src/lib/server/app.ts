@@ -44,6 +44,7 @@ import { performerListingSource } from './services/performer-index';
 import { partyListingSource } from './services/party-index';
 import { PartyService } from './services/parties';
 import { venueListingSource } from './services/venue-index';
+import { VenuePlaceSuggestions } from './services/venue-place-suggestions';
 import { VenueService } from './services/venues';
 import { UnclaimedDjs } from './services/unclaimed-djs';
 import { VenueRules } from './services/venue-rules';
@@ -361,6 +362,7 @@ export async function createApp(options: CreateAppOptions) {
 	});
 
 	const venues = new VenueService(core, sharedSpaces, limits.write, osmPlaces);
+	const venuePlaces = new VenuePlaceSuggestions(core, venues, osmPlaces);
 	const venueRules = new VenueRules(core);
 
 	const events = new EventService(
@@ -519,6 +521,7 @@ export async function createApp(options: CreateAppOptions) {
 		performerRegistry,
 		teams,
 		venues,
+		venuePlaces,
 		venueRules,
 		events,
 		unclaimedDjs,

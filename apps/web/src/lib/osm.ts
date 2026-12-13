@@ -24,6 +24,10 @@ export function parseOsmElement(text: string): OsmElement | null {
 /** The short form Nominatim's lookup takes and the picker sends, like `N123`. */
 export const osmShort = ({ elementType, elementId }: OsmElement) => `${elementType[0].toUpperCase()}${elementId}`;
 
+/** The element's page on openstreetmap.org, where staff can check it's the place they think. */
+export const osmUrl = ({ elementType, elementId }: OsmElement) =>
+	`https://www.openstreetmap.org/${elementType}/${elementId}`;
+
 /**
  * The OSM tags a nightlife place can have, as Photon's `osm_tag` filter writes them. The picker only offers places
  * with one of these. LOC-1228 turns this into the category list, one entry per category.

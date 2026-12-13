@@ -72,6 +72,32 @@ describe('OsmPlaces', () => {
 		expect(asked).toHaveLength(5);
 	});
 
+	it('waits for its turn at Photon when asked to, instead of finding nothing', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] });
+		const at: number[] = [];
+		const { fetch } = osmFixtures();
+
+		const places = new OsmPlaces({
+			db,
+			logger: silentLogger,
+			photon: PHOTON,
+			nominatim: NOMINATIM,
+			userAgent: 'test',
+			fetch: async (input) => {
+				at.push(Date.now());
+
+				return fetch(input);
+			}
+		});
+
+		const start = Date.now();
+		const queries = ['aa', 'bb', 'cc', 'dd', 'ee', 'ff', 'gg'];
+		const searches = Promise.all(queries.map((q) => places.search(q, NEW_YORK, { wait: true })));
+		await vi.advanceTimersByTimeAsync(2_500);
+		expect((await searches).map((found) => found.length)).toEqual(Array(7).fill(3));
+		expect(at.map((time) => time - start)).toEqual([0, 0, 0, 0, 0, 1_000, 2_000]);
+	});
+
 	it('finds nothing for a short query, when Photon fails, or with either service turned off', async () => {
 		const failing = fixtureOsmPlaces(db, async () => new Response('busy', { status: 503 }));
 		expect(await failing.search('elsewhere', NEW_YORK)).toEqual([]);

@@ -58,6 +58,9 @@ const LOOKUP_TTL_MS = 30 * 86_400_000;
 /** How many places a search suggests. */
 const SEARCH_LIMIT = 6;
 
+/** How long a search that waits for Photon's budget sleeps between tries: the budget's one call a second. */
+const PHOTON_GAP_MS = 1_000;
+
 /** Nominatim's usage policy allows one request a second at most. */
 const LOOKUP_GAP_MS = 1_000;
 
@@ -102,8 +105,15 @@ export class OsmPlaces {
 		return (this.deps.now ?? Date.now)();
 	}
 
-	/** Nightlife places whose name matches `query`, nearest `near` first. Nothing when Photon fails or is busy. */
-	async search(query: string, near: { latE6: number; lngE6: number }): Promise<OsmPlaceOption[]> {
+	/**
+	 * Nightlife places whose name matches `query`, nearest `near` first. Nothing when Photon fails, or when the app's
+	 * share of Photon is spent, unless `wait` is set: staff's backfill waits its turn, where typeahead gives up.
+	 */
+	async search(
+		query: string,
+		near: { latE6: number; lngE6: number },
+		{ wait = false }: { wait?: boolean } = {}
+	): Promise<OsmPlaceOption[]> {
 		const q = query.trim().replace(/\s+/g, ' ').slice(0, 100);
 
 		if (q.length < 2 || !this.enabled) return [];
@@ -115,10 +125,14 @@ export class OsmPlaces {
 
 		if (cached && this.now() - cached.at < SEARCH_TTL_MS) return cached.places;
 
-		if (!this.#photon.take('photon')) {
-			this.deps.logger.info('skipped a place search, Photon budget spent', { query: q });
+		while (!this.#photon.take('photon')) {
+			if (!wait) {
+				this.deps.logger.info('skipped a place search, Photon budget spent', { query: q });
 
-			return [];
+				return [];
+			}
+
+			await new Promise((resolve) => setTimeout(resolve, PHOTON_GAP_MS));
 		}
 
 		let places: OsmPlaceOption[];
