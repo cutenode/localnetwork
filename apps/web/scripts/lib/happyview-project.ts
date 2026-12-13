@@ -2,8 +2,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { dirname, join } from 'node:path';
 import { GENRE_ALIASES, GENRE_FAMILIES } from '#lib/taxonomy/genres.ts';
 import { FEE_TIER_ORDER } from '#lib/taxonomy/options.ts';
-import { PERMISSIONS } from '#lib/nsid.ts';
-import { permissionSetFor } from '../../src/lib/server/atproto/lexicons.ts';
+import { parseLexiconDoc } from '@atproto/lexicon';
+import { withRoot } from '../../src/lib/server/atproto/lexicons.ts';
 import { LEXICON_ROOTS } from './lexicon-files.ts';
 
 /** The HappyView project `hpy happyview` checks, tests and deploys. */
@@ -27,7 +27,7 @@ function filesIn(folder: string, extension: string): string[] {
 
 /**
  * Copies our lexicons (lexicons/computer/) into `project`'s src/lexicons/, where HappyView reads them beside their
- * scripts, with the permission set naming `rootDid` as its spaces' authority (`permissionSetFor`). Copies left from a
+ * scripts, with each permission set naming `rootDid` as its spaces' authority (`withRoot`). Copies left from a
  * lexicon that's since gone are removed, and the scripts beside them kept.
  * A query or procedure with no script beside it stays out too: the web app serves it, and HappyView would answer it
  * with an error (`hpy happyview check` warns about each).
@@ -52,9 +52,7 @@ function copyLexicons(project: string, rootDid: string): void {
 		if (type === 'space' || (served && !existsSync(join(target, file.replace(/\.json$/, '.ts'))))) continue;
 
 		const pinned =
-			doc.id === PERMISSIONS
-				? `${JSON.stringify({ ...doc, defs: { ...doc.defs, main: permissionSetFor(rootDid) } }, null, '\t')}\n`
-				: source;
+			type === 'permission-set' ? `${JSON.stringify(withRoot(parseLexiconDoc(doc), rootDid), null, '\t')}\n` : source;
 
 		mkdirSync(dirname(join(target, file)), { recursive: true });
 		writeFileSync(join(target, file), pinned);
