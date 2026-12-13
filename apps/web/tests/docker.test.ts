@@ -30,8 +30,7 @@ let network: ChildProcess | undefined;
 beforeAll(async () => {
 	await checkDocker();
 
-	// The network writes the app's configuration to DEV_ENV_FILE once its accounts, projects and
-	// HappyView are ready.
+	// The network writes the app's configuration to DEV_ENV_FILE once its accounts and HappyView are ready.
 	const env = join(work, 'env');
 	const log = join(work, 'network.log');
 	const output = openSync(log, 'w');

@@ -97,7 +97,7 @@ const envSchema = z.object({
 	ADMIN_DIDS: didList,
 	PLC_URL: absoluteUrl.default('https://plc.directory'),
 	HANDLE_RESOLVER_URL: absoluteUrl.optional(),
-	HAPPYVIEW_URL: z.string('set HAPPYVIEW_URL to the HappyView instance that indexes projects').pipe(absoluteUrl),
+	HAPPYVIEW_URL: z.string('set HAPPYVIEW_URL to the HappyView instance that indexes the directory').pipe(absoluteUrl),
 	HAPPYVIEW_API_KEY: z.string().min(1).optional(),
 	HAPPYVIEW_CLIENT_KEY: z.string().min(1).optional(),
 	HAPPYVIEW_CLIENT_SECRET: z.string().min(1).optional(),
@@ -131,7 +131,7 @@ export type Config = {
 	plcUrl: string;
 	handleResolverUrl?: string;
 	/**
-	 * The HappyView instance that indexes published projects. With an API key, the app uploads its lexicons and scripts.
+	 * The HappyView instance that indexes the directory. With an API key, the app has it re-read the root's repo at boot.
 	 * With an API client, its directory queries count as that client's, which an instance that refuses anonymous XRPC
 	 * calls needs.
 	 */

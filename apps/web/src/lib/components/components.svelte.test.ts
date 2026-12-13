@@ -179,12 +179,10 @@ describe('MixList', () => {
 		const tracklist = { $type: 'blob' as const, ref: { $link: 'bafkrei' }, mimeType: 'application/json', size: 1 };
 		await render(MixList, {
 			mixes: [{ title: 'Tidal Hours', url: 'https://soundcloud.com/neon/tidal-hours', durationMinutes: 90, tracklist }],
-			tracklistHref: (i: number) => `/projects/neon-tide/mixes/${i + 1}`
+			tracklistHref: (i: number) => `/@neon.test/mixes/${i + 1}`
 		});
 		await expect.element(page.getByText('SoundCloud · 1 h 30 min')).toBeInTheDocument();
-		await expect
-			.element(page.getByRole('link', { name: 'Tracklist' }))
-			.toHaveAttribute('href', '/projects/neon-tide/mixes/1');
+		await expect.element(page.getByRole('link', { name: 'Tracklist' })).toHaveAttribute('href', '/@neon.test/mixes/1');
 		// Clicking would load SoundCloud's player, so this stops at the closed state.
 		await expect
 			.element(page.getByRole('button', { name: 'Play Tidal Hours' }))
@@ -315,18 +313,18 @@ describe('PerformerFields set picker', () => {
 		expect(posted()).toEqual([`${SET_URI} bafylinked`]);
 	});
 
-	it('has no picker without sets to pick from', async () => {
-		await render(PerformerFields, { values: { mixes: [linkedMix] } });
+	it('has no picker without sets to pick from, and keeps the set each mix links', async () => {
+		await render(PerformerFields, { values: { mixes: [{ title: 'Unlinked', url: '' }, linkedMix] } });
 		await expect.element(picker()).not.toBeInTheDocument();
-		expect(posted()).toEqual([]);
+		// One for each mix, in their order, as the form is read.
+		expect(posted()).toEqual(['', `${SET_URI} bafylinked`]);
 	});
 });
 
 describe('PlacePicker', () => {
 	it('drops picked coordinates once the place is edited by hand', async () => {
 		await render(PlacePicker, {
-			values: { city: 'Berlin', country: 'DE', latE6: 52_520_000, lngE6: 13_405_000 },
-			geocoder: false
+			values: { city: 'Berlin', country: 'DE', latE6: 52_520_000, lngE6: 13_405_000 }
 		});
 		const coordinate = (name: string) => document.querySelector<HTMLInputElement>(`input[name=${name}]`)?.value;
 		expect([coordinate('latE6'), coordinate('lngE6')]).toEqual(['52520000', '13405000']);

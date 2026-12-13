@@ -35,6 +35,7 @@
 		{ "path": "/dashboard/promoter", "account": "dj" },
 		{ "path": "/dashboard/account/requests", "account": "dj" },
 		{ "path": "/report", "account": "dj" },
+		{ "path": "/act/new", "account": "dj" },
 		{ "path": "/dashboard/profile", "account": "dj" },
 		{ "path": "/dashboard/profile/booking", "account": "dj" },
 		{ "path": "/dashboard/press-kits", "account": "dj" },

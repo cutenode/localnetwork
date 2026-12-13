@@ -9,8 +9,8 @@
 	<div class="prose prose-site max-w-[38rem]">
 		<p>Local Network stores its data on the <a href="https://atproto.com">AT Protocol</a>, not in a private database. Public profiles are ordinary atproto records. Everything else sits in <a href="https://atproto.com/blog/atproto-spaces-alpha">atproto spaces</a>, the protocol's permissioned-data extension, and each space's read policy decides who can read it. The app keeps a local index for fast search, and it can rebuild that index from the network.</p>
 
-		<h2 id="projects">Projects</h2>
-		<p>A <em>project</em> is a DJ act: a solo DJ, a b2b duo, a group, or a whole collective. Published projects are <code>computer.localnetwork.project</code> records in the Local Network root account's public repo. Only the root account writes them.</p>
+		<h2 id="performers">DJs</h2>
+		<p>A DJ is their own profile, a <code>computer.localnetwork.profile</code> record in their own repo, which only they can change. Once staff list a DJ, Find DJs shows them.</p>
 
 		<h2 id="requests">Review requests and claims</h2>
 		<p>Anyone with an atproto account can ask to be listed, or claim a venue or a DJ a lineup named before they joined. Each review request is written <strong>into your own repo</strong>, inside the root account's moderation space, which only staff can read. Decisions are recorded by the root account in the same space.</p>
@@ -20,14 +20,14 @@
 			<li><strong>Audit log</strong>: anyone may write their own audit entries; staff read.</li>
 			<li><strong>Moderation</strong>: anyone may file review requests; staff read.</li>
 			<li><strong>Staff</strong>: role assignments, written by the root account; staff read.</li>
-			<li><strong>Industry</strong>: private booking details, readable by staff. Everyone else sees them through the site, in a press kit they've been let into.</li>
-			<li><strong>Booking threads</strong>: one space per inquiry, shared only by the promoter and the project's managers.</li>
+			<li><strong>Booking details</strong>: one space per DJ, for how to reach them and what they charge. The site shows them to the people who answer their bookings, and to staff.</li>
+			<li><strong>Booking threads</strong>: one space per inquiry, shared only by the promoter and whoever answers for the DJ.</li>
 			<li><strong>Your planner</strong>: a personal space under your own DID, like bookmarks. We keep no copy.</li>
 		</ul>
 		<p>Spaces provide access control, not end-to-end encryption: the services that host and sync a space (your PDS and Local Network) can read it.</p>
 
 		<h2 id="bookings">Bookings</h2>
-		<p>Sending an inquiry creates a new booking space with exactly two kinds of members: you and the project's managers. Each person's messages live in their own repo within that space.</p>
+		<p>Sending an inquiry creates a new booking space with exactly two kinds of members: you, and the DJ and whoever answers their bookings. Each person's messages live in their own repo within that space.</p>
 
 		<h2 id="audit">The audit log</h2>
 		<p>Every action is recorded twice, with the same record key: once by the acting account in its own repo inside the audit space, and once by the root account. The root's copy carries a SHA-256 hash chain linking each entry to the one before it, so edits, deletions, and reordering are detectable. Staff can verify the chain and export the whole log at any time.</p>

@@ -45,7 +45,7 @@ A city that events are browsed by, taken from each venue's location. Everyone ha
 _Avoid_: region, scene, location (when meaning the city)
 
 **Private spaces**:
-The four spaces staff can read from any client: audit, moderation, staff and industry. Losing a staff role means leaving all of them, and anyone left in one is a stray member until they're out.
+The three spaces staff can read from any client: audit, moderation and staff. Losing a staff role means leaving all of them, and anyone left in one is a stray member until they're out.
 _Avoid_: staff spaces, root spaces (those include public ones)
 
 **Staff console**:
@@ -283,7 +283,7 @@ Code the directory runs on a record from the network before keeping it, which de
 _Avoid_: gate, hook, filter
 
 **Query script**:
-Code the directory runs to answer one of its questions, like a search or how many people follow an act.
+Code the directory runs to answer one of its questions, like a search or how many people follow someone.
 _Avoid_: handler, endpoint
 
 **HappyView project**:

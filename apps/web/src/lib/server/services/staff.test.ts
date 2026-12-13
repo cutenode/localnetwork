@@ -97,6 +97,18 @@ describe('StaffService', () => {
 		expect((await t.staff.list()).find((member) => member.did === MOD)?.grantedBy).toBe(ADMIN);
 	});
 
+	it('names a moderator by handle when their grants change', async () => {
+		const admin = await t.viewer(ADMIN);
+		await signIn(MOD, 'mod.test');
+		await t.staff.grant(admin, MOD, 'moderator');
+		await t.staff.setGrants(admin, MOD, ['flags']);
+
+		await t.audit.idle();
+		expect((await t.audit.list({ action: 'role.grant' })).map((entry) => entry.summary)).toContain(
+			'Changed what @mod.test can manage'
+		);
+	});
+
 	it('only lets admins set grants, and only on moderators', async () => {
 		const admin = await t.viewer(ADMIN);
 		await t.staff.grant(admin, MOD, 'moderator');
@@ -174,7 +186,7 @@ describe('StaffService', () => {
 
 		expect(members(t.spaces.audit)).not.toContain(DJ);
 		expect(members(t.spaces.moderation)).toContain(DJ);
-		expect(members(t.spaces.industry)).toContain(DJ);
+		expect(members(t.spaces.staff)).toContain(DJ);
 	});
 
 	it('puts every staff member, configured or synced, back in the spaces they should be in', async () => {
@@ -184,13 +196,13 @@ describe('StaffService', () => {
 
 		await t.staff.reconcileMembership();
 
-		for (const space of [t.spaces.audit, t.spaces.moderation, t.spaces.staff, t.spaces.industry])
+		for (const space of [t.spaces.audit, t.spaces.moderation, t.spaces.staff])
 			expect(members(space).toSorted()).toEqual([ADMIN, MOD]);
 		expect(t.net.spaces.get(t.spaces.staff)?.members.get(MOD)).toEqual({ read: true, write: false });
 	});
 
 	describe('taking someone out of the private spaces', () => {
-		const SPACES = ['audit', 'moderation', 'staff', 'industry'] as const;
+		const SPACES = ['audit', 'moderation', 'staff'] as const;
 
 		/** Makes the root's removals from `spaces` fail, as a PDS failing those calls would. */
 		const failRemovalsFrom = (...spaces: string[]) =>
@@ -234,6 +246,19 @@ describe('StaffService', () => {
 			expect(spacesOf(MOD)).toEqual([]);
 		});
 
+		it('names one space it could not take someone out of in the singular', async () => {
+			const admin = await t.viewer(ADMIN);
+			await t.staff.grant(admin, MOD, 'moderator');
+			failRemovalsFrom(t.spaces.audit);
+
+			await t.staff.revoke(admin, MOD);
+
+			await t.audit.idle();
+			expect(await t.audit.list({ action: 'role.revoke' })).toMatchObject([
+				{ summary: `Removed ${MOD} from staff, but they can still read the audit space` }
+			]);
+		});
+
 		it("doesn't log a removal as done until the access is gone", async () => {
 			const admin = await t.viewer(ADMIN);
 			await signIn(MOD, 'mod.test');
@@ -268,10 +293,10 @@ describe('StaffService', () => {
 			await signIn(MOD, 'mod.test');
 			await t.staff.grant(admin, MOD, 'moderator');
 			expect(await t.staff.strayMembers()).toEqual([]);
-			const failing = failRemovalsFrom(t.spaces.audit, t.spaces.industry);
+			const failing = failRemovalsFrom(t.spaces.audit, t.spaces.staff);
 
 			await t.staff.revoke(admin, MOD);
-			expect(await t.staff.strayMembers()).toEqual([{ did: MOD, handle: 'mod.test', spaces: ['audit', 'industry'] }]);
+			expect(await t.staff.strayMembers()).toEqual([{ did: MOD, handle: 'mod.test', spaces: ['audit', 'staff'] }]);
 
 			failing.mockRestore();
 			await t.staff.reconcileMembership();

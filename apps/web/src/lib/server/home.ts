@@ -216,7 +216,7 @@ export type NightWindow = { shown?: number; ahead?: number };
 /**
  * The viewer's next nights across shows they announced, bookings and their planner, soonest first. Each source can
  * fail alone: `failed` says some are missing, and the rest still show. A booking that became a show counts once, as
- * the show. The first of two or more unconfirmed bookings an act of theirs was asked about for one night carries
+ * the show. The first of two or more unconfirmed bookings a performer of theirs was asked about for one night carries
  * their count as `inquiries`, since that's a clash to sort out.
  */
 export async function nextNights(

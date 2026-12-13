@@ -1,7 +1,8 @@
 /** Labelled option lists for the closed-ish vocabularies in the lexicons. */
 export type Option<T extends string = string> = { value: T; label: string; hint?: string };
 
-export const PROJECT_KINDS = [
+/** What kind of performer someone is, which Find DJs filters by. */
+export const PERFORMER_KINDS = [
 	{ value: 'solo', label: 'Solo DJ' },
 	{ value: 'duo', label: 'Duo / B2B pair' },
 	{ value: 'group', label: 'Group' },
