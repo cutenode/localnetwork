@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseDocument } from 'yaml';
-import { CALLS, filterNames, narrowed, run, type Show, show } from './wiring.ts';
+import { CALLS, changedJobs, filterNames, narrowed, run, type Show, show } from './wiring.ts';
 
 const LOCALLIBRARY = '.github/workflows/locallibrary-ci.yml';
 
@@ -78,6 +78,20 @@ describe('a change to a reusable workflow or to cargo config', () => {
 
 		expect(narrow({ [WEB]: docker })).toEqual({ web: { filters: [], jobs: [] } });
 		expect(narrow({ [WEB]: pushStep })).toEqual({ web: { filters: [], jobs: [] } });
+	});
+
+	// A `${{ <main only> && a || b }}` value, the shape #984's cache-to had before it moved to a
+	// main-only step: a pull request reads only b.
+	it("runs a job when a value's pull request side changes, and not for main's side", () => {
+		const tagged = (value: string) =>
+			edited(WEB, (doc) => doc.addIn(['jobs', 'docker', 'steps'], { with: { tags: value }, ...STEP }));
+
+		const value = (main: string, rest: string) => `\${{ github.ref == 'refs/heads/main' && '${main}' || '${rest}' }}`;
+
+		const before = tagged(value('main', 'pr'));
+
+		expect(changedJobs(before, tagged(value('latest', 'pr')), CALLS.web.jobs)).toEqual([]);
+		expect(changedJobs(before, tagged(value('main', 'local')), CALLS.web.jobs)).toEqual(['web_docker']);
 	});
 
 	it("runs a step's job when a pull request can run it", () => {
