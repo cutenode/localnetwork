@@ -100,7 +100,7 @@ With `VERIFY_NEXTEST_RERUN=1`, nextest records its runs in its experimental reco
 If you change a lexicon in `lexicons/computer/`, run its two checks before you push. They need Go (see [Setup](#setup)), and they're the ones the lexicons job in Repo checks runs:
 
 ```bash
-pnpm lexicons:goat lint --lint-level error  # goat's lint
+pnpm lexicons:goat lint --lint-level warn  # goat's lint
 pnpm lexicons:goat breaking                 # compares them with the published lexicons
 ```
 

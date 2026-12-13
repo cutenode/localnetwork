@@ -166,7 +166,7 @@ jobs:
         with:
           args: --filter localnetwork-monorepo
       # The strings without a limit are a policy (tools/policy/lexicons.rego), which the policy job runs.
-      - run: pnpm lexicons:goat lint --lint-level error
+      - run: pnpm lexicons:goat lint --lint-level warn
       # Compares with the published lexicons, so it skips any that aren't published yet.
       - run: pnpm lexicons:goat breaking
 

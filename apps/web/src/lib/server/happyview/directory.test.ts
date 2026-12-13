@@ -1028,7 +1028,7 @@ describe('getCharts', () => {
 		const charts = await query<Charts>(hv, 'getCharts');
 
 		expect(charts.tracks).toEqual([
-			{ id: 'name:ferrule\nhit', title: 'Hit', artist: 'Ferrule', artists: [{ name: 'Ferrule' }], supports: 3 }
+			{ key: 'name:ferrule\nhit', title: 'Hit', artist: 'Ferrule', artists: [{ name: 'Ferrule' }], supports: 3 }
 		]);
 		expect(charts.artists).toEqual([{ name: 'Ferrule', supports: 3, djCount: 3 }]);
 	});
@@ -1105,7 +1105,7 @@ describe('getCharts', () => {
 
 		const charts = await query<Charts>(hv, 'getCharts');
 		expect(charts.tracks).toHaveLength(1);
-		expect(charts.tracks[0]).toMatchObject({ id: `mbid:${mbid(1)}`, recordingMbId: mbid(1), supports: 4 });
+		expect(charts.tracks[0]).toMatchObject({ key: `mbid:${mbid(1)}`, recordingMbId: mbid(1), supports: 4 });
 		expect(charts.artists).toEqual([{ name: 'Two Rooms', mbid: mbid(9), supports: 4, djCount: 4 }]);
 	});
 
@@ -1140,7 +1140,7 @@ describe('getCharts', () => {
 		});
 
 		const charts = await query<Charts>(hv, 'getCharts');
-		expect(charts.tracks.map((track) => [track.id, track.supports])).toEqual([
+		expect(charts.tracks.map((track) => [track.key, track.supports])).toEqual([
 			['name:chase, status\nduo', 4],
 			['name:madeon, status\nguest', 4],
 			['name:ninajirachi, porter robinson\ntogether', 4]
@@ -1306,7 +1306,7 @@ describe('what counts', () => {
 		await publishSet(hv, 'did:plc:b', { tracks: [{ trackName: 'Glow', artist: 'Two Rooms', isrc: 'NLA112600087' }] });
 		await publishSet(hv, 'did:plc:c', { tracks: [{ trackName: 'Glow', artist: 'Two Rooms' }] });
 
-		expect((await query<Charts>(hv, 'getCharts')).tracks).toMatchObject([{ id: `mbid:${mbid(1)}`, supports: 3 }]);
+		expect((await query<Charts>(hv, 'getCharts')).tracks).toMatchObject([{ key: `mbid:${mbid(1)}`, supports: 3 }]);
 	});
 });
 

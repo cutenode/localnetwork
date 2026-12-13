@@ -194,9 +194,9 @@
 		"supportedTrack": {
 			"type": "object",
 			"description": "A track DJs played, as its latest play names it. A track is its recording's MusicBrainz ID, else its ISRC, else its credit and title in any case; a track without an ID counts as the one other plays give it, when only one fits.",
-			"required": ["id", "title", "artists", "supports"],
+			"required": ["key", "title", "artists", "supports"],
 			"properties": {
-				"id": {
+				"key": {
 					"type": "string",
 					"maxLength": 6006,
 					"description": "Opaque: tells tracks apart within one answer and between answers. Clients shouldn't read meaning into it."
