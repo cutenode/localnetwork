@@ -398,12 +398,13 @@ impl Store {
     /// lock, while another process may be making it), also whatever making the store writes, as
     /// far as it got.
     fn holds_only_ours(root: &Path, making: bool) -> Result<()> {
-        const OURS: [&str; 6] = [
+        const OURS: [&str; 7] = [
             crate::audio_cache::CACHE_DIR,
             crate::mix::report::REPORTS_DIR,
             "profile-document.json",
             PLAYER_FILE,
             KEYBINDS_FILE,
+            KEYBINDS_OFF_FILE,
             "lock",
         ];
         const MAKING: [&str; 3] = ["objects", "snapshots", "store.json"];
