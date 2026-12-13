@@ -19,30 +19,19 @@ export const withDetail = (name: string, detail?: string) => (detail ? `${name} 
 
 /** What each kind of review request is called in lists. */
 export const REQUEST_KIND_LABEL: Record<RequestKind, string> = {
-	create: 'New project',
 	claim: 'Claim',
-	update: 'Changes',
 	list: 'Listing'
 };
 
-/**
- * Who or what a request is about: its project, the venue or unclaimed DJ a claim is for, the profile it proposes, or for
- * a listing request, the requester.
- */
-export function requestSubject(
-	request: Pick<RequestView, 'kind' | 'project' | 'venue' | 'performer' | 'record' | 'requester'>
-): string {
+/** Who or what a request is about: the requester for a listing request, or the venue or unclaimed DJ a claim is for. */
+export function requestSubject(request: Pick<RequestView, 'kind' | 'venue' | 'performer' | 'requester'>): string {
 	if (request.kind === 'list') return accountLabel(request.requester);
 
-	return (
-		request.project?.name ?? request.venue?.name ?? request.performer?.name ?? request.record.profile?.name ?? 'Project'
-	);
+	return request.venue?.name ?? request.performer?.name ?? 'Unclaimed DJ';
 }
 
 /** A request's name on every list and page that shows one: its kind and what it's about. */
-export function requestTitle(
-	request: Pick<RequestView, 'kind' | 'project' | 'venue' | 'performer' | 'record' | 'requester'>
-): string {
+export function requestTitle(request: Pick<RequestView, 'kind' | 'venue' | 'performer' | 'requester'>): string {
 	return `${REQUEST_KIND_LABEL[request.kind]}: ${requestSubject(request)}`;
 }
 
@@ -121,14 +110,15 @@ export function formatShowDate(iso: string | null | undefined, withTime = false)
 export const asShowDate = (iso: string): string => `${iso.slice(0, 19)}Z`;
 
 /**
- * A night the way lists lead with it, like "Sat 14 Nov", from a show date, which is in UTC. In English the day comes
- * first, as British English writes it; another language takes its own order.
+ * A night the way lists lead with it, like "Sat 14 Nov", from a show date, which is in UTC, and `withYear`, like
+ * "Sat 14 Nov 2025". In English the day comes first, as British English writes it; another language takes its own order.
  */
-export const nightLabel = (iso: string): string =>
+export const nightLabel = (iso: string, withYear = false): string =>
 	new Intl.DateTimeFormat(languageOf() === 'en' ? 'en-GB' : languageOf(), {
 		weekday: 'short',
 		day: 'numeric',
 		month: 'short',
+		year: withYear ? 'numeric' : undefined,
 		timeZone: 'UTC'
 	})
 		.format(new Date(iso))

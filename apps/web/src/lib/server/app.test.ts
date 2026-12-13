@@ -35,6 +35,7 @@ const RECORD_SCRIPTS = [
 	VERIFICATION,
 	COLLECTION.listingProfile,
 	COLLECTION.listing,
+	COLLECTION.performerFormerly,
 	COLLECTION.performerUnclaimed,
 	'app.userinput.space'
 ].map((collection) => ({

@@ -14,9 +14,7 @@ const flagFields = {
 		.array(z.enum(SHOWS_ON_KINDS))
 		.min(1)
 		.optional()
-		.describe(
-			'The kinds of page the flag changes, or global for every page. act is a /projects page until acts move. The staff console lists them as Shows on.'
-		)
+		.describe('The kinds of page the flag changes, or global for every page. The staff console lists them as Shows on.')
 };
 
 /** Release flags are meant to go, so they carry a date; ops flags stay and can't. */

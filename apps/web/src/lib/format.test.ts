@@ -102,14 +102,10 @@ describe('format helpers', () => {
 });
 
 describe('requestTitle', () => {
-	it('names the kind and the project, the proposed name for a new one, or the requester for a listing', () => {
-		expect(requestTitle(request('update'))).toBe('Changes: Neon Tide');
-		expect(requestTitle(request('claim'))).toBe('Claim: Neon Tide');
-		expect(requestTitle(request('create', { project: null }))).toBe('New project: Neon Tide');
-		expect(
-			requestTitle(request('create', { project: null, record: { kind: 'create', createdAt: '2026-10-01T00:00:00Z' } }))
-		).toBe('New project: Project');
-		expect(requestTitle(request('list', { project: null }))).toBe('Listing: @neon.test');
+	it('names the kind and the venue or DJ, or the requester for their own listing', () => {
+		expect(requestTitle(request('claim', { venue: { key: '3kv', name: 'Harbour Hall' } }))).toBe('Claim: Harbour Hall');
+		expect(requestTitle(request('claim'))).toBe('Claim: Unclaimed DJ');
+		expect(requestTitle(request('list'))).toBe('Listing: @neon.test');
 	});
 });
 

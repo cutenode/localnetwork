@@ -51,6 +51,7 @@ const KEPT_AS_WRITTEN = new Set<string>([
 	COLLECTION.locallibrarySettings,
 	COLLECTION.locallibraryKeybinds,
 	COLLECTION.epk,
+	`${COLLECTION.performer}.formerly`,
 	`${COLLECTION.performer}.unclaimed`,
 	CALENDAR_EVENT,
 	VERIFICATION,

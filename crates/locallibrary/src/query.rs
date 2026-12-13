@@ -39,6 +39,7 @@ use std::borrow::Cow;
 use std::cell::{OnceCell, RefCell};
 
 use crate::device::Device;
+use crate::error::Reason;
 use crate::fields::{Declared, FieldType, FieldValue, TrackValues};
 use crate::harmony::{self, Camelot};
 use crate::model::{Library, Playlist, Track, TrackColor, date_value, normalize};
@@ -332,7 +333,12 @@ pub fn parse_color(s: &str) -> Result<Option<TrackColor>> {
 }
 
 impl Filter {
+    /// A filter's text, read; text that can't be is refused because of [`Reason::Syntax`].
     pub fn parse(s: &str) -> Result<Filter> {
+        Self::read(s).map_err(|e| e.because(Reason::Syntax))
+    }
+
+    fn read(s: &str) -> Result<Filter> {
         let mut terms = Vec::new();
         for (tok, colon) in tokens(s) {
             let (negate, tok, colon) = match tok.strip_prefix('-') {
@@ -520,11 +526,12 @@ impl Filter {
 
 impl Term {
     /// Refuse it when it names a plugin's field none of `declared` is, or a value its field can't
-    /// hold.
+    /// hold: text that can't be read, as [`Reason::Syntax`] says.
     fn check_field(&self, declared: &Declared) -> Result<()> {
         let Cond::Plugin { name, num, text } = &self.cond else { return Ok(()) };
-        let Some(&kind) = declared.get(name) else { return Err(undeclared(name, name, declared)) };
-        let bad = |what: &str| Err(Error::invalid(format!("can't read the {name} term: {what}")));
+        let syntax = |e: Error| Err(e.because(Reason::Syntax));
+        let Some(&kind) = declared.get(name) else { return syntax(undeclared(name, name, declared)) };
+        let bad = |what: &str| syntax(Error::invalid(format!("can't read the {name} term: {what}")));
         let switch = |t: &String| ["true", "false", "yes", "no"].contains(&t.as_str());
         match kind {
             FieldType::Number | FieldType::Integer if num.is_none() => {
@@ -813,8 +820,13 @@ pub fn parse_sort(s: &str) -> Result<Vec<SortKey>> {
     parse_sort_with(s, None)
 }
 
-/// [`parse_sort`], taking the plugins' fields `declared` (`-sound.bpm`) too, when they're given.
+/// [`parse_sort`], taking the plugins' fields `declared` (`-sound.bpm`) too, when they're given. An
+/// order that can't be read is refused because of [`Reason::Syntax`].
 pub fn parse_sort_with(s: &str, declared: Option<&Declared>) -> Result<Vec<SortKey>> {
+    read_sort(s, declared).map_err(|e| e.because(Reason::Syntax))
+}
+
+fn read_sort(s: &str, declared: Option<&Declared>) -> Result<Vec<SortKey>> {
     let keys: Vec<SortKey> = s
         .split(',')
         .map(str::trim)
