@@ -58,7 +58,7 @@ fn prop_tab_offers_what_the_listings_list(tc: TestCase) {
     let drive = tc.draw(gs::sampled_from(&["A", "Club"][..]));
     let tab = offered(&fx, &["playlist", "add", drive]);
     let lists = fx.json(&["playlist", "ls", drive]);
-    let lists = lists.as_array().unwrap();
+    let lists = lists["result"].as_array().unwrap();
     let by_id = |id: &Value| lists.iter().find(|p| p["id"] == *id);
     for p in lists {
         let mut parts = vec![p["name"].as_str().unwrap().to_string()];
@@ -97,16 +97,20 @@ fn prop_tab_offers_what_the_listings_list(tc: TestCase) {
 
     let tab = offered(&fx, &["sets", "edit"]);
     let sets: BTreeSet<String> =
-        fx.json(&["sets"]).as_array().unwrap().iter().map(|s| s["id"].as_str().unwrap().into()).collect();
+        fx.json(&["sets"])["result"].as_array().unwrap().iter().map(|s| s["id"].as_str().unwrap().into()).collect();
     assert_eq!(values(&tab), sets, "{tab:?}");
     let tab = offered(&fx, &["sets", "new", "--from"]);
     let sessions = fx.json(&["plays", "lists", "--all"]);
-    for s in sessions.as_array().into_iter().flatten().flat_map(|d| d["sessions"].as_array().into_iter().flatten()) {
+    for s in sessions["result"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|d| d["result"]["sessions"].as_array().into_iter().flatten())
+    {
         assert!(values(&tab).contains(&s["id"].as_str().unwrap()[..8]), "{s}: {tab:?}");
     }
     let tab = offered(&fx, &["pull", "--library"]);
-    let libraries: BTreeSet<String> = fx
-        .json(&["library", "ls"])
+    let libraries: BTreeSet<String> = fx.json(&["library", "ls"])["result"]
         .as_array()
         .unwrap()
         .iter()
@@ -114,8 +118,7 @@ fn prop_tab_offers_what_the_listings_list(tc: TestCase) {
         .collect();
     assert_eq!(values(&tab), libraries, "{tab:?}");
     let tab = offered(&fx, &["players", "set"]);
-    let models: BTreeSet<String> = fx
-        .json(&["players", "models"])
+    let models: BTreeSet<String> = fx.json(&["players", "models"])["result"]
         .as_array()
         .unwrap()
         .iter()
@@ -379,8 +382,7 @@ fn prop_a_question_is_answered_by_what_is_typed(tc: TestCase) {
     assert!(stderr.contains("Make these changes? [y/N]"), "{stderr}");
     let yes = ["y", "yes", "Y"].contains(&answer);
     assert_eq!(out.status.code(), Some(if yes { 0 } else { 3 }), "{answer:?}\n{stdout}\n{stderr}");
-    let names: BTreeSet<String> = fx
-        .json(&["playlist", "ls", "A"])
+    let names: BTreeSet<String> = fx.json(&["playlist", "ls", "A"])["result"]
         .as_array()
         .unwrap()
         .iter()

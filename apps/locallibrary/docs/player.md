@@ -503,8 +503,9 @@ Signed in to your [Atmosphere account](account.md), the player publishes your ke
 `computer.localnetwork.locallibrary.keybinds` record a couple of seconds after the last change (a
 session from before the player published keys is told to sign in again). While publishing to an
 account isn't available yet, they stay on this computer, and the Keys screen says why. Signing in
-on another computer loads them. When that computer has keys of its own that differ, it lists each
-action that differs (`yours → theirs`) with every row marked instead: `space` unmarks one, and
+on another computer loads them, once publishing is available. When that computer has keys of its
+own that differ, it lists each action that differs (`yours → theirs`) with every row marked
+instead: `space` unmarks one, and
 `enter` takes the marked ones after asking. "import someone's keys…" in the palette shows the same
 list for anyone's keys, by handle or DID, read through Local Network's directory, and `from` keeps
 whose they were.

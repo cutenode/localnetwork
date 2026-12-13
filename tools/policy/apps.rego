@@ -119,6 +119,9 @@ spelling := {
 	".github/workflows/locallibrary-ci.yml#test": "cargo coverage",
 	".github/workflows/locallibrary-ci.yml#coverage": "cargo coverage",
 	".github/workflows/locallibrary-ci.yml#hegel": "cargo hegel-coverage",
+	# test:coverage's shards and their merge, in one run.
+	".github/workflows/web-ci.yml#coverage-shard": "pnpm -C apps/web test:coverage",
+	".github/workflows/web-ci.yml#integration": "pnpm -C apps/web test:coverage",
 	"./.github/actions/notices": "cargo notices",
 	"Lint the Dockerfile": "docker run --rm -i hadolint/hadolint:v2.15.1 hadolint - < apps/web/Dockerfile",
 	# Regenerates the fixture, which CI then diffs and reads.

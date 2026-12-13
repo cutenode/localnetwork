@@ -222,10 +222,10 @@ fn prop_setup_does_what_it_was_told(tc: TestCase) {
     }
     let (Some(library), Some(true)) = (library, saved) else { return };
     let libraries = fx.json(&["library", "ls"]);
-    let names: Vec<&str> = libraries.as_array().unwrap().iter().filter_map(|l| l["name"].as_str()).collect();
+    let names: Vec<&str> = libraries["result"].as_array().unwrap().iter().filter_map(|l| l["name"].as_str()).collect();
     assert!(names.contains(&library.as_str()), "no library {library:?}: {names:?}\n{said}");
     let drives = fx.json(&["drive", "ls", "--known", "--retired"]);
-    let record = |name: &str| drives.as_array().unwrap().iter().find(|d| d["name"] == name);
+    let record = |name: &str| drives["result"].as_array().unwrap().iter().find(|d| d["name"] == name);
     let role_of = |name: &str| record(name).map(|d| d["role"].clone());
     if let Some(p) = taken.get(primary).filter(|_| roles.iter().all(|(d, _)| d != &taken[primary])) {
         assert_eq!(role_of(p), Some(Value::from("primary")), "{p}\n{said}");
@@ -280,7 +280,7 @@ fn prop_pull_starts_a_library_only_when_told(tc: TestCase) {
     let name = tc.draw(gs::sampled_from(vec!["Fresh", "A", "Ünïcödé Club"]).map(str::to_string));
     let fx = Env::from_template();
     let before = fx.json(&["library", "ls"]);
-    let known = before.as_array().unwrap().iter().any(|l| l["name"] == name.as_str());
+    let known = before["result"].as_array().unwrap().iter().any(|l| l["name"] == name.as_str());
     let mut asked = None;
     let run = conversation(&fx, &["pull", path(&fx.volumes.join("Club")), "--library", &name], |q| {
         asked = Some(q.to_string());
@@ -292,7 +292,7 @@ fn prop_pull_starts_a_library_only_when_told(tc: TestCase) {
     if let Some(q) = &asked {
         assert!(q.contains(&format!("There's no library named {name:?} (the store has \"A\")")), "{said}");
     }
-    let started = fx.json(&["library", "ls"]).as_array().unwrap().iter().any(|l| l["name"] == name.as_str());
+    let started = fx.json(&["library", "ls"])["result"].as_array().unwrap().iter().any(|l| l["name"] == name.as_str());
     assert_eq!(started, known || yes, "{said}");
     if !known {
         assert_eq!(run.code == 0, yes, "{said}");
@@ -391,7 +391,7 @@ fn prop_watch_stops_at_ctrl_c(tc: TestCase) {
         true => {
             for line in run.out.lines() {
                 let v: Value = serde_json::from_str(line).unwrap_or_else(|e| panic!("{e}: {line}\n{said}"));
-                assert_eq!(v["schema"], 1, "{said}");
+                assert_eq!(v["schema"], 2, "{said}");
             }
         }
         false => {
@@ -446,7 +446,7 @@ fn prop_a_served_store_is_fetched_whole(tc: TestCase) {
     crate::props_cli_human::agree(&studio, &dry, &spec, &universe);
     let names = |fx: &Env| -> Vec<Value> {
         let mut v: Vec<Value> =
-            fx.json(&["library", "ls"]).as_array().unwrap().iter().map(|l| l["name"].clone()).collect();
+            fx.json(&["library", "ls"])["result"].as_array().unwrap().iter().map(|l| l["name"].clone()).collect();
         v.sort_by_key(|n| n.to_string());
         v
     };

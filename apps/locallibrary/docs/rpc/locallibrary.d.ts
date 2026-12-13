@@ -11127,6 +11127,11 @@ export type Reason =
   | "no_store"
   /** A parameter it needs is missing (`fields.param`). */
   | "missing_param"
+  /**
+   * Text it was given can't be read (a filter, a sort order, a plugin given as
+   * MANIFEST:PROGRAM): fix it and ask again.
+   */
+  | "syntax"
   /** The drive has no OneLibrary database (`exportLibrary.db`): convert to add one. */
   | "no_one_library"
   /** The drive has no rekordbox export. */
@@ -11604,6 +11609,14 @@ export interface Methods {
   "settings.import_published.plan": { params: ImportPublishedSettings; result: SettingsImportPlan & PlanFields };
   /** apply method; paired with `settings.import_published.plan`; can delete or overwrite something */
   "settings.import_published.apply": { params: ApplyPlan | ImportPublishedSettings; result: SettingsProfile };
+  /** plan method; paired with `profile.unpublish.apply`; can delete or overwrite something */
+  "profile.unpublish.plan": { params: WriteOptions; result: UnpublishPlan & PlanFields };
+  /** apply method; paired with `profile.unpublish.plan`; can delete or overwrite something */
+  "profile.unpublish.apply": { params: ApplyPlan | WriteOptions; result: Unpublished };
+  /** plan method; paired with `settings.unpublish.apply`; can delete or overwrite something */
+  "settings.unpublish.plan": { params: WriteOptions; result: UnpublishPlan & PlanFields };
+  /** apply method; paired with `settings.unpublish.plan`; can delete or overwrite something */
+  "settings.unpublish.apply": { params: ApplyPlan | WriteOptions; result: Unpublished };
   /** read method */
   "sets.list": { params: SetsQuery; result: Set[] };
   /** read method */

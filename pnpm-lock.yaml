@@ -627,6 +627,9 @@ importers:
       fast-check:
         specifier: ^4.10.2
         version: 4.10.2
+      flatted:
+        specifier: 3.4.4
+        version: 3.4.4
       libpg-query:
         specifier: ^18.2.4
         version: 18.2.4

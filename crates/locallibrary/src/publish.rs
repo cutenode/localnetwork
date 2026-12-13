@@ -528,12 +528,19 @@ fn same_content(collection: &str, published: &Value, record: &Value) -> bool {
     strip(published) == strip(record)
 }
 
+/// The signed-in `account`, when a plan may ask about it: only while publishing is [`available`].
+/// Until then a plan is a preview, and asks the directory and the data server nothing.
+pub fn to_ask<'a>(root: &Path, account: &'a Option<AccountInfo>) -> Option<&'a AccountInfo> {
+    account.as_ref().filter(|_| available(root).is_ok())
+}
+
 /// Plan publishing `record` as `collection/rkey` in the signed-in account's repository (reading
-/// what's there now from Local Network's directory). A record replacing one keeps its `createdAt`.
+/// what's there now from Local Network's directory, once publishing is [`available`]). A record
+/// replacing one keeps its `createdAt`.
 pub fn plan(root: &Path, collection: &str, rkey: &str, record: Value) -> Result<PublishPlan> {
     let account = atmosphere::status(root)?;
     let mut notes = Vec::new();
-    let current = match &account {
+    let current = match to_ask(root, &account) {
         Some(info) => {
             notes.extend(directory::request_index(root, info)?);
             directory::get_record(&info.did, collection, rkey)?
