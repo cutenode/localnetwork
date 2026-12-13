@@ -257,29 +257,29 @@ describe('VenueService', () => {
 			const other = await venues.add(ada, {
 				name: 'Elsewhere',
 				address: { country: 'US', locality: 'Boston' },
-				osm: { type: 'node', id: 7 }
+				osm: { elementType: 'node', elementId: 7 }
 			});
 
 			const sameName = await venues.add(ada, {
 				name: 'Elsewhere',
 				address: { country: 'US', locality: 'Boston' },
-				osm: { type: 'node', id: 8 }
+				osm: { elementType: 'node', elementId: 8 }
 			});
 
 			expect(sameName.space).not.toBe(other.space);
-			expect(sameName.osm).toEqual({ type: 'node', id: 8 });
+			expect(sameName.osm).toEqual({ elementType: 'node', elementId: 8 });
 		});
 
 		it('leaves out the places that are venues already', async () => {
 			await venues.pick(ada, ELSEWHERE);
-			const other = { type: 'node', id: 11_102_351_594 } as const;
+			const other = { elementType: 'node', elementId: 11_102_351_594 } as const;
 
 			expect(await venues.notVenues([ELSEWHERE, other])).toEqual([other]);
 			expect(await venues.notVenues([])).toEqual([]);
 		});
 
 		it("says when OpenStreetMap doesn't have the place, or can't be reached", async () => {
-			await expect(venues.pick(ada, { type: 'node', id: 1 })).rejects.toMatchObject({
+			await expect(venues.pick(ada, { elementType: 'node', elementId: 1 })).rejects.toMatchObject({
 				status: 404,
 				message: "That place isn't on OpenStreetMap anymore"
 			});

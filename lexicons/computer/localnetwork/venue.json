@@ -66,10 +66,10 @@
 		"osm": {
 			"type": "object",
 			"description": "An OpenStreetMap element, as https://www.openstreetmap.org/<type>/<id> links to it.",
-			"required": ["type", "id"],
+			"required": ["elementType", "elementId"],
 			"properties": {
-				"type": { "type": "string", "maxLength": 16, "knownValues": ["node", "way", "relation"] },
-				"id": { "type": "integer", "minimum": 1 }
+				"elementType": { "type": "string", "maxLength": 16, "knownValues": ["node", "way", "relation"] },
+				"elementId": { "type": "integer", "minimum": 1 }
 			}
 		},
 		"source": {

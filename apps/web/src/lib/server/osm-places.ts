@@ -144,8 +144,8 @@ export class OsmPlaces {
 		const stored = await this.deps.db
 			.selectFrom('osmPlace')
 			.selectAll()
-			.where('osmType', '=', element.type)
-			.where('osmId', '=', element.id)
+			.where('osmType', '=', element.elementType)
+			.where('osmId', '=', element.elementId)
 			.executeTakeFirst();
 
 		if (stored && this.now() - Date.parse(stored.fetchedAt) < LOOKUP_TTL_MS)
@@ -159,7 +159,7 @@ export class OsmPlaces {
 
 		await this.deps.db
 			.insertInto('osmPlace')
-			.values({ osmType: element.type, osmId: element.id, place: json, fetchedAt })
+			.values({ osmType: element.elementType, osmId: element.elementId, place: json, fetchedAt })
 			.onConflict((oc) => oc.columns(['osmType', 'osmId']).doUpdateSet({ place: json, fetchedAt }))
 			.execute();
 
@@ -244,7 +244,7 @@ export class OsmPlaces {
 		const locality = parts.city ?? parts.town ?? parts.village ?? parts.hamlet;
 
 		return {
-			element: { type: found.osm_type satisfies OsmType, id: found.osm_id },
+			element: { elementType: found.osm_type satisfies OsmType, elementId: found.osm_id },
 			name: found.name,
 			address: {
 				country: country.toUpperCase(),

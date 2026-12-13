@@ -1,5 +1,5 @@
 /** An OpenStreetMap element: the key a venue picked from OSM goes by. */
-export type OsmElement = { type: OsmType; id: number };
+export type OsmElement = { elementType: OsmType; elementId: number };
 
 export type OsmType = 'node' | 'way' | 'relation';
 
@@ -18,11 +18,11 @@ export function parseOsmElement(text: string): OsmElement | null {
 	const type = TYPES.find((name) => name[0] === letter);
 	const id = Number(match?.[2]);
 
-	return type && Number.isSafeInteger(id) && id > 0 ? { type, id } : null;
+	return type && Number.isSafeInteger(id) && id > 0 ? { elementType: type, elementId: id } : null;
 }
 
 /** The short form Nominatim's lookup takes and the picker sends, like `N123`. */
-export const osmShort = ({ type, id }: OsmElement) => `${type[0].toUpperCase()}${id}`;
+export const osmShort = ({ elementType, elementId }: OsmElement) => `${elementType[0].toUpperCase()}${elementId}`;
 
 /**
  * The OSM tags a nightlife place can have, as Photon's `osm_tag` filter writes them. The picker only offers places

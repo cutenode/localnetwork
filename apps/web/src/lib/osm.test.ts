@@ -9,12 +9,12 @@ it.each([
 	' https://www.openstreetmap.org/node/123 ',
 	'http://openstreetmap.org/node/123/'
 ])('reads %j as node 123', (text) => {
-	expect(parseOsmElement(text)).toEqual({ type: 'node', id: 123 });
+	expect(parseOsmElement(text)).toEqual({ elementType: 'node', elementId: 123 });
 });
 
 it('reads ways and relations, and writes each in short form', () => {
-	expect(parseOsmElement('way/279780209')).toEqual({ type: 'way', id: 279_780_209 });
-	expect(osmShort({ type: 'way', id: 279_780_209 })).toBe('W279780209');
+	expect(parseOsmElement('way/279780209')).toEqual({ elementType: 'way', elementId: 279_780_209 });
+	expect(osmShort({ elementType: 'way', elementId: 279_780_209 })).toBe('W279780209');
 	expect(osmShort(parseOsmElement('R42')!)).toBe('R42');
 });
 

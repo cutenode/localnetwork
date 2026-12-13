@@ -165,12 +165,12 @@ export class VenueService {
 		return this.first('fsqPlaceId', placeId);
 	}
 
-	async byOsm({ type, id }: OsmElement): Promise<VenueView | null> {
+	async byOsm({ elementType, elementId }: OsmElement): Promise<VenueView | null> {
 		const row = await this.core.db
 			.selectFrom('venue')
 			.selectAll()
-			.where('osmType', '=', type)
-			.where('osmId', '=', id)
+			.where('osmType', '=', elementType)
+			.where('osmId', '=', elementId)
 			.executeTakeFirst();
 
 		return row ? toView(row) : null;
@@ -186,13 +186,13 @@ export class VenueService {
 			.where(
 				'osmId',
 				'in',
-				elements.map(({ id }) => id)
+				elements.map(({ elementId }) => elementId)
 			)
 			.execute();
 
 		const taken = new Set(rows.map(({ osmType, osmId }) => `${osmType}/${osmId}`));
 
-		return elements.filter(({ type, id }) => !taken.has(`${type}/${id}`));
+		return elements.filter(({ elementType, elementId }) => !taken.has(`${elementType}/${elementId}`));
 	}
 
 	async bySpace(space: string): Promise<VenueView | null> {

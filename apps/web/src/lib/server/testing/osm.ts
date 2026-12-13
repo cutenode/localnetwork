@@ -10,7 +10,7 @@ export const PHOTON = 'https://photon.test';
 export const NOMINATIM = 'https://nominatim.test';
 
 /** Elsewhere in Brooklyn, the first place the Photon fixture finds and the one the Nominatim fixture describes. */
-export const ELSEWHERE = { type: 'way', id: 279_780_209 } as const;
+export const ELSEWHERE = { elementType: 'way', elementId: 279_780_209 } as const;
 
 /**
  * Answers Photon searches with a real Photon answer (a search for "elsewhere" near New York), and Nominatim lookups of

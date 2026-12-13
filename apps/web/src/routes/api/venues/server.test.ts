@@ -97,7 +97,7 @@ it('makes a picked place a venue with its OSM id, address and coordinates, once 
 	const { venue } = await response.json();
 	expect(venue).toMatchObject({ name: 'Elsewhere', locality: 'New York', country: 'US' });
 	expect(await t.venues.bySpace(venue.space)).toMatchObject({
-		osm: { type: 'way', id: 279_780_209 },
+		osm: { elementType: 'way', elementId: 279_780_209 },
 		address: { country: 'US', street: '599 Johnson Avenue' },
 		geo: { latitude: '40.7094772', longitude: '-73.9232355' }
 	});

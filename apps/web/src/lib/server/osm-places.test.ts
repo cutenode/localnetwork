@@ -55,7 +55,7 @@ describe('OsmPlaces', () => {
 		const places = fixtureOsmPlaces(db, async (input, init) => {
 			agents.push(new Headers(init?.headers).get('user-agent'));
 
-			return fetch(input, init);
+			return fetch(input);
 		});
 
 		await places.search('elsewhere', NEW_YORK);
@@ -120,13 +120,13 @@ describe('OsmPlaces', () => {
 		expect(await places.lookup(ELSEWHERE)).toEqual(place);
 		expect(asked).toHaveLength(2);
 		expect(await db.selectFrom('osmPlace').select(['osmType', 'osmId', 'fetchedAt']).execute()).toEqual([
-			{ osmType: 'way', osmId: ELSEWHERE.id, fetchedAt: new Date(now).toISOString() }
+			{ osmType: 'way', osmId: ELSEWHERE.elementId, fetchedAt: new Date(now).toISOString() }
 		]);
 	});
 
 	it('finds nothing for a place OpenStreetMap no longer has, and throws when Nominatim fails', async () => {
 		const { fetch } = osmFixtures();
-		expect(await fixtureOsmPlaces(db, fetch).lookup({ type: 'node', id: 1 })).toBeNull();
+		expect(await fixtureOsmPlaces(db, fetch).lookup({ elementType: 'node', elementId: 1 })).toBeNull();
 
 		const failing = fixtureOsmPlaces(db, async () => new Response('slow down', { status: 429 }));
 		await expect(failing.lookup(ELSEWHERE)).rejects.toThrow('nominatim 429');
@@ -143,15 +143,15 @@ describe('OsmPlaces', () => {
 			photon: PHOTON,
 			nominatim: NOMINATIM,
 			userAgent: 'test',
-			fetch: async (input, init) => {
+			fetch: async (input) => {
 				at.push(Date.now());
 
-				return fetch(input, init);
+				return fetch(input);
 			}
 		});
 
 		const start = Date.now();
-		const lookups = Promise.all([1, 2, 3].map((id) => places.lookup({ type: 'node', id })));
+		const lookups = Promise.all([1, 2, 3].map((id) => places.lookup({ elementType: 'node', elementId: id })));
 		await vi.advanceTimersByTimeAsync(2_500);
 		await lookups;
 		expect(at.map((time) => time - start)).toEqual([0, 1_000, 2_000]);
