@@ -865,6 +865,47 @@ fn taking_the_keys_down_keeps_changes_here_until_published() {
     assert!(!app.publishing.kept_off);
 }
 
+/// Whatever the account has and whatever the session may do, taking the keys down ends with
+/// nothing published only when the session may delete and the answer is yes, and only then keeps
+/// a later change here; `publish your keys` always publishes again.
+#[cfg(feature = "account")]
+#[hegel::test(test_cases = 12)]
+fn prop_a_takedown_keeps_the_keys_off_only_once_its_done(tc: hegel::TestCase) {
+    let keybinds = locallibrary::atmosphere::lexicon::KEYBINDS;
+    let published: bool = tc.draw(gs::booleans());
+    let may_delete: bool = tc.draw(gs::booleans());
+    let yes: bool = tc.draw(gs::booleans());
+    let pds = network();
+    if published {
+        pds.put(session::DID, keybinds, "self", record("]"));
+    }
+    let (mut app, _dir) = app_with(library());
+    let scopes = match may_delete {
+        true => locallibrary::atmosphere::player_scopes().join(" "),
+        false => format!("atproto repo:{keybinds}?action=create&action=update"),
+    };
+    let session = session::session_json(session::DID, "s1", &pds.url, &scopes, None, "2099-01-01T00:00:00.000Z");
+    session::sign_in_as(&app.store_root, session);
+    app.profile.account.load(&app.store_root);
+    press(&mut app, ":take down your published keys\n");
+    wait(&mut app, |a| matches!(a.modal, Some(Modal::Ask(..))));
+    press(&mut app, if yes { "y" } else { "\u{1b}" });
+    let taken = yes && may_delete;
+    if yes {
+        wait(&mut app, |a| a.publishing.kept_off || last_message(a).starts_with("your keys weren't taken down: "));
+    }
+    assert_eq!(app.publishing.kept_off, taken);
+    assert_eq!(pds.record(session::DID, keybinds, "self").is_some(), published && !taken);
+    app.set_keybinds(binds(&[("playback.next", &["["])]));
+    assert_eq!(app.publishing.due.is_none(), taken, "a change is published unless taken down");
+
+    app.publishing.due = None;
+    press(&mut app, ":publish your keys\n");
+    wait(&mut app, |a| !a.publishing.running && (a.publishing.published || a.publishing.error.is_some()));
+    assert!(!app.publishing.kept_off);
+    assert!(pds.record(session::DID, keybinds, "self").is_some(), "{:?}", app.publishing.error);
+}
+
 /// A session from before the player could take keys down is asked about it with a warning, and a
 /// yes says why nothing came down.
 #[cfg(feature = "account")]

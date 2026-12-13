@@ -16,7 +16,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::error::IoContext;
-use crate::store::{KEYBINDS_FILE, KEYBINDS_OFF_FILE, player_dir, player_file};
+use crate::store::{KEYBINDS_FILE, KEYBINDS_OFF_FILE, player_dir, player_fallback, player_file};
 use crate::{Error, Result, fsutil};
 
 mod key;
@@ -74,11 +74,15 @@ pub fn kept_off(store_root: &Path) -> bool {
 /// Keep the keys off the account (`off`), or let the player publish them again.
 pub fn keep_off(store_root: &Path, off: bool) -> Result<()> {
     if !off {
-        let Some(file) = player_file(store_root, KEYBINDS_OFF_FILE) else { return Ok(()) };
-        return match std::fs::remove_file(&file) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            done => done.at(&file),
-        };
+        // Both places: one written beside the store before it was made would otherwise still count.
+        let beside = player_fallback(store_root).map(|d| d.join(KEYBINDS_OFF_FILE));
+        for file in [Some(store_root.join(KEYBINDS_OFF_FILE)), beside].into_iter().flatten() {
+            match std::fs::remove_file(&file) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                done => done.at(&file)?,
+            }
+        }
+        return Ok(());
     }
     let dir = player_dir(store_root)
         .ok_or_else(|| Error::invalid(format!("there's nowhere beside {} to keep keys", store_root.display())))?;
