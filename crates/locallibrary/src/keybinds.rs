@@ -34,8 +34,8 @@ pub struct Keybinds {
     /// order (for `deck.hot-cue`, the nth key plays the nth hot cue), or none for no key. A key is
     /// one character as typed (a capital is shift and the letter), `space`, `enter`, `tab`,
     /// `backspace`, `delete`, `insert`, `home`, `end`, `pageup`, `pagedown`, `up`, `down`, `left`,
-    /// `right`, `f1` to `f12`, `shift-` and one of those names but the f keys, or `ctrl-` and a
-    /// lowercase letter.
+    /// `right`, `f1` to `f12`, `shift-` and one of those names but the f keys, or `ctrl-`, `mod-` (cmd
+    /// on macOS, ctrl elsewhere) or `alt-` and a lowercase letter.
     #[serde(default)]
     pub keys: IndexMap<String, Vec<String>>,
     /// The account some of these keys were imported from (a DID), for credit.

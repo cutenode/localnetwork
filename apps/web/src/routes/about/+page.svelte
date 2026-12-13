@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatasetCredit from '#lib/components/DatasetCredit.svelte';
 	import SectionHeader from '#lib/ui/SectionHeader.svelte';
 </script>
 
@@ -33,5 +34,13 @@
 
 		<h2>If your PDS doesn't support spaces yet</h2>
 		<p>Spaces are new. If your PDS hasn't adopted them, you can still sign in; the root account files your requests and booking messages on your behalf, marking each record with <code>onBehalfOf</code>, and your audit trail notes that your own copy couldn't be written. You can delete those records from <a href="/dashboard/account/data">Your data</a>.</p>
+
+		<h2 id="place-data">Place data</h2>
+		<p>Cities you pick in the city search come from GeoNames, through Open-Meteo. A venue's name, address and coordinates can come from OpenStreetMap or Foursquare, and its page credits the ones it shows.</p>
+		<ul>
+			<li><DatasetCredit dataset="geonames" /></li>
+			<li><DatasetCredit dataset="osm" />, under the <a href="https://opendatacommons.org/licenses/odbl/">Open Database License</a></li>
+			<li><DatasetCredit dataset="fsq" /></li>
+		</ul>
 	</div>
 </div>

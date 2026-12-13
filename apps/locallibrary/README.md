@@ -464,7 +464,7 @@ flowchart TD
     hub --> store["store<br/>info, gc, verify, index-limit, copy-on-write, label, unlabel, prune, copy, copies,<br/>browse, views, unbrowse, restore, serve, fetch"]
     hub --> diff["diff<br/>entries between two drives or snapshots"]
     hub --> collection["collection<br/>info, tracks, playlists, export, diff,<br/>and the rekordbox-backup plugin's backup, backups, verify"]
-    hub --> analyze["analyze<br/>run plugins' analyzers"]
+    hub --> analyze["analyze<br/>run plugins' analyzers,<br/>on a drive or the collection"]
     tracks ~~~ collection
     export ~~~ diff
     store ~~~ analyze
@@ -525,7 +525,7 @@ The rest of the command tree, with the commands the help leaves out.
 flowchart TD
     hub["Other"]
     hub --> account["account<br/>status, login, logout, flags, TARGET status, TARGET sign-in, TARGET sign-out, TARGET restore"]
-    hub --> plugin["plugin<br/>list, info, settings, access, roles, checks, providers, check"]
+    hub --> plugin["plugin<br/>list, info, settings, access, roles, checks, providers, try"]
     hub --> misc["bug, completions, help"]
     hub --> more["analysis bench"]
     hub --> space["personal-space<br/>status, on, off, sync"]

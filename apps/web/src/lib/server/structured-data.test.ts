@@ -3,58 +3,47 @@ import type { DjSet } from '#lib/dj.ts';
 import type { PageMeta } from '#lib/meta.ts';
 import type { MixReport } from '#lib/mix/report.ts';
 import type { ProfileView, ProjectView } from '#lib/types.ts';
-import { artistMeta, mixMeta, performerMeta, pressKitMeta, profileMeta, setMeta } from './meta';
+import { artistMeta, pageMeta, profileMeta, setMeta } from './meta';
 import {
 	mixRecording,
 	musicBrainzArtist,
+	type PerformerPage,
 	performerProfile,
 	personProfile,
 	jsonLdFor,
 	pressKitProfile,
+	projectPage,
 	setPlaylist
 } from './structured-data';
 
 const SITE = 'https://localnetwork.test';
 
-const project: ProjectView = {
-	uri: 'at://did:plc:root/computer.localnetwork.project/1',
-	rkey: '1',
-	cid: 'c',
-	slug: 'neon-tide',
-	profile: {
-		name: 'Neon Tide',
-		kind: 'solo',
-		tagline: 'Rolling techno',
-		genres: ['techno', 'electro'],
-		location: { city: 'Berlin', region: 'BE', country: 'DE' },
-		links: [
-			{ kind: 'website', url: 'https://neontide.test' },
-			{ kind: 'soundcloud', url: 'http://soundcloud.test/neon' },
-			{ kind: 'other', url: 'javascript:alert(1)' },
-			{ kind: 'other', url: 'not a link' }
-		]
-	},
-	managers: [],
-	status: 'active',
-	revision: 1,
-	createdBy: 'did:plc:a',
-	createdAt: '2026-01-01T00:00:00Z',
-	updatedAt: '2026-02-01T00:00:00Z',
-	avatarUrl: '/media/did:plc:root/bafyavatar'
+/** A DJ at their profile, with everything a performer can fill in. */
+const dj: PerformerPage = {
+	name: 'Neon Tide',
+	href: '/@neon.test',
+	avatarUrl: '/media/did:plc:neon/bafyavatar',
+	tagline: 'Rolling techno',
+	genres: ['techno', 'electro'],
+	location: { city: 'Berlin', region: 'BE', country: 'DE' },
+	links: [
+		{ kind: 'website', url: 'https://neontide.test' },
+		{ kind: 'soundcloud', url: 'http://soundcloud.test/neon' },
+		{ kind: 'other', url: 'javascript:alert(1)' },
+		{ kind: 'other', url: 'not a link' }
+	]
 };
 
-/** The same performer with only what a project must have. */
-const bare: ProjectView = {
-	...project,
-	avatarUrl: null,
-	profile: { name: 'Neon Tide', kind: 'solo', genres: [], location: { city: 'Berlin', country: 'DE' } }
-};
+/** A DJ at their page, with only a name. */
+const bare: PerformerPage = { name: 'Neon Crew', href: '/@crew.test', avatarUrl: null };
+
+const dates = { createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-02-01T00:00:00Z' };
 
 const neonTide = {
 	'@type': 'MusicGroup',
 	name: 'Neon Tide',
-	url: 'https://localnetwork.test/projects/neon-tide',
-	image: 'https://localnetwork.test/media/did:plc:root/bafyavatar',
+	url: 'https://localnetwork.test/@neon.test',
+	image: 'https://localnetwork.test/media/did:plc:neon/bafyavatar',
 	description: 'Rolling techno',
 	genre: ['techno', 'electro'],
 	location: {
@@ -64,12 +53,8 @@ const neonTide = {
 	sameAs: ['https://neontide.test', 'http://soundcloud.test/neon']
 };
 
-const bareNeonTide = {
-	'@type': 'MusicGroup',
-	name: 'Neon Tide',
-	url: 'https://localnetwork.test/projects/neon-tide',
-	location: { '@type': 'Place', address: { '@type': 'PostalAddress', addressLocality: 'Berlin', addressCountry: 'DE' } }
-};
+/** A page's metadata at `path`. */
+const at = (path: string) => pageMeta(SITE, { title: 'Page', description: 'Page', path });
 
 /**
  * A page's metadata with a link preview card for its picture, as a page without one of its own gets. Structured data
@@ -86,7 +71,7 @@ const report = (mix: Partial<MixReport['mix']>): Pick<MixReport, 'mix'> => ({
 
 describe('jsonLdFor', () => {
 	it('adds the schema.org context to what the page is about', () => {
-		expect(jsonLdFor(performerMeta(SITE, project), () => ({ '@type': 'Thing', name: 'x' }))).toEqual({
+		expect(jsonLdFor(at('/@neon.test'), () => ({ '@type': 'Thing', name: 'x' }))).toEqual({
 			'@context': 'https://schema.org',
 			'@type': 'Thing',
 			name: 'x'
@@ -95,64 +80,88 @@ describe('jsonLdFor', () => {
 });
 
 describe('performers', () => {
-	it('makes a performer page a profile page about a music group, with absolute addresses and web links only', () => {
-		expect(jsonLdFor(carded(performerMeta(SITE, project)), performerProfile(project))).toEqual({
+	it("makes a DJ's page a profile page about a music group, with absolute addresses and web links only", () => {
+		expect(jsonLdFor(carded(at(dj.href)), performerProfile(dj, dates))).toEqual({
 			'@context': 'https://schema.org',
 			'@type': 'ProfilePage',
-			url: 'https://localnetwork.test/projects/neon-tide',
+			url: 'https://localnetwork.test/@neon.test',
 			dateCreated: '2026-01-01T00:00:00Z',
 			dateModified: '2026-02-01T00:00:00Z',
 			mainEntity: neonTide
 		});
 	});
 
-	it('leaves out what a performer has not filled in', () => {
-		expect(jsonLdFor(carded(performerMeta(SITE, bare)), performerProfile(bare))?.mainEntity).toEqual(bareNeonTide);
+	it("leaves out what a DJ hasn't filled in, and the dates when their record keeps none", () => {
+		expect(jsonLdFor(carded(at(bare.href)), performerProfile(bare))).toEqual({
+			'@context': 'https://schema.org',
+			'@type': 'ProfilePage',
+			url: 'https://localnetwork.test/@crew.test',
+			mainEntity: { '@type': 'MusicGroup', name: 'Neon Crew', url: 'https://localnetwork.test/@crew.test' }
+		});
 	});
 
 	it("names a press kit's profile page for the kit, from its public part", () => {
-		const epk = { rkey: 'k1', cid: 'bafykit', record: { title: 'Summer 2026', headline: 'Out now' } };
+		const record = { title: 'Summer 2026', headline: 'Out now' };
 
-		expect(jsonLdFor(carded(pressKitMeta(SITE, project, epk)), pressKitProfile(project, epk.record))).toEqual({
+		expect(jsonLdFor(carded(at(`${dj.href}/press-kits/k1`)), pressKitProfile(dj, record))).toEqual({
 			'@context': 'https://schema.org',
 			'@type': 'ProfilePage',
 			name: 'Summer 2026',
-			url: 'https://localnetwork.test/projects/neon-tide/press-kits/k1',
+			url: 'https://localnetwork.test/@neon.test/press-kits/k1',
 			description: 'Out now',
 			mainEntity: neonTide
 		});
-		expect(
-			jsonLdFor(carded(pressKitMeta(SITE, bare, epk)), pressKitProfile(bare, { title: 'Summer 2026' }))
-		).not.toHaveProperty('description');
+		expect(jsonLdFor(at('/kit'), pressKitProfile(bare, { title: 'Summer 2026' }))).not.toHaveProperty('description');
+	});
+
+	it("describes a project at its page, with what it's filled in", () => {
+		const project: ProjectView = {
+			uri: 'at://did:plc:root/computer.localnetwork.project/1',
+			rkey: '1',
+			cid: 'c',
+			slug: 'neon-tide',
+			profile: { name: 'Neon Tide', kind: 'solo', genres: ['techno'], location: { city: 'Berlin', country: 'DE' } },
+			managers: [],
+			status: 'active',
+			revision: 1,
+			createdBy: 'did:plc:a',
+			...dates,
+			avatarUrl: null
+		};
+
+		expect(projectPage(project)).toEqual({
+			name: 'Neon Tide',
+			href: '/projects/neon-tide',
+			avatarUrl: null,
+			genres: ['techno'],
+			location: { city: 'Berlin', country: 'DE' }
+		});
 	});
 });
 
 describe('mixes', () => {
-	const recording = (performer: ProjectView, mix: Partial<MixReport['mix']>) =>
-		jsonLdFor(
-			carded(mixMeta(SITE, performer, { title: 'Warm-up' }, 2, 12)),
-			mixRecording(performer, { title: 'Warm-up' }, report(mix))
-		);
+	const recording = (performer: PerformerPage, mix: Partial<MixReport['mix']>) =>
+		jsonLdFor(carded(at(`${performer.href}/mixes/2`)), mixRecording(performer, { title: 'Warm-up' }, report(mix)));
 
 	it('makes a mix a recording by its performer, with an ISO 8601 duration', () => {
-		expect(recording(project, { date: '2026-10-04' })).toEqual({
+		expect(recording(dj, { date: '2026-10-04' })).toEqual({
 			'@context': 'https://schema.org',
 			'@type': 'MusicRecording',
 			name: 'Warm-up',
-			url: 'https://localnetwork.test/projects/neon-tide/mixes/2',
-			byArtist: { '@type': 'MusicGroup', name: 'Neon Tide', url: 'https://localnetwork.test/projects/neon-tide' },
+			url: 'https://localnetwork.test/@neon.test/mixes/2',
+			byArtist: { '@type': 'MusicGroup', name: 'Neon Tide', url: 'https://localnetwork.test/@neon.test' },
 			duration: 'PT1H58M12S',
-			image: 'https://localnetwork.test/media/did:plc:root/bafyavatar',
+			image: 'https://localnetwork.test/media/did:plc:neon/bafyavatar',
 			dateCreated: '2026-10-04'
 		});
 	});
 
 	it('writes only the units a duration has, and none under a second', () => {
-		expect(recording(project, { durationSecs: 3600 })?.duration).toBe('PT1H');
-		expect(recording(project, { durationSecs: 1739.6 })?.duration).toBe('PT29M');
-		expect(recording(project, { durationSecs: 45 })?.duration).toBe('PT45S');
-		expect(recording(project, { durationSecs: 3605 })?.duration).toBe('PT1H5S');
-		expect(recording(project, { durationSecs: 0.4 })).not.toHaveProperty('duration');
+		expect(recording(dj, { durationSecs: 3600 })?.duration).toBe('PT1H');
+		expect(recording(dj, { durationSecs: 1739.6 })?.duration).toBe('PT29M');
+		expect(recording(dj, { durationSecs: 45 })?.duration).toBe('PT45S');
+		expect(recording(dj, { durationSecs: 3605 })?.duration).toBe('PT1H5S');
+		expect(recording(dj, { durationSecs: 0.4 })).not.toHaveProperty('duration');
 	});
 
 	it("leaves out a date that isn't a calendar date, and a picture the performer hasn't got", () => {
@@ -160,7 +169,7 @@ describe('mixes', () => {
 
 		expect(jsonLd).not.toHaveProperty('dateCreated');
 		expect(jsonLd).not.toHaveProperty('image');
-		expect(recording(project, { date: '2026-10-04 at the boathouse' })).not.toHaveProperty('dateCreated');
+		expect(recording(dj, { date: '2026-10-04 at the boathouse' })).not.toHaveProperty('dateCreated');
 	});
 });
 

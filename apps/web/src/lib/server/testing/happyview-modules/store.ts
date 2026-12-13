@@ -302,7 +302,10 @@ function envelopes({ fields, rows }: Rows): JsonObject[] {
 		fields.forEach(({ name }, column) => {
 			const value = row[column];
 
-			if (value !== null) envelope[name] = name === 'record' ? z.json().parse(JSON.parse(value)) : value;
+			if (value === null) return;
+
+			// SAFETY: the store holds only the JSON FakeHappyView wrote as a body.
+			envelope[name] = name === 'record' ? (JSON.parse(value) as JsonValue) : value;
 		});
 
 		return envelope;
@@ -362,17 +365,43 @@ export function readRecords(db: Database, call: 'run' | 'count' | 'first', chain
 	});
 }
 
-/** `happyview.db`'s `get(uri)`: the envelope of the record at that AT URI, or null. */
+/** The `get`s asked of a database that its next read answers: each AT URI's did, collection and rkey. */
+type Gets = { wanted: string[][]; found: Promise<Map<JsonObject[string], JsonObject>> };
+
+const gets = new WeakMap<Database, Gets>();
+
+/** A read of the gets asked of `db` until it starts, once the script's calls in progress have all asked. */
+function getsOf(db: Database): Gets {
+	const wanted: string[][] = [];
+
+	const found = Promise.resolve().then(async () => {
+		gets.delete(db);
+		const column = (at: number) => wanted.map((parts) => parts[at]);
+
+		const rows = await db.query(
+			`${ENVELOPE} ${RECORDS_FROM} WHERE (d.did, c.nsid, v.rkey) IN (SELECT * FROM unnest($1::text[], $2::text[], $3::text[]))`,
+			[column(0), column(1), column(2)]
+		);
+
+		return new Map(envelopes(rows).map((envelope) => [envelope.uri, envelope]));
+	});
+
+	const batch = { wanted, found };
+	gets.set(db, batch);
+
+	return batch;
+}
+
+/**
+ * `happyview.db`'s `get(uri)`: the envelope of the record at that AT URI, or null. The gets a script asks for at once
+ * (`Promise.all` over URIs) share one query, since a query costs PGlite much more than the rows it reads.
+ */
 export async function readRecord(db: Database, uri: string): Promise<JsonObject | null> {
-	const [, did, collection, rkey] = /^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/.exec(uri) ?? [];
+	const [, ...parts] = /^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/.exec(uri) ?? [];
 
-	if (rkey === undefined) throw new Error(`BAD_INPUT: invalid AT URI '${uri}'`);
+	if (!parts.length) throw new Error(`BAD_INPUT: invalid AT URI '${uri}'`);
+	const batch = gets.get(db) ?? getsOf(db);
+	batch.wanted.push(parts);
 
-	const rows = await db.query(`${ENVELOPE} ${RECORDS_FROM} WHERE d.did = $1 AND c.nsid = $2 AND v.rkey = $3`, [
-		did,
-		collection,
-		rkey
-	]);
-
-	return envelopes(rows)[0] ?? null;
+	return (await batch.found).get(uri) ?? null;
 }

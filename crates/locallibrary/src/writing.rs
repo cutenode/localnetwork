@@ -26,6 +26,7 @@ struct NewFile {
 /// [`crate::device::PendingOp`]): a note from an earlier operation that finished is stale, even if
 /// removing it never reached the disk.
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Note {
     started: Option<DateTime<Utc>>,
     files: Vec<NewFile>,

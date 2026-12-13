@@ -3,6 +3,7 @@ import { COLLECTION } from '#lib/nsid.ts';
 import type { VenueRecord, Viewer } from '#lib/types.ts';
 import { RecordValidationError, validateRecord } from '../atproto/lexicons';
 import { parseSpaceUri } from '../atproto/spaces';
+import { ForbiddenError } from '../core';
 import { RateLimiter } from '../rate-limit';
 import { createTestServices, ROOT } from '../testing/core';
 import { type VenueInput, VenueService } from './venues';
@@ -125,6 +126,57 @@ describe('VenueService', () => {
 		expect([first.space, other.space]).toContain(
 			(await t.venues.add(ada, { name: 'Tresor', address: TRESOR.address })).space
 		);
+	});
+
+	it('stores the dataset each field came from, and lists it with the public place details', async () => {
+		const venue = await t.venues.add(ada, { ...TRESOR, sources: { name: 'osm', address: 'osm', geo: 'fsq' } });
+
+		expect(venue.sources).toEqual({ name: 'osm', address: 'osm', geo: 'fsq' });
+		expect(listing(venue.space)).toMatchObject({ fields: { sources: { name: 'osm', address: 'osm', geo: 'fsq' } } });
+		// Added by hand, no field has a dataset to credit.
+		expect((await t.venues.add(ada, { name: 'Golden Gate', address: BERLIN })).sources).toEqual({});
+	});
+
+	it('takes the source off each field edited by hand, and keeps it on the rest', async () => {
+		const staff = await t.viewer(ADMIN);
+		const venue = await t.venues.add(ada, { ...TRESOR, sources: { name: 'osm', address: 'osm', geo: 'osm' } });
+
+		// The same name, and the same address in another order, change nothing.
+		await t.venues.edit(staff, venue.space, { name: ' Tresor ', address: { street: 'Köpenicker Str. 70', ...BERLIN } });
+		expect((await t.venues.bySpace(venue.space))?.sources).toEqual({ name: 'osm', address: 'osm', geo: 'osm' });
+
+		await t.venues.edit(staff, venue.space, { name: 'Tresor', address: { ...BERLIN, street: 'Köpenicker Straße 70' } });
+		const edited = await t.venues.bySpace(venue.space);
+		expect(edited).toMatchObject({ name: 'Tresor', address: { ...BERLIN, street: 'Köpenicker Straße 70' } });
+		expect(edited?.sources).toEqual({ name: 'osm', geo: 'osm' });
+		expect(listing(venue.space)).toMatchObject({ fields: { sources: { name: 'osm', geo: 'osm' } } });
+
+		await t.venues.edit(staff, venue.space, { name: 'Tresor Berlin', address: edited!.address });
+		expect((await t.venues.bySpace(venue.space))?.sources).toEqual({ geo: 'osm' });
+
+		await t.audit.idle();
+		const entries = await t.db.selectFrom('auditEntry').select('summary').where('subject', '=', venue.space).execute();
+		expect(entries.map(({ summary }) => summary)).toContain("Edited Tresor Berlin's name and address");
+	});
+
+	it('leaves sources off once every sourced field is edited, and refuses an empty name or someone without page.edit', async () => {
+		const staff = await t.viewer(ADMIN);
+		const venue = await t.venues.add(ada, { name: 'Golden Gate', address: BERLIN, sources: { address: 'osm' } });
+
+		await t.venues.edit(staff, venue.space, {
+			name: 'Golden Gate',
+			address: { ...BERLIN, street: 'Holzmarktstr. 25' }
+		});
+		const stored = t.net.spaceRecords.get(`${venue.space}|${ROOT}|${COLLECTION.venue}|self`)?.value;
+		expect(stored).not.toHaveProperty('sources');
+
+		await expect(t.venues.edit(staff, venue.space, { name: '  ', address: BERLIN })).rejects.toThrow(
+			"Enter the venue's name"
+		);
+		await expect(t.venues.edit(ada, venue.space, { name: 'Mine', address: BERLIN })).rejects.toBeInstanceOf(
+			ForbiddenError
+		);
+		expect((await t.venues.bySpace(venue.space))?.name).toBe('Golden Gate');
 	});
 
 	it('lists nothing for a venue space without a venue record', async () => {

@@ -5,6 +5,7 @@
 use std::path::PathBuf;
 
 use locallibrary::Store;
+use locallibrary::api::CollectionRef;
 use locallibrary::fields::Role;
 use locallibrary::plugin::ApplyFields;
 use locallibrary::query::{FieldName, SortField};
@@ -21,9 +22,9 @@ use crate::tui::palette::Item;
 /// The roles an analyzer's values can be written to tracks as.
 const WRITTEN: [Role; 2] = [Role::Key, Role::Bpm];
 
-/// `m`'s analyzers as the palette and a drive's menu offer them, each unavailable for `why`: run,
-/// and write its keys and BPMs when it has those roles.
-pub(super) fn items(m: &'static Manifest, why: Option<&str>) -> Vec<(Act, Item)> {
+/// `m`'s analyzers as the palette and a drive's menu offer them: run, unavailable for `why`, and
+/// write its keys and BPMs when it has those roles, unavailable for `writing`.
+pub(super) fn items(m: &'static Manifest, why: Option<&str>, writing: Option<&str>) -> Vec<(Act, Item)> {
     let mut items = Vec::new();
     for a in &m.contributes.analyzers {
         let label = format!("analyze the tracks: {}", named(&a.title));
@@ -34,7 +35,7 @@ pub(super) fn items(m: &'static Manifest, why: Option<&str>) -> Vec<(Act, Item)>
             .collect();
         if !written.is_empty() {
             let label = format!("write {} to the tracks: {}…", written.join(" and "), named(&a.title));
-            let item = Item { unavailable: why.map(String::from), ..Item::new(label, &m.name) };
+            let item = Item { unavailable: writing.map(String::from), ..Item::new(label, &m.name) };
             items.push((Act::ApplyFields(&m.id, &a.name), item));
         }
     }
@@ -70,7 +71,8 @@ impl App {
 
     /// Run a plugin's analyzer on the tracks of the drive at `root` (only `tracks`, by id, when it
     /// says) in the background (esc stops it), keeping what it works out in the store; then its
-    /// columns, filters and sorts read it.
+    /// columns, filters and sorts read it. With rekordbox's collection open at `root`, on the
+    /// collection's tracks.
     pub(in crate::tui) fn analyze(
         &mut self,
         plugin: &'static str,
@@ -87,10 +89,17 @@ impl App {
         };
         let title = named(&declared.title);
         let store_root = self.store_root.clone();
+        let collection = self.loaded.as_ref().filter(|l| l.root() == root).and_then(|l| l.collection.clone());
         self.task("Analyzing".into(), move |ctx| {
             let store = Store::open_or_init(&store_root)?;
-            let done =
-                plugins.analyze(plugin, analyzer, &root.display().to_string(), tracks.as_deref(), &store, ctx)?;
+            let tracks = tracks.as_deref();
+            let done = match collection {
+                Some(db) => {
+                    let c = CollectionRef { db: Some(db), key: None };
+                    plugins.analyze_collection(plugin, analyzer, &c, tracks, &store, ctx)?
+                }
+                None => plugins.analyze(plugin, analyzer, &root.display().to_string(), tracks, &store, ctx)?,
+            };
             Ok(Box::new(move |app: &mut App| {
                 let tracks = crate::output::plural(done.analyzed, "track");
                 let mut said = format!("{title}: {tracks} analyzed, {} already", done.kept);

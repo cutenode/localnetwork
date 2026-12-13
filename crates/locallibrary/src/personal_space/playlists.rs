@@ -16,8 +16,8 @@ use indexmap::IndexMap;
 
 use serde_json::{Value, json};
 
-use super::Saved;
 use super::libraries::{self, Keys};
+use super::{Saved, merge};
 use crate::atmosphere::lexicon;
 use crate::model::Library;
 use crate::smart::SmartPlaylist;
@@ -68,7 +68,7 @@ pub(super) fn known(key: &str, playlist: &Value) -> Result<Value> {
     if key.starts_with(libraries::PREFIX) {
         return Ok(playlist.clone());
     }
-    let rule: SmartPlaylist = serde_json::from_value(playlist.clone()).map_err(|e| Error::invalid(e.to_string()))?;
+    let rule: SmartPlaylist = merge::read(playlist).map_err(|e| Error::invalid(e.to_string()))?;
     serde_json::to_value(rule).map_err(|e| Error::invalid(e.to_string()))
 }
 
@@ -85,7 +85,7 @@ pub(super) fn keep(store: &Store, changes: &IndexMap<String, Option<Value>>) -> 
         let at = smart.playlists.iter().position(|p| rkey(&p.path) == *key);
         let rule: Option<SmartPlaylist> = rule
             .as_ref()
-            .map(|r| serde_json::from_value(r.clone()))
+            .map(merge::read)
             .transpose()
             .map_err(|e| Error::invalid(format!("a smart playlist from the personal space: {e}")))?;
         match (at, rule) {

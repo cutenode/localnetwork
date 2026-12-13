@@ -61,7 +61,7 @@ fn any_case(tc: &TestCase, word: &str) -> String {
 /// and what is mounted (only the drives locallibrary would use, the one found among them). A word
 /// no drive answers to says what is mounted too, or that nothing is. A drive named like a folder
 /// here is refused as ambiguous; the folder is meant by its path. A folder here that no drive is
-/// named like is meant by its name alone.
+/// named like is meant only by its path too: its name alone is refused, saying so.
 #[hegel::test(test_cases = 8)]
 fn prop_a_drive_is_found_where_it_was_last_seen_or_said_to_be_missing(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
@@ -167,10 +167,13 @@ fn prop_a_drive_is_found_where_it_was_last_seen_or_said_to_be_missing(tc: TestCa
     let e = api::resolve_drive("Nobody").unwrap_err();
     assert!(e.to_string().contains("no mounted drive matches \"Nobody\""), "{e}");
     mounted(&e);
-    // A bare word no drive or library has, naming a folder here, is that folder.
+    // A bare word no drive or library has, naming a folder here, isn't that folder: it's given by
+    // its path. Regression: a library's name meant a folder of that name here.
     let here = tc.draw(gs::sampled_from(vec!["src", "tests"]));
     if !ours.iter().any(|(name, _)| name.eq_ignore_ascii_case(here)) {
-        let folder = api::resolve_drive(here).unwrap_or_else(|e| panic!("{here}: {e}"));
+        let e = api::resolve_drive(here).unwrap_err();
+        assert!(e.to_string().contains(&format!("for the folder here, give its path: ./{here}")), "{e}");
+        let folder = api::resolve_drive(&format!("./{here}")).unwrap();
         assert_eq!(folder.root(), dunce_canonicalize(Path::new(here)));
     }
 

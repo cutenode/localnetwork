@@ -1,8 +1,9 @@
-import { createRawSnippet } from 'svelte';
+import { createRawSnippet, mount, unmount } from 'svelte';
 import { page, userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { Disc3, Globe, LayoutDashboard, NotebookPen } from '@lucide/svelte';
+import type { ColorScheme } from '#lib/color-scheme.ts';
 import { colors } from '#lib/mix/report.ts';
 import { sampleReport } from '#lib/mix/sample.ts';
 import Button from './Button.svelte';
@@ -10,6 +11,7 @@ import Card from './Card.svelte';
 import CodeBlock from './CodeBlock.svelte';
 import DateBlock from './DateBlock.svelte';
 import Eyebrow from './Eyebrow.svelte';
+import ModeSwitch from './ModeSwitch.svelte';
 import Monogram from './Monogram.svelte';
 import Section from './Section.svelte';
 import SectionHeader from './SectionHeader.svelte';
@@ -86,6 +88,21 @@ describe('SectionHeader', () => {
 		await render(SectionHeader, { title: 'Mixes', align: 'split', lede: 'Every transition.' });
 		await expect.element(page.getByRole('heading', { level: 2, name: 'Mixes' })).toBeInTheDocument();
 	});
+
+	it('ends a page title in the block cursor', async () => {
+		await render(SectionHeader, { level: 1, title: 'Find DJs' });
+		await expect.element(page.getByRole('heading', { level: 1, name: 'Find DJs' })).toHaveClass('title-cursor');
+	});
+
+	it('leaves the cursor off a title that names one thing, a section heading and a hero', async () => {
+		await render(SectionHeader, { level: 1, title: 'Neon Tide', cursor: false });
+		await render(SectionHeader, { title: 'Mixes' });
+		await render(SectionHeader, { level: 1, size: 'display', title: 'Find your DJ.' });
+
+		for (const name of ['Neon Tide', 'Mixes', 'Find your DJ.']) {
+			await expect.element(page.getByRole('heading', { name })).not.toHaveClass('title-cursor');
+		}
+	});
 });
 
 describe('Eyebrow', () => {
@@ -138,7 +155,7 @@ describe('TextField', () => {
 });
 
 describe('CodeBlock', () => {
-	it('captions a record, colours its keys and can be scrolled from the keyboard', async () => {
+	it('captions a record, colors its keys and can be scrolled from the keyboard', async () => {
 		// A line wider than the page, so the block overflows: only then does it take keyboard focus.
 		await render(CodeBlock, {
 			language: 'json',
@@ -183,7 +200,7 @@ describe('CodeBlock', () => {
 });
 
 describe('DateBlock', () => {
-	it('dashes a tentative date and drops its colour, and keeps a settled one solid', async () => {
+	it('dashes a tentative date and drops its color, and keeps a settled one solid', async () => {
 		const { rerender } = await render(DateBlock, { date: '2026-11-14', tentative: true });
 
 		const block = page.getByText('14').element().closest('time');
@@ -203,7 +220,7 @@ describe('DateBlock', () => {
 });
 
 describe('Monogram', () => {
-	it('shows the initials in a colour that reads', async () => {
+	it('shows the initials in a color that reads', async () => {
 		await render(Monogram, { name: 'Pirate Signal', size: 'xl' });
 		await expect.element(page.getByText('PS')).toBeInTheDocument();
 	});
@@ -222,7 +239,7 @@ describe('Waveform', () => {
 		expect(container.querySelector('rect')?.getAttribute('x')).toBe(String(sampleReport.waveform.low.length / 2 - 0.3));
 	});
 
-	it('groups an overview by colour and hides a decorative one', async () => {
+	it('groups an overview by color and hides a decorative one', async () => {
 		const { container } = await render(Waveform, {
 			heights: [255, 0, 128, 64],
 			colors: ['#ffffff', '#ffffff', colors.bands.mid, '#ffffff'],
@@ -234,7 +251,7 @@ describe('Waveform', () => {
 		expect(container.querySelector('rect')).toBeNull();
 	});
 
-	it('falls back to the low band colour for columns without one', async () => {
+	it('falls back to the low band color for columns without one', async () => {
 		const { container } = await render(Waveform, { heights: [200, 100] });
 		expect(container.querySelectorAll('path')).toHaveLength(1);
 	});
@@ -254,7 +271,10 @@ describe('SiteHeader', () => {
 	const account = {
 		handle: '@ada.test',
 		name: 'ada',
-		links: [{ href: '/admin', label: 'Staff console', badge: 3 }],
+		links: [
+			{ href: '/dashboard/account', label: 'Account' },
+			{ href: '/admin', label: 'Staff console', badge: 3 }
+		],
 		alert: '3 requests waiting',
 		signOut: '/logout'
 	};
@@ -288,9 +308,64 @@ describe('SiteHeader', () => {
 		const menu = page.getByRole('navigation', { name: 'Menu' });
 
 		await expect.element(menu.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '/dashboard');
-		await expect.element(menu.getByText('@ada.test')).toBeInTheDocument();
+		await expect
+			.element(menu.getByRole('link', { name: 'Account @ada.test' }))
+			.toHaveAttribute('href', '/dashboard/account');
 		await expect.element(menu.getByRole('link', { name: 'Staff console 3' })).toHaveAttribute('href', '/admin');
 		await expect.element(menu.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+	});
+
+	it('ends the phone menu with the color switch, named, after Sign out, and it still picks', async () => {
+		await page.viewport(390, 800);
+		const picked: ColorScheme[] = [];
+		const labels = { auto: 'Match system', dark: 'Dark', light: 'Light', green: 'Green' };
+
+		// The real switch, as the layout's snippet renders it, so a pick goes through the menu's own markup.
+		const modes = createRawSnippet(() => ({
+			render: () => '<div></div>',
+			setup: (target) => {
+				const modeSwitch = mount(ModeSwitch, {
+					target,
+					props: { scheme: 'dark', label: 'Colors', labels, onpick: (scheme: ColorScheme) => picked.push(scheme) }
+				});
+
+				return () => void unmount(modeSwitch);
+			}
+		}));
+
+		await render(SiteHeader, {
+			links,
+			actions: [{ href: '/dashboard', label: 'Dashboard' }],
+			account,
+			modes,
+			modesLabel: 'Colors',
+			open: true
+		});
+		const menu = page.getByRole('navigation', { name: 'Menu' });
+
+		await expect.element(menu.getByText('Colors', { exact: true })).toBeVisible();
+		// A screen reader hears "Colors" once, as the switch's name, not again from the row's visible label.
+		await expect.element(menu.getByRole('radiogroup', { name: 'Colors' })).toBeVisible();
+
+		const spoken = [...menu.element().querySelectorAll('*')].filter(
+			(element) =>
+				!element.closest('[aria-hidden="true"]') &&
+				(element.getAttribute('aria-label') === 'Colors' ||
+					[...element.childNodes].some(
+						(node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim() === 'Colors'
+					))
+		);
+
+		expect(spoken).toHaveLength(1);
+
+		menu.getByRole('button', { name: 'Sign out' }).element().focus();
+		await userEvent.tab();
+		await expect.element(menu.getByRole('radio', { name: 'Dark' })).toHaveFocus();
+		await menu.getByRole('radio', { name: 'Light' }).click();
+		expect(picked).toEqual(['light']);
+		await userEvent.keyboard('{Escape}');
+		await expect.element(menu).not.toBeInTheDocument();
+		await expect.element(page.getByRole('button', { name: 'Menu, 3 requests waiting' })).toHaveFocus();
 	});
 
 	it('marks a link current on its own pages and its other paths, and nothing else', async () => {
@@ -335,6 +410,8 @@ describe('SiteHeader', () => {
 			'/logout'
 		);
 
+		await userEvent.tab();
+		await expect.element(page.getByRole('link', { name: 'Account' })).toHaveFocus();
 		await userEvent.tab();
 		await expect.element(page.getByRole('link', { name: 'Staff console 3' })).toHaveFocus();
 		await userEvent.keyboard('{Escape}');

@@ -1,25 +1,15 @@
-// Runs before HappyView stores a computer.localnetwork.show event: shows by accounts that manage the root's project
-// they name, with only the fields the queries and listings read.
+// Runs before HappyView stores a computer.localnetwork.show event: a DJ's own shows (naming the profile in its author's
+// repo), with only the fields the listings read.
 //
-// Jetstream sends every account's shows, and anyone can write one naming any project (the queries check again, so a
-// manager who leaves takes their shows off the listings). Each field kept is checked for its type, since HappyView
+// Only the DJ announces their own shows. Jetstream sends every account's shows, and anyone can write one naming any
+// performer. The queries check again that the DJ is listed. Each field kept is checked for its type, since HappyView
 // stores whatever this returns.
 import type { RecordCtx } from 'happyview:ctx';
 import type { Event } from 'happyview:lexicons/computer.localnetwork.show';
-import { rootProject } from '../../../lib/directory';
+import { profileUri } from '../../../lib/directory';
 import { rootDid } from '../../../lib/env';
 import { skipOnError } from '../../../lib/record-scripts/skip';
-import {
-	type Decision,
-	type Fields,
-	isInteger,
-	isObject,
-	type Kept,
-	managedBy,
-	recordOf,
-	skip,
-	text
-} from '../../../lib/records';
+import { type Decision, type Fields, isInteger, isObject, type Kept, recordOf, skip, text } from '../../../lib/records';
 
 /** The last day of each month, February in a common year. */
 const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -72,7 +62,7 @@ function view(value: Fields, uri: string): Kept | null {
 	if (!(isInteger(place.latE6) && isInteger(place.lngE6))) return skip(uri, 'bad place');
 
 	return {
-		project: value.project,
+		performer: value.performer,
 		event: { uri: event.uri, cid: event.cid },
 		name,
 		startsAt,
@@ -95,12 +85,9 @@ export default async function handle(input: Event, ctx: RecordCtx): Promise<Deci
 	return skipOnError(input.uri, async () => {
 		if (input.action === 'delete') return true;
 		const record = recordOf(input);
-		const project = text(record.project);
+		const isOwn = input.did !== rootDid(ctx.env) && text(record.performer) === profileUri(input.did);
 
-		if (project === undefined) return null;
-		const found = await rootProject(rootDid(ctx.env), project);
-
-		if (!(found && managedBy(found, input.did))) return null;
+		if (!isOwn) return skip(input.uri, 'not by its performer');
 
 		return view(record, input.uri);
 	});

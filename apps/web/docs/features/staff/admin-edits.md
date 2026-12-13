@@ -1,3 +1,3 @@
-# Admin edits
+# Roles and people
 
-Admins add and edit projects directly, change visibility, manage managers, and grant moderator/admin roles.
+Admins grant moderator and admin roles, and staff add and remove people in any act, party or venue at `/admin/spaces`.

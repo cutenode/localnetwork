@@ -45,17 +45,16 @@ export function permissionSetFor(rootDid: string): LexPermissionSet {
 	return pinRoot(PERMISSION_SET, rootDid);
 }
 
-/**
- * `doc` as the com.atproto.lexicon.schema record the root `rootDid` publishes it as, a permission set with that DID
- * for ROOT_AUTHORITY.
- */
-export function schemaRecord(doc: LexiconDoc, rootDid: string): JsonObject {
+/** `doc` as the root `rootDid` publishes it: a permission set names that DID for ROOT_AUTHORITY. */
+export function withRoot(doc: LexiconDoc, rootDid: string): LexiconDoc {
 	const main = doc.defs.main;
 
-	const published =
-		main?.type === 'permission-set' ? { ...doc, defs: { ...doc.defs, main: pinRoot(main, rootDid) } } : doc;
+	return main?.type === 'permission-set' ? { ...doc, defs: { ...doc.defs, main: pinRoot(main, rootDid) } } : doc;
+}
 
-	return { $type: 'com.atproto.lexicon.schema', ...JSON.parse(JSON.stringify(published)) };
+/** `doc` as the com.atproto.lexicon.schema record the root `rootDid` publishes it as (`withRoot`). */
+export function schemaRecord(doc: LexiconDoc, rootDid: string): JsonObject {
+	return { $type: 'com.atproto.lexicon.schema', ...JSON.parse(JSON.stringify(withRoot(doc, rootDid))) };
 }
 
 /**

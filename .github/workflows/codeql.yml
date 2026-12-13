@@ -5,10 +5,10 @@ name: CodeQL
 # and suite but can't take a config file. Each language uploads under the category default setup
 # used, so its alerts carry over.
 #
-# ci.yml calls it for every pull request into main, merge queue group and push to main but a
-# draft's, with every language whatever changed. The "Protect Main" ruleset's code scanning rule
-# holds a pull request or a merge queue group until its commit has a result in every category
-# main has (netresearch/.github#170 had every queued pull request stuck on "Code scanning is still
+# ci.yml calls it for every pull request (stacked ones too, LOC-1349), merge queue group and push
+# to main but a draft's, with every language whatever changed. The "Protect Main" ruleset's code
+# scanning rule holds a pull request or a merge queue group until its commit has a result in every
+# category main has (netresearch/.github#170 had every queued pull request stuck on "Code scanning is still
 # expecting 1 result from CodeQL", and so did #347 when only the languages that changed ran).
 # CodeQL's own result is that check. No weekly run: main gets pushes most days, and each merge queue
 # group analyses what it changes with the queries of the action's pinned bundle.
@@ -29,7 +29,7 @@ on:
         type: string
         required: true
       base:
-        description: The commit ci.yml diffed a push or a merge queue group against; empty for a pull request, whose merge commit's first parent is the one.
+        description: The commit ci.yml diffed a push, a merge queue group or a stacked pull request against (its merge base with main); empty for a pull request into main, whose merge commit's first parent is the one.
         type: string
         required: true
 
@@ -94,7 +94,7 @@ jobs:
               echo "sarif=$RUNNER_TEMP/reused.sarif" >> "$GITHUB_OUTPUT"
               exit 0
             fi
-            echo "No $CATEGORY analysis of $commit to reuse"
+            echo "No $LANGUAGE analysis of $commit to reuse"
           done
       - if: steps.reuse.outputs.sarif != ''
         uses: github/codeql-action/upload-sarif@6f2ac81f5cd81fe351a197ba0b00d91d03cd2aee # v4.39.0
