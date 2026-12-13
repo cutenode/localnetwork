@@ -286,7 +286,7 @@ fn prop_the_help_and_the_log_scroll_and_close(tc: TestCase) {
     assert_eq!(app.log.front().map(|(m, ..)| m.clone()), Some(format!("message {}", total - LOG)));
 }
 
-/// Quitting (the palette's quit, ctrl-c, ctrl-q, or the terminal going) quits at once with nothing
+/// Quitting (the palette's quit, ctrl-c twice, ctrl-q, or the terminal going) quits at once with nothing
 /// under way, stops a plan (which only reads), but waits for a write to finish, saying so once; esc
 /// then stays. Once the write is done, the player quits. Asked by a key or the palette with a job
 /// under way, it asks first, and that's answered yes here.
@@ -315,6 +315,8 @@ fn prop_quitting_waits_for_a_write_and_only_a_write(tc: TestCase) {
                 asked(&mut app);
             }
             1 => {
+                app.on_key(key_of(KeyCode::Char('c'), true));
+                assert!(!app.quit && app.modal.is_none(), "one ctrl-c only arms");
                 app.on_key(key_of(KeyCode::Char('c'), true));
                 asked(&mut app);
             }

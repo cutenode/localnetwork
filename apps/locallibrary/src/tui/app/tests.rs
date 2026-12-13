@@ -335,6 +335,7 @@ fn quitting_waits_for_a_write_to_finish() {
     // Planning only reads the drive: quitting stops it, once asked.
     app.job = Some(job(false));
     app.on_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
+    app.on_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
     assert!(matches!(&app.modal, Some(Modal::Ask(q, _)) if q == "Planning is under way: quit anyway?"));
     press(&mut app, "y");
     assert!(app.quit && app.job.is_none());
@@ -4417,7 +4418,7 @@ fn q_plays_next_at_once() {
     press(&mut app, "Q");
     assert!(!app.quit, "Q isn't quitting: no key is a capital");
     press(&mut app, "\u{1b}\u{1b}\u{1b}");
-    assert!(app.quit, "esc closes the queue, then twice quits");
+    assert!(!app.quit, "esc closes the queue and never quits");
 }
 
 /// Back from a pick goes to the pick played before it, and the one it was on plays next again.

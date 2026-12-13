@@ -171,24 +171,23 @@ fn the_player_exits_when_its_terminal_closes() {
     assert!(status < 128, "the player ended with status {status}");
 }
 
-/// Esc twice with nothing open quits, read from the terminal as keys are: each esc on its own, as a
-/// key pressed twice arrives (two at once would read as one esc). An idle player still writes each
-/// frame, so only the footer redrawn (to say a second esc quits) means the first was read; the
-/// second goes then, well inside the second it waits.
+/// Ctrl-c twice with nothing open quits, read from the terminal as keys are. An idle player still
+/// writes each frame, so only the footer redrawn (to say a second ctrl-c quits) means the first was
+/// read; the second goes then, well inside the second it waits.
 #[test]
-fn the_player_quits_on_esc_twice() {
+fn the_player_quits_on_ctrl_c_twice() {
     let fx = Env::new();
     let (session, status_file, seen) = idle_player(&fx);
-    (&session.terminal).write_all(b"\x1b").unwrap();
+    (&session.terminal).write_all(b"\x03").unwrap();
     let by = Instant::now() + Duration::from_secs(10);
     let redrawn = std::iter::from_fn(|| seen.recv_timeout(by.saturating_duration_since(Instant::now())).ok())
         .any(|said| said == "footer");
-    assert!(redrawn, "the first esc didn't redraw the footer");
-    (&session.terminal).write_all(b"\x1b").unwrap();
+    assert!(redrawn, "the first ctrl-c didn't redraw the footer");
+    (&session.terminal).write_all(b"\x03").unwrap();
     assert_eq!(exit_status(&session, &status_file), 0);
 }
 
-/// SIGTERM, with the terminal still there, quits as esc twice does.
+/// SIGTERM, with the terminal still there, quits as ctrl-c twice does.
 #[test]
 fn the_player_quits_on_sigterm() {
     let fx = Env::new();

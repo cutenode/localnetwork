@@ -96,7 +96,7 @@ Where keys go in the Library view, and what takes them first, in the order it's 
 
 ```mermaid
 flowchart TD
-    first["Taken first, in order: the Keys screen, help ?, messages (in :),<br/>the outputs (in :), a dialog, the search box,<br/>picking a playlist"] --> panes["Panes, tab to move: drive list,<br/>Browse (esc in it goes back a level), tracks, queue, details"]
+    first["Taken first, in order: the Keys screen, help ?, messages (in :),<br/>the outputs (in :), a dialog, the search box,<br/>picking a playlist"] --> panes["Panes, tab to move: drive list,<br/>Browse, tracks (esc in either goes back a level<br/>in Browse; it never quits), queue, details"]
     panes -->|"e, or the right mouse<br/>button but on the drive list"| menu["Menu"]
     panes -->|":"| pick["Pick: the palette"]
     panes -->|"&"| jobs["Jobs: what's running"]
@@ -133,7 +133,7 @@ Source: [`src/tui/jobs.rs`](../../src/tui/jobs.rs), [`src/tui/app/input.rs`](../
 
 ## Deck layout
 
-The Library view's two layouts. In the Deck layout the deck has the screen, as on a CDJ: the digits play hot cues (in Browse over it too; an empty pad sets one, `del` and a pad deletes one) and `enter` plays the pick of what mixes in next. Other views keep the deck strip under them.
+The Library view's two layouts. In the Deck layout the deck has the screen, as on a CDJ: the digits play hot cues (in Browse over it too; an empty pad sets one, shift and a pad, or `del` then a pad, deletes one) and `enter` plays the pick of what mixes in next. Other views keep the deck strip under them.
 
 ```mermaid
 stateDiagram-v2
@@ -145,7 +145,7 @@ stateDiagram-v2
     Panes --> Deck: f
     Deck --> Panes: f or esc
     Deck --> Browse: b, or nothing to open at the first read
-    Browse --> Deck: a track played from the list, or esc
+    Browse --> Deck: a track played from the list,<br/>or esc at the top of Browse
     Browse --> Panes: f
 ```
 
@@ -369,7 +369,7 @@ flowchart TD
     beat -->|"paused, quantize on"| landBeat["On a beat"]
     beat -->|"quantize off"| asked["So many beats from the playhead"]
     pads -->|"a hot cue saved as a loop"| looping["A loop playing"]
-    pads -->|"empty: set there, or del then a pad: deleted"| saved["Drawn at once; written to the drive, or to<br/>rekordbox's collection's master.db (kept to<br/>write later while rekordbox runs); u takes it back"]
+    pads -->|"empty: set there; shift and a pad,<br/>or del then a pad: deleted"| saved["Drawn at once; written to the drive, or to<br/>rekordbox's collection's master.db (kept to<br/>write later while rekordbox runs); u takes it back"]
     loopKey["l"] -->|"the loop the playhead is in, else 4 beats from<br/>the nearest bar (from the playhead, quantize off)"| looping
     active["Playback reaching a loop<br/>rekordbox marked active"] --> looping
     looping -->|"loop halve or double (in :)"| looping

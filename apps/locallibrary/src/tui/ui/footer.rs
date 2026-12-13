@@ -40,7 +40,7 @@ pub enum Keys {
     Hints(Rc<HintsRow>),
     /// A line being typed: what's asked, what's typed so far, and what follows it.
     Typed { asked: Vec<Span<'static>>, typed: String, after: Vec<Span<'static>> },
-    /// A line of its own: the first run's, or that esc again quits.
+    /// A line of its own: the first run's, or that ctrl-c again quits.
     Said(Vec<Span<'static>>),
 }
 
@@ -216,9 +216,9 @@ fn keys(app: &App, mode: Option<&'static str>, width: u16) -> Keys {
     Keys::Hints(keymap::effective::memo(|k| *k == key, || key, || hints_row(app, mode, width)))
 }
 
-/// After one esc with nothing open, for the second it lasts.
+/// After one ctrl-c, for the second it lasts.
 pub(super) fn quit_line() -> Vec<Span<'static>> {
-    vec![Span::styled("esc", theme::key()), Span::styled(" again to quit", dim())]
+    vec![Span::styled("ctrl-c", theme::key()), Span::styled(" again to quit", dim())]
 }
 
 /// What the player's doing: the job's progress first, else the first of what the job list (`&`)

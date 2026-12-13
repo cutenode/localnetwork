@@ -363,7 +363,7 @@ pub struct App {
     pub log_scroll: u16,
     /// When esc was pressed with marks to clear: a second esc soon after clears them.
     clear_marks_armed: Option<Instant>,
-    /// When esc was pressed with nothing left to close: a second esc soon after quits.
+    /// When ctrl-c was pressed: a second ctrl-c soon after quits.
     quit_armed: Option<Instant>,
     /// How much the footer says.
     pub hints: Hints,

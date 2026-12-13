@@ -150,6 +150,9 @@ fn keys_change_the_view_and_save_choices() {
     for _ in 0..4 {
         key(&mut app, KeyCode::Esc);
     }
+    assert!(!app.quit, "esc never quits");
+    ctrl_c(&mut app);
+    ctrl_c(&mut app);
     assert!(app.quit);
 }
 

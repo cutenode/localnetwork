@@ -119,6 +119,7 @@ pub fn title(act: Act, plugins: &[&'static Manifest]) -> String {
         Act::End(1) => "the last row",
         Act::Focus(true) => "previous pane",
         Act::HotCue => "hot cues A to H, in order",
+        Act::DeleteHotCue => "delete hot cues A to H, in order",
         Act::Remove => "remove from the list, delete the playlist",
         Act::MixForget => "forget a recording",
         Act::PaneActions => "the pane's actions",
