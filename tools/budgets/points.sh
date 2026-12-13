@@ -2,7 +2,8 @@
 # Lays out what CI measured on main for `tools/budgets/cli.ts creep`: <dir>/<order>-<sha>/<area>.json
 # from the <artifact> of each first-parent commit since <since> that has one, starting from the
 # newest commit before <since> that has one. Run in a clone with main's history up to HEAD. CI keeps
-# artifacts the repository's default retention, so <since> can go back a week with room.
+# artifacts the repository's default retention, so <since> can go back a week with room. A commit
+# whose download fails is left out with a warning, unless it's the first or the last.
 #   points.sh <artifact> <since> <dir>
 set -euo pipefail
 artifact=$1 since=$2 dir=$3
@@ -20,12 +21,25 @@ for sha in $(git rev-list --first-parent --max-count=20 --before="$since" HEAD);
   if [ -n "${ids[$sha]:-}" ]; then start=("$sha") && break; fi
 done
 
-order=0
-mkdir -p "$dir"
+measured=()
 for sha in "${start[@]}" $(git rev-list --first-parent --reverse --since="$since" HEAD); do
-  [ -n "${ids[$sha]:-}" ] || continue
+  if [ -n "${ids[$sha]:-}" ]; then measured+=("$sha"); fi
+done
+
+order=0
+last=$((${#measured[@]} - 1))
+mkdir -p "$dir"
+for i in "${!measured[@]}"; do
+  sha=${measured[$i]}
   out=$dir/$(printf %04d "$order")-$sha
-  gh api "repos/$repo/actions/artifacts/${ids[$sha]}/zip" > "$out.zip"
+  # GitHub's artifact service answers 503 now and then (LOC-1365). creep counts the pull requests and
+  # raises of a commit it has no folder for in the next one it has, so only the two ends must download.
+  if ! gh api "repos/$repo/actions/artifacts/${ids[$sha]}/zip" > "$out.zip"; then
+    rm -f "$out.zip"
+    if [ "$i" -eq 0 ] || [ "$i" -eq "$last" ]; then exit 1; fi
+    echo "::warning title=Measurement skipped::Downloading $artifact for $sha failed, so creep counts what it merged in the next measured commit"
+    continue
+  fi
   unzip -q -o "$out.zip" -d "$out"
   rm "$out.zip"
   order=$((order + 1))

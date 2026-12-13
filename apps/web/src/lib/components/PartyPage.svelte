@@ -82,7 +82,7 @@
 				{#if view.editing}
 					<PictureField src={party?.avatarUrl} error={view.error('avatar')} readonly={view.busy} />
 				{:else}
-					<Avatar src={party?.avatarUrl} {name} size="xl" />
+					<Avatar src={party?.avatarUrl} {name} size="2xl" />
 				{/if}
 				<div class="flex min-w-0 flex-1 flex-col gap-2">
 					<h1 class="text-title">

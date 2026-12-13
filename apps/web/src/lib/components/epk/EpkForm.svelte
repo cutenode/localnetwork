@@ -10,7 +10,7 @@
 	import AccessMatrix from './AccessMatrix.svelte';
 
 	/**
-	 * A press kit's form: what it's called and says, who can see the rest, which of the project's
+	 * A press kit's form: what it's called and says, who can see the rest, which of the performer's
 	 * mixes and which photos show to everyone or only on request, and the private part itself.
 	 */
 	let {
@@ -29,7 +29,7 @@
 		action?: string;
 		/** Where saved photos are served from, for the thumbnails. */
 		photoBase: string | null;
-		/** The project's edit page, for adding mixes. */
+		/** Where the performer's mixes are edited. */
 		editHref: string;
 		submitLabel: string;
 		/** Buttons before the main one, told whether the form is saving. The first of them is what Enter presses. */
@@ -112,7 +112,7 @@
 				{/each}
 			</ul>
 		{:else}
-			<p class="text-small text-muted">This project has no mixes yet. <a class="link" href={editHref}>Add some to the project</a>, or add ones only this press kit has below.</p>
+			<p class="text-small text-muted">No mixes yet. <a class="link" href={editHref}>Add some to your page</a>, or add ones only this press kit has below.</p>
 		{/if}
 		<fieldset class="flex min-w-0 flex-col gap-3 border-0 p-0">
 			<legend class="mb-1 text-label font-medium text-fg-soft">Mixes only in this press kit</legend>
@@ -188,7 +188,7 @@
 	<section aria-labelledby="epk-private" class="flex flex-col gap-4">
 		<div class="flex flex-col gap-1">
 			<h2 id="epk-private" class="text-emphasis">On request</h2>
-			<p class="text-small text-muted">Only the project's managers and the people they let in see this.</p>
+			<p class="text-small text-muted">Only the people who manage these press kits and the people they let in see this.</p>
 		</div>
 		<div class="flex flex-col gap-1.5">
 			<label for="longBio" class="text-label font-medium text-fg-soft">Full bio</label>

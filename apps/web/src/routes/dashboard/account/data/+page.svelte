@@ -28,7 +28,7 @@
 
 <div class="flex max-w-3xl flex-col gap-8 sm:gap-10">
 	<header class="flex flex-col gap-1">
-		<h1 class="text-heading">Your data</h1>
+		<h1 class="text-heading title-cursor">Your data</h1>
 		<p class="text-body text-muted">What Local Network wrote for you when your account's server couldn't.</p>
 	</header>
 	<section aria-labelledby="held" class="flex flex-col gap-3">

@@ -1,6 +1,6 @@
 import type { JsonObject } from '@atproto/lex-json';
 import type { DjActivity, DjProfile, DjSet } from '#lib/dj.ts';
-import { djProfileSchema, djSetSchema } from '#lib/dj-schema.ts';
+import { djProfileSchema, readSet } from '#lib/dj-schema.ts';
 import { COLLECTION } from '#lib/nsid.ts';
 import type { AccountView } from '#lib/types.ts';
 import type { IndexedRepo } from '../happyview/indexed';
@@ -103,12 +103,6 @@ export class DjService {
 	private async sets(did: string): Promise<DjSet[]> {
 		const { records } = await this.repos.listRecords(did, COLLECTION.djSet, { limit: SET_LIMIT });
 
-		return records
-			.flatMap((record) => {
-				const parsed = djSetSchema.safeParse(record.value);
-
-				return parsed.success ? [{ ...parsed.data, uri: record.uri }] : [];
-			})
-			.sort((a, b) => b.date.localeCompare(a.date));
+		return records.flatMap((record) => readSet(record) ?? []).sort((a, b) => b.date.localeCompare(a.date));
 	}
 }

@@ -1,0 +1,2475 @@
+{
+	"repository": {
+		"pullRequests": {
+			"pageInfo": {
+				"hasNextPage": false,
+				"endCursor": "Y3Vyc29yOnYyOpK0MjAyNi0xMi0wOVQwNjoyMTo0MFrPAAAAAVVoeuY="
+			},
+			"nodes": [
+				{
+					"number": 843,
+					"title": "feat(locallibrary): players and library size on the profile, and drop the profile fields nothing published",
+					"url": "https://github.com/cutenode/localnetwork/pull/843",
+					"isDraft": false,
+					"body": "Fixes LOC-660\nFixes LOC-740\nFixes LOC-1008",
+					"baseRefName": "main",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "web"
+							},
+							{
+								"name": "locallibrary"
+							},
+							{
+								"name": "lexicons"
+							},
+							{
+								"name": "web: directory"
+							},
+							{
+								"name": "web: projects"
+							},
+							{
+								"name": "web: accounts"
+							},
+							{
+								"name": "web: server"
+							},
+							{
+								"name": "web: ui"
+							},
+							{
+								"name": "locallibrary: cli"
+							},
+							{
+								"name": "locallibrary: player"
+							},
+							{
+								"name": "locallibrary: sidecar"
+							},
+							{
+								"name": "locallibrary: core"
+							},
+							{
+								"name": "locallibrary: publishing"
+							},
+							{
+								"name": "locallibrary: release"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loclib-v010-2b",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 844,
+					"title": "feat(locallibrary): publish set tracks in teal's shape and every destination's link",
+					"url": "https://github.com/cutenode/localnetwork/pull/844",
+					"isDraft": false,
+					"body": "Fixes LOC-719\nFixes LOC-729",
+					"baseRefName": "bnb/loclib-v010-2b",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "web"
+							},
+							{
+								"name": "locallibrary"
+							},
+							{
+								"name": "lexicons"
+							},
+							{
+								"name": "web: directory"
+							},
+							{
+								"name": "web: projects"
+							},
+							{
+								"name": "web: mixes"
+							},
+							{
+								"name": "web: server"
+							},
+							{
+								"name": "web: ui"
+							},
+							{
+								"name": "locallibrary: cli"
+							},
+							{
+								"name": "locallibrary: sidecar"
+							},
+							{
+								"name": "locallibrary: core"
+							},
+							{
+								"name": "locallibrary: plugins"
+							},
+							{
+								"name": "locallibrary: publishing"
+							},
+							{
+								"name": "locallibrary: release"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loclib-v010-2c",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 845,
+					"title": "feat(locallibrary): suggest the event a set was played at when publishing it",
+					"url": "https://github.com/cutenode/localnetwork/pull/845",
+					"isDraft": false,
+					"body": "Fixes LOC-767",
+					"baseRefName": "bnb/loclib-v010-2c",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "locallibrary"
+							},
+							{
+								"name": "locallibrary: sidecar"
+							},
+							{
+								"name": "locallibrary: core"
+							},
+							{
+								"name": "locallibrary: publishing"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loclib-v010-2d",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 846,
+					"title": "feat(locallibrary): publish Picks and shared playlists",
+					"url": "https://github.com/cutenode/localnetwork/pull/846",
+					"isDraft": false,
+					"body": "Fixes LOC-763\nFixes LOC-738",
+					"baseRefName": "bnb/loclib-v010-2d",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "web"
+							},
+							{
+								"name": "locallibrary"
+							},
+							{
+								"name": "lexicons"
+							},
+							{
+								"name": "web: directory"
+							},
+							{
+								"name": "web: projects"
+							},
+							{
+								"name": "web: tools"
+							},
+							{
+								"name": "web: server"
+							},
+							{
+								"name": "locallibrary: cli"
+							},
+							{
+								"name": "locallibrary: sidecar"
+							},
+							{
+								"name": "locallibrary: core"
+							},
+							{
+								"name": "locallibrary: publishing"
+							},
+							{
+								"name": "tooling"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loclib-v010-2e",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 847,
+					"title": "feat(locallibrary): take down Picks and shared playlists, and delete what a set published from the data server",
+					"url": "https://github.com/cutenode/localnetwork/pull/847",
+					"isDraft": false,
+					"body": "Fixes LOC-1051\nFixes LOC-1080",
+					"baseRefName": "bnb/loclib-v010-2e",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "web"
+							},
+							{
+								"name": "locallibrary"
+							},
+							{
+								"name": "web: staff"
+							},
+							{
+								"name": "locallibrary: cli"
+							},
+							{
+								"name": "locallibrary: player"
+							},
+							{
+								"name": "locallibrary: sidecar"
+							},
+							{
+								"name": "locallibrary: core"
+							},
+							{
+								"name": "locallibrary: publishing"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loclib-v010-2f",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 848,
+					"title": "feat(locallibrary): resolve other authorities' lexicons at run time",
+					"url": "https://github.com/cutenode/localnetwork/pull/848",
+					"isDraft": false,
+					"body": "Fixes LOC-804",
+					"baseRefName": "bnb/loclib-v010-2f",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "dependencies"
+							},
+							{
+								"name": "locallibrary"
+							},
+							{
+								"name": "lexicons"
+							},
+							{
+								"name": "locallibrary: core"
+							},
+							{
+								"name": "locallibrary: publishing"
+							},
+							{
+								"name": "tooling"
+							},
+							{
+								"name": "ci"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loclib-v010-2g",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 849,
+					"title": "feat(locallibrary): opt-in teal.fm plays of prep listens, and ADR 0009 for what locallibrary publishes",
+					"url": "https://github.com/cutenode/localnetwork/pull/849",
+					"isDraft": false,
+					"body": "Part of LOC-778\nFixes LOC-706",
+					"baseRefName": "bnb/loclib-v010-2g",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "web"
+							},
+							{
+								"name": "locallibrary"
+							},
+							{
+								"name": "web: tools"
+							},
+							{
+								"name": "locallibrary: cli"
+							},
+							{
+								"name": "locallibrary: sidecar"
+							},
+							{
+								"name": "locallibrary: core"
+							},
+							{
+								"name": "locallibrary: publishing"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loclib-v010-2h",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 850,
+					"title": "feat(release): sign locallibrary's binaries, and show install commands and versions on the tools pages",
+					"url": "https://github.com/cutenode/localnetwork/pull/850",
+					"isDraft": false,
+					"body": "Fixes LOC-180\nFixes LOC-394\nFixes LOC-978\nPart of LOC-457\nPart of LOC-968",
+					"baseRefName": "bnb/loclib-v010-2h",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "dependencies"
+							},
+							{
+								"name": "web"
+							},
+							{
+								"name": "locallibrary"
+							},
+							{
+								"name": "localtoolbox"
+							},
+							{
+								"name": "web: staff"
+							},
+							{
+								"name": "web: tools"
+							},
+							{
+								"name": "web: server"
+							},
+							{
+								"name": "web: ui"
+							},
+							{
+								"name": "locallibrary: cli"
+							},
+							{
+								"name": "localtoolbox: core"
+							},
+							{
+								"name": "tooling"
+							},
+							{
+								"name": "atstore"
+							},
+							{
+								"name": "ci"
+							},
+							{
+								"name": "locallibrary: release"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loclib-v010-3",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 851,
+					"title": "feat(locallibrary)!: mix export and profile export, in place of mix --export and profile document",
+					"url": "https://github.com/cutenode/localnetwork/pull/851",
+					"isDraft": false,
+					"body": "Fixes LOC-1252\nFixes LOC-1278",
+					"baseRefName": "bnb/loclib-v010-3",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "web"
+							},
+							{
+								"name": "locallibrary"
+							},
+							{
+								"name": "web: projects"
+							},
+							{
+								"name": "web: mixes"
+							},
+							{
+								"name": "web: tools"
+							},
+							{
+								"name": "web: server"
+							},
+							{
+								"name": "web: ui"
+							},
+							{
+								"name": "locallibrary: cli"
+							},
+							{
+								"name": "locallibrary: player"
+							},
+							{
+								"name": "locallibrary: mixes"
+							},
+							{
+								"name": "locallibrary: interop"
+							},
+							{
+								"name": "locallibrary: plugins"
+							},
+							{
+								"name": "locallibrary: publishing"
+							},
+							{
+								"name": "atstore"
+							},
+							{
+								"name": "ci"
+							},
+							{
+								"name": "locallibrary: release"
+							},
+							{
+								"name": "locallibrary: drives"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loclib-v010-4a",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 852,
+					"title": "feat(locallibrary)!: noun-first export and import commands, with a help topic and a test that blocks verb-first forms",
+					"url": "https://github.com/cutenode/localnetwork/pull/852",
+					"isDraft": false,
+					"body": "Fixes LOC-1254\nPart of LOC-659",
+					"baseRefName": "bnb/loclib-v010-4a",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "locallibrary"
+							},
+							{
+								"name": "locallibrary: cli"
+							},
+							{
+								"name": "locallibrary: player"
+							},
+							{
+								"name": "locallibrary: sidecar"
+							},
+							{
+								"name": "locallibrary: core"
+							},
+							{
+								"name": "locallibrary: tracklists"
+							},
+							{
+								"name": "locallibrary: interop"
+							},
+							{
+								"name": "locallibrary: plugins"
+							},
+							{
+								"name": "locallibrary: publishing"
+							},
+							{
+								"name": "locallibrary: release"
+							},
+							{
+								"name": "locallibrary: drives"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loclib-v010-4b",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 853,
+					"title": "feat(locallibrary)!: one undo list with a dry run on every undo and restore",
+					"url": "https://github.com/cutenode/localnetwork/pull/853",
+					"isDraft": false,
+					"body": "Fixes LOC-1253\nPart of LOC-662",
+					"baseRefName": "bnb/loclib-v010-4b",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "locallibrary"
+							},
+							{
+								"name": "locallibrary: cli"
+							},
+							{
+								"name": "locallibrary: player"
+							},
+							{
+								"name": "locallibrary: sidecar"
+							},
+							{
+								"name": "locallibrary: core"
+							},
+							{
+								"name": "locallibrary: plugins"
+							},
+							{
+								"name": "tooling"
+							},
+							{
+								"name": "locallibrary: release"
+							},
+							{
+								"name": "locallibrary: drives"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loclib-v010-4c",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 854,
+					"title": "feat(locallibrary): default to the only mounted drive, and spell every colour flag --color",
+					"url": "https://github.com/cutenode/localnetwork/pull/854",
+					"isDraft": false,
+					"body": "Fixes LOC-1255",
+					"baseRefName": "bnb/loclib-v010-4c",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "locallibrary"
+							},
+							{
+								"name": "locallibrary: cli"
+							},
+							{
+								"name": "locallibrary: sidecar"
+							},
+							{
+								"name": "locallibrary: core"
+							},
+							{
+								"name": "locallibrary: plugins"
+							},
+							{
+								"name": "locallibrary: publishing"
+							},
+							{
+								"name": "locallibrary: drives"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loclib-v010-4d",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 855,
+					"title": "feat(loclib-plugin)!: plugin manifests in JSON, each capability with a reason",
+					"url": "https://github.com/cutenode/localnetwork/pull/855",
+					"isDraft": false,
+					"body": "Fixes LOC-983",
+					"baseRefName": "bnb/loclib-v010-4d",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "dependencies"
+							},
+							{
+								"name": "locallibrary"
+							},
+							{
+								"name": "locallibrary: cli"
+							},
+							{
+								"name": "locallibrary: player"
+							},
+							{
+								"name": "locallibrary: sidecar"
+							},
+							{
+								"name": "locallibrary: core"
+							},
+							{
+								"name": "locallibrary: analysis"
+							},
+							{
+								"name": "locallibrary: tracklists"
+							},
+							{
+								"name": "locallibrary: interop"
+							},
+							{
+								"name": "locallibrary: plugins"
+							},
+							{
+								"name": "locallibrary: publishing"
+							},
+							{
+								"name": "tooling"
+							},
+							{
+								"name": "ci"
+							},
+							{
+								"name": "locallibrary: release"
+							},
+							{
+								"name": "performance"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loclib-v010-5a",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 856,
+					"title": "feat(locallibrary): check built-in manifests at build time",
+					"url": "https://github.com/cutenode/localnetwork/pull/856",
+					"isDraft": false,
+					"body": "Part of LOC-695",
+					"baseRefName": "bnb/loclib-v010-5a",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "locallibrary"
+							},
+							{
+								"name": "locallibrary: cli"
+							},
+							{
+								"name": "locallibrary: sidecar"
+							},
+							{
+								"name": "locallibrary: plugins"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loclib-v010-5b",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 857,
+					"title": "feat(locallibrary): third-party plugins follow the same rules as built-in ones",
+					"url": "https://github.com/cutenode/localnetwork/pull/857",
+					"isDraft": false,
+					"body": "Fixes LOC-665\nFixes LOC-667\nFixes LOC-669",
+					"baseRefName": "bnb/loclib-v010-5b",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "locallibrary"
+							},
+							{
+								"name": "locallibrary: cli"
+							},
+							{
+								"name": "locallibrary: sidecar"
+							},
+							{
+								"name": "locallibrary: core"
+							},
+							{
+								"name": "locallibrary: analysis"
+							},
+							{
+								"name": "locallibrary: tracklists"
+							},
+							{
+								"name": "locallibrary: interop"
+							},
+							{
+								"name": "locallibrary: plugins"
+							},
+							{
+								"name": "locallibrary: publishing"
+							},
+							{
+								"name": "tooling"
+							},
+							{
+								"name": "locallibrary: release"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loclib-v010-5c1",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 858,
+					"title": "feat(locallibrary)!: grants are capabilities in the code",
+					"url": "https://github.com/cutenode/localnetwork/pull/858",
+					"isDraft": false,
+					"body": "Fixes LOC-666",
+					"baseRefName": "bnb/loclib-v010-5c1",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "locallibrary"
+							},
+							{
+								"name": "locallibrary: cli"
+							},
+							{
+								"name": "locallibrary: player"
+							},
+							{
+								"name": "locallibrary: sidecar"
+							},
+							{
+								"name": "locallibrary: core"
+							},
+							{
+								"name": "locallibrary: tracklists"
+							},
+							{
+								"name": "locallibrary: interop"
+							},
+							{
+								"name": "locallibrary: plugins"
+							},
+							{
+								"name": "locallibrary: publishing"
+							},
+							{
+								"name": "tooling"
+							},
+							{
+								"name": "locallibrary: release"
+							},
+							{
+								"name": "locallibrary: drives"
+							},
+							{
+								"name": "performance"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loclib-v010-5c2",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 859,
+					"title": "feat(locallibrary): plugin flags, kill switches and capabilities agreed to on their own",
+					"url": "https://github.com/cutenode/localnetwork/pull/859",
+					"isDraft": false,
+					"body": "Fixes LOC-311\nFixes LOC-340\nFixes LOC-341\nFixes LOC-663",
+					"baseRefName": "bnb/loclib-v010-5c2",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "web"
+							},
+							{
+								"name": "locallibrary"
+							},
+							{
+								"name": "web: staff"
+							},
+							{
+								"name": "locallibrary: cli"
+							},
+							{
+								"name": "locallibrary: player"
+							},
+							{
+								"name": "locallibrary: sidecar"
+							},
+							{
+								"name": "locallibrary: core"
+							},
+							{
+								"name": "locallibrary: plugins"
+							},
+							{
+								"name": "locallibrary: publishing"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loclib-v010-5d",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 860,
+					"title": "feat(locallibrary): exec, collection events and larger files for plugins, and suggestions",
+					"url": "https://github.com/cutenode/localnetwork/pull/860",
+					"isDraft": false,
+					"body": "Fixes LOC-113\nFixes LOC-277\nFixes LOC-278\nFixes LOC-668\nFixes LOC-754",
+					"baseRefName": "bnb/loclib-v010-5d",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "locallibrary"
+							},
+							{
+								"name": "locallibrary: cli"
+							},
+							{
+								"name": "locallibrary: player"
+							},
+							{
+								"name": "locallibrary: sidecar"
+							},
+							{
+								"name": "locallibrary: core"
+							},
+							{
+								"name": "locallibrary: plugins"
+							},
+							{
+								"name": "locallibrary: publishing"
+							},
+							{
+								"name": "locallibrary: drives"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loclib-v010-5e1",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 861,
+					"title": "feat(locallibrary): plugin schedules through launchd, systemd timers and Task Scheduler",
+					"url": "https://github.com/cutenode/localnetwork/pull/861",
+					"isDraft": false,
+					"body": "Fixes LOC-276\nFixes LOC-1048",
+					"baseRefName": "bnb/loclib-v010-5e1",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "dependencies"
+							},
+							{
+								"name": "web"
+							},
+							{
+								"name": "locallibrary"
+							},
+							{
+								"name": "locallibrary: cli"
+							},
+							{
+								"name": "locallibrary: player"
+							},
+							{
+								"name": "locallibrary: sidecar"
+							},
+							{
+								"name": "locallibrary: core"
+							},
+							{
+								"name": "locallibrary: plugins"
+							},
+							{
+								"name": "tooling"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loclib-v010-5e2",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 862,
+					"title": "feat(locallibrary): plugin records and uploads wait on atmospherePublishing",
+					"url": "https://github.com/cutenode/localnetwork/pull/862",
+					"isDraft": false,
+					"body": "Part of LOC-454\nPart of LOC-778",
+					"baseRefName": "bnb/loclib-v010-5e2",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "locallibrary"
+							},
+							{
+								"name": "locallibrary: cli"
+							},
+							{
+								"name": "locallibrary: core"
+							},
+							{
+								"name": "locallibrary: plugins"
+							},
+							{
+								"name": "locallibrary: publishing"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loclib-v010-5f1",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 863,
+					"title": "feat(locallibrary)!: the atmosphere plugin uploads a set's recording",
+					"url": "https://github.com/cutenode/localnetwork/pull/863",
+					"isDraft": false,
+					"body": "Fixes LOC-454",
+					"baseRefName": "bnb/loclib-v010-5f1",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "dependencies"
+							},
+							{
+								"name": "web"
+							},
+							{
+								"name": "locallibrary"
+							},
+							{
+								"name": "web: staff"
+							},
+							{
+								"name": "web: tools"
+							},
+							{
+								"name": "locallibrary: cli"
+							},
+							{
+								"name": "locallibrary: sidecar"
+							},
+							{
+								"name": "locallibrary: core"
+							},
+							{
+								"name": "locallibrary: plugins"
+							},
+							{
+								"name": "locallibrary: publishing"
+							},
+							{
+								"name": "locallibrary: release"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loclib-v010-5f2",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 864,
+					"title": "feat(locallibrary): a personal space client, with its lexicons and permission",
+					"url": "https://github.com/cutenode/localnetwork/pull/864",
+					"isDraft": false,
+					"body": "Fixes LOC-1256\nPart of LOC-1202",
+					"baseRefName": "bnb/loclib-v010-5f2",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "web"
+							},
+							{
+								"name": "locallibrary"
+							},
+							{
+								"name": "lexicons"
+							},
+							{
+								"name": "web: projects"
+							},
+							{
+								"name": "web: server"
+							},
+							{
+								"name": "locallibrary: cli"
+							},
+							{
+								"name": "locallibrary: sidecar"
+							},
+							{
+								"name": "locallibrary: core"
+							},
+							{
+								"name": "locallibrary: publishing"
+							},
+							{
+								"name": "ci"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loclib-v010-6a",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 865,
+					"title": "feat(locallibrary): sync sets and play history through the personal space",
+					"url": "https://github.com/cutenode/localnetwork/pull/865",
+					"isDraft": false,
+					"body": "Fixes LOC-759\nPart of LOC-766",
+					"baseRefName": "bnb/loclib-v010-6a",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "web"
+							},
+							{
+								"name": "locallibrary"
+							},
+							{
+								"name": "web: staff"
+							},
+							{
+								"name": "locallibrary: sidecar"
+							},
+							{
+								"name": "locallibrary: core"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loclib-v010-6b",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 866,
+					"title": "feat(locallibrary): keep private settings in the personal space, and only a plugin's own settings travel",
+					"url": "https://github.com/cutenode/localnetwork/pull/866",
+					"isDraft": false,
+					"body": "Fixes LOC-768",
+					"baseRefName": "bnb/loclib-v010-6b",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "locallibrary"
+							},
+							{
+								"name": "lexicons"
+							},
+							{
+								"name": "locallibrary: cli"
+							},
+							{
+								"name": "locallibrary: sidecar"
+							},
+							{
+								"name": "locallibrary: core"
+							},
+							{
+								"name": "locallibrary: plugins"
+							},
+							{
+								"name": "locallibrary: publishing"
+							},
+							{
+								"name": "locallibrary: drives"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loclib-v010-6c",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 867,
+					"title": "feat(locallibrary): playlists and track prep in the personal space",
+					"url": "https://github.com/cutenode/localnetwork/pull/867",
+					"isDraft": false,
+					"body": "Fixes LOC-761\nPart of LOC-737",
+					"baseRefName": "bnb/loclib-v010-6c",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "locallibrary"
+							},
+							{
+								"name": "lexicons"
+							},
+							{
+								"name": "locallibrary: core"
+							},
+							{
+								"name": "locallibrary: publishing"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loclib-v010-6d",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 868,
+					"title": "feat(locallibrary): the personal-space command, and share a set with your managers",
+					"url": "https://github.com/cutenode/localnetwork/pull/868",
+					"isDraft": false,
+					"body": "Fixes LOC-766",
+					"baseRefName": "bnb/loclib-v010-6d",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "web"
+							},
+							{
+								"name": "locallibrary"
+							},
+							{
+								"name": "web: tools"
+							},
+							{
+								"name": "locallibrary: cli"
+							},
+							{
+								"name": "locallibrary: player"
+							},
+							{
+								"name": "locallibrary: publishing"
+							},
+							{
+								"name": "tooling"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loclib-v010-6e",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 869,
+					"title": "test(locallibrary): reach the lines the renames reword",
+					"url": "https://github.com/cutenode/localnetwork/pull/869",
+					"isDraft": false,
+					"body": "Part of LOC-658\nPart of LOC-659\nPart of LOC-662",
+					"baseRefName": "bnb/loclib-v010-6e",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "locallibrary"
+							},
+							{
+								"name": "locallibrary: cli"
+							},
+							{
+								"name": "locallibrary: player"
+							},
+							{
+								"name": "locallibrary: sidecar"
+							},
+							{
+								"name": "locallibrary: core"
+							},
+							{
+								"name": "locallibrary: mixes"
+							},
+							{
+								"name": "locallibrary: plugins"
+							},
+							{
+								"name": "locallibrary: publishing"
+							},
+							{
+								"name": "locallibrary: drives"
+							},
+							{
+								"name": "locallibrary: limbs"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loclib-v010-78",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 870,
+					"title": "refactor(locallibrary): call the store the vault, what a drive holds an export, and what undo keeps an undo copy",
+					"url": "https://github.com/cutenode/localnetwork/pull/870",
+					"isDraft": false,
+					"body": "Fixes LOC-658\nFixes LOC-659\nFixes LOC-662",
+					"baseRefName": "bnb/loclib-v010-78",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "web"
+							},
+							{
+								"name": "locallibrary"
+							},
+							{
+								"name": "lexicons"
+							},
+							{
+								"name": "web: mixes"
+							},
+							{
+								"name": "web: tools"
+							},
+							{
+								"name": "web: server"
+							},
+							{
+								"name": "locallibrary: cli"
+							},
+							{
+								"name": "locallibrary: player"
+							},
+							{
+								"name": "locallibrary: sidecar"
+							},
+							{
+								"name": "locallibrary: core"
+							},
+							{
+								"name": "locallibrary: analysis"
+							},
+							{
+								"name": "locallibrary: mixes"
+							},
+							{
+								"name": "locallibrary: tracklists"
+							},
+							{
+								"name": "locallibrary: interop"
+							},
+							{
+								"name": "locallibrary: plugins"
+							},
+							{
+								"name": "locallibrary: publishing"
+							},
+							{
+								"name": "tooling"
+							},
+							{
+								"name": "atstore"
+							},
+							{
+								"name": "locallibrary: release"
+							},
+							{
+								"name": "locallibrary: drives"
+							},
+							{
+								"name": "locallibrary: limbs"
+							},
+							{
+								"name": "performance"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loclib-v010-R",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 884,
+					"title": "feat(web): an unclaimed DJ's page at /dj/rkey/name",
+					"url": "https://github.com/cutenode/localnetwork/pull/884",
+					"isDraft": false,
+					"body": "Part of LOC-287\nPart of LOC-300",
+					"baseRefName": "main",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "web"
+							},
+							{
+								"name": "web: staff"
+							},
+							{
+								"name": "web: server"
+							},
+							{
+								"name": "tooling"
+							},
+							{
+								"name": "web: events"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loc-287-djs-unclaimed-page",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 885,
+					"title": "feat(web): hosts add a lineup DJ who has no profile yet",
+					"url": "https://github.com/cutenode/localnetwork/pull/885",
+					"isDraft": false,
+					"body": "Part of LOC-287\nPart of LOC-300",
+					"baseRefName": "bnb/loc-287-djs-unclaimed-page",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "web"
+							},
+							{
+								"name": "web: ui"
+							},
+							{
+								"name": "tooling"
+							},
+							{
+								"name": "web: events"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loc-287-djs-lineup-unclaimed",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 886,
+					"title": "feat(web): read Keytrace proofs live with directory.listProofs",
+					"url": "https://github.com/cutenode/localnetwork/pull/886",
+					"isDraft": false,
+					"body": "Part of LOC-287\nPart of LOC-300",
+					"baseRefName": "bnb/loc-287-djs-lineup-unclaimed",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "dependencies"
+							},
+							{
+								"name": "web"
+							},
+							{
+								"name": "lexicons"
+							},
+							{
+								"name": "web: directory"
+							},
+							{
+								"name": "web: projects"
+							},
+							{
+								"name": "web: staff"
+							},
+							{
+								"name": "web: server"
+							},
+							{
+								"name": "tooling"
+							},
+							{
+								"name": "web: events"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loc-287-djs-keytrace-proofs",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 887,
+					"title": "feat(web): claim an unclaimed DJ through Keytrace or staff",
+					"url": "https://github.com/cutenode/localnetwork/pull/887",
+					"isDraft": false,
+					"body": "Part of LOC-287\nPart of LOC-300",
+					"baseRefName": "bnb/loc-287-djs-keytrace-proofs",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "web"
+							},
+							{
+								"name": "lexicons"
+							},
+							{
+								"name": "web: directory"
+							},
+							{
+								"name": "web: projects"
+							},
+							{
+								"name": "web: staff"
+							},
+							{
+								"name": "web: server"
+							},
+							{
+								"name": "web: ui"
+							},
+							{
+								"name": "tooling"
+							},
+							{
+								"name": "web: events"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loc-287-djs-unclaimed-claims",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 888,
+					"title": "feat(web): social cards for DJs and their mixes",
+					"url": "https://github.com/cutenode/localnetwork/pull/888",
+					"isDraft": false,
+					"body": "Part of LOC-287",
+					"baseRefName": "bnb/loc-287-djs-unclaimed-claims",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "web"
+							},
+							{
+								"name": "web: projects"
+							},
+							{
+								"name": "web: mixes"
+							},
+							{
+								"name": "web: server"
+							},
+							{
+								"name": "web: ui"
+							},
+							{
+								"name": "tooling"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loc-287-djs-dj-cards",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 889,
+					"title": "feat(web): structured data and mix pages for DJs",
+					"url": "https://github.com/cutenode/localnetwork/pull/889",
+					"isDraft": false,
+					"body": "Part of LOC-287",
+					"baseRefName": "bnb/loc-287-djs-dj-cards",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "web"
+							},
+							{
+								"name": "web: projects"
+							},
+							{
+								"name": "web: mixes"
+							},
+							{
+								"name": "web: server"
+							},
+							{
+								"name": "web: ui"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loc-287-djs-dj-mix-pages",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 890,
+					"title": "feat(web): booking details move to the DJ's own space, and shows name the DJ playing",
+					"url": "https://github.com/cutenode/localnetwork/pull/890",
+					"isDraft": false,
+					"body": "Part of LOC-287\nPart of LOC-704\nPart of LOC-345",
+					"baseRefName": "bnb/loc-287-djs-dj-mix-pages",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "web"
+							},
+							{
+								"name": "lexicons"
+							},
+							{
+								"name": "web: directory"
+							},
+							{
+								"name": "web: projects"
+							},
+							{
+								"name": "web: bookings"
+							},
+							{
+								"name": "web: staff"
+							},
+							{
+								"name": "web: accounts"
+							},
+							{
+								"name": "web: server"
+							},
+							{
+								"name": "web: ui"
+							},
+							{
+								"name": "tooling"
+							},
+							{
+								"name": "web: events"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loc-287-djs-booking-details-shows",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 891,
+					"title": "feat(web): inquiries, planner saves and the bookings dashboard name the DJ",
+					"url": "https://github.com/cutenode/localnetwork/pull/891",
+					"isDraft": false,
+					"body": "Part of LOC-287\nPart of LOC-704",
+					"baseRefName": "bnb/loc-287-djs-booking-details-shows",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "web"
+							},
+							{
+								"name": "lexicons"
+							},
+							{
+								"name": "web: directory"
+							},
+							{
+								"name": "web: projects"
+							},
+							{
+								"name": "web: epk"
+							},
+							{
+								"name": "web: bookings"
+							},
+							{
+								"name": "web: planner"
+							},
+							{
+								"name": "web: staff"
+							},
+							{
+								"name": "web: accounts"
+							},
+							{
+								"name": "web: server"
+							},
+							{
+								"name": "web: ui"
+							},
+							{
+								"name": "web: notifications"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loc-287-djs-bookings-planner",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 892,
+					"title": "feat(web): press kits belong to the DJ, edited from the dashboard and shown under /@handle",
+					"url": "https://github.com/cutenode/localnetwork/pull/892",
+					"isDraft": false,
+					"body": "Part of LOC-287\nFixes LOC-704",
+					"baseRefName": "bnb/loc-287-djs-bookings-planner",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "web"
+							},
+							{
+								"name": "lexicons"
+							},
+							{
+								"name": "web: directory"
+							},
+							{
+								"name": "web: projects"
+							},
+							{
+								"name": "web: mixes"
+							},
+							{
+								"name": "web: epk"
+							},
+							{
+								"name": "web: bookings"
+							},
+							{
+								"name": "web: staff"
+							},
+							{
+								"name": "web: accounts"
+							},
+							{
+								"name": "web: server"
+							},
+							{
+								"name": "web: ui"
+							},
+							{
+								"name": "tooling"
+							},
+							{
+								"name": "performance"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loc-287-djs-press-kits",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 893,
+					"title": "feat(web): shows and press kits tabs on DJ profiles, with at a glance first on phones",
+					"url": "https://github.com/cutenode/localnetwork/pull/893",
+					"isDraft": false,
+					"body": "Part of LOC-287\nFixes LOC-300",
+					"baseRefName": "bnb/loc-287-djs-press-kits",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "web"
+							},
+							{
+								"name": "web: projects"
+							},
+							{
+								"name": "web: epk"
+							},
+							{
+								"name": "web: ui"
+							},
+							{
+								"name": "tooling"
+							},
+							{
+								"name": "performance"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loc-287-djs-profile-tabs",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 894,
+					"title": "feat(web): find djs, the matcher and the landing pages list listed djs",
+					"url": "https://github.com/cutenode/localnetwork/pull/894",
+					"isDraft": false,
+					"body": "Part of LOC-287\nPart of LOC-345",
+					"baseRefName": "bnb/loc-287-djs-profile-tabs",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "web"
+							},
+							{
+								"name": "lexicons"
+							},
+							{
+								"name": "web: directory"
+							},
+							{
+								"name": "web: projects"
+							},
+							{
+								"name": "web: mixes"
+							},
+							{
+								"name": "web: planner"
+							},
+							{
+								"name": "web: staff"
+							},
+							{
+								"name": "web: server"
+							},
+							{
+								"name": "web: ui"
+							},
+							{
+								"name": "web: events"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loc-287-djs-directory",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 895,
+					"title": "refactor(web): delete staff's project pages",
+					"url": "https://github.com/cutenode/localnetwork/pull/895",
+					"isDraft": false,
+					"body": "Part of LOC-287\nPart of LOC-370",
+					"baseRefName": "bnb/loc-287-djs-directory",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "web"
+							},
+							{
+								"name": "web: projects"
+							},
+							{
+								"name": "web: staff"
+							},
+							{
+								"name": "web: accounts"
+							},
+							{
+								"name": "web: ui"
+							},
+							{
+								"name": "performance"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loc-287-djs-admin-project-pages",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 896,
+					"title": "refactor(web): requests are claims and listings only, and the project dashboard goes",
+					"url": "https://github.com/cutenode/localnetwork/pull/896",
+					"isDraft": false,
+					"body": "Part of LOC-287\nPart of LOC-370",
+					"baseRefName": "bnb/loc-287-djs-admin-project-pages",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "web"
+							},
+							{
+								"name": "lexicons"
+							},
+							{
+								"name": "web: directory"
+							},
+							{
+								"name": "web: projects"
+							},
+							{
+								"name": "web: mixes"
+							},
+							{
+								"name": "web: bookings"
+							},
+							{
+								"name": "web: staff"
+							},
+							{
+								"name": "web: accounts"
+							},
+							{
+								"name": "web: server"
+							},
+							{
+								"name": "web: ui"
+							},
+							{
+								"name": "web: events"
+							},
+							{
+								"name": "performance"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loc-287-djs-project-pages-removed",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 897,
+					"title": "feat(web): old project links redirect through performer.formerly",
+					"url": "https://github.com/cutenode/localnetwork/pull/897",
+					"isDraft": false,
+					"body": "Part of LOC-287\nPart of LOC-370",
+					"baseRefName": "bnb/loc-287-djs-project-pages-removed",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "web"
+							},
+							{
+								"name": "lexicons"
+							},
+							{
+								"name": "web: directory"
+							},
+							{
+								"name": "web: projects"
+							},
+							{
+								"name": "web: mixes"
+							},
+							{
+								"name": "web: epk"
+							},
+							{
+								"name": "web: bookings"
+							},
+							{
+								"name": "web: staff"
+							},
+							{
+								"name": "web: server"
+							},
+							{
+								"name": "web: ui"
+							},
+							{
+								"name": "performance"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loc-287-djs-project-redirects",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 898,
+					"title": "refactor(web): projects are gone, and the site says performer where it still said project",
+					"url": "https://github.com/cutenode/localnetwork/pull/898",
+					"isDraft": false,
+					"body": "Part of LOC-287\nFixes LOC-370\nFixes LOC-640",
+					"baseRefName": "bnb/loc-287-djs-project-redirects",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "web"
+							},
+							{
+								"name": "lexicons"
+							},
+							{
+								"name": "web: directory"
+							},
+							{
+								"name": "web: mixes"
+							},
+							{
+								"name": "web: epk"
+							},
+							{
+								"name": "web: bookings"
+							},
+							{
+								"name": "web: planner"
+							},
+							{
+								"name": "web: staff"
+							},
+							{
+								"name": "web: accounts"
+							},
+							{
+								"name": "web: server"
+							},
+							{
+								"name": "web: ui"
+							},
+							{
+								"name": "tooling"
+							},
+							{
+								"name": "web: events"
+							},
+							{
+								"name": "ci"
+							},
+							{
+								"name": "web: notifications"
+							},
+							{
+								"name": "performance"
+							},
+							{
+								"name": "web: performers"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loc-287-djs-projects-gone",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 899,
+					"title": "feat(web): move production's projects to their DJs",
+					"url": "https://github.com/cutenode/localnetwork/pull/899",
+					"isDraft": false,
+					"body": "Fixes LOC-356\nFixes LOC-287",
+					"baseRefName": "bnb/loc-287-djs-projects-gone",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "web"
+							},
+							{
+								"name": "web: server"
+							},
+							{
+								"name": "tooling"
+							},
+							{
+								"name": "web: performers"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loc-287-djs-move-script",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 911,
+					"title": "docs(locallibrary): say how to replace a built-in plugin, starting with atmosphere",
+					"url": "https://github.com/cutenode/localnetwork/pull/911",
+					"isDraft": false,
+					"body": "Fixes LOC-1305",
+					"baseRefName": "bnb/loclib-v010-R",
+					"reviewDecision": "APPROVED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "locallibrary"
+							},
+							{
+								"name": "locallibrary: cli"
+							},
+							{
+								"name": "locallibrary: plugins"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/atmosphere-replaceable",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 912,
+					"title": "ci(release): give only the Windows build the OIDC token Azure trusts",
+					"url": "https://github.com/cutenode/localnetwork/pull/912",
+					"isDraft": false,
+					"body": "Fixes LOC-1313",
+					"baseRefName": "bnb/loclib-v010-R",
+					"reviewDecision": "APPROVED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "locallibrary"
+							},
+							{
+								"name": "tooling"
+							},
+							{
+								"name": "ci"
+							},
+							{
+								"name": "locallibrary: release"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loc-1313-windows-sign-oidc",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 943,
+					"title": "feat(web): add a Green mode and a swatch switch for colours in the header",
+					"url": "https://github.com/cutenode/localnetwork/pull/943",
+					"isDraft": false,
+					"body": "Fixes LOC-1373",
+					"baseRefName": "main",
+					"reviewDecision": "APPROVED",
+					"author": {
+						"login": "v10101a"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "web"
+							},
+							{
+								"name": "web: directory"
+							},
+							{
+								"name": "web: ui"
+							}
+						]
+					},
+					"files": {
+						"nodes": [
+							{
+								"path": "apps/web/src/lib/ui/ModeSwitch.stories.svelte"
+							},
+							{
+								"path": "apps/web/src/lib/ui/ModeSwitch.svelte"
+							},
+							{
+								"path": "apps/web/src/lib/ui/SiteHeader.stories.svelte"
+							}
+						]
+					},
+					"headRefName": "v10101a/style-modes",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 945,
+					"title": "build(web): upgrade Storybook to 11.0.3",
+					"url": "https://github.com/cutenode/localnetwork/pull/945",
+					"isDraft": false,
+					"body": "Fixes LOC-1367.",
+					"baseRefName": "main",
+					"reviewDecision": "REVIEW_REQUIRED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "dependencies"
+							},
+							{
+								"name": "web"
+							},
+							{
+								"name": "web: directory"
+							},
+							{
+								"name": "web: projects"
+							},
+							{
+								"name": "web: mixes"
+							},
+							{
+								"name": "web: epk"
+							},
+							{
+								"name": "web: bookings"
+							},
+							{
+								"name": "web: staff"
+							},
+							{
+								"name": "web: accounts"
+							},
+							{
+								"name": "web: tools"
+							},
+							{
+								"name": "web: ui"
+							},
+							{
+								"name": "locallibrary: player"
+							},
+							{
+								"name": "tooling"
+							},
+							{
+								"name": "web: events"
+							},
+							{
+								"name": "ci"
+							},
+							{
+								"name": "web: notifications"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loc-1367-storybook-11",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				},
+				{
+					"number": 948,
+					"title": "docs(contributing): say how to pick up work alongside open stacks, and label shared look changes",
+					"url": "https://github.com/cutenode/localnetwork/pull/948",
+					"isDraft": false,
+					"body": "Fixes LOC-1383. cc @bnb",
+					"baseRefName": "main",
+					"reviewDecision": "APPROVED",
+					"author": {
+						"login": "botandbang"
+					},
+					"labels": {
+						"nodes": [
+							{
+								"name": "tooling"
+							}
+						]
+					},
+					"files": {
+						"nodes": []
+					},
+					"headRefName": "bnb/loc-1383-working-alongside-stacks",
+					"headRepository": {
+						"nameWithOwner": "cutenode/localnetwork"
+					}
+				}
+			]
+		}
+	}
+}

@@ -1,8 +1,8 @@
 name: Scheduled failure issue
 
 # The last job of each *-scheduled.yml workflow and of locallibrary-bench.yml, on their weekly
-# runs, and of locallibrary-cache.yml, on its nightly ones: a run with a failed job opens an issue titled for the workflow, or comments on the one
-# still open, and the next run that passes closes it. Runs started by hand (on any branch) leave the issue alone. The calling job
+# runs, of locallibrary-cache.yml, on its nightly ones, and of railway-scheduled.yml, on any run from main: a run with a failed job opens an issue titled for the workflow, or comments on the one
+# still open, and the next run that passes closes it. Other runs started by hand (on any branch) leave the issue alone. The calling job
 # grants the permissions below. A run whose jobs passed but found something worth a look
 # (`findings`, such as a drop in fuzz coverage) opens or comments on the issue too, so a warning
 # isn't left in a run nobody opens.
@@ -44,15 +44,20 @@ jobs:
     permissions:
       # The run's jobs and their results.
       actions: read
+      # The tracking-issue action.
+      contents: read
       issues: write
+    # tools/policy/scheduled-issue.test.ts runs these steps against a stand-in for gh.
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions/tracking-issue
       # Failed jobs come from the API rather than the caller's `needs`, which only has each job's
       # combined result: this way each matrix leg (a mutants shard, a release target) is named.
-      - env:
+      - id: run
+        env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TITLE: ${{ inputs.cadence }} ${{ github.workflow }} run
-          LABEL: ${{ inputs.label }}
           DETAILS: ${{ inputs.details }}
           FINDINGS: ${{ inputs.findings }}
           RUN_ID: ${{ github.run_id }}
@@ -64,12 +69,8 @@ jobs:
             | "- [\(.name)](\(.url))"')
           # Without the blank lines a caller's empty outputs leave.
           findings=$(sed '/./,$!d' <<< "$FINDINGS")
-          issue=$(gh issue list --label scheduled-failure --state open --limit 100 --json number,title \
-            | jq --arg title "$TITLE" 'first(.[] | select(.title == "\($title) failed" or .title == "\($title) warned") | .number) // empty')
           if [ -z "$failed" ] && [ -z "$findings" ]; then
-            if [ -n "$issue" ]; then
-              gh issue close "$issue" --comment "Passed again: $RUN_URL"
-            fi
+            echo "resolved=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           if [ -n "$failed" ]; then
@@ -81,8 +82,19 @@ jobs:
           fi
           if [ -n "$findings" ]; then body+=$'\n\n'"$findings"; fi
           body+=$'\n\n'"$DETAILS"
-          if [ -n "$issue" ]; then
-            gh issue comment "$issue" --body "$body"
-          else
-            gh issue create --title "$TITLE $outcome" --label scheduled-failure --label "$LABEL" --body "$body"
-          fi
+          delimiter=$(openssl rand -hex 16)
+          {
+            echo "outcome=$outcome"
+            printf 'body<<%s\n%s\n%s\n' "$delimiter" "$body" "$delimiter"
+          } >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/tracking-issue
+        with:
+          label: scheduled-failure
+          title: ${{ inputs.cadence }} ${{ github.workflow }} run ${{ steps.run.outputs.outcome }}
+          titles: |
+            ${{ inputs.cadence }} ${{ github.workflow }} run failed
+            ${{ inputs.cadence }} ${{ github.workflow }} run warned
+          labels: ${{ inputs.label }}
+          resolved: ${{ steps.run.outputs.resolved }}
+          closing: "Passed again: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          body: ${{ steps.run.outputs.body }}

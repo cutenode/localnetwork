@@ -13,7 +13,9 @@
     "community.lexicon.location.address",
     "community.lexicon.location.fsq",
     "community.lexicon.location.geo",
-    "community.lexicon.location.hthree"
+    "community.lexicon.location.hthree",
+    "dev.keytrace.claim",
+    "dev.keytrace.signature"
   ],
   "resolutions": {
     "app.bsky.actor.profile": {
@@ -67,6 +69,14 @@
     "community.lexicon.location.hthree": {
       "uri": "at://did:plc:mtr7qrqtcyseedx3jyr5o7db/com.atproto.lexicon.schema/community.lexicon.location.hthree",
       "cid": "bafyreic6xmiv4ycbcfvcvj5uu537ytl7hnjazcxf7hhd7g6o6s7p6tonky"
+    },
+    "dev.keytrace.claim": {
+      "uri": "at://did:plc:hcwfdlmprcc335oixyfsw7u3/com.atproto.lexicon.schema/dev.keytrace.claim",
+      "cid": "bafyreifhzn57kmt3satp2wywrk3j3gwagreeyoxedq3qbslzyxppemlcay"
+    },
+    "dev.keytrace.signature": {
+      "uri": "at://did:plc:hcwfdlmprcc335oixyfsw7u3/com.atproto.lexicon.schema/dev.keytrace.signature",
+      "cid": "bafyreifv2ulbmud5w2slyhfqobjief5t47p3rwgmcigejgoi6kouya25sy"
     }
   }
 }

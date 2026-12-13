@@ -451,7 +451,7 @@ fn prop_a_drive_differs_from_the_collection_in_what_it_lacks(tc: hegel::TestCase
 /// runs with: with every flag off the drive has none, and once a fresh answer says it's on, the
 /// next export writes one that parses with export.pdb's tracks tagged. Off again, the next export
 /// takes it away rather than leave one that no longer matches export.pdb, and its plan says so;
-/// no other plan does.
+/// no other plan does. A build without the account has every flag off, so it never writes one.
 #[test]
 fn export_ext_pdb_is_written_only_while_its_flag_is_on() {
     let dir = tempfile::tempdir().unwrap();
@@ -491,6 +491,11 @@ fn export_ext_pdb_is_written_only_while_its_flag_is_on() {
 
     crate::testing::flags_answered(store.root(), &[crate::flags::keys::EXPORT_EXT_PDB]);
     export();
+    if !cfg!(feature = "account") {
+        assert!(!ext.exists(), "written in a build without the account");
+        crate::testing::store_root_on_this_thread(None);
+        return;
+    }
     let listed = crate::pdb::read_library(&root.join(crate::paths::EXPORT_PDB)).unwrap();
     let tags = crate::tags::DbTags::ext(&std::fs::read(&ext).unwrap(), &listed).unwrap();
     assert!(tags.tagged() > 0, "it parses, with export.pdb's tracks tagged");
@@ -501,4 +506,25 @@ fn export_ext_pdb_is_written_only_while_its_flag_is_on() {
     export();
     assert!(!ext.exists(), "left behind once the flag is off");
     crate::testing::store_root_on_this_thread(None);
+}
+
+/// A collection under another key offers the request again with the key, which a request reading
+/// it takes at its top, and the request given it reads the collection.
+#[test]
+fn a_collection_under_another_key_is_asked_for_where_the_request_takes_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("master.db");
+    std::fs::write(&db, sample().encrypted("letmein")).unwrap();
+    let sent = serde_json::json!({ "db": db });
+    let e = collection_info(&serde_json::from_value(sent.clone()).unwrap()).unwrap_err();
+    assert_eq!(e.reason(), Some(Reason::WrongKey), "{e}");
+    let [retry] = &e.detail().actions[..] else { panic!("{:?}", e.detail().actions) };
+    let mut again = sent.as_object().unwrap().clone();
+    again.extend(retry.params.clone());
+    again["key"] = "letmein".into();
+    let req: CollectionRef = loclib_plugin::params(again.into()).unwrap();
+    assert_eq!(collection_info(&req).unwrap().summary.tracks, 3);
+    // Any other refusal offers nothing of the kind.
+    let other = ask_for_key(Error::NotFound("master.db".into()), serde_json::json!({ "key": null }));
+    assert!(other.detail().actions.is_empty(), "{:?}", other.detail().actions);
 }

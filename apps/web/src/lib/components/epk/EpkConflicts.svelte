@@ -6,7 +6,14 @@
 	 * Fields another manager published since this draft changed them, each with the version published now, the one the
 	 * draft started from, and the draft's. The manager picks which of theirs to publish; the rest keep the published one.
 	 */
-	let { conflicts }: { conflicts: EpkConflictView[] } = $props();
+	let {
+		conflicts,
+		query = ''
+	}: {
+		conflicts: EpkConflictView[];
+		/** What the page's query keeps before the action, like `edit&` for an editor opened from the query. */
+		query?: string;
+	} = $props();
 
 	let sending = $state(false);
 </script>
@@ -18,7 +25,7 @@
 	</div>
 	<form
 		method="POST"
-		action="?/resolve"
+		action={`?${query}/resolve`}
 		class="flex flex-col gap-4"
 		use:enhance={() => {
 			sending = true;

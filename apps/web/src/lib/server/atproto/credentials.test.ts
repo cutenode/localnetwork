@@ -139,6 +139,26 @@ describe('SpaceCredentialManager', () => {
 		expect(host.identity.refreshed).toEqual([DJ]);
 	});
 
+	it("logs why a MAC didn't verify, without the repo or the record it was read from", async () => {
+		const notes: unknown[] = [];
+
+		const reading = new SpaceCredentialManager({
+			source: async () => ({ getDelegationToken: async () => 'delegation-token' }),
+			identity: host.identity,
+			logger: { ...silentLogger, info: (message, fields) => notes.push({ message, ...fields }) }
+		});
+
+		await host.put(DJ, NOTE, 'a', { $type: NOTE, text: 'hi' });
+		host.forgeMacs = true;
+
+		await expect(reading.readRecord({ space: SPACE, repo: DJ, collection: NOTE, rkey: 'a' })).rejects.toThrow(
+			'MAC does not match'
+		);
+		expect(notes).toEqual([
+			{ message: 'space MAC did not verify; retrying with a refreshed KEM key', reason: 'MAC does not match' }
+		]);
+	});
+
 	it('mints one credential for requests that need it at once, and only for a space URI', async () => {
 		await Promise.all([credentials.get(SPACE), credentials.get(SPACE)]);
 		expect(host.issued).toHaveLength(1);

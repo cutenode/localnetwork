@@ -4,7 +4,7 @@
 //! is: the player's own thread installs them, and each test starts on the defaults.
 
 use std::any::{Any, TypeId};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::LazyLock;
 
@@ -14,7 +14,7 @@ use locallibrary::keybinds::{Key, Keybinds};
 use loclib_plugin::Manifest;
 use ratatui::crossterm::event::KeyEvent;
 
-use super::{Act, BY_NAME, Binding, K, KEYMAP, Scope, conflict, ids, is_tip, written};
+use super::{Act, BY_NAME, Binding, K, KEYMAP, Modifiers, Scope, conflict, ids, is_tip, written};
 
 /// A row of the keys in effect: one of the keymap's, or a plugin's command or one of the
 /// library's actions (keyless until a key is set for it).
@@ -48,6 +48,20 @@ thread_local! {
     static CURRENT: RefCell<Rc<Effective>> = RefCell::new(Rc::new(Effective::defaults()));
     /// What's drawn from the keys in effect, the last of each kind made (see [`memo`]).
     static MEMO: RefCell<FxHashMap<TypeId, Box<dyn Any>>> = RefCell::new(FxHashMap::default());
+    static MODIFIERS: Cell<Modifiers> = Cell::new(Modifiers::default());
+}
+
+/// How this thread's terminal holds the modifiers.
+pub fn modifiers() -> Modifiers {
+    MODIFIERS.with(Cell::get)
+}
+
+/// Hold the modifiers as `m` from now on, on this thread: what was drawn from the keys before goes,
+/// since keys are named by them.
+pub fn hold(m: Modifiers) {
+    if MODIFIERS.with(|c| c.replace(m)) != m {
+        MEMO.with(|m| m.borrow_mut().clear());
+    }
 }
 
 /// Use `e` from now on, on this thread: what was drawn from the keys before goes.

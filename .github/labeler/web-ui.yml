@@ -14,6 +14,7 @@
           - "apps/web/src/lib/ui/**"
           - "apps/web/src/lib/assets/**"
           - "apps/web/src/lib/og/**"
+          - "apps/web/src/lib/cover/**"
           - "apps/web/src/lib/format.*"
           - "apps/web/src/lib/nav.*"
           - "apps/web/src/lib/combobox.*"

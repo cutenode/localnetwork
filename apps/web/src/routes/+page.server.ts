@@ -13,7 +13,7 @@ const SHOWS = 3;
 const TRACKS = 5;
 
 export const load: PageServerLoad = async ({ locals, url, cookies }) => {
-	const { projects, shows, supports, geocoder, config } = locals.app;
+	const { performers, shows, supports, geocoder, config } = locals.app;
 
 	if (locals.flags.socialHome) {
 		return {
@@ -51,7 +51,7 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 	let directory;
 
 	try {
-		directory = await Promise.all([projects.recent(6), projects.stats()]);
+		directory = await Promise.all([performers.search({ sort: 'recent', pageSize: 6 }), performers.stats()]);
 	} catch (error) {
 		if (!(error instanceof HappyViewError)) throw error;
 
@@ -63,8 +63,8 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 
 	return {
 		...page,
-		recent,
-		stats: { active: stats.active, cities: stats.cityCount, unclaimed: stats.unclaimed },
+		recent: recent.items,
+		stats: { listed: stats.total, cities: stats.cityCount },
 		genres: stats.genres.slice(0, 14),
 		cities: stats.cities.slice(0, 8)
 	};

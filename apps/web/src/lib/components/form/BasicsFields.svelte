@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { formFields } from '#lib/form-fields.svelte.ts';
-	import type { ProjectFormValues } from '#lib/types.ts';
+	import type { ProfileFormValues } from '#lib/types.ts';
 	import Avatar from '../Avatar.svelte';
 	import PlacePicker from '../PlacePicker.svelte';
 	import FormSection from './FormSection.svelte';
@@ -23,7 +23,7 @@
 		nameAside,
 		pronouns
 	}: {
-		values?: ProjectFormValues;
+		values?: ProfileFormValues;
 		avatarUrl?: string | null;
 		geocoder?: boolean;
 		nameLabel?: string;
