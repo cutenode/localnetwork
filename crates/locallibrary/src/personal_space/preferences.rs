@@ -31,6 +31,7 @@ use serde_json::{Map, Value};
 use uuid::Uuid;
 
 use super::Saved;
+use super::merge::read;
 use crate::atmosphere::lexicon;
 use crate::hash::Hash;
 use crate::plugin::{self, AutoRestore, ByPlugin};
@@ -55,7 +56,7 @@ fn json<T: Serialize>(value: &T) -> Result<Value> {
 }
 
 fn typed<T: DeserializeOwned>(area: &str, value: &Value) -> Result<T> {
-    serde_json::from_value(value.clone()).map_err(|e| Error::invalid(format!("{area} from the personal space: {e}")))
+    read(value).map_err(|e| Error::invalid(format!("{area} from the personal space: {e}")))
 }
 
 /// Each area's settings, by name. An area with nothing set has no record. Overrides waiting for a
