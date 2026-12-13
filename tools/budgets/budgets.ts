@@ -113,7 +113,7 @@ export function problems(rows: Row[], entries: number, raised: Map<string, numbe
 		const trailer = `Budget-Raise: ${metric} +${suggested(metric, growth - room)}: <why>`;
 
 		return [
-			`${metric}: ${what}, ${growth - room} over what's allowed: if it's meant, add a commit with the trailer \`${trailer}\`. Measures: ${measures}`
+			`${metric}: ${what}, ${growth - room} over what's allowed: if it's meant, add a commit with the trailer \`${trailer}\` in its last paragraph. Measures: ${measures}`
 		];
 	});
 }
@@ -279,7 +279,7 @@ function raises(base: string, raisesFile: string): Outcome {
 		.filter((metric) => !covered.has(metric))
 		.map(
 			(metric) =>
-				`${metric}: loosened: if it's meant, add a commit with the trailer \`Budget-Raise: ${metric} +0: <why>\``
+				`${metric}: loosened: if it's meant, add a commit with the trailer \`Budget-Raise: ${metric} +0: <why>\` in its last paragraph`
 		);
 
 	return { lines: found, ok: found.length === 0 };
