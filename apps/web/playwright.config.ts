@@ -52,6 +52,7 @@ export default defineConfig({
 			DEV_DB_PATH: 'data/e2e.db',
 			DEV_ENV_FILE: '',
 			GEOCODER: 'none',
+			PHOTON_URL: 'none',
 			ACTOR_SEARCH: 'none',
 			// The bug report tests post to the stand-in userinput.app space, which is rolled out behind this flag.
 			FLAG_OVERRIDES: 'userinputReports=on',

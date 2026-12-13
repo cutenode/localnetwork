@@ -17,6 +17,7 @@ import { type Config, getConfig } from './config';
 import type { Core } from './core';
 import { type Db, nowIso, openDatabase } from './db';
 import { Geocoder } from './geocode';
+import { OsmPlaces } from './osm-places';
 import { Backfills } from './happyview/backfills';
 import { HappyViewClient } from './happyview/client';
 import { recordScriptVersions } from './happyview/deployed';
@@ -349,7 +350,17 @@ export async function createApp(options: CreateAppOptions) {
 
 	const spaceJoins = new SpaceJoins(core, sharedSpaces, limits.write);
 	const parties = new PartyService(core, sharedSpaces);
-	const venues = new VenueService(core, sharedSpaces, limits.write);
+	// How this server names itself to the services it asks, with the project's address as the contact.
+	const userAgent = `localnetwork/${pkg.version} (+https://localnetwork.computer)`;
+
+	const osmPlaces = new OsmPlaces({
+		db,
+		logger: logger.child({ component: 'osm-places' }),
+		...config.osmPlaces,
+		userAgent
+	});
+
+	const venues = new VenueService(core, sharedSpaces, limits.write, osmPlaces);
 	const venueRules = new VenueRules(core);
 
 	const events = new EventService(
@@ -410,9 +421,6 @@ export async function createApp(options: CreateAppOptions) {
 	});
 
 	const sessions = new WebSessions(db, config.sessionDays);
-
-	// How this server names itself to the services it asks, with the project's address as the contact.
-	const userAgent = `localnetwork/${pkg.version} (+https://localnetwork.computer)`;
 
 	const geocoder = new Geocoder({
 		db,
@@ -531,6 +539,7 @@ export async function createApp(options: CreateAppOptions) {
 		bugReports,
 		sessions,
 		geocoder,
+		osmPlaces,
 		actorSearch,
 		limits,
 

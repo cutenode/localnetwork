@@ -26,6 +26,8 @@ export async function indexVenue(db: Db, space: string, value: JsonObject): Prom
 	const row = {
 		skey,
 		fsqPlaceId: record.fsq?.fsq_place_id ?? null,
+		osmType: record.osm?.type ?? null,
+		osmId: record.osm?.id ?? null,
 		name: record.name,
 		nameKey: nameKey(record.name),
 		locality: record.address.locality ?? null,

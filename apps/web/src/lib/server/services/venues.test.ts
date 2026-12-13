@@ -6,6 +6,7 @@ import { parseSpaceUri } from '../atproto/spaces';
 import { ForbiddenError } from '../core';
 import { RateLimiter } from '../rate-limit';
 import { createTestServices, ROOT } from '../testing/core';
+import { ELSEWHERE, fixtureOsmPlaces, osmFixtures } from '../testing/osm';
 import { type VenueInput, VenueService } from './venues';
 
 const ADMIN = 'did:plc:admin';
@@ -189,10 +190,102 @@ describe('VenueService', () => {
 	it('limits how many venues one account adds at a time', async () => {
 		// The limit refills as time passes, so its clock stands still here: 30 adds on a busy machine took over 2 seconds,
 		// long enough to refill one more.
-		const venues = new VenueService(t.core, t.sharedSpaces, new RateLimiter(30, 30 / 60, () => 0));
+		const venues = new VenueService(t.core, t.sharedSpaces, new RateLimiter(30, 30 / 60, () => 0), osmPlaces());
 
 		for (let i = 0; i < 30; i++) await venues.add(ada, { name: `Club ${i}`, address: BERLIN });
 
 		await expect(venues.add(ada, { name: 'One more', address: BERLIN })).rejects.toMatchObject({ status: 429 });
+		await expect(venues.pick(ada, ELSEWHERE)).rejects.toMatchObject({ status: 429 });
+	});
+
+	describe('picking an OpenStreetMap place', () => {
+		let asked: URL[];
+		let venues: VenueService;
+
+		beforeEach(() => {
+			const fixtures = osmFixtures();
+			asked = fixtures.asked;
+			venues = new VenueService(
+				t.core,
+				t.sharedSpaces,
+				new RateLimiter(30, 30 / 60),
+				fixtureOsmPlaces(t.db, fixtures.fetch)
+			);
+		});
+
+		it('stores its OSM element, name, address and coordinates from OSM, in a venue space with nobody in it', async () => {
+			const venue = await venues.pick(ada, ELSEWHERE);
+
+			expect(venue).toMatchObject({
+				name: 'Elsewhere',
+				address: { country: 'US', locality: 'New York', street: '599 Johnson Avenue', postalCode: '11237' },
+				geo: { latitude: '40.7094772', longitude: '-73.9232355' },
+				osm: ELSEWHERE,
+				sources: { name: 'osm', address: 'osm', geo: 'osm' }
+			});
+			const stored = t.net.spaceRecords.get(`${venue.space}|${ROOT}|${COLLECTION.venue}|self`);
+			expect(() => validateRecord(COLLECTION.venue, stored!.value)).not.toThrow();
+			expect(stored?.value).toMatchObject({ osm: ELSEWHERE });
+			// A pick makes the root's venue record and nothing else: owning it, and a group, take a confirmed claim.
+			expect(await t.db.selectFrom('spacePerson').selectAll().where('spaceUri', '=', venue.space).execute()).toEqual(
+				[]
+			);
+			expect(t.net.spaces.get(venue.space)?.members.has(ADA)).toBeFalsy();
+		});
+
+		it('returns the venue that has the place without asking Nominatim again', async () => {
+			const first = await venues.pick(ada, ELSEWHERE);
+
+			expect(await venues.pick(await t.viewer(ADMIN), { ...ELSEWHERE })).toEqual(first);
+			expect(await venues.byOsm(ELSEWHERE)).toEqual(first);
+			expect(asked).toHaveLength(1);
+			expect(await t.db.selectFrom('venue').select('name').execute()).toEqual([{ name: 'Elsewhere' }]);
+		});
+
+		it('gives back a venue of the same name in the same city with no place yet, but never one with another', async () => {
+			const typed = await venues.add(ada, { name: 'Elsewhere', address: { country: 'US', locality: 'New York' } });
+
+			expect(await venues.pick(ada, ELSEWHERE)).toEqual(typed);
+
+			const other = await venues.add(ada, {
+				name: 'Elsewhere',
+				address: { country: 'US', locality: 'Boston' },
+				osm: { type: 'node', id: 7 }
+			});
+
+			const sameName = await venues.add(ada, {
+				name: 'Elsewhere',
+				address: { country: 'US', locality: 'Boston' },
+				osm: { type: 'node', id: 8 }
+			});
+
+			expect(sameName.space).not.toBe(other.space);
+			expect(sameName.osm).toEqual({ type: 'node', id: 8 });
+		});
+
+		it('leaves out the places that are venues already', async () => {
+			await venues.pick(ada, ELSEWHERE);
+			const other = { type: 'node', id: 11_102_351_594 } as const;
+
+			expect(await venues.notVenues([ELSEWHERE, other])).toEqual([other]);
+			expect(await venues.notVenues([])).toEqual([]);
+		});
+
+		it("says when OpenStreetMap doesn't have the place, or can't be reached", async () => {
+			await expect(venues.pick(ada, { type: 'node', id: 1 })).rejects.toMatchObject({
+				status: 404,
+				message: "That place isn't on OpenStreetMap anymore"
+			});
+
+			const down = new VenueService(t.core, t.sharedSpaces, new RateLimiter(30, 30 / 60), {
+				lookup: () => Promise.reject(new Error('nominatim 503'))
+			});
+
+			await expect(down.pick(ada, ELSEWHERE)).rejects.toMatchObject({ status: 503 });
+			expect(await t.db.selectFrom('venue').selectAll().execute()).toEqual([]);
+		});
 	});
 });
+
+/** A place search that's turned off, for tests that never pick a place. */
+const osmPlaces = () => ({ lookup: async () => null });

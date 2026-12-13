@@ -1,23 +1,32 @@
 <script module lang="ts">
 	import type { Place } from '#lib/places.ts';
-	import type { AddVenueResponse, VenueOption, VenuesResponse } from '#lib/venues.ts';
+	import type { AddVenueResponse, OsmPlaceOption, VenueOption, VenuesResponse } from '#lib/venues.ts';
 
-	/** Venues whose name has `query` in it. An error response, like the rate limit's 429, finds nothing. */
-	async function searchVenues(query: string, signal?: AbortSignal): Promise<VenueOption[]> {
-		const response = await fetch(`/api/venues?q=${encodeURIComponent(query)}`, { signal });
+	/** One of our venues, or an OpenStreetMap place that isn't one yet. */
+	type Choice = VenueOption | OsmPlaceOption;
+
+	/**
+	 * Venues whose name has `query` in it, then, with a city, OpenStreetMap places near it. An error response, like the
+	 * rate limit's 429, finds nothing.
+	 */
+	async function searchVenues(query: string, city: Place | null, signal?: AbortSignal): Promise<Choice[]> {
+		const near = city ? `&lat=${city.latE6}&lng=${city.lngE6}` : '';
+		const response = await fetch(`/api/venues?q=${encodeURIComponent(query)}${near}`, { signal });
 
 		if (!response.ok) return [];
 
 		// SAFETY: /api/venues is this app's own endpoint (src/routes/api/venues/+server.ts), and every body it sends `satisfies VenuesResponse`.
-		return ((await response.json()) as VenuesResponse).venues;
+		const { venues, places } = (await response.json()) as VenuesResponse;
+
+		return [...venues, ...places];
 	}
 
-	/** Adds a venue by its name and the city picked for it, or links to the one already there. */
-	async function addVenue(name: string, city: Place): Promise<AddVenueResponse> {
+	/** Adds a venue from an OpenStreetMap place, or by its name and city, or links to the one already there. */
+	async function addVenue(body: { osm: string } | { name: string; city: Place }): Promise<AddVenueResponse> {
 		const response = await fetch('/api/venues', {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ name, city })
+			body: JSON.stringify(body)
 		});
 
 		// SAFETY: as above; an add answers `satisfies AddVenueResponse`, whatever its status.
@@ -31,12 +40,14 @@
 	import { Combobox } from '#lib/combobox.page-only.svelte.ts';
 	import { placeKey, placeText, searchPlaces } from '#lib/places.ts';
 	import ComboboxOptions from './ComboboxOptions.svelte';
+	import DatasetCredit from './DatasetCredit.svelte';
 	import FormMessage from './FormMessage.svelte';
 
 	/**
-	 * Picks a venue for a form: an existing one by name, or a new one by its name and its city from the city search.
-	 * Names repeat, so each venue shows its city under its name. The form gets the venue's space URI as `name`, and
-	 * hears an `input` when the venue changes, as it would from typing, since no field it reads was typed in.
+	 * Picks a venue for a form: an existing one by name, an OpenStreetMap place near the city picked, which becomes a
+	 * venue, or a new one by its name and its city from the city search. Names repeat, so each shows where it is under
+	 * its name. The form gets the venue's space URI as `name`, and hears an `input` when the venue changes, as it would
+	 * from typing, since no field it reads was typed in.
 	 */
 	let {
 		name = 'venue',
@@ -64,32 +75,38 @@
 
 	let error = $state('');
 
-	const venues = new Combobox<VenueOption>(
+	// A longer pause than the city search's, since with a city each search can ask OpenStreetMap too.
+	const venues = new Combobox<Choice>(
 		async (search, signal) => {
-			const found = await searchVenues(search, signal);
+			const found = await searchVenues(search, city, signal);
 			answered = search;
 
 			return found;
 		},
-		(venue) => void choose(venue),
-		250
+		(choice) => void ('osm' in choice ? save({ osm: choice.osm }) : choose(choice)),
+		400
 	);
 
 	const cities = new Combobox<Place>((search) => searchPlaces(search), pickCity, 250);
 
-	const where = (venue: VenueOption) => [venue.locality, venue.country].filter(Boolean).join(', ');
+	const where = (choice: Choice) =>
+		['street' in choice && choice.street, choice.locality, choice.country].filter(Boolean).join(', ');
 
-	const venueText = (venue: VenueOption) => venue.name;
+	const venueText = (choice: Choice) => choice.name;
 
-	const venueKey = (venue: VenueOption) => venue.space;
+	const venueKey = (choice: Choice) => ('osm' in choice ? choice.osm : choice.space);
 
 	let noMatch = $derived(
 		query.trim().length >= 2 && answered === query && !venues.searching && venues.items.length === 0
 	);
 
+	let showsPlaces = $derived(venues.open && venues.items.some((choice) => 'osm' in choice));
+
 	function pickCity(place: Place) {
 		city = place;
 		cityQuery = place.label;
+
+		if (!adding && query.trim()) venues.search(query);
 	}
 
 	function startAdding() {
@@ -117,11 +134,16 @@
 			return;
 		}
 
+		await save({ name: newName, city });
+	}
+
+	/** Adds the venue and picks it, or shows why it couldn't. */
+	async function save(body: Parameters<typeof addVenue>[0]) {
 		saving = true;
 		error = '';
 
 		try {
-			const added = await addVenue(newName, city);
+			const added = await addVenue(body);
 
 			if ('error' in added) {
 				error = added.error;
@@ -159,32 +181,7 @@
 				<label class="label" for="{id}-new-name">Name</label>
 				<input id="{id}-new-name" class="input" bind:value={newName} maxlength="64" autocomplete="off" />
 			</div>
-			<div class="relative">
-				<label class="label" for="{id}-city">City</label>
-				<div class="relative">
-					<Search class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-subtle" />
-					<input
-						id="{id}-city"
-						class="input pl-9"
-						role="combobox"
-						aria-autocomplete="list"
-						aria-expanded={cities.open}
-						aria-controls="{id}-cities"
-						aria-activedescendant={cities.open && cities.active >= 0 ? `${id}-cities-${cities.active}` : undefined}
-						bind:value={cityQuery}
-						oninput={() => {
-							city = null;
-							cities.search(cityQuery);
-						}}
-						onkeydown={cities.onkeydown}
-						onblur={cities.close}
-						placeholder="Start typing a city…"
-						autocomplete="off"
-					/>
-					<ComboboxOptions combobox={cities} id="{id}-cities" label="Places" noun="place" text={placeText} key={placeKey} />
-				</div>
-				{#if cities.searching && !cities.open}<p class="hint">Searching…</p>{/if}
-			</div>
+			{@render cityField()}
 			<FormMessage form={{ error }} />
 			<div class="flex flex-wrap gap-2">
 				<button type="button" class="btn-primary btn-sm" onclick={add} disabled={saving || !newName.trim()}>
@@ -194,13 +191,17 @@
 			</div>
 		</fieldset>
 	{:else}
+		{@render cityField()}
 		<div class="relative">
-			<label class="label" for={id}>Venue</label>
+			<div class="flex flex-wrap items-baseline justify-between gap-x-3">
+				<label class="label" for={id}>Venue</label>
+				{#if showsPlaces}<span class="text-small text-muted"><DatasetCredit dataset="osm" /></span>{/if}
+			</div>
 			<div class="relative">
-				<Search class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-subtle" />
+				<Search class="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-fg-subtle" />
 				<input
 					{id}
-					class="input pl-9"
+					class="input ps-9"
 					role="combobox"
 					aria-autocomplete="list"
 					aria-expanded={venues.open}
@@ -212,12 +213,14 @@
 					onblur={venues.close}
 					placeholder="Search venues by name…"
 					autocomplete="off"
+					disabled={saving}
 					{required}
 				/>
 				<ComboboxOptions combobox={venues} id="{id}-venues" label="Venues" noun="venue" text={venueText} detail={where} key={venueKey} />
 			</div>
-			{#if venues.searching && !venues.open}<p class="hint">Searching…</p>{/if}
+			{#if saving}<p class="hint">Adding…</p>{:else if venues.searching && !venues.open}<p class="hint">Searching…</p>{/if}
 		</div>
+		<FormMessage form={{ error }} />
 		{#if noMatch}
 			<p class="hint m-0">No venues match "{query.trim()}".</p>
 		{/if}
@@ -227,3 +230,33 @@
 		</button>
 	{/if}
 </div>
+
+<!-- The city a new venue is in, and, while searching, the city whose OpenStreetMap places to offer. -->
+{#snippet cityField()}
+	<div class="relative">
+		<label class="label" for="{id}-city">City</label>
+		<div class="relative">
+			<Search class="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-fg-subtle" />
+			<input
+				id="{id}-city"
+				class="input ps-9"
+				role="combobox"
+				aria-autocomplete="list"
+				aria-expanded={cities.open}
+				aria-controls="{id}-cities"
+				aria-activedescendant={cities.open && cities.active >= 0 ? `${id}-cities-${cities.active}` : undefined}
+				bind:value={cityQuery}
+				oninput={() => {
+					city = null;
+					cities.search(cityQuery);
+				}}
+				onkeydown={cities.onkeydown}
+				onblur={cities.close}
+				placeholder="Start typing a city…"
+				autocomplete="off"
+			/>
+			<ComboboxOptions combobox={cities} id="{id}-cities" label="Places" noun="place" text={placeText} key={placeKey} />
+		</div>
+		{#if cities.searching && !cities.open}<p class="hint">Searching…</p>{/if}
+	</div>
+{/snippet}

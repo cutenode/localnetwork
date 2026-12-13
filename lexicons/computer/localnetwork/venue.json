@@ -32,6 +32,11 @@
 						"ref": "community.lexicon.location.fsq",
 						"description": "The place in the Foursquare Open Source Places dataset (Apache 2.0). No two venues have the same one."
 					},
+					"osm": {
+						"type": "ref",
+						"ref": "#osm",
+						"description": "The place's OpenStreetMap element (ODbL). No two venues have the same one."
+					},
 					"sources": {
 						"type": "ref",
 						"ref": "#sources",
@@ -56,6 +61,15 @@
 				"name": { "type": "ref", "ref": "#source" },
 				"address": { "type": "ref", "ref": "#source" },
 				"geo": { "type": "ref", "ref": "#source" }
+			}
+		},
+		"osm": {
+			"type": "object",
+			"description": "An OpenStreetMap element, as https://www.openstreetmap.org/<type>/<id> links to it.",
+			"required": ["type", "id"],
+			"properties": {
+				"type": { "type": "string", "maxLength": 16, "knownValues": ["node", "way", "relation"] },
+				"id": { "type": "integer", "minimum": 1 }
 			}
 		},
 		"source": {
