@@ -159,7 +159,7 @@ impl Plugins {
             // Its files are full paths on this computer, which its root reads as they are.
             On::Collection(c) => {
                 let library = api::open_collection(c)?.library_from_root(&CloudFolders::this_computer());
-                (Device::open(Path::new("/"))?, library, Some(slot.plugin.hand_loose()))
+                (Device::open(Path::new("/"))?, library, Some(slot.plugin.hand_loose(true)))
             }
         };
         let selected = match tracks {
@@ -253,7 +253,7 @@ impl Plugins {
                     let name = f.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
                     Ok(Track { id: 0, file_path: name, audio_path: f.clone(), analyze_path: None })
                 };
-                (files.iter().map(loose).collect(), Some(slot.plugin.hand_loose()))
+                (files.iter().map(loose).collect(), Some(slot.plugin.hand_loose(false)))
             }
         };
         let todo: Vec<Track> = handed.iter().flatten().cloned().collect();
