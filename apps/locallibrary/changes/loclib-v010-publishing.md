@@ -22,6 +22,9 @@
   doesn't ask you to approve again.
 - Publishing's permission also lets locallibrary delete your My Settings, profile and player keys,
   so taking them down later doesn't ask you to approve again.
+- teal.fm plays: with plays turned on (`account.teal.set`), a track you listen to while preparing
+  goes to your account as an `fm.teal.feed.play` once you've heard half of it, if it has an ISRC
+  or a recording MusicBrainz ID and your profile doesn't hide it. Each listen is written once.
 - The Lexicons of the records locallibrary writes that other authorities publish (the address, the
   bug report and the record reference) are fetched where each is published, through its
   `_lexicon` DNS record and the authority's data server, and kept in this computer's cache folder
