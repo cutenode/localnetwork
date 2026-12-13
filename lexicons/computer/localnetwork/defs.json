@@ -154,7 +154,7 @@
 		},
 		"fee": {
 			"type": "object",
-			"description": "One fee level: a tier, and optionally what it covers and an amount range.",
+			"description": "One public fee level: a tier, and optionally what it covers. The amounts are private, in the performer's booking details.",
 			"required": ["tier"],
 			"properties": {
 				"label": {
@@ -167,10 +167,45 @@
 					"type": "string",
 					"maxLength": 32,
 					"knownValues": ["community", "emerging", "established", "headliner"]
+				}
+			}
+		},
+		"feeAmount": {
+			"type": "object",
+			"description": "The private amount range of one public fee level.",
+			"required": ["tier", "currency"],
+			"properties": {
+				"tier": {
+					"type": "string",
+					"maxLength": 32,
+					"knownValues": ["community", "emerging", "established", "headliner"]
+				},
+				"label": {
+					"type": "string",
+					"maxLength": 640,
+					"maxGraphemes": 64,
+					"description": "What this level covers, like club nights, festivals, or private events."
 				},
 				"currency": { "type": "string", "minLength": 3, "maxLength": 3 },
 				"minAmount": { "type": "integer", "minimum": 0, "description": "Whole currency units." },
 				"maxAmount": { "type": "integer", "minimum": 0, "description": "Whole currency units." }
+			}
+		},
+		"bookingDetails": {
+			"type": "object",
+			"description": "A performer's private booking details, kept in its booking details space. The app shows them to the performer's people with bookings.answer, and to staff, logging each staff read.",
+			"properties": {
+				"bookingEmail": { "type": "string", "maxLength": 320 },
+				"bookingPhone": { "type": "string", "maxLength": 64 },
+				"rateNotes": { "type": "string", "maxLength": 10000, "maxGraphemes": 1000 },
+				"techRider": { "type": "string", "maxLength": 20000, "maxGraphemes": 2000 },
+				"hospitality": { "type": "string", "maxLength": 10000, "maxGraphemes": 1000 },
+				"fees": {
+					"type": "array",
+					"maxLength": 12,
+					"description": "What each public fee level costs, by the level's tier and label.",
+					"items": { "type": "ref", "ref": "#feeAmount" }
+				}
 			}
 		},
 		"link": {

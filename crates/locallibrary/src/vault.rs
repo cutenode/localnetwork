@@ -96,6 +96,7 @@ struct VaultMeta {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ExportRecord {
     pub id: Uuid,
     pub name: String,
@@ -105,6 +106,7 @@ pub struct ExportRecord {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct DriveRecord {
     pub id: Uuid,
     pub name: String,
@@ -145,12 +147,14 @@ impl DriveRecord {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SnapshotSource {
     pub drive_id: Option<Uuid>,
     pub drive_name: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Snapshot {
     pub id: Hash,
     pub export_id: Uuid,
@@ -199,6 +203,7 @@ pub struct SnapshotInfo {
 /// case), stand in for the snapshot's id wherever one is asked for, and keep the snapshot from
 /// being pruned or collected.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SnapshotLabel {
     pub name: String,
     pub snapshot: Hash,
@@ -288,6 +293,7 @@ impl SnapshotHead {
 
 /// What's left of a snapshot `vault prune` removed: enough to walk history through it.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct PrunedSnapshot {
     pub export_id: Uuid,
     pub parents: Vec<Hash>,

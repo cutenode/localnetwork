@@ -386,13 +386,23 @@ impl Slot {
         timeout: Duration,
         ran: Result<Option<Found>>,
     ) -> Result<std::result::Result<Found, String>> {
-        let why = match ran {
+        let (why, logged) = match ran {
             Ok(Some(found)) => return Ok(Ok(found)),
             Err(Error::Cancelled) => return Err(Error::Cancelled),
-            Ok(None) => format!("took longer than {}s, so it was stopped", timeout.as_secs_f64()),
-            Err(e) => self.said(&e.to_string()),
+            Ok(None) => {
+                let why = format!("took longer than {}s, so it was stopped", timeout.as_secs_f64());
+                (why.clone(), why)
+            }
+            Err(e) => {
+                // Its log line names the plugin already, by its id.
+                let logged = match &e {
+                    Error::External { message, .. } => self.said(message),
+                    e => self.said(&e.to_string()),
+                };
+                (self.said(&e.to_string()), logged)
+            }
         };
-        self.host.log(&self.manifest.id, &format!("its check {}: {why}", check.name));
+        self.host.log(&self.manifest.id, &format!("its check {}: {logged}", check.name));
         Ok(Err(why))
     }
 }

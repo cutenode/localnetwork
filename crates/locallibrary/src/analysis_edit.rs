@@ -42,6 +42,7 @@ use crate::{Error, Result};
 
 /// What an analysis edit writes; what it leaves out stays as it is.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct NewAnalysis {
     /// The beat grid: each beat's number in its bar (1-4), the tempo there and its time.
     #[serde(default, skip_serializing_if = "Option::is_none")]

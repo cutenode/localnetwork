@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { Bookmark, BookmarkCheck, CalendarPlus, Clock, ExternalLink, FileText, Flag, Lock, MapPin, Users } from '@lucide/svelte';
+	import { Bookmark, BookmarkCheck, CalendarPlus, Clock, ExternalLink, Flag, Lock, MapPin, Users } from '@lucide/svelte';
 	import { page } from '$app/state';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import BookingDetails from '#lib/components/BookingDetails.svelte';
@@ -13,10 +13,10 @@
 	import MixList from '#lib/components/MixList.svelte';
 	import PreviewBanner from '#lib/components/PreviewBanner.svelte';
 	import PerformerFacts from '#lib/components/PerformerFacts.svelte';
-	import ShowList from '#lib/components/ShowList.svelte';
 	import SignInAgain from '#lib/components/SignInAgain.svelte';
 	import StatusPill from '#lib/components/StatusPill.svelte';
 	import { formatDate, kindLabel, placeLabel } from '#lib/format.ts';
+	import { requestHref } from '#lib/requests.ts';
 	import { LINK_KINDS, labelFor } from '#lib/taxonomy/options.ts';
 	import Tag from '#lib/ui/Tag.svelte';
 	import type { PageProps } from './$types';
@@ -77,7 +77,6 @@
 					<button class="btn-secondary">{#if data.saved}<BookmarkCheck class="size-4" />Saved{:else}<Bookmark class="size-4" />Save{/if}</button>
 				</form>
 			{/if}
-			<a href="/projects/{project.slug}/press-kits" class="btn-secondary"><FileText class="size-4" />Press kits</a>
 			<ManageLink {viewer} {project} />
 			{#if viewer && !data.isManager && !data.pendingClaim && project.status !== 'archived'}
 				<a href="/dashboard/claim/{project.slug}" class="btn-ghost"><Flag class="size-4" />{claimed ? 'Request to co-manage' : 'Claim this project'}</a>
@@ -89,8 +88,8 @@
 {#if form || data.pendingClaim || data.pendingUpdate}
 	<div class="container-page mt-6 flex flex-col gap-3">
 		{#if form?.reauth && form.error && viewer}<SignInAgain did={viewer.did} next={page.url.pathname} error={form.error} />{:else}<FormMessage {form} />{/if}
-		{#if data.pendingClaim}<p class="notice">Your claim is waiting for a moderator. <a class="link" href="/dashboard/account/requests/{data.pendingClaim.rkey}">View review request</a></p>{/if}
-		{#if data.pendingUpdate}<p class="notice">Your proposed changes are waiting for review. <a class="link" href="/dashboard/account/requests/{data.pendingUpdate.rkey}">View review request</a></p>{/if}
+		{#if data.pendingClaim}<p class="notice">Your claim is waiting for a moderator. <a class="link" href={requestHref(data.pendingClaim)}>View review request</a></p>{/if}
+		{#if data.pendingUpdate}<p class="notice">Your proposed changes are waiting for review. <a class="link" href={requestHref(data.pendingUpdate)}>View review request</a></p>{/if}
 	</div>
 {/if}
 
@@ -108,15 +107,6 @@
 				{/if}
 			</section>
 		{/if}
-
-		<section id="shows" aria-labelledby="shows-title" class="flex scroll-mt-20 flex-col gap-4">
-			<h2 id="shows-title" class="text-heading">Upcoming shows</h2>
-			{#await data.shows}
-				<ShowList shows={undefined} rows={project.counts?.upcomingShows || 1} project={project.uri} empty={{ title: '' }} />
-			{:then shows}
-				<ShowList {shows} project={project.uri} retryHref={page.url.pathname} empty={{ title: 'No upcoming shows', body: `Follow ${profile.name} to see new ones under Shows.` }} />
-			{/await}
-		</section>
 
 		{#if profile.mixes?.length}
 			<section aria-labelledby="mixes" class="flex flex-col gap-4">
@@ -164,7 +154,7 @@
 
 		<section aria-labelledby="booking" class="card flex flex-col gap-3 p-5">
 			<h2 id="booking" class="inline-flex items-center gap-2 text-emphasis"><Lock class="size-4" />Booking details</h2>
-			<BookingDetails details={data.details} {claimed} kitsHref="/projects/{project.slug}/press-kits" />
+			<BookingDetails details={data.details} {claimed} />
 		</section>
 	</div>
 

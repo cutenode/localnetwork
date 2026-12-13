@@ -117,6 +117,7 @@ pub fn settings_publish_apply(vault_root: &Path) -> Result<Published> {
 }
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ImportPublishedSettings {
     /// Whose My Settings: a handle or DID. Default: the signed-in account's.
     #[serde(default)]
@@ -234,6 +235,7 @@ pub fn profile_publish_apply(vault_root: &Path, req: &ProfileRequest, ctx: &Ctx<
 }
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SetPublishRequest {
     /// The set: its id (or a prefix of 4 or more characters), title or day, or `last`.
     pub set: String,

@@ -17,7 +17,7 @@ sequenceDiagram
   participant P as Manager panel
   participant L as listed store
   participant C as Content script
-  P->>C: EXTRACT_TRACKS, warmed at boot
+  P->>C: EXTRACT_TRACKS, warmed at boot or by the menu
   C-->>P: the page's tracks
   alt add from the tab
     P->>C: GET_DOWNLOAD_DETAILS

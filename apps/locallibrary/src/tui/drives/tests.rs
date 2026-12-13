@@ -72,7 +72,7 @@ fn a_checks_report_says_how_it_went_problems_first() {
     at("DNA: CDJ-3000");
     at("DNA: XDJ-AZ (remembered for its export)");
     at("DNA: CDJ-2000NXS2 (remembered)");
-    at("DNA: no player models (locallibrary players set remembers some)");
+    at("DNA: no player models remembered (set them with : players)");
     assert!(at("2 tracks missing") < at("the export reads"), "problems first");
     at("FLAC won't load on the CDJ-2000NXS2:");
     at("    Track 5");
@@ -803,7 +803,7 @@ fn prop_a_check_says_which_players_it_was_for(tc: hegel::TestCase) {
             PlayersFrom::Given => assert_eq!(more, "", "{line}"),
             PlayersFrom::Export => assert!(more.contains("remembered for its export"), "{line}"),
             PlayersFrom::Default => assert_eq!(more, " (remembered)", "{line}"),
-            PlayersFrom::None => assert!(more.contains("players set remembers"), "{line}"),
+            PlayersFrom::None => assert_eq!(more, " remembered (set them with : players)", "{line}"),
         }
     }
 

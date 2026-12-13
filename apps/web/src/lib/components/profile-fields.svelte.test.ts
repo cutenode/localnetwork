@@ -93,7 +93,6 @@ describe('PerformerFields', () => {
 
 		await page.getByLabelText('Tagline').fill('Hypnotic, rolling techno');
 		await page.getByLabelText('Will travel up to (km)').fill('300');
-		await page.getByRole('checkbox', { name: 'Open to international bookings' }).click();
 		await page.getByLabelText('Travel notes').fill('Needs a hotel');
 		await page.getByText('Peak time').click();
 		await page.getByText('Vinyl').click();
@@ -104,9 +103,6 @@ describe('PerformerFields', () => {
 		await page.getByLabelText('Playing since').fill('2016');
 		await page.getByRole('combobox', { name: 'Fee tier' }).selectOptions('Emerging');
 		await page.getByRole('textbox', { name: 'What this fee covers' }).fill('Club nights');
-		await page.getByRole('textbox', { name: 'Currency' }).fill('EUR');
-		await page.getByRole('spinbutton', { name: 'From' }).fill('400');
-		await page.getByRole('spinbutton', { name: 'Up to' }).fill('900');
 		await page.getByRole('textbox', { name: 'Mix title' }).fill('Tidal Hours');
 		await page.getByRole('textbox', { name: 'Mix URL' }).fill('https://mixes.test/tidal');
 		await page.getByLabelText('Highlights').fill('Resident at Distillery');
@@ -128,9 +124,6 @@ describe('PerformerFields', () => {
 				'activeSince',
 				'feeTier',
 				'feeLabel',
-				'feeCurrency',
-				'feeMin',
-				'feeMax',
 				'mixTitle',
 				'mixUrl',
 				'highlights',
@@ -139,7 +132,7 @@ describe('PerformerFields', () => {
 		).toEqual({
 			tagline: ['Hypnotic, rolling techno'],
 			travelRadiusKm: ['300'],
-			international: ['on'],
+			international: [],
 			travelNotes: ['Needs a hotel'],
 			setTypes: ['peak'],
 			formats: ['vinyl'],
@@ -150,9 +143,6 @@ describe('PerformerFields', () => {
 			activeSince: ['2016'],
 			feeTier: ['emerging'],
 			feeLabel: ['Club nights'],
-			feeCurrency: ['EUR'],
-			feeMin: ['400'],
-			feeMax: ['900'],
 			mixTitle: ['Tidal Hours'],
 			mixUrl: ['https://mixes.test/tidal'],
 			highlights: ['Resident at Distillery'],
@@ -160,9 +150,25 @@ describe('PerformerFields', () => {
 		});
 	});
 
+	it('turns off the distance, and posts none, while open to international bookings', async () => {
+		const { form } = await renderInForm(PerformerFields, { values: { travelRadiusKm: 300 } });
+		const distance = page.getByLabelText('Will travel up to (km)');
+		const international = page.getByRole('checkbox', { name: 'Open to international bookings' });
+
+		await international.click();
+
+		await expect.element(distance).toBeDisabled();
+		expect(posted(form, 'travelRadiusKm', 'international')).toEqual({ travelRadiusKm: [], international: ['on'] });
+
+		await international.click();
+
+		await expect.element(distance).toBeEnabled();
+		await expect.element(distance).toHaveValue(300);
+	});
+
 	it('keeps each fee with its own tier as fees come and go', async () => {
 		const { form } = await renderInForm(PerformerFields, {
-			values: { fees: [{ label: 'Club nights', tier: 'emerging', currency: '', minAmount: '', maxAmount: '' }] }
+			values: { fees: [{ label: 'Club nights', tier: 'emerging' }] }
 		});
 
 		await page.getByRole('button', { name: 'Add fee' }).click();

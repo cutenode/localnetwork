@@ -4,6 +4,7 @@
 //! with a stable error.
 
 use hegel::TestCase;
+use hegel::generators as gs;
 use serde_json::{Value, json};
 
 use crate::props_rpc::{at, contract, excluded, params_for, run_batch, violation};
@@ -86,6 +87,36 @@ fn prop_every_method_answers_as_the_contract_says(tc: TestCase) {
         let kind = &a["error"]["data"]["kind"];
         let expected = if params["plan_id"].is_string() { "stale_plan" } else { "invalid_params" };
         assert_eq!(kind, expected, "{} {params}: {a}", m["name"]);
+    }
+}
+
+/// A key no method takes (`keepExtra`, as a client might misspell `keep_extra`), added to params
+/// drawn from a method's schema, is refused as `invalid_params` naming it (`fields.path`) wherever
+/// the params without it aren't refused: it's never dropped, so a client can't think an option it
+/// misspelt took. Params drawn from the schema are never refused for a key the method doesn't know,
+/// `overwrite_archive` on a method that writes included, and `art.get`'s one track or several too.
+#[hegel::test(test_cases = 3)]
+fn prop_a_key_no_method_takes_is_refused_by_name(tc: TestCase) {
+    let fx = Env::from_template();
+    let key = format!("{}Typo", tc.draw(gs::from_regex("[a-z]{1,8}").fullmatch(true)));
+    let mut pairs = Vec::new();
+    for m in callable() {
+        let Value::Object(params) = params_for(&tc, &fx, m).0 else { continue };
+        let mut typo = params.clone();
+        typo.insert(key.clone(), json!(true));
+        pairs.push((m, Value::Object(params), Value::Object(typo)));
+    }
+    let sent: Vec<(&Value, Value)> = pairs.iter().flat_map(|(m, p, t)| [(*m, p.clone()), (*m, t.clone())]).collect();
+    let answers = answered(&fx, &sent);
+    for ((m, params, typo), a) in pairs.iter().zip(answers.chunks(2)) {
+        let (clean, refused) = (&a[0], &a[1]);
+        let message = clean["error"]["message"].as_str().unwrap_or_default();
+        assert!(!message.contains("unknown field"), "{} {params}: {clean}", m["name"]);
+        if clean["error"]["data"]["kind"] == "invalid_params" {
+            continue;
+        }
+        assert_eq!(refused["error"]["data"]["kind"], "invalid_params", "{} {typo}: {refused}", m["name"]);
+        assert_eq!(refused["error"]["data"]["fields"]["path"], json!(key), "{} {typo}: {refused}", m["name"]);
     }
 }
 

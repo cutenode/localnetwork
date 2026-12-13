@@ -5,7 +5,7 @@ export default kind({
 	topic: 'bookings',
 	data: booking,
 	render: (data) => ({
-		title: data.projectName ? `New booking inquiry for ${data.projectName}` : 'New booking inquiry',
+		title: data.performerName ? `New booking inquiry for ${data.performerName}` : 'New booking inquiry',
 		body: show(data)
 	}),
 	line: (data) =>

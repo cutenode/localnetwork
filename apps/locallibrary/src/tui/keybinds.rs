@@ -250,7 +250,7 @@ impl App {
             Stage::Capture { act } => match K::of(&key) {
                 Some(K::Code(ratatui::crossterm::event::KeyCode::Esc)) => screen.stage = Stage::List,
                 Some(k) => screen.stage = Stage::Answer(conflict::answer(&effective::current(), act, k)),
-                None => self.toast("the player doesn't take that key (alt- keys aren't kept)", Level::Info),
+                None => self.toast("the player doesn't take that key", Level::Info),
             },
             Stage::Answer(a) => match keymap::dialog_act(&dialogs::KEYS_ANSWER, &key) {
                 Some(Act::Escape) => screen.stage = Stage::List,

@@ -19,6 +19,7 @@ use crate::vault::Vault;
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct PlaylistPublishRequest {
     #[serde(flatten)]
     pub library: LibraryRef,
@@ -67,6 +68,7 @@ pub fn playlist_publish_apply(vault_root: &Path, req: &PlaylistPublishRequest) -
 }
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct PlaylistUnpublishRequest {
     /// The drive or library the playlist is in. Not with `picks`, nor with an at:// URI.
     #[serde(default)]

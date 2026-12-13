@@ -16,8 +16,8 @@
 	};
 
 	const fees: ProjectProfile['fees'] = [
-		{ label: 'Club nights', tier: 'established', currency: 'EUR', minAmount: 600, maxAmount: 1500 },
-		{ label: 'Festivals', tier: 'headliner', currency: 'EUR', minAmount: 2000 },
+		{ label: 'Club nights', tier: 'established' },
+		{ label: 'Festivals', tier: 'headliner' },
 		{ tier: 'community' }
 	];
 </script>

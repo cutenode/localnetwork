@@ -17,8 +17,10 @@ nothing is too big for a FAT32 drive in the set, no operation was interrupted, a
 lists are in the vault.
 
 `players set` and `players clear` show what they'd change and ask first (`--dry-run` stops there).
+In the player, "player models you play on…" in the palette (`:`) sets them for the drive's export
+(see [The player](player.md)).
 For each player model (`--players`, or else the models `players set` remembered for the drive's
-library, or for every library) it checks:
+export, or for every export) it checks:
 
 - **The database it reads is there.** The CDJ-3000X, CDJ-1500X, OPUS-QUAD, OMNIS-DUO, XDJ-AZ and
   XDJ-AN read only OneLibrary; every other player reads only `export.pdb`. The DJM-V10 and DJM-A9
