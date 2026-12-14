@@ -156,9 +156,10 @@ jobs:
               - 'packages/tokens/colors.json'
               - 'packages/tokens/colors.schema.json'
               - 'packages/tokens/mix.json'
-              # The other authorities' lexicons the tests read: their pins, and the action that installs them.
+              # The other authorities' lexicons the tests read: their pins, and the actions that restore and install them.
               - 'lexicons/network.json'
               - '.github/actions/network-lexicons/**'
+              - '.github/actions/network-lexicons-cache/**'
               # The permission set the mock PDS grants from (crates/locallibrary/tests/support/mock_pds.rs).
               - 'lexicons/computer/localnetwork/locallibraryPublishing.json'
               - 'lexicons/computer/localnetwork/locallibrary/**'
@@ -346,6 +347,7 @@ jobs:
               - '.github/workflows/web-ci.yml'
               - '.github/actions/budget-base/**'
               - '.github/actions/web-install/**'
+              - '.github/actions/network-lexicons-cache/**'
               - '.github/actions/pnpm-install/**'
               # scripts/lib/screenshots-pull.test.ts reads it.
               - '.github/workflows/web-screenshots.yml'
@@ -410,6 +412,7 @@ jobs:
               - '.node-version'
               - '.github/workflows/web-ci.yml'
               - '.github/actions/web-install/**'
+              - '.github/actions/network-lexicons-cache/**'
               - '.github/actions/pnpm-install/**'
               - '!apps/web/{README.md,docs/**,fuzz/**,lighthouse/**,.oxlintrc.json}'
               - '!apps/web/**/*.test.ts'
@@ -443,6 +446,7 @@ jobs:
               - '.dockerignore'
               - '.github/workflows/web-ci.yml'
               - '.github/actions/web-install/**'
+              - '.github/actions/network-lexicons-cache/**'
               - '.github/actions/pnpm-install/**'
               - '!apps/web/{README.md,docs/**,fuzz/**,lighthouse/**,.oxlintrc.json}'
               - '!apps/web/{src,scripts}/**/*.test.ts'
@@ -488,6 +492,7 @@ jobs:
               - '.node-version'
               - '.github/workflows/web-ci.yml'
               - '.github/actions/web-install/**'
+              - '.github/actions/network-lexicons-cache/**'
               - '.github/actions/pnpm-install/**'
               - '!apps/web/**/*.test.ts'
               - '!apps/web/**/*.spec.ts'
@@ -540,6 +545,7 @@ jobs:
               - '.node-version'
               - '.github/workflows/web-ci.yml'
               - '.github/actions/web-install/**'
+              - '.github/actions/network-lexicons-cache/**'
               - '.github/actions/pnpm-install/**'
               - '.github/actions/fuzz-artifact/**'
             # What the HappyView deploy sends (happyview-deploy.yml, which web-ci.yml calls on main): the project, our
@@ -561,6 +567,7 @@ jobs:
               - '.github/workflows/web-ci.yml'
               - '.github/workflows/happyview-deploy.yml'
               - '.github/actions/web-install/**'
+              - '.github/actions/network-lexicons-cache/**'
               - '.github/actions/pnpm-install/**'
             localtoolbox:
               - 'apps/localtoolbox/**'
@@ -634,6 +641,8 @@ jobs:
               - 'packages/tokens/colors.json'
               - 'packages/tokens/mix.json'
               - '.github/workflows/mix-report.yml'
+              - '.github/actions/web-install/**'
+              - '.github/actions/network-lexicons-cache/**'
               - '.github/actions/pnpm-install/**'
               - '!**/*.md'
               # Not the tests' fixtures: the demo tracks it runs on are among them.
