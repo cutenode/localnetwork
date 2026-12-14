@@ -2142,6 +2142,7 @@ describe('show record script', () => {
 		const broken = await publishShow(hv, 'did:plc:dj', dj, {}, { event: 'at://did:plc:dj/x/y' });
 		// The queries find a show's event by the show's record key, so it can't name another.
 		const other = await publishShow(hv, 'did:plc:dj', dj, {}, { event: kept });
+		const undated = await publishShow(hv, 'did:plc:dj', dj, {}, { createdAt: 1 });
 
 		const { shows } = await query<ShowPage>(hv, 'listShows', { limit: 1 });
 
@@ -2159,7 +2160,8 @@ describe('show record script', () => {
 		]);
 		expect(hv.logs).toEqual([
 			...[forCrew, faked, member, rooted, elsewhere].map(({ uri }) => `skipped ${uri}: not by its performer`),
-			...[broken, other].map(({ uri }) => `skipped ${uri}: bad event`)
+			...[broken, other].map(({ uri }) => `skipped ${uri}: bad event`),
+			`skipped ${undated.uri}: bad createdAt`
 		]);
 		expect(await storedUris(hv, COLLECTION.show)).toEqual([{ uri: kept.uri }]);
 	});
