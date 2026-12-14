@@ -33,6 +33,9 @@ const PERFORMER = `at://${DJ}/${COLLECTION.profile}/self`;
 /** One of the root's calendar events, which the RSVP gate looks for. */
 const EVENT = `at://${ROOT}/${CALENDAR_EVENT}/e0`;
 
+/** The calendar event a show announces: its author's under the show's own record key, filled in as it's written. */
+const OWN_EVENT = `at://{did}/${CALENDAR_EVENT}/{rkey}`;
+
 /** Where the queries search, and the coordinates a show's place needs, which its lexicon doesn't require. */
 const BERLIN = { latE6: 52_520_000, lngE6: 13_405_000 };
 
@@ -87,16 +90,17 @@ const CAUGHT_ERROR =
 /** Every event's CID: HappyView doesn't check them, and garbage records have none. */
 const CID = (await cidForLex(jsonToLex({}))).toString();
 
-/** `record` as Jetstream brings it: as JSON, so in plain objects. */
-// SAFETY: a JSON object comes back from a trip through JSON as one.
-const received = (record: JsonObject) => JSON.parse(JSON.stringify(record)) as JsonObject;
+/** `record` as Jetstream brings it from `did` at `rkey`: as JSON, so in plain objects, with OWN_EVENT filled in. */
+const received = (record: JsonObject, did: string, rkey: string) =>
+	// SAFETY: a JSON object comes back from a trip through JSON as one.
+	JSON.parse(JSON.stringify(record).replaceAll('{did}', did).replaceAll('{rkey}', rkey)) as JsonObject;
 
 const event = (did: string, collection: string, rkey: string, record: JsonObject | null): RecordEvent => ({
 	did,
 	collection,
 	rkey,
 	cid: CID,
-	record: record && received(record)
+	record: record && received(record, did, rkey)
 });
 
 // A JSON object's values can read as undefined, so these take that too.
@@ -147,7 +151,7 @@ const LISTED = DJS.flatMap((dj, i) => {
 		{ did: ROOT, collection: COLLECTION.listingProfile, rkey: dj, record: { subject: dj, createdAt } },
 		{ did: ROOT, collection: COLLECTION.epk, rkey: `k${i}`, record: epk }
 	];
-}).map((write) => ({ ...write, cid: CID, record: received(write.record) }));
+}).map((write) => ({ ...write, cid: CID, record: received(write.record, write.did, write.rkey) }));
 
 const happyView = () => new FakeHappyView(ROOT, { userinputSpace: SPACE });
 
@@ -188,12 +192,14 @@ const someone = fc.oneof(fc.constantFrom(...DJS.slice(1)), fc.stringMatching(/^d
 /**
  * `value` aimed at what the record scripts look for, which generated records rarely hit: a set's date as a day, a URI
  * in `performer` or `subject` (a show's or a press kit's, a follow's) as the first DJ's profile, an RSVP's subject as
- * the root's calendar event, and a show's place with coordinates.
+ * the root's calendar event, a show's event as its author's under the same key, and a show's place with coordinates.
  */
 function aim(key: string, value: Value): Value {
 	if (key === 'date') return '2026-05-01';
 
 	if (key === 'subject' && isJsonObject(value) && isText(value.uri)) return { ...value, uri: EVENT };
+
+	if (key === 'event' && isJsonObject(value) && isText(value.uri)) return { ...value, uri: OWN_EVENT };
 
 	if (key === 'location' && isJsonObject(value) && isText(value.city)) return { ...BERLIN, ...value };
 
@@ -421,7 +427,11 @@ async function run(hv: FakeHappyView, collection: string, write: Write, check: C
 
 		if (!version) continue;
 
-		for (const [, value] of changed) check(value, received(version));
+		for (const [uri, value] of changed) {
+			const [author, , key] = uri.slice('at://'.length).split('/');
+
+			check(value, received(version, author, key));
+		}
 	}
 }
 
