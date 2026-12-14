@@ -645,6 +645,10 @@ describe('shows and follows', () => {
 
 			const scripted = showEvent(event({ uris: [{ uri: 'JavaScript:alert(1)', name: 'Tickets' }] }));
 			expect(scripted).not.toHaveProperty('tickets');
+
+			const [address, geo] = event().locations;
+			const inState = showEvent(event({ locations: [{ ...address, region: 'Berlin' }, geo] }));
+			expect(inState?.location).toEqual({ city: 'Berlin', region: 'Berlin', country: 'DE', ...BERLIN });
 		});
 
 		it("reads no show from an event its lexicon doesn't allow, or without a name that fits, a start, a city or coordinates on Earth", () => {

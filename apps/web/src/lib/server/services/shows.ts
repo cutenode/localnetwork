@@ -100,13 +100,16 @@ function readEvent(value: JsonObject): EventRecord | null {
 /** The longest event name listings show, as the show lexicon's name allows. */
 const NAME = { graphemes: 120, bytes: 1200 };
 
+/** A show's calendar event as `showEvent` reads it, which always has coordinates. */
+type ReadEvent = ShowEvent & { location: { latE6: number; lngE6: number } };
+
 /**
  * A show's calendar event as listings read it, or null when its lexicon doesn't allow it or it has no name that fits,
  * start, city or coordinates. The event is kept as its author wrote it, maybe in another app, so its times move to the
  * venue's clock and only a web ticket link is kept: listings make it clickable, and the lexicon's uri format also lets
  * javascript: in.
  */
-export function showEvent(value: JsonObject): ShowEvent | null {
+export function showEvent(value: JsonObject): ReadEvent | null {
 	const event = readEvent(value);
 	const address = event?.locations?.find((place) => place.$type === ADDRESS);
 	const geo = event?.locations?.find((place) => place.$type === GEO);
@@ -205,7 +208,7 @@ export function showRecord(
 }
 
 /** The announce form's values for a show, from its calendar event as it is now. */
-function formValues(event: ShowEvent): Omit<ShowFormValues, 'showCid' | 'eventCid'> {
+function formValues(event: ReadEvent): Omit<ShowFormValues, 'showCid' | 'eventCid'> {
 	const { location } = event;
 
 	return {
@@ -217,8 +220,8 @@ function formValues(event: ShowEvent): Omit<ShowFormValues, 'showCid' | 'eventCi
 		city: location.city,
 		region: location.region ?? '',
 		country: location.country,
-		latE6: location.latE6?.toString() ?? '',
-		lngE6: location.lngE6?.toString() ?? '',
+		latE6: String(location.latE6),
+		lngE6: String(location.lngE6),
 		tickets: event.tickets ?? '',
 		cancelled: event.status === EVENT_STATUS.cancelled
 	};
