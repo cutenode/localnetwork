@@ -208,6 +208,7 @@ const tab = (name: string) => page.getByRole('tab', { name });
 afterEach(async () => {
 	document.documentElement.style.fontSize = '';
 	vi.restoreAllMocks();
+	vi.useRealTimers();
 	await page.viewport(414, 896);
 });
 
@@ -552,6 +553,17 @@ describe('/tools/[tool] with a command for each kind of computer', () => {
 				.toHaveAttribute('href', '/tools/localthing/docs/install#updating');
 		}
 	);
+
+	it('stops saying Copied when the next copy is refused', async () => {
+		vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValueOnce().mockRejectedValueOnce(new Error('denied'));
+		// Held, so only the refusal can take Copied away.
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+		await renderReady();
+		await install.getByRole('button', { name: 'Copy' }).click();
+		await install.getByRole('button', { name: 'Copied' }).click();
+		await expect.element(install.getByRole('button', { name: 'Copy' })).toBeInTheDocument();
+	});
 
 	it('moves between the commands with the arrow keys, and takes the next command after', async () => {
 		await renderReady();
