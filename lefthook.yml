@@ -146,6 +146,7 @@ pre-push:
       glob:
         - 'apps/web/**'
         - 'apps/locallibrary/{README,CHANGELOG}.md'
+        - 'apps/localtoolbox/README.md'
         - 'apps/*/docs/*.md'
         - 'README.md'
         - '.github/{CONTRIBUTING.md,SECURITY.md,labels.yml,ISSUE_TEMPLATE/web-bug.yml}'
@@ -175,6 +176,7 @@ pre-push:
         - 'apps/locallibrary/assets/icon.svg'
         - 'apps/locallibrary/bombadil/lib.mjs'
         - 'apps/localtoolbox/test/helpers/{dom,json}.ts'
+        - 'apps/localtoolbox/src/manifest.json'
         - *shared
       run: cd packages/atstore/ && pnpm check
     # Nothing else here compiles what's behind cfg(windows); CI runs the same command (locallibrary-ci.yml's clippy-windows). Skipped

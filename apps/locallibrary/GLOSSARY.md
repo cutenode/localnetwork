@@ -118,7 +118,9 @@ _Avoid_: store (the vault's folder), marketplace, catalogue, directory (the webs
 
 **Release**:
 One version of a plugin as its publisher published it: its manifest, and its program for each
-target it supports. A version is never published twice.
+target it supports. A version is never published twice. A release is a plugin's; the app's own
+are versions ("locallibrary 0.1.0"), and "GitHub Release" is only GitHub's name for where they're
+downloaded.
 _Avoid_: version (a release's number), build, package
 
 **Listing**:

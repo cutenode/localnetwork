@@ -27,8 +27,7 @@ you can browse your library and listen to it the way a CDJ shows it.
 
 ## Install
 
-There's no ready-made download yet. Until the first release, you build it on your own computer.
-On a Mac:
+There's no ready-made download yet. Until there is, you build it on your own computer. On a Mac:
 
 1. Install Apple's command line tools, which include `git` and what Rust needs to build. If
    they're already installed, this says so.
@@ -57,8 +56,8 @@ On a Mac:
    locallibrary --version
    ```
 
-Once there's a release, it will be one command (or `brew install cutenode/tap/locallibrary`).
-[Installing locallibrary](docs/install.md) covers both ways, Linux and Windows, and tab
+From locallibrary 0.1.0 on it will be one command (or `brew install cutenode/tap/locallibrary`).
+[Installing locallibrary](docs/install.md) covers Linux, Windows, the build's features and tab
 completion for your shell.
 
 ## Getting started

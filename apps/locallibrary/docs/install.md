@@ -2,8 +2,8 @@
 
 ## Install
 
-There hasn't been a release yet (see [Releasing](../CONTRIBUTING.md#releasing)), so for now you
-build it from source, with Rust 1.91 or newer:
+There's no ready-made download yet (see [Releasing](../CONTRIBUTING.md#releasing)), so for now
+you build it from source, with Rust 1.91 or newer:
 
 ```bash
 git clone https://github.com/cutenode/localnetwork.git
@@ -39,29 +39,6 @@ cargo install --path localnetwork/apps/locallibrary --locked --no-default-featur
 ```
 
 The library (`crates/locallibrary` at the repository root) has the `account` and `peers` features too, on by default.
-
-### Once there's a release
-
-Each [GitHub Release](https://github.com/cutenode/localnetwork/releases) will have `locallibrary` for
-macOS (Apple silicon and Intel), Linux (x86_64) and Windows (x86_64), and installers for it. The
-Linux and Windows builds are experimental and untested on hardware (see [Platforms](#platforms)).
-
-```bash
-# macOS and Linux
-curl --proto '=https' --tlsv1.2 -LsSf https://github.com/cutenode/localnetwork/releases/latest/download/locallibrary-installer.sh | sh
-
-# Homebrew
-brew install cutenode/tap/locallibrary
-```
-
-```powershell
-# Windows
-powershell -ExecutionPolicy Bypass -c "irm https://github.com/cutenode/localnetwork/releases/latest/download/locallibrary-installer.ps1 | iex"
-```
-
-The shell and PowerShell installers put `locallibrary` in `~/.cargo/bin` (`%USERPROFILE%\.cargo\bin`
-on Windows). The Linux build needs glibc 2.35 or newer (Ubuntu 22.04, Debian 12) and ALSA's library
-(`libasound2`, which desktops already have) for the player's audio.
 
 ### Shell completion and man pages
 
