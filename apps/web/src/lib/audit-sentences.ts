@@ -12,7 +12,7 @@ const words = (fixed: string) => () => fixed;
  * the few whose summary already says who did it.
  */
 const PHRASES: Record<
-	Exclude<AuditAction, 'epk.view' | 'system.bootstrap' | 'system.space'>,
+	Exclude<AuditAction, 'epk.view' | 'group.disconnect' | 'system.bootstrap' | 'system.space'>,
 	(summary: string) => string
 > = {
 	'auth.login': words('signed in'),
@@ -77,6 +77,7 @@ const PHRASES: Record<
 	'flagGroup.create': said,
 	'flagGroup.update': said,
 	'flagGroup.delete': said,
+	'group.connect': said,
 	// Entries written before these were called review requests still say "a submission" or "a request to staff".
 	'record.delete': (summary) =>
 		said(summary)

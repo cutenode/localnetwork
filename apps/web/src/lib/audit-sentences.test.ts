@@ -64,6 +64,6 @@ describe('auditSentence', () => {
 		expect(
 			AUDIT_ACTIONS.filter((action) => !said(action, 'Did a thing').startsWith('You ')),
 			'only these stand on their own'
-		).toEqual(['epk.view', 'system.bootstrap', 'system.space']);
+		).toEqual(['epk.view', 'group.disconnect', 'system.bootstrap', 'system.space']);
 	});
 });

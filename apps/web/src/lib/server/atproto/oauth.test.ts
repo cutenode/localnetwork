@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { type AddressInfo, createServer as createNetServer, type Socket } from 'node:net';
 import { IncludeScope, ScopePermissions, ScopePermissionsTransition, SpacePermission } from '@atproto/oauth-scopes';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { CALENDAR_EVENT, CALENDAR_RSVP, COLLECTION, PERMISSIONS, SPACE_TYPE } from '#lib/nsid.ts';
+import { ATGRP, CALENDAR_EVENT, CALENDAR_RSVP, COLLECTION, PERMISSIONS, SPACE_TYPE } from '#lib/nsid.ts';
 import { loadConfig } from '../config';
 import { nowIso, openDatabase } from '../db';
 import { silentLogger } from '../logger';
@@ -347,6 +347,35 @@ describe('OAuth scopes', () => {
 		expect(heldOptionalScopes(`atproto ${SCOPES.emailLegacy}`, user)).toEqual([SCOPES.emailLegacy]);
 	});
 
+	it("asks a group's host to read its meta and members, keep Local Network's space and write its public records", () => {
+		const group = 'did:plc:actgroup';
+
+		// The host grants scopes with `self` resolved to the group, whose session this is.
+		const permissions = new ScopePermissions(
+			SCOPES.group
+				.split(' ')
+				.map((scope) => SpacePermission.fromString(scope)?.withResolvedAuthority(group).toString() ?? scope)
+		);
+
+		const space = (spaceType: string, authority = group) => ({ spaceType, authority, skey: 'self' }) as const;
+
+		for (const type of [ATGRP.meta, ATGRP.members]) {
+			expect(permissions.allowsSpace(space(type), { action: 'read' })).toBe(true);
+			expect(permissions.allowsSpace(space(type), { action: 'create', collection: ATGRP.membership })).toBe(false);
+		}
+
+		for (const type of [SPACE_TYPE.performer, SPACE_TYPE.party, SPACE_TYPE.venue]) {
+			expect(permissions.allowsSpace(space(type), { action: 'create', collection: COLLECTION.role })).toBe(true);
+			expect(permissions.allowsSpace(space(type), { manage: 'create' })).toBe(true);
+			expect(permissions.allowsSpace(space(type, 'did:plc:root'), { action: 'read' })).toBe(false);
+		}
+
+		for (const collection of [COLLECTION.show, COLLECTION.epk, CALENDAR_EVENT])
+			expect(permissions.allowsRepo({ collection, action: 'create' })).toBe(true);
+		expect(permissions.allowsRepo({ collection: COLLECTION.follow, action: 'create' })).toBe(false);
+		expect(permissions.allowsSpace(space(SPACE_TYPE.booking), { action: 'read' })).toBe(false);
+	});
+
 	it('builds loopback metadata for local development and web metadata otherwise', () => {
 		expect(isLoopback('http://127.0.0.1:5173')).toBe(true);
 		expect(isLoopback('https://localnetwork.computer')).toBe(false);
@@ -441,6 +470,13 @@ describe('OAuthService.authorize', () => {
 
 		return { oauth, asked };
 	};
+
+	it("signs a member in as a group with the group's scopes, falling back to nothing", async () => {
+		const { oauth, asked } = await service((scope) => scope === SCOPES.group);
+
+		await expect(oauth.authorizeGroup('did:plc:actgroup', '{}')).rejects.toThrow('unsupported scope');
+		expect(asked).toEqual([SCOPES.group]);
+	});
 
 	it('falls back through the tiers on a first sign-in, and gives up on anything but a scope error', async () => {
 		const { oauth, asked } = await service((scope) => scope.includes('include:'));

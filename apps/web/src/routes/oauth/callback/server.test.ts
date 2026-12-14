@@ -1,12 +1,15 @@
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { SCOPES } from '#lib/server/atproto/oauth.ts';
 import { SESSION_COOKIE, WebSessions } from '#lib/server/auth/session.ts';
+import { GroupSessions } from '#lib/server/groups/sessions.ts';
 import { silentLogger } from '#lib/server/logger.ts';
 import { NotificationChannels } from '#lib/server/notifications/channels.ts';
 import { RateLimiter } from '#lib/server/rate-limit.ts';
 import { createTestServices, ROOT } from '#lib/server/testing/core.ts';
 import { FakeNetwork } from '#lib/server/testing/fakes.ts';
+import { FakeGroupHost } from '#lib/server/testing/group-host.ts';
+import type { Viewer } from '#lib/types.ts';
 import { routeEvent } from '#lib/testing/route-event.ts';
 import { GET } from './+server.ts';
 
@@ -17,6 +20,8 @@ const MOD = 'did:plc:mod';
 const DJ = 'did:plc:dj';
 
 const PDS = 'https://pds.test';
+
+const GROUP = 'did:plc:actgroup';
 
 const createRecordInput = z.object({
 	space: z.string(),
@@ -31,6 +36,8 @@ let sessions: WebSessions;
 
 let oauth: FakeOAuth;
 
+let groups: GroupSessions;
+
 /** The PDS behind the OAuth sessions, apart from the network the app's own clients write to. */
 let pds: FakeNetwork;
 
@@ -39,6 +46,15 @@ beforeEach(async () => {
 	pds = new FakeNetwork();
 	sessions = new WebSessions(t.db, 30);
 	oauth = new FakeOAuth();
+
+	groups = new GroupSessions({
+		db: t.db,
+		logger: silentLogger,
+		identity: new FakeGroupHost().identity,
+		audit: t.audit,
+		rootDid: ROOT,
+		client: async (group) => t.net.client(group)
+	});
 	await t.staff.grant(await t.viewer(ADMIN), MOD, 'moderator');
 });
 
@@ -55,6 +71,8 @@ type Approval = { did: string; state: string | null; scope: string };
  * the fake network as the account. The state it keeps for declined ones is what OAuthService.failedState reads.
  */
 class FakeOAuth {
+	/** The sessions it was asked to revoke, by DID. */
+	readonly revoked: string[] = [];
 	private readonly approvals = new Map<string, Approval>();
 	private readonly declined = new Map<string, string>();
 
@@ -80,6 +98,10 @@ class FakeOAuth {
 		if (!approval) throw new Error('Unknown authorization session');
 
 		return { session: oauthSession(approval.did), state: approval.state, scope: approval.scope };
+	}
+
+	async revoke(did: string): Promise<void> {
+		this.revoked.push(did);
 	}
 
 	async failedState(params: URLSearchParams): Promise<string | undefined> {
@@ -111,6 +133,7 @@ const app = (publicUrl = 'https://localnetwork.test') => ({
 	rootDid: ROOT,
 	oauth,
 	sessions,
+	groups,
 	config: { publicUrl },
 	identity: {
 		resolve: async (did: string) => {
@@ -132,9 +155,17 @@ const app = (publicUrl = 'https://localnetwork.test') => ({
 });
 
 /** The browser lands on the callback with `query`, holding `cookies`: where the callback sends it, and its cookies. */
-function land(query: string, { cookies = {}, publicUrl = 'https://localnetwork.test' } = {}) {
+function land(
+	query: string,
+	{
+		cookies = {},
+		publicUrl = 'https://localnetwork.test',
+		viewer = null
+	}: { cookies?: Record<string, string>; publicUrl?: string; viewer?: Viewer | null } = {}
+) {
 	const event = routeEvent({
 		app: app(publicUrl),
+		viewer,
 		url: `/oauth/callback?${query}`,
 		cookies,
 		headers: { 'user-agent': 'Mozilla/5.0 Firefox/144.0' }
@@ -287,4 +318,48 @@ it('says sign-in failed, and signs no one in, for a callback the client cannot f
 	await expect(landed).rejects.toMatchObject(redirectTo('/login?error=login'));
 	expect(cookies.get(SESSION_COOKIE)).toBeUndefined();
 	expect(await logins()).toEqual([]);
+});
+
+describe('signing in as a group', () => {
+	/** The state the group sign-in route starts with, for DJ signing in as GROUP. */
+	const asGroup = JSON.stringify({ next: '/dashboard/shows', group: { did: GROUP, kind: 'performer', by: DJ } });
+
+	it('keeps the session for the group, and leaves the member signed in as themselves', async () => {
+		const { landed, cookies } = land(oauth.approve({ did: GROUP, state: asGroup, scope: SCOPES.group }), {
+			cookies: { [SESSION_COOKIE]: 'theirs' },
+			viewer: await t.viewer(DJ)
+		});
+
+		await expect(landed).rejects.toMatchObject(redirectTo('/dashboard/shows?group=connected'));
+		expect(await groups.connection(GROUP)).toBe('connected');
+		expect(cookies.get(SESSION_COOKIE)).toBe('theirs');
+		expect(await t.accounts.get(GROUP)).toBeFalsy();
+		expect(await logins()).toEqual([]);
+	});
+
+	it('keeps no session for another group than asked, or one someone else finished, and revokes it', async () => {
+		const other = await t.viewer('did:plc:other');
+
+		for (const [did, viewer] of [
+			['did:plc:othergroup', await t.viewer(DJ)],
+			[GROUP, other],
+			[GROUP, null]
+		] as const) {
+			const { landed } = land(oauth.approve({ did, state: asGroup, scope: SCOPES.group }), { viewer });
+
+			await expect(landed).rejects.toMatchObject(redirectTo('/dashboard/shows?group=failed'));
+		}
+
+		expect(await groups.connection(GROUP)).toBe('none');
+		expect(oauth.revoked).toEqual(['did:plc:othergroup', GROUP, GROUP]);
+	});
+
+	it('sends a member who turned it down back where they started, still signed in', async () => {
+		await expect(land(oauth.decline(asGroup)).landed).rejects.toMatchObject(
+			redirectTo('/dashboard/shows?group=declined')
+		);
+		await expect(land(oauth.decline(asGroup, 'server_error')).landed).rejects.toMatchObject(
+			redirectTo('/dashboard/shows?group=failed')
+		);
+	});
 });
