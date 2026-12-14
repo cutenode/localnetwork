@@ -58,7 +58,7 @@
 			/>
 			<div class="flex flex-col gap-3">
 				<p class="text-muted">Export one from a recording of your set with <a class="link" href="/tools/locallibrary">locallibrary</a>:</p>
-				<CodeBlock language="shell" code={'$ locallibrary mix "My set.wav" --drive Main --export my-set.mix.json'} />
+				<CodeBlock language="shell" code={'$ locallibrary mix export "My set.wav" --drive Main -o my-set.mix.json'} />
 			</div>
 			<!-- Dropping a file is for a pointer; the file button inside does the same from a keyboard. -->
 			<!-- svelte-ignore a11y_no_static_element_interactions -->

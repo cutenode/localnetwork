@@ -78,14 +78,15 @@ fn a_set_or_a_mix_is_written_in_a_plugins_format() {
     let recording = env.outside("set.wav");
     std::fs::write(&recording, recording_of()).unwrap();
     let sheet = env.outside("mix.txt");
-    let args = ["--yes", "mix", path(&recording), "--drive", "USB", "--format", "mixsheet", "--export", path(&sheet)];
+    let args =
+        ["--yes", "mix", "export", path(&recording), "--drive", "USB", "--format", "mixsheet", "-o", path(&sheet)];
     let written = env.ok(&args);
     assert!(written.contains("wrote 1 file(s)") && written.contains("mix: "), "{written}");
     assert!(sheet.is_file());
     let json = env.json(&args);
     assert_eq!(json["plan"]["exporter"], "mixsheet", "what the plugin wrote is what's answered: {json}");
-    let two =
-        env.fails(1, &["mix", path(&recording), path(&recording), "--format", "mixsheet", "--export", path(&sheet)]);
+    let two = env
+        .fails(1, &["mix", "export", path(&recording), path(&recording), "--format", "mixsheet", "-o", path(&sheet)]);
     assert!(two.contains("--format goes with a single mix"), "{two}");
 }
 
@@ -323,8 +324,8 @@ fn prop_a_set_or_a_mix_is_written_out_as_planned(tc: hegel::TestCase) {
     }
     let recording = env.outside("set.wav");
     std::fs::write(&recording, recording_of()).unwrap();
-    let mix = ["mix", path(&recording), "--drive", "USB", "--format", "mixsheet", "--export", path(&out)];
-    let two = env.fails(1, &[&mix[..2], &[path(&recording)], &mix[2..]].concat());
+    let mix = ["mix", "export", path(&recording), "--drive", "USB", "--format", "mixsheet", "-o", path(&out)];
+    let two = env.fails(1, &[&mix[..3], &[path(&recording)], &mix[3..]].concat());
     assert!(two.contains("--format goes with a single mix"), "{two}");
     env.exits(3, &mix);
     assert_eq!(std::fs::read_to_string(&out).unwrap(), "", "not confirmed, it's left as it was");

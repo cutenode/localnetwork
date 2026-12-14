@@ -15,7 +15,7 @@ How a tracklist gets from locallibrary onto a DJ's profile.
 
 ```mermaid
 flowchart TD
-  Export["locallibrary mix ... --export"] --> Preview["/mixes/preview, in the browser only"]
+  Export["locallibrary mix export ..."] --> Preview["/mixes/preview, in the browser only"]
   Export --> Profile["/dashboard/profile, at most 1 MB:<br/>blob in their own repo"]
   Profile --> DjPage["/@[handle]/mixes/[n]:<br/>getBlob from the DJ's repo, validated, cached in memory"]
 ```

@@ -1,6 +1,6 @@
 /**
  * Mix reports: what a DJ's recorded set plays, when, and how, as exported by locallibrary
- * (`locallibrary mix <set> --export set.mix.json`), and the helpers that show one. schema.ts
+ * (`locallibrary mix export <set> -o set.mix.json`), and the helpers that show one. schema.ts
  * validates the file.
  *
  * Format `locallibrary.mix-report`, versions 1 and 2. Version 2 dropped `library` (the drive's name
