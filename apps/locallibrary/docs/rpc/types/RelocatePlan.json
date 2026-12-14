@@ -1,0 +1,88 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "root": {
+      "type": "string"
+    },
+    "repointed": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Relocation"
+      },
+      "description": "Tracks pointed at their file where it is on the drive."
+    },
+    "copied": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Relocation"
+      },
+      "description": "Tracks whose file is copied to the path they have."
+    },
+    "ambiguous": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Ambiguous"
+      }
+    },
+    "unfit": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Ambiguous"
+      },
+      "description": "Tracks whose files of their name are none of them as long as the track: none picked."
+    },
+    "not_found": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TrackRef"
+      },
+      "description": "Missing tracks with no file of their name."
+    },
+    "copy_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "description": "Audio copied onto the drive."
+    },
+    "needed_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "description": "Space needed for that, the backup and the new databases."
+    },
+    "free_space": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0
+    },
+    "fits": {
+      "type": "boolean"
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "drive",
+    "root",
+    "repointed",
+    "copied",
+    "ambiguous",
+    "unfit",
+    "not_found",
+    "copy_bytes",
+    "needed_bytes",
+    "free_space",
+    "fits",
+    "warnings"
+  ]
+}

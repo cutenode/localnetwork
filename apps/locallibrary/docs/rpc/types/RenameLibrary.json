@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "library": {
+      "type": "string",
+      "description": "The library's name (any case) or id."
+    },
+    "name": {
+      "type": "string"
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "library",
+    "name"
+  ]
+}

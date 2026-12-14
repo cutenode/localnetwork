@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "t": {
+      "type": "number",
+      "format": "double",
+      "description": "Seconds into the track."
+    },
+    "label": {
+      "type": "string",
+      "description": "The hot cue's letter and name: `A`, `B · Drop` (the HTML report gives only the letter)."
+    },
+    "color": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "`#rrggbb`."
+    }
+  },
+  "required": [
+    "t",
+    "label",
+    "color"
+  ]
+}

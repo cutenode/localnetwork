@@ -1,0 +1,38 @@
+{
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "string",
+      "description": "The format it writes, which requests name it by (`exporter`): lowercase letters, digits,\n`-` and `_`, starting with a letter, 64 characters at most, and no other exporter's."
+    },
+    "title": {
+      "type": "string",
+      "description": "What hosts show it as."
+    },
+    "extension": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The file it writes ends in this: lowercase letters and digits, without the dot (`nml`).\nEither this or `folder`."
+    },
+    "folder": {
+      "type": "boolean",
+      "description": "It writes a folder.",
+      "default": false
+    },
+    "options": {
+      "description": "A JSON Schema for its options (an object)."
+    },
+    "source": {
+      "$ref": "#/$defs/ExportSources",
+      "description": "What it writes out [default: a drive's library]: one source (`\"set\"`), or a list of them\n(`[\"drive\", \"set\", \"mix\"]`) for an exporter that writes each out the same way."
+    }
+  },
+  "required": [
+    "format",
+    "title",
+    "folder"
+  ],
+  "description": "Run with `export/write`."
+}

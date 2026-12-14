@@ -124,7 +124,7 @@ flowchart TD
     event --> plugin["plugin.notice"]
 ```
 
-Source: [`src/rpc.rs`](../../src/rpc.rs), [`crates/locallibrary/src/api/sidecar.rs`](../../../../crates/locallibrary/src/api/sidecar.rs), [`docs/rpc/schema.json`](../rpc/schema.json)
+Source: [`src/rpc.rs`](../../src/rpc.rs), [`crates/locallibrary/src/api/sidecar.rs`](../../../../crates/locallibrary/src/api/sidecar.rs), [`docs/rpc/`](../rpc/)
 
 ## Sidecar errors
 
@@ -163,7 +163,7 @@ flowchart TD
     store ~~~ plugins
 ```
 
-Source: [`src/rpc/methods.rs`](../../src/rpc/methods.rs), [`src/rpc/methods/accounts.rs`](../../src/rpc/methods/accounts.rs), [`src/rpc/methods/plugins.rs`](../../src/rpc/methods/plugins.rs), [`docs/rpc/schema.json`](../rpc/schema.json)
+Source: [`src/rpc/methods.rs`](../../src/rpc/methods.rs), [`src/rpc/methods/accounts.rs`](../../src/rpc/methods/accounts.rs), [`src/rpc/methods/plugins.rs`](../../src/rpc/methods/plugins.rs), [`docs/rpc/`](../rpc/)
 
 ## Sidecar plans
 
@@ -184,7 +184,7 @@ flowchart TD
     drive ~~~ plugin
 ```
 
-Source: [`src/rpc/methods.rs`](../../src/rpc/methods.rs), [`src/rpc/methods/accounts.rs`](../../src/rpc/methods/accounts.rs), [`src/rpc/methods/plugins.rs`](../../src/rpc/methods/plugins.rs), [`docs/rpc/schema.json`](../rpc/schema.json)
+Source: [`src/rpc/methods.rs`](../../src/rpc/methods.rs), [`src/rpc/methods/accounts.rs`](../../src/rpc/methods/accounts.rs), [`src/rpc/methods/plugins.rs`](../../src/rpc/methods/plugins.rs), [`docs/rpc/`](../rpc/)
 
 ## Sidecar changes made at once
 
@@ -204,22 +204,22 @@ flowchart TD
     mix ~~~ plugins
 ```
 
-Source: [`src/rpc/methods.rs`](../../src/rpc/methods.rs), [`src/rpc/methods/accounts.rs`](../../src/rpc/methods/accounts.rs), [`src/rpc/methods/plugins.rs`](../../src/rpc/methods/plugins.rs), [`docs/rpc/schema.json`](../rpc/schema.json)
+Source: [`src/rpc/methods.rs`](../../src/rpc/methods.rs), [`src/rpc/methods/accounts.rs`](../../src/rpc/methods/accounts.rs), [`src/rpc/methods/plugins.rs`](../../src/rpc/methods/plugins.rs), [`docs/rpc/`](../rpc/)
 
 ## Sidecar contract
 
-One list of methods is behind dispatch, `rpc.describe` and the files in `docs/rpc`. A release build with the `account` and `peers` features doesn't build the contract from it: it answers with `docs/rpc/schema.json`, built into the binary, which a test keeps equal to what the list makes. A build without the `account` feature lacks `account.*`, `teal.listened`, the `*.publish.*` and `*.unpublish.*` methods, `sets.lookup` and `settings.import_published.*`. One without `peers` lacks `store.serve` and `store.fetch`.
+One list of methods is behind dispatch, `rpc.describe` and the files in `docs/rpc`. A release build with the `account` and `peers` features doesn't build the contract from it: it answers with the files in `docs/rpc` (one for each method and each type), put together at build time and built into the binary, which a test keeps equal to what the list makes. A build without the `account` feature lacks `account.*`, `teal.listened`, the `*.publish.*` and `*.unpublish.*` methods, `sets.lookup` and `settings.import_published.*`. One without `peers` lacks `store.serve` and `store.fetch`.
 
 ```mermaid
 flowchart TD
     registry["Method registry: name, kind,<br/>params and result types"] --> dispatch["Dispatch at run time"]
     registry --> kinds["Kinds: read, plan, apply,<br/>immediate, control"]
     registry -->|"a debug build, or one<br/>without account or peers"| contract["The contract"]
-    docs["docs/rpc/schema.json,<br/>bundled at build time"] -->|"a release build<br/>with both"| contract
+    docs["docs/rpc/, a file per method and type,<br/>put together at build time"] -->|"a release build<br/>with both"| contract
     contract --> describe["rpc.describe"]
     contract --> emit["rpc --emit-schema DIR"]
     emit --> schema["schema.json"]
     emit --> dts["locallibrary.d.ts"]
 ```
 
-Source: [`src/rpc/methods.rs`](../../src/rpc/methods.rs), [`src/rpc/contract.rs`](../../src/rpc/contract.rs), [`build.rs`](../../build.rs), [`tests/it/rpc.rs`](../../tests/it/rpc.rs), [`src/rpc/typescript.rs`](../../src/rpc/typescript.rs), [`docs/rpc/schema.json`](../rpc/schema.json), [`docs/rpc/locallibrary.d.ts`](../rpc/locallibrary.d.ts)
+Source: [`src/rpc/methods.rs`](../../src/rpc/methods.rs), [`src/rpc/contract.rs`](../../src/rpc/contract.rs), [`build.rs`](../../build.rs), [`src/rpc/contract/docs.rs`](../../src/rpc/contract/docs.rs), [`src/rpc/typescript.rs`](../../src/rpc/typescript.rs), [`docs/rpc/`](../rpc/)

@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "library": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Only this library (name or id).",
+      "default": null
+    },
+    "drive": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Only the library this drive is linked to (every library when it isn't linked).",
+      "default": null
+    }
+  }
+}

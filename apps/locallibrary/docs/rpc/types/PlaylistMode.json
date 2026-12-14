@@ -1,0 +1,19 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "folder",
+      "description": "Recreate the source's playlist tree inside a new folder (default)."
+    },
+    {
+      "type": "string",
+      "const": "by_name",
+      "description": "Merge into playlists with the same folder path, creating missing ones."
+    },
+    {
+      "type": "string",
+      "const": "none",
+      "description": "Only add tracks."
+    }
+  ]
+}

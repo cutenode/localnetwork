@@ -10,6 +10,7 @@ import { BSKY_PROFILE, CALENDAR_EVENT, CALENDAR_RSVP, COLLECTION, KEYTRACE_CLAIM
 import { isValidRecord, lexicons, validateRecord } from '../atproto/lexicons';
 import { FakeHappyView, type RecordEvent } from '../testing/happyview';
 import { anyRecord, recordKey, validRecord } from '../testing/lexicon-arbitraries';
+import { compareBytes } from '../../../../happyview/src/lib/checks.ts';
 import { PROJECT as HAPPYVIEW_PROJECT, projectHandlers } from '../../../../scripts/lib/happyview-project.ts';
 import { HappyViewClient } from './client';
 
@@ -517,6 +518,125 @@ describe.each(RECORD_SCRIPTS.filter((collection) => !KEPT_AS_WRITTEN.has(collect
 		});
 	}
 );
+
+/** The draws a full record is picked from, from a seed of their own, so every test run swaps the same values. */
+const FULL = { numRuns: 100, seed: 1489 };
+
+/** The paths to `value`'s fields and the fields inside those, which is as deep as the scripts' type checks read. */
+const shallowPaths = (value: Value) => paths(value).filter((path) => path.length <= 2);
+
+/** The key a full record is written at: the one its subject names, if any, as the gates look there. */
+const keyFor = (full: JsonObject) => (isText(full.subject) && isValidRecordKey(full.subject) ? full.subject : 'self');
+
+/** Writes `full` to `hv` as the root and the first DJ, over nothing; answers whether either kept it. */
+async function keeps(hv: FakeHappyView, collection: string, full: JsonObject): Promise<boolean> {
+	const rkey = keyFor(full);
+
+	for (const author of [ROOT, DJ]) {
+		await hv.ingest(event(author, collection, rkey, null));
+		await hv.ingest(event(author, collection, rkey, full));
+	}
+
+	const uris = [ROOT, DJ].map((author) => `at://${author}/${collection}/${rkey}`);
+
+	return (await client(hv).query('getRecords', { uris })).records.length > 0;
+}
+
+/**
+ * Of FULL's valid, aimed records of `collection`, the one with the most fields two levels down (its optional ones too)
+ * that the script keeps, of the ten with the most; the one with the most when it keeps none of them.
+ */
+async function fullRecord(hv: FakeHappyView, collection: string): Promise<JsonObject> {
+	const draws = fc
+		.sample(validRecord(collection).map(aimedAt), FULL)
+		.sort((a, b) => shallowPaths(b).length - shallowPaths(a).length);
+
+	for (const draw of draws.slice(0, 10)) if (await keeps(hv, collection, draw)) return draw;
+
+	return draws[0];
+}
+
+/**
+ * Why a script skips a full record with one value of the wrong type, for checks that come late in a script, which the
+ * properties' random swaps reach only in some runs. A swap past the checks before it reaches each.
+ */
+const SKIPPED_FOR = new Map<string, string[]>([
+	[COLLECTION.listing, ['bad managers']],
+	[`${COLLECTION.performer}.unclaimed`, ['bad claimedBy', 'bad createdAt', 'bad updatedAt']],
+	[COLLECTION.profile, ['bad bio or pronouns', 'bad location', 'bad links', 'bad performer', 'bad mixes']]
+]);
+
+describe.each(RECORD_SCRIPTS)('%s record script', (collection) => {
+	it('never fails on a full record with any one value of the wrong type', async () => {
+		const hv = happyView();
+		await start(hv);
+		const full = await fullRecord(hv, collection);
+		const rkey = keyFor(full);
+
+		for (const path of shallowPaths(full)) {
+			const wrong = jsonType(valueAt(full, path)) === 'number' ? 'x' : 7;
+			// SAFETY: replacing a value inside an object keeps it an object.
+			const swapped = replaced(full, path, wrong) as JsonObject;
+
+			for (const author of [ROOT, DJ]) await hv.ingest(event(author, collection, rkey, swapped));
+		}
+
+		const reasons = hv.logs.flatMap((line) => /^skipped \S+: (.*)$/.exec(line)?.[1] ?? []);
+
+		expect(errorsIn(hv)).toEqual([]);
+		expect(reasons).toEqual(expect.arrayContaining(SKIPPED_FOR.get(collection) ?? []));
+	});
+});
+
+describe(`${COLLECTION.show} record script`, () => {
+	it('keeps a show on February 29 of a leap year', async () => {
+		const startsAt = '2028-02-29T20:00:00Z';
+
+		const show = {
+			performer: PERFORMER,
+			event: { uri: EVENT, cid: CID },
+			name: 'Tidal Hours',
+			startsAt,
+			location: { city: 'Berlin', country: 'DE', ...BERLIN },
+			createdAt: '2026-10-01T00:00:00.000Z'
+		};
+
+		const kept: JsonObject[] = [];
+
+		await run(
+			happyView(),
+			COLLECTION.show,
+			{ did: DJS[1], rkey: '3kshow', versions: [show], deleted: false },
+			(stored) => kept.push(stored)
+		);
+
+		expect(kept).toMatchObject([{ startsAt }]);
+	});
+});
+
+describe(`${COLLECTION.follow} record script`, () => {
+	it('skips a follow whose subject is not an at:// URI', async () => {
+		const follow = { subject: 'x', createdAt: '2026-10-01T00:00:00.000Z' };
+		const kept: JsonObject[] = [];
+
+		await run(
+			happyView(),
+			COLLECTION.follow,
+			{ did: DJS[1], rkey: '3kfollow', versions: [follow], deleted: false },
+			(stored) => kept.push(stored)
+		);
+
+		expect(kept).toEqual([]);
+	});
+});
+
+// HappyView's own checks.test.ts runs under HappyView, outside Vitest's coverage, which reaches checks.ts only through
+// the scripts and queries here; their random records rarely sort two names that differ past a surrogate pair.
+describe('compareBytes', () => {
+	it('sorts names that differ after a surrogate pair by code point', () => {
+		expect(['🎧c', '🎧a', '🎧b'].sort(compareBytes)).toEqual(['🎧a', '🎧b', '🎧c']);
+	});
+});
 
 // Node can't count QuickJS's instructions, so the limit on the longest records is HappyView's own tests' to hold (the
 // profile, listing and dj/set ones, the last at 750,000 in CI).

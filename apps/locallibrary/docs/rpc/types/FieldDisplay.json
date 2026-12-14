@@ -1,0 +1,44 @@
+{
+  "type": "object",
+  "properties": {
+    "unit": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Said after a value (`LUFS`); a `db` format's is `dB` unless it says."
+    },
+    "precision": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint8",
+      "minimum": 0,
+      "maximum": 255,
+      "description": "A number's decimal places, 0 to 6."
+    },
+    "format": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FieldFormat"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "What its values are, for hosts to show them as such: `key` for a string field, the others\nfor a number or an integer."
+    },
+    "width": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint16",
+      "minimum": 0,
+      "maximum": 65535,
+      "description": "How wide its column is in the player, in cells (1 to 40); for a `meter`, how long it is."
+    }
+  },
+  "description": "How hosts show a field's values, each part optional. Without them a number shows to two\nplaces at most (trailing zeros left out), a list joined with commas, a boolean as yes or no."
+}

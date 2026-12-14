@@ -1,0 +1,21 @@
+{
+  "name": "drive.adopt_as.plan",
+  "kind": "plan",
+  "pair": "drive.adopt_as.apply",
+  "operation": "drive.adopt_as",
+  "long_running": false,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/AdoptAs"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/AdoptAsPlan"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

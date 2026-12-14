@@ -1,0 +1,21 @@
+{
+  "name": "tags.apply",
+  "kind": "apply",
+  "pair": "tags.plan",
+  "operation": "tags",
+  "long_running": false,
+  "destructive": true,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/TagsEdit"
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/TagReport"
+  }
+}

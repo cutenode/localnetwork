@@ -1,0 +1,62 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "type": {
+      "type": "string",
+      "description": "The account type (`google`)."
+    },
+    "with": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The account plugin to sign in through [default: the only one providing the type].",
+      "default": null
+    },
+    "for": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The plugin it's for, given access to it: to the scopes it needs, and those of `scopes` it\ncan do without.",
+      "default": null
+    },
+    "account": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "An account the store keeps, or one signed out that plugins had access to, by subject, to\nsign in to again (asking for more scopes, say).",
+      "default": null
+    },
+    "scopes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The type's scopes to ask for besides, by name.",
+      "default": []
+    },
+    "restore": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Restoring"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "What signing in does with the access plugins had to the account before it was signed out:\n`restore` gives it all back, `reset` forgets it. Without, Automatically Restore Access\ndecides, else it stays off and the answer's `remembered` lists it, for\n`accounts.access.restore`.",
+      "default": null
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "type"
+  ]
+}

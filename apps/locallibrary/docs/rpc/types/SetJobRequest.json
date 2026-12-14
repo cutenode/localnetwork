@@ -1,0 +1,46 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "drives": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The drives you're taking, or a library's name for its mounted clones [default: the mounted\ndrives of one library, see [`drive_group`]].",
+      "default": []
+    },
+    "library": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The library whose mounted drives to take, when `drives` is empty.",
+      "default": null
+    },
+    "players": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Player models to check against [default: the ones remembered, see `players set`].",
+      "default": []
+    },
+    "audio": {
+      "type": "boolean",
+      "description": "Also decode the end of every audio file (slow).",
+      "default": false
+    },
+    "eject": {
+      "type": "boolean",
+      "description": "Eject the drives once everything passed [default: yes].",
+      "default": true
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "description": "Getting drives ready for a set."
+}

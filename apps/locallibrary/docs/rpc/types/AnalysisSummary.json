@@ -1,0 +1,79 @@
+{
+  "type": "object",
+  "properties": {
+    "analysed": {
+      "type": "boolean",
+      "description": "Whether the drive has the track's analysis files."
+    },
+    "beats": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "bars": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "tempo_range": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BpmRange"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The beat grid's slowest and fastest tempo."
+    },
+    "hot_cues": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "memory_cues": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "loops": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Hot cues and memory cues that are loops."
+    },
+    "waveform": {
+      "type": "boolean",
+      "description": "Whether there's a scrolling (detail) waveform."
+    },
+    "mood": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Mood"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "phrases": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PhraseSummary"
+      }
+    }
+  },
+  "required": [
+    "analysed",
+    "beats",
+    "bars",
+    "tempo_range",
+    "hot_cues",
+    "memory_cues",
+    "loops",
+    "waveform",
+    "mood",
+    "phrases"
+  ],
+  "description": "What a track's analysis files hold, counted rather than listed (`track.analysis` and\n`cues.list` have the full data)."
+}

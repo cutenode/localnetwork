@@ -1,0 +1,21 @@
+{
+  "name": "art.set.plan",
+  "kind": "plan",
+  "pair": "art.set.apply",
+  "operation": "art.set",
+  "long_running": false,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/SetArtwork"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/EditPlan"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

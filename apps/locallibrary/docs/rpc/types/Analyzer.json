@@ -1,0 +1,45 @@
+{
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "What `track/analyze` names it by: lowercase letters, digits, `-` and `_`, starting with a\nletter, 64 characters at most, and no other analyzer's."
+    },
+    "title": {
+      "type": "string",
+      "description": "What hosts show it as."
+    },
+    "version": {
+      "type": "string",
+      "description": "Its own version: the host keeps its values by it, so a new one works them out again. Bump\nit whenever the values would change."
+    },
+    "fields": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/FieldType"
+      },
+      "description": "Its fields by name (named as it is), with the type of each: the columns it fills, a field at\nleast, and none that another analyzer has."
+    },
+    "roles": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Which of its fields has each role it answers (`bpm = \"bpm\"`): what the host reads for\nthat role (see [`Role`])."
+    },
+    "display": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/FieldDisplay"
+      },
+      "description": "How hosts show some of its fields, by field (`display.lufs = { unit = \"LUFS\" }`): in the\nplayer's columns, `track show` and the mix report."
+    }
+  },
+  "required": [
+    "name",
+    "title",
+    "version",
+    "fields"
+  ],
+  "description": "Run with `track/analyze`; its fields become columns."
+}

@@ -1,0 +1,36 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "root": {
+      "type": "string"
+    },
+    "now": {
+      "$ref": "#/$defs/PlayerIdentity",
+      "description": "What players show now."
+    },
+    "name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "colour": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "int64"
+    }
+  },
+  "required": [
+    "drive",
+    "root",
+    "now",
+    "name",
+    "colour"
+  ],
+  "description": "What setting the name and colour players show would change."
+}

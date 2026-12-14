@@ -1,6 +1,11 @@
 use super::*;
 use serde_json::json;
 
+// docs/rpc's files: the contract split up and put back together, as build.rs does for a release
+// build, which includes the file too.
+#[path = "docs.rs"]
+mod docs;
+
 #[test]
 fn every_method_is_described_once_with_its_schemas() {
     let c = contract();
@@ -87,6 +92,96 @@ fn prop_the_files_emitted_are_the_contract(tc: hegel::TestCase) {
     let all = describe(None).unwrap();
     assert_eq!(all["methods"], contract()["methods"]);
     assert_eq!(all["version"], env!("CARGO_PKG_VERSION"));
+}
+
+/// docs/rpc holds the contract's files, no more and no less, and they put together the contract
+/// itself, keys in the same order, as a release build answers it. When a method or a type
+/// changes, write them again:
+/// `LOCALLIBRARY_BLESS=1 cargo test -p locallibrary --test unit contract_in_docs`.
+#[test]
+#[cfg_attr(
+    not(all(feature = "account", feature = "peers")),
+    ignore = "docs/rpc describes the default build, which has the account and peers methods"
+)]
+fn the_contract_in_docs_is_current() {
+    let made = docs::split(contract());
+    // Compared as text, for the order of methods and keys, but not printed: it's 600 KB.
+    let text = |v: &Value| serde_json::to_string(v).unwrap();
+    let same = text(&docs::assemble(&made)) == text(contract());
+    assert!(same, "the files put back together aren't the contract: methods or types out of order of name?");
+    let folded: std::collections::BTreeSet<String> = made.keys().map(|p| p.to_string_lossy().to_lowercase()).collect();
+    assert_eq!(folded.len(), made.len(), "files whose names differ only in case, one file on macOS and Windows");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/rpc");
+    let kept = docs::read(&dir).unwrap_or_default();
+    let stale: std::collections::BTreeSet<_> =
+        made.keys().chain(kept.keys()).filter(|p| made.get(*p) != kept.get(*p)).collect();
+    if stale.is_empty() {
+        return;
+    }
+    assert!(
+        std::env::var_os("LOCALLIBRARY_BLESS").is_some_and(|v| v == "1"),
+        "docs/rpc is out of date, the RPC contract changed: {stale:?}. Write it again with \
+         `LOCALLIBRARY_BLESS=1 cargo test -p locallibrary --test unit contract_in_docs`"
+    );
+    for p in stale {
+        let path = dir.join(p);
+        match made.get(p) {
+            Some(text) => {
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                std::fs::write(&path, text).unwrap();
+            }
+            None => std::fs::remove_file(&path).unwrap(),
+        }
+    }
+}
+
+/// Any contract, its methods and types named anything (`$/`, dots, non-ASCII, names apart only
+/// in case), split into docs/rpc's files and put back together, is the same contract to the byte.
+/// Written to a folder, a stray `.DS_Store` beside them, its files read back the same, unless two
+/// differ only in case, which macOS keeps as one (`the_contract_in_docs_is_current` refuses those).
+#[hegel::test(test_cases = 100)]
+fn prop_a_split_contract_comes_back_whole(tc: hegel::TestCase) {
+    use hegel::generators as gs;
+    // `$/` is the only piece a file's name can't hold, so two names never share a file.
+    let method = || -> String {
+        tc.draw(gs::vecs(gs::sampled_from(&["a", "b", "B", "$/", ".", "-", "plan"][..])).min_size(1).max_size(4))
+            .concat()
+    };
+    let schema = || -> String {
+        tc.draw(gs::vecs(gs::sampled_from(&["A", "a", "Plan", "é", "_", "0"][..])).min_size(1).max_size(3)).concat()
+    };
+    let mut names: Vec<String> = (0..tc.draw(gs::integers::<usize>().max_value(6))).map(|_| method()).collect();
+    names.sort();
+    names.dedup();
+    let methods: Vec<Value> = names.iter().map(|n| json!({ "name": n, "kind": "read", "params": {} })).collect();
+    let mut types = serde_json::Map::new();
+    for _ in 0..tc.draw(gs::integers::<usize>().max_value(6)) {
+        let name = schema();
+        types.insert(name.clone(), json!({ "type": "string", "description": name }));
+    }
+    types.sort_keys();
+    let contract =
+        json!({ "title": "t", "methods": methods, "notifications": {}, "error": { "type": "null" }, "$defs": types });
+
+    let files = docs::split(&contract);
+    let text = |v: &Value| serde_json::to_string(v).unwrap();
+    assert_eq!(text(&docs::assemble(&files)), text(&contract));
+
+    let folded: std::collections::BTreeSet<String> = files.keys().map(|p| p.to_string_lossy().to_lowercase()).collect();
+    if folded.len() < files.len() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    for folder in ["methods", "types"] {
+        std::fs::create_dir(dir.path().join(folder)).unwrap();
+    }
+    for (path, text) in &files {
+        std::fs::write(dir.path().join(path), text).unwrap();
+    }
+    if tc.draw(gs::booleans()) {
+        std::fs::write(dir.path().join("methods/.DS_Store"), "").unwrap();
+    }
+    assert_eq!(docs::read(dir.path()).unwrap(), files);
 }
 
 /// Where `s` (at `at`) describes an object that would take keys it doesn't name: one with

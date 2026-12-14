@@ -1,0 +1,79 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "path": {
+      "type": "string"
+    },
+    "class": {
+      "$ref": "#/$defs/FileClass"
+    },
+    "size": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "expected": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Hash"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "actual": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Hash"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "reference": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ReferenceKind"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "mtime": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "int64",
+      "description": "The modification time the good copy had (restored on repair, so syncs and caches see the\nfile they knew)."
+    },
+    "error": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Why it couldn't be read."
+    },
+    "repair": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RepairSource"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "`None`: no known-good copy is available."
+    }
+  },
+  "required": [
+    "path",
+    "class",
+    "size",
+    "repair"
+  ]
+}

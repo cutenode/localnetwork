@@ -1,0 +1,48 @@
+{
+  "type": "object",
+  "properties": {
+    "copied": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "copied_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "deleted": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "deleted_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "unchanged": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "fingerprint": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Hash"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "copied",
+    "copied_bytes",
+    "deleted",
+    "deleted_bytes",
+    "unchanged",
+    "fingerprint"
+  ]
+}

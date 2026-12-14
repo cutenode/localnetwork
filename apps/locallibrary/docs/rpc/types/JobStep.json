@@ -1,0 +1,53 @@
+{
+  "type": "object",
+  "properties": {
+    "step": {
+      "$ref": "#/$defs/StepKind"
+    },
+    "title": {
+      "type": "string",
+      "description": "What it does, in a few words."
+    },
+    "runs": {
+      "type": "boolean",
+      "description": "Whether it runs when the plan is applied; when it doesn't, `reason` says why."
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "summary": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "What it will change, in a line each; the pull step also names the drives the store holds\nalready, which it leaves alone. A step after one that writes to the same drive is planned\non the drive as it is now, and planned again when it runs."
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "destructive": {
+      "type": "boolean",
+      "description": "It deletes or overwrites something."
+    },
+    "plans": {
+      "type": "array",
+      "items": true,
+      "description": "The plans of the operations it runs, as their `*.plan` methods return them."
+    }
+  },
+  "required": [
+    "step",
+    "title",
+    "runs",
+    "summary",
+    "warnings",
+    "destructive"
+  ],
+  "description": "One step of a job's plan."
+}

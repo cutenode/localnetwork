@@ -1,0 +1,35 @@
+{
+  "type": "object",
+  "properties": {
+    "checked": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "corrupt": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "missing": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "damaged_snapshots": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Hash"
+      },
+      "description": "Snapshots whose manifest no longer hashes to its id."
+    }
+  },
+  "required": [
+    "checked",
+    "corrupt",
+    "missing",
+    "damaged_snapshots"
+  ]
+}

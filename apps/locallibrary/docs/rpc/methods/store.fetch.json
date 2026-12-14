@@ -1,0 +1,12 @@
+{
+  "name": "store.fetch",
+  "kind": "immediate",
+  "long_running": true,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/FetchRequest"
+  },
+  "result": {
+    "$ref": "#/$defs/FetchReport"
+  }
+}
