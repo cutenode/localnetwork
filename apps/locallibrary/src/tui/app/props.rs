@@ -1818,7 +1818,8 @@ fn prop_a_click_does_what_it_points_at(tc: TestCase) {
             }
             10 => {
                 // Picking a playlist, a click on the tracks picks nothing.
-                app.track_state.select(Some(0));
+                // (The first track selected, when there is one: an empty list has none to select.)
+                app.track_state.select((!app.visible.is_empty()).then_some(0));
                 let target = app.target().unwrap();
                 app.picking = Some(Pick { target, focus: Focus::Tracks, sidebar: None });
                 app.focus = Focus::Playlists;
@@ -1828,7 +1829,7 @@ fn prop_a_click_does_what_it_points_at(tc: TestCase) {
             }
             11 => {
                 // Below the menu's rows (or its picker's), a click inside it leaves it open.
-                app.track_state.select(Some(0));
+                app.track_state.select((!app.visible.is_empty()).then_some(0));
                 app.open_menu(None);
                 if tc.draw(gs::booleans()) {
                     let Some(Modal::Menu(m)) = &mut app.modal else { panic!("no menu") };

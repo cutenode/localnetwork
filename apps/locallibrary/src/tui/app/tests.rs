@@ -2236,6 +2236,18 @@ fn a_second_click_is_on_the_same_row() {
     assert_eq!(level(&app), NodeId::Playlists, "a third click only selects");
 }
 
+/// A search that matches nothing leaves no track selected, and a click where the first row would be
+/// selects none (LOC-1493, as the click property found it).
+#[test]
+fn a_click_on_an_empty_track_list_selects_nothing() {
+    let (mut app, _dir) = app_with(library());
+    press(&mut app, "/zzz\n");
+    super::super::ui::screen(&mut app, 120, 30);
+    let r = app.areas.tracks;
+    mouse(&mut app, LEFT, (r.x + 3, r.y + 2));
+    assert_eq!((app.visible.len(), app.focus, app.track_state.selected()), (0, Focus::Tracks, None));
+}
+
 /// A right-click opens the actions menu on what's under the pointer. Its items, and the
 /// rating picker's, are clicked; a click outside closes it.
 #[test]
