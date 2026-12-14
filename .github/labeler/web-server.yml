@@ -14,6 +14,7 @@
           - "apps/web/src/lib/types.*"
           - "apps/web/src/lib/space-paths.*"
           - "apps/web/src/lib/server/atproto/**"
+          - "apps/web/src/lib/server/groups/**"
           - "apps/web/src/lib/server/db/**"
           - "apps/web/src/lib/server/happyview/**"
           - "apps/web/src/lib/server/sync/**"

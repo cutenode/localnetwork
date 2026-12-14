@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { ForbiddenError } from '#lib/server/core.ts';
 import type { Viewer } from '#lib/types.ts';
 import { routeEvent } from '#lib/testing/route-event.ts';
 import { POST } from './+server.ts';
@@ -6,6 +7,8 @@ import { POST } from './+server.ts';
 const ADA = 'did:plc:ada';
 
 const GROUP = 'did:plc:actgroup';
+
+const HELD = 'did:plc:heldgroup';
 
 const viewer: Viewer = { did: ADA, handle: null, roles: [], isAdmin: false, isStaff: false, spacesCapable: true };
 
@@ -29,9 +32,17 @@ const post = (
 
 	const app = {
 		oauth,
+		// Another group's session is held, and Ada doesn't manage its people.
+		groups: {
+			assertMayConnect: async (_actor: Viewer, group: string) => {
+				if (group === HELD) throw new ForbiddenError();
+			}
+		},
 		identity: {
 			resolveIdentifier: async (identifier: string) => {
 				if (identifier === 'act.groups.test' || identifier === GROUP) return GROUP;
+
+				if (identifier === HELD) return HELD;
 				throw new Error(`no such handle ${identifier}`);
 			}
 		}
@@ -60,11 +71,12 @@ it("sends a member to the group's host, with who they are and where to come back
 	]);
 });
 
-it('sends them back saying why when the group is missing, of no kind, or not found', async () => {
+it('sends them back saying why when the group is missing, of no kind, not found, or held by someone they may not replace', async () => {
 	for (const [form, why] of [
 		[{ kind: 'performer' }, 'invalid'],
 		[{ group: GROUP, kind: 'band' }, 'invalid'],
-		[{ group: 'nobody.test', kind: 'party' }, 'unreachable']
+		[{ group: 'nobody.test', kind: 'party' }, 'unreachable'],
+		[{ group: HELD, kind: 'party' }, 'forbidden']
 	] as const) {
 		const { done, oauth } = post({ ...form, next: '/dashboard' });
 

@@ -1,6 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 import { z } from 'zod';
 import { SPACE_KINDS } from '#lib/capabilities.ts';
+import { ForbiddenError } from '#lib/server/core.ts';
 import { requireFlag, requireViewer, safeNext, withQuery } from '#lib/server/http.ts';
 import type { RequestHandler } from './$types';
 
@@ -27,11 +28,12 @@ export const POST: RequestHandler = async ({ request, locals, url }) => {
 
 	try {
 		const did = await locals.app.identity.resolveIdentifier(parsed.data.group);
+		await locals.app.groups.assertMayConnect(viewer, did, parsed.data.kind);
 		const group = { did, kind: parsed.data.kind, by: viewer.did };
 		authorizeUrl = await locals.app.oauth.authorizeGroup(did, JSON.stringify({ next, group }));
 	} catch (error) {
 		locals.log.info('could not start signing in as a group', { err: error, group: parsed.data.group });
-		redirect(303, withQuery(next, { group: 'unreachable' }));
+		redirect(303, withQuery(next, { group: error instanceof ForbiddenError ? 'forbidden' : 'unreachable' }));
 	}
 
 	redirect(303, authorizeUrl, { external: true });

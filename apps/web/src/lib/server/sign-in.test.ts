@@ -2,7 +2,7 @@ import { IncludeScope } from '@atproto/oauth-scopes';
 import { describe, expect, it, vi } from 'vitest';
 import hostList from '#lib/hosts.json' with { type: 'json' };
 import { PERMISSIONS } from '#lib/nsid.ts';
-import { CAN } from '#lib/sign-in.ts';
+import { CAN, CAN_AS_GROUP } from '#lib/sign-in.ts';
 import { permissionSetFor } from './atproto/lexicons';
 import { DECLARED_SCOPES } from './atproto/oauth';
 import { silentLogger } from './logger';
@@ -91,7 +91,7 @@ describe('CAN', () => {
 	};
 
 	it('explains every collection, space and upload the app may ask for', () => {
-		const covered = new Set(CAN.flatMap((line) => line.covers));
+		const covered = new Set([...CAN, ...CAN_AS_GROUP].flatMap((line) => line.covers));
 
 		expect(resources().length).toBeGreaterThan(5);
 		expect(resources().filter((resource) => !covered.has(resource))).toEqual([]);
@@ -100,6 +100,8 @@ describe('CAN', () => {
 	it('promises nothing the app never asks for', () => {
 		const asked = new Set(resources());
 
-		expect(CAN.flatMap((line) => line.covers).filter((resource) => !asked.has(resource))).toEqual([]);
+		expect([...CAN, ...CAN_AS_GROUP].flatMap((line) => line.covers).filter((resource) => !asked.has(resource))).toEqual(
+			[]
+		);
 	});
 });

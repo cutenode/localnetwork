@@ -104,6 +104,25 @@ class FakeOAuth {
 		this.revoked.push(did);
 	}
 
+	/** Group sessions it kept, apart from people's own, by DID. */
+	readonly groups = new Set<string>();
+
+	async startedWith(params: URLSearchParams): Promise<string | undefined> {
+		return (
+			this.approvals.get(params.get('code') ?? '')?.state ?? this.declined.get(params.get('state') ?? '') ?? undefined
+		);
+	}
+
+	/** Keeps only a session for `group`, as OAuthService.groupCallback does. */
+	async groupCallback(params: URLSearchParams, group: string) {
+		const approval = this.approvals.get(params.get('code') ?? '');
+
+		if (approval?.did !== group) throw new Error(`Signed in as ${approval?.did}, not ${group}`);
+		this.groups.add(group);
+
+		return { did: approval.did, state: approval.state, scope: approval.scope };
+	}
+
 	async failedState(params: URLSearchParams): Promise<string | undefined> {
 		return this.declined.get(params.get('state') ?? '');
 	}
@@ -324,7 +343,7 @@ describe('signing in as a group', () => {
 	/** The state the group sign-in route starts with, for DJ signing in as GROUP. */
 	const asGroup = JSON.stringify({ next: '/dashboard/shows', group: { did: GROUP, kind: 'performer', by: DJ } });
 
-	it('keeps the session for the group, and leaves the member signed in as themselves', async () => {
+	it("keeps the session for the group, apart from people's own, and leaves the member signed in as themselves", async () => {
 		const { landed, cookies } = land(oauth.approve({ did: GROUP, state: asGroup, scope: SCOPES.group }), {
 			cookies: { [SESSION_COOKIE]: 'theirs' },
 			viewer: await t.viewer(DJ)
@@ -332,17 +351,16 @@ describe('signing in as a group', () => {
 
 		await expect(landed).rejects.toMatchObject(redirectTo('/dashboard/shows?group=connected'));
 		expect(await groups.connection(GROUP)).toBe('connected');
+		expect(oauth.groups).toEqual(new Set([GROUP]));
 		expect(cookies.get(SESSION_COOKIE)).toBe('theirs');
 		expect(await t.accounts.get(GROUP)).toBeFalsy();
 		expect(await logins()).toEqual([]);
 	});
 
-	it('keeps no session for another group than asked, or one someone else finished, and revokes it', async () => {
-		const other = await t.viewer('did:plc:other');
-
+	it('keeps no session for another group than asked, or one finished by someone else than who started it', async () => {
 		for (const [did, viewer] of [
 			['did:plc:othergroup', await t.viewer(DJ)],
-			[GROUP, other],
+			[GROUP, await t.viewer('did:plc:other')],
 			[GROUP, null]
 		] as const) {
 			const { landed } = land(oauth.approve({ did, state: asGroup, scope: SCOPES.group }), { viewer });
@@ -351,7 +369,17 @@ describe('signing in as a group', () => {
 		}
 
 		expect(await groups.connection(GROUP)).toBe('none');
-		expect(oauth.revoked).toEqual(['did:plc:othergroup', GROUP, GROUP]);
+		expect(oauth.groups).toEqual(new Set());
+	});
+
+	it('signs no one in as a group Local Network holds a session with', async () => {
+		await groups.connect({ group: GROUP, kind: 'performer', actor: await t.viewer(DJ), scope: SCOPES.group });
+		const { landed, cookies } = land(oauth.approve({ did: GROUP, state: null, scope: SCOPES.full }));
+
+		await expect(landed).rejects.toMatchObject(redirectTo('/login?error=login'));
+		expect(cookies.get(SESSION_COOKIE)).toBeUndefined();
+		expect(oauth.revoked).toEqual([GROUP]);
+		expect(await groups.connection(GROUP)).toBe('connected');
 	});
 
 	it('sends a member who turned it down back where they started, still signed in', async () => {

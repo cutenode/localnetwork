@@ -24,12 +24,9 @@ let groups: GroupSessions;
 /** What restoring the group's session does: gives its client, or throws as a revoked or unreachable one does. */
 let restore: (group: string) => Promise<GroupClient>;
 
-beforeEach(async () => {
-	t = await createTestServices({ admins: [ADMIN] });
-	host = new FakeGroupHost();
-	restore = async (group) => t.net.client(group);
-
-	groups = new GroupSessions({
+/** The group sessions over the test's database and host, as a server starting up makes them. */
+const sessions = () =>
+	new GroupSessions({
 		db: t.db,
 		logger: silentLogger,
 		identity: host.identity,
@@ -38,6 +35,13 @@ beforeEach(async () => {
 		client: (group) => restore(group)
 	});
 
+beforeEach(async () => {
+	t = await createTestServices({ admins: [ADMIN] });
+	host = new FakeGroupHost();
+	restore = async (group) => t.net.client(group);
+
+	groups = sessions();
+
 	// Ada manages the act, and Bo is in it.
 	await host.setMember(GROUP, ADA, ['member', 'manager']);
 	await host.setMember(GROUP, BO, ['member']);
@@ -45,7 +49,12 @@ beforeEach(async () => {
 	const role = (capabilities: string[]) => ({ $type: COLLECTION.role, capabilities });
 	await space.put(GROUP, COLLECTION.role, 'member', role(['page.edit']));
 	// A party's capability, which an act's role can't hand out.
-	await space.put(GROUP, COLLECTION.role, 'manager', role(['shows.manage', 'bookings.send', 'presskits.manage']));
+	await space.put(
+		GROUP,
+		COLLECTION.role,
+		'manager',
+		role(['shows.manage', 'bookings.send', 'presskits.manage', 'people.manage'])
+	);
 });
 
 afterEach(async () => {
@@ -91,7 +100,12 @@ describe('GroupSessions', () => {
 	it("reads a member's capabilities as the union of their roles' sets, kept to what an act offers", async () => {
 		await connect();
 
-		expect(await groups.capabilities(GROUP, ADA)).toEqual(['page.edit', 'presskits.manage', 'shows.manage']);
+		expect(await groups.capabilities(GROUP, ADA)).toEqual([
+			'page.edit',
+			'people.manage',
+			'presskits.manage',
+			'shows.manage'
+		]);
 		expect(await groups.capabilities(GROUP, BO)).toEqual(['page.edit']);
 		expect(await groups.capabilities(GROUP, 'did:plc:stranger')).toEqual([]);
 	});
@@ -103,6 +117,27 @@ describe('GroupSessions', () => {
 
 		expect(await groups.capabilities(GROUP, BO)).toEqual(['page.edit']);
 		expect(await groups.capabilities(GROUP, ADA)).toEqual([]);
+	});
+
+	it("lets only staff or someone who manages its people replace a group's session, and only staff change its kind", async () => {
+		const [ada, bo, admin] = await Promise.all([t.viewer(ADA), t.viewer(BO), t.viewer(ADMIN)]);
+
+		// With no session, or one the group ended, anyone the host lets sign in as the group may.
+		await expect(groups.assertMayConnect(bo, GROUP, 'party')).resolves.toBeUndefined();
+		await connect();
+
+		await expect(groups.assertMayConnect(bo, GROUP, 'performer')).rejects.toThrow(ForbiddenError);
+		await expect(groups.assertMayConnect(ada, GROUP, 'party')).rejects.toThrow(ForbiddenError);
+		await expect(groups.assertMayConnect(ada, GROUP, 'performer')).resolves.toBeUndefined();
+		await expect(groups.assertMayConnect(admin, GROUP, 'party')).resolves.toBeUndefined();
+
+		// A server that just started finds the group ended the session while checking, and lets anyone connect.
+		restore = async (group) => {
+			throw new TokenRevokedError(group);
+		};
+
+		await expect(sessions().assertMayConnect(bo, GROUP, 'party')).resolves.toBeUndefined();
+		expect(await groups.connection(GROUP)).toBe('disconnected');
 	});
 
 	it('writes for a member who holds the capability, and refuses one who does not', async () => {

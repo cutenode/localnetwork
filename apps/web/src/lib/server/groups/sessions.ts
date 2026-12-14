@@ -59,6 +59,35 @@ export class GroupSessions {
 		}
 	) {}
 
+	/**
+	 * Refuses `actor` signing in as `group` when that would replace the session it holds, unless they manage its people
+	 * or are staff, and refuses changing its kind to anyone but staff. A member's session is bound by their own roles,
+	 * so a narrower one swapped in would quietly take features away from everyone. Anyone the host lets sign in as the
+	 * group may connect one that has no session, or one the group ended. It's asked before the sign-in starts: by the
+	 * callback, the new session has already replaced the old one in the store.
+	 */
+	async assertMayConnect(actor: Viewer, group: string, kind: SpaceKind): Promise<void> {
+		const row = await this.row(group);
+
+		if (!row || row.endedAt || actor.isStaff) return;
+
+		let held: Capability[];
+
+		try {
+			held = await this.capabilities(group, actor.did);
+		} catch (error) {
+			// Finding the session ended on the way leaves nothing to replace.
+			if (error instanceof GroupDisconnectedError) return;
+			throw error;
+		}
+
+		if (row.kind !== kind) throw new ForbiddenError(`Only staff can make this group a ${kind}`);
+
+		if (!held.includes('people.manage')) {
+			throw new ForbiddenError("Only someone who manages this group's people can sign in as it again");
+		}
+	}
+
 	/** Keeps the session a member's sign-in as `group` granted, replacing any before it. */
 	async connect(input: { group: string; kind: SpaceKind; actor: Viewer; scope: string }): Promise<void> {
 		const { group, kind, actor, scope } = input;

@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { Agent } from '@atproto/api';
 import {
 	buildAtprotoLoopbackClientMetadata,
@@ -254,10 +255,15 @@ export function clientMetadata(config: Config, scope: string): OAuthClientMetada
 	};
 }
 
-function sqliteStore<T>(db: Db, table: 'oauthState' | 'oauthSession') {
+/** Stores keys under `prefix`, so two clients' sessions for one DID never meet. */
+function sqliteStore<T>(db: Db, table: 'oauthState' | 'oauthSession', prefix = '') {
 	return {
 		async get(key: string): Promise<T | undefined> {
-			const row = await db.selectFrom(table).select('value').where('key', '=', key).executeTakeFirst();
+			const row = await db
+				.selectFrom(table)
+				.select('value')
+				.where('key', '=', prefix + key)
+				.executeTakeFirst();
 
 			// SAFETY: `set` below is the only writer of these rows, and it stores `JSON.stringify` of a T (the
 			// client's saved state or session, both plain JSON data).
@@ -267,12 +273,37 @@ function sqliteStore<T>(db: Db, table: 'oauthState' | 'oauthSession') {
 			const json = JSON.stringify(value);
 			await db
 				.insertInto(table)
-				.values({ key, value: json, updatedAt: nowIso() })
+				.values({ key: prefix + key, value: json, updatedAt: nowIso() })
 				.onConflict((oc) => oc.column('key').doUpdateSet({ value: json, updatedAt: nowIso() }))
 				.execute();
 		},
 		async del(key: string): Promise<void> {
-			await db.deleteFrom(table).where('key', '=', key).execute();
+			await db
+				.deleteFrom(table)
+				.where('key', '=', prefix + key)
+				.execute();
+		}
+	};
+}
+
+/** The group a sign-in as a group is finishing for, which is the only session that sign-in may store. */
+const finishing = new AsyncLocalStorage<string>();
+
+/**
+ * Where groups' shared sessions live, apart from people's own: a member's own sign-in or sign-out never reaches a
+ * group's session, and a group's never signs anyone in. A sign-in as a group stores only the group it was started for,
+ * so one that comes back as another group can't replace that group's session; the client then revokes what it got.
+ */
+function groupSessionStore(db: Db) {
+	const store = sqliteStore<NodeSavedSession>(db, 'oauthSession', 'group:');
+
+	return {
+		...store,
+		async set(key: string, value: NodeSavedSession): Promise<void> {
+			const expected = finishing.getStore();
+
+			if (expected !== undefined && expected !== key) throw new Error(`Signed in as ${key}, not ${expected}`);
+			await store.set(key, value);
 		}
 	};
 }
@@ -287,6 +318,9 @@ const REQUEST_TIMEOUT_MS = 30_000;
 
 export class OAuthService {
 	readonly client: NodeOAuthClient;
+	/** Groups' shared sessions (ADR 0022), kept apart from people's own (groupSessionStore). */
+	readonly groups: NodeOAuthClient;
+	private readonly states: ReturnType<typeof sqliteStore<NodeSavedState>>;
 	readonly scopes = SCOPES;
 
 	constructor(
@@ -303,12 +337,12 @@ export class OAuthService {
 			timeoutMs?: number;
 		}
 	) {
-		this.client = new NodeOAuthClient({
+		const options = {
 			// The client hands fetch a Request, whose redirect mode the guarded fetch can't tell from the default and so
 			// refuses. Passing the mode along, with `follow` turned into `error`, means no request leaves the guard. Each
 			// request also gets a time limit, on top of any signal the client gave it, so a server that never answers
 			// can't hold a sign-in or a session request open.
-			fetch: (input, init) => {
+			fetch: (input: RequestInfo | URL, init?: RequestInit) => {
 				const request = new Request(input, init);
 				const signal = AbortSignal.any([request.signal, AbortSignal.timeout(deps.timeoutMs ?? REQUEST_TIMEOUT_MS)]);
 				const redirect = request.redirect === 'follow' ? 'error' : request.redirect;
@@ -322,9 +356,12 @@ export class OAuthService {
 			plcDirectoryUrl: deps.config.plcUrl,
 			handleResolver: deps.config.handleResolverUrl,
 			requestLock: requestLocalLock,
-			stateStore: sqliteStore<NodeSavedState>(deps.db, 'oauthState'),
-			sessionStore: sqliteStore<NodeSavedSession>(deps.db, 'oauthSession')
-		});
+			stateStore: sqliteStore<NodeSavedState>(deps.db, 'oauthState')
+		};
+
+		this.client = new NodeOAuthClient({ ...options, sessionStore: sqliteStore(deps.db, 'oauthSession') });
+		this.groups = new NodeOAuthClient({ ...options, sessionStore: groupSessionStore(deps.db) });
+		this.states = options.stateStore;
 	}
 
 	get metadata() {
@@ -381,12 +418,27 @@ export class OAuthService {
 	 * fall back through.
 	 */
 	async authorizeGroup(group: string, state: string): Promise<URL> {
-		return this.client.authorize(group, { scope: SCOPES.group, state });
+		return this.groups.authorize(group, { scope: SCOPES.group, state });
+	}
+
+	/** The app state an authorization started with, read before finishing it, so the app knows whose it is. */
+	async startedWith(params: URLSearchParams): Promise<string | undefined> {
+		const key = params.get('state');
+
+		return key ? (await this.states.get(key))?.appState : undefined;
+	}
+
+	/** Finishes a sign-in as `group`, keeping its session apart from people's own. One for another group fails. */
+	async groupCallback(params: URLSearchParams, group: string) {
+		const { session, state } = await finishing.run(group, () => this.groups.callback(params));
+		const info = await session.getTokenInfo(false);
+
+		return { did: session.did, state, scope: info.scope };
 	}
 
 	/** `group`'s shared session as a client. Throws what restoring throws, as it does once the group ends the session. */
 	async groupClient(group: string): Promise<AgentRootClient> {
-		return new AgentRootClient(group, new Agent(await this.client.restore(group)));
+		return new AgentRootClient(group, new Agent(await this.groups.restore(group)));
 	}
 
 	async callback(params: URLSearchParams) {

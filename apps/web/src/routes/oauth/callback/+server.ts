@@ -1,7 +1,8 @@
 import { isRedirect, redirect } from '@sveltejs/kit';
 import { Agent } from '@atproto/api';
 import { z } from 'zod';
-import { SPACE_KINDS } from '#lib/capabilities.ts';
+import { SPACE_KINDS, type SpaceKind } from '#lib/capabilities.ts';
+import { ForbiddenError } from '#lib/server/core.ts';
 import { grantsPublicRecords, grantsSpaces } from '#lib/server/atproto/oauth.ts';
 import { AgentRepoClient } from '#lib/server/atproto/repo-client.ts';
 import { SESSION_COOKIE } from '#lib/server/auth/session.ts';
@@ -27,6 +28,33 @@ function parseState(state: string | null | undefined) {
 	}
 }
 
+/**
+ * Finishes a member's sign-in as a group: the session is the group's, kept for Local Network apart from people's own,
+ * and the member stays signed in as themselves. Only the member who started it finishes it, and a session for another
+ * group than the one asked for is never kept (OAuthService.groupCallback).
+ */
+async function connectGroup(
+	params: URLSearchParams,
+	asked: { did: string; kind: SpaceKind; by: string },
+	next: string,
+	{ app, log, viewer }: App.Locals
+): Promise<never> {
+	if (!viewer || viewer.did !== asked.by) {
+		log.warn('a sign-in as a group came back to someone else', { group: asked.did });
+		redirect(303, withQuery(next, { group: 'failed' }));
+	}
+
+	try {
+		const { did, scope } = await app.oauth.groupCallback(params, asked.did);
+		await app.groups.connect({ group: did, kind: asked.kind, actor: viewer, scope });
+	} catch (error) {
+		log.warn('signing in as a group failed', { err: error, group: asked.did });
+		redirect(303, withQuery(next, { group: error instanceof ForbiddenError ? 'forbidden' : 'failed' }));
+	}
+
+	redirect(303, withQuery(next, { group: 'connected' }));
+}
+
 export const GET: RequestHandler = async ({ url, locals, cookies, request }) => {
 	const { app, log } = locals;
 
@@ -48,6 +76,10 @@ export const GET: RequestHandler = async ({ url, locals, cookies, request }) => 
 		redirect(303, `/login?error=${failure === 'access_denied' ? 'denied' : 'login'}`);
 	}
 
+	const opened = parseState(await app.oauth.startedWith(url.searchParams));
+
+	if (opened?.group) await connectGroup(url.searchParams, opened.group, safeNext(opened.next), locals);
+
 	let did: string;
 	let next = '/dashboard';
 
@@ -58,20 +90,11 @@ export const GET: RequestHandler = async ({ url, locals, cookies, request }) => 
 		const intent = parsed?.intent;
 		next = safeNext(parsed?.next);
 
-		if (parsed?.group) {
-			const { viewer } = locals;
-			const asked = parsed.group;
-
-			// The session is the group's, kept for Local Network, not a sign-in: the member stays signed in as themselves.
-			// One for another group than asked, or finished by someone else than who started it, isn't kept.
-			if (!viewer || viewer.did !== asked.by || did !== asked.did) {
-				log.warn('a sign-in as a group came back for another group or person', { did, asked: asked.did });
-				await app.oauth.revoke(did);
-				redirect(303, withQuery(next, { group: 'failed' }));
-			}
-
-			await app.groups.connect({ group: did, kind: asked.kind, actor: viewer, scope });
-			redirect(303, withQuery(next, { group: 'connected' }));
+		// A sign-in as the group a connected one is for, which its member would otherwise become.
+		if ((await app.groups.connection(did)) !== 'none') {
+			log.warn('someone signed in as a group for themselves', { did });
+			await app.oauth.revoke(did);
+			redirect(303, '/login?error=login');
 		}
 
 		// Only a grant of every space write the app asks for lets it write there as the user. Anything less (no
