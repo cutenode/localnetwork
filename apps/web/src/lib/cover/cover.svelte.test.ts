@@ -174,6 +174,19 @@ describe('Cover in motion', () => {
 		expect(read(canvas)).toEqual(marked);
 	});
 
+	it('eases back to rest when the pointer leaves after it has settled', async () => {
+		const { canvas, rest, point } = await spectrum();
+		point();
+		// Settled under the pointer, as above, so no frame is pending when it leaves.
+		await frames(90);
+		expect(read(canvas)).not.toEqual(rest);
+
+		canvas.dispatchEvent(new PointerEvent('pointerleave'));
+		await frames(60);
+
+		expect(read(canvas)).toEqual(rest);
+	});
+
 	it('holds still under the pointer with reduced motion', async () => {
 		await reducedMotion('reduce');
 		const { canvas, rest, point } = await spectrum();
