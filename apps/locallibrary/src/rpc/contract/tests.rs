@@ -135,6 +135,55 @@ fn the_contract_in_docs_is_current() {
     }
 }
 
+/// Any contract, its methods and types named anything (`$/`, dots, non-ASCII, names apart only
+/// in case), split into docs/rpc's files and put back together, is the same contract to the byte.
+/// Written to a folder, a stray `.DS_Store` beside them, its files read back the same, unless two
+/// differ only in case, which macOS keeps as one (`the_contract_in_docs_is_current` refuses those).
+#[hegel::test(test_cases = 100)]
+fn prop_a_split_contract_comes_back_whole(tc: hegel::TestCase) {
+    use hegel::generators as gs;
+    // `$/` is the only piece a file's name can't hold, so two names never share a file.
+    let method = || -> String {
+        tc.draw(gs::vecs(gs::sampled_from(&["a", "b", "B", "$/", ".", "-", "plan"][..])).min_size(1).max_size(4))
+            .concat()
+    };
+    let schema = || -> String {
+        tc.draw(gs::vecs(gs::sampled_from(&["A", "a", "Plan", "é", "_", "0"][..])).min_size(1).max_size(3)).concat()
+    };
+    let mut names: Vec<String> = (0..tc.draw(gs::integers::<usize>().max_value(6))).map(|_| method()).collect();
+    names.sort();
+    names.dedup();
+    let methods: Vec<Value> = names.iter().map(|n| json!({ "name": n, "kind": "read", "params": {} })).collect();
+    let mut types = serde_json::Map::new();
+    for _ in 0..tc.draw(gs::integers::<usize>().max_value(6)) {
+        let name = schema();
+        types.insert(name.clone(), json!({ "type": "string", "description": name }));
+    }
+    types.sort_keys();
+    let contract =
+        json!({ "title": "t", "methods": methods, "notifications": {}, "error": { "type": "null" }, "$defs": types });
+
+    let files = docs::split(&contract);
+    let text = |v: &Value| serde_json::to_string(v).unwrap();
+    assert_eq!(text(&docs::assemble(&files)), text(&contract));
+
+    let folded: std::collections::BTreeSet<String> = files.keys().map(|p| p.to_string_lossy().to_lowercase()).collect();
+    if folded.len() < files.len() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    for folder in ["methods", "types"] {
+        std::fs::create_dir(dir.path().join(folder)).unwrap();
+    }
+    for (path, text) in &files {
+        std::fs::write(dir.path().join(path), text).unwrap();
+    }
+    if tc.draw(gs::booleans()) {
+        std::fs::write(dir.path().join("methods/.DS_Store"), "").unwrap();
+    }
+    assert_eq!(docs::read(dir.path()).unwrap(), files);
+}
+
 /// Where `s` (at `at`) describes an object that would take keys it doesn't name: one with
 /// properties, or with none and no schema for other keys, that neither `additionalProperties`
 /// nor `unevaluatedProperties` closes. A map's (`additionalProperties` a schema, or `true`) is
