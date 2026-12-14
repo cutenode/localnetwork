@@ -25,7 +25,7 @@ export const DJ_COLLECTIONS = [
 /**
  * The follows HappyView keeps only once what they rest on is kept: a Local Network follow when the profile or listing it
  * follows is, and a Bluesky follow when its author's press kit reads follows. A sync from an empty HappyView re-reads
- * them after the rest.
+ * them after the rest (scripts/lib/happyview-parity.ts). @internal
  */
 export const FOLLOWS = new Set<string>([BSKY_FOLLOW, COLLECTION.follow]);
 
