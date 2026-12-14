@@ -109,7 +109,7 @@
 
 	const followers = (count: number): FollowState => ({ followers: count, following: false });
 
-	const inBerlin = (show: ShowView) => show.record.location.city === 'Berlin';
+	const inBerlin = (show: ShowView) => show.event.location.city === 'Berlin';
 
 	/** The seed's DJs within 50 km of Berlin (Halflight is in Potsdam). */
 	const berliners = summaries.filter((summary) => /^(Berlin|Potsdam),/.test(summary.place ?? ''));

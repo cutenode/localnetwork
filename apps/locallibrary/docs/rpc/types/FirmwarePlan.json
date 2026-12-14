@@ -1,0 +1,63 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "root": {
+      "type": "string"
+    },
+    "file": {
+      "type": "string"
+    },
+    "file_name": {
+      "type": "string"
+    },
+    "size": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "model": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FirmwareModel"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "existing": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Update files already in the root; removed with `replace`."
+    },
+    "problems": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "What stops the device from taking the update. Applying refuses while there are any\n(unless forced)."
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "drive",
+    "root",
+    "file",
+    "file_name",
+    "size",
+    "model",
+    "existing",
+    "problems",
+    "notes"
+  ]
+}

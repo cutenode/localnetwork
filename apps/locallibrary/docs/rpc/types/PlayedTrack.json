@@ -1,0 +1,48 @@
+{
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "artist": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "sets": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Sets it appears in."
+    },
+    "plays": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "opened": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "closed": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "unnamed": {
+      "type": "boolean",
+      "description": "A declared set marks it unnamed (`sets edit --unnamed`): the public document never names\nit."
+    }
+  },
+  "required": [
+    "name",
+    "artist",
+    "title",
+    "sets",
+    "plays",
+    "opened",
+    "closed"
+  ]
+}

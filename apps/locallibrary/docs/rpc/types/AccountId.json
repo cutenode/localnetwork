@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "plugin": {
+      "type": "string"
+    },
+    "subject": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "plugin",
+    "subject"
+  ],
+  "description": "An account kept in a store: the account plugin that signed it in, and its subject there."
+}

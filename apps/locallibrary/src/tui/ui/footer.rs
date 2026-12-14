@@ -44,6 +44,9 @@ pub enum Keys {
     Said(Vec<Span<'static>>),
 }
 
+/// The columns a typed line's text and cursor keep on the keys row, however long the question.
+const TYPED_ROOM: usize = 12;
+
 /// The keys row when it's the hints, as drawn: made once while the keys, where the player is, the
 /// hints setting, the chip, the width and how it looks stay as they are.
 pub struct HintsRow {
@@ -97,21 +100,32 @@ impl Widget for &Footer {
             super::spread(left, self.place.clone(), area.width).render(status, buf);
         }
         let keys = *rows.last().unwrap_or(&area);
-        let asked = match &self.keys {
+        // The hints row comes made, its chip and all, so a hints frame builds nothing here.
+        let spans = match &self.keys {
             Keys::Hints(row) => return (&row.line).render(keys, buf),
-            Keys::Typed { asked, .. } | Keys::Said(asked) => asked,
+            Keys::Said(said) => {
+                let mut spans = lead(self.mode);
+                spans.extend(said.iter().cloned());
+                spans
+            }
+            Keys::Typed { asked, typed, after } => {
+                let mut spans = lead(self.mode);
+                let cursor = Span::styled(icons::CURSOR.get(), fg(theme::current().accent));
+                // The question is cut short first, so what's typed and its cursor keep their room
+                // even when the question (a track's full name, say) is as wide as the row.
+                let used: usize = spans.iter().map(Span::width).sum();
+                let kept = (typed.width() + cursor.width()).min(TYPED_ROOM);
+                spans.extend(fit(asked.clone(), width.saturating_sub(used + kept)));
+                // What's typed keeps its end in view, its cursor after it, then what follows if it fits.
+                let used: usize = spans.iter().map(Span::width).sum();
+                let room = width.saturating_sub(used + cursor.width());
+                spans.push(Span::styled(typed_tail(typed, room).to_string(), bold(theme::current().text)));
+                spans.push(cursor);
+                let used: usize = spans.iter().map(Span::width).sum();
+                spans.extend(fit(after.clone(), width.saturating_sub(used)));
+                spans
+            }
         };
-        let mut spans = lead(self.mode);
-        spans.extend(asked.iter().cloned());
-        if let Keys::Typed { typed, after, .. } = &self.keys {
-            // What's typed keeps its end in view, its cursor after it, then what follows if it fits.
-            let used: usize = spans.iter().map(Span::width).sum();
-            let room = width.saturating_sub(used + 1);
-            spans.push(Span::styled(typed_tail(typed, room).to_string(), bold(theme::current().text)));
-            spans.push(Span::styled(icons::CURSOR.get(), fg(theme::current().accent)));
-            let used: usize = spans.iter().map(Span::width).sum();
-            spans.extend(fit(after.clone(), width.saturating_sub(used)));
-        }
         Line::from(fit(spans, width)).render(keys, buf);
     }
 }

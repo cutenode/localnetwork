@@ -26,8 +26,8 @@ const DJ_PERFORMER = `at://${DJ}/${COLLECTION.profile}/self`;
 const BERLIN = { city: 'Berlin', country: 'DE', latE6: 52_520_000, lngE6: 13_405_000 };
 
 /**
- * A DJ the root lists, with their profile, the root's calendar event, and the DJ's stats, a set and a show: what each
- * test's old instance holds, so every query has something to ask about.
+ * A DJ the root lists, with their profile, the root's calendar event, and the DJ's stats, a set and a show with its
+ * event: what each test's old instance holds, so every query has something to ask about.
  */
 const records = await Promise.all([
 	event(DJ, COLLECTION.profile, 'self', {
@@ -46,6 +46,12 @@ const records = await Promise.all([
 	event(DJ, COLLECTION.djSet, '3kset00000001', {
 		date: '2026-01-01',
 		tracks: [{ trackName: 'One', artist: 'A' }],
+		createdAt
+	}),
+	event(DJ, CALENDAR_EVENT, '3kshow0000001', {
+		name: 'Night Shift live',
+		startsAt: '2099-01-01T20:00:00.000Z',
+		locations: [{ $type: 'community.lexicon.location.geo', latitude: '52.52', longitude: '13.405' }],
 		createdAt
 	}),
 	event(DJ, COLLECTION.show, '3kshow0000001', {

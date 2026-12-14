@@ -5,7 +5,8 @@ import type { LexiconDoc } from '@atproto/lexicon';
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { COLLECTION, PERMISSIONS } from '#lib/nsid.ts';
+import { capabilitiesFor, isRole, ROLES, SPACE_KINDS } from '#lib/capabilities.ts';
+import { COLLECTION, NS, PERMISSIONS } from '#lib/nsid.ts';
 import { LEXICON_FILES } from '../../../../scripts/lib/lexicon-files.ts';
 import { DEMO_DJ_SETS } from '../../../../scripts/seed-data.ts';
 import {
@@ -247,6 +248,27 @@ describe('validateRecord', () => {
 	});
 });
 
+describe('the role record', () => {
+	const roles = SPACE_KINDS.flatMap((kind) =>
+		Object.keys(ROLES[kind]).flatMap((role) => (isRole(kind, role) ? [{ kind, role }] : []))
+	);
+
+	// A group role's ID follows label value syntax and is at least 3 characters (org.atgrp.role).
+	it.each(roles)(
+		'keeps $kind $role under an ID a group host takes, with its starting capabilities',
+		({ kind, role }) => {
+			expect(role).toMatch(/^[a-z-]{3,}$/);
+			expect(validateRecord(`${NS}.role`, { capabilities: capabilitiesFor(kind, role) })).toMatchObject({
+				$type: `${NS}.role`
+			});
+		}
+	);
+
+	it('needs the capabilities, which are all a role record holds', () => {
+		expect(() => validateRecord(`${NS}.role`, {})).toThrow('must have the property "capabilities"');
+	});
+});
+
 describe('REFERENCED_DOCS', () => {
 	it("holds every other authority's lexicon ours refer to", () => {
 		const ids = new Set<string>(REFERENCED_DOCS.map((doc) => doc.id));
@@ -254,6 +276,15 @@ describe('REFERENCED_DOCS', () => {
 
 		expect(refs.length).toBeGreaterThan(0);
 		expect(refs.flatMap(([, nsid]) => (ids.has(nsid) ? [] : [nsid]))).toEqual([]);
+	});
+
+	it("validates a group's memberships as Atmosphere groups defines them", () => {
+		const membership = { roles: ['member'], createdAt: '2026-12-14T12:00:00.000Z' };
+
+		expect(validateRecord('org.atgrp.membership', membership)).toMatchObject({ $type: 'org.atgrp.membership' });
+		expect(() => validateRecord('org.atgrp.membership', { roles: ['member'] })).toThrow(
+			'must have the property "createdAt"'
+		);
 	});
 
 	it('validates the records that use them as their authorities define them', () => {

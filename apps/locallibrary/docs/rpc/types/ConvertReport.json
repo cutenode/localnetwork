@@ -1,0 +1,64 @@
+{
+  "type": "object",
+  "properties": {
+    "tracks": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "playlists": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "history_playlists": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "artwork": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "tagged_tracks": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Tracks with My Tags in the converted database's tags (that gained some, when adding)."
+    },
+    "cues": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "OneLibrary cue rows made from analysis files."
+    },
+    "backup": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "fingerprint": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Hash"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "tracks",
+    "playlists",
+    "history_playlists",
+    "artwork",
+    "tagged_tracks",
+    "cues",
+    "backup",
+    "fingerprint"
+  ],
+  "description": "What a conversion made (added, when the drive had the database: see [`ConvertPlan::adds`])."
+}

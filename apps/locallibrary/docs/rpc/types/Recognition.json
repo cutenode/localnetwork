@@ -1,0 +1,44 @@
+{
+  "type": "object",
+  "properties": {
+    "snapshot": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SnapshotMatch"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Its library state is a stored snapshot."
+    },
+    "drive_by_content": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RegisteredRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A registered drive last seen holding exactly this state."
+    },
+    "drive_by_hardware": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RegisteredRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A registered drive last seen on this disk (same serial number)."
+    }
+  },
+  "required": [
+    "snapshot",
+    "drive_by_content",
+    "drive_by_hardware"
+  ],
+  "description": "What an unadopted (or re-identified) drive matches."
+}

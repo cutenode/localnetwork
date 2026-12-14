@@ -1,0 +1,5 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "description": "No parameters: `{}`, or none."
+}

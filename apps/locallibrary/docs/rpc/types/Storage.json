@@ -1,0 +1,15 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "keychain",
+      "description": "macOS Keychain, Windows Credential Manager, or the Secret Service on Linux."
+    },
+    {
+      "type": "string",
+      "const": "file",
+      "description": "Files in the store folder, readable only by you (`atmosphere-session.json`,\n`secrets/plugins/<id>.json`): for computers without a keychain (a Linux server without a\ndesktop session)."
+    }
+  ],
+  "description": "Where secrets are kept."
+}

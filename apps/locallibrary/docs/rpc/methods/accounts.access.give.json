@@ -1,0 +1,12 @@
+{
+  "name": "accounts.access.give",
+  "kind": "immediate",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/GiveAccess"
+  },
+  "result": {
+    "$ref": "#/$defs/Access"
+  }
+}

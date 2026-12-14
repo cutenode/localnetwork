@@ -1,0 +1,32 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "entry": {
+      "$ref": "#/$defs/SetEntryOutput"
+    },
+    "started": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "stopped": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "player": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The player it was played on (`3`), when the log says."
+    }
+  },
+  "required": [
+    "entry",
+    "started"
+  ],
+  "description": "One play in an imported log."
+}

@@ -1,0 +1,36 @@
+{
+  "type": "object",
+  "properties": {
+    "file": {
+      "$ref": "#/$defs/SettingsFile",
+      "description": "The file the byte is in."
+    },
+    "offset": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Offset in the file's data section (after the 104-byte header)."
+    },
+    "value": {
+      "type": "integer",
+      "format": "uint8",
+      "minimum": 0,
+      "maximum": 255,
+      "description": "The byte in the file."
+    },
+    "expected": {
+      "type": "integer",
+      "format": "uint8",
+      "minimum": 0,
+      "maximum": 255,
+      "description": "What rekordbox 6 writes there."
+    }
+  },
+  "required": [
+    "file",
+    "offset",
+    "value",
+    "expected"
+  ],
+  "description": "A data byte of a settings file that no known setting covers."
+}

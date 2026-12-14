@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "properties": {
+    "uri": {
+      "type": "string"
+    },
+    "cid": {
+      "type": "string",
+      "description": "The version the directory has."
+    },
+    "value": {
+      "description": "The record as its collection's record script kept it, which may leave fields out and add\nits own."
+    }
+  },
+  "required": [
+    "uri",
+    "cid",
+    "value"
+  ],
+  "description": "A record as the directory has it."
+}

@@ -1,0 +1,32 @@
+{
+  "type": "object",
+  "properties": {
+    "snapshot": {
+      "$ref": "#/$defs/SnapshotInfo"
+    },
+    "reasons": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/KeepReason"
+      }
+    },
+    "drives": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "With `drive`: the drives last seen holding it."
+    },
+    "history": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "With `history`: the history lists no newer kept snapshot holds."
+    }
+  },
+  "required": [
+    "snapshot",
+    "reasons"
+  ]
+}

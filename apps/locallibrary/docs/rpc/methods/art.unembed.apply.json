@@ -1,0 +1,21 @@
+{
+  "name": "art.unembed.apply",
+  "kind": "apply",
+  "pair": "art.unembed.plan",
+  "operation": "art.unembed",
+  "long_running": false,
+  "destructive": true,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/UnembedRequest"
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/UnembedReport"
+  }
+}

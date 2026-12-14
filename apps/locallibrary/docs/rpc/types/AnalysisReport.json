@@ -1,0 +1,60 @@
+{
+  "type": "object",
+  "properties": {
+    "analyzed": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Tracks with an analysis (kept from before, or new)."
+    },
+    "decoded": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Analysed just now (the rest were kept from before)."
+    },
+    "failed": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TrackFailure"
+      },
+      "description": "Tracks whose audio couldn't be analysed."
+    },
+    "tempo": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TempoFinding"
+      }
+    },
+    "key": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/KeyFinding"
+      }
+    },
+    "loudness": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/LoudnessFinding"
+      }
+    },
+    "median_lufs": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double",
+      "description": "The median integrated loudness of the analysed tracks (LUFS)."
+    }
+  },
+  "required": [
+    "analyzed",
+    "decoded",
+    "failed",
+    "tempo",
+    "key",
+    "loudness",
+    "median_lufs"
+  ],
+  "description": "Tracks whose stored tempo or key the estimates question, and tracks whose level may be a\nproblem."
+}

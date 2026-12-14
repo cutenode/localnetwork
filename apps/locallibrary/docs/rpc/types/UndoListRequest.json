@@ -1,0 +1,14 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "drive": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Only this drive [default: every mounted drive].",
+      "default": null
+    }
+  }
+}

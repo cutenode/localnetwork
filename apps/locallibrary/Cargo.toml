@@ -184,7 +184,7 @@ rekordbox-pdb.workspace = true
 image.workspace = true
 # Builds rekordbox-shaped collection databases (`master.db`) for `collection`'s tests.
 rusqlite.workspace = true
-# Checks the RPC sidecar's answers against its contract (docs/rpc/schema.json).
+# Checks the RPC sidecar's answers against its contract (docs/rpc/).
 jsonschema.workspace = true
 # For the library's test helpers the CLI's tests share (crates/locallibrary/tests/support): copying
 # drives with their files' modification times, and signing in as jacquard does.
@@ -208,6 +208,8 @@ loclib-rekordbox-db = { workspace = true, features = ["test-util"] }
 workspace = true
 
 [build-dependencies]
+# docs/rpc's files by path, for the release build's contract (src/rpc/contract/docs.rs).
+indexmap.workspace = true
 serde_json.workspace = true
 # Reads this manifest's dependencies, to check there's one for every plugin (build.rs).
 toml = { version = "1.1.6", default-features = false, features = ["std", "serde", "parse", "preserve_order"] }

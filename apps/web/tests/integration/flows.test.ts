@@ -342,7 +342,7 @@ describe('Local Network on a real atproto spaces network', () => {
 		// Writes reach HappyView over Jetstream, and each waits until HappyView serves it.
 		const ref = await net.app.shows.save(neon, djUri, { ...input, venue: 'Tresor', cancelled: false });
 		const listed = await net.app.shows.forPerformer(djUri);
-		expect(listed.map((show) => [show.uri, show.record.startsAt])).toEqual([[ref.uri, `${year}-11-07T23:00:00+01:00`]]);
+		expect(listed.map((show) => [show.uri, show.event.startsAt])).toEqual([[ref.uri, `${year}-11-07T23:00:00+01:00`]]);
 
 		const hamburg = { lat: 53.55, lng: 9.99 };
 		const following = await net.app.shows.upcoming({ follower: pat.did, near: hamburg, sort: 'distance' });

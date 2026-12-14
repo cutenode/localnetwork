@@ -1,0 +1,21 @@
+{
+  "name": "settings.import_published.apply",
+  "kind": "apply",
+  "pair": "settings.import_published.plan",
+  "operation": "settings.import_published",
+  "long_running": false,
+  "destructive": true,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/ImportPublishedSettings"
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/SettingsProfile"
+  }
+}

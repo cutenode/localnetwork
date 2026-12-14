@@ -5,7 +5,7 @@
 	import { listedEvent } from '#lib/testing/listed-events.ts';
 	import { phone } from '#lib/testing/viewports.ts';
 	import { djLink, showOf } from '#lib/testing/shows.ts';
-	import type { ShowView } from '#lib/types.ts';
+	import type { ShowEvent, ShowView } from '#lib/types.ts';
 	import FollowButton from './FollowButton.page-only.svelte';
 	import ShowForm from './ShowForm.svelte';
 	import ShowList from './ShowList.svelte';
@@ -15,7 +15,7 @@
 
 	const tide = djLink('did:plc:neon', 'neon.test', 'Neon Tide');
 
-	const show = (rkey: string, record: Partial<ShowView['record']>, extra: Partial<ShowView> = {}): ShowView => showOf(rkey, extra.performer ?? tide, record, extra);
+	const show = (rkey: string, event: Partial<ShowEvent>, extra: Partial<ShowView> = {}): ShowView => showOf(rkey, extra.performer ?? tide, event, extra);
 
 	const shows = [
 		show('a', {}, { distanceKm: 2.4 }),
@@ -34,6 +34,9 @@
 		listedEvent('3mgone', { name: 'Called Off', startsAt: '2026-11-22T23:00:00+01:00', status: EVENT_STATUS.cancelled, distanceKm: 1.5 }),
 		shows[3]
 	];
+
+	/** Nearest first, as a search near a place sorts them, so their nights aren't in order and each says its own. */
+	const nearest = [...withEvents].sort((a, b) => (a.distanceKm ?? 0) - (b.distanceKm ?? 0));
 
 	const empty = { title: 'Nothing on near Berlin yet', body: 'Try a wider radius, or look everywhere.' };
 
@@ -54,6 +57,10 @@
 </script>
 
 <Story name="Near a city" args={{ shows, empty }} />
+
+<Story name="Nearest first" args={{ shows: nearest, nearest: true, empty }} />
+
+<Story name="Nearest first on a phone" args={{ shows: nearest, nearest: true, empty }} globals={phone} />
 
 <Story name="Near a city, light" args={{ shows, empty }} beforeEach={light} />
 

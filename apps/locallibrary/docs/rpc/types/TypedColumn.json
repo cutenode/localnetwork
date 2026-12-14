@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Its heading."
+    },
+    "kind": {
+      "$ref": "#/$defs/ColumnKind",
+      "description": "What its cells are: `text` unless it says.",
+      "default": "text"
+    },
+    "unit": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "What a `number` column's numbers are in (`BPM`), said after each."
+    }
+  },
+  "required": [
+    "name",
+    "kind"
+  ],
+  "description": "A column and what its cells are."
+}

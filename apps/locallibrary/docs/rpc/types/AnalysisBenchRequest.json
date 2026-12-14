@@ -1,0 +1,38 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "drive": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "A drive (or library) whose stored keys and tempos are scored too, and whose tracks are\nanalysed when no `audio` folder is given.",
+      "default": null
+    },
+    "keys": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Key annotations: GiantSteps Key's `annotations/key` folder (`<id>.LOFI.key` files), or the\nGiantSteps MTG Key dataset's `annotations.txt` (its tracks with one key at confidence 2).",
+      "default": null
+    },
+    "tempos": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Tempo annotations: GiantSteps Tempo's `annotations/tempo` or `annotations_v2/tempo` folder\n(`<id>.LOFI.bpm` files).",
+      "default": null
+    },
+    "audio": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The datasets' audio to analyse. Without it, the drive's tracks are.",
+      "default": null
+    }
+  }
+}
