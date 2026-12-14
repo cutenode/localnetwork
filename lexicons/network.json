@@ -15,7 +15,12 @@
     "community.lexicon.location.geo",
     "community.lexicon.location.hthree",
     "dev.keytrace.claim",
-    "dev.keytrace.signature"
+    "dev.keytrace.signature",
+    "org.atgrp.about",
+    "org.atgrp.declaration",
+    "org.atgrp.membership",
+    "org.atgrp.policy",
+    "org.atgrp.role"
   ],
   "resolutions": {
     "app.bsky.actor.profile": {
@@ -77,6 +82,26 @@
     "dev.keytrace.signature": {
       "uri": "at://did:plc:hcwfdlmprcc335oixyfsw7u3/com.atproto.lexicon.schema/dev.keytrace.signature",
       "cid": "bafyreifv2ulbmud5w2slyhfqobjief5t47p3rwgmcigejgoi6kouya25sy"
+    },
+    "org.atgrp.about": {
+      "uri": "at://did:plc:4pt2cnpyvfgn5b7uxwn2shwv/com.atproto.lexicon.schema/org.atgrp.about",
+      "cid": "bafyreiadrbpkxlakvuavgz6h4eu5n2aptnai2n4h5nf3n6popqd5geqacm"
+    },
+    "org.atgrp.declaration": {
+      "uri": "at://did:plc:4pt2cnpyvfgn5b7uxwn2shwv/com.atproto.lexicon.schema/org.atgrp.declaration",
+      "cid": "bafyreidlrcmlw6cm5nomhplosjw6ojxwgqnfd4lhyyncjklqpn65ev74cm"
+    },
+    "org.atgrp.membership": {
+      "uri": "at://did:plc:4pt2cnpyvfgn5b7uxwn2shwv/com.atproto.lexicon.schema/org.atgrp.membership",
+      "cid": "bafyreigeerg7bxchflalwof2y2gutus3iahsbytskbpunzqxvkme5wisz4"
+    },
+    "org.atgrp.policy": {
+      "uri": "at://did:plc:4pt2cnpyvfgn5b7uxwn2shwv/com.atproto.lexicon.schema/org.atgrp.policy",
+      "cid": "bafyreihcw2dmbtvjb6rbj7qfkudwsmhxtsxfxsjviizk5jxnxv2n54c3hm"
+    },
+    "org.atgrp.role": {
+      "uri": "at://did:plc:4pt2cnpyvfgn5b7uxwn2shwv/com.atproto.lexicon.schema/org.atgrp.role",
+      "cid": "bafyreiaxqi5glvjeqswoayzlxtdrgwnfn6qsdhuwy52lc23r7udo33melu"
     }
   }
 }

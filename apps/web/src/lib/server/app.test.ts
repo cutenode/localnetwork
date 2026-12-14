@@ -31,13 +31,14 @@ const BUGS = `at://${NEON}/app.userinput.space/bugs`;
 /** Every collection the app re-reads (refreshTargets), each with the record script a deploy left on HappyView. */
 const RECORD_SCRIPTS = [
 	...DJ_COLLECTIONS,
-	'app.bsky.graph.follow',
 	VERIFICATION,
 	COLLECTION.listingProfile,
 	COLLECTION.listing,
 	COLLECTION.performerFormerly,
 	COLLECTION.performerUnclaimed,
-	'app.userinput.space'
+	'app.userinput.space',
+	'app.bsky.graph.follow',
+	COLLECTION.follow
 ].map((collection) => ({
 	id: `record.index:${collection}`,
 	script_type: 'typescript',
@@ -423,7 +424,8 @@ describe('syncDirectory', () => {
 			expect.arrayContaining([
 				`happyview_refreshed:${COLLECTION.djSet}`,
 				`happyview_refreshed:${VERIFICATION}`,
-				'happyview_refreshed:app.userinput.space'
+				'happyview_refreshed:app.userinput.space',
+				`happyview_refreshed:${COLLECTION.follow}`
 			])
 		);
 

@@ -53,7 +53,7 @@ The rest depends on what you touch. CI pins each version below, and an older one
 | Go 1.27.3 | goat, which `pnpm lexicons:goat` runs with `go run` | `brew install go` |
 | actionlint 1.7.12 and zizmor 1.31.1 | the workflows | `brew install actionlint zizmor` |
 | cargo-nextest 0.9.148, cargo-shear 1.14.0 and dist 0.33.0 | `pnpm verify:rust` | `cargo binstall cargo-nextest@0.9.148 cargo-shear@1.14.0 cargo-dist@0.33.0` |
-| cargo-llvm-cov 0.9.1, cargo-deny 0.20.2 and cargo-about 0.9.3 | coverage, the dependency checks and the third-party notices | `cargo binstall cargo-llvm-cov@0.9.1 cargo-deny@0.20.2 cargo-about@0.9.3` |
+| cargo-llvm-cov 0.9.4, cargo-deny 0.20.2 and cargo-about 0.9.3 | coverage, the dependency checks and the third-party notices | `cargo binstall cargo-llvm-cov@0.9.4 cargo-deny@0.20.2 cargo-about@0.9.3` |
 | The Windows target and MinGW | clippy for the Windows code | `rustup target add x86_64-pc-windows-gnu`, then `brew install mingw-w64` (or `gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64` on Debian and Ubuntu) |
 | ALSA and SQLCipher | locallibrary's player and its SQLCipher tests (ALSA is Linux only) | `brew install sqlcipher`, or `libasound2-dev sqlcipher` on Debian and Ubuntu |
 | valgrind | `tools/budgets/cachegrind.test.ts`, which skips without it (Linux only) | `valgrind` on Debian and Ubuntu |
@@ -192,7 +192,7 @@ On a pull request, a change to the website's `src/lib` runs its e2e, Lighthouse 
 
 The slow suites run weekly in the `*-scheduled.yml` workflows, each skipping the week when nothing it tests changed since its last run that passed, and you can start them on any branch from the Actions tab. A weekly run that fails, or passes with something worth a look (a drop in fuzz coverage), opens an issue labelled `scheduled-failure`, and the next weekly run that passes with nothing to say closes it.
 
-Railway deploys `main` to production once its checks pass. A deploy it skips or that fails opens a "Production deploy skipped or failed" issue (`deploy-status.yml`), or comments on the one already open, and the next deploy that goes out closes it. A deploy reported cancelled or failed after a newer commit's deploy already went out opens nothing, since production already runs its changes. Until then the site keeps serving the last deploy that succeeded.
+Railway deploys `main` to production once its checks pass. A deploy it skips or that fails opens a "Production deploy skipped or failed" issue (`deploy-status.yml`), or comments on the one already open, and the next deploy that goes out closes it. A deploy reported cancelled or failed after a newer commit's deploy already went out opens nothing, since production already runs its changes. An hourly check reports a deploy still pending after half an hour the same way, once, unless a newer commit's deploy has reported since. Until then the site keeps serving the last deploy that succeeded.
 
 On a pull request, each tool's workflow keeps one comment up to date with its coverage: the Rust workspace's, with the Hegel property tests' alone beside it and the fuzz targets' the change reaches, and the website's and the extension's against `main`, with each changed file's. The website's and the extension's comments also show how the change moves what they ship against `main`: the website's client JavaScript and CSS, and the extension's zip. A pull request from a fork can't be commented on, so it finds the same in the run's summary. The website's Lighthouse scores are in the run's summary too, when the change touches what its pages are built from.
 

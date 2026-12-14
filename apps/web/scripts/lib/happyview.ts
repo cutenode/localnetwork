@@ -158,7 +158,7 @@ export async function startHappyView(options: {
 
 		containers.push(happyView);
 
-		await waitForHealth(url, happyView.getId());
+		await waitForHealth(`${url}/health`, happyView.getId());
 
 		const admin = await adminSession(url, sessionSecret);
 
@@ -281,12 +281,15 @@ type AdminBody =
 	| { key: string; value: string }
 	| { name: string; permissions: string[] };
 
-/** Waits for HappyView's /health, which host networking keeps testcontainers' HTTP wait from reaching. */
-async function waitForHealth(url: string, id: string): Promise<void> {
+/**
+ * Waits for the container `id` to answer `url`, with its last lines of output if it doesn't within 30s. Host networking
+ * keeps testcontainers' HTTP wait from reaching it.
+ */
+export async function waitForHealth(url: string, id: string): Promise<void> {
 	const deadline = Date.now() + 30_000;
 
 	while (Date.now() < deadline) {
-		const healthy = await fetch(`${url}/health`).then(
+		const healthy = await fetch(url).then(
 			(response) => response.ok,
 			() => false
 		);
@@ -295,7 +298,7 @@ async function waitForHealth(url: string, id: string): Promise<void> {
 		await sleep(100);
 	}
 
-	throw new Error(`HappyView did not answer ${url}/health within 30s:\n${await docker('logs', '--tail', '20', id)}`);
+	throw new Error(`Container ${id} did not answer ${url} within 30s:\n${await docker('logs', '--tail', '20', id)}`);
 }
 
 async function freePort(): Promise<number> {

@@ -1,9 +1,11 @@
 import { cidForLex } from '@atproto/lex-cbor';
 import { jsonToLex } from '@atproto/lex-json';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { CALENDAR_EVENT, COLLECTION, DIRECTORY } from '#lib/nsid.ts';
 import type { JsonRecord } from '../../src/lib/server/atproto/repo-client.ts';
 import { HappyViewClient } from '../../src/lib/server/happyview/client.ts';
+import { FOLLOWS } from '../../src/lib/server/happyview/refresh.ts';
 import { FakeHappyView, type RecordEvent } from '../../src/lib/server/testing/happyview.ts';
 import { compare, type ParityCase, parityCases, syncLikeTheApp } from './happyview-parity.ts';
 import { PROJECT, projectHandlers } from './happyview-project.ts';
@@ -11,6 +13,9 @@ import { PROJECT, projectHandlers } from './happyview-project.ts';
 const ROOT = 'did:plc:root';
 
 const DJ = 'did:plc:dj';
+
+/** Someone who follows the DJ, whom nothing else lists. */
+const FAN = 'did:plc:fan';
 
 const { collections, queries } = projectHandlers(PROJECT);
 
@@ -58,8 +63,15 @@ const records = await Promise.all([
 		performer: DJ_PERFORMER,
 		event: { uri: `at://${DJ}/${CALENDAR_EVENT}/3kshow0000001`, cid: 'bafyreievent' },
 		createdAt
-	})
+	}),
+	// And a fan's follow of the DJ, which only a re-read of every account that follows anyone brings back.
+	event(FAN, COLLECTION.follow, '3kfollow00001', { subject: DJ_PERFORMER, createdAt })
 ]);
+
+/** The accounts holding records of `collection`, as the relay lists them. */
+const relay = (collection: string) => [
+	...new Set(records.filter((record) => record.collection === collection).map((record) => record.did))
+];
 
 /** A HappyView that has already indexed `records`. */
 async function indexed(): Promise<FakeHappyView> {
@@ -129,18 +141,49 @@ describe('happyview parity', () => {
 
 		fresh.repo = (did, collection) =>
 			records.filter((record) => record.did === did && record.collection === collection);
+		fresh.relay = relay;
 
 		const next = client(fresh);
 
 		const before = await compare(cases, old, next);
 		expect(before.map(({ name }) => name)).toEqual(
-			expect.arrayContaining(['getStats', 'searchPerformers', 'listShows', 'listRecords'])
+			expect.arrayContaining(['getStats', 'searchPerformers', 'listShows', 'listRecords', 'getFollowStatus'])
 		);
 		expect(before[0].diff).toContain('Expected values to be strictly deep-equal');
 
 		const statuses = await syncLikeTheApp(next, { rootDid: ROOT, waitMs: 1_000 });
 		expect(Object.keys(statuses)).toEqual(['completed']);
 		expect(await compare(cases, old, next)).toEqual([]);
+	});
+
+	it('asks for the follows once every other re-read has finished, since a follow is kept only after what it follows', async () => {
+		const fresh = new FakeHappyView(ROOT);
+		fresh.repo = (did, collection) =>
+			records.filter((record) => record.did === did && record.collection === collection);
+		fresh.relay = relay;
+		/** Each re-read as HappyView was asked for it and as it finished, in order. */
+		const steps: { step: 'asked' | 'finished'; collection: string }[] = [];
+
+		const next = client({
+			fetch: async (input, init) => {
+				const request = new Request(input, init);
+
+				if (new URL(request.url).pathname !== '/admin/backfill') return fresh.fetch(request);
+				const { collection } = z.object({ collection: z.string() }).parse(await request.clone().json());
+				steps.push({ step: 'asked', collection });
+				const response = await fresh.fetch(request);
+				steps.push({ step: 'finished', collection });
+
+				return response;
+			}
+		});
+
+		await syncLikeTheApp(next, { rootDid: ROOT, waitMs: 1_000 });
+		const firstFollow = steps.findIndex(({ step, collection }) => step === 'asked' && FOLLOWS.has(collection));
+		const lastOther = steps.findLastIndex(({ step, collection }) => step === 'finished' && !FOLLOWS.has(collection));
+
+		expect(steps.filter(({ step, collection }) => step === 'asked' && FOLLOWS.has(collection))).toHaveLength(2);
+		expect(firstFollow).toBeGreaterThan(lastOther);
 	});
 
 	it('counts a re-read that fails, and a query that fails on one side only, as results rather than stopping', async () => {

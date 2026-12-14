@@ -50,6 +50,7 @@ unlisted := {
 	"pnpm exec vitest run --project storybook-phone --project storybook-tui-phone": "test:storybook's phone-width stories, which test:coverage leaves out",
 	"pnpm test:e2e --project \"$PROJECT\"": "test:e2e, for each browser CONTRIBUTING names",
 	"Pull the HappyView and Postgres images": "the tests pull them as they start",
+	"Cache the HappyView plugins": "the tests download them as they start",
 	"./.github/actions/budget-base": "the base and Budget-Raise lines the budgets check against on CI's runners (Gates)",
 	"sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0": "Ubuntu's runners need it for Chrome's sandbox",
 	"docker/setup-buildx-action": "it sets up the image build test:docker runs against",
