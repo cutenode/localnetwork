@@ -121,7 +121,7 @@ fn bar_one_and_the_tempo_move_and_r_puts_them_back() {
     assert_eq!(last_message(&app), "the beat grid is as it was: nothing to save");
 }
 
-/// Esc saves the grid as `g` does, before it does anything else.
+/// Esc saves the grid as `g` does, before it closes or leaves anything (player mode stays).
 #[test]
 fn esc_saves_the_grid() {
     let (_dir, root) = demo_drive();
@@ -189,5 +189,20 @@ fn a_grid_left_behind_waits_for_an_open_dialog() {
     app.modal = None;
     app.grid_edit_left_behind();
     assert!(app.grid_edit.is_none() && app.grid_saving.is_some(), "saved once it's closed");
+    save(&mut app);
+}
+
+/// Waiting to quit after a write, esc stays first, as everywhere, and the grid is still edited;
+/// esc again saves it.
+#[test]
+fn esc_stays_before_it_saves_the_grid() {
+    let (_dir, root) = demo_drive();
+    let mut app = playing_on_drive(&root, 0);
+    press(&mut app, "g<");
+    app.quit_after_write = true;
+    key(&mut app, KeyCode::Esc);
+    assert!(!app.quit_after_write && app.grid_edit.is_some(), "{}", last_message(&app));
+    key(&mut app, KeyCode::Esc);
+    assert!(app.grid_edit.is_none());
     save(&mut app);
 }
