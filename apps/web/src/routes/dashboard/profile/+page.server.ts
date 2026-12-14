@@ -64,8 +64,8 @@ export const actions: Actions = {
 				const previous = await app.profiles.get(viewer.did);
 				const profile = await parseProfileForm(form, previous?.record);
 				// Only a form that can change them has the field; Bluesky takes up to 20.
-				const pronouns = form.has('pronouns') ? limit('Pronouns', optionalText(form, 'pronouns', 200), 20) : null;
-				const bluesky = pronouns === null ? null : await app.profiles.blueskyPrefill(viewer.did);
+				const pronouns = limit('Pronouns', optionalText(form, 'pronouns', 200), 20);
+				const bluesky = form.has('pronouns') ? await app.profiles.blueskyPrefill(viewer.did) : null;
 				await app.profiles.save(viewer, { ...profile, swap });
 
 				if (bluesky && pronouns !== bluesky.pronouns) await app.profiles.saveBlueskyPronouns(viewer.did, pronouns);
