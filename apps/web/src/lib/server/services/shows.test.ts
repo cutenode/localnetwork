@@ -590,10 +590,13 @@ describe('shows and follows', () => {
 			await t.shows.save(me, dj, input({ name: 'Written again' }), await opened(rkey));
 			expect((await t.shows.forPerformer(dj)).map((show) => show.event.name)).toEqual(['Written again']);
 
-			// A show the directory holds that its lexicon doesn't allow is neither listed nor opened.
+			// A show the directory holds that its lexicon doesn't allow is neither listed nor opened, though its event reads.
 			const broken = { ...record(DJ, COLLECTION.show, ref.uri), createdAt: 'soon' };
-			const cid = await recordCid(broken);
-			await t.happyView.seed([{ did: DJ, collection: COLLECTION.show, rkey: 'broken', cid, record: broken }]);
+			const written = record(DJ, CALENDAR_EVENT, ref.uri)!;
+			await t.happyView.seed([
+				{ did: DJ, collection: CALENDAR_EVENT, rkey: 'broken', cid: await recordCid(written), record: written },
+				{ did: DJ, collection: COLLECTION.show, rkey: 'broken', cid: await recordCid(broken), record: broken }
+			]);
 			expect((await t.shows.forPerformer(dj)).map((show) => show.uri)).toEqual([ref.uri]);
 			expect(await t.shows.values(me, dj, 'broken')).toBeNull();
 		});
@@ -633,6 +636,10 @@ describe('shows and follows', () => {
 
 			const scripted = showEvent(event({ uris: [{ uri: 'JavaScript:alert(1)', name: 'Tickets' }] }));
 			expect(scripted).not.toHaveProperty('tickets');
+
+			const [address, geo] = event().locations;
+			const inState = showEvent(event({ locations: [{ ...address, region: 'Berlin' }, geo] }));
+			expect(inState?.location).toEqual({ city: 'Berlin', region: 'Berlin', country: 'DE', ...BERLIN });
 		});
 
 		it("reads no show from an event its lexicon doesn't allow, or without a name that fits, a start, a city or coordinates on Earth", () => {
