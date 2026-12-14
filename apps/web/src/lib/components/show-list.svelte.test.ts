@@ -35,16 +35,34 @@ describe('ShowList', () => {
 		await expect.element(winter.getByRole('link', { name: 'Tresor' })).toHaveAttribute('href', '/venue/3tresor/tresor');
 		await expect
 			.element(winter)
-			.toMatchTextContent(/Waiting for the venue.*23:00 to 06:00\s*·\s*Tresor, Berlin\s*·\s*1\.5 km\s*Tickets/);
+			.toMatchTextContent(
+				/Waiting for the venue\s*(\w{3} \d+ \w{3}, )?Tresor, Berlin, 23:00 to 06:00, 1\.5 km\s*Night Shift\s*Tickets/
+			);
 		await expect.element(row('New Year')).toMatchTextContent(/New Year\s*New date\s*Confirmed/);
 		// A show names its performer, linking their page, and its venue, with no link of its own and no standing.
 		await expect
 			.element(row('Tidal Hours'))
-			.toMatchTextContent(/Tidal Hours\s*Neon Tide\s*23:00\s*·\s*Halle Nord, Berlin$/);
+			.toMatchTextContent(/Tidal Hours\s*(\w{3} \d+ \w{3}, )?Halle Nord, Berlin, 23:00\s*Neon Tide$/);
 		await expect
 			.element(row('Tidal Hours').getByRole('link', { name: 'Neon Tide' }))
 			.toHaveAttribute('href', '/@neon.test');
 		expect(row('Tidal Hours').getByRole('link', { name: 'Tidal Hours' }).elements()).toHaveLength(0);
+	});
+
+	it('groups shows soonest first under their nights, and gives each its own night when they are nearest first', async () => {
+		const soon = listedEvent('3msoon', { name: 'Soon', startsAt: '2026-11-07T23:00:00+01:00' });
+		const later = listedEvent('3mlater', { name: 'Later', startsAt: '2026-11-08T23:00:00+01:00' });
+
+		const { rerender } = await render(ShowList, { shows: [soon, later], empty });
+
+		await expect.element(page.getByRole('heading', { level: 3, name: '7 Saturday November' })).toBeInTheDocument();
+		await expect.element(page.getByRole('heading', { level: 3, name: '8 Sunday November' })).toBeInTheDocument();
+		expect(page.getByText('Sat 7 Nov').elements()).toHaveLength(0);
+
+		await rerender({ shows: [later, soon], empty });
+
+		expect(page.getByRole('heading', { level: 3 }).elements()).toHaveLength(0);
+		await expect.element(page.getByText('Sat 7 Nov')).toHaveAttribute('datetime', soon.startsAt);
 	});
 
 	it("gives the viewer's own show with no tickets just its edit link", async () => {
