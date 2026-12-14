@@ -200,7 +200,7 @@ pnpm dev
 
 From the repo root, `pnpm bootstrap:web` checks for hpy and Docker, then runs the install and `pnpm generate`, and writes hpy's types for the HappyView scripts.
 
-`pnpm dev` starts a local, spaces-enabled AT Protocol network (PLC directory + alpha PDS, root and demo accounts, published lexicons, listed demo DJs, and a stand-in for the userinput.app space that bug reports post to), a HappyView container on a Postgres one, fed by a local Jetstream stand-in, serving the HappyView project in `happyview/` (as `pnpm happyview:project` last wrote it) and the dashboard's record scripts, with the plugins `happyview/happyview.lock` pins (the first run downloads them into `node_modules/.cache`), and the app wired to them. It also writes `.env.local`. Open http://127.0.0.1:5173 and sign in with a handle. The PDS asks for the password:
+`pnpm dev` starts a local, spaces-enabled AT Protocol network (PLC directory + alpha PDS, root and demo accounts, published lexicons, listed demo DJs, and a stand-in for the userinput.app space that bug reports post to), a HappyView container on a Postgres one, fed by a local Jetstream stand-in, serving the HappyView project in `happyview/` (as `pnpm happyview:project` last wrote it) and the dashboard's record scripts, with the plugins `happyview/happyview.lock` pins (the first run downloads them into `node_modules/.cache`), [group-host](../../docs/adr/0022-acts-parties-and-venues-are-atmosphere-groups.md) at http://localhost:2584 over the same PLC and PDS (built from the commit ADR 0022 pins; the first run takes a few minutes), and the app wired to them. It also writes `.env.local`. Open http://127.0.0.1:5173 and sign in with a handle. The PDS asks for the password:
 
 | Handle      | Password    | Role                                                                                                                           |
 | ----------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------ |
@@ -219,8 +219,8 @@ The network is temporary; Ctrl-C stops it, and restarting resets everything (and
 
 | Script                              | What it does                                                                                                                                            |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm dev`                          | Local atproto network, HappyView, and the dev server                                                                                                    |
-| `pnpm dev:network` / `pnpm dev:app` | The network and HappyView only / the dev server only (reads `.env.local`)                                                                               |
+| `pnpm dev`                          | Local atproto network, HappyView, group-host, and the dev server                                                                                        |
+| `pnpm dev:network` / `pnpm dev:app` | The network, HappyView and group-host only / the dev server only (reads `.env.local`)                                                                   |
 | `pnpm generate`                     | The generated files the app reads (SvelteKit, Paraglide, flags, notification kinds, lexicon types, HappyView project); `pnpm install` runs it too       |
 | `pnpm build` / `pnpm start`         | Production build (adapter-node) / run it                                                                                                                |
 | `pnpm check`                        | `svelte-check` with TypeScript 6, after `pnpm lexicons:types`; a warning fails it                                                                       |

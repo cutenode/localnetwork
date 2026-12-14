@@ -174,7 +174,7 @@ export async function startHappyView(options: {
 			IMAGE
 		);
 
-		await waitForHealth(url, name);
+		await waitForHealth(`${url}/health`, name);
 
 		const admin = await adminSession(url, sessionSecret);
 
@@ -317,11 +317,12 @@ async function waitForPostgres(name: string, port: number): Promise<void> {
 	throw new Error(`Postgres did not take connections within 30s:\n${await docker('logs', '--tail', '20', name)}`);
 }
 
-async function waitForHealth(url: string, name: string): Promise<void> {
+/** Waits for the container `name` to answer `url`, with its last lines of output if it doesn't within 30s. */
+export async function waitForHealth(url: string, name: string): Promise<void> {
 	const deadline = Date.now() + 30_000;
 
 	while (Date.now() < deadline) {
-		const healthy = await fetch(`${url}/health`).then(
+		const healthy = await fetch(url).then(
 			(response) => response.ok,
 			() => false
 		);
@@ -330,7 +331,7 @@ async function waitForHealth(url: string, name: string): Promise<void> {
 		await sleep(100);
 	}
 
-	throw new Error(`HappyView did not answer ${url}/health within 30s:\n${await docker('logs', '--tail', '20', name)}`);
+	throw new Error(`${name} did not answer ${url} within 30s:\n${await docker('logs', '--tail', '20', name)}`);
 }
 
 async function freePort(): Promise<number> {

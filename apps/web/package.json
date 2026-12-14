@@ -11,8 +11,8 @@
 		"#notification-kinds": "./scripts/lib/kind-files.ts"
 	},
 	"scripts": {
-		"dev": "tsx scripts/dev-network.ts --app",
-		"dev:network": "tsx scripts/dev-network.ts",
+		"dev": "tsx scripts/dev-network.ts --app --group-host",
+		"dev:network": "tsx scripts/dev-network.ts --group-host",
 		"dev:app": "vite dev",
 		"build": "vite build",
 		"preview": "vite preview",
