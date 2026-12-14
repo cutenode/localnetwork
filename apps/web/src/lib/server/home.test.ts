@@ -2,8 +2,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { BookingRole } from '#lib/bookings.page-only.ts';
 import { HappyViewError } from '#lib/server/happyview/client.ts';
 import { silentLogger } from '#lib/server/logger.ts';
-import { ADMIN, DJ, pressKitServices, PROMOTER, STRANGER } from '#lib/server/testing/press-kits.ts';
+import { DJ, pressKitServices, PROMOTER, STRANGER } from '#lib/server/testing/press-kits.ts';
 import { writtenLog } from '#lib/server/testing/written-log.ts';
+import { showOf } from '#lib/testing/shows.ts';
 import type { BookingThreadView, PlannerShowView, RequestView, ShowView } from '#lib/types.ts';
 import { accessWaiting, needsCount, needsYou, nextNights, soon, withOthers, type NightWindow } from './home';
 
@@ -21,10 +22,28 @@ afterEach(async () => {
 	await f.t.db.destroy();
 });
 
+/** A list request of the DJ's that staff sent back, last changed `updatedAt`. */
+const sentBack = (updatedAt: string, rkey = '1'): RequestView => ({
+	uri: `at://request/${rkey}`,
+	cid: 'c',
+	rkey,
+	kind: 'list',
+	status: 'changes_requested',
+	requester: { did: DJ, handle: null },
+	repoDid: DJ,
+	venue: null,
+	performer: null,
+	record: { kind: 'list', createdAt: '2026-11-01T00:00:00.000Z' },
+	createdAt: '2026-11-01T00:00:00.000Z',
+	updatedAt,
+	decision: null,
+	deletedAt: null
+});
+
 const inquire = async (title: string, date?: string) =>
 	f.t.bookings.start({
 		actor: await f.t.viewer(PROMOTER),
-		projectUri: f.project.uri,
+		performerUri: f.team.uri,
 		show: { title, date: date && `${date}T00:00:00.000Z` },
 		message: 'Free?'
 	});
@@ -54,31 +73,7 @@ describe('needsYou', () => {
 		await inquire('First undated');
 		await inquire('Second undated');
 
-		const request: RequestView = {
-			uri: 'at://request/1',
-			cid: 'c',
-			rkey: '1',
-			kind: 'create',
-			status: 'changes_requested',
-			requester: { did: DJ, handle: null },
-			repoDid: DJ,
-			projectUri: null,
-			project: null,
-			venue: null,
-			performer: null,
-			record: {
-				kind: 'create',
-				profile: { ...f.project.profile, name: 'Third Act' },
-				createdAt: '2026-11-01T00:00:00.000Z'
-			},
-			createdAt: '2026-11-01T00:00:00.000Z',
-			updatedAt: '2026-11-05T12:00:00.000Z',
-			decision: null,
-			resultProjectSlug: null,
-			deletedAt: null
-		};
-
-		const requests = { list: async () => [request] };
+		const requests = { list: async () => [sentBack('2026-11-05T12:00:00.000Z')] };
 
 		const rows = await needsYou({ bookings: f.t.bookings, requests }, await f.t.viewer(DJ), NOW);
 
@@ -90,7 +85,7 @@ describe('needsYou', () => {
 		expect(rows[2].detail).toMatch(/ · yesterday$/);
 	});
 
-	it('words a reply for the promoter by the act, and leaves threads out once they close or wait on the other side', async () => {
+	it('words a reply for the promoter by the DJ, and leaves threads out once they close or wait on the other side', async () => {
 		const answered = await inquire('Answered', '2026-11-14');
 		const declined = await inquire('Declined', '2026-11-15');
 		await inquire('Unanswered', '2026-11-16');
@@ -108,25 +103,13 @@ describe('needsYou', () => {
 	it('adds requests staff sent back, after the bookings', async () => {
 		await inquire('Night', '2026-11-14');
 		const dj = await f.t.viewer(DJ);
+		const requests = { list: async () => [sentBack('2026-11-05T12:00:00.000Z', '3kreq')] };
 
-		const request = await f.t.requests.submit({
-			actor: dj,
-			kind: 'create',
-			profile: { ...f.project.profile, name: 'Second Act' }
-		});
-
-		await f.t.requests.decide({
-			actor: await f.t.viewer(ADMIN),
-			uri: request.uri,
-			outcome: 'changesRequested',
-			reason: 'Link your socials'
-		});
-
-		const rows = await needsYou(f.t, dj, NOW);
+		const rows = await needsYou({ bookings: f.t.bookings, requests }, dj, NOW);
 
 		expect(rows.map((row) => row.title)).toEqual(['Reply to Night', 'Update your review request']);
-		expect(rows[1]).toMatchObject({ action: 'Update', href: `/dashboard/account/requests/${request.rkey}` });
-		expect(rows[1].detail).toMatch(/^New project: Second Act · Staff asked for changes · /);
+		expect(rows[1]).toMatchObject({ action: 'Update', href: `/dashboard/account/requests/${DJ}/3kreq` });
+		expect(rows[1].detail).toMatch(/ · Staff asked for changes · /);
 	});
 });
 
@@ -137,18 +120,18 @@ describe("a thread the directory can't name", () => {
 		status: 'negotiating',
 		title: null,
 		showDate: '2026-11-20T00:00:00.000Z',
-		project: null,
+		performer: null,
 		promoter: { did: PROMOTER, handle: 'pat.test' },
 		participants: [
 			{ did: PROMOTER, handle: 'pat.test', role: 'promoter' },
-			{ did: DJ, handle: 'neon.test', role: 'manager' }
+			{ did: DJ, handle: 'neon.test', role: 'performer' }
 		],
 		lastAuthor: DJ,
 		lastActivityAt: '2026-11-05T00:00:00.000Z',
 		createdAt: '2026-11-01T00:00:00.000Z'
 	};
 
-	it('still says what to do, without an act to name', async () => {
+	it('still says what to do, without a performer to name', async () => {
 		const app = { bookings: { threadsFor: async () => [thread] }, requests: { list: async () => [] } };
 
 		const [row] = await needsYou(app, await f.t.viewer(PROMOTER), NOW);
@@ -157,14 +140,7 @@ describe("a thread the directory can't name", () => {
 	});
 
 	it('still lists the night', async () => {
-		const app = {
-			shows: { forProject: async () => [] },
-			planner: { saves: async () => [], shows: async () => [] },
-			projects: { byUris: async () => new Map() },
-			profiles: f.t.profiles,
-			accounts: f.t.accounts,
-			djListings: f.t.djListings
-		};
+		const app = { ...f.t, shows: { forPerformer: async () => [] } };
 
 		const { nights } = await nextNights(
 			{ app, log: silentLogger },
@@ -187,23 +163,16 @@ describe('needsCount', () => {
 		const dj = await f.t.viewer(DJ);
 		await f.t.bookings.setStatus({ actor: dj, space: closed, status: 'declined' });
 
-		const request = await f.t.requests.submit({
-			actor: dj,
-			kind: 'create',
-			profile: { ...f.project.profile, name: 'Second Act' }
-		});
+		const requests = {
+			sentBack: async (did: string) => (did === DJ ? 1 : 0),
+			list: async () => [sentBack('2026-11-05T12:00:00.000Z')]
+		};
 
-		await f.t.requests.submit({ actor: dj, kind: 'create', profile: { ...f.project.profile, name: 'Third Act' } });
-		await f.t.requests.decide({
-			actor: await f.t.viewer(ADMIN),
-			uri: request.uri,
-			outcome: 'changesRequested',
-			reason: 'Link your socials'
-		});
+		const app = { bookings: f.t.bookings, requests };
 
-		expect(await needsCount(f.t, DJ)).toBe(2);
-		expect(await needsYou(f.t, dj, NOW)).toHaveLength(2);
-		expect(await needsCount(f.t, STRANGER)).toBe(0);
+		expect(await needsCount(app, DJ)).toBe(2);
+		expect(await needsYou(app, dj, NOW)).toHaveLength(2);
+		expect(await needsCount(app, STRANGER)).toBe(0);
 	});
 });
 
@@ -227,27 +196,27 @@ describe('accessWaiting', () => {
 		const epk = await f.publish(DJ);
 		await f.t.epks.request(await f.t.viewer(STRANGER), f.kit(epk), {});
 
-		const rows = await accessWaiting({ app: f.t, log: silentLogger }, [f.project], NOW);
+		const rows = await accessWaiting({ app: f.t, log: silentLogger }, [f.team], NOW);
 
 		expect(rows).toHaveLength(1);
 		expect(rows[0]).toMatchObject({
 			scope: 'Neon Tide',
 			action: 'Review',
-			href: `/dashboard/projects/neon-tide/press-kits/${epk.rkey}/access`
+			href: `/dashboard/press-kits/${epk.rkey}/access`
 		});
 		expect(rows[0].title).toMatch(/^Let .+ see Clubs\?$/);
 
 		const [request] = await f.t.epks.requests(epk);
 		await f.t.epks.decide(await f.t.viewer(DJ), f.kit(epk), request.uri, 'approve');
 
-		expect(await accessWaiting({ app: f.t, log: silentLogger }, [f.project], NOW)).toEqual([]);
+		expect(await accessWaiting({ app: f.t, log: silentLogger }, [f.team], NOW)).toEqual([]);
 	});
 
 	it("leaves them out, and says so in the log, when the press kits can't be read", async () => {
 		const { logger: log, notes } = writtenLog('info');
 		const epks = { waiting: () => Promise.reject(new Error('directory down')) };
 
-		expect(await accessWaiting({ app: { epks }, log }, [f.project], NOW)).toEqual([]);
+		expect(await accessWaiting({ app: { epks }, log }, [f.team], NOW)).toEqual([]);
 		expect(notes()).toContainEqual(expect.objectContaining({ level: 'warn', err: 'directory down' }));
 	});
 });
@@ -259,7 +228,7 @@ describe('withOthers', () => {
 		status: 'open',
 		title: 'Night',
 		showDate: null,
-		project: null,
+		performer: null,
 		promoter: { did: 'did:plc:other', handle: null },
 		participants: [{ did: 'did:plc:me', handle: null, role }],
 		lastAuthor: 'did:plc:me',
@@ -290,19 +259,14 @@ describe('withOthers', () => {
 });
 
 describe('nextNights', () => {
-	// SAFETY: the rows read only these fields of a show and its project.
-	const announced = (name: string, startsAt: string, venue?: string) =>
-		({
-			uri: `at://did:plc:dj/show/${name}`,
-			rkey: name,
-			record: { name, startsAt, venue },
-			project: f.project
-		}) as ShowView;
+	/** A show the DJ announced. */
+	const announced = (name: string, startsAt: string, venue?: string): ShowView =>
+		showOf(name, f.team, { name, startsAt, venue });
 
 	const planned = (title: string, date?: string): PlannerShowView => ({
 		rkey: title,
 		details: { title, date, venue: 'Kantine' },
-		lineup: [{ project: f.project.uri }],
+		lineup: [{ performer: f.team.uri }],
 		createdAt: '2026-10-01T00:00:00Z'
 	});
 
@@ -328,15 +292,12 @@ describe('nextNights', () => {
 		};
 
 		const app = {
-			shows: { forProject: () => answer(shows) },
-			planner: { saves: async () => [], shows: () => answer(plans) },
-			projects: { byUris: async () => new Map() },
-			profiles: f.t.profiles,
-			accounts: f.t.accounts,
-			djListings: f.t.djListings
+			...f.t,
+			shows: { forPerformer: () => answer(shows) },
+			planner: { saves: async () => [], shows: () => answer(plans) }
 		};
 
-		return nextNights({ app, log: silentLogger }, await f.t.viewer(as), threads, [f.project], sections, window, NOW);
+		return nextNights({ app, log: silentLogger }, await f.t.viewer(as), threads, [f.team], sections, window, NOW);
 	};
 
 	it('puts shows, bookings and plans in one list by date, without what already went by', async () => {
@@ -359,7 +320,7 @@ describe('nextNights', () => {
 			['Closing', 'Tomorrow', false],
 			['Rooftop', undefined, true]
 		]);
-		expect(nights[1].detail).toBe('You play 23:30 as Neon Tide · Tiefgarage');
+		expect(nights[1]).toMatchObject({ detail: 'You play 23:30 · Tiefgarage', href: f.team.href });
 		expect(nights[0].detail).toBe('Planned · Kantine · 1 DJ');
 		expect(nights[2].detail).toBe('Booking for Neon Tide · not confirmed');
 		expect(more).toBe(0);
@@ -412,7 +373,7 @@ describe('nextNights', () => {
 		expect(more).toBe(0);
 	});
 
-	it("counts an act's unconfirmed bookings that share a night on the first of them, but not a promoter's", async () => {
+	it("counts a performer's unconfirmed bookings that share a night on the first of them, but not a promoter's", async () => {
 		await inquire('Rooftop', '2026-11-20');
 		await inquire('Basement', '2026-11-20');
 		await inquire('Alone', '2026-11-21');

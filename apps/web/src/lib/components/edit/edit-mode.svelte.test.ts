@@ -552,6 +552,17 @@ describe('edit mode', () => {
 		expect(went).toEqual([VIEW]);
 	});
 
+	it('calls it Discard in the menu once a draft has changes, and it goes back to the page', async () => {
+		const { went } = await editPage({ editing: true, status: 'draft', missing: [] });
+
+		await typeInName(' Duo');
+		await page.getByRole('button', { name: 'More for this page' }).click();
+		expect(page.getByRole('button', { name: 'Done' }).elements()).toHaveLength(0);
+		await page.getByRole('button', { name: 'Discard' }).click();
+
+		expect(went).toEqual([VIEW]);
+	});
+
 	it('opens once however often Edit is pressed while it opens', async () => {
 		const went: string[] = [];
 		let arrive = () => {};

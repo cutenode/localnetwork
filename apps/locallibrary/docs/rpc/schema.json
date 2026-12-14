@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "locallibrary RPC",
   "description": "Methods of `locallibrary rpc` (JSON-RPC 2.0, one message per line): each with its parameters' and result's schema. Names are `noun.verb`; a change is `<op>.plan` (answers a plan with a `plan_id`) and `<op>.apply` (applies it).",
-  "protocol": 1,
+  "protocol": 2,
   "methods": [
     {
       "name": "initialize",
@@ -126,7 +126,7 @@
       }
     },
     {
-      "name": "status",
+      "name": "drives.status",
       "kind": "read",
       "long_running": true,
       "destructive": false,
@@ -2501,6 +2501,37 @@
       }
     },
     {
+      "name": "account.teal.set",
+      "kind": "immediate",
+      "long_running": false,
+      "destructive": false,
+      "params": {
+        "$ref": "#/$defs/TealPlaysRequest"
+      },
+      "result": {
+        "$ref": "#/$defs/TealPlays"
+      }
+    },
+    {
+      "name": "teal.listened",
+      "kind": "immediate",
+      "long_running": false,
+      "destructive": false,
+      "params": {
+        "$ref": "#/$defs/TealListen"
+      },
+      "result": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Written"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    {
       "name": "account.client_metadata",
       "kind": "read",
       "long_running": false,
@@ -2970,6 +3001,132 @@
       },
       "result": {
         "$ref": "#/$defs/SettingsProfile"
+      }
+    },
+    {
+      "name": "profile.unpublish.plan",
+      "kind": "plan",
+      "pair": "profile.unpublish.apply",
+      "operation": "profile.unpublish",
+      "long_running": false,
+      "destructive": true,
+      "params": {
+        "$ref": "#/$defs/WriteOptions"
+      },
+      "result": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/UnpublishPlan"
+          },
+          {
+            "$ref": "#/$defs/PlanFields"
+          }
+        ]
+      }
+    },
+    {
+      "name": "profile.unpublish.apply",
+      "kind": "apply",
+      "pair": "profile.unpublish.plan",
+      "operation": "profile.unpublish",
+      "long_running": false,
+      "destructive": true,
+      "params": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/ApplyPlan"
+          },
+          {
+            "$ref": "#/$defs/WriteOptions"
+          }
+        ]
+      },
+      "result": {
+        "$ref": "#/$defs/Unpublished"
+      }
+    },
+    {
+      "name": "settings.unpublish.plan",
+      "kind": "plan",
+      "pair": "settings.unpublish.apply",
+      "operation": "settings.unpublish",
+      "long_running": false,
+      "destructive": true,
+      "params": {
+        "$ref": "#/$defs/WriteOptions"
+      },
+      "result": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/UnpublishPlan"
+          },
+          {
+            "$ref": "#/$defs/PlanFields"
+          }
+        ]
+      }
+    },
+    {
+      "name": "settings.unpublish.apply",
+      "kind": "apply",
+      "pair": "settings.unpublish.plan",
+      "operation": "settings.unpublish",
+      "long_running": false,
+      "destructive": true,
+      "params": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/ApplyPlan"
+          },
+          {
+            "$ref": "#/$defs/WriteOptions"
+          }
+        ]
+      },
+      "result": {
+        "$ref": "#/$defs/Unpublished"
+      }
+    },
+    {
+      "name": "keys.unpublish.plan",
+      "kind": "plan",
+      "pair": "keys.unpublish.apply",
+      "operation": "keys.unpublish",
+      "long_running": false,
+      "destructive": true,
+      "params": {
+        "$ref": "#/$defs/WriteOptions"
+      },
+      "result": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/UnpublishPlan"
+          },
+          {
+            "$ref": "#/$defs/PlanFields"
+          }
+        ]
+      }
+    },
+    {
+      "name": "keys.unpublish.apply",
+      "kind": "apply",
+      "pair": "keys.unpublish.plan",
+      "operation": "keys.unpublish",
+      "long_running": false,
+      "destructive": true,
+      "params": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/ApplyPlan"
+          },
+          {
+            "$ref": "#/$defs/WriteOptions"
+          }
+        ]
+      },
+      "result": {
+        "$ref": "#/$defs/Unpublished"
       }
     },
     {
@@ -6294,6 +6451,7 @@
       "oneOf": [
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6315,6 +6473,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6335,6 +6494,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6368,6 +6528,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6388,6 +6549,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6430,6 +6592,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6467,6 +6630,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6499,6 +6663,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6540,6 +6705,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6567,6 +6733,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6588,6 +6755,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6609,6 +6777,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6644,6 +6813,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6664,6 +6834,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6685,6 +6856,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6702,6 +6874,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6727,6 +6900,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6762,6 +6936,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6786,6 +6961,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6805,7 +6981,91 @@
           "description": "Delete history lists, each the one with exactly its name and entries. The journal records\ndeleting history lists this way, so a replay leaves lists players recorded since, under a\nreused name too."
         },
         {
-          "$ref": "#/$defs/TagChange",
+          "oneOf": [
+            {
+              "type": "object",
+              "required": [
+                "action",
+                "tag",
+                "tracks"
+              ],
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "const": "add"
+                },
+                "tag": {
+                  "type": "string"
+                },
+                "tracks": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "action",
+                "tag",
+                "tracks"
+              ],
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "const": "remove"
+                },
+                "tag": {
+                  "type": "string"
+                },
+                "tracks": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "action",
+                "tag",
+                "to"
+              ],
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "const": "rename"
+                },
+                "tag": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "action",
+                "tag"
+              ],
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "const": "delete"
+                },
+                "tag": {
+                  "type": "string"
+                }
+              }
+            }
+          ],
+          "description": "A My Tag edit (see [`crate::tags`]), its tracks named by file. `tags` edits are recorded\nthis way too.",
           "type": "object",
           "properties": {
             "op": {
@@ -6816,10 +7076,11 @@
           "required": [
             "op"
           ],
-          "description": "A My Tag edit (see [`crate::tags`]), its tracks named by file. `tags` edits are recorded\nthis way too."
+          "unevaluatedProperties": false
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6844,6 +7105,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6865,6 +7127,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -6916,6 +7179,7 @@
     },
     "TrackSelector": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "ids": {
           "type": "array",
@@ -6971,6 +7235,7 @@
     },
     "TrackFields": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "title": {
           "type": [
@@ -7139,6 +7404,7 @@
     },
     "AudioFile": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "size": {
           "type": "integer",
@@ -7176,6 +7442,7 @@
     },
     "HistoryListName": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "name": {
           "type": "string"
@@ -7193,93 +7460,6 @@
         "tracks"
       ],
       "description": "A history list as the journal names it."
-    },
-    "TagChange": {
-      "oneOf": [
-        {
-          "type": "object",
-          "properties": {
-            "action": {
-              "type": "string",
-              "const": "add"
-            },
-            "tag": {
-              "type": "string"
-            },
-            "tracks": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          },
-          "required": [
-            "action",
-            "tag",
-            "tracks"
-          ]
-        },
-        {
-          "type": "object",
-          "properties": {
-            "action": {
-              "type": "string",
-              "const": "remove"
-            },
-            "tag": {
-              "type": "string"
-            },
-            "tracks": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          },
-          "required": [
-            "action",
-            "tag",
-            "tracks"
-          ]
-        },
-        {
-          "type": "object",
-          "properties": {
-            "action": {
-              "type": "string",
-              "const": "rename"
-            },
-            "tag": {
-              "type": "string"
-            },
-            "to": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "action",
-            "tag",
-            "to"
-          ]
-        },
-        {
-          "type": "object",
-          "properties": {
-            "action": {
-              "type": "string",
-              "const": "delete"
-            },
-            "tag": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "action",
-            "tag"
-          ]
-        }
-      ],
-      "description": "A My Tag edit as the drive's journal records it (see [`crate::edit::journal`]): tracks by\ntheir audio files (device paths), so a replay on a later export, where ids differ, finds them."
     },
     "CueChange": {
       "oneOf": [
@@ -7345,6 +7525,7 @@
                   "type": "string"
                 }
               },
+              "additionalProperties": false,
               "required": [
                 "from"
               ]
@@ -7369,6 +7550,7 @@
                   "format": "int32"
                 }
               },
+              "additionalProperties": false,
               "required": [
                 "from",
                 "shift_ms"
@@ -7398,6 +7580,7 @@
     },
     "SetCue": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "hot_cue": {
           "anyOf": [
@@ -7485,6 +7668,7 @@
     },
     "UpdateCue": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "cue": {
           "$ref": "#/$defs/CueRef"
@@ -7545,6 +7729,7 @@
     },
     "AutoCues": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "style": {
           "$ref": "#/$defs/CueStyle"
@@ -7630,6 +7815,7 @@
     },
     "Beat": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "beat_number": {
           "type": "integer",
@@ -7659,6 +7845,7 @@
     },
     "SongStructure": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "mood": {
           "$ref": "#/$defs/Mood",
@@ -7700,6 +7887,7 @@
     },
     "Phrase": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "kind": {
           "$ref": "#/$defs/PhraseKind",
@@ -8100,6 +8288,7 @@
     },
     "Transcode": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "players": {
           "type": "array",
@@ -8508,30 +8697,88 @@
     "CueOp": {
       "oneOf": [
         {
-          "$ref": "#/$defs/SetCue",
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
               "const": "set"
+            },
+            "hot_cue": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/HotCue"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The hot cue slot; a memory cue when absent."
+            },
+            "at": {
+              "$ref": "#/$defs/CuePosition"
+            },
+            "snap": {
+              "type": "boolean",
+              "description": "Move a time to the nearest beat of the grid."
+            },
+            "loop_beats": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double",
+              "description": "Make it a loop this many beats long (a whole number, or 0.5, 0.25...)."
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "color": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "See [`set_color`]."
             }
           },
           "required": [
-            "op"
-          ]
+            "op",
+            "at"
+          ],
+          "description": "Add a cue, or replace the hot cue in its slot (or the memory cue at its position). A replaced\ncue keeps its name and colour unless new ones are given."
         },
         {
-          "$ref": "#/$defs/UpdateCue",
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
               "const": "update"
+            },
+            "cue": {
+              "$ref": "#/$defs/CueRef"
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "color": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "required": [
-            "op"
-          ]
+            "op",
+            "cue"
+          ],
+          "description": "Rename and/or recolour cues (`\"\"` clears a name, `\"none\"` a colour)."
         },
         {
           "type": "object",
@@ -8569,16 +8816,24 @@
           "description": "Replace the selected tracks' cues with a copy of one other track's."
         },
         {
-          "$ref": "#/$defs/AutoCues",
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
               "const": "auto"
+            },
+            "style": {
+              "$ref": "#/$defs/CueStyle"
+            },
+            "overwrite": {
+              "type": "boolean",
+              "description": "Replace hot cues already in the slots the style uses (by letter). Without it they're kept\nand the style's cue there is left out. A memory cue within a bar of the first downbeat is\nthe track's first cue either way, and is never replaced."
             }
           },
           "required": [
-            "op"
+            "op",
+            "style"
           ],
           "description": "Place the cues a style puts on each track, from its own beat grid and phrases."
         }
@@ -9567,6 +9822,194 @@
         "id"
       ]
     },
+    "TealPlaysRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "on": {
+          "type": "boolean"
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
+        }
+      },
+      "required": [
+        "on"
+      ]
+    },
+    "TealListen": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "track": {
+          "$ref": "#/$defs/SetEntry",
+          "description": "The track, as a set keeps one."
+        },
+        "started": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When it started playing."
+        },
+        "listened_secs": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "How long it played, in seconds."
+        },
+        "overwrite_archive": {
+          "type": "boolean",
+          "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+          "default": false
+        }
+      },
+      "required": [
+        "track",
+        "started",
+        "listened_secs"
+      ]
+    },
+    "SetEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "artist": {
+          "type": "string"
+        },
+        "mix_name": {
+          "type": "string",
+          "description": "What tells this version apart from others of the same title (`Extended Mix`), as the\nlibrary's mix name has it."
+        },
+        "album": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "genre": {
+          "type": "string"
+        },
+        "isrc": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string",
+          "description": "As the library has it (note name, Camelot or Open Key)."
+        },
+        "bpm": {
+          "type": "number",
+          "format": "double",
+          "description": "0 when unknown.",
+          "default": 0.0
+        },
+        "year": {
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535,
+          "default": 0
+        },
+        "duration_secs": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "default": 0
+        },
+        "file": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The audio file's path in the library (`/Contents/...`), to find the track again."
+        },
+        "start_seconds": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "description": "Seconds from the start of the set (from a recording or a timed log)."
+        },
+        "musicbrainz": {
+          "$ref": "#/$defs/MusicBrainzIds",
+          "description": "MusicBrainz IDs from the audio file's tags, else from what the analyzers chosen for their\nroles worked out for it, read from a mounted drive when the set is made, edited or published."
+        },
+        "unnamed": {
+          "type": "boolean",
+          "description": "Published without naming it: only its place in the set."
+        },
+        "origin": {
+          "$ref": "#/$defs/EntryOrigin"
+        },
+        "session": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The session that logged it."
+        }
+      },
+      "required": [
+        "title",
+        "artist",
+        "origin"
+      ],
+      "description": "One track of a set, kept as it was when it went in, so the set outlives library changes and\nreads without the drive."
+    },
+    "MusicBrainzIds": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "recording": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "release": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "artists": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": "In the credit's order."
+        }
+      },
+      "description": "MusicBrainz IDs, as MusicBrainz Picard tags them: `MUSICBRAINZ_TRACKID` (ID3's `UFID`) is the\nrecording, `MUSICBRAINZ_ALBUMID` the release, `MUSICBRAINZ_ARTISTID` each credited artist. An\nanalyzer answers them as the roles `recording`, `release` and `artists`."
+    },
+    "EntryOrigin": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "session",
+          "description": "A session logged it."
+        },
+        {
+          "type": "string",
+          "const": "recording",
+          "description": "It was heard in the recording."
+        },
+        {
+          "type": "string",
+          "const": "added",
+          "description": "The DJ added it."
+        }
+      ],
+      "description": "Where a set's track came from."
+    },
     "ClientMetadataRequest": {
       "type": "object",
       "additionalProperties": false,
@@ -10082,7 +10525,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Who they played with: names, or `did:...` for an Atmosphere account. Replaces the list;\nempty clears it.",
+          "description": "Who they played with: names, or `NAME=did:...` for someone with an Atmosphere account, who\nconfirms the credit from it (a DID alone is refused). Replaces the list; empty clears it.",
           "default": null
         },
         "links": {
@@ -10213,7 +10656,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Who they played with: names, or `did:...` for an Atmosphere account. Replaces the list;\nempty clears it.",
+          "description": "Who they played with: names, or `NAME=did:...` for someone with an Atmosphere account, who\nconfirms the credit from it (a DID alone is refused). Replaces the list; empty clears it.",
           "default": null
         },
         "links": {
@@ -11893,6 +12336,7 @@
     },
     "QueueExport": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "playlist": {
           "type": "string",
@@ -12096,6 +12540,7 @@
     },
     "AccountId": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "plugin": {
           "type": "string"
@@ -13159,6 +13604,7 @@
     },
     "TrackMetadata": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "title": {
           "type": [
@@ -13788,6 +14234,7 @@
     },
     "LibrarySummary": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "tracks": {
           "type": "integer",
@@ -14272,6 +14719,7 @@
     },
     "SnapshotSource": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "drive_id": {
           "type": [
@@ -16114,6 +16562,7 @@
     },
     "BackupInfo": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "id": {
           "type": "string"
@@ -16421,6 +16870,7 @@
     },
     "PhraseOutput": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "kind": {
           "$ref": "#/$defs/PhraseKind",
@@ -16461,6 +16911,7 @@
     },
     "JournalEntry": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "at": {
           "type": "string",
@@ -16568,6 +17019,16 @@
     },
     "UndoableBackup": {
       "type": "object",
+      "required": [
+        "id",
+        "created",
+        "reason",
+        "files",
+        "seq",
+        "audio",
+        "journal",
+        "next"
+      ],
       "properties": {
         "id": {
           "type": "string"
@@ -16654,20 +17115,11 @@
           "type": "boolean",
           "description": "It's the one `undo` puts back."
         }
-      },
-      "required": [
-        "id",
-        "created",
-        "reason",
-        "files",
-        "seq",
-        "audio",
-        "journal",
-        "next"
-      ]
+      }
     },
     "EmbedBackup": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "id": {
           "type": "string"
@@ -16697,6 +17149,7 @@
     },
     "EmbeddedFile": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "path": {
           "type": "string",
@@ -18107,6 +18560,7 @@
     },
     "LibraryRecord": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "id": {
           "type": "string",
@@ -18144,6 +18598,7 @@
     },
     "CopyRecord": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "path": {
           "type": "string"
@@ -18507,6 +18962,7 @@
     },
     "CopyStatus": {
       "type": "object",
+      "description": "A copy the store made, and how it stands now.",
       "properties": {
         "path": {
           "type": "string"
@@ -18596,11 +19052,11 @@
         "bytes",
         "available",
         "up_to_date"
-      ],
-      "description": "A copy the store made, and how it stands now."
+      ]
     },
     "SnapshotLabel": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "name": {
           "type": "string"
@@ -19084,6 +19540,7 @@
     },
     "SmartPlaylists": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "playlists": {
           "type": "array",
@@ -19099,6 +19556,7 @@
     },
     "SmartPlaylist": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "path": {
           "type": "string",
@@ -19668,6 +20126,7 @@
       "oneOf": [
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -19690,6 +20149,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -19710,6 +20170,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -19745,6 +20206,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -19765,6 +20227,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -19810,6 +20273,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -19849,6 +20313,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -19881,6 +20346,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -19925,6 +20391,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -19952,6 +20419,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -19973,6 +20441,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -19995,6 +20464,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -20032,6 +20502,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -20052,6 +20523,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -20074,6 +20546,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -20091,6 +20564,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -20117,6 +20591,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -20152,6 +20627,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -20178,6 +20654,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -20197,7 +20674,91 @@
           "description": "Delete history lists, each the one with exactly its name and entries. The journal records\ndeleting history lists this way, so a replay leaves lists players recorded since, under a\nreused name too."
         },
         {
-          "$ref": "#/$defs/TagChange",
+          "oneOf": [
+            {
+              "type": "object",
+              "required": [
+                "action",
+                "tag",
+                "tracks"
+              ],
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "const": "add"
+                },
+                "tag": {
+                  "type": "string"
+                },
+                "tracks": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "action",
+                "tag",
+                "tracks"
+              ],
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "const": "remove"
+                },
+                "tag": {
+                  "type": "string"
+                },
+                "tracks": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "action",
+                "tag",
+                "to"
+              ],
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "const": "rename"
+                },
+                "tag": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "action",
+                "tag"
+              ],
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "const": "delete"
+                },
+                "tag": {
+                  "type": "string"
+                }
+              }
+            }
+          ],
+          "description": "A My Tag edit (see [`crate::tags`]), its tracks named by file. `tags` edits are recorded\nthis way too.",
           "type": "object",
           "properties": {
             "op": {
@@ -20208,10 +20769,11 @@
           "required": [
             "op"
           ],
-          "description": "A My Tag edit (see [`crate::tags`]), its tracks named by file. `tags` edits are recorded\nthis way too."
+          "unevaluatedProperties": false
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -20236,6 +20798,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -20257,6 +20820,7 @@
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "op": {
               "type": "string",
@@ -20857,6 +21421,7 @@
     },
     "CollectionWrite": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "written": {
           "type": "integer",
@@ -21204,6 +21769,7 @@
     },
     "SettingsProfile": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "base": {
           "type": "object",
@@ -21229,6 +21795,7 @@
     },
     "DriveOverrides": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "name": {
           "type": "string",
@@ -21602,6 +22169,7 @@
     },
     "SettingsExport": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "version": {
           "type": "integer",
@@ -25384,6 +25952,41 @@
         "left_behind"
       ]
     },
+    "TealPlays": {
+      "type": "object",
+      "properties": {
+        "on": {
+          "type": "boolean"
+        },
+        "missing_scope": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The scope the session lacks to write plays: sign in again asking for it\n([`atmosphere::teal::PLAY_SCOPE`]) before any is written."
+        }
+      },
+      "required": [
+        "on",
+        "missing_scope"
+      ]
+    },
+    "Written": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "type": "string"
+        },
+        "cid": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "uri",
+        "cid"
+      ],
+      "description": "A record written: where, and its content hash."
+    },
     "ProfileView": {
       "type": "object",
       "properties": {
@@ -26586,6 +27189,7 @@
     },
     "ProfilePrefs": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "sections": {
           "type": [
@@ -27238,6 +27842,7 @@
     },
     "Set": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "id": {
           "type": "string",
@@ -27340,7 +27945,7 @@
         "tracks": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/SetEntry"
+            "$ref": "#/$defs/SetEntryOutput"
           },
           "description": "In play order."
         },
@@ -27364,6 +27969,7 @@
     },
     "Partner": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "name": {
           "type": "string"
@@ -27383,6 +27989,7 @@
     },
     "SetLink": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "uri": {
           "type": "string",
@@ -27428,6 +28035,7 @@
     },
     "SetRecording": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "path": {
           "type": "string"
@@ -27445,146 +28053,35 @@
       ],
       "description": "A recording of a set."
     },
-    "SetEntry": {
+    "TranscodeOutput": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
-        "title": {
-          "type": "string"
+        "players": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Player models (see `players models`); none: the ones remembered for the source's library.",
+          "default": []
         },
-        "artist": {
-          "type": "string"
+        "container": {
+          "$ref": "#/$defs/Container",
+          "description": "The container copies are written in: AIFF unless given.",
+          "default": "aiff"
         },
-        "mix_name": {
-          "type": "string",
-          "description": "What tells this version apart from others of the same title (`Extended Mix`), as the\nlibrary's mix name has it."
-        },
-        "album": {
-          "type": "string"
-        },
-        "label": {
-          "type": "string"
-        },
-        "genre": {
-          "type": "string"
-        },
-        "isrc": {
-          "type": "string"
-        },
-        "key": {
-          "type": "string",
-          "description": "As the library has it (note name, Camelot or Open Key)."
-        },
-        "bpm": {
-          "type": "number",
-          "format": "double",
-          "description": "0 when unknown.",
-          "default": 0.0
-        },
-        "year": {
-          "type": "integer",
-          "format": "uint16",
-          "minimum": 0,
-          "maximum": 65535,
-          "default": 0
-        },
-        "duration_secs": {
-          "type": "integer",
-          "format": "uint32",
-          "minimum": 0,
-          "default": 0
-        },
-        "file": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "The audio file's path in the library (`/Contents/...`), to find the track again."
-        },
-        "start_seconds": {
-          "type": [
-            "integer",
-            "null"
-          ],
-          "format": "uint32",
-          "minimum": 0,
-          "description": "Seconds from the start of the set (from a recording or a timed log)."
-        },
-        "musicbrainz": {
-          "$ref": "#/$defs/MusicBrainzIds",
-          "description": "MusicBrainz IDs from the audio file's tags, else from what the analyzers chosen for their\nroles worked out for it, read from a mounted drive when the set is made, edited or published."
-        },
-        "unnamed": {
+        "decode_lossy": {
           "type": "boolean",
-          "description": "Published without naming it: only its place in the set."
-        },
-        "origin": {
-          "$ref": "#/$defs/EntryOrigin"
-        },
-        "session": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "The session that logged it."
+          "description": "Also decode lossy files the players can't play (an MP3 at 22.05 kHz) into lossless copies:\nbigger, but no further loss. Lossy files are never encoded lossy again.",
+          "default": false
         }
       },
       "required": [
-        "title",
-        "artist",
-        "bpm",
-        "year",
-        "duration_secs",
-        "origin"
+        "players",
+        "container",
+        "decode_lossy"
       ],
-      "description": "One track of a set, kept as it was when it went in, so the set outlives library changes and\nreads without the drive."
-    },
-    "MusicBrainzIds": {
-      "type": "object",
-      "properties": {
-        "recording": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "format": "uuid"
-        },
-        "release": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "format": "uuid"
-        },
-        "artists": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "description": "In the credit's order."
-        }
-      },
-      "description": "MusicBrainz IDs, as MusicBrainz Picard tags them: `MUSICBRAINZ_TRACKID` (ID3's `UFID`) is the\nrecording, `MUSICBRAINZ_ALBUMID` the release, `MUSICBRAINZ_ARTISTID` each credited artist. An\nanalyzer answers them as the roles `recording`, `release` and `artists`."
-    },
-    "EntryOrigin": {
-      "oneOf": [
-        {
-          "type": "string",
-          "const": "session",
-          "description": "A session logged it."
-        },
-        {
-          "type": "string",
-          "const": "recording",
-          "description": "It was heard in the recording."
-        },
-        {
-          "type": "string",
-          "const": "added",
-          "description": "The DJ added it."
-        }
-      ],
-      "description": "Where a set's track came from."
+      "description": "Which players a packed drive's copies are for, and how they're made."
     },
     "SetChange": {
       "type": "object",
@@ -27831,7 +28328,7 @@
         "tracks": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/SetEntry"
+            "$ref": "#/$defs/SetEntryOutput"
           },
           "description": "In play order; `start_seconds` is set for timed logs."
         },
@@ -27891,6 +28388,7 @@
     },
     "ImportedSession": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "id": {
           "type": "string",
@@ -27930,9 +28428,10 @@
     },
     "TimedPlay": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "entry": {
-          "$ref": "#/$defs/SetEntry"
+          "$ref": "#/$defs/SetEntryOutput"
         },
         "started": {
           "type": "string",
@@ -27961,6 +28460,7 @@
     },
     "IndexReport": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "tracks": {
           "type": "integer",
@@ -28020,6 +28520,20 @@
     },
     "IdentifiedMix": {
       "type": "object",
+      "required": [
+        "mix",
+        "drive",
+        "library",
+        "plays",
+        "transitions",
+        "unidentified",
+        "coverage",
+        "waveform",
+        "tempo_range",
+        "analysed_at",
+        "elapsed_secs",
+        "audio"
+      ],
       "properties": {
         "mix": {
           "$ref": "#/$defs/MixInfo"
@@ -28098,24 +28612,11 @@
           "description": "The id the report is kept under in the store's reports (`mix.reports.get`), when saved."
         }
       },
-      "required": [
-        "mix",
-        "drive",
-        "library",
-        "plays",
-        "transitions",
-        "unidentified",
-        "coverage",
-        "waveform",
-        "tempo_range",
-        "analysed_at",
-        "elapsed_secs",
-        "audio"
-      ],
       "description": "A mix's report with what a front end needs to show it and follow along."
     },
     "MixInfo": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "path": {
           "type": "string"
@@ -28204,6 +28705,7 @@
     },
     "Label": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "start": {
           "type": "number",
@@ -28243,7 +28745,8 @@
           "required": [
             "kind",
             "path"
-          ]
+          ],
+          "additionalProperties": false
         },
         {
           "type": "object",
@@ -28260,6 +28763,7 @@
             "kind",
             "path"
           ],
+          "additionalProperties": false,
           "description": "An image found next to the recording."
         },
         {
@@ -28277,12 +28781,14 @@
             "kind",
             "path"
           ],
+          "additionalProperties": false,
           "description": "An image the DJ gave for it."
         }
       ]
     },
     "Play": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "track": {
           "$ref": "#/$defs/Track"
@@ -28429,6 +28935,7 @@
     },
     "PlayLine": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "start": {
           "type": "number",
@@ -28455,6 +28962,7 @@
     },
     "Alternate": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "track_id": {
           "type": "integer",
@@ -28481,6 +28989,7 @@
     },
     "Transition": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "from": {
           "type": "integer",
@@ -28531,6 +29040,7 @@
     },
     "Span": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "start": {
           "type": "number",
@@ -28549,6 +29059,7 @@
     },
     "MixWaveform": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "columns_per_sec": {
           "type": "number",
@@ -28603,6 +29114,7 @@
     },
     "PlayExtras": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "art": {
           "type": [
@@ -28649,6 +29161,7 @@
     },
     "PhraseSpan": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "start": {
           "type": "number",
@@ -28671,6 +29184,7 @@
     },
     "CueMark": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "t": {
           "type": "number",
@@ -28697,6 +29211,7 @@
     },
     "ShownField": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "label": {
           "type": "string",
@@ -29278,6 +29793,7 @@
     },
     "SavedReport": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "id": {
           "type": "string",
@@ -29564,6 +30080,7 @@
     },
     "DriveLog": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "first_seen": {
           "type": [
@@ -29637,6 +30154,7 @@
     },
     "CheckEntry": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "at": {
           "type": "string",
@@ -29657,6 +30175,7 @@
     },
     "FleetProblem": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "at": {
           "type": "string",
@@ -29967,6 +30486,7 @@
     },
     "DriveRecord": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "id": {
           "type": "string",
@@ -30462,34 +30982,99 @@
         "playlists"
       ]
     },
-    "TranscodeOutput": {
+    "SetEntryOutput": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
-        "players": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "Player models (see `players models`); none: the ones remembered for the source's library.",
-          "default": []
+        "title": {
+          "type": "string"
         },
-        "container": {
-          "$ref": "#/$defs/Container",
-          "description": "The container copies are written in: AIFF unless given.",
-          "default": "aiff"
+        "artist": {
+          "type": "string"
         },
-        "decode_lossy": {
+        "mix_name": {
+          "type": "string",
+          "description": "What tells this version apart from others of the same title (`Extended Mix`), as the\nlibrary's mix name has it."
+        },
+        "album": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "genre": {
+          "type": "string"
+        },
+        "isrc": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string",
+          "description": "As the library has it (note name, Camelot or Open Key)."
+        },
+        "bpm": {
+          "type": "number",
+          "format": "double",
+          "description": "0 when unknown.",
+          "default": 0.0
+        },
+        "year": {
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535,
+          "default": 0
+        },
+        "duration_secs": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "default": 0
+        },
+        "file": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The audio file's path in the library (`/Contents/...`), to find the track again."
+        },
+        "start_seconds": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "description": "Seconds from the start of the set (from a recording or a timed log)."
+        },
+        "musicbrainz": {
+          "$ref": "#/$defs/MusicBrainzIds",
+          "description": "MusicBrainz IDs from the audio file's tags, else from what the analyzers chosen for their\nroles worked out for it, read from a mounted drive when the set is made, edited or published."
+        },
+        "unnamed": {
           "type": "boolean",
-          "description": "Also decode lossy files the players can't play (an MP3 at 22.05 kHz) into lossless copies:\nbigger, but no further loss. Lossy files are never encoded lossy again.",
-          "default": false
+          "description": "Published without naming it: only its place in the set."
+        },
+        "origin": {
+          "$ref": "#/$defs/EntryOrigin"
+        },
+        "session": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The session that logged it."
         }
       },
       "required": [
-        "players",
-        "container",
-        "decode_lossy"
+        "title",
+        "artist",
+        "bpm",
+        "year",
+        "duration_secs",
+        "origin"
       ],
-      "description": "Which players a packed drive's copies are for, and how they're made."
+      "description": "One track of a set, kept as it was when it went in, so the set outlives library changes and\nreads without the drive."
     },
     "RepairReport": {
       "type": "object",
@@ -36690,6 +37275,11 @@
           "type": "string",
           "const": "missing_param",
           "description": "A parameter it needs is missing (`fields.param`)."
+        },
+        {
+          "type": "string",
+          "const": "syntax",
+          "description": "Text it was given can't be read (a filter, a sort order, a plugin given as\nMANIFEST:PROGRAM): fix it and ask again."
         },
         {
           "type": "string",

@@ -40,6 +40,10 @@ fn only_public_https_addresses_are_public() {
         "https://[64:ff9b::7f00:1]/",
         "https://[2002:c0a8:101::1]/",
         "https://[2002:a9fe:a9fe::]/",
+        "https://printer.local/",
+        "https://PDS.Local./",
+        "https://nas.home.arpa/",
+        "https://pds.internal/",
         "not a url",
     ] {
         assert!(public(refused).is_err(), "{refused}");
@@ -161,7 +165,8 @@ fn prop_names_are_public_unless_they_are_localhost(tc: TestCase) {
     let host = labels.iter().chain([&last]).cloned().collect::<Vec<_>>().join(".");
     let url = format!("https://{host}{dot}{}", port_and_path(&tc));
     let is_localhost = last.eq_ignore_ascii_case("localhost");
-    assert_eq!(public(&url).is_ok(), !is_localhost, "{url}");
+    // The last name drawn can be `local`, which the next property covers.
+    assert_eq!(public(&url).is_ok(), !is_localhost && !local_name(&host.to_ascii_lowercase()), "{url}");
     assert_eq!(this_computer(&reqwest::Url::parse(&url).unwrap()), is_localhost, "{url}");
 
     let anything = tc.draw(gs::text().max_size(20));
@@ -170,6 +175,20 @@ fn prop_names_are_public_unless_they_are_localhost(tc: TestCase) {
             assert!(!why.chars().any(char::is_control), "{why:?}");
         }
     }
+}
+
+/// A name only a local network gives out, below `.local`, `home.arpa` or `.internal` (in any case,
+/// with or without the final dot), isn't public, and doesn't name this computer.
+#[hegel::test(test_cases = 100)]
+fn prop_names_only_a_local_network_gives_out_arent_public(tc: TestCase) {
+    let label = || gs::from_regex("[a-zA-Z0-9]([a-zA-Z0-9-]{0,8}[a-zA-Z0-9])?").fullmatch(true);
+    let labels: Vec<String> = tc.draw(gs::vecs(label()).max_size(3));
+    let last = tc.draw(gs::sampled_from(vec!["local", "LOCAL", "home.arpa", "Home.Arpa", "internal"]));
+    let dot = tc.draw(gs::sampled_from(vec!["", "."]));
+    let host = labels.iter().map(String::as_str).chain([last]).collect::<Vec<_>>().join(".");
+    let url = format!("https://{host}{dot}{}", port_and_path(&tc));
+    assert!(public(&url).unwrap_err().ends_with("is on this computer or its local network"), "{url}");
+    assert!(!this_computer(&reqwest::Url::parse(&url).unwrap()), "{url}");
 }
 
 /// An error and its causes, outermost first.

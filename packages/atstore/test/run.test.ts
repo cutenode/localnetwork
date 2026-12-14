@@ -79,11 +79,27 @@ describe('start', () => {
 	it('fails with the output that arrives after the command exits', async () => {
 		// The command exits at once, and what it started writes to stderr only once Node has reaped the
 		// command (kill -0 stops finding it), so the line always lands after the command's exit event.
-		const script = 'sh=$$; (while kill -0 $sh 2>/dev/null; do sleep 0.01; done; echo >&2 "no port") & exit 1';
+		// The writer ignores, from before it starts, the SIGTERM its group gets on that exit, as a last write
+		// still in flight would.
+		const script =
+			'trap "" TERM; sh=$$; (while kill -0 $sh 2>/dev/null; do sleep 0.01; done; echo >&2 "no port") & exit 1';
 
 		await expect(start('sh', ['-c', script], { ready: /Listening/ })).rejects.toThrow(
 			/exited with 1 before it was ready:\nno port$/
 		);
+	});
+
+	it('fails at once, and ends what it started, when the command exits before it is ready', async () => {
+		const dir = mkdtempSync(join(tmpdir(), 'atstore-start-'));
+
+		// The background sleep holds the output open, so waiting for it would run into the timeout.
+		const script = 'sleep 60 & echo $! > child; echo "no port"; exit 1';
+
+		await expect(start('sh', ['-c', script], { cwd: dir, ready: /Listening/, timeout: 10_000 })).rejects.toThrow(
+			/exited with 1 before it was ready:\nno port$/
+		);
+		const child = Number(readFileSync(join(dir, 'child'), 'utf8'));
+		await expect.poll(() => alive(child)).toBe(false);
 	});
 
 	it('fails with only the last 20 lines of a long output', async () => {

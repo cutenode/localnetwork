@@ -44,7 +44,7 @@ use crate::{Error, Result};
 use loclib_rekordbox_db::masterdb;
 #[cfg(test)]
 use loclib_rekordbox_db::masterdb::files::Running;
-use loclib_rekordbox_db::masterdb::write::{self as mw, CuesBefore, Edit, Target};
+use loclib_rekordbox_db::masterdb::write::{self as mw, CuesBefore, Edit, Target, TrackBefore};
 use loclib_rekordbox_db::{Refusal, Result as DbResult};
 
 /// How many backups of `master.db` the store keeps: each write makes one.
@@ -55,6 +55,7 @@ const WRITTEN_KEPT: usize = 50;
 
 /// An edit waiting to be written.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Staged {
     pub id: String,
     pub at: DateTime<Utc>,
@@ -68,6 +69,7 @@ pub struct Staged {
 
 /// A write that was made.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Written {
     pub id: String,
     pub at: DateTime<Utc>,
@@ -83,6 +85,13 @@ pub struct Written {
     /// Each track's cues right after it: an undo leaves a track whose rows differ from these
     /// alone (rekordbox changed them since).
     pub after: Vec<CuesBefore>,
+    /// What each track's key and tempo (`KeyID`, `BPM`) were before it, for a write of those
+    /// ([`ValuesPlan`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub values_before: Vec<TrackBefore>,
+    /// What they were right after it: an undo leaves a track whose values differ from these alone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub values_after: Vec<TrackBefore>,
     /// The write this one undid.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub undoes: Option<String>,
@@ -96,7 +105,7 @@ pub struct Written {
 
 /// What came of writing the collection.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct CollectionWrite {
     /// Edits written now, whole or in part (see `held`).
     pub written: usize,
@@ -581,6 +590,7 @@ fn write_waiting(store: &Store, db: &Path, key: &str, expect: Expect<'_>, ctx: &
 
 /// What's left to do once a write has swapped `master.db` (see [`intend`]).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Writing {
     at: DateTime<Utc>,
     db: PathBuf,
@@ -601,6 +611,8 @@ impl Written {
             count: (0, 0),
             before,
             after,
+            values_before: Vec::new(),
+            values_after: Vec::new(),
             undoes: None,
             undone: false,
             repair: false,
@@ -676,11 +688,14 @@ fn recover(store: &Store, db: &Path, key: &str) -> Result<()> {
         }
     }
     let ids: Vec<&str> = tracks.iter().map(|(id, ..)| *id).collect();
-    let now: FxHashMap<String, CuesBefore> =
-        mw::cue_rows_at(db, key, &ids)?.into_iter().map(|c| (c.track_id.clone(), c)).collect();
+    let now: FxHashMap<String, CuesBefore> = match ids.is_empty() {
+        true => FxHashMap::default(),
+        false => mw::cue_rows_at(db, key, &ids)?.into_iter().map(|c| (c.track_id.clone(), c)).collect(),
+    };
     let same = |a: &CuesBefore, b: &CuesBefore| same_rows(&a.rows, &b.rows) && a.content_cue == b.content_cue;
     let swapped =
-        tracks.iter().any(|(id, before, after)| !same(before, after) && now.get(*id).is_some_and(|n| same(n, after)));
+        tracks.iter().any(|(id, before, after)| !same(before, after) && now.get(*id).is_some_and(|n| same(n, after)))
+            || values::swapped(db, key, &writing.written)?;
     if !swapped {
         return forget_intent(store, db);
     }
@@ -826,7 +841,7 @@ pub fn undo_plan(store: &Store, db: &Path, key: &str) -> Result<Planned<Collecti
     let summary = match (noop, waiting) {
         (true, _) => "nothing to undo in rekordbox's collection".to_string(),
         (false, true) => format!("drop {what} (waiting, not written yet)"),
-        (false, false) => format!("put back the cues as they were before {what}, as a new change"),
+        (false, false) => format!("put back what {what} replaced, as a new change"),
     };
     let plan = CollectionUndoPlan { db: db.to_path_buf(), what, waiting, id, key: key.to_string() };
     Ok(Planned::new("collection.undo", plan, ()).line(summary).noop(noop).touches(Touched::path(
@@ -870,6 +885,9 @@ fn undo_written(store: &Store, db: &Path, key: &str, id: &str, ctx: &Ctx<'_>) ->
     let target = target(store, db, key);
     if let Some(why) = wait_for(&target) {
         return Err(loclib_rekordbox_db::Error::Refused(why).into());
+    }
+    if !w.values_before.is_empty() {
+        return values::undo(store, db, key, &target, &w, ctx);
     }
     let ids: Vec<&str> = w.before.iter().map(|b| b.track_id.as_str()).collect();
     let now: FxHashMap<String, CuesBefore> =
@@ -1091,6 +1109,9 @@ impl Operation for CollectionFlushPlan {
         write_waiting(&store_for(store)?, &p.db, &p.key, Expect::These(&p.ids), ctx)
     }
 }
+
+mod values;
+pub use values::{ValuesPlan, ValuesTrack, values_plan};
 
 #[cfg(test)]
 mod tests;

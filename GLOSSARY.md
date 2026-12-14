@@ -45,7 +45,7 @@ A city that events are browsed by, taken from each venue's location. Everyone ha
 _Avoid_: region, scene, location (when meaning the city)
 
 **Private spaces**:
-The four spaces staff can read from any client: audit, moderation, staff and industry. Losing a staff role means leaving all of them, and anyone left in one is a stray member until they're out.
+The three spaces staff can read from any client: audit, moderation and staff. Losing a staff role means leaving all of them, and anyone left in one is a stray member until they're out.
 _Avoid_: staff spaces, root spaces (those include public ones)
 
 **Staff console**:
@@ -123,7 +123,7 @@ Who a set or show was played as: a DJ, an act, or several of either for a b2b. A
 _Avoid_: played with, lineup entry
 
 **Section**:
-One piece of what a profile, act, party or venue shows, like performer details, booking details, or the cities a promoter books in. Any of them can add any section; opting in as a DJ or promoter adds the sections that suit it.
+One piece of what a profile, act, party or venue shows, like performer details, booking details, or the cities a promoter books in. Any of them can add any section; opting in as a DJ or promoter adds the sections that suit it. locallibrary publishes its own sections to a DJ's profile, like Genres or Era, and the DJ section shows them.
 _Avoid_: module, facet, field group
 
 **Capability**:
@@ -207,7 +207,7 @@ Where a promoter works out shows before they're public, privately in their own s
 _Avoid_: draft show, plan (a plan is what someone's going to)
 
 **Booking**:
-The conversation between a promoter and a performer about a show, in a thread only they and the performer's managers can read. A performer can be sent an inquiry once they're in the directory and have turned on taking inquiries. A booking starts open, can go through negotiating, and can be confirmed. Once declined or cancelled, or confirmed and its night has passed, it's settled, and nothing reopens it.
+The conversation between a promoter and a performer about a show, in a thread only they, the performer's managers and staff can read. Both sides see each time staff read it. A performer can be sent an inquiry once they're in the directory and have turned on taking inquiries. A booking starts open, can go through negotiating, and can be confirmed. Once declined or cancelled, or confirmed and its night has passed, it's settled, and nothing reopens it.
 _Avoid_: gig, inquiry (the inquiry is what opens one)
 
 **Turn**:
@@ -260,6 +260,10 @@ _Avoid_: DJ, act
 A piece of music by one or more artists, as DJs' tracklists name it. Its page shows its artists, the sets that played it and the DJs who played it.
 _Avoid_: song, tune, recording (a recording is a set's audio)
 
+**Picks**:
+Tracks a DJ put on a public list one by one in locallibrary. Charts are counted from everyone's sets; Picks are one DJ's choice.
+_Avoid_: chart (the site's counted lists), favourites, top tracks
+
 ## Behind the site
 
 **Root account**:
@@ -283,7 +287,7 @@ Code the directory runs on a record from the network before keeping it, which de
 _Avoid_: gate, hook, filter
 
 **Query script**:
-Code the directory runs to answer one of its questions, like a search or how many people follow an act.
+Code the directory runs to answer one of its questions, like a search or how many people follow someone.
 _Avoid_: handler, endpoint
 
 **HappyView project**:

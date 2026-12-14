@@ -58,8 +58,8 @@ it('pads a fee or city row a field is missing from', () => {
 	]);
 
 	expect(feeRows(posted)).toEqual([
-		{ label: 'Club nights', tier: 'established', currency: '', minAmount: '', maxAmount: '' },
-		{ label: 'Festivals', tier: '', currency: '', minAmount: '', maxAmount: '' }
+		{ label: 'Club nights', tier: 'established' },
+		{ label: 'Festivals', tier: '' }
 	]);
 	expect(formValues(posted).cities).toEqual([
 		{ city: 'Leipzig', region: '', country: '' },

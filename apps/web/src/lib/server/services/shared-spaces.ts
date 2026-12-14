@@ -20,16 +20,16 @@ import { parseSpaceUri, SHARED_SPACE_TYPES, sharedSpace, sharedSpaceKind, spaceR
 import type { ActorRole, AuditAction, AuditChange } from '../audit/log';
 import { type Core, ForbiddenError, NotFoundError, UserError } from '../core';
 import { nowIso, parseJson } from '../db';
-import { editedLangs, sectionsText, withLangs } from '../langs';
 import type { Upload } from '../forms/sections';
+import { editedLangs, sectionsText, withLangs } from '../langs';
 import { authorOf, recordAttribution } from './attributions';
 import type { ListingCause, ListingWriter } from './listings';
-import { ACT_TYPE, indexPerformer, PERFORMER_KEY, performerRecord } from './performer-index';
+import { ACT_TYPE, DJ_TYPE, indexPerformer, PERFORMER_KEY, performerRecord } from './performer-index';
+import type { ProfileService } from './profiles';
 import { savedChanges } from './diff';
 import { indexEvent, indexVenueApproval } from './event-index';
 import { indexParty, PARTY_KEY } from './party-index';
 import { indexVenue, VENUE_KEY } from './venue-index';
-import type { ProfileService } from './profiles';
 import { actorRole } from './requests';
 import { reconcileMembers } from './space-members';
 import { noting, type Written } from './written-records';
@@ -196,7 +196,9 @@ export class SharedSpaces {
 	constructor(
 		private readonly core: Core,
 		private readonly listings: ListingWriter,
-		private readonly profiles: Pick<ProfileService, 'requireSection'>
+		private readonly profiles: Pick<ProfileService, 'get' | 'requireSection'>,
+		/** Brings the spaces that follow a space's people (a performer's press kits and threads) in line after a change. */
+		private readonly afterPeopleSync: (live: LiveSpace) => Promise<void> = async () => {}
 	) {}
 
 	/**
@@ -285,6 +287,41 @@ export class SharedSpaces {
 		return this.create(actor, 'performer', {
 			writes: [{ action: 'create', collection: COLLECTION.performer, rkey: PERFORMER_KEY, record }],
 			summary: `Started ${input.basics.name}`
+		});
+	}
+
+	/**
+	 * Starts the space a DJ keeps under their own name, with them in it, or finds the one they have. Only the DJ can
+	 * start theirs, once their profile has the performer section on, and one start per DJ runs at a time, so two can't
+	 * both find none.
+	 */
+	async createDj(actor: Viewer, did: string): Promise<string> {
+		if (actor.did !== did) throw new ForbiddenError('Only they can start their own space');
+
+		return this.locked(`dj:${did}`, async () => {
+			const taken = await this.core.db
+				.selectFrom('performer')
+				.select('spaceUri')
+				.where('kind', '=', 'dj')
+				.where('did', '=', did)
+				.executeTakeFirst();
+
+			if (taken) return taken.spaceUri;
+			const profile = await this.profiles.get(did, { reread: true });
+
+			if (!profile?.record.performer) throw new UserError('Turn on the performer section of your profile first');
+			const now = nowIso();
+
+			const record = validateRecord(COLLECTION.performer, {
+				subject: { $type: DJ_TYPE, did },
+				createdAt: now,
+				updatedAt: now
+			});
+
+			return this.create(actor, 'performer', {
+				writes: [{ action: 'create', collection: COLLECTION.performer, rkey: PERFORMER_KEY, record }],
+				summary: 'Started their own space'
+			});
 		});
 	}
 
@@ -422,6 +459,10 @@ export class SharedSpaces {
 		input: { did: string; role: string; hidden?: boolean; claim?: string }
 	): Promise<void> {
 		if (!actor.isStaff) throw new ForbiddenError('Only staff can add people directly');
+
+		// Staff (and a claim) add people who never signed in here, whom the audit entry names for good by the handle the
+		// index has. It's learned before the space's lock is taken, so nothing else in the space waits on it.
+		if (!(await this.core.accounts.get(input.did))?.handle) await this.core.accounts.learn([input.did]);
 
 		await this.change(space, async (live) => {
 			if (!isRole(live.kind, input.role)) throw new UserError(`A ${live.kind} has no ${input.role} role`);
@@ -1056,6 +1097,15 @@ export class SharedSpaces {
 		);
 
 		await reconcileMembers(this.core, { uri: live.space, wanted, others: [], joinable: true });
+
+		try {
+			await this.afterPeopleSync(live);
+		} catch (error) {
+			this.core.logger.warn("could not bring the spaces that follow a shared space's people in line", {
+				err: error,
+				space: live.space
+			});
+		}
 	}
 
 	private async savePerson(space: string, kind: SpaceKind, person: PersonRecord): Promise<void> {
@@ -1075,6 +1125,10 @@ export class SharedSpaces {
 			.values({ spaceUri: space, did: person.subject, ...row })
 			.onConflict((oc) => oc.columns(['spaceUri', 'did']).doUpdateSet(row))
 			.execute();
+
+		// Someone who never signed in here has no handle in the index yet. Looking them up learns it in the background, so
+		// the space's pages name them by it soon, not by DID, and an identity that's slow to resolve holds up no write.
+		await this.core.accounts.view(person.subject);
 	}
 
 	private async saveStatus(space: string, kind: SpaceKind, status: ListingStatusRecord): Promise<void> {

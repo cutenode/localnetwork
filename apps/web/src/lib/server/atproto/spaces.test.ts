@@ -49,8 +49,8 @@ describe('space URIs', () => {
 	});
 
 	it('handles public record URIs and refuses space URIs there', () => {
-		const uri = publicRecordUri(ROOT, 'computer.localnetwork.project', 'abc');
-		expect(parsePublicRecordUri(uri)).toEqual({ did: ROOT, collection: 'computer.localnetwork.project', rkey: 'abc' });
+		const uri = publicRecordUri(ROOT, 'computer.localnetwork.listing', 'abc');
+		expect(parsePublicRecordUri(uri)).toEqual({ did: ROOT, collection: 'computer.localnetwork.listing', rkey: 'abc' });
 		expect(parsePublicRecordUri(rootSpaces(ROOT).audit)).toBeNull();
 	});
 
@@ -161,7 +161,7 @@ describe('space URIs', () => {
 	it('refuses URIs that are not valid record or space URIs', () => {
 		const space = `at:space/${ROOT}/computer.localnetwork.space.audit/main`;
 		const record = `${space}/did:plc:alice/computer.localnetwork.moderation.request/3abc`;
-		const pub = `at://${ROOT}/computer.localnetwork.project/abc`;
+		const pub = `at://${ROOT}/computer.localnetwork.listing/abc`;
 
 		for (const [parse, uri] of [
 			[parseSpaceUri, `at:space/${ROOT}/x/main`],
@@ -174,10 +174,10 @@ describe('space URIs', () => {
 			[parseSpaceRecordUri, `${space}/alice.test/computer.localnetwork.moderation.request/3abc`],
 			[parseSpaceRecordUri, `${record}/more`],
 			[parseSpaceRecordUri, `${record}#/x`],
-			[parsePublicRecordUri, `at://alice.test/computer.localnetwork.project/abc`],
-			[parsePublicRecordUri, `at://${ROOT}/project/abc`],
-			[parsePublicRecordUri, `at://${ROOT}/computer.localnetwork.project/.`],
-			[parsePublicRecordUri, `at://${ROOT}/computer.localnetwork.project`],
+			[parsePublicRecordUri, `at://alice.test/computer.localnetwork.listing/abc`],
+			[parsePublicRecordUri, `at://${ROOT}/listing/abc`],
+			[parsePublicRecordUri, `at://${ROOT}/computer.localnetwork.listing/.`],
+			[parsePublicRecordUri, `at://${ROOT}/computer.localnetwork.listing`],
 			[parsePublicRecordUri, `${pub}#/x`],
 			[parsePublicRecordUri, `${pub} `]
 		] as const)
@@ -240,7 +240,7 @@ describe('space URIs', () => {
 	});
 
 	it('names root, booking, and planner spaces', () => {
-		expect(Object.keys(rootSpaces(ROOT))).toEqual(['audit', 'moderation', 'staff', 'industry']);
+		expect(Object.keys(rootSpaces(ROOT))).toEqual(['audit', 'moderation', 'staff']);
 		expect(bookingSpace(ROOT, 'tid1')).toBe(`at:space/${ROOT}/computer.localnetwork.space.booking/tid1`);
 		expect(plannerSpace('did:plc:pat')).toBe('at:space/did:plc:pat/computer.localnetwork.space.planner/self');
 	});

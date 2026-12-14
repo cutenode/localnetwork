@@ -148,6 +148,7 @@ it('shows a published event to anyone at its own address under the party, waitin
 			endsAt: '2026-12-06T06:00:00+01:00',
 			tickets: 'https://tickets.example/winter',
 			status: EVENT_STATUS.scheduled,
+			rkey,
 			audience: 'public',
 			venue: { space: venue.space, skey: venue.skey, name: 'Tresor', locality: 'Berlin', country: 'DE' },
 			timeZone: 'Europe/Berlin',
@@ -270,6 +271,18 @@ it('names its lineup by handle and act, with set times on the venue clock', asyn
 		{ name: 'Someone no longer here', href: null, value: '', start: undefined, end: undefined }
 	]);
 });
+
+it.each(['deactivated', 'suspended', 'takendown', 'deleted'] as const)(
+	'names a DJ whose account is %s without linking their profile',
+	async (status) => {
+		t.accountStatus.set(DJ, status);
+		const rkey = await make({ lineup: [{ performer: performerUri(ROOT, { kind: 'dj', did: DJ }) }] });
+
+		expect((await opened(null, `/party/${key}/${rkey}/winter-opening`)).event?.lineup).toEqual([
+			{ name: DJ, href: null, value: DJ, start: undefined, end: undefined }
+		]);
+	}
+);
 
 it('names an unclaimed DJ by name and page, saves one by its page link, and credits their profile once claimed', async () => {
 	// Arrange
@@ -626,6 +639,16 @@ it("keeps an event never confirmed to its party's people, marked, and a past con
 
 	expect(await opened(STRANGER, `/party/${key}/${past}/winter-opening`)).toMatchObject({
 		event: { confirmed: true, neverConfirmed: false }
+	});
+});
+
+describe("the party's upcoming events", () => {
+	it('lists a draft without a venue yet to its people as at no venue', async () => {
+		const rkey = await make({ venue: undefined, timeZone: 'Europe/Berlin', publish: false });
+
+		expect((await opened(HOST, `/party/${key}/night-shift`)).events).toMatchObject([
+			{ href: `/party/${key}/${rkey}/winter-opening`, venue: null, draft: true }
+		]);
 	});
 });
 

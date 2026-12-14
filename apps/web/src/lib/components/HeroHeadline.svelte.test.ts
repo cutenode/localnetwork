@@ -85,6 +85,26 @@ describe('HeroHeadline', () => {
 		expect(your.getBoundingClientRect()).toMatchObject({ left, top });
 	});
 
+	it('keeps swapping each word after its first swap', async () => {
+		const interval = 100;
+		await show(interval);
+		let last = [verbs[0], nouns[0]];
+		const swaps = [0, 0];
+
+		// Each wait is at most 1.4 intervals, so three intervals hold at least two swaps per slot.
+		for (let t = 0; t < interval * 3; t += 10) {
+			vi.advanceTimersByTime(10);
+			settle();
+			const now = [words(showing(verbs)), words(showing(nouns))];
+			now.forEach((slot, s) => {
+				if (slot !== last[s]) swaps[s]++;
+			});
+			last = now;
+		}
+
+		expect(swaps.every((count) => count >= 2)).toBe(true);
+	});
+
 	it('brings new words in from above and from below', async () => {
 		const { container } = await show(250);
 		const slots = [...container.querySelectorAll('[aria-hidden="true"] > .inline-grid')];

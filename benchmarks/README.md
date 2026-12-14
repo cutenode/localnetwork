@@ -14,7 +14,7 @@ it merges into, so main's own growth never turns it red and it never edits these
 | `alloc` | allocations and bytes of reading, filtering, comparing and planning | `crates/locallibrary/tests/counters.rs`, in the `budgets` job of `locallibrary-ci.yml` | every pull request that runs the Linux jobs, and merge queue groups |
 | `export` | what writing a library to a blank drive asks of the filesystem: files and folders made, renames, flushes, writes and their size | `crates/locallibrary/tests/export_counters.rs`, in the same job, under `strace` | the same |
 | `tui` | allocations and bytes of a frame of the player, for the Library view, the Deck layout, the Drives view and the Prepare view | `apps/locallibrary/src/tui/frames/tests.rs`, in the same job | the same |
-| `deps` | the names of the packages linked into the default CLI on Linux, whatever their version | `cargo tree`, in `.github/actions/release-budgets` | weekly, by hand, merge queue groups, and pull requests that change how it's measured, or that have the `queue-checks` label and change a manifest, the lockfile or the Rust that ships |
+| `deps` | the names of the packages linked into the default CLI on Linux, whatever their version | `cargo tree`, in `.github/actions/release-budgets` | weekly, by hand, merge queue groups, and pull requests that change a manifest, the lockfile, the Rust that ships or how it's measured |
 | `size-x86_64-unknown-linux-gnu` | release binary and archive | `.github/actions/release-budgets` | the same |
 | `cli` | instructions of everyday commands on the 3,886-track fixture, less a run of `/bin/true` on the same runner: the loader and libc starting, which counts differently on different runners' CPUs. Each runs with only the environment it needs (`tools/budgets/cachegrind.sh`), since the environment's size moves the count by thousands, and with plugins' checks off, which `check` and `doctor` would otherwise hand the whole library to | the same | the same |
 | `tui-instructions` | instructions of a frame of the player's draw, for the same views, counted inside the frame test's `frame` alone, so not setting the player up or the audio before each frame. Its blocks come from an allocator of the test's own and its byte compares from a `memcmp` of its own on Linux, so the heap the setup left doesn't move the count, and each view is counted twice and fails when the two differ, uploading the two runs' callgrind profiles as the `frame-profiles` artifact | the same, running the `tui` test, as a second job beside the dist build's (`job: release-frames`) | the same |
@@ -48,7 +48,9 @@ allowance, so two that each passed alone can't land over together, and one that 
 one ahead shrank still passes. The website's sizes are held the same way.
 
 Growing a metric past its allowance on purpose takes a `Budget-Raise` trailer on one of the pull
-request's commits, saying by how much in the metric's unit and why. A commit of its own does it:
+request's commits, saying by how much in the metric's unit and why. Git reads trailers only from a
+message's last paragraph, so a blank line between `Budget-Raise` and a `Co-Authored-By` after it
+hides the raise. A commit of its own does it:
 
 ```bash
 git commit --allow-empty -m 'chore(budgets): make room for the Opus decoder' \

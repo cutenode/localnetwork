@@ -127,7 +127,7 @@ fn reads_without_a_store_make_none() {
         }
         assert!(!s.store().exists(), "{method} made a store");
     }
-    let status = s.ok("status", json!({}));
+    let status = s.ok("drives.status", json!({}));
     assert_eq!((&status[0]["drive"]["volume_name"], &status[0]["library"]), (&json!("A"), &Value::Null), "{status}");
     let fleet = s.ok("fleet.status", json!({ "all": true }));
     assert_eq!(fleet["mounted"].as_array().map(Vec::len), Some(1), "{fleet}");

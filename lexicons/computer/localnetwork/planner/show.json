@@ -10,26 +10,57 @@
 				"type": "object",
 				"required": ["details", "lineup", "createdAt"],
 				"properties": {
-					"details": { "type": "ref", "ref": "computer.localnetwork.defs#showDetails" },
+					"details": {
+						"type": "ref",
+						"ref": "computer.localnetwork.defs#showDetails"
+					},
 					"langs": {
 						"type": "array",
 						"description": "The languages the show's notes are written in.",
 						"maxLength": 3,
-						"items": { "type": "string", "format": "language" }
+						"items": {
+							"type": "string",
+							"format": "language"
+						}
 					},
-					"lineup": { "type": "array", "maxLength": 40, "items": { "type": "ref", "ref": "#slot" } },
-					"createdAt": { "type": "string", "format": "datetime" },
-					"updatedAt": { "type": "string", "format": "datetime" }
+					"lineup": {
+						"type": "array",
+						"maxLength": 40,
+						"items": {
+							"type": "ref",
+							"ref": "#slot"
+						}
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "datetime"
+					},
+					"updatedAt": {
+						"type": "string",
+						"format": "datetime"
+					}
 				}
 			}
 		},
 		"slot": {
 			"type": "object",
-			"required": ["project"],
+			"required": ["performer"],
 			"properties": {
-				"project": { "type": "string", "format": "at-uri" },
-				"slot": { "type": "string", "maxLength": 640, "maxGraphemes": 64 },
-				"status": { "type": "string", "maxLength": 32, "knownValues": ["considering", "contacted", "confirmed"] }
+				"performer": {
+					"type": "string",
+					"format": "at-uri",
+					"description": "A DJ's computer.localnetwork.profile, or an unclaimed DJ's computer.localnetwork.performer.unclaimed."
+				},
+				"slot": {
+					"type": "string",
+					"maxLength": 640,
+					"maxGraphemes": 64
+				},
+				"status": {
+					"type": "string",
+					"maxLength": 32,
+					"knownValues": ["considering", "contacted", "confirmed"]
+				}
 			}
 		}
 	}

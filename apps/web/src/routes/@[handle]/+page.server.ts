@@ -1,10 +1,12 @@
 import { error, type RequestEvent } from '@sveltejs/kit';
+import { profileHref } from '#lib/format.ts';
 import { unlessOffline } from '#lib/server/happyview/offline.ts';
 import { act, clientIp, requireViewer } from '#lib/server/http.ts';
 import { listed, profileMeta } from '#lib/server/meta.ts';
 import { profileRecords } from '#lib/server/meta-records.ts';
 import { loadProfilePage, pageAccount } from '#lib/server/profile-page.ts';
-import { personProfile } from '#lib/server/structured-data.ts';
+import { djShown, performerPage } from '#lib/server/shown-performer.ts';
+import { performerProfile, personProfile } from '#lib/server/structured-data.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
@@ -19,7 +21,7 @@ export const load: PageServerLoad = async (event) => {
 
 	if (savable && viewer?.spacesCapable) {
 		try {
-			saved = (await app.planner.saves(viewer)).some((save) => save.project === profile.uri);
+			saved = (await app.planner.saves(viewer)).some((save) => save.performer === profile.uri);
 		} catch (cause) {
 			event.locals.log.debug('could not load planner', { err: cause });
 		}
@@ -35,7 +37,12 @@ export const load: PageServerLoad = async (event) => {
 		saved,
 		meta: await listed(event.locals, profileMeta(app.config.publicUrl, page.account, page.profile, page.name), {
 			records: () => profileRecords(page.profile),
-			jsonLd: page.profile && personProfile(page.profile, page.name)
+			// A DJ (a profile with the performer section) as a performer, anyone else as a person.
+			jsonLd:
+				page.profile &&
+				(page.profile.record.performer
+					? performerProfile(performerPage(djShown(page.profile), profileHref(page.account)), page.profile.record)
+					: personProfile(page.profile, page.name))
 		})
 	};
 };

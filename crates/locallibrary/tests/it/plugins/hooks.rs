@@ -75,6 +75,16 @@ fn an_operations_edits_need_their_capabilities() {
     assert_eq!((planned.summary[0].as_str(), planned.warnings()), ("as given", &["given".to_string()][..]));
 }
 
+/// A key an edit doesn't have, in an operation's answer, fails the plan naming the plugin and the
+/// key, rather than the edit being planned without it.
+#[test]
+fn an_operations_edit_with_a_key_it_doesnt_have_is_refused() {
+    let f = Fixture::echo();
+    let edit = json!({ "op": "create_playlist", "path": "x", "foldr": true });
+    let e = f.plan(json!({ "name": "x", "edits": [edit] })).map_err(failure).unwrap_err();
+    assert!(e.starts_with("the Echo plugin failed: its edit 0 isn't one: unknown field `foldr`"), "{e}");
+}
+
 #[test]
 fn an_operation_is_planned_strictly() {
     let f = Fixture::echo();

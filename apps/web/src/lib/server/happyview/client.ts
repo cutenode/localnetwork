@@ -3,7 +3,7 @@ import type { JsonObject } from '@atproto/lex-json';
 import { z } from 'zod';
 import type { MatchBreakdown, MatchNote } from '#lib/matching.ts';
 import { DIRECTORY } from '#lib/nsid.ts';
-import type { Charts, DirectoryDj, DirectoryPlace, DjSetView, SupportedArtist, TrackPlays } from '#lib/types.ts';
+import type { Charts, DirectoryPlace, DjSetView, SupportedArtist, TrackPlays } from '#lib/types.ts';
 import { lexicons } from '../atproto/lexicons';
 import type { Config } from '../config';
 
@@ -12,9 +12,6 @@ export type HappyViewScript = { id: string; body: string };
 
 /** The longest search text the directory's queries take, in UTF-8 bytes (their lexicons' maxLength). */
 export const QUERY_BYTES = 100;
-
-/** A published project as the directory serves it (`computer.localnetwork.directory.defs#projectView`). */
-export type DirectoryProject = { uri: string; cid: string; record: JsonObject; distanceM?: number };
 
 /** A listed DJ's profile as the directory serves it (`computer.localnetwork.directory.defs#profileView`). */
 export type DirectoryProfile = {
@@ -28,8 +25,11 @@ export type DirectoryProfile = {
 	distanceM?: number;
 };
 
-/** A performer the directory found (`computer.localnetwork.directory.defs#performerView`): a project or a DJ's profile. */
-export type DirectoryPerformer = { project: DirectoryProject } | { profile: DirectoryProfile };
+/** A performer the directory found (`computer.localnetwork.directory.defs#performerView`): a listed DJ. */
+export type DirectoryPerformer = { profile: DirectoryProfile };
+
+/** A DJ who played an artist's tracks (`#djView`). */
+export type DirectoryDj = { did: string };
 
 /** A record as the directory indexed it (`computer.localnetwork.directory.defs#recordView`), as its record script kept it. */
 export type DirectoryRecord = { uri: string; cid: string; value: JsonObject };
@@ -41,12 +41,12 @@ export type DirectoryShow = {
 	uri: string;
 	cid: string;
 	record: JsonObject;
-	project: DirectoryProject;
+	performer: DirectoryPerformer;
 	distanceM?: number;
 };
 
 export type DirectoryMatch = {
-	project: DirectoryProject;
+	performer: DirectoryPerformer;
 	score: number;
 	inRange: boolean;
 	breakdown: MatchBreakdown;
@@ -56,15 +56,11 @@ export type DirectoryMatch = {
 
 /** What each directory query answers, as its lexicon in lexicons/computer/localnetwork/directory describes it. */
 export type DirectoryOutputs = {
-	searchProjects: { projects: DirectoryProject[]; total: number; cursor?: string };
 	searchPerformers: { performers: DirectoryPerformer[]; total: number; cursor?: string };
-	matchProjects: { matches: DirectoryMatch[] };
-	getProject: { project?: DirectoryProject; pressKits?: number; upcomingShows?: number; djs?: number };
-	getProjects: { projects: DirectoryProject[] };
+	matchPerformers: { matches: DirectoryMatch[] };
 	getStats: {
 		total: number;
-		active: number;
-		unclaimed: number;
+		djs: number;
 		cityCount: number;
 		genres: Facet[];
 		cities: DirectoryPlace[];
@@ -233,8 +229,8 @@ export class HappyViewError extends Error {
 }
 
 /**
- * Talks to the HappyView instance that indexes published projects, their managers' DJ records, press kits and shows,
- * follows, and the Bluesky and userinput.app records the site reads: directory queries over XRPC, plus the admin calls
+ * Talks to the HappyView instance that indexes listed DJs, their DJ records, press kits and shows, follows,
+ * and the Bluesky and userinput.app records the site reads: directory queries over XRPC, plus the admin calls
  * that read what it serves and have it re-read records. The deploy uploads the dashboard's record scripts with it too.
  */
 export class HappyViewClient {

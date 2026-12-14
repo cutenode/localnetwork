@@ -1615,9 +1615,68 @@
 		if (relevant) requestMarkers();
 	};
 
+	// A storage change: the queue, the marks, the settings or the first-run hold.
+	const onStorageChange = (changes: Record<string, chrome.storage.StorageChange>, area: chrome.storage.AreaName) => {
+		// The queue is in its own area, and is all that area has to say here.
+		if (area === 'session') {
+			if (changes[QUEUE_KEY]) {
+				// Chrome tells a page about this area only once it may read it,
+				// so a change is the door opening (the popup, opened after this
+				// page loaded) even where the first read found it shut.
+				queueReachable = true;
+				const items = changes[QUEUE_KEY].newValue;
+				queued = queuedFrom(isQueue(items) ? items : []);
+				applyMarkers();
+			}
+
+			return;
+		}
+
+		if (area !== 'local') return;
+
+		if (changes[TbxDownloaded.KEY]) {
+			const marks = changes[TbxDownloaded.KEY].newValue;
+			downloaded = TbxDownloaded.isMarks(marks) ? marks : {};
+		}
+
+		if (changes[SETTINGS_KEY]) {
+			// SAFETY: chrome.storage keeps what JSON can hold, and a value it
+			// hands back is one it kept.
+			settings = settingsOf(changes[SETTINGS_KEY].newValue as Json | undefined);
+			// A settings change is a fresh ask: the Likes page is put into its
+			// List view again if it is showing the grid, whichever way the
+			// setting was left before this.
+			listViewAsked = false;
+		}
+
+		if (changes[NOTICE_PENDING]) noticePending = changes[NOTICE_PENDING].newValue === true;
+
+		if (changes[TbxDownloaded.KEY] || changes[SETTINGS_KEY] || changes[NOTICE_PENDING]) {
+			applyMarkers();
+		}
+	};
+
 	const startMarkers = async () => {
+		// Listening starts before the reads, and what it hears meanwhile waits
+		// for them: read first, a write that lands while they are out would be
+		// lost until the same key changed again. The one that matters is the
+		// worker setting noticePending on install while this page loads.
+		// src/lib/follow.ts does the same for the popup's stores.
+		let heard: Parameters<typeof onStorageChange>[] | null = [];
+
+		const listener = (...change: Parameters<typeof onStorageChange>) => {
+			if (heard) heard.push(change);
+			else onStorageChange(...change);
+		};
+
+		chrome.storage.onChanged.addListener(listener);
+
 		try {
 			[downloaded, queued] = await Promise.all([TbxDownloaded.load(), loadQueue(), loadSettings()]);
+		} catch (e) {
+			// Storage that can't be read is not followed either.
+			chrome.storage.onChanged.removeListener(listener);
+			throw e;
 		} finally {
 			// What the page was served with and what it has loaded since. Learning
 			// any of it repaints the markers, which is why it waits for the
@@ -1632,45 +1691,9 @@
 			childList: true,
 			subtree: true
 		});
-		chrome.storage.onChanged.addListener((changes, area) => {
-			// The queue is in its own area, and is all that area has to say here.
-			if (area === 'session') {
-				if (changes[QUEUE_KEY]) {
-					// Chrome tells a page about this area only once it may read it,
-					// so a change is the door opening (the popup, opened after this
-					// page loaded) even where the first read found it shut.
-					queueReachable = true;
-					const items = changes[QUEUE_KEY].newValue;
-					queued = queuedFrom(isQueue(items) ? items : []);
-					applyMarkers();
-				}
 
-				return;
-			}
-
-			if (area !== 'local') return;
-
-			if (changes[TbxDownloaded.KEY]) {
-				const marks = changes[TbxDownloaded.KEY].newValue;
-				downloaded = TbxDownloaded.isMarks(marks) ? marks : {};
-			}
-
-			if (changes[SETTINGS_KEY]) {
-				// SAFETY: chrome.storage keeps what JSON can hold, and a value it
-				// hands back is one it kept.
-				settings = settingsOf(changes[SETTINGS_KEY].newValue as Json | undefined);
-				// A settings change is a fresh ask: the Likes page is put into its
-				// List view again if it is showing the grid, whichever way the
-				// setting was left before this.
-				listViewAsked = false;
-			}
-
-			if (changes[NOTICE_PENDING]) noticePending = changes[NOTICE_PENDING].newValue === true;
-
-			if (changes[TbxDownloaded.KEY] || changes[SETTINGS_KEY] || changes[NOTICE_PENDING]) {
-				applyMarkers();
-			}
-		});
+		for (const change of heard) onStorageChange(...change);
+		heard = null;
 	};
 
 	// ---- Noticing SoundCloud's own download buttons ---------------------------
@@ -2100,18 +2123,33 @@
 		return region;
 	};
 
+	// A follow made on the person's own Spotify is the one outcome nothing else
+	// on screen would show, so the region shows it too, for a while. In fixed
+	// words: SoundCloud's page can read anything put on it, and a walk's own
+	// messages can quote the email address.
+	const FOLLOWED = 'followed the artist on Spotify';
+
+	const SHOWN_CLASS = `${STATUS_CLASS}--shown`;
+
+	const SHOWN_MS = 6000;
+
+	let shownTimer: ReturnType<typeof setTimeout> | undefined;
+
 	// A gate link, handed to the background worker (background.ts) instead of
 	// opened. Walked and saved, the track is marked the way the Downloader marks
 	// it; anything else and the worker has opened the gate in a tab, so the
 	// track is queued as any opened link is (a gate done on its page marks it
 	// once its file lands). `aria-busy` is the button
 	// saying it heard, and keeps a second click from walking it twice. The
-	// status region says how it ended, which nothing on the page shows.
+	// status region says how it ended, which nothing else on the page shows,
+	// but for a Spotify follow, which it shows as well.
 	const saveGate = async (button: HTMLElement, url: string, permalink: string, fields: Partial<RowFields>) => {
 		if (button.getAttribute('aria-busy') === 'true') return;
 		button.setAttribute('aria-busy', 'true');
 		const status = statusRegion();
 		status.textContent = '';
+		status.classList.remove(SHOWN_CLASS);
+		clearTimeout(shownTimer);
 		let outcome = 'opened the gate';
 
 		try {
@@ -2126,6 +2164,12 @@
 				outcome = 'saved';
 
 				if (answer.mark) mark(permalink);
+			}
+
+			if (answer?.followed) {
+				outcome = `${outcome}, ${FOLLOWED}`;
+				status.classList.add(SHOWN_CLASS);
+				shownTimer = setTimeout(() => status.classList.remove(SHOWN_CLASS), SHOWN_MS);
 			}
 		} catch (_e) {
 			// No worker to ask: the extension was reloaded under this page. The

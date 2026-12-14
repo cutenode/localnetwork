@@ -1,6 +1,8 @@
 import { redirect } from '@sveltejs/kit';
+import { requestHref } from '#lib/requests.ts';
 import { formValues } from '#lib/form-values.ts';
 import { grantsProfile } from '#lib/server/atproto/oauth.ts';
+import { performerUri } from '#lib/server/performer-uri.ts';
 import { parseProfileForm, profileFormValues, sectionsOf } from '#lib/server/forms/profile.ts';
 import { act, limit, requireViewer, text } from '#lib/server/http.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -13,7 +15,13 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		app.profiles.get(viewer.did),
 		app.accounts.get(viewer.did),
 		app.djListings.get(viewer.did),
-		app.requests.list({ kind: 'list', requester: viewer.did, status: 'open', limit: 1 }),
+		app.requests.list({
+			kind: 'list',
+			requester: viewer.did,
+			subject: performerUri(app.core.rootDid, { kind: 'dj', did: viewer.did }),
+			status: 'open',
+			limit: 1
+		}),
 		app.profiles.blueskyPrefill(viewer.did)
 	]);
 
@@ -26,7 +34,9 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		sectionsOn: sectionsOf(profile?.record),
 		// Whether staff list them in Find DJs, or are looking at their request to be.
 		listing: listing ? { listedAt: listing.createdAt } : null,
-		listRequest: listRequest ? { rkey: listRequest.rkey, status: listRequest.status } : null,
+		listRequest: listRequest
+			? { repoDid: listRequest.repoDid, rkey: listRequest.rkey, status: listRequest.status }
+			: null,
 		// A session from before profiles can't save one, so it signs in again before filling the form in, not after.
 		needsSignIn: !grantsProfile(account?.grantedScope, viewer.did, app.rootDid),
 		geocoder: app.geocoder.enabled,
@@ -75,10 +85,10 @@ export const actions: Actions = {
 				message: text(form, 'message', 20_000) || undefined
 			});
 
-			return { rkey: submitted.rkey };
+			return { submitted: requestHref(submitted) };
 		});
 
-		if ('rkey' in result) redirect(303, `/dashboard/account/requests/${result.rkey}?submitted=1`);
+		if ('submitted' in result) redirect(303, `${result.submitted}?submitted=1`);
 
 		return result;
 	},

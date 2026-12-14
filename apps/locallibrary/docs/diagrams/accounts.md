@@ -88,11 +88,13 @@ flowchart TD
     plain --> player["The player's sign-in<br/>repo:computer.localnetwork.locallibrary.keybinds"]
     plain --> report["bug, the first time<br/>repo:app.userinput.discussion?action=create"]
     plain --> plugin["A plugin's record write, the first time,<br/>or login --scope: repo:NSID"]
+    plain --> teal["Turning teal.fm plays on<br/>repo:fm.teal.feed.play"]
     publish --> records["Create and replace settings, keys, profile, set,<br/>recording, Picks, shared playlist, lock.<br/>Delete set, recording, Picks, shared playlist, lock.<br/>A token for directory.requestIndex"]
     publish --> upload["Upload audio files"]
     player --> keys["Create and replace the player's keys"]
     report --> discussion["Create bug reports"]
     plugin --> written["Create and replace NSID records"]
+    teal --> tealplays["Create and replace teal.fm plays"]
 ```
 
 Source: [`crates/locallibrary/src/atmosphere/mod.rs`](../../../../crates/locallibrary/src/atmosphere/mod.rs), [`crates/locallibrary/src/atmosphere/repo.rs`](../../../../crates/locallibrary/src/atmosphere/repo.rs), [`src/account_cmd/atmosphere.rs`](../../src/account_cmd/atmosphere.rs), [`lexicons/computer/localnetwork/locallibraryPublishing.json`](../../../../lexicons/computer/localnetwork/locallibraryPublishing.json)

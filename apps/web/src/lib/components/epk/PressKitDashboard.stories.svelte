@@ -1,6 +1,6 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/addon-svelte-csf';
-	import { ACCESS_PRESETS, type EpkConflictView, type EpkDashboard, type EpkDraftView, type EpkView, epkFormDefaults } from '#lib/epk.ts';
+	import { ACCESS_PRESETS, type EpkConflictView, type EpkDashboard, type EpkDraftView, type EpkView, epkFormDefaults, kitLinks } from '#lib/epk.ts';
 	import { phone } from '#lib/testing/viewports.ts';
 	import DraftStatus from './DraftStatus.svelte';
 	import EpkConflicts from './EpkConflicts.svelte';
@@ -22,7 +22,7 @@
 		cid: `bafy${rkey}`,
 		space: `at:space/${ROOT}/computer.localnetwork.space.epk/${rkey}`,
 		record: {
-			project: `at://${ROOT}/computer.localnetwork.project/3p`,
+			performer: 'at://did:plc:neon/computer.localnetwork.profile/self',
 			title,
 			headline: 'Rolling, hypnotic techno for late rooms',
 			access: ACCESS_PRESETS[3].access,
@@ -64,7 +64,7 @@
 		return promise;
 	};
 
-	const list = { slug: 'neon-tide', viewerDid: me.did };
+	const list = { links: kitLinks('/@neon.test'), viewerDid: me.did };
 
 	const values = {
 		...epkFormDefaults,
@@ -74,7 +74,7 @@
 		email: 'bookings@neon-tide.test'
 	};
 
-	const editor = { values, photoBase: null, editHref: '/dashboard/projects/neon-tide/profile' };
+	const editor = { values, photoBase: null, editHref: '/dashboard/profile' };
 
 	const behind = {
 		...editor,

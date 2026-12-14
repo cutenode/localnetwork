@@ -75,7 +75,7 @@ it('files the claim for staff as the DJ themself, and opens the request', async 
 	// Assert
 	await expect(submitted).rejects.toMatchObject({
 		status: 303,
-		location: expect.stringMatching(/^\/dashboard\/account\/requests\/\w+\?submitted=1$/)
+		location: expect.stringMatching(/^\/dashboard\/account\/requests\/did:plc:ada\/\w+\?submitted=1$/)
 	});
 	const [request] = await t.requests.list({ kind: 'claim' });
 	expect(request.record).toMatchObject({

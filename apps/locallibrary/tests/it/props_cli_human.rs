@@ -169,7 +169,7 @@ pub fn build(s: State) -> Env {
         yes(&["art", "set", "A", path(&fx.home("art.png")), "--track", "1"]);
     }
     if s.history {
-        let first = fx.json(&["library", "ls"])[0]["head"]["short_id"].as_str().unwrap().to_string();
+        let first = fx.json(&["library", "ls"])["result"][0]["head"]["short_id"].as_str().unwrap().to_string();
         yes(&["store", "label", &first, "pre-gig"]);
         yes(&["playlist", "new", "A", "Warm-ups"]);
         yes(&["pull", "A", "--message", "take-two"]);

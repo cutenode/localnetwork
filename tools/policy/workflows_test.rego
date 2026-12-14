@@ -178,6 +178,15 @@ test_last_passed_after_filter if {
 	base_msg in workflows.deny with input as with_ci(broken)
 }
 
+test_pull_request_only_step_names_its_own_base if {
+	filter := ci.jobs.changes.steps[1]
+	own_base := object.union(filter, {"if": "github.event_name == 'pull_request' && steps.main_base.outputs.sha != ''", "with": object.union(filter["with"], {"base": "${{ steps.main_base.outputs.sha }}"})})
+	ok := json.patch(ci, [{"op": "add", "path": "/jobs/changes/steps/-", "value": own_base}])
+	not base_msg in workflows.deny with input as with_ci(ok)
+	pushed := json.patch(ok, [{"op": "replace", "path": "/jobs/changes/steps/2/if", "value": "github.event_name != 'merge_group'"}])
+	base_msg in workflows.deny with input as with_ci(pushed)
+}
+
 test_pull_request_only_needs_no_base if {
 	pr_only := json.patch(ci, [
 		{"op": "replace", "path": "/true", "value": "pull_request"},
@@ -384,13 +393,16 @@ test_windows_skip if {
 		with workflows.reports as reports
 }
 
-# The pull request's pass keys come from the same command line and skip nothing in a merge queue group.
+# The pull request's pass keys and the group's pass lookup come from the same command line, and skip
+# no Windows job.
 test_pass_keys_need_no_filter if {
 	keys := {"run": "node tools/queue/cli.ts passes HEAD runner.txt >> \"$GITHUB_OUTPUT\""}
+	lookup := {"run": "node tools/queue/cli.ts group-passed locallibrary_hegel HEAD runner.txt >> \"$GITHUB_OUTPUT\""}
 	count(workflows.deny) == 0 with input as with_ci(json.patch(ci, [
 		{"op": "replace", "path": "/jobs/changes/steps/1/with/filters", "value": "run:\n  - 'apps/**'\n  - 'packages/**'\nworkflow_lint:\n  - '.github/workflows/**'\n  - '.github/actions/**'\n"},
 		{"op": "add", "path": "/jobs/changes/steps/-", "value": {"run": "node tools/queue/cli.ts >> \"$GITHUB_OUTPUT\"", "env": from_filter}},
 		{"op": "add", "path": "/jobs/changes/steps/-", "value": keys},
+		{"op": "add", "path": "/jobs/changes/steps/-", "value": lookup},
 	]))
 		with workflows.reports as reports
 }

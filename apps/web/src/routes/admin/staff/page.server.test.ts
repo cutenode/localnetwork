@@ -107,7 +107,7 @@ it("shows who a removal that didn't reach the private spaces left there", async 
 
 	const data = await loadRoute<PageServerData>(load, { app: app(), viewer, url: '/admin/staff' });
 
-	expect(await data.strays).toEqual([{ did: MOD, handle: null, spaces: ['audit', 'moderation', 'staff', 'industry'] }]);
+	expect(await data.strays).toEqual([{ did: MOD, handle: null, spaces: ['audit', 'moderation', 'staff'] }]);
 });
 
 it('refuses a role that is neither admin nor moderator', async () => {

@@ -152,23 +152,62 @@ pub enum K {
     Shift(KeyCode),
     /// A letter with control held.
     Ctrl(char),
+    /// A letter with mod held: cmd where the terminal reads it (see [`Modifiers`]), else ctrl.
+    Mod(char),
+    /// A letter with alt (option) held.
+    Alt(char),
     /// Any digit from the first to the second.
     Digits(char, char),
 }
 
+/// How the terminal the player runs in holds the modifiers, learned as it starts. The default,
+/// which tests start on, reads neither cmd nor option.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Modifiers {
+    /// On macOS: alt is option, and mod is cmd where the terminal reads it.
+    pub mac: bool,
+    /// The terminal reports cmd (on macOS, with keyboard enhancement on), so mod is cmd.
+    pub cmd: bool,
+    /// Option has come as alt, so it doesn't type characters here.
+    pub option: bool,
+}
+
+impl Modifiers {
+    /// What mod is held as.
+    fn of_mod(self) -> KeyModifiers {
+        if self.cmd { KeyModifiers::SUPER } else { KeyModifiers::CONTROL }
+    }
+
+    /// What the Keys screen and the help say of a modifier that doesn't work here as it's named,
+    /// and how to change that.
+    pub fn note(self) -> Option<String> {
+        let cmd = (self.mac && !self.cmd)
+            .then_some("mod is ctrl: this terminal doesn't send cmd (iTerm2 does with CSI u on in Profiles > Keys).");
+        let option = (self.mac && !self.option)
+            .then_some("For option keys, set option as Meta (Terminal: Profiles > Keyboard; iTerm2: Esc+).");
+        let both: Vec<&str> = cmd.into_iter().chain(option).collect();
+        (!both.is_empty()).then(|| both.join(" "))
+    }
+}
+
 impl K {
     pub fn matches(self, key: &KeyEvent) -> bool {
-        let ctrl = key.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT);
+        // What's held but shift, which a character or K::Shift says.
+        let held = key.modifiers & (KeyModifiers::CONTROL | KeyModifiers::ALT | KeyModifiers::SUPER);
+        let plain = held.is_empty();
+        let letter = |c: char, with: KeyModifiers| held == with && key.code == KeyCode::Char(c);
         match self {
-            K::Ch(c) => !ctrl && key.code == KeyCode::Char(c),
-            K::Code(c) => !ctrl && key.code == c,
-            K::Shift(c) => !ctrl && key.code == c && key.modifiers.contains(KeyModifiers::SHIFT),
-            K::Ctrl(c) => key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char(c),
-            K::Digits(a, b) => !ctrl && matches!(key.code, KeyCode::Char(d) if (a..=b).contains(&d)),
+            K::Ch(c) => plain && key.code == KeyCode::Char(c),
+            K::Code(c) => plain && key.code == c,
+            K::Shift(c) => plain && key.code == c && key.modifiers.contains(KeyModifiers::SHIFT),
+            K::Ctrl(c) => letter(c, KeyModifiers::CONTROL),
+            K::Mod(c) => letter(c, effective::modifiers().of_mod()),
+            K::Alt(c) => letter(c, KeyModifiers::ALT),
+            K::Digits(a, b) => plain && matches!(key.code, KeyCode::Char(d) if (a..=b).contains(&d)),
         }
     }
 
-    /// How it's written in the footer, the palette and the menus.
+    /// How it's written in the footer, the palette and the menus: its modifier as it works here.
     pub fn name(&self) -> String {
         let code = |c: &KeyCode| match c {
             KeyCode::Up => "↑".to_string(),
@@ -182,12 +221,15 @@ impl K {
             KeyCode::F(n) => format!("f{n}"),
             other => format!("{other:?}").to_lowercase(),
         };
+        let m = effective::modifiers();
         match self {
             K::Ch(' ') => "space".into(),
             K::Ch(c) => c.to_string(),
             K::Code(c) => code(c),
             K::Shift(c) => format!("shift {}", code(c)),
             K::Ctrl(c) => format!("ctrl-{c}"),
+            K::Mod(c) => format!("{}-{c}", if m.cmd { "cmd" } else { "ctrl" }),
+            K::Alt(c) => format!("{}-{c}", if m.mac { "option" } else { "alt" }),
             K::Digits(a, b) => format!("{a}-{b}"),
         }
     }
@@ -197,6 +239,8 @@ impl K {
         match self {
             K::Ch(c) => KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE),
             K::Ctrl(c) => KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL),
+            K::Mod(c) => KeyEvent::new(KeyCode::Char(c), effective::modifiers().of_mod()),
+            K::Alt(c) => KeyEvent::new(KeyCode::Char(c), KeyModifiers::ALT),
             K::Shift(c) => KeyEvent::new(c, KeyModifiers::SHIFT),
             K::Code(c) => KeyEvent::new(c, KeyModifiers::NONE),
             K::Digits(a, _) => KeyEvent::new(KeyCode::Char(a), KeyModifiers::NONE),
@@ -204,13 +248,19 @@ impl K {
     }
 
     /// The key that was pressed, as a binding would name it: a character as typed (shift makes the
-    /// capital already), ctrl and a letter, or a key by its code, shift said for the named ones.
-    /// None for what no binding can be (alt held, a key with no name).
+    /// capital already), ctrl, cmd or alt and a letter, or a key by its code, shift said for the
+    /// named ones. None for what no binding can be (a modifier with anything but a letter, two
+    /// modifiers, cmd where mod isn't cmd, a key with no name). Where option types characters,
+    /// option-k is the character it typed.
     pub fn of(key: &KeyEvent) -> Option<K> {
         let shift = key.modifiers.contains(KeyModifiers::SHIFT);
+        let held = key.modifiers - KeyModifiers::SHIFT;
+        let letter = matches!(key.code, KeyCode::Char(c) if c.is_ascii_lowercase());
         match key.code {
-            _ if key.modifiers.contains(KeyModifiers::ALT) => None,
-            KeyCode::Char(c) if key.modifiers.contains(KeyModifiers::CONTROL) => Some(K::Ctrl(c.to_ascii_lowercase())),
+            KeyCode::Char(c) if letter && held == KeyModifiers::ALT => Some(K::Alt(c)),
+            KeyCode::Char(c) if letter && held == KeyModifiers::SUPER && effective::modifiers().cmd => Some(K::Mod(c)),
+            _ if held.intersects(KeyModifiers::ALT | KeyModifiers::SUPER) => None,
+            KeyCode::Char(c) if held.contains(KeyModifiers::CONTROL) => Some(K::Ctrl(c.to_ascii_lowercase())),
             KeyCode::Char(c) => Some(K::Ch(c)),
             KeyCode::BackTab => Some(K::Code(KeyCode::BackTab)),
             code @ KeyCode::F(_) => Some(K::Code(code)),
@@ -230,6 +280,8 @@ impl K {
             K::Code(c) => named(c).map(Key::Named),
             K::Shift(c) => named(c).map(Key::Shift),
             K::Ctrl(c) => Some(Key::Ctrl(c)),
+            K::Mod(c) => Some(Key::Mod(c)),
+            K::Alt(c) => Some(Key::Alt(c)),
             K::Digits(..) => None,
         }
     }
@@ -269,9 +321,21 @@ impl From<Key> for K {
             Key::Shift(Named::Tab) => K::Code(KeyCode::BackTab),
             Key::Shift(n) => K::Shift(code_of(n)),
             Key::Ctrl(c) => K::Ctrl(c),
+            Key::Mod(c) => K::Mod(c),
+            Key::Alt(c) => K::Alt(c),
             Key::F(n) => K::Code(KeyCode::F(n)),
         }
     }
+}
+
+/// The tracks an analyzer runs on: those picked (the playing one in the player, the marked ones
+/// or the selected one in the library), those on the drive it hasn't analysed, or every one on
+/// the drive, again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Over {
+    Picked,
+    New,
+    All,
 }
 
 /// What a key (or a command in the palette) does. Some take what they need from the key that
@@ -315,6 +379,8 @@ pub enum Act {
     HotCue,
     /// `del` in player mode: the next pad pressed deletes its hot cue (pressed again, it doesn't).
     DeleteCues,
+    /// The hot cue of the shifted digit pressed (`!` for A on a US keyboard): delete it, in one key.
+    DeleteHotCue,
     /// Set a hot cue where the playhead is, on the first empty pad.
     SetHotCue,
     /// So many beats back (negative) or forward.
@@ -440,8 +506,9 @@ pub enum Act {
     /// A plugin's command, by the plugin's id and its name (from the palette and the drive
     /// menu, never a key).
     Plugin(&'static str, &'static str),
-    /// Run a plugin's analyzer (the plugin's id, the analyzer's name) on the drive's tracks.
-    Analyze(&'static str, &'static str),
+    /// Run a plugin's analyzer (the plugin's id, the analyzer's name) on the tracks picked, the
+    /// drive's new ones or all of them.
+    Analyze(&'static str, &'static str, Over),
     /// Write the key and BPM a plugin's analyzer (the plugin's id, the analyzer's name) worked
     /// out to the drive's tracks.
     ApplyFields(&'static str, &'static str),
@@ -503,6 +570,10 @@ pub enum Act {
     KeysImport,
     /// Every key back to its default.
     KeysReset,
+    /// Take down the keys published to the account; they stay off it until published again.
+    KeysUnpublish,
+    /// Publish the keys to the account now, and again after each change.
+    KeysPublish,
     /// Keys made for a kind of keyboard (see `tui::keybinds::presets`).
     KeysPreset(Preset),
 }
@@ -701,7 +772,7 @@ pub static KEYMAP: &[Binding] = &[
     note(S::Library, "", "in the box: ↑↓ and pgup pgdn move the list, enter keeps it, esc clears it, ctrl-u empties it, ctrl-w deletes a word, tab searches the whole drive or the list shown", G::Browsing),
     note(S::Library, "Browse", "the sidebar's menu: all tracks, the playlists, and by artist, album, genre, key, BPM, rating, colour, date added, My Tags, sets, history, problems; enter opens one, esc goes back", G::Browsing),
     key(S::Library, &[], "", A::OpenFolder, "open a folder holding an export", "open a folder holding a rekordbox export, by its path", G::Browsing).label("open…").words("open an export, load a folder"),
-    key(S::Global, &[], "", A::BrowseMenu, "browse the drive", "back to the sidebar's menu: all tracks, the playlists, and the drive by artist, album, genre, key and the rest (esc in the sidebar goes back a step; clicking its title goes back here)", G::Browsing).words("browse, menu, categories, artist, album, genre, playlists, back"),
+    key(S::Global, &[], "", A::BrowseMenu, "browse the drive", "back to the sidebar's menu: all tracks, the playlists, and the drive by artist, album, genre, key and the rest (esc goes back a step, from the sidebar or the track list; clicking its title goes back here)", G::Browsing).words("browse, menu, categories, artist, album, genre, playlists, back"),
     key(S::Library, &[], "", A::ResetPlayed, "forget what's been played", "bring back the tracks dimmed as played since starting", G::Browsing).words("unplayed, forget played"),
     key(S::Library, &[], "", A::WriteCollection, "write the cue edits waiting for rekordbox's collection", "write the cue edits waiting for rekordbox's collection, once rekordbox and its agent have quit, after showing every one", G::Changing).words("write to rekordbox, apply the waiting cue edits"),
     key(S::Library, &[], "", A::Sort, "sort by the next column", "sort by the next column / the other way (or click a header)", G::Browsing).label("sort").words("sort by, order"),
@@ -800,8 +871,10 @@ pub static KEYMAP: &[Binding] = &[
     key(S::Deck, &[K::Ch('w')], "w", A::NextBands, "the waveform's next colours", "in player mode: the waveform's colours, BLUE, RGB, 3Band, as the drive says", G::Visuals),
     key(S::Deck, &[K::Ch('b')], "b", A::Browse, "", "browse the library over player mode; loading a track or esc comes back", G::Visuals).label("browse").hint(6),
     tip(S::Deck, "", A::Escape, 5),
-    key(S::Deck, &[K::Code(C::Delete), K::Code(C::Backspace)], "del", A::DeleteCues, "delete a hot cue", "in player mode: the next pad pressed deletes its hot cue (the hot cues turn red; del again or esc doesn't)", G::Deck).label("delete cue").hint(4).words("hot cue, remove, clear"),
+    key(S::Deck, &[K::Code(C::Delete), K::Code(C::Backspace)], "del", A::DeleteCues, "delete a hot cue", "in player mode: the next pad pressed deletes its hot cue (the hot cues turn red; del again or esc doesn't)", G::Deck).label("delete cue").words("hot cue, remove, clear"),
+    tip(S::Deck, "⇧1-8", A::DeleteHotCue, 4),
     key(S::Pads, &[K::Digits('1', '8')], "1 … 8", A::HotCue, "", "in player mode (browsing over it too), or with the pads on: hot cue A … H (jumps there and plays; an empty pad sets it where the playhead is)", G::Deck).label("hot cue"),
+    key(S::Pads, &[K::Ch('!'), K::Ch('@'), K::Ch('#'), K::Ch('$'), K::Ch('%'), K::Ch('^'), K::Ch('&'), K::Ch('*')], "shift 1 … 8", A::DeleteHotCue, "", "in player mode (browsing over it too), or with the pads on: delete hot cue A … H, shift and its pad (the keys a US keyboard types)", G::Deck).label("delete cue"),
     tip(S::Pads, "1-8", A::HotCue, 9),
     // -----------------------------------------------------------------------------------------
     // Everywhere
@@ -850,7 +923,7 @@ pub static KEYMAP: &[Binding] = &[
     key(S::Global, &[K::Code(C::End)], "", A::End(1), "", "", G::Moving),
     key(S::Global, &[K::Code(C::Tab)], "tab", A::Focus(false), "", "next pane (shift-tab: back)", G::Moving).label("next pane"),
     key(S::Global, &[K::Code(C::BackTab)], "", A::Focus(true), "", "", G::Moving),
-    key(S::Global, &[K::Code(C::Esc)], "esc", A::Escape, "", "back one step: go back a level in the sidebar, leave player mode, stop a change before it writes, hide an error, clear the search, close the details or the queue, then clear the marks (twice); with nothing left, twice quits", G::Moving).label("close"),
+    key(S::Global, &[K::Code(C::Esc)], "esc", A::Escape, "", "back one step: go back a level in the sidebar (from the track list too), leave player mode, stop a change before it writes, hide an error, clear the search, close the details or the queue, then clear the marks (twice); it never quits", G::Moving).label("close"),
     key(S::Global, &[K::Code(C::F(5))], "f5", A::Refresh, "refresh: read the drive and the view again", "read again: the drive, the drives' status, the snapshots, the profile, the recordings", G::Player).label("refresh"),
     key(S::Global, &[K::Ch('q')], "q", A::QueueNext, "play next", "play the marked (or selected) tracks next, before the other picks (in player mode, the match picked)", G::Playback).label("play next"),
     key(S::Global, &[K::Ch('1')], "1", A::ShowView(View::Library), "go to Library", "Library (in player mode the digits are hot cues)", G::Player),
@@ -866,6 +939,8 @@ pub static KEYMAP: &[Binding] = &[
     key(S::Global, &[], "", A::Keys, "change the keys", "change any key, or give an action one: pick it and press the new key", G::Player).words("keybinds, shortcuts, hotkeys, remap, rebind"),
     key(S::Global, &[], "", A::KeysImport, "import someone's keys…", "use keys someone published, by their handle (shows what changes first)", G::Commands).words("keybinds, import keys, copy keys"),
     key(S::Global, &[], "", A::KeysReset, "all keys back to their defaults", "every key as it came (asks first)", G::Commands).words("reset keys, default keys"),
+    key(S::Global, &[], "", A::KeysUnpublish, "take down your published keys…", "delete the keys published to your account; changes stay on this computer until you publish them (asks first)", G::Commands).words("unpublish keys, keybinds, delete keys"),
+    key(S::Global, &[], "", A::KeysPublish, "publish your keys", "publish the keys set here to your account, and again after each change", G::Commands).words("keybinds, publish keys, sync keys"),
     key(S::Global, &[], "", A::KeysPreset(Preset::Azerty), "keys for an AZERTY keyboard", "the views and hot cues on & é \" ' ( - è _ (shows what changes first)", G::Commands).words("french keyboard, azerty"),
     // Commands with no key of their own, for the drive open in the library (the selected one in
     // the Drives view).
@@ -925,7 +1000,7 @@ pub static KEYMAP: &[Binding] = &[
         .words("backup, back up, NAS, cloud, offsite, mirror"),
     key(S::Global, &[], "bug", A::Copy("bug"), "report a bug (in a terminal)", "the command that reports a bug, with this version and system filled in", G::Commands)
         .words("problem, issue, crash, feedback"),
-    key(S::Global, &[K::Ctrl('c'), K::Ctrl('q')], "ctrl-c", A::Quit, "quit", "quit, also esc twice with nothing open, or ctrl-q (a write to the drive finishes first)", G::Player)
+    key(S::Global, &[K::Ctrl('c'), K::Ctrl('q')], "ctrl-c", A::Quit, "quit", "quit: ctrl-c twice, or ctrl-q (a write to the drive finishes first)", G::Player)
         .words("exit, close, leave"),
     // -----------------------------------------------------------------------------------------
     // The actions menu's letters (`e`): each runs its action when the menu offers it. A view's
@@ -956,7 +1031,7 @@ pub static KEYMAP: &[Binding] = &[
     key(S::Actions, &[K::Ch('o')], "", A::MixGoTo, "", "", G::Dialogs),
     key(S::Actions, &[K::Ch('x')], "", A::MixExport, "", "", G::Dialogs),
     key(S::Actions, &[K::Ch('w')], "", A::MixReport, "", "", G::Dialogs),
-    key(S::SubMenu, &[K::Code(C::Left), K::Code(C::Backspace)], "", A::Escape, "", "", G::Dialogs),
+    key(S::SubMenu, &[K::Code(C::Left)], "", A::Escape, "", "", G::Dialogs),
     tip(S::SubMenu, "", A::Activate, 2).label("set"),
     tip(S::SubMenu, "esc", A::Escape, 1).label("back"),
     // -----------------------------------------------------------------------------------------
@@ -1170,16 +1245,25 @@ pub fn dialog_act(scopes: &[Scope], key: &KeyEvent) -> Option<Act> {
 }
 
 /// Whether `key` quits from anywhere, a dialog open or not: ctrl-c, and the quit's other keys
-/// that type nothing (ctrl and a letter, an f key).
+/// that type nothing (a modifier and a letter, an f key).
 pub fn quits(key: &KeyEvent) -> bool {
-    let types_nothing = |k: &K| matches!(k, K::Ctrl(_) | K::Code(KeyCode::F(_)));
+    let types_nothing = |k: &K| matches!(k, K::Ctrl(_) | K::Mod(_) | K::Alt(_) | K::Code(KeyCode::F(_)));
     let keys = effective::current().keys(Act::Quit);
     K::Ctrl('c').matches(key) || keys.iter().any(|k| types_nothing(k) && k.matches(key))
 }
 
 /// Which hot cue `key` plays: its place among the hot cues' keys.
 pub fn pad_of(key: &KeyEvent) -> Option<u8> {
-    let keys = effective::current().keys(Act::HotCue);
+    slot_of(Act::HotCue, key)
+}
+
+/// Which hot cue `key` deletes: its place among [`Act::DeleteHotCue`]'s keys.
+pub fn deleted_pad_of(key: &KeyEvent) -> Option<u8> {
+    slot_of(Act::DeleteHotCue, key)
+}
+
+fn slot_of(act: Act, key: &KeyEvent) -> Option<u8> {
+    let keys = effective::current().keys(act);
     keys.iter().position(|k| k.matches(key)).and_then(|i| u8::try_from(i).ok())
 }
 
@@ -1426,7 +1510,7 @@ fn in_help(b: &Binding) -> bool {
 /// Whether a hint runs what it does when clicked: what needs the key pressed (a digit) can't.
 pub fn clicks(act: Act) -> bool {
     // A pair (`shift ↑↓`, `n p`) would only do its first half.
-    !matches!(act, Act::None | Act::HotCue | Act::CrateMove(_) | Act::MixTrack(_))
+    !matches!(act, Act::None | Act::HotCue | Act::DeleteHotCue | Act::CrateMove(_) | Act::MixTrack(_))
 }
 
 /// Whether enter can run a help row: what needs the key itself, moves what the help covers, or is
@@ -1438,6 +1522,7 @@ pub fn runs(b: &Binding) -> bool {
             Act::None
                 | Act::Help
                 | Act::HotCue
+                | Act::DeleteHotCue
                 | Act::Move(_)
                 | Act::Page(_)
                 | Act::End(_)

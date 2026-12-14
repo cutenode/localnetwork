@@ -27,8 +27,7 @@ you can browse your library and listen to it the way a CDJ shows it.
 
 ## Install
 
-There's no ready-made download yet. Until the first release, you build it on your own computer.
-On a Mac:
+There's no ready-made download yet. Until there is, you build it on your own computer. On a Mac:
 
 1. Install Apple's command line tools, which include `git` and what Rust needs to build. If
    they're already installed, this says so.
@@ -57,8 +56,8 @@ On a Mac:
    locallibrary --version
    ```
 
-Once there's a release, it will be one command (or `brew install cutenode/tap/locallibrary`).
-[Installing locallibrary](docs/install.md) covers both ways, Linux and Windows, and tab
+From locallibrary 0.1.0 on it will be one command (or `brew install cutenode/tap/locallibrary`).
+[Installing locallibrary](docs/install.md) covers Linux, Windows, the build's features and tab
 completion for your shell.
 
 ## Getting started
@@ -489,7 +488,7 @@ flowchart TD
     hub --> smart["smart<br/>list, add, rm, apply"]
     hub --> whole["Whole libraries<br/>merge, pack, convert"]
     hub --> clean["clean<br/>the demos plugin's operation"]
-    hub --> settings["settings<br/>schema, base, set, unset, show, apply, export, import, publish"]
+    hub --> settings["settings<br/>schema, base, set, unset, show, apply, export, import, publish, unpublish"]
     playlist ~~~ art
     track ~~~ edits
     tags ~~~ smart
@@ -510,7 +509,7 @@ flowchart TD
     hub --> plays["plays<br/>lists, stats, export, import"]
     hub --> sets["sets<br/>list, show, new, edit, delete, suggest, export, played, playlist, publish"]
     hub --> mix["mix<br/>which tracks a recording plays"]
-    hub --> profile["profile<br/>show, document, publish, sections, include, exclude, default-sections, pin, unpin, hide, unhide, alias, collab, headline, precision, prefs, reset"]
+    hub --> profile["profile<br/>show, document, publish, unpublish, sections, include, exclude, default-sections, pin, unpin, hide, unhide, alias, collab, headline, precision, prefs, reset"]
     hub --> players["players<br/>show, set, clear, models"]
     plays ~~~ profile
     sets ~~~ players

@@ -636,7 +636,7 @@ it("keeps the locale cookie out of a public immutable answer's Vary, so caches s
 	const s = await services();
 	const { handle } = hooksWith(async () => s.app);
 	const image = { 'content-type': 'image/png', 'cache-control': 'public, max-age=31536000, immutable' };
-	const request = { url: '/og/project/3proj.png', cookies: { ln_locale: 'en' } };
+	const request = { url: '/og/act/3act/bafy.png', cookies: { ln_locale: 'en' } };
 
 	// Act
 	const { response } = await handledWithLocals(handle, request, 200, image);

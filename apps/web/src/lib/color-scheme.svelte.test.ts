@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { applyColorScheme, COLOR_SCHEME_COOKIE, drawnLight } from './color-scheme.ts';
+import { applyColorScheme, COLOR_SCHEME_COOKIE, COLOR_SCHEMES, drawnLight, sweepIn } from './color-scheme.ts';
 
 const cookie = () => document.cookie.split('; ').find((pair) => pair.startsWith(`${COLOR_SCHEME_COOKIE}=`));
 
@@ -53,5 +53,19 @@ describe('drawnLight', () => {
 		expect(drawnLight(rootIn('auto'))).toBe(true);
 		systemIs(false);
 		expect(drawnLight(rootIn('auto'))).toBe(false);
+	});
+});
+
+describe('sweepIn', () => {
+	const root = document.documentElement;
+
+	afterEach(() => root.classList.remove(...COLOR_SCHEMES));
+
+	it('lands on the last pick when a second pick cuts the first sweep short', async () => {
+		const from = { x: 40, y: 40 };
+
+		await Promise.all([sweepIn(() => applyColorScheme('light'), from), sweepIn(() => applyColorScheme('green'), from)]);
+
+		expect([...root.classList]).toEqual(['green']);
 	});
 });

@@ -6,7 +6,7 @@
 	import { phone } from '#lib/testing/viewports.ts';
 	import Page from './+page.svelte';
 
-	/** The booking inquiry form, to an act's managers or to a DJ Find DJs lists, who answers for themself. */
+	/** The booking inquiry form, to a DJ Find DJs lists, who answers for themself. */
 	const { Story } = defineMeta({
 		title: 'Patterns/Booking inquiry',
 		parameters: { sveltekit_experimental: { state: { page: { url: new URL('https://localnetwork.computer/dashboard/bookings/new?dj=did:plc:neon') } } } }
@@ -23,17 +23,13 @@
 		needs: [],
 		access: Promise.resolve([]),
 		sections: Promise.resolve(null),
-		projects: Promise.resolve([]),
-		to: { uri: 'at://did:plc:neon/computer.localnetwork.profile/self', name: 'Neon', avatarUrl: null, place: 'Berlin, DE', href: '/@neon.test', dj: true },
+		to: { uri: 'at://did:plc:neon/computer.localnetwork.profile/self', name: 'Neon', avatarUrl: null, place: 'Berlin, DE', href: '/@neon.test' },
 		promoting: true,
-		values: { ...inquiryDefaults, currency: 'EUR' },
+		values: inquiryDefaults,
 		show: null,
-		asks: ['Fee: Established · €600–€1,500.'],
+		asks: ['Fee: Established.'],
 		geocoder: false
 	};
-
-	/** The act Neon Tide, whose managers answer. */
-	const act = { ...dj, to: { uri: 'at://did:plc:root/computer.localnetwork.project/2', name: 'Neon Tide', avatarUrl: null, place: 'Berlin, DE', href: '/projects/neon-tide', dj: false }, asks: [] };
 </script>
 
 <Story
@@ -49,17 +45,6 @@
 </Story>
 
 <Story name="To a listed DJ on a phone" asChild globals={phone}><Page data={dj} params={{}} form={null} /></Story>
-
-<Story
-	name="To an act"
-	asChild
-	play={async ({ canvasElement }) => {
-		const canvas = within(canvasElement);
-		await expect(canvas.getByText(/private thread with the project's managers/)).toBeVisible();
-	}}
->
-	<Page data={act} params={{}} form={null} />
-</Story>
 
 <Story
 	name="From someone who doesn't promote"

@@ -11,6 +11,7 @@ use clap::{Args, Subcommand, ValueEnum};
 use console::style;
 use locallibrary::api::{self, SetFields, SetFormat};
 use locallibrary::progress::Ctx;
+use locallibrary::sets::edit::looks_like_handle;
 use locallibrary::sets::query::Appearance;
 use locallibrary::sets::{EntryOrigin, Session, Set, SetEntry, describe};
 use loclib_plugin::{ExportFrom, ExportSource};
@@ -227,9 +228,10 @@ struct FieldArgs {
     /// The event it was part of: the at:// URI of its record
     #[arg(long, value_name = "AT-URI")]
     event: Option<String>,
-    /// Who you played with: a name, or did:... for their Atmosphere account (repeatable;
-    /// replaces the list, "" clears it)
-    #[arg(long = "with", value_name = "NAME")]
+    /// Who you played back to back with, published with the set where anyone can read it
+    /// before they confirm: a name, or NAME=did:... to ask their Atmosphere account to confirm the
+    /// credit (repeatable; replaces the list, "" clears it)
+    #[arg(long = "with", value_name = "NAME", value_parser = partner)]
     with: Vec<String>,
     /// Where people can listen to it: https://... (repeatable, up to 10; replaces the list, the
     /// links publishing kept included, "" clears it)
@@ -242,6 +244,11 @@ struct FieldArgs {
 
 impl FieldArgs {
     fn fields(self) -> SetFields {
+        for name in self.with.iter().map(|w| w.trim()).filter(|w| looks_like_handle(w)) {
+            crate::output::diag(format!(
+                "{name} is kept as a name, so they won't be asked to confirm the credit: give Name=did:... instead"
+            ));
+        }
         SetFields {
             title: self.title,
             date: self.date,
@@ -316,6 +323,11 @@ struct EditArgs {
 /// Tracklist positions: `3`, `1-2`, `1-2,30`.
 #[derive(Clone)]
 struct Positions(Vec<usize>);
+
+/// A `--with`, checked as the set takes it ([`locallibrary::sets::edit::partner`]).
+fn partner(s: &str) -> std::result::Result<String, String> {
+    locallibrary::sets::edit::partner(s).map(|_| s.to_string()).map_err(|e| e.to_string())
+}
 
 fn positions(s: &str) -> std::result::Result<Positions, String> {
     let bad = || format!("{s:?} isn't a list of positions: give them like 3, 1-2 or 1-2,30");

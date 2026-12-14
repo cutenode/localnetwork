@@ -10,23 +10,23 @@ The status column says where main stands, read at [`fe5cadef`](https://github.co
 - **missing**: both pages exist and the link doesn't.
 - **new page**: one end has no page yet, so the link comes with that page.
 
-On main an act's page is still `/projects/<slug>`, from before acts, so its links are listed under Act. It moves to `/@<handle>`, or `/act/<did>/<name>` for an act without one ([ADR 0022](adr/0022-acts-parties-and-venues-are-atmosphere-groups.md)).
+Acts have no page yet. Theirs will be `/@<handle>`, or `/act/<did>/<name>` for an act without one ([ADR 0022](adr/0022-acts-parties-and-venues-are-atmosphere-groups.md)), with its press kits and its mixes' tracklist pages under it, as a DJ's are under their profile.
 
 ## Page types
 
 | Page type | Path | On main |
 | --- | --- | --- |
 | [Profile](link-matrix/profile.md) | `/@<handle>`, tabs as `?tab=` | yes, without tabs |
-| [Act](link-matrix/act.md) | `/@<handle>`, or `/act/<did>/<name>` without one | as `/projects/<slug>` |
+| [Act](link-matrix/act.md) | `/@<handle>`, or `/act/<did>/<name>` without one | no |
 | [Party](link-matrix/party.md) | `/@<handle>`, or `/party/<did>/<name>` without one | as `/party/<key>/<name>`, behind `spacePages` ([routes/party/[key]/[...rest]](../apps/web/src/routes/party/%5Bkey%5D/%5B...rest%5D/%2Bpage.svelte)) |
 | [Venue](link-matrix/venue.md) | `/venue/<key>/<name>` while unclaimed; once claimed, `/@<handle>`, or `/venue/<did>/<name>` without one | unclaimed venues only, behind `spacePages` ([routes/venue/[key]/[[name]]](../apps/web/src/routes/venue/%5Bkey%5D/%5B%5Bname%5D%5D/%2Bpage.svelte)) |
 | [Event](link-matrix/event.md) | `/party/<did>/<event>/<name>`, or `/@<handle>/events/<rkey>` with no party | as `/party/<key>/<event>/<name>`, behind `spacePages` ([routes/party/[key]/[...rest]](../apps/web/src/routes/party/%5Bkey%5D/%5B...rest%5D/%2Bpage.svelte)); events with no party have no page |
-| [Set (and mix)](link-matrix/set-and-mix.md) | `/@<handle>/sets/<rkey>`; `/mixes` lists | no: sets are rows inside other pages; a mix's tracklist is `/projects/<slug>/mixes/<n>` |
-| [Press kit](link-matrix/press-kit.md) | under its performer | `/projects/<slug>/press-kits/<rkey>` |
+| [Set (and mix)](link-matrix/set-and-mix.md) | `/@<handle>/sets/<rkey>`; `/mixes` lists | no: sets are rows inside other pages; a mix's tracklist is `/@<handle>/mixes/<n>` |
+| [Press kit](link-matrix/press-kit.md) | under its performer | `/@<handle>/press-kits/<rkey>` |
 | [Artist](link-matrix/artist.md) | `/artists/<id>` | yes |
 | [Track](link-matrix/track.md) | not set yet, behind a flag | no |
 | [Area](link-matrix/area.md) | `/events/<country>/<city>` | no: `/shows` lists shows and parties' events near a city |
-| [Search](link-matrix/search.md) | `/search?q=&type=` | no: Find DJs (`/djs`) searches acts and listed DJs |
+| [Search](link-matrix/search.md) | `/search?q=&type=` | no: Find DJs (`/djs`) searches listed DJs |
 | [Followers and Following](link-matrix/followers-and-following.md) | on every profile, act, party and venue | no ([routes/shows/+page.svelte:16-17](https://github.com/cutenode/localnetwork/blob/fe5cadefac6a3ab54ab995e1e4786b1fd93fc598/apps/web/src/routes/shows/%2Bpage.svelte#L16-L17) is the only use of follows) |
 | [Home](link-matrix/home.md) | `/` | yes |
 | [For](link-matrix/for.md) | `/for` | yes |

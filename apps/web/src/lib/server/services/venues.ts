@@ -1,19 +1,28 @@
+import { isDeepStrictEqual } from 'node:util';
 import { type Selectable, type SqlBool, sql } from 'kysely';
 import { COLLECTION } from '#lib/nsid.ts';
+import { type OsmElement, osmShort } from '#lib/osm.ts';
 import { labelFor, VENUE_APPROVALS } from '#lib/taxonomy/options.ts';
-import type { VenueApproval, VenueRecord, Viewer } from '#lib/types.ts';
+import type { VenueApproval, VenueRecord, VenueSources, Viewer } from '#lib/types.ts';
 import type { VenueOption, VenueRole } from '#lib/venues.ts';
 import { isValidRecord, validateRecord } from '../atproto/lexicons';
 import { rkeyOf } from '../atproto/spaces';
 import { type Core, NotFoundError, UserError } from '../core';
 import { nowIso } from '../db';
 import type { VenueTable } from '../db/schema';
+import type { OsmPlace, OsmPlaces } from '../osm-places';
 import type { RateLimiter } from '../rate-limit';
 import type { SharedSpaces } from './shared-spaces';
 import { nameKey, VENUE_KEY } from './venue-index';
 
-/** What adding a venue takes: its name and where it is, with its Foursquare place when known. */
-export type VenueInput = Pick<VenueRecord, 'name' | 'address' | 'geo' | 'fsq'>;
+/**
+ * What adding a venue takes: its name and where it is, with its Foursquare place or OpenStreetMap element when known,
+ * and the dataset each field came from.
+ */
+export type VenueInput = Pick<VenueRecord, 'name' | 'address' | 'geo' | 'fsq' | 'osm' | 'sources'>;
+
+/** What a hand edit can change. */
+export type VenueEdit = Pick<VenueRecord, 'name' | 'address'>;
 
 /** A venue's block record (`computer.localnetwork.venue.block`): the venue's space, and who it blocks. */
 type VenueBlockRecord = { venue: string; subject: string; createdAt: string };
@@ -28,6 +37,8 @@ export type VenueView = {
 	address: VenueRecord['address'];
 	geo?: VenueRecord['geo'];
 	fsqPlaceId?: string;
+	osm?: OsmElement;
+	sources: VenueSources;
 	approval: VenueApproval;
 	cid: string;
 };
@@ -47,17 +58,48 @@ export class VenueService {
 		private readonly core: Core,
 		private readonly sharedSpaces: SharedSpaces,
 		/** Per account, on top of the per-address limit every form post has. */
-		private readonly limiter: RateLimiter
+		private readonly limiter: RateLimiter,
+		private readonly places: Pick<OsmPlaces, 'lookup'>
 	) {}
 
 	/**
-	 * Adds a venue, or returns the one that already has its Foursquare place, else the one with the same name in the
-	 * same city and country. Names repeat (ADR 0016), so that's only a guess at the same place, and a venue with another
-	 * Foursquare place is never it.
+	 * Adds a venue, or returns the one that already has its Foursquare place or OpenStreetMap element, else the one with
+	 * the same name in the same city and country. Names repeat (ADR 0016), so that's only a guess at the same place, and
+	 * a venue with another place is never it.
 	 */
 	async add(actor: Viewer, input: VenueInput): Promise<VenueView> {
+		this.take(actor);
+
+		return this.adding(actor, input);
+	}
+
+	/**
+	 * Adds the OpenStreetMap place as a venue, with its name, address and coordinates from OSM, or returns the venue that
+	 * already has it. Looking it up asks Nominatim, so a venue that has it answers first.
+	 */
+	async pick(actor: Viewer, element: OsmElement): Promise<VenueView> {
+		this.take(actor);
+		const existing = await this.byOsm(element);
+
+		if (existing) return existing;
+		const place = await this.lookup(element);
+		const { name, address, geo } = place;
+
+		return this.adding(actor, {
+			name,
+			address,
+			geo,
+			osm: place.element,
+			sources: { name: 'osm', address: 'osm', geo: 'osm' }
+		});
+	}
+
+	private take(actor: Viewer) {
 		if (!this.limiter.take(`venues:${actor.did}`))
 			throw new UserError('Too many requests. Try again in a minute.', 429);
+	}
+
+	private async adding(actor: Viewer, input: VenueInput): Promise<VenueView> {
 		const name = input.name.trim();
 
 		if (!name) throw new UserError("Enter the venue's name");
@@ -67,7 +109,9 @@ export class VenueService {
 			const placeId = input.fsq?.fsq_place_id;
 
 			const existing =
-				(placeId && (await this.byPlaceId(placeId))) || (await this.byNameIn(name, input.address, placeId));
+				(placeId && (await this.byPlaceId(placeId))) ||
+				(input.osm && (await this.byOsm(input.osm))) ||
+				(await this.byNameIn(name, input.address, { fsq: !!placeId, osm: !!input.osm }));
 
 			if (existing) {
 				this.core.logger.info('gave back an existing venue', { space: existing.space, name });
@@ -82,6 +126,8 @@ export class VenueService {
 				address: input.address,
 				...(input.geo && { geo: input.geo }),
 				...(input.fsq && { fsq: input.fsq }),
+				...(input.osm && { osm: input.osm }),
+				...(input.sources && { sources: input.sources }),
 				approval: 'open',
 				createdAt: now,
 				updatedAt: now
@@ -109,12 +155,120 @@ export class VenueService {
 		return this.first('fsqPlaceId', placeId);
 	}
 
+	async byOsm({ elementType, elementId }: OsmElement): Promise<VenueView | null> {
+		const row = await this.core.db
+			.selectFrom('venue')
+			.selectAll()
+			.where('osmType', '=', elementType)
+			.where('osmId', '=', elementId)
+			.executeTakeFirst();
+
+		return row ? toView(row) : null;
+	}
+
+	/** `elements` without the ones that are venues already. */
+	async notVenues(elements: OsmElement[]): Promise<OsmElement[]> {
+		if (elements.length === 0) return [];
+
+		const rows = await this.core.db
+			.selectFrom('venue')
+			.select(['osmType', 'osmId'])
+			.where(
+				'osmId',
+				'in',
+				elements.map(({ elementId }) => elementId)
+			)
+			.execute();
+
+		const taken = new Set(rows.map(({ osmType, osmId }) => `${osmType}/${osmId}`));
+
+		return elements.filter(({ elementType, elementId }) => !taken.has(`${elementType}/${elementId}`));
+	}
+
 	async bySpace(space: string): Promise<VenueView | null> {
 		return this.first('spaceUri', space);
 	}
 
 	/** Sets how the venue takes events that name it. Needs page.edit. */
 	async setApproval(actor: Viewer, space: string, approval: VenueApproval): Promise<void> {
+		await this.rewrite(actor, space, (current) => ({
+			record: { ...current, approval },
+			summary: `Set ${current.name} to ${labelFor(VENUE_APPROVALS, approval)}`,
+			details: { approval }
+		}));
+	}
+
+	/**
+	 * Changes the venue's name and address by hand. Needs page.edit. A field that changes loses its source, since a
+	 * person entered it now, so the page stops crediting a dataset for it; one that stays the same keeps its source.
+	 */
+	async edit(actor: Viewer, space: string, edit: VenueEdit): Promise<void> {
+		const name = edit.name.trim();
+
+		if (!name) throw new UserError("Enter the venue's name");
+
+		await this.rewrite(actor, space, ({ sources = {}, ...current }) => {
+			const kept = { ...sources };
+
+			if (name !== current.name) delete kept.name;
+
+			if (!isDeepStrictEqual(edit.address, current.address)) delete kept.address;
+
+			return {
+				record: { ...current, name, address: edit.address, ...(Object.keys(kept).length > 0 && { sources: kept }) },
+				summary: `Edited ${name}'s name and address`,
+				details: { name }
+			};
+		});
+	}
+
+	/**
+	 * Gives the venue its OpenStreetMap place, with its name, address and coordinates from OSM. Needs page.edit. Refused
+	 * when another venue has that place.
+	 */
+	async setPlace(actor: Viewer, space: string, element: OsmElement): Promise<void> {
+		const holder = await this.byOsm(element);
+
+		if (holder && holder.space !== space) throw new UserError(`${holder.name} has that place already`, 409);
+		const { name, address, geo, element: osm } = await this.lookup(element);
+
+		await this.rewrite(actor, space, (current) => ({
+			record: {
+				...current,
+				name,
+				address,
+				geo,
+				osm,
+				sources: { ...current.sources, name: 'osm', address: 'osm', geo: 'osm' }
+			},
+			summary: `Set ${name}'s OpenStreetMap place`,
+			details: { osm: osmShort(osm) }
+		}));
+	}
+
+	/** The place OpenStreetMap has for `element`, or a UserError saying why there's none. */
+	private async lookup(element: OsmElement): Promise<OsmPlace> {
+		let place: OsmPlace | null;
+
+		try {
+			place = await this.places.lookup(element);
+		} catch (error) {
+			this.core.logger.warn('place lookup failed', { err: error, osm: element });
+
+			throw new UserError("Couldn't reach OpenStreetMap. Try again in a minute.", 503);
+		}
+
+		if (!place) throw new UserError("That place isn't on OpenStreetMap anymore", 404);
+
+		return place;
+	}
+
+	/** Rewrites the venue record with `change`, and records why. Needs page.edit. */
+	private async rewrite(
+		actor: Viewer,
+		space: string,
+		change: (current: VenueRecord) => { record: VenueRecord; summary: string; details: Record<string, string> }
+	): Promise<void> {
 		await this.sharedSpaces.change(space, async (live) => {
 			const actingAs = this.sharedSpaces.authorize(actor, live, 'page.edit');
 
@@ -127,19 +281,12 @@ export class VenueService {
 
 			if (!stored || !isValidRecord<VenueRecord>(COLLECTION.venue, stored.value))
 				throw new NotFoundError('That venue does not exist');
-			const current = stored.value;
-			const record = validateRecord(COLLECTION.venue, { ...current, approval, updatedAt: nowIso() });
+			const { record: changed, summary, details } = change(stored.value);
+			const record = validateRecord(COLLECTION.venue, { ...changed, updatedAt: nowIso() });
 
 			await live.root.putSpaceRecord({ space, collection: COLLECTION.venue, rkey: VENUE_KEY, record });
 			await this.sharedSpaces.index({ space, collection: COLLECTION.venue, rkey: VENUE_KEY, value: record });
-			await this.sharedSpaces.record(
-				actor,
-				actingAs,
-				'page.update',
-				space,
-				`Set ${current.name} to ${labelFor(VENUE_APPROVALS, approval)}`,
-				{ approval }
-			);
+			await this.sharedSpaces.record(actor, actingAs, 'page.update', space, summary, details);
 		});
 	}
 
@@ -259,13 +406,14 @@ export class VenueService {
 	}
 
 	/**
-	 * The venue with this name, typed in any case or spacing, in the same city and country. With `placeId`, only one
-	 * whose Foursquare place isn't known yet, since one with another place is somewhere else.
+	 * The venue with this name, typed in any case or spacing, in the same city and country. When adding a Foursquare
+	 * place or OpenStreetMap element, only one that doesn't have one of those yet, since one with another is somewhere
+	 * else.
 	 */
 	private async byNameIn(
 		name: string,
 		address: VenueRecord['address'],
-		placeId: string | undefined
+		known: { fsq: boolean; osm: boolean }
 	): Promise<VenueView | null> {
 		const row = await this.core.db
 			.selectFrom('venue')
@@ -273,7 +421,8 @@ export class VenueService {
 			.where('nameKey', '=', nameKey(name))
 			.where('locality', 'is', address.locality ?? null)
 			.where('country', '=', address.country)
-			.$if(!!placeId, (query) => query.where('fsqPlaceId', 'is', null))
+			.$if(known.fsq, (query) => query.where('fsqPlaceId', 'is', null))
+			.$if(known.osm, (query) => query.where('osmId', 'is', null))
 			.executeTakeFirst();
 
 		return row ? toView(row) : null;
@@ -320,6 +469,8 @@ function toView(row: Selectable<VenueTable>): VenueView {
 		address: record.address,
 		...(record.geo && { geo: record.geo }),
 		...(row.fsqPlaceId && { fsqPlaceId: row.fsqPlaceId }),
+		...(record.osm && { osm: record.osm }),
+		sources: record.sources ?? {},
 		approval: record.approval === 'approval' ? 'approval' : 'open',
 		cid: row.cid
 	};
