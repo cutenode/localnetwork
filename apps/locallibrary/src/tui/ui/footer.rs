@@ -100,11 +100,16 @@ impl Widget for &Footer {
             super::spread(left, self.place.clone(), area.width).render(status, buf);
         }
         let keys = *rows.last().unwrap_or(&area);
-        let mut spans = lead(self.mode);
-        match &self.keys {
+        // The hints row comes made, its chip and all, so a hints frame builds nothing here.
+        let spans = match &self.keys {
             Keys::Hints(row) => return (&row.line).render(keys, buf),
-            Keys::Said(said) => spans.extend(said.iter().cloned()),
+            Keys::Said(said) => {
+                let mut spans = lead(self.mode);
+                spans.extend(said.iter().cloned());
+                spans
+            }
             Keys::Typed { asked, typed, after } => {
+                let mut spans = lead(self.mode);
                 let cursor = Span::styled(icons::CURSOR.get(), fg(theme::current().accent));
                 // The question is cut short first, so what's typed and its cursor keep their room
                 // even when the question (a track's full name, say) is as wide as the row.
@@ -118,8 +123,9 @@ impl Widget for &Footer {
                 spans.push(cursor);
                 let used: usize = spans.iter().map(Span::width).sum();
                 spans.extend(fit(after.clone(), width.saturating_sub(used)));
+                spans
             }
-        }
+        };
         Line::from(fit(spans, width)).render(keys, buf);
     }
 }
