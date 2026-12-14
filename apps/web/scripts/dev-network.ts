@@ -396,7 +396,7 @@ async function main() {
 
 	log(`Seeded ${DEMO_EPKS.length} press kits for neon.test`);
 
-	// neon.test's shows, written the way the announce form writes them: the calendar event, then the show copying it.
+	// neon.test's shows, written the way the announce form writes them: the calendar event, then the show pointing at it.
 	for (const { days, show } of DEMO_SHOWS) {
 		const input = {
 			...show,
@@ -407,8 +407,8 @@ async function main() {
 		const rkey = TID.nextStr();
 		const event = validateRecord(CALENDAR_EVENT, eventRecord(input));
 		const ref = await neonClient.putRecord({ collection: CALENDAR_EVENT, rkey, record: event });
-		const record = JSON.parse(JSON.stringify(showRecord(neonUri, ref, input, event)));
-		await neonClient.putRecord({ collection: COLLECTION.show, rkey, record: validateRecord(COLLECTION.show, record) });
+		const record = validateRecord(COLLECTION.show, showRecord(neonUri, ref));
+		await neonClient.putRecord({ collection: COLLECTION.show, rkey, record });
 	}
 
 	for (const { handle, dj } of DEMO_FOLLOWS) {
