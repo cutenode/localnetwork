@@ -664,6 +664,7 @@ Deck:
 | Keys | |
 | --- | --- |
 | `del` | in player mode: the next pad pressed deletes its hot cue (the hot cues turn red; del again or esc doesn't) |
+| `g` | in player mode: edit the playing track's beat grid (nudge it, move bar 1, double or halve it); g or esc again saves it |
 | `1 … 8` | in player mode (browsing over it too), or with the pads on: hot cue A … H (jumps there and plays; an empty pad sets it where the playhead is) |
 | `shift 1 … 8` | in player mode (browsing over it too), or with the pads on: delete hot cue A … H, shift and its pad (the keys a US keyboard types) |
 | `,  .` | beat jump: one beat back / forward |

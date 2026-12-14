@@ -343,6 +343,14 @@ impl App {
                 }
             }
             Act::Pads => deck::toggle_pads(self),
+            Act::GridEdit => crate::tui::grid_edit::toggle(self),
+            Act::GridNudge(ms) => {
+                crate::tui::grid_edit::change(self, crate::tui::grid_edit::Change::Nudge(i32::from(ms)))
+            }
+            Act::GridBar(by) => crate::tui::grid_edit::change(self, crate::tui::grid_edit::Change::Bar(i32::from(by))),
+            Act::GridBarHere => crate::tui::grid_edit::change(self, crate::tui::grid_edit::Change::BarHere),
+            Act::GridTempo(up) => crate::tui::grid_edit::change(self, crate::tui::grid_edit::Change::Tempo(up)),
+            Act::GridRevert => crate::tui::grid_edit::revert(self),
             Act::HotCue => {
                 if let Some(pad) = key.as_ref().and_then(keymap::pad_of) {
                     deck::pad(self, pad);
@@ -556,6 +564,9 @@ impl App {
         if self.deck.deleting {
             // A pad was to delete its hot cue: none does.
             self.deck.deleting = false;
+        } else if self.grid_edit.is_some() {
+            // Editing the beat grid: esc saves it, as g does.
+            crate::tui::grid_edit::finish(self);
         } else if self.quit_after_write {
             self.quit_after_write = false;
             self.toast("staying: not quitting after the write", Level::Info);

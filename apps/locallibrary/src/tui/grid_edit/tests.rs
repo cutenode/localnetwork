@@ -1,0 +1,160 @@
+use std::time::Duration;
+
+use locallibrary::Device;
+use locallibrary::anlz::{self, TrackAnalysis};
+use ratatui::crossterm::event::KeyCode;
+
+use super::super::app::testing::*;
+use super::super::app::{App, NowPlaying, View};
+
+/// An app on the demo drive with its first track playing from `at_ms` in player mode, the deck
+/// showing the grid its analysis files hold.
+fn playing_on_drive(root: &std::path::Path, at_ms: u64) -> App {
+    let mut app = app_on(root);
+    let track = app.loaded.as_ref().unwrap().library.tracks[0].clone();
+    let beats = anlz::load_grid(&Device::open_export(root).unwrap(), &track).beats;
+    assert!(!beats.is_empty(), "the demo track has a grid");
+    app.now = Some(NowPlaying {
+        id: 1,
+        key: None,
+        root: root.to_path_buf(),
+        analysis: TrackAnalysis { beats, ..Default::default() },
+        waves: Default::default(),
+        filled: Default::default(),
+        art: None,
+        duration: Duration::from_secs(200),
+        phrases: Vec::new(),
+        matches: None,
+        playlists: Vec::new(),
+        loading: false,
+        opening: true,
+        advancing: false,
+        track,
+    });
+    app.pending_seek = Some(Duration::from_millis(at_ms));
+    app.view = View::Library;
+    app.deck_layout = true;
+    app
+}
+
+/// The grid the drive's analysis files hold for the playing track.
+fn on_drive(app: &App) -> Vec<anlz::Beat> {
+    let now = app.now.as_ref().unwrap();
+    anlz::load_grid(&Device::open_export(&now.root).unwrap(), &now.track).beats
+}
+
+fn on_deck(app: &App) -> Vec<anlz::Beat> {
+    app.now.as_ref().unwrap().analysis.beats.clone()
+}
+
+fn saved(app: &App) -> bool {
+    app.job.is_none() && app.grid_saving.is_none() && app.modal.is_none()
+}
+
+/// Wait for the grid's save, saying yes where it's asked (a drive's extended grid, which a new grid
+/// replaces, is said and asked about).
+fn save(app: &mut App) {
+    wait(app, |a| a.job.is_none());
+    if matches!(app.modal, Some(super::super::edits::Modal::Confirm(_))) {
+        say_yes(app);
+    }
+    wait(app, saved);
+}
+
+/// `g` starts editing; `>` nudges the grid on the deck at once, and nothing is written
+/// until `g` again saves it, once, as an analysis edit `u` takes back.
+#[test]
+fn a_nudged_grid_is_drawn_at_once_and_saved_once() {
+    let (_dir, root) = demo_drive();
+    let mut app = playing_on_drive(&root, 0);
+    let before = on_drive(&app);
+
+    press(&mut app, "g");
+    assert!(app.grid_edit.is_some());
+    press(&mut app, ">");
+    press(&mut app, ">");
+    let nudged = anlz::shifted_grid(&before, 2);
+    assert_eq!(on_deck(&app), nudged, "drawn at once");
+    assert_eq!(on_drive(&app), before, "nothing written while editing");
+
+    press(&mut app, "g");
+    assert!(app.grid_edit.is_none());
+    save(&mut app);
+    assert_eq!(on_drive(&app), nudged);
+    assert!(last_message(&app).contains("beat grid"), "{}", last_message(&app));
+    assert!(app.last_backup.is_some(), "u takes it back");
+}
+
+/// Bar 1 moves a beat either way, and `|` puts it at the playhead; `x` and `z` double and halve the
+/// tempo, the track's BPM with it; `r` puts it all back, and `g` then saves nothing.
+#[test]
+fn bar_one_and_the_tempo_move_and_r_puts_them_back() {
+    let (_dir, root) = demo_drive();
+    let mut app = playing_on_drive(&root, 0);
+    let before = on_deck(&app);
+    let bpm = app.now.as_ref().unwrap().track.bpm;
+    press(&mut app, "g");
+
+    press(&mut app, "}");
+    assert_eq!(on_deck(&app), anlz::downbeat_moved(&before, 1));
+    press(&mut app, "{");
+    assert_eq!(on_deck(&app), before);
+
+    let at = before[5].time_ms + 40;
+    app.pending_seek = Some(Duration::from_millis(u64::from(at)));
+    press(&mut app, "|");
+    let here = on_deck(&app);
+    assert_eq!(here.iter().find(|b| b.time_ms == at).map(|b| b.beat_number), Some(1), "a downbeat at the playhead");
+
+    press(&mut app, "x");
+    let doubled = app.now.as_ref().unwrap().track.bpm;
+    assert!((doubled - 2.0 * here[0].bpm).abs() < 0.01, "{doubled}");
+    press(&mut app, "z");
+    assert_eq!(app.now.as_ref().unwrap().track.bpm, here[0].bpm, "halved back");
+
+    press(&mut app, "r");
+    assert_eq!(on_deck(&app), before);
+    assert_eq!(app.now.as_ref().unwrap().track.bpm, bpm);
+    press(&mut app, "g");
+    assert!(app.grid_edit.is_none() && app.job.is_none() && app.grid_saving.is_none());
+    assert_eq!(last_message(&app), "the beat grid is as it was: nothing to save");
+}
+
+/// Esc saves the grid as `g` does, before it does anything else.
+#[test]
+fn esc_saves_the_grid() {
+    let (_dir, root) = demo_drive();
+    let mut app = playing_on_drive(&root, 0);
+    let before = on_drive(&app);
+    press(&mut app, "g");
+    press(&mut app, "<");
+    key(&mut app, KeyCode::Esc);
+    assert!(app.grid_edit.is_none() && app.deck_layout, "esc saved the grid and stayed in player mode");
+    save(&mut app);
+    assert_eq!(on_drive(&app), anlz::shifted_grid(&before, -1));
+}
+
+/// A grid that can't be saved comes back off the deck, as it was.
+#[test]
+fn a_grid_that_cant_be_saved_comes_back() {
+    // The test library's folder isn't a rekordbox export.
+    let beats = grid(100, 120.0, 400);
+    let (mut app, _dir) = playing(TrackAnalysis { beats: beats.clone(), ..Default::default() });
+    app.deck_layout = true;
+    press(&mut app, "g");
+    press(&mut app, ">");
+    assert_ne!(on_deck(&app), beats);
+    press(&mut app, "g");
+    save(&mut app);
+    assert_eq!(on_deck(&app), beats, "taken back");
+}
+
+/// A track with no grid, or one an analyzer drew, has nothing to edit, and says so.
+#[test]
+fn no_grid_no_edit() {
+    let (mut app, _dir) = playing(TrackAnalysis::default());
+    app.deck_layout = true;
+    press(&mut app, "g");
+    assert!(app.grid_edit.is_none());
+    assert!(last_message(&app).contains("no beat grid"), "{}", last_message(&app));
+}

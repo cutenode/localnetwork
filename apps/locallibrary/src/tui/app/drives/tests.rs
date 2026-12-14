@@ -626,3 +626,53 @@ fn the_collection_is_analysed_from_the_palette() {
     assert!(summary.contains("rekordbox's collection") && summary.contains("Here: key Cm, 124.50 BPM"), "{summary}");
     assert_eq!(std::fs::read(&db).unwrap(), before, "nothing's written before it's confirmed");
 }
+
+/// A grid edited on a track of the open collection is planned as a write of its analysis files, to
+/// confirm, with nothing written before; said no to, the deck's grid comes back as it was.
+#[test]
+fn a_grid_edited_on_the_collection_is_planned_to_confirm() {
+    let (mut app, dir) = blank(View::Library);
+    let db = master_db(dir.path());
+    rusqlite::Connection::open(&db)
+        .unwrap()
+        .execute_batch("ALTER TABLE djmdContent ADD COLUMN AnalysisUpdated TEXT;")
+        .unwrap();
+    app.collection_db = Some(db.clone());
+    app.handle_msg(Msg::Drives(Vec::new()));
+    wait(&mut app, showing_collection);
+    let track = app.loaded.as_ref().unwrap().library.tracks.iter().find(|t| t.title == "Here").unwrap().clone();
+    let beats = grid(100, 124.0, 64);
+    app.now = Some(crate::tui::app::NowPlaying {
+        id: 1,
+        key: None,
+        root: collection_root(),
+        analysis: locallibrary::anlz::TrackAnalysis { beats: beats.clone(), ..Default::default() },
+        waves: Default::default(),
+        filled: Default::default(),
+        art: None,
+        duration: Duration::from_secs(300),
+        phrases: Vec::new(),
+        matches: None,
+        playlists: Vec::new(),
+        loading: false,
+        opening: true,
+        advancing: false,
+        track,
+    });
+    app.deck_layout = true;
+    let before = std::fs::read(&db).unwrap();
+
+    press(&mut app, "g");
+    press(&mut app, ">");
+    press(&mut app, "g");
+    let (operation, summary) = confirming(&mut app);
+    assert_eq!(operation, "collection.analysis");
+    assert!(summary.contains("move the beat grid"), "{summary}");
+    assert_eq!(std::fs::read(&db).unwrap(), before, "nothing written before it's confirmed");
+    assert_ne!(app.now.as_ref().unwrap().analysis.beats, beats);
+
+    settle(&mut app);
+    press(&mut app, "n");
+    assert_eq!(app.now.as_ref().unwrap().analysis.beats, beats, "said no to, the grid comes back");
+    assert!(app.grid_saving.is_none());
+}

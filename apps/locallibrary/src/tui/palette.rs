@@ -248,6 +248,7 @@ pub fn commands(view: View) -> Vec<(Act, Item)> {
         focus: Focus::Tracks,
         empty: false,
         pads: false,
+        grid: false,
         drive_pane: DrivePane::List,
     };
     commands_in(view, &keymap::scopes_of(&s))

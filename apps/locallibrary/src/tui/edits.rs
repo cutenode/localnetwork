@@ -894,6 +894,7 @@ impl App {
                 Some(Act::Answer(false) | Act::Escape) => {
                     self.toast("nothing written", Level::Info);
                     self.cue_save_failed(true);
+                    self.grid_save_failed(true);
                 }
                 act => {
                     c.scroll = act.map_or(c.scroll, |act| scrolled(c.scroll, act));
@@ -1512,6 +1513,11 @@ impl App {
             Ok(plan) if plan.is_noop() && saving_cue => {
                 self.cue_saving = None;
             }
+            Ok(plan) if plan.is_noop() && self.grid_saving.is_some() => {
+                let why = plan.warnings().first().cloned().unwrap_or_else(|| "nothing to change".into());
+                self.toast(format!("the beat grid wasn't saved: {why}"), Level::Info);
+                self.grid_save_failed(true);
+            }
             Ok(plan) if plan.is_noop() => {
                 let msg = match (plan.operation(), plan.warnings().first()) {
                     ("undo", _) => format!("nothing to undo on {drive}: it's as its last backup left it"),
@@ -1529,10 +1535,14 @@ impl App {
                     false => self.show(Modal::Confirm(c)),
                 }
             }
-            Err(Error::Cancelled) => self.cue_save_failed(false),
+            Err(Error::Cancelled) => {
+                self.cue_save_failed(false);
+                self.grid_save_failed(false);
+            }
             Err(e) => {
                 self.toast(describe(&e, &drive), Level::Error);
                 self.cue_save_failed(true);
+                self.grid_save_failed(true);
             }
         }
     }
@@ -1607,8 +1617,17 @@ impl App {
             self.last_backup = Some(self.drive_at(root.clone()));
         }
         let saving_cue = self.cue_saving.is_some();
+        let saving_grid = self.grid_saving.is_some();
         match result.map(|a| *a) {
             Ok(a) if saving_cue => self.cue_saved(&a.report),
+            Ok(a) if saving_grid => self.grid_saved(&a.report),
+            Err(e) if saving_grid => {
+                let cancelled = matches!(e, Error::Cancelled);
+                if !cancelled {
+                    self.toast(describe(&e, &drive), Level::Error);
+                }
+                self.grid_save_failed(!cancelled);
+            }
             Err(e) if saving_cue => {
                 let cancelled = matches!(e, Error::Cancelled);
                 if !cancelled {

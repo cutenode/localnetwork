@@ -37,6 +37,8 @@ pub enum Scope {
     Crate,
     /// The digit row plays hot cues (player mode, or with the pads on), not the views.
     Pads,
+    /// The playing track's beat grid is being edited (`g` in player mode).
+    Grid,
     /// Player mode.
     Deck,
     Prepare,
@@ -392,6 +394,18 @@ pub enum Act {
     Loop,
     /// Double (true) or halve the loop.
     LoopSize(bool),
+    /// Start editing the playing track's beat grid, or stop and save it.
+    GridEdit,
+    /// Move the grid being edited so many milliseconds later (earlier when negative).
+    GridNudge(i8),
+    /// Move its bar 1 a beat later (1) or earlier (-1).
+    GridBar(i8),
+    /// Put its bar 1 at the playhead.
+    GridBarHere,
+    /// Double (true) or halve its tempo.
+    GridTempo(bool),
+    /// Put it back as it was when editing began.
+    GridRevert,
     // Visuals
     Visualiser,
     /// The Library view's other layout.
@@ -873,6 +887,25 @@ pub static KEYMAP: &[Binding] = &[
     tip(S::Deck, "", A::Escape, 5),
     key(S::Deck, &[K::Code(C::Delete), K::Code(C::Backspace)], "del", A::DeleteCues, "delete a hot cue", "in player mode: the next pad pressed deletes its hot cue (the hot cues turn red; del again or esc doesn't)", G::Deck).label("delete cue").words("hot cue, remove, clear"),
     tip(S::Deck, "⇧1-8", A::DeleteHotCue, 4),
+    key(S::Deck, &[K::Ch('g')], "g", A::GridEdit, "edit the beat grid", "in player mode: edit the playing track's beat grid (nudge it, move bar 1, double or halve it); g or esc again saves it", G::Deck).label("edit grid").words("beat grid, grid edit, downbeat, bar 1, nudge, adjust grid"),
+    // While the grid is edited (`g`): what moves it, before the deck's own keys.
+    key(S::Grid, &[K::Ch('g')], "g  esc", A::GridEdit, "", "while editing the grid: save it and stop editing", G::Deck).label("save grid"),
+    key(S::Grid, &[K::Ch('<')], "<  >", A::GridNudge(-1), "nudge the grid 1 ms earlier", "while editing the grid: nudge it 1 ms earlier / later", G::Deck).label("nudge"),
+    key(S::Grid, &[K::Ch('>')], "", A::GridNudge(1), "nudge the grid 1 ms later", "", G::Deck).label("nudge"),
+    key(S::Grid, &[], "", A::GridNudge(-10), "nudge the grid 10 ms earlier", "while editing the grid: nudge it 10 ms earlier / later", G::Deck).label("nudge 10"),
+    key(S::Grid, &[], "", A::GridNudge(10), "nudge the grid 10 ms later", "", G::Deck).label("nudge 10"),
+    key(S::Grid, &[K::Ch('{')], "{  }", A::GridBar(-1), "bar 1 a beat earlier", "while editing the grid: move bar 1 a beat earlier / later", G::Deck).label("bar 1").words("downbeat"),
+    key(S::Grid, &[K::Ch('}')], "", A::GridBar(1), "bar 1 a beat later", "", G::Deck).label("bar 1").words("downbeat"),
+    key(S::Grid, &[K::Ch('|')], "|", A::GridBarHere, "bar 1 at the playhead", "while editing the grid: put bar 1 at the playhead, the grid moved so a beat falls there", G::Deck).label("bar 1 here").words("downbeat here, set downbeat"),
+    key(S::Grid, &[K::Ch('x')], "x  z", A::GridTempo(true), "double the grid's tempo", "while editing the grid: double / halve its tempo", G::Deck).label("x2 /2").words("double bpm"),
+    key(S::Grid, &[K::Ch('z')], "", A::GridTempo(false), "halve the grid's tempo", "", G::Deck).label("x2 /2").words("halve bpm"),
+    key(S::Grid, &[K::Ch('r')], "r", A::GridRevert, "put the grid back", "while editing the grid: put it back as it was when editing began", G::Deck).label("put back"),
+    tip(S::Grid, "< >", A::GridNudge(1), 9),
+    tip(S::Grid, "{ }", A::GridBar(1), 8),
+    tip(S::Grid, "", A::GridBarHere, 7),
+    tip(S::Grid, "x z", A::GridTempo(true), 6),
+    tip(S::Grid, "", A::GridRevert, 5),
+    tip(S::Grid, "g", A::GridEdit, 4),
     key(S::Pads, &[K::Digits('1', '8')], "1 … 8", A::HotCue, "", "in player mode (browsing over it too), or with the pads on: hot cue A … H (jumps there and plays; an empty pad sets it where the playhead is)", G::Deck).label("hot cue"),
     key(S::Pads, &[K::Ch('!'), K::Ch('@'), K::Ch('#'), K::Ch('$'), K::Ch('%'), K::Ch('^'), K::Ch('&'), K::Ch('*')], "shift 1 … 8", A::DeleteHotCue, "", "in player mode (browsing over it too), or with the pads on: delete hot cue A … H, shift and its pad (the keys a US keyboard types)", G::Deck).label("delete cue"),
     tip(S::Pads, "1-8", A::HotCue, 9),
@@ -1128,6 +1161,8 @@ pub struct Situation {
     pub empty: bool,
     /// The digit row plays hot cues.
     pub pads: bool,
+    /// The playing track's beat grid is being edited.
+    pub grid: bool,
     pub drive_pane: DrivePane,
 }
 
@@ -1145,6 +1180,7 @@ pub fn situation(app: &App) -> Situation {
         focus: app.focus,
         empty: app.empty(),
         pads: app.pads_on(),
+        grid: app.grid_edit.is_some(),
         drive_pane: app.drive_pane,
     }
 }
@@ -1154,6 +1190,9 @@ pub fn scopes_of(s: &Situation) -> Vec<Scope> {
     let mut v = Vec::new();
     if s.replay {
         v.push(Scope::Replay);
+    }
+    if s.grid {
+        v.push(Scope::Grid);
     }
     if s.deck {
         v.push(Scope::Deck);
