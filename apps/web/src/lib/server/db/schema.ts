@@ -48,6 +48,7 @@ export interface Database {
 	epkView: EpkViewTable;
 	geocodeCache: GeocodeCacheTable;
 	osmPlace: OsmPlaceTable;
+	venuePlaceSuggestion: VenuePlaceSuggestionTable;
 	notification: NotificationTable;
 	notificationChannel: NotificationChannelTable;
 	notificationDelivery: NotificationDeliveryTable;
@@ -104,6 +105,8 @@ export const TABLE_SOURCE = {
 	geocodeCache: 'server-only',
 	/** A cache of places looked up in OpenStreetMap, which lookups fetch again. */
 	osmPlace: 'server-only',
+	/** Staff's backfill of venues' OpenStreetMap places, which a new search finds again. */
+	venuePlaceSuggestion: 'server-only',
 	notification: 'server-only',
 	/** Where each person's inbox also goes, their email address included. */
 	notificationChannel: 'server-only',
@@ -592,6 +595,22 @@ export interface OsmPlaceTable {
 	/** The place (osm-places.ts's OsmPlace), as JSON. */
 	place: string;
 	fetchedAt: string;
+}
+
+/**
+ * An OpenStreetMap place a search found for a venue that has none, for staff to confirm or dismiss
+ * (services/venue-place-suggestions.ts). One row per venue and element, so a search run again adds nothing twice.
+ */
+export interface VenuePlaceSuggestionTable {
+	spaceUri: string;
+	osmType: string;
+	osmId: number;
+	name: string;
+	street: string | null;
+	locality: string | null;
+	country: string;
+	status: 'open' | 'dismissed';
+	createdAt: string;
 }
 
 /** An item in someone's inbox (notifications/notifier.ts). */

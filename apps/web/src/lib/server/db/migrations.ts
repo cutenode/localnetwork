@@ -802,6 +802,28 @@ export const migrations = {
 			])
 				await sql.raw(statement).execute(db);
 		}
+	},
+	// OpenStreetMap places a search found for venues with none, for staff to confirm or dismiss. Keyed by venue and
+	// element, so a search run again adds nothing twice and a dismissed one stays dismissed.
+	'029_venue_place_suggestion': {
+		async up(db) {
+			await sql
+				.raw(
+					`CREATE TABLE venue_place_suggestion (
+						space_uri TEXT NOT NULL,
+						osm_type TEXT NOT NULL,
+						osm_id INTEGER NOT NULL,
+						name TEXT NOT NULL,
+						street TEXT,
+						locality TEXT,
+						country TEXT NOT NULL,
+						status TEXT NOT NULL,
+						created_at TEXT NOT NULL,
+						PRIMARY KEY (space_uri, osm_type, osm_id)
+					)`
+				)
+				.execute(db);
+		}
 	}
 } satisfies Record<string, Migration>;
 

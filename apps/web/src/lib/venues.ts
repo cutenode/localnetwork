@@ -15,6 +15,9 @@ export type VenueRole = { name: string; locality: string | null; role: string };
  */
 export type OsmPlaceOption = { osm: string; name: string; street?: string; locality?: string; country: string };
 
+/** A venue with no OpenStreetMap place yet, and the places staff's search found that may be it. */
+export type VenuePlaces = { space: string; name: string; locality?: string; country: string; places: OsmPlaceOption[] };
+
 /**
  * The body `/api/venues` answers a search with: Local Network's venues, then OpenStreetMap places near the city asked
  * about that aren't venues yet.
