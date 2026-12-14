@@ -55,7 +55,7 @@ const area: HomeArea = {
 	djs: [{ ...near(neon, 'Tidal Hours 004'), follow: { followers: 12, following: false } }, near(halflight, 'Low Light')]
 };
 
-const tracks: SupportedTrack[] = [{ id: '1', title: 'Night Bus', artist: 'Ferrule', artists: [], supports: 9 }];
+const tracks: SupportedTrack[] = [{ key: '1', title: 'Night Bus', artist: 'Ferrule', artists: [], supports: 9 }];
 
 const fan: Viewer = {
 	did: 'did:plc:fan',

@@ -7,7 +7,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { ListedEntry, PartialDetails, Track } from '$lib/types';
 import { flush } from '../helpers/flush.ts';
-import { createChrome, type ChromeMock } from '../helpers/chrome.ts';
+import { createChrome, holdNextRead, type ChromeMock } from '../helpers/chrome.ts';
 
 declare const chrome: ChromeMock;
 
@@ -131,7 +131,7 @@ describe('the list', () => {
 		const { listed } = await freshListed();
 		// @ts-expect-error -- a null among the tracks
 		const result = await listed.add([{ permalink: '' }, null, track('/a/one')]);
-		expect(result).toEqual({ added: 1, refreshed: 0, refused: 0 });
+		expect(result).toEqual({ added: 1, refreshed: 0, refused: 0, saved: true });
 		expect(listed.items.map((one) => one.permalink)).toEqual(['/a/one']);
 	});
 
@@ -139,7 +139,7 @@ describe('the list', () => {
 		const { listed } = await freshListed();
 		await listed.add([track('/a/one'), track('/b/two'), track('/c/three')]);
 		expect(chrome.storage.local.set).toHaveBeenCalledTimes(1);
-		expect(await listed.add([])).toEqual({ added: 0, refreshed: 0, refused: 0 });
+		expect(await listed.add([])).toEqual({ added: 0, refreshed: 0, refused: 0, saved: true });
 		expect(chrome.storage.local.set).toHaveBeenCalledTimes(1);
 	});
 
@@ -159,7 +159,7 @@ describe('the list', () => {
 			from: 'Second'
 		});
 
-		expect(result).toEqual({ added: 1, refreshed: 1, refused: 0 });
+		expect(result).toEqual({ added: 1, refreshed: 1, refused: 0, saved: true });
 		expect(listed.items.map((one) => one.permalink)).toEqual(['/a/one', '/b/two', '/c/three']);
 
 		// The words and the picture are the fresh ones (a page may have been
@@ -188,7 +188,8 @@ describe('the list', () => {
 
 		expect(await listed.replace([track('/b/two', { title: 'from the file' }), track('/c/three')])).toEqual({
 			added: 2,
-			refused: 0
+			refused: 0,
+			saved: true
 		});
 		expect(listed.items.map((one) => one.permalink)).toEqual(['/b/two', '/c/three']);
 		// The file's words, not the ones that were on the list: replacing means
@@ -207,21 +208,21 @@ describe('the list', () => {
 				track('/b/two'),
 				track('/b/two', { artworkUrl: '', details: details({ permalink: '/b/two' }) })
 			])
-		).toEqual({ added: 1, refused: 0 });
+		).toEqual({ added: 1, refused: 0, saved: true });
 		expect(listed.count).toBe(1);
 		// The second sighting refreshed the first rather than adding to it: the
 		// cover it did not show is still there, and the answer it brought is.
 		expect(listed.items[0].artworkUrl).toBe('https://i1.sndcdn.com/artworks-one-t120x120.jpg');
 		expect(listed.items[0].details).toEqual(details({ permalink: '/b/two' }));
 
-		expect(await listed.replace([])).toEqual({ added: 0, refused: 0 });
+		expect(await listed.replace([])).toEqual({ added: 0, refused: 0, saved: true });
 		expect(listed.items).toEqual([]);
 	});
 
 	it('refuses what will not fit when it is replacing too', async () => {
 		const { listed, MAX } = await freshListed();
 		const many = Array.from({ length: MAX + 2 }, (_, i) => track(`/a/t${i}`));
-		expect(await listed.replace(many)).toEqual({ added: MAX, refused: 2 });
+		expect(await listed.replace(many)).toEqual({ added: MAX, refused: 2, saved: true });
 		expect(listed.count).toBe(MAX);
 	});
 
@@ -230,7 +231,8 @@ describe('the list', () => {
 		// @ts-expect-error -- a null and an entry with no permalink among the file's
 		expect(await listed.replace([null, { title: 'no permalink' }, track('/a/one')])).toEqual({
 			added: 1,
-			refused: 0
+			refused: 0,
+			saved: true
 		});
 		expect(listed.items.map((one) => one.permalink)).toEqual(['/a/one']);
 	});
@@ -259,12 +261,13 @@ describe('the list', () => {
 	it('refuses what will not fit rather than dropping the oldest', async () => {
 		const { listed, MAX } = await freshListed();
 		const many = Array.from({ length: MAX }, (_, i) => track(`/a/t${i}`));
-		expect(await listed.add(many)).toEqual({ added: MAX, refreshed: 0, refused: 0 });
+		expect(await listed.add(many)).toEqual({ added: MAX, refreshed: 0, refused: 0, saved: true });
 
 		expect(await listed.add([track('/a/t0'), track('/b/over'), track('/c/over')])).toEqual({
 			added: 0,
 			refreshed: 1,
-			refused: 2
+			refused: 2,
+			saved: true
 		});
 		expect(listed.count).toBe(MAX);
 		expect(listed.has('/b/over')).toBe(false);
@@ -335,17 +338,41 @@ describe('what it does with storage it cannot trust', () => {
 		await listed.start();
 		expect(listed.items).toEqual([]);
 		// And it follows nothing, since there is nothing to follow.
-		expect(chrome.storage.onChanged.addListener).not.toHaveBeenCalled();
+		chrome.testEmitStorageChange({ listed: { newValue: [track('/a/one')] } });
+		expect(listed.items).toEqual([]);
 	});
 
-	// The list on screen is the list in memory: a write that cannot happen
-	// costs it only its life beyond this popup.
-	it('shows what it holds even when the write fails', async () => {
-		const { listed } = await freshListed();
-		chrome.storage.local.set.mockRejectedValue(new Error('quota exceeded'));
-		await listed.add([track('/a/one')]);
+	// Another window's popup adding to the list while the first read is out.
+	it('keeps a change made while it was still reading', async () => {
+		vi.resetModules();
+		globalThis.chrome = createChrome();
+		const { reached, release } = holdNextRead(chrome);
+		const { listed } = await import('../../src/tools/manager/listed.svelte.ts');
+		const started = listed.start();
+		await reached;
+		await chrome.storage.local.set({ listed: [track('/a/one')] });
+		await flush();
+		release();
+		await started;
 		expect(listed.items.map((one) => one.permalink)).toEqual(['/a/one']);
-		expect(listed.entries).toEqual(listed.items.map((one) => ({ ...one })));
+	});
+
+	// The list on screen is the list in storage: a write storage refuses (a
+	// list that no longer fits) is taken back, and counted as nothing.
+	it('takes back what storage refuses, and says so', async () => {
+		const { listed } = await freshListed({ listed: [track('/a/one')] });
+		chrome.storage.local.set.mockRejectedValue(new Error('QUOTA_BYTES quota exceeded'));
+
+		expect(await listed.add([track('/a/one'), track('/b/two')])).toEqual({
+			added: 0,
+			refreshed: 0,
+			refused: 0,
+			saved: false
+		});
+		expect(await listed.replace([track('/c/three')])).toEqual({ added: 0, refused: 0, saved: false });
+		expect(await listed.removeMany(['/a/one'])).toBe(false);
+		expect(listed.items.map((one) => one.permalink)).toEqual(['/a/one']);
+		expect(stored()?.map((one) => one.permalink)).toEqual(['/a/one']);
 	});
 
 	// Another window's popup, or an import, moving it under us.

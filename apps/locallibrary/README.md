@@ -488,7 +488,7 @@ flowchart TD
     hub --> smart["smart<br/>list, add, rm, apply"]
     hub --> whole["Whole libraries<br/>merge, pack, convert"]
     hub --> clean["clean<br/>the demos plugin's operation"]
-    hub --> settings["settings<br/>schema, base, set, unset, show, apply, export, import, publish"]
+    hub --> settings["settings<br/>schema, base, set, unset, show, apply, export, import, publish, unpublish"]
     playlist ~~~ art
     track ~~~ edits
     tags ~~~ smart
@@ -509,7 +509,7 @@ flowchart TD
     hub --> plays["plays<br/>lists, stats, export, import"]
     hub --> sets["sets<br/>list, show, new, edit, delete, suggest, export, played, playlist, publish"]
     hub --> mix["mix<br/>which tracks a recording plays; export"]
-    hub --> profile["profile<br/>show, export, publish, sections, include, exclude, default-sections, pin, unpin, hide, unhide, alias, collab, headline, precision, prefs, reset"]
+    hub --> profile["profile<br/>show, export, publish, unpublish, sections, include, exclude, default-sections, pin, unpin, hide, unhide, alias, collab, headline, precision, prefs, reset"]
     hub --> players["players<br/>show, set, clear, models"]
     plays ~~~ profile
     sets ~~~ players

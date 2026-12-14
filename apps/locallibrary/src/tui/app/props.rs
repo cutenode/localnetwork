@@ -286,7 +286,7 @@ fn prop_the_help_and_the_log_scroll_and_close(tc: TestCase) {
     assert_eq!(app.log.front().map(|(m, ..)| m.clone()), Some(format!("message {}", total - LOG)));
 }
 
-/// Quitting (the palette's quit, ctrl-c, ctrl-q, or the terminal going) quits at once with nothing
+/// Quitting (the palette's quit, ctrl-c twice, ctrl-q, or the terminal going) quits at once with nothing
 /// under way, stops a plan (which only reads), but waits for a write to finish, saying so once; esc
 /// then stays. Once the write is done, the player quits. Asked by a key or the palette with a job
 /// under way, it asks first, and that's answered yes here.
@@ -315,6 +315,8 @@ fn prop_quitting_waits_for_a_write_and_only_a_write(tc: TestCase) {
                 asked(&mut app);
             }
             1 => {
+                app.on_key(key_of(KeyCode::Char('c'), true));
+                assert!(!app.quit && app.modal.is_none(), "one ctrl-c only arms");
                 app.on_key(key_of(KeyCode::Char('c'), true));
                 asked(&mut app);
             }
@@ -2321,12 +2323,23 @@ fn prop_an_analyzers_column_shows_sorts_filters_and_is_kept(tc: TestCase) {
             None => std::fs::remove_file(file).unwrap(),
         }
     }
+    // Opening the drive can start a read of what analyzers worked out: it's in before going on.
+    wait(&mut app, |a| !matches!(a.loaded.as_ref().unwrap().fields, Fields::Reading));
     let column_first = tc.draw(gs::booleans());
     if column_first {
         press(&mut app, ":show the echo.bytes column\n");
+        wait(&mut app, |a| matches!(a.loaded.as_ref().unwrap().fields, Fields::Read(_)));
     }
-    press(&mut app, ":analyze the tracks: file\n");
-    wait(&mut app, |a| a.job.is_none());
+    press(&mut app, ":reanalyze all tracks: file\n");
+    // Not `wait`: its ticks could take in the read the analysis starts as it ends, on a busy
+    // machine before the filter below is typed. That read is held until the test wants it.
+    handle_only(&mut app, |a| a.job.is_some(), |_| true);
+    let read = loop {
+        match app.rx.recv_timeout(Duration::from_secs(60)).expect("what analyzers worked out, read") {
+            msg @ Msg::Fields(..) => break msg,
+            msg => app.handle_msg(msg),
+        }
+    };
     let analyzed = sizes.iter().flatten().count();
     let failed = sizes.len() - analyzed;
     let mut said = format!("file size: {analyzed} track{} analyzed, 0 already", if analyzed == 1 { "" } else { "s" });
@@ -2334,13 +2347,15 @@ fn prop_an_analyzers_column_shows_sorts_filters_and_is_kept(tc: TestCase) {
         said.push_str(&format!(", {failed} failed (! says why)"));
     }
     assert_eq!(last_message(&app), said);
-    if !column_first {
+    if column_first {
+        app.handle_msg(read);
+    } else {
         // Filtered by it before what's worked out is read: nothing matches until it's in, then
         // what does.
         press(&mut app, "/echo.bytes:>0");
         assert_eq!(app.filter_note.as_deref(), Some("reading what analyzers worked out…"));
         assert!(app.visible.is_empty());
-        wait(&mut app, |a| matches!(a.loaded.as_ref().unwrap().fields, Fields::Read(_)));
+        app.handle_msg(read);
         let mut shown = app.visible.clone();
         shown.sort();
         let over: Vec<usize> = (0..sizes.len()).filter(|&i| sizes[i].is_some_and(|n| n > 0)).collect();

@@ -38,7 +38,8 @@ export interface CargoMetadata {
 /** One actions/labeler match, as `{ "any-glob-to-any-file": [...] }`. */
 type Match = Record<string, string[]>;
 
-const UNCLAIMED = 'unclaimed-files-in';
+/** The match a catch-all area lists its folders under. */
+export const UNCLAIMED = 'unclaimed-files-in';
 
 const MATCHES = new Set([
 	'any-glob-to-any-file',
@@ -57,7 +58,8 @@ const LINES = {
 	glob: /^ {10}- ("[^"]*")$/
 };
 
-const read = ({ name, text }: LabelFile) => {
+/** A per-label file read: its label, and its rules' matches in file order. Throws on a line out of the layout. */
+export const read = ({ name, text }: LabelFile) => {
 	let label = '';
 	const rules: Match[][] = [];
 
@@ -105,8 +107,13 @@ const expand = (glob: string): string[] => {
 		.flatMap((option) => expand(glob.slice(0, group.index) + option + glob.slice(group.index + group[0].length)));
 };
 
-// The folder a glob starts in, before its first wildcard: `apps/web/src/` for `apps/web/src/**/x.ts`.
-const folderOf = (glob: string) => glob.slice(0, glob.search(/[*?[{]|$/)).replace(/[^/]*$/, '');
+// The folder a glob starts in, before its first wildcard and less any `!`: `apps/web/src/` for
+// `!apps/web/src/**/x.ts`, and '' at the root.
+export const folderOf = (glob: string): string => {
+	const path = glob.replace(/^!/, '');
+
+	return path.slice(0, path.search(/[*?[{]|$/)).replace(/[^/]*$/, '');
+};
 
 // Whether `glob` can match a file in `folder`.
 const reaches = (glob: string, folder: string) =>

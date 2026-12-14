@@ -198,7 +198,10 @@
 						"deck.set-hot-cue",
 						"library.browse-menu",
 						"library.write-collection",
-						"drive.players"
+						"drive.players",
+						"deck.delete-pad",
+						"keys.unpublish",
+						"keys.publish"
 					]
 				},
 				"keys": {

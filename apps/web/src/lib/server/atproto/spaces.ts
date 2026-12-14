@@ -112,15 +112,13 @@ export type RootSpaces = {
 	audit: string;
 	moderation: string;
 	staff: string;
-	industry: string;
 };
 
 export function rootSpaces(rootDid: string): RootSpaces {
 	return {
 		audit: spaceUri(rootDid, SPACE_TYPE.audit, ROOT_SPACE_KEY),
 		moderation: spaceUri(rootDid, SPACE_TYPE.moderation, ROOT_SPACE_KEY),
-		staff: spaceUri(rootDid, SPACE_TYPE.staff, ROOT_SPACE_KEY),
-		industry: spaceUri(rootDid, SPACE_TYPE.industry, ROOT_SPACE_KEY)
+		staff: spaceUri(rootDid, SPACE_TYPE.staff, ROOT_SPACE_KEY)
 	};
 }
 
@@ -132,9 +130,9 @@ export function plannerSpace(userDid: string): string {
 	return spaceUri(userDid, SPACE_TYPE.planner, SELF_SPACE_KEY);
 }
 
-/** A press kit's space, with the press kit record's key: under the root, or for one made before the root held press kits, under the manager who made it. */
-export function epkSpace(authority: string, rkey: string): string {
-	return spaceUri(authority, SPACE_TYPE.epk, rkey);
+/** A press kit's space: under the root, with the press kit record's key. */
+export function epkSpace(rootDid: string, rkey: string): string {
+	return spaceUri(rootDid, SPACE_TYPE.epk, rkey);
 }
 
 /** Where people ask to see a performer's press kits: under the root, with the performer space's key. */

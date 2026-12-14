@@ -27,6 +27,7 @@ describe('refreshTargets', () => {
 			[VERIFICATION]: [ROOT],
 			[COLLECTION.listingProfile]: [ROOT],
 			[COLLECTION.listing]: [ROOT],
+			[COLLECTION.performerFormerly]: [ROOT],
 			[COLLECTION.performerUnclaimed]: [ROOT],
 			[USERINPUT.space]: ['did:plc:userinput']
 		});

@@ -70,16 +70,16 @@ fn a_recording_record_fits_its_lexicon() {
     let now = Utc::now();
     let r = record(blob("audio/mp4", 1000), 3600, now);
     lexicon::validate(lexicon::RECORDING, &r).unwrap();
-    assert_eq!(r["durationSeconds"], 3600);
+    assert_eq!(r["duration"], 3600);
     assert_eq!(r["createdAt"], crate::profile::timestamp(now));
-    assert_eq!(record(blob("audio/mp4", 1000), 1, now)["durationSeconds"], 1);
-    assert!(record(blob("audio/mp4", 1000), 0, now).get("durationSeconds").is_none(), "too short to say");
+    assert_eq!(record(blob("audio/mp4", 1000), 1, now)["duration"], 1);
+    assert!(record(blob("audio/mp4", 1000), 0, now).get("duration").is_none(), "too short to say");
     // An MP4 file a data server reads as video.
     lexicon::validate(lexicon::RECORDING, &record(blob("video/mp4", 1000), 60, now)).unwrap();
     for wrong in [blob("image/png", 1000), blob("audio/mp4", MAX_BYTES + 1)] {
         assert_eq!(lexicon::validate(lexicon::RECORDING, &record(wrong, 60, now)).unwrap_err().code(), "invalid");
     }
-    assert_eq!(document(lexicon::RECORDING)["audio"]["maxSize"], MAX_BYTES, "the Lexicon's limit is this one");
+    assert_eq!(document(lexicon::RECORDING)["audioBlob"]["maxSize"], MAX_BYTES, "the Lexicon's limit is this one");
 }
 
 /// Chapters as ffmpeg reads them: times in milliseconds, each ending where the next starts, and
@@ -144,8 +144,8 @@ fn prop_a_recording_record_says_how_long_it_plays(tc: TestCase) {
     let blob = json!({ "$type": "blob", "ref": { "$link": cid }, "mimeType": "audio/mp4", "size": 1000 });
     let now = Utc::now();
     let r = record(blob.clone(), secs, now);
-    assert_eq!((&r["audio"], &r["createdAt"]), (&blob, &json!(crate::profile::timestamp(now))));
-    assert_eq!(r.get("durationSeconds").cloned(), (secs >= 1).then(|| json!(secs)));
+    assert_eq!((&r["audioBlob"], &r["createdAt"]), (&blob, &json!(crate::profile::timestamp(now))));
+    assert_eq!(r.get("duration").cloned(), (secs >= 1).then(|| json!(secs)));
     lexicon::validate(lexicon::RECORDING, &r).unwrap();
 }
 

@@ -1,0 +1,46 @@
+[
+	{
+		"place_id": 356833105,
+		"licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+		"osm_type": "way",
+		"osm_id": 279780209,
+		"lat": "40.7094772",
+		"lon": "-73.9232355",
+		"category": "amenity",
+		"type": "nightclub",
+		"place_rank": 30,
+		"importance": 0.00009175936522464359,
+		"addresstype": "amenity",
+		"name": "Elsewhere",
+		"display_name": "Elsewhere, 599, Johnson Avenue, Brooklyn, Kings County, New York, 11237, United States",
+		"address": {
+			"amenity": "Elsewhere",
+			"house_number": "599",
+			"road": "Johnson Avenue",
+			"suburb": "Brooklyn",
+			"county": "Kings County",
+			"city": "New York",
+			"state": "New York",
+			"ISO3166-2-lvl4": "US-NY",
+			"postcode": "11237",
+			"country": "United States",
+			"country_code": "us"
+		},
+		"extratags": {
+			"email": "info@elsewherebrooklyn.com",
+			"height": "7.7",
+			"toilets": "yes",
+			"website": "http://elsewherebrooklyn.com/",
+			"building": "yes",
+			"wheelchair": "yes",
+			"description": "Live music venue, nightclub, and arts space in a converted industrial warehouse that hosts rooftop parties and emerging music talents.",
+			"happy_hours": "yes",
+			"nycdoitt:bin": "3070596",
+			"opening_hours": "Mo-Th, Su 17:00-26:00; Fr, Sa 17:00-28:00",
+			"internet_access": "wlan",
+			"toilets:wheelchair": "yes",
+			"internet_access:fee": "no"
+		},
+		"boundingbox": ["40.7092995", "40.7097427", "-73.9235021", "-73.9230244"]
+	}
+]

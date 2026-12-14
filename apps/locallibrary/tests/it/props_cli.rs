@@ -91,7 +91,7 @@ fn keeps_the_contract(args: &[String], r: &Run) -> Option<Value> {
     let last = docs.last().cloned().unwrap_or_else(|| panic!("no JSON: {}", said()));
     for d in &docs {
         if d.is_object() {
-            assert_eq!(d["schema"], 1, "{}", said());
+            assert_eq!(d["schema"], 2, "{}", said());
         }
     }
     if let Some(outcome) = last.get("outcome").and_then(Value::as_str) {
@@ -447,7 +447,7 @@ fn prop_changes_keep_the_contract_and_the_library_readable(tc: TestCase) {
 fn playlists(fx: &Env) -> BTreeSet<String> {
     let r = fx.run(&["--json", "playlist", "ls", "A"]);
     let v: Value = serde_json::from_str(&r.out).unwrap_or_else(|e| panic!("{e}: {}\n{}", r.out, r.err));
-    let list = v.as_array().unwrap_or_else(|| panic!("{v}"));
+    let list = v["result"].as_array().unwrap_or_else(|| panic!("{v}"));
     list.iter().filter(|p| p["parent_id"].is_null()).map(|p| p["name"].as_str().unwrap().to_string()).collect()
 }
 
@@ -597,7 +597,8 @@ fn prop_store_and_drive_records_agree_with_a_model(tc: TestCase) {
         let players = json_of(&fx, &["players"]);
         assert_eq!(players["default"], serde_json::json!(m.players), "{players}");
         let libraries = json_of(&fx, &["library", "ls"]);
-        let names: Vec<&str> = libraries.as_array().unwrap().iter().filter_map(|l| l["name"].as_str()).collect();
+        let names: Vec<&str> =
+            libraries["result"].as_array().unwrap().iter().filter_map(|l| l["name"].as_str()).collect();
         assert_eq!(names, [m.library], "{libraries}");
         let log = json_of(&fx, &["drive", "log", m.name]);
         assert_eq!((log["name"].as_str(), log["role"].as_str()), (Some(m.name), m.role), "{log}");
@@ -733,14 +734,14 @@ fn prop_every_command_has_help_and_usage_errors(tc: TestCase) {
 }
 
 /// `--version` or `-V`, alone (answered before the command line is built) or after any global
-/// flags (read by clap), prints the same line: the name and this version.
+/// flags (read by clap), prints the same line: the name, this version and the commit it was built from.
 #[hegel::test(test_cases = 6)]
 fn prop_the_version_is_the_same_however_its_asked(tc: TestCase) {
     let fx = Env::new();
     let mut args: Vec<&str> = tc.draw(gs::subsequences(vec!["--ascii", "--quiet", "--no-pager"]));
     args.push(tc.draw(gs::sampled_from(vec!["--version", "-V"])));
     let r = fx.run(&args);
-    assert_eq!((r.code, r.out.as_str()), (0, concat!("locallibrary ", env!("CARGO_PKG_VERSION"), "\n")), "{args:?}");
+    assert_eq!((r.code, r.out.as_str()), (0, concat!("locallibrary ", env!("LOCALLIBRARY_VERSION"), "\n")), "{args:?}");
 }
 
 /// Commands that write a file on this computer: they write it where they're told, refuse to
@@ -950,7 +951,7 @@ fn prop_the_collection_reads_back_as_written(tc: TestCase) {
         keeps_the_contract(&all, &r).unwrap()
     };
     let ids = |v: &Value| -> Vec<usize> {
-        v.as_array().unwrap().iter().map(|t| t["id"].as_u64().unwrap() as usize).collect()
+        v["result"].as_array().unwrap().iter().map(|t| t["id"].as_u64().unwrap() as usize).collect()
     };
 
     let info = read(&[]);
@@ -963,7 +964,7 @@ fn prop_the_collection_reads_back_as_written(tc: TestCase) {
 
     let over = tc.draw(gs::integers::<u32>().min_value(90).max_value(150));
     let filtered = read(&["tracks", "--filter", &format!("bpm:>{over}"), "--sort", "-bpm"]);
-    let bpms: Vec<f64> = filtered.as_array().unwrap().iter().map(|t| t["bpm"].as_f64().unwrap()).collect();
+    let bpms: Vec<f64> = filtered["result"].as_array().unwrap().iter().map(|t| t["bpm"].as_f64().unwrap()).collect();
     assert!(bpms.iter().all(|b| *b > over as f64), "{over}: {bpms:?}");
     assert!(bpms.windows(2).all(|w| w[0] >= w[1]), "highest first: {bpms:?}");
     assert_eq!(bpms.len(), live.iter().filter(|t| f64::from(t.3) / 100.0 > over as f64).count(), "{filtered}");

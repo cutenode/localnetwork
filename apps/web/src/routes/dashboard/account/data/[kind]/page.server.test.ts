@@ -129,12 +129,18 @@ it("doesn't spend the viewer's deletes on a kind that isn't one", async () => {
 /** The route's event as `did`, at `url`. */
 const as = async (did: string, url: string) => ({ app: f.t, viewer: await f.t.viewer(did), url });
 
+/** How many venues the tests made, so each claim is on a venue of its own. */
+let venues = 0;
+
 /** A request the root writes for NO_SPACES, whose PDS can't write to spaces. Returns its URI. */
 async function submitted(): Promise<string> {
+	const actor = await f.t.viewer(NO_SPACES);
+
 	const request = await f.t.requests.submit({
-		actor: await f.t.viewer(NO_SPACES),
-		kind: 'create',
-		profile: { name: 'Proxy', kind: 'solo', genres: ['house'], location: { city: 'Berlin', country: 'DE' } }
+		actor,
+		kind: 'claim',
+		space: (await f.t.venues.add(actor, { name: `Tresor ${++venues}`, address: { country: 'DE' } })).space,
+		claim: { relationship: 'owner', evidence: 'Our site lists me' }
 	});
 
 	return request.uri;

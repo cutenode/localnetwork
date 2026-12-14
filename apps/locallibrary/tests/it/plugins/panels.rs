@@ -41,11 +41,14 @@ fn track_show_prints_panels_under_the_details() {
     let shown = env.json(&["track", "USB", "--track", "1"]);
     let pairs = json!([{ "label": "id", "value": 1 }, { "label": "title", "value": "Demo Track 1" }]);
     let about = json!({ "plugin": "echo", "panel": "about", "title": "About the track", "view": { "kind": "kv", "pairs": pairs } });
-    assert_eq!(shown[0]["panels"][0], about);
+    assert_eq!(shown["result"][0]["panels"][0], about);
     saying(&env, json!({ "fail": "invalid" }));
     let out = env.ok(&["track", "USB", "--track", "1"]);
     assert!(out.contains("! As it says: it failed (the Echo plugin)") && out.contains("title  Demo Track 1"), "{out}");
-    assert_eq!(env.json(&["track", "USB", "--track", "1"])[0]["panels"][1]["error"], "it failed (the Echo plugin)");
+    assert_eq!(
+        env.json(&["track", "USB", "--track", "1"])["result"][0]["panels"][1]["error"],
+        "it failed (the Echo plugin)"
+    );
 
     env.ok(&["analyze", "USB", "--analyzer", "size"]);
     let out = env.ok(&["track", "USB", "--track", "1"]);
@@ -136,7 +139,7 @@ fn prop_a_panel_prints_as_its_view_does(tc: TestCase) {
             view["title"] = json!(t);
         }
         saying(&env, json!({ "view": view }));
-        assert_eq!(env.json(&["track", "USB", "--track", "1"])[0]["panels"][1]["view"], view);
+        assert_eq!(env.json(&["track", "USB", "--track", "1"])["result"][0]["panels"][1]["view"], view);
         let out = env.ok(&["track", "USB", "--track", "1"]);
         let (_, said) = out.rsplit_once("\nAs it says").unwrap_or_else(|| panic!("{out}"));
         let params = json!({ "view": view }).to_string();

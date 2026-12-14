@@ -46,7 +46,7 @@ fn client_metadata_for_a_hosted_client() {
     // the player's keys, filing bug reports and writing teal.fm plays, so sign-in can ask for them.
     let scope = "atproto blob:audio/* include:computer.localnetwork.locallibraryPublishing \
                  repo:app.example.thing repo:app.userinput.discussion?action=create \
-                 repo:computer.localnetwork.locallibrary.keybinds?action=create&action=update \
+                 repo:computer.localnetwork.locallibrary.keybinds \
                  repo:fm.teal.feed.play?action=create&action=update \
                  rpc?aud=*&lxm=computer.localnetwork.directory.requestIndex&lxm=computer.localnetwork.flags.getFlags";
     assert_eq!(v["scope"], scope);

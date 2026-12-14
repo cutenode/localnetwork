@@ -215,11 +215,11 @@ flowchart TD
   Account -- "create or claim approved,<br/>or an admin adds them" --> Manager["Manager of a performer:<br/>on its managers list, at most 10"]
   Account -- "promoter sections on,<br/>sends an inquiry" --> Asker["Promoter side of a thread"]
   Account -- "grant" --> Reader["Reader of a press kit's private part"]
-  Account -- "staff.role from an admin" --> Mod["Moderator: reviews requests,<br/>hides performers, lists DJs,<br/>changes who's in a space,<br/>reads the audit log, and flags or<br/>flag groups if an admin grants them"]
+  Account -- "staff.role from an admin" --> Mod["Moderator: reviews requests,<br/>hides performers, lists DJs,<br/>changes who's in a space,<br/>sets venues' OpenStreetMap places,<br/>reads the audit log, and flags or<br/>flag groups if an admin grants them"]
   Account -- "staff.role, or ADMIN_DIDS" --> Admin["Admin: all that, plus flags, flag groups,<br/>direct edits, staff, verifications, System page"]
 ```
 
-Source: [`src/lib/server/services/staff.ts`](../../src/lib/server/services/staff.ts), [`src/lib/server/services/flags.ts`](../../src/lib/server/services/flags.ts), [`src/lib/server/app.ts`](../../src/lib/server/app.ts), [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts), [`src/lib/server/services/project-admin.ts`](../../src/lib/server/services/project-admin.ts)
+Source: [`src/lib/server/services/staff.ts`](../../src/lib/server/services/staff.ts), [`src/lib/server/services/flags.ts`](../../src/lib/server/services/flags.ts), [`src/lib/server/app.ts`](../../src/lib/server/app.ts), [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts)
 
 ## Capabilities by role
 

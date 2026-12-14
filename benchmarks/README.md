@@ -48,7 +48,9 @@ allowance, so two that each passed alone can't land over together, and one that 
 one ahead shrank still passes. The website's sizes are held the same way.
 
 Growing a metric past its allowance on purpose takes a `Budget-Raise` trailer on one of the pull
-request's commits, saying by how much in the metric's unit and why. A commit of its own does it:
+request's commits, saying by how much in the metric's unit and why. Git reads trailers only from a
+message's last paragraph, so a blank line between `Budget-Raise` and a `Co-Authored-By` after it
+hides the raise. A commit of its own does it:
 
 ```bash
 git commit --allow-empty -m 'chore(budgets): make room for the Opus decoder' \
