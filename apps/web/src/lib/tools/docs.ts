@@ -1,4 +1,17 @@
+import { slug } from 'github-slugger';
 import type { ToolDoc } from './types.ts';
+
+/**
+ * Where `tool`'s changelog guide has `version`'s entry: its `## [version]` heading, by the id GitHub and the guide page
+ * give it, or the guide's top while there's none yet (until a release renames Unreleased to it).
+ */
+export function changelogEntry(tool: string, docs: ToolDoc[], version: string): string {
+	const changelog = docs.find((doc) => doc.slug === 'changelog');
+	const page = `/tools/${tool}/docs/changelog`;
+	const heading = changelog?.markdown.split('\n').find((line) => line.startsWith(`## [${version}]`));
+
+	return heading ? `${page}#${slug(heading.slice('## '.length))}` : page;
+}
 
 /**
  * A tool's guides from its README, `docs/*.md` and CHANGELOG.md, given as an eager `?raw`
