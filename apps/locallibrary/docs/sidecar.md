@@ -474,23 +474,25 @@ here or a method is misnamed.
 | `playlist move` | `edit.plan`, `edit.apply` |
 | `playlist new` | `edit.plan`, `edit.apply` |
 | `playlist order` | `edit.plan`, `edit.apply` |
+| `playlist publish` | `playlist.publish.plan`, `playlist.publish.apply` |
 | `playlist remove` | `edit.plan`, `edit.apply` |
 | `playlist rename` | `edit.plan`, `edit.apply` |
 | `playlist reorder` | `edit.plan`, `edit.apply` |
 | `playlist sort` | `edit.plan`, `edit.apply` |
 | `playlist unfiled` | `edit.plan`, `edit.apply` |
+| `playlist unpublish` | `playlist.unpublish.plan`, `playlist.unpublish.apply` |
 | `plays export` | `export` |
 | `plays import` | `sessions.import` |
 | `plays lists` | `plays.history`, `plays.archive`, `sessions.list`, `history.delete.plan`, `history.delete.apply`, `export` |
 | `plays stats` | `plays.stats` |
 | `plugin access` | `accounts.access.list`, `accounts.access.give`, `accounts.access.set_default`, `accounts.access.take_away` |
-| `plugin check` | none |
 | `plugin checks` | `plugins.checks`, `plugins.checks.set`, `plugins.checks.timeout.set` |
 | `plugin info` | `plugins.describe` |
 | `plugin list` | `plugins.list` |
 | `plugin providers` | `plugins.providers`, `plugins.providers.set` |
 | `plugin roles` | `plugins.roles`, `plugins.roles.set` |
 | `plugin settings` | `plugins.settings`, `plugins.settings.set` |
+| `plugin try` | none |
 | `prep` | `prep.plan`, `prep.apply` |
 | `profile alias` | `profile.prefs.set` |
 | `profile collab` | `profile.prefs.set` |
@@ -509,6 +511,7 @@ here or a method is misnamed.
 | `profile show` | `profile.build` |
 | `profile unhide` | `profile.prefs.set` |
 | `profile unpin` | `profile.prefs.set` |
+| `profile unpublish` | `profile.unpublish.plan`, `profile.unpublish.apply` |
 | `provision` | `provision.plan`, `provision.apply` |
 | `pull` | `pull.plan`, `pull.apply` |
 | `refresh` | `refresh.plan`, `refresh.apply` |
@@ -533,6 +536,7 @@ here or a method is misnamed.
 | `settings schema` | `settings.schema` |
 | `settings set` | `settings.set` |
 | `settings show` | `settings.show` |
+| `settings unpublish` | `settings.unpublish.plan`, `settings.unpublish.apply` |
 | `settings unset` | `settings.unset` |
 | `setup` | `drive.recognise`, `drive.adopt.plan`, `drive.adopt.apply`, `drive.adopt_as.plan`, `drive.adopt_as.apply`, `drive.role`, `settings.import.plan`, `settings.import.apply`, `pull.plan`, `pull.apply` |
 | `smart add` | `smart.set` |
