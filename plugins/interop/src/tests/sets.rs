@@ -1,5 +1,5 @@
 //! A set's and a mix's exports, as `locallibrary sets export SET --format traktor --drive DRIVE`
-//! and `locallibrary mix RECORDING --drive DRIVE --format serato --export DIR` run them: the drive's
+//! and `locallibrary mix export RECORDING --drive DRIVE --format serato -o DIR` run them: the drive's
 //! library narrowed to one playlist of the tracks played on it, in order, written as the drive's
 //! exports write a library.
 

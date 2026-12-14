@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { BSKY_PROFILE } from '#lib/nsid.ts';
 import { SCOPES } from '#lib/server/atproto/oauth.ts';
+import { FakeOAuth } from '#lib/server/testing/fake-oauth.ts';
 import { createTestServices, ROOT } from '#lib/server/testing/core.ts';
 import type { Viewer } from '#lib/types.ts';
 import { callRoute, loadRoute } from '#lib/testing/route-event.ts';
@@ -26,7 +27,18 @@ afterEach(async () => {
 });
 
 /** The app as the profile pages read it, with the geocoder off. */
-const app = () => ({ ...t, rootDid: ROOT, geocoder: { enabled: false }, sets: t.sets });
+const app = (oauth = new FakeOAuth()) => ({ ...t, oauth, rootDid: ROOT, geocoder: { enabled: false }, sets: t.sets });
+
+/** Records a sign-in for DJ that granted `scope`. */
+const signedIn = (scope: string) =>
+	t.accounts.recordLogin({
+		did: DJ,
+		handle: 'neon.test',
+		pdsUrl: 'https://pds.test',
+		grantedScope: scope,
+		spacesCapable: false,
+		publicWrites: true
+	});
 
 /** DJ's Bluesky profile, as their own repo holds it, with a picture when `avatar` is set. */
 async function blueskyProfile(
@@ -45,6 +57,12 @@ async function blueskyProfile(
 
 	return image;
 }
+
+/** DJ's Bluesky profile as their own repo holds it now. */
+const blueskyRecord = async () =>
+	// The fake PDS is the truth these tests check writes against.
+	// ast-grep-ignore: no-direct-pds-read
+	(await t.net.client(DJ).getRecord({ collection: BSKY_PROFILE, rkey: 'self' }))?.value;
 
 /** The profile editor's load for `did`. */
 const loaded = async (did: string) =>
@@ -132,6 +150,105 @@ it("shows the pronouns from someone's Bluesky profile, else the ones their profi
 	await blueskyProfile(DJ, { displayName: 'Neon', pronouns: 'she/her' });
 	expect((await loaded(DJ)).pronouns).toBe('she/her');
 	expect((await loaded(LAPSED)).pronouns).toBe('');
+});
+
+it('lets someone with a Bluesky profile change its pronouns from the form once they allow it', async () => {
+	expect((await loaded(DJ)).pronounsEdit).toBeNull();
+
+	await blueskyProfile(DJ, { displayName: 'Neon', pronouns: 'she/her' });
+	expect((await loaded(DJ)).pronounsEdit).toBe('allow');
+
+	await signedIn(`${SCOPES.base} ${SCOPES.bskyProfile}`);
+	expect(await loaded(DJ)).toMatchObject({ pronounsEdit: 'field', values: { pronouns: 'she/her' } });
+});
+
+it('sends the viewer to allow changing their Bluesky pronouns, then back to the form', async () => {
+	const oauth = new FakeOAuth();
+
+	await expect(
+		callRoute(actions.allowPronouns, {
+			app: app(oauth),
+			viewer: await t.viewer(DJ),
+			url: '/dashboard/profile?/allowPronouns',
+			form: {}
+		})
+	).rejects.toMatchObject({ status: 303, location: expect.stringContaining('/oauth/authorize') });
+
+	expect(oauth.started).toEqual([
+		{
+			identifier: DJ,
+			state: JSON.stringify({ next: '/dashboard/profile' }),
+			account: undefined,
+			optional: 'bskyProfile'
+		}
+	]);
+});
+
+it("says when the account's server won't let apps change pronouns, or can't be reached", async () => {
+	const allow = async (server: 'refusesOptional' | 'down') =>
+		callRoute(actions.allowPronouns, {
+			app: app(new FakeOAuth(server)),
+			viewer: await t.viewer(DJ),
+			url: '/dashboard/profile?/allowPronouns',
+			form: {}
+		});
+
+	expect(await allow('refusesOptional')).toMatchObject({
+		status: 400,
+		data: { error: "Your account's server doesn't let apps change your pronouns." }
+	});
+	expect(await allow('down')).toMatchObject({ status: 502 });
+});
+
+it('saves changed pronouns to the Bluesky profile, keeping the rest of it, and clears them', async () => {
+	await blueskyProfile(DJ, { displayName: 'Neon', description: 'Rolling techno', pronouns: 'she/her' });
+	await signedIn(`${SCOPES.base} ${SCOPES.bskyProfile}`);
+	const viewer = await t.viewer(DJ);
+
+	const save = async (pronouns: string) => {
+		const cid = (await t.profiles.get(DJ))?.cid ?? '';
+
+		await expect(
+			callRoute(actions.save, {
+				app: app(),
+				viewer,
+				url: '/dashboard/profile?/save',
+				form: { name: 'Neon', pronouns, cid }
+			})
+		).rejects.toMatchObject({ status: 303, location: '/dashboard/profile?saved=1' });
+
+		return await blueskyRecord();
+	};
+
+	expect(await save('they/them')).toMatchObject({
+		displayName: 'Neon',
+		description: 'Rolling techno',
+		pronouns: 'they/them'
+	});
+	expect((await loaded(DJ)).pronouns).toBe('they/them');
+
+	const cleared = await save('');
+	expect(cleared).toMatchObject({ displayName: 'Neon', description: 'Rolling techno' });
+	expect(cleared).not.toHaveProperty('pronouns');
+	// Their profile here doesn't take them.
+	expect((await t.profiles.get(DJ))?.record.basics.pronouns).toBeUndefined();
+});
+
+it("keeps the form's values and the Bluesky profile when the pronouns are too long for Bluesky", async () => {
+	await blueskyProfile(DJ, { displayName: 'Neon', pronouns: 'she/her' });
+	await signedIn(`${SCOPES.base} ${SCOPES.bskyProfile}`);
+
+	const result = await callRoute(actions.save, {
+		app: app(),
+		viewer: await t.viewer(DJ),
+		url: '/dashboard/profile?/save',
+		form: { name: 'Neon', pronouns: 'x'.repeat(21) }
+	});
+
+	expect(result).toMatchObject({ status: 400, data: { error: 'Pronouns can be at most 20 characters' } });
+	expect(await blueskyRecord()).toMatchObject({
+		pronouns: 'she/her'
+	});
 });
 
 it('says when staff list the account in Find DJs', async () => {

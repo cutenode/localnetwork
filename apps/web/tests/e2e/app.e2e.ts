@@ -471,6 +471,7 @@ test.describe('public pages', () => {
 		expect(scope).toContain('include:computer.localnetwork.permissions');
 		// Asked for only when someone first sends a bug report, but the PDS refuses any scope not listed here.
 		expect(scope).toContain('repo:app.userinput.discussion?action=create');
+		expect(scope).toContain('repo:app.bsky.actor.profile?action=update');
 		const did = await (await request.get('/.well-known/did.json')).json();
 		expect(did).toEqual({ '@context': ['https://www.w3.org/ns/did/v1'], id: `did:web:localhost%3A${APP_PORT}` });
 	});

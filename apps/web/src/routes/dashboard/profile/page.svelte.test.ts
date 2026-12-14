@@ -26,13 +26,21 @@ const profile: ProfileView = {
 	avatarUrl: null
 };
 
-type Listing = {
+type Options = {
 	listing?: { listedAt: string } | null;
 	listRequest?: { repoDid: string; rkey: string; status: 'pending' } | null;
+	pronounsEdit?: 'field' | 'allow' | null;
 };
 
-/** Renders the editor for `saved` (null for someone without a profile yet), with where they are in Find DJs. */
-const open = (saved: ProfileView | null, needsSignIn = false, { listing = null, listRequest = null }: Listing = {}) =>
+/**
+ * Renders the editor for `saved` (null for someone without a profile yet), with where they are in Find DJs and how
+ * they can change their Bluesky pronouns (she/her).
+ */
+const open = (
+	saved: ProfileView | null,
+	needsSignIn = false,
+	{ listing = null, listRequest = null, pronounsEdit = null }: Options = {}
+) =>
 	render(Page, {
 		params: {},
 		data: {
@@ -44,8 +52,12 @@ const open = (saved: ProfileView | null, needsSignIn = false, { listing = null, 
 			access: Promise.resolve([]),
 			sections: Promise.resolve(null),
 			profile: saved,
-			values: saved ? { name: 'Neon', tagline: 'Hypnotic techno' } : { name: 'Neon' },
-			pronouns: '',
+			values: {
+				...(saved ? { name: 'Neon', tagline: 'Hypnotic techno' } : { name: 'Neon' }),
+				...(pronounsEdit === 'field' && { pronouns: 'she/her' })
+			},
+			pronouns: 'she/her',
+			pronounsEdit,
 			sectionsOn: { performer: !!saved?.record.performer, promoter: !!saved?.record.promoter },
 			needsSignIn,
 			listing,
@@ -119,4 +131,23 @@ it('lets a DJ ask to be listed in Find DJs, and then says where that stands', as
 	cleanup();
 	await open(profile, false, { listing: { listedAt: '2026-10-30T00:00:00Z' } });
 	await expect.element(page.getByText(/^Staff list you in Find DJs/)).toBeInTheDocument();
+});
+
+it('edits Bluesky pronouns in a field once allowed, offers to allow it first, and only shows them without a Bluesky profile', async () => {
+	await open(profile, false, { pronounsEdit: 'field' });
+	await expect.element(page.getByLabelText('Pronouns (optional)')).toHaveValue('she/her');
+	await expect.element(page.getByRole('button', { name: 'Edit pronouns' })).not.toBeInTheDocument();
+
+	cleanup();
+	await open(profile, false, { pronounsEdit: 'allow' });
+	await expect.element(page.getByText('she/her')).toBeInTheDocument();
+	await expect
+		.element(page.getByRole('button', { name: 'Edit pronouns' }))
+		.toHaveAttribute('formaction', '?/allowPronouns');
+	await expect.element(page.getByText('Change them in your Bluesky profile.')).not.toBeInTheDocument();
+
+	cleanup();
+	await open(profile);
+	await expect.element(page.getByText('Change them in your Bluesky profile.')).toBeInTheDocument();
+	await expect.element(page.getByRole('button', { name: 'Edit pronouns' })).not.toBeInTheDocument();
 });

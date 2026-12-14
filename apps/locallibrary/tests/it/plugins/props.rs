@@ -500,7 +500,7 @@ fn described_text(d: &Value) -> String {
     for (source, title) in [
         ("drive", "Export formats (locallibrary export LIBRARY --format FORMAT -o ...):"),
         ("set", "Set export formats (locallibrary sets export SET --format FORMAT -o ...):"),
-        ("mix", "Mix export formats (locallibrary mix RECORDING --format FORMAT --export ...):"),
+        ("mix", "Mix export formats (locallibrary mix export RECORDING --format FORMAT -o ...):"),
     ] {
         let exporters = list("exporters")
             .iter()

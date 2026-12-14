@@ -458,7 +458,7 @@ here or a method is misnamed.
 | `library push` | `push.plan`, `push.apply` |
 | `library rename` | `library.rename` |
 | `merge` | `merge.plan`, `merge.apply` |
-| `mix` | `mix.index`, `mix.identify`, `mix.export`, `mix.reports.html` |
+| `mix export` | `mix.export` |
 | `pack` | `pack.plan`, `pack.apply` |
 | `players clear` | `players.clear.plan`, `players.clear.apply` |
 | `players models` | `players.models` |
@@ -496,8 +496,8 @@ here or a method is misnamed.
 | `profile alias` | `profile.prefs.set` |
 | `profile collab` | `profile.prefs.set` |
 | `profile default-sections` | `profile.prefs.set` |
-| `profile document` | `profile.document` |
 | `profile exclude` | `profile.prefs.set` |
+| `profile export` | `profile.document` |
 | `profile headline` | `profile.prefs.set` |
 | `profile hide` | `profile.prefs.set` |
 | `profile include` | `profile.prefs.set` |
