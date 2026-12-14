@@ -589,16 +589,18 @@ describe.each(RECORD_SCRIPTS)('%s record script', (collection) => {
 });
 
 describe(`${COLLECTION.show} record script`, () => {
-	it('keeps a show on February 29 of a leap year', async () => {
-		const startsAt = '2028-02-29T20:00:00Z';
+	// The script keeps no times, so it has no leap-day rule of its own: the queries read a show's start from its calendar
+	// event, and directory.test.ts lists shows on February 29 of leap years there and none on 2100-02-29.
+	it('keeps only the sidecar of a show that still copies its event, February 29 start and all', async () => {
+		const createdAt = '2026-10-01T00:00:00.000Z';
 
 		const show = {
 			performer: PERFORMER,
-			event: { uri: EVENT, cid: CID },
+			event: { uri: OWN_EVENT, cid: CID },
 			name: 'Tidal Hours',
-			startsAt,
+			startsAt: '2028-02-29T20:00:00Z',
 			location: { city: 'Berlin', country: 'DE', ...BERLIN },
-			createdAt: '2026-10-01T00:00:00.000Z'
+			createdAt
 		};
 
 		const kept: JsonObject[] = [];
@@ -610,7 +612,9 @@ describe(`${COLLECTION.show} record script`, () => {
 			(stored) => kept.push(stored)
 		);
 
-		expect(kept).toMatchObject([{ startsAt }]);
+		expect(kept).toEqual([
+			{ performer: PERFORMER, event: { uri: `at://${DJ}/${CALENDAR_EVENT}/3kshow`, cid: CID }, createdAt }
+		]);
 	});
 });
 
