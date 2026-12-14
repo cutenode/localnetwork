@@ -29,7 +29,7 @@ pub(crate) fn contract() -> &'static Value {
 }
 
 /// A method of the contract by its name.
-fn method(name: &str) -> Option<&'static Value> {
+pub(crate) fn method(name: &str) -> Option<&'static Value> {
     contract()["methods"].as_array().unwrap().iter().find(|m| m["name"] == name)
 }
 
