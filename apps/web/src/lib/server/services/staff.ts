@@ -39,8 +39,7 @@ type StaffSpace = keyof Core['spaces'];
 const STAFF_ACCESS: { space: StaffSpace; read: boolean; write: boolean }[] = [
 	{ space: 'audit', read: true, write: true },
 	{ space: 'moderation', read: true, write: true },
-	{ space: 'staff', read: true, write: false },
-	{ space: 'industry', read: true, write: false }
+	{ space: 'staff', read: true, write: false }
 ];
 
 const spaceNames = (spaces: StaffSpace[]) =>

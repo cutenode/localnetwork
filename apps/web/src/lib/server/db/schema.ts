@@ -7,7 +7,7 @@ import type { NotificationChannel, PausedReason, RequestKind } from '#lib/types.
  * Local index. Most of it is derived from records in atproto repos and spaces and rebuilt by
  * re-syncing them; {@link TABLE_SOURCE} marks which tables, and {@link SERVER_ONLY_COLUMNS} the
  * parts of rebuilt tables a re-sync can't bring back. Those, and ADMIN_DIDS in the config, are what
- * backups have to keep. Published projects aren't here: HappyView indexes them.
+ * backups have to keep. Public records aren't here: HappyView indexes them.
  * Column names are snake_case in SQLite and camelCase in code.
  */
 export interface Database {
@@ -16,7 +16,6 @@ export interface Database {
 	webSession: WebSessionTable;
 	oauthState: OAuthStoreTable;
 	oauthSession: OAuthStoreTable;
-	projectDetails: ProjectDetailsTable;
 	request: RequestTable;
 	staffRole: StaffRoleTable;
 	featureFlag: FeatureFlagTable;
@@ -66,7 +65,6 @@ export const TABLE_SOURCE = {
 	webSession: 'server-only',
 	oauthState: 'server-only',
 	oauthSession: 'server-only',
-	projectDetails: 'rebuilt',
 	request: 'rebuilt',
 	staffRole: 'rebuilt',
 	featureFlag: 'rebuilt',
@@ -164,14 +162,6 @@ export interface OAuthStoreTable {
 	updatedAt: string;
 }
 
-export interface ProjectDetailsTable {
-	projectUri: string;
-	uri: string;
-	cid: string;
-	details: string;
-	updatedAt: string;
-}
-
 export type RequestStatus = 'pending' | 'approved' | 'rejected' | 'changes_requested' | 'withdrawn';
 
 export interface RequestTable {
@@ -181,8 +171,10 @@ export interface RequestTable {
 	requesterDid: string;
 	rkey: string;
 	kind: RequestKind;
-	projectUri: string | null;
-	/** What a list request asks staff to list (a profile's URI), or the venue's space a claim is for; null otherwise. */
+	/**
+	 * What a list request asks staff to list (a DJ's profile), or what a claim is for (a venue's space, or an unclaimed
+	 * DJ's record).
+	 */
 	subjectUri: string | null;
 	status: RequestStatus;
 	record: string;
@@ -192,7 +184,6 @@ export interface RequestTable {
 	decidedBy: string | null;
 	decidedAt: string | null;
 	decisionReason: string | null;
-	resultProjectUri: string | null;
 	/** When its requester deleted the root's record of it, after it was decided. The row stays, without the content. */
 	deletedAt: string | null;
 }
@@ -335,7 +326,7 @@ export interface SpaceRecordTable {
 export interface BookingThreadTable {
 	spaceUri: string;
 	skey: string;
-	projectUri: string;
+	performerUri: string;
 	promoterDid: string;
 	status: string;
 	title: string | null;
@@ -390,11 +381,11 @@ export interface EpkGrantTable {
 
 export interface EpkDraftTable {
 	uri: string;
-	/** The project's backstage. */
+	/** The performer's backstage. */
 	spaceUri: string;
 	repoDid: string;
 	rkey: string;
-	/** The manager whose draft it is: the repo's owner, or who the root wrote it for. */
+	/** Whose draft it is: the repo's owner, or who the root wrote it for. */
 	authorDid: string;
 	/** The press kit it changes, or the key a new press kit gets. */
 	epkRkey: string;
@@ -442,7 +433,7 @@ export interface PerformerTable {
 	did: string | null;
 	/** The whole record, as JSON. */
 	record: string;
-	/** The project URIs it was before, as a JSON array. */
+	/** Its `formerly`: the URIs that named it before it moved, as a JSON array. */
 	formerly: string;
 	cid: string;
 	updatedAt: string;
@@ -576,7 +567,7 @@ export interface EpkViewTable {
 	epkUri: string;
 	/** The press kit's title when it was viewed, so the receipt still reads after the press kit is gone. */
 	epkTitle: string;
-	projectUri: string;
+	performerUri: string;
 	viewerDid: string;
 	salt: string;
 	createdAt: string;

@@ -842,6 +842,14 @@ fn build() -> Registry {
             Ok(api::settings_import_published_apply(c.root, &req)?)
         })
         .destructive();
+        for (record, plan, apply) in [
+            (api::OwnRecord::Profile, "profile.unpublish.plan", "profile.unpublish.apply"),
+            (api::OwnRecord::Settings, "settings.unpublish.plan", "settings.unpublish.apply"),
+        ] {
+            r.plan(plan, move |c, _: NoParams| Ok(api::own_unpublish_plan(c.root, record)?)).destructive();
+            r.apply(apply, PlanStore::None, move |c, _: NoParams| Ok(api::own_unpublish_apply(c.root, record)?))
+                .destructive();
+        }
     }
 
     // Sets, in the store's `sets.json` (written at once), and the sessions they're made from.

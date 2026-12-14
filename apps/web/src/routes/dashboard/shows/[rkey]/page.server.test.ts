@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { showFormDefaults } from '#lib/shows.ts';
 import type { ShowDetails } from '#lib/types.ts';
-import { djServices, listedDj } from '#lib/server/testing/performers.ts';
-import { ADMIN, CODJ, DJ, PROMOTER, STRANGER } from '#lib/server/testing/press-kits.ts';
+import { listedDj } from '#lib/server/testing/performers.ts';
+import { ADMIN, CODJ, DJ, pressKitServices, PROMOTER, STRANGER } from '#lib/server/testing/press-kits.ts';
 import { writtenLog } from '#lib/server/testing/written-log.ts';
 import { callRoute, loadRoute } from '#lib/testing/route-event.ts';
 import type { PageServerData } from './$types';
@@ -32,7 +32,7 @@ const asked: ShowDetails = {
 	location: BERLIN
 };
 
-let f: Awaited<ReturnType<typeof djServices>>;
+let f: Awaited<ReturnType<typeof pressKitServices>>;
 
 afterEach(async () => {
 	await f.t.audit.idle();
@@ -72,7 +72,7 @@ const send = async (
 
 describe('for a DJ', () => {
 	beforeEach(async () => {
-		f = await djServices({ admin: ADMIN, dj: DJ, manager: CODJ, capable: [ADMIN, DJ, CODJ, PROMOTER, STRANGER] });
+		f = await pressKitServices();
 	});
 
 	/** DJ announces a show of their own, and its key. */

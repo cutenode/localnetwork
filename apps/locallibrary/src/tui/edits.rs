@@ -1722,12 +1722,12 @@ impl App {
                 self.show_planned_answer(command, report);
             }
             Ok(Applied { operation, report })
-                if matches!(operation.as_str(), "collection.undo" | "collection.apply")
+                if matches!(operation.as_str(), "collection.undo" | "collection.apply" | "collection.values")
                     || !report["collection"].is_null() =>
             {
                 let write = match operation.as_str() {
                     "collection.undo" => &report["write"],
-                    "collection.apply" => &report,
+                    "collection.apply" | "collection.values" => &report,
                     _ => &report["collection"],
                 };
                 let write: CollectionWrite = serde_json::from_value(write.clone()).unwrap_or_default();
@@ -1742,9 +1742,11 @@ impl App {
                     ),
                     (false, 0) if undo => "nothing put back in rekordbox's collection".into(),
                     (false, 0) => "nothing written to rekordbox's collection".into(),
-                    (false, _) if undo => {
-                        "undone in rekordbox's collection: the cues as they were, written as a new change".into()
-                    }
+                    (false, _) if undo => "undone in rekordbox's collection: as it was, written as a new change".into(),
+                    (false, _) if operation == "collection.values" => format!(
+                        "wrote the keys and BPMs of {} to rekordbox's collection{UNDO_HINT}",
+                        plural(write.tracks, "track")
+                    ),
                     (false, n) => format!("wrote {} to rekordbox's collection{UNDO_HINT}", plural(n, "cue edit")),
                 };
                 if !write.held.is_empty() {

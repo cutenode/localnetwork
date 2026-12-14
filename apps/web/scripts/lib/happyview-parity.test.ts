@@ -23,28 +23,15 @@ async function event(did: string, collection: string, rkey: string, record: Json
 /** The DJ's performer URI: their profile. */
 const DJ_PERFORMER = `at://${DJ}/${COLLECTION.profile}/self`;
 
+const BERLIN = { city: 'Berlin', country: 'DE', latE6: 52_520_000, lngE6: 13_405_000 };
+
 /**
- * The root's project, which the DJ manages, the DJ's profile and the root's listing of it, the root's calendar event,
- * and the DJ's stats, a set and a show: what each test's old instance holds, so every query has something to ask about.
+ * A DJ the root lists, with their profile, the root's calendar event, and the DJ's stats, a set and a show: what each
+ * test's old instance holds, so every query has something to ask about.
  */
 const records = await Promise.all([
-	event(ROOT, COLLECTION.project, '3kproject0001', {
-		slug: 'night-shift',
-		profile: {
-			name: 'Night Shift',
-			kind: 'solo',
-			genres: ['techno'],
-			location: { city: 'Berlin', country: 'DE', latE6: 52_520_000, lngE6: 13_405_000 }
-		},
-		managers: [DJ],
-		status: 'active',
-		revision: 1,
-		createdBy: ROOT,
-		createdAt,
-		updatedAt: createdAt
-	}),
 	event(DJ, COLLECTION.profile, 'self', {
-		basics: { name: 'Neon Tide', location: { city: 'Berlin', country: 'DE', latE6: 52_520_000, lngE6: 13_405_000 } },
+		basics: { name: 'Neon Tide', location: BERLIN },
 		performer: { genres: ['techno'] },
 		createdAt,
 		updatedAt: createdAt
@@ -66,7 +53,7 @@ const records = await Promise.all([
 		event: { uri: `at://${DJ}/${CALENDAR_EVENT}/3kshow0000001`, cid: 'bafyreievent' },
 		name: 'Night Shift live',
 		startsAt: '2099-01-01T20:00:00.000Z',
-		location: { city: 'Berlin', country: 'DE', latE6: 52_520_000, lngE6: 13_405_000 },
+		location: BERLIN,
 		createdAt
 	})
 ]);
@@ -114,11 +101,12 @@ describe('happyview parity', () => {
 		cases = await parityCases(old, ROOT, collections);
 	});
 
-	it('asks about every project, manager and record the old instance knows, and finds no difference in a copy', async () => {
+	it('asks about every listed DJ and every record the old instance knows, and finds no difference in a copy', async () => {
 		expect(cases).toEqual(
 			expect.arrayContaining([
 				{ name: 'getStats', params: {} },
-				{ name: 'getProject', params: { uri: `at://${ROOT}/${COLLECTION.project}/3kproject0001`, counts: true } },
+				{ name: 'getFollowStatus', params: { subject: DJ_PERFORMER } },
+				{ name: 'listShows', params: { performers: [DJ_PERFORMER], limit: 100 } },
 				{ name: 'listRecords', params: { actor: DJ, collection: COLLECTION.djProfile, limit: 100 } },
 				{ name: 'getRecords', params: { uris: expect.arrayContaining([`at://${DJ}/${COLLECTION.djProfile}/self`]) } }
 			])
@@ -142,7 +130,9 @@ describe('happyview parity', () => {
 		const next = client(fresh);
 
 		const before = await compare(cases, old, next);
-		expect(before.map(({ name }) => name)).toEqual(expect.arrayContaining(['getStats', 'getProject', 'listRecords']));
+		expect(before.map(({ name }) => name)).toEqual(
+			expect.arrayContaining(['getStats', 'searchPerformers', 'listShows', 'listRecords'])
+		);
 		expect(before[0].diff).toContain('Expected values to be strictly deep-equal');
 
 		const statuses = await syncLikeTheApp(next, { rootDid: ROOT, waitMs: 1_000 });

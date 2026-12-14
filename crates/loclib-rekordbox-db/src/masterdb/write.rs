@@ -925,21 +925,44 @@ impl<'c> Edit<'c> {
     /// [`TrackBefore`] holds them.
     pub fn track_values(&self, id: &str, columns: &[&str]) -> Result<TrackBefore> {
         self.track_uuid(id)?;
-        let mut seen = FxHashSet::default();
-        let mut values = Vec::with_capacity(columns.len());
-        for name in columns {
-            let lower = name.to_lowercase();
-            if !SETTABLE.contains(&lower.as_str()) || !seen.insert(lower) {
-                return Err(Error::Invalid(format!("djmdContent.{name} can't be set here")));
-            }
-            let v: Value = self
-                .conn
-                .query_row(&format!("SELECT \"{name}\" FROM djmdContent WHERE ID = ?1"), [id], |r| r.get(0))
-                .map_err(|e| self.sql(e))?;
-            values.push((name.to_string(), cues::to_json(&v)?));
-        }
-        Ok(TrackBefore { track_id: id.to_string(), values })
+        values_of(self.conn, id, columns)
     }
+}
+
+/// What the track `id` holds in `columns` of `conn`'s `djmdContent`, of those
+/// [`Edit::update_track`] sets, each once.
+fn values_of(conn: &Connection, id: &str, columns: &[&str]) -> Result<TrackBefore> {
+    let mut seen = FxHashSet::default();
+    let mut values = Vec::with_capacity(columns.len());
+    for name in columns {
+        let lower = name.to_lowercase();
+        if !SETTABLE.contains(&lower.as_str()) || !seen.insert(lower) {
+            return Err(Error::Invalid(format!("djmdContent.{name} can't be set here")));
+        }
+        let v: Value = conn
+            .query_row(&format!("SELECT \"{name}\" FROM djmdContent WHERE ID = ?1"), [id], |r| r.get(0))
+            .optional()
+            .map_err(|e| Error::OneLibrary(e.to_string()))?
+            .ok_or_else(|| Error::NotFound(format!("track {id} in master.db")))?;
+        values.push((name.to_string(), cues::to_json(&v)?));
+    }
+    Ok(TrackBefore { track_id: id.to_string(), values })
+}
+
+/// What tracks `track_ids` hold in `columns` (of those [`Edit::update_track`] sets) in the
+/// `master.db` at `path` (read as [`super::open`] reads it), as [`Edit::track_values`] answers
+/// them, writing nothing. A track that isn't there is left out.
+pub fn track_values_at(path: &Path, key: &str, track_ids: &[&str], columns: &[&str]) -> Result<Vec<TrackBefore>> {
+    let dir = crate::scratch::folder()?;
+    let (db, _) = super::open_copy(path, key, &dir, false)?;
+    let mut out = Vec::with_capacity(track_ids.len());
+    for id in track_ids {
+        match values_of(&db.conn, id, columns) {
+            Err(Error::NotFound(_)) => {}
+            r => out.push(r?),
+        }
+    }
+    Ok(out)
 }
 
 /// What [`Edit::update_track`] replaced on a track: each column it set, with what it held.

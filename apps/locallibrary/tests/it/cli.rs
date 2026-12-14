@@ -296,7 +296,7 @@ fn watch_pulls_drives_with_new_history_and_leaves_the_rest_alone() {
     };
     // Without --pull: only said.
     let events = watch(&["--json", "watch", "--once"]);
-    assert!(events.iter().all(|e| e["schema"] == 1), "{events:?}");
+    assert!(events.iter().all(|e| e["schema"] == 2), "{events:?}");
     let pending = events.iter().find(|e| e["event"] == "watch.pending").expect("Main has news");
     assert_eq!(pending["history_lists"], serde_json::json!(["HISTORY 001"]));
 
@@ -311,7 +311,7 @@ fn watch_pulls_drives_with_new_history_and_leaves_the_rest_alone() {
     let pulled = events.iter().find(|e| e["event"] == "watch.pulled").unwrap();
     assert_eq!((&pulled["library"], &pulled["history_lists"][0]), (&"Main".into(), &"HISTORY 001".into()));
     assert!(events.iter().any(|e| e["name"] == "Old" && e["reason"] == "retired"), "{events:?}");
-    assert_eq!(env.json(&["library", "ls"]).as_array().unwrap().len(), 1, "no library started for Friend");
+    assert_eq!(env.json(&["library", "ls"])["result"].as_array().unwrap().len(), 1, "no library started for Friend");
 
     // Human output, and nothing left to do.
     let out = env.locallibrary().env("LOCALLIBRARY_VOLUMES", &volumes).args(["watch", "--once", "--pull"]).output();
@@ -396,7 +396,7 @@ fn a_refresh_leaves_no_demo_audio_in_a_backup() {
         assert_eq!(v["applied"], true, "{v}");
         assert!(!audio.exists());
     }
-    let backups = env.json(&["drive", "backups", path(&a)]);
+    let backups = env.json(&["drive", "backups", path(&a)])["result"].clone();
     let backups = backups.as_array().unwrap();
     assert!(backups.len() >= 2, "{backups:?}");
     assert!(backups.iter().all(|b| b["audio"] == 0), "{backups:?}");
@@ -499,7 +499,7 @@ fn disks_lists_external_disks_as_json() {
         let out =
             env.locallibrary().env_remove("LOCALLIBRARY_VOLUMES").args(["--json", "drive", "disks"]).output().unwrap();
         let v: Value = serde_json::from_slice(&out.stdout).unwrap();
-        assert!(v.is_array(), "{v}");
+        assert!(v["result"].is_array(), "{v}");
     }
 }
 
@@ -521,7 +521,8 @@ fn the_volumes_switch_shows_only_its_folders() {
         (serde_json::from_slice::<Value>(&out.stdout).unwrap(), String::from_utf8(out.stderr).unwrap())
     };
     let (drives, err) = run(&["--json", "drive", "ls", "--all"]);
-    let names: Vec<&str> = drives.as_array().unwrap().iter().map(|d| d["volume_name"].as_str().unwrap()).collect();
+    let names: Vec<&str> =
+        drives["result"].as_array().unwrap().iter().map(|d| d["volume_name"].as_str().unwrap()).collect();
     assert_eq!(names, ["FAKE"], "{drives}");
     assert!(err.contains("LOCALLIBRARY_VOLUMES is set (a test switch)"), "{err}");
     assert_eq!(run(&["--json", "drive", "info", "FAKE"]).0["volume_name"], "FAKE");
@@ -714,7 +715,7 @@ fn json_shapes() {
     // Planned: not applied, then applied.
     let v = env.json(&["sync", path(&a), path(&b)]);
     assert_eq!(keys(&v), envelope, "{v}");
-    assert_eq!((&v["schema"], &v["applied"], &v["report"]), (&1.into(), &false.into(), &Value::Null), "{v}");
+    assert_eq!((&v["schema"], &v["applied"], &v["report"]), (&2.into(), &false.into(), &Value::Null), "{v}");
     let v = env.json(&["--yes", "sync", path(&a), path(&b)]);
     assert_eq!(keys(&v), envelope, "{v}");
     assert!(v["report"]["report"]["copied"].as_u64().unwrap() > 0, "{v}");
@@ -745,7 +746,7 @@ fn json_shapes() {
 
     // A check: its report and the outcome.
     let v = env.json(&["drive", "verify", path(&a)]);
-    assert!(v.get("plan").is_none() && v["outcome"].is_string() && v["schema"] == 1, "{v}");
+    assert!(v.get("plan").is_none() && v["outcome"].is_string() && v["schema"] == 2, "{v}");
 
     // Reads: an object always, with the schema.
     let v = env.json(&["status"]);
@@ -858,7 +859,7 @@ fn commands_that_only_read_make_no_store() {
         }
         (out.status.code(), serde_json::from_slice::<Value>(&out.stdout).unwrap_or(Value::Null))
     };
-    let empty = Value::Array(Vec::new());
+    let empty = serde_json::json!({ "schema": 2, "result": [] });
     for (args, want) in [
         (&["status"][..], None),
         (&["store", "copies"], Some(&empty)),
@@ -883,7 +884,7 @@ fn commands_that_only_read_make_no_store() {
     let (code, v) = run(&["settings"]);
     assert_eq!((code, &v["base"]), (Some(0), &serde_json::json!({})), "{v}");
     let (code, v) = run(&["smart"]);
-    assert_eq!((code, &v["playlists"]), (Some(0), &empty), "{v}");
+    assert_eq!((code, &v["playlists"]), (Some(0), &serde_json::json!([])), "{v}");
     for args in [
         &["store"][..],
         &["store", "info"],
@@ -1063,9 +1064,9 @@ fn every_json_object_keeps_its_schema() {
     let a = demo_drive(&env.root, "A");
     env.json(&["pull", path(&a), "--library", "schema", "--new-library"]);
     let v = env.json(&["library", "log", "schema"]);
-    assert_eq!((v["schema"].as_u64(), v["libraries"]["schema"].as_array().map(Vec::len)), (Some(1), Some(1)), "{v}");
+    assert_eq!((v["schema"].as_u64(), v["libraries"]["schema"].as_array().map(Vec::len)), (Some(2), Some(1)), "{v}");
     let v = env.json(&["profile", "document", path(&a)]);
-    assert_eq!(v["schema"], 1, "{v}");
+    assert_eq!(v["schema"], 2, "{v}");
 }
 
 /// Regression: `diff --playlist` with a name neither side has reported no differences, and the
@@ -1134,7 +1135,7 @@ fn verify_and_recordings_default_to_the_mounted_drive() {
     let env = Env::new();
     demo_drive(&env.root, "A");
     assert_eq!(env.json(&["drive", "verify"])["drive"], "A");
-    assert_eq!(env.json(&["drive", "recordings"]), serde_json::json!([]));
+    assert_eq!(env.json(&["drive", "recordings"])["result"], serde_json::json!([]));
     demo_drive(&env.root, "B");
     for (args, purpose) in [(["drive", "verify"], "verify"), (["drive", "recordings"], "take recordings from")] {
         let v = env.json(&args);

@@ -7,7 +7,7 @@ import LoginPage from './+page.svelte';
 
 const layout = { viewer: null, pendingRequests: 0 };
 
-const login = { ...layout, next: '/projects/neon-tide', purpose: 'follow Neon Tide', error: null, reauth: false };
+const login = { ...layout, next: '/@neon.test', purpose: 'follow Neon Tide', error: null, reauth: false };
 
 describe('/login', () => {
 	it('says what signing in is for, links what an Atmosphere account is, and keeps `next` on the way to sign-up', async () => {
@@ -20,7 +20,7 @@ describe('/login', () => {
 			.toHaveAttribute('href', 'https://atmosphereaccount.com');
 		await expect
 			.element(page.getByRole('link', { name: 'Make an account' }))
-			.toHaveAttribute('href', '/login/create?next=%2Fprojects%2Fneon-tide');
+			.toHaveAttribute('href', '/login/create?next=%2F%40neon.test');
 		await expect.element(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
 	});
 
@@ -34,9 +34,7 @@ describe('/login', () => {
 			}
 		});
 
-		await expect
-			.element(page.getByText('Sign in with your Atmosphere account to book DJs and manage your projects.'))
-			.toBeVisible();
+		await expect.element(page.getByText('Sign in with your Atmosphere account to find and book DJs.')).toBeVisible();
 		const field = page.getByRole('combobox', { name: 'Your handle' });
 		await expect.element(field).toHaveValue('nobody.test');
 		await expect.element(field).toHaveAttribute('aria-invalid', 'true');
@@ -68,7 +66,7 @@ describe('/login/create', () => {
 	it('lists every host as a button that starts sign-up there, and links back to sign-in', async () => {
 		await render(CreatePage, {
 			params: {},
-			data: { ...layout, next: '/projects/neon-tide', hosts: hostList.hosts },
+			data: { ...layout, next: '/@neon.test', hosts: hostList.hosts },
 			form: null
 		});
 
@@ -83,7 +81,7 @@ describe('/login/create', () => {
 		await expect.element(page.getByText('Bluesky · most people start here')).toBeVisible();
 		await expect
 			.element(page.getByRole('link', { name: 'I already have an account' }))
-			.toHaveAttribute('href', '/login?next=%2Fprojects%2Fneon-tide');
+			.toHaveAttribute('href', '/login?next=%2F%40neon.test');
 		await expect.element(page.getByText('You can move hosts later.')).toBeVisible();
 	});
 

@@ -1,23 +1,8 @@
 {
 	"lexicon": 1,
 	"id": "computer.localnetwork.directory.defs",
-	"description": "Views served by the Local Network directory, the HappyView AppView that indexes published projects, listed DJs and their DJ records, press kits and shows, and follows.",
+	"description": "Views served by the Local Network directory, the HappyView AppView that indexes listed DJs, their DJ records, press kits and shows, and follows.",
 	"defs": {
-		"projectView": {
-			"type": "object",
-			"description": "A published project as the directory indexed it.",
-			"required": ["uri", "cid", "record"],
-			"properties": {
-				"uri": { "type": "string", "format": "at-uri" },
-				"cid": { "type": "string", "format": "cid" },
-				"record": { "type": "unknown", "description": "The computer.localnetwork.project record." },
-				"distanceM": {
-					"type": "integer",
-					"minimum": 0,
-					"description": "Meters from the searched location, when the search had one and the project has coordinates."
-				}
-			}
-		},
 		"profileView": {
 			"type": "object",
 			"description": "A DJ's profile that staff list in the directory, as the directory indexed it.",

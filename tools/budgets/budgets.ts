@@ -31,6 +31,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { Outcome } from '../outcome.ts';
 
 export type Metric = { allowance: number; noise?: number; unit: string; measures: string };
 
@@ -112,7 +113,7 @@ export function problems(rows: Row[], entries: number, raised: Map<string, numbe
 		const trailer = `Budget-Raise: ${metric} +${suggested(metric, growth - room)}: <why>`;
 
 		return [
-			`${metric}: ${what}, ${growth - room} over what's allowed: if it's meant, add a commit with the trailer \`${trailer}\`. Measures: ${measures}`
+			`${metric}: ${what}, ${growth - room} over what's allowed: if it's meant, add a commit with the trailer \`${trailer}\` in its last paragraph. Measures: ${measures}`
 		];
 	});
 }
@@ -278,7 +279,7 @@ function raises(base: string, raisesFile: string): Outcome {
 		.filter((metric) => !covered.has(metric))
 		.map(
 			(metric) =>
-				`${metric}: loosened: if it's meant, add a commit with the trailer \`Budget-Raise: ${metric} +0: <why>\``
+				`${metric}: loosened: if it's meant, add a commit with the trailer \`Budget-Raise: ${metric} +0: <why>\` in its last paragraph`
 		);
 
 	return { lines: found, ok: found.length === 0 };
@@ -311,9 +312,6 @@ function current(base: string, branch: string, repo: string, number: string): Ou
 		};
 	}
 }
-
-/** What a command prints, and whether it passed. */
-export type Outcome = { lines: string[]; ok: boolean };
 
 /** Runs a command and gives the lines to print and whether it passed. */
 export function run([command, ...args]: string[]): Outcome {

@@ -73,7 +73,7 @@ export class EpkViews {
 					id: entry.id,
 					epkUri: epk.uri,
 					epkTitle: epk.record.title,
-					projectUri: owner.uri,
+					performerUri: owner.uri,
 					viewerDid: viewer.did,
 					salt,
 					createdAt
@@ -90,7 +90,7 @@ export class EpkViews {
 		const rows = await this.core.db
 			.selectFrom('epkView')
 			.select(['id', 'epkUri', 'epkTitle', 'viewerDid', 'createdAt'])
-			.where('projectUri', 'in', await this.uris(team))
+			.where('performerUri', 'in', await this.uris(team))
 			.where('createdAt', '>=', this.cutoff())
 			.orderBy('createdAt', 'desc')
 			.limit(LIST_LIMIT)
@@ -113,7 +113,7 @@ export class EpkViews {
 		const row = await this.core.db
 			.deleteFrom('epkView')
 			.where('id', '=', id)
-			.where('projectUri', 'in', await this.uris(team))
+			.where('performerUri', 'in', await this.uris(team))
 			.returning(['epkUri', 'epkTitle'])
 			.executeTakeFirst();
 

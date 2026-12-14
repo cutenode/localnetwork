@@ -2,7 +2,7 @@
 //! fixture drive with every view's data in (see `screens.rs`), with what must always hold checked
 //! after every step: the screen draws at any size with its header and footer, what's selected is
 //! there, the list shown is the library's, sorted as it says; and at the end, esc gets back out of
-//! whatever is open and esc twice quits.
+//! whatever is open without ever quitting, and ctrl-c twice quits.
 //!
 //! The walks stay off the machine: nothing they press opens a browser, signs in, reads the
 //! machine's drives, goes online, ejects or writes outside the test's folder (see [`allowed`]).
@@ -17,7 +17,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, Mo
 use ratatui::layout::{Position, Rect};
 use rustc_hash::FxHashSet;
 
-use super::app::testing::{Template, esc_and_yes, last_message, mouse, overlay, read_back, wait};
+use super::app::testing::{Template, ctrl_c, esc_and_yes, last_message, mouse, overlay, read_back, wait};
 use super::app::{App, Focus, View};
 use super::browse;
 use super::edits::{Modal, PromptFor};
@@ -391,7 +391,7 @@ fn state(app: &mut App) {
 
 /// Esc, as often as it takes, puts away whatever's open (a dialog, a typed line, the help, full
 /// screen) once the background is done, never quitting while it does; then, with nothing left to
-/// close, esc twice quits.
+/// close, ctrl-c twice quits (yes to a question about what's under way).
 fn back_out(app: &mut App) {
     // Player mode stays chosen through a visit to another view, where there's nothing to close.
     let out = |a: &App| !a.input_taken() && !a.deck_showing();
@@ -411,15 +411,19 @@ fn back_out(app: &mut App) {
     assert!(out(app), "esc didn't get out: modal {}, searching {}", app.modal.is_some(), app.searching);
     assert!(!app.quit, "esc quit");
     // Then esc peels what's left a layer at a time (browsing over player mode, player mode, the pads, a panel, the
-    // marks over two escs, a question before stopping what's under way, answered yes) and twice more quits.
+    // marks over two escs, a question before stopping what's under way, answered yes), never quitting.
     for _ in 0..16 {
-        if app.quit {
-            break;
-        }
         esc_and_yes(app);
         app.tick();
     }
-    assert!(app.quit, "esc twice didn't quit");
+    assert!(!app.quit, "esc quit");
+    ctrl_c(app);
+    ctrl_c(app);
+    if matches!(&app.modal, Some(Modal::Ask(q, _)) if q.ends_with("quit anyway?")) {
+        ctrl_c(app);
+    }
+    app.tick();
+    assert!(app.quit, "ctrl-c twice didn't quit");
 }
 
 /// The fixture's drive and store, and the drive's folder name: made once (pulling the drive into
@@ -2077,7 +2081,7 @@ fn prop_the_menu_moves_and_closes_as_it_says(tc: TestCase) {
         let rating_ok = m.items.iter().any(|i| i.action == Action::RatingMenu && i.unavailable.is_none());
         let by_key = |c: char| m.items.iter().position(|i| i.key.len() == 1 && i.key.starts_with(c));
         let after: Option<(usize, Option<Sub>, Option<usize>)> = match (sub, key) {
-            (Some(_), "<esc>" | "<bs>" | "<left>") => Some((sel, None, sub_sel)),
+            (Some(_), "<esc>" | "<left>") => Some((sel, None, sub_sel)),
             (Some(s), "k" | "<up>") => Some((sel, Some(s), Some(sub_sel.unwrap_or(0).saturating_sub(1)))),
             (Some(s), "j" | "<down>") => {
                 let last = super::edits::Menu::sub_items(s).len() - 1;

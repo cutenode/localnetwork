@@ -36,7 +36,7 @@ export default defineConfig({
 	],
 	webServer: {
 		command: 'tsx scripts/dev-network.ts --app',
-		// Ready once HappyView has the demo records, which it reads after the app boots. Before that a page would show
+		// Ready once HappyView has the demo records and the app answers. Before that a page would show
 		// them missing, and the app and the browser each keep that answer for a minute (LOC-1372).
 		wait: { stdout: /HappyView has the demo DJ records/ },
 		timeout: 180_000,

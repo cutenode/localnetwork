@@ -49,9 +49,7 @@ describe('the staff page', () => {
 		const options = page.getByRole('option').elements();
 
 		expect(options.map((option) => option.textContent)).toEqual(['Moderator', 'Admin']);
-		await expect
-			.element(role)
-			.toHaveAccessibleDescription('Decides review requests, hides projects, and reads the audit log.');
+		await expect.element(role).toHaveAccessibleDescription('Decides review requests and reads the audit log.');
 
 		await role.selectOptions('Admin');
 

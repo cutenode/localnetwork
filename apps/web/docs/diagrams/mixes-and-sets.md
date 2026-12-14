@@ -11,41 +11,28 @@ Tracklists, sets, recordings, stats and artist pages. The rest are listed in the
 
 ## Mix tracklist flow
 
-How a tracklist gets from locallibrary onto a performer's page.
+How a tracklist gets from locallibrary onto a DJ's profile.
 
 ```mermaid
 flowchart TD
-  Export["locallibrary mix ... --export"] --> Form["Performer form, at most 1 MB"]
-  Export --> Preview["/mixes/preview, in the browser only"]
-  Export --> Profile["/dashboard/profile: blob in their own repo"]
-  Form --> Blob["Blob in the requester's PDS,<br/>with the request"]
-  Blob --> Review["Staff preview at<br/>/admin/requests/[did]/[rkey]/mixes/[n]"]
-  Review -- "approved" --> Check["Validate and re-serialize"]
-  Check -- "valid" --> Root["Blob in the root's repo,<br/>on the mix"]
-  Check -- "invalid or unreadable" --> Without["Publishes the mix without it"]
-  Root --> Page["/projects/[slug]/mixes/[n]:<br/>getBlob, validated, cached in memory"]
+  Export["locallibrary mix ... --export"] --> Preview["/mixes/preview, in the browser only"]
+  Export --> Profile["/dashboard/profile, at most 1 MB:<br/>blob in their own repo"]
   Profile --> DjPage["/@[handle]/mixes/[n]:<br/>getBlob from the DJ's repo, validated, cached in memory"]
-  Admin["An admin's direct edit"] --> Root
 ```
 
-Source: [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts), [`src/lib/server/services/tracklists.ts`](../../src/lib/server/services/tracklists.ts), [`src/lib/mix/schema.ts`](../../src/lib/mix/schema.ts), [`src/lib/server/services/project-admin.ts`](../../src/lib/server/services/project-admin.ts), [`src/routes/projects/[slug]/mixes/[n]/+page.server.ts`](../../src/routes/projects/[slug]/mixes/[n]/+page.server.ts), [`src/lib/server/mix-page.ts`](../../src/lib/server/mix-page.ts)
+Source: [`src/lib/server/services/tracklists.ts`](../../src/lib/server/services/tracklists.ts), [`src/lib/mix/schema.ts`](../../src/lib/mix/schema.ts), [`src/lib/server/mix-page.ts`](../../src/lib/server/mix-page.ts)
 
 ## Linking a set to a mix
 
-How a mix links a set its DJ published, and what the page says afterwards. A mix on a project links its managers' sets; one on someone's own profile, their own. HappyView serves only the sets of the DJs staff list.
+How a mix links a set its DJ published, and what the page says afterwards. HappyView serves only the sets of the DJs staff list.
 
 ```mermaid
 flowchart TD
-  Form["A performer form"] --> Picker["Set picker: the managers' sets from HappyView,<br/>asked to re-read them every 10 minutes at most"]
+  Form["The profile form"] --> Picker["Set picker: their own sets from HappyView,<br/>asked to re-read them every 10 minutes at most"]
   Picker --> Post["Form posts the set's URI and CID"]
-  Post -- "a new performer,<br/>or a manager's edit" --> Review["Create or update request,<br/>until staff approve it"]
-  Post -- "an admin's direct edit" --> Publish["Root publishes: each new link is checked"]
-  Review --> Publish
-  Publish -- "not a dj.set, not a manager's,<br/>or HappyView lacks it" --> Refused["Error on the staff form<br/>or the approval"]
-  Publish --> Pinned["The mix keeps a strongRef,<br/>pinning that version"]
-  Post -- "their own profile" --> Save["Saving it checks each new link"]
+  Post --> Save["Saving it checks each new link"]
   Save -- "not a dj.set, someone else's,<br/>or HappyView lacks it" --> Unsaved["Error on the profile form"]
-  Save --> Pinned
+  Save --> Pinned["The mix keeps a strongRef,<br/>pinning that version"]
   Pinned --> Page["The page looks it up with getSets"]
   Page -- "another CID" --> Changed["Says the set changed"]
   Page -- "gone" --> Gone["Says it's gone"]
@@ -53,15 +40,15 @@ flowchart TD
   Page -- "HappyView down" --> Links["Still links the set's page"]
 ```
 
-Source: [`src/lib/server/services/sets.ts`](../../src/lib/server/services/sets.ts), [`src/lib/components/LinkedSet.svelte`](../../src/lib/components/LinkedSet.svelte), [`src/lib/format.ts`](../../src/lib/format.ts), [`src/lib/server/services/projects.ts`](../../src/lib/server/services/projects.ts), [`src/lib/server/services/profiles.ts`](../../src/lib/server/services/profiles.ts), [`src/routes/dashboard/projects/new/+page.server.ts`](../../src/routes/dashboard/projects/new/+page.server.ts), [`src/routes/dashboard/projects/[slug]/profile/+page.server.ts`](../../src/routes/dashboard/projects/[slug]/profile/+page.server.ts), [`src/routes/projects/[slug]/+page.server.ts`](../../src/routes/projects/[slug]/+page.server.ts)
+Source: [`src/lib/server/services/sets.ts`](../../src/lib/server/services/sets.ts), [`src/lib/components/LinkedSet.svelte`](../../src/lib/components/LinkedSet.svelte), [`src/lib/format.ts`](../../src/lib/format.ts), [`src/lib/server/services/profiles.ts`](../../src/lib/server/services/profiles.ts)
 
 ## DJ stats on a page
 
-How a performer page, a profile or Overview's locallibrary card gets the stats and recent sets DJs publish. The app stores none of it. A profile link with `?tab=` waits for them, and for a DJ's press kits and next shows, so the tab it opens works without scripts.
+How a profile or Overview's locallibrary card gets the stats and recent sets DJs publish. The app stores none of it. A profile link with `?tab=` waits for them, and for a DJ's press kits and next shows, so the tab it opens works without scripts.
 
 ```mermaid
 flowchart TD
-  Page["Performer page, /@[handle]<br/>or /dashboard's locallibrary card"] --> Fresh["Every account cached,<br/>under 5 minutes old?"]
+  Page["/@[handle]<br/>or /dashboard's locallibrary card"] --> Fresh["Every account cached,<br/>under 5 minutes old?"]
   Fresh -- "yes" --> Now["Rendered with the page"]
   Fresh -- "no" --> Stream["Streamed in after the page"]
   Fresh -- "no, ?tab= in the URL" --> Waited["Fetched first,<br/>rendered with the page"]
@@ -73,7 +60,7 @@ flowchart TD
   Sets --> Cache
 ```
 
-Source: [`src/lib/server/services/dj.ts`](../../src/lib/server/services/dj.ts), [`src/lib/server/project-page.ts`](../../src/lib/server/project-page.ts), [`src/lib/server/profile-page.ts`](../../src/lib/server/profile-page.ts), [`src/lib/server/locallibrary.ts`](../../src/lib/server/locallibrary.ts), [`src/lib/components/ProfileTabs.svelte`](../../src/lib/components/ProfileTabs.svelte), [`src/lib/profile-tabs/`](../../src/lib/profile-tabs/)
+Source: [`src/lib/server/services/dj.ts`](../../src/lib/server/services/dj.ts), [`src/lib/server/profile-page.ts`](../../src/lib/server/profile-page.ts), [`src/lib/server/locallibrary.ts`](../../src/lib/server/locallibrary.ts), [`src/lib/components/ProfileTabs.svelte`](../../src/lib/components/ProfileTabs.svelte), [`src/lib/profile-tabs/`](../../src/lib/profile-tabs/)
 
 ## Sets and recordings
 
@@ -111,8 +98,8 @@ flowchart TD
   Set -- "none, or it won't parse" --> Gone["404"]
   Set --> Render["Rendered: name, date, place,<br/>player and tracklist"]
   Render -.-> Event["Streamed: the event's name,<br/>when HappyView keeps that event"]
-  Render -.-> Mixes["Streamed: mixes on the DJ's active<br/>performers (managedBy) that link the set"]
-  Mixes --> Report["Each links its tracklist page,<br/>else its listen link"]
+  Render -.-> Mixes["Streamed: mixes on the DJ's profile<br/>that link the set"]
+  Mixes --> Report["Each links its listen link"]
 ```
 
 Source: [`src/routes/@[handle]/sets/[rkey]/+page.server.ts`](../../src/routes/@[handle]/sets/[rkey]/+page.server.ts), [`src/lib/server/profile-page.ts`](../../src/lib/server/profile-page.ts), [`src/lib/server/atproto/account-status.ts`](../../src/lib/server/atproto/account-status.ts), [`src/lib/server/services/recordings.ts`](../../src/lib/server/services/recordings.ts), [`src/lib/server/services/shows.ts`](../../src/lib/server/services/shows.ts)
