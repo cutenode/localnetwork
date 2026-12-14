@@ -35,6 +35,9 @@
 		shows[3]
 	];
 
+	/** Nearest first, as a search near a place sorts them, so their nights aren't in order and each says its own. */
+	const nearest = [...withEvents].sort((a, b) => (a.distanceKm ?? 0) - (b.distanceKm ?? 0));
+
 	const empty = { title: 'Nothing on near Berlin yet', body: 'Try a wider radius, or look everywhere.' };
 
 	const values = {
@@ -54,6 +57,10 @@
 </script>
 
 <Story name="Near a city" args={{ shows, empty }} />
+
+<Story name="Nearest first" args={{ shows: nearest, nearest: true, empty }} />
+
+<Story name="Nearest first on a phone" args={{ shows: nearest, nearest: true, empty }} globals={phone} />
 
 <Story name="Near a city, light" args={{ shows, empty }} beforeEach={light} />
 
