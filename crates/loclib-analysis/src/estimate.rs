@@ -7,7 +7,7 @@ use stratum_dsp::{AnalysisConfig, Key, analyze_audio};
 
 /// The rate tracks are resampled to for the analyzer: what it's tuned at (its frame and hop
 /// sizes are in samples), and one rate whatever the file's, so a result doesn't depend on it.
-pub(crate) const RATE: u32 = 44_100;
+pub const RATE: u32 = 44_100;
 
 /// What stratum-dsp makes of a track, at its precision (`f32`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
