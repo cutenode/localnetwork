@@ -1,0 +1,12 @@
+{
+  "name": "profile.build",
+  "kind": "read",
+  "long_running": true,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/ProfileRequest"
+  },
+  "result": {
+    "$ref": "#/$defs/ProfileView"
+  }
+}

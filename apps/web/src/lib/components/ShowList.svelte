@@ -40,7 +40,7 @@
 	function rowOf(item: Listing) {
 		if ('kind' in item) return { record: item, href: item.href, by: item.party, venue: item.venue, city: item.venue.locality, confirmed: item.confirmed, edit: null };
 
-		const { record } = item;
+		const { event: record } = item;
 		const by = performer === item.performer.uri ? null : { name: item.performer.name, href: item.performer.href };
 
 		return { record, href: null, by, venue: record.venue ? { name: record.venue, href: null } : null, city: record.location.city, confirmed: null, edit: editable?.(item) ?? null };

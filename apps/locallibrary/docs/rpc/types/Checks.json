@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "properties": {
+    "checks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ListedCheck"
+      },
+      "description": "In the order the plugins are."
+    },
+    "timeout": {
+      "type": "number",
+      "format": "double",
+      "description": "How long a check has to answer, in seconds, before it's stopped (a warning says so): the\n`checks.timeout` setting."
+    }
+  },
+  "required": [
+    "checks",
+    "timeout"
+  ],
+  "description": "The plugins' checks, whether each runs, and how long one has to answer, as `plugin checks` and\nthe sidecar's `plugins.checks` show them."
+}

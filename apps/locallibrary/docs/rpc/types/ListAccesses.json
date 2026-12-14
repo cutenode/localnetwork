@@ -1,0 +1,14 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "plugin": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Only this plugin's.",
+      "default": null
+    }
+  }
+}

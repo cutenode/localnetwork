@@ -3,7 +3,7 @@ import { cues } from '#lib/testing/tools.ts';
 import { loadDocs } from '#lib/tools/docs.ts';
 import { tools } from '#lib/tools/index.ts';
 import type { Tool } from '#lib/tools/types.ts';
-import { renderMarkdown, renderSections, rewriteHref } from './markdown';
+import { privacySection, renderMarkdown, renderSections, rewriteHref } from './markdown';
 
 const tool: Tool = {
 	id: 'localthing',
@@ -13,7 +13,7 @@ const tool: Tool = {
 	pitch: '',
 	summary: '',
 	cues,
-	install: { steps: [] },
+	install: { source: { steps: [] } },
 	docs: loadDocs('apps/localthing', {
 		'../../../../localthing/README.md': '# localthing\n\nSee [the guide](docs/guide.md).\n',
 		'../../../../localthing/docs/guide.md': '# A guide\n\nBody.\n'
@@ -129,6 +129,21 @@ describe('renderSections', () => {
 		expect(section.html).toContain('href="/tools/localthing/docs/guide"');
 		expect(section.html).toContain(
 			'href="https://github.com/cutenode/localnetwork/blob/main/apps/localthing/src/main.ts"'
+		);
+	});
+});
+
+describe('privacySection', () => {
+	it('takes the Privacy section up to the next one, or to the end when it comes last', () => {
+		expect(privacySection('# localthing\n\n## Privacy\n\nNothing leaves.\n\n## Build\n\npnpm build\n', README)).toBe(
+			'\nNothing leaves.\n\n'
+		);
+		expect(privacySection('# localthing\n\n## Privacy\n\nNothing leaves.\n', README)).toBe('\nNothing leaves.\n');
+	});
+
+	it("names the file that's lost its Privacy section, so its page can't go out blank", () => {
+		expect(() => privacySection('# localthing\n\n## Build\n\npnpm build\n', README)).toThrow(
+			'apps/localthing/README.md has no Privacy section'
 		);
 	});
 });

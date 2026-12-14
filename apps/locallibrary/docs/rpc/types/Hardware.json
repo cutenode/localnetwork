@@ -1,0 +1,32 @@
+{
+  "type": "object",
+  "properties": {
+    "model": {
+      "type": "string"
+    },
+    "serial": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "volume_uuid": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The file system's identifier. FAT and exFAT give every format a new one."
+    },
+    "size": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "description": "Whole-disk size in bytes."
+    }
+  },
+  "required": [
+    "model",
+    "size"
+  ],
+  "description": "The disk a drive was seen on."
+}

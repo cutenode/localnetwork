@@ -846,9 +846,10 @@ fn prop_the_queue_plays_on_through_what_goes_wrong(tc: TestCase) {
     // opener itself.
     let opener = app.opener_idle();
     for step in 0..tc.draw(gs::integers::<usize>().min_value(16).max_value(40)) {
-        let (len, pos) = (app.queue.len(), app.queue.pos);
         let kind = kinds[step % kinds.len()];
         opens_done(&mut app);
+        // Where the queue is once those opened: one that won't open has moved it on already.
+        let (len, pos) = (app.queue.len(), app.queue.pos);
         let _held = (![7, 9, 14, 15].contains(&kind)).then(|| opener.lock().unwrap());
         match kind {
             15 => {
@@ -1818,7 +1819,8 @@ fn prop_a_click_does_what_it_points_at(tc: TestCase) {
             }
             10 => {
                 // Picking a playlist, a click on the tracks picks nothing.
-                app.track_state.select(Some(0));
+                // (The first track selected, when there is one: an empty list has none to select.)
+                app.track_state.select((!app.visible.is_empty()).then_some(0));
                 let target = app.target().unwrap();
                 app.picking = Some(Pick { target, focus: Focus::Tracks, sidebar: None });
                 app.focus = Focus::Playlists;
@@ -1828,7 +1830,7 @@ fn prop_a_click_does_what_it_points_at(tc: TestCase) {
             }
             11 => {
                 // Below the menu's rows (or its picker's), a click inside it leaves it open.
-                app.track_state.select(Some(0));
+                app.track_state.select((!app.visible.is_empty()).then_some(0));
                 app.open_menu(None);
                 if tc.draw(gs::booleans()) {
                     let Some(Modal::Menu(m)) = &mut app.modal else { panic!("no menu") };

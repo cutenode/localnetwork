@@ -1,0 +1,21 @@
+{
+  "name": "drive.restore.apply",
+  "kind": "apply",
+  "pair": "drive.restore.plan",
+  "operation": "undo",
+  "long_running": false,
+  "destructive": true,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/RestoreBackup"
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/BackupInfo"
+  }
+}

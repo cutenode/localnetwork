@@ -1,0 +1,14 @@
+{
+  "type": "object",
+  "properties": {
+    "drives": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/EjectTarget"
+      }
+    }
+  },
+  "required": [
+    "drives"
+  ]
+}

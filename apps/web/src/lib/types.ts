@@ -1,5 +1,6 @@
 import type { FlagKey } from '#lib/flags/keys.generated.ts';
 import type { ShowsOn } from '#lib/flags/shows-on.ts';
+import type { OsmElement } from '#lib/osm.ts';
 /** View models shared between server and browser code. */
 
 import type { BlobRef } from '@atproto/lex-data';
@@ -260,6 +261,8 @@ export type VenueRecord = {
 	geo?: { latitude: string; longitude: string; name?: string };
 	/** `community.lexicon.location.fsq`. */
 	fsq?: { fsq_place_id: string; latitude?: string; longitude?: string; name?: string };
+	/** `#osm`: its OpenStreetMap element. */
+	osm?: OsmElement;
 	/** `#sources`: which dataset each field came from: `osm`, `fsq` or `geonames`. A field it leaves out a person entered. */
 	sources?: VenueSources;
 	/** Missing reads as open; a value a newer app added reads as open too. */
@@ -415,13 +418,31 @@ export type ShowRecord = LexiconRead<
 	localnetwork.show.Main
 >;
 
-/** A show as pages list it, with its performer. `did` and `rkey` are the repo that announced it and its key. */
+/**
+ * What listings read from a show's calendar event. Its times carry the venue's UTC offset, so their first 16 characters
+ * read as the venue's clock, and its ticket link is a web link.
+ */
+export type ShowEvent = {
+	name: string;
+	startsAt: string;
+	endsAt?: string;
+	venue?: string;
+	location: Location;
+	status?: string;
+	tickets?: string;
+};
+
+/**
+ * A show as pages list it, with its calendar event and its performer. `did` and `rkey` are the repo that announced it
+ * and its key.
+ */
 export type ShowView = {
 	uri: string;
 	cid: string;
 	did: string;
 	rkey: string;
 	record: ShowRecord;
+	event: ShowEvent;
 	performer: PerformerLink;
 	distanceKm?: number;
 };

@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use locallibrary::api::{self, AfterSignIn};
+use locallibrary::api::{self, AfterSignIn, OwnRecord};
 use locallibrary::atmosphere::{self, KEYBINDS_SCOPE, PUBLISH_SET, lexicon};
 use locallibrary::error::Reason;
 use locallibrary::keybinds::{self, Keybinds};
@@ -122,6 +122,42 @@ fn publishing_keybinds_needs_its_scope() {
     assert_eq!(asked, atmosphere::player_scopes());
     assert!(!asked.contains(&format!("include:{PUBLISH_SET}")) && asked.contains(&KEYBINDS_SCOPE.to_string()));
     assert!(pds.calls(PUT).is_empty());
+}
+
+/// The player's own sign-in takes its keys down, with publishing off too; a session from before it
+/// could is told to sign in again. Taken down, they stay off the account: signing in again
+/// publishes nothing, until the DJ publishes them.
+#[test]
+fn taken_down_keys_stay_off_until_published_again() {
+    let pds = network();
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("store");
+    keybinds::save(&root, &keys(&[("playback.next", &["]"])])).unwrap();
+    let old = format!("atproto repo:{KEYBINDS}?action=create&action=update");
+    sign_in_as(&root, session_json(DID, "s1", &pds.url, &old, None, "2099-01-01T00:00:00.000Z"));
+    publishing_on(&root);
+    api::keybinds_publish(&root).unwrap();
+    let plan = api::own_unpublish_plan(&root, OwnRecord::Keys).unwrap();
+    assert_eq!(plan.warnings, ["this session can't take it down yet: sign in again"]);
+    let e = api::own_unpublish_apply(&root, OwnRecord::Keys).unwrap_err();
+    assert_eq!(e.reason(), Some(Reason::MissingScope), "{e}");
+    assert!(!keybinds::kept_off(&root), "nothing taken down, nothing kept off");
+
+    sign_in(&root, &pds);
+    locallibrary::testing::flags_answered(&root, &[]);
+    let plan = api::own_unpublish_plan(&root, OwnRecord::Keys).unwrap();
+    assert_eq!((plan.operation.as_ref(), &plan.missing_scope), ("keys.unpublish", &None));
+    assert!(api::own_unpublish_apply(&root, OwnRecord::Keys).unwrap().deleted);
+    assert!(pds.record(DID, KEYBINDS, "self").is_none());
+    assert!(keybinds::kept_off(&root));
+
+    publishing_on(&root);
+    let found = api::keybinds_after_sign_in(&root).unwrap();
+    assert_eq!(found, AfterSignIn::NonePublished { published_here: false });
+    assert!(pds.record(DID, KEYBINDS, "self").is_none(), "kept off after signing in again");
+
+    api::keybinds_publish(&root).unwrap();
+    assert!(pds.record(DID, KEYBINDS, "self").is_some() && !keybinds::kept_off(&root));
 }
 
 /// After signing in: with no keys published, the ones set here are (or nothing, with none); with

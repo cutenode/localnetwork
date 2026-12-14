@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "properties": {
+    "root": {
+      "type": "string",
+      "description": "The drive's root, or the folder or file on this computer."
+    },
+    "name": {
+      "type": "string"
+    },
+    "writes": {
+      "type": "boolean",
+      "description": "Whether the operation writes to it (a sync's source is only read)."
+    },
+    "drive": {
+      "type": "boolean",
+      "description": "A drive (archive and retired drives are refused unless the plan allows it), rather than\nfiles on this computer."
+    }
+  },
+  "required": [
+    "root",
+    "name",
+    "writes",
+    "drive"
+  ],
+  "description": "A drive, folder or file an operation reads or writes, and its state when it was planned."
+}

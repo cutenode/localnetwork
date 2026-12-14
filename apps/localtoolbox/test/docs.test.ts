@@ -168,6 +168,19 @@ describe('what the README claims exists', () => {
 		}
 	});
 
+	// The privacy policy the Chrome Web Store links to: a fresh install writes
+	// this before the popup has ever opened, so the table has to say so.
+	it("keeps, as Privacy says, the first-run notice's flag in the extension's storage until it's read", () => {
+		expect(read('src/background.ts')).toContain('chrome.storage.local.set({ [NOTICE_PENDING]: true })');
+		const keeps = /### What it keeps, and for how long\n([\s\S]*?)\n#/.exec(README)![1];
+		const rows = [...keeps.matchAll(/^\|(.+)\|$/gm)].map((m) => m[1].split('|').map((cell) => cell.trim()));
+
+		expect(rows.find(([what]) => what.includes('first-run notice is still unread'))?.slice(1)).toEqual([
+			"the extension's storage",
+			'until you press continue on the notice, or uninstall'
+		]);
+	});
+
 	it('tells people to run commands the package really has', () => {
 		const commands = new Set(
 			FENCES.filter((fence) => fence.language === '' || fence.language === 'bash')

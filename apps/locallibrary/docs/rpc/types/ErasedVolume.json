@@ -1,0 +1,55 @@
+{
+  "type": "object",
+  "properties": {
+    "volume": {
+      "$ref": "#/$defs/Volume"
+    },
+    "drive_name": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "locallibrary's name for the drive, if it was adopted."
+    },
+    "role": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Role"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Its role in the store. An archive or retired drive is only erased when writing to one is\nallowed (see [`crate::fleet::check_target`])."
+    },
+    "retired": {
+      "type": "boolean",
+      "description": "Retired in the store."
+    },
+    "tracks": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint",
+      "minimum": 0,
+      "description": "Tracks in the rekordbox library on it, if any."
+    },
+    "in_store": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "description": "Whether that library's current state is in the store (`None`: no library, or no store)."
+    }
+  },
+  "required": [
+    "volume",
+    "drive_name",
+    "role",
+    "retired",
+    "tracks",
+    "in_store"
+  ],
+  "description": "A volume that formatting destroys."
+}

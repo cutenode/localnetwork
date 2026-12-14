@@ -1,0 +1,36 @@
+{
+  "type": "object",
+  "properties": {
+    "bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "description": "Bytes to write."
+    },
+    "files": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "description": "Files to make."
+    },
+    "folders": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "description": "Folders to make: those the files go in that the drive doesn't have."
+    },
+    "plus": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "What else the time depends on that isn't the drive (downloads, transcoding), as a line\nsays it."
+    }
+  },
+  "required": [
+    "bytes",
+    "files",
+    "folders"
+  ],
+  "description": "What a write asks of a drive."
+}

@@ -150,6 +150,8 @@ jobs:
         run: |
           echo "::notice::No run measured ${BASE:0:9} or a commit before it that changed none of what this measures, so this job builds it too"
           git worktree add "$RUNNER_TEMP/base" "$BASE"
+          # The network lexicons web-install restored, when the base pins the same ones, so its install fetches none.
+          if git diff --quiet "$BASE" HEAD -- lexicons/network.json; then cp -R lexicons/network "$RUNNER_TEMP/base/lexicons/"; fi
           cd "$RUNNER_TEMP/base"
           pnpm install --frozen-lockfile
           (cd apps/web && pnpm build)
@@ -243,6 +245,7 @@ jobs:
           src/lib/tools/docs.test.ts
           src/lib/tools/locallibrary.ts
           src/lib/tools/localtoolbox.ts
+          src/routes/privacy/+page.server.ts
 
   # Production's HappyView on a push to main that changed what the deploy sends (ci.yml's web_deploy paths), in
   # happyview-deploy.yml, which also runs on its own from main after the key changes:

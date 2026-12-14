@@ -1,0 +1,12 @@
+{
+  "name": "drive.fsck",
+  "kind": "immediate",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/FsCheckRequest"
+  },
+  "result": {
+    "$ref": "#/$defs/FsCheckReport"
+  }
+}

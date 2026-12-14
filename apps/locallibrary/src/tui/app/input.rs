@@ -457,6 +457,14 @@ impl App {
             Act::KeysImport => self.ask_keys_from(),
             #[cfg(not(feature = "account"))]
             Act::KeysImport => self.toast("this locallibrary was built without the Atmosphere account", Level::Info),
+            #[cfg(feature = "account")]
+            Act::KeysUnpublish => self.plan_keys_takedown(),
+            #[cfg(feature = "account")]
+            Act::KeysPublish => self.publish_keys_now(),
+            #[cfg(not(feature = "account"))]
+            Act::KeysUnpublish | Act::KeysPublish => {
+                self.toast("this locallibrary was built without the Atmosphere account", Level::Info)
+            }
             Act::KeysReset => self.reset_keys(),
             Act::KeysPreset(preset) => {
                 use crate::tui::keybinds::presets;

@@ -1,5 +1,6 @@
-//! Taking down a published record: the account's profile or My Settings (`profile unpublish`,
-//! `settings unpublish`), and the playlists and Picks of [`super::lists`]. Each plan shows what
+//! Taking down a published record: the account's profile, My Settings or the player's keys
+//! (`profile unpublish`, `settings unpublish`, the player's `take down your published keys`), and
+//! the playlists and Picks of [`super::lists`]. Each plan shows what
 //! Local Network's directory has there and whether the session may delete it. Taking down works
 //! while publishing isn't available, so a DJ can always take down what's public.
 
@@ -8,6 +9,7 @@ use std::path::Path;
 use super::PlannedUnpublish;
 use crate::Result;
 use crate::atmosphere::lexicon;
+use crate::keybinds;
 use crate::op::Planned;
 use crate::publish::{self, UnpublishPlan, Unpublished};
 
@@ -16,6 +18,9 @@ use crate::publish::{self, UnpublishPlan, Unpublished};
 pub enum OwnRecord {
     Profile,
     Settings,
+    /// The player's keys: taken down, they stay off the account until the DJ publishes them
+    /// ([`keybinds::kept_off`]).
+    Keys,
 }
 
 impl OwnRecord {
@@ -23,6 +28,7 @@ impl OwnRecord {
         match self {
             OwnRecord::Profile => lexicon::PROFILE,
             OwnRecord::Settings => lexicon::SETTINGS,
+            OwnRecord::Keys => lexicon::KEYBINDS,
         }
     }
 
@@ -31,6 +37,7 @@ impl OwnRecord {
         match self {
             OwnRecord::Profile => "your profile",
             OwnRecord::Settings => "your My Settings",
+            OwnRecord::Keys => "your keys",
         }
     }
 
@@ -38,6 +45,7 @@ impl OwnRecord {
         match self {
             OwnRecord::Profile => "profile.unpublish",
             OwnRecord::Settings => "settings.unpublish",
+            OwnRecord::Keys => "keys.unpublish",
         }
     }
 }
@@ -49,10 +57,15 @@ pub fn own_unpublish_plan(store_root: &Path, record: OwnRecord) -> Result<Planne
     Ok(planned_unpublish(record.operation(), record.what(), store_root, plan))
 }
 
-/// Take down the account's `record` (planned and taken down in one go).
+/// Take down the account's `record` (planned and taken down in one go). Keys taken down stay off
+/// the account: the player no longer publishes them after a change.
 pub fn own_unpublish_apply(store_root: &Path, record: OwnRecord) -> Result<Unpublished> {
     let plan = own_unpublish_plan(store_root, record)?;
-    publish::unpublish(plan.request(), &plan)
+    let taken = publish::unpublish(plan.request(), &plan)?;
+    if record == OwnRecord::Keys {
+        keybinds::keep_off(store_root, true)?;
+    }
+    Ok(taken)
 }
 
 /// Wrap a takedown's plan: `what` names the record in the summary ("your Picks").
@@ -78,11 +91,13 @@ pub(super) fn planned_unpublish(
         }
     };
     if plan.missing_scope.is_some() {
-        warnings.push(
-            "this session can't take it down yet: sign in again allowing publishing (`account.login.begin` with \
-             `publish: true`)"
+        // The player's sign-in may take its keys down too, without the rest of publishing.
+        warnings.push(match plan.collection == lexicon::KEYBINDS {
+            true => "this session can't take it down yet: sign in again".into(),
+            false => "this session can't take it down yet: sign in again allowing publishing (`account.login.begin` \
+                      with `publish: true`)"
                 .into(),
-        );
+        });
     }
     let signed_in = plan.account.is_some();
     Planned::new(operation, plan, store_root.to_path_buf())

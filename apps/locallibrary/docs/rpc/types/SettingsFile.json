@@ -1,0 +1,25 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "my_setting",
+      "description": "`MYSETTING.DAT`: player settings."
+    },
+    {
+      "type": "string",
+      "const": "my_setting2",
+      "description": "`MYSETTING2.DAT`: newer player settings."
+    },
+    {
+      "type": "string",
+      "const": "djm_my_setting",
+      "description": "`DJMMYSETTING.DAT`: mixer settings."
+    },
+    {
+      "type": "string",
+      "const": "dev_setting",
+      "description": "`DEVSETTING.DAT`: waveform and key display."
+    }
+  ],
+  "description": "Which of the four settings files."
+}

@@ -1,0 +1,12 @@
+{
+  "name": "accounts.access.take_away",
+  "kind": "immediate",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/AccessRef"
+  },
+  "result": {
+    "$ref": "#/$defs/Access"
+  }
+}

@@ -188,6 +188,8 @@ pub fn id(act: Act) -> Option<Cow<'static, str>> {
         Act::Keys => s("keys.open"),
         Act::KeysImport => s("keys.import"),
         Act::KeysReset => s("keys.reset-all"),
+        Act::KeysUnpublish => s("keys.unpublish"),
+        Act::KeysPublish => s("keys.publish"),
         Act::KeysPreset(Preset::Azerty) => s("keys.azerty"),
         Act::Plugin(plugin, name) => Some(Cow::Owned(format!("plugin.{plugin}.{name}"))),
         // Values the keymap never uses.

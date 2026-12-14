@@ -494,7 +494,8 @@ flowchart TD
     prefs --> export["settings export"]
     key["A key changed, on the Keys screen<br/>or by an import"] --> keybinds["keybinds.json, beside tui.json, at once;<br/>never over one that can't be read"]
     keybinds --> export
-    keybinds -->|"signed in, 2 s after the last change"| record["The account's keybinds record"]
+    keybinds -->|"signed in, 2 s after the last change,<br/>unless taken down"| record["The account's keybinds record"]
+    record -->|"take down your published keys"| off["keybinds.unpublished beside it,<br/>until publish your keys"]
 ```
 
 Source: [`src/tui/state.rs`](../../src/tui/state.rs), [`src/tui/app/saved.rs`](../../src/tui/app/saved.rs), [`src/tui/first_run.rs`](../../src/tui/first_run.rs), [`crates/locallibrary/src/store.rs`](../../../../crates/locallibrary/src/store.rs), [`crates/locallibrary/src/settings/transfer.rs`](../../../../crates/locallibrary/src/settings/transfer.rs), [`src/tui/keybinds.rs`](../../src/tui/keybinds.rs), [`crates/locallibrary/src/keybinds.rs`](../../../../crates/locallibrary/src/keybinds.rs)

@@ -1,0 +1,55 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "database",
+      "description": "`PIONEER/rekordbox/*`: export.pdb, exportExt.pdb, exportLibrary.db and its WAL."
+    },
+    {
+      "type": "string",
+      "const": "analysis",
+      "description": "`PIONEER/USBANLZ/**`: beat grids, cues, waveforms."
+    },
+    {
+      "type": "string",
+      "const": "artwork",
+      "description": "`PIONEER/Artwork/**`: cover art thumbnails."
+    },
+    {
+      "type": "string",
+      "const": "audio",
+      "description": "`Contents/**` and any other file referenced by the database."
+    },
+    {
+      "type": "string",
+      "const": "settings",
+      "description": "`PIONEER/*SETTING*.DAT`: player/mixer \"My Settings\". Managed by the settings profile,\nnever by library sync, so per-drive deviations survive."
+    },
+    {
+      "type": "string",
+      "const": "device_identity",
+      "description": "`PIONEER/DeviceLibBackup/**`: rekordbox's per-device identity. Never copied between\ndrives, otherwise rekordbox would mistake one drive for another."
+    },
+    {
+      "type": "string",
+      "const": "transient",
+      "description": "`exportLibrary.db-shm`: SQLite's shared-memory index, rebuilt from the WAL when the\ndatabase is opened. Never copied or fingerprinted (opening the database rewrites it);\ndeleted whenever the database or its WAL is replaced."
+    },
+    {
+      "type": "string",
+      "const": "private",
+      "description": "`PIONEER/extracted/**`: per-drive data rekordbox writes when it first sets a drive up\n(`gcred.dat`, which looks like an account credential). Never copied between drives or into\nthe store, never deleted."
+    },
+    {
+      "type": "string",
+      "const": "drive_state",
+      "description": "What players keep for themselves on a drive (`PIONEER/LOG`, `CDJ`, `MPJ` and `TRASHBOX`,\nand the track filter `PIONEER/rekordbox/RBFLTR.DAT`) and rekordbox's records of the\nplaylists it syncs to the drive (`playlists3*.sync`). It belongs to the drive, like\nrekordbox's device identity: never copied, deleted or counted in the library's fingerprint."
+    },
+    {
+      "type": "string",
+      "const": "other",
+      "description": "Anything else under `PIONEER/` (e.g. `djprofile.nxs`)."
+    }
+  ],
+  "description": "What a managed file is, which decides how it is synced."
+}

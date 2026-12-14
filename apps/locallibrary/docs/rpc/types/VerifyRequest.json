@@ -1,0 +1,28 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "snapshot": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Compare with this snapshot (id prefix) [default: the snapshot of the drive's state].",
+      "default": null
+    },
+    "against": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Other mounted drives that may hold good copies.",
+      "default": []
+    }
+  },
+  "required": [
+    "drive"
+  ]
+}

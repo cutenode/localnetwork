@@ -1,0 +1,12 @@
+{
+  "name": "sets.suggest",
+  "kind": "read",
+  "long_running": true,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/SuggestSets"
+  },
+  "result": {
+    "$ref": "#/$defs/Suggestions"
+  }
+}

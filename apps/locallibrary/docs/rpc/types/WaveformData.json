@@ -1,0 +1,11 @@
+{
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Waveform"
+    },
+    {
+      "$ref": "#/$defs/PackedWaveform"
+    }
+  ],
+  "description": "A waveform as asked for."
+}

@@ -1,0 +1,32 @@
+{
+  "type": "object",
+  "properties": {
+    "path": {
+      "type": "string",
+      "description": "Relative to the drive root."
+    },
+    "kind": {
+      "$ref": "#/$defs/TidyKind"
+    },
+    "is_dir": {
+      "type": "boolean"
+    },
+    "files": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "path",
+    "kind",
+    "is_dir",
+    "files",
+    "bytes"
+  ]
+}

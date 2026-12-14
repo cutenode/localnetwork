@@ -1,0 +1,12 @@
+{
+  "name": "export",
+  "kind": "immediate",
+  "long_running": true,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/ExportPlaylist"
+  },
+  "result": {
+    "$ref": "#/$defs/ExportReport"
+  }
+}

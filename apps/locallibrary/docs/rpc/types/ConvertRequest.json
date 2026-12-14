@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "to": {
+      "$ref": "#/$defs/Target"
+    },
+    "replace": {
+      "type": "boolean",
+      "description": "Rebuild the target database if the drive already has one, dropping what only it has.\nOtherwise it keeps what it has and gains what it lacks.",
+      "default": false
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "drive",
+    "to"
+  ]
+}

@@ -790,6 +790,40 @@ export const migrations = {
 			])
 				await sql.raw(statement).execute(db);
 		}
+	},
+	'028_venue_osm': {
+		async up(db) {
+			for (const statement of [
+				'ALTER TABLE venue ADD COLUMN osm_type TEXT',
+				'ALTER TABLE venue ADD COLUMN osm_id INTEGER',
+				// One venue per OpenStreetMap element, as fsq_place_id is one per Foursquare place.
+				'CREATE UNIQUE INDEX venue_osm ON venue (osm_type, osm_id)',
+				'CREATE TABLE osm_place (osm_type TEXT NOT NULL, osm_id INTEGER NOT NULL, place TEXT NOT NULL, fetched_at TEXT NOT NULL, PRIMARY KEY (osm_type, osm_id))'
+			])
+				await sql.raw(statement).execute(db);
+		}
+	},
+	// OpenStreetMap places a search found for venues with none, for staff to confirm or dismiss. Keyed by venue and
+	// element, so a search run again adds nothing twice and a dismissed one stays dismissed.
+	'029_venue_place_suggestion': {
+		async up(db) {
+			await sql
+				.raw(
+					`CREATE TABLE venue_place_suggestion (
+						space_uri TEXT NOT NULL,
+						osm_type TEXT NOT NULL,
+						osm_id INTEGER NOT NULL,
+						name TEXT NOT NULL,
+						street TEXT,
+						locality TEXT,
+						country TEXT NOT NULL,
+						status TEXT NOT NULL,
+						created_at TEXT NOT NULL,
+						PRIMARY KEY (space_uri, osm_type, osm_id)
+					)`
+				)
+				.execute(db);
+		}
 	}
 } satisfies Record<string, Migration>;
 

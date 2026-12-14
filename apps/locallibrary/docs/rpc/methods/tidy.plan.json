@@ -1,0 +1,21 @@
+{
+  "name": "tidy.plan",
+  "kind": "plan",
+  "pair": "tidy.apply",
+  "operation": "tidy",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/TidyRequest"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/TidyPlan"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

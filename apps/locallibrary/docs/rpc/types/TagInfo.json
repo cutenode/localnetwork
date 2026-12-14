@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "path": {
+      "type": "string",
+      "description": "`Category/Tag`."
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Source"
+      }
+    },
+    "tracks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TrackRef"
+      },
+      "description": "Tracks carrying it in either database, with [`Device::library`]'s ids (or, for a track\nonly OneLibrary lists, OneLibrary's)."
+    }
+  },
+  "required": [
+    "name",
+    "path",
+    "sources",
+    "tracks"
+  ]
+}

@@ -1,4 +1,4 @@
-import type { ShowDetails, ShowRecord } from './types';
+import type { ShowDetails, ShowEvent } from './types';
 
 /** The most upcoming shows a performer's page lists. */
 export const PERFORMER_SHOWS = 20;
@@ -53,13 +53,13 @@ export const venueDay = (time: string) => time.slice(0, 10);
 export const venueClock = (time: string) => time.slice(11, 16);
 
 /** A show's hours on the venue's clock, "23:00 to 06:00". Lists show its day beside them. */
-export function showHours(show: Pick<ShowRecord, 'startsAt' | 'endsAt'>): string {
+export function showHours(show: Pick<ShowEvent, 'startsAt' | 'endsAt'>): string {
 	const start = venueClock(show.startsAt);
 
 	return show.endsAt ? `${start} to ${venueClock(show.endsAt)}` : start;
 }
 
-export const isCancelled = (show: Pick<ShowRecord, 'status'>) => show.status === EVENT_STATUS.cancelled;
+export const isCancelled = (show: Pick<ShowEvent, 'status'>) => show.status === EVENT_STATUS.cancelled;
 
 /** The announce form filled in from a booking's show details, whose date is the venue's clock stored as UTC. */
 export function bookingValues(show: ShowDetails): ShowFormValues {

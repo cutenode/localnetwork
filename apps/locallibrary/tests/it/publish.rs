@@ -279,9 +279,9 @@ fn sets_publish_upload_from_the_command_line() {
             && ffmpeg.windows(2).any(|w| w == ["-map_chapters", "1"])
     );
     let (recorded, cid) = pds.record(DID, "computer.localnetwork.dj.recording", id).unwrap();
-    let blob = pds.blob(recorded["audio"]["ref"]["$link"].as_str().unwrap()).unwrap();
+    let blob = pds.blob(recorded["audioBlob"]["ref"]["$link"].as_str().unwrap()).unwrap();
     assert_eq!(blob, ("audio/mp4".to_string(), b"encoded audio".to_vec()));
-    assert_eq!(recorded["durationSeconds"], 2);
+    assert_eq!(recorded["duration"], 2);
     let (set_record, _) = pds.record(DID, "computer.localnetwork.dj.set", id).unwrap();
     assert_eq!(set_record["recording"], json!({ "uri": uri, "cid": cid }));
 
@@ -840,4 +840,11 @@ fn rpc_unpublish_methods() {
     assert!(pds.record(DID, PROFILE, "self").is_none());
     let plan = s.call(4, "profile.unpublish.plan", json!({}))["result"].clone();
     assert_eq!(plan["current"], Value::Null, "gone: {plan}");
+    // The player's keys, which then stay off the account.
+    let keybinds = locallibrary::atmosphere::lexicon::KEYBINDS;
+    pds.put(DID, keybinds, "self", json!({ "$type": keybinds, "bindings": [] }));
+    let done = s.call(5, "keys.unpublish.apply", json!({}));
+    assert_eq!(done["result"]["deleted"], true, "{done}");
+    assert!(pds.record(DID, keybinds, "self").is_none());
+    assert!(locallibrary::keybinds::kept_off(&env.store));
 }

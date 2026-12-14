@@ -47,6 +47,8 @@ export interface Database {
 	spaceJoinRequest: SpaceJoinRequestTable;
 	epkView: EpkViewTable;
 	geocodeCache: GeocodeCacheTable;
+	osmPlace: OsmPlaceTable;
+	venuePlaceSuggestion: VenuePlaceSuggestionTable;
 	notification: NotificationTable;
 	notificationChannel: NotificationChannelTable;
 	notificationDelivery: NotificationDeliveryTable;
@@ -101,6 +103,10 @@ export const TABLE_SOURCE = {
 	epkView: 'server-only',
 	/** A cache: lookups fetch again, so a restore can go without it. */
 	geocodeCache: 'server-only',
+	/** A cache of places looked up in OpenStreetMap, which lookups fetch again. */
+	osmPlace: 'server-only',
+	/** Staff's backfill of venues' OpenStreetMap places, which a new search finds again. */
+	venuePlaceSuggestion: 'server-only',
 	notification: 'server-only',
 	/** Where each person's inbox also goes, their email address included. */
 	notificationChannel: 'server-only',
@@ -445,6 +451,9 @@ export interface VenueTable {
 	skey: string;
 	/** Its Foursquare place ID, unique among venues; null until someone adds it. */
 	fsqPlaceId: string | null;
+	/** Its OpenStreetMap element's type and id, unique among venues together; null until someone picks its place. */
+	osmType: string | null;
+	osmId: number | null;
 	/** Not unique: two venues can share a name. */
 	name: string;
 	/** The name lowercased with its spaces collapsed, to find the same name typed another way. */
@@ -576,6 +585,31 @@ export interface EpkViewTable {
 export interface GeocodeCacheTable {
 	query: string;
 	results: string;
+	createdAt: string;
+}
+
+/** A place as Nominatim's lookup last gave it, with its tags, by its OpenStreetMap element. */
+export interface OsmPlaceTable {
+	osmType: string;
+	osmId: number;
+	/** The place (osm-places.ts's OsmPlace), as JSON. */
+	place: string;
+	fetchedAt: string;
+}
+
+/**
+ * An OpenStreetMap place a search found for a venue that has none, for staff to confirm or dismiss
+ * (services/venue-place-suggestions.ts). One row per venue and element, so a search run again adds nothing twice.
+ */
+export interface VenuePlaceSuggestionTable {
+	spaceUri: string;
+	osmType: string;
+	osmId: number;
+	name: string;
+	street: string | null;
+	locality: string | null;
+	country: string;
+	status: 'open' | 'dismissed';
 	createdAt: string;
 }
 

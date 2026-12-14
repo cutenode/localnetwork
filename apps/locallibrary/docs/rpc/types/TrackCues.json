@@ -1,0 +1,41 @@
+{
+  "type": "object",
+  "properties": {
+    "track": {
+      "$ref": "#/$defs/TrackRef"
+    },
+    "bpm": {
+      "type": "number",
+      "format": "double"
+    },
+    "cues": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/CueInfo"
+      }
+    },
+    "onelibrary_cues": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint",
+      "minimum": 0,
+      "description": "How many cue rows OneLibrary (`exportLibrary.db`) has for the track, if it lists it."
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "track",
+    "bpm",
+    "cues",
+    "onelibrary_cues",
+    "warnings"
+  ],
+  "description": "A drive track's cues."
+}

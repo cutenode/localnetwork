@@ -265,8 +265,7 @@ pub fn run(args: ProfileArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
         }
         #[cfg(feature = "account")]
         ProfileCommand::Unpublish { dry_run, browser } => {
-            let record = api::OwnRecord::Profile;
-            return crate::publish_cmd::own_unpublish(store_path, record, dry_run, browser, out, ctx);
+            return crate::publish_cmd::profile_unpublish(store_path, dry_run, browser, out, ctx);
         }
         ProfileCommand::Sections => {
             let on = crate::diff_cmd::read_or_empty(store_path, ProfilePrefs::load)?.published();

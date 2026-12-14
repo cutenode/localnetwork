@@ -1,0 +1,43 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "speed": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DriveSpeed"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The stored result. `None`: it hasn't been measured."
+    },
+    "stale": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Stale"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Why that may no longer hold."
+    },
+    "link_bps": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0,
+      "description": "The USB link it's on now, in bits a second."
+    }
+  },
+  "required": [
+    "drive",
+    "speed"
+  ]
+}
