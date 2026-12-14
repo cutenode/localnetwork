@@ -23,10 +23,10 @@ const RECORDING_PAGES = 5;
 
 /**
  * The part of a `computer.localnetwork.dj.recording` the site reads: its audio, of a type and size the lexicon takes.
- * The player reads how long it plays from the audio itself, so a record without `durationSeconds` plays the same.
+ * The player reads how long it plays from the audio itself, so a record without `duration` plays the same.
  */
 const recordingSchema = z.object({
-	audio: z.object({
+	audioBlob: z.object({
 		$type: z.literal('blob'),
 		ref: z.object({ $link: z.string() }),
 		// The audio route sends it as the Content-Type, so it's a bare type and nothing more.
@@ -139,8 +139,8 @@ export class RecordingService {
 			for (const record of records) {
 				const parsed = recordingSchema.safeParse(record.value);
 
-				if (parsed.success && parsed.data.audio.ref.$link === cid)
-					return { mimeType: parsed.data.audio.mimeType, size: parsed.data.audio.size };
+				if (parsed.success && parsed.data.audioBlob.ref.$link === cid)
+					return { mimeType: parsed.data.audioBlob.mimeType, size: parsed.data.audioBlob.size };
 			}
 
 			return null;
@@ -185,7 +185,7 @@ export class RecordingService {
 
 		if (!(await this.isPerformer(did))) return null;
 
-		return { kind: 'audio', src: `/media/audio/${did}/${parsed.data.audio.ref.$link}`, from: 'pds' };
+		return { kind: 'audio', src: `/media/audio/${did}/${parsed.data.audioBlob.ref.$link}`, from: 'pds' };
 	}
 
 	/** Whether `did` is active and performs here. A directory that can't say reads as no, and isn't remembered. */
