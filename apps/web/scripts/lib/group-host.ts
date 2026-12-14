@@ -1,6 +1,6 @@
-import { execFileSync, spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { GenericContainer } from 'testcontainers';
 import { checkDocker, docker, waitForHealth } from './happyview.ts';
 
 /**
@@ -17,21 +17,13 @@ export type GroupHost = { url: string; stop(): Promise<void> };
 /**
  * Runs group-host in Docker for development, over the local PLC and PDS: host networking so it reaches them, on
  * `http`, which it takes to mean a network of test servers, and with rate limits off since every caller is ours. Its
- * data lives in the container, which `stop()` removes. Resolves once `/xrpc/_health` answers.
+ * data lives in the container, which `stop()` removes, as testcontainers' Ryuk does once this process is gone without
+ * calling it. Resolves once `/xrpc/_health` answers.
  */
 export async function startGroupHost(options: { plcUrl: string; pdsUrl: string; port: number }): Promise<GroupHost> {
 	await buildImage();
 
-	const name = `localnetwork-group-host-${randomBytes(4).toString('hex')}`;
 	const url = `http://localhost:${options.port}`;
-	const remove = () => execFileSync('docker', ['rm', '--force', name], { stdio: 'ignore' });
-	// The container outlives this process, so an exit that skips stop() removes it too.
-	process.once('exit', remove);
-
-	const stop = async () => {
-		remove();
-		process.off('exit', remove);
-	};
 
 	const env = {
 		PORT: String(options.port),
@@ -45,19 +37,14 @@ export async function startGroupHost(options: { plcUrl: string; pdsUrl: string; 
 		RUST_LOG: 'warn'
 	};
 
-	try {
-		await docker(
-			'run',
-			'--detach',
-			'--name',
-			name,
-			'--network',
-			'host',
-			...Object.entries(env).flatMap(([key, value]) => ['--env', `${key}=${value}`]),
-			IMAGE
-		);
+	const container = await new GenericContainer(IMAGE).withNetworkMode('host').withEnvironment(env).start();
 
-		await waitForHealth(`${url}/xrpc/_health`, name);
+	const stop = async () => {
+		await container.stop();
+	};
+
+	try {
+		await waitForHealth(`${url}/xrpc/_health`, container.getId());
 
 		return { url, stop };
 	} catch (error) {
