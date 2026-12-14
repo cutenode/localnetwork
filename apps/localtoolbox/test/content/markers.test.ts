@@ -345,7 +345,9 @@ describe('painting marks', () => {
 		// Nothing is downloaded that could be marked, but the session area did
 		// answer: a pass over the new row would have put a queue button on it.
 		expect(document.querySelectorAll('.tbx-queue')).toHaveLength(0);
-		expect(chrome.storage.onChanged.addListener).not.toHaveBeenCalled();
+		// Nor is storage followed: the listener that went on before the reads is off again.
+		const [[listener]] = chrome.storage.onChanged.addListener.mock.calls;
+		expect(chrome.storage.onChanged.removeListener).toHaveBeenCalledWith(listener);
 	});
 });
 

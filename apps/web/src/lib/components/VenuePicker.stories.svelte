@@ -1,7 +1,7 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/sveltekit';
 	import type { Place, PlacesResponse } from '#lib/places.ts';
-	import type { AddVenueResponse, VenueOption, VenuesResponse } from '#lib/venues.ts';
+	import type { AddVenueResponse, OsmPlaceOption, VenueOption, VenuesResponse } from '#lib/venues.ts';
 	import { phone } from '#lib/testing/viewports.ts';
 	import VenuePicker from './VenuePicker.svelte';
 
@@ -11,9 +11,13 @@
 		{ space: 'at:space/did:plc:root/computer.localnetwork.space.venue/3b', skey: '3b', name: 'Tresor.West', locality: 'Dortmund', country: 'DE' }
 	];
 
+	const osmPlaces: OsmPlaceOption[] = [
+		{ osm: 'N42', name: 'Tresor Club', street: 'Köpenicker Str. 70', locality: 'Berlin', country: 'DE' }
+	];
+
 	const places: Place[] = [{ label: 'Berlin, Germany', city: 'Berlin', country: 'DE', latE6: 52_520_000, lngE6: 13_405_000 }];
 
-	/** The venue picker: pick a venue by name, or add one with its city from the city search. */
+	/** The venue picker: pick a venue by name or an OpenStreetMap place near a city, or add one with its city from the city search. */
 	const { Story } = defineMeta({
 		title: 'Patterns/Venue picker',
 		component: VenuePicker,
@@ -26,8 +30,15 @@
 				if (url.pathname === '/api/venues' && init?.method === 'POST')
 					return Response.json({ venue: { ...venues[0], name: 'Kater Blau' } } satisfies AddVenueResponse);
 
-				if (url.pathname === '/api/venues')
-					return Response.json({ venues: url.searchParams.get('q') === 'Tres' ? venues : [] } satisfies VenuesResponse);
+				if (url.pathname === '/api/venues') {
+					const found = url.searchParams.get('q') === 'Tres';
+
+					// OpenStreetMap places come only with a city.
+					return Response.json({
+						venues: found ? venues : [],
+						places: found && url.searchParams.has('lat') ? osmPlaces : []
+					} satisfies VenuesResponse);
+				}
 
 				if (url.pathname === '/api/places') return Response.json({ places } satisfies PlacesResponse);
 
@@ -55,6 +66,12 @@
 
 	const results = async ({ canvasElement }: { canvasElement: HTMLElement }) => typeInto(canvasElement, 'Venue', 'Tres');
 
+	const nearCity = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+		await typeInto(canvasElement, 'City', 'Berl');
+		canvasElement.querySelector<HTMLElement>('[role=option]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+		await typeInto(canvasElement, 'Venue', 'Tres');
+	};
+
 	const none = async ({ canvasElement }: { canvasElement: HTMLElement }) => typeInto(canvasElement, 'Venue', 'Kater Blau');
 
 	const addForm = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
@@ -70,6 +87,10 @@
 </Story>
 
 <Story name="Results" play={results} asChild>
+	<div class="max-w-md"><VenuePicker /></div>
+</Story>
+
+<Story name="Places near a city" play={nearCity} asChild>
 	<div class="max-w-md"><VenuePicker /></div>
 </Story>
 

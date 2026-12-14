@@ -14,7 +14,7 @@ use locallibrary::device::Device;
 use locallibrary::harmony::Camelot;
 use locallibrary::model::{Track, normalize};
 use locallibrary::profile::{
-    self, ArcSection, Basis, CollectionSection, EraSection, KeysSection, MixingSection, PlayedTrack, Precision,
+    self, ArcSection, Basis, EraSection, KeysSection, LibrarySection, MixingSection, PlayedTrack, Precision,
     PrefsUpdate, ProfileOptions, ProfilePrefs, ProfileReport, RankedSection, Section, SetsSection, Share,
     SignatureSection, Summary, Tag, TempoSection,
 };
@@ -119,7 +119,8 @@ fn report(tracks: &[(String, String)], top_artists: &[String]) -> ProfileReport 
         era: EraSection::default(),
         signature: SignatureSection { tracks: played.clone(), played, ..Default::default() },
         prep: None,
-        collection: CollectionSection::default(),
+        library: LibrarySection::default(),
+        players: Vec::new(),
         style: None,
         warnings: Vec::new(),
         cached: Default::default(),
@@ -154,11 +155,6 @@ fn prop_the_document_never_names_what_is_hidden(tc: TestCase) {
             locallibrary::model::artist_credits(a).iter().chain([&a.to_string()]).map(|c| normalize(c)).collect();
         hidden_artists.iter().any(|h| named.contains(&normalize(h)))
     };
-    for t in d.signature.iter().flatten() {
-        assert!(!is_hidden_artist(&t.artist), "{:?} is named", t.artist);
-        let name = normalize(&format!("{} - {}", t.artist, t.title));
-        assert!(!hidden.iter().any(|h| normalize(h) == name), "{name:?} is hidden");
-    }
     for a in d.artists.iter().flatten() {
         assert!(!is_hidden_artist(&a.name), "{:?} is named", a.name);
     }
@@ -169,7 +165,7 @@ fn prop_the_document_never_names_what_is_hidden(tc: TestCase) {
 #[hegel::test(test_cases = 300)]
 fn prop_sessions_are_never_counted_in_public(tc: TestCase) {
     let mut r = report(&[], &[]);
-    r.basis = Basis::Sessions;
+    r.basis = Basis::History;
     r.sets = SetsSection { count: tc.draw(gs::integers::<usize>().max_value(5000)), ..Default::default() };
     r.summary.tags = vec![Tag { id: "rarely_repeats", label: "Rarely repeats tracks".into(), why: String::new() }];
     let sections = tc.draw(gs::vecs(gs::sampled_from(Section::ALL.to_vec())).max_size(15));
@@ -177,22 +173,6 @@ fn prop_sessions_are_never_counted_in_public(tc: TestCase) {
     let prefs = ProfilePrefs { sections: Some(sections.into_iter().collect()), precision, ..Default::default() };
     let d = profile::document(&r, &prefs);
     assert!(d.sets.is_none());
-    assert!(d.tags.is_empty(), "{:?}", d.tags);
-    let headline = d.headline.unwrap_or_default();
-    assert!(!headline.contains("session") && !headline.contains("set"), "{headline:?}");
-}
-
-/// Shrunk counterexample: hiding "Bicep" didn't hide the signature track credited "Bicep;".
-#[test]
-fn a_hidden_artist_is_not_named_through_a_semicolon_credit() {
-    let tracks = [("Bicep;".to_string(), "Glue".to_string()), ("Bicep (feat. Clara La San)".into(), "Saku".into())];
-    let prefs = ProfilePrefs {
-        sections: Some(Section::ALL.into_iter().collect()),
-        hidden_artists: vec!["Bicep".into(), "Clara La San".into()],
-        ..Default::default()
-    };
-    let d = profile::document(&report(&tracks, &[]), &prefs);
-    assert_eq!(d.signature, None);
 }
 
 fn update() -> impl hegel::PrintableGenerator<PrefsUpdate> {
@@ -491,16 +471,16 @@ fn prop_a_drives_profile_counts_what_its_sessions_and_sets_hold(tc: TestCase) {
         if declared.is_empty() { lists.iter().filter(|l| present(l, &lib).0.len() < min).count() } else { 0 };
     let plays: usize = played.iter().map(|p| p.0.len()).sum();
     let basis = match (plays, declared.is_empty()) {
-        (0, _) => profile::Basis::Collection,
+        (0, _) => profile::Basis::Library,
         (_, false) => profile::Basis::Plays,
-        (_, true) => profile::Basis::Sessions,
+        (_, true) => profile::Basis::History,
     };
     assert_eq!(r.basis, basis);
     let distinct: FxHashSet<u32> = played.iter().flat_map(|p| p.0.iter().copied()).collect();
     assert_eq!((r.sets.count, r.sets.too_short), (played.len(), too_short));
     assert_eq!((r.sets.plays, r.sets.distinct_tracks), (if plays == 0 { 0 } else { plays }, distinct.len()));
     assert_eq!(r.sets.not_archived, if declared.is_empty() { played.len() } else { 0 });
-    assert_eq!(r.collection.tracks, lib.len());
+    assert_eq!(r.library.tracks, lib.len());
 
     let pool: Vec<&Track> = match plays {
         0 => lib.values().collect(),
@@ -619,11 +599,11 @@ fn prop_archived_and_mounted_sessions_count_once_each(tc: TestCase) {
     let nowhere = ProfileRequest { libraries: vec!["Nowhere".into()], ..req.clone() };
     let e = api::profile(Some(&store), &nowhere, &Ctx::silent()).unwrap_err();
     assert_eq!((e.code(), e.to_string().contains("library \"Nowhere\"")), ("not_found", true), "{e}");
-    assert_eq!(r.basis, profile::Basis::Sessions);
+    assert_eq!(r.basis, profile::Basis::History);
     assert_eq!((r.sets.count, r.sets.not_archived), (archived.len() + fresh.len(), fresh.len()));
     assert_eq!(r.sets.plays, archived.iter().chain(&fresh).map(Vec::len).sum::<usize>());
     assert_eq!(r.sets.oldest.is_some(), !archived.is_empty());
-    assert_eq!(r.collection.tracks, 12, "the drive's tracks and the snapshot's are one collection");
+    assert_eq!(r.library.tracks, 12, "the drive's tracks and the snapshot's are one collection");
     assert_eq!(r.sources.iter().map(|s| s.kind).collect::<Vec<_>>(), ["store", "drive"]);
     assert_eq!(r.sources[0].history_lists, archived.len());
     // Newest first: the sessions still only on the drive.
@@ -717,25 +697,31 @@ fn prop_saved_preferences_load_back(tc: TestCase) {
 }
 
 /// Every section has a title and says what publishing it tells; without declared sets, the sets
-/// and their shape are titled as sessions. Only sets and what describes the collection can be
+/// and their shape are titled as history lists. Only sets and what describes the collection can be
 /// published, and of those, artists and the collection's size are opt-in.
 #[hegel::test(test_cases = 50)]
 fn prop_every_section_says_what_it_reveals(tc: TestCase) {
     let s = tc.draw(gs::sampled_from(Section::ALL.to_vec()));
     assert!(!s.title().is_empty() && !s.reveals().is_empty());
     assert_eq!(s.title_in(Basis::Plays), s.title());
-    assert_eq!(s.title_in(Basis::Collection), s.title());
-    let renamed = s.title_in(Basis::Sessions) != s.title();
+    assert_eq!(s.title_in(Basis::Library), s.title());
+    let renamed = s.title_in(Basis::History) != s.title();
     assert_eq!(renamed, matches!(s, Section::Sets | Section::Arc));
-    assert!(!renamed || s.title_in(Basis::Sessions).starts_with("Session"));
+    assert!(!renamed || s.title_in(Basis::History).starts_with("History list"));
     let publishable = matches!(
         s,
-        Section::Sets | Section::Energy | Section::Genres | Section::Artists | Section::Era | Section::Collection
+        Section::Sets
+            | Section::Energy
+            | Section::Genres
+            | Section::Artists
+            | Section::Era
+            | Section::Library
+            | Section::Players
     );
     assert_eq!(s.publishable(), publishable);
-    let opt_in = matches!(s, Section::Artists | Section::Collection);
+    let opt_in = matches!(s, Section::Artists | Section::Library);
     assert_eq!(s.published_by_default(), publishable && !opt_in);
-    assert_eq!(Basis::Sessions.publishes(s), s != Section::Sets);
+    assert_eq!(Basis::History.publishes(s), s != Section::Sets);
 }
 
 /// Without drives named, the profile reads the mounted drives that hold an export: those the
@@ -1030,7 +1016,7 @@ fn prop_a_stores_profile_reads_its_snapshots_analysis_once(tc: TestCase) {
             (r, warnings.into_inner().unwrap())
         };
         let (cold, warned) = build();
-        assert_eq!(cold.basis, Basis::Sessions);
+        assert_eq!(cold.basis, Basis::History);
         assert_eq!(cold.sets.count, lists);
         let names: Vec<(&str, &str, usize)> =
             cold.sources.iter().map(|s| (s.kind, s.name.as_str(), s.history_lists)).collect();
@@ -1114,7 +1100,7 @@ fn prop_a_drives_analysis_is_read_only_where_it_can_be(tc: TestCase) {
     let r = api::profile(None, &req, &Ctx::silent()).unwrap().report;
     assert_eq!(broken.is_some(), r.warnings.iter().any(|w| w.starts_with("Broken: ")), "{:?}", r.warnings);
     assert_eq!(r.prep.map_or(0, |p| p.tracks), kept);
-    assert_eq!(r.collection.tracks, lib.tracks.len());
+    assert_eq!(r.library.tracks, lib.tracks.len());
     let plus_warning = r.warnings.iter().any(|w| w.starts_with("Main: ") && w.ends_with("only export.pdb was read"));
     assert_eq!(plus_warning, broken_plus, "{:?}", r.warnings);
 }
@@ -1153,7 +1139,7 @@ fn prop_declared_sets_count_when_played_in_the_range(tc: TestCase) {
         r.sets.list.iter().map(|s| s.date).collect::<Vec<_>>(),
         want.iter().map(|d| Some(*d)).collect::<Vec<_>>()
     );
-    assert_eq!(r.basis, if want.is_empty() { Basis::Collection } else { Basis::Plays });
+    assert_eq!(r.basis, if want.is_empty() { Basis::Library } else { Basis::Plays });
 }
 
 /// A profile cancelled after any number of its progress events stops with
@@ -1211,7 +1197,7 @@ fn prop_a_library_whose_databases_are_gone_is_left_out_saying_so(tc: TestCase) {
     let left_out = format!("library {}: ", gone.name);
     assert!(r.warnings.iter().any(|w| w.starts_with(&left_out)), "{:?}", r.warnings);
     // Both libraries hold the same recordings: the tracks read are one library's.
-    assert_eq!(r.sources[0].tracks, r.collection.tracks, "the other library's tracks alone");
+    assert_eq!(r.sources[0].tracks, r.library.tracks, "the other library's tracks alone");
 }
 
 /// Where in the store a profile reads from can't be read (its list of libraries, a library's

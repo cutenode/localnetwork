@@ -1,50 +1,41 @@
 import { describe, expect, it } from 'vitest';
-import { CLAIM_RELATIONSHIPS } from '../src/lib/taxonomy/options.ts';
-import { DEMO_CLAIMS, DEMO_DJS, DEMO_MANAGERS, DEMO_PROJECTS, managersOf } from './seed-data.ts';
+import { COLLECTION } from '../src/lib/nsid.ts';
+import { validateRecord } from '../src/lib/server/atproto/lexicons.ts';
+import { DEMO_DJ_PROFILES, DEMO_DJS, DEMO_FOLLOWS, DEMO_LISTED_DJ, DEMO_PEOPLE, DEMO_PROFILE } from './seed-data.ts';
 
-describe('the demo claims', () => {
-	it('give every demo project a manager', () => {
-		const unmanaged = DEMO_PROJECTS.filter((_, index) => !managersOf(index).length).map(({ name }) => name);
+/** Every account the seed makes, by handle. */
+const accounts = new Set([
+	'neon.test',
+	'pat.test',
+	'milo.test',
+	'ada.test',
+	DEMO_LISTED_DJ.handle,
+	...DEMO_DJS.map(({ handle }) => handle),
+	...DEMO_PEOPLE.map(({ handle }) => handle)
+]);
 
-		expect(unmanaged).toEqual([]);
+const AT = '2026-11-01T00:00:00.000Z';
+
+describe('the demo performers', () => {
+	it('are profiles the lexicons take, with no fee amounts in public', () => {
+		for (const profile of [DEMO_PROFILE, DEMO_LISTED_DJ.profile, ...DEMO_DJ_PROFILES.map((dj) => dj.profile)]) {
+			expect(() => validateRecord(COLLECTION.profile, { ...profile, createdAt: AT, updatedAt: AT })).not.toThrow();
+			expect(JSON.stringify(profile.performer)).not.toMatch(/currency|Amount/);
+		}
 	});
 
-	it("name each solo project's DJ with a self claim", () => {
-		const solo = DEMO_PROJECTS.flatMap((project, index) => (project.kind === 'solo' ? [index] : []));
-
-		const selfClaims = solo.map(
-			(index) => DEMO_CLAIMS.filter((claim) => claim.project === index && claim.relationship === 'self').length
-		);
-
-		expect(solo).toHaveLength(7);
-		expect(selfClaims).toEqual(solo.map(() => 1));
+	it('give every DJ with sets a profile the seed makes', () => {
+		expect(DEMO_DJS.filter(({ handle }) => !DEMO_DJ_PROFILES.some((dj) => dj.handle === handle))).toEqual([]);
+		expect(DEMO_DJ_PROFILES.filter(({ handle }) => !accounts.has(handle))).toEqual([]);
 	});
 
-	it('come from accounts the seed makes, once per project, on projects that exist', () => {
-		const accounts = new Set([
-			'neon.test',
-			...DEMO_DJS.map(({ handle }) => handle),
-			...DEMO_MANAGERS.map(({ handle }) => handle)
-		]);
+	it('leave nobody the seed makes without a profile', () => {
+		const placed = new Set(DEMO_DJ_PROFILES.map(({ handle }) => handle));
 
-		const relationships = new Set<string>(CLAIM_RELATIONSHIPS.map(({ value }) => value));
-		const pairs = DEMO_CLAIMS.map(({ handle, project }) => `${handle} ${project}`);
-
-		expect(DEMO_CLAIMS.filter(({ handle }) => !accounts.has(handle))).toEqual([]);
-		expect(DEMO_CLAIMS.filter(({ project }) => !DEMO_PROJECTS[project])).toEqual([]);
-		expect(DEMO_CLAIMS.filter(({ relationship }) => !relationships.has(relationship))).toEqual([]);
-		expect(new Set(pairs).size).toBe(pairs.length);
+		expect(DEMO_PEOPLE.filter(({ handle }) => !placed.has(handle))).toEqual([]);
 	});
 
-	it('leave nobody the seed makes to manage without managing anything', () => {
-		const idle = DEMO_MANAGERS.filter(({ handle }) => !DEMO_CLAIMS.some((claim) => claim.handle === handle));
-
-		expect(idle).toEqual([]);
-	});
-
-	it("list a project's managers in the order they claimed it, so the first is its creator", () => {
-		expect(managersOf(0)).toEqual(['neon.test']);
-		expect(managersOf(1)).toEqual(['neon.test']);
-		expect(managersOf(8)).toEqual(['harbour.test']);
+	it('follow DJs that exist', () => {
+		expect(DEMO_FOLLOWS.filter(({ dj }) => !accounts.has(dj))).toEqual([]);
 	});
 });

@@ -7,8 +7,6 @@ const said = (summary: string) => summary.charAt(0).toLowerCase() + summary.slic
 /** Words that don't depend on the summary, which adds nothing a person needs. */
 const words = (fixed: string) => () => fixed;
 
-const withoutRevision = (summary: string) => said(summary).replace(/ (\(revision \d+\)|to revision \d+)$/, '');
-
 /**
  * What each action reads as after the actor's name. Keyed on every action so a new one has to say how it reads, but for
  * the few whose summary already says who did it.
@@ -19,10 +17,6 @@ const PHRASES: Record<
 > = {
 	'auth.login': words('signed in'),
 	'auth.logout': words('signed out'),
-	'project.create': withoutRevision,
-	'project.update': withoutRevision,
-	'project.status': said,
-	'project.managers': said,
 	'request.submit': said,
 	'request.update': said,
 	'request.withdraw': said,
@@ -36,6 +30,7 @@ const PHRASES: Record<
 	'booking.create': said,
 	'booking.message': said,
 	'booking.status': said,
+	'booking.read': said,
 	'planner.save': said,
 	'planner.unsave': said,
 	'planner.show': said,
@@ -73,6 +68,10 @@ const PHRASES: Record<
 	'event.update': said,
 	'event.approve': said,
 	'event.resetLink': said,
+	'performer.add': said,
+	'performer.claim': said,
+	'performer.detailsRead': said,
+	'performer.detailsSave': said,
 	'flag.update': said,
 	'flag.preview': said,
 	'flagGroup.create': said,

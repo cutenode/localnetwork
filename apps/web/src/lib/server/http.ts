@@ -96,6 +96,20 @@ export function withQuery(path: string, params: Record<string, string>, fallback
 	return safeNext(url.pathname + url.search + url.hash, fallback);
 }
 
+/**
+ * `url`'s query as a redirect to another address keeps it, a key with no value left bare (`?edit`). SvelteKit
+ * rewrites a client navigation's query once it takes its own params out, so `url.search` there reads `?edit=`.
+ */
+export function keptSearch(url: URL): string {
+	const query = [...url.searchParams]
+		.map(([key, value]) =>
+			key && !value ? encodeURIComponent(key) : `${encodeURIComponent(key)}=${encodeURIComponent(value)}`
+		)
+		.join('&');
+
+	return query && `?${query}`;
+}
+
 /** What a form action hands back when it refuses: why, what was sent, and the control at fault if it's one. */
 type Refused<V> = { error: string; values: V | undefined; reauth: boolean; field?: { name: string; row: number } };
 

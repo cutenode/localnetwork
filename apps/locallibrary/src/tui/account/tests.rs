@@ -2,7 +2,7 @@ use locallibrary::local_time;
 use ratatui::crossterm::event::{KeyCode, KeyModifiers};
 
 use super::super::app::View;
-use super::super::app::testing::{blank, key, last_message, press as keys, wait};
+use super::super::app::testing::{blank, key, last_message, press as keys, publishing_on, wait};
 use super::super::edits::Modal;
 use super::*;
 
@@ -93,7 +93,7 @@ fn a_session_past_its_end_asks_to_sign_in_again() {
 /// does, so the keys go to the view shown.
 #[test]
 fn a_tab_clicked_while_typing_a_handle_puts_it_away() {
-    use super::super::app::testing::{LEFT, point, press};
+    use super::super::app::testing::{LEFT, ctrl_c, point, press};
     use super::super::ui::screen;
     let (mut app, _dir) = blank(View::Profile);
     super::press(&mut app);
@@ -105,7 +105,9 @@ fn a_tab_clicked_while_typing_a_handle_puts_it_away() {
     for _ in 0..4 {
         key(&mut app, KeyCode::Esc);
     }
-    assert!(app.quit, "esc twice quits, not typed");
+    ctrl_c(&mut app);
+    ctrl_c(&mut app);
+    assert!(app.quit, "ctrl-c twice quits, not typed");
 }
 
 #[test]
@@ -424,6 +426,7 @@ fn signing_in_looks_for_the_accounts_keys() {
     // SAFETY: as above.
     unsafe { std::env::set_var("LOCALLIBRARY_HAPPYVIEW_URL", "http://127.0.0.1:9") };
     let (mut app, _dir) = blank(View::Profile);
+    publishing_on(&app);
     starting(&mut app);
     // What signing in leaves in the store.
     let account = serde_json::json!({

@@ -49,12 +49,18 @@ The record types locallibrary writes to the DJ account. Per-drive overrides, not
 flowchart LR
     settings["settings publish"] --> settingsrec["computer.localnetwork.locallibrary.settings<br/>key self: the profile's base values"]
     keys["The player, signed in,<br/>after a key changes"] --> keysrec["computer.localnetwork.locallibrary.keybinds<br/>key self: the keys that differ<br/>from the player's own"]
-    profile["profile publish"] --> profilerec["computer.localnetwork.dj.profile<br/>key self: the profile document: sets,<br/>energy, genres, artists, era, collection"]
+    profile["profile publish"] --> profilerec["computer.localnetwork.dj.profile<br/>key self: the profile document: sets,<br/>energy, genres, artists, era, library, players"]
     sets["sets publish"] --> setrec["computer.localnetwork.dj.set<br/>keyed by the set's id, hidden tracks unnamed"]
+    playlist["playlist publish"] --> playlistrec["computer.localnetwork.dj.playlist<br/>keyed by the playlist's path"]
+    picks["playlist publish --picks"] --> picksrec["computer.localnetwork.dj.picks<br/>key self: your Picks, at most 50"]
     upload["sets publish --upload"] --> recording["computer.localnetwork.dj.recording<br/>the audio as a blob"]
     upload --> setrec
     delete["sets delete"] --> gone["Deletes both from the account"]
+    unpublish["playlist unpublish"] --> takendown["Deletes a shared playlist,<br/>or with --picks, your Picks"]
+    ownunpublish["profile unpublish,<br/>settings unpublish"] --> owngone["Deletes your profile<br/>or My Settings"]
+    keysdown["The player's take down<br/>your published keys"] --> keysgone["Deletes your keys; the player<br/>publishes them again only when asked"]
     bug["bug"] --> discussion["app.userinput.discussion<br/>a bug report"]
+    teal["teal.listened, with<br/>teal.fm plays on"] --> tealplay["fm.teal.feed.play<br/>keyed by when it started,<br/>identified tracks only"]
     plugin["A command running a plugin<br/>with atmosphere:write:NSID"] --> pluginrec["NSID records, each one<br/>you confirm in a terminal"]
 ```
 
@@ -134,6 +140,7 @@ flowchart LR
     core["locallibrary-core"] --> pds["The account's server:<br/>sign-in, records, blobs"]
     core --> handle["A handle's DNS or web<br/>address: finding its DID"]
     core --> plc["plc.directory: a did:plc<br/>account's server"]
+    core --> lexicons["Each other authority's _lexicon<br/>DNS record and data server:<br/>its lexicons, kept a week"]
     core --> happyview["happyview.localnetwork.computer:<br/>the directory"]
     core --> website["localnetwork.computer:<br/>requestIndex, getFlags"]
     core --> client["locallibrary.localnetwork.computer:<br/>client document"]

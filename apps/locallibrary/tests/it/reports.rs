@@ -199,8 +199,22 @@ fn remembered_players() {
     let (v, ok) = env.run(&["check", path(&a)]);
     assert!(ok, "{v}");
     assert_eq!(v["players"][0]["from"], "none");
+    // Without models, a drive only some players read is a warning, worded for any front end; the
+    // CLI ends it with how to give models.
+    let warned: Vec<&Value> = v["items"].as_array().unwrap().iter().filter(|i| i["check"] == "players").collect();
+    assert!(warned.len() == 1 && warned[0]["level"] == "warning", "{v}");
+    assert!(!warned[0]["message"].as_str().unwrap().contains("players set"), "{v}");
+    let out = env.locallibrary().args(["check", path(&a)]).output().unwrap();
+    let said = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        out.status.success()
+            && said.contains("`--players` (or `locallibrary players set <MODEL>...`) checks the models"),
+        "{said}"
+    );
     let models = env.json(&["players", "models"]);
-    assert!(models.as_array().unwrap().iter().any(|m| m["name"] == "OMNIS-DUO" && m["exfat"]["value"] == "yes"));
+    assert!(
+        models["result"].as_array().unwrap().iter().any(|m| m["name"] == "OMNIS-DUO" && m["exfat"]["value"] == "yes")
+    );
     assert_eq!(env.json(&["players", "models", "cdj-3000"])["exfat"]["value"]["firmware"], "1.20");
 }
 
@@ -284,7 +298,7 @@ fn mix_keeps_its_fingerprints_in_a_store_it_makes() {
     let out = env.root.join("out");
     let (v, ok) = env.run(&["mix", path(&set), "--drive", path(&a), "--export", &format!("{}/", out.display())]);
     assert!(ok, "{v}");
-    assert_eq!(v[0]["library"]["failed"].as_array().unwrap().len(), 2, "the placeholders don't decode: {v}");
+    assert_eq!(v["result"][0]["library"]["failed"].as_array().unwrap().len(), 2, "the placeholders don't decode: {v}");
     assert!(env.root.join("store/store.json").is_file());
     assert!(env.run(&["status"]).1, "the store works after mix");
 

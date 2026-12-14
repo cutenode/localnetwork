@@ -13,7 +13,7 @@ use locallibrary::device::dunce_canonicalize;
 use locallibrary::fields::{Analyzer, FieldStore, FieldValue, Fields};
 use serde_json::{Value, json};
 
-use crate::support::{blank_drive, demo_drive};
+use crate::support::{Env, blank_drive, demo_drive, path};
 
 /// Generous: the first run of a freshly built binary can be slow to start.
 const WAIT: Duration = Duration::from_secs(60);
@@ -251,8 +251,8 @@ fn an_id_in_flight_is_refused_until_its_response() {
 #[test]
 fn initialize_describes_the_sidecar() {
     let mut s = Sidecar::start();
-    let v = s.call(1, "initialize", json!({ "client": "test" }))["result"].clone();
-    assert_eq!(v["protocol"], 1, "{v}");
+    let v = s.call(1, "initialize", json!({}))["result"].clone();
+    assert_eq!(v["protocol"], 2, "{v}");
     assert_eq!(v["version"], env!("CARGO_PKG_VERSION"));
     let has = |list: &Value, x: &str| list.as_array().unwrap().contains(&json!(x));
     for c in ["progress", "progress.scope", "cancel", "jobs.list", "shutdown.cancel"] {
@@ -374,7 +374,7 @@ fn collection_cue_edits_take_an_absolute_master_db_only() {
 fn describe_says_what_each_method_takes_and_returns() {
     let mut s = Sidecar::start();
     let all = s.call(1, "rpc.describe", json!({}))["result"].clone();
-    assert_eq!((&all["protocol"], &all["version"]), (&json!(1), &json!(env!("CARGO_PKG_VERSION"))));
+    assert_eq!((&all["protocol"], &all["version"]), (&json!(2), &json!(env!("CARGO_PKG_VERSION"))));
     let methods = all["methods"].as_array().unwrap();
     let listed = s.call(2, "initialize", json!({}))["result"]["methods"].as_array().unwrap().len();
     assert_eq!(methods.len(), listed, "initialize lists every method rpc.describe does");
@@ -441,6 +441,54 @@ fn the_contract_in_docs_is_current() {
         "docs/rpc/{stale:?} is out of date: the RPC contract changed. Regenerate it with \
          `cargo run -p locallibrary -- rpc --emit-schema apps/locallibrary/docs/rpc` \
          (or LOCALLIBRARY_BLESS=1 cargo test)"
+    );
+}
+
+/// sidecar.md's table of commands and methods has a row for every command `--help` lists (each
+/// page `man` writes for a command without subcommands) and none for a command that's gone, and
+/// names only methods the sidecar has (`rpc --emit-schema`'s list).
+#[test]
+#[cfg_attr(
+    not(all(feature = "account", feature = "peers")),
+    ignore = "sidecar.md describes the default build, which has the account and peers commands"
+)]
+fn the_command_table_in_docs_is_current() {
+    let env = Env::new();
+    let dir = tempfile::tempdir().unwrap();
+    let (man, contract) = (dir.path().join("man"), dir.path().join("rpc"));
+    env.ok(&["man", "--output", path(&man)]);
+    env.ok(&["rpc", "--emit-schema", path(&contract)]);
+    let schema: Value = serde_json::from_str(&std::fs::read_to_string(contract.join("schema.json")).unwrap()).unwrap();
+    let methods: Vec<&str> =
+        schema["methods"].as_array().unwrap().iter().map(|m| m["name"].as_str().unwrap()).collect();
+    // Pages are named for the command's words joined by `-`: `locallibrary-drive-ls.1`.
+    let mut commands: Vec<String> = std::fs::read_dir(&man)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| !std::fs::read_to_string(p).unwrap().contains(".SH SUBCOMMANDS"))
+        .map(|p| p.file_stem().unwrap().to_str().unwrap().trim_start_matches("locallibrary-").to_string())
+        .collect();
+    let docs = std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs/sidecar.md")).unwrap();
+    let table = docs.split("\n## Commands and methods\n").nth(1).expect("sidecar.md has the table");
+    let rows: Vec<(String, Vec<&str>)> = table
+        .lines()
+        .take_while(|l| !l.starts_with("## "))
+        .filter_map(|l| l.strip_prefix("| `"))
+        .map(|l| {
+            let (command, methods) = l.split_once("` | ").expect("a row is | `command` | methods |");
+            (command.replace(' ', "-"), methods.split('`').skip(1).step_by(2).collect())
+        })
+        .collect();
+    let listed: Vec<&str> = rows.iter().map(|(c, _)| c.as_str()).collect();
+    let gone: Vec<&str> = listed.iter().copied().filter(|c| !commands.iter().any(|k| k == c)).collect();
+    commands.retain(|c| !listed.contains(&c.as_str()));
+    commands.sort();
+    let unknown: Vec<&str> =
+        rows.iter().flat_map(|(_, m)| m.iter().copied()).filter(|m| !methods.contains(m)).collect();
+    assert!(
+        commands.is_empty() && gone.is_empty() && unknown.is_empty(),
+        "docs/sidecar.md's table of commands and methods is out of date. Missing commands: {commands:?}. \
+         Commands that are gone: {gone:?}. Methods the sidecar doesn't have: {unknown:?}"
     );
 }
 
@@ -857,6 +905,56 @@ fn errors_say_why_and_what_would_resolve_them() {
     assert_eq!((&anyway["overwrite_archive"], &anyway["left"]), (&json!(true), &json!(a)));
     let plan = s.call(8, "sync.plan", anyway.clone());
     assert!(plan["result"]["plan_id"].is_string(), "{plan}");
+    assert!(s.exit().success());
+}
+
+/// A key a method doesn't take is refused as `invalid_params`, with `fields.path` naming it at the
+/// top of the params or inside them, rather than dropped: a misspelt option can't pass for one
+/// that took. Methods that write still take `overwrite_archive`, an apply by plan id included, and
+/// a method without params takes `{}` or none, as before.
+#[test]
+fn keys_a_method_doesnt_take_are_refused_by_name() {
+    let mut s = Sidecar::start();
+    let root = s.root().to_path_buf();
+    let (a, b) = (demo_drive(&root, "A"), demo_drive(&root, "B"));
+    let refused = |v: &Value, path: &str| {
+        assert_eq!((kind(v), &v["error"]["data"]["fields"]["path"]), (&json!("invalid_params"), &json!(path)), "{v}");
+        assert!(
+            v["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains(&format!("unknown field `{}`", path.rsplit('.').next().unwrap())),
+            "{v}"
+        );
+    };
+    refused(&s.call(1, "tracks.query", json!({ "drive": a, "bogus": 1 })), "bogus");
+    assert!(s.call(2, "tracks.query", json!({ "drive": a }))["result"]["total"].is_u64());
+    let moves = json!([{ "from": 0, "to": 1 }, { "from": 1, "to": 0, "bogus": 1 }]);
+    refused(&s.call(3, "sets.edit", json!({ "set": "x", "moves": moves })), "moves[1].bogus");
+    let delete = json!({ "op": "delete", "cue": "all", "bogus": 1 });
+    refused(&s.call(3, "cues.plan", json!({ "drive": a, "edit": delete })), "edit.bogus");
+    refused(&s.call(4, "edit.plan", json!({ "drive": a, "edits": [], "overwrite_archve": true })), "overwrite_archve");
+    refused(&s.call(5, "sync.plan", json!({ "left": a, "right": b, "keepExtra": true })), "keepExtra");
+    let plan = s.call(6, "edit.plan", json!({ "drive": a, "edits": [], "overwrite_archive": true }));
+    let id = plan["result"]["plan_id"].clone();
+    assert!(id.is_string(), "{plan}");
+    refused(&s.call(7, "edit.apply", json!({ "plan_id": id, "bogus": true })), "bogus");
+    assert!(s.call(8, "edit.apply", json!({ "plan_id": id, "overwrite_archive": false }))["error"].is_null());
+    for method in ["version", "initialize", "jobs.list", "events.unsubscribe"] {
+        refused(&s.call(9, method, json!({ "client": "test" })), "client");
+        assert!(s.call(10, method, json!({}))["error"].is_null(), "{method}");
+        s.write(format!("{}\n", json!({ "jsonrpc": "2.0", "id": 11, "method": method })).as_bytes());
+        assert!(s.reply_to(json!(11))["error"].is_null(), "{method}");
+    }
+    // A method that writes and takes nothing else takes the options alone.
+    refused(&s.call(12, "store.gc.plan", json!({ "client": "test" })), "client");
+    assert_ne!(kind(&s.call(13, "store.gc.plan", json!({ "overwrite_archive": true }))), "invalid_params");
+    // An edit's own keys, and a request for one track's art or several tracks', are named too.
+    let edit = json!({ "op": "delete_playlist", "playlist": "x", "with_trakcs": true });
+    refused(&s.call(14, "edit.plan", json!({ "drive": a, "edits": [edit] })), "edits[0].with_trakcs");
+    refused(&s.call(15, "art.get", json!({ "drive": a, "trak": 1 })), "trak");
+    refused(&s.call(16, "art.path", json!({ "drive": a, "tracks": [1], "bogus": 1 })), "bogus");
+    assert!(s.call(17, "art.get", json!({ "drive": a, "track": 1 }))["error"].is_null());
     assert!(s.exit().success());
 }
 

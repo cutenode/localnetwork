@@ -303,7 +303,7 @@ pub fn run(args: CollectionArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx
 }
 
 /// Apply `plan` (a write of the collection), and say what came of it with `said`.
-fn apply<P: Operation<Request = ()> + serde::Serialize>(
+pub(crate) fn apply<P: Operation<Request = ()> + serde::Serialize>(
     plan: &Planned<P>,
     store: Option<&locallibrary::Store>,
     out: &Output,
@@ -323,7 +323,7 @@ fn undone(r: &CollectionUndoReport) {
 }
 
 /// What a write of the collection came to.
-fn written(w: &CollectionWrite) {
+pub(crate) fn written(w: &CollectionWrite) {
     match (w.written, &w.why) {
         (0, Some(why)) => warn(format!("{} edit(s) still waiting: {why}", w.waiting)),
         (0, None) => warn("nothing written to rekordbox's collection"),

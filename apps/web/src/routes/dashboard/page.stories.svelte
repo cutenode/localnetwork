@@ -5,7 +5,7 @@
 	import type { OnboardingData } from '#lib/onboarding/checklist.ts';
 	import { light } from '#lib/testing/light.ts';
 	import { phone } from '#lib/testing/viewports.ts';
-	import type { ProjectView, Viewer } from '#lib/types.ts';
+	import type { Viewer } from '#lib/types.ts';
 	import Page from './+page.svelte';
 	import { page } from '$app/state';
 
@@ -37,9 +37,6 @@
 		night('c', '2026-12-12', 'Winter Social', 'Planned · Halle 4 · 3 DJs', { tentative: true })
 	];
 
-	// SAFETY: the page only asks whether there are any.
-	const act = { slug: 'neon-tide' } as ProjectView;
-
 	const loading = new Promise<never>(() => {});
 
 	const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
@@ -55,7 +52,6 @@
 		pendingRequests: 0,
 		unread: 0,
 		sections: Promise.resolve(null),
-		projects: Promise.resolve([act]),
 		waiting: needs.length,
 		needs,
 		access: Promise.resolve(access),
@@ -68,7 +64,7 @@
 
 	const quiet = { ...base, waiting: 0, needs: [], access: Promise.resolve([]) };
 
-	const fresh = { ...quiet, summary: { others: null, hasBookings: false }, projects: Promise.resolve([]), nights: { nights: [], more: 0, failed: false }, locallibrary: nothingPublished };
+	const fresh = { ...quiet, summary: { others: null, hasBookings: false }, nights: { nights: [], more: 0, failed: false }, locallibrary: nothingPublished };
 
 	const newAccount = (hasAvatar: boolean): OnboardingData => ({ profile: null, prefill: { name: 'Pat', hasAvatar }, listing: false, follows: false });
 
@@ -135,11 +131,11 @@
 </Story>
 
 <Story name="Loading" asChild>
-	<Page params={{}} form={null} data={{ ...base, needs: loading, access: loading, projects: loading, firstRun: loading, summary: loading, nights: loading, onboarding: loading, locallibrary: loading }} />
+	<Page params={{}} form={null} data={{ ...base, needs: loading, access: loading, firstRun: loading, summary: loading, nights: loading, onboarding: loading, locallibrary: loading }} />
 </Story>
 
 <Story name="Loading on a phone" asChild globals={phone}>
-	<Page params={{}} form={null} data={{ ...base, needs: loading, access: loading, projects: loading, firstRun: loading, summary: loading, nights: loading, onboarding: loading, locallibrary: loading }} />
+	<Page params={{}} form={null} data={{ ...base, needs: loading, access: loading, firstRun: loading, summary: loading, nights: loading, onboarding: loading, locallibrary: loading }} />
 </Story>
 
 <Story name="Some nights didn't load" asChild>

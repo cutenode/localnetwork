@@ -5,6 +5,7 @@ use crate::tui::app::background::Msg;
 use crate::tui::app::testing::*;
 use crate::tui::edits::{COLLECTION_READ_ONLY, Modal};
 use crate::tui::keymap::Act;
+use crate::tui::keymap::Over;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::*;
@@ -547,4 +548,81 @@ fn the_queues_playlist_needs_a_name() {
     }));
     press(&mut app, "\n");
     assert!(app.job.is_none(), "nothing is planned for a name with no parts");
+}
+
+/// With rekordbox's collection open, the palette's analyzer runs on the collection's tracks, from
+/// their audio files where they are, and its column reads what it worked out; writing its keys and
+/// BPMs is planned on the collection's `master.db`, to confirm before anything's written.
+#[test]
+fn the_collection_is_analysed_from_the_palette() {
+    // An analyzer with a key and a BPM, for the palette to offer writing them.
+    plugins_once_with(|manifest| {
+        manifest
+            + "\n[[contributes.analyzers]]\nname = \"heard\"\ntitle = \"Heard\"\nversion = \"1\"\n\
+               fields = { tone = \"string\", tempo = \"number\" }\nroles = { key = \"tone\", bpm = \"tempo\" }\n"
+    });
+    // Loaded before the collection opens, so it reads what analyzers kept: until some job loads
+    // the plugins, no analyzer has a role.
+    crate::plugins::host().unwrap();
+    let (mut app, dir) = blank(View::Library);
+    app.collection_db = Some(master_db(dir.path()));
+    app.handle_msg(Msg::Drives(Vec::new()));
+    wait(&mut app, showing_collection);
+    // With an analyzer that works out keys, what analyzers kept is read as the collection opens
+    // (for the Key and BPM columns). Analysing while that's under way can leave the plugin
+    // unanswered at its hello (see the board's quest on starting a plugin from two threads).
+    wait(&mut app, |a| a.loaded.as_ref().is_some_and(|l| matches!(l.fields, Fields::Read(_))));
+
+    let root = app.action_drive();
+    let items = app.plugin_items(root.as_deref(), &crate::tui::plugins::EVERYWHERE);
+    let run = items.iter().find(|(a, _)| matches!(a, Act::Analyze("echo", "size", _))).map(|(_, i)| i);
+    assert_eq!(run.map(|i| i.unavailable.clone()), Some(None), "offered on the collection");
+    let write = items.iter().find(|(a, _)| matches!(a, Act::ApplyFields("echo", "heard"))).map(|(_, i)| i);
+    assert_eq!(write.map(|i| i.unavailable.clone()), Some(None), "writing is offered on the collection");
+    app.analyze("echo", "size", root, None, Over::Picked);
+    wait(&mut app, |a| a.job.is_none() && last_message(a).contains("analyzed"));
+    let said = last_message(&app).to_string();
+    assert!(said.contains("1 track analyzed") && said.contains("1 failed"), "{said}");
+    assert!(!said.contains("not a rekordbox export"), "{said}");
+
+    app.toggle_field_column(locallibrary::query::FieldName::new("echo.bytes"));
+    wait(&mut app, |a| a.loaded.as_ref().is_some_and(|l| matches!(l.fields, Fields::Read(_))));
+    let l = app.loaded.as_ref().unwrap();
+    let Fields::Read(values) = &l.fields else { unreachable!() };
+    let here = l.library.tracks.iter().find(|t| t.title == "Here").unwrap().id;
+    assert_eq!(values.get(here, "echo.bytes"), Some(&loclib_plugin::FieldValue::Integer(3)));
+
+    // Reanalysing all of them works out again what it kept.
+    app.analyze("echo", "size", app.action_drive(), None, Over::All);
+    wait(&mut app, |a| a.job.is_none() && last_message(a).contains("analyzed"));
+    let said = last_message(&app).to_string();
+    assert!(said.contains("1 track analyzed, 0 already") && said.contains("1 failed"), "{said}");
+
+    // What "heard" worked out for Here, written to the collection: planned, to confirm.
+    let db = app.collection_db.clone().unwrap();
+    rusqlite::Connection::open(&db)
+        .unwrap()
+        .execute_batch(
+            "ALTER TABLE djmdContent ADD COLUMN KeyID TEXT;
+             CREATE TABLE djmdKey (ID TEXT PRIMARY KEY, ScaleName TEXT, Seq INTEGER);
+             INSERT INTO djmdKey VALUES ('1', 'Cm', 1);",
+        )
+        .unwrap();
+    let heard = locallibrary::fields::Analyzer { plugin: "echo".into(), analyzer: "heard".into(), version: "1".into() };
+    let fields =
+        [("tone", loclib_plugin::FieldValue::String("5A".into())), ("tempo", loclib_plugin::FieldValue::Number(124.5))];
+    let store =
+        locallibrary::fields::FieldStore::in_store(&locallibrary::Store::open_or_init(&app.store_root).unwrap());
+    store
+        .put(&dir.path().join("Music/Here.mp3"), &heard, &fields.into_iter().map(|(n, v)| (n.to_string(), v)).collect())
+        .unwrap();
+    let before = std::fs::read(&db).unwrap();
+    let root = app.action_drive().unwrap();
+    app.plan_apply_fields("echo", "heard", root, serde_json::json!({ "fields": ["key", "bpm"], "overwrite": true }));
+    let (operation, first) = confirming(&mut app);
+    assert_eq!(operation, "collection.values", "{first}");
+    let Some(Modal::Confirm(c)) = &app.modal else { unreachable!() };
+    let summary = c.plan.summary().join("\n");
+    assert!(summary.contains("rekordbox's collection") && summary.contains("Here: key Cm, 124.50 BPM"), "{summary}");
+    assert_eq!(std::fs::read(&db).unwrap(), before, "nothing's written before it's confirmed");
 }

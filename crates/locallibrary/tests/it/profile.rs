@@ -72,7 +72,7 @@ fn sessions_on_a_drive_describe_how_it_was_played() {
     let v = build(None, &request(&[&root]));
     let r = &v.report;
 
-    assert_eq!(r.basis, Basis::Sessions);
+    assert_eq!(r.basis, Basis::History);
     assert_eq!(r.sets.count, 2);
     assert_eq!(r.sets.too_short, 1);
     assert_eq!(r.sets.plays, 12);
@@ -110,13 +110,13 @@ fn sessions_on_a_drive_describe_how_it_was_played() {
     assert_eq!(r.signature.transitions[0].sets, 2);
     assert_eq!(r.signature.played.len(), 10);
     assert!(r.summary.headline.contains("Techno"), "{}", r.summary.headline);
-    assert!(r.summary.headline.contains("2 sessions"), "{}", r.summary.headline);
+    assert!(r.summary.headline.contains("2 history lists"), "{}", r.summary.headline);
 
     // The document leaves out artists unless asked, never counts sessions, and never says what
     // was played.
     let doc = serde_json::to_value(&v.document).unwrap();
     assert!(doc.get("artists").is_none());
-    assert_eq!(doc["basis"], "sessions");
+    assert_eq!(doc["basis"], "history");
     assert!(doc.get("sets").is_none(), "{doc}");
     for played in ["headline", "tags", "tempo", "mixing", "keys", "signature"] {
         assert!(doc.get(played).is_none(), "{played}: {doc}");
@@ -190,7 +190,6 @@ fn a_track_a_set_marks_unnamed_is_never_named() {
     api::profile_prefs_update(&store, &pin).unwrap();
 
     let v = build(Some(&store), &request(&[&root]));
-    assert!(v.document.signature.is_none());
     let unnamed: Vec<&str> = v.report.signature.tracks.iter().filter(|t| t.unnamed).map(|t| t.title.as_str()).collect();
     assert_eq!(unnamed, ["A1 - It's In The Eyes"], "it still counts, in the report");
 }
@@ -215,11 +214,8 @@ fn the_document_says_nothing_about_what_was_played() {
         ..Default::default()
     };
     let d = profile::document(&report, &prefs);
-    assert!(d.headline.is_none() && d.tags.is_empty());
-    assert!(d.tempo.is_none() && d.arc.is_none() && d.mixing.is_none() && d.keys.is_none());
-    assert!(d.labels.is_none() && d.signature.is_none() && d.prep.is_none() && d.style.is_none());
     assert!(d.sets.is_some() && d.genres.is_some() && d.artists.is_some() && d.era.is_some());
-    assert!(d.collection.is_some());
+    assert!(d.library.is_some());
 }
 
 #[test]
@@ -237,7 +233,7 @@ fn the_published_profile_is_the_document_in_whole_numbers() {
     assert_eq!(r["$type"], "computer.localnetwork.dj.profile");
     locallibrary::atmosphere::lexicon::validate(locallibrary::atmosphere::lexicon::PROFILE, r).unwrap();
     // No sets declared: sessions are counted in the numbers, never as sets.
-    assert_eq!(r["basis"], "sessions");
+    assert_eq!(r["basis"], "history");
     assert!(r.get("sets").is_none());
     assert_eq!(r["genres"][0]["name"], "Techno");
     assert!(r["genres"][0]["share"].is_i64());
@@ -275,7 +271,7 @@ fn archived_sessions_keep_counting_after_rekordbox_takes_them_off_the_drive() {
     assert!(r.sets.list[0].date.is_none());
     assert_eq!(r.sources.iter().map(|s| s.kind).collect::<Vec<_>>(), ["store", "drive"]);
     // The same tracks from the drive and the store's snapshot are one collection.
-    assert_eq!(r.collection.tracks, 12);
+    assert_eq!(r.library.tracks, 12);
 
     // Without the store, only the drive's list is left.
     let v = build(Some(&store), &ProfileRequest { no_store: true, ..request(&[&root]) });
@@ -325,7 +321,7 @@ fn a_set_on_two_drives_counts_once() {
     let v = build(None, &request(&[&main, &backup]));
     assert_eq!(v.report.sets.count, 2);
     assert_eq!(v.report.sets.plays, 12);
-    assert_eq!(v.report.collection.tracks, 12);
+    assert_eq!(v.report.library.tracks, 12);
     assert_eq!(v.report.sources.len(), 2);
 }
 
@@ -335,10 +331,10 @@ fn a_library_without_sets_is_described_from_its_collection() {
     let root = common::demo_drive(dir.path(), "Demo");
     let v = build(None, &request(&[&root]));
     let r = &v.report;
-    assert_eq!(r.basis, Basis::Collection);
+    assert_eq!(r.basis, Basis::Library);
     assert_eq!(r.sets.count, 0);
     assert!(r.tempo.median.is_some());
-    assert_eq!(r.collection.tracks, 2);
+    assert_eq!(r.library.tracks, 2);
     // Real analysis files: cues and phrase mood were read, nothing played or not.
     let prep = r.prep.as_ref().expect("cue statistics");
     assert_eq!(prep.tracks, 2);
@@ -380,7 +376,7 @@ fn declared_sets_are_the_sets() {
     let store = Store::open_or_init(dir.path().join("store")).unwrap();
     // Without sets, the practice session counts as much as anything else.
     let v = build(Some(&store), &request(&[&root]));
-    assert_eq!((v.report.basis, v.report.sets.count), (Basis::Sessions, 3));
+    assert_eq!((v.report.basis, v.report.sets.count), (Basis::History, 3));
 
     let book = declare(
         &store,
@@ -485,7 +481,7 @@ fn sets_are_taken_by_the_day_they_were_played() {
     assert_eq!(names(Some("2026"), None), (Basis::Plays, vec!["Autumn".to_string(), "Spring".into()]));
     assert_eq!(names(None, Some("2025")), (Basis::Plays, vec!["NYE".to_string()]));
     assert_eq!(names(Some("2026-03"), Some("2026-03")), (Basis::Plays, vec!["Spring".to_string()]));
-    assert_eq!(names(Some("2027"), None), (Basis::Collection, Vec::new()));
+    assert_eq!(names(Some("2027"), None), (Basis::Library, Vec::new()));
 }
 
 /// Sessions stand in for sets in the numbers, but the document never counts them: no sets
@@ -495,7 +491,7 @@ fn sessions_are_never_counted_in_public() {
     let dir = tempfile::tempdir().unwrap();
     let root = club_drive(dir.path(), "Main");
     let mut report = build(None, &request(&[&root])).report;
-    assert_eq!(report.basis, Basis::Sessions);
+    assert_eq!(report.basis, Basis::History);
     report.summary.tags = [("rarely_repeats", "Rarely repeats tracks"), ("harmonic", "Mixes in key")]
         .iter()
         .map(|(id, label)| profile::Tag { id, label: label.to_string(), why: String::new() })
@@ -507,7 +503,6 @@ fn sessions_are_never_counted_in_public() {
     };
     let d = profile::document(&report, &all);
     assert!(d.sets.is_none());
-    assert!(d.tags.is_empty() && d.headline.is_none());
 
     // The same numbers from declared sets are counted.
     report.basis = Basis::Plays;
@@ -600,7 +595,7 @@ fn a_profile_stands_in_the_sessions_sets_finds() {
     book.save(&store).unwrap();
 
     let r = build(Some(&store), &request(&[&root])).report;
-    assert_eq!(r.basis, Basis::Sessions);
+    assert_eq!(r.basis, Basis::History);
     let want: Vec<&sets::Session> =
         found.iter().filter(|s| s.id != dismissed && s.tracks.len() >= profile::DEFAULT_MIN_SET_TRACKS).collect();
     let ids = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();

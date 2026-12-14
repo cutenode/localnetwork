@@ -66,6 +66,46 @@ locallibrary playlist new Home Archive --folder"
         #[command(flatten)]
         dry: DryRun,
     },
+    /// Share a playlist on your Atmosphere account, where anyone can read it, or publish it as your
+    /// Picks. Sharing it again replaces it
+    #[cfg(feature = "account")]
+    #[command(after_long_help = "Examples:\n  locallibrary playlist publish Home \"Sets/Warm-up\"\n  \
+locallibrary playlist publish Home Picks --picks")]
+    Publish {
+        #[arg(help = LIBRARY_HELP)]
+        drive: String,
+        /// The playlist (path like Folder/Name, or a unique name)
+        playlist: String,
+        /// Publish its tracks as your Picks, replacing the ones published
+        #[arg(long)]
+        picks: bool,
+        /// Show what would be published without publishing
+        #[arg(long)]
+        dry_run: bool,
+        #[command(flatten)]
+        browser: crate::browser::BrowserArgs,
+    },
+    /// Take down a playlist you shared, or your Picks. A playlist renamed or deleted since, or shared
+    /// from another computer, goes by the at:// URI it was published at
+    #[cfg(feature = "account")]
+    #[command(after_long_help = "Examples:\n  locallibrary playlist unpublish Home \"Sets/Warm-up\"\n  \
+locallibrary playlist unpublish at://did:plc:abc123/computer.localnetwork.dj.playlist/3f2a9c1d0b7e4a65\n  \
+locallibrary playlist unpublish --picks")]
+    Unpublish {
+        /// The library or drive the playlist is in, or the at:// URI it was published at
+        #[arg(value_name = "DRIVE", required_unless_present = "picks")]
+        drive: Option<String>,
+        /// The playlist (path like Folder/Name, or a unique name)
+        playlist: Option<String>,
+        /// Take down your Picks
+        #[arg(long, conflicts_with_all = ["drive", "playlist"])]
+        picks: bool,
+        /// Show what would be taken down without taking it down
+        #[arg(long)]
+        dry_run: bool,
+        #[command(flatten)]
+        browser: crate::browser::BrowserArgs,
+    },
     /// Rename a playlist or folder
     Rename {
         #[arg(help = LIBRARY_HELP)]
@@ -531,16 +571,6 @@ pub enum EditsCommand {
     },
 }
 
-fn selector(select: &SelectArgs) -> Result<TrackSelector> {
-    let s = select.selector();
-    if s.is_empty() {
-        return Err(crate::jobs_cmd::usage(
-            "say which tracks: --track, --query, --filter, --playlist, --album, --path or --history",
-        ));
-    }
-    Ok(s)
-}
-
 /// Plan, show, confirm and apply edits on a drive.
 pub fn run_edits(drive: String, edits: Vec<Edit>, dry_run: bool, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let req = EditRequest { drive, edits, options: EditOptions::default() };
@@ -662,7 +692,8 @@ pub fn tree(drive: Option<String>, out: Output) -> Result<ExitCode> {
     Ok(outcome.exit())
 }
 
-pub fn playlist(args: PlaylistArgs, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
+#[cfg_attr(not(feature = "account"), expect(unused_variables, reason = "only publishing reads the vault path"))]
+pub fn playlist(args: PlaylistArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let command = match (args.command, args.drive) {
         (Some(c), _) => c,
         (None, Some(drive)) => {
@@ -673,6 +704,21 @@ pub fn playlist(args: PlaylistArgs, out: Output, ctx: &Ctx<'_>) -> Result<ExitCo
     };
     let (drive, edits, dry) = match command {
         PlaylistCommand::Ls { drive } => return tree(drive, out),
+        #[cfg(feature = "account")]
+        PlaylistCommand::Publish { drive, playlist, picks, dry_run, browser } => {
+            let req = api::PlaylistPublishRequest { library: drive.into(), playlist, picks };
+            return crate::publish_cmd::playlist_publish(store, &req, dry_run, browser, out, ctx);
+        }
+        #[cfg(feature = "account")]
+        PlaylistCommand::Unpublish { drive, playlist, picks, dry_run, browser } => {
+            // An at:// URI alone names the playlist: it stands where the drive would.
+            let (drive, playlist) = match (drive, playlist) {
+                (Some(uri), None) if uri.starts_with("at://") => (None, Some(uri)),
+                named => named,
+            };
+            let req = api::PlaylistUnpublishRequest { drive, playlist, picks };
+            return crate::publish_cmd::playlist_unpublish(store, &req, dry_run, browser, out, ctx);
+        }
         PlaylistCommand::New { drive, path, folder, select, dry } => {
             let mut edits = vec![Edit::CreatePlaylist { path: path.clone(), folder }];
             if !select.selector().is_empty() {
@@ -713,7 +759,7 @@ pub fn playlist(args: PlaylistArgs, out: Output, ctx: &Ctx<'_>) -> Result<ExitCo
             (drive, vec![Edit::DeletePlaylist { playlist, with_tracks }], dry)
         }
         PlaylistCommand::Add { drive, playlist, select, position, sort, allow_repeats, dry } => {
-            let tracks = selector(&select)?;
+            let tracks = select.required()?;
             (drive, vec![Edit::AddTracks { playlist, tracks, position, sort, allow_repeats }], dry)
         }
         PlaylistCommand::Remove { drive, playlist, select, positions, dry } => {
@@ -773,11 +819,11 @@ pub fn track(args: TrackArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
     };
     let (drive, edits, dry) = match command {
         TrackCommand::Set { drive, select, fields, dry } => {
-            let tracks = selector(&select)?;
+            let tracks = select.required()?;
             (drive, vec![Edit::EditTracks { tracks, fields: fields.fields() }], dry)
         }
         TrackCommand::Rm { drive, select, keep_files, dry } => {
-            (drive, vec![Edit::DeleteTracks { tracks: selector(&select)?, keep_files }], dry)
+            (drive, vec![Edit::DeleteTracks { tracks: select.required()?, keep_files }], dry)
         }
         TrackCommand::Replace { drive, duplicate, keep, keep_duplicate, dry } => {
             let one = |id| TrackSelector { ids: vec![id], ..Default::default() };
@@ -795,7 +841,7 @@ pub fn track(args: TrackArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
             return crate::upgrade_cmd::run(drive, options, dry.dry_run, out, ctx);
         }
         TrackCommand::Show { drive, select } => {
-            let req = api::TrackDetailsRequest { library: drive.clone().into(), tracks: selector(&select)? };
+            let req = api::TrackDetailsRequest { library: drive.clone().into(), tracks: select.required()? };
             let list = api::track_details(&req)?;
             // What analyzer plugins worked out for them, and their panels, with each one's details.
             let ids: Vec<u32> = list.iter().map(|d| d.track.id).collect();

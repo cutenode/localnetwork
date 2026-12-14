@@ -72,8 +72,8 @@ pub(super) struct LoginArgs {
     /// without one)
     #[arg(long)]
     session_file: bool,
-    /// Also allow publishing your My Settings, profile and sets (those three record types, nothing
-    /// else); publishing asks for this when it's needed
+    /// Also allow publishing and taking down your My Settings, profile, sets, recordings, Picks, shared
+    /// playlists and locks, and nothing else; publishing asks for this when it's needed
     #[arg(long)]
     publish: bool,
     /// Also allow this scope (repeatable), as AT Protocol permissions write one: repo:NSID lets a
@@ -342,7 +342,7 @@ fn render_details(a: &AccountInfo) {
     let known = |s: &String| {
         [
             &atmosphere::DEFAULT_SCOPES[..],
-            &[atmosphere::REPORT_SCOPE, atmosphere::UPLOAD_SCOPE],
+            &[atmosphere::REPORT_SCOPE, atmosphere::UPLOAD_SCOPE, atmosphere::KEYBINDS_SCOPE],
             &atmosphere::PUBLISH_SCOPES,
         ]
         .concat()

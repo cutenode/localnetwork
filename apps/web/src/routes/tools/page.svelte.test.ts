@@ -5,11 +5,11 @@ import ToolsPage from './+page.svelte';
 import ToolPage from './[tool]/+page.svelte';
 import GuidePage from './[tool]/docs/[page]/+page.svelte';
 import HotCues, { LETTERS } from '#lib/components/tools/HotCues.svelte';
-import { hotkeyTarget, setHotkeysEnabled } from '#lib/hotkeys.svelte.ts';
+import { hotkeyTarget } from '#lib/hotkeys.svelte.ts';
 import { PAGE_META } from '#lib/testing/page-meta.ts';
 import { capture, cues, track } from '#lib/testing/tools.ts';
 import { demoTrack, tools } from '#lib/tools/index.ts';
-import type { Cue } from '#lib/tools/types.ts';
+import type { Cue, InstallGuide } from '#lib/tools/types.ts';
 // Which row holds the tabs, and which capture is showing, is down to the site's classes.
 import '../layout.css';
 
@@ -89,25 +89,18 @@ describe('/tools', () => {
 		await expect.element(deck.getByRole('tab', { name: 'A Sync' })).toHaveAttribute('aria-selected', 'true');
 	});
 
-	it('picks a cue by its number with nothing focused, and leaves the keys alone while typing or with shortcuts off', async () => {
+	it('picks a cue by its number only while focus is in its widget, and leaves digits typed elsewhere alone', async () => {
 		await renderTools();
 		const deck = page.getByRole('region', { name: 'localthing' });
 
+		// Nothing focused: the digit isn't the widget's.
 		await userEvent.keyboard('3');
-		await expect.element(deck.getByRole('tab', { name: 'C Check' })).toHaveAttribute('aria-selected', 'true');
-		await expect.element(deck.getByText('Checks drives before a set.')).toBeVisible();
-		// Past the last cue: nothing moves.
-		await userEvent.keyboard('9');
-		await expect.element(deck.getByRole('tab', { name: 'C Check' })).toHaveAttribute('aria-selected', 'true');
+		await expect.element(deck.getByRole('tab', { name: 'A Sync' })).toHaveAttribute('aria-selected', 'true');
 
-		setHotkeysEnabled(false);
-
-		try {
-			await userEvent.keyboard('1');
-			await expect.element(deck.getByRole('tab', { name: 'C Check' })).toHaveAttribute('aria-selected', 'true');
-		} finally {
-			setHotkeysEnabled(true);
-		}
+		// In the other tool's menu.
+		page.getByRole('region', { name: 'localother' }).getByRole('tab').first().element().focus();
+		await userEvent.keyboard('2');
+		await expect.element(deck.getByRole('tab', { name: 'A Sync' })).toHaveAttribute('aria-selected', 'true');
 
 		const field = document.createElement('input');
 
@@ -116,11 +109,19 @@ describe('/tools', () => {
 		try {
 			field.focus();
 			await userEvent.keyboard('2');
-			await expect.element(deck.getByRole('tab', { name: 'C Check' })).toHaveAttribute('aria-selected', 'true');
+			await expect.element(deck.getByRole('tab', { name: 'A Sync' })).toHaveAttribute('aria-selected', 'true');
 			expect(field.value).toBe('2');
 		} finally {
 			field.remove();
 		}
+
+		deck.getByRole('tabpanel').element().focus();
+		await userEvent.keyboard('3');
+		await expect.element(deck.getByRole('tab', { name: 'C Check' })).toHaveAttribute('aria-selected', 'true');
+		await expect.element(deck.getByText('Checks drives before a set.')).toBeVisible();
+		// Past the last cue: nothing moves.
+		await userEvent.keyboard('9');
+		await expect.element(deck.getByRole('tab', { name: 'C Check' })).toHaveAttribute('aria-selected', 'true');
 	});
 
 	it("shows a SoundCloud tool as its own menu, in the menu's order, with its marks apart", async () => {
@@ -158,8 +159,9 @@ describe('/tools', () => {
 const toolData = ({
 	id = 'localthing',
 	list = cues,
-	analysis = track
-}: { id?: string; list?: [Cue, ...Cue[]]; analysis?: Partial<typeof track> } = {}) => ({
+	analysis = track,
+	ready
+}: { id?: string; list?: [Cue, ...Cue[]]; analysis?: Partial<typeof track>; ready?: InstallGuide } = {}) => ({
 	...layout,
 	tool: {
 		id,
@@ -169,8 +171,11 @@ const toolData = ({
 		summary: 'It does the thing well.',
 		cues: list,
 		install: {
-			note: "There's no download yet.",
-			steps: [{ text: 'Build it.', command: 'cargo install localthing' }, { text: 'Open it.' }]
+			ready,
+			source: {
+				note: "There's no download yet.",
+				steps: [{ text: 'Build it.', command: 'cargo install localthing' }, { text: 'Open it.' }]
+			}
 		}
 	},
 	track: { ...track, ...analysis },
@@ -433,6 +438,40 @@ describe('/tools/[tool]', () => {
 			.element(nav.getByRole('link', { name: 'Installing localthing', includeHidden: true }))
 			.toHaveAttribute('href', '/tools/localthing/docs/install');
 	});
+
+	it('leads with the ready-made way, then building from source', async () => {
+		const ready = {
+			note: 'Version 1.0.0.',
+			steps: [
+				{
+					text: 'Get it from the store.',
+					link: { href: 'https://store.test/localthing', label: 'localthing in the store' }
+				}
+			]
+		};
+
+		await render(ToolPage, { params: { tool: 'localthing' }, form, data: toolData({ ready }) });
+		const install = page.getByRole('region', { name: 'Install' });
+		await expect.element(install.getByText('Version 1.0.0.')).toBeInTheDocument();
+		await expect
+			.element(install.getByRole('link', { name: 'localthing in the store' }))
+			.toHaveAttribute('href', 'https://store.test/localthing');
+		await expect.element(install.getByRole('heading', { name: 'Or build it from source' })).toBeInTheDocument();
+		await expect.element(install.getByText('cargo install localthing')).toBeInTheDocument();
+
+		const steps = install
+			.getByRole('listitem')
+			.elements()
+			.map((item) => item.textContent);
+
+		expect(steps[0]).toContain('Get it from the store.');
+		expect(steps[1]).toContain('Build it.');
+	});
+
+	it('has no source heading while building from source is the only way', async () => {
+		await renderTool();
+		await expect.element(page.getByRole('heading', { name: 'Or build it from source' })).not.toBeInTheDocument();
+	});
 });
 
 describe('every tool', () => {
@@ -602,7 +641,7 @@ describe('/tools/[tool] header', () => {
 					tagline: 'Does a thing.',
 					summary: 'It does the thing well.',
 					cues,
-					install: { steps: [{ text: 'Build it.' }] },
+					install: { source: { steps: [{ text: 'Build it.' }] } },
 					status: 'Free. No download yet.'
 				},
 				track,

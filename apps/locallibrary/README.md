@@ -27,8 +27,7 @@ you can browse your library and listen to it the way a CDJ shows it.
 
 ## Install
 
-There's no ready-made download yet. Until the first release, you build it on your own computer.
-On a Mac:
+There's no ready-made download yet. Until there is, you build it on your own computer. On a Mac:
 
 1. Install Apple's command line tools, which include `git` and what Rust needs to build. If
    they're already installed, this says so.
@@ -57,8 +56,8 @@ On a Mac:
    locallibrary --version
    ```
 
-Once there's a release, it will be one command (or `brew install cutenode/tap/locallibrary`).
-[Installing locallibrary](docs/install.md) covers both ways, Linux and Windows, and tab
+From locallibrary 0.1.0 on it will be one command (or `brew install cutenode/tap/locallibrary`).
+[Installing locallibrary](docs/install.md) covers Linux, Windows, the build's features and tab
 completion for your shell.
 
 ## Getting started
@@ -464,7 +463,7 @@ flowchart TD
     hub --> collection["collection<br/>info, tracks, playlists, export, diff,<br/>and the rekordbox-backup plugin's backup, backups, verify"]
     hub --> export["export<br/>M3U8, CSV, text or a plugin's format"]
     hub --> xml["xml<br/>rekordbox XML"]
-    hub --> analyze["analyze<br/>run plugins' analyzers"]
+    hub --> analyze["analyze<br/>run plugins' analyzers,<br/>on a drive or the collection"]
     tracks ~~~ collection
     library ~~~ export
     store ~~~ xml
@@ -480,7 +479,7 @@ The commands that change what's on a drive.
 ```mermaid
 flowchart TD
     hub["Editing"]
-    hub --> playlist["playlist<br/>ls, new, rename, move, delete, add, remove, reorder, sort, dedupe, order, fill, unfiled, import"]
+    hub --> playlist["playlist<br/>ls, new, rename, move, delete, add, remove, reorder, sort, dedupe, order, fill, unfiled, import, publish, unpublish"]
     hub --> track["track<br/>set, rm, replace, dedupe, relocate, upgrade, show, fetch, matches"]
     hub --> tags["tags<br/>list, add, untag, rename, delete"]
     hub --> cues["cues<br/>list, set, rename, colour, rm, copy, auto"]
@@ -489,7 +488,7 @@ flowchart TD
     hub --> smart["smart<br/>list, add, rm, apply"]
     hub --> whole["Whole libraries<br/>merge, pack, convert"]
     hub --> clean["clean<br/>the demos plugin's operation"]
-    hub --> settings["settings<br/>schema, base, set, unset, show, apply, export, import, publish"]
+    hub --> settings["settings<br/>schema, base, set, unset, show, apply, export, import, publish, unpublish"]
     playlist ~~~ art
     track ~~~ edits
     tags ~~~ smart
@@ -510,7 +509,7 @@ flowchart TD
     hub --> plays["plays<br/>lists, stats, export, import"]
     hub --> sets["sets<br/>list, show, new, edit, delete, suggest, export, played, playlist, publish"]
     hub --> mix["mix<br/>which tracks a recording plays"]
-    hub --> profile["profile<br/>show, document, publish, sections, include, exclude, default-sections, pin, unpin, hide, unhide, alias, collab, headline, precision, prefs, reset"]
+    hub --> profile["profile<br/>show, document, publish, unpublish, sections, include, exclude, default-sections, pin, unpin, hide, unhide, alias, collab, headline, precision, prefs, reset"]
     hub --> players["players<br/>show, set, clear, models"]
     plays ~~~ profile
     sets ~~~ players
@@ -526,7 +525,7 @@ The rest of the command tree, with the commands the help leaves out.
 flowchart TD
     hub["Other"]
     hub --> account["account<br/>status, login, logout, flags, TARGET status, TARGET sign-in, TARGET sign-out, TARGET restore"]
-    hub --> plugin["plugin<br/>list, info, settings, access, roles, checks, providers, check"]
+    hub --> plugin["plugin<br/>list, info, settings, access, roles, checks, providers, try"]
     hub --> misc["bug, completions, help"]
     hub --> more["import, analysis bench"]
     hub --> rpc["Not in the help<br/>rpc, man, drive list, plugin serve, account client-metadata"]

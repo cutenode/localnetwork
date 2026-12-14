@@ -30,10 +30,8 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install --profile minimal
-      # Only main saves its cache (see locallibrary-ci.yml).
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # No rust-cache: its 1 GB pushed main's other caches out of the repository's 10 GB, and a
+      # pull request's next run skips this job once it passed on the same inputs (LOC-1314).
       # The CLI's default features include the player's audio output, which needs ALSA.
       - uses: ./.github/actions/apt-packages
         with:
@@ -42,8 +40,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/web-install
       - run: pnpm --filter localnetwork fixtures:mix
       - name: The checked-in fixture is current
         run: git diff --exit-code -I '"analysedAt"' -- apps/web/src/lib/mix/fixtures

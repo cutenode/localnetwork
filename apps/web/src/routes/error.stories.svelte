@@ -12,7 +12,7 @@
 	const { Story } = defineMeta({ title: 'Patterns/Error page', component: ErrorPage, parameters: { layout: 'fullscreen' } });
 
 	const at = (status: number, message: string, title?: string) => () => {
-		page.url = new URL('https://localnetwork.computer/projects/nobody');
+		page.url = new URL('https://localnetwork.computer/@nobody.test');
 		page.status = status;
 		page.error = { status, message, title, requestId: 'req-3f2a' };
 	};

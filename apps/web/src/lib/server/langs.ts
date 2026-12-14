@@ -1,4 +1,4 @@
-import type { BasicsSection, PerformerSection, ProjectDetails } from '#lib/types.ts';
+import type { BasicsSection, BookingDetails, PerformerSection } from '#lib/types.ts';
 
 /**
  * A record's prose, the fields its `langs` is about: what someone wrote in sentences, like a bio or a message, and not
@@ -24,14 +24,14 @@ export const editedLangs = (
 	langs: string[] | undefined
 ) => withLangs(text, before && JSON.stringify(text) === JSON.stringify(before.text) ? before.langs : langs);
 
-/** The prose of a profile's, act's or party's sections, or a project profile's, which has the same fields. */
+/** The prose of a profile's, act's or party's sections. */
 export const sectionsText = (
 	basics: Pick<BasicsSection, 'bio'> | undefined,
 	performer?: Pick<PerformerSection, 'lookingFor' | 'travel'>
 ): Text => [basics?.bio, performer?.lookingFor, performer?.travel?.notes];
 
-/** The prose of a project's or performer's private booking details. */
-export const detailsText = (details: ProjectDetails | null | undefined): Text => [
+/** The prose of a performer's private booking details. */
+export const detailsText = (details: BookingDetails | null | undefined): Text => [
 	details?.rateNotes,
 	details?.techRider,
 	details?.hospitality

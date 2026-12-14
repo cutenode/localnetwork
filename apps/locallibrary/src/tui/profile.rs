@@ -31,8 +31,15 @@ pub(super) const PROFILE: [Scope; 2] = [Scope::Profile, Scope::Global];
 
 /// The sections the view lists: the ones that can be published ([`Section::publishable`]).
 /// What only describes plays (tempo, keys, mixing…) stays out of this view.
-pub const SECTIONS: [Section; 6] =
-    [Section::Sets, Section::Energy, Section::Genres, Section::Artists, Section::Era, Section::Collection];
+pub const SECTIONS: [Section; 7] = [
+    Section::Sets,
+    Section::Energy,
+    Section::Genres,
+    Section::Artists,
+    Section::Era,
+    Section::Library,
+    Section::Players,
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pane {
@@ -499,15 +506,16 @@ fn stat(r: &ProfileReport, s: Section) -> String {
         Section::Genres => r.genres.top.first().map(|g| g.name.clone()).unwrap_or_default(),
         Section::Artists => r.artists.distinct.to_string(),
         Section::Era => r.era.median_year.map(|y| y.to_string()).unwrap_or_default(),
-        Section::Collection => r.collection.tracks.to_string(),
+        Section::Library => r.library.tracks.to_string(),
+        Section::Players => r.players.len().to_string(),
         _ => String::new(),
     }
 }
 
-/// The line at the top: an overview of the collection (and how many sets), counted as the
+/// The line at the top: an overview of the library (and how many sets), counted as the
 /// sections count it. It's for the DJ; the document has no summary.
 fn overview(r: &ProfileReport) -> String {
-    let mut parts = vec![plural(r.collection.tracks, "track")];
+    let mut parts = vec![plural(r.library.tracks, "track")];
     if r.genres.distinct > 0 {
         parts.push(plural(r.genres.distinct, "genre"));
     }
@@ -519,7 +527,7 @@ fn overview(r: &ProfileReport) -> String {
         (Some(a), _) => parts.push(format!("released {a}")),
         _ => {}
     }
-    if r.basis != Basis::Collection && r.sets.count > 0 {
+    if r.basis != Basis::Library && r.sets.count > 0 {
         parts.push(plural(r.sets.count, r.basis.unit()));
     }
     parts.join(" · ")
@@ -547,7 +555,7 @@ fn draw_tab(f: &mut Frame, t: &mut ProfileTab, area: Rect) {
                 _ => vec![
                     Line::raw(""),
                     Line::styled(status.unwrap_or_else(|| "Building profile…".into()), bold(theme::current().text)),
-                    Line::styled("Reading your collection, its analysis and your sets", dim()),
+                    Line::styled("Reading your library, its analysis and your sets", dim()),
                 ],
             };
             let p = Paragraph::new(lines).alignment(Alignment::Center).block(block(title("Profile", true), true));
@@ -618,7 +626,7 @@ fn draw_tab(f: &mut Frame, t: &mut ProfileTab, area: Rect) {
     f.render_widget(b, detail);
     let [reveal, body] = Layout::vertical([Constraint::Length(2), Constraint::Min(0)]).areas(inner);
     let reveal_text = match (r.basis.publishes(section), on) {
-        (false, _) => "Sessions aren't published. With sets declared, this shows ",
+        (false, _) => "History lists aren't published. With sets declared, this shows ",
         (true, true) => "Published, this shows ",
         (true, false) => "Published, this would show ",
     };
@@ -643,7 +651,11 @@ fn draw_tab(f: &mut Frame, t: &mut ProfileTab, area: Rect) {
             return draw_ranked(f, v, section, &mut t.rows, detail_focused, body);
         }
         Section::Era => era_lines(r, w),
-        Section::Collection => collection_lines(r),
+        Section::Library => library_lines(r),
+        Section::Players if r.players.is_empty() => {
+            vec![note("No players yet: locallibrary players set remembers them")]
+        }
+        Section::Players => r.players.iter().map(|m| Line::styled(m.clone(), text())).collect(),
         // Not in SECTIONS.
         _ => Vec::new(),
     };
@@ -664,20 +676,20 @@ fn draw_sets(f: &mut Frame, r: &ProfileReport, rows: &mut TableState, focused: b
         ),
     ])];
     let mut notes = Vec::new();
-    if r.basis == Basis::Sessions {
+    if r.basis == Basis::History {
         notes.push("no sets declared (locallibrary sets new --from ID declares one)".to_string());
     }
     if s.not_archived > 0 {
         notes.push(format!("{} only on a drive (pull archives them)", s.not_archived));
     }
     if s.too_short > 0 {
-        notes.push(format!("{} left out", plural(s.too_short, "shorter session")));
+        notes.push(format!("{} left out", plural(s.too_short, "shorter history list")));
     }
     head.push(note(notes.join(" · ")));
     let [h, table] = Layout::vertical([Constraint::Length(2), Constraint::Min(0)]).areas(area);
     f.render_widget(Paragraph::new(head), h);
     if s.list.is_empty() {
-        f.render_widget(Paragraph::new(note("No sets declared, and no sessions with enough tracks.")), table);
+        f.render_widget(Paragraph::new(note("No sets declared, and no history lists with enough tracks.")), table);
         return;
     }
     let data: Vec<Row> = s
@@ -701,8 +713,8 @@ fn draw_sets(f: &mut Frame, r: &ProfileReport, rows: &mut TableState, focused: b
         })
         .collect();
     let header = match r.basis {
-        Basis::Sessions => ["First seen", "Session", "Tracks", "BPM", "In key", "Drive", "Id"],
-        Basis::Plays | Basis::Collection => ["Date", "Set", "Tracks", "BPM", "In key", "Where", "Id"],
+        Basis::History => ["First seen", "History list", "Tracks", "BPM", "In key", "Drive", "Id"],
+        Basis::Plays | Basis::Library => ["Date", "Set", "Tracks", "BPM", "In key", "Where", "Id"],
     };
     let t = Table::new(
         data,
@@ -734,7 +746,7 @@ fn energy_lines(r: &ProfileReport, w: usize) -> Vec<Line<'static>> {
     };
     let bw = w.saturating_sub(16).clamp(10, 40);
     let mut lines = vec![
-        note(format!("rekordbox's phrase-analysis mood, {} tracks in your collection", e.tracks)),
+        note(format!("rekordbox's phrase-analysis mood, {} tracks in your library", e.tracks)),
         Line::raw(""),
         bar_line("high", 6, e.high, bw, theme::current().accent, pct(e.high)),
         bar_line("mid", 6, e.mid, bw, theme::current().secondary, pct(e.mid)),
@@ -755,7 +767,7 @@ fn energy_lines(r: &ProfileReport, w: usize) -> Vec<Line<'static>> {
 fn draw_ranked(f: &mut Frame, v: &ProfileView, s: Section, rows: &mut TableState, focused: bool, area: Rect) {
     let r = &v.report;
     let ranked: &RankedSection = if s == Section::Genres { &r.genres } else { &r.artists };
-    let noun = "tracks in your collection";
+    let noun = "tracks in your library";
     let hint = match s {
         Section::Artists => " · h hides an artist everywhere",
         Section::Genres => " · locallibrary profile alias spells a genre your way",
@@ -816,7 +828,7 @@ fn era_lines(r: &ProfileReport, w: usize) -> Vec<Line<'static>> {
             Span::styled(format!("median {}", e.median_year.unwrap_or(0)), bold(theme::current().info)),
             Span::styled(
                 format!(
-                    " ({}–{}) · {} released this year or last, of {} tracks in your collection",
+                    " ({}–{}) · {} released this year or last, of {} tracks in your library",
                     e.oldest.unwrap_or(0),
                     e.newest.unwrap_or(0),
                     opt_pct(e.recent_share),
@@ -842,8 +854,8 @@ fn era_lines(r: &ProfileReport, w: usize) -> Vec<Line<'static>> {
     lines
 }
 
-fn collection_lines(r: &ProfileReport) -> Vec<Line<'static>> {
-    let c = &r.collection;
+fn library_lines(r: &ProfileReport) -> Vec<Line<'static>> {
+    let c = &r.library;
     let row = |k: &str, v: String| Line::from(vec![Span::styled(fit(k, 20), dim()), Span::styled(v, text())]);
     let mut lines = vec![
         row("Tracks", c.tracks.to_string()),
@@ -852,7 +864,7 @@ fn collection_lines(r: &ProfileReport) -> Vec<Line<'static>> {
         row("Colour-tagged", opt_pct(c.coloured_share)),
     ];
     if let Some(p) = c.played_share {
-        lines.push(row(&format!("Played in a {}", r.basis.unit()), pct(p)));
+        lines.push(row(&format!("In a {}", r.basis.unit()), pct(p)));
     }
     if c.duplicate_files > 0 {
         lines.push(Line::raw(""));

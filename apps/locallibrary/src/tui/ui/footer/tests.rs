@@ -1,9 +1,8 @@
 use hegel::generators as gs;
 use ratatui::buffer::Buffer;
-use ratatui::crossterm::event::KeyCode;
 
 use super::*;
-use crate::tui::app::testing::{app_with, blank, job, key, library, press};
+use crate::tui::app::testing::{app_with, blank, ctrl_c, job, library, press};
 
 /// The footer `width` wide, as its two rows of text.
 fn rows(app: &mut App, width: u16) -> (String, String) {
@@ -56,13 +55,13 @@ fn a_chip_says_when_keys_mean_something_else() {
     assert_eq!(Footer::of(&mut app, 120).mode, Some("SEARCH"));
 }
 
-/// After one esc with nothing open, the keys row says a second quits.
+/// After one ctrl-c, the keys row says a second quits.
 #[test]
-fn one_esc_says_a_second_quits() {
+fn one_ctrl_c_says_a_second_quits() {
     let (mut app, _dir) = app_with(library());
-    key(&mut app, KeyCode::Esc);
+    ctrl_c(&mut app);
     let (_, keys) = rows(&mut app, 80);
-    assert_eq!(keys.trim(), "esc again to quit");
+    assert_eq!(keys.trim(), "ctrl-c again to quit");
 }
 
 /// The status row: what's under way on the left with how to stop it, where things are on the
@@ -130,4 +129,41 @@ fn with_no_hints_the_help_stays_unless_turned_off() {
     app.perform(Act::HelpHint(false), None);
     let (_, keys) = rows(&mut app, 80);
     assert_eq!(keys.trim(), "");
+}
+
+/// The status row with work under way (the status being read), `ms` into the player's run.
+fn busy_at(app: &mut App, ms: u64) -> String {
+    app.started = std::time::Instant::now() - std::time::Duration::from_millis(ms);
+    rows(app, 120).0
+}
+
+/// With reduced motion, work under way is marked with a still mark that's the same however long
+/// the player has run.
+#[hegel::test(test_cases = 20)]
+fn prop_reduced_motion_holds_the_busy_mark_still(tc: hegel::TestCase) {
+    theme::set_test_reduced_motion(true);
+    let (mut app, _dir) = blank(View::Library);
+    app.status_loading = true;
+    let [a, b] = [(); 2].map(|_| tc.draw(gs::integers::<u64>().max_value(60_000)));
+    let (first, second) = (busy_at(&mut app, a), busy_at(&mut app, b));
+    theme::set_test_reduced_motion(false);
+    assert!(first.trim_start().starts_with(&format!("{} ", icons::BUSY.get())), "{first:?}");
+    assert_eq!(first, second, "at {a} ms and {b} ms");
+}
+
+/// Without reduced motion, the mark spins: a turn of the spinner shows more than one frame.
+#[test]
+fn the_busy_mark_spins() {
+    let (mut app, _dir) = blank(View::Library);
+    app.status_loading = true;
+    let frames = icons::spinner();
+    // Halfway into each of a turn's frames, at 12 a second.
+    let mut shown: Vec<&str> = (0..frames.len() as u64)
+        .map(|i| {
+            let status = busy_at(&mut app, i * 1000 / 12 + 40);
+            *frames.iter().find(|f| status.trim_start().starts_with(*f)).unwrap_or_else(|| panic!("{status:?}"))
+        })
+        .collect();
+    shown.dedup();
+    assert!(shown.len() > 1, "one frame: {shown:?}");
 }

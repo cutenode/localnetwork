@@ -1,6 +1,6 @@
 import type { JsonObject } from '@atproto/lex-json';
 import type { DjActivity, DjProfile, DjSet } from '#lib/dj.ts';
-import { djProfileSchema, djSetSchema } from '#lib/dj-schema.ts';
+import { djProfileSchema, readSet } from '#lib/dj-schema.ts';
 import { COLLECTION } from '#lib/nsid.ts';
 import type { AccountView } from '#lib/types.ts';
 import type { IndexedRepo } from '../happyview/indexed';
@@ -21,7 +21,7 @@ const onFile = (all: DjActivity[]) => all.filter((entry) => entry.profile || ent
 const profileUri = (did: string) => `at://${did}/${COLLECTION.djProfile}/self`;
 
 /**
- * DJs' own records, read from HappyView when a page needs them: the playing stats and sets locallibrary publishes to
+ * DJs' own records, read from HappyView when a page needs them: the library stats and sets locallibrary publishes to
  * their repos (happyview/src/lexicons/computer/localnetwork/dj/). Nothing is stored here; a short-lived cache in
  * memory keeps a busy profile from asking again within a few minutes. A HappyView that's down gives accounts with
  * nothing on file, never an error page.
@@ -103,12 +103,6 @@ export class DjService {
 	private async sets(did: string): Promise<DjSet[]> {
 		const { records } = await this.repos.listRecords(did, COLLECTION.djSet, { limit: SET_LIMIT });
 
-		return records
-			.flatMap((record) => {
-				const parsed = djSetSchema.safeParse(record.value);
-
-				return parsed.success ? [{ ...parsed.data, uri: record.uri }] : [];
-			})
-			.sort((a, b) => b.date.localeCompare(a.date));
+		return records.flatMap((record) => readSet(record) ?? []).sort((a, b) => b.date.localeCompare(a.date));
 	}
 }

@@ -34,7 +34,6 @@
 	const playLinks = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
 		const plays = within(canvasElement.querySelector<HTMLElement>('[aria-label="Plays of Night Bus"]')!);
 
-		await expect(plays.getByRole('link', { name: 'Pirate Signal' })).toHaveAttribute('href', '/projects/pirate-signal');
 		await expect(plays.getByRole('link', { name: '@pirate.test' })).toHaveAttribute('href', '/@pirate.test');
 		await expect(plays.getByRole('link', { name: 'Corsica Studios, London' })).toHaveAttribute('href', '/@pirate.test/sets/3kset2');
 	};

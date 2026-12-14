@@ -158,6 +158,14 @@ mod counting {
 #[global_allocator]
 static COUNTING: counting::Counting = counting::Counting;
 
+// A pretend data server, standing in for Local Network's directory too, and an account signed in
+// to it, as the library's own tests have them: one copy for every unit test that signs in.
+#[cfg(feature = "account")]
+#[path = "../../../crates/locallibrary/tests/support/mock_pds.rs"]
+mod mock_pds;
+#[cfg(feature = "account")]
+#[path = "../../../crates/locallibrary/tests/support/session.rs"]
+mod session;
 // The binary's byte compares, std's and its dependencies' included, go to this crate's memcmp and
 // bcmp, whose count doesn't depend on where the bytes sit (LOC-1187, crates/loclib-memcmp). Named so
 // the linker takes it: nothing calls it by name.

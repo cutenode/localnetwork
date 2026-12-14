@@ -63,17 +63,25 @@ fn prefs_updates_validate_and_normalise() {
     assert_eq!(p, ProfilePrefs::default());
 }
 
-/// Only Energy, Genres, Artists, Era, Sets and Collection can be published; of those, Artists and
-/// Collection are opt-in.
+/// Only Energy, Genres, Artists, Era, Sets, Library and Players can be published; of those, Artists
+/// and Library are opt-in.
 #[test]
-fn only_what_describes_the_collection_and_the_sets_can_be_published() {
+fn only_what_describes_the_library_the_sets_and_the_players_can_be_published() {
     let publishable: Vec<Section> = Section::ALL.into_iter().filter(|s| s.publishable()).collect();
     assert_eq!(
         publishable,
-        [Section::Sets, Section::Energy, Section::Genres, Section::Artists, Section::Era, Section::Collection]
+        [
+            Section::Sets,
+            Section::Energy,
+            Section::Genres,
+            Section::Artists,
+            Section::Era,
+            Section::Library,
+            Section::Players
+        ]
     );
     let defaults: Vec<Section> = ProfilePrefs::default().published().into_iter().collect();
-    assert_eq!(defaults, [Section::Sets, Section::Energy, Section::Genres, Section::Era]);
+    assert_eq!(defaults, [Section::Sets, Section::Energy, Section::Genres, Section::Era, Section::Players]);
     for s in Section::ALL {
         assert!(!s.published_by_default() || s.publishable(), "{s}");
     }
@@ -199,7 +207,7 @@ fn prop_a_section_parses_from_any_of_its_names(tc: TestCase) {
         ("set_shape", Section::Arc),
         ("signature_tracks", Section::Signature),
         ("tracks", Section::Signature),
-        ("player", Section::Style),
+        ("player", Section::Players),
         ("player_style", Section::Style),
         ("settings", Section::Style),
         ("headline", Section::Summary),

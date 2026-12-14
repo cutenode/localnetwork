@@ -12,6 +12,7 @@ import {
 	clientIp,
 	guardArea,
 	isUnlisted,
+	keptSearch,
 	limit,
 	optionalCurrency,
 	requireAdmin,
@@ -124,6 +125,35 @@ describe('safeNext', () => {
 		expect(safeNext('/%2F%2Fevil.test')).toBe('/%2F%2Fevil.test');
 		expect(withQuery('/dashboard/account/notifications?tab=1', { email: 'declined' })).toBe(
 			'/dashboard/account/notifications?tab=1&email=declined'
+		);
+	});
+});
+
+describe('keptSearch', () => {
+	it('leaves a key with no value bare after SvelteKit takes its own params out', () => {
+		// A client navigation's data request, as SvelteKit hands it to a load.
+		const url = new URL('http://same.site/dj/k?edit&x-sveltekit-invalidated=01');
+
+		url.searchParams.delete('x-sveltekit-invalidated');
+
+		expect([url.search, keptSearch(url)]).toEqual(['?edit=', '?edit']);
+		expect(keptSearch(new URL('http://same.site/@dj.test/press-kits/k?tab=press%20kits&edit'))).toBe(
+			'?tab=press%20kits&edit'
+		);
+		expect(keptSearch(new URL('http://same.site/@dj.test/press-kits/k'))).toBe('');
+	});
+
+	it('keeps every param as sent', () => {
+		fc.assert(
+			fc.property(
+				fc.array(fc.tuple(fc.string({ maxLength: 8 }), fc.string({ maxLength: 8 })), { maxLength: 5 }),
+				(params) => {
+					const url = new URL(`http://same.site/x?${new URLSearchParams(params)}`);
+
+					expect([...new URL(`http://same.site/x${keptSearch(url)}`).searchParams]).toEqual([...url.searchParams]);
+				}
+			),
+			{ numRuns: 50 }
 		);
 	});
 });
@@ -256,7 +286,7 @@ describe('guards', () => {
 		});
 		// Only whole route segments count, and public pages and unmatched paths stay open.
 		expect(guard(null, '/dashboards', null)).toBeUndefined();
-		expect(guard(viewer(), '/projects/neon-tide', '/projects/[slug]')).toBeUndefined();
+		expect(guard(viewer(), '/party/3kparty/night-shift', '/party/[key]/[...rest]')).toBeUndefined();
 		expect(guard(viewer(), '/administer', null)).toBeUndefined();
 	});
 
@@ -266,7 +296,7 @@ describe('guards', () => {
 		expect(isUnlisted('/login')).toBe(true);
 		expect(isUnlisted('/notifications/unsubscribe')).toBe(true);
 		expect(isUnlisted('/mixes/preview')).toBe(true);
-		expect(isUnlisted('/projects/[slug]')).toBe(false);
+		expect(isUnlisted('/party/[key]/[...rest]')).toBe(false);
 		expect(isUnlisted('/@[handle]')).toBe(false);
 		expect(isUnlisted('/reports')).toBe(false);
 		expect(isUnlisted(null)).toBe(false);

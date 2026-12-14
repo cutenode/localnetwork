@@ -18,7 +18,7 @@
 		}
 	});
 
-	const live: PageData['stats'] = Promise.resolve({ djs: 12, cities: 10, unclaimed: 7 });
+	const live: PageData['stats'] = Promise.resolve({ djs: 12, cities: 10 });
 </script>
 
 {#snippet landing(stats: PageData['stats'])}

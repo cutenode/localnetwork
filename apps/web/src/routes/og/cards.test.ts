@@ -3,29 +3,34 @@ import { imageSize } from 'image-size';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { MixReport } from '#lib/mix/report.ts';
-import ArtistCard from '#lib/og/cards/ArtistCard.svelte';
 import { sampleReport } from '#lib/mix/sample.ts';
+import ArtistCard from '#lib/og/cards/ArtistCard.svelte';
 import { COLLECTION } from '#lib/nsid.ts';
 import { silentLogger } from '#lib/server/logger.ts';
 import { HappyViewError } from '#lib/server/happyview/client.ts';
 import { MAX_CARD_BYTES, renderCard } from '#lib/server/og/render.ts';
+import { cardPaths } from '#lib/server/og/paths.ts';
 import { cards } from '#lib/server/og/serve.ts';
 import type { SupportService } from '#lib/server/services/supports.ts';
 import type { TracklistService } from '#lib/server/services/tracklists.ts';
 import { ROOT } from '#lib/server/testing/core.ts';
-import { ADMIN, DJ, pressKitServices } from '#lib/server/testing/press-kits.ts';
+import { BERLIN } from '#lib/server/testing/performers.ts';
+import { DJ, pressKitServices } from '#lib/server/testing/press-kits.ts';
 import { flagsOff } from '#lib/testing/flags.ts';
-import type { Flags, ProjectView, TrackPlays } from '#lib/types.ts';
+import type { Flags, Mix, ProfileView, TrackPlays } from '#lib/types.ts';
 import { GET as artistCard } from './artist/[mbid].png/+server.ts';
-import { GET as mixCard } from './mix/[slug]/[n]/[cid].png/+server.ts';
-import { GET as pressKitCard } from './press-kit/[slug]/[rkey]/[cid].png/+server.ts';
-import { GET as projectCard } from './project/[slug]/[cid].png/+server.ts';
+import { GET as djCard } from './dj/[did]/[cid].png/+server.ts';
+import { GET as djMixCard } from './dj/[did]/mixes/[n]/[cid].png/+server.ts';
+import { GET as pressKitCard } from './press-kit/[rkey]/[cid].png/+server.ts';
 import { GET as siteCard } from './site.png/+server.ts';
 
 /** What a route answers: a response, or the HTTP error or redirect it throws. */
 type Outcome = Response | HttpError | Redirect;
 
 const MBID = '2a8e4f60-1c3b-4d7e-9a05-6b1f0c2d3e41';
+
+/** Someone with no profile here. */
+const NO_PROFILE = 'did:plc:noprofile';
 
 /**
  * A plain photo. Noise, the hardest picture to keep a card's PNG small with, is render.test.ts's; here it only made each
@@ -36,38 +41,45 @@ const photo = (width: number, height: number) =>
 		.jpeg()
 		.toBuffer();
 
+const json = (report: MixReport) => ({
+	bytes: new TextEncoder().encode(JSON.stringify(report)),
+	mimeType: 'application/json'
+});
+
+/** Two mixes with a tracklist (the second's with a cover of its own, so its card shows that), and one without. */
+const MIXES: Mix[] = [
+	{ title: 'Late Room', url: 'https://mixes.test/late-room' },
+	{ title: 'Warehouse', url: 'https://mixes.test/warehouse' },
+	{ title: 'No tracklist', url: 'https://mixes.test/plain' }
+];
+
+const IMMUTABLE = 'public, max-age=31536000, immutable';
+
 describe('link-preview cards', () => {
 	let f: Awaited<ReturnType<typeof pressKitServices>>;
-	let project: ProjectView;
+	let t: Awaited<ReturnType<typeof pressKitServices>>['t'];
+	let profile: ProfileView;
 
 	beforeEach(async () => {
 		f = await pressKitServices();
+		t = f.t;
 		const cover = `data:image/jpeg;base64,${(await photo(200, 200)).toString('base64')}`;
+		const tracklists = [json(sampleReport), json({ ...sampleReport, mix: { ...sampleReport.mix, cover } })];
 
-		const json = (report: MixReport) => ({
-			bytes: new TextEncoder().encode(JSON.stringify(report)),
-			mimeType: 'application/json'
+		// DJ's profile, with their picture and their mixes' tracklists, which their own repo holds.
+		await t.profiles.save(await t.viewer(DJ), {
+			basics: { name: 'Neon Tide', location: BERLIN },
+			performer: { genres: ['techno', 'electro'], mixes: MIXES },
+			takesInquiries: true,
+			avatar: { upload: { bytes: await photo(400, 400), mimeType: 'image/jpeg' } },
+			tracklists,
+			swap: (await t.profiles.get(DJ))!.cid
 		});
-
-		// The first mix's report has no cover, so its card shows the performer's picture; the second's has one.
-		project = await f.t.projectAdmin.update({
-			actor: await f.t.viewer(ADMIN),
-			project: f.project,
-			profile: {
-				...f.project.profile,
-				mixes: [
-					{ title: 'Late Room', url: 'https://mixes.test/late-room' },
-					{ title: 'Warehouse', url: 'https://mixes.test/warehouse' },
-					{ title: 'No tracklist', url: 'https://mixes.test/plain' }
-				]
-			},
-			avatar: { bytes: await photo(400, 400), mimeType: 'image/jpeg' },
-			tracklists: [json(sampleReport), json({ ...sampleReport, mix: { ...sampleReport.mix, cover } })]
-		});
+		profile = (await t.profiles.get(DJ))!;
 	});
 	afterEach(async () => {
-		await f.t.audit.idle();
-		await f.t.db.destroy();
+		await t.audit.idle();
+		await t.db.destroy();
 	});
 
 	/** What `handler` answers an anonymous GET with, as a crawler asks, with any of the app's services replaced. */
@@ -78,7 +90,7 @@ describe('link-preview cards', () => {
 		flags: Partial<Flags> = {}
 	): Promise<Outcome> => {
 		const locals = {
-			app: { ...f.t, rootDid: ROOT, ...services },
+			app: { ...t, rootDid: ROOT, ...services },
 			viewer: null,
 			log: silentLogger,
 			flags: { ...flagsOff, ...flags }
@@ -105,33 +117,31 @@ describe('link-preview cards', () => {
 		return outcome.headers.get('cache-control');
 	};
 
-	const IMMUTABLE = 'public, max-age=31536000, immutable';
-
-	it("is a 404 for a performer, a mix or a press kit once none of the project's managers is active, and a 410 once all were deleted", async () => {
+	it("is a 404 for a DJ, their mix or their press kit once their account isn't active, and a 410 once it's deleted", async () => {
 		const kit = await f.publish(DJ);
 
 		const answers = async () =>
 			[
-				await get(projectCard, { slug: project.slug, cid: project.cid }),
-				await get(mixCard, { slug: project.slug, n: '1', cid: project.cid }),
-				await get(pressKitCard, { slug: project.slug, rkey: kit.rkey, cid: kit.cid })
+				await get(djCard, { did: DJ, cid: profile.cid }),
+				await get(djMixCard, { did: DJ, n: '1', cid: profile.cid }),
+				await get(pressKitCard, { rkey: kit.rkey, cid: kit.cid })
 			].map((outcome) => outcome.status);
 
-		await f.managersAre('deactivated', 'deleted');
+		await f.managersAre('deactivated', 'active');
 		expect(await answers()).toEqual([404, 404, 404]);
 
-		await f.managersAre('deleted', 'deleted');
+		await f.managersAre('deleted', 'active');
 		expect(await answers()).toEqual([410, 410, 410]);
 	});
 
-	describe("a performer's", () => {
-		const params = (cid: string) => ({ slug: project.slug, cid });
+	describe("a DJ's", () => {
+		const params = (cid: string) => ({ did: DJ, cid });
 
-		it('is cached for good at its CID, and sends an old CID to the current card', async () => {
-			expect(await card(await get(projectCard, params(project.cid)))).toBe(IMMUTABLE);
-			expect(await get(projectCard, params('bafyold'))).toMatchObject({
+		it('is cached for good at the CID of their profile, and sends an old CID to the current card', async () => {
+			expect(await card(await get(djCard, params(profile.cid)))).toBe(IMMUTABLE);
+			expect(await get(djCard, params('bafyold'))).toMatchObject({
 				status: 302,
-				location: `/og/project/${project.slug}/${project.cid}.png`
+				location: `/og/dj/${DJ}/${profile.cid}.png`
 			});
 		});
 
@@ -140,48 +150,44 @@ describe('link-preview cards', () => {
 			// sharp would read an SVG, whatever type it was stored as.
 			['an SVG stored as a PNG', '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>']
 		])('shows the monogram when the avatar is %s', async (_name, text) => {
-			const broken = await f.t.projectAdmin.update({
-				actor: await f.t.viewer(ADMIN),
-				project,
-				profile: project.profile,
-				avatar: { bytes: new TextEncoder().encode(text), mimeType: 'image/png' }
+			await t.profiles.save(await t.viewer(DJ), {
+				basics: { name: 'Neon Tide', location: BERLIN },
+				performer: profile.record.performer,
+				avatar: { upload: { bytes: new TextEncoder().encode(text), mimeType: 'image/png' } },
+				swap: profile.cid
 			});
 
-			expect(await card(await get(projectCard, params(broken.cid)))).toBe(IMMUTABLE);
+			expect(await card(await get(djCard, params((await t.profiles.get(DJ))!.cid)))).toBe(IMMUTABLE);
 		});
 
-		it("is a 404 while the project isn't active, as its page is to anyone signed out", async () => {
-			const hidden = await f.t.projectAdmin.setStatus({
-				actor: await f.t.viewer(ADMIN),
-				project,
-				status: 'hidden'
-			});
+		it('is a 404 for a profile without the performer section, or none', async () => {
+			await t.profiles.save(await t.viewer(DJ), { basics: { name: 'Neon Tide' }, avatar: 'keep', swap: profile.cid });
 
-			expect(await get(projectCard, params(hidden.cid))).toMatchObject({ status: 404 });
-			expect(await get(projectCard, { slug: 'nobody', cid: hidden.cid })).toMatchObject({ status: 404 });
+			expect(await get(djCard, params((await t.profiles.get(DJ))!.cid))).toMatchObject({ status: 404 });
+			expect(await get(djCard, { did: 'did:plc:nobody', cid: profile.cid })).toMatchObject({ status: 404 });
 		});
 	});
 
 	describe("a mix's", () => {
-		it('is drawn from its tracklist and cached for good at the project CID', async () => {
-			expect(await card(await get(mixCard, { slug: project.slug, n: '1', cid: project.cid }))).toBe(IMMUTABLE);
-			expect(await card(await get(mixCard, { slug: project.slug, n: '2', cid: project.cid }))).toBe(IMMUTABLE);
-			expect(await get(mixCard, { slug: project.slug, n: '1', cid: 'bafyold' })).toMatchObject({
+		it("is drawn from its tracklist, in the DJ's repo, and cached for good at the record's CID", async () => {
+			expect(await card(await get(djMixCard, { did: DJ, n: '1', cid: profile.cid }))).toBe(IMMUTABLE);
+			expect(await card(await get(djMixCard, { did: DJ, n: '2', cid: profile.cid }))).toBe(IMMUTABLE);
+			expect(await get(djMixCard, { did: DJ, n: '1', cid: 'bafyold' })).toMatchObject({
 				status: 302,
-				location: `/og/mix/${project.slug}/1/${project.cid}.png`
+				location: `/og/dj/${DJ}/mixes/1/${profile.cid}.png`
 			});
 		});
 
 		it("is a 404 for a mix that isn't there or has no tracklist", async () => {
 			for (const n of ['3', '4', '0', 'x']) {
-				expect(await get(mixCard, { slug: project.slug, n, cid: project.cid })).toMatchObject({ status: 404 });
+				expect(await get(djMixCard, { did: DJ, n, cid: profile.cid })).toMatchObject({ status: 404 });
 			}
 
-			expect(await get(mixCard, { slug: 'nobody', n: '1', cid: project.cid })).toMatchObject({ status: 404 });
+			expect(await get(djMixCard, { did: 'did:plc:nobody', n: '1', cid: profile.cid })).toMatchObject({ status: 404 });
 		});
 
 		it("answers with the tracklist's own error when it can't be fetched, and lets anything else through", async () => {
-			const params = { slug: project.slug, n: '1', cid: project.cid };
+			const params = { did: DJ, n: '1', cid: profile.cid };
 			const failing = new Error('out of memory');
 
 			const tracklists = {
@@ -190,55 +196,57 @@ describe('link-preview cards', () => {
 				}
 			};
 
-			f.t.net.blobs.delete(project.profile.mixes?.[0]?.tracklist?.ref.$link ?? '');
+			t.net.blobs.delete(profile.record.performer?.mixes?.[0]?.tracklist?.ref.$link ?? '');
 
-			expect(await get(mixCard, params)).toMatchObject({
+			expect(await get(djMixCard, params)).toMatchObject({
 				status: 502,
 				body: { message: 'This tracklist could not be fetched right now.' }
 			});
-			await expect(get(mixCard, params, { tracklists })).rejects.toBe(failing);
+			await expect(get(djMixCard, params, { tracklists })).rejects.toBe(failing);
 		});
 	});
 
 	describe("a press kit's", () => {
 		it('shows its first public photo, cached for good at the press kit CID', async () => {
-			const image = await f.t.net.client(DJ).uploadBlob(await photo(2400, 1600), 'image/jpeg');
+			const image = await t.net.client(DJ).uploadBlob(await photo(2400, 1600), 'image/jpeg');
 			const kit = await f.publish(DJ, { photos: [{ image, alt: 'Neon Tide behind the decks' }] });
-			const params = (cid: string) => ({ slug: project.slug, rkey: kit.rkey, cid });
+			const params = (cid: string) => ({ rkey: kit.rkey, cid });
 
 			expect(await card(await get(pressKitCard, params(kit.cid)))).toBe(IMMUTABLE);
-			expect(await get(pressKitCard, params(project.cid))).toMatchObject({
+			expect(await get(pressKitCard, params(profile.cid))).toMatchObject({
 				status: 302,
-				location: `/og/press-kit/${project.slug}/${kit.rkey}/${kit.cid}.png`
+				location: `/og/press-kit/${kit.rkey}/${kit.cid}.png`
 			});
 		});
 
-		it('is drawn for a kit without a headline, and a 404 once the project is no longer active', async () => {
+		it("is the performer card without a photo or a headline, and a 404 for a kit that isn't there", async () => {
 			const kit = await f.publish(DJ, { headline: undefined });
-			const params = { slug: project.slug, rkey: kit.rkey, cid: kit.cid };
 
 			expect(kit.record.headline).toBeUndefined();
-			expect(await card(await get(pressKitCard, params))).toBe(IMMUTABLE);
-
-			await f.t.projectAdmin.setStatus({ actor: await f.t.viewer(ADMIN), project, status: 'hidden' });
-
-			expect(await get(pressKitCard, params)).toMatchObject({ status: 404 });
+			expect(await card(await get(pressKitCard, { rkey: kit.rkey, cid: kit.cid }))).toBe(IMMUTABLE);
+			expect(await get(pressKitCard, { rkey: '3kxxxxxxxxx22', cid: kit.cid })).toMatchObject({ status: 404 });
 		});
 
-		it("is the performer card without a photo, and a 404 for a kit that isn't there", async () => {
+		it('is a 404 for a press kit of a DJ with no profile to draw', async () => {
 			const kit = await f.publish(DJ);
+			const { value } = t.net.records.get(`${ROOT}|${COLLECTION.epk}|${kit.rkey}`)!;
+			const rkey = '3kxxxxxxxxx33';
 
-			expect(await card(await get(pressKitCard, { slug: project.slug, rkey: kit.rkey, cid: kit.cid }))).toBe(IMMUTABLE);
-			expect(await get(pressKitCard, { slug: project.slug, rkey: '3kxxxxxxxxx22', cid: kit.cid })).toMatchObject({
-				status: 404
+			const stray = await t.net.client(ROOT).putRecord({
+				collection: COLLECTION.epk,
+				rkey,
+				record: { ...value, performer: (await t.teams.forDj(NO_PROFILE)).uri }
 			});
+
+			t.epks.forget();
+			expect(await get(pressKitCard, { rkey, cid: stray.cid })).toMatchObject({ status: 404 });
 		});
 	});
 
 	describe("an artist's", () => {
 		/** A set that credits the artist `mbid`. */
 		const credit = (mbid: string) =>
-			f.t.net.client(DJ).putRecord({
+			t.net.client(DJ).putRecord({
 				collection: COLLECTION.djSet,
 				rkey: '3kset1',
 				record: {
@@ -253,7 +261,11 @@ describe('link-preview cards', () => {
 						country: 'DE'
 					},
 					tracks: [
-						{ title: 'Night Bus', artist: 'Ferrule', artists: [{ artistName: 'Ferrule', artistMbId: `mbid:${mbid}` }] }
+						{
+							trackName: 'Night Bus',
+							artist: 'Ferrule',
+							artists: [{ artistName: 'Ferrule', artistMbId: `mbid:${mbid}` }]
+						}
 					],
 					createdAt: '2026-10-01T00:00:00Z'
 				}
@@ -278,7 +290,7 @@ describe('link-preview cards', () => {
 			const mbid = '7d1c2b3a-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
 
 			const track = (title: string, supports: number): TrackPlays => ({
-				track: { id: `name:${title}`, title, artists: [{ name: 'Ferrule', mbid }], supports },
+				track: { key: `name:${title}`, title, artists: [{ name: 'Ferrule', mbid }], supports },
 				plays: []
 			});
 
@@ -336,38 +348,41 @@ describe('link-preview cards', () => {
 
 		const SENT_TO_SITE_CARD = { status: 302, location: '/og/site.png', kept: false };
 
-		/** The project with a `tagline` no other test gives it, so no card at its CID is kept from another test. */
-		const retagged = async (tagline: string) =>
-			f.t.projectAdmin.update({
-				actor: await f.t.viewer(ADMIN),
-				project,
-				profile: { ...project.profile, tagline }
+		/** DJ's profile with a `tagline` no other test gives it, so no card at its CID is kept from another test. */
+		const retagged = async (tagline: string) => {
+			await t.profiles.save(await t.viewer(DJ), {
+				basics: profile.record.basics,
+				performer: { ...profile.record.performer, tagline },
+				takesInquiries: true,
+				avatar: 'keep',
+				swap: (await t.profiles.get(DJ))!.cid
 			});
 
-		it("sends a performer's and a mix's card to the site's", async () => {
+			return (await t.profiles.get(DJ))!;
+		};
+
+		it("sends a DJ's and a mix's card to the site's", async () => {
 			const current = await retagged('Paused previews');
+			const ref = { kind: 'dj', did: DJ } as const;
 
 			expect(
-				answer(
-					await get(projectCard, { slug: current.slug, cid: current.cid }, {}, paused),
-					`/og/project/${current.slug}/${current.cid}.png`
-				)
+				answer(await get(djCard, { did: DJ, cid: current.cid }, {}, paused), cardPaths.performer(ref, current.cid))
 			).toEqual(SENT_TO_SITE_CARD);
 			expect(
 				answer(
-					await get(mixCard, { slug: current.slug, n: '1', cid: current.cid }, {}, paused),
-					`/og/mix/${current.slug}/1/${current.cid}.png`
+					await get(djMixCard, { did: DJ, n: '1', cid: current.cid }, {}, paused),
+					cardPaths.mix(ref, 1, current.cid)
 				)
 			).toEqual(SENT_TO_SITE_CARD);
 		});
 
 		it('still serves a card it kept before the pause', async () => {
 			const current = await retagged('Kept previews');
-			const params = { slug: current.slug, cid: current.cid };
+			const params = { did: DJ, cid: current.cid };
 
-			await get(projectCard, params);
+			await get(djCard, params);
 
-			expect(await card(await get(projectCard, params, {}, paused))).toBe(IMMUTABLE);
+			expect(await card(await get(djCard, params, {}, paused))).toBe(IMMUTABLE);
 		});
 
 		it("sends a press kit's card to the site's", async () => {
@@ -375,8 +390,8 @@ describe('link-preview cards', () => {
 
 			expect(
 				answer(
-					await get(pressKitCard, { slug: project.slug, rkey: kit.rkey, cid: kit.cid }, {}, paused),
-					`/og/press-kit/${project.slug}/${kit.rkey}/${kit.cid}.png`
+					await get(pressKitCard, { rkey: kit.rkey, cid: kit.cid }, {}, paused),
+					`/og/press-kit/${kit.rkey}/${kit.cid}.png`
 				)
 			).toEqual(SENT_TO_SITE_CARD);
 		});

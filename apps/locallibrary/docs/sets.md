@@ -17,6 +17,8 @@ nothing is too big for a FAT32 drive in the set, no operation was interrupted, a
 lists are in the store.
 
 `players set` and `players clear` show what they'd change and ask first (`--dry-run` stops there).
+In the player, "player models you play on…" in the palette (`:`) sets them for the drive's library
+(see [The player](player.md)).
 For each player model (`--players`, or else the models `players set` remembered for the drive's
 library, or for every library) it checks:
 
@@ -258,14 +260,14 @@ Settings. A set's tracks are found by file in every library it reads (the drives
 snapshots and every history list `pull` archived), so their analysis counts; a track none of them
 has still counts, from what the set kept. Until you declare a set, the histories players record
 stand in: those with 5 tracks or more (`--min-tracks`). Practice lands in those too, so the report
-calls them sessions and the public document never counts them. Genres, Artists, Era and Energy
-always describe the collection instead, each track once however often you played it: rekordbox's
+calls them history lists and the public document never counts them. Genres, Artists, Era and Energy
+always describe your library instead, each track once however often you played it: rekordbox's
 own collection on this computer (`master.db`), as rekordbox shows it now, with its analysis from
 rekordbox's folder. Drives and the store's snapshots are copies of it from when they were exported,
 so with rekordbox here their tracks only find what the sets and histories played; without it, every
-track in them is the collection. `--no-collection` leaves rekordbox's collection out, and naming a
+track in them is the library. `--no-collection` leaves rekordbox's collection out, and naming a
 drive or a library (`-l`) reads only that. With nothing played to count, the
-other sections describe the collection too, and the same recording on several drives or in several
+other sections describe the library too, and the same recording on several drives or in several
 files counts once.
 Without drives named, it reads the mounted drives the store knows (ones you've pulled or synced), so
 a stick someone else plugged in doesn't count as yours; a store that knows none reads every mounted
@@ -275,32 +277,33 @@ deleted, nor one track logged twice.
 | Section | What it says | Published |
 | --- | --- | --- |
 | Summary | a headline ("Techno and House · 122–128 BPM · 48 sets") and the traits the numbers support, each with its evidence: mixes in key, smooth tempo changes, builds the tempo through a set, genre-hopping, mostly one genre, collects new releases or older records, rarely repeats tracks, has signature tracks, cues up every track, plays with quantize off, a wide pitch range | never |
-| Sets | how many, how long, when they were played (until you declare sets: histories, which the report calls sessions, never published) | by default |
+| Sets | how many, how long, when they were played (until you declare sets: history lists, never published) | by default |
 | Tempo | the BPM range of the middle 80% of plays, and a histogram | never |
 | Set shape | opening against closing tempo, and whether sets build, hold or wind down | never |
 | Mixing | how many transitions are harmonic on the Camelot wheel (same key, ±1, relative, energy boost), tempo steps, genre changes | never |
 | Keys, Labels | what you play: the Camelot wheel, labels | never |
-| Energy | rekordbox's phrase mood (high, mid, low) across the collection's tracks that have phrase analysis, and the mood through a set | by default |
-| Genres, Era | the genres in your collection, and when its music was released, by decade | by default |
-| Artists | the artists in your collection, most tracks first: a track counts for each artist it credits, a collaboration (`A & B`, `A x B`) for each act when one of them is credited alone in your collection (`profile collab` chooses otherwise) | if you include it |
+| Energy | rekordbox's phrase mood (high, mid, low) across the library's tracks that have phrase analysis, and the mood through a set | by default |
+| Genres, Era | the genres in your library, and when its music was released, by decade | by default |
+| Artists | the artists in your library, most tracks first: a track counts for each artist it credits, a collaboration (`A & B`, `A x B`) for each act when one of them is credited alone in your library (`profile collab` chooses otherwise) | if you include it |
 | Signature tracks | tracks in two or more sets, moves played again and again, openers and closers | never |
 | Prep, Player style | how many tracks have cues and loops, My Settings such as quantize and jog mode | never |
-| Collection | the collection's size | if you include it |
+| Library | how big your library is | if you include it |
+| Players | the players and mixers you play on, as `players set` remembers them | by default |
 
 The report stays on this computer. `profile document` is the part meant for a public profile, and
 `profile publish` puts it on your [Atmosphere account](account.md#publishing) as a
-`computer.localnetwork.dj.profile` record. Only Energy, Genres, Artists, Era, Sets and Collection are
-ever published: what you played locallibrary only partly sees (the sets you told it about, the
+`computer.localnetwork.dj.profile` record. Only Energy, Genres, Artists, Era, Sets, Library and
+Players are ever published: what you played locallibrary only partly sees (the sets you told it about, the
 history lists on drives it read), so the sections about plays stay on this computer, and
 `profile include` refuses them. Counts are rounded down to round numbers, shares (of genres and
 artists) to 5% (shares of one whole still add up to it), and there are no paths, drive or
-history-list names, ratings or exact dates. Artists and Collection stay out until you include them.
+history-list names, ratings or exact dates. Artists and Library stay out until you include them.
 Your choices are kept in the store (`profile.json`); a section saved there that can't be published
 any more is ignored:
 
 ```bash
 locallibrary profile sections                  # what each section reveals, and which are in the document
-locallibrary profile include artists           # the artists in your collection, most tracks first
+locallibrary profile include artists           # the artists in your library, most tracks first
 locallibrary profile hide "Rihanna" --artist   # never name an artist, wherever they're credited
 locallibrary profile alias dnb "Drum & Bass"   # spell a genre your way
 locallibrary profile collab "Above & Beyond" together  # one artist, whoever is credited alone

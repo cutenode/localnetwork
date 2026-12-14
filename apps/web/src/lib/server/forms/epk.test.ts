@@ -2,13 +2,13 @@ import { deflateSync } from 'node:zlib';
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { EpkPhoto } from '#lib/epk.ts';
-import type { ProjectMix } from '#lib/types.ts';
+import type { Mix } from '#lib/types.ts';
 import { UserError } from '../core';
 import { epkFormValues, parseEpkForm, submittedValues } from './epk';
 
 const tracklist = { $type: 'blob' as const, ref: { $link: 'bafytracks' }, mimeType: 'application/json', size: 10 };
 
-const projectMixes: ProjectMix[] = [
+const performerMixes: Mix[] = [
 	{ title: 'Tidal Hours 004', url: 'https://soundcloud.com/neon/004', tracklist },
 	{ title: 'Late show', url: 'https://mixcloud.com/neon/late' },
 	{ title: 'Old one', url: 'https://soundcloud.com/neon/old' }
@@ -70,9 +70,9 @@ describe('parseEpkForm', () => {
 			form([
 				['title', 'Clubs'],
 				['preset', 'open'],
-				[`mixVisibility.${projectMixes[0].url}`, 'public'],
-				[`mixVisibility.${projectMixes[1].url}`, 'private'],
-				[`mixVisibility.${projectMixes[2].url}`, 'hidden'],
+				[`mixVisibility.${performerMixes[0].url}`, 'public'],
+				[`mixVisibility.${performerMixes[1].url}`, 'private'],
+				[`mixVisibility.${performerMixes[2].url}`, 'hidden'],
 				['extraMixTitle', 'Promo'],
 				['extraMixUrl', 'https://soundcloud.com/neon/promo'],
 				['extraMixVisibility.0', 'private'],
@@ -83,7 +83,7 @@ describe('parseEpkForm', () => {
 				['photoCid', 'bafyforged'],
 				['photoVisibility.1', 'public']
 			]),
-			projectMixes,
+			performerMixes,
 			[photo('bafyone')]
 		);
 
@@ -184,6 +184,17 @@ describe('parseEpkForm', () => {
 			parseEpkForm(
 				form([
 					['title', 'x'],
+					['quoteText', ''],
+					['quoteSource', 'Halle Nord']
+				]),
+				[],
+				[]
+			)
+		).rejects.toMatchObject({ message: /its words/, field: 'quoteText' });
+		await expect(
+			parseEpkForm(
+				form([
+					['title', 'x'],
 					['extraMixTitle', 'Promo'],
 					['extraMixUrl', 'not a url']
 				]),
@@ -191,6 +202,17 @@ describe('parseEpkForm', () => {
 				[]
 			)
 		).rejects.toThrow(/web address/);
+		await expect(
+			parseEpkForm(
+				form([
+					['title', 'x'],
+					['extraMixTitle', ''],
+					['extraMixUrl', 'https://example.com/promo']
+				]),
+				[],
+				[]
+			)
+		).rejects.toMatchObject({ message: /web address/, field: 'extraMixTitle' });
 		await expect(
 			parseEpkForm(
 				form([
@@ -242,11 +264,11 @@ describe('parseEpkForm', () => {
 		]);
 	});
 
-	it('leaves out mixes the form says nothing about, hidden extras, and extras the project already has', async () => {
+	it('leaves out mixes the form says nothing about, hidden extras, and extras the performer already has', async () => {
 		const parsed = await parseEpkForm(
 			form([
 				['title', 'Clubs'],
-				[`mixVisibility.${projectMixes[1].url}`, 'private'],
+				[`mixVisibility.${performerMixes[1].url}`, 'private'],
 				['extraMixTitle', 'Promo'],
 				['extraMixUrl', 'https://soundcloud.com/neon/promo'],
 				['extraMixVisibility.0', 'public'],
@@ -254,7 +276,7 @@ describe('parseEpkForm', () => {
 				['extraMixUrl', 'https://soundcloud.com/neon/secret'],
 				['extraMixVisibility.1', 'hidden'],
 				['extraMixTitle', 'Again'],
-				['extraMixUrl', projectMixes[0].url],
+				['extraMixUrl', performerMixes[0].url],
 				['extraMixVisibility.2', 'public'],
 				['extraMixTitle', ''],
 				['extraMixUrl', ''],
@@ -262,7 +284,7 @@ describe('parseEpkForm', () => {
 				['extraMixUrl', 'https://soundcloud.com/neon/last'],
 				['extraMixVisibility.4', 'private']
 			]),
-			projectMixes,
+			performerMixes,
 			[]
 		);
 
@@ -380,7 +402,7 @@ describe('parseEpkForm on any submission', () => {
 		'cid',
 		'title',
 		'preset',
-		`mixVisibility.${projectMixes[0].url}`,
+		`mixVisibility.${performerMixes[0].url}`,
 		'extraMixTitle',
 		'extraMixUrl',
 		'extraMixVisibility.0',
@@ -403,13 +425,13 @@ describe('parseEpkForm on any submission', () => {
 				const data = form(entries);
 
 				// A title, since a press kit can't be saved without one, or an error saying what to fix.
-				const readOrExplained = await parseEpkForm(data, projectMixes, [photo('bafyone')]).then(
+				const readOrExplained = await parseEpkForm(data, performerMixes, [photo('bafyone')]).then(
 					(parsed) => parsed.title !== '',
 					(error: Error) => error instanceof UserError
 				);
 
 				expect(readOrExplained).toBe(true);
-				expect(submittedValues(data, projectMixes).mixes).toHaveLength(projectMixes.length);
+				expect(submittedValues(data, performerMixes).mixes).toHaveLength(performerMixes.length);
 			})
 		);
 	});
@@ -500,20 +522,20 @@ describe('parseEpkForm on any photo', () => {
 });
 
 describe('form values', () => {
-	it('starts a new press kit with every project mix public and the default rules', () => {
-		const values = epkFormValues(projectMixes);
+	it('starts a new press kit with every performer mix public and the default rules', () => {
+		const values = epkFormValues(performerMixes);
 
 		expect(values.mixes.map((mix) => mix.visibility)).toEqual(['public', 'public', 'public']);
 		expect(values.preset).toBe('review');
 	});
 
-	it('shows where each saved mix and photo is, and keeps mixes the project no longer has', () => {
+	it('shows where each saved mix and photo is, and keeps mixes the performer no longer has', () => {
 		const values = epkFormValues(
-			projectMixes,
+			performerMixes,
 			{
 				title: 'Clubs',
 				access: { bookedWith: 'auto', following: 'none', promoters: 'none', anyone: 'none' },
-				mixes: [{ title: 'Tidal Hours 004', url: projectMixes[0].url }],
+				mixes: [{ title: 'Tidal Hours 004', url: performerMixes[0].url }],
 				photos: [photo('bafyone')],
 				content: { mixes: [{ title: 'Promo', url: 'https://soundcloud.com/neon/promo' }] }
 			},
@@ -529,20 +551,20 @@ describe('form values', () => {
 		]);
 		expect(values.preset).toBe('custom');
 		expect(values.cid).toBe(VERSION);
-		expect(epkFormValues(projectMixes).cid).toBe('');
+		expect(epkFormValues(performerMixes).cid).toBe('');
 	});
 
 	it('gives a failed submission back as it was typed', () => {
 		const values = submittedValues(
 			form([
 				['title', 'Clubs'],
-				[`mixVisibility.${projectMixes[1].url}`, 'private'],
+				[`mixVisibility.${performerMixes[1].url}`, 'private'],
 				['extraMixTitle', 'Promo'],
 				['extraMixUrl', 'bad'],
 				['extraMixVisibility.0', 'public'],
 				['cid', VERSION]
 			]),
-			projectMixes
+			performerMixes
 		);
 
 		expect(values.cid).toBe(VERSION);
@@ -572,12 +594,12 @@ describe('form values', () => {
 		expect(values.extraMixes).toEqual([]);
 	});
 
-	it('shows project mixes and photos kept for people with access as private', () => {
-		const values = epkFormValues(projectMixes, {
+	it('shows performer mixes and photos kept for people with access as private', () => {
+		const values = epkFormValues(performerMixes, {
 			title: 'Clubs',
 			access: { bookedWith: 'auto', following: 'none', promoters: 'none', anyone: 'none' },
 			content: {
-				mixes: [{ title: 'Late show', url: projectMixes[1].url }],
+				mixes: [{ title: 'Late show', url: performerMixes[1].url }],
 				photos: [{ ...photo('bafyone'), credit: 'Mara Okafor' }]
 			}
 		});

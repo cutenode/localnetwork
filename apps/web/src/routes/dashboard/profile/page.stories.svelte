@@ -33,7 +33,6 @@
 		waiting: 0,
 		needs: [],
 		access: Promise.resolve([]),
-		projects: Promise.resolve([]),
 		sections: Promise.resolve(null),
 		profile,
 		values: { name: 'Neon', tagline: 'Hypnotic techno', takesInquiries: false },

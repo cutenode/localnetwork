@@ -23,7 +23,7 @@ use uuid::Uuid;
 use super::app::{App, Focus, Level, View, collection_root};
 use super::browse::{Category, NodeId};
 use super::edits::{Modal, Prompt, PromptFor};
-use super::keymap::{self, Act};
+use super::keymap::{self, Act, Over};
 use super::palette::{Item, Picker, Then};
 
 /// What happens once a confirmed change has been made: the next step of something that takes
@@ -86,7 +86,7 @@ pub fn check_lines(r: &CheckReport) -> Vec<(Tone, String)> {
             locallibrary::check::PlayersFrom::Given => "",
             locallibrary::check::PlayersFrom::Library => " (remembered for its library)",
             locallibrary::check::PlayersFrom::Default => " (remembered)",
-            locallibrary::check::PlayersFrom::None => " (locallibrary players set remembers some)",
+            locallibrary::check::PlayersFrom::None => " remembered (set them with : players)",
         };
         out.push((Tone::Faint, format!("{}: {models}{from}", p.drive)));
     }
@@ -335,7 +335,9 @@ impl App {
             Act::Undo => self.undo_on(root),
             Act::Eject => self.eject(vec![root]),
             Act::Plugin(plugin, name) => self.plugin_act(plugin, name, Some(root), None),
-            Act::Analyze(plugin, analyzer) => self.analyze(plugin, analyzer, Some(root), None),
+            Act::Analyze(plugin, analyzer, over @ (Over::New | Over::All)) => {
+                self.analyze(plugin, analyzer, Some(root), None, over)
+            }
             Act::ApplyFields(plugin, analyzer) => self.apply_fields(plugin, analyzer, Some(root)),
             Act::Export(plugin, format, from) => self.plugin_export(plugin, format, from, Some(root)),
             Act::Import(plugin, format) => self.plugin_import(plugin, format, Some(root)),

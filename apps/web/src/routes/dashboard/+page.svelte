@@ -36,7 +36,7 @@
 
 <div class="flex max-w-3xl flex-col gap-8 sm:gap-10">
 	<header class="flex flex-col gap-1">
-		<h1 class="text-heading">{firstRun.value && !count ? 'Set up your page' : statusLine(count)}</h1>
+		<h1 class="text-heading title-cursor">{firstRun.value && !count ? 'Set up your page' : statusLine(count)}</h1>
 		<!-- Always a line, so the lists below stay put when it arrives. -->
 		<p class="min-h-lh text-body text-muted">
 			{#if firstRun.value && !count}
@@ -82,7 +82,7 @@
 		{#if nights.length}
 			<section aria-labelledby="next" class="flex flex-col gap-3">
 				<h2 id="next" class="text-emphasis">Next up</h2>
-				<NightList {nights} />
+				<NightList {nights} streamed={data.nights instanceof Promise} />
 				{#if more}<p class="text-small text-muted">And {pluralize(more, 'more night')} after that.</p>{/if}
 			</section>
 		{/if}
@@ -96,16 +96,9 @@
 	{#if firstRun.value && !count}
 		<p class="text-small text-muted">Bookings, shows and anything else show up here when they need you.</p>
 	{:else if summary.value && !summary.value.hasBookings && !count}
-		{#await data.projects then projects}
-			{@const [act] = projects ?? []}
-			{#if act}
-				<p class="text-small text-muted">All quiet. A good time to freshen up <a class="link" href="/dashboard/projects/{act.slug}">{act.profile.name}</a>.</p>
-			{:else if !firstRun.value}
-				<EmptyState title="Nothing here yet" body="Bookings show up here as soon as someone writes.">
-					<div class="flex flex-wrap justify-center gap-2"><a class="btn-primary" href="/djs">Find DJs</a><a class="btn-secondary" href="/dashboard/projects/new">List a project</a></div>
-				</EmptyState>
-			{/if}
-		{/await}
+		<EmptyState title="Nothing here yet" body="Bookings show up here as soon as someone writes.">
+			<div class="flex flex-wrap justify-center gap-2"><a class="btn-primary" href="/djs">Find DJs</a><a class="btn-secondary" href="/dashboard/profile">Your profile</a></div>
+		</EmptyState>
 	{/if}
 
 	<LocallibraryCard status={locallibrary.value} />

@@ -19,6 +19,7 @@ use crate::store::Store;
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct AccountLoginRequest {
     /// A handle (`alice.bsky.social`), a DID, or the account's server (`https://bsky.social`).
     /// Default: the handle last signed in with.
@@ -39,9 +40,9 @@ pub struct AccountLoginRequest {
     /// [`atmosphere::FLAGS_SCOPE`], tokens for two methods of Local Network's website).
     #[serde(default)]
     pub scopes: Vec<String>,
-    /// Also allow publishing: writing the My Settings, profile, set and recording records to the
-    /// account ([`atmosphere::PUBLISH_SCOPES`]) and uploading recordings
-    /// ([`atmosphere::UPLOAD_SCOPE`]), and nothing else.
+    /// Also allow publishing: writing and deleting the My Settings, profile, set, recording, Picks,
+    /// shared playlist and lock records in the account ([`atmosphere::PUBLISH_SCOPES`]), and
+    /// uploading recordings ([`atmosphere::UPLOAD_SCOPE`]), and nothing else.
     #[serde(default)]
     pub publish: bool,
 }
@@ -86,6 +87,7 @@ pub fn account_login_begin(store_root: &Path, req: &AccountLoginRequest) -> Resu
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct AccountLoginFinish {
     pub id: String,
     /// How long to wait for the browser (default 300).
@@ -100,6 +102,7 @@ pub fn account_login_finish(req: &AccountLoginFinish, ctx: &Ctx<'_>) -> Result<A
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct AccountLoginPaste {
     pub id: String,
     /// The address the browser ended up on after approving.
@@ -112,6 +115,7 @@ pub fn account_login_paste(req: &AccountLoginPaste) -> Result<AccountInfo> {
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct AccountLoginCancel {
     pub id: String,
 }
@@ -139,12 +143,51 @@ pub fn account_check(store_root: &Path, ctx: &Ctx<'_>) -> Result<AccountInfo> {
     atmosphere::check(store_root, ctx)
 }
 
+#[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TealPlaysRequest {
+    pub on: bool,
+}
+
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct TealPlays {
+    pub on: bool,
+    /// The scope the session lacks to write plays: sign in again asking for it
+    /// ([`atmosphere::teal::PLAY_SCOPE`]) before any is written.
+    pub missing_scope: Option<String>,
+}
+
+/// Turn teal.fm plays of what the DJ listens to while preparing on or off for the signed-in
+/// account (see [`atmosphere::teal`]).
+pub fn teal_plays_set(store_root: &Path, req: &TealPlaysRequest) -> Result<TealPlays> {
+    let missing_scope = atmosphere::teal::set_plays(store_root, req.on)?;
+    Ok(TealPlays { on: req.on, missing_scope })
+}
+
+#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TealListen {
+    /// The track, as a set keeps one.
+    pub track: crate::sets::SetEntry,
+    /// When it started playing.
+    pub started: chrono::DateTime<chrono::Utc>,
+    /// How long it played, in seconds.
+    pub listened_secs: u32,
+}
+
+/// A listen in the player: written to teal.fm as a play when plays are on and it counts
+/// (`None` otherwise, or when it's there already).
+pub fn teal_listened(store_root: &Path, req: &TealListen) -> Result<Option<atmosphere::repo::Written>> {
+    atmosphere::teal::listened(store_root, &req.track, req.started, req.listened_secs)
+}
+
 /// Sign out: revoke the session and remove it from this computer.
 pub fn account_logout(store_root: &Path) -> Result<LogoutReport> {
     atmosphere::logout(store_root)
 }
 
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct AccountFlagsRequest {
     /// Ask the website now, however recent its last answer or failure.
     #[serde(default)]
@@ -158,6 +201,7 @@ pub fn account_flags(store_root: &Path, req: &AccountFlagsRequest) -> FlagReport
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ClientMetadataRequest {
     /// Where the document will be hosted (an https:// URL; default: locallibrary's own,
     /// [`atmosphere::CLIENT_ID`]).

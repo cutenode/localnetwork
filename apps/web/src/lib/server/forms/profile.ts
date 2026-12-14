@@ -1,4 +1,4 @@
-import type { ProfileRecord, ProjectFormValues } from '#lib/types.ts';
+import type { ProfileRecord, ProfileFormValues } from '#lib/types.ts';
 import {
 	basicsToValues,
 	parseBasicsPage,
@@ -7,7 +7,7 @@ import {
 	performerToValues,
 	promoterToValues,
 	withTracklists
-} from './project';
+} from './sections';
 import type { ProfileInput } from '../services/profiles';
 
 /** The sections the profile form can turn on, beside the basics every profile has. */
@@ -55,7 +55,7 @@ export async function parseProfileForm(
 }
 
 /** A saved profile as the profile form's values. */
-export function profileFormValues(record: ProfileRecord): ProjectFormValues {
+export function profileFormValues(record: ProfileRecord): ProfileFormValues {
 	return {
 		...basicsToValues(record.basics),
 		...performerToValues(record.performer ?? {}),

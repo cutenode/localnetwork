@@ -127,7 +127,7 @@ fn reads_without_a_store_make_none() {
         }
         assert!(!s.store().exists(), "{method} made a store");
     }
-    let status = s.ok("status", json!({}));
+    let status = s.ok("drives.status", json!({}));
     assert_eq!((&status[0]["drive"]["volume_name"], &status[0]["library"]), (&json!("A"), &Value::Null), "{status}");
     let fleet = s.ok("fleet.status", json!({ "all": true }));
     assert_eq!(fleet["mounted"].as_array().map(Vec::len), Some(1), "{fleet}");
@@ -259,7 +259,8 @@ fn prop_the_computers_disks_stay_out_of_reach_while_its_drives_are_hidden(tc: Te
             "format.plan" => (json!({ "drive": disk }), "invalid", hidden),
             "format.apply" => (json!({ "drive": disk, "identity": identity }), "invalid", hidden),
             "drive.fsck" if found => (json!({ "drive": drive, "repair": tc.draw(gs::booleans()) }), "invalid", hidden),
-            _ if !found => (json!({ "drive": drive, "drives": [drive] }), "not_found", ""),
+            "drive.fsck" if !found => (json!({ "drive": drive }), "not_found", ""),
+            _ if !found => (json!({ "drives": [drive] }), "not_found", ""),
             _ => (json!({ "drives": [drive] }), "invalid", "isn't the root of a volume mounted from a disk"),
         };
         let e = s.call(method, params.clone()).err().unwrap_or_else(|| panic!("{method} {params} ran"));

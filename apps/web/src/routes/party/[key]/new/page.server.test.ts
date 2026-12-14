@@ -77,7 +77,7 @@ it("opens an empty event page in edit mode for the party's people who run its ev
 		subject: { kind: 'event', uri: 'event:new' },
 		can: ['page.edit', 'events.manage'],
 		role: 'owner',
-		party: { name: 'Night Shift', href: `/party/${key}/night-shift` },
+		party: { name: 'Night Shift', href: `/party/${key}/night-shift`, space: party },
 		// A new draft starts on its party's area's time zone, until it has a venue.
 		timeZone: 'Europe/Berlin',
 		timeZones: expect.arrayContaining(['UTC', 'Europe/Berlin']),
@@ -89,6 +89,12 @@ it("opens an empty event page in edit mode for the party's people who run its ev
 		status: 303,
 		location: `/login?next=${encodeURIComponent(`/party/${key}/new`)}`
 	});
+});
+
+it('marks a host who is staff as staff', async () => {
+	await t.sharedSpaces.addPerson(await t.viewer(ADMIN), party, { did: ADMIN, role: 'cohost' });
+
+	expect(await opened(ADMIN)).toMatchObject({ role: 'owner-staff' });
 });
 
 it('saves a draft and goes on to edit it at its own address', async () => {

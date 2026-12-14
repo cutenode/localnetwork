@@ -62,7 +62,7 @@ describe('deploy', () => {
 		const hv = new FakeAdmin();
 		hv.publishing = [
 			{ nsid: 'computer.localnetwork.show', status: 'no_rule', auto_publish: false },
-			{ nsid: 'computer.localnetwork.project', status: 'current', auto_publish: true },
+			{ nsid: 'computer.localnetwork.listing', status: 'current', auto_publish: true },
 			{ nsid: 'computer.localnetwork.follow', status: 'outdated', auto_publish: true }
 		];
 
@@ -75,7 +75,7 @@ describe('deploy', () => {
 		expect(errors(findings)).toEqual(['computer.localnetwork.follow is published automatically but is outdated']);
 	});
 
-	it("fails loudly when the queries can't read ROOT_DID, or it names an account with no projects", async () => {
+	it("fails loudly when the queries can't read ROOT_DID, or it names an account with no performers", async () => {
 		const unset = new FakeAdmin();
 		unset.stats = () =>
 			Response.json({ error: 'InternalServerError', message: 'ROOT_DID is not set' }, { status: 500 });
@@ -86,7 +86,7 @@ describe('deploy', () => {
 			expect.stringMatching(/^getStats failed, as it does while ROOT_DID is unset .*HTTP 500/)
 		]);
 		expect(errors(await elsewhere.runDeploy([]))).toEqual([
-			expect.stringMatching(/^getStats answers no projects, so ROOT_DID names the wrong account/)
+			expect.stringMatching(/^getStats answers no performers, so ROOT_DID names the wrong account/)
 		]);
 	});
 
@@ -97,7 +97,10 @@ describe('deploy', () => {
 		const findings = await hv.runDeploy([]);
 
 		expect(errors(findings)).toEqual([expect.stringMatching(/^Couldn't check lexicon publishing: .*HTTP 403/)]);
-		expect(findings).toContainEqual({ level: 'notice', message: "getStats answers with the root's 1 projects" });
+		expect(findings).toContainEqual({
+			level: 'notice',
+			message: "getStats answers with the root's 1 listed performer"
+		});
 	});
 });
 
@@ -122,8 +125,8 @@ const SHOW_SCRIPT: StoredScript = {
 	runnable: true
 };
 
-/** What getStats answers for a root with one project. */
-const STATS = { total: 1, active: 1, unclaimed: 0, cityCount: 1, genres: [], cities: [] };
+/** What getStats answers for a root that lists one DJ. */
+const STATS = { total: 1, djs: 1, cityCount: 1, genres: [], cities: [] };
 
 /** A healthy TypeScript script saved in the dashboard. */
 const dashboard = (script: { id: string; body: string }): StoredScript => ({

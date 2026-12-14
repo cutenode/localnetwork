@@ -1,6 +1,6 @@
 import * as fc from 'fast-check';
 import { flushSync } from 'svelte';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { captureStage } from './capture-stage.svelte.ts';
 
 beforeEach(() => {
@@ -112,6 +112,55 @@ describe('captureStage', () => {
 		expect(stage.picked.has(1)).toBe(false);
 	});
 
+	it('loads the captures either side of the selected one once it settles, wrapping at the ends', () => {
+		const { stage } = stageOf({ count: () => 4 });
+		const before = [...stage.picked];
+
+		stage.settle(0);
+
+		expect(before).toEqual([0]);
+		expect(sorted(stage.picked)).toEqual([0, 1, 3]);
+	});
+
+	it('loads the neighbors of a capture that settled in the background once it is picked', () => {
+		const { stage, select } = stageOf({ count: () => 5 });
+		stage.load(2);
+		stage.settle(2);
+		const before = sorted(stage.picked);
+
+		select(2);
+
+		expect(before).toEqual([0, 2]);
+		expect(sorted(stage.picked)).toEqual([0, 1, 2, 3]);
+	});
+
+	it.each([{ saveData: true }, { effectiveType: '2g' }, { effectiveType: 'slow-2g' }])(
+		'loads only what is selected while the connection is %o',
+		(connection) => {
+			saving(connection);
+			const { stage, select } = stageOf({ dwell: 150, count: () => 4 });
+
+			stage.load(2);
+			vi.advanceTimersByTime(150);
+			stage.settle(0);
+			select(1);
+			vi.advanceTimersByTime(150);
+			stage.settle(1);
+
+			expect(sorted(stage.picked)).toEqual([0, 1]);
+		}
+	);
+
+	it('preloads as usual on a 3G connection', () => {
+		saving({ effectiveType: '3g', saveData: false });
+		const { stage } = stageOf({ count: () => 4 });
+
+		stage.load(2);
+		stage.settle(0);
+
+		expect(sorted(stage.picked)).toEqual([0, 1, 2, 3]);
+	});
+
 	it('only ever shows the first capture or one that settled, and shows the selected one once it has', () => {
 		const action = fc.oneof(
 			fc.record({ select: fc.nat({ max: 4 }) }),
@@ -150,7 +199,7 @@ describe('captureStage', () => {
 // Helpers
 
 /** A stage over a row of captures, with `select` standing in for the component's selected prop. */
-function stageOf(options?: { dwell?: number }) {
+function stageOf(options?: Parameters<typeof captureStage>[1]) {
 	let selected = $state(0);
 	let stage!: ReturnType<typeof captureStage>;
 
@@ -168,4 +217,15 @@ function stageOf(options?: { dwell?: number }) {
 			flushSync();
 		}
 	};
+}
+
+/** The captures that may load, in order. */
+const sorted = (picked: Iterable<number>) => [...picked].sort((a, b) => a - b);
+
+/** Has the browser report `connection` as its Network Information until the test ends. */
+function saving(connection: { saveData?: boolean; effectiveType?: string }) {
+	Object.defineProperty(navigator, 'connection', { value: connection, configurable: true });
+	onTestFinished(() => {
+		Reflect.deleteProperty(navigator, 'connection');
+	});
 }

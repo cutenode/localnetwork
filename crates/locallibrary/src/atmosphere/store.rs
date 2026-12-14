@@ -36,6 +36,7 @@ const KEYCHAIN_SERVICE: &str = "locallibrary";
 const SECRET_FIELDS: [&str; 2] = ["dpop_key", "refresh_token"];
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct AccountFile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account: Option<StoredAccount>,
@@ -50,9 +51,14 @@ pub struct AccountFile {
     /// ([`super::directory::request_index`]), by DID, so it's asked once.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub indexed: Vec<String>,
+    /// Whether the tracks the DJ listens to while preparing go to teal.fm as plays
+    /// ([`super::teal`]). Off unless they turn it on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub teal_plays: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct StoredAccount {
     pub info: AccountInfo,
     pub session_id: String,

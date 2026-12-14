@@ -37,9 +37,6 @@ function write(key: string, draft: StoredDraft<unknown> | null) {
 	}
 }
 
-/** Whether a draft is waiting under `key`. */
-export const hasDraft = (key: string | undefined) => !!key && stored(key) !== null;
-
 // Every way a form's fields change: typing, picking, and the buttons that add and remove rows or tags.
 const EDITS = ['input', 'change', 'click', 'keydown', 'focusout'] as const;
 

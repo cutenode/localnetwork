@@ -4,13 +4,14 @@ import type { EventRecord } from '#lib/types.ts';
 import { FieldError, UserError } from '../core';
 import { optionalText, text } from '../http';
 import type { EventInput, ZoneChangeError } from '../services/events';
+import { unclaimedDjUri } from '../services/unclaimed-djs';
 import { blockSubject } from '../venue-blocks';
 
 const ZONE_CHANGES = ['clock', 'instant'] as const;
 
 /**
- * An event page's form as what saving it writes. Each lineup row names its performer by a handle or an act's page link,
- * with set times; a row left empty is skipped. Publish is the button that sent it.
+ * An event page's form as what saving it writes. Each lineup row names its performer by a handle, an act's page link
+ * or an unclaimed DJ's page link, with set times; a row left empty is skipped. Publish is the button that sent it.
  */
 export async function parseEventForm(app: Parameters<typeof blockSubject>[0], form: FormData): Promise<EventInput> {
 	const name = text(form, 'name', 1200);
@@ -26,9 +27,11 @@ export async function parseEventForm(app: Parameters<typeof blockSubject>[0], fo
 		// An act goes by its page's link; anyone else by their handle.
 		const kind = /(?:^|\/)act\//.test(named) ? 'act' : 'profile';
 
-		const performer = await blockSubject(app, kind, named).catch((cause: unknown) => {
-			throw cause instanceof UserError ? new FieldError(cause.message, 'performer', row) : cause;
-		});
+		const performer =
+			unclaimedDjUri(app.core.rootDid, named) ??
+			(await blockSubject(app, kind, named).catch((cause: unknown) => {
+				throw cause instanceof UserError ? new FieldError(cause.message, 'performer', row) : cause;
+			}));
 
 		const [start, end] = [starts[row], ends[row]].map((time) => (time instanceof File ? undefined : time || undefined));
 		lineup.push({ performer, start, end });

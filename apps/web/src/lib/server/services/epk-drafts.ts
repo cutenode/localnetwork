@@ -11,11 +11,11 @@ import {
 	type EpkFieldValue,
 	type EpkPublishResult,
 	type EpkView,
-	MAX_EPKS_PER_PROJECT
+	MAX_EPKS_PER_PERFORMER
 } from '#lib/epk.ts';
 import { writerLangs } from '#lib/locale.ts';
 import { COLLECTION, EPK_CONTENT_KEY, SPACE_TYPE } from '#lib/nsid.ts';
-import type { AccountView, ProjectView, Viewer } from '#lib/types.ts';
+import type { AccountView, PerformerTeam, Viewer } from '#lib/types.ts';
 import { validateRecord } from '../atproto/lexicons';
 import {
 	type BlobJson,
@@ -24,7 +24,7 @@ import {
 	type RepoClient,
 	xrpcErrorName
 } from '../atproto/repo-client';
-import { backstageSpace, parsePublicRecordUri, parseSpaceUri } from '../atproto/spaces';
+import { parsePublicRecordUri, parseSpaceUri } from '../atproto/spaces';
 import { type Core, NotFoundError, ReauthError, UserError } from '../core';
 import { nowIso, parseJson } from '../db';
 import type { EpkDraftTable } from '../db/schema';
@@ -45,6 +45,7 @@ import {
 	valueOf
 } from './epk-fields';
 import { spaceWriter } from './own-repo';
+import type { PerformerTeams } from './performer-teams';
 import { actorRole } from './requests';
 import { ensureRootSpace } from './space-members';
 
@@ -57,35 +58,34 @@ const kitKey = (row: EpkDraftTable) => row.publishedRkey ?? row.epkRkey;
 const staleForm = () => new UserError('This press kit changed since you opened it. Reload and try again.', 409);
 
 /**
- * Press kit drafts. Each manager edits a press kit by writing a draft into their own repo in the project's backstage,
- * a space under the root that every current manager reads and writes, so they all see each other's work in progress.
+ * Press kit drafts. Everyone who manages a performer's press kits edits one by writing a draft into their own repo in
+ * the performer's backstage, a space under the root that each of them reads and writes, so they all see each other's
+ * work in progress.
  * A draft holds only the fields it changes, with each one's published value when it changed it. Publishing has the
  * root apply just those onto the published press kit, and stops to ask when someone else published one of them since.
  */
 export class EpkDrafts {
 	constructor(
 		private readonly core: Core,
-		private readonly epks: EpkService
+		private readonly epks: EpkService,
+		private readonly teams: PerformerTeams
 	) {}
 
-	/** The project's backstage. */
-	space(project: ProjectView): string {
-		return backstageSpace(this.core.rootDid, project.rkey);
-	}
-
 	/**
-	 * The current managers' drafts in the project's backstage, most recently changed first. A manager who left keeps
-	 * their records in the space, so only the drafts of those who manage the project now count.
+	 * The drafts in the performer's backstage by those who manage its press kits now, most recently changed first.
+	 * Someone who left keeps their records in the space, so theirs don't count.
 	 */
-	async list(project: ProjectView, kits: EpkView[]): Promise<EpkDraftView[]> {
+	async list(team: PerformerTeam, kits: EpkView[]): Promise<EpkDraftView[]> {
+		if (!team.draftSpace) return [];
+
 		const rows = await this.core.db
 			.selectFrom('epkDraft')
 			.selectAll()
-			.where('spaceUri', '=', this.space(project))
+			.where('spaceUri', '=', team.draftSpace)
 			.orderBy('updatedAt', 'desc')
 			.execute();
 
-		const current = rows.filter((row) => project.managers.includes(row.authorDid));
+		const current = rows.filter((row) => team.managers.includes(row.authorDid));
 		const accounts = await this.core.accounts.views(current.map((row) => row.authorDid));
 
 		return current.flatMap((row) => {
@@ -103,12 +103,14 @@ export class EpkDrafts {
 	 */
 	async save(
 		actor: Viewer,
-		project: ProjectView,
+		team: PerformerTeam,
 		input: { rkey?: string; cid?: string; values: EpkFields }
 	): Promise<EpkDraftView | null> {
-		const current = await this.epks.assertManager(actor, project);
-		const space = this.space(current);
-		const existing = input.rkey ? await this.row(space, actor.did, input.rkey) : undefined;
+		const current = await this.teams.assertActs(actor, team, 'presskits.manage');
+
+		const existing =
+			input.rkey && current.draftSpace ? await this.row(current.draftSpace, actor.did, input.rkey) : undefined;
+
 		const kit = input.rkey ? await this.epks.get(current, input.rkey) : null;
 
 		if (input.rkey && !kit && !existing) throw new NotFoundError('That press kit does not exist');
@@ -126,7 +128,7 @@ export class EpkDrafts {
 			return null;
 		}
 
-		await this.ensureBackstage(current);
+		const space = await this.ensureBackstage(actor, current);
 		const { client, onBehalf } = await spaceWriter(this.core, actor);
 		const kept = new Set(before ? changedFields(before.changes) : []);
 		const now = nowIso();
@@ -150,15 +152,18 @@ export class EpkDrafts {
 					kept.has(field) ? valueOf(before?.previous, field) : valueOf(published, field)
 				])
 			);
-			await this.holdPhotos(client, kit.epk, published, record, before);
 		}
 
+		const earlier = existing && before ? { row: existing, draft: before } : null;
+		await this.holdPhotos(client, kit?.epk ?? null, published, record, earlier);
+
 		if (onBehalf) record.onBehalfOf = actor.did;
-		// The root may hold several managers' drafts of one press kit, so its own get keys of their own, and the base names
-		// the press kit. A new press kit takes its draft's key.
-		// A draft only keeps its key in the repo that wrote it: the root never takes a key a manager chose for their own.
+		// The root may hold several people's drafts of one press kit, so its own get keys of their own, and the base names
+		// the press kit. A new press kit takes its draft's key, which someone's own draft over one the root held keeps.
+		// A draft only keeps its key in the repo that wrote it: the root never takes a key someone chose for their own.
 		const reused = existing?.repoDid === client.did ? existing.rkey : undefined;
-		const rkey = reused ?? (kit && !onBehalf ? kit.epk.rkey : TID.nextStr());
+		const ownKey = onBehalf ? undefined : (kit?.epk.rkey ?? existing?.epkRkey);
+		const rkey = reused ?? ownKey ?? TID.nextStr();
 		const value = validateRecord(COLLECTION.epkDraft, toJson(record));
 		const ref = await client.putSpaceRecord({ space, collection: COLLECTION.epkDraft, rkey, record: value });
 
@@ -176,15 +181,16 @@ export class EpkDrafts {
 		};
 
 		await this.saveRow(row);
+		await this.deleteHeldCopies(actor, row);
 		this.core.logger.info('saved a press kit draft', { draft: ref.uri, fields: changed, onBehalf });
 
 		return this.view(row, { did: actor.did, handle: actor.handle }, kit?.epk ?? null);
 	}
 
 	/** Deletes `actor`'s draft of the press kit `rkey`. */
-	async discard(actor: Viewer, project: ProjectView, rkey: string): Promise<void> {
-		const current = await this.epks.assertManager(actor, project);
-		const row = await this.row(this.space(current), actor.did, rkey);
+	async discard(actor: Viewer, team: PerformerTeam, rkey: string): Promise<void> {
+		const current = await this.teams.assertActs(actor, team, 'presskits.manage');
+		const row = current.draftSpace ? await this.row(current.draftSpace, actor.did, rkey) : undefined;
 
 		if (row) await this.deleteRow(actor, row);
 	}
@@ -194,33 +200,34 @@ export class EpkDrafts {
 	 * press kit (the public record in its repo, then the private part in the press kit's space). A field whose published
 	 * value moved on since the draft changed it comes back as a conflict, and nothing is written, unless it's listed in
 	 * `overwrite`. Fields listed in `keep` are left out, so they stay as published. Photos the draft adds are copied into
-	 * the root's repo, so they outlive a manager leaving. Other managers' drafts stay, and read as behind the version
-	 * this publishes.
+	 * the root's repo, so they outlive someone leaving. Other people's drafts stay, and read as behind the version this
+	 * publishes.
 	 */
 	async publish(
 		actor: Viewer,
-		project: ProjectView,
+		team: PerformerTeam,
 		rkey: string,
 		options: { overwrite?: EpkField[]; keep?: EpkField[] } = {}
 	): Promise<EpkPublishResult> {
-		const current = await this.epks.assertManager(actor, project);
-		const space = this.space(current);
-		const row = await this.row(space, actor.did, rkey);
+		const current = await this.teams.assertActs(actor, team, 'presskits.manage');
+		const space = current.draftSpace;
+		const row = space ? await this.row(space, actor.did, rkey) : undefined;
 		const draft = row && this.parse(row);
 
-		if (!row || !draft) throw new NotFoundError('That draft does not exist');
+		if (!space || !row || !draft) throw new NotFoundError('That draft does not exist');
+
 		const kitRkey = await this.publishKey(row, draft);
 		const live = await this.epks.rootKit(kitRkey);
 
 		if (draft.base && !live) throw new NotFoundError('This press kit was deleted since you started this draft');
 
-		// A draft written straight to the backstage can name any key, so it only publishes onto this project's press kit.
-		if (live && live.record.project !== current.uri) throw new NotFoundError('That press kit does not exist');
+		// A draft written straight to the backstage can name any key, so it only publishes onto this performer's press kit.
+		if (live && live.record.performer !== current.uri) throw new NotFoundError('That press kit does not exist');
 
 		const kits = await this.epks.kits(current, true);
 
-		if (!live && kits.length >= MAX_EPKS_PER_PROJECT)
-			throw new UserError(`A project can have at most ${MAX_EPKS_PER_PROJECT} press kits`);
+		if (!live && kits.length >= MAX_EPKS_PER_PERFORMER)
+			throw new UserError(`You can have at most ${MAX_EPKS_PER_PERFORMER} press kits`);
 		const liveContent = live && (await this.epks.content(live));
 		const published = live ? fieldsOf(live.record, liveContent) : {};
 		const keep = new Set(options.keep ?? []);
@@ -282,7 +289,7 @@ export class EpkDrafts {
 				...withLangs([visible.headline, visible.bio], publicLangs),
 				title: visible.title,
 				access: visible.access,
-				project: current.uri,
+				performer: current.uri,
 				createdAt: live?.record.createdAt ?? now,
 				updatedAt: now
 			})
@@ -302,7 +309,7 @@ export class EpkDrafts {
 		}
 
 		await this.epks.indexed.awaitWrite(root.did, COLLECTION.epk, kitRkey, ref.cid);
-		this.epks.rereadFollows(current, kits, { access: visible.access });
+		await this.epks.rereadFollows(current, kits, { access: visible.access });
 
 		await root.putSpaceRecord({
 			space: kitSpace,
@@ -317,6 +324,7 @@ export class EpkDrafts {
 				})
 			)
 		});
+
 		this.epks.forget();
 
 		try {
@@ -339,9 +347,9 @@ export class EpkDrafts {
 			subject: `at://${root.did}/${COLLECTION.epk}/${kitRkey}`,
 			subjectKind: 'epk',
 			summary: live
-				? `Published changes to the press kit “${visible.title}” of ${current.profile.name}`
-				: `Published the press kit “${visible.title}” for ${current.profile.name}`,
-			details: { project: current.uri, fields, overwritten: [...overwrite] }
+				? `Published changes to the press kit “${visible.title}” of ${current.name}`
+				: `Published the press kit “${visible.title}” for ${current.name}`,
+			details: { performer: current.uri, fields, overwritten: [...overwrite] }
 		});
 
 		const epk = this.epks.view(root.did, { uri: ref.uri, cid: ref.cid, value: record });
@@ -353,18 +361,20 @@ export class EpkDrafts {
 
 	/** A photo a draft names, from the repo holding the draft; null for one it doesn't. */
 	async photo(
-		project: ProjectView,
+		team: PerformerTeam,
 		draft: EpkDraftView,
 		cid: string
 	): Promise<{ bytes: Uint8Array; mimeType: string } | null> {
 		const photo = [...photosOf(draft.changes), ...photosOf(draft.previous)].find((entry) => cidOf(entry) === cid);
 
-		return photo ? ((await this.core.fetchSpaceBlob?.(this.space(project), draft.repo, cid)) ?? null) : null;
+		if (!photo || !team.draftSpace) return null;
+
+		return (await this.core.fetchSpaceBlob?.(team.draftSpace, draft.repo, cid)) ?? null;
 	}
 
 	/**
 	 * The key a draft publishes under: its base's, or for a new press kit, one the root chooses, never the draft's own,
-	 * which whoever wrote it picked and could have taken from another project's press kit. It's kept before anything is
+	 * which whoever wrote it picked and could have taken from someone else's press kit. It's kept before anything is
 	 * written, so publishing again after a failure finishes the same press kit.
 	 */
 	private async publishKey(row: EpkDraftTable, draft: DraftRecord): Promise<string> {
@@ -383,8 +393,8 @@ export class EpkDrafts {
 	}
 
 	/**
-	 * Indexes a draft synced from a project's backstage. A draft the root wrote counts for the manager it names, and its
-	 * base names the press kit; a manager's own is keyed by the press kit it changes.
+	 * Indexes a draft synced from a performer's backstage. A draft the root wrote counts for the person it names, and its
+	 * base names the press kit; someone's own is keyed by the press kit it changes.
 	 */
 	async index(input: {
 		space: string;
@@ -408,7 +418,7 @@ export class EpkDrafts {
 			(input.repoDid !== rootDid && epkRkey !== input.rkey);
 
 		if (unusable) {
-			this.core.logger.warn('ignoring a press kit draft that names no manager or press kit', { uri: input.uri });
+			this.core.logger.warn('ignoring a press kit draft that names nobody or no press kit', { uri: input.uri });
 
 			return;
 		}
@@ -432,64 +442,100 @@ export class EpkDrafts {
 	}
 
 	/**
-	 * The project's backstage, created the first time a manager saves a draft, with the managers as its members. After
-	 * that, ManagerSpaces keeps them in step with the project.
+	 * The performer's backstage, created the first time someone saves a draft, with its press kit managers as its
+	 * members. ManagerSpaces keeps them in step with the performer after that. A DJ without a space yet has nobody else
+	 * managing their press kits, so only they get here, and they start their own space first, whose key the backstage
+	 * takes.
 	 */
-	private ensureBackstage(project: ProjectView): Promise<string> {
+	private async ensureBackstage(actor: Viewer, team: PerformerTeam): Promise<string> {
+		const ready = team.key ? team : await this.teams.ensureDjSpace(actor, team.ref.did);
+
+		if (!ready.key) throw new Error(`${team.uri} has no space`);
+
 		return ensureRootSpace(this.core, {
 			spaceType: SPACE_TYPE.backstage,
-			skey: project.rkey,
+			skey: ready.key,
 			policy: memberSpacePolicy(),
-			members: project.managers,
+			members: ready.managers,
 			access: { read: true, write: true }
 		});
 	}
 
 	/**
-	 * Copies the published photos a draft names, in its changes or in what they replace, into the writer's repo, since a
-	 * PDS only accepts a record whose blobs the writer holds. The ones its earlier save named are there already.
+	 * Copies the photos a draft names, in its changes or in what they replace, into the writer's repo from the published
+	 * press kit, or from the root's repo when it held the `earlier` save, since a PDS only accepts a record whose blobs
+	 * the writer holds. The ones the writer's own earlier save named are there already.
 	 */
 	private async holdPhotos(
 		client: RepoClient,
-		epk: EpkView,
+		epk: EpkView | null,
 		published: EpkFields,
 		draft: DraftRecord,
-		before: DraftRecord | null
+		earlier: { row: EpkDraftTable; draft: DraftRecord } | null
 	): Promise<void> {
 		if (client.did === this.core.rootDid) return;
 
-		const named = (record: DraftRecord | null) => [
-			...photosOf(record?.changes ?? {}),
-			...photosOf(record?.previous ?? {})
-		];
+		const named = (record: DraftRecord) => [...photosOf(record.changes), ...photosOf(record.previous ?? {})].map(cidOf);
+		const isOwn = earlier?.row.repoDid === client.did;
+		const held = new Set(earlier && isOwn ? named(earlier.draft) : []);
+		const sources = new Map<string, { did: string; space?: string }>();
 
-		const held = new Set(named(before).map(cidOf));
-		const visible = new Set((published.photos ?? []).map(cidOf));
-		const hidden = new Set((published.content?.photos ?? []).map(cidOf));
+		if (earlier && !isOwn)
+			for (const cid of named(earlier.draft))
+				sources.set(cid, { did: earlier.row.repoDid, space: earlier.row.spaceUri });
 
-		for (const photo of named(draft)) {
+		if (epk) {
+			for (const photo of published.content?.photos ?? [])
+				sources.set(cidOf(photo), { did: epk.did, space: epk.space });
+
+			for (const photo of published.photos ?? []) sources.set(cidOf(photo), { did: epk.did });
+		}
+
+		for (const photo of [...photosOf(draft.changes), ...photosOf(draft.previous ?? {})]) {
 			const cid = cidOf(photo);
+			const from = sources.get(cid);
 
-			if (held.has(cid) || (!visible.has(cid) && !hidden.has(cid))) continue;
-			await this.epks.copyPhoto(
-				client,
-				photo,
-				visible.has(cid) ? { did: epk.did } : { did: epk.did, space: epk.space }
-			);
+			if (held.has(cid) || !from) continue;
+			await this.epks.copyPhoto(client, photo, from);
 			held.add(cid);
 		}
 	}
 
-	/** A manager's latest draft of a press kit: one it changes, one of a new one by its key, or one already published as it. */
-	private row(space: string, author: string, rkey: string) {
+	/**
+	 * Deletes the drafts the root holds on `actor`'s behalf of the press kit they just saved their own of as `saved`,
+	 * which would come back once that one is published or discarded.
+	 */
+	private async deleteHeldCopies(actor: Viewer, saved: EpkDraftTable): Promise<void> {
+		const rows = await this.rows(saved.spaceUri, actor.did, saved.epkRkey).execute();
+
+		for (const row of rows) {
+			if (row.repoDid !== this.core.rootDid || row.uri === saved.uri) continue;
+
+			try {
+				await this.deleteRow(actor, row);
+			} catch (error) {
+				// The draft is saved, and saving it again tries this again.
+				this.core.logger.warn('could not delete the copy of a press kit draft the root holds', {
+					err: error,
+					draft: row.uri
+				});
+			}
+		}
+	}
+
+	/** Someone's drafts of a press kit: ones it changes, of a new one by its key, or already published as it. */
+	private rows(space: string, author: string, rkey: string) {
 		return this.core.db
 			.selectFrom('epkDraft')
 			.selectAll()
 			.where('spaceUri', '=', space)
 			.where('authorDid', '=', author)
-			.where((eb) => eb.or([eb('epkRkey', '=', rkey), eb('publishedRkey', '=', rkey)]))
-			.orderBy('updatedAt', 'desc')
-			.executeTakeFirst();
+			.where((eb) => eb.or([eb('epkRkey', '=', rkey), eb('publishedRkey', '=', rkey)]));
+	}
+
+	/** Someone's latest draft of a press kit. */
+	private row(space: string, author: string, rkey: string) {
+		return this.rows(space, author, rkey).orderBy('updatedAt', 'desc').executeTakeFirst();
 	}
 
 	private async saveRow(row: EpkDraftTable): Promise<void> {
@@ -503,7 +549,10 @@ export class EpkDrafts {
 			.execute();
 	}
 
-	/** Deletes a draft from the repo holding it: `actor`'s own, which only their session can write, or the root's. */
+	/**
+	 * Deletes the draft `row` from the repo holding it: `actor`'s own, which only their session can write, or the
+	 * root's.
+	 */
 	private async deleteRow(actor: Viewer, row: EpkDraftTable): Promise<void> {
 		const client = row.repoDid === this.core.rootDid ? await this.core.root() : await this.core.userClient(actor.did);
 

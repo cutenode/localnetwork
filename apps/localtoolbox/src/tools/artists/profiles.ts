@@ -239,7 +239,7 @@ const styleOf = (network: Network) => `background:${network.background};color:${
 // are one link rather than two badges opening the same page.
 // The pattern has a name of its own because Stryker reads a directive only
 // above a statement: one inside the chain below was never applied.
-// Stryker disable next-line Regex: equivalent. Every address keyed here starts with its scheme or is a mailto (profileLinksOf and bioLinks keep nothing else), so the first scheme is the leading one.
+// Stryker disable next-line Regex: equivalent. Every address keyed here starts with its scheme (profileLinksOf and bioLinks keep nothing else), so the first scheme is the leading one.
 const LEADING_SCHEME = /^https?:\/\//;
 
 const keyOf = (url: string) =>

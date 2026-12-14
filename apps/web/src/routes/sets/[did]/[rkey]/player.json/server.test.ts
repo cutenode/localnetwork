@@ -39,7 +39,7 @@ async function played(rkey: string, links: string[]) {
 		record: {
 			$type: COLLECTION.djSet,
 			date: '2026-09-12',
-			tracks: [{ title: 'Night Bus', artist: 'Ferrule' }],
+			tracks: [{ trackName: 'Night Bus', artist: 'Ferrule' }],
 			links: links.map((uri) => ({ uri })),
 			createdAt: '2026-09-13T00:00:00Z'
 		}
@@ -78,7 +78,7 @@ it("plays a set's links instead of its recording on the DJ's PDS while pauseReco
 	await client.putRecord({
 		collection: COLLECTION.djRecording,
 		rkey: '3krec',
-		record: { $type: COLLECTION.djRecording, audio, createdAt: '2026-09-13T00:00:00Z' }
+		record: { $type: COLLECTION.djRecording, audioBlob: audio, createdAt: '2026-09-13T00:00:00Z' }
 	});
 
 	await client.putRecord({
