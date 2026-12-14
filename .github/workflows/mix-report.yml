@@ -1,6 +1,6 @@
 name: Mix report
 
-# locallibrary writes mix reports (`mix --export`) and the web app reads them, with the format
+# locallibrary writes mix reports (`mix export`) and the web app reads them, with the format
 # defined on each side. This regenerates the web app's fixture with the real writer: it fails
 # when the checked-in fixture is out of date (the analysis time aside) or the reader rejects it.
 # ci.yml calls it when either side changes.
