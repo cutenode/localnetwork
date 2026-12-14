@@ -846,9 +846,10 @@ fn prop_the_queue_plays_on_through_what_goes_wrong(tc: TestCase) {
     // opener itself.
     let opener = app.opener_idle();
     for step in 0..tc.draw(gs::integers::<usize>().min_value(16).max_value(40)) {
-        let (len, pos) = (app.queue.len(), app.queue.pos);
         let kind = kinds[step % kinds.len()];
         opens_done(&mut app);
+        // Where the queue is once those opened: one that won't open has moved it on already.
+        let (len, pos) = (app.queue.len(), app.queue.pos);
         let _held = (![7, 9, 14, 15].contains(&kind)).then(|| opener.lock().unwrap());
         match kind {
             15 => {

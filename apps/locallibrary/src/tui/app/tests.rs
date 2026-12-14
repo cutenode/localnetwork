@@ -1436,6 +1436,25 @@ fn plays_the_queue_without_gaps() {
     assert!(app.upcoming.is_none() && app.now.as_ref().is_some_and(|n| n.opening));
 }
 
+/// A track that won't open moves the queue on past it, and a set played after that leaves the
+/// queue where it went, for afterwards (LOC-1473, as the queue property found it).
+#[test]
+fn a_set_keeps_the_queue_where_a_missing_track_moved_it() {
+    let (dir, mut app, _out) = playing_wavs(&[8000, 8000, 8000]);
+    std::fs::remove_file(dir.path().join("Contents/2.wav")).unwrap();
+    opened(&mut app);
+    press(&mut app, "n");
+    wait(&mut app, |a| a.now.as_ref().is_some_and(|n| !n.opening));
+    assert_eq!((app.queue.pos, title(&app)), (2, Some("Track 3".into())), "on past track 2");
+    let set = dir.path().join("Contents/1.wav");
+    let mut t = track(9, "DJ", "Set");
+    t.file_path = set.display().to_string();
+    app.play_file(&set, t, Duration::ZERO);
+    wait(&mut app, |a| a.now.as_ref().is_some_and(|n| !n.opening));
+    assert_eq!(title(&app).as_deref(), Some("Set"));
+    assert_eq!((app.queue.len(), app.queue.pos), (3, 2), "the queue stays");
+}
+
 /// Ejecting a drive stops playing from it, the track opened ahead too; another drive's
 /// track plays on.
 #[test]
