@@ -1,11 +1,11 @@
-import { expect, it } from 'vitest';
+import { it } from 'vitest';
 import type { TestProjectInlineConfiguration } from 'vitest/config';
+import config from './vite.config.ts';
 
-it("bundles every browser test project's dependencies from a fresh scan of its tests", async () => {
-	// Imported inside the test: imported at the top, the config sets up Storybook's Vitest plugin before the test
-	// starts, and Vitest then counts none of the test's assertions.
-	const { default: config } = await import('./vite.config.ts');
-
+// The test's own `expect`: the config calls Storybook's plugin, whose presets (from Storybook 11) load
+// `storybook/test`, which swaps Vitest's global `expect` for its own, so Vitest would count none of the global one's
+// assertions. Importing the config inside the test instead put its seconds of loading under the test's time limit.
+it("bundles every browser test project's dependencies from a fresh scan of its tests", ({ expect }) => {
 	const browserProjects = (config.test?.projects ?? []).filter(
 		(project): project is TestProjectInlineConfiguration =>
 			project instanceof Object && 'test' in project && !!project.test?.browser?.enabled
