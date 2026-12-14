@@ -41,6 +41,8 @@ export type DirectoryShow = {
 	uri: string;
 	cid: string;
 	record: JsonObject;
+	/** The calendar event the show announces, as its author last wrote it. */
+	event: JsonObject;
 	performer: DirectoryPerformer;
 	distanceM?: number;
 };

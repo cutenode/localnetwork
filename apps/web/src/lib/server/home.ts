@@ -247,13 +247,13 @@ export async function nextNights(
 
 	const planner = !sections || sections.promoter ? await loadPlanner({ app, log }, viewer) : null;
 
-	const announced = (shows ?? []).flat().map(({ uri, record, performer }): NightRow => ({
+	const announced = (shows ?? []).flat().map(({ uri, event, performer }): NightRow => ({
 		key: uri,
-		date: dayOf(record.startsAt),
-		title: record.name,
+		date: dayOf(event.startsAt),
+		title: event.name,
 		detail: [
-			`You play ${formatDate(record.startsAt, { timeStyle: 'short', timeZone: 'UTC', hourCycle: 'h23' })}`,
-			record.venue
+			`You play ${formatDate(event.startsAt, { timeStyle: 'short', timeZone: 'UTC', hourCycle: 'h23' })}`,
+			event.venue
 		]
 			.filter(Boolean)
 			.join(' · '),

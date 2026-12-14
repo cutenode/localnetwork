@@ -418,13 +418,31 @@ export type ShowRecord = LexiconRead<
 	localnetwork.show.Main
 >;
 
-/** A show as pages list it, with its performer. `did` and `rkey` are the repo that announced it and its key. */
+/**
+ * What listings read from a show's calendar event. Its times carry the venue's UTC offset, so their first 16 characters
+ * read as the venue's clock, and its ticket link is a web link.
+ */
+export type ShowEvent = {
+	name: string;
+	startsAt: string;
+	endsAt?: string;
+	venue?: string;
+	location: Location;
+	status?: string;
+	tickets?: string;
+};
+
+/**
+ * A show as pages list it, with its calendar event and its performer. `did` and `rkey` are the repo that announced it
+ * and its key.
+ */
 export type ShowView = {
 	uri: string;
 	cid: string;
 	did: string;
 	rkey: string;
 	record: ShowRecord;
+	event: ShowEvent;
 	performer: PerformerLink;
 	distanceKm?: number;
 };
