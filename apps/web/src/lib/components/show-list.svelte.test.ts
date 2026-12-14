@@ -51,7 +51,7 @@ describe('ShowList', () => {
 		await render(ShowList, { shows: [show], empty, editable: () => '/dashboard/shows/3s' });
 
 		await expect
-			.element(page.getByRole('link', { name: `Edit ${show.record.name}` }))
+			.element(page.getByRole('link', { name: `Edit ${show.event.name}` }))
 			.toHaveAttribute('href', '/dashboard/shows/3s');
 		expect(page.getByRole('link', { name: 'Tickets' }).elements()).toHaveLength(0);
 	});
