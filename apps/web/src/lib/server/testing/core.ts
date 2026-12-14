@@ -10,6 +10,7 @@ import { IndexedRepo } from '../happyview/indexed';
 import { silentLogger } from '../logger';
 import { Notifier } from '../notifications/notifier';
 import type { PlyrClient } from '../plyr';
+import { OsmPlaces } from '../osm-places';
 import { RateLimiter } from '../rate-limit';
 import { AccountService } from '../services/accounts';
 import { BookingPerformers } from '../services/booking-performers';
@@ -214,7 +215,15 @@ export async function createTestServices(
 
 	const spaceJoins = new SpaceJoins(core, sharedSpaces, new RateLimiter(30, 30 / 60));
 	const parties = new PartyService(core, sharedSpaces);
-	const venues = new VenueService(core, sharedSpaces, new RateLimiter(30, 30 / 60));
+	// No OpenStreetMap service: tests that pick places make their own, with a fixture for its answers.
+
+	const venues = new VenueService(
+		core,
+		sharedSpaces,
+		new RateLimiter(30, 30 / 60),
+		new OsmPlaces({ db, logger: silentLogger, userAgent: 'localnetwork/test' })
+	);
+
 	const venueRules = new VenueRules(core);
 
 	const events = new EventService(

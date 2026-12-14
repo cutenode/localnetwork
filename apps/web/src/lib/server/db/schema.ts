@@ -47,6 +47,7 @@ export interface Database {
 	spaceJoinRequest: SpaceJoinRequestTable;
 	epkView: EpkViewTable;
 	geocodeCache: GeocodeCacheTable;
+	osmPlace: OsmPlaceTable;
 	notification: NotificationTable;
 	notificationChannel: NotificationChannelTable;
 	notificationDelivery: NotificationDeliveryTable;
@@ -101,6 +102,8 @@ export const TABLE_SOURCE = {
 	epkView: 'server-only',
 	/** A cache: lookups fetch again, so a restore can go without it. */
 	geocodeCache: 'server-only',
+	/** A cache of places looked up in OpenStreetMap, which lookups fetch again. */
+	osmPlace: 'server-only',
 	notification: 'server-only',
 	/** Where each person's inbox also goes, their email address included. */
 	notificationChannel: 'server-only',
@@ -445,6 +448,9 @@ export interface VenueTable {
 	skey: string;
 	/** Its Foursquare place ID, unique among venues; null until someone adds it. */
 	fsqPlaceId: string | null;
+	/** Its OpenStreetMap element's type and id, unique among venues together; null until someone picks its place. */
+	osmType: string | null;
+	osmId: number | null;
 	/** Not unique: two venues can share a name. */
 	name: string;
 	/** The name lowercased with its spaces collapsed, to find the same name typed another way. */
@@ -577,6 +583,15 @@ export interface GeocodeCacheTable {
 	query: string;
 	results: string;
 	createdAt: string;
+}
+
+/** A place as Nominatim's lookup last gave it, with its tags, by its OpenStreetMap element. */
+export interface OsmPlaceTable {
+	osmType: string;
+	osmId: number;
+	/** The place (osm-places.ts's OsmPlace), as JSON. */
+	place: string;
+	fetchedAt: string;
 }
 
 /** An item in someone's inbox (notifications/notifier.ts). */

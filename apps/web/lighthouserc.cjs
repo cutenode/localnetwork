@@ -18,6 +18,7 @@ const env = {
 	DEV_DB_PATH: 'data/lighthouse.db',
 	DEV_ENV_FILE: '',
 	GEOCODER: 'none',
+	PHOTON_URL: 'none',
 	ACTOR_SEARCH: 'none',
 	LOG_LEVEL: 'warn'
 };

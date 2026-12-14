@@ -65,6 +65,8 @@
           - "apps/web/src/lib/shows.*"
           - "apps/web/src/lib/home-events.*"
           - "apps/web/src/lib/venues.*"
+          - "apps/web/src/lib/osm.*"
+          - "apps/web/src/lib/server/osm-places.*"
           - "apps/web/src/lib/events.*"
           - "apps/web/src/lib/server/shows-place.*"
           - "apps/web/src/lib/server/venue-time.*"

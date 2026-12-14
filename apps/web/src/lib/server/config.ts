@@ -107,6 +107,9 @@ const envSchema = z.object({
 	SYNC_NOTIFY: booleanString,
 	GEOCODER: z.enum(['open-meteo', 'nominatim', 'none']).default('open-meteo'),
 	ACTOR_SEARCH: z.union([z.literal('none'), absoluteUrl]).default(TERN),
+	/** Photon, for the venue picker's OpenStreetMap search, and Nominatim, to fill a picked place. none turns both off. */
+	PHOTON_URL: z.union([z.literal('none'), absoluteUrl]).default('https://photon.komoot.io'),
+	NOMINATIM_URL: z.union([z.literal('none'), absoluteUrl]).default('https://nominatim.openstreetmap.org'),
 	ALLOW_PRIVATE_NETWORK: booleanString,
 	AUDIT_MAX_ATTEMPTS: intString(12, 1, 100),
 	SESSION_DAYS: intString(30, 1, 365),
@@ -144,6 +147,8 @@ export type Config = {
 	/** Whether space hosts send this app their spaces' updates at `publicUrl`, so it hears of them before its next poll. */
 	syncNotify: boolean;
 	geocoder: 'open-meteo' | 'nominatim' | 'none';
+	/** Photon and Nominatim's addresses, for the venue picker; unset turns its OpenStreetMap search off. */
+	osmPlaces: { photon?: string; nominatim?: string };
 	/** The service every account field's typeahead searches, or undefined for none. */
 	actorSearch?: string;
 	allowPrivateNetwork: boolean;
@@ -248,6 +253,10 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
 		syncPollIntervalMs: value.SYNC_POLL_INTERVAL_MS,
 		syncNotify: truthy(value.SYNC_NOTIFY, isHttps || dev),
 		geocoder: value.GEOCODER,
+		osmPlaces: {
+			...(value.PHOTON_URL !== 'none' && { photon: value.PHOTON_URL }),
+			...(value.NOMINATIM_URL !== 'none' && { nominatim: value.NOMINATIM_URL })
+		},
 		actorSearch: value.ACTOR_SEARCH === 'none' ? undefined : value.ACTOR_SEARCH,
 		allowPrivateNetwork: truthy(value.ALLOW_PRIVATE_NETWORK, dev),
 		auditMaxAttempts: value.AUDIT_MAX_ATTEMPTS,

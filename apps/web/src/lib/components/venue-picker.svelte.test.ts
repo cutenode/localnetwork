@@ -2,7 +2,7 @@ import { page, userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import type { Place } from '#lib/places.ts';
-import type { AddVenueResponse, VenueOption } from '#lib/venues.ts';
+import type { AddVenueResponse, OsmPlaceOption, VenueOption } from '#lib/venues.ts';
 import VenuePicker from './VenuePicker.svelte';
 
 const tresor: VenueOption = {
@@ -19,7 +19,12 @@ const berlin: Place = { label: 'Berlin, Germany', city: 'Berlin', country: 'DE',
  * Stands in for `/api/venues` and `/api/places`: venues and places by query, and `added` for an add. Returns what was
  * asked, in order, with each add's body.
  */
-function serve(options: { venues?: Record<string, VenueOption[]>; added?: AddVenueResponse; status?: number }) {
+function serve(options: {
+	venues?: Record<string, VenueOption[]>;
+	places?: Record<string, OsmPlaceOption[]>;
+	added?: AddVenueResponse;
+	status?: number;
+}) {
 	const asked: string[] = [];
 
 	vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
@@ -36,7 +41,7 @@ function serve(options: { venues?: Record<string, VenueOption[]>; added?: AddVen
 
 		return pathname === '/api/places'
 			? Response.json({ places: q === 'Berl' ? [berlin] : [] })
-			: Response.json({ venues: options.venues?.[q] ?? [] });
+			: Response.json({ venues: options.venues?.[q] ?? [], places: options.places?.[q] ?? [] });
 	});
 
 	return asked;
@@ -81,6 +86,9 @@ describe('VenuePicker', () => {
 		await page.getByRole('button', { name: 'Add a new venue' }).click();
 		await page.getByRole('combobox', { name: 'City' }).fill('Berl');
 		await expect.element(page.getByRole('option', { name: 'Berlin, Germany' })).toBeVisible();
+		// The city field names the list of places it opens, for screen readers.
+		const places = page.getByRole('listbox', { name: 'Places' }).element().id;
+		await expect.element(page.getByRole('combobox', { name: 'City' })).toHaveAttribute('aria-controls', places);
 		await userEvent.keyboard('{ArrowDown}{Enter}');
 		await expect.element(page.getByRole('combobox', { name: 'City' })).toHaveValue('Berlin, Germany');
 	});
@@ -159,6 +167,54 @@ describe('VenuePicker', () => {
 			.element(page.getByRole('alert'))
 			.toHaveTextContent("Couldn't add the venue. Check your connection and try again.");
 		await expect.element(page.getByRole('button', { name: 'Add venue' })).toBeEnabled();
+	});
+
+	it('with a city, offers OpenStreetMap places after our venues, credits OSM, and makes a picked one a venue', async () => {
+		const tresorWest: OsmPlaceOption = {
+			osm: 'N42',
+			name: 'Tresor.West',
+			street: 'Am Remydamm 1',
+			locality: 'Dortmund',
+			country: 'DE'
+		};
+
+		const added: VenueOption = { ...tresor, space: `${tresor.space}-w`, skey: '3tresorw', name: 'Tresor.West' };
+		const asked = serve({ venues: { Tres: [tresor] }, places: { Tres: [tresorWest] }, added: { venue: added } });
+		await render(VenuePicker);
+
+		await page.getByRole('combobox', { name: 'City' }).fill('Berl');
+		await page.getByRole('option', { name: 'Berlin, Germany' }).click();
+		await search().fill('Tres');
+
+		const options = page.getByRole('listbox', { name: 'Venues' }).getByRole('option');
+		await expect.element(options.nth(1)).toHaveAccessibleName('Tresor.West Am Remydamm 1, Dortmund, DE');
+		await expect.element(options.nth(0)).toHaveAccessibleName('Tresor Berlin, DE');
+		await expect
+			.element(page.getByRole('link', { name: 'OpenStreetMap contributors' }))
+			.toHaveAttribute('href', 'https://www.openstreetmap.org/copyright');
+
+		await options.nth(1).click();
+		await expect.element(page.getByText('Tresor.West')).toBeVisible();
+		expect(posted()).toBe(added.space);
+		expect(asked.slice(1)).toEqual([
+			'/api/venues?q=Tres&lat=52520000&lng=13405000',
+			`POST /api/venues ${JSON.stringify({ osm: 'N42' })}`
+		]);
+		// Every call went to this app; none to an OpenStreetMap service.
+		expect(asked.every((call) => call.startsWith('/api/') || call.startsWith('POST /api/'))).toBe(true);
+	});
+
+	it('shows why a picked place could not be added, and keeps the search', async () => {
+		const place: OsmPlaceOption = { osm: 'N42', name: 'Tresor.West', country: 'DE' };
+		serve({ places: { Tres: [place] }, added: { error: "That place isn't on OpenStreetMap anymore" }, status: 404 });
+		await render(VenuePicker);
+
+		await search().fill('Tres');
+		await page.getByRole('option', { name: 'Tresor.West DE' }).click();
+
+		await expect.element(page.getByRole('alert')).toHaveTextContent("That place isn't on OpenStreetMap anymore");
+		expect(posted()).toBeUndefined();
+		await expect.element(search()).toBeEnabled();
 	});
 
 	it('starts on the venue it was given', async () => {

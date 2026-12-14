@@ -1,5 +1,6 @@
 import type { FlagKey } from '#lib/flags/keys.generated.ts';
 import type { ShowsOn } from '#lib/flags/shows-on.ts';
+import type { OsmElement } from '#lib/osm.ts';
 /** View models shared between server and browser code. */
 
 import type { BlobRef } from '@atproto/lex-data';
@@ -260,6 +261,8 @@ export type VenueRecord = {
 	geo?: { latitude: string; longitude: string; name?: string };
 	/** `community.lexicon.location.fsq`. */
 	fsq?: { fsq_place_id: string; latitude?: string; longitude?: string; name?: string };
+	/** `#osm`: its OpenStreetMap element. */
+	osm?: OsmElement;
 	/** `#sources`: which dataset each field came from: `osm`, `fsq` or `geonames`. A field it leaves out a person entered. */
 	sources?: VenueSources;
 	/** Missing reads as open; a value a newer app added reads as open too. */
