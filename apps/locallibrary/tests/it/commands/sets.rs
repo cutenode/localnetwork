@@ -13,9 +13,9 @@ fn with_no_store_there_are_no_sets_and_nothing_played() {
     let out = env.ok(&["sets", "suggest"]);
     assert!(out.contains("no sets to suggest: every session long enough is in a set or was dismissed"), "{out}");
     // What they'd refuse with a store, they refuse with none.
-    let err = env.fails(2, &["sets", "list", "--since", "soon"]);
+    let err = env.fails(1, &["sets", "list", "--since", "soon"]);
     assert!(err.contains("\"soon\" isn't a date"), "{err}");
-    let err = env.fails(2, &["sets", "played", " "]);
+    let err = env.fails(1, &["sets", "played", " "]);
     assert!(err.contains("say which track"), "{err}");
     assert!(!env.store.exists(), "a read made the store");
 }
