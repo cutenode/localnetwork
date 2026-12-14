@@ -65,7 +65,8 @@ impl AnalyzedRoles {
     }
 
     /// Whether an analyzer of the plugins loaded works out a key or a BPM (so the library reads
-    /// its values). Plugins not loaded yet aren't loaded for it.
+    /// its values). Plugins not loaded yet aren't loaded for it: the player asks again once they
+    /// have (`App::plugins_loaded`).
     pub fn any_installed() -> bool {
         [Role::Key, Role::Bpm].into_iter().any(|r| roles::chosen(None, r).is_some())
     }
