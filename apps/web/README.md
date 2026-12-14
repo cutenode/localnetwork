@@ -53,7 +53,7 @@ Each feature has a file in [`docs/features/`](docs/features/), in a folder for e
 | Parties (`computer.localnetwork.party`)                                   | The party's space, at the key `self`                              | Root, for page.edit holders or staff     | Members (staff via app) |
 | Events (`computer.localnetwork.event`)                                    | The party's space                                                 | Root, for events.manage or staff         | Members (staff via app) |
 | Venue approvals (`computer.localnetwork.venue.approval`)                  | The venue's space                                                 | Root, for venue.approve or staff         | Members (staff via app) |
-| Bluesky display names and pronouns (`app.bsky.actor.profile`)             | The account's own public repo                                     | The account, in any Bluesky app or the profile form | Everyone, via HappyView |
+| Bluesky display names and pronouns (`app.bsky.actor.profile`)             | The account's own public repo                                     | The account, in any Bluesky app or here  | Everyone, via HappyView |
 | Managers' Bluesky follows (`app.bsky.graph.follow`)                       | The manager's public repo                                         | The manager, in any Bluesky app          | The app, via HappyView  |
 | The bug report space (`app.userinput.space`)                              | Its owner's public repo on userinput.app                          | userinput.app                            | The app, via HappyView  |
 

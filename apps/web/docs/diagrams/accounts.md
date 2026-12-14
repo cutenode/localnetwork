@@ -67,14 +67,14 @@ Source: [`src/lib/server/atproto/oauth.ts`](../../src/lib/server/atproto/oauth.t
 
 ## Optional scope opt-in
 
-How email and bug reports ask for one more scope after sign-in. It keeps what the account already granted and never asks below the tier it signed in with, so a refusal leaves the account as it was.
+How email, bug reports and editing pronouns ask for one more scope after sign-in. It keeps what the account already granted and never asks below the tier it signed in with, so a refusal leaves the account as it was.
 
 ```mermaid
 sequenceDiagram
   participant B as Browser
   participant A as App
   participant P as Account's PDS
-  B->>A: Email on in settings,<br/>or Allow on /report
+  B->>A: Email on in settings, Allow on /report,<br/>or Edit pronouns on the profile form
   opt Email, with the scope already granted
     A->>P: getSession for the address
     A-->>B: Link sent, or email on, and it stops here<br/>unless the address could not be read
@@ -89,7 +89,7 @@ sequenceDiagram
     B->>A: GET /oauth/callback
     alt Email declined
       A-->>B: 303 to settings?email=declined
-    else Bug reports declined
+    else Bug reports or pronouns declined
       A-->>B: 303 to /login?error=denied
     else Approved
       A->>A: Record the grant,<br/>read the address for email
@@ -98,7 +98,7 @@ sequenceDiagram
   end
 ```
 
-Source: [`src/routes/dashboard/account/notifications/+page.server.ts`](../../src/routes/dashboard/account/notifications/+page.server.ts), [`src/routes/report/+page.server.ts`](../../src/routes/report/+page.server.ts), [`src/routes/oauth/callback/+server.ts`](../../src/routes/oauth/callback/+server.ts), [`src/lib/server/atproto/oauth.ts`](../../src/lib/server/atproto/oauth.ts), [`src/lib/server/notifications/channels.ts`](../../src/lib/server/notifications/channels.ts)
+Source: [`src/routes/dashboard/account/notifications/+page.server.ts`](../../src/routes/dashboard/account/notifications/+page.server.ts), [`src/routes/report/+page.server.ts`](../../src/routes/report/+page.server.ts), [`src/routes/dashboard/profile/+page.server.ts`](../../src/routes/dashboard/profile/+page.server.ts), [`src/routes/oauth/callback/+server.ts`](../../src/routes/oauth/callback/+server.ts), [`src/lib/server/atproto/oauth.ts`](../../src/lib/server/atproto/oauth.ts), [`src/lib/server/notifications/channels.ts`](../../src/lib/server/notifications/channels.ts)
 
 ## Who writes a record
 
