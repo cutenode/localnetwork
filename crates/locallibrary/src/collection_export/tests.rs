@@ -1388,3 +1388,5 @@ fn adding_a_queue_needs_a_queue_and_nothing_else_chosen() {
             .contains("without playlists or all")
     );
 }
+
+mod props;
