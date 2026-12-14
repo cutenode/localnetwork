@@ -1,5 +1,5 @@
 //! Property tests of the `locallibrary rpc` sidecar against the contract it publishes
-//! (`rpc.describe`, docs/rpc/schema.json): every line it's sent, garbage included, gets the
+//! (`rpc.describe`, docs/rpc/): every line it's sent, garbage included, gets the
 //! answer the protocol promises, in the shapes the contract gives; a read asked twice answers
 //! the same; and changes to the store made through it agree with a model.
 
@@ -16,7 +16,7 @@ use crate::schema;
 use crate::support::{Env, Rpc, path};
 
 /// The contract the sidecar publishes, as this build's `rpc.describe` answers it: in the default
-/// build that's docs/rpc/schema.json (`the_contract_in_docs_is_current` checks), and a build
+/// build that's the one docs/rpc/ holds (`the_contract_in_docs_is_current` checks), and a build
 /// without a feature leaves out its methods (`sets.lookup` without `account`).
 pub(crate) fn contract() -> &'static Value {
     static CONTRACT: OnceLock<Value> = OnceLock::new();

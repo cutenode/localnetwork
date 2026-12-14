@@ -1,0 +1,16 @@
+{
+  "type": "object",
+  "properties": {
+    "track": {
+      "$ref": "#/$defs/TrackRef"
+    },
+    "problem": {
+      "$ref": "#/$defs/AudioProblem"
+    }
+  },
+  "required": [
+    "track",
+    "problem"
+  ],
+  "description": "A track whose audio file has a problem."
+}

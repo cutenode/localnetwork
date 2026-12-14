@@ -1,0 +1,43 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Source"
+      },
+      "description": "The databases read."
+    },
+    "categories": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/MyTagCategory"
+      },
+      "description": "In display order: the first source's order, then anything only the other one has."
+    },
+    "differences": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Where `exportExt.pdb` and `exportLibrary.db` disagree."
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "drive",
+    "sources",
+    "categories",
+    "differences",
+    "warnings"
+  ],
+  "description": "A drive's My Tags, from both databases."
+}

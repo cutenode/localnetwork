@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "properties": {
+    "source_name": {
+      "type": "string"
+    },
+    "source": {
+      "type": "string"
+    },
+    "targets": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SyncPreview"
+      },
+      "description": "One entry per other drive; `plan` is `None` for drives already identical to the source."
+    }
+  },
+  "required": [
+    "source_name",
+    "source",
+    "targets"
+  ]
+}

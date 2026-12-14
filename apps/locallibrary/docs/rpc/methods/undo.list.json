@@ -1,0 +1,12 @@
+{
+  "name": "undo.list",
+  "kind": "read",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/UndoListRequest"
+  },
+  "result": {
+    "$ref": "#/$defs/UndoList"
+  }
+}

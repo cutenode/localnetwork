@@ -1,0 +1,21 @@
+{
+  "name": "plugins.provide.plan",
+  "kind": "plan",
+  "pair": "plugins.provide.apply",
+  "operation": "plugins.provide",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/PlanProvided"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/EditPlan"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

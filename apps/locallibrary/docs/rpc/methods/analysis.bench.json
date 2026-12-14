@@ -1,0 +1,12 @@
+{
+  "name": "analysis.bench",
+  "kind": "read",
+  "long_running": true,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/AnalysisBenchRequest"
+  },
+  "result": {
+    "$ref": "#/$defs/BenchReport"
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "type": "object",
+  "properties": {
+    "role": {
+      "$ref": "#/$defs/RoleOrPart"
+    },
+    "chosen": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The analyzer it's read from now, `<plugin>.<analyzer>` (none: no analyzer has it, or it's\nturned off)."
+    },
+    "set": {
+      "type": "boolean",
+      "description": "Chosen in the settings, rather than by default."
+    },
+    "off": {
+      "type": "boolean",
+      "description": "Read from no analyzer, as the settings say ([`turn_off`])."
+    },
+    "offered": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Every analyzer with it, `<plugin>.<analyzer>`, in the order the app has its plugins."
+    }
+  },
+  "required": [
+    "role",
+    "chosen",
+    "set",
+    "off",
+    "offered"
+  ],
+  "description": "A role or a part of the analysis, and the analyzers answering it."
+}

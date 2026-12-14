@@ -1,0 +1,101 @@
+{
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string"
+    },
+    "artist": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "remixer": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "album": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "label": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "genre": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "year": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint16",
+      "minimum": 0,
+      "maximum": 65535
+    },
+    "key": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "As the library stores it."
+    },
+    "bpm": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double",
+      "description": "As recorded."
+    },
+    "durationSecs": {
+      "type": "number",
+      "format": "double"
+    },
+    "artwork": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "JPEG `data:` URL, 96 px square."
+    },
+    "overview": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Overview"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "rekordbox's overview waveform: heights 0-255 and `#rrggbb` colours, one per column."
+    },
+    "cues": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ExportCue"
+      }
+    },
+    "phrases": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ExportPhrase"
+      }
+    }
+  },
+  "required": [
+    "title",
+    "durationSecs"
+  ],
+  "description": "A track: \"ID\" for its artist and title (and no more that names it) when the DJ hides it."
+}

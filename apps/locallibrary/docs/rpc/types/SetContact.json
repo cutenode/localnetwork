@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "contact": {
+      "type": "string"
+    },
+    "playlist": {
+      "type": "boolean",
+      "description": "Also add a top-level playlist named after it (shown first on the player).",
+      "default": false
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "drive",
+    "contact"
+  ]
+}

@@ -1,0 +1,73 @@
+{
+  "type": "object",
+  "properties": {
+    "left": {
+      "type": "string",
+      "description": "What the left side is called (a drive's name, `snapshot 1a2b3c`)."
+    },
+    "right": {
+      "type": "string",
+      "description": "What the right side is called."
+    },
+    "added_tracks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TrackRef"
+      },
+      "description": "Tracks (in the collection) only on the right."
+    },
+    "removed_tracks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TrackRef"
+      },
+      "description": "Tracks only on the left."
+    },
+    "changed_tracks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TrackChange"
+      },
+      "description": "Tracks on both sides whose details differ."
+    },
+    "added_playlists": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Playlists (and folders, ending in `/`) only on the right."
+    },
+    "removed_playlists": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Playlists (and folders) only on the left."
+    },
+    "changed_playlists": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PlaylistChanges"
+      },
+      "description": "Playlists on both sides whose entries differ."
+    },
+    "unchanged_playlists": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Playlists on both sides with the same entries in the same order."
+    }
+  },
+  "required": [
+    "left",
+    "right",
+    "added_tracks",
+    "removed_tracks",
+    "changed_tracks",
+    "added_playlists",
+    "removed_playlists",
+    "changed_playlists",
+    "unchanged_playlists"
+  ],
+  "description": "How the playlists and tracks of one library differ from another's."
+}

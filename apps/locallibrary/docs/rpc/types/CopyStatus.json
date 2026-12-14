@@ -1,0 +1,94 @@
+{
+  "type": "object",
+  "description": "A copy the store made, and how it stands now.",
+  "properties": {
+    "path": {
+      "type": "string"
+    },
+    "store": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The store copied: its id, and where it was."
+    },
+    "from": {
+      "type": "string"
+    },
+    "started": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the latest copy started."
+    },
+    "finished": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "When the latest copy finished; `None` while one runs, or after one was stopped."
+    },
+    "last_complete": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "When a copy last finished with every snapshot: the copy holds the store as it was then."
+    },
+    "snapshots": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "objects": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "problems": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "contents": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Hash"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A hash of what the copy held besides stored files (snapshots, libraries, labels, the\nstore's other records) when the latest copy finished: one that changed since was written\nto."
+    },
+    "available": {
+      "type": "boolean",
+      "description": "Whether the copy is there now (its disk mounted, its share reachable)."
+    },
+    "up_to_date": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "description": "Whether it holds every library's latest snapshot, when available."
+    }
+  },
+  "required": [
+    "path",
+    "store",
+    "from",
+    "started",
+    "finished",
+    "last_complete",
+    "snapshots",
+    "objects",
+    "bytes",
+    "available",
+    "up_to_date"
+  ]
+}

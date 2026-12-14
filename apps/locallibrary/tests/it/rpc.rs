@@ -7,7 +7,6 @@ use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
-use assert_cmd::cargo::CommandCargoExt;
 use locallibrary::Store;
 use locallibrary::device::dunce_canonicalize;
 use locallibrary::fields::{Analyzer, FieldStore, FieldValue, Fields};
@@ -401,47 +400,6 @@ fn describe_says_what_each_method_takes_and_returns() {
     let gc = s.call(8, "store.gc.apply", json!({ "plan_id": stats["plan_id"] }));
     assert!(gc["error"].is_null(), "{gc}");
     assert!(s.exit().success());
-}
-
-/// The contract in docs/rpc is what `rpc --emit-schema` writes. When a method or a type changes,
-/// regenerate it: `cargo run -p locallibrary -- rpc --emit-schema apps/locallibrary/docs/rpc`
-/// (or run this test with `LOCALLIBRARY_BLESS=1`).
-#[test]
-#[cfg_attr(
-    not(all(feature = "account", feature = "peers")),
-    ignore = "docs/rpc describes the default build, which has the account and peers methods"
-)]
-fn the_contract_in_docs_is_current() {
-    let dir = tempfile::tempdir().unwrap();
-    let status = Command::cargo_bin("locallibrary")
-        .unwrap()
-        .args(["rpc", "--emit-schema"])
-        .arg(dir.path())
-        .stdout(Stdio::null())
-        .status()
-        .unwrap();
-    assert!(status.success());
-    let docs = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs/rpc");
-    let bless = std::env::var_os("LOCALLIBRARY_BLESS").is_some_and(|v| v == "1");
-    let mut stale = Vec::new();
-    for name in ["schema.json", "locallibrary.d.ts"] {
-        let made = std::fs::read_to_string(dir.path().join(name)).unwrap();
-        let kept = std::fs::read_to_string(docs.join(name)).unwrap_or_default();
-        if made != kept {
-            if bless {
-                std::fs::create_dir_all(&docs).unwrap();
-                std::fs::write(docs.join(name), made).unwrap();
-            } else {
-                stale.push(name);
-            }
-        }
-    }
-    assert!(
-        stale.is_empty(),
-        "docs/rpc/{stale:?} is out of date: the RPC contract changed. Regenerate it with \
-         `cargo run -p locallibrary -- rpc --emit-schema apps/locallibrary/docs/rpc` \
-         (or LOCALLIBRARY_BLESS=1 cargo test)"
-    );
 }
 
 /// sidecar.md's table of commands and methods has a row for every command `--help` lists (each

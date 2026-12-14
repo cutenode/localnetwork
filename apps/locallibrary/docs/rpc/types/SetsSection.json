@@ -1,0 +1,78 @@
+{
+  "type": "object",
+  "properties": {
+    "count": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "plays": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Track appearances across every set."
+    },
+    "distinct_tracks": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "median_tracks": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "longest": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "oldest": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date",
+      "description": "The days of the oldest and newest sets ([`SetInfo::date`])."
+    },
+    "newest": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "not_archived": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Sessions only on a drive, which the store hasn't archived yet."
+    },
+    "too_short": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Sessions left out for having fewer than `min_set_tracks` tracks."
+    },
+    "list": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SetInfo"
+      },
+      "description": "Newest first (sessions only on a drive, undated, first)."
+    }
+  },
+  "required": [
+    "count",
+    "plays",
+    "distinct_tracks",
+    "median_tracks",
+    "longest",
+    "oldest",
+    "newest",
+    "not_archived",
+    "too_short",
+    "list"
+  ],
+  "description": "The sets the numbers come from: the DJ's, or the sessions standing in for them (see\n[`ProfileReport::basis`])."
+}

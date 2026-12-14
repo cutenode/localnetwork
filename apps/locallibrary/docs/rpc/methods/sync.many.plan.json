@@ -1,0 +1,21 @@
+{
+  "name": "sync.many.plan",
+  "kind": "plan",
+  "pair": "sync.many.apply",
+  "operation": "sync.many",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/SyncManyRequest"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/SyncManyPreview"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

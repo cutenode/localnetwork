@@ -1,0 +1,34 @@
+{
+  "type": "object",
+  "properties": {
+    "reasons": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DuplicateReason"
+      }
+    },
+    "tracks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DuplicateTrack"
+      },
+      "description": "Suggested keeper first."
+    },
+    "keep": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0,
+      "description": "Id of the suggested keeper: the best audio (lossless over lossy, then the higher bitrate,\nsample rate and bit depth), then the most cues, playlists and history lists, then the\nearliest date added."
+    },
+    "keep_reason": {
+      "type": "string",
+      "description": "What put the keeper ahead of the next copy (`lossless over lossy`, `320 kbps over 192`)."
+    }
+  },
+  "required": [
+    "reasons",
+    "tracks",
+    "keep",
+    "keep_reason"
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "properties": {
+    "page_size": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "num_tables": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "sequence": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0,
+      "description": "Incremented by rekordbox on every save; higher means a later revision of the *same* file."
+    }
+  },
+  "required": [
+    "page_size",
+    "num_tables",
+    "sequence"
+  ],
+  "description": "Header fields useful for telling exports apart."
+}

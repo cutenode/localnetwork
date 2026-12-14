@@ -1,0 +1,21 @@
+{
+  "name": "player.set.apply",
+  "kind": "apply",
+  "pair": "player.set.plan",
+  "operation": "player.set",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/SetPlayerIdentity"
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/PlayerIdentity"
+  }
+}

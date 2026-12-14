@@ -1,0 +1,32 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "drive": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The drive [default: the only mounted drive with backups].",
+      "default": null
+    },
+    "backup": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "A backup other than the one `undo` takes (see [`super::list_backups`]).",
+      "default": null
+    },
+    "force": {
+      "type": "boolean",
+      "description": "Put it back even if the drive changed since its change, or its database lists audio\nthat's no longer on the drive (the library was replaced since).",
+      "default": false
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  }
+}

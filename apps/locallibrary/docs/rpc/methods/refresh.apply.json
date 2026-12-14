@@ -1,0 +1,21 @@
+{
+  "name": "refresh.apply",
+  "kind": "apply",
+  "pair": "refresh.plan",
+  "operation": "refresh",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/RefreshRequest"
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/JobReport"
+  }
+}

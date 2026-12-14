@@ -1,0 +1,37 @@
+{
+  "type": "object",
+  "properties": {
+    "changes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SettingChange"
+      },
+      "description": "The settings that change. A file that's created lists every value given for it."
+    },
+    "files_written": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SettingsFile"
+      },
+      "description": "The files that get new bytes, created ones included. A file can be here with no changes\nwhen only its checksum was repaired."
+    },
+    "files_created": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SettingsFile"
+      },
+      "description": "The files that didn't exist and are created."
+    },
+    "dry_run": {
+      "type": "boolean",
+      "description": "Whether nothing was written: the report says what would change. [`changes`] leaves it\n`false` for the caller to set."
+    }
+  },
+  "required": [
+    "changes",
+    "files_written",
+    "files_created",
+    "dry_run"
+  ],
+  "description": "What applying a set of values to a set of settings files changes."
+}

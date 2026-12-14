@@ -1,0 +1,47 @@
+{
+  "type": "object",
+  "properties": {
+    "plugin": {
+      "type": "string"
+    },
+    "exporter": {
+      "type": "string"
+    },
+    "output": {
+      "type": "string",
+      "description": "The file, or folder, written to."
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ExportFile"
+      },
+      "description": "The files the export writes."
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer",
+        "format": "uint64",
+        "minimum": 0
+      },
+      "description": "What goes in, in the plugin's words (`{\"tracks\": 12, \"cues\": 40}`)."
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "What the format can't hold, and what to do with the files. (Problems with this library\nare the plan's warnings.)"
+    }
+  },
+  "required": [
+    "plugin",
+    "exporter",
+    "output",
+    "files",
+    "counts",
+    "notes"
+  ],
+  "description": "An export a plugin will write."
+}

@@ -1,0 +1,21 @@
+{
+  "name": "store.gc.apply",
+  "kind": "apply",
+  "pair": "store.gc.plan",
+  "operation": "store.gc",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/GcRequest"
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/GcReport"
+  }
+}

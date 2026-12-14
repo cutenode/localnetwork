@@ -230,7 +230,7 @@ jobs:
               - 'vendor/*/src/**'
               - '.cargo/config.toml'
               - '{apps/locallibrary,crates/*}/build.rs'
-              - 'apps/locallibrary/docs/rpc/schema.json'
+              - 'apps/locallibrary/docs/rpc/**'
               - 'plugins/*/locallibrary-plugin.toml'
               - 'plugins/accounts/**'
               - 'lexicons/computer/localnetwork/{locallibrary,dj}/**'
