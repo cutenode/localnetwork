@@ -12,7 +12,7 @@ const GROUPS = ['did:plc:actgroup', 'did:plc:partygroup'];
 
 const MEMBERS = ['did:plc:ada', 'did:plc:bo', 'did:plc:cy', 'did:plc:dee'];
 
-const ROLE_IDS = ['member', 'manager', 'host', 'door', 'owner'];
+const ROLE_IDS = ['member', 'manager', 'owner'];
 
 type RosterOp =
 	| { op: 'setMember'; group: string; member: string; roles: string[] }
@@ -65,67 +65,101 @@ const apply = async (host: FakeGroupHost, step: RosterOp): Promise<void> => {
 	return host.removeRole(step.group, step.id);
 };
 
-/** Reads each group's members space through the site's syncer, which checks every commit's MAC, by `collection/rkey`. */
-const readRosters = async (host: FakeGroupHost): Promise<Map<string, Map<string, JsonObject>>> => {
+type RosterReader = {
+	read: Map<string, Map<string, JsonObject>>;
+	sync: () => Promise<void>;
+	close: () => Promise<void>;
+};
+
+/**
+ * Reads each group's members space through the site's syncer, which checks every commit's MAC, into `read` by space
+ * and `collection/rkey`. Its first sync of a space downloads it whole, and later ones read the oplog a page at a time.
+ */
+const rosterReader = async (host: FakeGroupHost): Promise<RosterReader> => {
 	const db = await openDatabase(':memory:');
 	const read = new Map<string, Map<string, JsonObject>>();
 
-	try {
-		const syncer = new SpaceSyncer({
-			db,
-			logger: silentLogger,
-			notifyEndpoint: null,
+	const syncer = new SpaceSyncer({
+		db,
+		logger: silentLogger,
+		notifyEndpoint: null,
+		identity: host.identity,
+		credentials: new SpaceCredentialManager({
+			source: async () => ({ getDelegationToken: async () => 'token' }),
 			identity: host.identity,
-			credentials: new SpaceCredentialManager({
-				source: async () => ({ getDelegationToken: async () => 'token' }),
-				identity: host.identity,
-				logger: silentLogger
-			}),
-			onSpaceDropped: async () => {},
-			onChange: async (change) => {
-				const records = read.get(change.space) ?? new Map<string, JsonObject>();
-				read.set(change.space, records);
-				const key = `${change.collection}/${change.rkey}`;
+			logger: silentLogger
+		}),
+		onSpaceDropped: async () => {},
+		onChange: async (change) => {
+			const records = read.get(change.space) ?? new Map<string, JsonObject>();
+			read.set(change.space, records);
+			const key = `${change.collection}/${change.rkey}`;
 
-				if (change.kind === 'delete') return void records.delete(key);
-				const { $type: _type, createdAt: _createdAt, ...value } = change.value;
-				records.set(key, value);
-			}
-		});
-
-		for (const did of GROUPS) {
-			const space = spaceUri(did, MEMBERS_SPACE, 'self');
-			await syncer.watch(space);
-			await syncer.sync(space);
+			if (change.kind === 'delete') return void records.delete(key);
+			const { $type: _type, createdAt: _createdAt, ...value } = change.value;
+			records.set(key, value);
 		}
-	} finally {
-		await db.destroy();
-	}
+	});
 
-	return read;
+	for (const did of GROUPS) await syncer.watch(spaceUri(did, MEMBERS_SPACE, 'self'));
+
+	return {
+		read,
+		sync: async () => {
+			for (const did of GROUPS) await syncer.sync(spaceUri(did, MEMBERS_SPACE, 'self'));
+		},
+		close: () => db.destroy()
+	};
 };
 
+/** Records synced whole, then removed and changed a page at a time, which few runs would reach by chance. */
+const editedAfterSync: [RosterOp[], number, number] = [
+	[
+		{ op: 'setMember', group: GROUPS[0], member: MEMBERS[0], roles: ['member'] },
+		{ op: 'setRole', group: GROUPS[0], id: 'member', displayName: 'Member' },
+		{ op: 'setMember', group: GROUPS[1], member: MEMBERS[1], roles: ['owner'] },
+		{ op: 'removeMember', group: GROUPS[0], member: MEMBERS[0] },
+		{ op: 'removeRole', group: GROUPS[0], id: 'member' },
+		{ op: 'setMember', group: GROUPS[1], member: MEMBERS[1], roles: ['manager', 'owner'] },
+		{ op: 'setMember', group: GROUPS[1], member: MEMBERS[2], roles: ['member'] }
+	],
+	3,
+	1
+];
+
 describe('FakeGroupHost', () => {
+	// A run costs a database and a few dozen P256 operations (keys, credentials, MACs), and runs about 6x slower in CI's
+	// coverage job than locally, so runs are few. Writing between two syncs makes the second one page through the oplog.
 	it('serves each group exactly the roster written to it, at any page size', async () => {
 		await fc.assert(
 			fc.asyncProperty(
-				fc.array(rosterOp, { minLength: 1, maxLength: 12 }),
-				fc.integer({ min: 1, max: 4 }),
-				async (ops, pageSize) => {
+				fc.array(rosterOp, { minLength: 4, maxLength: 12 }),
+				fc.nat(),
+				fc.integer({ min: 1, max: 3 }),
+				async (ops, split, pageSize) => {
 					const host = new FakeGroupHost();
 
 					for (const did of GROUPS) (await host.space(did, MEMBERS_SPACE)).pageSize = pageSize;
+					const reader = await rosterReader(host);
+					const synced = split % (ops.length + 1);
 
-					for (const step of ops) await apply(host, step);
-					const read = await readRosters(host);
+					try {
+						for (const step of ops.slice(0, synced)) await apply(host, step);
+						await reader.sync();
+
+						for (const step of ops.slice(synced)) await apply(host, step);
+						await reader.sync();
+					} finally {
+						await reader.close();
+					}
 
 					for (const did of GROUPS) {
-						const got = read.get(spaceUri(did, MEMBERS_SPACE, 'self')) ?? new Map();
+						const got = reader.read.get(spaceUri(did, MEMBERS_SPACE, 'self')) ?? new Map();
 						expect(Object.fromEntries(got)).toEqual(Object.fromEntries(expected(ops, did)));
 					}
 				}
 			),
-			{ numRuns: 20 }
+			{ numRuns: 6, examples: [editedAfterSync] }
 		);
 	});
 
