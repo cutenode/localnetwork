@@ -576,32 +576,32 @@ describe('recording record script', () => {
 			ingest(hv, 'did:plc:anyone', COLLECTION.djRecording, rkey, record);
 
 		const kept = await recording('3kept', {
-			audio: AUDIO,
-			durationSeconds: 7_200,
+			audioBlob: AUDIO,
+			duration: 7_200,
 			createdAt,
 			title: 'not in the lexicon'
 		});
 
-		const unmeasured = await recording('3unmeasured', { audio: AUDIO, durationSeconds: 0, createdAt });
+		const unmeasured = await recording('3unmeasured', { audioBlob: AUDIO, duration: 0, createdAt });
 
 		const skipped = [
-			await recording('3link', { audio: 'https://mixes.test/one.m4a', createdAt }),
-			await recording('3unlinked', { audio: { ...AUDIO, ref: {} }, createdAt }),
-			await recording('3negative', { audio: { ...AUDIO, size: -1 }, createdAt }),
+			await recording('3link', { audioBlob: 'https://mixes.test/one.m4a', createdAt }),
+			await recording('3unlinked', { audioBlob: { ...AUDIO, ref: {} }, createdAt }),
+			await recording('3negative', { audioBlob: { ...AUDIO, size: -1 }, createdAt }),
 			await recording('3silent', { createdAt })
 		];
 
 		const uris = [kept, unmeasured, ...skipped].map(({ uri }) => uri);
 
 		expect((await query<Records>(hv, 'getRecords', { uris })).records).toEqual([
-			{ ...kept, value: { audio: AUDIO, durationSeconds: 7_200, createdAt } },
-			{ ...unmeasured, value: { audio: AUDIO, createdAt } }
+			{ ...kept, value: { audioBlob: AUDIO, duration: 7_200, createdAt } },
+			{ ...unmeasured, value: { audioBlob: AUDIO, createdAt } }
 		]);
 		expect(hv.logs).toEqual(skipped.map(({ uri }) => `skipped ${uri}: no audio blob`));
 
 		await remove(hv, kept.uri);
 		expect((await query<Records>(hv, 'getRecords', { uris })).records).toEqual([
-			{ ...unmeasured, value: { audio: AUDIO, createdAt } }
+			{ ...unmeasured, value: { audioBlob: AUDIO, createdAt } }
 		]);
 	});
 });

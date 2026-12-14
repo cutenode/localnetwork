@@ -23,16 +23,16 @@ const SOUNDCLOUD = 'https://soundcloud.com/neon/tidal-hours';
 
 const ARCHIVE = 'https://archive.org/download/neon-tidal-hours/tidal-hours.mp3';
 
-/** The recording lexicon's `audio` maxSize: 300 MiB. */
+/** The recording lexicon's `audioBlob` maxSize: 300 MiB. */
 const MAX_SIZE = 314_572_800;
 
 /** A `computer.localnetwork.dj.recording` as locallibrary writes it: an hour long, unless `extra` says otherwise. */
 const recording = (
 	audio: Partial<{ mimeType: string; size: number; cid: string }> = {},
-	extra: JsonRecord = { durationSeconds: 3600 }
+	extra: JsonRecord = { duration: 3600 }
 ): JsonRecord => ({
 	$type: COLLECTION.djRecording,
-	audio: {
+	audioBlob: {
 		$type: 'blob',
 		ref: { $link: audio.cid ?? AUDIO_CID },
 		mimeType: audio.mimeType ?? 'audio/mpeg',
@@ -174,7 +174,7 @@ describe('RecordingService.source', () => {
 		expect(await recordings.source({ recording: ref(PLYR_URI) }, paused)).toMatchObject({ from: 'plyr.fm' });
 	});
 
-	it('plays a recording without durationSeconds, which the player reads from the audio', async () => {
+	it('plays a recording without duration, which the player reads from the audio', async () => {
 		const { recordings } = await service([
 			{ collection: COLLECTION.djRecording, rkey: '3rec', record: recording({}, {}) }
 		]);

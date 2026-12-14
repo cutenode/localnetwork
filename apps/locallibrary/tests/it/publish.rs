@@ -279,9 +279,9 @@ fn sets_publish_upload_from_the_command_line() {
             && ffmpeg.windows(2).any(|w| w == ["-map_chapters", "1"])
     );
     let (recorded, cid) = pds.record(DID, "computer.localnetwork.dj.recording", id).unwrap();
-    let blob = pds.blob(recorded["audio"]["ref"]["$link"].as_str().unwrap()).unwrap();
+    let blob = pds.blob(recorded["audioBlob"]["ref"]["$link"].as_str().unwrap()).unwrap();
     assert_eq!(blob, ("audio/mp4".to_string(), b"encoded audio".to_vec()));
-    assert_eq!(recorded["durationSeconds"], 2);
+    assert_eq!(recorded["duration"], 2);
     let (set_record, _) = pds.record(DID, "computer.localnetwork.dj.set", id).unwrap();
     assert_eq!(set_record["recording"], json!({ "uri": uri, "cid": cid }));
 
