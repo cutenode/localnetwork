@@ -5,7 +5,7 @@
 	import { listedEvent } from '#lib/testing/listed-events.ts';
 	import { phone } from '#lib/testing/viewports.ts';
 	import { djLink, showOf } from '#lib/testing/shows.ts';
-	import type { ShowView } from '#lib/types.ts';
+	import type { ShowEvent, ShowView } from '#lib/types.ts';
 	import FollowButton from './FollowButton.page-only.svelte';
 	import ShowForm from './ShowForm.svelte';
 	import ShowList from './ShowList.svelte';
@@ -15,7 +15,7 @@
 
 	const tide = djLink('did:plc:neon', 'neon.test', 'Neon Tide');
 
-	const show = (rkey: string, record: Partial<ShowView['record']>, extra: Partial<ShowView> = {}): ShowView => showOf(rkey, extra.performer ?? tide, record, extra);
+	const show = (rkey: string, event: Partial<ShowEvent>, extra: Partial<ShowView> = {}): ShowView => showOf(rkey, extra.performer ?? tide, event, extra);
 
 	const shows = [
 		show('a', {}, { distanceKm: 2.4 }),
