@@ -193,6 +193,12 @@ const DEPLOYING = 'Railway is deploying the service';
 
 const LIVE: [string, string, string] = [CHILD, 'SUCCESS', 'Success - locallibrary.localnetwork.computer'];
 
+// The workflow's comments, as gh names their author.
+const ACTIONS = { login: 'github-actions' };
+
+/** The open deploy issue as the workflow opened it, for another deploy. */
+const OPENED = { ...OPEN, author: { login: 'app/github-actions' }, body: 'Skipped', comments: [] };
+
 /** The body for SHA's deploy, pending since `at`. */
 const stuck = (at: string) => body(DEPLOYING, `${from} at ${at}, and nothing after it`);
 
@@ -215,7 +221,24 @@ describe('the hourly check for a deploy left pending', () => {
 
 		expect(hourly(history, [OPEN])).toEqual([['issue', 'comment', '806', '--body', stuck(at)]]);
 		gh.reset();
-		expect(hourly(history, [{ ...OPEN, body: 'Skipped', comments: [{ body: stuck(at) }] }])).toEqual([]);
+		expect(hourly(history, [{ ...OPENED, comments: [{ author: ACTIONS, body: stuck(at) }] }])).toEqual([]);
+	});
+
+	it('waits when the open issue was opened for the commit', () => {
+		const at = ago(45);
+
+		expect(hourly(main([SHA, 'PENDING', DEPLOYING, at], LIVE), [{ ...OPENED, body: stuck(at) }])).toEqual([]);
+	});
+
+	it("still reports when only someone else's text names the commit", () => {
+		const at = ago(45);
+
+		expect(
+			hourly(main([SHA, 'PENDING', DEPLOYING, at], LIVE), [
+				{ ...WEEKLY, author: OPENED.author, body: stuck(at) },
+				{ ...OPENED, comments: [{ author: { login: 'someone' }, body: stuck(at) }] }
+			])
+		).toEqual([['issue', 'comment', '806', '--body', stuck(at)]]);
 	});
 
 	// 2026-12-14: a8a2d05b2's deploy stayed pending, and 6e50926e2 after it was skipped, which the

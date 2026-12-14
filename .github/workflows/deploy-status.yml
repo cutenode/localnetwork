@@ -55,6 +55,8 @@ jobs:
           TARGET: ${{ github.event.target_url }}
           SERVER: ${{ github.server_url }}
           EVENT: ${{ github.event_name }}
+          # The deploy issue's title, as the tracking-issue step below opens it.
+          TITLE: Production deploy skipped or failed
           # main's newest commits, each with Railway's latest status for it.
           QUERY: >-
             query($owner: String!, $name: String!, $context: String!) {
@@ -80,9 +82,12 @@ jobs:
             if [ -z "$stuck" ]; then exit 0; fi
             { read -r SHA; read -r DESCRIPTION; read -r TARGET; read -r since; read -r MESSAGE; } <<< "$stuck"
             since=" at $since, and nothing after it"
-            # Once per deploy: an open issue that already names the commit has said so.
-            if gh issue list --label ci --state open --limit 100 --json body,comments |
-                jq -e --arg sha "$SHA" 'any(.[]; tostring | contains($sha))' > /dev/null; then
+            # Once per deploy: the open deploy issue already reported the commit when its body or a
+            # comment this workflow wrote does. Anyone can comment there, so only Actions' text counts.
+            if gh issue list --label ci --state open --limit 100 --json title,author,body,comments |
+                jq -e --arg title "$TITLE" --arg said "for $SERVER/$GH_REPO/commit/$SHA" '
+                  any(.[] | select(.title == $title and .author.login == "app/github-actions")
+                    | .body, (.comments[]? | select(.author.login == "github-actions") | .body); contains($said))' > /dev/null; then
               exit 0
             fi
           fi
