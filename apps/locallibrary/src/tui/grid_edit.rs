@@ -221,11 +221,14 @@ impl App {
         save_failed(self, said);
     }
 
-    /// Stop editing a grid whose track no longer plays, saving it.
+    /// Stop editing a grid whose track no longer plays, saving it: once nothing else is being
+    /// planned, asked or saved, as a cue save waits (an open dialog's answer would be lost under
+    /// the plan's, and a cue save's result taken for the grid's).
     pub(super) fn grid_edit_left_behind(&mut self) {
         let Some(edit) = &self.grid_edit else { return };
         let playing = self.now.as_ref().is_some_and(|n| n.root == edit.root && n.track.file_path == edit.file);
-        if !playing && self.job.is_none() {
+        let busy = self.job.is_some() || self.modal.is_some() || self.cue_saving.is_some();
+        if !playing && !busy {
             finish(self);
         }
     }

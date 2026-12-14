@@ -6,6 +6,7 @@ use ratatui::crossterm::event::KeyCode;
 
 use super::super::app::testing::*;
 use super::super::app::{App, NowPlaying, View};
+use super::super::edits::Modal;
 
 /// An app on the demo drive with its first track playing from `at_ms` in player mode, the deck
 /// showing the grid its analysis files hold.
@@ -157,4 +158,36 @@ fn no_grid_no_edit() {
     press(&mut app, "g");
     assert!(app.grid_edit.is_none());
     assert!(last_message(&app).contains("no beat grid"), "{}", last_message(&app));
+}
+
+/// Cancelled while it plans, the save lets the grid go: the deck is put back, and `g` edits again.
+#[test]
+fn a_save_cancelled_while_it_plans_puts_the_grid_back() {
+    let (_dir, root) = demo_drive();
+    let mut app = playing_on_drive(&root, 0);
+    let before = on_deck(&app);
+    press(&mut app, "g>g");
+    assert!(app.job.is_some() && app.grid_saving.is_some(), "planning the save");
+    app.cancel_job();
+    assert!(app.grid_saving.is_none());
+    assert_eq!(on_deck(&app), before, "put back");
+    press(&mut app, "g");
+    assert!(app.grid_edit.is_some(), "{}", last_message(&app));
+}
+
+/// A grid whose track stopped playing is saved, but not while a dialog is up (its answer would be
+/// lost under the plan's): once it closes.
+#[test]
+fn a_grid_left_behind_waits_for_an_open_dialog() {
+    let (_dir, root) = demo_drive();
+    let mut app = playing_on_drive(&root, 0);
+    press(&mut app, "g>");
+    app.modal = Some(Modal::Ask("stop it?".into(), Box::new(|_: &mut App| {})));
+    app.now.as_mut().unwrap().track.file_path = "another track".into();
+    app.grid_edit_left_behind();
+    assert!(app.grid_edit.is_some() && app.job.is_none(), "held while the dialog is up");
+    app.modal = None;
+    app.grid_edit_left_behind();
+    assert!(app.grid_edit.is_none() && app.grid_saving.is_some(), "saved once it's closed");
+    save(&mut app);
 }

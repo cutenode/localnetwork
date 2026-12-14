@@ -1857,6 +1857,10 @@ impl App {
             j.cancel.cancel();
             self.job = None;
             self.toast("cancelled", Level::Info);
+            // Its plan never arrives (`on_planned` drops it), so a cue or grid it was saving is let
+            // go here: else the next save of either would be taken for this one.
+            self.cue_save_failed(true);
+            self.grid_save_failed(true);
         }
     }
 }
