@@ -51,7 +51,7 @@ const xrpcError = (status: number, error: string) => Response.json({ error }, { 
 const isSpaceRef = (value: string): value is SpaceCommit['space'] => parseSpaceUri(value) !== null;
 
 /** What HostIdentity needs of a host: where it is, how to reach it, and the KEM key it holds for an account. */
-type KemHost = Pick<FakeSpaceHost, 'url' | 'fetch' | 'kemKey'>;
+type KemHost = Pick<FakeSpaceHost, 'fetch' | 'kemKey'> & { readonly url: string };
 
 /**
  * Resolves every account to the host and the KEM key it holds for them, as a DID document cache would, and sends
