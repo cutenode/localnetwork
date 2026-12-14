@@ -1,0 +1,22 @@
+{
+	"lexicon": 1,
+	"id": "computer.localnetwork.role",
+	"defs": {
+		"main": {
+			"type": "record",
+			"key": "any",
+			"description": "What one of a group's roles can do on Local Network, keyed by the role's ID (its org.atgrp.role record's key). Kept in Local Network's space under the group, since the group host takes only atproto permissions in a role. Local Network writes the standard roles' from its presets when it makes the space, and a custom role's when the role is made. A member can do what their roles in org.atgrp.membership can, together.",
+			"record": {
+				"type": "object",
+				"required": ["capabilities"],
+				"properties": {
+					"capabilities": {
+						"type": "array",
+						"maxLength": 32,
+						"items": { "type": "ref", "ref": "computer.localnetwork.people.defs#capability" }
+					}
+				}
+			}
+		}
+	}
+}
