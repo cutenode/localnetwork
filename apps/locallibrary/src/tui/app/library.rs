@@ -187,7 +187,7 @@ impl App {
         let (store_root, generation) = (self.store_root.clone(), l.generation);
         let job = move || {
             let sets = match Store::open(&store_root) {
-                Ok(store) => api::sets_list(&store, &api::SetsQuery::default()).map_err(|e| e.to_string()),
+                Ok(store) => api::sets_list(Some(&store), &api::SetsQuery::default()).map_err(|e| e.to_string()),
                 Err(_) => Ok(Vec::new()),
             };
             Msg::Sets(generation, sets)
