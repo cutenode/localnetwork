@@ -67,15 +67,25 @@ const CHILD = 'ab944c0e7a7537a4b539bcb1bce0235a92748032';
 
 const NEXT = 'c160446aeae982c44742f0992de054cb2935a35a';
 
-/** main's newest commits, newest first, as the deploy step's query answers, each with its status. */
-const main = (...nodes: [string, string, string][]) => ({
+/** An ISO time `minutes` ago, to the second, as GitHub gives a status's. */
+const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString().replace(/\.\d+Z$/, 'Z');
+
+/**
+ * main's newest commits, newest first, as the deploy step's query answers, each with its status and
+ * when Railway reported it (a day ago unless given).
+ */
+const main = (...nodes: [string, string, string, string?][]) => ({
 	data: {
 		repository: {
 			defaultBranchRef: {
 				target: {
 					history: {
 						nodes: [
-							...nodes.map(([oid, state, description]) => ({ oid, status: { context: { state, description } } })),
+							...nodes.map(([oid, state, description, createdAt = ago(24 * 60)]) => ({
+								oid,
+								messageHeadline: MERGE.split('\n')[0],
+								status: { context: { state, description, targetUrl: TARGET, createdAt } }
+							})),
 							// A commit from a merged branch, which Railway never deployed.
 							{ oid: '9b3c8a7e1f0d2c4b6a8e0f1d3c5b7a9e2f4d6c8b', status: null }
 						]
@@ -165,5 +175,68 @@ describe('the deploy status issue', () => {
 		expect(run('error', 'Deployment failed', [OPEN], 'Revert a change\n\nMerge pull request #1 later')).toEqual([
 			['issue', 'comment', '806', '--body', body('Deployment failed', commit)]
 		]);
+	});
+});
+
+/** Runs the steps as the hourly run does, with main's deploys as `history` and these issues open. */
+const hourly = (history: ReturnType<typeof main>, open: object[] = [WEEKLY]) => {
+	runSteps(
+		steps,
+		{ ...gh.env, ISSUES: JSON.stringify(open), API: JSON.stringify({ graphql: history }) },
+		{ 'github.repository': 'cutenode/localnetwork', 'github.server_url': SERVER, 'github.event_name': 'schedule' }
+	);
+
+	return gh.calls();
+};
+
+const DEPLOYING = 'Railway is deploying the service';
+
+const LIVE: [string, string, string] = [CHILD, 'SUCCESS', 'Success - locallibrary.localnetwork.computer'];
+
+/** The body for SHA's deploy, pending since `at`. */
+const stuck = (at: string) => body(DEPLOYING, `${from} at ${at}, and nothing after it`);
+
+describe('the hourly check for a deploy left pending', () => {
+	it('opens for a deploy still pending after half an hour', () => {
+		const at = ago(45);
+
+		expect(hourly(main([SHA, 'PENDING', DEPLOYING, at], LIVE))).toEqual([
+			expect.arrayContaining(['create', '--body', stuck(at)])
+		]);
+	});
+
+	it('waits on a deploy pending for less than half an hour', () => {
+		expect(hourly(main([SHA, 'PENDING', DEPLOYING, ago(10)], LIVE))).toEqual([]);
+	});
+
+	it('comments once on the open issue, then waits for the deploy to end', () => {
+		const at = ago(45);
+		const history = main([SHA, 'PENDING', DEPLOYING, at], LIVE);
+
+		expect(hourly(history, [OPEN])).toEqual([['issue', 'comment', '806', '--body', stuck(at)]]);
+		gh.reset();
+		expect(hourly(history, [{ ...OPEN, body: 'Skipped', comments: [{ body: stuck(at) }] }])).toEqual([]);
+	});
+
+	// 2026-12-14: a8a2d05b2's deploy stayed pending, and 6e50926e2 after it was skipped, which the
+	// skipped deploy's own issue reported.
+	it('leaves a pending deploy that a newer commit reported past', () => {
+		expect(
+			hourly(main([NEXT, 'FAILURE', 'Skipped - CI check suite failed'], [SHA, 'PENDING', DEPLOYING, ago(45)], LIVE))
+		).toEqual([]);
+	});
+
+	it('looks past a newer commit that had nothing to deploy', () => {
+		const at = ago(45);
+
+		expect(
+			hourly(
+				main(
+					[NEXT, 'SUCCESS', 'No deployment needed - watched paths not modified'],
+					[SHA, 'PENDING', DEPLOYING, at],
+					LIVE
+				)
+			)
+		).toEqual([expect.arrayContaining(['create', '--body', stuck(at)])]);
 	});
 });
