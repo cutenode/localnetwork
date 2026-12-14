@@ -892,8 +892,6 @@ pub static KEYMAP: &[Binding] = &[
     key(S::Grid, &[K::Ch('g')], "g  esc", A::GridEdit, "", "while editing the grid: save it and stop editing", G::Deck).label("save grid"),
     key(S::Grid, &[K::Ch('<')], "<  >", A::GridNudge(-1), "nudge the grid 1 ms earlier", "while editing the grid: nudge it 1 ms earlier / later", G::Deck).label("nudge"),
     key(S::Grid, &[K::Ch('>')], "", A::GridNudge(1), "nudge the grid 1 ms later", "", G::Deck).label("nudge"),
-    key(S::Grid, &[], "", A::GridNudge(-10), "nudge the grid 10 ms earlier", "while editing the grid: nudge it 10 ms earlier / later", G::Deck).label("nudge 10"),
-    key(S::Grid, &[], "", A::GridNudge(10), "nudge the grid 10 ms later", "", G::Deck).label("nudge 10"),
     key(S::Grid, &[K::Ch('{')], "{  }", A::GridBar(-1), "bar 1 a beat earlier", "while editing the grid: move bar 1 a beat earlier / later", G::Deck).label("bar 1").words("downbeat"),
     key(S::Grid, &[K::Ch('}')], "", A::GridBar(1), "bar 1 a beat later", "", G::Deck).label("bar 1").words("downbeat"),
     key(S::Grid, &[K::Ch('|')], "|", A::GridBarHere, "bar 1 at the playhead", "while editing the grid: put bar 1 at the playhead, the grid moved so a beat falls there", G::Deck).label("bar 1 here").words("downbeat here, set downbeat"),
@@ -939,6 +937,9 @@ pub static KEYMAP: &[Binding] = &[
     key(S::Global, &[K::Ch('l')], "l", A::Loop, "loop here, or exit the loop", "loop: the saved loop the playhead is in, else 4 beats from the nearest bar; again to exit", G::Deck).label("loop"),
     key(S::Global, &[], "", A::LoopSize(false), "halve the loop", "halve / double the loop", G::Deck).words("shorter loop, loop length"),
     key(S::Global, &[], "", A::LoopSize(true), "double the loop", "", G::Deck).words("longer loop, loop length"),
+    // Keyless, so in the palette (which lists the view's scopes and these, not the grid's).
+    key(S::Global, &[], "", A::GridNudge(-10), "nudge the grid 10 ms earlier", "while editing the grid: nudge it 10 ms earlier / later", G::Deck).label("nudge 10"),
+    key(S::Global, &[], "", A::GridNudge(10), "nudge the grid 10 ms later", "", G::Deck).label("nudge 10"),
     note(S::Global, "", "A hot cue saved as a loop plays the loop. Seeking out of a loop leaves it.", G::Deck),
     key(S::Global, &[], "", A::Single, "autoplay on or off (single play)", "autoplay off (single play): stop after each track, the next one ready for space; again to play on", G::Deck).words("autoplay, single play, stop after each track"),
     key(S::Global, &[], "", A::AutoCue, "auto cue on or off", "auto cue: tracks start at their first memory cue, else their first beat", G::Deck).words("start at the first cue"),
@@ -1424,8 +1425,12 @@ pub fn hints(app: &App, width: usize) -> Vec<Hint> {
     }
     let most = if app.hints == Hints::Compact { COMPACT } else { usize::MAX };
     // Player mode hints its own keys, the pads' among them: the hot cues' hint is written from the
-    // keys that play them there.
-    let scopes = if app.deck_showing() { vec![Scope::Deck, Scope::Pads, Scope::Global] } else { scopes(app) };
+    // keys that play them there. While its grid is edited, the grid's keys lead.
+    let grid = app.grid_edit.is_some().then_some(Scope::Grid);
+    let scopes = match app.deck_showing() {
+        true => grid.into_iter().chain([Scope::Deck, Scope::Pads, Scope::Global]).collect(),
+        false => scopes(app),
+    };
     let (pinned, mut out): (Vec<Hint>, Vec<Hint>) =
         hints_in(&scopes).into_iter().partition(|h| PINNED.contains(&h.act));
     // Player mode keeps its own order: the hot cues lead.

@@ -7,6 +7,7 @@ use ratatui::crossterm::event::KeyCode;
 use super::super::app::testing::*;
 use super::super::app::{App, NowPlaying, View};
 use super::super::edits::Modal;
+use super::super::keymap::{self, Act};
 
 /// An app on the demo drive with its first track playing from `at_ms` in player mode, the deck
 /// showing the grid its analysis files hold.
@@ -205,4 +206,27 @@ fn esc_stays_before_it_saves_the_grid() {
     key(&mut app, KeyCode::Esc);
     assert!(app.grid_edit.is_none());
     save(&mut app);
+}
+
+/// "nudge 10" in `:` moves the grid being edited 10 ms.
+#[test]
+fn the_palette_nudges_the_grid_ten_ms() {
+    let (_dir, root) = demo_drive();
+    let mut app = playing_on_drive(&root, 0);
+    let before = on_deck(&app);
+    press(&mut app, "g");
+    app.open_palette_with("nudge the grid 10 ms later");
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(on_deck(&app), anlz::shifted_grid(&before, 10), "{}", last_message(&app));
+}
+
+/// While the grid is edited in player mode, the footer hints its keys.
+#[test]
+fn the_footer_hints_the_grid_keys_while_editing() {
+    let (_dir, root) = demo_drive();
+    let mut app = playing_on_drive(&root, 0);
+    let hinted = |app: &App| keymap::hints(app, 200).iter().any(|h| h.act == Act::GridNudge(1));
+    assert!(!hinted(&app));
+    press(&mut app, "g");
+    assert!(hinted(&app));
 }
