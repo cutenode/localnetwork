@@ -3,7 +3,7 @@
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
+use std::process::{Child, ChildStdin, ExitStatus, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
@@ -481,7 +481,7 @@ fn sigterm_cancels_running_requests_then_exits() {
     s.send(1, "$/test.wait", json!({ "ms": 600_000 }));
     // An answer means the signal handler is in place and request 1 is running.
     assert_eq!(s.call(2, "jobs.list", json!({}))["result"][0]["id"], 1);
-    let kill = Command::new("kill").args(["-TERM", &s.child.id().to_string()]).status().unwrap();
+    let kill = std::process::Command::new("kill").args(["-TERM", &s.child.id().to_string()]).status().unwrap();
     assert!(kill.success());
     assert_eq!(kind(&s.reply_to(1)), "cancelled");
     assert_eq!(s.exit().code(), Some(128 + 15));
