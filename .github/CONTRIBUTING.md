@@ -53,7 +53,7 @@ The rest depends on what you touch. CI pins each version below, and an older one
 | Go 1.27.3 | goat, which `pnpm lexicons:goat` runs with `go run` | `brew install go` |
 | actionlint 1.7.12 and zizmor 1.31.1 | the workflows | `brew install actionlint zizmor` |
 | cargo-nextest 0.9.148, cargo-shear 1.14.0 and dist 0.33.0 | `pnpm verify:rust` | `cargo binstall cargo-nextest@0.9.148 cargo-shear@1.14.0 cargo-dist@0.33.0` |
-| cargo-llvm-cov 0.9.1, cargo-deny 0.20.2 and cargo-about 0.9.3 | coverage, the dependency checks and the third-party notices | `cargo binstall cargo-llvm-cov@0.9.1 cargo-deny@0.20.2 cargo-about@0.9.3` |
+| cargo-llvm-cov 0.9.4, cargo-deny 0.20.2 and cargo-about 0.9.3 | coverage, the dependency checks and the third-party notices | `cargo binstall cargo-llvm-cov@0.9.4 cargo-deny@0.20.2 cargo-about@0.9.3` |
 | The Windows target and MinGW | clippy for the Windows code | `rustup target add x86_64-pc-windows-gnu`, then `brew install mingw-w64` (or `gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64` on Debian and Ubuntu) |
 | ALSA and SQLCipher | locallibrary's player and its SQLCipher tests (ALSA is Linux only) | `brew install sqlcipher`, or `libasound2-dev sqlcipher` on Debian and Ubuntu |
 | valgrind | `tools/budgets/cachegrind.test.ts`, which skips without it (Linux only) | `valgrind` on Debian and Ubuntu |

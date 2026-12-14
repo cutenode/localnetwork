@@ -263,6 +263,11 @@ nextest's `hegel` profile (`.config/nextest.toml`), so every `#[hegel::test]` fu
 `props_*` modules aren't. The scheduled workflow's `hegel` job runs the same tests through that
 profile.
 
+CI builds and runs its test archive with cargo-llvm-cov's `--continuous-mode`, which writes each
+process's counters as it runs, so a child process a test kills keeps its coverage. The aliases leave it out because on macOS it also needs the
+counters section page-aligned. To match CI there, add `--continuous-mode` and the `RUSTFLAGS` from
+[cargo-llvm-cov's README](https://github.com/taiki-e/cargo-llvm-cov/blob/v0.9.4/README.md#collect-coverage-from-killed-processes).
+
 Run one coverage run at a time in a checkout. Both commands build into the same
 `target/llvm-cov-target`, and cargo-llvm-cov deletes the old build output there when it starts, so
 a second run takes the binaries out from under the first one's tests. Those tests fail to start

@@ -287,8 +287,11 @@ jobs:
           packages: libasound2-dev
       - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
         with:
-          tool: cargo-nextest@0.9.148,cargo-llvm-cov@0.9.1
-      - run: cargo llvm-cov nextest-archive --workspace --locked --archive-file tests.tar.zst
+          tool: cargo-nextest@0.9.148,cargo-llvm-cov@0.9.4
+      # --continuous-mode writes each process's counters as it runs, so a child process a test kills
+      # keeps its coverage instead of losing it and moving the totals between runs (LOC-1425). Every
+      # run of this archive passes it too, as cargo-llvm-cov needs it at both ends.
+      - run: cargo llvm-cov nextest-archive --continuous-mode --workspace --locked --archive-file tests.tar.zst
       # Installed once here, and shipped with the archive, for the jobs that run its tests.
       - uses: ./.github/actions/network-lexicons
       # Both from the workspace, so downloading the artifact there puts each back where it was.
@@ -329,14 +332,14 @@ jobs:
           packages: libasound2-dev sqlcipher
       - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
         with:
-          tool: cargo-nextest@0.9.148,cargo-llvm-cov@0.9.1
+          tool: cargo-nextest@0.9.148,cargo-llvm-cov@0.9.4
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: tests
       # cargo-llvm-cov unpacks the archive into target/llvm-cov-target, which has to exist.
       - run: |
           mkdir -p target/llvm-cov-target
-          cargo coverage --archive-file tests.tar.zst --partition "count:$SHARD" --no-report
+          cargo coverage --continuous-mode --archive-file tests.tar.zst --partition "count:$SHARD" --no-report
       # Copy-on-write clones (loclib-model's reflink, which the interop plugin's tagged copies use)
       # only happen on APFS, Btrfs or XFS, and the runner's disk is ext4, where the tests above take
       # the byte-copy fallback. Those tests again with their temp files on an XFS loop device, which
@@ -356,7 +359,7 @@ jobs:
           sudo mount -o loop "$RUNNER_TEMP/xfs.img" /mnt/xfs
           sudo chown "$(id -u):$(id -g)" /mnt/xfs
           rm -rf target/llvm-cov-target/target
-          TMPDIR=/mnt/xfs cargo coverage --archive-file tests.tar.zst --no-report \
+          TMPDIR=/mnt/xfs cargo coverage --continuous-mode --archive-file tests.tar.zst --no-report \
             -E 'test(/^reflink::tests::/) | package(locallibrary-plugin-interop)'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -428,7 +431,7 @@ jobs:
         run: node tools/budgets/cli.ts current HEAD^1 "origin/$BASE_REF" "$GITHUB_REPOSITORY" "$NUMBER"
       - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
         with:
-          tool: cargo-nextest@0.9.148,cargo-llvm-cov@0.9.1
+          tool: cargo-nextest@0.9.148,cargo-llvm-cov@0.9.4
       # A measurement an earlier run of this pull request made of the same inputs, which this run
       # judges again instead of measuring (see benchmarks/README.md). Only a pull request reuses one:
       # a merge queue group and a push to main always measure, since main's numbers come from them.
@@ -476,7 +479,7 @@ jobs:
           cp tools/budgets/*.sh "$RUNNER_TEMP/"
           head=$(git rev-parse HEAD)
           git checkout -q --detach HEAD^1
-          cargo llvm-cov nextest-archive --workspace --locked --archive-file "$RUNNER_TEMP/base.tar.zst"
+          cargo llvm-cov nextest-archive --continuous-mode --workspace --locked --archive-file "$RUNNER_TEMP/base.tar.zst"
           "$RUNNER_TEMP/measure-archive.sh" "$RUNNER_TEMP/base.tar.zst" "$PWD/target/budgets-base"
           git checkout -q --detach "$head"
       - if: github.event_name == 'pull_request'
@@ -671,13 +674,13 @@ jobs:
           packages: libasound2-dev sqlcipher
       - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
         with:
-          tool: cargo-nextest@0.9.148,cargo-llvm-cov@0.9.1
+          tool: cargo-nextest@0.9.148,cargo-llvm-cov@0.9.4
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: tests
       - run: |
           mkdir -p target/llvm-cov-target
-          cargo hegel-coverage --archive-file tests.tar.zst --json --summary-only --output-path target/coverage-hegel.json
+          cargo hegel-coverage --continuous-mode --archive-file tests.tar.zst --json --summary-only --output-path target/coverage-hegel.json
       # The totals against the thresholds in .cargo/config.toml, naming each miss: after a miss too,
       # when there's a report.
       - if: ${{ !cancelled() && hashFiles('target/coverage-hegel.json') != '' }}
@@ -852,7 +855,7 @@ jobs:
           packages: libasound2-dev
       - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
         with:
-          tool: cargo-nextest@0.9.148,cargo-llvm-cov@0.9.1
+          tool: cargo-nextest@0.9.148,cargo-llvm-cov@0.9.4
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: tests
@@ -865,7 +868,7 @@ jobs:
       # which --no-clean keeps. Its totals and each file's go to JSON, for the summary and the
       # artifact below, in place of the per-file table.
       - run: >-
-          cargo coverage --no-clean --archive-file tests.tar.zst -E "none()" --no-tests=pass
+          cargo coverage --continuous-mode --no-clean --archive-file tests.tar.zst -E "none()" --no-tests=pass
           --json --summary-only --output-path target/coverage.json
       # The totals against the thresholds in .cargo/config.toml, naming each miss, as for the Hegel
       # job: cargo-llvm-cov fails under one without saying which.
