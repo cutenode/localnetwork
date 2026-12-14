@@ -15,6 +15,12 @@ use crate::error::{Action, Reason};
 use crate::plugin::process::Host;
 use crate::plugin::{Launch, Options};
 
+// The sidecar's contract as apps/locallibrary/docs/rpc keeps it, read and put together as the CLI's
+// release build does.
+#[path = "../../../../../apps/locallibrary/src/rpc/contract/docs.rs"]
+#[expect(dead_code, reason = "only reads the contract; the CLI's test writes it")]
+mod rpc_docs;
+
 /// A plugin granted `capabilities`.
 fn granted(capabilities: &[&str]) -> Manifest {
     let list: Vec<String> = capabilities.iter().map(|c| format!("{c:?}")).collect();
@@ -529,9 +535,9 @@ fn the_table_of_reads_is_the_spec() {
     assert_eq!(table, spec);
 }
 
-/// Each read a plugin may call is one of the sidecar's reads (as `docs/rpc/schema.json` has
-/// them), and takes each param listed for it; but for rekordbox's files, which the host answers
-/// itself and the sidecar doesn't have.
+/// Each read a plugin may call is one of the sidecar's reads (as `docs/rpc/` has them), and
+/// takes each param listed for it; but for rekordbox's files, which the host answers itself and
+/// the sidecar doesn't have.
 #[test]
 fn each_read_is_the_sidecars() {
     /// The params `schema` (or any schema it's made of) has.
@@ -544,8 +550,8 @@ fn each_read_is_the_sidecars() {
             schema[made_of].as_array().into_iter().flatten().for_each(|s| names(s, defs, out));
         }
     }
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/locallibrary/docs/rpc/schema.json");
-    let schema: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/locallibrary/docs/rpc");
+    let schema = rpc_docs::assemble(&rpc_docs::read(&dir).unwrap());
     let methods = schema["methods"].as_array().unwrap();
     for read in READS {
         let sidecars = methods.iter().find(|m| m["name"] == read.method);
