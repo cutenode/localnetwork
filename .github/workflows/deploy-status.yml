@@ -28,9 +28,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      # The tracking-issue action.
+      # The tracking-issue action, and the deploy step's lookup of what production already runs.
       contents: read
       issues: write
+      statuses: read
     # tools/policy/deploy-status.test.ts runs these steps against a stand-in for gh.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -39,13 +40,24 @@ jobs:
           sparse-checkout: .github/actions/tracking-issue
       - id: deploy
         env:
+          GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          CONTEXT: ${{ github.event.context }}
           STATE: ${{ github.event.state }}
           DESCRIPTION: ${{ github.event.description }}
           SHA: ${{ github.event.sha }}
           MESSAGE: ${{ github.event.commit.commit.message }}
           TARGET: ${{ github.event.target_url }}
           SERVER: ${{ github.server_url }}
+          # main's newest commits, each with Railway's latest status for it.
+          QUERY: >-
+            query($owner: String!, $name: String!, $context: String!) {
+              repository(owner: $owner, name: $name) {
+                defaultBranchRef { target { ... on Commit { history(first: 100) {
+                  nodes { oid status { context(name: $context) { state description } } }
+                } } } }
+              }
+            }
         run: |
           commit="$SERVER/$GH_REPO/commit/$SHA"
           # main's commits are the merge queue's merges, which name their pull request.
@@ -58,6 +70,18 @@ jobs:
             # succeeded. Only a deploy that went out ("Success - <domain>") closes the issue, so new
             # wording from Railway leaves the issue open rather than closing it early.
             if [[ $DESCRIPTION == Success* ]]; then echo "resolved=true" >> "$GITHUB_OUTPUT"; fi
+            exit 0
+          fi
+          # Railway cancels a deploy when a newer commit's starts, and can report the cancel after the
+          # newer one went out. When the newest deploy that went out (as above) contains this commit,
+          # production already runs it and there's nothing to report. A lookup that fails falls
+          # through and reports as before.
+          if live=$(gh api graphql -f owner="${GH_REPO%/*}" -f name="${GH_REPO#*/}" -f context="$CONTEXT" -f query="$QUERY" |
+              jq -r 'first(.data.repository.defaultBranchRef.target.history.nodes[]
+                | select(.status.context | .state == "SUCCESS" and (.description | startswith("Success"))) | .oid)') \
+            && [ -n "$live" ] \
+            && [[ $(gh api "repos/$GH_REPO/compare/$SHA...$live" | jq -r .status) =~ ^(ahead|identical)$ ]]; then
+            echo "::notice::Production already runs $live, which contains $SHA"
             exit 0
           fi
           body=$(printf 'Railway reported "%s" for %s.\n\n%s\n\nThe live site keeps serving the last deploy that succeeded.\n' \
