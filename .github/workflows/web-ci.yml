@@ -103,6 +103,8 @@ jobs:
       # No --with-deps, here or below: the runner has the libraries Chromium needs, and the fonts it
       # would add come from Ubuntu's mirror, which has taken long enough to cancel the job.
       - run: pnpm exec playwright install chromium
+      - name: Pull the stories' browser image
+        run: pnpm screens-browser:pull
       # On a pull request whose coverage shards run, they already run the server and client tests and the desktop
       # stories, comparing their screenshots, so only what test:coverage leaves out runs here: the `large` server tests
       # and the phone-width stories (LOC-1233). Merge groups and pushes don't always run the shards, so they keep the
@@ -278,6 +280,8 @@ jobs:
       - run: pnpm exec playwright install chromium
       - name: Pull the HappyView and Postgres images
         run: pnpm happyview:pull
+      - name: Pull the stories' browser image
+        run: pnpm screens-browser:pull
       # Each test's name as it finishes, so a run that stalls says where (LOC-688); the annotations as well. The desktop
       # stories are compared with their saved screenshots here, as verify compares them (.storybook/screens.setup.ts). A
       # shard covers part of the app, so its thresholds are zeroed: the merge holds the whole to vite.config.ts's.

@@ -12,6 +12,7 @@ import type { LexiconDoc } from '@atproto/lexicon';
 import { parse } from 'smol-toml';
 import { z } from 'zod';
 import { HAPPYVIEW_PERMISSIONS, HappyViewClient } from '../../src/lib/server/happyview/client.ts';
+import { pullMissingImages } from './docker-pull.ts';
 import { dashboardScripts } from './happyview-dashboard-scripts.ts';
 import { uploadDashboardScripts } from './happyview-deploy.ts';
 import { offlineProject } from './happyview-network-lexicons.ts';
@@ -345,22 +346,11 @@ async function freePort(): Promise<number> {
 
 /**
  * Pulls the images HappyView runs in that Docker doesn't have yet. The jobs that start HappyView in CI run it first
- * (`pnpm happyview:pull`), so no test's time goes on a pull.
+ * (`pnpm happyview:pull`).
  */
 export async function pullImages(): Promise<void> {
 	await checkDocker();
-
-	for (const image of [IMAGE, POSTGRES_IMAGE]) {
-		const hasImage = await docker('image', 'inspect', image).then(
-			() => true,
-			() => false
-		);
-
-		if (!hasImage) {
-			console.log(`Pulling ${image} (first run only)`);
-			await docker('pull', image);
-		}
-	}
+	await pullMissingImages([IMAGE, POSTGRES_IMAGE]);
 }
 
 /**

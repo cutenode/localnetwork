@@ -50,6 +50,7 @@
 		"build-storybook": "storybook build",
 		"test:storybook": "vitest run --project 'storybook*'",
 		"screenshots:pull": "node scripts/screenshots-pull.ts",
+		"screens-browser:pull": "node scripts/screens-browser-pull.ts",
 		"fuzz": "node scripts/fuzz.ts",
 		"happyview:parity": "tsx scripts/happyview-parity.ts",
 		"locallibrary:version": "node scripts/locallibrary-version.ts",
