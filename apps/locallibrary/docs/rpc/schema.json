@@ -3088,6 +3088,48 @@
       }
     },
     {
+      "name": "keys.unpublish.plan",
+      "kind": "plan",
+      "pair": "keys.unpublish.apply",
+      "operation": "keys.unpublish",
+      "long_running": false,
+      "destructive": true,
+      "params": {
+        "$ref": "#/$defs/WriteOptions"
+      },
+      "result": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/UnpublishPlan"
+          },
+          {
+            "$ref": "#/$defs/PlanFields"
+          }
+        ]
+      }
+    },
+    {
+      "name": "keys.unpublish.apply",
+      "kind": "apply",
+      "pair": "keys.unpublish.plan",
+      "operation": "keys.unpublish",
+      "long_running": false,
+      "destructive": true,
+      "params": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/ApplyPlan"
+          },
+          {
+            "$ref": "#/$defs/WriteOptions"
+          }
+        ]
+      },
+      "result": {
+        "$ref": "#/$defs/Unpublished"
+      }
+    },
+    {
       "name": "sets.list",
       "kind": "read",
       "long_running": false,

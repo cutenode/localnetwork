@@ -840,4 +840,11 @@ fn rpc_unpublish_methods() {
     assert!(pds.record(DID, PROFILE, "self").is_none());
     let plan = s.call(4, "profile.unpublish.plan", json!({}))["result"].clone();
     assert_eq!(plan["current"], Value::Null, "gone: {plan}");
+    // The player's keys, which then stay off the account.
+    let keybinds = locallibrary::atmosphere::lexicon::KEYBINDS;
+    pds.put(DID, keybinds, "self", json!({ "$type": keybinds, "bindings": [] }));
+    let done = s.call(5, "keys.unpublish.apply", json!({}));
+    assert_eq!(done["result"]["deleted"], true, "{done}");
+    assert!(pds.record(DID, keybinds, "self").is_none());
+    assert!(locallibrary::keybinds::kept_off(&env.store));
 }

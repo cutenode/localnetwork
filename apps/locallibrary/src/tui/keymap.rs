@@ -570,6 +570,10 @@ pub enum Act {
     KeysImport,
     /// Every key back to its default.
     KeysReset,
+    /// Take down the keys published to the account; they stay off it until published again.
+    KeysUnpublish,
+    /// Publish the keys to the account now, and again after each change.
+    KeysPublish,
     /// Keys made for a kind of keyboard (see `tui::keybinds::presets`).
     KeysPreset(Preset),
 }
@@ -935,6 +939,8 @@ pub static KEYMAP: &[Binding] = &[
     key(S::Global, &[], "", A::Keys, "change the keys", "change any key, or give an action one: pick it and press the new key", G::Player).words("keybinds, shortcuts, hotkeys, remap, rebind"),
     key(S::Global, &[], "", A::KeysImport, "import someone's keys…", "use keys someone published, by their handle (shows what changes first)", G::Commands).words("keybinds, import keys, copy keys"),
     key(S::Global, &[], "", A::KeysReset, "all keys back to their defaults", "every key as it came (asks first)", G::Commands).words("reset keys, default keys"),
+    key(S::Global, &[], "", A::KeysUnpublish, "take down your published keys…", "delete the keys published to your account; changes stay on this computer until you publish them (asks first)", G::Commands).words("unpublish keys, keybinds, delete keys"),
+    key(S::Global, &[], "", A::KeysPublish, "publish your keys", "publish the keys set here to your account, and again after each change", G::Commands).words("keybinds, publish keys, sync keys"),
     key(S::Global, &[], "", A::KeysPreset(Preset::Azerty), "keys for an AZERTY keyboard", "the views and hot cues on & é \" ' ( - è _ (shows what changes first)", G::Commands).words("french keyboard, azerty"),
     // Commands with no key of their own, for the drive open in the library (the selected one in
     // the Drives view).

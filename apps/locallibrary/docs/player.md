@@ -515,6 +515,11 @@ whose they were.
 "keys for an AZERTY keyboard" shows it for the views and hot cues on `& é " ' ( - è _`, which leaves
 the jobs without a key. Signed out, your keys stay on this computer.
 
+"take down your published keys…" in the palette says what's published and asks, then deletes the
+record from your account, with publishing off too. After that the player stops publishing your
+keys, here and when you sign in again, until "publish your keys" in the palette publishes them.
+The sidecar has `keys.unpublish` to match.
+
 [//]: # (The key tables are generated from the keymap: see src/tui/docs/tests.rs.)
 
 ## Keys in Library

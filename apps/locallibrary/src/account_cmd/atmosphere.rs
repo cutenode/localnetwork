@@ -336,7 +336,7 @@ fn render_details(a: &AccountInfo) {
     }
     // The player's sign-in may publish its keys and nothing else.
     let keys = |s: &String| s == atmosphere::KEYBINDS_SCOPE;
-    let publishes = a.scopes.iter().any(|s| atmosphere::PUBLISH_SCOPES.contains(&s.as_str()));
+    let publishes = a.scopes.iter().any(|s| !keys(s) && atmosphere::PUBLISH_SCOPES.contains(&s.as_str()));
     let publishes_keys = a.scopes.iter().any(keys);
     let reports = a.scopes.iter().any(|s| s == atmosphere::REPORT_SCOPE);
     let known = |s: &String| {
