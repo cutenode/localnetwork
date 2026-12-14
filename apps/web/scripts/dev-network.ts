@@ -3,11 +3,12 @@
  * a PLC directory and an alpha PDS (from @atproto/dev-env), plus the
  * Local Network root account (also the lexicon authority), staff and demo
  * accounts, published lexicons, and demo DJs, then a HappyView in Docker
- * (scripts/lib/happyview.ts) to index them. Writes `.env.local`, including
+ * (scripts/lib/happyview.ts) to index them, and with --group-host, group-host in
+ * Docker too (scripts/lib/group-host.ts). Writes `.env.local`, including
  * HAPPYVIEW_URL and HAPPYVIEW_API_KEY.
  *
- *   pnpm dev                  # the network and the app
- *   pnpm dev:network          # the network only; then, in another terminal: pnpm dev:app
+ *   pnpm dev                  # the network, group-host and the app
+ *   pnpm dev:network          # the network and group-host only; then, in another terminal: pnpm dev:app
  */
 import { spawn } from 'node:child_process';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -24,6 +25,7 @@ import { sampleReport } from '../src/lib/mix/sample.ts';
 import { HappyViewClient } from '../src/lib/server/happyview/client.ts';
 import { performerUri } from '../src/lib/server/performer-uri.ts';
 import { eventRecord, showRecord } from '../src/lib/server/services/shows.ts';
+import { startGroupHost } from './lib/group-host.ts';
 import { checkDocker, startHappyView } from './lib/happyview.ts';
 import {
 	DEMO_DJ_PROFILE,
@@ -43,6 +45,8 @@ const PLC_PORT = Number(process.env.DEV_PLC_PORT ?? 2582);
 
 const PDS_PORT = Number(process.env.DEV_PDS_PORT ?? 2583);
 
+const GROUP_HOST_PORT = Number(process.env.DEV_GROUP_HOST_PORT ?? 2584);
+
 const DB_PATH = process.env.DEV_DB_PATH ?? 'data/dev.db';
 
 const ENV_FILE = process.env.DEV_ENV_FILE ?? '.env.local';
@@ -52,6 +56,12 @@ const START_APP = process.argv.includes('--app');
 
 /** With --production as well, the app is the production build in build/ instead (used by Lighthouse). */
 const PRODUCTION = process.argv.includes('--production');
+
+/**
+ * With --group-host, also run group-host (`pnpm dev` and `pnpm dev:network`). Its first run builds it from source, so
+ * the e2e tests, Lighthouse and the Docker test, which nothing of group-host's reaches yet, leave it out.
+ */
+const GROUP_HOST = process.argv.includes('--group-host');
 
 const APP_PORT = Number(process.env.PORT ?? 5173);
 
@@ -437,6 +447,13 @@ async function main() {
 	});
 
 	log(`HappyView      ${happyView.url}`);
+
+	const groupHost = GROUP_HOST
+		? await startGroupHost({ plcUrl: plc.url, pdsUrl: pds.url, port: GROUP_HOST_PORT })
+		: undefined;
+
+	if (groupHost) log(`group-host     ${groupHost.url}`);
+
 	const directory = new HappyViewClient(happyView);
 
 	// What HappyView keeps, read before the app starts: the app keeps the root's press kits for a minute, so one it read
@@ -529,7 +546,7 @@ async function main() {
 		setTimeout(() => process.exit(0), 5_000).unref();
 		app?.kill('SIGTERM');
 		// HappyView first: stopping it also stops its firehose subscription before the PDS goes away.
-		await Promise.allSettled([happyView.stop(), pds.close(), plc.close()]);
+		await Promise.allSettled([happyView.stop(), groupHost?.stop(), pds.close(), plc.close()]);
 		process.exit(0);
 	};
 
