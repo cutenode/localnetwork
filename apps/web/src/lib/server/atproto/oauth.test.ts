@@ -778,6 +778,9 @@ describe('OAuthService sessions', () => {
 
 	const declined = new URLSearchParams({ state: 'started', iss: issuer, error: 'access_denied' });
 
+	/** A replacement check that lets the session be stored. */
+	const allowed = async () => {};
+
 	it('finishes a sign-in into a session it restores, writes with, and revokes', async () => {
 		const { oauth, revoked } = await service();
 
@@ -800,7 +803,7 @@ describe('OAuthService sessions', () => {
 		const params = new URLSearchParams({ state: 'started', iss: issuer, code: 'code' });
 
 		expect(await oauth.startedWith(params)).toBe(appState);
-		expect(await oauth.groupCallback(params, did)).toEqual({ did, state: appState, scope: SCOPES.full });
+		expect(await oauth.groupCallback(params, did, allowed)).toEqual({ did, state: appState, scope: SCOPES.full });
 		expect(await oauth.restore(did)).toBeNull();
 		await oauth.revoke(did);
 
@@ -812,9 +815,22 @@ describe('OAuthService sessions', () => {
 		const { oauth, revoked } = await service();
 		const params = new URLSearchParams({ state: 'started', iss: issuer, code: 'code' });
 
-		await expect(oauth.groupCallback(params, 'did:plc:ewvi7nxzyoun6zhxrhs64oia')).rejects.toThrow(
+		await expect(oauth.groupCallback(params, 'did:plc:ewvi7nxzyoun6zhxrhs64oia', allowed)).rejects.toThrow(
 			`Failed to store session for ${did}`
 		);
+		await expect(oauth.groupClient(did)).rejects.toThrow(TokenRefreshError);
+		expect(revoked).toContain('refresh');
+	});
+
+	it("stores no group session the check refuses right before it's written, and revokes it", async () => {
+		const { oauth, revoked } = await service();
+		const params = new URLSearchParams({ state: 'started', iss: issuer, code: 'code' });
+
+		const refused = oauth.groupCallback(params, did, async () => {
+			throw new Error('they no longer manage its people');
+		});
+
+		await expect(refused).rejects.toThrow(`Failed to store session for ${did}`);
 		await expect(oauth.groupClient(did)).rejects.toThrow(TokenRefreshError);
 		expect(revoked).toContain('refresh');
 	});

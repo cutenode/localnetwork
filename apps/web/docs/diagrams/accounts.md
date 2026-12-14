@@ -71,6 +71,7 @@ sequenceDiagram
       A-->>B: 303 back with group=failed, nothing kept
     else Approved
       A->>H: Trade the code for the group's tokens
+      A->>H: Ask the held-session check again, just before saving
       A->>D: Save them apart from people's sessions, and the group_session row
       A->>D: Audit group.connect
       A-->>B: 303 back with group=connected

@@ -45,11 +45,19 @@ async function connectGroup(
 	}
 
 	try {
-		const { did, scope } = await app.oauth.groupCallback(params, asked.did);
+		// The same check the sign-in started with, again right before the session held would be replaced.
+		const { did, scope } = await app.oauth.groupCallback(params, asked.did, () =>
+			app.groups.assertMayConnect(viewer, asked.did, asked.kind)
+		);
+
 		await app.groups.connect({ group: did, kind: asked.kind, actor: viewer, scope });
 	} catch (error) {
 		log.warn('signing in as a group failed', { err: error, group: asked.did });
-		redirect(303, withQuery(next, { group: error instanceof ForbiddenError ? 'forbidden' : 'failed' }));
+
+		// The client reports a refused write among the errors of storing the session.
+		const causes: unknown[] = error instanceof AggregateError ? error.errors : [error];
+		const forbidden = causes.some((cause) => cause instanceof ForbiddenError);
+		redirect(303, withQuery(next, { group: forbidden ? 'forbidden' : 'failed' }));
 	}
 
 	redirect(303, withQuery(next, { group: 'connected' }));

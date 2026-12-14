@@ -10,6 +10,7 @@ import { createTestServices, ROOT } from '#lib/server/testing/core.ts';
 import { FakeNetwork } from '#lib/server/testing/fakes.ts';
 import { FakeGroupHost } from '#lib/server/testing/group-host.ts';
 import type { Viewer } from '#lib/types.ts';
+import { SPACE_TYPE } from '#lib/nsid.ts';
 import { routeEvent } from '#lib/testing/route-event.ts';
 import { GET } from './+server.ts';
 
@@ -38,6 +39,8 @@ let oauth: FakeOAuth;
 
 let groups: GroupSessions;
 
+let host: FakeGroupHost;
+
 /** The PDS behind the OAuth sessions, apart from the network the app's own clients write to. */
 let pds: FakeNetwork;
 
@@ -46,11 +49,12 @@ beforeEach(async () => {
 	pds = new FakeNetwork();
 	sessions = new WebSessions(t.db, 30);
 	oauth = new FakeOAuth();
+	host = new FakeGroupHost();
 
 	groups = new GroupSessions({
 		db: t.db,
 		logger: silentLogger,
-		identity: new FakeGroupHost().identity,
+		identity: host.identity,
 		audit: t.audit,
 		rootDid: ROOT,
 		client: async (group) => t.net.client(group)
@@ -114,10 +118,17 @@ class FakeOAuth {
 	}
 
 	/** Keeps only a session for `group`, as OAuthService.groupCallback does. */
-	async groupCallback(params: URLSearchParams, group: string) {
+	async groupCallback(params: URLSearchParams, group: string, mayStore: () => Promise<void>) {
 		const approval = this.approvals.get(params.get('code') ?? '');
 
 		if (approval?.did !== group) throw new Error(`Signed in as ${approval?.did}, not ${group}`);
+
+		try {
+			await mayStore();
+		} catch (error) {
+			throw new AggregateError([error], `Failed to store session for ${group}`, { cause: error });
+		}
+
 		this.groups.add(group);
 
 		return { did: approval.did, state: approval.state, scope: approval.scope };
@@ -369,6 +380,20 @@ describe('signing in as a group', () => {
 		}
 
 		expect(await groups.connection(GROUP)).toBe('none');
+		expect(oauth.groups).toEqual(new Set());
+	});
+
+	it('keeps no session when, by the time it comes back, the member may no longer replace the one held', async () => {
+		// Someone else connected the act after DJ started, and DJ doesn't manage its people.
+		await groups.connect({ group: GROUP, kind: 'performer', actor: await t.viewer(ADMIN), scope: SCOPES.group });
+		await host.setMember(GROUP, DJ, ['member']);
+		await host.space(GROUP, SPACE_TYPE.performer);
+
+		const { landed } = land(oauth.approve({ did: GROUP, state: asGroup, scope: SCOPES.group }), {
+			viewer: await t.viewer(DJ)
+		});
+
+		await expect(landed).rejects.toMatchObject(redirectTo('/dashboard/shows?group=forbidden'));
 		expect(oauth.groups).toEqual(new Set());
 	});
 

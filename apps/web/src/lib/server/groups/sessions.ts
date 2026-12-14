@@ -2,7 +2,7 @@ import { isExpectedSessionError } from '@atproto/oauth-client-node';
 import { type Capability, capabilitiesIn, type SpaceKind } from '#lib/capabilities.ts';
 import { ATGRP, COLLECTION, SPACE_TYPE } from '#lib/nsid.ts';
 import type { Viewer } from '#lib/types.ts';
-import { SpaceCredentialManager } from '../atproto/credentials';
+import { SpaceCredentialManager, XrpcResponseError } from '../atproto/credentials';
 import type { IdentityResolver } from '../atproto/identity';
 import { isValidRecord } from '../atproto/lexicons';
 import type { RepoClient, RootRepoClient } from '../atproto/repo-client';
@@ -63,8 +63,8 @@ export class GroupSessions {
 	 * Refuses `actor` signing in as `group` when that would replace the session it holds, unless they manage its people
 	 * or are staff, and refuses changing its kind to anyone but staff. A member's session is bound by their own roles,
 	 * so a narrower one swapped in would quietly take features away from everyone. Anyone the host lets sign in as the
-	 * group may connect one that has no session, or one the group ended. It's asked before the sign-in starts: by the
-	 * callback, the new session has already replaced the old one in the store.
+	 * group may connect one that has no session, or one the group ended. It's asked before the sign-in starts, and again
+	 * by the group session store just before the callback's write replaces the session (OAuthService.groupCallback).
 	 */
 	async assertMayConnect(actor: Viewer, group: string, kind: SpaceKind): Promise<void> {
 		const row = await this.row(group);
@@ -176,11 +176,17 @@ export class GroupSessions {
 	async read(group: string, type: string, collection: string, rkey: string) {
 		const space = spaceUri(group, type, 'self');
 
-		const record = await this.ending(group, () =>
-			this.reader(group).readRecord({ space, repo: group, collection, rkey })
-		);
+		try {
+			const record = await this.ending(group, () =>
+				this.reader(group).readRecord({ space, repo: group, collection, rkey })
+			);
 
-		return record?.value ?? null;
+			return record?.value ?? null;
+		} catch (error) {
+			// A space the group has written nothing to yet has no repo of the group's in it.
+			if (error instanceof XrpcResponseError && error.error === 'RepoNotFound') return null;
+			throw error;
+		}
 	}
 
 	/** Marks `group`'s session ended, so its pages say Local Network is disconnected. */

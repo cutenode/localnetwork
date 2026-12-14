@@ -286,13 +286,17 @@ function sqliteStore<T>(db: Db, table: 'oauthState' | 'oauthSession', prefix = '
 	};
 }
 
-/** The group a sign-in as a group is finishing for, which is the only session that sign-in may store. */
-const finishing = new AsyncLocalStorage<string>();
+/**
+ * The group a sign-in as a group is finishing for, which is the only session that sign-in may store, and the check
+ * that may still refuse storing it.
+ */
+const finishing = new AsyncLocalStorage<{ group: string; mayStore: () => Promise<void> }>();
 
 /**
  * Where groups' shared sessions live, apart from people's own: a member's own sign-in or sign-out never reaches a
  * group's session, and a group's never signs anyone in. A sign-in as a group stores only the group it was started for,
- * so one that comes back as another group can't replace that group's session; the client then revokes what it got.
+ * so one that comes back as another group can't replace that group's session, and only once `mayStore` still allows it
+ * right before the write. The client revokes what it got when the write fails.
  */
 function groupSessionStore(db: Db) {
 	const store = sqliteStore<NodeSavedSession>(db, 'oauthSession', 'group:');
@@ -302,7 +306,12 @@ function groupSessionStore(db: Db) {
 		async set(key: string, value: NodeSavedSession): Promise<void> {
 			const expected = finishing.getStore();
 
-			if (expected !== undefined && expected !== key) throw new Error(`Signed in as ${key}, not ${expected}`);
+			if (expected) {
+				if (expected.group !== key) throw new Error(`Signed in as ${key}, not ${expected.group}`);
+				// Outside the context, so the check's own reads through the session it would replace store as usual.
+				await finishing.exit(expected.mayStore);
+			}
+
 			await store.set(key, value);
 		}
 	};
@@ -428,9 +437,12 @@ export class OAuthService {
 		return key ? (await this.states.get(key))?.appState : undefined;
 	}
 
-	/** Finishes a sign-in as `group`, keeping its session apart from people's own. One for another group fails. */
-	async groupCallback(params: URLSearchParams, group: string) {
-		const { session, state } = await finishing.run(group, () => this.groups.callback(params));
+	/**
+	 * Finishes a sign-in as `group`, keeping its session apart from people's own. One for another group fails, and so
+	 * does one `mayStore` refuses just before it replaces the session held.
+	 */
+	async groupCallback(params: URLSearchParams, group: string, mayStore: () => Promise<void>) {
+		const { session, state } = await finishing.run({ group, mayStore }, () => this.groups.callback(params));
 		const info = await session.getTokenInfo(false);
 
 		return { did: session.did, state, scope: info.scope };
