@@ -7,8 +7,8 @@ use serde_json::json;
 
 use super::super::app::Msg;
 use super::super::app::testing::{
-    app_on, blank, confirming, demo_drive, demo_drive_in, echo_plugin, esc_and_yes, key, last_message, mounted, press,
-    say_yes, wait,
+    HEARD, app_on, blank, confirming, demo_drive, demo_drive_in, echo_plugin, echo_plugin_with, esc_and_yes, key,
+    last_message, mounted, press, say_yes, wait,
 };
 use super::super::palette::Picker;
 use super::super::ui::screen;
@@ -1087,17 +1087,11 @@ fn a_secret_is_typed_unseen() {
     assert!(s.contains("•••••••") && !s.contains("hunter2"), "{s}");
 }
 
-/// An analyzer with a key and a BPM writes them to the tracks from the palette: a form asks which
-/// (both, to start with) and whether over what the tracks have, then the plan comes back to
-/// confirm, as any edit's does, and is applied.
+/// Where a track has no key or BPM, an analyzer's show once it has analysed the track.
 #[test]
 fn an_analyzers_key_and_bpm_show_where_a_track_has_none() {
     let (dir, root) = demo_drive();
-    echo_plugin(dir.path());
-    let file = dir.path().join("echo.toml");
-    let heard = "\n[[contributes.analyzers]]\nname = \"heard\"\ntitle = \"Heard\"\nversion = \"1\"\n\
-                 fields = { tone = \"string\", tempo = \"number\" }\nroles = { key = \"tone\", bpm = \"tempo\" }\n";
-    std::fs::write(&file, std::fs::read_to_string(&file).unwrap() + heard).unwrap();
+    echo_plugin_with(dir.path(), HEARD);
     let mut app = app_on(&root);
     // Read from it, not the first analyzer installed with a key and BPM.
     crate::plugins::host().unwrap();
@@ -1119,14 +1113,45 @@ fn an_analyzers_key_and_bpm_show_where_a_track_has_none() {
     assert!(s.contains("11B") && s.contains("93.5"), "the analyzer's key and BPM:\n{s}");
 }
 
+/// A drive opened before the plugins finish loading shows an analyzer's key and BPM once they
+/// have, without opening it again (LOC-1426).
+#[test]
+fn an_analyzers_key_and_bpm_show_once_the_plugins_load_after_the_drive_opened() {
+    let (dir, root) = demo_drive();
+    echo_plugin_with(dir.path(), HEARD);
+    // Opened before any plugin loads: no analyzer is known to work out keys and BPMs, so what
+    // they worked out isn't read.
+    let mut app = app_on(&root);
+    let l = app.loaded.as_mut().unwrap();
+    assert!(matches!(l.fields, crate::tui::app::Fields::Unread));
+    let t = &mut std::sync::Arc::make_mut(&mut l.library).tracks[0];
+    (t.key, t.bpm) = (String::new(), 0.0);
+    std::fs::write(root.join(t.file_path.trim_start_matches('/')), json!({ "tone": "11B", "tempo": 93.5 }).to_string())
+        .unwrap();
+    // The plugins load, and the track is analysed, before the player hears they have.
+    let store = locallibrary::Store::open_or_init(&app.store_root).unwrap();
+    let (drive, track) = (root.display().to_string(), [t.id]);
+    let plugins = crate::plugins::host().unwrap();
+    plugins.analyze("echo", "heard", &drive, Some(&track), &store, &locallibrary::Ctx::silent()).unwrap();
+    // Read from it, not the first analyzer installed with a key and BPM.
+    for role in [Role::Key, Role::Bpm] {
+        locallibrary::fields::roles::choose(&store, role, Some("echo.heard")).unwrap();
+    }
+    let s = screen(&mut app, 120, 30);
+    assert!(!s.contains("~11B") && !s.contains("~93.5"), "not heard yet:\n{s}");
+    app.start_plugins();
+    wait(&mut app, |a| a.loaded.as_ref().unwrap().values().is_some_and(|v| !v.tracks.is_empty()));
+    let s = screen(&mut app, 120, 30);
+    assert!(s.contains("~11B") && s.contains("~93.5"), "the analyzer's key and BPM:\n{s}");
+}
+
+/// An analyzer with a key and a BPM writes them to the tracks from the palette: a form asks which
+/// (both, to start with) and whether over what the tracks have, then the plan comes back to
+/// confirm, as any edit's does, and is applied.
 #[test]
 fn an_analyzers_key_and_bpm_are_written_from_the_palette() {
     let (dir, root) = demo_drive();
-    echo_plugin(dir.path());
-    let file = dir.path().join("echo.toml");
-    let heard = "\n[[contributes.analyzers]]\nname = \"heard\"\ntitle = \"Heard\"\nversion = \"1\"\n\
-                 fields = { tone = \"string\", tempo = \"number\" }\nroles = { key = \"tone\", bpm = \"tempo\" }\n";
-    std::fs::write(&file, std::fs::read_to_string(&file).unwrap() + heard).unwrap();
+    echo_plugin_with(dir.path(), HEARD);
     let mut app = app_on(&root);
     let before = app.loaded.as_ref().unwrap().library.tracks.clone();
     // What the test plugin's `heard` answers: what's in the audio file.
