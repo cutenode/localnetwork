@@ -34,7 +34,7 @@
 		"git ls-files -z \"*.sh\" | xargs -0 shellcheck",
 		"typos",
 		"taplo fmt --check",
-		"pnpm lexicons:goat lint --lint-level error",
+		"pnpm lexicons:goat lint --lint-level warn",
 		"pnpm lexicons:goat breaking",
 		"git ls-files -z \"*.md\" | xargs -0 lychee --offline --include-fragments --no-progress"
 	]

@@ -91,7 +91,7 @@ export type SupportedArtist = ArtistCredit & { supports: number; djCount: number
 
 /** A track the directory's DJs played, and how many of them did (`#supportedTrack`). */
 export type SupportedTrack = {
-	id: string;
+	key: string;
 	title: string;
 	artist?: string;
 	artists: ArtistCredit[];

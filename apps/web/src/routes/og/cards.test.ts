@@ -290,7 +290,7 @@ describe('link-preview cards', () => {
 			const mbid = '7d1c2b3a-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
 
 			const track = (title: string, supports: number): TrackPlays => ({
-				track: { id: `name:${title}`, title, artists: [{ name: 'Ferrule', mbid }], supports },
+				track: { key: `name:${title}`, title, artists: [{ name: 'Ferrule', mbid }], supports },
 				plays: []
 			});
 
