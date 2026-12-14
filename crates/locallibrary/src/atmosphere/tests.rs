@@ -156,6 +156,7 @@ fn hosted_metadata_is_a_native_public_client() {
         "atproto blob:audio/* include:computer.localnetwork.locallibraryPublishing \
          repo:app.userinput.discussion?action=create \
          repo:computer.localnetwork.locallibrary.keybinds?action=create&action=update \
+         repo:fm.teal.feed.play?action=create&action=update \
          rpc?aud=*&lxm=computer.localnetwork.directory.requestIndex&lxm=computer.localnetwork.flags.getFlags"
     );
     assert!(client_metadata("http://locallibrary.example/c.json", &[]).is_err());
@@ -1236,6 +1237,8 @@ fn signing_in_again_keeps_what_the_session_may_do() {
     assert_eq!(kept_scopes(&signed_in_with(&["atproto", KEYBINDS_SCOPE])), player_scopes());
     let keys_only: Vec<&str> = publishing.iter().copied().filter(|s| s.contains(lexicon::KEYBINDS)).collect();
     assert_eq!(kept_scopes(&signed_in_with(&[&["atproto"][..], &keys_only].concat())), player_scopes());
+    let plays = [&DEFAULT_SCOPES[..], &[teal::PLAY_SCOPE]].concat();
+    assert_eq!(kept_scopes(&signed_in_with(&["atproto", teal::PLAY_SCOPE])), plays);
     // locallibrary's document allows a sign-in that keeps them all.
     let doc = client_metadata(CLIENT_ID, &[]).unwrap();
     assert_eq!(check_document(&doc, CLIENT_ID, &kept_scopes(&signed_in_with(&both))), Ok(()));

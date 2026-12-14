@@ -59,7 +59,8 @@
 		"happyview:deploy": "tsx scripts/happyview-deploy.ts",
 		"happyview:prune": "tsx scripts/happyview-prune.ts",
 		"happyview:pull": "tsx scripts/happyview-pull.ts",
-		"fixtures:captures": "node scripts/capture-fixtures.ts"
+		"fixtures:captures": "node scripts/capture-fixtures.ts",
+		"projects:move": "tsx scripts/move-projects.ts"
 	},
 	"dependencies": {
 		"@atproto-labs/did-resolver": "0.0.0-spaces-alpha-20261124235736",
@@ -139,6 +140,7 @@
 		"devalue": "^5.9.4",
 		"esbuild": "^0.28.2",
 		"fast-check": "^4.10.2",
+		"flatted": "3.4.4",
 		"libpg-query": "^18.2.4",
 		"marked": "^18.1.0",
 		"marked-gfm-heading-id": "^4.1.4",

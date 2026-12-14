@@ -79,9 +79,9 @@ Failures never toast. A toast goes away by itself; an error has to stay until it
 
 ## Creating as an empty page
 
-`/party/new` and `/party/<key>/new` for an event, and later `/act/new`, draw the real page layout with nothing in it, straight into edit mode. Every section is in its place: text fields show placeholder copy, cards with nothing in them become `AddSlot`s, the picture is a dashed square with a camera button. A notice at the top says it's a draft only you can see.
+`/party/new` and `/party/<key>/new` for an event draw the real page layout with nothing in it, straight into edit mode. Every section is in its place: text fields show placeholder copy, cards with nothing in them become `AddSlot`s, the picture is a dashed square with a camera button. A notice at the top says it's a draft only you can see.
 
-Saving a draft creates the thing (`createAct`, `parties.start`, `events.create`) with a draft status, and from then on the URL is the real one. Publish needs the required fields (a name; for an event a venue and a date, which the bar lists as what the draft still needs) and moves it on: an act to unlisted, waiting for staff, and a party or event to public. The draft status is new data on act and party records. It lands as its own small change before acts move to edit mode, so the page work only reads it.
+Saving a draft creates the thing (`parties.start`, `events.create`) with a draft status, and from then on the URL is the real one. Publish needs the required fields (a name; for an event a venue and a date, which the bar lists as what the draft still needs) and moves it on: a party or event to public.
 
 ## The edit bar
 
@@ -174,7 +174,7 @@ Inside the page the same rule holds: each field takes the box its text took, the
 
 ## Caching
 
-`cacheBriefly` lets a signed-in viewer's browser keep a page for 60 seconds (300 on mixes). Someone who can edit a page would then see the old page after saving and reloading, so a page passes the viewer's `can` (`cacheBriefly(event, 60, can)`) and answers with `no-store` whenever it isn't empty. Party, event and venue pages pass their `pageContext`'s `can`, so anyone holding a capability in the space gets `no-store`, and so do staff. A venue's people change it from the dashboard rather than in place, but come back to the page to see it. A mix page passes `page.edit` for its project's managers and staff.
+`cacheBriefly` lets a signed-in viewer's browser keep a page for 60 seconds (300 on mixes). Someone who can edit a page would then see the old page after saving and reloading, so a page passes the viewer's `can` (`cacheBriefly(event, 60, can)`) and answers with `no-store` whenever it isn't empty. Party, event and venue pages pass their `pageContext`'s `can`, so anyone holding a capability in the space gets `no-store`, and so do staff. A venue's people change it from the dashboard rather than in place, but come back to the page to see it. A mix page passes what the viewer can change on its performer's page.
 
 ## What the server adds
 
@@ -193,7 +193,7 @@ The page's one action is `save`, through `savePage(event, form, save, latest)`: 
 
 ## Order of pages
 
-After this design is approved: profile, act, party and event (built in place from the start), press kit, venue, mix, show. Projects are skipped, since they become performers.
+After this design is approved: profile, act, party and event (built in place from the start), press kit, venue, mix, show.
 
 ## Still to change elsewhere
 

@@ -41,6 +41,7 @@ mod net;
 pub mod publishing;
 pub mod repo;
 pub mod store;
+pub mod teal;
 
 use rustc_hash::FxHashMap;
 use std::net::TcpListener;
@@ -195,8 +196,9 @@ pub fn may_delete(info: &AccountInfo, collection: &str) -> bool {
 /// What signing `info`'s account in again asks for, so the session keeps what it may do now:
 /// [`DEFAULT_SCOPES`], publishing ([`PUBLISH_SET`]) when it may publish (any of the record types
 /// but the player's keys: a session from before the set granted one more still publishes the
-/// rest), else [`KEYBINDS_SCOPE`] when it may publish keys (the player's sign-in), and
-/// [`REPORT_SCOPE`] when it may file bug reports. Add what the new sign-in is for.
+/// rest), else [`KEYBINDS_SCOPE`] when it may publish keys (the player's sign-in),
+/// [`REPORT_SCOPE`] when it may file bug reports, and [`teal::PLAY_SCOPE`] when it may write
+/// teal.fm plays. Add what the new sign-in is for.
 pub fn kept_scopes(info: &AccountInfo) -> Vec<String> {
     let mut records = lexicon::COLLECTIONS.iter().filter(|c| **c != lexicon::KEYBINDS);
     let publishes = records.any(|c| missing_scope(info, c).is_none());
@@ -207,6 +209,9 @@ pub fn kept_scopes(info: &AccountInfo) -> Vec<String> {
     };
     if may_create(info, lexicon::DISCUSSION) {
         kept.push(REPORT_SCOPE.to_string());
+    }
+    if missing_scope(info, teal::PLAY).is_none() {
+        kept.push(teal::PLAY_SCOPE.to_string());
     }
     kept
 }
@@ -819,14 +824,16 @@ async fn revoke(session: &Session) -> bool {
 /// The client metadata document to host at `client_id` (an HTTPS URL, conventionally ending in
 /// `/oauth-client-metadata.json`) for [`Client::Hosted`]. Servers then show its host as the app's
 /// name and remember approvals. Its `scope` is the most any sign-in may ask for:
-/// [`DEFAULT_SCOPES`], [`PUBLISH_SET`], [`KEYBINDS_SCOPE`], [`REPORT_SCOPE`], and `extra`.
+/// [`DEFAULT_SCOPES`], [`PUBLISH_SET`], [`KEYBINDS_SCOPE`], [`REPORT_SCOPE`], [`teal::PLAY_SCOPE`] (a
+/// permission set can only grant its own namespace), and `extra`.
 pub fn client_metadata(client_id: &str, extra: &[String]) -> Result<serde_json::Value> {
     let url = uri(client_id)?;
     if url.scheme().as_str() != "https" {
         return Err(Error::invalid(format!("a hosted client ID is an https:// URL, not {client_id:?}")));
     }
     let host = url.authority().map(|a| a.host().to_string()).unwrap_or_default();
-    let all = [publish_scopes(), player_scopes(), vec![REPORT_SCOPE.into()], extra.to_vec()].concat();
+    let asked = [REPORT_SCOPE, teal::PLAY_SCOPE].map(String::from).to_vec();
+    let all = [publish_scopes(), player_scopes(), asked, extra.to_vec()].concat();
     let scope = self::scopes(&all)?.to_normalized_string();
     Ok(serde_json::json!({
         "client_id": client_id,

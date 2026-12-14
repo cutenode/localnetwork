@@ -13,6 +13,8 @@ cargo fmt --all --check
 cargo doc-strict                         # the docs, with rustdoc's warnings as errors
 ```
 
+The tests read the Lexicons other authorities publish from `lexicons/network/`, which `pnpm install`
+fills (`pnpm --filter localnetwork lexicons:install` again after `lexicons/network.json` changes).
 Run the tests with nextest, as CI does: `.config/nextest.toml` gives each test its timeout and
 the wall-clock budget tests the whole machine, which plain `cargo test` ignores. `pnpm verify:rust`
 runs all five and the rest of CI's lint job. CI expects them to pass, and the builds without the
@@ -334,6 +336,8 @@ locally, failing examples are also kept in `.hegel/` in the crate's folder (igno
 a hash of the test's path (`it::props_pdb::...`), and tried first next time. Renaming a test
 leaves them under the old hash, where nothing reads them, so turn the ones that matter into fixed
 tests first: a `reproduce_failure` line that no longer fails panics, so it can't stay once fixed.
+On CI (`hegel.toml`'s `ci` profile), every failing case also prints its draws and panic as it
+runs, so a failure Hegel can't replay ("unconfirmed failure") still says what failed.
 
 Pick from a list with Hegel's own `gs::sampled_from`, `subsequences`, `permutations` and `optional`
 rather than by drawn index: they shrink better, and an index drawn up to a hard-coded number never

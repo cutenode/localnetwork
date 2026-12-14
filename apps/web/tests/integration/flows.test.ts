@@ -19,45 +19,54 @@ import { AgentRepoClient, memberSpacePolicy, type RepoClient } from '../../src/l
 import { ROOT_SPACE_POLICIES } from '../../src/lib/server/bootstrap.ts';
 import { ForbiddenError, NotFoundError, ReauthError, UserError } from '../../src/lib/server/core.ts';
 import type { ShowEdit } from '../../src/lib/server/services/shows.ts';
-import { parseSpaceUri, plannerSpace } from '../../src/lib/server/atproto/spaces.ts';
-import { parseProfile } from '../../src/lib/server/forms/sections.ts';
-import { performerUri } from '../../src/lib/server/performer-uri.ts';
+import { parseSpaceUri, plannerSpace, spaceUri } from '../../src/lib/server/atproto/spaces.ts';
 import { silentLogger } from '../../src/lib/server/logger.ts';
+import { performerUri } from '../../src/lib/server/performer-uri.ts';
+import type { ProfileInput } from '../../src/lib/server/services/profiles.ts';
+import { BERLIN } from '../../src/lib/server/testing/performers.ts';
 import { flagsOff } from '../../src/lib/testing/flags.ts';
+import type { PerformerSection } from '../../src/lib/types.ts';
 import { load as adminAudit } from '../../src/routes/admin/audit/+page.server.ts';
 import { load as adminAuditEntry } from '../../src/routes/admin/audit/[id]/+page.server.ts';
 import { load as adminOverview } from '../../src/routes/admin/+page.server.ts';
-import { load as adminProject } from '../../src/routes/admin/projects/[slug]/+page.server.ts';
-import { load as adminProjects } from '../../src/routes/admin/projects/+page.server.ts';
 import { load as adminRequest } from '../../src/routes/admin/requests/[did]/[rkey]/+page.server.ts';
 import { load as adminRequests } from '../../src/routes/admin/requests/+page.server.ts';
-import { actions as proposeChanges } from '../../src/routes/dashboard/projects/[slug]/profile/+page.server.ts';
-import { load as projectPage } from '../../src/routes/projects/[slug]/+page.server.ts';
+import { load as adminSpace } from '../../src/routes/admin/spaces/[kind]/[skey]/+page.server.ts';
+import { load as adminSpaces } from '../../src/routes/admin/spaces/+page.server.ts';
 import { GET as oauthCallback } from '../../src/routes/oauth/callback/+server.ts';
 import { POST as requestIndex } from '../../src/routes/xrpc/computer.localnetwork.directory.requestIndex/+server.ts';
-import type { ProjectProfile } from '../../src/lib/types.ts';
 import { TestNetwork } from './network.ts';
 
-const profile = (name: string, overrides: Partial<ProjectProfile> = {}): ProjectProfile => ({
-	name,
-	kind: 'solo',
+/** A performer section that plays techno and electro, for the emerging fee level, at peak time. */
+const section = (overrides: PerformerSection = {}): PerformerSection => ({
 	genres: ['techno', 'electro'],
-	location: { city: 'Berlin', country: 'DE', latE6: 52_520_000, lngE6: 13_405_000 },
 	fees: [{ tier: 'emerging' }],
 	setTypes: ['peak'],
 	...overrides
+});
+
+/** A first profile named `name` in Berlin, with `performer` as its DJ section, taking inquiries. */
+const profile = (
+	name: string,
+	performer: PerformerSection = section(),
+	extra: Partial<ProfileInput> = {}
+): ProfileInput => ({
+	basics: { name, location: BERLIN },
+	performer,
+	takesInquiries: true,
+	avatar: 'keep',
+	swap: null,
+	...extra
 });
 
 describe('Local Network on a real atproto spaces network', () => {
 	let net: TestNetwork;
 
 	beforeAll(async () => {
-		net = await TestNetwork.create(['ada', 'milo', 'neon', 'pat', 'lee', 'remy', 'kai', 'sol', 'fan', 'owl'], {
+		net = await TestNetwork.create(['ada', 'milo', 'neon', 'pat', 'lee', 'remy', 'kai', 'sol', 'fan'], {
 			admins: ['ada'],
 			oauth: ['remy', 'fan']
 		});
-
-		for (const promoter of ['lee', 'remy']) await net.turnOn(promoter, 'promoter');
 	});
 	afterAll(async () => {
 		await net?.close();
@@ -102,32 +111,36 @@ describe('Local Network on a real atproto spaces network', () => {
 		expect(members).toContainEqual({ did: net.user('milo').did, read: true, write: true });
 	});
 
-	let createRequestUri = '';
-	let projectUri = '';
+	let listRequestUri = '';
+	/** Neon as a DJ: their profile, which their listing and shows name. */
+	let djUri = '';
 
-	it("files a new-project request in the requester's own repo inside the moderation space", async () => {
+	it("files a DJ's list request in their own repo inside the moderation space", async () => {
 		const neon = await net.viewer('neon');
+		await net.app.profiles.save(neon, profile('Neon Tide', section({ tagline: 'Electro for night owls' })));
+		const own = (await net.app.profiles.get(neon.did))!;
+		djUri = performerUri(net.rootDid, { kind: 'dj', did: neon.did });
+		expect(own.uri).toBe(djUri);
 
 		const request = await net.app.requests.submit({
 			actor: neon,
-			kind: 'create',
-			profile: profile('Static Bloom', { tagline: 'Electro for night owls' }),
-			details: { bookingEmail: 'bookings@staticbloom.test', techRider: '2x CDJ' },
-			message: 'First project!'
+			kind: 'list',
+			listing: { subject: own.uri, cid: own.cid },
+			message: 'First listing!'
 		});
 
-		createRequestUri = request.uri;
+		listRequestUri = request.uri;
 		expect(request.repoDid).toBe(neon.did);
 		expect(request.status).toBe('pending');
 
-		const own = await net.user('neon').client.getSpaceRecord({
+		const filed = await net.user('neon').client.getSpaceRecord({
 			space: net.app.spaces.moderation,
 			repo: neon.did,
 			collection: COLLECTION.request,
 			rkey: request.rkey
 		});
 
-		expect(own?.value).toMatchObject({ kind: 'create', profile: { name: 'Static Bloom' } });
+		expect(filed?.value).toMatchObject({ kind: 'list', listing: { subject: djUri, cid: own.cid } });
 		// Other members cannot read it from their PDS sessions.
 		await expect(
 			net.user('pat').client.listSpaceRecords({ space: net.app.spaces.moderation, repo: neon.did })
@@ -137,15 +150,15 @@ describe('Local Network on a real atproto spaces network', () => {
 	it('refuses reviews by non-staff (audited as denied) and by the requester', async () => {
 		const pat = await net.viewer('pat');
 		await expect(
-			net.app.requests.decide({ actor: pat, uri: createRequestUri, outcome: 'approved' })
+			net.app.requests.decide({ actor: pat, uri: listRequestUri, outcome: 'approved' })
 		).rejects.toBeInstanceOf(ForbiddenError);
 		const denied = await net.app.audit.list({ actor: pat.did, outcome: 'denied' });
 		expect(denied).toHaveLength(1);
 		await expect(
-			net.app.requests.decide({ actor: await net.viewer('neon'), uri: createRequestUri, outcome: 'approved' })
+			net.app.requests.decide({ actor: await net.viewer('neon'), uri: listRequestUri, outcome: 'approved' })
 		).rejects.toBeInstanceOf(ForbiddenError);
 		await expect(
-			net.app.requests.decide({ actor: await net.viewer('milo'), uri: createRequestUri, outcome: 'rejected' })
+			net.app.requests.decide({ actor: await net.viewer('milo'), uri: listRequestUri, outcome: 'rejected' })
 		).rejects.toBeInstanceOf(UserError);
 	});
 
@@ -155,7 +168,7 @@ describe('Local Network on a real atproto spaces network', () => {
 		const url = new URL('http://localhost/admin');
 
 		const event = {
-			params: { id: '1', slug: 'x', rkey: 'x' },
+			params: { id: '1', kind: 'performer', skey: 'x', rkey: 'x' },
 			url,
 			locals: { app: net.app, viewer: pat, log: silentLogger, flags: flagsOff }
 		};
@@ -164,50 +177,46 @@ describe('Local Network on a real atproto spaces network', () => {
 			adminOverview,
 			adminAudit,
 			adminAuditEntry,
-			adminProjects,
-			adminProject,
+			adminSpaces,
+			adminSpace,
 			adminRequests,
 			adminRequest
 		])
 			await expect(load(event)).rejects.toMatchObject({ status: 403 });
 	});
 
-	it('publishes the project from the root account when a moderator approves', async () => {
+	it("lists the DJ from the root's account when a moderator approves, and keeps their booking details for the root", async () => {
 		const milo = await net.viewer('milo');
+		const neon = await net.viewer('neon');
 
 		const decided = await net.app.requests.decide({
 			actor: milo,
-			uri: createRequestUri,
+			uri: listRequestUri,
 			outcome: 'approved',
 			reason: 'Welcome!'
 		});
 
 		expect(decided.status).toBe('approved');
-		const project = await net.app.projects.bySlug('static-bloom');
-		expect(project).not.toBeNull();
-		projectUri = project!.uri;
-		expect(project).toMatchObject({ managers: [net.user('neon').did], revision: 1, status: 'active' });
+		expect(await net.app.djListings.get(neon.did)).toMatchObject({ request: listRequestUri });
 
 		const root = await net.app.core.root();
-		const published = await root.getRecord({ collection: COLLECTION.project, rkey: project!.rkey });
-		expect(published?.value).toMatchObject({
-			slug: 'static-bloom',
-			lastRequest: createRequestUri,
-			createdBy: net.user('neon').did
-		});
+		const published = await root.getRecord({ collection: COLLECTION.listingProfile, rkey: neon.did });
+		expect(published?.value).toMatchObject({ subject: neon.did, request: listRequestUri });
+
+		// What only the people who answer their bookings read, in a space only the root is in.
+		const team = await net.app.teams.ensureDjSpace(neon, neon.did);
+		await net.app.bookingDetails.save(neon, team, { bookingEmail: 'bookings@neontide.test', techRider: '2x CDJ' });
 
 		const details = await root.getSpaceRecord({
-			space: net.app.spaces.industry,
+			space: spaceUri(net.rootDid, SPACE_TYPE.bookingDetails, team.key!),
 			repo: net.rootDid,
-			collection: COLLECTION.projectDetails,
-			rkey: project!.rkey
+			collection: COLLECTION.performerDetails,
+			rkey: 'self'
 		});
 
-		expect(details?.value).toMatchObject({
-			project: project!.uri,
-			details: { bookingEmail: 'bookings@staticbloom.test' }
-		});
-		expect(await net.app.projects.details(project!.uri)).toMatchObject({ techRider: '2x CDJ' });
+		expect(details?.value).toMatchObject({ details: { bookingEmail: 'bookings@neontide.test' } });
+		expect(await net.app.bookingDetails.read(neon, team)).toMatchObject({ details: { techRider: '2x CDJ' } });
+		expect(await net.app.bookingDetails.read(await net.viewer('pat'), team)).toBeNull();
 	});
 
 	it('writes every audit entry twice (actor repo + chained root copy) and verifies them via sync', async () => {
@@ -227,85 +236,6 @@ describe('Local Network on a real atproto spaces network', () => {
 		expect(approval.actorStatus).toBe('verified');
 		expect(await net.app.audit.verifyChain()).toMatchObject({ ok: true });
 		expect(await net.app.audit.stats()).toMatchObject({ pending: 0, failed: 0 });
-	});
-
-	it('handles claims, change requests, and requested changes', async () => {
-		const pat = await net.viewer('pat');
-
-		const claim = await net.app.requests.submit({
-			actor: pat,
-			kind: 'claim',
-			projectUri,
-			claim: { relationship: 'agent', evidence: 'I book them; check the bio link', links: ['https://example.test/bio'] }
-		});
-
-		await expect(
-			net.app.requests.submit({
-				actor: pat,
-				kind: 'claim',
-				projectUri,
-				claim: { relationship: 'agent', evidence: 'again' }
-			})
-		).rejects.toBeInstanceOf(UserError);
-		const ada = await net.viewer('ada');
-		await net.app.requests.decide({
-			actor: ada,
-			uri: claim.uri,
-			outcome: 'changesRequested',
-			reason: 'Add a link from their own account'
-		});
-		expect((await net.app.requests.get(claim.uri))?.status).toBe('changes_requested');
-		await net.app.requests.revise(pat, claim.uri, {
-			claim: { relationship: 'agent', evidence: 'Link added on their SoundCloud' }
-		});
-		expect((await net.app.requests.get(claim.uri))?.status).toBe('pending');
-		await net.app.requests.decide({ actor: ada, uri: claim.uri, outcome: 'approved' });
-		expect((await net.app.projects.byUri(projectUri))?.managers).toEqual([net.user('neon').did, pat.did]);
-
-		const neon = await net.viewer('neon');
-
-		const update = await net.app.requests.submit({
-			actor: neon,
-			kind: 'update',
-			projectUri,
-			profile: profile('Static Bloom', { tagline: 'Electro and breaks for night owls', genres: ['electro', 'breaks'] })
-		});
-
-		await expect(
-			net.app.requests.submit({
-				actor: await net.viewer('lee'),
-				kind: 'update',
-				projectUri,
-				profile: profile('Hijack')
-			})
-		).rejects.toBeInstanceOf(ForbiddenError);
-		// The dashboard's form turns someone who doesn't manage the project away before it reads what they sent.
-		const { slug } = (await net.app.projects.byUri(projectUri))!;
-		const url = new URL(`http://127.0.0.1/dashboard/projects/${slug}/profile`);
-		const form = new FormData();
-		form.set('name', 'Hijack');
-		const lee = await net.viewer('lee');
-
-		await expect(
-			proposeChanges.default({
-				params: { slug },
-				url,
-				request: new Request(url, { method: 'POST', body: form }),
-				locals: { app: net.app, viewer: lee, log: silentLogger, flags: flagsOff }
-			})
-		).rejects.toMatchObject({ status: 403 });
-		expect(await net.app.requests.list({ requester: lee.did })).toEqual([]);
-		await net.app.requests.decide({ actor: ada, uri: update.uri, outcome: 'approved' });
-		const updated = await net.app.projects.byUri(projectUri);
-		expect(updated).toMatchObject({
-			revision: 3,
-			profile: { tagline: 'Electro and breaks for night owls', genres: ['electro', 'breaks'] }
-		});
-		const projectTrail = await net.app.audit.list({ subject: projectUri });
-		expect(projectTrail.map((entry) => entry.action)).toEqual(
-			expect.arrayContaining(['project.create', 'project.managers', 'project.update'])
-		);
-		expect(projectTrail.find((entry) => entry.action === 'project.update')?.changes).toContain('genres');
 	});
 
 	it('handles claims on an unclaimed DJ, requested changes, and revisions', async () => {
@@ -363,22 +293,9 @@ describe('Local Network on a real atproto spaces network', () => {
 
 	it("searches and matches through HappyView's index", async () => {
 		const near = { lat: 52.52, lng: 13.405 };
-		const owl = await net.viewer('owl');
-		const djUri = performerUri(net.rootDid, { kind: 'dj', did: owl.did });
-
-		// A DJ staff list, with the sound and fee the search and the match look for.
-		await net.app.profiles.save(owl, {
-			basics: { name: 'Night Owls', location: { city: 'Berlin', country: 'DE', latE6: 52_520_000, lngE6: 13_405_000 } },
-			performer: { tagline: 'Electro for night owls', genres: ['electro'], fees: [{ tier: 'emerging' }] },
-			takesInquiries: true,
-			avatar: 'keep',
-			swap: null
-		});
-		await net.app.djListings.list(await net.viewer('ada'), owl.did);
-
 		const found = await net.app.performers.search({ q: 'night owls', near, genres: ['electro'] });
 		expect(found.items.map((result) => result.dj.profile.uri)).toEqual([djUri]);
-		expect(found.items[0].dj.distanceKm).toBeLessThan(1);
+		expect(found.items[0].kind === 'dj' && found.items[0].dj.distanceKm).toBeLessThan(1);
 
 		const [best] = await net.app.performers.match({
 			location: near,
@@ -391,161 +308,29 @@ describe('Local Network on a real atproto spaces network', () => {
 		expect(best.reasons).toEqual(['Plays electro', 'Local', 'Fits budget']);
 	});
 
-	it('copies a requester-uploaded avatar into the root repo when approved', async () => {
-		const png = new Uint8Array(
-			Buffer.from(
-				'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
-				'base64'
-			)
-		);
+	it('lets a DJ signed in with OAuth put a mix tracklist on their profile, uploaded from their own session', async () => {
+		const remy = await net.viewer('remy');
+		const mixes = [{ title: 'Warehouse', url: 'https://mixes.test/warehouse' }];
 
-		const neon = await net.viewer('neon');
+		const tracklists = [
+			{ bytes: new TextEncoder().encode(JSON.stringify(sampleReport)), mimeType: 'application/json' }
+		];
 
-		const request = await net.app.requests.submit({
-			actor: neon,
-			kind: 'create',
-			profile: profile('Pixel Party'),
-			avatar: { bytes: png, mimeType: 'image/png' }
-		});
-
-		expect(request.record.profile?.avatar?.ref.$link).toMatch(/^bafkrei/);
-		await net.app.requests.decide({ actor: await net.viewer('ada'), uri: request.uri, outcome: 'approved' });
-		const project = await net.app.projects.bySlug('pixel-party');
-		expect(project?.avatarUrl).toBe(`/media/${net.rootDid}/${request.record.profile!.avatar!.ref.$link}`);
+		await net.app.profiles.save(remy, profile('Tape Deck', section({ mixes }), { tracklists }));
+		const tracklist = (await net.app.profiles.get(remy.did))?.record.performer?.mixes?.[0]?.tracklist;
+		expect(tracklist?.mimeType).toBe('application/json');
 
 		const blob = await fetch(
-			`${net.pds.url}/xrpc/com.atproto.sync.getBlob?did=${net.rootDid}&cid=${request.record.profile!.avatar!.ref.$link}`
+			`${net.pds.url}/xrpc/com.atproto.sync.getBlob?did=${remy.did}&cid=${tracklist!.ref.$link}`
 		);
 
 		expect(blob.status).toBe(200);
-		expect(new Uint8Array(await blob.arrayBuffer())).toEqual(png);
-	});
-
-	it("tells staff reviewing a request when its avatar is a type the site can't show", async () => {
-		// The site's form refuses an SVG, but another client can upload one and file the request.
-		const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"><script/></svg>');
-
-		const request = await net.app.requests.submit({
-			actor: await net.viewer('neon'),
-			kind: 'create',
-			profile: profile('Vector Party'),
-			avatar: { bytes: svg, mimeType: 'image/svg+xml' }
-		});
-
-		const review = await adminRequest({
-			params: { did: request.repoDid, rkey: request.rkey },
-			url: new URL(`http://localhost/admin/requests/${request.repoDid}/${request.rkey}`),
-			locals: { app: net.app, viewer: await net.viewer('ada'), log: silentLogger, flags: flagsOff }
-		});
-
-		expect(review.avatar).toEqual({ type: 'image/svg+xml', shown: false });
-	});
-
-	it('lets a DJ signed in with OAuth propose a mix tracklist that root publishes on approval', async () => {
-		const remy = await net.viewer('remy');
-
-		const request = await net.app.requests.submit({
-			actor: remy,
-			kind: 'create',
-			profile: profile('Tape Deck', { mixes: [{ title: 'Warehouse', url: 'https://mixes.test/warehouse' }] }),
-			tracklists: [{ bytes: new TextEncoder().encode(JSON.stringify(sampleReport)), mimeType: 'application/json' }]
-		});
-
-		expect(request.repoDid).toBe(remy.did);
-		expect(request.record.profile?.mixes?.[0]?.tracklist?.mimeType).toBe('application/json');
-		await net.app.requests.decide({ actor: await net.viewer('ada'), uri: request.uri, outcome: 'approved' });
-		const tracklist = (await net.app.projects.bySlug('tape-deck'))?.profile.mixes?.[0]?.tracklist;
-		expect(tracklist).toBeDefined();
-		expect((await net.app.tracklists.published(tracklist!, net.app.core.rootDid)).plays).toHaveLength(
-			sampleReport.plays.length
-		);
-	});
-
-	it("links a DJ's published set to a mix, through HappyView, the form, and a moderator's approval", async () => {
-		// Owl, whom staff list (see the search above), so the directory serves their sets.
-		const owl = net.user('owl');
-
-		// What locallibrary's `sets publish` writes.
-		const write = (title: string) =>
-			owl.agent.com.atproto.repo.putRecord({
-				repo: owl.did,
-				collection: COLLECTION.djSet,
-				rkey: '3mixsetlinked',
-				record: {
-					$type: COLLECTION.djSet,
-					title,
-					date: '2026-09-12',
-					venue: 'Tresor',
-					tracks: [{ trackName: 'Halogen', artist: 'Two Rooms' }, { unidentified: true }],
-					createdAt: '2026-09-13T10:00:00.000Z'
-				}
-			});
-
-		const { uri, cid } = (await write('Closing')).data;
-
-		const project = await net.app.projectAdmin.create({
-			actor: await net.viewer('ada'),
-			profile: profile('Owl Sets', { mixes: [{ title: 'Closing', url: 'https://mixes.test/closing' }] }),
-			managers: [owl.did]
-		});
-
-		// Opening the picker has HappyView read Owl's existing sets now that Owl manages a project.
-		const picked = (await net.app.sets.published([owl.did]))?.find((set) => set.uri === uri);
-		expect(picked).toMatchObject({ uri, cid, title: 'Closing', date: '2026-09-12', venue: 'Tresor', trackCount: 2 });
-
-		const form = new FormData();
-
-		for (const [key, value] of Object.entries({
-			name: 'Owl Sets',
-			genres: 'techno',
-			city: 'Berlin',
-			country: 'DE',
-			mixTitle: 'Closing',
-			mixUrl: 'https://mixes.test/closing',
-			mixSet: `${picked!.uri} ${picked!.cid}`
-		}))
-			form.append(key, value);
-
-		const request = await net.app.requests.submit({
-			actor: await net.viewer('owl'),
-			kind: 'update',
-			projectUri: project.uri,
-			profile: parseProfile(form)
-		});
-
-		await net.app.requests.decide({ actor: await net.viewer('milo'), uri: request.uri, outcome: 'approved' });
-
-		const root = await net.app.core.root();
-		const stored = await root.getRecord({ collection: COLLECTION.project, rkey: project.rkey });
-		expect(stored?.value).toMatchObject({ profile: { mixes: [{ title: 'Closing', set: { uri, cid } }] } });
-
-		const page = async () => {
-			const event = {
-				params: { slug: project.slug },
-				locals: { app: net.app, viewer: null, log: silentLogger, flags: flagsOff }
-			};
-
-			const data = await projectPage(event);
-
-			return data && 'sets' in data ? (await data.sets)?.get(uri) : undefined;
-		};
-
-		expect(await page()).toMatchObject({ uri, cid, title: 'Closing' });
-
-		// A later edit reaches HappyView over Jetstream; the link stays pinned, so the page can say it changed.
-		const edited = (await write('Closing (extended)')).data.cid;
-		await expect.poll(async () => (await page())?.cid, { timeout: 10_000 }).toBe(edited);
-		expect((await net.app.projects.bySlug(project.slug))?.profile.mixes?.[0]?.set).toEqual({ uri, cid });
+		expect(JSON.parse(await blob.text()).plays).toHaveLength(sampleReport.plays.length);
 	});
 
 	it('lets anyone follow a DJ and the DJ announce shows, listed through HappyView', async () => {
+		const followed = (await net.app.profiles.get(net.user('neon').did))!;
 		const neon = await net.viewer('neon');
-
-		// Only a listed DJ's shows are listed, so staff list Neon first.
-		await net.turnOn('neon', 'performer');
-		await net.app.djListings.list(await net.viewer('ada'), neon.did);
-		const followed = (await net.app.profiles.get(neon.did))!;
-		const djUri = performerUri(net.rootDid, { kind: 'dj', did: neon.did });
 		const pat = await net.viewer('pat');
 		const year = new Date().getUTCFullYear() + 1;
 		const tresor = { city: 'Berlin', country: 'DE', latE6: 52_510_000, lngE6: 13_420_000 };
@@ -637,7 +422,6 @@ describe('Local Network on a real atproto spaces network', () => {
 		expect(await net.app.shows.forPerformer(djUri)).toEqual([]);
 		expect(await own.getRecord({ collection: CALENDAR_EVENT, rkey })).toBeNull();
 		expect(await net.app.follows.state(followed, pat.did)).toEqual({ followers: 0, following: false });
-		await net.app.djListings.unlist(await net.viewer('ada'), neon.did);
 	});
 
 	it("shows a DJ's stats and sets, and their press kits, read through HappyView", async () => {
@@ -645,7 +429,10 @@ describe('Local Network on a real atproto spaces network', () => {
 		const viewer = await net.viewer('neon');
 		const team = await net.app.teams.ensureDjSpace(viewer, neon.did);
 
-		const write = (collection: string, rkey: string, record: typeof DEMO_DJ_PROFILE | (typeof DEMO_DJ_SETS)[number]) =>
+		/** What locallibrary publishes: the stats record, or a set stamped with when it went out. */
+		type Published = typeof DEMO_DJ_PROFILE | ((typeof DEMO_DJ_SETS)[number] & { createdAt: string });
+
+		const write = (collection: string, rkey: string, record: Published) =>
 			neon.agent.com.atproto.repo.putRecord({
 				repo: neon.did,
 				collection,
@@ -793,12 +580,12 @@ describe('Local Network on a real atproto spaces network', () => {
 		await net.app.epks.remove(viewer, kit);
 	});
 
-	it("lets an admin verify a manager on Bluesky from the root's repo, and remove it, read through HappyView", async () => {
+	it("lets an admin verify a performer on Bluesky from the root's repo, and remove it, read through HappyView", async () => {
 		const ada = await net.viewer('ada');
 		const neon = net.user('neon');
 		const milo = net.user('milo');
 		const root = await net.app.core.root();
-		await expect(net.app.verifications.grant(ada, milo.did)).rejects.toThrow('Only project managers can be verified');
+		await expect(net.app.verifications.grant(ada, milo.did)).rejects.toThrow('Only performers can be verified');
 		await expect(net.app.verifications.grant(ada, neon.did)).rejects.toThrow(`@${neon.handle} has no display name`);
 
 		const name = async (displayName: string) =>
@@ -811,7 +598,7 @@ describe('Local Network on a real atproto spaces network', () => {
 				})
 			).data;
 
-		// A manager's Bluesky profile reaches HappyView over Jetstream, kept as written.
+		// A performer's Bluesky profile reaches HappyView over Jetstream, kept as written.
 		const named = await name('Neon');
 		await expect
 			.poll(async () => (await net.app.happyView.query('getRecords', { uris: [named.uri] })).records, {
@@ -850,7 +637,7 @@ describe('Local Network on a real atproto spaces network', () => {
 	});
 
 	it('asks an account whose grant predates follows to sign in again, then follows with or without spaces', async () => {
-		const project = (await net.app.projects.byUri(projectUri))!;
+		const followed = (await net.app.profiles.get(net.user('neon').did))!;
 
 		// The grant sessions without spaces support got before the app wrote follows, from a sign-in back then.
 		await net.signInWithOAuth('fan', 'atproto');
@@ -859,11 +646,11 @@ describe('Local Network on a real atproto spaces network', () => {
 			.set({ publicWrites: null })
 			.where('did', '=', net.user('fan').did)
 			.execute();
-		await expect(net.app.follows.follow(await net.viewer('fan'), project)).rejects.toThrow(ReauthError);
+		await expect(net.app.follows.follow(await net.viewer('fan'), followed)).rejects.toThrow(ReauthError);
 
 		// A sign-in since then that still didn't get it can't be fixed by signing in again.
 		await net.signInWithOAuth('fan', 'atproto');
-		await expect(net.app.follows.follow(await net.viewer('fan'), project)).rejects.toThrow(
+		await expect(net.app.follows.follow(await net.viewer('fan'), followed)).rejects.toThrow(
 			"Your account's server doesn't allow this yet"
 		);
 
@@ -871,14 +658,14 @@ describe('Local Network on a real atproto spaces network', () => {
 		await net.signInWithOAuth('fan', undefined, { requested: net.app.oauth.scopes.base });
 		const fan = await net.viewer('fan');
 		expect(fan.spacesCapable).toBe(false);
-		await net.app.follows.follow(fan, project);
-		expect(await net.app.follows.state(project, fan.did)).toEqual({ followers: 1, following: true });
+		await net.app.follows.follow(fan, followed);
+		expect(await net.app.follows.state(followed, fan.did)).toEqual({ followers: 1, following: true });
 
 		// The permission set covers follows for everyone else.
 		await net.signInWithOAuth('fan');
 		expect((await net.viewer('fan')).spacesCapable).toBe(true);
-		await net.app.follows.unfollow(await net.viewer('fan'), project);
-		expect(await net.app.follows.state(project, fan.did)).toEqual({ followers: 0, following: false });
+		await net.app.follows.unfollow(await net.viewer('fan'), followed);
+		expect(await net.app.follows.state(followed, fan.did)).toEqual({ followers: 0, following: false });
 	});
 
 	it('asks someone to sign in again when the app requests scopes their OAuth grant predates', async () => {
@@ -901,9 +688,10 @@ describe('Local Network on a real atproto spaces network', () => {
 			publicWrites: true
 		});
 		const stale = { did: kai.did, handle: kai.handle, roles: [], isAdmin: false, isStaff: false, spacesCapable: true };
+		// The PDS refuses the upload for the missing "blob:application/json" scope, which signing in again grants.
 		await expect(
-			net.app.requests.submit({ actor: stale, kind: 'create', profile: profile('Kai Tapes', { mixes }), tracklists })
-		).rejects.toThrow('Missing required scope "blob:application/json"');
+			net.app.profiles.save(stale, profile('Kai Tapes', section({ mixes }), { tracklists }))
+		).rejects.toBeInstanceOf(ReauthError);
 
 		expect(await net.app.viewer(kai.did)).toBeNull();
 
@@ -911,15 +699,10 @@ describe('Local Network on a real atproto spaces network', () => {
 		const viewer = await net.viewer('kai');
 		expect(viewer.spacesCapable).toBe(true);
 
-		const request = await net.app.requests.submit({
-			actor: viewer,
-			kind: 'create',
-			profile: profile('Kai Tapes', { mixes }),
-			tracklists
-		});
-
-		expect(request.repoDid).toBe(kai.did);
-		expect(request.record.profile?.mixes?.[0]?.tracklist?.mimeType).toBe('application/json');
+		await net.app.profiles.save(viewer, profile('Kai Tapes', section({ mixes }), { tracklists }));
+		const saved = await net.app.profiles.get(kai.did);
+		expect(saved?.uri).toBe(`at://${kai.did}/${COLLECTION.profile}/self`);
+		expect(saved?.record.performer?.mixes?.[0]?.tracklist?.mimeType).toBe('application/json');
 	});
 
 	it('treats an OAuth grant missing scopes the user declined as one without spaces support', async () => {
@@ -931,7 +714,15 @@ describe('Local Network on a real atproto spaces network', () => {
 
 	it('lets a requester withdraw a pending request', async () => {
 		const lee = await net.viewer('lee');
-		const request = await net.app.requests.submit({ actor: lee, kind: 'create', profile: profile('Lee Lights') });
+		await net.app.profiles.save(lee, profile('Lee Lights'));
+		const own = (await net.app.profiles.get(lee.did))!;
+
+		const request = await net.app.requests.submit({
+			actor: lee,
+			kind: 'list',
+			listing: { subject: own.uri, cid: own.cid }
+		});
+
 		await net.app.requests.withdraw(lee, request.uri);
 		expect((await net.app.requests.get(request.uri))?.status).toBe('withdrawn');
 		await net.settle();
@@ -940,29 +731,16 @@ describe('Local Network on a real atproto spaces network', () => {
 
 	let bookingSpace = '';
 
-	/** Neon as a DJ: their profile, which their inquiries and planner entries name. */
-	const neonUri = () => performerUri(net.rootDid, { kind: 'dj', did: net.user('neon').did });
-
 	it("opens a private booking space shared only by the promoter and the DJ's people", async () => {
+		// Only a promoter sends inquiries, and Lee is a DJ already.
+		await net.turnOn('lee', 'promoter');
 		const lee = await net.viewer('lee');
-		const neon = await net.viewer('neon');
-		const ada = await net.viewer('ada');
-		// Neon takes inquiries, staff list them, and Pat answers their bookings as their manager.
-		const own = (await net.app.profiles.get(neon.did))!;
-		const { avatar: _avatar, ...basics } = own.record.basics;
-		await net.app.profiles.save(neon, {
-			basics,
-			performer: own.record.performer ?? {},
-			takesInquiries: true,
-			avatar: 'keep',
-			swap: own.cid
-		});
-		await net.app.djListings.list(ada, neon.did);
-		const neonSpace = await net.app.sharedSpaces.createDj(neon, neon.did);
-		await net.app.sharedSpaces.addPerson(ada, neonSpace, { did: net.user('pat').did, role: 'manager' });
+		// Pat answers Neon's bookings as their manager.
+		const { space } = (await net.app.performerRegistry.forDj(net.user('neon').did))!;
+		await net.app.sharedSpaces.addPerson(await net.viewer('ada'), space, { did: net.user('pat').did, role: 'manager' });
 		bookingSpace = await net.app.bookings.start({
 			actor: lee,
-			performerUri: neonUri(),
+			performerUri: djUri,
 			show: { title: 'Rooftop Rave', date: '2026-12-01T22:00:00.000Z', capacity: 300, budgetTier: 'emerging' },
 			message: 'Are you free on the 1st?'
 		});
@@ -987,25 +765,25 @@ describe('Local Network on a real atproto spaces network', () => {
 		expect(events.map((event) => event.kind)).toEqual(['inquiry', 'message', 'status']);
 		expect(events[1]).toMatchObject({ text: 'Yes! Send details.', author: { did: net.user('neon').did } });
 		const status = await net.app.syncer.status();
-		expect(status.find((space) => space.space === bookingSpace)?.repos.length).toBeGreaterThanOrEqual(3);
+		expect(status.find((watched) => watched.space === bookingSpace)?.repos.length).toBeGreaterThanOrEqual(3);
 	});
 
 	it("keeps a promoter's planner in a personal space on their own PDS", async () => {
 		const lee = await net.viewer('lee');
-		await net.app.planner.save(lee, neonUri(), 'Great for rooftops');
+		await net.app.planner.save(lee, djUri, 'Great for rooftops');
 
 		const rkey = await net.app.planner.saveShow(lee, {
 			details: { title: 'Rooftop Rave', capacity: 300 },
-			lineup: [{ performer: neonUri(), slot: '22:00', status: 'contacted' }]
+			lineup: [{ performer: djUri, slot: '22:00', status: 'contacted' }]
 		});
 
 		expect(await net.app.planner.saves(lee)).toEqual([
-			expect.objectContaining({ performer: neonUri(), note: 'Great for rooftops' })
+			expect.objectContaining({ performer: djUri, note: 'Great for rooftops' })
 		]);
 		expect((await net.app.planner.show(lee, rkey))?.lineup[0]).toMatchObject({ status: 'contacted' });
 		const space = await net.user('lee').client.getSpace(plannerSpace(lee.did));
 		expect(space?.policy).toEqual(memberSpacePolicy());
-		await net.app.planner.unsave(lee, neonUri());
+		await net.app.planner.unsave(lee, djUri);
 		expect(await net.app.planner.saves(lee)).toEqual([]);
 	});
 
@@ -1016,13 +794,22 @@ describe('Local Network on a real atproto spaces network', () => {
 		expect(granted).toContain(`space:${SPACE_TYPE.planner}?authority=${net.user('remy').did}&skey=self`);
 		const remy = await net.viewer('remy');
 		expect(remy.spacesCapable).toBe(true);
+		// The DJ section went on with their mix; inquiries and the planner need the promoter one too.
+		await net.turnOn('remy', 'promoter');
 
-		const request = await net.app.requests.submit({ actor: remy, kind: 'create', profile: profile('Remy Rolls') });
+		const own = (await net.app.profiles.get(remy.did))!;
+
+		const request = await net.app.requests.submit({
+			actor: remy,
+			kind: 'list',
+			listing: { subject: own.uri, cid: own.cid }
+		});
+
 		await net.app.requests.withdraw(remy, request.uri);
 
 		const space = await net.app.bookings.start({
 			actor: remy,
-			performerUri: neonUri(),
+			performerUri: djUri,
 			show: { title: 'Dock Party', date: '2026-12-08T22:00:00.000Z', capacity: 200, budgetTier: 'emerging' },
 			message: 'Free on the 8th?'
 		});
@@ -1030,11 +817,11 @@ describe('Local Network on a real atproto spaces network', () => {
 		await net.app.bookings.message({ actor: remy, space, text: 'Doors at ten.' });
 		await net.app.bookings.setStatus({ actor: remy, space, status: 'cancelled' });
 
-		await net.app.planner.save(remy, neonUri());
+		await net.app.planner.save(remy, djUri);
 		const details = { title: 'Dock Party', capacity: 200 };
 		const rkey = await net.app.planner.saveShow(remy, { details, lineup: [] });
-		await net.app.planner.saveShow(remy, { rkey, details, lineup: [{ performer: neonUri(), status: 'contacted' }] });
-		await net.app.planner.unsave(remy, neonUri());
+		await net.app.planner.saveShow(remy, { rkey, details, lineup: [{ performer: djUri, status: 'contacted' }] });
+		await net.app.planner.unsave(remy, djUri);
 		await net.app.planner.deleteShow(remy, rkey);
 
 		await net.settle();
@@ -1139,7 +926,14 @@ describe('Local Network on a real atproto spaces network', () => {
 			spacesCapable: false,
 			publicWrites: false
 		});
-		const request = await net.app.requests.submit({ actor: legacy, kind: 'create', profile: profile('Proxy Party') });
+		const own = (await net.app.profiles.get(legacy.did))!;
+
+		const request = await net.app.requests.submit({
+			actor: legacy,
+			kind: 'list',
+			listing: { subject: own.uri, cid: own.cid }
+		});
+
 		expect(request.repoDid).toBe(net.rootDid);
 		expect(request.requester.did).toBe(legacy.did);
 		expect(request.record.onBehalfOf).toBe(legacy.did);
@@ -1181,7 +975,7 @@ describe('Local Network on a real atproto spaces network', () => {
 		expect(await net.app.audit.verifyChain()).toMatchObject({ ok: true });
 	});
 
-	// Published projects never lived in this index: HappyView keeps serving them.
+	// Listings and booking details never lived in this index: HappyView and the root's spaces keep serving them.
 	it('rebuilds the local index from atproto after losing it', async () => {
 		const { db } = net.app;
 
@@ -1193,7 +987,13 @@ describe('Local Network on a real atproto spaces network', () => {
 
 		const ada = await net.viewer('ada');
 		const group = await net.app.flags.createGroup(ada, { name: 'Beta', members: [net.user('lee').did] });
-		await net.app.flags.updateFlag(ada, 'parityCanary', { everyone: false, percentage: 0, groups: [group], dids: [] });
+		await net.app.flags.updateFlag(ada, 'parityCanary', {
+			enabled: true,
+			everyone: false,
+			percentage: 0,
+			groups: [group],
+			dids: []
+		});
 		await net.settle();
 		const flagged = await net.app.flags.list();
 
@@ -1208,8 +1008,7 @@ describe('Local Network on a real atproto spaces network', () => {
 			'syncedRepo',
 			'bookingEvent',
 			'bookingParticipant',
-			'bookingThread',
-			'projectDetails'
+			'bookingThread'
 		] as const) {
 			await db.deleteFrom(table).execute();
 		}
@@ -1228,8 +1027,12 @@ describe('Local Network on a real atproto spaces network', () => {
 		expect(await net.app.flags.evaluate(net.user('pat').did)).toEqual(flagsOff);
 		expect((await net.app.audit.stats()).total).toBeGreaterThanOrEqual(before.audit);
 		expect(await net.app.audit.verifyChain()).toMatchObject({ ok: true });
-		expect(await net.app.projects.bySlug('static-bloom')).toMatchObject({ revision: 3 });
-		expect(await net.app.projects.details(projectUri)).toMatchObject({ bookingEmail: 'bookings@staticbloom.test' });
+		const neon = await net.viewer('neon');
+		expect(await net.app.performerRegistry.byUri(djUri)).toMatchObject({ kind: 'dj', did: neon.did });
+		const team = await net.app.teams.ensureDjSpace(neon, neon.did);
+		expect(await net.app.bookingDetails.read(neon, team)).toMatchObject({
+			details: { bookingEmail: 'bookings@neontide.test' }
+		});
 		const { events } = await net.app.bookings.thread(await net.viewer('lee'), bookingSpace);
 		expect(events).toHaveLength(3);
 	});
@@ -1240,7 +1043,7 @@ describe('Local Network on a real atproto spaces network', () => {
 
 		const space = await net.app.bookings.start({
 			actor: lee,
-			performerUri: neonUri(),
+			performerUri: djUri,
 			show: { title: 'Basement', date: '2027-03-01T22:00:00.000Z', capacity: 120, budgetTier: 'emerging' },
 			message: 'Free in March?'
 		});

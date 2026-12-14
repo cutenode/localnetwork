@@ -11,7 +11,7 @@ import Page from './+page.svelte';
 /** Pirate Signal, the seed's first DJ. */
 const example = listedDemoDj(0);
 
-const tracks: SupportedTrack[] = [{ id: '1', title: 'Night Bus', artist: 'Ferrule', artists: [], supports: 9 }];
+const tracks: SupportedTrack[] = [{ key: '1', title: 'Night Bus', artist: 'Ferrule', artists: [], supports: 9 }];
 
 const base = {
 	viewer: null,

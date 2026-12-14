@@ -129,7 +129,7 @@ describe('asking staff to list a DJ in Find DJs', () => {
 		await saveProfile({ genres: ['techno'] });
 
 		await expect(
-			t.requests.revise(await t.viewer(DJ), request.uri, { details: { rateNotes: 'Ask me' } })
+			t.requests.revise(await t.viewer(DJ), request.uri, { claim: { relationship: 'self', evidence: 'Me' } })
 		).rejects.toThrow('Edit your profile instead');
 		const resent = await t.requests.revise(await t.viewer(DJ), request.uri, { message: 'Added them' });
 		expect(resent).toMatchObject({ status: 'pending', record: { kind: 'list', message: 'Added them' } });

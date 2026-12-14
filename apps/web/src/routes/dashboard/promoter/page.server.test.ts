@@ -1,19 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { listedDj } from '#lib/server/testing/performers.ts';
-import { ADMIN, DJ, NO_SPACES, PROMOTER } from '#lib/server/testing/press-kits.ts';
-import { projectServices } from '#lib/server/testing/projects.ts';
+import { DJ, NO_SPACES, pressKitServices, PROMOTER } from '#lib/server/testing/press-kits.ts';
 import { callRoute, loadRoute } from '#lib/testing/route-event.ts';
 import type { PageServerData } from './$types';
 import { load } from './+page.server.ts';
 
-let f: Awaited<ReturnType<typeof projectServices>>;
-
-/** DJ, listed as Neon Tide, by their performer URI. */
-let dj: string;
+let f: Awaited<ReturnType<typeof pressKitServices>>;
 
 beforeEach(async () => {
-	f = await projectServices();
-	dj = await listedDj(f.t, ADMIN, DJ, { name: 'Neon Tide' });
+	f = await pressKitServices();
 	await f.t.turnOn(PROMOTER, 'promoter');
 	await f.t.turnOn(NO_SPACES, 'promoter');
 });
@@ -33,7 +27,7 @@ const opened = async (did: string) =>
 const ask = async (title: string) =>
 	f.t.bookings.start({
 		actor: await f.t.viewer(PROMOTER),
-		performerUri: dj,
+		performerUri: f.team.uri,
 		show: { title },
 		message: 'Free?'
 	});
@@ -42,22 +36,22 @@ it('lists the inquiries the account sent, not the ones sent to it, up to four', 
 	for (const title of ['One', 'Two', 'Three', 'Four', 'Five']) await ask(title);
 
 	const promoter = await opened(PROMOTER);
-	const asked = await opened(DJ);
+	const dj = await opened(DJ);
 
 	expect(promoter.geocoder).toBe(true);
 	expect(promoter.inquiries).toHaveLength(4);
 	expect(promoter.inquiryCount).toBe(5);
-	expect(asked.inquiries).toEqual([]);
-	expect(asked.inquiryCount).toBe(0);
+	expect(dj.inquiries).toEqual([]);
+	expect(dj.inquiryCount).toBe(0);
 });
 
 it('streams the planned shows, with how many there are', async () => {
 	const promoter = await f.t.viewer(PROMOTER);
-	await f.t.planner.saveShow(promoter, { details: { title: 'Rooftop Rave' }, lineup: [{ performer: dj }] });
+	await f.t.planner.saveShow(promoter, { details: { title: 'Rooftop Rave' }, lineup: [{ performer: f.team.uri }] });
 
 	expect(await (await opened(PROMOTER)).planner).toMatchObject({
 		available: true,
-		shows: [{ details: { title: 'Rooftop Rave' }, lineup: [{ performer: dj }] }],
+		shows: [{ details: { title: 'Rooftop Rave' }, lineup: [{ performer: f.team.uri }] }],
 		total: 1
 	});
 });

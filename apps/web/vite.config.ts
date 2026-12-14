@@ -35,6 +35,12 @@ const HAPPYVIEW_MODULES = Object.fromEntries(
 // port (63315 and up) instead of moving on, so test runs in two checkouts at once collide.
 const BROWSER_TEST_SERVER = { strictPort: false };
 
+// Vite keeps a browser test project's pre-bundled dependencies until the lockfile or this config changes, so a checkout
+// whose tests have since reached another package (as the TUI test reached @xterm/xterm) bundles it mid-run and reloads
+// every open test, which fails whichever one was starting. Bundling from a fresh scan of the tests each run is what CI
+// does anyway, and took no longer.
+const BROWSER_TEST_DEPS = { force: true };
+
 // Every test runs in one locale and time zone, whatever the machine's, so a date or number reads the same on a
 // laptop as in CI. Node takes them from the environment it starts with, which Vitest gives each test process; the
 // browser tests' Chromium takes them from its context. Playwright's e2e tests pin the same (playwright.config.ts).
@@ -88,6 +94,7 @@ const storybookProject = (
 	return {
 		extends: './vite.config.ts',
 		plugins: [storybookTest({ configDir: `${import.meta.dirname}/.storybook`, ...options })],
+		optimizeDeps: BROWSER_TEST_DEPS,
 		server: BROWSER_TEST_SERVER,
 		test: {
 			name,
@@ -97,7 +104,7 @@ const storybookProject = (
 				'./src/lib/testing/console-errors.ts',
 				'./.storybook/screens.setup.ts'
 			],
-			// Without Docker, and in the coverage run, this machine's Chromium, and no comparing
+			// Without Docker, this machine's Chromium, and no comparing
 			// (`.storybook/screens.setup.ts`).
 			provide: { screens: { compare: PINNED, element, captures: FILES_URL } },
 			browser: {
@@ -301,7 +308,7 @@ export default defineConfig({
 			{
 				name: 'large',
 				description:
-					'Runs the HappyView scripts over the longest records or a thousand-odd of them, whose wall time coverage multiplies, so test:coverage leaves it to pnpm test',
+					'Runs the HappyView scripts over the longest records or a thousand-odd of them, or axe over every guide, whose wall time coverage multiplies, so test:coverage leaves it to pnpm test',
 				// No deadline for these tests, which a busy machine stretches past the 5s default.
 				timeout: 0
 			}
@@ -334,7 +341,7 @@ export default defineConfig({
 			],
 			// CI's pull request comment reads the summary, and json for each changed file's uncovered lines.
 			reporter: ['text', 'html', 'lcov', 'json-summary', 'json'],
-			thresholds: { lines: 99.7, functions: 99.6, statements: 99.3, branches: 94.6 }
+			thresholds: { lines: 99.9, functions: 99.7, statements: 99.6, branches: 95.7 }
 		},
 		projects: [
 			{
@@ -358,7 +365,7 @@ export default defineConfig({
 				// As in the server project.
 				plugins: [captures()],
 				// Pre-bundled up front so a test importing them doesn't trigger a mid-run reload.
-				optimizeDeps: { include: ['zod', 'fast-check'] },
+				optimizeDeps: { ...BROWSER_TEST_DEPS, include: ['zod', 'fast-check'] },
 				server: BROWSER_TEST_SERVER,
 				test: {
 					name: 'client',

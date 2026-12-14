@@ -24,6 +24,7 @@
 // the profiles in again from what that tab has loaded.
 
 import { isArtistPath } from './profiles.ts';
+import { readAndFollow } from '$lib/follow';
 import { storedList } from '$lib/stored';
 import type { ArtistEntry, ArtistProfile, ProfileEntry, SavedArtistEntry } from '$lib/types';
 import { fallback, z } from '$lib/zod';
@@ -42,10 +43,12 @@ export const PROFILES_KEY = 'artistProfiles';
 // did not fit.
 export const MAX = 2000;
 
-// How many of an artist's tracks an entry remembers. Enough to say "12
-// tracks" and to name them when the row is opened; a label whose every
-// upload is on the list does not need all four hundred spelled out here.
-export const TRACKS_MAX = 50;
+// How many of an artist's tracks an entry remembers: enough to name what
+// brought it in when the row is opened, and to find it by a title. Most of an
+// entry is its tracks (about 110 bytes each), and the list is two thousand of
+// them in local storage, so this is what keeps a full list of every kind under
+// the 10 MB quota. test/storage-budget.test.ts holds the caps to that.
+export const TRACKS_MAX = 20;
 
 // How soon after a profile arrives the list is written back. Answers come in
 // a few at a time while a lookup runs, and a write per answer would be a write
@@ -178,37 +181,39 @@ class Artists {
 		this.#started = true;
 
 		try {
-			const [stored, session] = await Promise.all([
-				chrome.storage.local.get(ARTISTS_KEY),
-				chrome.storage.session.get(PROFILES_KEY)
-			]);
+			await readAndFollow(
+				async () => {
+					const [stored, session] = await Promise.all([
+						chrome.storage.local.get(ARTISTS_KEY),
+						chrome.storage.session.get(PROFILES_KEY)
+					]);
 
-			const profiles = SessionProfiles.parse(session[PROFILES_KEY]);
-			this.#items = listOf(stored[ARTISTS_KEY]).map((item) => ({
-				...item,
-				profile: profiles.get(item.permalink) ?? null
-			}));
+					const profiles = SessionProfiles.parse(session[PROFILES_KEY]);
+					this.#items = listOf(stored[ARTISTS_KEY]).map((item) => ({
+						...item,
+						profile: profiles.get(item.permalink) ?? null
+					}));
+				},
+				// Another window's popup, or an import, can move either under us.
+				(changes, area) => {
+					if (area === 'local' && changes[ARTISTS_KEY]) {
+						const held = new Map(this.#items.map((item) => [item.permalink, item.profile]));
+						this.#items = listOf(changes[ARTISTS_KEY].newValue).map((item) => ({
+							...item,
+							profile: held.get(item.permalink) ?? null
+						}));
+					}
+
+					if (area === 'session' && changes[PROFILES_KEY]) {
+						const profiles = SessionProfiles.parse(changes[PROFILES_KEY].newValue);
+						this.#items = this.#items.map((item) => ({ ...item, profile: profiles.get(item.permalink) ?? null }));
+					}
+				}
+			);
 		} catch (_e) {
-			// No storage to read (or none granted): the list starts empty and is
-			// held in memory for as long as this popup is open.
-			return;
+			// No storage to read (or none granted): the list starts empty, and an
+			// add that storage refuses says so (see #write).
 		}
-
-		// Another window's popup, or an import, can move either under us.
-		chrome.storage.onChanged.addListener((changes, area) => {
-			if (area === 'local' && changes[ARTISTS_KEY]) {
-				const held = new Map(this.#items.map((item) => [item.permalink, item.profile]));
-				this.#items = listOf(changes[ARTISTS_KEY].newValue).map((item) => ({
-					...item,
-					profile: held.get(item.permalink) ?? null
-				}));
-			}
-
-			if (area === 'session' && changes[PROFILES_KEY]) {
-				const profiles = SessionProfiles.parse(changes[PROFILES_KEY].newValue);
-				this.#items = this.#items.map((item) => ({ ...item, profile: profiles.get(item.permalink) ?? null }));
-			}
-		});
 	}
 
 	/**
@@ -219,6 +224,8 @@ class Artists {
 	 *
 	 * @param artists as artistsOf() shapes them, or entries out of a file
 	 * @param options what to file the new ones under
+	 * @returns how many were new, how many were already here, how many did not fit, and whether storage
+	 *   took it. A refused write adds and refreshes nothing.
 	 */
 	async add(artists: SavedArtistEntry[], { from = '' } = {}) {
 		const at = Date.now();
@@ -253,9 +260,9 @@ class Artists {
 			added += 1;
 		}
 
-		if (added > 0 || refreshed > 0) await this.#write([...held.values()]);
+		const saved = (added === 0 && refreshed === 0) || (await this.#write([...held.values()]));
 
-		return { added, refreshed, refused };
+		return saved ? { added, refreshed, refused, saved } : { added: 0, refreshed: 0, refused, saved };
 	}
 
 	/**
@@ -263,7 +270,7 @@ class Artists {
 	 * what is here (state-transfer.ts). The file's order is the list's; an
 	 * artist the file names twice lands once; one past MAX is refused.
 	 *
-	 * @returns `added` is how many the list holds now
+	 * @returns `added` is how many the list holds now, none where storage refused the write
 	 */
 	async replace(artists: SavedArtistEntry[]) {
 		const at = Date.now();
@@ -288,9 +295,9 @@ class Artists {
 			held.set(artist.permalink, fresh);
 		}
 
-		await this.#write([...held.values()]);
+		const saved = await this.#write([...held.values()]);
 
-		return { added: held.size, refused };
+		return { added: saved ? held.size : 0, refused, saved };
 	}
 
 	/**
@@ -330,16 +337,18 @@ class Artists {
 		return taken;
 	}
 
-	/** Writes what `learn` has taken in, if a write is still pending. */
-	flush() {
-		if (this.#saveTimer === null) return Promise.resolve();
+	/**
+	 * Writes what `learn` has taken in, if a write is still pending. A refused one has nothing to say:
+	 * the list is the one storage holds, and the profiles it would have kept stay on screen.
+	 */
+	async flush() {
+		if (this.#saveTimer === null) return;
 		clearTimeout(this.#saveTimer);
 		this.#saveTimer = null;
-
-		return this.#write(this.#items);
+		await this.#write(this.#items);
 	}
 
-	/** Takes a whole set of artists off the list in one write. */
+	/** Takes a whole set of artists off the list in one write, and says whether storage took it. */
 	removeMany(permalinks: string[]) {
 		const gone = new Set(permalinks);
 
@@ -354,23 +363,37 @@ class Artists {
 		}, SAVE_DELAY_MS);
 	}
 
-	// The list on screen is the list in memory: it is written back on every
-	// change, and a write that cannot happen costs it only its life beyond this
-	// popup. The profiles go to the session area and the list without them to
-	// the local one (see the top of this file).
+	// The list on screen is the list in storage: it is written back on every
+	// change, and one storage refuses (a list that no longer fits) is taken back
+	// off the screen too, for the caller to say so. The profiles go to the
+	// session area and the list without them to the local one (see the top of
+	// this file).
+	/** @returns whether storage took the list */
 	async #write(items: ArtistEntry[]) {
-		this.#items = items;
-		const snapshot = $state.snapshot(items);
+		const before = this.#items;
+		// An entry saved under an earlier, higher TRACKS_MAX is cut down the next
+		// time the list is written, rather than by a migration.
+		this.#items = items.map((item) => ({ ...item, tracks: item.tracks.slice(0, TRACKS_MAX) }));
+		const snapshot = $state.snapshot(this.#items);
 		const profiles = snapshot.flatMap((item) => (item.profile ? [[item.permalink, item.profile]] : []));
 
 		// The list first: it is the part that lasts, and a session area that will
 		// not take the profiles (two thousand bios is a lot) must not cost it.
 		try {
 			await chrome.storage.local.set({ [ARTISTS_KEY]: snapshot.map((item) => ({ ...item, profile: null })) });
+		} catch (_e) {
+			this.#items = before;
+
+			return false;
+		}
+
+		try {
 			await chrome.storage.session.set({ [PROFILES_KEY]: Object.fromEntries(profiles) });
 		} catch (_e) {
-			// Nothing to do: the panel already shows what it holds.
+			// The profiles stay on screen for as long as the popup is open; asking again brings them back.
 		}
+
+		return true;
 	}
 }
 

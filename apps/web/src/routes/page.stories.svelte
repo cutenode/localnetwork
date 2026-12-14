@@ -74,7 +74,7 @@
 		['Static Bloom', 'Kestrel Unit', 6],
 		['Signal Path', 'Mira Okonkwo', 4],
 		['A Very Long Track Title That Has To Truncate Somewhere', 'An Artist With A Long Name', 1]
-	].map(([title, artist, supports], index) => ({ id: String(index), title: String(title), artist: String(artist), artists: [], supports: Number(supports) }));
+	].map(([title, artist, supports], index) => ({ key: String(index), title: String(title), artist: String(artist), artists: [], supports: Number(supports) }));
 
 	const directory = {
 		shows: Promise.resolve(shows),

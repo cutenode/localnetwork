@@ -7,6 +7,7 @@
 
 mod recordings;
 mod signing_in;
+mod takedown;
 
 use crate::common;
 use crate::mock_pds;
@@ -407,10 +408,10 @@ fn publish_set(set: &str) -> SetPublishRequest {
     SetPublishRequest { set: set.into(), hide: vec![] }
 }
 
-/// With the website saying publishing is off (or saying nothing), every plan, every write and
-/// importing published settings say it isn't available yet, naming the flag, and nothing reaches
-/// the data server or the directory. With it on, it publishes; uploading a recording also waits
-/// on its own flag.
+/// With the website saying publishing is off (or saying nothing), every write, an upload's plan and
+/// importing published settings say it isn't available yet, naming the flag, and nothing is written
+/// to the data server. A record's plan is a preview that says so, and asks the directory and the
+/// data server nothing. With it on, it publishes; uploading a recording also waits on its own flag.
 #[test]
 fn publishing_waits_on_its_flag() {
     let pds = network_with_flags_off();
@@ -425,25 +426,44 @@ fn publishing_waits_on_its_flag() {
         e.to_string()
     };
     let publishing = "publishing to an Atmosphere account isn't available yet";
-    let profile = ProfileRequest::default();
+    // A drive to build the profile from: planning comes before the refusal.
+    let drive = common::bigger_drive(dir.path(), "Main");
+    let profile = ProfileRequest { drives: vec![drive.display().to_string()], ..Default::default() };
     let upload = api::SetUploadRequest { set: set.id.clone(), max_bytes: None, hide: vec![] };
     let import = ImportPublishedSettings { from: Some(DID.into()), replace: false };
-    let playlist = api::PlaylistPublishRequest { playlist: "Friday".into(), picks: true, ..Default::default() };
+    let lib = common::library(&drive);
+    let list = lib.playlists.iter().find(|p| !p.is_folder).expect("a playlist");
+    let playlist = api::PlaylistPublishRequest {
+        library: common::path(&drive).into(),
+        playlist: lib.playlist_path(list.id),
+        picks: true,
+    };
+    // The flag's own answer is all that's asked.
+    assert!(!locallibrary::flags::check(&root, keys::ATMOSPHERE_PUBLISHING));
+    let flag_asked = pds.requests().len();
+    for plan in [
+        api::settings_publish_plan(&root),
+        api::set_publish_plan(&root, &publish_set(&set.id)),
+        api::playlist_publish_plan(&root, &playlist),
+    ] {
+        let plan = plan.unwrap();
+        assert!(plan.plan.notes.iter().any(|n| n.contains("only a preview")), "{:?}", plan.plan.notes);
+    }
     let refused = [
-        api::settings_publish_plan(&root).map(drop),
         api::settings_publish_apply(&root).map(drop),
-        api::profile_publish_plan(&root, &profile, &Ctx::silent()).map(drop),
-        api::set_publish_plan(&root, &publish_set(&set.id)).map(drop),
+        api::profile_publish_apply(&root, &profile, &Ctx::silent()).map(drop),
         api::set_publish_apply(&root, &publish_set(&set.id)).map(drop),
         api::set_upload_plan(&root, &upload).map(drop),
         api::settings_import_published_plan(&root, &import).map(drop),
-        api::playlist_publish_plan(&root, &playlist).map(drop),
+        api::playlist_publish_apply(&root, &playlist).map(drop),
     ];
     for r in refused {
         assert_eq!(off(r.unwrap_err(), keys::ATMOSPHERE_PUBLISHING), publishing);
     }
     let asked: Vec<String> = pds.requests().into_iter().map(|r| r.path).collect();
-    assert!(asked.iter().all(|p| p.ends_with("flags.getFlags")), "{asked:?}");
+    let writes = ["putRecord", "createRecord", "deleteRecord", "applyWrites", "uploadBlob"];
+    assert!(!asked.iter().any(|p| writes.iter().any(|w| p.ends_with(w))), "{asked:?}");
+    assert_eq!(asked.len(), flag_asked, "nothing asked after the flag: {asked:?}");
 
     // On: a plan made now publishes, but uploads wait on their own flag.
     locallibrary::testing::flags_answered(&root, &[keys::ATMOSPHERE_PUBLISHING]);
@@ -964,6 +984,92 @@ fn someone_elses_settings_the_directory_doesnt_have_arent_found() {
         "not found: My Settings published by did:plc:someoneelse (Local Network's directory doesn't have them yet)"
     );
     assert!(pds.calls(REQUEST_INDEX).is_empty() && pds.calls(PDS_GET).is_empty());
+}
+
+/// A prep listen goes to teal.fm as one play once plays are on and it's long enough, keyed by when
+/// it started: the same listen again writes nothing. Off, without the scope, or for a track the
+/// profile hides or nothing identifies, nothing goes.
+#[test]
+fn a_listen_goes_to_teal_once_when_plays_are_on() {
+    use locallibrary::atmosphere::teal;
+    let pds = network();
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("store");
+    sign_in(&root, &pds.url, PUBLISHING, LATER, Some("refresh-1"));
+    let mut track = SetEntry::added("Bicep - Glue");
+    (track.duration_secs, track.isrc) = (300, "GBAHT1700123".into());
+    let started = "2026-10-03T22:15:00Z".parse().unwrap();
+    let listen = |secs| api::TealListen { track: track.clone(), started, listened_secs: secs };
+    assert_eq!(api::teal_listened(&root, &listen(300)).unwrap(), None, "off until turned on");
+    let on = api::teal_plays_set(&root, &api::TealPlaysRequest { on: true }).unwrap();
+    assert_eq!(on.missing_scope.as_deref(), Some(teal::PLAY_SCOPE), "the session can't write plays yet");
+
+    sign_in(&root, &pds.url, &format!("{PUBLISHING} {}", teal::PLAY_SCOPE), LATER, Some("refresh-1"));
+    assert_eq!(api::teal_plays_set(&root, &api::TealPlaysRequest { on: true }).unwrap().missing_scope, None);
+    assert_eq!(api::teal_listened(&root, &listen(149)).unwrap(), None, "auditioning doesn't count");
+    let unidentified = api::TealListen { track: SetEntry { isrc: String::new(), ..track.clone() }, ..listen(300) };
+    assert_eq!(api::teal_listened(&root, &unidentified).unwrap(), None, "no ISRC or recording ID");
+    let store = Store::open_or_init(&root).unwrap();
+    let hide = PrefsUpdate { hide_artist: vec!["Bicep".into()], ..Default::default() };
+    api::profile_prefs_update(&store, &hide).unwrap();
+    assert_eq!(api::teal_listened(&root, &listen(300)).unwrap(), None, "the profile hides it");
+    api::profile_prefs_update(&store, &PrefsUpdate { reset: true, ..Default::default() }).unwrap();
+    assert!(pds.record(DID, teal::PLAY, &teal::play_key(started)).is_none(), "nothing written for them");
+    let written = api::teal_listened(&root, &listen(150)).unwrap().expect("a play");
+    let key = teal::play_key(started);
+    assert_eq!(written.uri, format!("at://{DID}/{}/{key}", teal::PLAY));
+    let (play, cid) = pds.record(DID, teal::PLAY, &key).unwrap();
+    assert_eq!(play["trackName"], "Glue");
+    // Refused for anything else, it says so and nothing's written.
+    pds.set_writes(Writes::RefuseRecord);
+    let refused = api::TealListen { started: "2026-10-03T23:00:00Z".parse().unwrap(), ..listen(300) };
+    assert!(api::teal_listened(&root, &refused).is_err());
+    assert!(pds.record(DID, teal::PLAY, &teal::play_key(refused.started)).is_none());
+    pds.set_writes(Writes::Accept);
+    // Refused by the server, as there's one there already: the play stays as it was.
+    assert_eq!(api::teal_listened(&root, &listen(300)).unwrap(), None, "the same listen again");
+    assert_eq!(pds.record(DID, teal::PLAY, &key).unwrap().1, cid);
+    api::teal_plays_set(&root, &api::TealPlaysRequest { on: false }).unwrap();
+    assert_eq!(api::teal_listened(&root, &api::TealListen { started: Utc::now(), ..listen(300) }).unwrap(), None);
+}
+
+/// While what the profile hides can't be read, no play is written: not with the store damaged, a
+/// newer version's or gone, nor with the profile's choices damaged. Whole again, they hide it.
+#[test]
+fn a_listen_isnt_written_while_what_the_profile_hides_cant_be_read() {
+    use locallibrary::atmosphere::teal;
+    let pds = network();
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("store");
+    sign_in(&root, &pds.url, &format!("{PUBLISHING} {}", teal::PLAY_SCOPE), LATER, Some("refresh-1"));
+    let store = Store::open_or_init(&root).unwrap();
+    let hide = PrefsUpdate { hide_artist: vec!["Bicep".into()], ..Default::default() };
+    api::profile_prefs_update(&store, &hide).unwrap();
+    api::teal_plays_set(&root, &api::TealPlaysRequest { on: true }).unwrap();
+    let mut track = SetEntry::added("Bicep - Glue");
+    (track.duration_secs, track.isrc) = (300, "GBAHT1700123".into());
+    let listen = api::TealListen { track, started: "2026-10-03T22:15:00Z".parse().unwrap(), listened_secs: 300 };
+
+    let files = [root.join("store.json"), root.join(locallibrary::profile::PREFS_FILE)];
+    let whole = files.each_ref().map(|f| std::fs::read(f).unwrap());
+    let mut newer: Value = serde_json::from_slice(&whole[0]).unwrap();
+    newer["format"] = json!(9999);
+    let cases = [
+        (0, Some(b"{ not json".to_vec())),
+        (0, Some(newer.to_string().into_bytes())),
+        (0, None),
+        (1, Some(b"{ not json".to_vec())),
+    ];
+    for (file, broken) in cases {
+        match &broken {
+            Some(bytes) => std::fs::write(&files[file], bytes).unwrap(),
+            None => std::fs::remove_file(&files[file]).unwrap(),
+        }
+        assert!(api::teal_listened(&root, &listen).is_err(), "{:?}: {broken:?}", files[file]);
+        std::fs::write(&files[file], &whole[file]).unwrap();
+    }
+    assert_eq!(api::teal_listened(&root, &listen).unwrap(), None, "hidden");
+    assert!(pds.record(DID, teal::PLAY, &teal::play_key(listen.started)).is_none());
 }
 
 /// A plan for a set with no event, signed in, suggests the shows on its day (or the day before)

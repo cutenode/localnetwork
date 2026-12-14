@@ -73,7 +73,8 @@ describe('the registry', () => {
 	it("bundles each tool's guides, but not the generated RPC contract", () => {
 		const locallibrary = findTool('locallibrary')!;
 		const slugs = locallibrary.docs.map((doc) => doc.slug);
-		expect(slugs[0]).toBe('readme');
+		// The install guide's "Previous" is the README, which the e2e tests follow.
+		expect(slugs.slice(0, 2)).toEqual(['readme', 'install']);
 		expect(slugs).toEqual(expect.arrayContaining(['install', 'commands', 'account', 'sidecar']));
 		expect(locallibrary.docs.find((doc) => doc.slug === 'install')).toMatchObject({
 			title: 'Installing locallibrary',

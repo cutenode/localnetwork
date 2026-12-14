@@ -10,11 +10,11 @@ use ratatui::crossterm::event::{KeyCode, KeyModifiers, MouseEventKind};
 use serde_json::json;
 
 use super::*;
-#[cfg(feature = "account")]
-use crate::tui::app::testing::signed_in;
 use crate::tui::app::testing::{
     LEFT, app_on, app_with, key, last_message, library, mouse, plugged, plugins_once, press, wait,
 };
+#[cfg(feature = "account")]
+use crate::tui::app::testing::{publishing_on, signed_in};
 use crate::tui::app::{Focus, View};
 use crate::tui::keymap::{Modifiers, Scope};
 
@@ -330,6 +330,19 @@ fn signing_in_installs_the_published_keys() {
     app.on_keys_event(KeysEvent::AfterSignIn(Ok(locallibrary::api::AfterSignIn::Loaded(theirs))));
     assert_eq!(effective::current().keys(Act::Next), [K::Ch(']')]);
     assert_eq!(last_message(&app), "loaded your keys from @dj.example.com");
+}
+
+/// Signing in while publishing isn't available yet says nothing and leaves the keys here as they are.
+#[cfg(feature = "account")]
+#[test]
+fn signing_in_before_publishing_is_available_says_nothing() {
+    let (mut app, _dir) = app_with(library());
+    app.profile.account.info = Some(signed_in());
+    let (said, keys) = (app.log.len(), app.keybinds.clone());
+    app.on_keys_event(KeysEvent::AfterSignIn(Ok(locallibrary::api::AfterSignIn::Unavailable)));
+    assert_eq!(app.log.len(), said, "{:?}", app.log.back());
+    assert!(!app.publishing.published);
+    assert_eq!(app.keybinds, keys);
 }
 
 /// A session from before the player published keys is told once to sign in again.
@@ -704,6 +717,7 @@ fn signing_in_when_the_directory_cant_be_reached_says_so() {
     let closed = format!("http://{}", std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap());
     directory_at(&closed);
     let (mut app, _dir) = app_with(library());
+    publishing_on(&app);
     signs_in(&mut app, &closed);
     let failed = |a: &App| a.log.iter().any(|(m, ..)| m.starts_with("your published keys couldn't be read: "));
     wait(&mut app, failed);
@@ -733,6 +747,9 @@ fn prop_signing_in_settles_the_keys_here_and_the_accounts(tc: hegel::TestCase) {
         pds.put(session::DID, locallibrary::atmosphere::lexicon::KEYBINDS, "self", record(k));
     }
     let (mut app, _dir) = app_with(library());
+    if !reachable {
+        publishing_on(&app);
+    }
     if let Some(k) = here {
         app.set_keybinds(binds(&[("playback.next", &[k])]));
     }

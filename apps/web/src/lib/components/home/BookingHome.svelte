@@ -72,7 +72,7 @@
 					{#if !tracks?.length}
 						<li class="py-3 text-small text-muted">{tracks ? 'Nothing played this month yet.' : "The charts aren't answering. Try again in a minute."}</li>
 					{:else}
-						{#each tracks as track, index (track.id)}
+						{#each tracks as track, index (track.key)}
 							<li class="flex h-13 items-center gap-4 border-b border-line last:border-b-0">
 								<span class="w-4 font-mono text-caption text-fg-subtle" aria-hidden="true">{index + 1}</span>
 								<span class="flex min-w-0 flex-1 flex-col">

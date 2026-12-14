@@ -14,8 +14,8 @@ describe('ClaimFields', () => {
 		await evidence.fill('It is in our SoundCloud bio.');
 		expect(posted(form, 'evidence')).toEqual({ evidence: ['It is in our SoundCloud bio.'] });
 
-		await rerender({ values: { evidence: 'Posted from the project account.' }, claimant });
-		await expect.element(evidence).toHaveValue('Posted from the project account.');
+		await rerender({ values: { evidence: 'Posted from my SoundCloud account.' }, claimant });
+		await expect.element(evidence).toHaveValue('Posted from my SoundCloud account.');
 	});
 
 	it("asks a venue's claimant only for proof, and posts them as its owner", async () => {

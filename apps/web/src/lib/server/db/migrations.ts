@@ -771,6 +771,25 @@ export const migrations = {
 				.execute(db);
 			await sql.raw('CREATE INDEX unclaimed_dj_name ON unclaimed_dj (name_key)').execute(db);
 		}
+	},
+	// Performers replace projects (pre-launch, so nothing is kept): their booking details move to each performer's own
+	// space, requests no longer name them, and threads and press kit views name the performer.
+	'027_no_projects': {
+		async up(db) {
+			for (const statement of [
+				'DROP TABLE project_details',
+				'DROP INDEX request_project',
+				'ALTER TABLE request DROP COLUMN project_uri',
+				'ALTER TABLE request DROP COLUMN result_project_uri',
+				'DROP INDEX booking_thread_project',
+				'ALTER TABLE booking_thread RENAME COLUMN project_uri TO performer_uri',
+				'CREATE INDEX booking_thread_performer ON booking_thread (performer_uri)',
+				'DROP INDEX epk_view_project',
+				'ALTER TABLE epk_view RENAME COLUMN project_uri TO performer_uri',
+				'CREATE INDEX epk_view_performer ON epk_view (performer_uri, created_at)'
+			])
+				await sql.raw(statement).execute(db);
+		}
 	}
 } satisfies Record<string, Migration>;
 

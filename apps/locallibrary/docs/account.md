@@ -109,7 +109,7 @@ it wasn't confirmed (see `locallibrary --help`). The first time, it asks you to 
 allow publishing (`--paste`, `--no-browser` and `--timeout` work as for `account login`), then
 shows the plan again for the account you approved. Publishing again replaces the record.
 
-Publishing, and importing published settings, wait on the `atmospherePublishing`
+Publishing, and importing published settings and keys, wait on the `atmospherePublishing`
 [feature flag](#feature-flags): while it's off for you, they say publishing isn't available yet.
 Taking down what you published never waits on it. Uploading a recording also needs
 `atmosphereRecordingUploads`.
@@ -130,7 +130,11 @@ so one renamed or deleted since, or shared from another computer, goes by the at
 published at (`playlist unpublish at://...`), which `playlist publish`
 printed, when it's on the account you're signed in to. Each shows what Local Network's directory
 has there and asks first; `--dry-run` stops there. Your own data server deletes it, whether or not
-the directory has it yet.
+the directory has it yet. `profile unpublish` and `settings unpublish` take down your profile and
+My Settings the same way.
+
+[ADR 0009](adr/0009-only-counts-and-chosen-lists-are-published.md) lists every record locallibrary
+publishes and what it may hold.
 
 A set keeps up to 10 links. Publishing it at a destination (`sets publish <set> --to`) replaces the
 link that destination gave before and keeps the others; an 11th is refused before anything is
@@ -182,13 +186,19 @@ Lexicon takes, so 500 fit the 1 MB a data server takes in a record. A data serve
 since May 2026 takes 150 KB: about 160 fully tagged tracks with long names, or 290 with typical
 ones. The plan says when a record is bigger than that.
 
+With teal.fm plays on, a track you listen to while preparing goes to your account as a teal.fm play
+(`fm.teal.feed.play`) once you've heard half of it (all of a track under two minutes, four minutes
+at most). Only an identified track goes: one with an ISRC or a recording MusicBrainz ID, a title
+and an artist, that your profile doesn't hide. What it hides is kept in the store, so while that
+can't be read, or there's no store yet, none goes. A listen is written once, keyed by when it
+started, and nothing is backfilled. Plays are off until you turn them on (`account.teal.set` in the
+[sidecar](sidecar.md)), which asks to sign in again for permission to write them.
+
 The record types are Lexicons in the repo's [`lexicons/`](../../../lexicons/computer/localnetwork/):
 My Settings and a library's lock are locallibrary's own (`locallibrary/`), and the profile, set,
 recording, Picks and shared playlist are DJ records Local Network's tools share (`dj/`, with the
-definitions they use in `dj/defs.json`). The address Lexicon
-they use is [Lexicon Community](https://tangled.org/lexicon.community/lexicons)'s, copied into
-[`lexicons/community/`](../../../lexicons/community/lexicon/location/address.json) as it publishes
-it. Each record is checked against its Lexicon before it's written. Everything published is public
+definitions they use in `dj/defs.json`). The address Lexicon they use is [Lexicon Community](https://tangled.org/lexicon.community/lexicons)'s, fetched from
+where Lexicon Community publishes it and kept on this computer for a week. Each record is checked against its Lexicon before it's written. Everything published is public
 and copied around the network: deleting a record later doesn't delete the copies.
 
 ## Where records are read
@@ -257,9 +267,8 @@ Signed in, it posts the report from your account to Local Network's space on
 title and what happened (or takes `--title` and `--message`), shows the report and asks before
 posting it, then prints its link. The report is an `app.userinput.discussion` record in your own
 repository, tagged `bug` and `locallibrary`: like anything published, anyone can read it. Its
-Lexicon is userinput.app's, copied into the repo's
-[`lexicons/app/userinput/`](../../../lexicons/app/userinput/) with the AT Protocol's
-`com.atproto.repo.strongRef` it uses, and each report is checked against it before it's posted:
+Lexicon is userinput.app's, fetched from where userinput.app publishes it, as is the AT
+Protocol's `com.atproto.repo.strongRef` it uses, and each report is checked against it before it's posted:
 titles take up to 300 characters and the rest up to 10,000. The first time, it asks you to sign in again
 to allow it (`repo:app.userinput.discussion?action=create`: creating bug reports, not changing or
 deleting them, and nothing else in the account). Signing in again keeps what the session allowed
