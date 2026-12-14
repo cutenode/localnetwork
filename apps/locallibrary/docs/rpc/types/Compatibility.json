@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "properties": {
+    "verdict": {
+      "$ref": "#/$defs/Verdict"
+    },
+    "summary": {
+      "type": "string"
+    },
+    "unsupported": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Equipment that can't use it (when only some can)."
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Caveats worth knowing."
+    }
+  },
+  "required": [
+    "verdict",
+    "summary",
+    "unsupported",
+    "notes"
+  ]
+}

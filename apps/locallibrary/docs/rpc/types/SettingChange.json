@@ -1,0 +1,35 @@
+{
+  "type": "object",
+  "properties": {
+    "key": {
+      "type": "string",
+      "description": "The setting's key."
+    },
+    "file": {
+      "$ref": "#/$defs/SettingsFile",
+      "description": "The file the setting is in."
+    },
+    "from": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SettingValue"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "`None` when the file did not exist yet."
+    },
+    "to": {
+      "type": "string",
+      "description": "The new value's choice id."
+    }
+  },
+  "required": [
+    "key",
+    "file",
+    "from",
+    "to"
+  ],
+  "description": "One setting that applying a set of values changes or sets for the first time."
+}

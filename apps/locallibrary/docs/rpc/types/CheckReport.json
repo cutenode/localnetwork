@@ -1,0 +1,65 @@
+{
+  "type": "object",
+  "properties": {
+    "drives": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/CheckItem"
+      }
+    },
+    "problems": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "warnings": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "players": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DrivePlayers"
+      },
+      "description": "The player models each drive was checked against, and where they came from."
+    },
+    "unloadable": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Unloadable"
+      },
+      "description": "Tracks a player won't load, grouped as the `formats` items describe them."
+    },
+    "audio": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/AudioIssues"
+      },
+      "description": "With [`CheckOptions::audio`]: audio files with a problem, grouped as the `audio` items\ndescribe them."
+    },
+    "loudness": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DriveLoudness"
+      },
+      "description": "Tracks whose level may be a problem, as the `loudness` items describe them."
+    }
+  },
+  "required": [
+    "drives",
+    "items",
+    "problems",
+    "warnings",
+    "players",
+    "unloadable",
+    "audio",
+    "loudness"
+  ]
+}

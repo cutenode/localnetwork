@@ -1,0 +1,15 @@
+{
+  "name": "plugins.roles.set",
+  "kind": "immediate",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/ChooseRole"
+  },
+  "result": {
+    "type": "array",
+    "items": {
+      "$ref": "#/$defs/RoleChoice"
+    }
+  }
+}

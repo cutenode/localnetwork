@@ -1,0 +1,50 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "source": {
+      "type": "string"
+    },
+    "target": {
+      "type": "string"
+    },
+    "playlists": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Playlists or folders (paths) to put on the target. Empty: the selection the target was\nlast packed with.",
+      "default": []
+    },
+    "history": {
+      "type": "boolean",
+      "description": "Keep the source's history lists too.",
+      "default": false
+    },
+    "keep_extra": {
+      "type": "boolean",
+      "description": "Leave files on the target that the packed library doesn't use.",
+      "default": false
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Write to an archive or retired drive (see [`crate::fleet::check_target`]).",
+      "default": false
+    },
+    "transcode": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Transcode"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Pack tracks the players can't play as lossless copies they can.\nWithout playlists, as the target was last packed."
+    }
+  },
+  "required": [
+    "source",
+    "target"
+  ]
+}

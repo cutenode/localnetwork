@@ -1,0 +1,12 @@
+{
+  "name": "drive.repair",
+  "kind": "immediate",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/RepairRequest"
+  },
+  "result": {
+    "$ref": "#/$defs/RepairReport"
+  }
+}

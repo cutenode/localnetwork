@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "from": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Whose My Settings: a handle or DID. Default: the signed-in account's.",
+      "default": null
+    },
+    "replace": {
+      "type": "boolean",
+      "description": "Replace the settings profile's whole base with theirs, so settings they didn't publish\nbecome unset. Default: add theirs to the base, over the values it has for them.",
+      "default": false
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  }
+}

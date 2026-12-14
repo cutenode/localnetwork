@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "properties": {
+    "capability": {
+      "$ref": "#/$defs/Capability"
+    },
+    "means": {
+      "type": "string",
+      "description": "In plain words."
+    }
+  },
+  "required": [
+    "capability",
+    "means"
+  ],
+  "description": "A capability a plugin has, and what it lets the plugin do."
+}

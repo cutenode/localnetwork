@@ -1,0 +1,21 @@
+{
+  "name": "upgrade.plan",
+  "kind": "plan",
+  "pair": "upgrade.apply",
+  "operation": "upgrade",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/UpgradeRequest"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/UpgradePlan"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

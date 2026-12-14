@@ -1,0 +1,12 @@
+{
+  "name": "mix.index",
+  "kind": "immediate",
+  "long_running": true,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/IndexMixLibrary"
+  },
+  "result": {
+    "$ref": "#/$defs/IndexReport"
+  }
+}

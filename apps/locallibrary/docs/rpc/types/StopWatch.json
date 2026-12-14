@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "cancel": {
+      "type": "boolean",
+      "description": "Stop what it's doing too, instead of letting it finish.",
+      "default": false
+    }
+  },
+  "description": "`watch.stop`."
+}

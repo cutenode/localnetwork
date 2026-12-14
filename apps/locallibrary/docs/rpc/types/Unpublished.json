@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "properties": {
+    "uri": {
+      "type": "string"
+    },
+    "deleted": {
+      "type": "boolean",
+      "description": "The account's data server says it deleted a record. False: it didn't say there was one."
+    }
+  },
+  "required": [
+    "uri",
+    "deleted"
+  ],
+  "description": "A record taken down: nothing is published there now."
+}

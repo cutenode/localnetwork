@@ -1,0 +1,30 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "text",
+      "description": "As they are."
+    },
+    {
+      "type": "string",
+      "const": "track",
+      "description": "A track, by id: shown by its artist and title where the host has the drive's library."
+    },
+    {
+      "type": "string",
+      "const": "duration",
+      "description": "Seconds: shown as minutes and seconds (`3:07`)."
+    },
+    {
+      "type": "string",
+      "const": "key",
+      "description": "A key (`8A`, `Am`): shown in Camelot notation where it's one."
+    },
+    {
+      "type": "string",
+      "const": "number",
+      "description": "Numbers, with the column's unit after each."
+    }
+  ],
+  "description": "What a column's cells are, for a host to show them as it shows its own."
+}

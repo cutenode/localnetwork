@@ -1,0 +1,12 @@
+{
+  "name": "snapshot.library",
+  "kind": "read",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/SnapshotLibraryRequest"
+  },
+  "result": {
+    "$ref": "#/$defs/LibraryPage"
+  }
+}

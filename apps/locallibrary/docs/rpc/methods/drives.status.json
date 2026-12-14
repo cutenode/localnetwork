@@ -1,0 +1,15 @@
+{
+  "name": "drives.status",
+  "kind": "read",
+  "long_running": true,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/NoParams"
+  },
+  "result": {
+    "type": "array",
+    "items": {
+      "$ref": "#/$defs/DriveStatus"
+    }
+  }
+}

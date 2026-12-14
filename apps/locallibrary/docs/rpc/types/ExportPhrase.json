@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "properties": {
+    "start": {
+      "type": "number",
+      "format": "double"
+    },
+    "end": {
+      "type": "number",
+      "format": "double"
+    },
+    "kind": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "start",
+    "end",
+    "kind"
+  ],
+  "description": "A phrase from rekordbox's analysis (Intro, Up, Down, Chorus, Verse, Bridge, Outro)."
+}

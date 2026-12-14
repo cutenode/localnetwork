@@ -1,0 +1,26 @@
+{
+  "name": "drive.speed.measure",
+  "kind": "immediate",
+  "long_running": true,
+  "destructive": false,
+  "params": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "drive": {
+        "type": "string"
+      },
+      "overwrite_archive": {
+        "type": "boolean",
+        "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+        "default": false
+      }
+    },
+    "required": [
+      "drive"
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/DriveSpeedReport"
+  }
+}

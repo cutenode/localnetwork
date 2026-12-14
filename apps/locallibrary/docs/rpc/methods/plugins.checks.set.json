@@ -1,0 +1,12 @@
+{
+  "name": "plugins.checks.set",
+  "kind": "immediate",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/SetCheck"
+  },
+  "result": {
+    "$ref": "#/$defs/Checks"
+  }
+}

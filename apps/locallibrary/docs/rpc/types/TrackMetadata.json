@@ -1,0 +1,59 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The track's title."
+    },
+    "artist": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Its artist."
+    },
+    "album": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The album it's on."
+    },
+    "year": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint16",
+      "minimum": 0,
+      "maximum": 65535,
+      "description": "The year it came out."
+    },
+    "genre": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Its genre."
+    },
+    "label": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The record label."
+    },
+    "isrc": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Its ISRC."
+    }
+  },
+  "description": "The tags a metadata provider has for a track: each it doesn't have left out."
+}

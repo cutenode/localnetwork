@@ -1,0 +1,43 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "history_lists": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "History lists added (players add one per session)."
+    },
+    "cue_files": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Analysis files rewritten for tracks that were already there (memory cues saved on a\nplayer)."
+    },
+    "tag_lists": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Playlists a CDJ-3000X makes from its Tag List."
+    },
+    "other": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Changes players don't make: new or removed tracks, edited playlists, new audio..."
+    }
+  },
+  "required": [
+    "drive",
+    "history_lists",
+    "cue_files",
+    "tag_lists",
+    "other"
+  ],
+  "description": "What changed on one drive since the last state both drives held."
+}

@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "properties": {
+    "track": {
+      "$ref": "#/$defs/TrackRef",
+      "description": "The entry's track."
+    },
+    "from": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "1-based position on the left."
+    },
+    "to": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "1-based position on the right."
+    }
+  },
+  "required": [
+    "track",
+    "from",
+    "to"
+  ],
+  "description": "A playlist entry both sides have, in a different place."
+}

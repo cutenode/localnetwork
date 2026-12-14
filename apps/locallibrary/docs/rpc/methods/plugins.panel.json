@@ -1,0 +1,12 @@
+{
+  "name": "plugins.panel",
+  "kind": "read",
+  "long_running": true,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/RenderPluginPanel"
+  },
+  "result": {
+    "$ref": "#/$defs/View"
+  }
+}

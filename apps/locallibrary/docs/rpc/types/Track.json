@@ -1,0 +1,211 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0,
+      "description": "Row id inside this export. Only meaningful within one export."
+    },
+    "title": {
+      "type": "string",
+      "description": "The title."
+    },
+    "artist": {
+      "type": "string",
+      "description": "The artist, as one credit (`A feat. B`): [`artist_credits`] splits it."
+    },
+    "album": {
+      "type": "string",
+      "description": "The album's title."
+    },
+    "album_artist": {
+      "type": "string",
+      "description": "The album's artist."
+    },
+    "genre": {
+      "type": "string",
+      "description": "The genre."
+    },
+    "label": {
+      "type": "string",
+      "description": "The record label."
+    },
+    "key": {
+      "type": "string",
+      "description": "The musical key, in whichever notation rekordbox shows (`8A`, `Am`, `1m`):\n[`crate::harmony::Camelot::parse`] reads any of them."
+    },
+    "remixer": {
+      "type": "string",
+      "description": "The remixer."
+    },
+    "original_artist": {
+      "type": "string",
+      "description": "The original's artist, for a remix or a cover."
+    },
+    "composer": {
+      "type": "string",
+      "description": "The composer."
+    },
+    "comment": {
+      "type": "string",
+      "description": "The comment tag."
+    },
+    "mix_name": {
+      "type": "string",
+      "description": "The mix's name (`Extended Mix`)."
+    },
+    "isrc": {
+      "type": "string",
+      "description": "The ISRC as tagged, which may have hyphens: [`isrc()`] tidies it."
+    },
+    "bpm": {
+      "type": "number",
+      "format": "double",
+      "description": "Beats per minute (as analysed)."
+    },
+    "duration_secs": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0,
+      "description": "Length, in whole seconds."
+    },
+    "year": {
+      "type": "integer",
+      "format": "uint16",
+      "minimum": 0,
+      "maximum": 65535,
+      "description": "The release year."
+    },
+    "track_number": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0,
+      "description": "Its number on its album."
+    },
+    "disc_number": {
+      "type": "integer",
+      "format": "uint16",
+      "minimum": 0,
+      "maximum": 65535,
+      "description": "Its album's disc number."
+    },
+    "rating": {
+      "type": "integer",
+      "format": "uint8",
+      "minimum": 0,
+      "maximum": 255,
+      "description": "0-5 stars."
+    },
+    "color": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TrackColor"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Its track colour, `None` when it has none."
+    },
+    "play_count": {
+      "type": "integer",
+      "format": "uint16",
+      "minimum": 0,
+      "maximum": 65535,
+      "description": "How many times it's been played, as rekordbox counts them."
+    },
+    "bitrate": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0,
+      "description": "Bitrate, in kbps."
+    },
+    "sample_rate": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0,
+      "description": "Sample rate, in Hz."
+    },
+    "sample_depth": {
+      "type": "integer",
+      "format": "uint16",
+      "minimum": 0,
+      "maximum": 65535,
+      "description": "Bits per sample (16, 24)."
+    },
+    "file_size": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "description": "The audio file's size, in bytes."
+    },
+    "file_path": {
+      "type": "string",
+      "description": "Absolute device path of the audio file, e.g. `/Contents/Artist/Album/Track.mp3`."
+    },
+    "analyze_path": {
+      "type": "string",
+      "description": "Device path of the primary analysis file (`.DAT`); `.EXT`/`.2EX` sit next to it."
+    },
+    "date_added": {
+      "type": "string",
+      "description": "When it was added to the library, `YYYY-MM-DD`."
+    },
+    "release_date": {
+      "type": "string",
+      "description": "When it was released, `YYYY-MM-DD`."
+    },
+    "artwork_id": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint32",
+      "minimum": 0,
+      "description": "Row id of its artwork inside this export, `None` when it has none."
+    },
+    "artwork_path": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Device path of the artwork thumbnail, if any."
+    }
+  },
+  "required": [
+    "id",
+    "title",
+    "artist",
+    "album",
+    "album_artist",
+    "genre",
+    "label",
+    "key",
+    "remixer",
+    "original_artist",
+    "composer",
+    "comment",
+    "mix_name",
+    "isrc",
+    "bpm",
+    "duration_secs",
+    "year",
+    "track_number",
+    "disc_number",
+    "rating",
+    "color",
+    "play_count",
+    "bitrate",
+    "sample_rate",
+    "sample_depth",
+    "file_size",
+    "file_path",
+    "analyze_path",
+    "date_added",
+    "release_date",
+    "artwork_id",
+    "artwork_path"
+  ],
+  "description": "A track: its tags as rekordbox keeps them, and where its files are on the drive. A text tag it\ndoesn't have is empty, a number it doesn't have 0."
+}

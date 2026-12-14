@@ -1,0 +1,12 @@
+{
+  "name": "sessions.import",
+  "kind": "immediate",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/ImportSessionLog"
+  },
+  "result": {
+    "$ref": "#/$defs/ImportedSession"
+  }
+}

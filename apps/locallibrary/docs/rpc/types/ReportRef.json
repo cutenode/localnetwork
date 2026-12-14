@@ -1,0 +1,18 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "The report's id (`mix.reports.list`)."
+    },
+    "extras": {
+      "type": "boolean",
+      "description": "Also each play's waveform, hot cues and phrases, from the drive the mix was matched\nagainst when it's mounted.",
+      "default": false
+    }
+  },
+  "required": [
+    "id"
+  ]
+}

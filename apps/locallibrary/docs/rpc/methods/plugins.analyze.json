@@ -1,0 +1,12 @@
+{
+  "name": "plugins.analyze",
+  "kind": "immediate",
+  "long_running": true,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/AnalyzeWithPlugin"
+  },
+  "result": {
+    "$ref": "#/$defs/Analyzed"
+  }
+}

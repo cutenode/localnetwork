@@ -1,0 +1,21 @@
+{
+  "name": "settings.publish.apply",
+  "kind": "apply",
+  "pair": "settings.publish.plan",
+  "operation": "settings.publish",
+  "long_running": false,
+  "destructive": true,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/WriteOptions"
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/Published"
+  }
+}

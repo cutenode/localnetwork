@@ -1,0 +1,127 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "A TID ([`new_id`]): the record key when it's published, and how commands name it (any\nunique prefix of 4 or more characters)."
+    },
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "date": {
+      "type": "string",
+      "format": "date",
+      "description": "The day it was played (local)."
+    },
+    "kind": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "`club`, `festival`, `radio`, `livestream`, `studio` (`mix` in older sets), the Lexicon's\n`knownValues`, or the DJ's own word."
+    },
+    "venue": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "city": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "country": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "ISO 3166 country code, `GB`."
+    },
+    "event": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The event it was part of: the `at://` URI of a `community.lexicon.calendar.event` record."
+    },
+    "with": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Partner"
+      },
+      "description": "Who they played with (back to back)."
+    },
+    "links": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SetLink"
+      },
+      "description": "Where people can listen to it (Mixcloud, SoundCloud, YouTube...), at most [`LINK_LIMIT`]:\none for each destination that published it, and the ones the DJ added."
+    },
+    "recording_record": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StrongRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The Atmosphere record its recording can be played from (a plyr.fm track), as the plugin\nthat published it there said."
+    },
+    "recording": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SetRecording"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The recording on this computer the tracklist was found in."
+    },
+    "notes": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The DJ's own notes. Never published."
+    },
+    "sessions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The sessions it was built from, by id ([`Session::id`])."
+    },
+    "tracks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SetEntryOutput"
+      },
+      "description": "In play order."
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "id",
+    "date",
+    "tracks",
+    "created_at",
+    "updated_at"
+  ],
+  "description": "A performance: what the DJ played, where and when."
+}

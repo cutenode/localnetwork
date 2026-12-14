@@ -1,0 +1,96 @@
+{
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "generatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "precision": {
+      "$ref": "#/$defs/Precision"
+    },
+    "basis": {
+      "$ref": "#/$defs/Basis",
+      "description": "`plays`, `history` or `library` (see [`Basis`])."
+    },
+    "sets": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DocSets"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "energy": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DocEnergy"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "genres": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/$defs/DocShare"
+      }
+    },
+    "artists": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/$defs/DocShare"
+      },
+      "description": "A track credited to several artists counts for each, so shares can add up to more than 1."
+    },
+    "era": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DocEra"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "library": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DocLibrary"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "players": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string"
+      },
+      "description": "The models the DJ plays on, as the player table spells them (`CDJ-3000`)."
+    }
+  },
+  "required": [
+    "version",
+    "generatedAt",
+    "precision",
+    "basis"
+  ]
+}
