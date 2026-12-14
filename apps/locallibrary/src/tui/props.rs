@@ -487,6 +487,23 @@ fn backing_out_of_another_view_leaves_player_mode_chosen() {
     assert!(app.deck_layout && app.view == View::Drives, "player mode chosen, still in Drives");
 }
 
+/// A library walk that once failed (LOC-484), in today's keys: at 1x1, j 26 times, a settle, then player mode
+/// opened from the localnetwork tab. It opens over the library, and esc closes it back to that tab.
+#[test]
+fn player_mode_opened_from_another_tab_backs_out_to_it() {
+    let Fixture { _dir, mut app, .. } = walk_fixture();
+    let mut size = (1, 1);
+    let steps = (0..26).map(|_| Step::Key("j")).chain([Step::Settle, Step::Key("5"), Step::Key("f")]);
+    app.on_key(key_event("1"));
+    for step in steps {
+        take(&mut app, &step, &mut size, _dir.path());
+        check(&mut app, size);
+    }
+    assert!(app.deck_showing(), "player mode opened over the library");
+    back_out(&mut app);
+    assert_eq!(app.view, View::Profile, "esc went back to the tab player mode was opened from");
+}
+
 /// With every layer esc peels up at once (browsing over player mode, the pads, a search kept, the queue open and a
 /// marked track), backing out still ends in a quit.
 #[test]
