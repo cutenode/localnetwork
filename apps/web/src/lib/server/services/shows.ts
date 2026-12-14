@@ -97,7 +97,7 @@ function readEvent(value: JsonObject): EventRecord | null {
 	return isValidRecord(CALENDAR_EVENT, value) ? (eventSchema.safeParse(value).data ?? null) : null;
 }
 
-/** The longest event name listings show, as the show lexicon's name allows. */
+/** The longest event name listings show, as the announce form allows (forms/show.ts). */
 const NAME = { graphemes: 120, bytes: 1200 };
 
 /** A show's calendar event as `showEvent` reads it, which always has coordinates. */
