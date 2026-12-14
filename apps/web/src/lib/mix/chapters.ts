@@ -22,7 +22,7 @@ export function setChapters(set: DjSet): Chapters {
 				.map((artist) => artist.name)
 				.join(', ');
 
-			const title = [artists, track.title ?? 'Untitled'].filter(Boolean).join(' - ');
+			const title = [artists, track.trackName ?? 'Untitled'].filter(Boolean).join(' - ');
 			const url = track.recordingMbId && musicBrainzUrl('recording', track.recordingMbId);
 
 			return [{ startTime: track.startSeconds, title, ...(url && { url }) }];

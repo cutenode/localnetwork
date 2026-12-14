@@ -4,43 +4,51 @@
 	"metrics": {
 		"version": {
 			"allowance": 10000,
+			"noise": 4808,
 			"unit": "instructions",
 			"measures": "Instructions `--version` runs on the 3,886-track fixture beyond what `/bin/true` runs (the loader and libc starting), under cachegrind. The binary's layout alone moves the count by up to 4,808 on CI's runners, with no change to what runs (LOC-852), so the allowance is twice that, rounded up."
 		},
 		"drive_ls": {
-			"allowance": 111031,
+			"allowance": 241518,
+			"noise": 120759,
 			"unit": "instructions",
-			"measures": "Instructions `drive ls` runs on the 3,886-track fixture beyond what `/bin/true` runs (the loader and libc starting), under cachegrind."
+			"measures": "Instructions `drive ls` runs on the 3,886-track fixture beyond what `/bin/true` runs (the loader and libc starting), under cachegrind. Changes outside its code moved it by up to 120,759 through the binary's layout and inlining (#762's merge group, LOC-1435), so the allowance is twice that."
 		},
 		"tracks_filter": {
-			"allowance": 82277,
+			"allowance": 97428,
+			"noise": 48714,
 			"unit": "instructions",
-			"measures": "Instructions `tracks --filter` runs on the 3,886-track fixture beyond what `/bin/true` runs (the loader and libc starting), under cachegrind."
+			"measures": "Instructions `tracks --filter` runs on the 3,886-track fixture beyond what `/bin/true` runs (the loader and libc starting), under cachegrind. Changes outside its code moved it by up to 48,714 through the binary's layout and inlining (#759's merge group, LOC-1435), so the allowance is twice that."
 		},
 		"tracks_search": {
-			"allowance": 103581,
+			"allowance": 937746,
+			"noise": 468873,
 			"unit": "instructions",
-			"measures": "Instructions `tracks --search` runs on the 3,886-track fixture beyond what `/bin/true` runs (the loader and libc starting), under cachegrind."
+			"measures": "Instructions `tracks --search` runs on the 3,886-track fixture beyond what `/bin/true` runs (the loader and libc starting), under cachegrind. Changes outside its code moved it by up to 468,873 through the binary's layout and inlining (#844's merge group, LOC-1435), so the allowance is twice that."
 		},
 		"tracks_sort": {
 			"allowance": 204903,
+			"noise": 54663,
 			"unit": "instructions",
-			"measures": "Instructions `tracks --sort` runs on the 3,886-track fixture beyond what `/bin/true` runs (the loader and libc starting), under cachegrind."
+			"measures": "Instructions `tracks --sort` runs on the 3,886-track fixture beyond what `/bin/true` runs (the loader and libc starting), under cachegrind. Changes outside its code moved it by up to 54,663 through the binary's layout and inlining (#762's merge group, LOC-1435), under half the allowance."
 		},
 		"diff": {
-			"allowance": 145250,
+			"allowance": 443732,
+			"noise": 221866,
 			"unit": "instructions",
-			"measures": "Instructions `diff` runs on the 3,886-track fixture beyond what `/bin/true` runs (the loader and libc starting), under cachegrind."
+			"measures": "Instructions `diff` runs on the 3,886-track fixture beyond what `/bin/true` runs (the loader and libc starting), under cachegrind. Changes outside its code moved it by up to 221,866 through the binary's layout and inlining (#778's merge group, LOC-1435), so the allowance is twice that."
 		},
 		"check": {
-			"allowance": 1432316,
+			"allowance": 1815360,
+			"noise": 907680,
 			"unit": "instructions",
-			"measures": "Instructions `check` runs on the 3,886-track fixture beyond what `/bin/true` runs (the loader and libc starting), under cachegrind."
+			"measures": "Instructions `check` runs on the 3,886-track fixture beyond what `/bin/true` runs (the loader and libc starting), under cachegrind. Changes outside its code moved it by up to 907,680 through the binary's layout and inlining (#846's merge group, LOC-1435), so the allowance is twice that."
 		},
 		"doctor": {
 			"allowance": 708541,
+			"noise": 306015,
 			"unit": "instructions",
-			"measures": "Instructions `doctor` runs on the 3,886-track fixture beyond what `/bin/true` runs (the loader and libc starting), under cachegrind."
+			"measures": "Instructions `doctor` runs on the 3,886-track fixture beyond what `/bin/true` runs (the loader and libc starting), under cachegrind. Changes outside its code moved it by up to 306,015 through the binary's layout and inlining (#762's merge group, LOC-1435), under half the allowance."
 		}
 	}
 }

@@ -148,6 +148,7 @@ it('shows a published event to anyone at its own address under the party, waitin
 			endsAt: '2026-12-06T06:00:00+01:00',
 			tickets: 'https://tickets.example/winter',
 			status: EVENT_STATUS.scheduled,
+			rkey,
 			audience: 'public',
 			venue: { space: venue.space, skey: venue.skey, name: 'Tresor', locality: 'Berlin', country: 'DE' },
 			timeZone: 'Europe/Berlin',
@@ -269,6 +270,62 @@ it('names its lineup by handle and act, with set times on the venue clock', asyn
 		{ name: 'did:plc:quiet', href: '/@did:plc:quiet', value: 'did:plc:quiet', start: undefined, end: undefined },
 		{ name: 'Someone no longer here', href: null, value: '', start: undefined, end: undefined }
 	]);
+});
+
+it.each(['deactivated', 'suspended', 'takendown', 'deleted'] as const)(
+	'names a DJ whose account is %s without linking their profile',
+	async (status) => {
+		t.accountStatus.set(DJ, status);
+		const rkey = await make({ lineup: [{ performer: performerUri(ROOT, { kind: 'dj', did: DJ }) }] });
+
+		expect((await opened(null, `/party/${key}/${rkey}/winter-opening`)).event?.lineup).toEqual([
+			{ name: DJ, href: null, value: DJ, start: undefined, end: undefined }
+		]);
+	}
+);
+
+it('names an unclaimed DJ by name and page, saves one by its page link, and credits their profile once claimed', async () => {
+	// Arrange
+	const host = await t.viewer(HOST);
+	const { dj } = await t.unclaimedDjs.add(host, party, { name: 'DJ Ada', links: ['soundcloud.com/ada'] });
+	const rkey = await make({ publish: false });
+	const path = `/party/${key}/${rkey}/winter-opening`;
+	const page = `/dj/${dj.rkey}/dj-ada`;
+
+	// Act
+	await expect(
+		post('save', HOST, `${path}?edit`, form(rkey, { performer: page, setStart: '23:00' }))
+	).rejects.toMatchObject({
+		status: 303
+	});
+	const before = await opened(HOST, path);
+	await t.accounts.recordLogin({
+		did: DJ,
+		handle: 'dj.test',
+		pdsUrl: null,
+		grantedScope: '',
+		spacesCapable: false,
+		publicWrites: false
+	});
+	await t.unclaimedDjs.markClaimed(dj.rkey, DJ);
+	const after = await opened(HOST, path);
+
+	// Assert
+	expect(stored(rkey).value.lineup).toEqual([{ performer: dj.uri, startsAt: '2026-12-05T23:00:00+01:00' }]);
+	expect(before.event?.lineup).toEqual([{ name: 'DJ Ada', href: page, value: page, start: '23:00', end: undefined }]);
+	expect(after.event?.lineup).toEqual([
+		{ name: '@dj.test', href: '/@dj.test', value: 'dj.test', start: '23:00', end: undefined }
+	]);
+});
+
+it("hands the lineup editor the party's space, so hosts can add someone not on the site", async () => {
+	const rkey = await make();
+
+	expect((await opened(HOST, `/party/${key}/${rkey}/winter-opening?edit`)).party).toEqual({
+		name: 'Night Shift',
+		href: `/party/${key}/night-shift`,
+		space: party
+	});
 });
 
 it('saves the event over the version it opened on, publishes a draft, and goes back to its view', async () => {
@@ -582,5 +639,38 @@ it("keeps an event never confirmed to its party's people, marked, and a past con
 
 	expect(await opened(STRANGER, `/party/${key}/${past}/winter-opening`)).toMatchObject({
 		event: { confirmed: true, neverConfirmed: false }
+	});
+});
+
+describe("the party's upcoming events", () => {
+	it('lists a draft without a venue yet to its people as at no venue', async () => {
+		const rkey = await make({ venue: undefined, timeZone: 'Europe/Berlin', publish: false });
+
+		expect((await opened(HOST, `/party/${key}/night-shift`)).events).toMatchObject([
+			{ href: `/party/${key}/${rkey}/winter-opening`, venue: null, draft: true }
+		]);
+	});
+});
+
+describe('an event another app wrote', () => {
+	it('shows no clock without a venue or time zone, and empties a row for an unclaimed DJ who is gone', async () => {
+		const rkey = await make();
+		const { record } = (await t.events.get(uriOf(rkey)))!;
+		const { venue: _venue, timeZone: _timeZone, ...bare } = record;
+		const gone = { performer: performerUri(ROOT, { kind: 'unclaimed', rkey: 'abcdefghijklm' }) };
+		await t.sharedSpaces.index({
+			space: party,
+			collection: COLLECTION.event,
+			rkey,
+			value: { ...bare, lineup: [gone] }
+		});
+
+		const { event } = await opened(HOST, `/party/${key}/${rkey}/winter-opening`);
+
+		expect(event).toMatchObject({
+			venue: null,
+			timeZone: null,
+			lineup: [{ name: 'Someone no longer here', href: null, value: '', start: undefined, end: undefined }]
+		});
 	});
 });

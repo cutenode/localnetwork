@@ -6,7 +6,7 @@ import { isValidRecordKey } from '@atproto/syntax';
 import * as fc from 'fast-check';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { USERINPUT } from '#lib/bug-report.ts';
-import { BSKY_PROFILE, CALENDAR_EVENT, CALENDAR_RSVP, COLLECTION, VERIFICATION } from '#lib/nsid.ts';
+import { BSKY_PROFILE, CALENDAR_EVENT, CALENDAR_RSVP, COLLECTION, KEYTRACE_CLAIM, VERIFICATION } from '#lib/nsid.ts';
 import { isValidRecord, lexicons, validateRecord } from '../atproto/lexicons';
 import { FakeHappyView, type RecordEvent } from '../testing/happyview';
 import { anyRecord, recordKey, validRecord } from '../testing/lexicon-arbitraries';
@@ -19,15 +19,16 @@ import { HappyViewClient } from './client';
 
 const ROOT = 'did:plc:root';
 
-const MANAGER = 'did:plc:manager';
+const DJ = 'did:plc:dj';
 
-/** The accounts that manage the root's projects, one project each, so a track all three play charts. */
-const MANAGERS = [MANAGER, 'did:plc:second', 'did:plc:third'];
+/** The DJs the root lists, so a track all three play charts. */
+const DJS = [DJ, 'did:plc:second', 'did:plc:third'];
 
 /** The bug report space, in the root's repo here so the root's writes reach that gate's kept path. */
 const SPACE = `at://${ROOT}/${USERINPUT.space}/3kspace`;
 
-const PROJECT = `at://${ROOT}/${COLLECTION.project}/p0`;
+/** The first DJ's performer URI: their profile. */
+const PERFORMER = `at://${DJ}/${COLLECTION.profile}/self`;
 
 /** One of the root's calendar events, which the RSVP gate looks for. */
 const EVENT = `at://${ROOT}/${CALENDAR_EVENT}/e0`;
@@ -40,7 +41,6 @@ const RECORD_SCRIPTS = projectHandlers(HAPPYVIEW_PROJECT).collections;
 
 /** The collections whose script keeps a record as written or not at all (the README's HappyView section says which). */
 const KEPT_AS_WRITTEN = new Set<string>([
-	COLLECTION.project,
 	COLLECTION.profile,
 	COLLECTION.listing,
 	COLLECTION.listingProfile,
@@ -48,10 +48,12 @@ const KEPT_AS_WRITTEN = new Set<string>([
 	COLLECTION.locallibrarySettings,
 	COLLECTION.locallibraryKeybinds,
 	COLLECTION.epk,
+	`${COLLECTION.performer}.formerly`,
 	`${COLLECTION.performer}.unclaimed`,
 	CALENDAR_EVENT,
 	VERIFICATION,
 	BSKY_PROFILE,
+	KEYTRACE_CLAIM,
 	USERINPUT.space
 ]);
 
@@ -120,42 +122,39 @@ const isJsonObject = (value: Value): value is JsonObject => jsonType(value) === 
 const isText = (value: Value): value is string => jsonType(value) === 'string';
 
 /**
- * A root project for each manager, each with a root press kit that reads its managers' follows, which the show,
- * calendar event, press kit, follow and Bluesky gates look for.
+ * What the root lists for each DJ: them, with a profile, and a root press kit of theirs that reads their follows, which
+ * the show, calendar event, press kit, follow, Bluesky and support gates and queries look for.
  */
-const ROOT_RECORDS = MANAGERS.flatMap((manager, i) => {
+const LISTED = DJS.flatMap((dj, i) => {
 	const createdAt = '2026-01-01T00:00:00.000Z';
 
-	const project = validateRecord(COLLECTION.project, {
-		slug: `p${i}`,
-		profile: { name: `P${i}`, kind: 'solo', genres: ['techno'], location: { city: 'Berlin', country: 'DE' } },
-		managers: [manager],
-		status: 'active',
-		revision: 1,
-		createdBy: ROOT,
+	const profile = validateRecord(COLLECTION.profile, {
+		basics: { name: `D${i}` },
+		performer: { genres: ['techno'] },
 		createdAt,
 		updatedAt: createdAt
 	});
 
 	const epk = validateRecord(COLLECTION.epk, {
-		project: `at://${ROOT}/${COLLECTION.project}/p${i}`,
+		performer: `at://${dj}/${COLLECTION.profile}/self`,
 		title: 'Clubs',
 		access: { bookedWith: 'auto', following: 'auto', promoters: 'review', anyone: 'review' },
 		createdAt
 	});
 
 	return [
-		{ did: ROOT, collection: COLLECTION.project, rkey: `p${i}`, cid: CID, record: received(project) },
-		{ did: ROOT, collection: COLLECTION.epk, rkey: `p${i}`, cid: CID, record: received(epk) }
+		{ did: dj, collection: COLLECTION.profile, rkey: 'self', record: profile },
+		{ did: ROOT, collection: COLLECTION.listingProfile, rkey: dj, record: { subject: dj, createdAt } },
+		{ did: ROOT, collection: COLLECTION.epk, rkey: `k${i}`, record: epk }
 	];
-});
+}).map((write) => ({ ...write, cid: CID, record: received(write.record) }));
 
 const happyView = () => new FakeHappyView(ROOT, { userinputSpace: SPACE });
 
-/** `hv` with ROOT_RECORDS alone, for a property's next run, which costs much less than a new HappyView. */
+/** `hv` with LISTED alone, for a property's next run, which costs much less than a new HappyView. */
 async function start(hv: FakeHappyView): Promise<void> {
 	await hv.reset();
-	await hv.seed(ROOT_RECORDS);
+	await hv.seed(LISTED);
 }
 
 /** The app's HappyView client over `hv`, which fails on an error answer or one the query's lexicon doesn't allow. */
@@ -167,29 +166,29 @@ const errorsIn = (hv: FakeHappyView) => [
 	...hv.logs.filter((line) => CAUGHT_ERROR.test(line.replace(/^skipped \S+: /, '')))
 ];
 
-// ROOT_RECORDS through their scripts once, since `start` stores them without. The first queries and what every script
-// shares load here too, not in whichever property comes first.
+// LISTED through their scripts once, since `start` stores them without. The first queries and what every script shares
+// load here too, not in whichever property comes first.
 beforeAll(async () => {
 	const hv = happyView();
 
-	for (const written of ROOT_RECORDS) await hv.ingest(written);
+	for (const written of LISTED) await hv.ingest(written);
 
-	const uris = ROOT_RECORDS.map(({ did, collection, rkey }) => `at://${did}/${collection}/${rkey}`);
+	const uris = LISTED.map(({ did, collection, rkey }) => `at://${did}/${collection}/${rkey}`);
 	const { records } = await client(hv).query('getRecords', { uris });
 	const kept = records.map(({ value }) => value);
-	const given = ROOT_RECORDS.map(({ record }) => record);
+	const given = LISTED.map(({ record }) => record);
 
 	if (errorsIn(hv).length > 0 || !isDeepStrictEqual(kept, given))
 		throw new Error(`of ${uris.join(', ')} these were kept: ${JSON.stringify(records)}`, { cause: errorsIn(hv) });
 });
 
-/** Another manager or anyone, beside the root and the first manager, which every write is also tried as. */
-const someone = fc.oneof(fc.constantFrom(...MANAGERS.slice(1)), fc.stringMatching(/^did:plc:[a-z2-7]{24}$/));
+/** Another DJ or anyone, beside the root and the first DJ, which every write is also tried as. */
+const someone = fc.oneof(fc.constantFrom(...DJS.slice(1)), fc.stringMatching(/^did:plc:[a-z2-7]{24}$/));
 
 /**
  * `value` aimed at what the record scripts look for, which generated records rarely hit: a set's date as a day, a URI
- * in `project` or `subject` (a follow's, a show's or a press kit's) as the root's project, an RSVP's subject as the
- * root's calendar event, and a show's place with coordinates.
+ * in `performer` or `subject` (a show's or a press kit's, a follow's) as the first DJ's profile, an RSVP's subject as
+ * the root's calendar event, and a show's place with coordinates.
  */
 function aim(key: string, value: Value): Value {
 	if (key === 'date') return '2026-05-01';
@@ -200,7 +199,7 @@ function aim(key: string, value: Value): Value {
 
 	const isUri = isText(value) && value.startsWith('at://');
 
-	return isUri && (key === 'project' || key === 'subject') ? PROJECT : value;
+	return isUri && (key === 'performer' || key === 'subject') ? PERFORMER : value;
 }
 
 /** `record` with each of its values aimed. */
@@ -396,16 +395,18 @@ type Write = { did: string; rkey: string; versions: JsonObject[]; deleted: boole
 type Check = (stored: JsonObject, given: JsonObject) => void;
 
 /**
- * Runs `write` on `hv`, from ROOT_RECORDS alone, as the root, the first manager and the write's own account, failing
- * on any error, and calls `check` with each record a version changed and that version.
+ * Runs `write` on `hv`, from LISTED alone, as the root, the first DJ and the write's own account, failing on any
+ * error, and calls `check` with each record a version changed and that version.
  */
 async function run(hv: FakeHappyView, collection: string, write: Write, check: Check): Promise<void> {
 	const { did: other, rkey, versions, deleted } = write;
 
 	await start(hv);
-	const authors = [ROOT, MANAGER, other];
+	const authors = [ROOT, DJ, other];
 	const uris = authors.map((author) => `at://${author}/${collection}/${rkey}`);
-	let before = new Map<string, JsonObject>();
+	const read = async () => (await client(hv).query('getRecords', { uris })).records;
+	// start() already stored some, like the DJs' profiles, which no version changed yet.
+	let before = new Map((await read()).map(({ uri, value }) => [uri, value]));
 
 	for (const version of [...versions, ...(deleted ? [null] : [])]) {
 		for (const author of authors) {
@@ -413,8 +414,7 @@ async function run(hv: FakeHappyView, collection: string, write: Write, check: C
 			expect(errorsIn(hv)).toEqual([]);
 		}
 
-		const { records } = await client(hv).query('getRecords', { uris });
-		const stored = new Map(records.map(({ uri, value }) => [uri, value]));
+		const stored = new Map((await read()).map(({ uri, value }) => [uri, value]));
 		// A script that skips an update leaves the version before it in place.
 		const changed = [...stored].filter(([uri, value]) => !isDeepStrictEqual(value, before.get(uri)));
 		before = stored;
@@ -509,7 +509,7 @@ describe.each(RECORD_SCRIPTS.filter((collection) => !KEPT_AS_WRITTEN.has(collect
 );
 
 // Node can't count QuickJS's instructions, so the limit on the longest records is HappyView's own tests' to hold (the
-// project, profile, listing and dj/set ones, the last at 750,000 in CI).
+// profile, listing and dj/set ones, the last at 750,000 in CI).
 describe.each(RECORD_SCRIPTS)('%s record script', (collection) => {
 	it('never fails on the longest records its lexicon allows', { tags: ['large'] }, async () => {
 		// What's kept is checked with the other records; this is about the work.
@@ -524,7 +524,6 @@ describe.each(RECORD_SCRIPTS)('%s record script', (collection) => {
  * whole (the record script properties read every one through getRecords).
  */
 const QUERIED = [
-	COLLECTION.project,
 	COLLECTION.djSet,
 	COLLECTION.djProfile,
 	COLLECTION.show,
@@ -535,20 +534,21 @@ const QUERIED = [
 	CALENDAR_RSVP
 ];
 
-/** The accounts whose records of `collection` the queries read: only the root's projects and DJ listings count. */
+/** The accounts whose records of `collection` the queries read: only the root's listings and DJ listings count. */
 const readAccounts = (collection: string) =>
-	collection === COLLECTION.project || collection === COLLECTION.listingProfile
+	collection === COLLECTION.listing || collection === COLLECTION.listingProfile
 		? fc.constant(ROOT)
-		: fc.constantFrom(ROOT, ...MANAGERS);
+		: fc.constantFrom(ROOT, ...DJS);
 
 /**
- * Writes to the collections the queries read, by the accounts they read them from. Projects come up three times as
- * often, since every query reads them to find whose records count. Each collection's writes are built once, since that
- * walks its whole lexicon, and every batch is the same length, so the property's time doesn't depend on the draw.
+ * Writes to the collections the queries read, by the accounts they read them from, and to the root's listings, which a
+ * follow of a party names. DJ listings come up three times as often, since every query reads them to find whose records
+ * count. Each collection's writes are built once, since that walks its whole lexicon, and every batch is the same
+ * length, so the property's time doesn't depend on the draw.
  */
 const batch = fc.array(
 	fc.oneof(
-		...[...QUERIED, COLLECTION.project, COLLECTION.project].map((collection) =>
+		...[...QUERIED, COLLECTION.listing, COLLECTION.listingProfile, COLLECTION.listingProfile].map((collection) =>
 			writes(collection, readAccounts(collection)).map((write) => ({ collection, ...write }))
 		)
 	),
@@ -565,8 +565,8 @@ describe('directory queries', () => {
 				await start(hv);
 
 				for (const { did, collection, rkey, versions, deleted } of written) {
-					// Every manager plays a manager's sets, so their tracks chart.
-					const players = collection === COLLECTION.djSet && MANAGERS.includes(did) ? MANAGERS : [did];
+					// Every DJ plays a DJ's sets, so their tracks chart.
+					const players = collection === COLLECTION.djSet && DJS.includes(did) ? DJS : [did];
 
 					for (const player of players)
 						for (const version of [...versions, ...(deleted ? [null] : [])])
@@ -580,10 +580,10 @@ describe('directory queries', () => {
 				const of = (collection: string) => {
 					const found = uris.filter((uri) => uri.split('/')[3] === collection);
 
-					return [`at://${MANAGER}/${collection}/missing`, ...found].slice(0, 25);
+					return [`at://${DJ}/${collection}/missing`, ...found].slice(0, 25);
 				};
 
-				const actors = [...new Set([...MANAGERS, ...written.map((write) => write.did)])].slice(0, 10);
+				const actors = [...new Set([...DJS, ...written.map((write) => write.did)])].slice(0, 10);
 				const near = { ...BERLIN, radiusKm: 2000 };
 
 				await directory.query('getRecords', { uris: uris.slice(0, 25) });
@@ -598,22 +598,19 @@ describe('directory queries', () => {
 				await directory.query('listSets', { actors });
 				await directory.query('getShows', { uris: of(COLLECTION.show) });
 				await directory.query('listShows');
-				await directory.query('listShows', { project: PROJECT });
+				await directory.query('listShows', { performers: [PERFORMER] });
 				await directory.query('listShows', near);
 
 				for (const actor of actors) {
 					await directory.query('listShows', { follower: actor });
-					await directory.query('getFollowStatus', { subject: PROJECT, actor });
+					await directory.query('getFollowStatus', { subject: PERFORMER, actor });
 					await directory.query('getRsvpStatus', { subject: EVENT, actor });
 				}
 
-				await directory.query('getProject', { uri: PROJECT, counts: true });
-				await directory.query('getProjects', { uris: [PROJECT, ...of(COLLECTION.project)].slice(0, 25) });
-				await directory.query('searchProjects');
-				await directory.query('searchProjects', near);
 				await directory.query('searchPerformers');
 				await directory.query('searchPerformers', near);
-				await directory.query('matchProjects', near);
+				await directory.query('searchPerformers', { kinds: ['solo'], feeTiers: ['emerging'], q: 'a' });
+				await directory.query('matchPerformers', near);
 				await directory.query('getStats');
 				await directory.query('getCharts');
 				const { artists } = await directory.query('searchArtists');

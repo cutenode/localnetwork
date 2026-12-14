@@ -8,6 +8,7 @@ import {
 	byLabel,
 	chooseOption,
 	click,
+	description,
 	extraction,
 	focusHint,
 	listedTracks,
@@ -221,6 +222,14 @@ describe('opening the panel', () => {
 		await click(addQueueButton());
 		expect(listedTracks()).toEqual(['/a/one']);
 		expect(chrome.tabs.sendMessage.mock.calls.map(([, message]) => message.type)).toEqual(['EXTRACT_TRACKS']);
+	});
+	it('says so when storage refuses the queue’s tracks', async () => {
+		panelChrome({ session: { queue: [{ permalink: '/a/one', title: 'One', artist: 'A' }] } });
+		chrome.storage.local.set.mockRejectedValue(new Error('QUOTA_BYTES quota exceeded'));
+		await open();
+		await click(addQueueButton());
+		expect(listedTracks()).toEqual([]);
+		expect(text()).toContain('couldn’t save the list. storage refused the write.');
 	});
 
 	it('keeps the list across openings, and adds a second page onto the end of it', async () => {
@@ -1330,6 +1339,16 @@ describe('selecting a batch', () => {
 		expect(pageTickButton()!.title).toMatch(/not a SoundCloud playlist, likes or track page/);
 	});
 
+	it('says it is still looking while the tab has not answered', async () => {
+		localStorage.setItem('pref:sort', 'page');
+		panelChrome({ storage: { listed: [ELSEWHERE] } });
+		chrome.tabs.sendMessage.mockReturnValue(new Promise(() => {}));
+		await open();
+		await click(selectButton());
+		expect(pageTickButton()!.disabled).toBe(true);
+		expect(pageTickButton()!.title).toBe('still looking at this tab.');
+	});
+
 	it('says the tab has nothing on the list yet when its page was never added', async () => {
 		localStorage.setItem('pref:sort', 'page');
 		panelChrome({ response: answer(ROWS), storage: { listed: [ELSEWHERE] } });
@@ -1425,6 +1444,17 @@ describe('selecting a batch', () => {
 		expect(chrome.testStore().downloaded).toBeUndefined();
 		expect(queued()).toEqual([]);
 	});
+	// A full or blocked storage: the batch is left as it was, and the bar says so.
+	it.each(['mark', 'remove'])('says so when storage refuses to %s the batch', async (action) => {
+		await start();
+		await tick('/a/one');
+		chrome.storage.local.set.mockRejectedValue(new Error('QUOTA_BYTES quota exceeded'));
+		await click(batchButton(action));
+
+		expect(text()).toContain('couldn’t save. storage refused the write.');
+		expect(listedTracks()).toEqual(['/a/one', '/b/two', '/c/three', '/d/four']);
+		expect(chrome.testStore().downloaded).toBeUndefined();
+	});
 
 	it('puts two markers on the one batch', async () => {
 		await start();
@@ -1505,10 +1535,12 @@ describe('preferences', () => {
 			])
 		});
 		await load();
-		expect((await openSelect('sort order')).map((option) => option.textContent.trim())).toEqual([
-			'by site',
-			'list order'
-		]);
+		const offered = (await openSelect('sort order')).map((option) => option.textContent.trim());
+		expect(offered).toEqual(['by site', 'list order']);
+
+		// The hint says what each order does, so an order added without a line there fails here.
+		for (const order of offered) expect(description('sort order')).toContain(order);
+
 		// By site, a track with two links is a row under each of them.
 		expect(sections().map((section) => section.heading)).toEqual(['soundcloud.com', 'hypeddit.com']);
 
@@ -1768,6 +1800,17 @@ describe('filtering', () => {
 		await type(searchBox(), '');
 		expect(countLine()).toBe('');
 		expect(shownRows().map(([count]) => count)).toEqual(['(1)', '(2)', '(1)', '(1)']);
+	});
+
+	it('says what the search matches, and finds tracks by the playlist they came from', async () => {
+		panelChrome({ response: answer(ROWS) });
+		await load();
+		expect(searchBox()!.placeholder).toBe('search title, artist, site or playlist');
+
+		await type(searchBox(), 'my playlist');
+		expect(shownRows().map(([count]) => count)).toEqual(['(1)', '(2)', '(1)', '(1)']);
+		await type(searchBox(), 'other playlist');
+		expect(shownRows()).toEqual([]);
 	});
 
 	// The X inside the box, which is only there while there is something to
@@ -2076,6 +2119,18 @@ describe('opening a row', () => {
 		expect(listedTracks()).toEqual(['/other/track']);
 		expect(rowFor('/bicep/glue')).toBe(undefined);
 		expect(text()).toMatch(/took Glue off the list/);
+	});
+	// A list that no longer fits refuses even the write that shortens it.
+	it('keeps the row, and says so, when storage refuses taking it off', async () => {
+		panelChrome({ response: answer([LIKED]) });
+		await load();
+		await click(chevron('/bicep/glue'));
+		chrome.storage.local.set.mockRejectedValue(new Error('QUOTA_BYTES quota exceeded'));
+
+		await click(byLabel('take Glue off the list'));
+		expect(listedTracks()).toEqual(['/bicep/glue']);
+		expect(rowFor('/bicep/glue')).not.toBe(undefined);
+		expect(text()).toContain('couldn’t save the list. storage refused the write.');
 	});
 
 	// A state file can hold a track by its permalink alone.

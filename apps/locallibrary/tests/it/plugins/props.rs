@@ -1396,7 +1396,7 @@ fn prop_analyzers_work_out_each_file_once(tc: TestCase) {
                 if json {
                     let got: Value = serde_json::from_str(&r.out).unwrap();
                     let outcome = if failed > 0 { "partial" } else { "applied" };
-                    let expected = json!({ "plan": null, "report": { "drive": "USB", "analyzers": report }, "applied": true, "outcome": outcome });
+                    let expected = json!({ "plan": null, "report": { "source": "USB", "analyzers": report }, "applied": true, "outcome": outcome });
                     assert_eq!(unschema(got), expected);
                 } else {
                     let lines: String = report

@@ -1,7 +1,8 @@
 /** Labelled option lists for the closed-ish vocabularies in the lexicons. */
 export type Option<T extends string = string> = { value: T; label: string; hint?: string };
 
-export const PROJECT_KINDS = [
+/** What kind of performer someone is, which Find DJs filters by. */
+export const PERFORMER_KINDS = [
 	{ value: 'solo', label: 'Solo DJ' },
 	{ value: 'duo', label: 'Duo / B2B pair' },
 	{ value: 'group', label: 'Group' },
@@ -61,12 +62,8 @@ export const LINK_KINDS = [
 	{ value: 'other', label: 'Other' }
 ] as const satisfies readonly Option[];
 
-export const CLAIM_RELATIONSHIPS = [
-	{ value: 'self', label: 'This is me / my project' },
-	{ value: 'member', label: "I'm a member of this group" },
-	{ value: 'manager', label: "I'm their manager" },
-	{ value: 'agent', label: "I'm their booking agent" }
-] as const satisfies readonly Option[];
+/** How someone claiming an unclaimed DJ is connected to them: only the DJ claims, since their profile takes the credits. */
+export const DJ_CLAIM_RELATIONSHIPS = [{ value: 'self', label: "I'm this DJ" }] as const satisfies readonly Option[];
 
 /** How someone claiming a venue is connected to it. Only an owner's claim is taken; booking managers come in through owners. */
 export const VENUE_CLAIM_RELATIONSHIPS = [

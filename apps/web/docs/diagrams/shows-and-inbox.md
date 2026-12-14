@@ -11,16 +11,16 @@ Shows, follows, inbox delivery and channels. The rest are listed in the [README]
 
 ## Announcing a show
 
-A show is two records with the same key in the manager's own repo. A confirmed booking thread can prefill the form, and the show announced from it is noted in the thread's space, never in the show.
+A show is two records with the same key in the DJ's own repo, naming their profile. A confirmed booking thread can prefill the form, and the show announced from it is noted in the thread's space, never in the show.
 
 ```mermaid
 sequenceDiagram
-  participant M as Manager
+  participant M as DJ
   participant A as App
-  participant P as Manager's PDS
+  participant P as DJ's PDS
   participant H as HappyView
   M->>A: Send the announce form
-  A->>A: Active performer, they manage it, venue's UTC offset
+  A->>A: Their own profile, venue's UTC offset
   alt New show
     A->>P: applyWrites: calendar event and show together
   else Edit
@@ -32,23 +32,22 @@ sequenceDiagram
     A->>H: Re-read that collection
   end
   A->>A: Audit show.save
-  opt New show from a confirmed booking they manage
+  opt New show from a confirmed booking they're booked in
     A->>A: Root writes a confirmed status record<br/>naming the show into the booking space
   end
 ```
 
-Source: [`src/lib/server/services/shows.ts`](../../src/lib/server/services/shows.ts), [`src/lib/server/forms/announce.ts`](../../src/lib/server/forms/announce.ts), [`src/routes/dashboard/projects/[slug]/shows/[rkey]/+page.server.ts`](../../src/routes/dashboard/projects/[slug]/shows/[rkey]/+page.server.ts), [`src/lib/server/venue-time.ts`](../../src/lib/server/venue-time.ts)
+Source: [`src/lib/server/services/shows.ts`](../../src/lib/server/services/shows.ts), [`src/lib/server/forms/announce.ts`](../../src/lib/server/forms/announce.ts), [`src/routes/dashboard/shows/[rkey]/+page.server.ts`](../../src/routes/dashboard/shows/[rkey]/+page.server.ts), [`src/lib/server/venue-time.ts`](../../src/lib/server/venue-time.ts)
 
 ## Follows and the shows list
 
-Following a performer or a person, and what that does to `/shows` and the home page. `/shows` also lists parties' events beside the shows while `spacePages` is on.
+Following a person or a listed party, and what that does to `/shows` and the home page. `/shows` also lists parties' events beside the shows while `spacePages` is on.
 
 ```mermaid
 flowchart TD
-  Button["Follow on a performer's page"] --> Signed{"Signed in?"}
-  Person["Follow on a profile"] --> Signed
+  Person["Follow on a profile"] --> Signed{"Signed in?"}
   Signed -- "no" --> Login["/login, then back"]
-  Signed -- "yes" --> Active{"Performer active,<br/>or someone else's profile?"}
+  Signed -- "yes" --> Active{"Someone else's profile,<br/>or a listed party?"}
   Active -- "no" --> Gone["404, or refused"]
   Active -- "yes" --> Write["computer.localnetwork.follow<br/>in the follower's repo"]
   Write --> Wait["Wait for getFollowStatus to show it"]
@@ -65,7 +64,7 @@ flowchart TD
   Home -- "signed in, then" --> HomeCity["listShows near their home city,<br/>else the city in the cookie"]
 ```
 
-Source: [`src/lib/server/services/follows.ts`](../../src/lib/server/services/follows.ts), [`src/routes/projects/[slug]/+page.server.ts`](../../src/routes/projects/[slug]/+page.server.ts), [`src/routes/@[handle]/+page.server.ts`](../../src/routes/@[handle]/+page.server.ts), [`src/routes/shows/+page.server.ts`](../../src/routes/shows/+page.server.ts), [`src/lib/server/shows-place.ts`](../../src/lib/server/shows-place.ts), [`src/lib/server/social-home.ts`](../../src/lib/server/social-home.ts), [`happyview/src/lexicons/computer/localnetwork/directory/listShows.ts`](../../happyview/src/lexicons/computer/localnetwork/directory/listShows.ts), [`src/lib/server/events-list.ts`](../../src/lib/server/events-list.ts)
+Source: [`src/lib/server/services/follows.ts`](../../src/lib/server/services/follows.ts), [`src/routes/@[handle]/+page.server.ts`](../../src/routes/@[handle]/+page.server.ts), [`src/routes/shows/+page.server.ts`](../../src/routes/shows/+page.server.ts), [`src/lib/server/shows-place.ts`](../../src/lib/server/shows-place.ts), [`src/lib/server/social-home.ts`](../../src/lib/server/social-home.ts), [`happyview/src/lexicons/computer/localnetwork/directory/listShows.ts`](../../happyview/src/lexicons/computer/localnetwork/directory/listShows.ts), [`src/lib/server/events-list.ts`](../../src/lib/server/events-list.ts)
 
 ## Inbox delivery
 

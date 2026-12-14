@@ -1,4 +1,4 @@
-//! A DJ's profile: what their sets, collection and player settings say about how they play.
+//! A DJ's profile: what their sets, library and player settings say about how they play.
 //!
 //! Everything comes from data locallibrary already reads: the sets the DJ declared (see
 //! [`crate::sets`]), each track's rekordbox analysis (BPM, key, phrase mood, cues), its tags
@@ -11,15 +11,15 @@
 //! go out, tracks to name or never name, rounding, genre spellings) are [`ProfilePrefs`], kept in
 //! the store.
 //!
-//! Genres, artists, era and energy describe the collection, each track once, however often it was
+//! Genres, artists, era and energy describe the library, each track once, however often it was
 //! played: rekordbox's own collection on this computer (`master.db`, see [`loclib_rekordbox_db::masterdb`]) when
 //! the profile reads it, else every track in the libraries read (drives' and the store's latest
 //! snapshots), which are copies of it as it was when they were exported. The rest
 //! describe what was *played* (every appearance in a set counts). Until the DJ declares sets, the
-//! sessions players recorded stand in for them ([`Basis::Sessions`]): practice and track checks
+//! history lists players recorded stand in for them ([`Basis::History`]): practice and track checks
 //! land in those too, so the report says so and the document never counts them. Without either,
-//! the collection is described instead ([`Basis::Collection`]). Only the sections that describe the
-//! collection, and how many sets there were, can be published ([`Section::publishable`]): what was
+//! the library is described instead ([`Basis::Library`]). Only the sections that describe the
+//! library, and how many sets there were, can be published ([`Section::publishable`]): what was
 //! played locallibrary only partly sees.
 //!
 //! What a profile can't say: anything that compares a DJ with other DJs (tracks only they play),
@@ -138,26 +138,26 @@ pub struct Sources<'a> {
 pub enum Basis {
     /// Tracks as played in the DJ's sets (a track played in three sets counts three times).
     Plays,
-    /// No sets declared (or the store left out): tracks as played in the sessions players
+    /// No sets declared (or the store left out): tracks as played in the history lists players
     /// recorded with `min_set_tracks` or more tracks, which can be practice as well as gigs.
-    Sessions,
-    /// Nothing played to count (no sets in the range, or no sets declared and no sessions): the
-    /// collection, each track once.
-    Collection,
+    History,
+    /// Nothing played to count (no sets in the range, or no sets declared and no history lists):
+    /// the library, each track once.
+    Library,
 }
 
 impl Basis {
-    /// What the plays were counted in: `set`, or `session` without declared sets.
+    /// What the plays were counted in: `set`, or `history list` without declared sets.
     pub fn unit(self) -> &'static str {
         match self {
-            Basis::Sessions => "session",
-            Basis::Plays | Basis::Collection => "set",
+            Basis::History => "history list",
+            Basis::Plays | Basis::Library => "set",
         }
     }
 
-    /// Whether a document on this basis shows section `s`: sessions are never counted in public.
+    /// Whether a document on this basis shows section `s`: history lists are never counted in public.
     pub fn publishes(self, s: Section) -> bool {
-        !(self == Basis::Sessions && s == Section::Sets)
+        !(self == Basis::History && s == Section::Sets)
     }
 }
 
@@ -185,7 +185,10 @@ pub struct ProfileReport {
     pub signature: SignatureSection,
     /// `None` without analysis files.
     pub prep: Option<PrepSection>,
-    pub collection: CollectionSection,
+    pub library: LibrarySection,
+    /// The models the DJ plays on, as the store remembers them (`players.json`): what `check`
+    /// checks drives against.
+    pub players: Vec<String>,
     /// `None` when no drive has My Settings files and the store has no settings profile.
     pub style: Option<StyleSection>,
     pub warnings: Vec<String>,
@@ -454,7 +457,7 @@ pub struct PrepSection {
 }
 
 #[derive(Debug, Clone, Default, Serialize, JsonSchema)]
-pub struct CollectionSection {
+pub struct LibrarySection {
     pub tracks: usize,
     pub playlists: usize,
     pub folders: usize,
@@ -967,7 +970,7 @@ pub fn build(sources: &Sources<'_>, options: &ProfileOptions, ctx: &Ctx<'_>) -> 
         true => {
             let sessions = session::gather_from(archive.as_ref(), &histories, &book).sessions;
             let archived = archive.iter().flat_map(|a| &a.lists).map(|a| a.list.fingerprint()).collect();
-            (Basis::Sessions, b.sessions_as_sets(&sessions, &archived))
+            (Basis::History, b.sessions_as_sets(&sessions, &archived))
         }
         false => (Basis::Plays, 0),
     };
@@ -982,6 +985,7 @@ pub fn build(sources: &Sources<'_>, options: &ProfileOptions, ctx: &Ctx<'_>) -> 
     let mut report = compute(&b, counted, too_short, generated);
     report.cached = cached;
     report.style = style;
+    report.players = sources.store.map(Store::player_models).transpose()?.map(|r| r.models()).unwrap_or_default();
     report.summary = summarise(&report);
     Ok(report)
 }
@@ -1036,7 +1040,7 @@ fn tally(counts: &mut FxHashMap<String, (usize, FxHashMap<String, usize>)>, name
     *e.1.entry(name.trim().to_string()).or_default() += 1;
 }
 
-/// `counted`: what the sets are, [`Basis::Plays`] (declared) or [`Basis::Sessions`].
+/// `counted`: what the sets are, [`Basis::Plays`] (declared) or [`Basis::History`].
 fn compute(b: &Builder<'_>, counted: Basis, too_short: usize, now: DateTime<Utc>) -> ProfileReport {
     let o = b.options;
     let recs = &b.recs;
@@ -1053,7 +1057,7 @@ fn compute(b: &Builder<'_>, counted: Basis, too_short: usize, now: DateTime<Utc>
     }
     let basis = if pool.is_empty() {
         pool = owned.iter().map(|&i| (i, now.year())).collect();
-        Basis::Collection
+        Basis::Library
     } else {
         counted
     };
@@ -1086,7 +1090,7 @@ fn compute(b: &Builder<'_>, counted: Basis, too_short: usize, now: DateTime<Utc>
     let dated: Vec<NaiveDate> = sets.iter().filter_map(|s| s.date).collect();
     let set_section = SetsSection {
         count: sets.len(),
-        plays: if basis == Basis::Collection { 0 } else { pool.len() },
+        plays: if basis == Basis::Library { 0 } else { pool.len() },
         distinct_tracks: sets.iter().flat_map(|s| s.tracks.iter()).collect::<FxHashSet<_>>().len(),
         median_tracks: median(&lengths).map_or(0, |m| m.round() as usize),
         longest: sets.iter().map(|s| s.tracks.len()).max().unwrap_or(0),
@@ -1299,11 +1303,11 @@ fn compute(b: &Builder<'_>, counted: Basis, too_short: usize, now: DateTime<Utc>
         }
     });
 
-    // Collection.
+    // The library.
     let in_collection: Vec<&Rec> = owned.iter().map(|&i| &recs[i]).collect();
     let n = in_collection.len();
     let played: FxHashSet<usize> = sets.iter().flat_map(|s| s.tracks.iter().copied()).collect();
-    let collection = CollectionSection {
+    let library = LibrarySection {
         tracks: n,
         playlists: b.playlists.iter().filter(|(folder, _)| !folder).count(),
         folders: b.playlists.iter().filter(|(folder, _)| *folder).count(),
@@ -1333,7 +1337,8 @@ fn compute(b: &Builder<'_>, counted: Basis, too_short: usize, now: DateTime<Utc>
         era,
         signature,
         prep,
-        collection,
+        library,
+        players: Vec::new(),
         style: None,
         warnings: b.warnings.clone(),
         cached: Cached::default(),
@@ -1490,7 +1495,7 @@ pub fn bpm_range(lo: f64, hi: f64) -> String {
 }
 
 /// The generated headline: the main genres, the tempo range ([`bpm_range`]), and how many sets or
-/// sessions (or, without either, tracks in the collection).
+/// history lists (or, without either, tracks in the collection).
 fn headline(r: &ProfileReport) -> String {
     let mut parts = Vec::new();
     let genres: Vec<&str> = r.genres.top.iter().filter(|s| s.share >= 0.1).take(2).map(|s| s.name.as_str()).collect();
@@ -1502,10 +1507,8 @@ fn headline(r: &ProfileReport) -> String {
     }
     let n = r.sets.count;
     match r.basis {
-        Basis::Collection => parts.push(format!("{} tracks", r.collection.tracks)),
-        Basis::Plays | Basis::Sessions => {
-            parts.push(format!("{n} {}{}", r.basis.unit(), if n == 1 { "" } else { "s" }))
-        }
+        Basis::Library => parts.push(format!("{} tracks", r.library.tracks)),
+        Basis::Plays | Basis::History => parts.push(format!("{n} {}{}", r.basis.unit(), if n == 1 { "" } else { "s" })),
     }
     parts.join(" · ")
 }
@@ -1543,7 +1546,7 @@ fn summarise(r: &ProfileReport) -> Summary {
         tag(
             "focused",
             format!("Mostly {}", top.name),
-            format!("{} of the collection is tagged {}", pct(top.share), top.name),
+            format!("{} of the library is tagged {}", pct(top.share), top.name),
         );
     }
     let unit = r.basis.unit();
@@ -1561,14 +1564,14 @@ fn summarise(r: &ProfileReport) -> Summary {
         tag(
             "fresh",
             "Collects new releases".into(),
-            format!("{} of the collection came out this year or last", pct(recent)),
+            format!("{} of the library came out this year or last", pct(recent)),
         );
     }
     if let Some(y) = r.era.median_year
         && r.era.tracks >= 20
         && y <= r.generated.year() - 10
     {
-        tag("digger", "Collects older records".into(), format!("half the collection came out in {y} or earlier"));
+        tag("digger", "Collects older records".into(), format!("half the library came out in {y} or earlier"));
     }
     if r.sets.count >= 5 && r.sets.plays > 0 {
         let fresh = r.sets.distinct_tracks as f64 / r.sets.plays as f64;
@@ -1594,11 +1597,7 @@ fn summarise(r: &ProfileReport) -> Summary {
         && p.tracks >= 20
         && p.hot_cue_share >= 0.8
     {
-        tag(
-            "prepared",
-            "Cues up every track".into(),
-            format!("{} of the collection has hot cues", pct(p.hot_cue_share)),
-        );
+        tag("prepared", "Cues up every track".into(), format!("{} of the library has hot cues", pct(p.hot_cue_share)));
     }
     if let Some(s) = &r.style {
         let get = |k: &str| s.values.iter().find(|v| v.key == k);

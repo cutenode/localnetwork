@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { sampleReport } from '#lib/mix/sample.ts';
 import { CALENDAR_EVENT, COLLECTION } from '#lib/nsid.ts';
 import type { ResolvedIdentity } from '#lib/server/atproto/identity.ts';
 import type { JsonRecord } from '#lib/server/atproto/repo-client.ts';
@@ -7,16 +6,24 @@ import { silentLogger } from '#lib/server/logger.ts';
 import { PlyrClient } from '#lib/server/plyr.ts';
 import { RateLimiter } from '#lib/server/rate-limit.ts';
 import { RecordingService } from '#lib/server/services/recordings.ts';
-import { ADMIN, DJ, pressKitServices } from '#lib/server/testing/press-kits.ts';
+import { createTestServices } from '#lib/server/testing/core.ts';
+import { BERLIN, listedDj } from '#lib/server/testing/performers.ts';
 import { callRoute, routeEvent } from '#lib/testing/route-event.ts';
 import type { StrongRef } from '#lib/types.ts';
 import type { PageServerData } from './$types';
 import { load } from './+page.server.ts';
 
-let f: Awaited<ReturnType<typeof pressKitServices>>;
+const ADMIN = 'did:plc:admin';
+
+const DJ = 'did:plc:dj';
+
+/** The services, as `f.t`. */
+const services = async () => ({ t: await createTestServices({ admins: [ADMIN], capable: [ADMIN, DJ] }) });
+
+let f: Awaited<ReturnType<typeof services>>;
 
 beforeEach(async () => {
-	f = await pressKitServices();
+	f = await services();
 });
 
 afterEach(async () => {
@@ -61,7 +68,7 @@ const publishSet = (rkey: string, fields: JsonRecord = {}): Promise<StrongRef> =
 			location: { $type: 'community.lexicon.location.address', country: 'DE', locality: 'Berlin' },
 			tracks: [
 				{
-					title: 'Night Bus',
+					trackName: 'Night Bus',
 					artists: [{ artistName: 'Ferrule', artistMbId: '1b4f1c3e-0000-4000-8000-000000000001' }]
 				},
 				{ unidentified: true }
@@ -108,6 +115,14 @@ it("shows a DJ's set under their handle, with its head and structured data for s
 });
 
 it('names the event a set was part of, when the directory keeps it', async () => {
+	// The directory keeps the calendar events of DJs with a profile.
+	await f.t.profiles.save(await f.t.viewer(DJ), {
+		basics: { name: 'Neon Tide' },
+		performer: {},
+		avatar: 'keep',
+		swap: null
+	});
+
 	const event = await f.t.net.client(DJ).putRecord({
 		collection: CALENDAR_EVENT,
 		rkey: '3kevent',
@@ -121,35 +136,28 @@ it('names the event a set was part of, when the directory keeps it', async () =>
 	expect(await (await setPage('3kelse').loadData<PageServerData>(load)).event).toBeNull();
 });
 
-it("links the mixes on the DJ's active projects that record the set, and their tracklists", async () => {
+it("links the mixes on the DJ's profile that record the set", async () => {
 	const set = await publishSet('3kset');
-	const tracklist = { bytes: new TextEncoder().encode(JSON.stringify(sampleReport)), mimeType: 'application/json' };
 
-	const updated = await f.t.projectAdmin.update({
-		actor: await f.t.viewer(ADMIN),
-		project: f.project,
-		profile: {
-			...f.project.profile,
-			mixes: [
-				{ title: 'Late Room', url: 'https://mixes.test/late-room' },
-				{ title: 'Warehouse', url: 'https://mixes.test/warehouse', set },
-				{ title: 'Warehouse (radio edit)', url: 'https://mixes.test/radio', set }
-			]
-		},
-		tracklists: [tracklist, tracklist]
+	const mixes = [
+		{ title: 'Late Room', url: 'https://mixes.test/late-room' },
+		{ title: 'Warehouse', url: 'https://mixes.test/warehouse', set }
+	];
+
+	// Only a listed DJ's sets can be linked.
+	await listedDj(f.t, ADMIN, DJ, { name: 'Neon Tide', handle: 'dj.test' });
+	await f.t.profiles.save(await f.t.viewer(DJ), {
+		basics: { name: 'Neon Tide', location: BERLIN },
+		performer: { mixes },
+		avatar: 'keep',
+		swap: (await f.t.profiles.get(DJ))!.cid
 	});
 
 	const data = await setPage('3kset').loadData<PageServerData>(load);
-	const project = { slug: f.project.slug, name: 'Neon Tide' };
 
 	expect(await data.mixes).toEqual([
-		{ title: 'Warehouse', url: 'https://mixes.test/warehouse', project, report: 2 },
-		{ title: 'Warehouse (radio edit)', url: 'https://mixes.test/radio', project, report: null }
+		{ title: 'Warehouse', url: 'https://mixes.test/warehouse', performer: { name: 'Neon Tide', href: '/@dj.test' } }
 	]);
-
-	// A hidden project's page doesn't open for visitors, so the set doesn't point there.
-	await f.t.projectAdmin.setStatus({ actor: await f.t.viewer(ADMIN), project: updated, status: 'hidden' });
-	expect(await (await setPage('3kset').loadData<PageServerData>(load)).mixes).toEqual([]);
 });
 
 it('sends a DID or a handle written another way to the set at the canonical address, keeping the query', async () => {

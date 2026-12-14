@@ -121,6 +121,8 @@
 
 <Story name="Menu while editing a draft, phone, light" args={{ phase: 'edit', status: 'draft', dirty: true, menu: true }} globals={phone} beforeEach={light} play={press('Discard')} />
 
+<Story name="Menu while editing a draft, nothing changed, phone, light" args={{ phase: 'edit', status: 'draft', dirty: false, menu: true }} globals={phone} beforeEach={light} play={press('Done')} />
+
 <Story name="Staff, view" args={{ role: 'staff', status: 'unlisted', menu: true }} globals={desktop} />
 
 <Story name="Staff, view, phone, light" args={{ role: 'staff', status: 'unlisted', menu: true }} globals={phone} beforeEach={light} play={async ({ canvasElement }) => {

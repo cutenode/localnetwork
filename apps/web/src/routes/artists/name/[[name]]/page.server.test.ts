@@ -24,9 +24,9 @@ beforeEach(async () => {
 			kind: 'club',
 			venue: 'Halle Nord',
 			tracks: [
-				{ title: 'Night Bus', artist: 'Ferrule' },
+				{ trackName: 'Night Bus', artist: 'Ferrule' },
 				{
-					title: 'Dawn Chorus',
+					trackName: 'Dawn Chorus',
 					artist: 'Ostgut Ton',
 					artists: [{ artistName: 'Ostgut Ton', artistMbId: `mbid:${MBID}` }]
 				}

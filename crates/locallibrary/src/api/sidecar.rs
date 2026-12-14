@@ -22,18 +22,22 @@ pub enum RequestId {
     String(String),
 }
 
-/// No parameters (any object is accepted).
+/// No parameters: `{}`, or none.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct NoParams {}
 
 /// `*.apply` by the id of the plan `*.plan` returned: applies exactly that plan, once.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ApplyPlan {
     pub plan_id: String,
 }
 
-/// Accepted by every method that writes (with its other parameters).
+/// Accepted by every method that writes, with its other parameters (the contract lists it with
+/// each method's own).
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct WriteOptions {
     /// Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.
     #[serde(default)]
@@ -65,6 +69,7 @@ pub struct VersionInfo {
 
 /// `$/cancel`: stop a running request at its next safe point.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct CancelRequest {
     /// The request's id (a notification, which has none, can't be cancelled).
     #[serde(default)]
@@ -93,6 +98,7 @@ pub struct JobInfo {
 
 /// `events.subscribe`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Subscribe {
     /// Event kinds (`drive.attached`) or groups (`drive`, `store`, `job`, `watch`); empty: all.
     #[serde(default)]
@@ -119,6 +125,7 @@ pub struct Unsubscribed {
 
 /// `watch.start`'s parameters (see [`super::WatchOptions`]).
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct StartWatch {
     /// Pull drives that hold changes the store lacks.
     #[serde(default)]
@@ -141,6 +148,7 @@ pub struct WatchStarted {
 
 /// `watch.stop`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct StopWatch {
     /// Stop what it's doing too, instead of letting it finish.
     #[serde(default)]
@@ -155,6 +163,7 @@ pub struct WatchStopped {
 
 /// `shutdown`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Shutdown {
     /// Cancel running requests instead of waiting for them.
     #[serde(default)]
@@ -163,6 +172,7 @@ pub struct Shutdown {
 
 /// `store.gc` with a request (rather than a `plan_id`).
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct GcRequest {
     /// Say what would go, without deleting it.
     #[serde(default)]
@@ -171,6 +181,7 @@ pub struct GcRequest {
 
 /// `rpc.describe`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct DescribeRequest {
     /// One method; default every method.
     #[serde(default)]

@@ -79,7 +79,7 @@ fn only_built_in_plugins_add_cli_commands() {
     .unwrap();
     m.validate(true).unwrap();
     let e = m.validate(false).unwrap_err().to_string();
-    assert_eq!(e, "contributes.commands[0].cli: only plugins locallibrary ships add CLI commands");
+    assert_eq!(e, cli_refused("contributes.commands[0].cli", "demo", "import"));
 }
 
 #[test]
@@ -106,7 +106,61 @@ fn only_built_in_plugins_give_operations_a_cli_place() {
     m.validate(true).unwrap();
     assert_eq!(m.contributes.operations[0].cli.as_deref(), Some("playlist import"));
     let e = m.validate(false).unwrap_err().to_string();
-    assert_eq!(e, "contributes.operations[0].cli: only plugins locallibrary ships add CLI commands");
+    assert_eq!(e, cli_refused("contributes.operations[0].cli", "demo", "import"));
+}
+
+/// Each rule a manifest breaks is listed, in the order they're checked, and `validate` answers
+/// the first.
+#[test]
+fn every_rule_a_manifest_breaks_is_listed() {
+    let mut m = Manifest::parse(ECHO).unwrap();
+    m.version = "one".into();
+    m.capabilities.push(Capability::LibraryDeleteUnbacked);
+    m.contributes.commands[0].cli = Some("say".into());
+    let problems: Vec<String> = m.problems(false).iter().map(ToString::to_string).collect();
+    assert_eq!(problems.len(), 3, "{problems:?}");
+    assert!(problems[0].starts_with("version: "), "{problems:?}");
+    let unbacked =
+        format!("capabilities[{}]: only plugins locallibrary ships delete without a backup", m.capabilities.len() - 1);
+    assert_eq!(problems[1], unbacked);
+    let name = &m.contributes.commands[0].name;
+    assert_eq!(problems[2], cli_refused("contributes.commands[0].cli", &m.id, name));
+    assert_eq!(m.validate(false).unwrap_err().to_string(), problems[0]);
+}
+
+/// Any valid third-party manifest given some of these mistakes has each listed, in the order
+/// they're checked, and nothing else.
+#[hegel::test(test_cases = 60)]
+fn prop_every_mistake_a_manifest_has_is_listed(tc: TestCase) {
+    let mut m = manifest(&tc, false);
+    let mut expected = Vec::new();
+    if tc.draw(gs::booleans()) {
+        m.name = " ".into();
+        expected.push("name".to_string());
+    }
+    if tc.draw(gs::booleans()) {
+        m.version = "one".into();
+        expected.push("version".into());
+    }
+    if tc.draw(gs::booleans()) {
+        m.protocol = "^9".into();
+        expected.push("protocol".into());
+    }
+    if tc.draw(gs::booleans()) {
+        expected.push(format!("capabilities[{}]", m.capabilities.len()));
+        m.capabilities.push(Capability::LibraryDeleteUnbacked);
+    }
+    let found: Vec<String> = (m.problems(false).into_iter())
+        .map(|e| match e {
+            ManifestError::Invalid { at, .. } => at,
+            ManifestError::Parse(e) => panic!("{e}"),
+        })
+        .collect();
+    assert_eq!(found, expected);
+    assert_eq!(
+        m.validate(false).err().map(|e| e.to_string().split(':').next().unwrap().to_string()),
+        expected.first().cloned()
+    );
 }
 
 #[test]
@@ -2011,12 +2065,23 @@ fn inline(value: &Value) -> String {
     }
 }
 
-/// Where the first place on the command line is, in the order they're checked.
+/// What a third-party plugin is told of the first place on the command line, in the order
+/// they're checked.
 fn first_cli(m: &Manifest) -> Option<String> {
     let c = &m.contributes;
-    let commands = c.commands.iter().map(|x| x.cli.is_some()).enumerate().map(|(i, has)| ("commands", i, has));
-    let operations = c.operations.iter().map(|x| x.cli.is_some()).enumerate().map(|(i, has)| ("operations", i, has));
-    commands.chain(operations).find(|(_, _, has)| *has).map(|(kind, i, _)| format!("contributes.{kind}[{i}].cli"))
+    let commands = c.commands.iter().map(|x| (&x.name, x.cli.is_some())).enumerate().map(|(i, x)| ("commands", i, x));
+    let operations =
+        c.operations.iter().map(|x| (&x.name, x.cli.is_some())).enumerate().map(|(i, x)| ("operations", i, x));
+    let (kind, i, (name, _)) = commands.chain(operations).find(|(_, _, (_, has))| *has)?;
+    Some(cli_refused(&format!("contributes.{kind}[{i}].cli"), &m.id, name))
+}
+
+/// What a third-party plugin `id` is told of a place on the command line, `at`, for `name`.
+fn cli_refused(at: &str, id: &str, name: &str) -> String {
+    format!(
+        "{at}: only plugins locallibrary ships get a command of their own: leave cli out, and it runs as \
+         `locallibrary {id} {name}`"
+    )
 }
 
 /// Any manifest that keeps the rules validates, reads back as it was written from TOML and from
@@ -2035,9 +2100,7 @@ fn prop_a_drawn_manifest_is_valid_and_reads_back_as_it_was_written(tc: TestCase)
     assert!(jsonschema::validator_for(&schema).unwrap().is_valid(&json), "{json}");
     match first_cli(&m) {
         None => assert_eq!(problem_with(&m, false), ""),
-        Some(at) => {
-            assert_eq!(problem_with(&m, false), format!("{at}: only plugins locallibrary ships add CLI commands"));
-        }
+        Some(refused) => assert_eq!(problem_with(&m, false), refused),
     }
 }
 
@@ -2332,11 +2395,7 @@ fn refused_saying_where(tc: &TestCase, mistake: &str) {
             match mistake {
                 "cli" => {
                     places[i].1.get_or_insert_with(|| "added-place".into());
-                    let at = first_cli(&m).unwrap();
-                    return assert_eq!(
-                        problem_with(&m, false),
-                        format!("{at}: only plugins locallibrary ships add CLI commands")
-                    );
+                    return assert_eq!(problem_with(&m, false), first_cli(&m).unwrap());
                 }
                 "cli place" => {
                     let word = tc.draw(gs::from_regex("[a-z]{1,3}"));

@@ -20,7 +20,7 @@
 </script>
 
 {#snippet act(thread: BookingListThread, fallback = '')}
-	{#if thread.project}{thread.project.name}{:else if actsPending}<span class="inline-block h-3 w-20 rounded-md bg-well motion-safe:animate-pulse"></span>{:else}{fallback}{/if}
+	{#if thread.performer}{thread.performer.name}{:else if actsPending}<span class="inline-block h-3 w-20 rounded-md bg-well motion-safe:animate-pulse"></span>{:else}{fallback}{/if}
 {/snippet}
 
 <ul class="card divide-y divide-line overflow-hidden" aria-busy={loading > 0 || undefined}>
@@ -33,7 +33,7 @@
 	{#each threads as thread (thread.space)}
 		{@const role = thread.participants.find((person) => person.did === viewer)?.role}
 		{@const isBooked = isBookedSide(role)}
-		{@const hasAct = thread.project || actsPending}
+		{@const hasAct = thread.performer || actsPending}
 		{@const ago = timeAgo(thread.lastActivityAt)}
 		{@const said = thread.lastAuthor === viewer ? `you wrote ${ago}` : ago}
 		{@const mark = bookingMark(thread, group, role)}

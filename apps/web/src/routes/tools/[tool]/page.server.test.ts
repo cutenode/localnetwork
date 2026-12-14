@@ -35,19 +35,18 @@ const locallibraryPage = (viewer: typeof PAT | null = null) =>
 
 const publishingHtml = (data: PageServerData) => data.sections.find((section) => section.title === 'Publishing')!.html;
 
-it('says what publishing asks for: the record types the permission set lets it write, and which of them it deletes', async () => {
+it('says what publishing asks for: the record types the permission set lets it write and delete', async () => {
 	const repo = publishing.defs.main.permissions.filter((permission) => permission.resource === 'repo');
-	const numbers = ['zero', 'one', 'two', 'three', 'four', 'five', 'six'];
+	const numbers = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'];
 
-	const deletes = repo
-		.filter((permission) => permission.action?.includes('delete'))
+	const undeletable = repo
+		.filter((permission) => !permission.action?.includes('delete'))
 		.map(({ collection }) => collection![0]);
 
 	const html = publishingHtml(await locallibraryPage());
 
-	expect(html).toContain(`create and replace ${numbers[repo.length]} kinds of record`);
-	expect(deletes).toEqual(['computer.localnetwork.dj.set', 'computer.localnetwork.dj.recording']);
-	expect(html).toContain('to delete sets and their recordings');
+	expect(undeletable).toEqual([]);
+	expect(html).toContain(`create, replace and delete ${numbers[repo.length]} kinds of record`);
 	expect(html).toContain('to upload a set&#39;s recording');
 	expect(html).toContain('href="/tools/locallibrary/docs/account#publishing"');
 });

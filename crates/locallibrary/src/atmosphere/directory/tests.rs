@@ -53,15 +53,6 @@ fn the_directory_is_local_networks_unless_named() {
     crate::testing::directory_on_this_thread(None);
 }
 
-/// locallibrary reads the HappyView the website does: HappyView only answers the host its own
-/// `PUBLIC_URL` names, so the two can't be on different hosts.
-#[test]
-fn the_directory_is_the_one_the_website_reads() {
-    let railway = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.railway/railway.ts");
-    let deployed = std::fs::read_to_string(railway).unwrap();
-    assert!(deployed.contains(&format!("HAPPYVIEW_URL: '{HAPPYVIEW_URL}'")), "{HAPPYVIEW_URL} isn't the website's");
-}
-
 /// A website's service DID is did:web of its host, with its port when it has one.
 #[test]
 fn a_website_goes_by_its_hosts_did_web() {
@@ -199,6 +190,20 @@ fn prop_a_read_from_a_directory_nobody_answers_at_says_so(tc: hegel::TestCase) {
     let text = err.to_string();
     assert!(text.starts_with("couldn't reach Local Network's directory ("), "{text}");
     assert!(!text.contains('\n'), "{text}");
+}
+
+/// A directory that answers every page with another one is read for [`MOST_PAGES`] pages, no more,
+/// and what they held is kept.
+#[test]
+fn a_directory_that_never_stops_paging_is_read_so_far() {
+    let page = |i: usize| {
+        let record = json!({ "uri": format!("at://did:plc:abc/x/{i}"), "cid": "bafy", "value": {} });
+        answer("200 OK", json!({ "records": [record], "cursor": format!("c{i}") }).to_string().as_bytes())
+    };
+    let (directory, got) = server((0..=MOST_PAGES).map(page).collect());
+    at(&directory);
+    assert_eq!(list_records("did:plc:abc", "x").unwrap().len(), MOST_PAGES);
+    assert_eq!(got.load(Ordering::SeqCst), MOST_PAGES);
 }
 
 /// Asked once it's done, or for a session that may not ask, nothing goes out: the second says why

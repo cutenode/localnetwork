@@ -71,10 +71,20 @@
 	--text-heading--line-height: 1.2;
 	--text-heading--letter-spacing: -0.01em;
 	--text-heading--font-weight: 400;
+	/* The header's wordmark and links, set in the title face, the same size on every screen. */
+	--text-nav: 1.0625rem;
+	/* The initials on the biggest Monogram, a project page's stand-in photo: monogram on a phone, monogram-lg above. */
+	--text-monogram: 1.75rem;
+	--text-monogram-lg: 2.5rem;
 	--text-title: clamp(1.75rem, 3.4vw, 3rem);
 	--text-title--line-height: 1.02;
 	--text-title--letter-spacing: -0.03em;
 	--text-title--font-weight: 900;
+	/* A page's own title, the Style lab's page heading: one size for every page, Tools included. */
+	--text-page: clamp(2.2rem, 4vw, 3.2rem);
+	--text-page--line-height: 0.98;
+	--text-page--letter-spacing: -0.03em;
+	--text-page--font-weight: 900;
 	--text-display: clamp(2rem, 4.8vw, 3.875rem);
 	--text-display--line-height: 0.98;
 	--text-display--letter-spacing: -0.035em;
@@ -212,6 +222,10 @@
 
 /* The type scale's display steps carry their faces, so a class names a size and its face together. */
 @utility text-display {
+	font-family: var(--font-title);
+	font-stretch: 125%;
+}
+@utility text-page {
 	font-family: var(--font-title);
 	font-stretch: 125%;
 }

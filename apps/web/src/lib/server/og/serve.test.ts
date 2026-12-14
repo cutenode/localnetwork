@@ -77,7 +77,7 @@ describe('the card server', () => {
 	});
 
 	it("sends a paused card to the site's card, not kept, so the card comes back once drawing does", () => {
-		const paused = sendToSiteCard(silentLogger, '/og/project/neon-tide/bafy.png');
+		const paused = sendToSiteCard(silentLogger, '/og/dj/did:plc:dj/bafy.png');
 
 		expect(paused.status).toBe(302);
 		expect(paused.headers.get('location')).toBe('/og/site.png');

@@ -1,17 +1,19 @@
-import { beforeEach, describe, expect, it } from 'internal.test';
-import { deliver, type JsonObject, mistyped, property, publishProject } from '../../../lib/record-testing';
+import { describe, expect, it } from 'internal.test';
+import { deliver, type JsonObject, mistyped, property, ROOT } from '../../../lib/record-testing';
 
 const SHOW = 'computer.localnetwork.show';
 
 const BERLIN = { latE6: 52_520_000, lngE6: 13_405_000 };
 
-let project = '';
+/** An act's performer URI: the root's listing of it. */
+const ACT = `at://${ROOT}/computer.localnetwork.listing/3kact`;
 
-let fake = '';
+/** `did`'s performer URI as a DJ: their profile. */
+const profile = (did: string) => `at://${did}/computer.localnetwork.profile/self`;
 
-/** A show of `project` by `did`, with `fields` over the defaults. */
+/** A show by `did` of their own profile, with `fields` over the defaults. */
 const show = (did: string, fields: JsonObject = {}): JsonObject => ({
-	project,
+	performer: profile(did),
 	event: { uri: `at://${did}/community.lexicon.calendar.event/3kevent`, cid: 'bafyreievent' },
 	name: 'Tidal Hours',
 	startsAt: '2027-05-01T20:00:00Z',
@@ -25,13 +27,7 @@ const announce = async (did: string, rkey: string, fields: JsonObject = {}) =>
 	(await deliver(SHOW, did, rkey, show(did, fields))).kept;
 
 describe('show record script', () => {
-	beforeEach(async () => {
-		project = await publishProject('3kproject', ['did:plc:dj']);
-		// A project in someone else's repo doesn't make its managers count.
-		fake = await publishProject('3kfake', ['did:plc:faker'], 'did:plc:stranger');
-	});
-
-	it('should keep shows by managers of the project they name, with only what listings read', async () => {
+	it("should keep a DJ's shows of their own profile, with only what listings read", async () => {
 		// Act
 		const kept = await announce('did:plc:dj', '3kkept', {
 			venue: 'Halle Nord',
@@ -44,7 +40,7 @@ describe('show record script', () => {
 
 		// Assert
 		expect(kept).toEqual({
-			project,
+			performer: profile('did:plc:dj'),
 			event: { uri: 'at://did:plc:dj/community.lexicon.calendar.event/3kevent', cid: 'bafyreievent' },
 			name: 'Tidal Hours',
 			startsAt: '2027-05-01T20:00:00Z',
@@ -57,17 +53,21 @@ describe('show record script', () => {
 		});
 	});
 
-	it("should skip shows by anyone but the managers of the root's project they name", async () => {
+	it("should skip shows of anyone but their author, and the root's shows", async () => {
 		// Act
 		const kept = [
-			await announce('did:plc:faker', '3kfaker', { project: fake }),
-			await announce('did:plc:dj', '3kelsewhere', { project: fake }),
-			await announce('did:plc:nobody', '3knobody'),
-			await announce('did:plc:dj', '3kodd', { project: 7 })
+			await announce('did:plc:faker', '3kfaker', { performer: profile('did:plc:dj') }),
+			await announce(ROOT, '3kact', { performer: ACT }),
+			await announce('did:plc:dj', '3kact', { performer: ACT }),
+			await announce('did:plc:dj', '3kforeign', { performer: 'at://did:plc:dj/computer.localnetwork.listing/3kact' }),
+			await announce(ROOT, '3kroot', { performer: profile(ROOT) }),
+			await announce(ROOT, '3kelsewhere', { performer: 'at://did:plc:stranger/computer.localnetwork.listing/3kact' }),
+			await announce('did:plc:dj', '3kother', { performer: 'at://did:plc:dj/computer.localnetwork.profile/other' }),
+			await announce('did:plc:dj', '3kodd', { performer: 7 })
 		];
 
 		// Assert
-		expect(kept).toEqual([null, null, null, null]);
+		expect(kept).toEqual(kept.map(() => null));
 	});
 
 	it("should skip shows the listings can't read", async () => {
@@ -149,7 +149,7 @@ describe('show record script', () => {
 			(stored, given) =>
 				expect(
 					mistyped(stored, given, {
-						project: 'string',
+						performer: 'string',
 						event: 'object',
 						name: 'string',
 						startsAt: 'string',

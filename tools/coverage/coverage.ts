@@ -5,13 +5,17 @@
 //
 //   node tools/coverage/cli.ts report <coverage.json>   warns of a crate under its floor, or with none
 //   node tools/coverage/cli.ts ratchet <coverage.json>  raises the floors of the crates the run measured to
-//                                                       just under its numbers, and keeps the rest
+//                                                       just under its numbers, keeps the rest, and
+//                                                       prints each floor it raised
 //   node tools/coverage/cli.ts patch <lcov.info> ...    the lines the branch changes, against patch.json
+//   node tools/coverage/cli.ts totals <coverage.json>   the workspace's totals against the thresholds in
+//                                                       .cargo/config.toml, failing on a miss
 //
 // <coverage.json> is cargo-llvm-cov's JSON summary (`cargo coverage --json --summary-only`), which
-// locallibrary-ci.yml's coverage job writes. A crate is the folder of its manifest: apps/<name>,
+// locallibrary-ci.yml's coverage and Hegel coverage jobs write. A crate is the folder of its manifest: apps/<name>,
 // crates/<name>, plugins/<name> or vendor/<name>. Floors are in tools/coverage/floors.json.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import type { Outcome } from '../outcome.ts';
 import { patch } from './patch.ts';
 
 export const METRICS = ['lines', 'functions', 'regions'] as const;
@@ -28,6 +32,8 @@ export type Report = { data: { files: { filename: string; summary: Record<Metric
 export type Floors = { $schema: string; floors: Record<string, Percents> };
 
 const FLOORS = 'tools/coverage/floors.json';
+
+const CONFIG = '.cargo/config.toml';
 
 // How far under a run's percentage `ratchet` sets a floor: llvm-cov's counts move a little between
 // runs of the same code (a child process killed while it writes its profile).
@@ -121,12 +127,61 @@ export function ratcheted(measured: Map<string, Percents>, floors: Floors['floor
 	return Object.fromEntries(Object.entries(merged).sort(([a], [b]) => a.localeCompare(b)));
 }
 
+/** One line for each floor `ratcheted` raised or added, as `<crate>: <metric> <old> to <new>`. */
+function raises(before: Floors['floors'], after: Floors['floors']): string[] {
+	return Object.entries(after).flatMap(([crate, percents]) =>
+		METRICS.flatMap((metric) => {
+			const old = before[crate]?.[metric];
+
+			if (percents[metric] === old) return [];
+
+			return [`${crate}: ${metric} ${old === undefined ? 'no floor' : `${old}%`} to ${percents[metric]}%`];
+		})
+	);
+}
+
 // SAFETY: the report is cargo-llvm-cov's own JSON export, and floors.json follows floors.schema.json
 // (tools/schemas/schemas.test.ts checks it).
 const readJson = <T>(path: string) => JSON.parse(readFileSync(path, 'utf8')) as T;
 
-/** What a command prints, and whether it passed. */
-export type Outcome = { lines: string[]; ok: boolean };
+/** The part of cargo-llvm-cov's JSON summary `totals` reads. */
+export type Totals = { data: { totals: Record<Metric, Count> }[] };
+
+/** The workspace-wide thresholds: the `--fail-under-*` flags of the `coverage` alias in .cargo/config.toml. */
+export function thresholds(config: string): Map<Metric, number> {
+	const alias = /^coverage = "(.*)"$/m.exec(config)?.[1] ?? '';
+
+	return new Map(
+		[...alias.matchAll(/--fail-under-(lines|functions|regions) (\S+)/g)].map(([, metric, floor]) => [
+			// SAFETY: the pattern only matches a metric's name.
+			metric as Metric,
+			Number(floor)
+		])
+	);
+}
+
+/**
+ * The totals against the thresholds, one line each, and an error for each miss. cargo-llvm-cov exits 1
+ * under a threshold without saying which, so this names it.
+ */
+export function checkTotals(report: Totals, floors: Map<Metric, number>): Outcome {
+	if (floors.size === 0) {
+		return { lines: [`::error title=Coverage threshold::no --fail-under-* in ${CONFIG}'s coverage alias`], ok: false };
+	}
+
+	const checked = [...floors].map(([metric, floor]) => {
+		const count = report.data.reduce((sum, { totals }) => sum + totals[metric].count, 0);
+		const covered = report.data.reduce((sum, { totals }) => sum + totals[metric].covered, 0);
+		// As cargo-llvm-cov reckons it (get_coverage_percent in its src/json.rs): nothing to cover is 0%.
+		const percent = count === 0 ? 0 : (100 * covered) / count;
+		const missed = percent < floor;
+		const comparison = `${metric} ${percent.toFixed(4)}% ${missed ? '<' : '>='} floor ${floor}% (${covered} of ${count})`;
+
+		return { line: missed ? `::error title=Coverage threshold::${comparison}` : comparison, missed };
+	});
+
+	return { lines: checked.map(({ line }) => line), ok: !checked.some(({ missed }) => missed) };
+}
 
 /** Runs a command and gives the lines to print and whether it passed. */
 export function run(args: string[]): Outcome {
@@ -134,17 +189,24 @@ export function run(args: string[]): Outcome {
 
 	if (command === 'patch') return patch(args.slice(1));
 
-	if (report === undefined || extra.length > 0 || (command !== 'report' && command !== 'ratchet')) {
-		return { lines: ['usage: cli.ts report|ratchet <coverage.json>'], ok: false };
+	const known = command === 'report' || command === 'ratchet' || command === 'totals';
+
+	if (report === undefined || extra.length > 0 || !known) {
+		return { lines: ['usage: cli.ts report|ratchet|totals <coverage.json>'], ok: false };
 	}
+
+	if (command === 'totals') return checkTotals(readJson<Totals>(report), thresholds(readFileSync(CONFIG, 'utf8')));
 
 	const measured = byCrate(readJson<Report>(report));
 	const floors = readJson<Floors>(FLOORS);
 
 	if (command === 'ratchet') {
-		writeFileSync(FLOORS, `${JSON.stringify({ ...floors, floors: ratcheted(measured, floors.floors) }, null, '\t')}\n`);
+		const raised = ratcheted(measured, floors.floors);
+		const changes = raises(floors.floors, raised);
 
-		return { lines: [`wrote ${FLOORS}`], ok: true };
+		writeFileSync(FLOORS, `${JSON.stringify({ ...floors, floors: raised }, null, '\t')}\n`);
+
+		return { lines: [...(changes.length > 0 ? changes : ['no floor raised']), `wrote ${FLOORS}`], ok: true };
 	}
 
 	return { lines: problems(measured, floors.floors).map((problem) => `::warning title=Coverage floor::${problem}`), ok: true };

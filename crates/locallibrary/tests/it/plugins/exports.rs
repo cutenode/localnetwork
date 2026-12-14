@@ -71,14 +71,14 @@ fn an_export_names_what_its_exporter_writes_out() {
     let set = || Some("Friday".to_string());
     assert_eq!(e("sheet", ExportSource::default()), "Set sheet writes out a set: say which");
     assert_eq!(e("mixsheet", ExportSource::default()), "Mix sheet writes out a mix: say which");
-    assert_eq!(e("m3u", ExportSource::default()), "M3U playlist writes out a drive's library: say which");
+    assert_eq!(e("echo-m3u", ExportSource::default()), "M3U playlist writes out a drive's library: say which");
     let drive = |more: ExportSource| ExportSource { drive: "USB".into(), ..more };
     assert_eq!(
-        e("m3u", drive(ExportSource { set: set(), ..ExportSource::default() })),
+        e("echo-m3u", drive(ExportSource { set: set(), ..ExportSource::default() })),
         "M3U playlist writes out a drive, not a set"
     );
     assert_eq!(
-        e("m3u", drive(ExportSource { mix: Some("m".into()), ..ExportSource::default() })),
+        e("echo-m3u", drive(ExportSource { mix: Some("m".into()), ..ExportSource::default() })),
         "M3U playlist writes out a drive, not a mix"
     );
     let lists = ExportSource { set: set(), playlists: vec!["Sets".into()], ..ExportSource::default() };
@@ -117,7 +117,7 @@ fn prop_an_export_writes_out_only_what_its_exporter_says(tc: hegel::TestCase) {
     SetBook { sets: vec![friday], ..SetBook::default() }.save(&f.store).unwrap();
     let tracks = common::library(&f.drive).tracks;
     let mix = report::save(&f.store, &crate::sets::report(&[(&tracks[0], 0.0, 0.9)], None)).unwrap();
-    let exporter = tc.draw(gs::sampled_from(vec!["m3u", "sheet", "mixsheet", "anysheet"]));
+    let exporter = tc.draw(gs::sampled_from(vec!["echo-m3u", "sheet", "mixsheet", "anysheet"]));
     let source = ExportSource {
         drive: tc.draw(gs::sampled_from(vec!["", "USB"])).into(),
         set: tc.draw(gs::optional(gs::sampled_from(vec!["Friday", "last", "3m2friday2222", "nope"]))).map(String::from),
@@ -130,7 +130,7 @@ fn prop_an_export_writes_out_only_what_its_exporter_says(tc: hegel::TestCase) {
     let planned = f.plugins.export_plan("echo", exporter, source.clone(), &output, Value::Null, store, &Ctx::silent());
 
     let (title, takes): (&str, &[&str]) = match exporter {
-        "m3u" => ("M3U playlist", &["drive"]),
+        "echo-m3u" => ("M3U playlist", &["drive"]),
         "sheet" => ("Set sheet", &["set"]),
         "mixsheet" => ("Mix sheet", &["mix"]),
         _ => ("Any sheet", &["drive", "set", "mix"]),
@@ -202,7 +202,8 @@ fn prop_an_exports_sizes_that_overflow_are_refused(tc: hegel::TestCase) {
     let sizes: Vec<u64> = tc.draw(gs::vecs(size).min_size(1).max_size(4));
     let out = f._dir.path().join("out");
     let source = ExportSource { drive: "USB".into(), ..ExportSource::default() };
-    let planned = f.plugins.export_plan("echo", "m3u", source, &out, json!({ "sizes": sizes }), None, &Ctx::silent());
+    let planned =
+        f.plugins.export_plan("echo", "echo-m3u", source, &out, json!({ "sizes": sizes }), None, &Ctx::silent());
     match sizes.iter().try_fold(0u64, |sum, &n| sum.checked_add(n)) {
         Some(total) => {
             let planned = planned.unwrap();
@@ -307,7 +308,7 @@ fn prop_an_export_that_cant_be_planned_or_written_fails_saying_why_case(tc: &heg
     let f = Fixture::new(|dir| vec![spec(dir, &manifest, &[])], Options::default());
     let dir = f._dir.path();
     let name = format!("{}.m3u", tc.draw(gs::from_regex("[a-z]{1,6}").fullmatch(true)));
-    let (mut exporter, mut output, mut options) = ("m3u", dir.join("out").join(&name), Value::Null);
+    let (mut exporter, mut output, mut options) = ("echo-m3u", dir.join("out").join(&name), Value::Null);
     let (mut source, mut store) = (ExportSource { drive: "USB".into(), ..ExportSource::default() }, Some(&f.store));
     let other = Store::open_or_init(dir.join("other")).unwrap();
     match exporting {

@@ -57,11 +57,11 @@
 {/snippet}
 
 <div class="container-page flex flex-col gap-8 py-10 sm:gap-10 sm:py-14">
-	<SectionHeader level={1} eyebrow="Shows" title="Upcoming shows" align="split" lede="Where DJs on Local Network play next, near you or from the DJs you follow." />
+	<SectionHeader level={1} title="Upcoming shows" />
 
 	<div class="grid items-start gap-6 lg:grid-cols-[18rem_minmax(0,1fr)] lg:gap-10">
 		<!-- Folded above the shows on a phone, always open beside them on a wide screen. -->
-		<details class="group card lg:sticky lg:top-20 lg:details-content:[content-visibility:visible]">
+		<details class="group card lg:sticky lg:top-below-header lg:details-content:[content-visibility:visible]">
 			<summary class="flex min-h-12 cursor-pointer list-none items-center gap-2 px-5 font-semibold lg:hidden [&::-webkit-details-marker]:hidden">
 				<span class="min-w-0 truncate">{place ? place.place : 'Pick a city'}</span>
 				<span class="ml-auto text-small font-normal text-muted group-open:hidden">Change</span>

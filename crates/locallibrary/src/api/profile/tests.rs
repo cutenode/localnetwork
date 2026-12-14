@@ -54,8 +54,8 @@ fn the_collection_on_this_computer_is_the_one_counted() {
     let kinds = |v: &ProfileView| v.report.sources.iter().map(|s| s.kind).collect::<Vec<_>>();
     let v = read(&ProfileRequest::default()).unwrap();
     assert_eq!(kinds(&v), ["collection"]);
-    assert_eq!(v.report.collection.tracks, 3, "the deleted track isn't counted");
-    assert_eq!(v.report.collection.playlists, 2);
+    assert_eq!(v.report.library.tracks, 3, "the deleted track isn't counted");
+    assert_eq!(v.report.library.playlists, 2);
     assert_eq!(v.report.energy.as_ref().map(|e| e.tracks), Some(1), "analysis read from rekordbox's share folder");
     let no_analysis = read(&ProfileRequest { no_analysis: true, ..Default::default() }).unwrap();
     assert!(no_analysis.report.energy.is_none());
@@ -66,11 +66,11 @@ fn the_collection_on_this_computer_is_the_one_counted() {
     let both = read(&ProfileRequest::default()).unwrap();
     assert_eq!(kinds(&both), ["collection", "drive"]);
     assert_eq!(both.report.sources[1].tracks, on_drive);
-    assert_eq!(both.report.collection.tracks, 3, "the drive's tracks aren't the collection");
+    assert_eq!(both.report.library.tracks, 3, "the drive's tracks aren't the collection");
 
     let named = read(&ProfileRequest { drives: vec![drive.display().to_string()], ..Default::default() }).unwrap();
     assert_eq!(kinds(&named), ["drive"]);
-    assert_eq!(named.report.collection.tracks, on_drive);
+    assert_eq!(named.report.library.tracks, on_drive);
 
     std::fs::remove_dir_all(&drive).unwrap();
     let err = read(&ProfileRequest { no_collection: true, ..Default::default() }).unwrap_err();
@@ -94,7 +94,7 @@ fn a_collection_that_wont_open_leaves_the_drives_to_count() {
     let v = profile(None, &ProfileRequest { no_analysis: true, ..Default::default() }, &Ctx::silent()).unwrap();
     assert_eq!(v.report.sources.iter().map(|s| s.kind).collect::<Vec<_>>(), ["drive"]);
     let on_drive = crate::pdb::read_library(&drive.join(crate::paths::EXPORT_PDB)).unwrap().tracks.len();
-    assert_eq!(v.report.collection.tracks, on_drive);
+    assert_eq!(v.report.library.tracks, on_drive);
     let named = format!("rekordbox's collection ({}): ", db.display());
     assert!(v.report.warnings.iter().any(|w| w.starts_with(&named)), "{:?}", v.report.warnings);
     unsafe { std::env::remove_var(loclib_rekordbox_db::masterdb::PATH_ENV) };

@@ -8,6 +8,11 @@ use serde_json::json;
 use super::*;
 use crate::settings::{Category, SCHEMA};
 
+/// The documents from other authorities, as the tests read them (`.cargo/config.toml`).
+fn network_documents_kept() -> Vec<Value> {
+    network::NETWORK.iter().map(|nsid| network::document(nsid).unwrap()).collect()
+}
+
 /// Every definition reachable from `v`, checked for what [`check`] understands.
 fn walk(nsid: &str, v: &Value, at: &str, problems: &mut Vec<String>) {
     let known = ["record", "object", "ref", "union", "string", "integer", "boolean", "array", "blob", "unknown"];
@@ -36,7 +41,7 @@ fn walk(nsid: &str, v: &Value, at: &str, problems: &mut Vec<String>) {
                 .chain(v["refs"].as_array().into_iter().flatten().map(|r| r.as_str().unwrap_or_default()));
             for r in refs {
                 let (doc, name) = target(nsid, r);
-                if def(&[], doc, name).is_none() {
+                if def(&network_documents_kept(), doc, name).is_none() {
                     problems.push(format!("{nsid} {at}: ref {r} doesn't resolve"));
                 }
             }
@@ -49,7 +54,8 @@ fn walk(nsid: &str, v: &Value, at: &str, problems: &mut Vec<String>) {
         "string"
             if v.get("format").is_some_and(|f| {
                 let bare = json!({ "type": "string", "format": f });
-                check(&[], nsid, &bare, &json!(""), at, 0).is_err_and(|e| e.contains("doesn't know the format"))
+                check(&network_documents_kept(), nsid, &bare, &json!(""), at, 0)
+                    .is_err_and(|e| e.contains("doesn't know the format"))
             }) =>
         {
             problems.push(format!("{nsid} {at}: format {}", v["format"]));
@@ -77,13 +83,18 @@ fn every_lexicon_parses_and_its_refs_resolve() {
     }
     assert!(problems.is_empty(), "{problems:#?}");
     for nsid in COLLECTIONS {
-        // locallibrary's own settings and keys, and the DJ records Local Network's tools share.
-        let ours = [SETTINGS, KEYBINDS].contains(&nsid);
+        // locallibrary's own settings, keys and locks, and the DJ records Local Network's tools share.
+        let ours = [SETTINGS, KEYBINDS, LOCK].contains(&nsid);
         let group = if ours { "computer.localnetwork.locallibrary." } else { "computer.localnetwork.dj." };
         assert!(nsid.starts_with(group), "{nsid}");
         let main = &document(nsid).unwrap()["defs"]["main"];
         assert_eq!(main["type"], "record", "{nsid}");
-        let key = if [SET, RECORDING].contains(&nsid) { "tid" } else { "literal:self" };
+        let key = match nsid {
+            SET | RECORDING => "tid",
+            // Keyed by a hash of the playlist's path, or by the lock's label.
+            PLAYLIST | LOCK => "any",
+            _ => "literal:self",
+        };
         assert_eq!(main["key"], key, "{nsid}");
     }
     // Every file in the folders locallibrary owns is one of the documents. The rest of the
@@ -105,7 +116,11 @@ fn every_lexicon_parses_and_its_refs_resolve() {
     }
     let documents = DOCUMENTS.iter().map(|(nsid, _)| path(nsid)).filter(|p| ours.iter().any(|d| p.starts_with(d)));
     assert_eq!(found, documents.collect());
-    assert_eq!(found.len(), 6, "settings and keybinds, and the DJ profile, set, recording and defs");
+    assert_eq!(
+        found.len(),
+        9,
+        "settings, keybinds and lock, and the DJ profile, set, recording, picks, playlist and defs"
+    );
 }
 
 #[test]
@@ -130,11 +145,19 @@ fn the_settings_lexicon_lists_every_setting_with_its_choices() {
 }
 
 #[test]
+fn the_profile_lexicon_lists_every_basis_as_written() {
+    use crate::profile::Basis;
+    let basis = &document(PROFILE).unwrap()["defs"]["main"]["record"]["properties"]["basis"];
+    let written = [Basis::Plays, Basis::History, Basis::Library].map(|b| serde_json::to_value(b).unwrap());
+    assert_eq!(basis["knownValues"], json!(written));
+}
+
+#[test]
 fn records_are_checked_strictly() {
     let ok = json!({
         "$type": SET,
         "date": "2026-10-03",
-        "tracks": [{ "title": "Glue", "artist": "Bicep", "bpmCentis": 12500, "key": "8A" }, { "unidentified": true }],
+        "tracks": [{ "trackName": "Glue", "artist": "Bicep", "bpmCentis": 12500, "key": "8A" }, { "unidentified": true }],
         "createdAt": "2026-10-04T09:30:00.000Z",
     });
     validate(SET, &ok).unwrap();
@@ -168,7 +191,7 @@ fn a_set_lists_objects_it_can_grow() {
             { "uri": "https://station.example/archive/2026-10-03" },
         ],
         "sources": [{ "kind": "history" }, { "kind": "mix" }],
-        "tracks": [{ "title": "Glue", "recordingMbId": "c1a3e5c0-7b5e-4d51-9d0e-3c8b1f1f8a2b", "key": "8A" }],
+        "tracks": [{ "trackName": "Glue", "recordingMbId": "mbid:c1a3e5c0-7b5e-4d51-9d0e-3c8b1f1f8a2b", "key": "8A" }],
         "createdAt": "2026-10-04T09:30:00.000Z",
     });
     validate(SET, &set).unwrap();
@@ -212,29 +235,39 @@ fn refs_to_other_documents_are_checked_there() {
     assert!(err(json!("London")).contains("location should be an object"));
 
     // From another document, the shared track, whose `#camelotKey` ref resolves in the shared
-    // document (the settings have no #camelotKey), and the profile's collection, whose counts
+    // document (the settings have no #camelotKey), and the profile's library, whose counts
     // are the shared document's.
     let track = json!({ "type": "ref", "ref": "computer.localnetwork.dj.defs#track" });
-    check(&[], SETTINGS, &track, &json!({ "title": "Glue", "key": "8A" }), "track", 0).unwrap();
-    assert!(check(&[], SETTINGS, &track, &json!({ "key": "8A9" }), "track", 0).is_ok(), "a key it doesn't know");
+    check(&network_documents_kept(), SETTINGS, &track, &json!({ "trackName": "Glue", "key": "8A" }), "track", 0)
+        .unwrap();
     assert!(
-        check(&[], SETTINGS, &track, &json!({ "key": "10AB" }), "track", 0)
+        check(&network_documents_kept(), SETTINGS, &track, &json!({ "key": "8A9" }), "track", 0).is_ok(),
+        "a key it doesn't know"
+    );
+    assert!(
+        check(&network_documents_kept(), SETTINGS, &track, &json!({ "key": "10AB" }), "track", 0)
             .unwrap_err()
             .contains("track.key is 4 bytes")
     );
     let partner = json!({ "type": "ref", "ref": "computer.localnetwork.dj.defs#partner" });
-    check(&[], PROFILE, &partner, &json!({ "name": "Ayla" }), "playedWith", 0).unwrap();
+    check(&network_documents_kept(), PROFILE, &partner, &json!({ "name": "Ayla" }), "playedWith", 0).unwrap();
     assert!(
-        check(&[], PROFILE, &partner, &json!({}), "playedWith", 0).unwrap_err().contains("playedWith is missing name")
+        check(&network_documents_kept(), PROFILE, &partner, &json!({}), "playedWith", 0)
+            .unwrap_err()
+            .contains("playedWith is missing name")
     );
-    let collection = json!({ "type": "ref", "ref": "computer.localnetwork.dj.profile#collection" });
+    let collection = json!({ "type": "ref", "ref": "computer.localnetwork.dj.profile#library" });
     let counts = json!({ "tracks": { "count": 3500 }, "playlists": { "atLeast": 5 } });
-    check(&[], SET, &collection, &counts, "collection", 0).unwrap();
+    check(&network_documents_kept(), SET, &collection, &counts, "collection", 0).unwrap();
     let bad = json!({ "tracks": { "count": -1 }, "playlists": {} });
-    assert!(check(&[], SET, &collection, &bad, "collection", 0).unwrap_err().contains("collection.tracks.count is -1"));
+    assert!(
+        check(&network_documents_kept(), SET, &collection, &bad, "collection", 0)
+            .unwrap_err()
+            .contains("collection.tracks.count is -1")
+    );
     let nowhere = json!({ "type": "ref", "ref": "community.lexicon.nowhere#place" });
     assert!(
-        check(&[], SET, &nowhere, &json!({}), "x", 0)
+        check(&network_documents_kept(), SET, &nowhere, &json!({}), "x", 0)
             .unwrap_err()
             .contains("unknown ref community.lexicon.nowhere#place")
     );
@@ -246,8 +279,9 @@ fn refs_to_other_documents_are_checked_there() {
 
 #[test]
 fn string_formats_are_checked() {
-    let fits =
-        |format: &str, s: &str| check(&[], SET, &json!({ "type": "string", "format": format }), &json!(s), "x", 0);
+    let fits = |format: &str, s: &str| {
+        check(&network_documents_kept(), SET, &json!({ "type": "string", "format": format }), &json!(s), "x", 0)
+    };
     let cases = [
         ("datetime", vec!["2026-10-04T09:30:00.000Z", "2026-10-04T09:30:00+01:00"], vec!["yesterday", "2026-10-04"]),
         (
@@ -295,7 +329,7 @@ fn nullable_fields_closed_enums_and_unknowns_are_checked() {
             "blob": { "type": "blob" },
         },
     });
-    let checked = |v: Value| check(&[], SET, &object, &v, "", 0);
+    let checked = |v: Value| check(&network_documents_kept(), SET, &object, &v, "", 0);
     checked(json!({ "note": null, "mood": "dark", "extra": { "any": 1 } })).unwrap();
     assert_eq!(checked(json!({ "mood": "grey" })).unwrap_err(), "mood can't be \"grey\"");
     assert_eq!(checked(json!({ "extra": 1 })).unwrap_err(), "extra should be an object");
@@ -305,7 +339,7 @@ fn nullable_fields_closed_enums_and_unknowns_are_checked() {
 
     // A closed union takes only the types it lists, and a local ref's type is `nsid#name`.
     let closed = json!({ "type": "union", "refs": ["#link", ADDRESS], "closed": true });
-    let checked = |v: Value| check(&[], SET, &closed, &v, "place", 0);
+    let checked = |v: Value| check(&network_documents_kept(), SET, &closed, &v, "place", 0);
     checked(json!({ "$type": format!("{SET}#link"), "uri": "https://station.example/" })).unwrap();
     checked(json!({ "$type": ADDRESS, "country": "GB" })).unwrap();
     assert_eq!(
@@ -315,7 +349,9 @@ fn nullable_fields_closed_enums_and_unknowns_are_checked() {
     assert_eq!(checked(json!({ "$type": "app.example.place" })).unwrap_err(), "place can't be a app.example.place");
     assert_eq!(checked(json!({ "$type": format!("{SET}#link") })).unwrap_err(), "place is missing uri");
     let nowhere = json!({ "type": "union", "refs": ["#nowhere"] });
-    let err = check(&[], SET, &nowhere, &json!({ "$type": format!("{SET}#nowhere") }), "place", 0).unwrap_err();
+    let err =
+        check(&network_documents_kept(), SET, &nowhere, &json!({ "$type": format!("{SET}#nowhere") }), "place", 0)
+            .unwrap_err();
     assert_eq!(err, "place: unknown ref #nowhere");
 }
 
@@ -350,7 +386,7 @@ fn prop_text_fits_when_its_bytes_graphemes_and_value_do(tc: hegel::TestCase) {
     let bytes_fit = min.is_none_or(|m| bytes >= m) && max.is_none_or(|m| bytes <= m);
     let graphemes_fit = graphemes.is_none_or(|m| count <= m);
     let listed = !closed || words.contains(&s.as_str());
-    match check(&[], SET, &schema, &json!(s), "x", 0) {
+    match check(&network_documents_kept(), SET, &schema, &json!(s), "x", 0) {
         Ok(()) => assert!(bytes_fit && graphemes_fit && listed, "{s:?} passed {schema}"),
         Err(e) if !bytes_fit => assert_eq!(e, format!("x is {bytes} bytes long, outside what the Lexicon allows")),
         Err(e) if !graphemes_fit => assert_eq!(e, format!("x is longer than {} graphemes", graphemes.unwrap())),
@@ -363,7 +399,7 @@ fn prop_text_fits_when_its_bytes_graphemes_and_value_do(tc: hegel::TestCase) {
 #[test]
 fn max_graphemes_counts_clusters_not_code_points() {
     let schema = json!({ "type": "string", "maxGraphemes": 3 });
-    let checked = |s: &str| check(&[], SET, &schema, &json!(s), "name", 0);
+    let checked = |s: &str| check(&network_documents_kept(), SET, &schema, &json!(s), "name", 0);
     let three = "🇬🇧👩\u{200d}👩\u{200d}👧e\u{301}";
     assert_eq!(three.chars().count(), 9);
     checked(three).unwrap();
@@ -391,7 +427,7 @@ fn prop_integers_are_whole_numbers_within_their_bounds(tc: hegel::TestCase) {
     if let Some(m) = max {
         schema["maximum"] = m.into();
     }
-    let checked = check(&[], SET, &schema, &v, "n", 0);
+    let checked = check(&network_documents_kept(), SET, &schema, &v, "n", 0);
     let Some(i) = (if v.is_f64() { None } else { v.as_i64() }) else {
         assert_eq!(checked, Err(format!("n should be a whole number, not {v}")));
         return;
@@ -417,7 +453,7 @@ fn prop_lists_check_their_length_then_each_entry(tc: hegel::TestCase) {
     let n = items.len() as i64;
     let length_fits = min.is_none_or(|m| n >= m) && max.is_none_or(|m| n <= m);
     let first_bad = items.iter().position(|i| *i < 0);
-    match check(&[], SET, &schema, &json!(items), "list", 0) {
+    match check(&network_documents_kept(), SET, &schema, &json!(items), "list", 0) {
         Ok(()) => assert!(length_fits && first_bad.is_none()),
         Err(e) if !length_fits => assert_eq!(e, format!("list has {n} entries, outside what the Lexicon allows")),
         Err(e) => {
@@ -425,7 +461,10 @@ fn prop_lists_check_their_length_then_each_entry(tc: hegel::TestCase) {
             assert_eq!(e, format!("list[{i}] is {}, outside what the Lexicon allows", items[i]));
         }
     }
-    assert_eq!(check(&[], SET, &schema, &json!({ "0": 1 }), "list", 0).unwrap_err(), "list should be a list");
+    assert_eq!(
+        check(&network_documents_kept(), SET, &schema, &json!({ "0": 1 }), "list", 0).unwrap_err(),
+        "list should be a list"
+    );
 }
 
 /// An object fits when it has every required field, holds only fields the schema defines,
@@ -464,7 +503,11 @@ fn prop_objects_need_what_is_required_and_hold_nothing_else(tc: hegel::TestCase)
         Some(s) if s.len() > 3 => Some(format!("{k} is {} bytes long, outside what the Lexicon allows", s.len())),
         Some(_) => None,
     });
-    assert_eq!(check(&[], SET, &schema, &value, "", 0).err(), missing.or(wrong), "{value} against {schema}");
+    assert_eq!(
+        check(&network_documents_kept(), SET, &schema, &value, "", 0).err(),
+        missing.or(wrong),
+        "{value} against {schema}"
+    );
 }
 
 /// A union's value names its type in `$type`: a type the union lists is checked as that type,
@@ -504,8 +547,11 @@ fn prop_unions_check_listed_types_and_pass_others_unless_closed(tc: hegel::TestC
         Some(t) if closed => Err(format!("place can't be a {t}")),
         Some(_) => Ok(()),
     };
-    assert_eq!(check(&[], SET, &schema, &value, "place", 0), expected, "{value}");
-    assert_eq!(check(&[], SET, &schema, &json!("Fabric"), "place", 0).unwrap_err(), "place should be an object");
+    assert_eq!(check(&network_documents_kept(), SET, &schema, &value, "place", 0), expected, "{value}");
+    assert_eq!(
+        check(&network_documents_kept(), SET, &schema, &json!("Fabric"), "place", 0).unwrap_err(),
+        "place should be an object"
+    );
 }
 
 /// A ref names a definition in its own document (`#name`), another document's (`nsid#name`),
@@ -521,7 +567,14 @@ fn prop_refs_name_their_document_and_definition(tc: hegel::TestCase) {
     assert_eq!(target(&here, &there), (there.as_str(), "main"));
     assert_eq!(short_name(&there), there.rsplit('.').next().unwrap());
     // A local ref to a definition the set's document doesn't have is refused, naming it.
-    let checked = check(&[], SET, &json!({ "type": "ref", "ref": format!("#{name}") }), &json!({}), "place", 0);
+    let checked = check(
+        &network_documents_kept(),
+        SET,
+        &json!({ "type": "ref", "ref": format!("#{name}") }),
+        &json!({}),
+        "place",
+        0,
+    );
     if def(&[], SET, &name).is_none() {
         assert_eq!(checked.unwrap_err(), format!("place: unknown ref #{name}"));
     } else if let Err(e) = checked {
@@ -541,7 +594,10 @@ fn prop_uris_are_a_scheme_then_text_without_spaces(tc: hegel::TestCase) {
     let slashes = if tc.draw(gs::booleans()) { "//" } else { "" };
     let uri = format!("{scheme}:{slashes}{rest}");
     assert!(is_uri(&uri), "{uri:?}");
-    assert_eq!(check(&[], SET, &json!({ "type": "string", "format": "uri" }), &json!(uri), "x", 0), Ok(()));
+    assert_eq!(
+        check(&network_documents_kept(), SET, &json!({ "type": "string", "format": "uri" }), &json!(uri), "x", 0),
+        Ok(())
+    );
 
     let space = tc.draw(gs::sampled_from(vec![' ', '\t', '\n', '\u{a0}', '\u{2003}', '\u{3000}']));
     let at = tc.draw(gs::integers::<usize>().max_value(rest.chars().count()));
@@ -569,16 +625,23 @@ fn prop_booleans_unknowns_and_what_the_check_doesnt_know(tc: hegel::TestCase) {
         json!({}),
         json!({ "a": 1 }),
     ]));
-    let boolean = check(&[], SET, &json!({ "type": "boolean" }), &v, "b", 0);
+    let boolean = check(&network_documents_kept(), SET, &json!({ "type": "boolean" }), &v, "b", 0);
     assert_eq!(boolean, if v.is_boolean() { Ok(()) } else { Err("b should be true or false".into()) });
-    let unknown = check(&[], SET, &json!({ "type": "unknown" }), &v, "u", 0);
+    let unknown = check(&network_documents_kept(), SET, &json!({ "type": "unknown" }), &v, "u", 0);
     assert_eq!(unknown, if v.is_object() { Ok(()) } else { Err("u should be an object".into()) });
     let ty = tc.draw(gs::sampled_from(vec!["bytes", "cid-link", "token", "float"]));
-    let err = check(&[], SET, &json!({ "type": ty }), &v, "x", 0).unwrap_err();
+    let err = check(&network_documents_kept(), SET, &json!({ "type": ty }), &v, "x", 0).unwrap_err();
     assert_eq!(err, format!("x: the check doesn't know the Lexicon type {ty:?}"));
     let format = tc.draw(gs::sampled_from(vec!["handle", "nsid", "tid", "language", "record-key"]));
-    let err =
-        check(&[], SET, &json!({ "type": "string", "format": format }), &json!("dj.example.com"), "s", 0).unwrap_err();
+    let err = check(
+        &network_documents_kept(),
+        SET,
+        &json!({ "type": "string", "format": format }),
+        &json!("dj.example.com"),
+        "s",
+        0,
+    )
+    .unwrap_err();
     assert_eq!(err, format!("s: the check doesn't know the format {format:?}"));
 }
 
@@ -590,31 +653,38 @@ const CID: &str = "bafyreidfayvfuwqa7qlnopdjiqrxzs6blmoeu4rujcjtnci5beludirz2a";
 #[test]
 fn cids_and_blobs_are_checked() {
     let cid = json!({ "type": "string", "format": "cid" });
-    check(&[], SET, &cid, &json!(CID), "c", 0).unwrap();
-    assert_eq!(check(&[], SET, &cid, &json!("bafy-not-one"), "c", 0).unwrap_err(), "c isn't a CID: \"bafy-not-one\"");
+    check(&network_documents_kept(), SET, &cid, &json!(CID), "c", 0).unwrap();
+    assert_eq!(
+        check(&network_documents_kept(), SET, &cid, &json!("bafy-not-one"), "c", 0).unwrap_err(),
+        "c isn't a CID: \"bafy-not-one\""
+    );
 
     let schema = json!({ "type": "blob", "accept": ["image/*", "application/json"], "maxSize": 1000 });
     let blob =
         |mime: &str, size: i64| json!({ "$type": "blob", "ref": { "$link": CID }, "mimeType": mime, "size": size });
-    check(&[], SET, &schema, &blob("image/png", 1000), "b", 0).unwrap();
-    check(&[], SET, &schema, &blob("application/json", 1), "b", 0).unwrap();
-    check(&[], SET, &json!({ "type": "blob" }), &blob("video/mp4", 1 << 30), "b", 0).unwrap();
+    check(&network_documents_kept(), SET, &schema, &blob("image/png", 1000), "b", 0).unwrap();
+    check(&network_documents_kept(), SET, &schema, &blob("application/json", 1), "b", 0).unwrap();
+    check(&network_documents_kept(), SET, &json!({ "type": "blob" }), &blob("video/mp4", 1 << 30), "b", 0).unwrap();
     assert_eq!(
-        check(&[], SET, &schema, &blob("video/mp4", 10), "b", 0).unwrap_err(),
+        check(&network_documents_kept(), SET, &schema, &blob("video/mp4", 10), "b", 0).unwrap_err(),
         "b is video/mp4, which the Lexicon doesn't take"
     );
     assert_eq!(
-        check(&[], SET, &schema, &blob("image/png", 1001), "b", 0).unwrap_err(),
+        check(&network_documents_kept(), SET, &schema, &blob("image/png", 1001), "b", 0).unwrap_err(),
         "b is 1001 bytes, more than the Lexicon takes"
     );
     for broken in ["$type", "ref", "mimeType", "size"] {
         let mut b = blob("image/png", 10);
         b.as_object_mut().unwrap().remove(broken);
-        assert_eq!(check(&[], SET, &schema, &b, "b", 0).unwrap_err(), "b isn't a blob", "{broken}");
+        assert_eq!(
+            check(&network_documents_kept(), SET, &schema, &b, "b", 0).unwrap_err(),
+            "b isn't a blob",
+            "{broken}"
+        );
     }
     let mut b = blob("image/png", 10);
     b["ref"]["$link"] = "bafy-not-one".into();
-    assert_eq!(check(&[], SET, &schema, &b, "b", 0).unwrap_err(), "b isn't a blob");
+    assert_eq!(check(&network_documents_kept(), SET, &schema, &b, "b", 0).unwrap_err(), "b isn't a blob");
 }
 
 /// A recording's file is a blob the Lexicon takes only when it's one (its `$type`, a CID link, a
@@ -736,5 +806,21 @@ fn prop_a_plugins_refs_are_followed_and_a_loop_is_an_error(tc: hegel::TestCase) 
         (true, _) => assert!(checked.unwrap_err().contains("refers to itself in a loop"), "{n} {looped}"),
         (false, true) => checked.unwrap(),
         (false, false) => assert!(checked.unwrap_err().ends_with("n should be a whole number, not \"one\""), "{n}"),
+    }
+}
+
+/// What publishing publishes can be taken down with the same sign-in: its permission set allows
+/// deleting every record type it writes, so taking any of them down later needs no one to agree
+/// to the set again.
+#[test]
+fn publishing_may_take_down_what_it_publishes() {
+    let set =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lexicons/computer/localnetwork/locallibraryPublishing.json");
+    let set: Value = serde_json::from_str(&std::fs::read_to_string(set).unwrap()).unwrap();
+    let permissions = set["defs"]["main"]["permissions"].as_array().unwrap();
+    for collection in COLLECTIONS {
+        let allows = permissions.iter().find(|p| p["resource"] == "repo" && p["collection"] == json!([collection]));
+        let actions = &allows.unwrap_or_else(|| panic!("{collection}"))["action"];
+        assert_eq!(actions, &json!(["create", "update", "delete"]), "{collection}");
     }
 }

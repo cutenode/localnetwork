@@ -6,13 +6,13 @@ name: CI
 # them did. One changes job per run, where each tool's workflow used to start its own, leaves the
 # runners to the work.
 #
-# Pull requests run on Linux. locallibrary's Windows and macOS jobs and its release budgets, the
-# costliest jobs in the shared pool of 20 runners, run once for each merge queue group instead
-# (LOC-1327), and on a pull request only when it changes how the release is measured. The
-# `queue-checks` label runs Windows and the release budgets on a pull request early, and `all-os`
-# runs Windows and macOS. A group skips Windows when its pull request's run passed it on the same
-# files. A group also runs CodeQL,
-# locallibrary's budgets and release build, the web app's verify and Lighthouse jobs, localtoolbox's
+# Pull requests run on Linux. locallibrary's Windows and macOS jobs, the costliest jobs in the
+# shared pool of 20 runners, run once for each merge queue group instead (LOC-1327). Its release
+# budgets run there too, and on a pull request that changes what they measure (LOC-1407). The
+# `queue-checks` label runs Windows on a pull request early, and `all-os` runs Windows and macOS.
+# A group skips Windows when its pull request's run passed it on the same files. A group also runs CodeQL,
+# locallibrary's budgets, release build and Hegel coverage (unless its pull request's run passed
+# Hegel on the same inputs), the web app's verify and Lighthouse jobs, localtoolbox's
 # and atstore's checks, the workflow lint, Bombadil's install and type check, and the repo's
 # policies, spelling and links, on the commit that goes on main; its pull requests passed the rest on Linux. A push to main runs only what main's runs keep for pull requests to use: the
 # web app's and localtoolbox's coverage and sizes to compare with, the Rust and Docker caches when
@@ -71,7 +71,6 @@ jobs:
       locallibrary_deny: ${{ steps.scope.outputs.locallibrary_deny }}
       locallibrary_release: ${{ steps.scope.outputs.locallibrary_release }}
       locallibrary_budgets: ${{ steps.scope.outputs.locallibrary_budgets }}
-      locallibrary_coverage: ${{ steps.scope.outputs.locallibrary_coverage }}
       locallibrary_dist: ${{ steps.scope.outputs.locallibrary_dist }}
       locallibrary_windows: ${{ steps.scope.outputs.locallibrary_windows }}
       locallibrary_macos: ${{ steps.scope.outputs.locallibrary_macos }}
@@ -82,8 +81,11 @@ jobs:
       locallibrary_lint: ${{ steps.scope.outputs.locallibrary_lint }}
       locallibrary_clippy_windows: ${{ steps.scope.outputs.locallibrary_clippy_windows }}
       locallibrary_msrv: ${{ steps.scope.outputs.locallibrary_msrv }}
+      locallibrary_hegel: ${{ steps.scope.outputs.locallibrary_hegel }}
+      locallibrary_tests: ${{ steps.scope.outputs.locallibrary_tests }}
       web: ${{ steps.scope.outputs.web }}
       web_verify: ${{ steps.scope.outputs.web_verify }}
+      web_docs: ${{ steps.scope.outputs.web_docs }}
       web_integration: ${{ steps.scope.outputs.web_integration }}
       web_e2e: ${{ steps.scope.outputs.web_e2e }}
       web_lighthouse: ${{ steps.scope.outputs.web_lighthouse }}
@@ -111,12 +113,14 @@ jobs:
       group_base: ${{ steps.main.outputs.sha }}
       passes: ${{ steps.keys.outputs.passes }}
     steps:
-      # A pull request's files come from the API, and its checkout is for its pass keys below. A
-      # push is diffed against the last commit this workflow passed on, so what a failed run didn't
-      # check runs on the next push, and a merge queue group against the commit it goes on top of.
+      # A pull request's files come from the API, and its checkout is for its pass keys below, with
+      # the base its merge commit sits on, which the Rust coverage job's key covers. A push is
+      # diffed against the last commit this workflow passed on, so what a failed run didn't check
+      # runs on the next push, and a merge queue group against the commit it goes on top of.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
       - if: github.event_name != 'pull_request'
         id: base
         uses: ./.github/actions/last-passed
@@ -130,7 +134,7 @@ jobs:
         with:
           base: ${{ steps.base.outputs.sha }}
           predicate-quantifier: some-with-excludes
-          filters: |
+          filters: &filters |
             # This workflow wires up every tool's, so a change to it runs them all on Linux.
             ci:
               - '.github/workflows/ci.yml'
@@ -152,13 +156,14 @@ jobs:
               - 'packages/tokens/colors.json'
               - 'packages/tokens/colors.schema.json'
               - 'packages/tokens/mix.json'
+              # The other authorities' lexicons the tests read: their pins, and the action that installs them.
+              - 'lexicons/network.json'
+              - '.github/actions/network-lexicons/**'
               # The permission set the mock PDS grants from (crates/locallibrary/tests/support/mock_pds.rs).
               - 'lexicons/computer/localnetwork/locallibraryPublishing.json'
               - 'lexicons/computer/localnetwork/locallibrary/**'
               - 'lexicons/computer/localnetwork/dj/**'
-              - 'lexicons/community/lexicon/location/address.json'
-              - 'lexicons/app/userinput/discussion.json'
-              - 'lexicons/com/atproto/repo/strongRef.json'
+              - 'lexicons/computer/localnetwork/locallibraryPublishing.json'
               - 'flags/**'
               - 'Cargo.toml'
               - 'Cargo.lock'
@@ -176,9 +181,6 @@ jobs:
               # token-exchange services the account plugins name.
               - '.github/ISSUE_TEMPLATE/locallibrary-bug.yml'
               - 'apps/web/src/lib/server/token-exchange/services.json'
-              # The HappyView the website is deployed with, which src/atmosphere/directory/tests.rs
-              # checks is the one locallibrary reads.
-              - '.railway/railway.ts'
               - '!**/*.md'
               - '!apps/locallibrary/bombadil/**'
               - '!apps/locallibrary/assets/icon.svg'
@@ -187,6 +189,9 @@ jobs:
             locallibrary_budgets:
               - *locallibrary
               - 'tools/budgets/**'
+              - '.github/actions/budget-base/**'
+              # What tools/budgets imports from the rest of tools/.
+              - 'tools/{ci-filters,outcome}.ts'
               - 'benchmarks/budgets/**'
               # tools/budgets/cli.ts runs on it, as the coverage job's tools do.
               - '.node-version'
@@ -194,6 +199,7 @@ jobs:
             # The coverage job, on top of the workspace: its floors and the tools that check them.
             locallibrary_coverage:
               - 'tools/coverage/**'
+              - 'tools/outcome.ts'
               - '.github/actions/patch-coverage/**'
               - '.node-version'
               - '!tools/coverage/*.{test.ts,schema.json}'
@@ -214,7 +220,7 @@ jobs:
             # list too, for the commits a base's numbers carry over to. Test files are left out, the
             # frame test's own included: the weekly locallibrary-bench.yml run measures those. So are
             # the flags, whose names alone are compiled in.
-            locallibrary_release:
+            locallibrary_release: &locallibrary_release
               - 'Cargo.lock'
               - '**/Cargo.toml'
               - 'rust-toolchain.toml'
@@ -228,13 +234,12 @@ jobs:
               - 'plugins/*/locallibrary-plugin.toml'
               - 'plugins/accounts/**'
               - 'lexicons/computer/localnetwork/{locallibrary,dj}/**'
-              - 'lexicons/community/lexicon/location/address.json'
-              - 'lexicons/app/userinput/discussion.json'
-              - 'lexicons/com/atproto/repo/strongRef.json'
               - 'benchmarks/budgets/**'
               - '.github/actions/release-budgets/**'
+              - '.github/actions/budget-base/**'
               - '.github/actions/apt-packages/**'
               - 'tools/budgets/**'
+              - 'tools/{ci-filters,outcome}.ts'
               - '.node-version'
               - '.github/workflows/locallibrary-ci.yml'
               - '!fuzz/**'
@@ -243,13 +248,13 @@ jobs:
               - '!crates/loclib-plugin/src/test_util/**'
               - '!**/tests/**'
               - '!**/*.md'
-            # How the release budgets measure and judge (their action, tools and baselines): a pull
-            # request that changes them runs release-budgets without the queue-checks label.
-            locallibrary_release_tools:
-              - '.github/actions/release-budgets/**'
-              - 'tools/budgets/**'
-              - 'benchmarks/budgets/**'
-              - '!tools/budgets/{*.test.ts,creep.ts,points.sh}'
+            # What a pull request's release-budgets run is for: the same, less what only wires the jobs
+            # up, which can't move a number (LOC-1456). The merge queue still measures those.
+            locallibrary_release_code:
+              - *locallibrary_release
+              - '!.github/workflows/locallibrary-ci.yml'
+              - '!.github/actions/{apt-packages,release-budgets}/**'
+              - '!.node-version'
             # What cargo-deny and `cargo notices` read.
             locallibrary_deny:
               - 'Cargo.lock'
@@ -285,6 +290,7 @@ jobs:
               - '.cargo/config.toml'
               - '.github/actions/fuzz*/**'
               - 'tools/fuzz/**'
+              - 'tools/{ci-filters,outcome}.ts'
               # tools/fuzz/cli.ts runs on it.
               - '.node-version'
               - '.github/workflows/locallibrary-ci.yml'
@@ -314,24 +320,14 @@ jobs:
               - 'rust-toolchain.toml'
               - '.cargo/**'
               - '.github/workflows/locallibrary-ci.yml'
-            # The web app, and what it reads from outside apps/web: the shared tokens, and the README,
-            # docs and changelog of the tools its pages show (the globs in src/lib/tools/). Its tests
-            # also read its bug report form and the link matrix, and the budget check runs
-            # tools/budgets.
+            # The web app, and what it reads from outside apps/web but the docs below: the shared
+            # tokens, and the budget check runs tools/budgets.
             web: &web
               - 'apps/web/**'
+              - 'tools/{ci-filters,outcome}.ts'
               - 'tools/budgets/*.ts'
               - '!tools/budgets/*.test.ts'
               - 'benchmarks/budgets/web.json'
-              - 'apps/locallibrary/README.md'
-              - 'apps/locallibrary/CHANGELOG.md'
-              - 'apps/*/docs/*.md'
-              - 'README.md'
-              - '.github/CONTRIBUTING.md'
-              - '.github/SECURITY.md'
-              - '.github/labels.yml'
-              - '.github/ISSUE_TEMPLATE/web-bug.yml'
-              - 'docs/link-matrix/**'
               - 'packages/tokens/**'
               - 'package.json'
               - 'pnpm-lock.yaml'
@@ -346,7 +342,9 @@ jobs:
               - '.oxfmtrc.json'
               - 'tools/oxlint/**'
               - '.github/workflows/web-ci.yml'
+              - '.github/actions/budget-base/**'
               - '.github/actions/web-install/**'
+              - '.github/actions/pnpm-install/**'
               # scripts/lib/screenshots-pull.test.ts reads it.
               - '.github/workflows/web-screenshots.yml'
               # scripts/lib/fuzz.test.ts reads web_fuzz below.
@@ -355,17 +353,25 @@ jobs:
               - '.github/actions/hpy/**'
               - '.github/actions/story-screenshots/**'
               - 'tools/coverage/patch.json'
+            # The docs and repository files the web app reads from outside apps/web: the README, docs
+            # and changelog of the tools its pages show (the globs in src/lib/tools/), and what its
+            # tests check against them (the root README, CONTRIBUTING, SECURITY and the labels), its
+            # bug report form and the link matrix. A change to these and nothing else of web's runs
+            # web-ci.yml's docs job alone. tools/queue/jobs.test.ts checks that these are the docs the
+            # app reads, and that the docs job starts from every file that reads them.
+            web_docs:
+              - 'apps/locallibrary/{README,CHANGELOG}.md'
+              - 'apps/{locallibrary,localtoolbox}/docs/*.md'
+              - 'README.md'
+              - '.github/{CONTRIBUTING.md,SECURITY.md,labels.yml}'
+              - '.github/ISSUE_TEMPLATE/web-bug.yml'
+              - 'docs/link-matrix/**'
             # The integration tests (`pnpm test:coverage`, every vitest project but the build's): all
-            # of the above but what verify's unit tests cover (the Markdown, the labels, the bug report
-            # form and the link matrix) or only verify reads (the lint and format configs, the budgets),
-            # and what only the e2e tests, Lighthouse and the Docker image use.
+            # of web but what only verify reads (the website's own docs, the lint and format configs,
+            # the budgets), and what only the e2e tests, Lighthouse and the Docker image use.
             web_integration:
               - *web
-              - '!apps/*/{README,CHANGELOG}.md'
-              - '!apps/*/docs/**'
-              - '!README.md'
-              - '!.github/{CONTRIBUTING.md,SECURITY.md,labels.yml,ISSUE_TEMPLATE/**}'
-              - '!docs/link-matrix/**'
+              - '!apps/web/{README.md,docs/**}'
               - '!{apps/web/,}.oxlintrc.json'
               - '!.oxfmtrc.json'
               - '!tools/{budgets,oxlint}/**'
@@ -379,18 +385,20 @@ jobs:
               - '!apps/web/lighthouserc.cjs'
               - '!apps/web/**/__screenshots__/**'
             # What the e2e tests run: the app as `pnpm dev` serves it, on the dev network and seed
-            # data, and the guides they open (app.e2e.ts follows locallibrary's install guide, whose
-            # neighbours are in the order its README links them). Left out: the unit, integration and
+            # data, and which guides there are (app.e2e.ts opens locallibrary's install guide). The
+            # guides' text is the docs job's: it checks their titles, their order and axe on each.
+            # Left out: the unit, integration and
             # build tests, stories and Storybook (locallibrary's terminal widgets' among them,
             # src/lib/tui), the app's own docs, and what only Lighthouse and the Docker image read.
             # Vite's config loads .storybook/captures.ts, stub-players.ts and screens-browser.ts.
-            web_e2e:
+            web_e2e: &web_e2e
               - 'apps/web/**'
-              - 'apps/locallibrary/{README.md,docs/install.md}'
-              - added|deleted|renamed: 'apps/*/docs/*.md'
+              - added|deleted|renamed: 'apps/{locallibrary/README,*/docs/*}.md'
               - 'packages/tokens/**'
               - 'lexicons/**'
-              - 'flags/**'
+              # A modified flag counts only when more than its description changed (the flags step).
+              - 'flags/*'
+              - added|deleted|renamed: 'flags/catalog/**'
               - 'package.json'
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
@@ -398,6 +406,7 @@ jobs:
               - '.node-version'
               - '.github/workflows/web-ci.yml'
               - '.github/actions/web-install/**'
+              - '.github/actions/pnpm-install/**'
               - '!apps/web/{README.md,docs/**,fuzz/**,lighthouse/**,.oxlintrc.json}'
               - '!apps/web/**/*.test.ts'
               - '!apps/web/**/*.stories.svelte'
@@ -413,15 +422,16 @@ jobs:
             # that starts it (tests/docker.test.ts), which runs the dev network from the workspace.
             # Left out: the app's other tests, stories (src/lib/tui is only stories), its docs and the
             # configs only they read. The guides' text is bundled as it is, so only which there are
-            # can break the build, and only install.md's the test, which opens it.
-            web_docker:
+            # can break the build or the test, which opens install.md's page.
+            web_docker: &web_docker
               - 'apps/web/**'
-              - 'apps/locallibrary/docs/install.md'
               - added|deleted|renamed: 'apps/{locallibrary/{README,CHANGELOG},*/docs/*}.md'
               - '.node-version'
               - 'packages/tokens/**'
               - 'lexicons/**'
-              - 'flags/**'
+              # A modified flag counts only when more than its description changed (the flags step).
+              - 'flags/*'
+              - added|deleted|renamed: 'flags/catalog/**'
               - 'package.json'
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
@@ -429,6 +439,7 @@ jobs:
               - '.dockerignore'
               - '.github/workflows/web-ci.yml'
               - '.github/actions/web-install/**'
+              - '.github/actions/pnpm-install/**'
               - '!apps/web/{README.md,docs/**,fuzz/**,lighthouse/**,.oxlintrc.json}'
               - '!apps/web/{src,scripts}/**/*.test.ts'
               - '!apps/web/**/*.stories.svelte'
@@ -448,7 +459,7 @@ jobs:
             # they import (src/lib/server/testing, src/lib/testing, the mix fixture), stories and
             # Storybook docs (src/lib/tui is only stories), and everything outside these paths (tests/, .storybook/, the lint and
             # format configs, the website's README, the Dockerfile).
-            web_lighthouse:
+            web_lighthouse: &web_lighthouse
               - 'apps/web/src/**'
               - 'apps/web/static/**'
               - 'apps/web/{messages,project.inlang}/**'
@@ -463,7 +474,9 @@ jobs:
               - added|deleted|renamed: 'apps/*/docs/*.md'
               - 'packages/tokens/**'
               - 'lexicons/**'
-              - 'flags/**'
+              # A modified flag counts only when more than its description changed (the flags step).
+              - 'flags/*'
+              - added|deleted|renamed: 'flags/catalog/**'
               - 'package.json'
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
@@ -471,6 +484,7 @@ jobs:
               - '.node-version'
               - '.github/workflows/web-ci.yml'
               - '.github/actions/web-install/**'
+              - '.github/actions/pnpm-install/**'
               - '!apps/web/**/*.test.ts'
               - '!apps/web/**/*.spec.ts'
               - '!apps/web/**/*.stories.svelte'
@@ -481,6 +495,20 @@ jobs:
               - '!apps/web/src/lib/testing/{!(viewports.ts),*/**}'
               - '!apps/web/src/lib/mix/fixtures/**'
               - '!apps/web/src/lib/tui/**'
+            # The same three without the app's src/lib, whose files count on a pull request only when
+            # a page loads one (the reach step, LOC-1464).
+            web_e2e_rest:
+              - *web_e2e
+              - '!apps/web/src/lib/**'
+            web_docker_rest:
+              - *web_docker
+              - '!apps/web/src/lib/**'
+            web_lighthouse_rest:
+              - *web_lighthouse
+              - '!apps/web/src/lib/**'
+            # The flags the flags step compares field by field, for the website's page jobs above.
+            flags_catalog:
+              - modified: 'flags/catalog/*.json'
             # What the Jazzer.js targets bundle (scripts/lib/fuzz.test.ts holds this list to esbuild's), their seeds,
             # the script that runs them and the packages they run on: a pull request that changes one replays the
             # weekly run's corpus.
@@ -508,6 +536,7 @@ jobs:
               - '.node-version'
               - '.github/workflows/web-ci.yml'
               - '.github/actions/web-install/**'
+              - '.github/actions/pnpm-install/**'
               - '.github/actions/fuzz-artifact/**'
             # What the HappyView deploy sends (happyview-deploy.yml, which web-ci.yml calls on main): the project, our
             # lexicons and the taxonomy its copy step writes into it (scripts/happyview-project.ts and the files it reads
@@ -528,8 +557,12 @@ jobs:
               - '.github/workflows/web-ci.yml'
               - '.github/workflows/happyview-deploy.yml'
               - '.github/actions/web-install/**'
+              - '.github/actions/pnpm-install/**'
             localtoolbox:
               - 'apps/localtoolbox/**'
+              # The block-edge space check its `pnpm lint` runs.
+              - 'apps/web/scripts/block-edge-spaces.ts'
+              - 'apps/web/scripts/lib/block-edge-spaces.ts'
               - '.github/ISSUE_TEMPLATE/localtoolbox-bug.yml'
               - 'packages/tokens/**'
               - '.oxlintrc.json'
@@ -541,6 +574,7 @@ jobs:
               - 'patches/**'
               - '.node-version'
               - '.github/workflows/localtoolbox-ci.yml'
+              - '.github/actions/pnpm-install/**'
               - '.github/actions/main-artifact/**'
               - '.github/actions/size-report/**'
               - '.github/actions/pr-comment/**'
@@ -564,6 +598,7 @@ jobs:
               - 'patches/**'
               - '.node-version'
               - '.github/workflows/atstore-ci.yml'
+              - '.github/actions/pnpm-install/**'
             # The mix report's writer and its reader in the web app. The writer is locallibrary's
             # CLI, built from the workspace (scripts/mix-fixture.ts runs it on rekordcrate's demo
             # tracks), so it's every Rust crate the CLI builds from: the plugins it links and the
@@ -576,9 +611,6 @@ jobs:
               # What a debug build compiles in.
               - 'flags/catalog/**'
               - 'lexicons/computer/localnetwork/{locallibrary,dj}/**'
-              - 'lexicons/community/lexicon/location/address.json'
-              - 'lexicons/app/userinput/discussion.json'
-              - 'lexicons/com/atproto/repo/strongRef.json'
               - 'crates/**'
               - 'plugins/**'
               - 'vendor/**'
@@ -598,6 +630,7 @@ jobs:
               - 'packages/tokens/colors.json'
               - 'packages/tokens/mix.json'
               - '.github/workflows/mix-report.yml'
+              - '.github/actions/pnpm-install/**'
               - '!**/*.md'
               # Not the tests' fixtures: the demo tracks it runs on are among them.
               - '!**/{tests,testing,test_util,screens,props}.rs'
@@ -668,6 +701,31 @@ jobs:
               - '**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx,svelte,vue,html}'
               - '.github/codeql/**'
               - '.github/workflows/codeql.yml'
+            # The workflows and the actions they run.
+            codeql_actions:
+              - '.github/workflows/**'
+              - '.github/actions/**'
+              - '**/action.{yml,yaml}'
+              - '.github/codeql/**'
+      # Whether a modified flag changed more than its description, which only the staff console
+      # shows: the website's e2e, Lighthouse and Docker jobs run only then (LOC-1461). Every other job
+      # that reads the flags takes any change to them. A base the checkout lacks is fetched, and a
+      # fetch that fails counts as a change.
+      - if: steps.filter.outputs.flags_catalog == 'true'
+        id: flags
+        env:
+          BASE: ${{ steps.base.outputs.sha || github.event.pull_request.base.sha }}
+        run: |
+          fields=true
+          if git cat-file -e "$BASE^{commit}" 2>/dev/null || git fetch -q --depth=1 origin "$BASE"; then
+            fields=false
+            while IFS= read -r -d '' file; do
+              if [ "$(git show "$BASE:$file" | jq -S 'del(.description)')" != "$(jq -S 'del(.description)' "$file")" ]; then
+                fields=true
+              fi
+            done < <(git diff -z --name-only --diff-filter=M "$BASE" HEAD -- 'flags/catalog/*.json')
+          fi
+          echo "fields=$fields" >> "$GITHUB_OUTPUT"
       # Whether the pull request is a draft now, and has the `all-os` or `queue-checks` label, from the API. The event
       # has the pull request as it was when the event was made: #211 was marked ready a second after
       # a push, GitHub started a run for the push and none for ready_for_review, and the push's event
@@ -683,6 +741,25 @@ jobs:
           gh api "repos/$GH_REPO/pulls/$NUMBER" \
             --jq '"draft=\(.draft)", "all_os=\(any(.labels[]; .name == "all-os"))",
               "queue_checks=\(any(.labels[]; .name == "queue-checks"))"' >> "$GITHUB_OUTPUT"
+      # A stacked pull request's merge base with main, and what changed since it, through the same
+      # filters, with git (dorny/paths-filter takes `base` for a pull request only without a token). Its
+      # base branch is one CodeQL never analyzed, but main analyzed the merge base, so the scope step
+      # reuses that commit's analysis for each language the stack hasn't changed since (LOC-1465).
+      - if: github.event_name == 'pull_request' && github.base_ref != 'main' && steps.pr.outputs.draft != 'true'
+        id: main_base
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: gh api "repos/$GH_REPO/compare/main...$SHA" --jq '"sha=\(.merge_base_commit.sha)"' >> "$GITHUB_OUTPUT"
+      - if: github.event_name == 'pull_request' && steps.main_base.outputs.sha != ''
+        id: stack_filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          base: ${{ steps.main_base.outputs.sha }}
+          token: ''
+          predicate-quantifier: some-with-excludes
+          filters: *filters
       # Main's tip, which a merge queue group's budgets are measured over. The group's own base_sha is
       # the entry ahead of it, and a pull request that grows a number the entry ahead shrank would be
       # held to what that one left: #762 failed behind #759, where the two together were under one
@@ -710,9 +787,10 @@ jobs:
       # The leaf jobs an earlier run of this pull request passed on the same inputs, which the scope
       # step skips (tools/queue/passes.ts says which jobs, what a key covers, and what never skips).
       # Each of them saves its pass under the key printed here (.github/actions/passed). Only a pull
-      # request's run: a merge queue group and a push to main run all they pick. The keys need only
-      # picomatch and yaml, so the root's packages go in without their install scripts.
-      - if: github.event_name == 'pull_request' && steps.pr.outputs.draft != 'true'
+      # request's run: a merge queue group and a push to main run all they pick, but for the group's
+      # Hegel lookup below. The keys need only picomatch and yaml, so the root's packages go in
+      # without their install scripts.
+      - if: github.event_name == 'merge_group' || (github.event_name == 'pull_request' && steps.pr.outputs.draft != 'true')
         uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
       - if: github.event_name == 'pull_request' && steps.pr.outputs.draft != 'true'
         id: keys
@@ -720,6 +798,25 @@ jobs:
           pnpm install --frozen-lockfile --filter localnetwork-monorepo --ignore-scripts
           echo "image $ImageOS $ImageVersion" > "$RUNNER_TEMP/runner.txt"
           node tools/queue/cli.ts passes HEAD "$RUNNER_TEMP/runner.txt" >> "$GITHUB_OUTPUT"
+      # The jobs a change to locallibrary-ci.yml, web-ci.yml or cargo's config can fail, which the scope
+      # step runs in place of every job of the call (tools/queue/wiring.ts). The keys step installed
+      # the root's packages it needs.
+      - if: steps.keys.outcome == 'success'
+        id: wiring
+        run: node tools/queue/cli.ts wiring HEAD^1 HEAD >> "$GITHUB_OUTPUT"
+      # Whether a file the pull request changes under the web app's src/lib is one its pages load:
+      # what the routes, hooks, scripts, e2e and Docker tests and configs import (tools/imports). A
+      # component nothing uses yet, or a helper only stories and unit tests import, can't fail the
+      # e2e tests, Lighthouse or Docker, so the scope step leaves them off for it (LOC-1464).
+      - if: github.event_name == 'pull_request' && steps.pr.outputs.draft != 'true'
+        id: reach
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          gh api --paginate "repos/$GH_REPO/pulls/$NUMBER/files?per_page=100" --jq '.[].filename' |
+            node tools/imports/cli.ts reaching >> "$GITHUB_OUTPUT"
       # Whether each key has a marker, without restoring it. The path is the one the markers are saved
       # from, which the cache's version is made of.
       - if: steps.keys.outputs.passes != ''
@@ -771,6 +868,32 @@ jobs:
           path: ${{ runner.temp }}/passed
           key: ${{ fromJSON(steps.keys.outputs.passes).locallibrary_msrv }}
           lookup-only: true
+      - if: steps.keys.outputs.passes != ''
+        id: passed_locallibrary_hegel
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/passed
+          key: ${{ fromJSON(steps.keys.outputs.passes).locallibrary_hegel }}
+          lookup-only: true
+      - if: steps.keys.outputs.passes != ''
+        id: passed_locallibrary_tests
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/passed
+          key: ${{ fromJSON(steps.keys.outputs.passes).locallibrary_tests }}
+          lookup-only: true
+      # Whether the group's pull request passed Hegel's coverage on the same inputs, so the group can
+      # skip it (LOC-1451). Its marker is scoped to the pull request's merge ref, which a group can't
+      # restore from, so this asks GitHub's cache list (tools/queue/passes.ts).
+      - if: github.event_name == 'merge_group'
+        id: group_hegel
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_REF: ${{ github.event.merge_group.head_ref }}
+        run: |
+          pnpm install --frozen-lockfile --filter localnetwork-monorepo --ignore-scripts
+          echo "image $ImageOS $ImageVersion" > "$RUNNER_TEMP/runner.txt"
+          node tools/queue/cli.ts group-passed locallibrary_hegel HEAD "$RUNNER_TEMP/runner.txt" >> "$GITHUB_OUTPUT"
       # Which jobs run. Everything runs for a pull request too big for the API's file list (it lists
       # at most 3000), and for a change to this workflow, on the OSes the event runs (see the top of
       # the file). A draft runs nothing.
@@ -779,12 +902,19 @@ jobs:
           EVENT: ${{ github.event_name }}
           CHANGED_FILES: ${{ github.event.pull_request.changed_files || 0 }}
           FILTER: ${{ toJSON(steps.filter.outputs) }}
+          FLAG_FIELDS: ${{ steps.flags.outputs.fields }}
+          MAIN_BASE: ${{ steps.main_base.outputs.sha }}
+          STACK_FILTER: ${{ toJSON(steps.stack_filter.outputs) }}
           DRAFT: ${{ steps.pr.outputs.draft }}
           ALL_OS: ${{ steps.pr.outputs.all_os }}
           QUEUE_CHECKS: ${{ steps.pr.outputs.queue_checks }}
+          WEB_REACHED: ${{ steps.reach.outputs.reached }}
           BASE: ${{ github.base_ref }}
           LAST_PASSED: ${{ steps.base.outputs.sha }}
           WINDOWS_TESTED: ${{ steps.windows.outputs.tested }}
+          HEGEL_PASSED: ${{ steps.group_hegel.outputs.passed }}
+          WIRED_LOCALLIBRARY: ${{ steps.wiring.outputs.locallibrary }}
+          WIRED_WEB: ${{ steps.wiring.outputs.web }}
           STEPS: ${{ toJSON(steps) }}
         run: |
           # The filters that matched, read with one jq: a jq per check made the step slow to test
@@ -792,6 +922,21 @@ jobs:
           names=$(jq -r 'to_entries[] | select(.value == "true") | .key' <<< "$FILTER")
           declare -A matches=()
           for name in $names; do matches[$name]=true; done
+          # A call whose workflow or cargo config changed (the wiring step): its filters as the rest of
+          # the change matches them, and below, the jobs whose definitions changed.
+          declare -A wired=([locallibrary]=$WIRED_LOCALLIBRARY [web]=$WIRED_WEB)
+          for call in "${!wired[@]}"; do
+            if [ -z "${wired[$call]}" ]; then continue; fi
+            for name in "${!matches[@]}"; do
+              if [[ $name == "$call" || $name == "$call"_* ]]; then unset "matches[$name]"; fi
+            done
+            for name in $(jq -r '.filters[]' <<< "${wired[$call]}"); do matches[$name]=true; done
+          done
+          # A flag's change beyond its description (the flags step) is one the website's pages read. It's
+          # outside src/lib, so the reach step can't leave the pages' jobs off for it.
+          if [ "$FLAG_FIELDS" = true ]; then
+            for name in web_e2e web_lighthouse web_docker; do matches[$name]=true; matches[${name}_rest]=true; done
+          fi
           matched() { [ "${matches[$1]:-}" = true ]; }
           all=false
           if [ "$CHANGED_FILES" -ge 3000 ] || matched ci; then all=true; fi
@@ -805,8 +950,8 @@ jobs:
           set_if() { if "${@:2}"; then out[$1]=true; else out[$1]=false; fi; }
           for name in locallibrary_linux locallibrary_docs locallibrary_cache locallibrary_deny locallibrary_release \
             locallibrary_dist locallibrary_windows locallibrary_macos locallibrary_semver locallibrary_commands locallibrary_fuzz \
-            locallibrary_crates locallibrary_budgets locallibrary_coverage web_verify web_integration web_e2e web_lighthouse \
-            web_docker web_fuzz web_deploy localtoolbox atstore mix_report npm_advisories workflow_lint repo_checks_policy \
+            locallibrary_crates locallibrary_budgets locallibrary_coverage web_verify web_docs web_integration web_e2e web_lighthouse \
+            locallibrary_hegel locallibrary_tests web_docker web_fuzz web_deploy localtoolbox atstore mix_report npm_advisories workflow_lint repo_checks_policy \
             repo_checks_lexicons repo_checks_diagrams repo_checks_bombadil repo_checks_text repo_checks_commits dependency_review; do
             out[$name]=false
           done
@@ -816,21 +961,26 @@ jobs:
             set_if locallibrary_coverage changed locallibrary_coverage
             set_if locallibrary_docs changed locallibrary_readmes
             set_if locallibrary_deny changed locallibrary_deny
-            # Two release builds, about an hour of runner time: the merge queue's, unless asked for
-            # or the pull request changes how they measure (not `all`: ci.yml's own wiring doesn't).
-            if [ "$QUEUE_CHECKS" = true ] || matched locallibrary_release_tools; then
-              set_if locallibrary_release changed locallibrary_release
-            fi
+            # Two release builds, about 40 minutes of runner time beside the tests, for a pull request
+            # that changes what they measure, so one that grows the CLI or a frame fails before review
+            # rather than in the queue (LOC-1407). Not `all`, or the rest of the jobs' wiring
+            # (locallibrary_release_code, LOC-1456): a change to how they're wired up measures nothing.
+            set_if locallibrary_release matched locallibrary_release_code
             set_if locallibrary_dist changed locallibrary_dist
             set_if locallibrary_semver changed locallibrary_semver
             set_if locallibrary_commands changed locallibrary_commands
             set_if locallibrary_fuzz changed locallibrary_fuzz
             set_if locallibrary_crates changed locallibrary_crates
             set_if web_verify changed web
+            # Only the docs the web app reads: the tests of what reads them, which verify runs too.
+            if ! changed web; then set_if web_docs changed web_docs; fi
             set_if web_integration changed web_integration
-            set_if web_e2e changed web_e2e
-            set_if web_lighthouse changed web_lighthouse
-            set_if web_docker changed web_docker
+            # What the pages run, for a change outside src/lib or to a file there a page loads (the reach
+            # step): one only stories, unit tests or nothing yet load can't fail them (LOC-1464).
+            pages() { changed "$1_rest" || { changed "$1" && [ "$WEB_REACHED" != false ]; }; }
+            set_if web_e2e pages web_e2e
+            set_if web_lighthouse pages web_lighthouse
+            set_if web_docker pages web_docker
             set_if web_fuzz changed web_fuzz
             set_if localtoolbox changed localtoolbox
             set_if atstore changed atstore
@@ -859,6 +1009,7 @@ jobs:
             set_if locallibrary_budgets changed locallibrary_budgets
             set_if web_lighthouse changed web_lighthouse
             set_if web_verify changed web
+            if ! changed web; then set_if web_docs changed web_docs; fi
             set_if localtoolbox changed localtoolbox
             set_if atstore changed atstore
             set_if workflow_lint changed workflow_lint
@@ -867,13 +1018,11 @@ jobs:
             out[repo_checks_text]=true
           fi
           # A push to main: what main's runs keep for pull requests. The sizes and coverage the
-          # reports compare with change only with the code (web_integration's paths), and the Rust
-          # caches (locallibrary's and the mix report's) only with what they're keyed on. The
-          # budgets job measured the commit already, in its merge queue group. And the one deploy CI
-          # makes, HappyView's.
+          # reports compare with change only with the code (web_integration's paths), and locallibrary's
+          # Rust caches only with what they're keyed on. The budgets job measured the commit already,
+          # in its merge queue group. And the one deploy CI makes, HappyView's.
           if [ "$linux" = true ] && [ "$EVENT" = push ]; then
             set_if locallibrary_cache changed rust_cache
-            set_if mix_report changed rust_cache
             set_if web_verify changed web_integration
             set_if web_integration changed web_integration
             set_if web_docker changed web_docker
@@ -900,8 +1049,23 @@ jobs:
           # their crate docs, which clippy lints with -D warnings and every build compiles in.
           set_if locallibrary_lint any locallibrary_linux locallibrary_docs locallibrary_cache locallibrary_dist locallibrary_crates
           set_if locallibrary_clippy_windows any locallibrary_linux locallibrary_docs
-          set_if locallibrary_msrv any locallibrary_linux locallibrary_docs locallibrary_cache
+          set_if locallibrary_msrv any locallibrary_linux locallibrary_docs
+          # Hegel's coverage runs with the Linux jobs, and in a merge queue group too, on the commit
+          # that lands: pull requests that each reach its floor alone can land under it together
+          # (LOC-1451). The group's build is the budgets' (locallibrary_budgets holds the workspace).
+          if [ "${out[locallibrary_linux]}" = true ] || { [ "$EVENT" = merge_group ] && { changed locallibrary || changed locallibrary_md; }; }; then
+            out[locallibrary_hegel]=true
+          fi
+          # The test shards and the coverage job, which only a pull request runs: for the Linux jobs, or
+          # alone for a change to the coverage tools.
+          set_if locallibrary_tests any locallibrary_linux locallibrary_coverage
           set_if repo_checks_knip any repo_checks_policy
+          # The jobs whose definitions a wired call's change touched (the wiring step).
+          for call in "${!wired[@]}"; do
+            if [ -n "${wired[$call]}" ]; then
+              for name in $(jq -r '.jobs[]' <<< "${wired[$call]}"); do out[$name]=true; done
+            fi
+          done
           # A leaf job an earlier run of this pull request passed on the same inputs (the passed_ steps
           # found its marker) doesn't run again. Not with `all`: a pull request that changes this
           # workflow can narrow the filters the keys are made from. lint saves its pass only when it
@@ -915,12 +1079,15 @@ jobs:
             done < <(jq -r '(.keys.outputs.passes // "{}" | fromjson) as $keys | to_entries[]
               | select((.key | startswith("passed_")) and .value.outputs["cache-hit"] == "true")
               | (.key | ltrimstr("passed_")) as $name | "\($name) \($keys[$name])"' <<< "$STEPS")
+            # A group's Hegel, when its pull request's run passed it on the same inputs (the
+            # group_hegel step's notice names the key).
+            if [ "$HEGEL_PASSED" = true ]; then out[locallibrary_hegel]=false; fi
           fi
           # A call starts when one of its jobs has something to do.
-          set_if locallibrary any locallibrary_linux locallibrary_lint locallibrary_clippy_windows locallibrary_msrv \
-            locallibrary_cache locallibrary_deny locallibrary_release locallibrary_budgets locallibrary_coverage \
+          set_if locallibrary any locallibrary_linux locallibrary_lint locallibrary_clippy_windows locallibrary_msrv locallibrary_hegel \
+            locallibrary_tests locallibrary_cache locallibrary_deny locallibrary_release locallibrary_budgets \
             locallibrary_windows locallibrary_macos locallibrary_semver locallibrary_fuzz
-          set_if web any web_verify web_integration web_e2e web_lighthouse web_docker web_fuzz web_deploy
+          set_if web any web_verify web_docs web_integration web_e2e web_lighthouse web_docker web_fuzz web_deploy
           set_if repo_checks any repo_checks_policy repo_checks_knip repo_checks_lexicons repo_checks_bombadil \
             repo_checks_text repo_checks_commits repo_checks_diagrams
 
@@ -935,18 +1102,23 @@ jobs:
           # A language whose code didn't change (not `all`: a change to this workflow doesn't change
           # what CodeQL finds) reuses the analysis of the commit this one was diffed against:
           # main's last passed one for a push or a merge queue group, the base a pull request's
-          # merge commit sits on for a pull request into main (codeql.yml finds that one). A stacked
-          # pull request's base is a branch CodeQL never analysed, so it analyses every language.
+          # merge commit sits on for a pull request into main (codeql.yml finds that one), and a
+          # stacked pull request's merge base with main, which the stack_filter step diffed against
+          # (LOC-1465). With none of these, it analyses every language.
+          codeql_base=${LAST_PASSED:-$MAIN_BASE}
+          stacked=$(jq -r 'to_entries[] | select(.value == "true") | .key' <<< "$STACK_FILTER")
+          codeql_changed() { if [ -n "$MAIN_BASE" ]; then grep -qx "$1" <<< "$stacked"; else matched "$1"; fi; }
           unchanged=()
-          if [ "$BASE" = main ] || [ -n "$LAST_PASSED" ]; then
-            if ! matched codeql_javascript; then unchanged+=(javascript-typescript); fi
-            if ! matched codeql_rust; then unchanged+=(rust); fi
+          if [ "$BASE" = main ] || [ -n "$codeql_base" ]; then
+            if ! codeql_changed codeql_actions; then unchanged+=(actions); fi
+            if ! codeql_changed codeql_javascript; then unchanged+=(javascript-typescript); fi
+            if ! codeql_changed codeql_rust; then unchanged+=(rust); fi
           fi
           {
             for name in "${!out[@]}"; do echo "$name=${out[$name]}"; done
             echo "codeql=$codeql"
             echo "codeql_unchanged=$(jq -cn '$ARGS.positional' --args "${unchanged[@]}")"
-            echo "codeql_base=$LAST_PASSED"
+            echo "codeql_base=$codeql_base"
             echo "draft=${DRAFT:-false}"
           } >> "$GITHUB_OUTPUT"
       # Each commit on main's npm packages, for the dependency graph and for the base side of
@@ -993,7 +1165,7 @@ jobs:
       deny: ${{ needs.changes.outputs.locallibrary_deny == 'true' }}
       release: ${{ needs.changes.outputs.locallibrary_release == 'true' }}
       budgets: ${{ needs.changes.outputs.locallibrary_budgets == 'true' }}
-      coverage: ${{ needs.changes.outputs.locallibrary_coverage == 'true' }}
+      tests: ${{ needs.changes.outputs.locallibrary_tests == 'true' }}
       dist: ${{ needs.changes.outputs.locallibrary_dist == 'true' }}
       windows: ${{ needs.changes.outputs.locallibrary_windows == 'true' }}
       macos: ${{ needs.changes.outputs.locallibrary_macos == 'true' }}
@@ -1004,6 +1176,7 @@ jobs:
       lint: ${{ needs.changes.outputs.locallibrary_lint == 'true' }}
       clippy-windows: ${{ needs.changes.outputs.locallibrary_clippy_windows == 'true' }}
       msrv: ${{ needs.changes.outputs.locallibrary_msrv == 'true' }}
+      hegel: ${{ needs.changes.outputs.locallibrary_hegel == 'true' }}
       group-base: ${{ needs.changes.outputs.group_base }}
       passes: ${{ needs.changes.outputs.passes }}
 
@@ -1018,6 +1191,7 @@ jobs:
     uses: ./.github/workflows/web-ci.yml
     with:
       verify: ${{ needs.changes.outputs.web_verify == 'true' }}
+      docs: ${{ needs.changes.outputs.web_docs == 'true' }}
       integration: ${{ needs.changes.outputs.web_integration == 'true' }}
       e2e: ${{ needs.changes.outputs.web_e2e == 'true' }}
       lighthouse: ${{ needs.changes.outputs.web_lighthouse == 'true' }}

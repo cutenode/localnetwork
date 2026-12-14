@@ -1026,7 +1026,9 @@ fn incomplete_command_lines_are_usage_errors() {
 }
 
 /// Regression: a drive given by name lost to a folder of that name in the working directory, so
-/// `sync Main Backup`, run where a `Backup/` folder was, wrote the library there.
+/// `sync Main Backup`, run where a `Backup/` folder was, wrote the library there. A folder here is
+/// given by its path: a library's name never meant the folder of that name (`drive info Home`
+/// described ./home).
 #[test]
 fn a_drive_name_is_never_taken_for_a_folder_here() {
     let env = Env::new();
@@ -1048,7 +1050,10 @@ fn a_drive_name_is_never_taken_for_a_folder_here() {
     let (code, v) = run(&["drive", "info", "./Backup"]);
     assert_eq!((code, root(&v)), (Some(0), here.join("Backup").canonicalize().ok()), "{v}");
     let (code, v) = run(&["drive", "info", "Loose"]);
-    assert_eq!((code, root(&v)), (Some(0), here.join("Loose").canonicalize().ok()), "a folder no drive is named after");
+    assert_eq!((code, &v["error"]["kind"]), (Some(1), &"invalid".into()), "a folder no drive is named after: {v}");
+    assert!(v["error"]["message"].as_str().is_some_and(|m| m.contains("give its path: ./Loose")), "{v}");
+    let (code, v) = run(&["drive", "info", "./Loose"]);
+    assert_eq!((code, root(&v)), (Some(0), here.join("Loose").canonicalize().ok()), "{v}");
 }
 
 /// Regression: `library log --json` keyed its object by library name, so a library named

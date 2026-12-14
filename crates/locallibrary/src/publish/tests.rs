@@ -1,10 +1,7 @@
 use chrono::NaiveDate;
 
 use super::*;
-use crate::profile::{
-    ArcShape, Basis, DocArc, DocCollection, DocEnergy, DocEra, DocKeys, DocMixing, DocPrep, DocSets, DocShare,
-    DocTempo, DocTrack, Precision,
-};
+use crate::profile::{Basis, DocEnergy, DocEra, DocLibrary, DocSets, DocShare, Precision};
 use crate::sets::MusicBrainzIds;
 
 fn now() -> DateTime<Utc> {
@@ -72,30 +69,13 @@ fn full_document(precision: Precision) -> ProfileDocument {
         generated_at: now(),
         precision,
         basis: Basis::Plays,
-        headline: Some("Techno and House · 122-128 BPM · 45+ sets".into()),
-        tags: vec!["Mixes in key".into(), "Plays with quantize off".into()],
         sets: Some(DocSets { count: at_least(45), since: Some(2019), median_tracks: 24 }),
-        tempo: Some(DocTempo { low: 122.0, high: 128.4, median: 125.5 }),
-        arc: Some(DocArc { shape: ArcShape::WindsDown, builds: 0.2, steady: 0.25, winds_down: 0.55 }),
-        mixing: Some(DocMixing { harmonic: Some(0.7), smooth_tempo: Some(0.853), genre_changes: None }),
-        keys: Some(DocKeys { top: vec!["8A".into(), "5A".into(), "9A".into()], minor: Some(0.8) }),
         energy: Some(DocEnergy { high: 0.85, mid: 0.1, low: 0.1 }),
         genres: Some(vec![DocShare { name: "Techno".into(), share: 0.6 }]),
-        labels: Some(vec![DocShare { name: "Ninja Tune".into(), share: 0.15 }]),
         artists: Some(vec![DocShare { name: "Bicep".into(), share: 0.054 }]),
         era: Some(DocEra { median_year: Some(2021), recent: Some(0.4) }),
-        signature: Some(vec![
-            DocTrack { artist: "Bicep".into(), title: "Glue".into() },
-            DocTrack { artist: String::new(), title: "ID".into() },
-        ]),
-        prep: Some(DocPrep { hot_cues: 0.95, memory_cues: 0.5, loops: 0.05 }),
-        collection: Some(DocCollection { tracks: at_least(3500), playlists: Count::Exact { count: 7 } }),
-        style: Some(
-            crate::profile::STYLE_SETTINGS
-                .iter()
-                .map(|k| (camel(k), settings::find(k).unwrap().default.into()))
-                .collect(),
-        ),
+        library: Some(DocLibrary { tracks: at_least(3500), playlists: Count::Exact { count: 7 } }),
+        players: Some(vec!["CDJ-3000".into(), "DJM-A9".into()]),
     }
 }
 
@@ -104,29 +84,28 @@ fn a_profile_document_with_every_section_fits_the_profile_lexicon() {
     for precision in [Precision::Rounded, Precision::Exact] {
         let record = profile_record(&full_document(precision));
         lexicon::validate(lexicon::PROFILE, &record).unwrap();
-        assert_eq!(record["tempo"], json!({ "low": 122, "high": 128, "median": 126 }));
-        assert_eq!(record["mixing"], json!({ "harmonic": 70, "smoothTempo": 85 }));
-        assert_eq!(record["arc"]["shape"], "windsDown");
-        assert_eq!(record["signature"][1], json!({ "title": "ID" }));
         // Lists hold objects, so their entries can gain fields.
-        assert_eq!(record["tags"], json!([{ "name": "Mixes in key" }, { "name": "Plays with quantize off" }]));
-        assert_eq!(record["keys"]["top"], json!([{ "key": "8A" }, { "key": "5A" }, { "key": "9A" }]));
-        assert_eq!(record["labels"], json!([{ "name": "Ninja Tune", "share": 15 }]));
+        assert_eq!(record["genres"], json!([{ "name": "Techno", "share": 60 }]));
         assert_eq!(record["artists"], json!([{ "name": "Bicep", "share": 5 }]));
+        let fields: Vec<&String> = record.as_object().unwrap().keys().collect();
+        let sections = ["sets", "energy", "genres", "artists", "era", "library", "players"];
+        let kept = ["$type", "generatedAt", "precision", "basis"];
+        assert!(fields.iter().all(|f| sections.contains(&f.as_str()) || kept.contains(&f.as_str())), "{fields:?}");
         assert!(record.get("version").is_none(), "a breaking change gets a new record type instead");
     }
     let rounded = profile_record(&full_document(Precision::Rounded));
     assert_eq!(rounded["sets"], json!({ "total": { "atLeast": 45 }, "since": 2019, "medianTracks": 24 }));
-    assert_eq!(rounded["collection"]["tracks"], json!({ "atLeast": 3500 }));
+    assert_eq!(rounded["library"]["tracks"], json!({ "atLeast": 3500 }));
+    assert_eq!(rounded["players"], json!([{ "model": "CDJ-3000" }, { "model": "DJM-A9" }]));
     assert_eq!(rounded["precision"], "rounded");
 
     // Sections left out of the document stay out of the record.
     let mut doc = full_document(Precision::Rounded);
-    doc.signature = None;
+    doc.players = None;
     doc.artists = None;
     let record = profile_record(&doc);
     lexicon::validate(lexicon::PROFILE, &record).unwrap();
-    assert!(record.get("signature").is_none() && record.get("artists").is_none());
+    assert!(record.get("players").is_none() && record.get("artists").is_none());
 }
 
 const RECORDING: Uuid = uuid::uuid!("c1a3e5c0-7b5e-4d51-9d0e-3c8b1f1f8a2b");
@@ -139,6 +118,7 @@ fn a_set_fits_the_set_lexicon_and_unidentified_tracks_say_nothing() {
     track.bpm = 129.98;
     track.key = "Am".into();
     track.album = "Isles".into();
+    track.mix_name = "Extended Mix".into();
     let mut named = SetEntry { start_seconds: Some(0), ..SetEntry::from_track(&track, EntryOrigin::Recording, None) };
     named.musicbrainz = MusicBrainzIds {
         recording: Some(RECORDING),
@@ -162,13 +142,16 @@ fn a_set_fits_the_set_lexicon_and_unidentified_tracks_say_nothing() {
     assert_eq!(
         record["tracks"][0],
         json!({
-            "title": "Glue",
+            "trackName": "Glue",
+            "trackKey": "mbid:c1a3e5c0-7b5e-4d51-9d0e-3c8b1f1f8a2b",
+            "trackDiscriminant": "Extended Mix",
+            "duration": 300,
             "artist": "Bicep",
-            "artists": [{ "artistName": "Bicep", "artistMbId": "e0ddb3c4-0a5c-44d5-9c38-04d9a2e4e8a0" }],
+            "artists": [{ "artistName": "Bicep", "artistMbId": "mbid:e0ddb3c4-0a5c-44d5-9c38-04d9a2e4e8a0" }],
             "releaseName": "Isles",
             "isrc": "GBAHT1700123",
-            "recordingMbId": "c1a3e5c0-7b5e-4d51-9d0e-3c8b1f1f8a2b",
-            "releaseMbId": "5f6f2c4e-1d7a-4b4e-8f5c-2a9b3c1d0e7f",
+            "recordingMbId": "mbid:c1a3e5c0-7b5e-4d51-9d0e-3c8b1f1f8a2b",
+            "releaseMbId": "mbid:5f6f2c4e-1d7a-4b4e-8f5c-2a9b3c1d0e7f",
             "bpmCentis": 12998,
             "key": "8A",
             "startSeconds": 0,
@@ -176,7 +159,7 @@ fn a_set_fits_the_set_lexicon_and_unidentified_tracks_say_nothing() {
     );
     assert_eq!(record["tracks"][1], json!({ "unidentified": true, "startSeconds": 312 }), "marked unnamed");
     assert_eq!(record["tracks"][2], json!({ "unidentified": true, "startSeconds": 0 }), "hidden");
-    assert_eq!(record["tracks"][3], json!({ "title": "ID" }));
+    assert_eq!(record["tracks"][3], json!({ "trackName": "ID" }));
     assert_eq!(
         (&record["date"], &record["sources"]),
         (&json!("2026-10-03"), &json!([{ "kind": "mix" }, { "kind": "added" }]))
@@ -186,7 +169,8 @@ fn a_set_fits_the_set_lexicon_and_unidentified_tracks_say_nothing() {
     assert!(record.get("playedWith").is_none() && record.get("links").is_none());
 
     set.country = Some("GB".into());
-    set.link = Some("https://www.mixcloud.com/dj/friday-warm-up/".into());
+    let uri = "https://www.mixcloud.com/dj/friday-warm-up/".to_string();
+    set.links = vec![crate::sets::SetLink { uri, name: None, from: None }];
     let record = set_record(&set, &BTreeSet::new(), None, now());
     lexicon::validate(lexicon::SET, &record).unwrap();
     assert_eq!(record["location"], json!({ "$type": lexicon::ADDRESS, "locality": "London", "country": "GB" }));
@@ -206,25 +190,28 @@ fn artists_and_releases_go_out_as_far_as_they_are_known() {
     };
     let artists = |artist: &str, ids: &[u128]| track(artist, ids).get("artists").cloned();
     assert_eq!(artists("Bicep", &[]), None, "the credit line says it all");
-    assert_eq!(artists("Bicep", &[1]), Some(json!([{ "artistName": "Bicep", "artistMbId": id(1).to_string() }])));
+    assert_eq!(
+        artists("Bicep", &[1]),
+        Some(json!([{ "artistName": "Bicep", "artistMbId": format!("mbid:{}", id(1)) }]))
+    );
     let names = json!([{ "artistName": "Chris Lake" }, { "artistName": "Amber Mark" }]);
     assert_eq!(artists("Chris Lake, Amber Mark", &[]), Some(names.clone()));
     assert_eq!(artists("Chris Lake, Amber Mark", &[1]), Some(names), "which artist has the one ID?");
     assert_eq!(
         artists("Chris Lake feat. Amber Mark", &[1, 2]),
         Some(json!([
-            { "artistName": "Chris Lake", "artistMbId": id(1).to_string() },
-            { "artistName": "Amber Mark", "artistMbId": id(2).to_string() },
+            { "artistName": "Chris Lake", "artistMbId": format!("mbid:{}", id(1)) },
+            { "artistName": "Amber Mark", "artistMbId": format!("mbid:{}", id(2)) },
         ]))
     );
     assert_eq!(artists("Ninajirachi & Porter Robinson", &[]), None, "a duo or two acts? the line says as much");
-    let duo = json!([{ "artistName": "Ninajirachi & Porter Robinson", "artistMbId": id(1).to_string() }]);
+    let duo = json!([{ "artistName": "Ninajirachi & Porter Robinson", "artistMbId": format!("mbid:{}", id(1)) }]);
     assert_eq!(artists("Ninajirachi & Porter Robinson", &[1]), Some(duo), "one ID: one act");
     assert_eq!(
         artists("Ninajirachi & Porter Robinson", &[1, 2]),
         Some(json!([
-            { "artistName": "Ninajirachi", "artistMbId": id(1).to_string() },
-            { "artistName": "Porter Robinson", "artistMbId": id(2).to_string() },
+            { "artistName": "Ninajirachi", "artistMbId": format!("mbid:{}", id(1)) },
+            { "artistName": "Porter Robinson", "artistMbId": format!("mbid:{}", id(2)) },
         ])),
         "an ID for each act: two acts"
     );
@@ -237,6 +224,14 @@ fn artists_and_releases_go_out_as_far_as_they_are_known() {
     assert_eq!(set_track(&e, false, None)["releaseName"], json!("a".repeat(256)));
     e.album.push('a');
     assert!(set_track(&e, false, None).get("releaseName").is_none());
+
+    e.mix_name = "b".repeat(128);
+    assert_eq!(set_track(&e, false, None)["trackDiscriminant"], json!("b".repeat(128)));
+    e.mix_name.push('b');
+    assert!(set_track(&e, false, None).get("trackDiscriminant").is_none(), "a cut one names another version");
+    // 65 characters, but 130 bytes: more than teal.fm's plays take.
+    e.mix_name = "é".repeat(65);
+    assert!(set_track(&e, false, None).get("trackDiscriminant").is_none(), "longer than a teal.fm play takes");
 }
 
 /// A set built from a recording says how each track came in where it still has two plays the
@@ -289,24 +284,19 @@ fn tracks_heard_one_after_another_say_how_they_came_in() {
 }
 
 /// Whatever the number (negative, over 1, infinite, not a number), a share becomes a whole
-/// percent from 0 to 100 and a tempo a whole BPM of 0 or more, never out of order; a share
-/// from 0 to 1, or a tempo, is at most half a unit off.
+/// percent from 0 to 100, never out of order; a share from 0 to 1 is at most half a unit off.
 #[hegel::test(test_cases = 500)]
-fn prop_shares_and_tempos_become_whole_numbers_in_order(tc: hegel::TestCase) {
+fn prop_shares_become_whole_percents_in_order(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let (x, y) = (tc.draw(gs::floats::<f64>()), tc.draw(gs::floats::<f64>()));
     for v in [x, y] {
         assert!((0..=100).contains(&percent(v)), "{v}");
-        assert!(bpm(v) >= 0, "{v}");
         if (0.0..=1.0).contains(&v) {
             assert!((percent(v) as f64 - v * 100.0).abs() <= 0.5, "{v}");
         }
-        if (0.0..1e15).contains(&v) {
-            assert!((bpm(v) as f64 - v).abs() <= 0.5, "{v}");
-        }
     }
     if x <= y {
-        assert!(percent(x) <= percent(y) && bpm(x) <= bpm(y), "{x} {y}");
+        assert!(percent(x) <= percent(y), "{x} {y}");
     }
 }
 

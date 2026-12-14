@@ -13,6 +13,8 @@ use crate::tags::{self, Edit, MyTags, TagPlan, TagReport};
 
 /// A My Tag edit: `{"drive": "Home", "action": "add", "tag": "Genre/Deep House", "query": "..."}`.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
+// Closed in the schema only: serde can't refuse keys past a flattened enum, so `TagAction` does.
+#[schemars(deny_unknown_fields)]
 pub struct TagsEdit {
     pub drive: String,
     #[serde(flatten)]
@@ -20,7 +22,7 @@ pub struct TagsEdit {
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
-#[serde(tag = "action", rename_all = "snake_case")]
+#[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub enum TagAction {
     /// Give the selected tracks a tag (`Category/Tag`), creating it where it's missing.
     Add {

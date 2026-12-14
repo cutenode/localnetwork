@@ -6,13 +6,16 @@ import {
 	type EpkConflictView,
 	type EpkDashboard,
 	type EpkDraftView,
-	epkFormDefaults
+	epkFormDefaults,
+	kitLinks
 } from '#lib/epk.ts';
 import { stubFormAction } from '#lib/testing/form-action.ts';
+import { kitRequest, neonKit } from '#lib/testing/press-kits.ts';
 import DraftStatus from './DraftStatus.svelte';
 import EpkConflicts from './EpkConflicts.svelte';
 import EpkEditor from './EpkEditor.svelte';
 import EpkKitList from './EpkKitList.svelte';
+import KitAccess from './KitAccess.svelte';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -46,7 +49,7 @@ const dashboard: EpkDashboard = {
 				cid: 'bafyclubs',
 				space: `at:space/${ROOT}/computer.localnetwork.space.epk/3kclubs`,
 				record: {
-					project: `at://${ROOT}/computer.localnetwork.project/3p`,
+					performer: 'at://did:plc:neon/computer.localnetwork.profile/self',
 					title: 'Clubs',
 					access: ACCESS_PRESETS[3].access,
 					createdAt: '2026-10-01T00:00:00Z'
@@ -58,7 +61,7 @@ const dashboard: EpkDashboard = {
 	drafts: [draft('3knew', me, 'new', 'Weddings'), draft('3kgone', co, 'deleted', 'Bars')]
 };
 
-const list = { slug: 'neon-tide', viewerDid: me.did };
+const list = { links: kitLinks('/@neon.test'), viewerDid: me.did };
 
 describe('DraftStatus', () => {
 	it('names where a draft stands', async () => {
@@ -76,10 +79,10 @@ describe('EpkKitList', () => {
 		await expect.element(page.getByText(/@remy\.test's draft/).first()).toBeVisible();
 		await expect
 			.element(page.getByRole('link', { name: 'Edit Clubs' }))
-			.toHaveAttribute('href', '/dashboard/projects/neon-tide/press-kits/3kclubs');
+			.toHaveAttribute('href', '/@neon.test/press-kits/3kclubs?edit');
 		await expect
 			.element(page.getByRole('link', { name: 'Continue draft of Weddings' }))
-			.toHaveAttribute('href', '/dashboard/projects/neon-tide/press-kits/3knew');
+			.toHaveAttribute('href', '/@neon.test/press-kits/3knew?edit');
 		await expect.element(page.getByText('Deleted')).toBeVisible();
 		await expect.element(page.getByRole('link', { name: /Continue draft of Bars/ })).not.toBeInTheDocument();
 	});
@@ -89,7 +92,7 @@ describe('EpkKitList', () => {
 
 		await expect
 			.element(page.getByRole('link', { name: 'New press kit' }))
-			.toHaveAttribute('href', '/dashboard/projects/neon-tide/press-kits/new');
+			.toHaveAttribute('href', '/@neon.test/press-kits/new');
 	});
 
 	it('says so when the press kits could not be read', async () => {
@@ -133,7 +136,7 @@ describe('EpkKitList', () => {
 		await expect.element(page.getByRole('heading', { name: 'Not published' })).toBeVisible();
 		await expect
 			.element(page.getByRole('link', { name: 'Continue draft of Untitled press kit' }))
-			.toHaveAttribute('href', '/dashboard/projects/neon-tide/press-kits/3kblank');
+			.toHaveAttribute('href', '/@neon.test/press-kits/3kblank?edit');
 		await expect.element(page.getByRole('link', { name: 'New press kit' })).not.toBeInTheDocument();
 	});
 });
@@ -157,6 +160,15 @@ describe('EpkConflicts', () => {
 		expect(listed.map((input) => input.value)).toEqual(['headline', 'content.techRider']);
 	});
 
+	it("posts to its page's resolve action, after what the page's query keeps", async () => {
+		const { container, rerender } = await render(EpkConflicts, { conflicts });
+		const action = () => container.querySelector('form')?.getAttribute('action');
+
+		expect(action()).toBe('?/resolve');
+		await rerender({ conflicts, query: 'edit&' });
+		expect(action()).toBe('?edit&/resolve');
+	});
+
 	it('sends the picked fields, holding the button while it publishes', async () => {
 		const action = stubFormAction();
 		await render(EpkConflicts, { conflicts });
@@ -174,7 +186,7 @@ describe('EpkConflicts', () => {
 });
 
 describe('EpkEditor', () => {
-	const editor = { values: epkFormDefaults, photoBase: null, editHref: '/dashboard/projects/neon-tide/profile' };
+	const editor = { values: epkFormDefaults, photoBase: null, editHref: '/dashboard/profile' };
 
 	it('says the draft is behind and who else has one open, with publish, save and discard', async () => {
 		await render(EpkEditor, {
@@ -256,5 +268,21 @@ describe('EpkEditor', () => {
 		await expect.element(page.getByText('Up to date')).toBeVisible();
 		await expect.element(page.getByText(/after you started/)).not.toBeInTheDocument();
 		await expect.element(page.getByRole('heading', { name: 'Someone published changes first' })).toBeVisible();
+	});
+});
+
+describe('KitAccess', () => {
+	it('dates a declined request by when it was asked, when nothing says when it was declined', async () => {
+		await render(KitAccess, {
+			epk: neonKit('3kclubs', 'Clubs'),
+			name: 'Neon Tide',
+			editHref: '/@neon.test/press-kits/3kclubs?edit',
+			requests: [kitRequest('3kclubs', co, { status: 'declined', decidedAt: null })],
+			grants: []
+		});
+
+		await expect
+			.element(page.getByRole('region', { name: 'Declined' }).getByRole('listitem'))
+			.toHaveTextContent('@remy.test · Oct 25, 2026');
 	});
 });

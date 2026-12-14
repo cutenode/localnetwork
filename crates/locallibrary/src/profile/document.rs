@@ -2,11 +2,12 @@
 //! without being an inventory.
 //!
 //! Only the [publishable](Section::publishable) sections ever go in: Energy, Genres, Artists and
-//! Era (counted over the collection, each track once), Sets, and Collection. The rest (tempo,
-//! mixing, keys, signature tracks and so on) stay on this computer, whatever the preferences say.
-//! A [`ProfileDocument`] never holds file paths, drive or history-list names, ratings, comments,
-//! bitrates or exact dates, and never counts sessions (they stand in for sets until the DJ declares
-//! some, [`super::Basis::Sessions`]). No track is named, and an artist the DJ hid never is.
+//! Era (counted over the library, each track once), Sets, Library, and Players (the models the DJ
+//! plays on). The rest (tempo, mixing, keys, signature tracks and so on) stay on this computer,
+//! whatever the preferences say. A [`ProfileDocument`] has a field for each of those alone. It
+//! never holds file paths, drive or history-list names, ratings, comments, bitrates or exact
+//! dates, and never counts history lists (they stand in for sets until the DJ declares some,
+//! [`super::Basis::History`]). No track is named, and an artist the DJ hid never is.
 
 use indexmap::IndexMap;
 use std::collections::BTreeSet;
@@ -26,7 +27,7 @@ pub const PREFS_FILE: &str = "profile.json";
 /// Document format version.
 ///
 /// 2: only the publishable sections, with genres, artists, era and energy counted over the
-/// collection rather than plays.
+/// library rather than plays.
 pub const DOCUMENT_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema)]
@@ -46,12 +47,13 @@ pub enum Section {
     Era,
     Signature,
     Prep,
-    Collection,
+    Library,
+    Players,
     Style,
 }
 
 impl Section {
-    pub const ALL: [Section; 15] = [
+    pub const ALL: [Section; 16] = [
         Section::Summary,
         Section::Sets,
         Section::Tempo,
@@ -65,7 +67,8 @@ impl Section {
         Section::Era,
         Section::Signature,
         Section::Prep,
-        Section::Collection,
+        Section::Library,
+        Section::Players,
         Section::Style,
     ];
 
@@ -84,16 +87,17 @@ impl Section {
             Section::Era => "era",
             Section::Signature => "signature",
             Section::Prep => "prep",
-            Section::Collection => "collection",
+            Section::Library => "library",
+            Section::Players => "players",
             Section::Style => "style",
         }
     }
 
-    /// The title in a report on `basis`: without declared sets, the sets are sessions.
+    /// The title in a report on `basis`: without declared sets, the sets are history lists.
     pub fn title_in(self, basis: Basis) -> &'static str {
         match (self, basis) {
-            (Section::Sets, Basis::Sessions) => "Sessions",
-            (Section::Arc, Basis::Sessions) => "Session shape",
+            (Section::Sets, Basis::History) => "History lists",
+            (Section::Arc, Basis::History) => "History list shape",
             _ => self.title(),
         }
     }
@@ -113,7 +117,8 @@ impl Section {
             Section::Era => "Era",
             Section::Signature => "Signature tracks",
             Section::Prep => "Prep",
-            Section::Collection => "Collection",
+            Section::Library => "Library",
+            Section::Players => "Players",
             Section::Style => "Player style",
         }
     }
@@ -128,14 +133,15 @@ impl Section {
             Section::Arc => "whether your sets build, hold or wind down in tempo",
             Section::Mixing => "how often you mix in key and how smoothly you change tempo",
             Section::Keys => "the keys you play most",
-            Section::Energy => "the mix of high, mid and low mood tracks in your collection",
-            Section::Genres => "the genres in your collection",
+            Section::Energy => "the mix of high, mid and low mood tracks in your library",
+            Section::Genres => "the genres in your library",
             Section::Labels => "the labels you play most (can reveal promo pools)",
-            Section::Artists => "the artists in your collection, most tracks first",
-            Section::Era => "when the music in your collection was released",
+            Section::Artists => "the artists in your library, most tracks first",
+            Section::Era => "when the music in your library was released",
             Section::Signature => "tracks you play again and again, by name",
             Section::Prep => "how many of your tracks have cues and loops set",
-            Section::Collection => "roughly how big your collection is",
+            Section::Library => "roughly how big your library is",
+            Section::Players => "the players and mixers you play on",
             Section::Style => "player settings such as quantize, jog mode and tempo range",
         }
     }
@@ -147,14 +153,20 @@ impl Section {
     pub fn publishable(self) -> bool {
         matches!(
             self,
-            Section::Sets | Section::Energy | Section::Genres | Section::Artists | Section::Era | Section::Collection
+            Section::Sets
+                | Section::Energy
+                | Section::Genres
+                | Section::Artists
+                | Section::Era
+                | Section::Library
+                | Section::Players
         )
     }
 
     /// Published unless the DJ turns them off. Of the publishable sections, those that name
-    /// artists or describe the collection itself are opt-in.
+    /// artists or describe the library itself are opt-in.
     pub fn published_by_default(self) -> bool {
-        self.publishable() && !matches!(self, Section::Artists | Section::Collection)
+        self.publishable() && !matches!(self, Section::Artists | Section::Library)
     }
 
     pub fn parse(s: &str) -> Option<Section> {
@@ -162,7 +174,8 @@ impl Section {
         let s = match s.as_str() {
             "shape" | "set_shape" => "arc",
             "signature_tracks" | "tracks" => "signature",
-            "player" | "player_style" | "settings" => "style",
+            "player" => "players",
+            "player_style" | "settings" => "style",
             "headline" | "tags" => "summary",
             "harmony" => "mixing",
             "bpm" => "tempo",
@@ -190,6 +203,7 @@ pub enum Precision {
 
 /// The DJ's choices about their profile, kept in the store.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ProfilePrefs {
     /// Sections the document includes (`None`: the defaults, see
     /// [`Section::published_by_default`]). One that isn't [publishable](Section::publishable)
@@ -396,6 +410,7 @@ impl ProfilePrefs {
 
 /// Changes to [`ProfilePrefs`], applied in field order after `reset`.
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct PrefsUpdate {
     /// Start again from the defaults.
     #[serde(default)]
@@ -466,42 +481,24 @@ pub struct ProfileDocument {
     #[serde(serialize_with = "serialize_timestamp")]
     pub generated_at: DateTime<Utc>,
     pub precision: Precision,
-    /// `plays`, `sessions` or `collection` (see [`Basis`]).
+    /// `plays`, `history` or `library` (see [`Basis`]).
     pub basis: Basis,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub headline: Option<String>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub tags: Vec<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub sets: Option<DocSets>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub tempo: Option<DocTempo>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub arc: Option<DocArc>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub mixing: Option<DocMixing>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub keys: Option<DocKeys>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub energy: Option<DocEnergy>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub genres: Option<Vec<DocShare>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub labels: Option<Vec<DocShare>>,
     /// A track credited to several artists counts for each, so shares can add up to more than 1.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub artists: Option<Vec<DocShare>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub era: Option<DocEra>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub signature: Option<Vec<DocTrack>>,
+    pub library: Option<DocLibrary>,
+    /// The models the DJ plays on, as the player table spells them (`CDJ-3000`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub prep: Option<DocPrep>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub collection: Option<DocCollection>,
-    /// Setting key → value, e.g. `{"quantize": "off", "jogMode": "vinyl"}`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub style: Option<IndexMap<String, String>>,
+    pub players: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
@@ -513,52 +510,6 @@ pub struct DocSets {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub since: Option<i32>,
     pub median_tracks: u64,
-}
-
-#[derive(Debug, Clone, Serialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct DocTempo {
-    pub low: f64,
-    pub high: f64,
-    pub median: f64,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub enum ArcShape {
-    Builds,
-    Steady,
-    WindsDown,
-    Varies,
-}
-
-#[derive(Debug, Clone, Serialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct DocArc {
-    pub shape: ArcShape,
-    pub builds: f64,
-    pub steady: f64,
-    pub winds_down: f64,
-}
-
-#[derive(Debug, Clone, Serialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct DocMixing {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub harmonic: Option<f64>,
-    /// Transitions that change tempo by 3% or less.
-    #[serde(rename = "smoothTempo", skip_serializing_if = "Option::is_none")]
-    pub smooth_tempo: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub genre_changes: Option<f64>,
-}
-
-#[derive(Debug, Clone, Serialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct DocKeys {
-    pub top: Vec<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub minor: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
@@ -585,24 +536,9 @@ pub struct DocEra {
     pub recent: Option<f64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct DocTrack {
-    pub artist: String,
-    pub title: String,
-}
-
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct DocPrep {
-    pub hot_cues: f64,
-    pub memory_cues: f64,
-    pub loops: f64,
-}
-
-#[derive(Debug, Clone, Serialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct DocCollection {
+pub struct DocLibrary {
     pub tracks: Count,
     pub playlists: Count,
 }
@@ -669,22 +605,13 @@ pub fn document(report: &ProfileReport, prefs: &ProfilePrefs) -> ProfileDocument
         generated_at: report.generated,
         precision: prefs.precision,
         basis: report.basis,
-        headline: None,
-        tags: Vec::new(),
         sets: None,
-        tempo: None,
-        arc: None,
-        mixing: None,
-        keys: None,
         energy: None,
         genres: None,
-        labels: None,
         artists: None,
         era: None,
-        signature: None,
-        prep: None,
-        collection: None,
-        style: None,
+        library: None,
+        players: None,
     };
 
     let s = &report.sets;
@@ -727,11 +654,12 @@ pub fn document(report: &ProfileReport, prefs: &ProfilePrefs) -> ProfileDocument
         d.era =
             Some(DocEra { median_year: report.era.median_year, recent: report.era.recent_share.map(|x| r.share(x)) });
     }
-    if shows(Section::Collection) && report.collection.tracks > 0 {
-        d.collection = Some(DocCollection {
-            tracks: r.count(report.collection.tracks),
-            playlists: r.count(report.collection.playlists),
-        });
+    if shows(Section::Library) && report.library.tracks > 0 {
+        d.library =
+            Some(DocLibrary { tracks: r.count(report.library.tracks), playlists: r.count(report.library.playlists) });
+    }
+    if shows(Section::Players) && !report.players.is_empty() {
+        d.players = Some(report.players.clone());
     }
     d
 }

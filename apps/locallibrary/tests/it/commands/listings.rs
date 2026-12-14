@@ -150,3 +150,32 @@ fn playlists_are_a_tree() {
     let tree = env.ok(&["playlist", "ls", "A"]);
     assert_eq!(tree.lines().collect::<Vec<_>>(), ["Sets/", "  Friday (2)", "Warmup (1)"]);
 }
+
+/// Names a drive brings (its playlists', its own) print without control characters, so a drive
+/// someone hands over can't clear the screen or retitle the terminal; playlist names typed in
+/// with them are refused. Regression: `playlist ls` printed a playlist named with ESC and BEL as
+/// it was, `playlist new` wrote a line break into export.pdb, and `drive rename` printed the old
+/// name raw.
+#[test]
+fn names_from_a_drive_print_without_control_characters() {
+    let env = Env::new();
+    let root = env.demo("A");
+    let mut ed = rekordbox_pdb::PdbEditor::from_file(root.join(PDB)).unwrap();
+    ed.create_playlist("Esc\u{1b}[2J\u{1b}]0;pwned\u{7}X", 0, false).unwrap();
+    ed.create_playlist("a\nb", 0, true).unwrap();
+    ed.save(root.join(PDB)).unwrap();
+    locallibrary::device::Device::open(&root).unwrap().adopt(Some("SD\u{1b}[31mRED")).unwrap();
+    let drive = root.to_str().unwrap();
+
+    let tree = env.ok(&["playlist", "ls", drive]);
+    assert_eq!(tree.lines().collect::<Vec<_>>(), ["EscX (0)", "a b/"]);
+    for args in [&["tracks", drive][..], &["drive", "ls"], &["drive", "info", drive], &["status"]] {
+        let out = env.ok(args);
+        assert!(!out.contains(|c: char| c.is_control() && c != '\n'), "{args:?}: {out:?}");
+    }
+    let refused = env.fails(1, &["--yes", "playlist", "new", drive, "x\u{1b}[2Jy", "--track", "1"]);
+    assert!(refused.contains("a playlist name can't hold control characters"), "{refused}");
+    let renamed = env.ok(&["--yes", "drive", "rename", drive, "SD"]);
+    assert!(renamed.contains("SDRED is now SD"), "{renamed:?}");
+    assert!(!renamed.contains('\u{1b}'), "{renamed:?}");
+}

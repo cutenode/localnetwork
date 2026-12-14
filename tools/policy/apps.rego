@@ -87,9 +87,8 @@ setup := {
 	"./.github/actions/apt-packages",
 	"./.github/actions/install-dist",
 	"./.github/actions/web-install",
+	"./.github/actions/pnpm-install",
 	"rustup toolchain install",
-	"pnpm install --frozen-lockfile",
-	"pnpm install --frozen-lockfile --filter localnetwork-monorepo",
 }
 
 # The jobs and steps only CI runs, and why.
@@ -120,6 +119,9 @@ spelling := {
 	".github/workflows/locallibrary-ci.yml#test": "cargo coverage",
 	".github/workflows/locallibrary-ci.yml#coverage": "cargo coverage",
 	".github/workflows/locallibrary-ci.yml#hegel": "cargo hegel-coverage",
+	# test:coverage's shards and their merge, in one run.
+	".github/workflows/web-ci.yml#coverage-shard": "pnpm -C apps/web test:coverage",
+	".github/workflows/web-ci.yml#integration": "pnpm -C apps/web test:coverage",
 	"./.github/actions/notices": "cargo notices",
 	"Lint the Dockerfile": "docker run --rm -i hadolint/hadolint:v2.15.1 hadolint - < apps/web/Dockerfile",
 	# Regenerates the fixture, which CI then diffs and reads.
@@ -222,6 +224,9 @@ ci_only(path) if startswith(path, ".github/actions/")
 ci_only("tools/coverage/patch.json")
 
 ci_only(path) if startswith(path, "tools/budgets/")
+
+# What the budgets import from the rest of tools/, which ci.yml's web filter lists for its budget check.
+ci_only("tools/{ci-filters,outcome}.ts")
 
 ci_only(path) if startswith(path, "benchmarks/budgets/")
 

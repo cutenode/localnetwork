@@ -237,16 +237,24 @@ fn the_deck_keeps_to_one_edge() {
     }
 }
 
-/// The key's a block three rows high beside the tempo, as loud as anything on the screen.
+/// The key's a block three rows high beside the tempo, as loud as anything on the screen. It's
+/// looked for in the key's columns at the head's right edge, so a drive named for a key can't
+/// stand in for it.
 #[test]
 fn the_key_is_loud() {
     let (mut app, _dir) = on_deck();
     app.deck_layout = true;
+    let root = app.loaded.as_ref().unwrap().root().to_path_buf();
+    let mut drive = locallibrary::Device::open(&root).unwrap().info();
+    drive.name = Some("Set 8A".into());
+    app.drives = vec![drive];
     theme::set_test_tier(Some(Tier::Truecolor));
     for (w, h) in [(80, 24), (160, 45)] {
+        assert!(screen(&mut app, w, h).contains("Set 8A"), "the drive's named in the header at {w}x{h}");
         let buf = drawn(&mut app, w, h);
-        let at = (0..h)
-            .flat_map(|y| (0..w - 1).map(move |x| (x, y)))
+        let head = app.areas.deck_head;
+        let at = (head.y..head.bottom())
+            .flat_map(|y| (head.right() - KEY..head.right() - 1).map(move |x| (x, y)))
             .find(|(x, y)| buf[(*x, *y)].symbol() == "8" && buf[(*x + 1, *y)].symbol() == "A")
             .unwrap();
         let block = buf[at].bg;
@@ -895,4 +903,55 @@ fn a_loop_on_the_deck_says_its_length_once() {
     press(&mut app, "l");
     let s = screen(&mut app, 120, 40);
     assert!(s.contains("loop ↻4") && !s.contains("↻4 ↻4"), "{s}");
+}
+
+/// What an analyzer put in has a dim `~` left of it, as its key and BPM have in the library: the
+/// grid beside the ruler over the waveform, each waveform beside its middle, in a column both
+/// waveforms leave so they line up. Waveforms of the drive's drawn in their place have none, and
+/// with nothing of an analyzer's drawn, the deck and the strip are drawn as they always were.
+#[hegel::test(test_cases = 60)]
+fn prop_what_an_analyzer_put_in_is_marked(tc: hegel::TestCase) {
+    let (mut app, _dir) = on_deck();
+    let deck = tc.draw(gs::booleans());
+    app.deck_layout = deck;
+    let (w, h) = tc.draw(gs::sampled_from(SIZES.to_vec()));
+    let drives = tc.draw(gs::booleans());
+    if drives {
+        app.now.as_mut().unwrap().waves.kinds = kinds();
+    }
+    let own = drawn(&mut app, w, h);
+    let (zoom, overview) = (app.areas.zoom, app.areas.overview);
+    let filled =
+        Filled { grid: tc.draw(gs::booleans()), preview: tc.draw(gs::booleans()), detail: tc.draw(gs::booleans()) };
+    app.now.as_mut().unwrap().filled = filled;
+    let heard = drawn(&mut app, w, h);
+
+    let (grid, detail) = (deck && filled.grid, deck && filled.detail && !drives);
+    let preview = filled.preview && !drives;
+    if !(grid || detail || preview) {
+        assert_eq!(heard, own, "{filled:?}, the drive's waveforms {drives}, deck {deck} at {w}x{h}");
+        return;
+    }
+    let marks = |area: Rect| -> Vec<u16> {
+        (area.top()..area.bottom()).filter(|&y| heard[(area.x - 1, y)].symbol() == "~").collect()
+    };
+    let moved = |was: Rect, is: Rect| (is.x, is.width) == (was.x + 1, was.width - 1);
+    assert!(moved(overview, app.areas.overview), "{:?} from {overview:?}", app.areas.overview);
+    assert_eq!(marks(app.areas.overview).len(), usize::from(preview), "{filled:?} at {w}x{h}");
+    if deck {
+        assert!(moved(zoom, app.areas.zoom), "{:?} from {zoom:?}", app.areas.zoom);
+        let on_zoom = marks(app.areas.zoom);
+        assert_eq!(on_zoom.len(), usize::from(grid) + usize::from(detail), "{filled:?} at {w}x{h}");
+        if grid {
+            let ruler = (app.areas.zoom.left()..app.areas.zoom.right()).map(|x| heard[(x, on_zoom[0])].symbol());
+            assert!(ruler.filter(|s| ["╻", "╷"].contains(s)).count() > 4, "the grid's beside the ruler: {on_zoom:?}");
+        }
+    }
+    let d = dim();
+    for y in 0..h {
+        let cell = &heard[(app.areas.overview.x - 1, y)];
+        if cell.symbol() == "~" {
+            assert!(d.fg.is_none_or(|c| c == cell.fg) && cell.modifier.contains(d.add_modifier), "{cell:?}");
+        }
+    }
 }

@@ -9,9 +9,8 @@ const CID = /^[a-z2-7]{20,100}$/;
 const CACHE_SIZE = 64;
 
 /**
- * Mix tracklists: locallibrary mix reports attached to a project's mixes. Published ones live in
- * the root account's repo; ones proposed in a moderation request live in the requester's repo in
- * the moderation space until approval copies them over.
+ * Mix tracklists: locallibrary mix reports attached to a performer's mixes, in the repo of the record the mix is in,
+ * the DJ's own.
  */
 export class TracklistService {
 	private readonly cache = new Map<string, MixReport>();
@@ -37,8 +36,8 @@ export class TracklistService {
 		return this.remember(cid, result.report);
 	}
 
-	/** A published tracklist, from the root account's repo. */
-	async published(ref: BlobRefJson): Promise<MixReport> {
+	/** A tracklist, from `repo`: the DJ's whose profile the mix is in. */
+	async published(ref: BlobRefJson, repo: string): Promise<MixReport> {
 		const cid = ref.ref.$link;
 
 		if (!CID.test(cid)) throw new UserError('Not a tracklist', 404);
@@ -50,38 +49,12 @@ export class TracklistService {
 		let bytes: Uint8Array;
 
 		try {
-			({ bytes } = await this.core.fetchBlob(this.core.rootDid, cid, MIX_REPORT_MAX_BYTES));
+			({ bytes } = await this.core.fetchBlob(repo, cid, MIX_REPORT_MAX_BYTES));
 		} catch (error) {
 			this.core.logger.warn('could not fetch tracklist', { err: error, cid });
 			throw new UserError('This tracklist could not be fetched right now.', 502);
 		}
 
 		return this.parse(cid, bytes);
-	}
-
-	/**
-	 * A tracklist proposed in a moderation request (for reviewers). A mix that kept its published
-	 * tracklist points at the root's copy instead.
-	 */
-	async proposed(repoDid: string, ref: BlobRefJson): Promise<MixReport> {
-		const cid = ref.ref.$link;
-
-		if (!CID.test(cid)) throw new UserError('Not a tracklist', 404);
-		const cached = this.cache.get(cid);
-
-		if (cached) return cached;
-
-		if (repoDid !== this.core.rootDid && this.core.fetchSpaceBlob) {
-			try {
-				const { bytes } = await this.core.fetchSpaceBlob(this.core.spaces.moderation, repoDid, cid);
-
-				if (bytes.length <= MIX_REPORT_MAX_BYTES) return this.parse(cid, bytes);
-			} catch (error) {
-				if (error instanceof UserError) throw error;
-				this.core.logger.info("tracklist isn't in the requester's repo; trying the published one", { err: error, cid });
-			}
-		}
-
-		return this.published(ref);
 	}
 }

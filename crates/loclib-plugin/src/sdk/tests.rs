@@ -214,7 +214,7 @@ fn an_exporter_writes_its_files() {
     let dir = tempfile::tempdir().unwrap();
     let output = dir.path().join("USB.m3u");
     let s = greeted(echo::hooks());
-    let req = json!({ "exporter": "m3u", "source": { "drive": "USB" }, "output": output, "options": {} });
+    let req = json!({ "exporter": "echo-m3u", "source": { "drive": "USB" }, "output": output, "options": {} });
     let pending = s.host.send_request(method::WRITE_EXPORT, &req).unwrap();
     s.answer_tracks_query();
     let exported: Exported = pending.wait().unwrap();
@@ -234,7 +234,7 @@ fn an_exporters_dry_run_writes_nothing() {
     let output = dir.path().join("USB.m3u");
     let s = greeted(echo::hooks());
     let source = json!({ "drive": "USB", "playlists": ["Sets/Friday"], "history": ["HISTORY 001"] });
-    let req = json!({ "exporter": "m3u", "source": source, "output": output, "dry_run": true });
+    let req = json!({ "exporter": "echo-m3u", "source": source, "output": output, "dry_run": true });
     let pending = s.host.send_request(method::WRITE_EXPORT, &req).unwrap();
     s.answer_tracks_query();
     let exported: Exported = pending.wait().unwrap();
@@ -479,7 +479,7 @@ fn a_hook_the_plugin_doesnt_implement_isnt_found() {
     let track = json!({ "id": 1, "file_path": "/a.mp3", "audio_path": "/a.mp3" });
     for (method, params) in [
         (method::RUN_COMMAND, run("echo", json!({}), None)),
-        (method::WRITE_EXPORT, json!({ "exporter": "m3u", "source": { "drive": "A" }, "output": "/x" })),
+        (method::WRITE_EXPORT, json!({ "exporter": "echo-m3u", "source": { "drive": "A" }, "output": "/x" })),
         (method::PLAN_OP, json!({ "operation": "playlist" })),
         (method::PROVIDE, json!({ "provider": "tags", "kind": "metadata", "tracks": [] })),
         (method::RENDER_PANEL, json!({ "panel": "about" })),

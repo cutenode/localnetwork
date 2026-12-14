@@ -1,7 +1,7 @@
 import { DEMO_DJ_PROFILE, DEMO_DJ_SETS } from '../../../scripts/seed-data.ts';
 import type { DjActivity } from '#lib/dj.ts';
 import { djProfileSchema, djSetSchema } from '#lib/dj-schema.ts';
-import type { ProfileRecord, ProfileView, ProjectView } from '#lib/types.ts';
+import type { ProfileRecord, ProfileView } from '#lib/types.ts';
 
 /** Neon, the seed data's DJ, whose profile the tests and stories show. */
 export const NEON = 'did:plc:neon';
@@ -20,23 +20,7 @@ export const neonProfile = (record: Partial<ProfileRecord>): ProfileView => ({
 	avatarUrl: null
 });
 
-/** An active project Neon manages. */
-export const NEON_CREW: ProjectView = {
-	uri: 'at://did:plc:root/computer.localnetwork.project/1',
-	rkey: '1',
-	cid: 'bafyproject',
-	slug: 'neon-crew',
-	profile: { name: 'Neon Crew', kind: 'duo', genres: ['techno'], location: { city: 'Berlin', country: 'DE' } },
-	managers: [NEON],
-	status: 'active',
-	revision: 1,
-	createdBy: 'did:plc:root',
-	createdAt: '2026-01-01T00:00:00Z',
-	updatedAt: '2026-01-01T00:00:00Z',
-	avatarUrl: null
-};
-
-/** Neon's records as locallibrary publishes them: their sets, and their playing stats with `stats`. */
+/** Neon's records as locallibrary publishes them: their sets, and their library stats with `stats`. */
 export const neonPlaying = ({ stats = false } = {}): DjActivity[] => [
 	{
 		did: NEON,

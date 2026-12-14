@@ -69,8 +69,8 @@ export function normalizeName(name: string): string {
 const MBID = /^(?:mbid:)?([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i;
 
 /**
- * A MusicBrainz ID as a bare lowercase UUID, or undefined when it isn't one. Writers send `mbid:<uuid>` or the bare
- * UUID (teal.fm's form), and both have to count as one recording or artist.
+ * A MusicBrainz ID as a bare lowercase UUID, or undefined when it isn't one. Writers send `mbid:<uuid>` (teal.fm's
+ * form) or the bare UUID, and both have to count as one recording or artist.
  */
 export function musicBrainzId(value: string): string | undefined {
 	return MBID.exec(value)?.[1].toLowerCase();

@@ -1,16 +1,16 @@
 import { error } from '@sveltejs/kit';
-import projectDefs from '../../../../../lexicons/computer/localnetwork/defs.json' with { type: 'json' };
+import sectionDefs from '../../../../../lexicons/computer/localnetwork/section/defs.json' with { type: 'json' };
 import epkDefs from '../../../../../lexicons/computer/localnetwork/epk/defs.json' with { type: 'json' };
 import type { Logger } from './logger';
 
 /** The types a press kit photo can be, as its lexicon's `accept` lists them. */
 export const PHOTO_TYPES: ReadonlySet<string> = new Set(epkDefs.defs.photo.properties.image.accept);
 
-/** The types a project's avatar can be, as its lexicon's `accept` lists them. */
-export const AVATAR_TYPES: ReadonlySet<string> = new Set(projectDefs.defs.projectProfile.properties.avatar.accept);
+/** The types a profile's or page's avatar can be, as its lexicon's `accept` lists them. */
+export const AVATAR_TYPES: ReadonlySet<string> = new Set(sectionDefs.defs.basics.properties.avatar.accept);
 
-/** The most a project's avatar can weigh, as its lexicon's `maxSize` says. */
-export const AVATAR_MAX_BYTES = projectDefs.defs.projectProfile.properties.avatar.maxSize;
+/** The most a profile's or page's avatar can weigh, as its lexicon's `maxSize` says. */
+export const AVATAR_MAX_BYTES = sectionDefs.defs.basics.properties.avatar.maxSize;
 
 /**
  * Serves a stored image from the site's origin, or 404s unless its type is one `accept` lists. The type is whatever

@@ -3,7 +3,6 @@ import {
 	djSetLabel,
 	accountLabel,
 	feeLabel,
-	feeLevels,
 	feeSummary,
 	formatDate,
 	formatShowDate,
@@ -19,15 +18,11 @@ import {
 } from './format';
 import { inLocale } from './testing/locale.ts';
 import { request } from './testing/requests';
-import type { ProjectProfile } from './types';
+import type { Fee, Location } from './types';
 
-const profile = (fees?: ProjectProfile['fees']): ProjectProfile => ({
-	name: 'X',
-	kind: 'duo',
-	genres: [],
-	location: { city: 'Leeds', region: 'England', country: 'GB' },
-	fees
-});
+const LEEDS: Location = { city: 'Leeds', region: 'England', country: 'GB' };
+
+const profile = (fees?: Fee[]) => ({ fees, location: LEEDS });
 
 describe('format helpers', () => {
 	it('labels accounts and DIDs', () => {
@@ -47,22 +42,9 @@ describe('format helpers', () => {
 		expect(formatDate('nonsense')).toBe('');
 	});
 
-	it('reads fee levels, and a record from before fee levels as one', () => {
-		expect(feeLevels(profile())).toEqual([]);
-		expect(feeLevels(profile([{ tier: 'emerging' }, { tier: 'headliner' }]))).toHaveLength(2);
-		expect(feeLevels({ ...profile(), fee: { tier: 'established' } })).toEqual([{ tier: 'established' }]);
-		expect(feeLevels({ ...profile([{ tier: 'emerging' }]), fee: { tier: 'established' } })).toEqual([
-			{ tier: 'emerging' }
-		]);
-	});
-
 	it('formats fees, kinds, places, and counts', () => {
 		expect(feeLabel({ tier: 'emerging' })).toBe('Emerging');
-		expect(feeLabel({ tier: 'established', currency: 'GBP', minAmount: 200, maxAmount: 500 })).toBe(
-			'Established · £200–£500'
-		);
-		expect(feeLabel({ tier: 'community', minAmount: 50 })).toBe('Community · from 50');
-		expect(feeLabel({ tier: 'community', maxAmount: 80 })).toBe('Community · up to 80');
+		expect(feeLabel({ tier: 'established', label: 'Club nights' })).toBe('Established');
 		expect(feeSummary(profile())).toBe('');
 		expect(feeSummary(profile([{ tier: 'emerging' }]))).toBe('Emerging');
 		expect(feeSummary(profile([{ tier: 'emerging' }, { tier: 'headliner' }, { tier: 'community' }]))).toBe(
@@ -73,7 +55,7 @@ describe('format helpers', () => {
 		expect(placeLabel({ ...profile(), location: { city: 'Berlin', region: 'Berlin', country: 'DE' } })).toBe(
 			'Berlin, DE'
 		);
-		expect(pluralize(1, 'project')).toBe('1 project');
+		expect(pluralize(1, 'set')).toBe('1 set');
 		expect(pluralize(1200, 'city', 'cities')).toBe('1,200 cities');
 	});
 
@@ -106,14 +88,10 @@ describe('format helpers', () => {
 });
 
 describe('requestTitle', () => {
-	it('names the kind and the project, the proposed name for a new one, or the requester for a listing', () => {
-		expect(requestTitle(request('update'))).toBe('Changes: Neon Tide');
-		expect(requestTitle(request('claim'))).toBe('Claim: Neon Tide');
-		expect(requestTitle(request('create', { project: null }))).toBe('New project: Neon Tide');
-		expect(
-			requestTitle(request('create', { project: null, record: { kind: 'create', createdAt: '2026-10-01T00:00:00Z' } }))
-		).toBe('New project: Project');
-		expect(requestTitle(request('list', { project: null }))).toBe('Listing: @neon.test');
+	it('names the kind and the venue or DJ, or the requester for their own listing', () => {
+		expect(requestTitle(request('claim', { venue: { key: '3kv', name: 'Harbour Hall' } }))).toBe('Claim: Harbour Hall');
+		expect(requestTitle(request('claim'))).toBe('Claim: Unclaimed DJ');
+		expect(requestTitle(request('list'))).toBe('Listing: @neon.test');
 	});
 });
 
@@ -126,7 +104,6 @@ describe("formatting in the reader's locale", () => {
 		nightLabel('2026-11-14T22:00:00.000Z'),
 		timeAgo('2026-10-04T10:00:00Z', now),
 		timeAgo('2026-10-04T10:00:00Z', now, 'narrow'),
-		feeLabel({ tier: 'established', currency: 'EUR', minAmount: 1500, maxAmount: 2500 }),
 		pluralize(1200, 'show')
 	];
 
@@ -137,7 +114,6 @@ describe("formatting in the reader's locale", () => {
 			'Sat 14 Nov',
 			'2 hours ago',
 			'2h ago',
-			'Established · €1,500–€2,500',
 			'1,200 shows'
 		]);
 	});
