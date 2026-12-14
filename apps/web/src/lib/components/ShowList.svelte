@@ -149,7 +149,7 @@
 			{@const night = nightParts(day)}
 			<section class="flex flex-col gap-4">
 				<h3 class="flex flex-wrap items-baseline gap-x-3 border-b border-line pb-2">
-					<time datetime={day} class="contents"><span class="text-[2.2rem] leading-none font-extrabold">{night.date}</span>{' '}<span class="font-title text-heading font-black [font-stretch:125%]">{night.weekday}</span>{' '}<span class="text-small text-muted">{night.month}</span></time>
+					<time datetime={day} class="contents"><span class="text-day font-extrabold">{night.date}</span>{' '}<span class="font-title text-heading font-black [font-stretch:125%]">{night.weekday}</span>{' '}<span class="text-small text-muted">{night.month}</span></time>
 				</h3>
 				<ol class="flex flex-col gap-4">{#each items as item (item.uri)}{@render row(item, false)}{/each}</ol>
 			</section>
