@@ -283,6 +283,21 @@ describe('getStats', () => {
 		});
 	});
 
+	it('counts no DJ whose city or country is longer than its lexicon allows', async () => {
+		const hv = new FakeHappyView(ROOT);
+		await listDj(hv, 'did:plc:ada', 'Ada', undefined, { location: { city: 'x'.repeat(1001), country: 'DE' } });
+		await listDj(hv, 'did:plc:bea', 'Bea', undefined, { location: { city: 'Hamburg', country: 'Deutschland' } });
+		await listDj(hv, 'did:plc:cy', 'Cy', undefined, { location: { city: 'Leipzig', country: 'DE' } });
+
+		expect(await query(hv, 'getStats')).toEqual({
+			total: 1,
+			djs: 1,
+			cityCount: 1,
+			genres: [],
+			cities: [{ city: 'Leipzig', country: 'DE', count: 1 }]
+		});
+	});
+
 	it('lists genres past U+FFFF after the rest, in UTF-8 byte order', async () => {
 		const hv = new FakeHappyView(ROOT);
 		await listPerformer(hv, { genres: ['𝄞 jazz', '𝄞', 'Ｚ'] });
