@@ -64,14 +64,17 @@ pub fn assemble(files: &Files) -> Value {
     contract
 }
 
-/// The contract's files in `dir`: `contract.json`, and whatever is in `methods/` and `types/`.
+/// The contract's files in `dir`: `contract.json`, and the JSON in `methods/` and `types/` (not
+/// what else lands there, a Finder's `.DS_Store`).
 pub fn read(dir: &Path) -> std::io::Result<Files> {
     let mut files = Files::new();
     files.insert(CONTRACT.into(), std::fs::read_to_string(dir.join(CONTRACT))?);
     for folder in [METHODS, TYPES] {
         for entry in std::fs::read_dir(dir.join(folder))? {
             let path = Path::new(folder).join(entry?.file_name());
-            files.insert(path.clone(), std::fs::read_to_string(dir.join(&path))?);
+            if path.extension().is_some_and(|e| e == "json") {
+                files.insert(path.clone(), std::fs::read_to_string(dir.join(&path))?);
+            }
         }
     }
     Ok(files)
