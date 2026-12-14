@@ -602,10 +602,13 @@ describe('shows and follows', () => {
 			await t.shows.save(me, dj, input({ name: 'Written again' }), await opened(rkey));
 			expect((await t.shows.forPerformer(dj)).map((show) => show.event.name)).toEqual(['Written again']);
 
-			// A show the directory holds that its lexicon doesn't allow is neither listed nor opened.
+			// A show the directory holds that its lexicon doesn't allow is neither listed nor opened, though its event reads.
 			const broken = { ...record(DJ, COLLECTION.show, ref.uri), name: '' };
-			const cid = await recordCid(broken);
-			await t.happyView.seed([{ did: DJ, collection: COLLECTION.show, rkey: 'broken', cid, record: broken }]);
+			const written = record(DJ, CALENDAR_EVENT, ref.uri)!;
+			await t.happyView.seed([
+				{ did: DJ, collection: CALENDAR_EVENT, rkey: 'broken', cid: await recordCid(written), record: written },
+				{ did: DJ, collection: COLLECTION.show, rkey: 'broken', cid: await recordCid(broken), record: broken }
+			]);
 			expect((await t.shows.forPerformer(dj)).map((show) => show.uri)).toEqual([ref.uri]);
 			expect(await t.shows.values(me, dj, 'broken')).toBeNull();
 		});
