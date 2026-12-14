@@ -58,9 +58,9 @@
 
 <Story name="Near a city" args={{ shows, empty }} />
 
-<Story name="Nearest first" args={{ shows: nearest, empty }} />
+<Story name="Nearest first" args={{ shows: nearest, nearest: true, empty }} />
 
-<Story name="Nearest first on a phone" args={{ shows: nearest, empty }} globals={phone} />
+<Story name="Nearest first on a phone" args={{ shows: nearest, nearest: true, empty }} globals={phone} />
 
 <Story name="Near a city, light" args={{ shows, empty }} beforeEach={light} />
 

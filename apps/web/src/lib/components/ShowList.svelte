@@ -7,18 +7,19 @@
 	import type { ShowView } from '#lib/types.ts';
 	import Cover from '#lib/cover/Cover.svelte';
 	import { defaultCover } from '#lib/cover/render.ts';
-	import { asShowDate, nightLabel } from '#lib/format.ts';
+	import { asShowDate, nightFormat, nightLabel } from '#lib/format.ts';
 	import { webHref } from '#lib/web-url.ts';
 
 	/**
-	 * Upcoming shows and parties' events, soonest (or nearest) first, each beside its cover (LOC-1369). Soonest first,
-	 * they're grouped under their nights, as the Style lab's Events screen has them; nearest first, each says its night
-	 * itself, since the nights aren't in order. It has every state a listing has: `shows` undefined
-	 * while they load (as `rows` placeholders), null when the directory can't answer, empty with `empty`'s title and
-	 * body and `children` as its action. Each state is at least a show's height, so one show, none, or the placeholder
-	 * take the same room. `performer` says whose shows these are, which leaves each show's performer off. An event links its
-	 * page, party and venue, and says whether the venue has confirmed it. `editable` gives the viewer's own shows an edit
-	 * link, and `edited` marks the ones another app changed since.
+	 * Upcoming shows and parties' events, soonest first or, when `nearest`, nearest first, each beside its cover
+	 * (LOC-1369). Soonest first, they're grouped under their nights, as the Style lab's Events screen has them; nearest
+	 * first, each says its night itself, since the nights aren't in order. It has every state a listing has: `shows`
+	 * undefined while they load (as `rows` placeholders, under a night's heading unless `nearest`), null when the
+	 * directory can't answer, empty with `empty`'s title and body and `children` as its action. Each state is at least a
+	 * show's height, so one show, none, or the placeholder take the same room. `performer` says whose shows these are,
+	 * which leaves each show's performer off. An event links its page, party and venue, and says whether the venue has
+	 * confirmed it. `editable` gives the viewer's own shows an edit link, and `edited` marks the ones another app changed
+	 * since.
 	 */
 	let {
 		shows,
@@ -26,6 +27,7 @@
 		editable,
 		edited = [],
 		rows = 1,
+		nearest = false,
 		empty,
 		retryHref,
 		children
@@ -35,6 +37,7 @@
 		editable?: (show: ShowView) => string | null;
 		edited?: string[];
 		rows?: number;
+		nearest?: boolean;
 		empty: { title: string; body?: string };
 		retryHref?: string;
 		children?: Snippet;
@@ -55,32 +58,21 @@
 	/** Its generated cover, seeded from its record key, so it's the same one its page opens on. */
 	const coverOf = (item: Listing) => defaultCover(item.uri.split('/').pop() ?? item.uri);
 
-	/** The shows under their nights, while they're soonest first; nearest first they aren't in order, so there are none. */
-	const nights = $derived.by(() => {
-		const list = shows ?? [];
-
-		if (list.some((item, index) => index > 0 && startOf(item) < startOf(list[index - 1]))) return null;
-
-		const grouped: { day: string; items: Listing[] }[] = [];
-
-		for (const item of list) {
-			const day = venueDay(startOf(item));
-			const last = grouped.at(-1);
-
-			if (last?.day === day) last.items.push(item);
-			else grouped.push({ day, items: [item] });
-		}
-
-		return grouped;
-	});
+	/**
+	 * The shows under their nights, in order of night. Soonest first sorts by instant and starts carry their venue's
+	 * offset, so one night's shows needn't sit together; grouping by night gathers them. Nearest first there are none.
+	 */
+	const nights = $derived(nearest ? null : [...Map.groupBy(shows ?? [], (item) => venueDay(startOf(item)))].toSorted(([a], [b]) => a.localeCompare(b)));
 
 	const thisYear = String(new Date().getFullYear());
 
+	const isOtherYear = (time: string) => !time.startsWith(thisYear);
+
 	/** A night's heading in parts, like 8 / Sunday / November, with its year once it's in another one. */
 	function nightParts(day: string) {
-		const part = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', ...options }).format(new Date(`${day}T00:00:00Z`));
+		const part = (options: Intl.DateTimeFormatOptions) => nightFormat(options).format(new Date(`${day}T00:00:00Z`));
 
-		return { date: part({ day: 'numeric' }), weekday: part({ weekday: 'long' }), month: day.startsWith(thisYear) ? part({ month: 'long' }) : part({ month: 'long', year: 'numeric' }) };
+		return { date: part({ day: 'numeric' }), weekday: part({ weekday: 'long' }), month: part({ month: 'long', year: isOtherYear(day) ? 'numeric' : undefined }) };
 	}
 </script>
 
@@ -109,7 +101,7 @@
 			</p>
 			<!-- Where and when, as the lab's event rows put them: the night (when it isn't the heading), venue, town and hours. -->
 			<p class="text-body text-muted">
-				{#if withNight}<time datetime={record.startsAt}>{nightLabel(asShowDate(record.startsAt))}</time>{', '}{/if}{#if place?.href}<a class="entity-link" href={place.href}>{place.name}</a>{:else if place}{place.name}{/if}{place && city ? ', ' : ''}{city}{place || city ? ', ' : ''}<span class="whitespace-nowrap">{showHours(record)}</span>{#if item.distanceKm !== undefined}{', '}<span class="whitespace-nowrap">{formatDistance(item.distanceKm)}</span>{/if}
+				{#if withNight}<time datetime={record.startsAt}>{nightLabel(asShowDate(record.startsAt), isOtherYear(record.startsAt))}</time>{', '}{/if}{#if place?.href}<a class="entity-link" href={place.href}>{place.name}</a>{:else if place}{place.name}{/if}{place && city ? ', ' : ''}{city}{place || city ? ', ' : ''}<span class="whitespace-nowrap">{showHours(record)}</span>{#if item.distanceKm !== undefined}{', '}<span class="whitespace-nowrap">{formatDistance(item.distanceKm)}</span>{/if}
 			</p>
 			{#if by}
 				<p class="text-small"><a class="entity-link text-fg-soft" href={by.href}>{by.name}</a></p>
@@ -128,24 +120,27 @@
 {/snippet}
 
 {#if shows === undefined}
-	<ol aria-busy="true" aria-label="Loading shows" class="flex flex-col gap-4">
-		{#each { length: rows }, row (row)}
-			<li class="flex min-h-18 items-start gap-3 sm:min-h-24 sm:gap-4">
-				<div class="aspect-square w-18 shrink-0 animate-pulse rounded-sm bg-well sm:w-24"></div>
-				<div class="flex flex-1 flex-col gap-2 pt-1">
-					<div class="h-5 w-2/3 animate-pulse rounded-md bg-raised"></div>
-					<div class="h-4 w-1/2 animate-pulse rounded-md bg-raised"></div>
-				</div>
-			</li>
-		{/each}
-	</ol>
+	<div class="flex flex-col gap-4">
+		{#if !nearest}<div class="border-b border-line pb-2"><div class="h-9 w-1/3 animate-pulse rounded-md bg-raised"></div></div>{/if}
+		<ol aria-busy="true" aria-label="Loading shows" class="flex flex-col gap-4">
+			{#each { length: rows }, index (index)}
+				<li class="flex min-h-18 items-start gap-3 sm:min-h-24 sm:gap-4">
+					<div class="aspect-square w-18 shrink-0 animate-pulse rounded-sm bg-well sm:w-24"></div>
+					<div class="flex flex-1 flex-col gap-2 pt-1">
+						<div class="h-5 w-2/3 animate-pulse rounded-md bg-raised"></div>
+						<div class="h-4 w-1/2 animate-pulse rounded-md bg-raised"></div>
+					</div>
+				</li>
+			{/each}
+		</ol>
+	</div>
 {:else if shows === null}
 	{@render note('Shows are offline', "The listings aren't answering. Try again in a minute.", retryHref ? retry : undefined)}
 {:else if shows.length === 0}
 	{@render note(empty.title, empty.body, children)}
 {:else if nights}
 	<div class="flex flex-col gap-8">
-		{#each nights as { day, items } (day)}
+		{#each nights as [day, items] (day)}
 			{@const night = nightParts(day)}
 			<section class="flex flex-col gap-4">
 				<h3 class="flex flex-wrap items-baseline gap-x-3 border-b border-line pb-2">
