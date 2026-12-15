@@ -253,7 +253,6 @@ const SPEC: &[Read] = {
         ("track.fields", "analysis:read", true, &[("tracks", AtMost(1000)), ("plugin", Plain)]),
         ("art.get", "artwork:read", true, &[("track", Plain), ("tracks", AtMost(50))]),
         ("drive.info", "drive:info", false, &[("drive", Drive)]),
-        ("drive.backups", "drive:info", false, &[("drive", Drive)]),
         ("drive.space", "drive:info", false, &[("drive", Drive)]),
         ("drives.list", "drive:info", false, &[("all", Plain)]),
         ("drives.mounted", "drive:info", false, &[]),

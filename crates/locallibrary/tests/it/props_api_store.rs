@@ -124,8 +124,7 @@ fn prop_a_drive_whose_library_another_store_lacks_is_refused_naming_it(tc: TestC
     let before = common::drive_files(&main);
     let ctx = Ctx::silent();
 
-    let req =
-        api::PlaylistRestoreRequest { drive: path(&main), playlist: playlist.into(), snapshot: None, backup: None };
+    let req = api::PlaylistRestoreRequest { drive: path(&main), playlist: playlist.into(), from: None };
     let restore = api::playlist_restore_plan(Some(&other), &req, &ctx).map(|p| p.noop);
     let missing = format!("library {library} in the store");
     assert!(matches!(&restore, Err(Error::NotFound(m)) if *m == missing), "{restore:?}");

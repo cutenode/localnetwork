@@ -256,6 +256,8 @@ The network is temporary; Ctrl-C stops it, and restarting resets everything (and
 
 `pnpm lint`'s block-edge space check (`scripts/block-edge-spaces.ts`) fails where Svelte would run text together. Svelte drops the whitespace just inside `{#if}`, `{#each}`, `{#key}` and `{#await}` and their `{:else}` branches, so `Neon Tide{#if by} by {by}{/if}` renders "Neon Tideby" and `{#if i}, {/if}{name}` renders "a,b". It names the file and line; put the space outside the block or write `{' '}`. localtoolbox's `pnpm lint` runs it too.
 
+Component tests check what a screen reader says with `listen` and `readThrough` from `src/lib/testing/spoken.ts`, which run Guidepup's [Virtual Screen Reader](https://github.com/guidepup/virtual-screen-reader) over the rendered page and return its phrases ("combobox, Your handle, invalid, required"). localtoolbox's tests import the same helper. Component tests load no app CSS, so the reader also reads parts that Tailwind hides at that width.
+
 Pull requests run the e2e tests in Chromium and on the Pixel 7 (`--project chromium`, `--project android`), a job each; the weekly run adds Firefox, WebKit and the iPhone, also a job each. A test that only passes on its retry fails the run (`failOnFlakyTests`).
 
 The e2e network takes ports 5199 (the app), 2682 (PLC) and 2683 (PDS). To run two checkouts at once, or when something else holds one, set `E2E_APP_PORT`, `E2E_PLC_PORT` and `E2E_PDS_PORT`.
@@ -301,6 +303,7 @@ Git hooks (lefthook, from the root `lefthook.yml`) format and lint staged files 
 See [`.env.example`](.env.example) for every option. The essentials:
 
 - `PUBLIC_URL`: the app's origin. OAuth client metadata (`/oauth-client-metadata.json`) and the app's `did:web` (`/.well-known/did.json`) are derived from it, and space hosts send update notifications to it. Loopback URLs use an atproto loopback OAuth client.
+- `OAUTH_PRIVATE_KEY`: the OAuth client's signing key, a private ES256 JWK with a `kid`, as JSON. With it the site signs in as a confidential client: it signs its token requests with the key and publishes the public half at `/oauth/jwks.json`, and PDSes keep its sessions past the two weeks they give a public client. Optional, and ignored on a loopback `PUBLIC_URL`; without it the site signs in as a public client and warns at boot in production. Changing it, or adding it, sends everyone back through sign-in.
 - `ROOT_IDENTIFIER` / `ROOT_PASSWORD`: the Local Network root account. **Use a dedicated account and its account password.** Space methods refuse app passwords ("Bad token scope").
 - `ADMIN_DIDS`: accounts that are always admins. Everyone else is managed in-app.
 - `HAPPYVIEW_URL`: the HappyView instance that serves the directory. Use its public URL: HappyView only answers the host its own `PUBLIC_URL` names. If HappyView is down, the app still starts, and pages that need the directory say it's offline.

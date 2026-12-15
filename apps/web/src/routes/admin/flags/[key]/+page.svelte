@@ -87,7 +87,7 @@
 			<fieldset>
 				<legend class="label">Groups</legend>
 				{#if data.groups.length === 0}
-					<p class="hint">No groups yet.{#if data.grants?.includes('flagGroups')}{' '}<a class="link" href="/admin/flags/groups">Create one</a>{/if}</p>
+					<p class="hint">No groups yet.{#if data.permissions?.includes('flagGroups')}{' '}<a class="link" href="/admin/flags/groups">Create one</a>{/if}</p>
 				{:else}
 					<ul class="flex flex-col gap-1.5">
 						{#each data.groups as group (group.rkey)}

@@ -1,6 +1,7 @@
 import { page } from 'vitest/browser';
 import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
+import { listen, readThrough } from '#lib/testing/spoken.ts';
 import type { BookingEventView, BookingShowLinks, BookingThreadView, Viewer } from '#lib/types.ts';
 import Page from './+page.svelte';
 import type { PageProps } from './$types';
@@ -304,5 +305,45 @@ describe('a staff read', () => {
 
 		await rerender({ data: data('did:plc:neon') });
 		await expect.element(page.getByText('No staff have read this.')).toBeInTheDocument();
+	});
+});
+
+describe('read by a screen reader', () => {
+	it('reads the question a settling move asks, then its choice, and goes back to Status', async () => {
+		const { container } = await open('did:plc:cass');
+
+		const heard = await listen(container, async (reader) => {
+			await page.getByRole('button', { name: 'Confirm booking', exact: true }).click();
+			await expect.element(page.getByText(/Confirm this booking\?/)).toHaveFocus();
+
+			// The reader names a focused paragraph without its text (no name from content), where VoiceOver and NVDA read it: the text is the next item.
+			for (let item = 0; item < 4; item++) await reader.next();
+
+			await page.getByRole('button', { name: 'Back' }).click();
+			await expect.element(page.getByRole('heading', { name: 'Status' })).toHaveFocus();
+		});
+
+		expect(heard).toEqual([
+			'button, Confirm booking',
+			'paragraph',
+			'Confirm this booking? Both sides will see it as booked.',
+			'end of paragraph',
+			'button, Confirm booking, confirmed',
+			'button, Back',
+			'heading, Status, level 2'
+		]);
+	});
+
+	it('names the reply box, which is required, though its label is only for screen readers', async () => {
+		await open('did:plc:cass');
+		const reply = page.getByRole('textbox', { name: 'Message' }).element().closest('form');
+
+		expect(await readThrough(reply!)).toEqual([
+			'form',
+			'Message',
+			'textbox, Message, placeholder Write a message…, required',
+			'button, Send',
+			'end of form'
+		]);
 	});
 });

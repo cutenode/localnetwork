@@ -15,7 +15,7 @@ locallibrary store label 3f9a2c "Friday warmup"
 locallibrary store unlabel "Friday warmup"
 ```
 
-A label works wherever a snapshot id does (`export push --snapshot`, `drive restore --snapshot`,
+A label works wherever a snapshot id does (`export push --snapshot`, `drive restore --from`,
 `diff snapshot:...`) and is unique in the store, ignoring case. `pull --library NAME` only pulls
 into a library that exists: a name the store doesn't know is asked about in a terminal and refused
 otherwise (also with `--yes`), so a typo doesn't start a new library; `--new-library` starts one.

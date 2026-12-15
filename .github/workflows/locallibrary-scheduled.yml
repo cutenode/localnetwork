@@ -325,7 +325,7 @@ jobs:
             Weekly ${{ github.workflow }} run failed
             Weekly ${{ github.workflow }} run warned
       # Every workspace package but the library and the CLI (the crates below them, the plugins and
-      # rekordbox-pdb), whose tests are quick enough to run once per mutant, so a new crate or plugin
+      # loclib-pdb), whose tests are quick enough to run once per mutant, so a new crate or plugin
       # is in without an edit here.
       - id: plan
         env:

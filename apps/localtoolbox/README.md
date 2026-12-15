@@ -634,6 +634,10 @@ in several other ways as well:
   control. Rows here are icons and colour; without this none of that is
   checked. It also follows focus: into a sheet as it comes up and back to its
   button, and to the heading of the view a click opened.
+- **Spoken output** (`spoken.test.ts`): what a screen reader says reading
+  through the popup and opening settings from the keyboard, in order, from
+  Guidepup's Virtual Screen Reader through the helper the website's tests
+  use (`apps/web/src/lib/testing/spoken.ts`).
 - **Contrast** (`contrast.test.ts`): jsdom paints nothing, so the colours are
   read where they are written instead. Every text colour on every surface in
   both themes, the content script's buttons and pills on SoundCloud, and every
@@ -711,6 +715,7 @@ test/
   property/dom-fuzz.test.ts     the content script over generated and truncated pages
   integration/page-to-panel.test.ts  page → content script → panel, and back
   a11y.test.ts           every panel through the accessibility audit
+  spoken.test.ts         what a screen reader says, item by item
   contrast.test.ts       text against what it is written on, in both themes
   resilience.test.ts     every panel against a browser that says no
   scale.test.ts          five hundred rows: reading, writes, markers, rows

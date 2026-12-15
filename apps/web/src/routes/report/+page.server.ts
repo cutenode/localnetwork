@@ -1,7 +1,8 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { githubIssueUrl, REPORT_LIMITS, type ReportFacts, reportBody } from '#lib/bug-report.ts';
 import { OptionalScopeUnsupported } from '#lib/server/atproto/oauth.ts';
-import { browserLabel, postsToUserinput } from '#lib/server/services/bug-reports.ts';
+import { browserLabel } from '#lib/server/auth/user-agent.ts';
+import { postsToUserinput } from '#lib/server/services/bug-reports.ts';
 import { requireViewer, safeNext, text } from '#lib/server/http.ts';
 import type { Actions, PageServerLoad } from './$types';
 

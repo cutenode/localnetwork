@@ -502,10 +502,21 @@ export type HeldRecordView = {
 	createdAt: string;
 };
 
+/**
+ * A browser the viewer is signed in on, as their data page lists it. `browser` is null when its User-Agent named none,
+ * and `current` marks the one asking.
+ */
+export type WebSessionView = {
+	browser: string | null;
+	signedInAt: string;
+	expiresAt: string;
+	current: boolean;
+};
+
 export type StaffRole = 'admin' | 'moderator';
 
 /** What a moderator can be given on top of their role: changing flags, and managing the groups flags target. */
-export type StaffGrant = 'flags' | 'flagGroups';
+export type StaffPermission = 'flags' | 'flagGroups';
 
 /** Every feature flag, on or off for whoever is looking. */
 export type Flags = Record<FlagKey, boolean>;
@@ -553,7 +564,7 @@ export type StaffMember = {
 	did: string;
 	handle: string | null;
 	role: StaffRole;
-	grants: StaffGrant[];
+	permissions: StaffPermission[];
 	grantedBy: string | null;
 	note: string | null;
 	createdAt: string | null;

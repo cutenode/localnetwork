@@ -68,7 +68,14 @@
       "items": {
         "type": "string"
       },
-      "description": "Files its change was to write in place that weren't there when it was taken (an image's\nmedium copy rekordbox didn't leave): putting it back removes them."
+      "description": "Files its change was to write in place that weren't there when it was taken (an image's\nmedium copy rekordbox didn't leave, audio going back to before its removal puts back):\nputting it back removes them."
+    },
+    "wrote": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/Hash"
+      },
+      "description": "Other files its change wrote that weren't there, under names older backups hold (an image\nwhere a removed track's was), by content. Putting it back leaves them; they say that what's\nthere is locallibrary's own."
     },
     "unbacked": {
       "type": "array",

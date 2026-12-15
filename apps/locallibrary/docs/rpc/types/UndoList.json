@@ -1,23 +1,22 @@
 {
   "type": "object",
   "properties": {
-    "drives": {
+    "changes": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/DriveBackups"
+        "$ref": "#/$defs/KeptChange"
       }
     },
-    "embeds": {
+    "warnings": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/EmbedBackup"
+        "type": "string"
       },
-      "description": "`art unembed` puts these files back."
+      "description": "Embeds left out, as they (or the store) can't be read."
     }
   },
   "required": [
-    "drives",
-    "embeds"
+    "changes"
   ],
-  "description": "What can be undone: every mounted drive's backups, and art embedded in files on this computer."
+  "description": "What can be undone: every change kept, newest first, each by the id `undo` takes."
 }

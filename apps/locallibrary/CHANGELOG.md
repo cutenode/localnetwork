@@ -61,7 +61,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   rekordbox exports again. One plan can mix them all, under one backup. `undo` takes the last change
   back (run again, the one before) and is refused when the drive changed since (a rekordbox export,
   a sync, history players recorded) unless `--force`; putting a backup back backs up what it
-  replaces, so an undo can be redone. `drive backups` and `drive restore` reach older ones, and each
+  replaces, so an undo can be redone. `undo --list` and `undo ID` reach older ones, and each
   drive keeps its newest 10 backups of each kind, so small edits never prune the only copy of a
   deleted track.
 - **Plans before changes.** Every command that changes or deletes something (on a drive, in the
@@ -575,7 +575,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
 - The commands are grouped by what they're for, and `locallibrary --help` lists them under headings
   (Everyday, Drives, Library and store, Editing, Plays and players, Other) with common tasks. Drive
   commands are under `drive` (`drive ls`, `info`, `adopt`, `disks`, `format`, `verify`, `fsck`,
-  `space`, `tidy`, `recordings`, `firmware`, `backups`, `restore`), snapshot history under `export`
+  `space`, `tidy`, `recordings`, `firmware`, `restore`), snapshot history under `export`
   (`export log`, `push`, `prune`), history lists and play counts under `plays` (`plays lists`,
   `stats`, `export`, `import`), the playlist tree is `playlist ls`, copying one drive onto another
   is `sync --from` and which of two drives is newer is `diff --summary`. `drive`,
@@ -630,7 +630,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   redo), and `undo` run again steps back to the change before instead of putting the same backup
   back. Backups are numbered in the order they're made on the drive and keep files' modification
   times, and each drive keeps the newest 10 of each kind: backups holding removed tracks' audio
-  and backups undos took are counted apart (`drive backups` shows which hold audio).
+  and backups undos took are counted apart (`undo --list` shows which hold audio).
 - Files players and rekordbox keep for one drive (`PIONEER/LOG`, `CDJ`, `MPJ`, `TRASHBOX`,
   `RBFLTR.DAT`, `playlists3*.sync`) aren't copied, deleted or counted in the library's
   fingerprint. Without lineage, `sync` doesn't take the drive with more tracks as newer on that

@@ -136,7 +136,6 @@ fn whatever_applies_a_plan_clears_the_library_cache() {
         "edit.apply",
         "sync.apply",
         "undo.apply",
-        "drive.restore.apply",
         "art.embed.apply",
         "store.gc.apply",
         "players.set.apply",
@@ -146,9 +145,7 @@ fn whatever_applies_a_plan_clears_the_library_cache() {
     ] {
         assert!(!registry().get(m).unwrap().changes_no_drive(), "{m}");
     }
-    for m in
-        ["edit.plan", "undo.plan", "undo.list", "drive.backups", "players.set.plan", "mix.identify", "library.export"]
-    {
+    for m in ["edit.plan", "undo.plan", "undo.list", "players.set.plan", "mix.identify", "library.export"] {
         assert!(registry().get(m).unwrap().changes_no_drive(), "{m}");
     }
 }

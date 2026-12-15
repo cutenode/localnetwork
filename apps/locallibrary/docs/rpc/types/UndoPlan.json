@@ -10,6 +10,13 @@
     "backup": {
       "$ref": "#/$defs/BackupInfo"
     },
+    "later": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/BackupInfo"
+      },
+      "description": "Going back to before a change: the drive's changes since it, newest first, taken back too."
+    },
     "files": {
       "type": "array",
       "items": {
@@ -54,6 +61,7 @@
     "drive",
     "root",
     "backup",
+    "later",
     "files",
     "diff",
     "history_lists",

@@ -25,6 +25,21 @@ const LEEDS: Location = { city: 'Leeds', region: 'England', country: 'GB' };
 
 const profile = (fees?: Fee[]) => ({ fees, location: LEEDS });
 
+/** What `read` gives with the reader's clock in Tokyo, nine hours ahead of the tests' UTC. */
+function inTokyo<T>(read: () => T): T {
+	vi.stubEnv('TZ', 'Asia/Tokyo');
+
+	try {
+		return read();
+	} finally {
+		vi.unstubAllEnvs();
+	}
+}
+
+// A process's first switch to a time zone reads that zone's data from disk, which stalled a test here for 14 s on a busy
+// CI runner (LOC-1529). So the file makes that first switch as it loads, off every test's clock.
+inTokyo(() => formatDate('2026-12-12T20:00:00.000Z'));
+
 describe('format helpers', () => {
 	it('labels accounts and DIDs', () => {
 		expect(accountLabel({ did: 'did:plc:abc', handle: 'a.test' })).toBe('@a.test');
@@ -75,16 +90,12 @@ describe('format helpers', () => {
 	});
 
 	it('shows show dates as the wall-clock time that was entered', () => {
-		vi.stubEnv('TZ', 'Asia/Tokyo');
-
-		try {
+		inTokyo(() => {
 			expect(formatDate('2026-12-12T20:00:00.000Z')).toBe('Dec 13, 2026');
 			expect(formatShowDate('2026-12-12T20:00:00.000Z')).toBe('Dec 12, 2026');
 			expect(formatShowDate('2026-12-12T23:30:00.000Z', true)).toMatch(/^Dec 12, 2026, 11:30\sPM$/);
 			expect(formatShowDate(null)).toBe('');
-		} finally {
-			vi.unstubAllEnvs();
-		}
+		});
 	});
 });
 
