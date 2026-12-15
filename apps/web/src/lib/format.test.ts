@@ -10,6 +10,7 @@ import {
 	initials,
 	kindLabel,
 	nightLabel,
+	ownProfileUrl,
 	placeLabel,
 	pluralize,
 	requestTitle,
@@ -23,6 +24,21 @@ import type { Fee, Location } from './types';
 const LEEDS: Location = { city: 'Leeds', region: 'England', country: 'GB' };
 
 const profile = (fees?: Fee[]) => ({ fees, location: LEEDS });
+
+/** What `read` gives with the reader's clock in Tokyo, nine hours ahead of the tests' UTC. */
+function inTokyo<T>(read: () => T): T {
+	vi.stubEnv('TZ', 'Asia/Tokyo');
+
+	try {
+		return read();
+	} finally {
+		vi.unstubAllEnvs();
+	}
+}
+
+// A process's first switch to a time zone reads that zone's data from disk, which stalled a test here for 14 s on a busy
+// CI runner (LOC-1529). So the file makes that first switch as it loads, off every test's clock.
+inTokyo(() => formatDate('2026-12-12T20:00:00.000Z'));
 
 describe('format helpers', () => {
 	it('labels accounts and DIDs', () => {
@@ -74,16 +90,12 @@ describe('format helpers', () => {
 	});
 
 	it('shows show dates as the wall-clock time that was entered', () => {
-		vi.stubEnv('TZ', 'Asia/Tokyo');
-
-		try {
+		inTokyo(() => {
 			expect(formatDate('2026-12-12T20:00:00.000Z')).toBe('Dec 13, 2026');
 			expect(formatShowDate('2026-12-12T20:00:00.000Z')).toBe('Dec 12, 2026');
 			expect(formatShowDate('2026-12-12T23:30:00.000Z', true)).toMatch(/^Dec 12, 2026, 11:30\sPM$/);
 			expect(formatShowDate(null)).toBe('');
-		} finally {
-			vi.unstubAllEnvs();
-		}
+		});
 	});
 });
 
@@ -120,5 +132,21 @@ describe("formatting in the reader's locale", () => {
 
 	it('formats en-XA exactly as English, so the pseudo-locale only changes the words', async () => {
 		expect(await inLocale('en-XA', formatted)).toEqual(formatted());
+	});
+});
+
+describe('ownProfileUrl', () => {
+	const at = (path: string) => new URL(path, 'https://localnetwork.test');
+
+	it("takes /@me to the viewer's own profile, keeping the query and the field it points at", () => {
+		const viewer = { did: 'did:plc:neon', handle: 'neon.test' };
+
+		expect(ownProfileUrl(at('/@me?edit#bio'), viewer)).toBe('/@neon.test?edit#bio');
+		expect(ownProfileUrl(at('/@me#menu'), { did: 'did:plc:neon', handle: null })).toBe('/@did:plc:neon#menu');
+	});
+
+	it('leaves every other address, and /@me with nobody signed in, to the server', () => {
+		expect(ownProfileUrl(at('/@meg.test?edit#bio'), { did: 'did:plc:neon', handle: 'neon.test' })).toBeNull();
+		expect(ownProfileUrl(at('/@me?edit#bio'), null)).toBeNull();
 	});
 });

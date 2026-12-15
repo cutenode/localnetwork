@@ -103,6 +103,8 @@ jobs:
       # No --with-deps, here or below: the runner has the libraries Chromium needs, and the fonts it
       # would add come from Ubuntu's mirror, which has taken long enough to cancel the job.
       - run: pnpm exec playwright install chromium
+      - name: Pull the stories' browser image
+        run: pnpm screens-browser:pull
       # On a pull request whose coverage shards run, they already run the server and client tests and the desktop
       # stories, comparing their screenshots, so only what test:coverage leaves out runs here: the `large` server tests
       # and the phone-width stories (LOC-1233). Merge groups and pushes don't always run the shards, so they keep the
@@ -110,7 +112,7 @@ jobs:
       - if: github.event_name != 'pull_request' || !inputs.integration
         run: pnpm test
       - if: github.event_name == 'pull_request' && inputs.integration
-        run: pnpm exec vitest run --project server --tags-filter=large
+        run: pnpm exec vitest run --project server --project server-alone --tags-filter=large
       # Each story is also compared with its saved screenshots (.storybook/screens.setup.ts), which
       # web-screenshots.yml draws again. Its artifact is named apart from that workflow's, which
       # `pnpm screenshots:pull` reads.
@@ -212,9 +214,9 @@ jobs:
         env:
           SCRIPT_INSTRUCTION_LIMIT: 1000000
           SCRIPT_WALL_CLOCK_SECONDS: 10
-      # The set record script's tests again with three quarters of the instructions, so the longest set
-      # the lexicon allows keeps a quarter of the limit to spare.
-      - run: pnpm happyview:test dj/set.test
+      # Again at three quarters of the instructions, so a script fails its test on its largest input
+      # (the longest record its lexicon allows) once that input takes over 75% of the limit.
+      - run: pnpm happyview:test
         env:
           SCRIPT_INSTRUCTION_LIMIT: 750000
           SCRIPT_WALL_CLOCK_SECONDS: 10
@@ -246,6 +248,7 @@ jobs:
           src/lib/tools/locallibrary.ts
           src/lib/tools/localtoolbox.ts
           src/routes/privacy/+page.server.ts
+          'src/routes/tools/[tool]/page.server.test.ts'
 
   # Production's HappyView on a push to main that changed what the deploy sends (ci.yml's web_deploy paths), in
   # happyview-deploy.yml, which also runs on its own from main after the key changes:
@@ -289,6 +292,8 @@ jobs:
           key: happyview-plugins-${{ hashFiles('apps/web/happyview/happyview.lock') }}
       - name: Pull the HappyView and Postgres images
         run: pnpm happyview:pull
+      - name: Pull the stories' browser image
+        run: pnpm screens-browser:pull
       # Each test's name as it finishes, so a run that stalls says where (LOC-688); the annotations as well. The desktop
       # stories are compared with their saved screenshots here, as verify compares them (.storybook/screens.setup.ts). A
       # shard covers part of the app, so its thresholds are zeroed: the merge holds the whole to vite.config.ts's.

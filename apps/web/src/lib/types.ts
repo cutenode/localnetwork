@@ -346,7 +346,7 @@ export type FeeFormRow = Record<'label' | 'tier', string>;
 
 /**
  * The profile form's fields by input name, for filling the form back in: a saved profile from `profileFormValues`, or
- * the submitted text from `formValues`, so number fields can be either.
+ * the text a refused save echoes, so number fields can be either.
  */
 export type ProfileFormValues = {
 	name?: string;
@@ -505,7 +505,7 @@ export type HeldRecordView = {
 export type StaffRole = 'admin' | 'moderator';
 
 /** What a moderator can be given on top of their role: changing flags, and managing the groups flags target. */
-export type StaffGrant = 'flags' | 'flagGroups';
+export type StaffPermission = 'flags' | 'flagGroups';
 
 /** Every feature flag, on or off for whoever is looking. */
 export type Flags = Record<FlagKey, boolean>;
@@ -553,7 +553,7 @@ export type StaffMember = {
 	did: string;
 	handle: string | null;
 	role: StaffRole;
-	grants: StaffGrant[];
+	permissions: StaffPermission[];
 	grantedBy: string | null;
 	note: string | null;
 	createdAt: string | null;

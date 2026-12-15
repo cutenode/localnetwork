@@ -30,7 +30,7 @@
 	const promoter = $derived(sections.value?.promoter ? [{ href: '/dashboard/promoter', label: 'Book DJs', icon: Headphones }, planner] : []);
 
 	const yours = $derived([
-		{ href: '/dashboard/profile', label: 'You', monogram: accountLabel(data.viewer) },
+		{ href: '/@me', label: 'You', monogram: accountLabel(data.viewer) },
 		...(sections.value?.performer ? [{ href: '/dashboard/press-kits', label: 'Press kits', icon: FileText }] : []),
 		// Party pages ship dark behind spacePages, as /party/new does.
 		...(data.flags?.spacePages ? [{ href: '/party/new', label: 'Start a party', icon: Plus, exact: true }] : [])

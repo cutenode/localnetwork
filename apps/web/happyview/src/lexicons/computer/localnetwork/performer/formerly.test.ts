@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'internal.test';
-import { deliver, type JsonObject, property, ROOT } from '../../../../lib/record-testing';
+import { deliver, type JsonObject, LONGEST_DID, property, ROOT } from '../../../../lib/record-testing';
 
 const FORMERLY = 'computer.localnetwork.performer.formerly';
 
@@ -23,6 +23,21 @@ describe('formerly record script', () => {
 			await write('odd', { ...valid, performer: 7 }),
 			await write('undated', { ...valid, createdAt: null })
 		]).toEqual([null, null, null]);
+	});
+
+	it('should keep the longest record its lexicon allows within the instruction limit', async () => {
+		// Arrange
+		const longestRecord = {
+			...valid,
+			project: `at://${ROOT}/computer.localnetwork.project/${'p'.repeat(512)}`,
+			performer: `at://${LONGEST_DID}/computer.localnetwork.profile/self`
+		};
+
+		// Act
+		const kept = await write('p'.repeat(512), longestRecord);
+
+		// Assert
+		expect(kept).toEqual({ $type: FORMERLY, ...longestRecord });
 	});
 
 	it('should never fail, and keep every record it lets in as written', async () => {

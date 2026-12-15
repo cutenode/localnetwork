@@ -6,11 +6,11 @@
 
 	const { Story } = defineMeta({ title: 'Staff/Staff', component: StaffTable, tags: ['autodocs'] });
 
-	const member = (did: string, handle: string | null, role: StaffMember['role'], note: string | null, bootstrap = false, grants: StaffMember['grants'] = []): StaffMember => ({
+	const member = (did: string, handle: string | null, role: StaffMember['role'], note: string | null, bootstrap = false, permissions: StaffMember['permissions'] = []): StaffMember => ({
 		did,
 		handle,
 		role,
-		grants,
+		permissions,
 		grantedBy: bootstrap ? null : 'did:plc:ada',
 		note,
 		createdAt: bootstrap ? null : '2026-10-12T10:00:00Z',

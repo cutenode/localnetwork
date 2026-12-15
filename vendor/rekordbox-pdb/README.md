@@ -1,7 +1,11 @@
-# rekordbox-pdb (Rust)
+# loclib-pdb
 
-A dependency-free Rust crate to **read and write** the databases rekordbox
-writes to USB sticks for CDJ/XDJ players:
+A fork of [rekordbox-pdb](https://github.com/fragmede/rekordbox-pdb-rs) with
+locallibrary's patches (see `PATCHES.md`), published as `loclib-pdb`. Its library
+is still `rekordbox_pdb`, so code written for upstream keeps its imports.
+
+It reads and writes the databases rekordbox writes to USB sticks for CDJ/XDJ
+players:
 
 * `PIONEER/rekordbox/export.pdb` — tracks, artists, albums, genres, keys,
   colors, labels, playlists, artwork, history
@@ -15,7 +19,8 @@ does: locallibrary's patches (see `PATCHES.md`) change what several edits write,
 such as albums keyed by name and artist, rows moving to a new page when a page's
 slots run out, and `exportExt.pdb` rows written the way rekordbox writes them.
 
-No external crates — standard library only.
+Its one dependency is [loclib-model](https://crates.io/crates/loclib-model), for
+rekordbox's table of file format codes (patch 27).
 
 ## Reading
 

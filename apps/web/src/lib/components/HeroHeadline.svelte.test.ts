@@ -3,9 +3,12 @@ import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import headline from '#lib/headline.json' with { type: 'json' };
+import { loadFonts } from '#lib/testing/fonts.ts';
 import HeroHeadline from './HeroHeadline.svelte';
 // What's showing is down to the site's classes, so the test draws with them.
 import '../../routes/layout.css';
+
+beforeEach(loadFonts);
 
 const { verbs } = headline;
 

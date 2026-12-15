@@ -642,8 +642,8 @@ describe('compareBytes', () => {
 	});
 });
 
-// Node can't count QuickJS's instructions, so the limit on the longest records is HappyView's own tests' to hold (the
-// profile, listing and dj/set ones, the last at 750,000 in CI).
+// Node can't count QuickJS's instructions, so the limit on the longest records is HappyView's own tests' to hold (each
+// record script's, which CI runs at 750,000).
 describe.each(RECORD_SCRIPTS)('%s record script', (collection) => {
 	it('never fails on the longest records its lexicon allows', { tags: ['large'] }, async () => {
 		// What's kept is checked with the other records; this is about the work.

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'internal.test';
-import { deliver, type JsonObject, mistyped, property, ROOT } from '../../../lib/record-testing';
+import { deliver, type JsonObject, LONGEST_DID, mistyped, property, ROOT } from '../../../lib/record-testing';
 
 const FOLLOW = 'computer.localnetwork.follow';
 
@@ -76,6 +76,29 @@ describe('follow record script', () => {
 
 		// Assert
 		expect(kept).toBeNull();
+	});
+
+	it('should keep follows of the longest profile and listing URIs within the instruction limit', async () => {
+		// Arrange: a profile under the longest DID, and a party listing at the longest record key.
+		await deliver(PROFILE, LONGEST_DID, 'self', {
+			basics: { name: 'Mo' },
+			createdAt: '2026-01-01T00:00:00.000Z',
+			updatedAt: '2026-01-01T00:00:00.000Z'
+		});
+		const profile = `at://${LONGEST_DID}/${PROFILE}/self`;
+		const listing = await list(ROOT, 'p'.repeat(512), 'party');
+
+		// Act
+		const kept = [
+			await follow('did:plc:fan', '3klongprofile', profile),
+			await follow('did:plc:fan', '3klong', listing)
+		];
+
+		// Assert
+		expect(kept).toEqual([
+			{ subject: profile, createdAt },
+			{ subject: listing, createdAt }
+		]);
 	});
 
 	it('should never fail, and keep every field of the type its lexicon gives it', async () => {
