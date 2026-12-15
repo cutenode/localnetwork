@@ -204,4 +204,8 @@ fn a_frame_goes_out_in_one_write() {
         let frame = String::from_utf8_lossy(&sent[0]);
         assert!(frame.starts_with("\x1b[?2026h") && frame.ends_with(&end), "{key:?}: {frame:?}");
     }
+    // Outside a frame, as when the cursor is shown again at the end, a write goes straight out.
+    execute!(terminal.backend_mut(), ratatui::crossterm::cursor::Show).unwrap();
+    let last = writes.0.lock().unwrap().last().cloned();
+    assert_eq!(last.as_deref(), Some(b"\x1b[?25h".as_slice()), "held outside a frame");
 }
