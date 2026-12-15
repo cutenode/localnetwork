@@ -58,8 +58,12 @@ const PROJECT_CONFIG = fileURLToPath(
 	new URL('../../node_modules/.cache/happyview-project/happyview.toml', import.meta.url)
 );
 
-/** Where Postgres puts its socket, which HappyView sees at the same path. */
-const SOCKET_MOUNT = '/var/run/postgresql';
+/**
+ * Where Postgres puts the socket HappyView reaches it by, at the same path in both containers. Not the image's own
+ * /var/run/postgresql: its entrypoint hands that to the postgres user with the sticky bit set, so on Linux the files
+ * Postgres leaves in it are ones this process can't remove.
+ */
+const SOCKET_MOUNT = '/sockets';
 
 /** What HappyView logs (at info) once its port is bound. */
 const LISTENING = 'HappyView is listening';
@@ -137,10 +141,18 @@ export async function startHappyView(options: {
 			.withTmpFs({ '/var/lib/postgresql/data': 'rw' })
 			.withBindMounts([{ source: sockets, target: SOCKET_MOUNT }])
 			.withEnvironment({ POSTGRES_USER: 'happyview', POSTGRES_PASSWORD: databasePassword })
-			// Only a socket, so no port to pick and lose to another process. The directory queries' jsonb_array_elements
-			// chains plan far above jit_above_cost, so this image's JIT spent seconds compiling getCharts on every call for a
-			// few milliseconds of work. Production answers it without that wait.
-			.withCommand(['-c', 'listen_addresses=', '-c', 'jit=off'])
+			// Only a socket, so no port to pick and lose to another process. It goes in the image's own directory too, where
+			// the entrypoint's setup looks for it. The directory queries' jsonb_array_elements chains plan far above
+			// jit_above_cost, so this image's JIT spent seconds compiling getCharts on every call for a few milliseconds of
+			// work. Production answers it without that wait.
+			.withCommand([
+				'-c',
+				'listen_addresses=',
+				'-c',
+				`unix_socket_directories=/var/run/postgresql,${SOCKET_MOUNT}`,
+				'-c',
+				'jit=off'
+			])
 			// The image's first start runs its setup on a server of its own, then restarts it, so the second server to say
 			// so is the one HappyView gets.
 			.withWaitStrategy(Wait.forLogMessage('database system is ready to accept connections', 2))
