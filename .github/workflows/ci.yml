@@ -1353,9 +1353,10 @@ jobs:
   # On a push to main that passed, after HappyView's deploy in the web job, fast-forwards the
   # production branch to it, and Railway deploys that branch (.railway/railway.ts). Railway's "wait
   # for CI" waits on every check suite on a commit, scheduled runs' too, so a failed weekly run on
-  # main's head used to skip the deploy (LOC-1502). "CI passed" is skipped when nothing failed. Only
-  # the production-branch environment's deploy key can move the branch, and that environment takes
-  # jobs from main only (tools/production-branch.sh sets both up).
+  # main's head used to skip the deploy (LOC-1502). "CI passed" is skipped when nothing failed, and a
+  # run a newer push cancelled moves nothing, whatever "CI passed" ended as. Only the
+  # production-branch environment's deploy key can move the branch, and that environment takes jobs
+  # from main only (tools/production-branch.sh sets both up).
   production:
     needs: [changes, passed]
     if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.passed.result == 'skipped' }}

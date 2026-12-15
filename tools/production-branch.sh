@@ -11,6 +11,8 @@
 #   4. Creates or updates the rulesets in .github/rulesets/production-*.json: no deletion or force
 #      push for anyone, and updates from deploy keys only.
 #   5. Runs `railway config apply`, which asks before it changes anything.
+# A ruleset can only let deploy keys through as a whole, so any deploy key that can write could move
+# production. It changes nothing while another one can.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -19,6 +21,13 @@ repo=${GH_REPO:-cutenode/localnetwork}
 environment=production-branch
 secret=PRODUCTION_DEPLOY_KEY
 title="production branch (ci.yml)"
+
+writers=$(gh api "repos/$repo/keys" --jq ".[] | select(.read_only == false and .title != \"$title\") | \"\\(.id) \\(.title)\"")
+if [ -n "$writers" ]; then
+  echo "Nothing changed: these deploy keys can write, so the production ruleset would let them move production too. Make them read-only or remove them:" >&2
+  echo "$writers" >&2
+  exit 1
+fi
 
 if gh api "repos/$repo/git/ref/heads/production" > /dev/null 2>&1; then
   echo "production: already exists"

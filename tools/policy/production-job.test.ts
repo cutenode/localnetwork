@@ -49,6 +49,51 @@ describe("ci.yml's production job", () => {
 		);
 	});
 
+	// The job's `if`, read as GitHub would for a run in `state`: each `&&` term is `!cancelled()` or
+	// `<context> == '<value>'`.
+	const runs = (state: { cancelled: boolean } & Record<string, string | boolean>) =>
+		/^\$\{\{ (.+) \}\}$/
+			.exec(job.if)?.[1]
+			.split(' && ')
+			.every((term) => {
+				if (term === '!cancelled()') return !state.cancelled;
+
+				const [, name, value] = /^([\w.]+) == '([^']+)'$/.exec(term) ?? [];
+
+				if (!name) throw new Error(`no reading for ${term}`);
+
+				return state[name] === value;
+			});
+
+	const PASSED = {
+		cancelled: false,
+		'github.event_name': 'push',
+		'github.ref': 'refs/heads/main',
+		'needs.passed.result': 'skipped'
+	};
+
+	it('moves production after a push to main whose checks passed', () => {
+		expect(runs(PASSED)).toBe(true);
+	});
+
+	// A newer push cancels the run (LOC-1527), and "CI passed" can then end skipped or cancelled.
+	it.each(['skipped', 'cancelled'])('leaves production alone in a cancelled run ("CI passed" %s)', (result) => {
+		expect(runs({ ...PASSED, cancelled: true, 'needs.passed.result': result })).toBe(false);
+	});
+
+	// "CI passed" runs, and fails, when a job failed, was cancelled, or was skipped with work to do.
+	it.each(['failure', 'cancelled'])('leaves production alone when "CI passed" ended %s', (result) => {
+		expect(runs({ ...PASSED, 'needs.passed.result': result })).toBe(false);
+	});
+
+	it.each([
+		['github.event_name', 'merge_group'],
+		['github.event_name', 'pull_request'],
+		['github.ref', 'refs/heads/bnb/x']
+	])('leaves production alone when %s is %s', (name, value) => {
+		expect(runs({ ...PASSED, [name]: value })).toBe(false);
+	});
+
 	it('pushes with the deploy key from the environment only main can use, and reads with its own token', () => {
 		expect(job.environment).toBe('production-branch');
 		expect(job.permissions).toEqual({ contents: 'read' });

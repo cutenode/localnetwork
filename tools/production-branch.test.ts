@@ -28,7 +28,7 @@ interface State {
 	refs: Record<string, string>;
 	// The environment's deployment branch policies, or null when there's no environment.
 	environment: string[] | null;
-	keys: { id: number; title: string; key: string }[];
+	keys: { id: number; title: string; key: string; read_only: boolean }[];
 	secrets: Record<string, string>;
 	rulesets: { id: number; name: string }[];
 }
@@ -59,7 +59,7 @@ const gh = [
 	'if (command === "secret" && sub === "set") { state.secrets[args[2]] = fs.readFileSync(0, "utf8"); save(); process.exit(0); }',
 	'if (command === "repo" && sub === "deploy-key") {',
 	'  if (!args.includes("--allow-write")) process.exit(1);',
-	'  state.keys.push({ id: nextId(), title: flag("--title"), key: fs.readFileSync(args[3], "utf8") });',
+	'  state.keys.push({ id: nextId(), title: flag("--title"), key: fs.readFileSync(args[3], "utf8"), read_only: false });',
 	'  save(); process.exit(0);',
 	'}',
 	'if (command !== "api") process.exit(1);',
@@ -147,7 +147,9 @@ describe('production-branch.sh', () => {
 		expect({ status, stdout }).toEqual({ status: 0, stdout: FIRST_RUN });
 		expect(state.refs.production).toBe(MAIN);
 		expect(state.environment).toEqual(['main']);
-		expect(state.keys).toEqual([{ id: 1, title: TITLE, key: expect.stringMatching(/^ssh-ed25519 /) }]);
+		expect(state.keys).toEqual([
+			{ id: 1, title: TITLE, key: expect.stringMatching(/^ssh-ed25519 /), read_only: false }
+		]);
 		expect(state.secrets.PRODUCTION_DEPLOY_KEY).toMatch(/^-----BEGIN OPENSSH PRIVATE KEY-----\n/);
 		expect(state.rulesets).toEqual([
 			{ ...HISTORY, id: 2 },
@@ -186,19 +188,41 @@ describe('production-branch.sh', () => {
 	});
 
 	it("replaces a deploy key whose private half isn't in the secret", () => {
-		const { stdout, state } = setUp({ ...fresh(), keys: [{ id: 7, title: TITLE, key: 'ssh-ed25519 old' }] });
+		const { stdout, state } = setUp({
+			...fresh(),
+			keys: [{ id: 7, title: TITLE, key: 'ssh-ed25519 old', read_only: false }]
+		});
 
 		expect(stdout).toContain(
 			"deploy key: removed key 7, whose private half wasn't in PRODUCTION_DEPLOY_KEY\ndeploy key: added"
 		);
-		expect(state.keys).toEqual([{ id: 1, title: TITLE, key: expect.stringMatching(/^ssh-ed25519 /) }]);
+		expect(state.keys).toEqual([
+			{ id: 1, title: TITLE, key: expect.stringMatching(/^ssh-ed25519 /), read_only: false }
+		]);
 	});
 
-	it('leaves other deploy keys alone', () => {
-		const other = { id: 3, title: 'something else', key: 'ssh-ed25519 other' };
+	it('leaves other read-only deploy keys alone', () => {
+		const other = { id: 3, title: 'something else', key: 'ssh-ed25519 other', read_only: true };
 		const { state } = setUp({ ...fresh(), keys: [other] });
 
-		expect(state.keys).toEqual([other, { id: 4, title: TITLE, key: expect.stringMatching(/^ssh-ed25519 /) }]);
+		expect(state.keys).toEqual([
+			other,
+			{ id: 4, title: TITLE, key: expect.stringMatching(/^ssh-ed25519 /), read_only: false }
+		]);
+	});
+
+	// The updates ruleset lets every deploy key through, so another one that can write could move production.
+	it('changes nothing while another deploy key can write', () => {
+		const writer = { id: 5, title: 'old deploy', key: 'ssh-ed25519 writer', read_only: false };
+		const before = { ...fresh(), keys: [writer] };
+		const { status, stdout, stderr, state } = setUp(before);
+
+		expect({ status, stdout }).toEqual({ status: 1, stdout: '' });
+		expect(stderr).toBe(
+			'Nothing changed: these deploy keys can write, so the production ruleset would let them move production too. Make them read-only or remove them:\n5 old deploy\n'
+		);
+		expect(state).toEqual(before);
+		expect(bin.calls()).toEqual([]);
 	});
 
 	it('updates a ruleset someone changed on GitHub', () => {
