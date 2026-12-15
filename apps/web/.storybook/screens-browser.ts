@@ -69,13 +69,17 @@ const OWNER = 'localnetwork.screens-browser.owner';
 
 /** The image of the Playwright the tests use: its server and its client must be the same version. */
 const image = () => {
-	const require = createRequire(import.meta.url);
 	// SAFETY: it's playwright's own package.json, and every package.json has a version.
-	const { version } = require('playwright/package.json') as { version: string };
+	const { version } = createRequire(import.meta.url)('playwright/package.json') as { version: string };
+
 	// Pinned by digest and pulled from GitHub's copy, which web-browser-mirror.yml makes when the pin changes
 	// (LOC-1513). Read here, not imported, so Vite's config doesn't load it and a new pin runs only the stories' jobs.
 	// SAFETY: it's the pin kept beside this file, three strings.
-	const pin = require('./screens-browser.json') as { source: string; digest: string; mirror: string };
+	const pin = createRequire(import.meta.url)('./screens-browser.json') as {
+		source: string;
+		digest: string;
+		mirror: string;
+	};
 
 	if (!pin.source.endsWith(`:v${version}-noble`))
 		throw new Error(
