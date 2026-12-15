@@ -1,0 +1,73 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "drives": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Drives to read. Default: the mounted rekordbox drives in the store's registry, so a drive\nsomeone else plugged in doesn't count as the DJ's; every mounted rekordbox drive when the\nregistry is empty.",
+      "default": []
+    },
+    "no_store": {
+      "type": "boolean",
+      "description": "Leave the store out (its sets, archived history lists and libraries).",
+      "default": false
+    },
+    "libraries": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Only these store libraries (names or ids). Default: the libraries the named drives are\nlinked to, or every library.",
+      "default": []
+    },
+    "since": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Only sets played from this day: `2026`, `2026-09` or `2026-09-30`. Without declared sets,\nsessions first archived from it.",
+      "default": null
+    },
+    "until": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Only sets played up to this day (same forms).",
+      "default": null
+    },
+    "min_set_tracks": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint",
+      "minimum": 0,
+      "description": "Without declared sets: sessions with fewer tracks don't count (default 5).",
+      "default": null
+    },
+    "top": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint",
+      "minimum": 0,
+      "description": "Entries in ranked lists (default 10).",
+      "default": null
+    },
+    "no_analysis": {
+      "type": "boolean",
+      "description": "Skip analysis files: no phrase mood or cue statistics, but much faster.",
+      "default": false
+    },
+    "no_collection": {
+      "type": "boolean",
+      "description": "Leave out rekordbox's collection on this computer (`master.db`). It's read only when no\ndrive or library is named: then it's the collection the profile describes, as rekordbox\nshows it now, rather than the copies on drives and in the store.",
+      "default": false
+    }
+  }
+}

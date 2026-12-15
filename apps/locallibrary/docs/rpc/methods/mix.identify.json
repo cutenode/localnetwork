@@ -1,0 +1,12 @@
+{
+  "name": "mix.identify",
+  "kind": "immediate",
+  "long_running": true,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/IdentifyMixRequest"
+  },
+  "result": {
+    "$ref": "#/$defs/IdentifiedMix"
+  }
+}

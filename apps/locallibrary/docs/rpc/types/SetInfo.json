@@ -1,0 +1,62 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "The set's id, or the session's (its history list's fingerprint, see\n[`crate::sets::Session::id`])."
+    },
+    "name": {
+      "type": "string",
+      "description": "The set's title, else its venue; the session's history list (folders and name)."
+    },
+    "place": {
+      "type": "string",
+      "description": "Where: the set's venue and city; the drive a session was read from, or whose snapshot\narchived it."
+    },
+    "date": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date",
+      "description": "The day the set was played. A session has no such day: this is the day a pull first\narchived it (it was played then or before), and none while it's only on a drive."
+    },
+    "tracks": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "opening_bpm": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double"
+    },
+    "closing_bpm": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double"
+    },
+    "harmonic_share": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double",
+      "description": "Share of transitions between keyed tracks that are harmonic."
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "place",
+    "date",
+    "tracks",
+    "opening_bpm",
+    "closing_bpm",
+    "harmonic_share"
+  ]
+}

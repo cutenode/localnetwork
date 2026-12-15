@@ -1,0 +1,10 @@
+{
+  "name": "rpc.describe",
+  "kind": "control",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/DescribeRequest"
+  },
+  "result": true
+}

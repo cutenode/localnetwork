@@ -1,0 +1,12 @@
+{
+  "name": "settings.profile",
+  "kind": "read",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/NoParams"
+  },
+  "result": {
+    "$ref": "#/$defs/SettingsProfile"
+  }
+}

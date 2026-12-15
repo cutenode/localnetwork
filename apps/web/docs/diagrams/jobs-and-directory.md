@@ -73,13 +73,14 @@ Source: [`src/lib/server/happyview/sync.ts`](../../src/lib/server/happyview/sync
 
 ## HappyView re-reads
 
-What makes the app ask HappyView to read repos again through `/admin/backfill`, up to 500 accounts a job. Jetstream only brings new writes, so these fill the gaps on a HappyView that crawls PDSes; the hosted instance completes each without reading anything. The `pauseBackfills` flag stops all of them but the root's DJ listings and listings at boot, which the directory needs to list anything.
+What makes the app ask HappyView to read repos again through `/admin/backfill`, up to 500 accounts a job, or with none named, every account the relay lists as holding the collection. Jetstream only brings new writes, so these fill the gaps on a HappyView that crawls PDSes; the hosted instance completes each without reading anything. The `pauseBackfills` flag stops all of them but the root's DJ listings and listings at boot, which the directory needs to list anything.
 
 ```mermaid
 flowchart LR
   Backfill["/admin/backfill"]
   Backfill -- "new record script" --> R1["That collection, for the<br/>people who perform here and root"]
   Backfill -- "new record script" --> R2["Follows press kits read,<br/>root's verifications, DJ listings,<br/>listings, formerly records and<br/>unclaimed DJs, bug report space"]
+  Backfill -- "new record script" --> R10["Local Network follows,<br/>from every account<br/>the relay lists"]
   Backfill -- "a performer gains a manager,<br/>once HappyView serves it" --> R3["Their records"]
   Backfill -- "boot" --> R4["The root's DJ listings and listings,<br/>every performer's shows"]
   Backfill -- "the set picker opens" --> R5["Their sets, every<br/>10 minutes at most"]
@@ -128,7 +129,7 @@ flowchart LR
   Jet -- "the root's, as party events'<br/>public copies" --> Copies["calendar event"]
   Jet -- "every account's" --> All["profile, dj.set, dj.recording,<br/>dj.profile, locallibrary.settings,<br/>locallibrary.keybinds, Keytrace proofs"]
   Jet -- "accounts with a profile" --> Events["calendar event"]
-  Jet -- "a DJ's own, naming<br/>their profile" --> Shows["show"]
+  Jet -- "a DJ's own, naming their profile<br/>and their event under its key" --> Shows["show"]
   Jet -- "managers, accounts the root<br/>verified, and accounts with a profile" --> Names["Bluesky display names<br/>and pronouns"]
   Jet -- "the root's, naming<br/>a DJ's profile" --> Kits["press kit"]
   Jet -- "of the root's performers,<br/>and of others' profiles" --> Follows["computer.localnetwork.follow"]

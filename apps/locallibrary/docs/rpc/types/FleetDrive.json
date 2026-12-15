@@ -1,0 +1,112 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "$ref": "#/$defs/DeviceInfo"
+    },
+    "library": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "relation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Relation"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The library head (left) vs. the drive (right): `identical`, `left_newer` (the drive is\nbehind: push), `right_newer` (the drive has newer changes: pull them), `diverged`... `None`\nif not linked to a library."
+    },
+    "head": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SnapshotInfo"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "back_from_set": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint",
+      "minimum": 0,
+      "description": "Back from a set: the drive is newer than the head only by what players add (history\nlists, TAG LIST playlists), with this many history lists new or longer. Pulling saves them."
+    },
+    "settings_drift": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Settings that differ from the profile."
+    },
+    "error": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "role": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Role"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "read_only": {
+      "type": "boolean",
+      "description": "Write-protected: players can't save history or cues to it."
+    },
+    "low_space": {
+      "type": "boolean",
+      "description": "Less free space than players need for history and cues."
+    },
+    "log": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DriveLog"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "same_identity_as": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Other mounted drives claiming the same identity (copies of this one, or this a copy)."
+    },
+    "exported_over_edits": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Recorded edits a rekordbox export replaced (see [`super::exported_over_edits`]): 0, or how\nmany `locallibrary refresh` (or `edits replay`) makes again."
+    }
+  },
+  "required": [
+    "drive",
+    "library",
+    "relation",
+    "head",
+    "back_from_set",
+    "settings_drift",
+    "error",
+    "role",
+    "read_only",
+    "low_space",
+    "log",
+    "exported_over_edits"
+  ],
+  "description": "A mounted drive's status, with what the registry knows about it."
+}

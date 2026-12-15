@@ -1,0 +1,21 @@
+{
+  "name": "playlist.unpublish.apply",
+  "kind": "apply",
+  "pair": "playlist.unpublish.plan",
+  "operation": "playlist.unpublish",
+  "long_running": false,
+  "destructive": true,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/PlaylistUnpublishRequest"
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/Unpublished"
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "type": "object",
+  "properties": {
+    "beats": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Beat"
+      }
+    },
+    "cues": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Cue"
+      }
+    },
+    "preview": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/WaveformData"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "detail": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/WaveformData"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "structure": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SongStructure"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "beats",
+    "cues",
+    "preview",
+    "detail",
+    "structure"
+  ],
+  "description": "[`TrackAnalysis`] with only the waveforms asked for, in the encoding asked for. With the\ndefaults it's the same as [`TrackAnalysis`]."
+}

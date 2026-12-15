@@ -51,8 +51,8 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   on a socket or to another user, and never pass web content (a page's or a renderer's input) into
   its parameters. It refuses relative paths to write to and a line longer than 16 MiB; those checks
   only catch mistakes.
-- [`docs/rpc/schema.json`](../docs/rpc/schema.json) describes every method:
-  its `kind` (`read`; `plan` and `apply`, paired; `immediate`, a change with no plan step;
+- [`docs/rpc/`](../docs/rpc/) describes every method, a file each in `methods/`, the types they
+  use in `types/` and the rest in `contract.json`: its `kind` (`read`; `plan` and `apply`, paired; `immediate`, a change with no plan step;
   `control`, about the sidecar itself), whether it's `long_running` (sends
   `progress`, can be cancelled) or `destructive` (can delete or overwrite something), and JSON
   Schemas for its `params` and `result`, with the `progress`, `event` and `serve` notifications. A `read`
@@ -60,12 +60,11 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   when it's about the store itself (`store.info`, `store.history`, `store.verify`, `drive.log`).
   Nor does a change to something the store holds already (`drive.forget`, `sets.delete`,
   `store.gc.plan`...): with no store it fails with `not_found`.
-  [`docs/rpc/locallibrary.d.ts`](../docs/rpc/locallibrary.d.ts) has the same as TypeScript types
-  (`Methods["sync.apply"]["params"]`, `Params<"sync.apply">`, `Result<"sync.apply">`).
-  `locallibrary rpc --emit-schema DIR` writes both for the version you run, and `rpc.describe`
-  answers the same at run time (`{"method": "sync.apply"}` for one method). Both come from the
-  one list of methods the sidecar dispatches from, and a test fails when the files in `docs/rpc`
-  are out of date.
+  `locallibrary rpc --emit-schema DIR` writes the whole contract for the version you run, as
+  `schema.json` and as TypeScript types in `locallibrary.d.ts` (`Methods["sync.apply"]["params"]`,
+  `Params<"sync.apply">`, `Result<"sync.apply">`), and `rpc.describe` answers the same at run time
+  (`{"method": "sync.apply"}` for one method). They come from the one list of methods the sidecar
+  dispatches from, and a test fails when the files in `docs/rpc` are out of date.
 - Names are `noun.verb` (`drive.info`, `tracks.query`); a change is `<op>.plan` and
   `<op>.apply`. `drive.restore.plan` is the plan `drive.restore.apply` applies (an `undo`
   plan), as `drive.eject.plan` makes `eject` plans. A few
@@ -459,7 +458,7 @@ here or a method is misnamed.
 | `library push` | `push.plan`, `push.apply` |
 | `library rename` | `library.rename` |
 | `merge` | `merge.plan`, `merge.apply` |
-| `mix` | `mix.index`, `mix.identify`, `mix.export`, `mix.reports.html` |
+| `mix export` | `mix.export` |
 | `pack` | `pack.plan`, `pack.apply` |
 | `players clear` | `players.clear.plan`, `players.clear.apply` |
 | `players models` | `players.models` |
@@ -497,8 +496,8 @@ here or a method is misnamed.
 | `profile alias` | `profile.prefs.set` |
 | `profile collab` | `profile.prefs.set` |
 | `profile default-sections` | `profile.prefs.set` |
-| `profile document` | `profile.document` |
 | `profile exclude` | `profile.prefs.set` |
+| `profile export` | `profile.document` |
 | `profile headline` | `profile.prefs.set` |
 | `profile hide` | `profile.prefs.set` |
 | `profile include` | `profile.prefs.set` |

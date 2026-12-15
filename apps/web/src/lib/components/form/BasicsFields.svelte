@@ -9,20 +9,23 @@
 	/**
 	 * What every profile and page has (`section.defs#basics`): a name, pronouns, a bio, a picture, where they're based,
 	 * and links. A person's pronouns come from their Bluesky profile, so they pass `pronouns` (empty for none), which
-	 * shows them without a field; a page that edits its own leaves it out.
+	 * shows them without a field; a page that edits its own leaves it out. `allowPronouns` is the form action that lets
+	 * this form change them there, for a button in place of the hint.
 	 */
 	let {
 		values = {},
 		avatarUrl = null,
 		geocoder = true,
 		description,
-		pronouns
+		pronouns,
+		allowPronouns
 	}: {
 		values?: ProfileFormValues;
 		avatarUrl?: string | null;
 		geocoder?: boolean;
 		description: string;
 		pronouns?: string;
+		allowPronouns?: string;
 	} = $props();
 
 	const fields = $derived(formFields(values));
@@ -44,7 +47,12 @@
 		<div>
 			<p class="label">Pronouns</p>
 			<p class="text-body text-fg">{pronouns || 'None set'}</p>
-			<p class="hint">Change them in your Bluesky profile.</p>
+			{#if allowPronouns}
+				<button class="btn-secondary mt-2" formaction={allowPronouns} formnovalidate>Edit pronouns</button>
+				<p class="hint">They show on Bluesky too. You approve this with your account.</p>
+			{:else}
+				<p class="hint">Change them in your Bluesky profile.</p>
+			{/if}
 		</div>
 	{/if}
 	<div>

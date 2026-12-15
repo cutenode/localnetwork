@@ -1,0 +1,12 @@
+{
+  "name": "sets.get",
+  "kind": "read",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/SetRef"
+  },
+  "result": {
+    "$ref": "#/$defs/Set"
+  }
+}

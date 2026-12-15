@@ -1,0 +1,37 @@
+{
+  "type": "object",
+  "properties": {
+    "plugin": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "when": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/When"
+      },
+      "description": "With the check before a set and doctor (`check`), before a plan is applied (`apply`: a\nguard), or both."
+    },
+    "on": {
+      "type": "boolean"
+    },
+    "blocking": {
+      "type": "boolean",
+      "description": "Only a guard's can be on."
+    }
+  },
+  "required": [
+    "plugin",
+    "name",
+    "title",
+    "when",
+    "on",
+    "blocking"
+  ],
+  "description": "Whether a plugin's check runs, and whether a guard keeps a plan it finds something about from\nbeing applied."
+}

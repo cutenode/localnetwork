@@ -1,0 +1,40 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Pass to [`finish_login`] / [`finish_login_with_url`]."
+    },
+    "url": {
+      "type": "string",
+      "description": "Open this in the browser."
+    },
+    "server": {
+      "type": "string",
+      "description": "The host the account signs in at, e.g. `bsky.social`."
+    },
+    "redirect_uri": {
+      "type": "string"
+    },
+    "client": {
+      "$ref": "#/$defs/Client",
+      "description": "The client signing in."
+    },
+    "note": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Why it isn't locallibrary's own client, when it fell back to the development one."
+    }
+  },
+  "required": [
+    "id",
+    "url",
+    "server",
+    "redirect_uri",
+    "client",
+    "note"
+  ],
+  "description": "A sign-in waiting for the browser."
+}

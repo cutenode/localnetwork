@@ -1253,7 +1253,7 @@ Someone whose own app uses the `loclib-*` crates, the sidecar's JSON-RPC contrac
 - Blocks: Does a changed `Cargo.toml` give a crate a name taken on crates.io, or files `cargo package` can't pack? Guarded by [the name check](.github/workflows/locallibrary-ci.yml) and [the package step](.github/workflows/locallibrary-ci.yml).
 - Blocks: Does an example in a crate's README stop compiling or passing? Guarded by [the doctests](.github/workflows/locallibrary-ci.yml).
 - Note: Does it break a loclib crate's public API? Guarded by [cargo-semver-checks](.github/workflows/locallibrary-ci.yml), which is [report-only](.github/workflows/locallibrary-ci.yml): it lists each break in the run's summary and never fails.
-- Note: Does a sidecar change break existing clients without moving `protocol` in `initialize`? Nothing checks this yet. [the_contract_in_docs_is_current](apps/locallibrary/tests/it/rpc.rs) only makes the change show in `docs/rpc/schema.json`.
+- Note: Does a sidecar change break existing clients without moving `protocol` in `initialize`? Nothing checks this yet. [the_contract_in_docs_is_current](apps/locallibrary/src/rpc/contract/tests.rs) only makes the change show in [`docs/rpc/`](apps/locallibrary/docs/rpc/).
 
 **Leaves alone**
 

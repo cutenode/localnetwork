@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "properties": {
+    "path": {
+      "type": "string"
+    },
+    "size": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "class": {
+      "$ref": "#/$defs/FileClass"
+    }
+  },
+  "required": [
+    "path",
+    "size",
+    "class"
+  ]
+}

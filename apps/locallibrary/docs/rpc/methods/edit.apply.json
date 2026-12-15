@@ -1,0 +1,21 @@
+{
+  "name": "edit.apply",
+  "kind": "apply",
+  "pair": "edit.plan",
+  "operation": "edit",
+  "long_running": false,
+  "destructive": true,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/EditRequest"
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/EditReport"
+  }
+}

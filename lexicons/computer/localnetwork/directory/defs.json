@@ -69,11 +69,15 @@
 		"showView": {
 			"type": "object",
 			"description": "A show as the directory keeps it, with the performer it's for.",
-			"required": ["uri", "cid", "record", "performer"],
+			"required": ["uri", "cid", "record", "event", "performer"],
 			"properties": {
 				"uri": { "type": "string", "format": "at-uri" },
 				"cid": { "type": "string", "format": "cid" },
 				"record": { "type": "unknown", "description": "The computer.localnetwork.show record." },
+				"event": {
+					"type": "unknown",
+					"description": "The community.lexicon.calendar.event the show announces, as its author last wrote it."
+				},
 				"performer": { "type": "ref", "ref": "#performerView" },
 				"distanceM": {
 					"type": "integer",

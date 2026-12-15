@@ -1,0 +1,12 @@
+{
+  "name": "store.info",
+  "kind": "read",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/NoParams"
+  },
+  "result": {
+    "$ref": "#/$defs/StoreInfo"
+  }
+}

@@ -11,8 +11,8 @@
 		"#notification-kinds": "./scripts/lib/kind-files.ts"
 	},
 	"scripts": {
-		"dev": "tsx scripts/dev-network.ts --app",
-		"dev:network": "tsx scripts/dev-network.ts",
+		"dev": "tsx scripts/dev-network.ts --app --group-host",
+		"dev:network": "tsx scripts/dev-network.ts --group-host",
 		"dev:app": "vite dev",
 		"build": "vite build",
 		"preview": "vite preview",
@@ -96,6 +96,7 @@
 		"@resvg/resvg-wasm": "^2.6.2",
 		"bowser": "^2.14.1",
 		"evlog": "^2.34.0",
+		"github-slugger": "^2.0.0",
 		"image-size": "^2.0.4",
 		"ipaddr.js": "^2.5.0",
 		"kysely": "^0.29.6",
@@ -156,6 +157,7 @@
 		"svelte": "^5.57.1",
 		"svelte-check": "^4.6.0",
 		"tailwindcss": "^4.3.0",
+		"testcontainers": "12.2.2",
 		"tsx": "^4.23.15",
 		"typescript": "^6.0.3",
 		"vite": "^8.3.0",

@@ -10,6 +10,7 @@ import { BSKY_PROFILE, CALENDAR_EVENT, CALENDAR_RSVP, COLLECTION, KEYTRACE_CLAIM
 import { isValidRecord, lexicons, validateRecord } from '../atproto/lexicons';
 import { FakeHappyView, type RecordEvent } from '../testing/happyview';
 import { anyRecord, recordKey, validRecord } from '../testing/lexicon-arbitraries';
+import { compareBytes } from '../../../../happyview/src/lib/checks.ts';
 import { PROJECT as HAPPYVIEW_PROJECT, projectHandlers } from '../../../../scripts/lib/happyview-project.ts';
 import { HappyViewClient } from './client';
 
@@ -32,6 +33,9 @@ const PERFORMER = `at://${DJ}/${COLLECTION.profile}/self`;
 
 /** One of the root's calendar events, which the RSVP gate looks for. */
 const EVENT = `at://${ROOT}/${CALENDAR_EVENT}/e0`;
+
+/** The calendar event a show announces: its author's under the show's own record key, filled in as it's written. */
+const OWN_EVENT = `at://{did}/${CALENDAR_EVENT}/{rkey}`;
 
 /** Where the queries search, and the coordinates a show's place needs, which its lexicon doesn't require. */
 const BERLIN = { latE6: 52_520_000, lngE6: 13_405_000 };
@@ -87,16 +91,17 @@ const CAUGHT_ERROR =
 /** Every event's CID: HappyView doesn't check them, and garbage records have none. */
 const CID = (await cidForLex(jsonToLex({}))).toString();
 
-/** `record` as Jetstream brings it: as JSON, so in plain objects. */
-// SAFETY: a JSON object comes back from a trip through JSON as one.
-const received = (record: JsonObject) => JSON.parse(JSON.stringify(record)) as JsonObject;
+/** `record` as Jetstream brings it from `did` at `rkey`: as JSON, so in plain objects, with OWN_EVENT filled in. */
+const received = (record: JsonObject, did: string, rkey: string) =>
+	// SAFETY: a JSON object comes back from a trip through JSON as one.
+	JSON.parse(JSON.stringify(record).replaceAll('{did}', did).replaceAll('{rkey}', rkey)) as JsonObject;
 
 const event = (did: string, collection: string, rkey: string, record: JsonObject | null): RecordEvent => ({
 	did,
 	collection,
 	rkey,
 	cid: CID,
-	record: record && received(record)
+	record: record && received(record, did, rkey)
 });
 
 // A JSON object's values can read as undefined, so these take that too.
@@ -147,7 +152,7 @@ const LISTED = DJS.flatMap((dj, i) => {
 		{ did: ROOT, collection: COLLECTION.listingProfile, rkey: dj, record: { subject: dj, createdAt } },
 		{ did: ROOT, collection: COLLECTION.epk, rkey: `k${i}`, record: epk }
 	];
-}).map((write) => ({ ...write, cid: CID, record: received(write.record) }));
+}).map((write) => ({ ...write, cid: CID, record: received(write.record, write.did, write.rkey) }));
 
 const happyView = () => new FakeHappyView(ROOT, { userinputSpace: SPACE });
 
@@ -188,12 +193,14 @@ const someone = fc.oneof(fc.constantFrom(...DJS.slice(1)), fc.stringMatching(/^d
 /**
  * `value` aimed at what the record scripts look for, which generated records rarely hit: a set's date as a day, a URI
  * in `performer` or `subject` (a show's or a press kit's, a follow's) as the first DJ's profile, an RSVP's subject as
- * the root's calendar event, and a show's place with coordinates.
+ * the root's calendar event, a show's event as its author's under the same key, and a show's place with coordinates.
  */
 function aim(key: string, value: Value): Value {
 	if (key === 'date') return '2026-05-01';
 
 	if (key === 'subject' && isJsonObject(value) && isText(value.uri)) return { ...value, uri: EVENT };
+
+	if (key === 'event' && isJsonObject(value) && isText(value.uri)) return { ...value, uri: OWN_EVENT };
 
 	if (key === 'location' && isJsonObject(value) && isText(value.city)) return { ...BERLIN, ...value };
 
@@ -421,7 +428,11 @@ async function run(hv: FakeHappyView, collection: string, write: Write, check: C
 
 		if (!version) continue;
 
-		for (const [, value] of changed) check(value, received(version));
+		for (const [uri, value] of changed) {
+			const [author, , key] = uri.slice('at://'.length).split('/');
+
+			check(value, received(version, author, key));
+		}
 	}
 }
 
@@ -507,6 +518,129 @@ describe.each(RECORD_SCRIPTS.filter((collection) => !KEPT_AS_WRITTEN.has(collect
 		});
 	}
 );
+
+/** The draws a full record is picked from, from a seed of their own, so every test run swaps the same values. */
+const FULL = { numRuns: 100, seed: 1489 };
+
+/** The paths to `value`'s fields and the fields inside those, which is as deep as the scripts' type checks read. */
+const shallowPaths = (value: Value) => paths(value).filter((path) => path.length <= 2);
+
+/** The key a full record is written at: the one its subject names, if any, as the gates look there. */
+const keyFor = (full: JsonObject) => (isText(full.subject) && isValidRecordKey(full.subject) ? full.subject : 'self');
+
+/** Writes `full` to `hv` as the root and the first DJ, over nothing; answers whether either kept it. */
+async function keeps(hv: FakeHappyView, collection: string, full: JsonObject): Promise<boolean> {
+	const rkey = keyFor(full);
+
+	for (const author of [ROOT, DJ]) {
+		await hv.ingest(event(author, collection, rkey, null));
+		await hv.ingest(event(author, collection, rkey, full));
+	}
+
+	const uris = [ROOT, DJ].map((author) => `at://${author}/${collection}/${rkey}`);
+
+	return (await client(hv).query('getRecords', { uris })).records.length > 0;
+}
+
+/**
+ * Of FULL's valid, aimed records of `collection`, the one with the most fields two levels down (its optional ones too)
+ * that the script keeps, of the ten with the most; the one with the most when it keeps none of them.
+ */
+async function fullRecord(hv: FakeHappyView, collection: string): Promise<JsonObject> {
+	const draws = fc
+		.sample(validRecord(collection).map(aimedAt), FULL)
+		.sort((a, b) => shallowPaths(b).length - shallowPaths(a).length);
+
+	for (const draw of draws.slice(0, 10)) if (await keeps(hv, collection, draw)) return draw;
+
+	return draws[0];
+}
+
+/**
+ * Why a script skips a full record with one value of the wrong type, for checks that come late in a script, which the
+ * properties' random swaps reach only in some runs. A swap past the checks before it reaches each.
+ */
+const SKIPPED_FOR = new Map<string, string[]>([
+	[COLLECTION.listing, ['bad managers']],
+	[`${COLLECTION.performer}.unclaimed`, ['bad claimedBy', 'bad createdAt', 'bad updatedAt']],
+	[COLLECTION.profile, ['bad bio or pronouns', 'bad location', 'bad links', 'bad performer', 'bad mixes']]
+]);
+
+describe.each(RECORD_SCRIPTS)('%s record script', (collection) => {
+	it('never fails on a full record with any one value of the wrong type', async () => {
+		const hv = happyView();
+		await start(hv);
+		const full = await fullRecord(hv, collection);
+		const rkey = keyFor(full);
+
+		for (const path of shallowPaths(full)) {
+			const wrong = jsonType(valueAt(full, path)) === 'number' ? 'x' : 7;
+			// SAFETY: replacing a value inside an object keeps it an object.
+			const swapped = replaced(full, path, wrong) as JsonObject;
+
+			for (const author of [ROOT, DJ]) await hv.ingest(event(author, collection, rkey, swapped));
+		}
+
+		const reasons = hv.logs.flatMap((line) => /^skipped \S+: (.*)$/.exec(line)?.[1] ?? []);
+
+		expect(errorsIn(hv)).toEqual([]);
+		expect(reasons).toEqual(expect.arrayContaining(SKIPPED_FOR.get(collection) ?? []));
+	});
+});
+
+describe(`${COLLECTION.show} record script`, () => {
+	// The script keeps no times, so it has no leap-day rule of its own: the queries read a show's start from its calendar
+	// event, and directory.test.ts lists shows on February 29 of leap years there and none on 2100-02-29.
+	it('keeps only the sidecar of a show that still copies its event, February 29 start and all', async () => {
+		const createdAt = '2026-10-01T00:00:00.000Z';
+
+		const show = {
+			performer: PERFORMER,
+			event: { uri: OWN_EVENT, cid: CID },
+			name: 'Tidal Hours',
+			startsAt: '2028-02-29T20:00:00Z',
+			location: { city: 'Berlin', country: 'DE', ...BERLIN },
+			createdAt
+		};
+
+		const kept: JsonObject[] = [];
+
+		await run(
+			happyView(),
+			COLLECTION.show,
+			{ did: DJS[1], rkey: '3kshow', versions: [show], deleted: false },
+			(stored) => kept.push(stored)
+		);
+
+		expect(kept).toEqual([
+			{ performer: PERFORMER, event: { uri: `at://${DJ}/${CALENDAR_EVENT}/3kshow`, cid: CID }, createdAt }
+		]);
+	});
+});
+
+describe(`${COLLECTION.follow} record script`, () => {
+	it('skips a follow whose subject is not an at:// URI', async () => {
+		const follow = { subject: 'x', createdAt: '2026-10-01T00:00:00.000Z' };
+		const kept: JsonObject[] = [];
+
+		await run(
+			happyView(),
+			COLLECTION.follow,
+			{ did: DJS[1], rkey: '3kfollow', versions: [follow], deleted: false },
+			(stored) => kept.push(stored)
+		);
+
+		expect(kept).toEqual([]);
+	});
+});
+
+// HappyView's own checks.test.ts runs under HappyView, outside Vitest's coverage, which reaches checks.ts only through
+// the scripts and queries here; their random records rarely sort two names that differ past a surrogate pair.
+describe('compareBytes', () => {
+	it('sorts names that differ after a surrogate pair by code point', () => {
+		expect(['🎧c', '🎧a', '🎧b'].sort(compareBytes)).toEqual(['🎧a', '🎧b', '🎧c']);
+	});
+});
 
 // Node can't count QuickJS's instructions, so the limit on the longest records is HappyView's own tests' to hold (the
 // profile, listing and dj/set ones, the last at 750,000 in CI).

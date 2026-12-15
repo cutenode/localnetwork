@@ -1,0 +1,39 @@
+{
+  "type": "object",
+  "properties": {
+    "target": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "report": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SyncReport"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "error": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TargetError"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Why this target failed (the others carry on)."
+    }
+  },
+  "required": [
+    "target",
+    "name",
+    "report",
+    "error"
+  ],
+  "description": "One target of a [`sync_many_apply`]."
+}

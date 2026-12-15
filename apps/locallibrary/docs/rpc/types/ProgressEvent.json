@@ -1,0 +1,43 @@
+{
+  "type": "object",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Event",
+      "description": "An event (`phase_start`, `item`, `bytes`...)."
+    },
+    {
+      "$ref": "#/$defs/StepStarted",
+      "description": "A step begins (`step` says which)."
+    }
+  ],
+  "description": "What happened, which drive and step it's about, and (for a coalesced `item`) how many files\nit stands for.",
+  "properties": {
+    "target": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The drive the event is about, when several are written at once. Absent otherwise."
+    },
+    "step": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Step"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The step that's running, in an operation made of steps. Absent otherwise."
+    },
+    "items": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0,
+      "description": "How many files an `item` stands for, when more than one (count `items ?? 1`)."
+    }
+  }
+}

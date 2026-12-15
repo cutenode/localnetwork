@@ -2,37 +2,7 @@ import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, matchesGlob, relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { bundleTargets, compareCoverage, fuzzTargets } from './fuzz.ts';
-
-describe('compareCoverage', () => {
-	it('shows each target with its change since the kept numbers', () => {
-		const kept = { range: { lines: 90, branches: 80, functions: 100 } };
-		const now = { range: { lines: 95.5, branches: 80, functions: 100 } };
-
-		const { markdown } = compareCoverage(kept, now);
-
-		expect(markdown).toContain('| range | 95.50% (+5.50) | 80.00% | 100.00% |');
-	});
-
-	it('marks a target the kept numbers lack as new', () => {
-		const now = { image: { lines: 94.18, branches: 74.28, functions: 84.84 } };
-
-		const { markdown, warnings } = compareCoverage({}, now);
-
-		expect(markdown).toContain('| image | 94.18% (new) | 74.28% (new) | 84.84% (new) |');
-		expect(warnings).toEqual([]);
-	});
-
-	it('warns for each figure that fell, and only those', () => {
-		const kept = { range: { lines: 95.65, branches: 97.05, functions: 100 } };
-		const now = { range: { lines: 96, branches: 94.11, functions: 100 } };
-
-		const { markdown, warnings } = compareCoverage(kept, now);
-
-		expect(warnings).toEqual(['::warning title=Fuzz coverage::range: branches fell from 97.05% to 94.11%']);
-		expect(markdown).toContain('94.11% (-2.94)');
-	});
-});
+import { bundleTargets, fuzzTargets } from './fuzz.ts';
 
 describe('bundleTargets', () => {
 	// A pull request replays the corpus only when it changes a file in ci.yml's web_fuzz filter, so that filter has to

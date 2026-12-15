@@ -12,7 +12,7 @@ import report from './captures/locallibrary/report.png?enhanced&w=2560;1600;960'
 import reportPhone from './captures/locallibrary/report-phone.png?enhanced';
 import snapshots from './captures/locallibrary/snapshots.png?enhanced&w=2560;1600;960';
 import snapshotsPhone from './captures/locallibrary/snapshots-phone.png?enhanced';
-import { loadDocs } from './docs.ts';
+import { changelogEntry, loadDocs } from './docs.ts';
 // Written by locallibrary, which signs in as https://<host>/oauth-client-metadata.json:
 //   locallibrary account client-metadata -o apps/web/src/lib/tools/locallibrary/oauth-client-metadata.json
 import clientMetadata from './locallibrary/oauth-client-metadata.json?raw';
@@ -27,6 +27,18 @@ const latest = 'https://github.com/cutenode/localnetwork/releases/latest';
 
 // Its installers.
 const releases = `${latest}/download`;
+
+const docs = loadDocs(
+	'apps/locallibrary',
+	import.meta.glob<string>('../../../../locallibrary/{README.md,CHANGELOG.md,docs/*.md}', {
+		query: '?raw',
+		import: 'default',
+		eager: true
+	})
+);
+
+// The install guide, with its Platforms section and how to update and uninstall.
+const guide = '/tools/locallibrary/docs/install';
 
 export const locallibrary: Tool = {
 	id: 'locallibrary',
@@ -104,21 +116,34 @@ export const locallibrary: Tool = {
 	install: {
 		ready: {
 			flag: 'locallibraryInstallers',
-			status: `Free. Version ${version}, with installers for macOS, Linux and Windows.`,
+			release: { href: changelogEntry('locallibrary', docs, version), label: `Version ${version}` },
+			status: 'Free, with installers for macOS, Linux and Windows.',
 			note: 'Linux and Windows are experimental.',
+			more: { href: `${guide}#platforms`, label: 'What that means' },
 			steps: [
 				{
-					text: 'Run the line for your computer in a terminal.',
-					command: [
-						'# macOS and Linux',
-						`curl --proto '=https' --tlsv1.2 -LsSf ${releases}/locallibrary-installer.sh | sh`,
-						'',
-						'# Homebrew',
-						'brew install cutenode/tap/locallibrary',
-						'',
-						'# Windows, in PowerShell',
-						`powershell -ExecutionPolicy Bypass -c "irm ${releases}/locallibrary-installer.ps1 | iex"`
-					].join('\n'),
+					text: 'Run the command for your computer in a terminal.',
+					// Where the installers put it is `install-path` in dist-workspace.toml.
+					choices: [
+						{
+							label: 'macOS and Linux',
+							for: ['macos', 'linux'],
+							command: `curl --proto '=https' --tlsv1.2 -LsSf ${releases}/locallibrary-installer.sh | sh`,
+							where: 'It goes in ~/.local/bin.'
+						},
+						{
+							label: 'Homebrew',
+							command: 'brew install cutenode/tap/locallibrary',
+							where: "It goes in Homebrew's own folder."
+						},
+						{
+							label: 'Windows',
+							for: ['windows'],
+							command: `powershell -ExecutionPolicy Bypass -c "irm ${releases}/locallibrary-installer.ps1 | iex"`,
+							where: String.raw`It goes in %USERPROFILE%\.local\bin.`
+						}
+					],
+					more: { href: `${guide}#updating`, label: 'Updating and uninstalling' },
 					link: { href: latest, label: 'All downloads' }
 				},
 				{ text: 'Open a new terminal window, plug in your drives and set it up.', command: 'locallibrary setup' }
@@ -161,17 +186,10 @@ Signing in asks who you are. Signing in from the player also asks to publish the
 
 Each one shows what it will publish and asks first. Tracks you mark unnamed go out without a name, and a set's notes, file paths and recording (unless you upload it) stay on your computer. What's published is public, on [your Local Network profile](/@me). [Atmosphere account](docs/account.md#publishing) has the details.
 
-A mix exported with \`locallibrary mix … --export\` can go on your profile too, with its tracklist. [Preview its report](/mixes/preview) first.`
+A mix exported with \`locallibrary mix export … -o\` can go on your profile too, with its tracklist. [Preview its report](/mixes/preview) first.`
 		}
 	],
-	docs: loadDocs(
-		'apps/locallibrary',
-		import.meta.glob<string>('../../../../locallibrary/{README.md,CHANGELOG.md,docs/*.md}', {
-			query: '?raw',
-			import: 'default',
-			eager: true
-		})
-	),
+	docs,
 	hosts: () => [(process.env.LOCALLIBRARY_HOST || 'locallibrary.localnetwork.computer').toLowerCase()],
 	clientMetadata
 };

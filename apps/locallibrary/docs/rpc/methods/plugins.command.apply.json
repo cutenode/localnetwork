@@ -1,0 +1,46 @@
+{
+  "name": "plugins.command.apply",
+  "kind": "apply",
+  "pair": "plugins.command.plan",
+  "operation": "plugins.command",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "type": "object",
+        "properties": {
+          "plugin": {
+            "type": "string"
+          },
+          "command": {
+            "type": "string"
+          },
+          "params": {
+            "description": "As the command's `params` schema says (`plugins.describe`).",
+            "default": null
+          },
+          "context": {
+            "$ref": "#/$defs/PluginContext"
+          },
+          "overwrite_archive": {
+            "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "plugin",
+          "command"
+        ]
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/CommandOutput"
+  }
+}

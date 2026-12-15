@@ -1,0 +1,21 @@
+{
+  "name": "store.prune.apply",
+  "kind": "apply",
+  "pair": "store.prune.plan",
+  "operation": "store.prune",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/PruneOptions"
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/PruneReport"
+  }
+}

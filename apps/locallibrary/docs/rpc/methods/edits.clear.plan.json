@@ -1,0 +1,21 @@
+{
+  "name": "edits.clear.plan",
+  "kind": "plan",
+  "pair": "edits.clear.apply",
+  "operation": "edits.clear",
+  "long_running": false,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/ClearEdits"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/ClearEditsPlan"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

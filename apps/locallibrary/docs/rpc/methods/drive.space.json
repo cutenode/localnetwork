@@ -1,0 +1,12 @@
+{
+  "name": "drive.space",
+  "kind": "read",
+  "long_running": true,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/DriveRef"
+  },
+  "result": {
+    "$ref": "#/$defs/SpaceReport"
+  }
+}

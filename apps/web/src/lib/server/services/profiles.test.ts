@@ -278,4 +278,11 @@ describe('ProfileService.save and blueskyPrefill', () => {
 		vi.spyOn(FakeRootClient.prototype, 'getRecord').mockRejectedValueOnce(new XRPCError(502, 'UpstreamFailure'));
 		expect(await t.profiles.blueskyPrefill(DJ)).toBeNull();
 	});
+
+	it("won't make a Bluesky profile just to hold pronouns", async () => {
+		await expect(t.profiles.saveBlueskyPronouns(DJ, 'they/them')).rejects.toThrow(
+			new UserError('Set up a Bluesky profile to add pronouns', 409)
+		);
+		expect(await t.profiles.blueskyPrefill(DJ)).toBeNull();
+	});
 });

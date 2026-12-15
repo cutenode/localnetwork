@@ -95,7 +95,7 @@ fn choices_are_said_as_they_are_made_and_shown_in_the_report() {
     assert_eq!(env.ok(&["--yes", "profile", "reset"]).lines().next(), Some("v profile choices reset"));
 
     let file = env.outside("profile.json");
-    let out = env.ok(&["profile", "document", d, "-o", path(&file)]);
+    let out = env.ok(&["profile", "export", d, "-o", path(&file)]);
     assert_eq!(out, format!("v wrote {}\n", file.display()));
 }
 

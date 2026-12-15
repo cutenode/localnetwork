@@ -1,0 +1,30 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "drive": {
+      "type": "string",
+      "description": "The drive, by id or name (as events name it)."
+    },
+    "tracks": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "format": "uint32",
+        "minimum": 0
+      },
+      "description": "Only these tracks, by id [default: every one]."
+    },
+    "provider": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Only this provider of the plugin's [default: each of its providers of the kind; for the\nhost's fix, every plugin's]."
+    }
+  },
+  "required": [
+    "drive"
+  ],
+  "description": "`art.fetch`'s and `track.fetch`'s params."
+}

@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "properties": {
+    "watching": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "watching"
+  ]
+}

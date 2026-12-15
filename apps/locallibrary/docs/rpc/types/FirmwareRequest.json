@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "file": {
+      "type": "string"
+    },
+    "replace": {
+      "type": "boolean",
+      "description": "Remove other update files from the drive's root.",
+      "default": false
+    },
+    "force": {
+      "type": "boolean",
+      "description": "Copy it even if a check fails.",
+      "default": false
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "drive",
+    "file"
+  ]
+}

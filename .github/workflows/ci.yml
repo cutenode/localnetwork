@@ -16,7 +16,8 @@ name: CI
 # and atstore's checks, the workflow lint, Bombadil's install and type check, and the repo's
 # policies, spelling and links, on the commit that goes on main; its pull requests passed the rest on Linux. A push to main runs only what main's runs keep for pull requests to use: the
 # web app's and localtoolbox's coverage and sizes to compare with, the Rust and Docker caches when
-# what they're keyed on changed, and CodeQL's analysis, plus HappyView's deploy when what it sends changed.
+# what they're keyed on changed, and CodeQL's analysis, plus HappyView's deploy when what it sends changed,
+# then deletes the caches those replaced.
 # Its commit is the merge queue group's, which already passed.
 on:
   push:
@@ -156,9 +157,10 @@ jobs:
               - 'packages/tokens/colors.json'
               - 'packages/tokens/colors.schema.json'
               - 'packages/tokens/mix.json'
-              # The other authorities' lexicons the tests read: their pins, and the action that installs them.
+              # The other authorities' lexicons the tests read: their pins, and the actions that restore and install them.
               - 'lexicons/network.json'
               - '.github/actions/network-lexicons/**'
+              - '.github/actions/network-lexicons-cache/**'
               # The permission set the mock PDS grants from (crates/locallibrary/tests/support/mock_pds.rs).
               - 'lexicons/computer/localnetwork/locallibraryPublishing.json'
               - 'lexicons/computer/localnetwork/locallibrary/**'
@@ -230,7 +232,7 @@ jobs:
               - 'vendor/*/src/**'
               - '.cargo/config.toml'
               - '{apps/locallibrary,crates/*}/build.rs'
-              - 'apps/locallibrary/docs/rpc/schema.json'
+              - 'apps/locallibrary/docs/rpc/**'
               - 'plugins/*/locallibrary-plugin.toml'
               - 'plugins/accounts/**'
               - 'lexicons/computer/localnetwork/{locallibrary,dj}/**'
@@ -330,6 +332,8 @@ jobs:
               - 'tools/budgets/*.ts'
               - '!tools/budgets/*.test.ts'
               - 'benchmarks/budgets/web.json'
+              # scripts/fuzz.ts builds its table with it.
+              - 'tools/fuzz/compare.ts'
               - 'packages/tokens/**'
               - 'package.json'
               - 'pnpm-lock.yaml'
@@ -346,6 +350,7 @@ jobs:
               - '.github/workflows/web-ci.yml'
               - '.github/actions/budget-base/**'
               - '.github/actions/web-install/**'
+              - '.github/actions/network-lexicons-cache/**'
               - '.github/actions/pnpm-install/**'
               # scripts/lib/screenshots-pull.test.ts reads it.
               - '.github/workflows/web-screenshots.yml'
@@ -410,6 +415,7 @@ jobs:
               - '.node-version'
               - '.github/workflows/web-ci.yml'
               - '.github/actions/web-install/**'
+              - '.github/actions/network-lexicons-cache/**'
               - '.github/actions/pnpm-install/**'
               - '!apps/web/{README.md,docs/**,fuzz/**,lighthouse/**,.oxlintrc.json}'
               - '!apps/web/**/*.test.ts'
@@ -443,6 +449,7 @@ jobs:
               - '.dockerignore'
               - '.github/workflows/web-ci.yml'
               - '.github/actions/web-install/**'
+              - '.github/actions/network-lexicons-cache/**'
               - '.github/actions/pnpm-install/**'
               - '!apps/web/{README.md,docs/**,fuzz/**,lighthouse/**,.oxlintrc.json}'
               - '!apps/web/{src,scripts}/**/*.test.ts'
@@ -488,6 +495,7 @@ jobs:
               - '.node-version'
               - '.github/workflows/web-ci.yml'
               - '.github/actions/web-install/**'
+              - '.github/actions/network-lexicons-cache/**'
               - '.github/actions/pnpm-install/**'
               - '!apps/web/**/*.test.ts'
               - '!apps/web/**/*.spec.ts'
@@ -520,6 +528,7 @@ jobs:
               - 'apps/web/fuzz/**'
               - 'apps/web/scripts/fuzz.ts'
               - 'apps/web/scripts/lib/{fuzz,lexicon-files}.ts'
+              - 'tools/fuzz/compare.ts'
               - 'apps/web/src/lib/{capabilities,epk,format,form-values,locale,nsid,web-url}.ts'
               - 'apps/web/src/lib/paraglide/**'
               - 'apps/web/project.inlang/**'
@@ -540,6 +549,7 @@ jobs:
               - '.node-version'
               - '.github/workflows/web-ci.yml'
               - '.github/actions/web-install/**'
+              - '.github/actions/network-lexicons-cache/**'
               - '.github/actions/pnpm-install/**'
               - '.github/actions/fuzz-artifact/**'
             # What the HappyView deploy sends (happyview-deploy.yml, which web-ci.yml calls on main): the project, our
@@ -561,6 +571,7 @@ jobs:
               - '.github/workflows/web-ci.yml'
               - '.github/workflows/happyview-deploy.yml'
               - '.github/actions/web-install/**'
+              - '.github/actions/network-lexicons-cache/**'
               - '.github/actions/pnpm-install/**'
             localtoolbox:
               - 'apps/localtoolbox/**'
@@ -634,6 +645,8 @@ jobs:
               - 'packages/tokens/colors.json'
               - 'packages/tokens/mix.json'
               - '.github/workflows/mix-report.yml'
+              - '.github/actions/web-install/**'
+              - '.github/actions/network-lexicons-cache/**'
               - '.github/actions/pnpm-install/**'
               - '!**/*.md'
               # Not the tests' fixtures: the demo tracks it runs on are among them.
@@ -1281,6 +1294,24 @@ jobs:
       unchanged: ${{ needs.changes.outputs.codeql_unchanged }}
       base: ${{ needs.changes.outputs.codeql_base }}
 
+  # On a push to main, once the jobs above saved their caches, deletes the ones they replaced. A
+  # lockfile change left main's old Rust caches (about 4.5 GiB) beside the new ones until the nightly
+  # run in locallibrary-cache.yml, and every push left a CodeQL TRAP cache no run reads again, so the
+  # repository's caches went past 9 GiB (LOC-1499).
+  prune-caches:
+    needs: [changes, locallibrary, web, localtoolbox, atstore, mix-report, npm-advisories, workflow-lint, repo-checks, dependency-review, codeql]
+    if: ${{ !cancelled() && github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/prune-caches
+
   # The check the "Protect Main" ruleset requires. A job in a called workflow that can't fail
   # (`continue-on-error`) is a coverage report, `semver`, or a new check that reports only until
   # every open pull request passes it (.github/CONTRIBUTING.md#adding-a-check, report_only in
@@ -1304,7 +1335,7 @@ jobs:
       || (needs.changes.outputs.dependency_review == 'true' && needs.dependency-review.result == 'skipped')
       || (needs.changes.outputs.codeql == 'true' && needs.codeql.result == 'skipped')
       || needs.changes.outputs.draft == 'true')
-    needs: [changes, locallibrary, web, localtoolbox, atstore, mix-report, npm-advisories, workflow-lint, repo-checks, dependency-review, codeql]
+    needs: [changes, locallibrary, web, localtoolbox, atstore, mix-report, npm-advisories, workflow-lint, repo-checks, dependency-review, codeql, prune-caches]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

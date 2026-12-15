@@ -94,6 +94,7 @@ jobs:
               - '.github/actions/install-dist/**'
               - '.github/actions/notices/**'
               - '.github/actions/network-lexicons/**'
+              - '.github/actions/network-lexicons-cache/**'
               - '.github/workflows/locallibrary-scheduled.yml'
               - '!**/*.md'
             readmes:

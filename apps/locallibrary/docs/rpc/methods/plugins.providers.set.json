@@ -1,0 +1,12 @@
+{
+  "name": "plugins.providers.set",
+  "kind": "immediate",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/SetAutoPick"
+  },
+  "result": {
+    "$ref": "#/$defs/Providers"
+  }
+}

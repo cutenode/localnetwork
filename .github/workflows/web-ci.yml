@@ -152,6 +152,8 @@ jobs:
         run: |
           echo "::notice::No run measured ${BASE:0:9} or a commit before it that changed none of what this measures, so this job builds it too"
           git worktree add "$RUNNER_TEMP/base" "$BASE"
+          # The network lexicons web-install restored, when the base pins the same ones, so its install fetches none.
+          if git diff --quiet "$BASE" HEAD -- lexicons/network.json; then cp -R lexicons/network "$RUNNER_TEMP/base/lexicons/"; fi
           cd "$RUNNER_TEMP/base"
           pnpm install --frozen-lockfile
           (cd apps/web && pnpm build)
@@ -278,6 +280,15 @@ jobs:
           node-version-file: .node-version
       - uses: ./.github/actions/web-install
       - run: pnpm exec playwright install chromium
+      # The plugins happyview.lock pins, which HappyView's start downloads from its registry otherwise
+      # (scripts/lib/happyview.ts), so a registry that's down can't fail the job while the lock stays the same. A miss
+      # still downloads them, and cached() checks each file against its CID either way. One key for every job, as the
+      # folder is about 5 MiB.
+      - name: Cache the HappyView plugins
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/web/node_modules/.cache/happyview-plugins
+          key: happyview-plugins-${{ hashFiles('apps/web/happyview/happyview.lock') }}
       - name: Pull the HappyView and Postgres images
         run: pnpm happyview:pull
       - name: Pull the stories' browser image
@@ -376,6 +387,12 @@ jobs:
           node-version-file: .node-version
       - uses: ./.github/actions/web-install
       - run: pnpm exec playwright install chromium
+      # As in the coverage shards.
+      - name: Cache the HappyView plugins
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/web/node_modules/.cache/happyview-plugins
+          key: happyview-plugins-${{ hashFiles('apps/web/happyview/happyview.lock') }}
       - name: Pull the HappyView and Postgres images
         run: pnpm happyview:pull
       - run: pnpm test:e2e --project "$PROJECT"
@@ -412,6 +429,12 @@ jobs:
       # keeps programs without a profile of their own from creating the user namespaces the sandbox
       # runs in. Lifted here rather than running Chromium without its sandbox.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # As in the coverage shards.
+      - name: Cache the HappyView plugins
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/web/node_modules/.cache/happyview-plugins
+          key: happyview-plugins-${{ hashFiles('apps/web/happyview/happyview.lock') }}
       - name: Pull the HappyView and Postgres images
         run: pnpm happyview:pull
       - run: pnpm test:lighthouse
@@ -472,6 +495,12 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
       - uses: ./.github/actions/web-install
+      # As in the coverage shards, but restored only: a job that builds an image doesn't write to the cache.
+      - name: Cache the HappyView plugins
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/web/node_modules/.cache/happyview-plugins
+          key: happyview-plugins-${{ hashFiles('apps/web/happyview/happyview.lock') }}
       - name: Pull the HappyView and Postgres images
         run: pnpm happyview:pull
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1

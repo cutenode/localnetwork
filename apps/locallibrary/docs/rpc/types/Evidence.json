@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "properties": {
+    "signal": {
+      "type": "string"
+    },
+    "favors": {
+      "$ref": "#/$defs/Favors"
+    },
+    "detail": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "signal",
+    "favors",
+    "detail"
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "type": "object",
+  "properties": {
+    "secondsPerColumn": {
+      "type": "number",
+      "format": "double"
+    },
+    "low": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "format": "uint8",
+        "minimum": 0,
+        "maximum": 255
+      },
+      "description": "Below 200 Hz."
+    },
+    "mid": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "format": "uint8",
+        "minimum": 0,
+        "maximum": 255
+      },
+      "description": "200 Hz to 2 kHz."
+    },
+    "high": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "format": "uint8",
+        "minimum": 0,
+        "maximum": 255
+      },
+      "description": "Above 2 kHz."
+    }
+  },
+  "required": [
+    "secondsPerColumn",
+    "low",
+    "mid",
+    "high"
+  ],
+  "description": "The mix's loudness per column, 0-255, in three bands."
+}

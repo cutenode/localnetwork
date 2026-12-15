@@ -218,7 +218,7 @@ apps/locallibrary/          `locallibrary` (clap), the JSON-RPC sidecar (rpc.rs;
                             ratatui + rodio, drawing with loclib-waveform, the `tui` and `playback` features;
                             account_off.rs and the `playback`-less audio.rs stand in for what a build leaves
                             out)
-apps/locallibrary/docs/rpc/ the sidecar's contract: schema.json and locallibrary.d.ts (`rpc --emit-schema`)
+apps/locallibrary/docs/rpc/ the sidecar's contract, a file per method and type (`rpc --emit-schema` writes it whole)
 ```
 
 - **Fingerprint.** A drive's library state is identified by hashing every library file's path and
@@ -321,8 +321,8 @@ apps/locallibrary/docs/rpc/ the sidecar's contract: schema.json and locallibrary
   (`include`, `pin`, `hide`...; `profile reset`, which forgets them all, asks), `account login`
   and `account logout`; `sets new`, `sets edit`, `sets suggest --dismiss` and `plays import`,
   which only change the store's own records; `watch --pull` and `--sync-group`, which you opt
-  into; and `export`, `xml`, `art get`, `plays export`, `sets export -o`, `profile document -o`
-  and `mix --html`/`--export`, which write new files on this computer, never replacing one that's
+  into; and `export`, `xml`, `art get`, `plays export`, `sets export -o`, `profile export -o`
+  and `mix --html`, `mix export`, which write new files on this computer, never replacing one that's
   there without `--replace` (the player asks first; `mix --open` alone refreshes the store's own
   copy of a report). Then it makes the change it showed and
   no other: the plan remembers the state of every drive and file it touches, and if anything changed

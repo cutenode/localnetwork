@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "set": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The set: `last`, an id prefix of 4 or more, a title, or a day.",
+      "default": null
+    },
+    "venue": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Without `set`: the latest set at the venue whose name contains this (ignoring case).",
+      "default": null
+    }
+  }
+}

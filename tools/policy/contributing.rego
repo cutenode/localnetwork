@@ -20,6 +20,7 @@ commands := f.contents.commands if {
 unlisted := {
 	".github/workflows/ci.yml#changes": "it picks the jobs a change needs",
 	".github/workflows/ci.yml#passed": "the check the ruleset requires, which fails when a job above did",
+	".github/workflows/ci.yml#prune-caches": "it deletes main's replaced caches, on a push to main only",
 	".github/workflows/pr-issue.yml#issue": "it reads the pull request's description, which Pull requests covers",
 	".github/workflows/pr-issue.yml#passed": "the check the ruleset requires, which fails when a job above did",
 	".github/workflows/locallibrary-ci.yml#other-os": "verify:rust's clippy, doctests and tests, on macOS and Windows",
@@ -51,6 +52,7 @@ unlisted := {
 	"pnpm test:e2e --project \"$PROJECT\"": "test:e2e, for each browser CONTRIBUTING names",
 	"Pull the HappyView and Postgres images": "the tests pull them as they start",
 	"Pull the stories' browser image": "the stories pull it as they start",
+	"Cache the HappyView plugins": "the tests download them as they start",
 	"./.github/actions/budget-base": "the base and Budget-Raise lines the budgets check against on CI's runners (Gates)",
 	"sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0": "Ubuntu's runners need it for Chrome's sandbox",
 	"docker/setup-buildx-action": "it sets up the image build test:docker runs against",

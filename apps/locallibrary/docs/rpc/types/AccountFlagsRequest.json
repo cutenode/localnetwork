@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "refresh": {
+      "type": "boolean",
+      "description": "Ask the website now, however recent its last answer or failure.",
+      "default": false
+    }
+  }
+}

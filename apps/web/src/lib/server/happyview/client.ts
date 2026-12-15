@@ -41,6 +41,8 @@ export type DirectoryShow = {
 	uri: string;
 	cid: string;
 	record: JsonObject;
+	/** The calendar event the show announces, as its author last wrote it. */
+	event: JsonObject;
 	performer: DirectoryPerformer;
 	distanceM?: number;
 };
@@ -325,16 +327,21 @@ export class HappyViewClient {
 	/**
 	 * Asks HappyView to re-read the records of `collection` in each repo `dids` lists from its PDS, through the record
 	 * script. The hosted instance reads nothing and its jobs end BACKFILL_SKIPPED. HappyView takes 500 accounts per job, so
-	 * a longer list starts a job per 500, one after another. Returns the job ids.
+	 * a longer list starts a job per 500, one after another. Without `dids`, one job re-reads every account the relay lists
+	 * as holding records of `collection` (HappyView's network backfill). Returns the job ids.
 	 */
-	async backfill(collection: string, dids: string[]): Promise<string[]> {
+	async backfill(collection: string, dids?: string[]): Promise<string[]> {
+		const start = async (body: { collection: string; dids?: string[] }) => {
+			const response = await this.request('/admin/backfill', { admin: true, body });
+
+			return backfillJob.parse(await response.json()).id;
+		};
+
+		if (!dids) return [await start({ collection })];
 		const jobs: string[] = [];
 
-		for (let start = 0; start < dids.length; start += BACKFILL_DIDS) {
-			const body = { collection, dids: dids.slice(start, start + BACKFILL_DIDS) };
-			const response = await this.request('/admin/backfill', { admin: true, body });
-			jobs.push(backfillJob.parse(await response.json()).id);
-		}
+		for (let first = 0; first < dids.length; first += BACKFILL_DIDS)
+			jobs.push(await start({ collection, dids: dids.slice(first, first + BACKFILL_DIDS) }));
 
 		return jobs;
 	}

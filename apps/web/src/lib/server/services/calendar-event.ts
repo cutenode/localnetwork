@@ -8,7 +8,7 @@ export const GEO = 'community.lexicon.location.geo';
 /** The name this app gives a night's ticket link, which tells it apart from links other apps add to the same event. */
 export const TICKETS = 'Tickets';
 
-/** A calendar event as this app writes it, with the fields a show copies. */
+/** A calendar event as this app writes it. */
 export type CalendarEvent = JsonObject & { startsAt: string; endsAt?: string; status: string };
 
 /** What this app says about a night in its `community.lexicon.calendar.event`, whether it's a show or a party's event. */
