@@ -246,7 +246,7 @@ jobs:
           src/lib/tools/locallibrary.ts
           src/lib/tools/localtoolbox.ts
           src/routes/privacy/+page.server.ts
-          src/routes/tools/[tool]/page.server.test.ts
+          'src/routes/tools/[tool]/page.server.test.ts'
 
   # Production's HappyView on a push to main that changed what the deploy sends (ci.yml's web_deploy paths), in
   # happyview-deploy.yml, which also runs on its own from main after the key changes:

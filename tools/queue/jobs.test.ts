@@ -132,7 +132,14 @@ describe("web's docs filter", () => {
 		};
 
 		const related = webCi.jobs.docs.steps.find(({ run }) => run?.includes('vitest related'))?.run ?? '';
-		const started = related.split(/\s+/).filter((arg) => /^src\/.+\.(?:[cm]?[jt]s|svelte)$/.test(arg));
+
+		// The words the shell hands pnpm, from the job's own folder, so quoting and globs count as they do in CI.
+		const words = execFileSync('bash', ['--noprofile', '--norc', '-c', `pnpm() { printf '%s\\n' "$@"; }\n${related}`], {
+			cwd: WEB,
+			encoding: 'utf8'
+		});
+
+		const started = words.split('\n').filter((arg) => /^src\/.+\.(?:[cm]?[jt]s|svelte)$/.test(arg));
 
 		expect(started).toEqual([...readers].toSorted());
 	});
