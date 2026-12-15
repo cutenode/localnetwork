@@ -22,7 +22,7 @@ flowchart TD
   Save --> Wait["Waits up to 5 s for HappyView to serve it"]
   Wait --> Page["/@[handle] shows it,<br/>sections decide the sidebar"]
   Wait -- "pronouns changed,<br/>once they allowed it" --> Bsky["Updates the pronouns on their<br/>app.bsky.actor.profile, asks for a re-read"]
-  Edit -- "DJ section on" --> Ask["list request in the moderation space"]
+  Page -- "DJ section on: Ask to be listed<br/>in the edit bar's menu" --> Ask["list request in the moderation space"]
   Ask --> Review["Staff review the profile as it is now"]
   Review -- "approved" --> Listing["Root writes listing.profile,<br/>asks for a re-read of the profile"]
   Listing --> Find["searchPerformers shows them"]
