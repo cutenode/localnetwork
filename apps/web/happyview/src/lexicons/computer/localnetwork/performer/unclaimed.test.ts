@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'internal.test';
-import { deliver, type JsonObject, property, ROOT } from '../../../../lib/record-testing';
+import {
+	deliver,
+	type JsonObject,
+	LONGEST_DID,
+	longest,
+	longestUrl,
+	property,
+	ROOT
+} from '../../../../lib/record-testing';
 
 const UNCLAIMED = 'computer.localnetwork.performer.unclaimed';
 
@@ -57,6 +65,27 @@ describe('unclaimed DJ record script', () => {
 
 		// Assert
 		expect(kept).toBeNull();
+	});
+
+	it('should keep the longest unclaimed DJ its lexicon allows within the instruction limit', async () => {
+		// Arrange
+		const longestDj = {
+			...valid,
+			name: longest(640, 64),
+			links: Array.from({ length: 12 }, () => ({
+				kind: longest(32),
+				url: longestUrl(2048),
+				label: longest(640, 64)
+			})),
+			claimedBy: LONGEST_DID,
+			claimedAt: '2026-02-01T00:00:00.000Z'
+		};
+
+		// Act
+		const kept = await add('3klongest', longestDj);
+
+		// Assert
+		expect(kept).toEqual({ $type: UNCLAIMED, ...longestDj });
 	});
 
 	it('should never fail, and keep every record it lets in as written', async () => {

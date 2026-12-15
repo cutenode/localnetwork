@@ -46,7 +46,6 @@ unlisted := {
 	"go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12": "Setup installs it",
 	"./.github/actions/hpy": "Setup installs it",
 	"hpy happyview -C happyview types --locked": "it writes the types pnpm lint reads, as happyview:types does",
-	"pnpm happyview:test dj/set.test": "happyview:test's set tests again, at a lower instruction limit",
 	"pnpm exec vitest run --project server --project server-alone --tags-filter=large": "pnpm test's large tests, which test:coverage leaves out",
 	"pnpm exec vitest run --project storybook-phone --project storybook-tui-phone": "test:storybook's phone-width stories, which test:coverage leaves out",
 	"pnpm test:e2e --project \"$PROJECT\"": "test:e2e, for each browser CONTRIBUTING names",

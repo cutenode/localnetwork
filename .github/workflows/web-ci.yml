@@ -214,9 +214,9 @@ jobs:
         env:
           SCRIPT_INSTRUCTION_LIMIT: 1000000
           SCRIPT_WALL_CLOCK_SECONDS: 10
-      # The set record script's tests again with three quarters of the instructions, so the longest set
-      # the lexicon allows keeps a quarter of the limit to spare.
-      - run: pnpm happyview:test dj/set.test
+      # Again at three quarters of the instructions, so a script fails its test on its largest input
+      # (the longest record its lexicon allows) once that input takes over 75% of the limit.
+      - run: pnpm happyview:test
         env:
           SCRIPT_INSTRUCTION_LIMIT: 750000
           SCRIPT_WALL_CLOCK_SECONDS: 10
