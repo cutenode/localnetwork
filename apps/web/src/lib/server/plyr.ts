@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { StrongRef } from '#lib/types.ts';
+import type { JsonObject } from '@atproto/lex-json';
 import type { Logger } from './logger';
 
 const API = 'https://api.plyr.fm';
@@ -14,31 +15,59 @@ const FRESH_MS = 5 * 60_000;
 
 const CACHE_SIZE = 200;
 
-/** The parts of plyr.fm's TrackResponse the player uses. */
-const trackSchema = z.object({
-	id: z.number().int(),
-	title: z.string(),
-	artist: z.string(),
-	image_url: z.string().nullish(),
-	file_id: z.string(),
-	support_gate: z.unknown().optional(),
-	gated: z.boolean().optional(),
-	visibility: z.string().optional()
+/**
+ * The parts of an `fm.plyr.track` record (https://lexicon.garden/nsid/fm.plyr.track) the player reads. A support gate
+ * or a protected copy in an `audioSpace` means its file isn't public.
+ */
+const recordSchema = z.object({
+	audioUrl: z.string().optional(),
+	imageUrl: z.string().optional(),
+	supportGate: z.unknown().optional(),
+	audioSpace: z.unknown().optional()
 });
 
-/** Where plyr.fm's TrackResponse names the track's own record, which it has once it has written it. */
-const recordSchema = z.object({ atproto_record_uri: z.string().nullish(), atproto_record_cid: z.string().nullish() });
+/**
+ * The parts of plyr.fm's answer for a track (`/tracks/<id>` and `/tracks/by-uri` redirect to
+ * `fm.plyr.unspecced.getTrack`) the site reads: the numeric ID its track pages and player use, which tracks uploaded
+ * before plyr's records have, and the track's own record once plyr has written it.
+ */
+const answerSchema = z.object({
+	legacy_id: z.number().int().nullish(),
+	record: z.object({ uri: z.string(), cid: z.string() }).nullish()
+});
 
-/** A plyr.fm track: `audio` is its public file on plyr's CDN, missing when it's gated or private. */
-export type PlyrTrack = { id: number; title: string; artist: string; artwork?: string; audio?: string };
+/** An https URL, or undefined for anything else. */
+function https(url: string | undefined): URL | undefined {
+	try {
+		const parsed = url ? new URL(url) : undefined;
+
+		return parsed?.protocol === 'https:' ? parsed : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/** What a plyr.fm track record plays: `audio` is its public file on plyr's CDN, missing when it's gated or has none. */
+export type PlyrAudio = { audio?: string; artwork?: string };
+
+/** What the `fm.plyr.track` record `value` plays, or null when it isn't one. */
+export function plyrAudio(value: JsonObject): PlyrAudio | null {
+	const parsed = recordSchema.safeParse(value);
+
+	if (!parsed.success) return null;
+	const { audioUrl, imageUrl, supportGate, audioSpace } = parsed.data;
+	const file = supportGate == null && audioSpace == null ? https(audioUrl) : undefined;
+
+	return { audio: file?.origin === AUDIO_ORIGIN ? file.href : undefined, artwork: https(imageUrl)?.href };
+}
 
 /**
- * plyr.fm's public API (https://api.plyr.fm/docs), asked on demand when someone plays a set whose recording is an
- * `fm.plyr.track`. Answers are cached in memory for a few minutes. A failure reads as no track, so the player falls
- * back to the set's other links.
+ * plyr.fm's public API (https://api.plyr.fm/docs), asked on demand for what a track's record doesn't say: the record
+ * of a track a mix links by its ID, and the ID plyr's own player takes for a track whose file isn't public. ID answers
+ * are cached in memory for a few minutes. A failure reads as no answer, so the player falls back to the set's links.
  */
 export class PlyrClient {
-	private readonly cache = new Map<string, { at: number; value: PlyrTrack | null }>();
+	private readonly cache = new Map<string, { at: number; value: number | null }>();
 
 	constructor(
 		private readonly logger: Logger,
@@ -46,19 +75,19 @@ export class PlyrClient {
 		private readonly now: () => number = Date.now
 	) {}
 
-	/** The track whose record is `uri` (an `at://` URI), or null when plyr.fm doesn't have it or can't answer. */
-	async track(uri: string): Promise<PlyrTrack | null> {
+	/** plyr.fm's ID of the track whose record is `uri` (an `at://` URI), or null when it has none or can't answer. */
+	async id(uri: string): Promise<number | null> {
 		const cached = this.cache.get(uri);
 
 		if (cached && this.now() - cached.at < FRESH_MS) return cached.value;
 
-		let value: PlyrTrack | null;
+		let value: number | null;
 
 		try {
-			value = await this.lookup(uri);
+			value = (await this.get(`/tracks/by-uri?uri=${encodeURIComponent(uri)}`))?.legacy_id ?? null;
 		} catch (error) {
 			// Not cached, so the next play asks again.
-			this.logger.warn('could not look up a plyr.fm track', { err: error, uri });
+			this.logger.warn("could not look up a plyr.fm track's ID", { err: error, uri });
 
 			return null;
 		}
@@ -76,11 +105,7 @@ export class PlyrClient {
 	 */
 	async record(id: string): Promise<StrongRef | null> {
 		try {
-			const track = await this.get(`/tracks/${encodeURIComponent(id)}`, recordSchema);
-			const uri = track?.atproto_record_uri;
-			const cid = track?.atproto_record_cid;
-
-			return uri && cid ? { uri, cid } : null;
+			return (await this.get(`/tracks/${encodeURIComponent(id)}`))?.record ?? null;
 		} catch (error) {
 			this.logger.warn("could not look up a plyr.fm track's record", { err: error, id });
 
@@ -88,32 +113,8 @@ export class PlyrClient {
 		}
 	}
 
-	private async lookup(uri: string): Promise<PlyrTrack | null> {
-		const track = await this.get(`/tracks/by-uri?uri=${encodeURIComponent(uri)}`, trackSchema);
-
-		if (!track) return null;
-		const restricted = track.gated || track.support_gate != null || track.visibility === 'private';
-		const audio = restricted ? undefined : await this.audio(track.file_id);
-
-		return { id: track.id, title: track.title, artist: track.artist, artwork: track.image_url ?? undefined, audio };
-	}
-
-	/** The track's file on plyr's CDN. An unmirrored track's answer is its PDS, which the CSP doesn't allow. */
-	private async audio(fileId: string): Promise<string | undefined> {
-		try {
-			const found = await this.get(`/audio/${encodeURIComponent(fileId)}/url`, z.object({ url: z.url() }));
-
-			return found && new URL(found.url).origin === AUDIO_ORIGIN ? found.url : undefined;
-		} catch (error) {
-			// The track still plays in plyr's own player.
-			this.logger.warn('could not find the audio of a plyr.fm track', { err: error, fileId });
-
-			return undefined;
-		}
-	}
-
-	/** A JSON answer as `schema` reads it, or null for a 404 (and a 401 or 402, which a gated track's file answers). */
-	private async get<T>(path: string, schema: z.ZodType<T>): Promise<T | null> {
+	/** A track as plyr.fm answers for it, or null for a 404 (and a 401 or 402, which a gated track can answer). */
+	private async get(path: string): Promise<z.infer<typeof answerSchema> | null> {
 		const response = await this.fetch(`${API}${path}`, {
 			headers: { accept: 'application/json' },
 			signal: AbortSignal.timeout(TIMEOUT_MS)
@@ -123,6 +124,6 @@ export class PlyrClient {
 
 		if (!response.ok) throw new Error(`plyr.fm ${path.split('?')[0]}: HTTP ${response.status}`);
 
-		return schema.parse(await response.json());
+		return answerSchema.parse(await response.json());
 	}
 }

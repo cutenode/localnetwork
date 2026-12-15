@@ -346,7 +346,7 @@ export type FeeFormRow = Record<'label' | 'tier', string>;
 
 /**
  * The profile form's fields by input name, for filling the form back in: a saved profile from `profileFormValues`, or
- * the submitted text from `formValues`, so number fields can be either.
+ * the text a refused save echoes, so number fields can be either.
  */
 export type ProfileFormValues = {
 	name?: string;
@@ -399,20 +399,13 @@ export type CityFormRow = { city: string; region: string; country: string };
 export type AccountView = { did: string; handle: string | null };
 
 /**
- * A show (`computer.localnetwork.show`): a copy of the calendar event a DJ announced, tied to the performer. Its times
- * carry the venue's UTC offset, so their first 16 characters read as the venue's clock.
+ * A show (`computer.localnetwork.show`): ties the calendar event a DJ announced, under the same record key, to the
+ * performer. Everything else about the show is read from that event.
  */
 export type ShowRecord = LexiconRead<
 	{
 		performer: string;
 		event: StrongRef;
-		name: string;
-		startsAt: string;
-		endsAt?: string;
-		venue?: string;
-		location: Location;
-		status?: string;
-		tickets?: string;
 		createdAt: string;
 	},
 	localnetwork.show.Main

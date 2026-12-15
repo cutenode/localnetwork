@@ -20,12 +20,12 @@ const viewer = (did: string, staff = false): Viewer => ({
 });
 
 describe('ManageLink', () => {
-	it("takes a profile's owner to their profile editor, staff to its listing, and nobody else anywhere", async () => {
+	it("takes a profile's owner to it in edit mode, staff to its listing, and nobody else anywhere", async () => {
 		const profile = { did: 'did:plc:neon' };
 		const { rerender } = await render(ManageLink, { viewer: viewer('did:plc:neon'), profile });
 		const link = page.getByRole('link', { name: 'Manage', exact: true });
 
-		await expect.element(link).toHaveAttribute('href', '/dashboard/profile');
+		await expect.element(link).toHaveAttribute('href', '/@me?edit');
 		await rerender({ viewer: viewer('did:plc:mod', true), profile });
 		await expect.element(link).toHaveAttribute('href', '/admin/listings/did:plc:neon');
 		await rerender({ viewer: viewer('did:plc:fan'), profile });
@@ -135,7 +135,7 @@ describe('ProfileSetupForm', () => {
 
 		await expect.element(page.getByLabelText('Name')).toHaveValue('Neon');
 		await expect.element(page.getByLabelText('Use my Bluesky picture')).toBeChecked();
-		expect(document.querySelector('form')?.getAttribute('action')).toBe('/dashboard/profile?/create');
+		expect(document.querySelector('form')?.getAttribute('action')).toBe('/@me?/create');
 		await rerender({ data: { profile: null, prefill: null, listing: false, follows: false } });
 		await expect.element(page.getByLabelText('Name')).toHaveValue('');
 		await expect.element(page.getByLabelText('Use my Bluesky picture')).not.toBeInTheDocument();

@@ -97,7 +97,7 @@ function readEvent(value: JsonObject): EventRecord | null {
 	return isValidRecord(CALENDAR_EVENT, value) ? (eventSchema.safeParse(value).data ?? null) : null;
 }
 
-/** The longest event name listings show, as the show lexicon's name allows. */
+/** The longest event name listings show, as the announce form allows (forms/show.ts). */
 const NAME = { graphemes: 120, bytes: 1200 };
 
 /** A show's calendar event as `showEvent` reads it, which always has coordinates. */
@@ -180,31 +180,9 @@ export function eventRecord(input: ShowInput, previous?: JsonObject | null): Cal
 	);
 }
 
-/** The show record for a written event: the performer, the event's version, and the copy of it listings read. */
-export function showRecord(
-	performer: string,
-	ref: StrongRef,
-	input: ShowInput,
-	event: CalendarEvent,
-	createdAt = nowIso()
-): ShowRecord {
-	const record: ShowRecord = {
-		performer,
-		event: ref,
-		name: input.name,
-		startsAt: event.startsAt,
-		location: input.location,
-		status: event.status,
-		createdAt
-	};
-
-	if (event.endsAt) record.endsAt = event.endsAt;
-
-	if (input.venue) record.venue = input.venue;
-
-	if (input.tickets) record.tickets = input.tickets;
-
-	return record;
+/** The show record for a written event: the performer and the event's version, which listings read. */
+export function showRecord(performer: string, ref: StrongRef, createdAt = nowIso()): ShowRecord {
+	return { performer, event: ref, createdAt };
 }
 
 /** The announce form's values for a show, from its calendar event as it is now. */
@@ -290,8 +268,8 @@ export class ShowService {
 	}
 
 	/**
-	 * Of `did`'s shows in `shows`, the ones whose calendar event changed after the show copied it, as HappyView has
-	 * the events. An event it doesn't have, or a HappyView that's down, reads as no change.
+	 * Of `did`'s shows in `shows`, the ones whose calendar event changed since the show last named its version, as
+	 * HappyView has the events. An event it doesn't have, or a HappyView that's down, reads as no change.
 	 */
 	async edited(did: string, shows: ShowView[]): Promise<string[]> {
 		const own = shows.filter((show) => show.did === did && parsePublicRecordUri(show.record.event.uri)?.did === did);
@@ -305,9 +283,9 @@ export class ShowService {
 	}
 
 	/**
-	 * Announces a show for `performer`, or makes `edit` to one of its shows: the calendar event and the show copying it.
-	 * A new show is one write, so neither is ever left without the other. An edit only lands on the versions its form
-	 * showed. The event's CID is worked out here, the way the PDS works it out.
+	 * Announces a show for `performer`, or makes `edit` to one of its shows: the calendar event and the show pointing at
+	 * it. A new show is one write, so neither is ever left without the other. An edit only lands on the versions its
+	 * form showed. The event's CID is worked out here, the way the PDS works it out.
 	 */
 	async save(actor: Viewer, performer: string, input: ShowInput, edit?: ShowEdit): Promise<StrongRef> {
 		const link = await this.ownLink(actor, performer);
@@ -328,8 +306,7 @@ export class ShowService {
 
 		const written = validateRecord(CALENDAR_EVENT, eventRecord(input, event?.value));
 		const eventRef = { uri: `at://${did}/${CALENDAR_EVENT}/${key}`, cid: await recordCid(written) };
-		const copy = showRecord(performer, eventRef, input, written, listed?.createdAt);
-		const record = validateRecord(COLLECTION.show, JSON.parse(JSON.stringify(copy)));
+		const record = validateRecord(COLLECTION.show, showRecord(performer, eventRef, listed?.createdAt));
 
 		await writeOwn(this.core, did, REAUTH, async (client) => {
 			if (!edit)
@@ -340,7 +317,7 @@ export class ShowService {
 
 			// applyWrites can't swap single records, so an edit writes them one at a time, the event first: other calendar
 			// apps change only the event and this app's edits change both, so either trips the first swap, before anything
-			// is written. A show that changed alone stops the edit with its copy behind the new event, which the
+			// is written. A show that changed alone stops the edit with the show still naming the old event, which the
 			// performer's dashboard marks for review.
 			try {
 				await client.putRecord({

@@ -120,8 +120,34 @@ it('ticks off what a half-done DJ filled in, and asks them to be listed', () => 
 		'  Add a bio and links',
 		'x Say if you DJ or put on shows',
 		'  Ask to be listed in Find DJs',
+		'  Take booking inquiries',
 		'  Follow a DJ'
 	]);
+});
+
+it('asks a DJ to take inquiries until they turn it on', () => {
+	const inquiries = (takesInquiries?: boolean) =>
+		checklist(STEPS, data({ profile: record({}, { performer: {}, takesInquiries }) }), off)?.find(
+			({ id }) => id === 'take-inquiries'
+		);
+
+	expect(inquiries()).toMatchObject({ isDone: false, href: '/dashboard/profile#takes-inquiries' });
+	expect(inquiries(false)?.isDone).toBe(false);
+	expect(inquiries(true)?.isDone).toBe(true);
+});
+
+it('is done for a listed DJ who filled everything in and takes inquiries', () => {
+	const profile = record(
+		{
+			avatar: { $type: 'blob', ref: { $link: 'bafy' }, mimeType: 'image/png', size: 1 },
+			bio: 'Warehouse techno.',
+			links: [{ kind: 'website', url: 'https://neon.test' }],
+			location: { city: 'Berlin', country: 'DE' }
+		},
+		{ performer: {}, takesInquiries: true }
+	);
+
+	expect(checklist(STEPS, data({ profile, listing: true, follows: true }), off)).toBeNull();
 });
 
 it('is done for a promoter who filled everything in, without asking them to be listed', () => {

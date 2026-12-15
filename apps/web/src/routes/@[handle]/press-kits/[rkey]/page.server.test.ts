@@ -88,7 +88,7 @@ it('sends an address by DID on to the handle, keeping the press kit part', async
 	});
 });
 
-it('shows the rest of the press kit to whoever manages it, and to someone let in, leaving the team a receipt', async () => {
+it('shows the rest of the press kit to whoever manages it, and to someone let in', async () => {
 	const epk = await f.publish(DJ);
 	await f.t.epks.invite(await f.t.viewer(DJ), f.kit(epk), PROMOTER);
 
@@ -96,14 +96,9 @@ it('shows the rest of the press kit to whoever manages it, and to someone let in
 	expect(await open(CODJ, epk.rkey)).toMatchObject({
 		view: { access: { kind: 'manager' }, content: { bio: 'The long bio', techRider: '2x CDJ-3000' } }
 	});
-	expect(await f.t.epkViews.list(f.team)).toEqual([]);
-
 	expect(await open(PROMOTER, epk.rkey)).toMatchObject({
 		view: { access: { kind: 'granted' }, content: { contact: { email: 'book@dj.test' } } }
 	});
-	expect((await f.t.epkViews.list(f.team)).map((receipt) => [receipt.viewer.did, receipt.epk.rkey])).toEqual([
-		[PROMOTER, epk.rkey]
-	]);
 });
 
 it('keeps the rest from someone who only asked', async () => {

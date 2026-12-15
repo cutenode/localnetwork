@@ -127,7 +127,7 @@ fn mid_set() -> (App, MixerSource, TempDir, Fixture) {
 /// Every time the Drives view's data holds, set to [`SHOWN_AT`]. The fixture's come from the clock,
 /// and the player keeps each time it shows under its value (`ui::chrome::shown_time`): a lookup
 /// there compares one key more for about one set of times in 140, which made one run's drives frame
-/// count 20 instructions more than another's (LOC-1187).
+/// count 20 instructions more than another's (LOC-851).
 fn pin_times(app: &mut App) {
     fn pin(d: &mut DeviceInfo) {
         d.exported_at = d.exported_at.map(|_| SHOWN_AT);

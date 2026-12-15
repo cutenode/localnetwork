@@ -634,12 +634,12 @@ export class RequestService {
 		return Number(count);
 	}
 
-	async counts(): Promise<Record<RequestStatus, number>> {
-		const rows = await this.core.db
-			.selectFrom('request')
-			.select(['status', (eb) => eb.fn.countAll<number>().as('count')])
-			.groupBy('status')
-			.execute();
+	/** How many requests there are in each status, every requester's or only `filter.requester`'s. */
+	async counts(filter: { requester?: string } = {}): Promise<Record<RequestStatus, number>> {
+		let query = this.core.db.selectFrom('request').select(['status', (eb) => eb.fn.countAll<number>().as('count')]);
+
+		if (filter.requester) query = query.where('requesterDid', '=', filter.requester);
+		const rows = await query.groupBy('status').execute();
 
 		const counts: Record<RequestStatus, number> = {
 			pending: 0,

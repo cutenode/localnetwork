@@ -62,9 +62,6 @@ const records = await Promise.all([
 	event(DJ, COLLECTION.show, '3kshow0000001', {
 		performer: DJ_PERFORMER,
 		event: { uri: `at://${DJ}/${CALENDAR_EVENT}/3kshow0000001`, cid: 'bafyreievent' },
-		name: 'Night Shift live',
-		startsAt: '2099-01-01T20:00:00.000Z',
-		location: BERLIN,
 		createdAt
 	}),
 	// And a fan's follow of the DJ, which only a re-read of every account that follows anyone brings back.

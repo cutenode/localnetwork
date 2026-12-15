@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { type CargoMetadata, configFiles, crateRoots, shellLines, writeInputs } from './inputs.ts';
+import { type CargoMetadata, configFiles, crateRoots, output, shellLines, writeInputs } from './inputs.ts';
 
 describe('configFiles', () => {
 	it('lists the config files the policies read, and nothing else', () => {
@@ -150,6 +150,30 @@ describe('crateRoots', () => {
 			},
 			'crates/macros/Cargo.toml': { root: 'crates/macros/src/lib.rs', attributes: ['#![allow(missing_docs)]'] }
 		});
+	});
+
+	it('reads a report over 1 MiB whole', () => {
+		// The report repeats a root's text with each attribute it finds there.
+		const big = library('crates/big/src/lib.rs', `#![warn(missing_docs)]\n${'/// x\npub fn f() {}\n'.repeat(80_000)}`);
+
+		const metadata: CargoMetadata = {
+			workspace_root: workspace,
+			packages: [
+				{ manifest_path: join(workspace, 'crates/big/Cargo.toml'), targets: [{ kind: ['lib'], src_path: big }] }
+			]
+		};
+
+		expect(crateRoots(metadata)).toEqual({
+			'crates/big/Cargo.toml': { root: 'crates/big/src/lib.rs', attributes: ['#![warn(missing_docs)]'] }
+		});
+	});
+});
+
+describe('output', () => {
+	it("fails when the command doesn't run", () => {
+		expect(() => output('loc-1514-no-such-command', ['--json'])).toThrow(
+			'loc-1514-no-such-command --json: spawnSync loc-1514-no-such-command ENOENT'
+		);
 	});
 });
 

@@ -1,7 +1,9 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { buffer } from 'node:stream/consumers';
+import { setTimeout } from 'node:timers/promises';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type Tree, loaded, pageFiles, reaching, resolver } from './imports.ts';
 
@@ -190,25 +192,31 @@ describe('the reaching command', () => {
 		rmSync(dir, { recursive: true, force: true });
 	});
 
-	/** What `cli.ts reaching` prints in a checkout of `files` (beside BASE's) for `changed`. */
-	const run = (files: Record<string, string>, changed: string[]) => {
+	const cli = join(import.meta.dirname, 'cli.ts');
+
+	/** A checkout of `files` (beside BASE's) in a scratch directory. */
+	const checkoutOf = (files: Record<string, string>) => {
 		dir = mkdtempSync(join(tmpdir(), 'imports-'));
 
-		for (const [file, text] of Object.entries({ ...BASE, ...files })) {
+		for (const [file, contents] of Object.entries({ ...BASE, ...files })) {
 			mkdirSync(join(dir, dirname(file)), { recursive: true });
-			writeFileSync(join(dir, file), text);
+			writeFileSync(join(dir, file), contents);
 		}
 
 		execFileSync('git', ['init', '-q'], { cwd: dir });
 		execFileSync('git', ['add', '.'], { cwd: dir });
 
-		return execFileSync('node', [join(import.meta.dirname, 'cli.ts'), 'reaching'], {
-			cwd: dir,
+		return dir;
+	};
+
+	/** What `cli.ts reaching` prints in a checkout of `files` (beside BASE's) for `changed`. */
+	const run = (files: Record<string, string>, changed: string[]) =>
+		execFileSync('node', [cli, 'reaching'], {
+			cwd: checkoutOf(files),
 			input: changed.join('\n'),
 			encoding: 'utf8',
 			stdio: ['pipe', 'pipe', 'ignore']
 		});
-	};
 
 	const page = `${W}/src/routes/+page.svelte`;
 
@@ -239,9 +247,33 @@ describe('the reaching command', () => {
 		).toBe('reached=false\n');
 	});
 
+	it('reads a long list that a pipe delivers in short pieces first, as `gh api --paginate` can', async () => {
+		const reading = spawn('node', [cli, 'reaching'], {
+			cwd: checkoutOf({ [page]: '' }),
+			stdio: ['pipe', 'pipe', 'ignore']
+		});
+
+		const printed = buffer(reading.stdout);
+		const line = `${W}/src/lib/__screenshots__/a.png\n`;
+
+		// Over 64 KiB in pieces each read on its own, then about 12 MB at once. Node 24.21's
+		// `readFileSync(0, 'utf8')` copies the pieces into a 64 KiB buffer and reads the rest past its end
+		// (nodejs/node#66341). glibc aborted on 228 KB in CI; macOS's allocator crashes on most runs only
+		// once the overflow is this big. The pieces start once node is reading, and come far enough apart
+		// to be read one at a time, or the first read takes several of them at once and nothing overflows.
+		await setTimeout(1000);
+
+		for (let piece = 0; piece < 40; piece++) {
+			reading.stdin.write(line.repeat(50));
+			await setTimeout(25);
+		}
+
+		reading.stdin.end(line.repeat(300_000));
+
+		expect(String(await printed)).toBe('reached=false\n');
+	});
+
 	it('takes no other command', () => {
-		expect(() => execFileSync('node', [join(import.meta.dirname, 'cli.ts')], { stdio: 'ignore' })).toThrow(
-			'Command failed'
-		);
+		expect(() => execFileSync('node', [cli], { stdio: 'ignore' })).toThrow('Command failed');
 	});
 });
