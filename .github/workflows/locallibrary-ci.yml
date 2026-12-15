@@ -637,9 +637,9 @@ jobs:
           BASE: ${{ steps.base.outputs.sha }}
           ARTIFACT: ${{ matrix.artifact }}
         run: node tools/budgets/cli.ts baseline "$BASE" locallibrary_release "$ARTIFACT" target/budgets-base >> "$GITHUB_OUTPUT"
-      # A base this job measures is saved as the head is, so a rerun judges the same numbers: two runs
-      # of one binary count thousands of instructions apart (LOC-1530). Its key covers this commit's
-      # tooling too, which measures it.
+      # A base this job measures is saved as the head is, so a rerun judges the same numbers: a count
+      # still moves by about 2,000 instructions between runs, which an exact Budget-Raise can't take
+      # (LOC-1530). Its key covers this commit's tooling too, which measures it.
       - if: github.event_name == 'pull_request' && steps.baseline.outputs.found != 'true'
         id: base-key
         env:

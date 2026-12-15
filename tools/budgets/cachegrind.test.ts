@@ -1,4 +1,6 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -27,6 +29,28 @@ describe.runIf(hasValgrind)('cachegrind.sh', () => {
 	it("counts the same whatever environment it's run from", () => {
 		expect(counted('', '/usr/bin/env')).toMatch(/^\d+$/);
 		expect(counted('x'.repeat(10), '/usr/bin/env')).toBe(counted('', '/usr/bin/env'));
+	});
+	it('counts the same on every run of a program that reads getrandom', () => {
+		const dir = mkdtempSync(join(tmpdir(), 'cachegrind-'));
+		const program = join(dir, 'random');
+
+		// As many steps as two bytes of getrandom say: two runs on real random bytes would agree once in 65,536.
+		execFileSync('cc', ['-O0', '-o', program, '-x', 'c', '-'], {
+			input:
+				'#include <sys/random.h>\nint main(void) { unsigned short n; volatile unsigned s = 0; getrandom(&n, sizeof n, 0); for (unsigned i = 0; i < n; i++) s += i; return 0; }\n'
+		});
+
+		try {
+			expect(counted('', program)).toBe(counted('', program));
+		} finally {
+			rmSync(dir, { recursive: true });
+		}
+	});
+	it('runs the command with one rayon worker and one malloc arena', () => {
+		const printed = spawnSync(script, ['/bin/sh', '-c', 'env >&2'], { encoding: 'utf8' }).stderr;
+
+		expect(printed).toContain('RAYON_NUM_THREADS=1\n');
+		expect(printed).toContain('GLIBC_TUNABLES=glibc.malloc.arena_max=1\n');
 	});
 	it('passes on the variables given', () => {
 		expect(Number(counted('', 'A=b', '/usr/bin/env'))).toBeGreaterThan(Number(counted('', '/usr/bin/env')));
