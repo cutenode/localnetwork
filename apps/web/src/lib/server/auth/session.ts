@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { WebSessionView } from '#lib/types.ts';
 import { type Db, nowIso } from '../db';
-import { browserLabel } from '../user-agent';
+import { browserLabel } from './user-agent';
 
 export const SESSION_COOKIE = 'ln_session';
 
