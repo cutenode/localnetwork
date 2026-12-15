@@ -80,13 +80,39 @@ fn a_session_past_its_end_asks_to_sign_in_again() {
     let mut t = Account { info: Some(signed_in("2020-01-01T00:00:00Z")), ..Default::default() };
     let bar = shown(&t, 200);
     assert!(bar.contains("Atmosphere account @dj.example.com"), "{bar}");
-    assert!(bar.contains("the session has likely ended; sign in again from e"), "{bar}");
+    assert!(bar.contains("session ended") && bar.ends_with(" sign in again"), "{bar}");
+    assert!(!bar.contains("sign out"), "{bar}");
     assert!(!bar.contains("development client"), "a hosted client isn't called that: {bar}");
+    assert_eq!(t.action(), "sign in again as @dj.example.com");
+    // It fits an 80-column terminal.
+    assert!(bar.chars().count() <= 80, "{bar}");
 
     // Far off, it isn't said when.
     t.info = Some(signed_in("2099-01-01T00:00:00Z"));
     let bar = shown(&t, 200);
-    assert!(!bar.contains("sign in again") && !bar.contains("likely ended"), "{bar}");
+    assert!(!bar.contains("sign in again") && !bar.contains("ended"), "{bar}");
+    assert!(bar.ends_with(" sign out"), "{bar}");
+}
+
+/// Signing in again is as the same account, with the same storage and client document, keeping
+/// what the session may do now.
+#[test]
+fn signing_in_again_keeps_the_account_and_what_it_may_do() {
+    let mut a = signed_in("2020-01-01T00:00:00Z");
+    a.scopes = atmosphere::player_scopes();
+    let req = again_request(&a);
+    assert_eq!(req.handle.as_deref(), Some("dj.example.com"));
+    assert_eq!(req.client_id.as_deref(), Some("https://example.com/client.json"));
+    assert_eq!(req.session_file, Some(true));
+    assert_eq!(req.scopes, atmosphere::kept_scopes(&a));
+    assert!(req.scopes.contains(&atmosphere::KEYBINDS_SCOPE.to_string()), "{:?}", req.scopes);
+
+    // Without a handle, by its DID; as locallibrary's own client, no document named.
+    a.handle = None;
+    a.client = Client::Hosted { client_id: atmosphere::CLIENT_ID.into() };
+    let req = again_request(&a);
+    assert_eq!(req.handle.as_deref(), Some("did:plc:abc"));
+    assert_eq!(req.client_id, None);
 }
 
 /// A tab clicked while a handle is typed shows its view and puts the handle away, as esc
@@ -306,7 +332,7 @@ fn prop_the_bar_says_who_is_signed_in_and_signing_out_asks(tc: hegel::TestCase) 
     assert!(bar.contains(&format!("Atmosphere account {}", info.name())), "{bar}");
     assert_eq!(bar.contains("as the development client"), loopback, "{bar}");
     if info.expired() {
-        assert!(bar.contains("the session has likely ended; sign in again from e"), "{bar}");
+        assert!(bar.contains("session ended") && bar.ends_with(" sign in again"), "{bar}");
     } else if days == 1 {
         let by = local_time(info.sign_in_again_by, "%Y-%m-%d");
         assert!(bar.contains(&format!("sign in again by {by} ({} days)", info.days_left())), "{bar}");
@@ -323,6 +349,11 @@ fn prop_the_bar_says_who_is_signed_in_and_signing_out_asks(tc: hegel::TestCase) 
         app.profile.account.sign_in = Some(SignIn::Typing("dj".into()));
         app.profile.account.stop_typing();
         assert!(!app.profile.account.typing());
+    }
+    // About to end or ended, the key signs in again (not pressed here: that goes to the network).
+    if info.due_soon() {
+        assert_eq!(app.profile.account.action(), format!("sign in again as {}", info.name()));
+        return;
     }
     let no = tc.draw(gs::booleans());
     super::press(&mut app);

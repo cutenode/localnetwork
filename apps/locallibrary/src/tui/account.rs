@@ -1,13 +1,14 @@
 //! The Atmosphere account in the Profile view: the bar at its top says who's signed in, and
 //! signing in (by name in `:` or the view's `e` menu) asks for the handle; signed in, the same
-//! asks whether to sign out. Signing in and out run on threads, which report back as
-//! [`AccountEvent`]s. Signing in asks to publish the player's keys too, and loads the account's.
+//! asks whether to sign out, or, once its session is about to end or has, signs it in again.
+//! Signing in and out run on threads, which report back as [`AccountEvent`]s. Signing in asks to publish the player's keys too, and loads the account's.
 
 use std::path::Path;
 
 use locallibrary::api::{self, AccountInfo, Client};
 use locallibrary::atmosphere;
 use locallibrary::error::Reason;
+use locallibrary::keychain::Storage;
 use locallibrary::progress::{CancelToken, Ctx, NoProgress};
 use ratatui::crossterm::event::KeyEvent;
 use ratatui::text::{Line, Span};
@@ -92,6 +93,7 @@ impl Account {
     /// What signing in or out is called now: what the actions menu offers.
     pub fn action(&self) -> String {
         match &self.info {
+            Some(a) if a.due_soon() => format!("sign in again as {}", a.name()),
             Some(a) => format!("sign out of {}", a.name()),
             None => "sign in…".into(),
         }
@@ -170,10 +172,9 @@ impl Account {
                 Line::styled(format!(" {} Signing out…", icons::BUSY.get()), fg(theme::current().info))
             }
             (None, Some(a)) => {
-                // When to sign in again, only once it's close.
+                // When the session ends, only once it's close; then the key signs in again.
                 let again = if a.expired() {
-                    let again = account.as_ref().map_or_else(|| " in :".to_string(), |k| format!(" from {k}"));
-                    Some(format!(" · the session has likely ended; sign in again{again}"))
+                    Some(" · session ended".to_string())
                 } else if a.due_soon() {
                     let by = crate::tui::ui::shown_time(a.sign_in_again_by, "%Y-%m-%d");
                     Some(format!(" · sign in again by {by} ({} days)", a.days_left()))
@@ -188,10 +189,11 @@ impl Account {
                 if a.client == Client::Loopback {
                     spans.push(Span::styled(" as the development client", dim()));
                 }
+                let says = if again.is_some() { "sign in again" } else { "sign out" };
                 if let Some(again) = again {
                     spans.push(Span::styled(again, fg(theme::current().warning)));
                 }
-                spans.extend(account_key("sign out"));
+                spans.extend(account_key(says));
                 Line::from(spans)
             }
             (None, None) => Line::from(
@@ -219,7 +221,10 @@ pub fn on_input(app: &mut App, key: KeyEvent) -> bool {
                 if input.is_empty() {
                     app.toast("type your handle (alice.bsky.social) or your server (https://…)", Level::Info);
                 } else {
-                    start_sign_in(app, input);
+                    // Typing a handle only starts signed out (`press`), so there's no session whose
+                    // scopes to keep.
+                    let scopes = atmosphere::player_scopes();
+                    start_sign_in(app, api::AccountLoginRequest { handle: Some(input), scopes, ..Default::default() });
                 }
             }
             _ => {
@@ -237,7 +242,8 @@ pub fn on_input(app: &mut App, key: KeyEvent) -> bool {
     }
 }
 
-/// Sign in/out: sign in (type the handle); signed in, asks whether to sign out.
+/// Sign in/out: sign in (type the handle); signed in, asks whether to sign out, or signs in again
+/// once the session is about to end or has.
 pub fn press(app: &mut App) {
     let t = &mut app.profile.account;
     // Signing in or out already.
@@ -248,19 +254,35 @@ pub fn press(app: &mut App) {
         t.sign_in = Some(SignIn::Typing(t.last_handle.clone().unwrap_or_default()));
         return;
     };
+    if a.due_soon() {
+        start_sign_in(app, again_request(&a));
+        return;
+    }
     let question = format!("Sign out of {}?", a.name());
     app.modal = Some(Modal::Ask(question, Box::new(start_sign_out)));
 }
 
-fn start_sign_in(app: &mut App, input: String) {
+/// Signing `a`'s account in again, keeping what its session may do now, with the same storage and
+/// (when it isn't locallibrary's own) the same client document.
+fn again_request(a: &AccountInfo) -> api::AccountLoginRequest {
+    api::AccountLoginRequest {
+        handle: Some(a.handle.clone().unwrap_or_else(|| a.did.clone())),
+        client_id: match &a.client {
+            Client::Hosted { client_id } if client_id != atmosphere::CLIENT_ID => Some(client_id.clone()),
+            _ => None,
+        },
+        session_file: Some(a.storage == Storage::File),
+        scopes: atmosphere::kept_scopes(a),
+        ..Default::default()
+    }
+}
+
+fn start_sign_in(app: &mut App, req: api::AccountLoginRequest) {
     let root = app.store_root.clone();
     let cancel = CancelToken::new();
     app.profile.account.sign_in = Some(SignIn::Starting(cancel.clone()));
     let started = app.profile.tx.clone();
-    // Typing a handle only starts signed out (`press`), so there's no session whose scopes to keep.
-    let scopes = atmosphere::player_scopes();
     let job = move || {
-        let req = api::AccountLoginRequest { handle: Some(input), scopes, ..Default::default() };
         let start = match api::account_login_begin(&root, &req) {
             Ok(s) => s,
             // The player takes no `--session-file`: the setting does it.

@@ -704,7 +704,7 @@ use Scope as S;
 /// Sign in/out in the Profile view (in `e` there, or `:`): signing in to the Atmosphere account and out.
 #[cfg(feature = "account")]
 #[rustfmt::skip]
-const ACCOUNT_KEY: Binding = key(S::Profile, &[], "", A::ProfileAccount, "sign in to your Atmosphere account (or out)", "sign in with your Atmosphere account (the one for Bluesky and other AT Protocol apps; alpha); signed in, sign out (asks first)", G::Profile)
+const ACCOUNT_KEY: Binding = key(S::Profile, &[], "", A::ProfileAccount, "sign in to your Atmosphere account (or out)", "sign in with your Atmosphere account (the one for Bluesky and other AT Protocol apps; alpha); signed in, sign out or in again", G::Profile)
     .label("sign in/out").words("log in, logout, bluesky");
 
 /// Built without the account (the `account` feature), it only says so.

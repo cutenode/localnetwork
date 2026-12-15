@@ -643,7 +643,7 @@ By name, in :
 | `:` | put the section in the document, or take it out |
 | `:` | show the document a public profile would get |
 | `:` | write the document as JSON in the store folder |
-| `:` | sign in with your Atmosphere account (the one for Bluesky and other AT Protocol apps; alpha); signed in, sign out (asks first) |
+| `:` | sign in with your Atmosphere account (the one for Bluesky and other AT Protocol apps; alpha); signed in, sign out or in again |
 
 ## Keys everywhere
 
