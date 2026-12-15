@@ -477,7 +477,7 @@ The small components and modules several pages use go out as one shared file tha
 - Oxfmt doesn't format `.svelte` files yet; it formats everything else.
 - The spaces alpha has no relay: sync load falls on PDSes, mitigated by notifications and incremental oplog sync.
 - The app doesn't follow account events itself. It asks an account's PDS whether it's active and keeps the answer for half an hour, so a deactivated account leaves Find DJs, the charts and listings, and comes back, up to half an hour late. A taken-down or suspended account's records come back only if this server saw it go and come back, since HappyView drops them and the app has them re-read only then.
-- The directory scripts' SQL is written for Postgres, so the HappyView instance must use Postgres, not SQLite.
+- The directory scripts' SQL is written for Postgres, so the records it reads must live on Postgres. The hosted instance's own database is SQLite, but the records and our SQL run on the shared Network store's Postgres.
 - HappyView handles public records only. Spaces stay on PDSes, and HappyView's own spaces stay off on the hosted instance ([ADR 0021](../../docs/adr/0021-happyview-handles-public-records-only.md)).
 - HappyView drops a Jetstream cursor older than 72 hours. The boot backfill recovers the root's new and changed records after a longer outage, but not deletions, and recovers nothing on the hosted instance.
 
