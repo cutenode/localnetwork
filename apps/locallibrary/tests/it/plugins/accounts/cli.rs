@@ -850,12 +850,12 @@ const TOO: &str = "mock-accounts-too";
 /// whose revocation the service refuses unless `revokes`.
 fn providing(two: bool, revokes: bool) -> (Mock, Vec<&'static str>) {
     let mut m = Mock::new();
-    let mut with = account_plugin(&m.server.url, &format!("{}/userinfo", m.server.url), "");
+    let mut with = account_plugin(&m.server.url, &format!("{}/userinfo", m.server.url), json!({}));
     if !revokes {
         // Somewhere on the service that refuses a request without a token.
         with = with.replace("/revoke\"", "/userinfo\"");
     }
-    let too = with.replacen(&format!("id = \"{WITH}\""), &format!("id = \"{TOO}\""), 1);
+    let too = with.replacen(&format!("\"id\": \"{WITH}\""), &format!("\"id\": \"{TOO}\""), 1);
     match two {
         true => m.env.plugins(&[&asking(), &with, &too]),
         false => m.env.plugins(&[&asking(), &with]),

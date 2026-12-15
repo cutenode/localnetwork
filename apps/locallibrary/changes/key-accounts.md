@@ -1,7 +1,7 @@
 ### Added
 
 - **Accounts signed in to with keys.** An account type can be signed in to with the keys its
-  service gives you instead of the browser (`kind = "keys"` in an account plugin, with each key's
+  service gives you instead of the browser (`"kind": "keys"` in an account plugin, with each key's
   name, where you get them, and the `Authorization` header they make). `account TYPE sign-in`
   says where to get them and reads them from stdin, unseen in a terminal or a line each when
   piped, then the account's name when the service doesn't say whose they are. The player's

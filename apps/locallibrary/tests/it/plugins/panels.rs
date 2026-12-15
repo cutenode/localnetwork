@@ -10,11 +10,15 @@ use crate::support::{Env, Rpc, jpeg, path};
 /// The echo manifest these tests register, with a panel `said`, a setting it answers by, and its
 /// `bytes` field shown in bytes.
 fn panelled() -> String {
-    let more = "\n[[contributes.panels]]\nname = \"said\"\ntitle = \"As it says\"\n\n[[contributes.settings]]\nkey = \"panel\"\ntitle = \"What it shows\"\ntype = \"string\"\n";
-    super::echo().replace(
-        "fields = { bytes = \"integer\" }",
-        "fields = { bytes = \"integer\" }\ndisplay.bytes = { unit = \"B\" }",
-    ) + more
+    crate::manifests::edited(&super::echo(), |m| {
+        m["contributes"]["analyzers"][0]["display"] = serde_json::json!({ "bytes": { "unit": "B" } });
+        m["contributes"]["panels"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({ "name": "said", "title": "As it says" }));
+        let panel = serde_json::json!({ "key": "panel", "title": "What it shows", "type": "string" });
+        m["contributes"]["settings"].as_array_mut().unwrap().push(panel);
+    })
 }
 
 fn env() -> Env {

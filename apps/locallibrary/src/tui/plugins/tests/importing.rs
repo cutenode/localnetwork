@@ -61,14 +61,11 @@ fn an_import_is_planned_confirmed_and_made() {
 fn a_sets_format_writes_out_the_set_open() {
     let (dir, root) = demo_drive();
     echo_plugin(dir.path());
-    let file = dir.path().join("echo.toml");
-    let manifest = std::fs::read_to_string(&file).unwrap().replace(
-        "capabilities = [\"library:read\", \"library:plan\"]",
-        "capabilities = [\"library:read\", \"library:plan\", \"sets:read\"]",
-    );
-    let sheet = "\n[[contributes.exporters]]\nformat = \"sheet\"\ntitle = \"Set sheet\"\nextension = \"txt\"\n\
-                 source = \"set\"\n";
-    std::fs::write(&file, manifest + sheet).unwrap();
+    crate::tui::app::testing::edit_echo(dir.path(), |m| {
+        crate::tui::app::testing::also_asking(m, &["sets:read"]);
+        let sheet = serde_json::json!({ "format": "sheet", "title": "Set sheet", "extension": "txt", "source": "set" });
+        m["contributes"]["exporters"].as_array_mut().unwrap().push(sheet);
+    });
     mounted(dir.path());
     // The store the plugin reads the set from: the player's.
     let mut app = app_on(&root);
@@ -106,17 +103,13 @@ fn a_sets_format_writes_out_the_set_open() {
 /// The echo plugin granted reading sets, with an importer of any file (`given`, answering it as
 /// the test plugin reads JSON: in a file of its scratch folder with its `blob` option) and a set's
 /// format (`sheet`).
-fn given(manifest: String) -> String {
-    let more = "\n[[contributes.importers]]\nformat = \"given\"\ntitle = \"Given\"\n\
-                provides = [\"tags\", \"sessions\"]\n\
-                options = { type = \"object\", properties = { blob = { type = \"string\" } } }\n\n\
-                [[contributes.exporters]]\nformat = \"sheet\"\ntitle = \"Set sheet\"\nextension = \"txt\"\n\
-                source = \"set\"\n";
-    let granted = manifest.replace(
-        "capabilities = [\"library:read\", \"library:plan\"]",
-        "capabilities = [\"library:read\", \"library:plan\", \"sets:read\"]",
-    );
-    granted + more
+fn given(m: &mut Value) {
+    crate::tui::app::testing::also_asking(m, &["sets:read"]);
+    let options = json!({ "type": "object", "properties": { "blob": { "type": "string" } } });
+    let given = json!({ "format": "given", "title": "Given", "provides": ["tags", "sessions"], "options": options });
+    m["contributes"]["importers"].as_array_mut().unwrap().push(given);
+    let sheet = json!({ "format": "sheet", "title": "Set sheet", "extension": "txt", "source": "set" });
+    m["contributes"]["exporters"].as_array_mut().unwrap().push(sheet);
 }
 
 /// `app` on the store every case of a property shares, without sets: a plugin's reads are of the

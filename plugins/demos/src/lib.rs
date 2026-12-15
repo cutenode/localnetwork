@@ -22,8 +22,8 @@ use loclib_plugin::{
 use rustc_hash::FxHashSet;
 use serde_json::{Value, json};
 
-/// `locallibrary-plugin.toml`, which locallibrary compiles in and holds the plugin to.
-pub const MANIFEST: &str = include_str!("../locallibrary-plugin.toml");
+/// `locallibrary-plugin.json`, which locallibrary compiles in and holds the plugin to.
+pub const MANIFEST: &str = include_str!("../locallibrary-plugin.json");
 
 /// `(artist, title)` of rekordbox's demo tracks.
 pub const DEMO_TRACKS: &[(&str, &str)] = &[

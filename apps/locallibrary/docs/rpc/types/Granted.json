@@ -7,11 +7,16 @@
     "means": {
       "type": "string",
       "description": "In plain words."
+    },
+    "reason": {
+      "type": "string",
+      "description": "The plugin's own words, from its manifest."
     }
   },
   "required": [
     "capability",
-    "means"
+    "means",
+    "reason"
   ],
-  "description": "A capability a plugin has, and what it lets the plugin do."
+  "description": "A capability a plugin asks for, what it lets the plugin do, and why the plugin says it needs it."
 }

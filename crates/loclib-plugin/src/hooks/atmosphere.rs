@@ -81,15 +81,15 @@ pub fn is_nsid(s: &str) -> bool {
 
 /// `atmosphere:write:` and `lexicons`: no plugin writes the AT Protocol's own record types, only
 /// plugins locallibrary ships write Local Network's (with locallibrary's Lexicons), and any other
-/// has its Lexicon in `lexicons`, a record type. Each Lexicon there is a Lexicon document (`lexicon
-/// = 1`, an NSID for its `id`, `defs`), each id once.
+/// has its Lexicon in `lexicons`, a record type. Each Lexicon there is a Lexicon document
+/// (`lexicon: 1`, an NSID for its `id`, `defs`), each id once.
 pub(crate) fn validate(m: &Manifest, built_in: bool) -> Result<(), ManifestError> {
     let mut ids = FxHashSet::default();
     for (i, doc) in m.lexicons.iter().enumerate() {
         let at = format!("lexicons[{i}]");
         let id = doc["id"].as_str().unwrap_or_default();
         if doc["lexicon"] != 1 || !doc["defs"].is_object() {
-            return Err(invalid(at, "isn't a Lexicon document: lexicon = 1, an id and defs"));
+            return Err(invalid(at, "isn't a Lexicon document: \"lexicon\": 1, an id and defs"));
         }
         if !is_nsid(id) {
             return Err(invalid(format!("{at}.id"), format!("{id:?} isn't an NSID, like \"fm.plyr.track\"")));

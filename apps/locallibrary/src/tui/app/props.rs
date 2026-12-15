@@ -2439,7 +2439,7 @@ fn hear_plugins_loaded(app: &mut App) {
 /// changes nothing. Tracks with a key and a BPM of their own show theirs.
 #[hegel::test(test_cases = 8)]
 fn prop_an_analyzers_key_and_bpm_show_however_the_plugins_load(tc: TestCase) {
-    plugins_once_with(|manifest| manifest + HEARD);
+    plugins_once_with(heard);
     let drive = plugged();
     let device = Device::open(&drive.0).unwrap();
     let (root, lib) = (device.root().to_path_buf(), device.library().unwrap());

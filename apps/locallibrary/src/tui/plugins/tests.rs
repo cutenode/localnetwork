@@ -7,7 +7,7 @@ use serde_json::json;
 
 use super::super::app::Msg;
 use super::super::app::testing::{
-    HEARD, app_on, blank, confirming, demo_drive, demo_drive_in, echo_plugin, echo_plugin_with, esc_and_yes, key,
+    app_on, blank, confirming, demo_drive, demo_drive_in, echo_plugin, echo_plugin_with, esc_and_yes, heard, key,
     last_message, mounted, press, say_yes, wait,
 };
 use super::super::palette::Picker;
@@ -193,12 +193,12 @@ fn a_command_runs_where_the_user_is() {
 fn a_drive_from_the_selection_is_named_as_the_host_names_it() {
     let (dir, root) = demo_drive();
     echo_plugin(dir.path());
-    let file = dir.path().join("echo.toml");
-    let on =
-        r#"properties = { name = { type = "string" }, on = { type = "string", x-from = "selection.drive" }, tracks"#;
-    let manifest =
-        std::fs::read_to_string(&file).unwrap().replacen(r#"properties = { name = { type = "string" }, tracks"#, on, 1);
-    std::fs::write(&file, manifest).unwrap();
+    crate::tui::app::testing::edit_echo(dir.path(), |m| {
+        let properties = &mut m["contributes"]["operations"][0]["params"]["properties"];
+        let tracks = properties.as_object_mut().unwrap().remove("tracks").unwrap();
+        properties["on"] = json!({ "type": "string", "x-from": "selection.drive" });
+        properties["tracks"] = tracks;
+    });
     let mut device = locallibrary::Device::open_export(&root).unwrap();
     let id = device.adopt(Some("Named")).unwrap().id.to_string();
     let mut app = app_on(&root);
@@ -220,10 +220,11 @@ fn a_drive_from_the_selection_is_named_as_the_host_names_it() {
 fn a_selection_emptied_in_the_form_stays_empty() {
     let (dir, root) = demo_drive();
     echo_plugin(dir.path());
-    let file = dir.path().join("echo.toml");
-    let from = r#"context = { type = "boolean" }, tracks = { type = "array", items = { type = "integer" }, x-from = "selection.tracks" }, playlist = { type = "string", x-from = "selection.playlist" } } }"#;
-    let manifest = std::fs::read_to_string(&file).unwrap().replacen(r#"context = { type = "boolean" } } }"#, from, 1);
-    std::fs::write(&file, manifest).unwrap();
+    crate::tui::app::testing::edit_echo(dir.path(), |m| {
+        let properties = &mut m["contributes"]["commands"][0]["params"]["properties"];
+        properties["tracks"] = json!({ "type": "array", "items": { "type": "integer" }, "x-from": "selection.tracks" });
+        properties["playlist"] = json!({ "type": "string", "x-from": "selection.playlist" });
+    });
     let mut app = app_on(&root);
     press(&mut app, "mjm:answer the params\nAda");
     let field = |app: &App, name: &str| match &app.modal {
@@ -333,9 +334,10 @@ fn a_views_rows_fill_its_panel_as_they_come() {
 fn a_secret_typed_in_the_form_is_kept_apart() {
     let (dir, _root) = demo_drive();
     echo_plugin(dir.path());
-    let file = dir.path().join("echo.toml");
-    let token = "\n[[contributes.settings]]\nkey = \"token\"\ntitle = \"Token\"\ntype = \"secret\"\n";
-    std::fs::write(&file, std::fs::read_to_string(&file).unwrap() + token).unwrap();
+    crate::tui::app::testing::edit_echo(dir.path(), |m| {
+        let token = json!({ "key": "token", "title": "Token", "type": "secret" });
+        m["contributes"]["settings"].as_array_mut().unwrap().push(token);
+    });
     // SAFETY: as in `echo_plugin`, before the host reads its options.
     unsafe { std::env::set_var("LOCALLIBRARY_SESSION_STORE", "file") };
     let (mut app, _store) = blank(Screen::Library);
@@ -406,16 +408,11 @@ fn operations_are_offered_where_they_can_run() {
     let (dir, root) = demo_drive();
     echo_plugin(dir.path());
     // An echo plugin that reads nothing: its commands run without a drive.
-    let file = dir.path().join("echo.toml");
-    let manifest = std::fs::read_to_string(&file).unwrap();
     // Nor provides anything, which would read the tracks.
-    let provider =
-        "[[contributes.providers]]\nname = \"tags\"\ntitle = \"The tags as they are\"\nkind = \"metadata\"\n";
-    assert!(manifest.contains(provider));
-    let manifest = manifest
-        .replace(r#"capabilities = ["library:read", "library:plan"]"#, r#"capabilities = ["library:plan"]"#)
-        .replace(provider, "");
-    std::fs::write(&file, manifest).unwrap();
+    crate::tui::app::testing::edit_echo(dir.path(), |m| {
+        m["capabilities"].as_array_mut().unwrap().retain(|c| c["capability"] != "library:read");
+        m["contributes"].as_object_mut().unwrap().remove("providers").expect("a provider");
+    });
     let (mut app, _store) = blank(Screen::Library);
     press(&mut app, ":");
     assert_eq!(entry(&app, "answer the params…").1, None);
@@ -1026,12 +1023,11 @@ fn menus_offer_what_plugins_say_where() {
     let (dir, root) = demo_drive();
     echo_plugin(dir.path());
     // Its operation for a playlist alone, and its view command for tracks and a drive.
-    let file = dir.path().join("echo.toml");
-    let manifest = std::fs::read_to_string(&file)
-        .unwrap()
-        .replace(r#"where = ["track", "playlist", "drive"]"#, r#"where = ["playlist"]"#)
-        .replacen("mode = \"view\"\n", "mode = \"view\"\nwhere = [\"track\", \"drive\"]\n", 1);
-    std::fs::write(&file, manifest).unwrap();
+    crate::tui::app::testing::edit_echo(dir.path(), |m| {
+        m["contributes"]["operations"][0]["where"] = json!(["playlist"]);
+        let commands = m["contributes"]["commands"].as_array_mut().unwrap();
+        commands.iter_mut().find(|c| c["mode"] == "view").unwrap()["where"] = json!(["track", "drive"]);
+    });
     let offered = |tracks: &[&str], node: Option<(&str, bool)>| {
         let t = Target {
             root: root.clone(),
@@ -1091,7 +1087,7 @@ fn a_secret_is_typed_unseen() {
 #[test]
 fn an_analyzers_key_and_bpm_show_where_a_track_has_none() {
     let (dir, root) = demo_drive();
-    echo_plugin_with(dir.path(), HEARD);
+    echo_plugin_with(dir.path(), heard);
     let mut app = app_on(&root);
     // Read from it, not the first analyzer installed with a key and BPM.
     crate::plugins::host().unwrap();
@@ -1118,7 +1114,7 @@ fn an_analyzers_key_and_bpm_show_where_a_track_has_none() {
 #[test]
 fn an_analyzers_key_and_bpm_show_once_the_plugins_load_after_the_drive_opened() {
     let (dir, root) = demo_drive();
-    echo_plugin_with(dir.path(), HEARD);
+    echo_plugin_with(dir.path(), heard);
     // Opened before any plugin loads: no analyzer is known to work out keys and BPMs, so what
     // they worked out isn't read.
     let mut app = app_on(&root);
@@ -1151,7 +1147,7 @@ fn an_analyzers_key_and_bpm_show_once_the_plugins_load_after_the_drive_opened() 
 #[test]
 fn an_analyzers_key_and_bpm_are_written_from_the_palette() {
     let (dir, root) = demo_drive();
-    echo_plugin_with(dir.path(), HEARD);
+    echo_plugin_with(dir.path(), heard);
     let mut app = app_on(&root);
     let before = app.loaded.as_ref().unwrap().library.tracks.clone();
     // What the test plugin's `heard` answers: what's in the audio file.

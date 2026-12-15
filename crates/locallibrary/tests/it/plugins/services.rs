@@ -9,7 +9,7 @@ use super::*;
 
 /// The echo plugin's manifest with a service named `name`.
 fn serving(name: &str) -> String {
-    format!("{ECHO}\n[[contributes.services]]\nname = \"{name}\"\ntitle = \"The {name}\"\n")
+    crate::manifests::adding(ECHO, "/contributes/services", json!({ "name": name, "title": format!("The {name}") }))
 }
 
 /// The plugin serving `name`, and what it tells the user.

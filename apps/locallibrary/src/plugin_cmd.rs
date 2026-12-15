@@ -166,7 +166,7 @@ Examples:
 Writing one: https://github.com/cutenode/localnetwork/blob/main/apps/locallibrary/docs/plugins.md#writing-one"
     )]
     Try {
-        /// The plugin's manifest (locallibrary-plugin.toml)
+        /// The plugin's manifest (locallibrary-plugin.json)
         manifest: PathBuf,
         /// The program to run it with, as --dev-plugin takes it (an account plugin has none)
         program: Option<OsString>,

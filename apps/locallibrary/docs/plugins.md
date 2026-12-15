@@ -229,7 +229,7 @@ tracks, the playlist, the drive) starting as it (see [the player](player.md)). T
 ## Account plugins
 
 An account plugin provides one account type (Google, say) and nothing else. It's a manifest
-alone, its `[[contributes.account_types]]`: how to sign in to the service, how to ask it who
+alone, its `contributes.account_types`: how to sign in to the service, how to ask it who
 signed in, and the scopes a plugin may be given, each with the requests it covers. It has no
 code, so locallibrary never starts one: it runs every sign-in from the manifest and keeps the
 tokens itself (see [the decision](adr/0001-account-plugins-are-manifests.md)). Only the ones
@@ -238,7 +238,7 @@ google-account, mixcloud-account and soundcloud-account do, and archive-account,
 and plyr-account take keys you enter instead (see [the decision](adr/0002-keys-accounts.md)). `locallibrary plugin` lists the account type each adds, and `plugin
 info` its scopes.
 
-A plugin asks for accounts of a type with `[[accounts]]`, naming the scopes it needs and why:
+A plugin asks for accounts of a type with `accounts`, naming the scopes it needs and its `reason`:
 youtube asks for a google account to upload videos with; archive, mixcloud, plyr and soundcloud
 each for an account of their own type to upload with; discogs for a discogs account to search
 with.
@@ -710,9 +710,9 @@ query, playlists, analysis, artwork and `drive.info`, each read whole however lo
 it), `host.fetch(..)` to go online, `host.put_record(..)` to write an [Atmosphere
 record](#atmosphere-records) and `host.partial_rows(..)` to send a view's rows as they're ready. A command or an operation may answer a question for you (`Choice`) instead, or several
 at once (`Choice::together`), and is run again with your answers as its params. A command with
-`plan = true` answers its plan (`CommandPlan`: a summary, warnings and the files it would write)
+`"plan": true` answers its plan (`CommandPlan`: a summary, warnings and the files it would write)
 when it's asked for a dry run, and is run with the same request once you confirm; one with
-`long_running = true` is shown with its progress. `where = ["collection"]` puts a command with
+`"long_running": true` is shown with its progress. `"where": ["collection"]` puts a command with
 rekordbox's collection rather than on a drive, and `context.data_dir` is the plugin's own folder
 for what it keeps (`plugins/ID/data/` in the store). A view (a
 command's, a panel's) is any of loclib-plugin's kinds, each with a plain text form for a host
@@ -722,7 +722,7 @@ you something. Each family of hooks is an optional feature of the protocol, so a
 locallibrary adds kinds of hooks without breaking older plugins.
 
 To run one you're writing, give locallibrary its manifest and the program that serves it, for that
-run only: `locallibrary --dev-plugin locallibrary-plugin.toml:target/debug/my-plugin plugin list`
+run only: `locallibrary --dev-plugin locallibrary-plugin.json:target/debug/my-plugin plugin list`
 (`;` between the two on Windows). A program path is read from the folder you run locallibrary in,
 though the program runs in the plugin's own work folder (`plugins/ID/work/` in the store), so a
 file it's handed needs a full path. The program takes no arguments here: wrap them in a script. An
@@ -735,7 +735,7 @@ locallibrary doesn't ship: no command of its own (`cli`), so its commands run as
 NAME`, no
 `library:delete-unbacked`, no token exchange for its account types, and an id none of
 locallibrary's plugins has, so it can't take their settings or access. Every run warns that it's
-loaded, naming its capabilities, and one that breaks a rule or clashes with locallibrary's
+loaded, naming each capability with the manifest's `reason` for it, and one that breaks a rule or clashes with locallibrary's
 commands or plugins fails the run, saying why.
 
 `locallibrary plugin try MANIFEST PROGRAM` tries one first, the program given as `--dev-plugin`
@@ -743,12 +743,27 @@ takes it, or after `--` with its arguments (`plugin try MANIFEST -- python3 "$PW
 checks the manifest by those rules, listing every rule it breaks, then starts the program,
 refusing anything it calls back for (a read, `net/fetch`, an account): it must answer `hello` and
 `describe` exactly as its manifest says, and have the features its contributions need. It lists
-the features it and locallibrary both have, or what's wrong, with exit status 4, a manifest parse
-error (its syntax, or a capability there isn't) included (`--json`: `{id, version, features,
-problems, unknown, outcome}`). A key or section in the manifest locallibrary doesn't know, such as
-a misspelt `[[contributes.comands]]`, is a warning (`unknown`) rather than a problem: the plugin
-runs without it, since a newer locallibrary's keys may be among them. `plugin check` is the same
-command.
+each capability, account and `net` limit with its `reason`, the features it and locallibrary both
+have, or what's wrong, with exit status 4, a manifest parse error (its syntax, or a capability
+there isn't) included (`--json`: `{id, version, capabilities, accounts, net, features, problems,
+unknown, outcome}`). A key in the manifest locallibrary doesn't know, such as a misspelled
+`contributes.comands`, is a warning (`unknown`) rather than a problem: the plugin runs without it,
+since a newer locallibrary's keys may be among them. `plugin check` is the same command.
+
+## The manifest
+
+A plugin's manifest is `locallibrary-plugin.json`, plain JSON that
+[manifest.schema.json](../../../crates/loclib-plugin/manifest.schema.json) describes (point
+`$schema` at it for your editor). Each capability it asks for, each account and each `net` limit
+carries a `reason`, shown wherever you decide whether to trust it:
+
+```json
+"capabilities": [
+	{ "capability": "net:musicbrainz.org", "reason": "It asks MusicBrainz which recording an ISRC is." }
+]
+```
+
+A `locallibrary-plugin.toml` is refused (see [the decision](adr/0010-plugin-manifests-are-json.md)).
 
 ## Safety
 

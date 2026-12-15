@@ -24,7 +24,7 @@ const TRACK_CID: &str = "bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr
 
 /// The account type the plugin asks for, as the plyr.fm account plugin provides it.
 fn account_type() -> AccountType {
-    let manifest = Manifest::parse(include_str!("../../accounts/plyr-account/locallibrary-plugin.toml"));
+    let manifest = Manifest::parse(include_str!("../../accounts/plyr-account/locallibrary-plugin.json"));
     let [account_type] = &manifest.unwrap().contributes.account_types[..] else { panic!("one account type") };
     account_type.clone()
 }

@@ -106,8 +106,8 @@ impl Plugin {
                 req.scopes.iter().cloned().partition(|s| a.scopes.contains(s) && serviced(s));
             let (declined, open): (Vec<String>, Vec<String>) = rest.into_iter().partition(|s| a.declined.contains(s));
             let titles = open.iter().map(|s| t.scopes.get(s).map_or(s, |s| &s.title).clone()).collect();
-            let groups =
-                std::iter::once((&need.scopes, &need.why)).chain(need.optional.iter().map(|o| (&o.scopes, &o.why)));
+            let groups = std::iter::once((&need.scopes, &need.reason))
+                .chain(need.optional.iter().map(|o| (&o.scopes, &o.reason)));
             let why: Vec<String> = groups
                 .filter(|(scopes, _)| scopes.iter().any(|s| open.contains(s)))
                 .map(|(_, why)| why.clone())

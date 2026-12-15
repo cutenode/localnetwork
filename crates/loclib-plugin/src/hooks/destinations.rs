@@ -35,7 +35,7 @@ pub(crate) const FEATURE: Feature = Feature {
     contributed: |m| !m.contributes.destinations.is_empty(),
 };
 
-/// `[[contributes.destinations]]`: somewhere the user copies their store to (`store`), or
+/// `contributes.destinations`: somewhere the user copies their store to (`store`), or
 /// publishes sets at (`set`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Destination {
@@ -327,7 +327,7 @@ impl Hook for PublishSet {
     }
 }
 
-/// `[[contributes.destinations]]`: names and titles.
+/// `contributes.destinations`: names and titles.
 pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
     let (at, c) = ("contributes.destinations", &m.contributes);
     unique_names(at, "name", c.destinations.iter().map(|x| x.name.as_str()).enumerate())?;

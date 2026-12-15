@@ -9,5 +9,5 @@
   "required": [
     "title"
   ],
-  "description": "`[contributes.account_types.keys.<name>]`: a key the user enters."
+  "description": "`contributes.account_types[].keys.<name>`: a key the user enters."
 }

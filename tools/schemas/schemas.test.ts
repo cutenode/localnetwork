@@ -12,6 +12,10 @@ const repo = resolve(import.meta.dirname, '../..');
 
 const read = (path: string) => readFileSync(join(repo, path), 'utf8');
 
+// schemars names a Rust integer's width as its format (manifest.schema.json): the type and minimum
+// say what it allows, so Ajv takes them as known.
+const SCHEMARS_FORMATS = ['int8', 'int16', 'int32', 'int64', 'uint8', 'uint16', 'uint32', 'uint64', 'float', 'double'];
+
 // Tracked files and new ones not yet added, as tools/policy/inputs.ts lists them.
 const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '*.json'], {
 	cwd: repo,
@@ -36,7 +40,11 @@ describe('JSON files with a schema of ours', () => {
 	});
 
 	it.each(pairs)('%s follows %s', (file, schema) => {
-		const validate = ajvFormats.default(new Ajv2020({ allErrors: true })).compile(JSON.parse(read(schema)));
+		const ajv = ajvFormats.default(new Ajv2020({ allErrors: true }));
+
+		for (const format of SCHEMARS_FORMATS) ajv.addFormat(format, true);
+
+		const validate = ajv.compile(JSON.parse(read(schema)));
 		const data: unknown = JSON.parse(read(file));
 
 		expect(validate(data), JSON.stringify(validate.errors)).toBe(true);

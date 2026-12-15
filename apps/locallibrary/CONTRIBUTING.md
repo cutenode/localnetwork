@@ -47,7 +47,7 @@ depend on `locallibrary`: they read the library through the host's callbacks, an
 every one into its binary (`apps/locallibrary/src/plugins.rs`, from the table `build.rs` writes).
 Their tests sit beside their code, driving the plugin over in-memory pipes with loclib-plugin's
 `FakeHost` (see its README's "Testing a plugin"); the CLI's tests run them through the real one.
-Account plugins are the exception: each is a `locallibrary-plugin.toml` alone in
+Account plugins are the exception: each is a `locallibrary-plugin.json` alone in
 `plugins/accounts/<id>/`, outside the workspace, which `build.rs` includes and nothing runs, so
 adding one is adding its folder.
 
