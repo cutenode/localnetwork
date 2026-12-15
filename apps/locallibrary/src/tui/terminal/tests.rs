@@ -14,7 +14,7 @@ use ratatui::{TerminalOptions, Viewport};
 use super::super::app::View;
 use super::super::app::testing::{Written, blank};
 use super::super::theme::{self, Tier};
-use super::super::{draw_synchronized, icons};
+use super::super::{FrameWriter, draw_synchronized, icons};
 use super::*;
 
 const TC: &[u8] = b"\x1bP1+r5463=\x1b\\";
@@ -471,7 +471,7 @@ fn prop_asking_a_terminal_that_goes_away_ends_at_once(_tc: TestCase) {
 fn a_frame_is_drawn_synchronized() {
     let (mut app, _dir) = blank(View::Library);
     let written = Written::default();
-    let backend = CrosstermBackend::new(written.clone());
+    let backend = CrosstermBackend::new(FrameWriter::new(written.clone()));
     let viewport = Viewport::Fixed(Rect::new(0, 0, 80, 24));
     let mut terminal = ratatui::Terminal::with_options(backend, TerminalOptions { viewport }).unwrap();
     draw_synchronized(&mut terminal, &mut app).unwrap();

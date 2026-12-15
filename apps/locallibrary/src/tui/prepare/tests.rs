@@ -383,28 +383,36 @@ fn the_cursor_is_on_the_step_selected() {
     }
 }
 
-/// Each step selected, down the list and back up at 80x24, where it scrolls, moves the terminal's
-/// cursor: VoiceOver in Terminal reads a line when the cursor moves to it, and scrolled only as far
-/// as the step, the list kept the cursor where it was and VoiceOver said nothing.
+/// Each step selected, down the list and back up where it scrolls, moves the terminal's cursor
+/// and leaves text on the line it left: VoiceOver in Terminal reads a line when the cursor moves to
+/// it, and says nothing when it stays, or reads out what was wiped from under it (the last page).
 #[test]
 fn each_step_selected_moves_the_cursor() {
-    let (mut app, _dir) = blank(View::Prepare);
-    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
-    super::super::draw_frame(&mut terminal, &mut app).unwrap();
-    let mut at = terminal.backend().cursor_position();
-    let mut scrolled = false;
-    let down = std::iter::repeat_n("j", STEPS.len() - 1);
-    for key in down.chain(std::iter::repeat_n("k", STEPS.len() - 1)) {
-        let (from, offset) = (app.prepare.selected(), app.prepare.offset());
-        press(&mut app, key);
+    for h in 20..=30 {
+        let (mut app, _dir) = blank(View::Prepare);
+        let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, h)).unwrap();
         super::super::draw_frame(&mut terminal, &mut app).unwrap();
-        scrolled |= app.prepare.offset() != offset;
-        let now = terminal.backend().cursor_position();
-        let backend = terminal.backend();
-        assert_ne!(now, at, "{key} from {from:?} to {:?}: the cursor stayed\n{backend}", app.prepare.selected());
-        at = now;
+        let mut at = terminal.backend().cursor_position();
+        let mut scrolled = false;
+        let down = std::iter::repeat_n("j", STEPS.len() - 1);
+        for key in down.chain(std::iter::repeat_n("k", STEPS.len() - 1)) {
+            let (from, offset) = (app.prepare.selected(), app.prepare.offset());
+            press(&mut app, key);
+            super::super::draw_frame(&mut terminal, &mut app).unwrap();
+            scrolled |= app.prepare.offset() != offset;
+            let (backend, r) = (terminal.backend(), app.areas.prepare);
+            let to = app.prepare.selected();
+            let now = backend.cursor_position();
+            assert_ne!(now, at, "80x{h} {key} from {from:?} to {to:?}: the cursor stayed\n{backend}");
+            let left: String = (r.x + 1..r.right() - 1).map(|x| backend.buffer()[(x, at.y)].symbol()).collect();
+            assert!(
+                !left.trim().is_empty(),
+                "80x{h} {key} from {from:?} to {to:?}: emptied the line it left\n{backend}"
+            );
+            at = now;
+        }
+        assert!(scrolled, "80x{h}: the list never scrolled");
     }
-    assert!(scrolled, "the list never scrolled at 80x24");
 }
 
 /// Every line of every step, at any width and scrolled anywhere, is that step's to a click.

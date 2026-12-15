@@ -202,6 +202,8 @@ pub struct States {
     spans: Vec<Vec<Span<'static>>>,
     /// Each step's help as last clipped (see [`Clipped`]).
     clipped: Vec<Clipped>,
+    /// The list's line the last frame put the cursor on, for [`turn_page`].
+    cursor: Option<usize>,
 }
 
 /// What a step does (and why it can't run), the room it had and what of it was shown. Clipping
@@ -335,7 +337,7 @@ pub fn draw(f: &mut Frame, app: &mut App, area: Rect) {
         // The jobs that need the Library's search or list are in the commands.
         .title_bottom(Line::styled(keys.more.as_str(), faint()).right_aligned());
     let inner = frame.inner(area);
-    turn_page(&mut app.prepare, &heights, usize::from(inner.height));
+    turn_page(&mut app.prepare, &heights, usize::from(inner.height), states.cursor);
     let list = List::new(items)
         .block(frame)
         .highlight_style(theme::selected())
@@ -349,20 +351,38 @@ pub fn draw(f: &mut Frame, app: &mut App, area: Rect) {
         let y = inner.y.saturating_add(u16::try_from(above).ok()?);
         (y < inner.bottom()).then_some(Position { x: inner.x, y })
     });
+    app.prepare_states.cursor = app.areas.focus.map(|at| usize::from(at.y - inner.y));
 }
 
 /// Brings the step selected into view a page at a time: down past the list's bottom it comes in
 /// at the top, up past its top at the bottom. ratatui's list scrolls only as far as the step, which
 /// keeps each step after the first on the same screen line, so the hidden cursor stays in the same
 /// cell and VoiceOver in Terminal, which reads a line when the cursor moves to it, says nothing.
-fn turn_page(state: &mut ListState, heights: &[usize], room: usize) {
+/// Nor may the page put the step on the line the cursor was on (`was`) or leave that line empty,
+/// as the last page can: VoiceOver then reads out the text wiped from under it. The fullest page
+/// that avoids both is taken instead.
+fn turn_page(state: &mut ListState, heights: &[usize], room: usize, was: Option<usize>) {
     let Some(i) = state.selected().filter(|&i| i < heights.len()) else { return };
     let height = |from: usize| heights[from..=i].iter().sum::<usize>();
-    if i < state.offset() {
-        *state.offset_mut() = (0..i).find(|&top| height(top) <= room).unwrap_or(i);
+    let fullest = (0..i).find(|&top| height(top) <= room).unwrap_or(i);
+    let turned = if i < state.offset() {
+        fullest
     } else if height(state.offset()) > room {
-        *state.offset_mut() = i;
-    }
+        i
+    } else {
+        return;
+    };
+    // On the page from `top`: the line the step selected starts on, and how many lines it fills.
+    let line = |top: usize| heights[top..i].iter().sum::<usize>();
+    let filled = |top: usize| {
+        let sums = heights[top..].iter().scan(0, |sum, h| {
+            *sum += h;
+            Some(*sum)
+        });
+        sums.take_while(|&s| s <= room).last().unwrap_or(0)
+    };
+    let moves = |&top: &usize| was.is_none_or(|w| line(top) != w && w < filled(top));
+    *state.offset_mut() = std::iter::once(turned).chain(fullest..=i).find(moves).unwrap_or(turned);
 }
 
 #[cfg(test)]

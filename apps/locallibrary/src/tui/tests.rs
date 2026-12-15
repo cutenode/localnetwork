@@ -164,3 +164,44 @@ fn the_cursor_falls_back_to_the_views_tab() {
         assert_eq!(Some(backend.cursor_position()), tab, "{view:?}\n{backend}");
     }
 }
+
+/// A frame goes out in one write that ends with the cursor on the row with focus. Written a flush
+/// at a time, Terminal showed the cursor where the frame's drawing left it, at the end of the
+/// footer's new hints after the first key, and VoiceOver read those out instead of the step.
+#[test]
+fn a_frame_goes_out_in_one_write() {
+    use self::app::View;
+    use self::app::testing::{blank, press};
+
+    /// Each write, apart.
+    #[derive(Clone, Default)]
+    struct Writes(std::sync::Arc<std::sync::Mutex<Vec<Vec<u8>>>>);
+
+    impl Write for Writes {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().push(bytes.to_vec());
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    let (mut app, _dir) = blank(View::Prepare);
+    let writes = Writes::default();
+    let backend = CrosstermBackend::new(FrameWriter::new(writes.clone()));
+    let viewport = ratatui::Viewport::Fixed(ratatui::layout::Rect::new(0, 0, 80, 24));
+    let mut terminal = ratatui::Terminal::with_options(backend, ratatui::TerminalOptions { viewport }).unwrap();
+    for key in ["", "j"] {
+        press(&mut app, key);
+        writes.0.lock().unwrap().clear();
+        draw_synchronized(&mut terminal, &mut app).unwrap();
+        let sent = writes.0.lock().unwrap();
+        let at = app.areas.focus.unwrap();
+        let end = format!("\x1b[{};{}H\x1b[?2026l", at.y + 1, at.x + 1);
+        assert_eq!(sent.len(), 1, "{key:?}: {} writes", sent.len());
+        let frame = String::from_utf8_lossy(&sent[0]);
+        assert!(frame.starts_with("\x1b[?2026h") && frame.ends_with(&end), "{key:?}: {frame:?}");
+    }
+}
