@@ -42,7 +42,6 @@ export function showOf(
 		record: {
 			performer: performer.uri,
 			event: { uri: `at://${did}/community.lexicon.calendar.event/${rkey}`, cid: 'e' },
-			...event,
 			createdAt: '2026-10-01T00:00:00Z'
 		},
 		event,

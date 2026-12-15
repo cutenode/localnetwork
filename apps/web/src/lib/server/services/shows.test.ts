@@ -202,7 +202,7 @@ describe('shows and follows', () => {
 			return { rkey, showCid: values?.showCid ?? '', eventCid: values?.eventCid || null };
 		};
 
-		it("announces a calendar event in the DJ's repo, and a show copying it that listings find", async () => {
+		it("announces a calendar event in the DJ's repo, and a show pointing at it that listings find", async () => {
 			const ref = await t.shows.save(await t.viewer(DJ), dj, input());
 
 			const event = record(DJ, CALENDAR_EVENT, ref.uri);
@@ -222,16 +222,12 @@ describe('shows and follows', () => {
 			});
 
 			const eventRef = t.net.records.get(`${DJ}|${CALENDAR_EVENT}|${ref.uri.split('/').at(-1)}`)!;
-			expect(record(DJ, COLLECTION.show, ref.uri)).toMatchObject({
+			// The show only ties the event to the performer; listings read the rest from the event.
+			expect(record(DJ, COLLECTION.show, ref.uri)).toEqual({
+				$type: COLLECTION.show,
 				performer: dj,
 				event: { uri: eventRef.uri, cid: eventRef.cid },
-				name: 'Tidal Hours',
-				startsAt: event?.startsAt,
-				endsAt: event?.endsAt,
-				venue: 'Halle Nord',
-				location: { city: 'Berlin', country: 'DE', ...BERLIN },
-				status: EVENT_STATUS.scheduled,
-				tickets: 'https://tickets.example/tidal'
+				createdAt: expect.any(String)
 			});
 
 			const [listed] = await t.shows.forPerformer(dj);
@@ -259,14 +255,6 @@ describe('shows and follows', () => {
 		it('writes the event and the show together, so a failed write leaves neither', async () => {
 			t.net.failWrites(DJ);
 			await expect(t.shows.save(await t.viewer(DJ), dj, input())).rejects.toBeInstanceOf(XRPCError);
-			expect(showsIn(DJ)).toEqual([]);
-		});
-
-		it("checks the show against its lexicon before writing the event, so a show that doesn't fit writes nothing", async () => {
-			// The event's name has no limit; the show's copy of it does.
-			const long = input({ name: 'x'.repeat(121) });
-
-			await expect(t.shows.save(await t.viewer(DJ), dj, long)).rejects.toThrow(/Invalid computer.localnetwork.show/);
 			expect(showsIn(DJ)).toEqual([]);
 		});
 
@@ -307,7 +295,7 @@ describe('shows and follows', () => {
 			).rejects.toBeInstanceOf(NotFoundError);
 		});
 
-		it('spots an event another app changed, and re-copies it when edited, keeping what the other app added', async () => {
+		it('spots an event another app changed, and points the show at its new version when edited, keeping what the other app added', async () => {
 			const me = await t.viewer(DJ);
 			const ref = await t.shows.save(me, dj, input());
 			const rkey = ref.uri.split('/').at(-1)!;
@@ -539,7 +527,7 @@ describe('shows and follows', () => {
 				HappyViewError
 			);
 			await expect(shows.remove(me, dj, rkey)).rejects.toBeInstanceOf(HappyViewError);
-			expect(record(DJ, COLLECTION.show, ref.uri)).toMatchObject({ name: 'Tidal Hours' });
+			expect(record(DJ, CALENDAR_EVENT, ref.uri)).toMatchObject({ name: 'Tidal Hours' });
 			expect(await shows.edited(DJ, listed)).toEqual([]);
 		});
 
@@ -603,7 +591,7 @@ describe('shows and follows', () => {
 			expect((await t.shows.forPerformer(dj)).map((show) => show.event.name)).toEqual(['Written again']);
 
 			// A show the directory holds that its lexicon doesn't allow is neither listed nor opened, though its event reads.
-			const broken = { ...record(DJ, COLLECTION.show, ref.uri), name: '' };
+			const broken = { ...record(DJ, COLLECTION.show, ref.uri), createdAt: 'soon' };
 			const written = record(DJ, CALENDAR_EVENT, ref.uri)!;
 			await t.happyView.seed([
 				{ did: DJ, collection: CALENDAR_EVENT, rkey: 'broken', cid: await recordCid(written), record: written },
