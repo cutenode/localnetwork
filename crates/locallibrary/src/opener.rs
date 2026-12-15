@@ -95,11 +95,13 @@ pub fn copy_url(url: &str) -> Result<()> {
         .stderr(Stdio::null())
         .spawn()
         .map_err(|e| failed(e.to_string()))?;
-    let wrote = child.stdin.take().map(|mut i| i.write_all(url.as_bytes()));
-    match (wrote, child.wait()) {
-        (Some(Err(e)), _) | (_, Err(e)) => Err(failed(e.to_string())),
-        (_, Ok(status)) if !status.success() => Err(failed(status.to_string())),
-        _ => Ok(()),
+    // Dropping stdin after writing ends the tool's input; it's waited for either way.
+    let wrote = child.stdin.take().map_or(Ok(()), |mut i| i.write_all(url.as_bytes()));
+    let status = child.wait().map_err(|e| failed(e.to_string()))?;
+    wrote.map_err(|e| failed(e.to_string()))?;
+    match status.success() {
+        true => Ok(()),
+        false => Err(failed(status.to_string())),
     }
 }
 

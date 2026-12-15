@@ -148,7 +148,8 @@ fn prop_the_opener_gets_exactly_what_was_asked(tc: hegel::TestCase) {
 }
 
 /// With [`NO_OPEN`] set, or [`never_open`] called, nothing is started: an address or a file
-/// fails to open as if there were no opener, and the system's opener is never run.
+/// fails to open, and an address to copy, as if there were no opener or clipboard tool, and the
+/// system's are never run.
 #[cfg(all(unix, debug_assertions))]
 #[test]
 fn a_test_opens_nothing() {
@@ -161,13 +162,17 @@ fn a_test_opens_nothing() {
     // environment while the test runs.
     unsafe { std::env::set_var(NO_OPEN, "1") };
     let by_env = [open_url("https://accounts.google.com/o/oauth2/v2/auth"), open_file(&file)];
+    let copied_by_env = copy_url("https://bsky.app/");
     unsafe { std::env::remove_var(NO_OPEN) };
     never_open();
     let by_call = [open_url("https://accounts.google.com/o/oauth2/v2/auth"), open_file(&file)];
+    for copied in [copied_by_env, copy_url("https://bsky.app/")] {
+        assert!(copied.is_err_and(|e| e.to_string().ends_with(&format!("not run: {NO_OPEN} is set"))));
+    }
     for opened in by_env.iter().chain(&by_call) {
         assert_eq!(opened.as_ref().map_err(ToString::to_string), Err(not_run.clone()));
     }
-    assert!(fake.calls().is_empty(), "the opener was run: {:?}", fake.calls());
+    assert!(fake.calls().is_empty(), "a tool was run: {:?}", fake.calls());
 }
 
 /// With no opener on the system, opening an address or a file fails naming the opener and why it
@@ -191,4 +196,51 @@ fn prop_a_missing_opener_is_named(tc: hegel::TestCase) {
         Err(Error::External { command, message }) => assert_eq!((command.as_str(), message), (program, not_found)),
         other => panic!("{other:?}"),
     }
+}
+
+/// Copying an address puts exactly what the browser would get on the clipboard, through the
+/// system's tool (on Linux, wl-copy under Wayland and xclip otherwise); a tool that fails, or isn't
+/// there, is named. Anything but a public `https:` address isn't copied.
+#[cfg(unix)]
+#[hegel::test(test_cases = 20)]
+fn prop_copying_puts_exactly_the_address_on_the_clipboard(tc: hegel::TestCase) {
+    use hegel::generators as gs;
+    let fake = FakeTools::new();
+    let wayland = tc.draw(gs::booleans());
+    // SAFETY: as in FakeTools::new.
+    unsafe {
+        match wayland {
+            true => std::env::set_var("WAYLAND_DISPLAY", "wayland-0"),
+            false => std::env::remove_var("WAYLAND_DISPLAY"),
+        }
+    }
+    let (program, args) = match (cfg!(target_os = "macos"), wayland) {
+        (true, _) => ("pbcopy", ""),
+        (false, true) => ("wl-copy", ""),
+        (false, false) => ("xclip", "-selection clipboard"),
+    };
+    let name: String = tc.draw(gs::text().alphabet("ab'\u{e9}").min_size(1).max_size(8));
+    let url = format!("https://bsky.app/{name}");
+    // Shell builtins only: PATH holds nothing but the fake tools.
+    let keep =
+        r#"printf %s "$*" > "$d/args"; while IFS= read -r l || [ -n "$l" ]; do printf %s "$l"; done > "$d/clip""#;
+    let outcome = tc.draw(gs::sampled_from(vec!["copies", "fails", "missing"]));
+    match outcome {
+        "copies" => fake.script(program, keep),
+        "fails" => fake.script(program, &format!("{keep}\nexit 1")),
+        _ => {}
+    }
+    let read = |f: &str| std::fs::read_to_string(fake.dir().join(f)).unwrap();
+    match (outcome, copy_url(&url)) {
+        ("copies", Ok(())) => assert_eq!((read("clip"), read("args")), (web_address(&url).unwrap(), args.into())),
+        ("fails", Err(Error::External { command, message })) => {
+            assert!(command == program && message.contains("exit status: 1"), "{command}: {message}")
+        }
+        // ENOENT, as the system says it.
+        ("missing", Err(Error::External { command, message })) => {
+            assert_eq!((command.as_str(), message), (program, std::io::Error::from_raw_os_error(2).to_string()))
+        }
+        (outcome, copied) => panic!("{outcome}: {copied:?}"),
+    }
+    assert!(matches!(copy_url("http://bsky.app/"), Err(Error::Invalid(_))));
 }
