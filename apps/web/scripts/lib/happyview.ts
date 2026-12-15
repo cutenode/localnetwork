@@ -1,8 +1,6 @@
 import { execFile } from 'node:child_process';
 import { createHmac, randomBytes } from 'node:crypto';
-import { once } from 'node:events';
 import { chmod, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { type AddressInfo, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -66,12 +64,6 @@ const SOCKET_MOUNT = '/var/run/postgresql';
 /** What HappyView logs (at info) once its port is bound. */
 const LISTENING = 'HappyView is listening';
 
-/** How HappyView's bind error ends when another process holds the port. */
-const PORT_TAKEN = 'Address already in use';
-
-/** How many ports HappyView tries, each found taken, before giving up. */
-const PORT_ATTEMPTS = 3;
-
 const execFileAsync = promisify(execFile);
 
 export type HappyView = { url: string; apiKey: string; stop(): Promise<void> };
@@ -101,7 +93,6 @@ export async function startHappyView(options: {
 	const jetstream = await startJetstream(options);
 	const sockets = await mkdtemp(join(tmpdir(), 'happyview-postgres-'));
 	const sessionSecret = randomBytes(32).toString('hex');
-	const tokenEncryptionKey = randomBytes(32).toString('base64');
 	const databasePassword = randomBytes(16).toString('hex');
 	const containers: StartedTestContainer[] = [];
 
@@ -112,11 +103,14 @@ export async function startHappyView(options: {
 		await rm(sockets, { recursive: true, force: true });
 	};
 
-	const env = (port: number) => ({
+	const env = {
 		DATABASE_URL: `postgres://happyview:${databasePassword}@localhost/happyview?host=${SOCKET_MOUNT}`,
-		PUBLIC_URL: `http://127.0.0.1:${port}`,
+		// No port: it isn't known until HappyView binds one. HappyView matches requests to its domain by host alone, and
+		// only parts nothing here sets up read the port: dashboard OAuth sign-in, a did:web service identity, tickets.
+		PUBLIC_URL: 'http://127.0.0.1',
 		HOST: '127.0.0.1',
-		PORT: String(port),
+		// The kernel picks a free port and binds it in one step, so no other process can take it first (`listeningPort`).
+		PORT: '0',
 		PLC_URL: options.plcUrl,
 		// Only network-wide backfills ask the relay; targeted ones (with a DID) read the PDS.
 		RELAY_URL: options.pdsUrl,
@@ -129,11 +123,10 @@ export async function startHappyView(options: {
 		// Nothing installs from the registry here, so HappyView never needs to read it.
 		PLUGIN_REGISTRY_URL: 'off',
 		SESSION_SECRET: sessionSecret,
-		// The same for every port tried, since each HappyView boots on the database the one before set up.
-		TOKEN_ENCRYPTION_KEY: tokenEncryptionKey,
+		TOKEN_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
 		// run.rs's info line saying it's listening is what `listening` waits for.
 		RUST_LOG: 'warn,happyview::run=info'
-	});
+	};
 
 	try {
 		// Postgres's own user writes the socket here.
@@ -161,35 +154,24 @@ export async function startHappyView(options: {
 		await writeFile(staged, project.config);
 		await rename(staged, PROJECT_CONFIG);
 
-		let url = '';
+		const happyView = await new GenericContainer(IMAGE)
+			.withNetworkMode('host')
+			.withBindMounts([
+				{ source: PLUGIN_CACHE, target: '/plugins', mode: 'ro' },
+				{ source: PROJECT, target: PROJECT_MOUNT, mode: 'ro' },
+				{ source: PROJECT_CONFIG, target: `${PROJECT_MOUNT}/happyview.toml`, mode: 'ro' },
+				{ source: sockets, target: SOCKET_MOUNT }
+			])
+			.withEnvironment(env)
+			.start();
 
-		for (let attempt = 1; !url; attempt++) {
-			const port = await freePort();
+		containers.push(happyView);
 
-			const happyView = await new GenericContainer(IMAGE)
-				.withNetworkMode('host')
-				.withBindMounts([
-					{ source: PLUGIN_CACHE, target: '/plugins', mode: 'ro' },
-					{ source: PROJECT, target: PROJECT_MOUNT, mode: 'ro' },
-					{ source: PROJECT_CONFIG, target: `${PROJECT_MOUNT}/happyview.toml`, mode: 'ro' },
-					{ source: sockets, target: SOCKET_MOUNT }
-				])
-				.withEnvironment(env(port))
-				.start();
+		await listening(happyView);
 
-			containers.push(happyView);
-
-			if (!(await listening(happyView))) {
-				if (attempt === PORT_ATTEMPTS) throw new Error(`HappyView found ${PORT_ATTEMPTS} ports taken in a row`);
-				await containers.pop()?.stop();
-				continue;
-			}
-
-			url = `http://127.0.0.1:${port}`;
-			// The port is this HappyView's now, so what answers is it. Docker on a Mac (OrbStack) forwards the port to
-			// this side a moment after HappyView binds it.
-			await waitForHealth(`${url}/health`, happyView.getId());
-		}
+		const url = `http://127.0.0.1:${await listeningPort(happyView)}`;
+		// Docker on a Mac (OrbStack) forwards the port to this side a moment after HappyView binds it.
+		await waitForHealth(`${url}/health`, happyView.getId());
 
 		const admin = await adminSession(url, sessionSecret);
 
@@ -333,22 +315,16 @@ export async function waitForHealth(url: string, id: string): Promise<void> {
 }
 
 /**
- * Reads the container's output until HappyView says it's listening (true) or that another process took its port
- * (false), which can happen in the seconds between `freePort` closing it and HappyView binding it. HappyView can't bind
- * port 0 and say what it got, since PUBLIC_URL needs the number first, or take a bound socket, so a taken port gets
- * another try. Throws with the last lines of output when HappyView exits or takes over 30s first.
+ * Reads the container's output until HappyView says it's listening. Throws with the last lines of output when HappyView
+ * exits or takes over 30s first.
  */
-async function listening(container: StartedTestContainer): Promise<boolean> {
+async function listening(container: StartedTestContainer): Promise<void> {
 	const output = await container.logs();
 	const lines = createInterface({ input: output });
 	const timeout = setTimeout(() => lines.close(), 30_000);
 
 	try {
-		for await (const line of lines) {
-			if (line.includes(LISTENING)) return true;
-
-			if (line.includes(PORT_TAKEN)) return false;
-		}
+		for await (const line of lines) if (line.includes(LISTENING)) return;
 	} finally {
 		clearTimeout(timeout);
 		output.destroy();
@@ -357,15 +333,27 @@ async function listening(container: StartedTestContainer): Promise<boolean> {
 	throw new Error(`HappyView did not listen within 30s:\n${await docker('logs', '--tail', '20', container.getId())}`);
 }
 
-/** A port nothing listens on right now, though another process can take it once this closes it. */
-async function freePort(): Promise<number> {
-	const server = createServer().listen(0, '127.0.0.1');
-	await once(server, 'listening');
-	// SAFETY: a server listening on a TCP port reports an AddressInfo.
-	const { port } = server.address() as AddressInfo;
-	server.close();
+/**
+ * The port HappyView listens on. It binds port 0 and logs only the address it was given (run.rs), so this reads its
+ * listening socket from /proc: the one TCP socket in LISTEN state whose inode is among HappyView's (pid 1's) open files.
+ */
+async function listeningPort(container: StartedTestContainer): Promise<number> {
+	const { output, exitCode } = await container.exec(['sh', '-c', 'readlink /proc/1/fd/*; cat /proc/net/tcp']);
 
-	return port;
+	if (exitCode !== 0) throw new Error(`Reading HappyView's sockets failed:\n${output}`);
+
+	const inodes = new Set([...output.matchAll(/^socket:\[(\d+)\]$/gm)].map(([, inode]) => inode));
+
+	// /proc/net/tcp's columns: slot, local address (hex IP:port), remote address, state (0A is LISTEN), ..., inode.
+	const ports = output
+		.split('\n')
+		.map((line) => line.trim().split(/\s+/))
+		.filter((columns) => columns[3] === '0A' && inodes.has(columns[9]))
+		.map((columns) => Number.parseInt(columns[1].split(':')[1], 16));
+
+	if (ports.length !== 1) throw new Error(`HappyView listens on ${ports.length} ports, not 1:\n${output}`);
+
+	return ports[0];
 }
 
 /**
