@@ -655,7 +655,7 @@ fn a_destination_warns_of_an_account_signing_itself_out_soon() {
     let warned = "! the Mock account a@mock.example signs itself out on ";
     let (code, out, err) = m.run(&COPY);
     assert_eq!(code, 0, "{err}");
-    assert!(out.contains(warned) && out.contains(" (1 days)\n"), "{out}");
+    assert!(out.contains(warned) && out.contains(" (1 day)\n"), "{out}");
     assert!(!err.contains("Sign in again now?"), "asked without a terminal: {err}");
     let (code, out, err) = m.typed(&COPY, "y\n", "a");
     assert_eq!(code, 0, "{err}");
@@ -1140,7 +1140,7 @@ fn prop_every_account_command_says_in_words_what_it_answers_as_json(tc: TestCase
             Lasting::Refreshed => "signed in, refreshed on its own".to_string(),
             Lasting::RunsOut => {
                 assert!((at - then - chrono::Duration::seconds(129_600)).num_seconds().abs() < 60, "{one}");
-                format!("signed in, refreshed on its own · signs itself out on {} (1 days)", day(at))
+                format!("signed in, refreshed on its own · signs itself out on {} (1 day)", day(at))
             }
             Lasting::Hour => {
                 assert_eq!(signs_out, time("expires"), "{one}");

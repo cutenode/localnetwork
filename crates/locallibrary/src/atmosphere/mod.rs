@@ -640,13 +640,21 @@ pub fn cancel_login(id: &str) -> bool {
     PENDING.lock().unwrap().remove(id).is_some()
 }
 
+/// What a sign-in link opened in a second browser comes to.
+const ANOTHER_BROWSER: &str = "the sign-in link was opened in another browser first: approve it there, or sign in \
+                               again and open the new link in just one browser";
+
 fn complete(p: &Pending, q: &CallbackQuery) -> Result<AccountInfo> {
     // A refusal counts only from this sign-in's own redirect (RFC 6749 4.1.2.1), as a code does.
     if !q.state.as_deref().is_some_and(|s| p.oauth.registry.store.expects(s)) {
         return Err(other_attempt());
     }
     if let Some(refusal) = q.refusal() {
-        return Err(Error::Account(refusal));
+        // Bluesky's servers refuse a link opened in a second browser as declined "from another
+        // device". The first may be the default browser, having opened it out of sight.
+        let elsewhere = q.error.as_deref() == Some("access_denied")
+            && q.error_description.as_deref().is_some_and(|d| d.contains("another device"));
+        return Err(Error::Account(if elsewhere { ANOTHER_BROWSER.into() } else { refusal }));
     }
     let code =
         q.code.as_deref().ok_or_else(|| Error::Account("the browser came back without a sign-in code".into()))?;

@@ -318,8 +318,14 @@ impl App {
             let item = Item { unavailable: m.unavailable, words: words.into(), ..Item::new(m.label, in_menu.clone()) };
             named.then_some((Act::Edit(m.action), item))
         });
+        // Near a session's end, "sign in/out" signs in again: signing out is its own entry then.
+        let sign_out = self.profile.account.sign_out_too().filter(|_| self.view == View::Profile);
+        let sign_out = sign_out.map(|name| {
+            (Act::ProfileSignOut, Item { words: "log out, logout".into(), ..Item::new(name, in_menu.clone()) })
+        });
         let acts = commands_in(self.view, &keymap::scopes(self))
             .into_iter()
+            .chain(sign_out)
             .chain(super::looks::items())
             .chain(super::choices::items())
             .chain(edits)
@@ -361,11 +367,17 @@ impl App {
         let skipped =
             [Act::Activate, Act::PaneActions, Act::MixForget, Act::MixPlay, Act::MixTrack(true), Act::MixTrack(false)];
         let own = mine().filter(|b| !b.name.is_empty() && !skipped.contains(&b.act)).map(|b| b.act);
-        let acts: Vec<Act> = if scope == Scope::Prepare { prepare::jobs().to_vec() } else { own.collect() };
+        let mut acts: Vec<Act> = if scope == Scope::Prepare { prepare::jobs().to_vec() } else { own.collect() };
+        // Near a session's end, sign in/out signs in again: signing out goes beside it.
+        let sign_out = self.profile.account.sign_out_too();
+        if let Some(at) = acts.iter().position(|a| *a == Act::ProfileAccount).filter(|_| sign_out.is_some()) {
+            acts.insert(at + 1, Act::ProfileSignOut);
+        }
         let letters = keymap::menu_letters(&acts);
         let named = acts.into_iter().zip(letters).map(|(act, letter)| {
             let name = match act {
                 Act::ProfileAccount => self.profile.account.action(),
+                Act::ProfileSignOut => sign_out.clone().unwrap_or_default(),
                 _ => keymap::name(act).to_string(),
             };
             (act, Item { unavailable: self.unavailable(act), ..Item::new(name, letter) })

@@ -481,6 +481,10 @@ pub enum Act {
     ProfileWrite,
     ProfileRounding,
     ProfileAccount,
+    /// Sign out of the Atmosphere account in the last days of its session, or once it has ended,
+    /// when [`Act::ProfileAccount`] signs it in again (from the view's actions menu and the palette,
+    /// never a key of its own).
+    ProfileSignOut,
     // Mixes
     MixOpen,
     MixZoom,
@@ -704,8 +708,8 @@ use Scope as S;
 /// Sign in/out in the Profile view (in `e` there, or `:`): signing in to the Atmosphere account and out.
 #[cfg(feature = "account")]
 #[rustfmt::skip]
-const ACCOUNT_KEY: Binding = key(S::Profile, &[], "", A::ProfileAccount, "sign in to your Atmosphere account (or out)", "sign in with your Atmosphere account (the one for Bluesky and other AT Protocol apps; alpha); signed in, sign out (asks first)", G::Profile)
-    .label("sign in/out").words("log in, logout, bluesky");
+const ACCOUNT_KEY: Binding = key(S::Profile, &[], "", A::ProfileAccount, "sign in to your Atmosphere account (or out)", "sign in with your Atmosphere account (the one for Bluesky and other AT Protocol apps; alpha); signed in, sign out or in again; while the browser is waited on, copy the sign-in link", G::Profile)
+    .label("sign in/out").words("log in, logout, bluesky, copy link, sign-in link");
 
 /// Built without the account (the `account` feature), it only says so.
 #[cfg(not(feature = "account"))]
@@ -1026,6 +1030,7 @@ pub static KEYMAP: &[Binding] = &[
     key(S::Actions, &[K::Ch('#')], "", A::ProfileRounding, "", "", G::Dialogs),
     key(S::Actions, &[K::Ch('w')], "", A::ProfileWrite, "", "", G::Dialogs),
     key(S::Actions, &[K::Ch('l')], "", A::ProfileAccount, "", "", G::Dialogs),
+    key(S::Actions, &[K::Ch('n')], "", A::ProfileSignOut, "", "", G::Dialogs),
     key(S::Actions, &[K::Ch('f')], "", A::MixOpen, "", "", G::Dialogs),
     key(S::Actions, &[K::Ch('z')], "", A::MixZoom, "", "", G::Dialogs),
     key(S::Actions, &[K::Ch('o')], "", A::MixGoTo, "", "", G::Dialogs),

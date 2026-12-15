@@ -411,6 +411,8 @@ stateDiagram-v2
     state "Waiting for the browser" as Waiting
     state "Signing out" as SigningOut
     state "Signed in" as In
+    state "Session ending or ended" as Ending
+    state "Signing in again" as Again
     state "Signed out" as Out
     [*] --> Out
     [*] --> In: an account saved
@@ -418,11 +420,18 @@ stateDiagram-v2
     Out --> Typing: sign in, from the empty library or the palette
     Typing --> Out: esc
     Typing --> Starting: enter
+    In --> Ending: two days left, or past its end
+    Ending --> Again: sign in/out, as the same account by its DID, keeping its scopes
+    Ending --> SigningOut: sign out of @handle, in e or the palette, then yes
+    Again --> Again: sign in/out copies the link
+    Again --> In: the browser came back
+    Again --> Ending: esc, a cancel in the jobs list, or it failed
     Starting --> Waiting: the browser was sent
     Starting --> Out: esc, a cancel in the jobs list, or it failed
+    Waiting --> Waiting: sign in/out copies the link
     Waiting --> In: the browser came back
     Waiting --> Out: esc, a cancel in the jobs list, or it failed
-    In --> SigningOut: sign in/out twice within a few seconds
+    In --> SigningOut: sign in/out, then yes
     SigningOut --> Out: done
     SigningOut --> In: it failed
 ```

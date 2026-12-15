@@ -120,7 +120,7 @@ stateDiagram-v2
     Soon --> Waiting: sign in again
     Soon --> Expired: 14 days since sign-in
     Expired --> Waiting: sign in again
-    In --> Out: account logout, or the server ended it, found on next use
+    In --> Out: account logout, the player's sign out, or the server ended it, found on next use
     Soon --> Out: the same
     Expired --> Out: the same
 ```
