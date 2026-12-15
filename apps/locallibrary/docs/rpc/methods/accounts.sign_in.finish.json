@@ -1,0 +1,12 @@
+{
+  "name": "accounts.sign_in.finish",
+  "kind": "immediate",
+  "long_running": true,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/FinishSignIn"
+  },
+  "result": {
+    "$ref": "#/$defs/AccountSignedIn"
+  }
+}

@@ -20,7 +20,8 @@ export interface Step {
 }
 
 interface Action {
-	inputs: Record<string, { default?: string }>;
+	// An action without inputs leaves the key out.
+	inputs?: Record<string, { default?: string }>;
 	runs: { steps: Step[] };
 }
 
@@ -77,7 +78,7 @@ function bash(run: string, env: Context): Context {
 }
 
 function action(uses: string, inputs: Context, env: Context, context: Context): Context {
-	const { inputs: declared, runs } = load<Action>(join(uses, 'action.yml'));
+	const { inputs: declared = {}, runs } = load<Action>(join(uses, 'action.yml'));
 
 	const own = Object.fromEntries(
 		Object.entries(declared).map(([name, input]) => [`inputs.${name}`, inputs[name] ?? input.default])
@@ -111,8 +112,10 @@ export function runSteps(steps: Step[], env: Context, context: Context) {
 
 /**
  * A folder for PATH with a stand-in for gh: `issue list`, `issue view` and `run view` print the ISSUES,
- * VIEW and RUN_VIEW variables, and every other call is written to the CALLS file, one JSON array of
- * arguments a line, which `calls` reads back. `more` adds other stand-ins, by name.
+ * VIEW and RUN_VIEW variables, `api <endpoint>` prints that endpoint's answer from the API variable (a
+ * JSON object by endpoint) and fails for one it doesn't have, and every other call is written to the
+ * CALLS file, one JSON array of arguments a line, which `calls` reads back. `more` adds other stand-ins,
+ * by name.
  */
 export function standIns(more: Record<string, string> = {}) {
 	const bin = mkdtempSync(join(tmpdir(), 'stand-ins-'));
@@ -125,6 +128,11 @@ export function standIns(more: Record<string, string> = {}) {
 			'const answers = { "issue list": "ISSUES", "issue view": "VIEW", "run view": "RUN_VIEW" };',
 			'const answer = answers[args.slice(0, 2).join(" ")];',
 			'if (answer) process.stdout.write(process.env[answer]);',
+			'else if (args[0] === "api") {',
+			'  const found = JSON.parse(process.env.API ?? "{}")[args[1]];',
+			'  if (found === undefined) process.exit(1);',
+			'  process.stdout.write(JSON.stringify(found));',
+			'}',
 			"else require('node:fs').appendFileSync(process.env.CALLS, JSON.stringify(args) + '\\n');",
 			''
 		].join('\n'),

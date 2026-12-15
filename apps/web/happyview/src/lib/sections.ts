@@ -1,13 +1,22 @@
 // Checks for the sections (computer.localnetwork.section.defs) the directory reads of a profile.
-import { type Fields, isFee, isInteger, isList, isObject, isString, isStrings, optional } from './records';
+import { byteLength } from './checks';
+import { type Fields, isFee, isInteger, isList, isObject, isString, isStrings, optional, text } from './records';
 
+/** A check for an integer from `min` to `max`. */
+const between = (min: number, max: number) => (value: Json) => isInteger(value) && value >= min && value <= max;
+
+/**
+ * A location within computer.localnetwork.defs#location's byte and number bounds, since the queries hand it on as
+ * written: the profile in every performer view, and its city and country in getStats' places.
+ */
 const isLocation = (value: Json | undefined) =>
 	isObject(value) &&
-	isString(value.city) &&
+	Boolean(text(value.city, 1000)) &&
 	isString(value.country) &&
-	optional(isString, value.region) &&
-	optional(isInteger, value.latE6) &&
-	optional(isInteger, value.lngE6);
+	byteLength(value.country) === 2 &&
+	optional((region) => text(region, 1000) !== undefined, value.region) &&
+	optional(between(-90_000_000, 90_000_000), value.latE6) &&
+	optional(between(-180_000_000, 180_000_000), value.lngE6);
 
 /** As promoter cities are checked: each a location. */
 export const isLocations = isList(isLocation);
@@ -26,7 +35,10 @@ const hasIntegers =
 	(value: Json | undefined) =>
 		isObject(value) && fields.every((field) => optional(isInteger, value[field]));
 
-/** Why the directory can't read a basics section, or undefined when every field it reads has the type it expects. */
+/**
+ * Why the directory can't read a basics section, or undefined when every field it reads has the type it expects and
+ * its place fits its lexicon.
+ */
 export function basicsProblem(basics: Json | undefined): string | undefined {
 	if (!(isObject(basics) && isString(basics.name))) return 'no basics.name';
 

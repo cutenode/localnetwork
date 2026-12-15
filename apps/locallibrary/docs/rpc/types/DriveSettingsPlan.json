@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "root": {
+      "type": "string"
+    },
+    "changes": {
+      "$ref": "#/$defs/ApplyReport"
+    }
+  },
+  "required": [
+    "drive",
+    "root",
+    "changes"
+  ]
+}

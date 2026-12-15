@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "path": {
+      "type": "string"
+    },
+    "report": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The mix report kept in the store for it (`mix.reports.get`)."
+    }
+  },
+  "required": [
+    "path"
+  ],
+  "description": "A recording of a set."
+}

@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "properties": {
+    "tracks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/AnalysedTrack"
+      },
+      "description": "In the order asked for."
+    },
+    "missing": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "format": "uint32",
+        "minimum": 0
+      },
+      "description": "Ids the library doesn't have."
+    }
+  },
+  "required": [
+    "tracks",
+    "missing"
+  ]
+}

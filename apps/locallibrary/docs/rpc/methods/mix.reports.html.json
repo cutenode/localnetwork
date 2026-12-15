@@ -1,0 +1,12 @@
+{
+  "name": "mix.reports.html",
+  "kind": "immediate",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/ReportHtml"
+  },
+  "result": {
+    "$ref": "#/$defs/ReportPage"
+  }
+}

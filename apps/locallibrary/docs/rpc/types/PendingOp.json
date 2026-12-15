@@ -1,0 +1,38 @@
+{
+  "type": "object",
+  "properties": {
+    "op": {
+      "$ref": "#/$defs/LineageOp"
+    },
+    "started": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "description": {
+      "type": "string"
+    },
+    "backup": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The backup it made before changing anything: putting it back takes it back."
+    },
+    "player": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DbIdentity"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The player name and colour the drive had before a sync, push or pack replaced its\n`exportLibrary.db`, put back once it's done (see [`crate::player::stash`])."
+    }
+  },
+  "required": [
+    "op",
+    "started",
+    "description"
+  ]
+}

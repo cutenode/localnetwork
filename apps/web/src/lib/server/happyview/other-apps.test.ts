@@ -45,7 +45,7 @@ async function stored(hv: FakeHappyView, uris: string[]): Promise<DirectoryRecor
 
 const values = async (hv: FakeHappyView, uris: string[]) => (await stored(hv, uris)).map((record) => record.value);
 
-/** A Local Network profile for `did`. */
+/** `did`'s Local Network profile; resolves to its URI, the DJ's performer URI. */
 const writeProfile = (hv: FakeHappyView, did: string) =>
 	ingest(hv, did, COLLECTION.profile, 'self', {
 		basics: { name: 'Mara' },
@@ -77,7 +77,7 @@ describe('profile record script', () => {
 
 	it("keeps every account's profile as written, at the key self only", async () => {
 		const hv = new FakeHappyView(ROOT);
-		// An ordinary account, with no profile here, no verification and no project, is kept like any other.
+		// An ordinary account, with no profile here, no verification and no listing, is kept like any other.
 		const stranger = await ingest(hv, 'did:plc:stranger', BSKY_PROFILE, 'self', profile);
 		const other = await ingest(hv, DJ, BSKY_PROFILE, 'other', profile);
 

@@ -15,12 +15,14 @@
  * --coverage mutates nothing: each target runs its corpus and seeds once with Jazzer's coverage on, and the share of
  * its bundle they reach goes to fuzz/coverage.json, compared first with what that file held (the numbers of the
  * corpus the run started from, which CI keeps beside it). `--markdown <file>` appends the table to a file (CI's
- * $GITHUB_STEP_SUMMARY) instead of printing it. A figure that fell prints a GitHub warning and doesn't fail the run.
+ * $GITHUB_STEP_SUMMARY) instead of printing it. A figure that fell a tenth of a point or more prints a GitHub warning
+ * and doesn't fail the run. The table and the warnings come from tools/fuzz/compare.ts, as the Rust fuzz report's do.
  */
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { bundleTargets, compareCoverage, type Coverage, type CoverageReport, fuzzTargets } from './lib/fuzz.ts';
+import { drops, table, warning } from '../../../tools/fuzz/compare.ts';
+import { bundleTargets, type Coverage, type CoverageReport, fuzzTargets, METRICS } from './lib/fuzz.ts';
 
 const { values, positionals } = parseArgs({
 	options: {
@@ -96,10 +98,14 @@ for (const target of targets) {
 }
 
 if (values.coverage) {
-	const kept: CoverageReport = existsSync(COVERAGE) ? JSON.parse(readFileSync(COVERAGE, 'utf8')) : {};
-	const { markdown, warnings } = compareCoverage(kept, coverage);
+	const kept: CoverageReport | undefined = existsSync(COVERAGE)
+		? JSON.parse(readFileSync(COVERAGE, 'utf8'))
+		: undefined;
 
-	for (const warning of warnings) console.log(warning);
+	const intro = "Of each target's bundle, what its corpus reaches, in points since the corpus it started from.";
+	const markdown = table(METRICS, coverage, kept, intro).join('\n');
+
+	for (const line of kept ? drops(METRICS, coverage, kept) : []) console.log(warning(line));
 
 	if (values.markdown) appendFileSync(values.markdown, `${markdown}\n`);
 	else console.log(markdown);

@@ -1,0 +1,75 @@
+{
+	"type": "FeatureCollection",
+	"features": [
+		{
+			"type": "Feature",
+			"properties": {
+				"osm_type": "W",
+				"osm_id": 279780209,
+				"osm_key": "amenity",
+				"osm_value": "nightclub",
+				"type": "house",
+				"housenumber": "599",
+				"name": "Elsewhere",
+				"street": "Johnson Avenue",
+				"district": "Brooklyn",
+				"city": "Brooklyn",
+				"state": "NY",
+				"country": "United States",
+				"postcode": "11237",
+				"countrycode": "US",
+				"extent": [-73.9235021, 40.7097427, -73.9230244, 40.7092995]
+			},
+			"geometry": {
+				"type": "Point",
+				"coordinates": [-73.9232355, 40.7094772]
+			}
+		},
+		{
+			"type": "Feature",
+			"properties": {
+				"osm_type": "N",
+				"osm_id": 11102351594,
+				"osm_key": "amenity",
+				"osm_value": "bar",
+				"type": "house",
+				"housenumber": "101",
+				"name": "Elsewhere",
+				"street": "West Worthington Avenue",
+				"district": "South End",
+				"city": "Charlotte",
+				"county": "Mecklenburg",
+				"state": "NC",
+				"country": "United States",
+				"postcode": "28203",
+				"countrycode": "US"
+			},
+			"geometry": {
+				"type": "Point",
+				"coordinates": [-80.8603969, 35.2114695]
+			}
+		},
+		{
+			"type": "Feature",
+			"properties": {
+				"osm_type": "N",
+				"osm_id": 12003166105,
+				"osm_key": "amenity",
+				"osm_value": "bar",
+				"type": "house",
+				"name": "Elsewhere",
+				"street": "Садовая-Каретная улица",
+				"district": "Тверской",
+				"city": "Москва",
+				"state": "Москва",
+				"country": "Россия",
+				"postcode": "127473",
+				"countrycode": "RU"
+			},
+			"geometry": {
+				"type": "Point",
+				"coordinates": [37.6131159, 55.7730776]
+			}
+		}
+	]
+}

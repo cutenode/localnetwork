@@ -96,7 +96,7 @@ Where keys go in the Library view, and what takes them first, in the order it's 
 
 ```mermaid
 flowchart TD
-    first["Taken first, in order: the Keys screen, help ?, messages (in :),<br/>the outputs (in :), a dialog, the search box,<br/>picking a playlist"] --> panes["Panes, tab to move: drive list,<br/>Browse (esc in it goes back a level), tracks, queue, details"]
+    first["Taken first, in order: the Keys screen, help ?, messages (in :),<br/>the outputs (in :), a dialog, the search box,<br/>picking a playlist"] --> panes["Panes, tab to move: drive list,<br/>Browse, tracks (esc in either goes back a level<br/>in Browse; it never quits), queue, details"]
     panes -->|"e, or the right mouse<br/>button but on the drive list"| menu["Menu"]
     panes -->|":"| pick["Pick: the palette"]
     panes -->|"&"| jobs["Jobs: what's running"]
@@ -133,7 +133,7 @@ Source: [`src/tui/jobs.rs`](../../src/tui/jobs.rs), [`src/tui/app/input.rs`](../
 
 ## Deck layout
 
-The Library view's two layouts. In the Deck layout the deck has the screen, as on a CDJ: the digits play hot cues (in Browse over it too; an empty pad sets one, `del` and a pad deletes one) and `enter` plays the pick of what mixes in next. Other views keep the deck strip under them.
+The Library view's two layouts. In the Deck layout the deck has the screen, as on a CDJ: the digits play hot cues (in Browse over it too; an empty pad sets one, shift and a pad, or `del` then a pad, deletes one) and `enter` plays the pick of what mixes in next. Other views keep the deck strip under them.
 
 ```mermaid
 stateDiagram-v2
@@ -145,7 +145,7 @@ stateDiagram-v2
     Panes --> Deck: f
     Deck --> Panes: f or esc
     Deck --> Browse: b, or nothing to open at the first read
-    Browse --> Deck: a track played from the list, or esc
+    Browse --> Deck: a track played from the list,<br/>or esc at the top of Browse
     Browse --> Panes: f
 ```
 
@@ -161,6 +161,7 @@ flowchart TD
     workers["Worker threads: one per job"] -->|"Msg"| channel["Channel, read each tick"]
     opener["Track opener thread:<br/>one file at a time"] -->|"Opened, TrackInfo"| channel
     plugins["Threads reading each plugin"] -->|"Notice, Suggested"| channel
+    loader["Plugin loader thread, at start:<br/>then the services turned on"] -->|"PluginsLoaded"| channel
     stderr["stderr capture thread"] -->|"Log"| channel
     channel --> loop
     loop -->|"spawn"| workers
@@ -188,6 +189,7 @@ sequenceDiagram
     L-->>U: Library, tracks shown at once
     U->>B: Check files, index, sets, replay offer (not for the collection)
     U->>B: My Tags and analyzer fields, when shown
+    Note over U,B: Plugins loaded after the drive opened:<br/>its analyzer fields read then (PluginsLoaded)
     B-->>U: Missing: tracks with no audio file
     B-->>U: Indexed: sort ranks, Browse's groups (counted in its menu)
     B-->>U: Sets: the store's sets
@@ -369,7 +371,7 @@ flowchart TD
     beat -->|"paused, quantize on"| landBeat["On a beat"]
     beat -->|"quantize off"| asked["So many beats from the playhead"]
     pads -->|"a hot cue saved as a loop"| looping["A loop playing"]
-    pads -->|"empty: set there, or del then a pad: deleted"| saved["Drawn at once; written to the drive, or to<br/>rekordbox's collection's master.db (kept to<br/>write later while rekordbox runs); u takes it back"]
+    pads -->|"empty: set there; shift and a pad,<br/>or del then a pad: deleted"| saved["Drawn at once; written to the drive, or to<br/>rekordbox's collection's master.db (kept to<br/>write later while rekordbox runs); u takes it back"]
     loopKey["l"] -->|"the loop the playhead is in, else 4 beats from<br/>the nearest bar (from the playhead, quantize off)"| looping
     active["Playback reaching a loop<br/>rekordbox marked active"] --> looping
     looping -->|"loop halve or double (in :)"| looping
@@ -494,7 +496,8 @@ flowchart TD
     prefs --> export["settings export"]
     key["A key changed, on the Keys screen<br/>or by an import"] --> keybinds["keybinds.json, beside tui.json, at once;<br/>never over one that can't be read"]
     keybinds --> export
-    keybinds -->|"signed in, 2 s after the last change"| record["The account's keybinds record"]
+    keybinds -->|"signed in, 2 s after the last change,<br/>unless taken down"| record["The account's keybinds record"]
+    record -->|"take down your published keys"| off["keybinds.unpublished beside it,<br/>until publish your keys"]
 ```
 
 Source: [`src/tui/state.rs`](../../src/tui/state.rs), [`src/tui/app/saved.rs`](../../src/tui/app/saved.rs), [`src/tui/first_run.rs`](../../src/tui/first_run.rs), [`crates/locallibrary/src/store.rs`](../../../../crates/locallibrary/src/store.rs), [`crates/locallibrary/src/settings/transfer.rs`](../../../../crates/locallibrary/src/settings/transfer.rs), [`src/tui/keybinds.rs`](../../src/tui/keybinds.rs), [`crates/locallibrary/src/keybinds.rs`](../../../../crates/locallibrary/src/keybinds.rs)

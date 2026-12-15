@@ -1,0 +1,31 @@
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "base64": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "base64"
+      ],
+      "additionalProperties": false,
+      "description": "The bands packed (three bytes a column), in base64."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "staged": {
+          "$ref": "#/$defs/Hash"
+        }
+      },
+      "required": [
+        "staged"
+      ],
+      "additionalProperties": false,
+      "description": "Staged on the drive (`.locallibrary/waveforms/<hash>.bands`), by its hash: how the journal\nrecords the others."
+    }
+  ],
+  "description": "A waveform an analysis edit writes: three bands, each column's lows, mids and highs (0-255),\n150 columns a second ([`Bands`]), from which each of the track's waveform tags is worked out."
+}

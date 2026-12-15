@@ -916,7 +916,7 @@ fn joined(values: &Value, sep: &str) -> String {
 /// the type, and its scopes.
 fn echo_accesses(m: &Mock, two: bool) -> Value {
     let (_, answered, _) = m.run(&["--json", "plugin", "access", "echo"]);
-    let answered: Value = serde_json::from_str(&answered).unwrap();
+    let answered = serde_json::from_str::<Value>(&answered).unwrap()["result"].clone();
     let lines: Vec<String> = answered
         .as_array()
         .unwrap()
@@ -1033,9 +1033,9 @@ fn prop_every_account_command_says_in_words_what_it_answers_as_json(tc: TestCase
     // what it provides; an account plugin isn't served.
     let none = "mock: Tests\n  no access: `locallibrary account mock sign-in --for echo` gives it one\n";
     assert_eq!(m.run(&["plugin", "access", "echo"]).1, none);
-    assert_eq!(m.run(&["--json", "plugin", "access", "echo"]).1, "[]\n");
+    assert_eq!(m.run(&["--json", "plugin", "access", "echo"]).1, "{\n  \"schema\": 2,\n  \"result\": []\n}\n");
     assert_eq!(m.run(&["plugin", "access", WITH]).1, format!("{WITH} asks for no accounts.\n"));
-    assert_eq!(m.run(&["--json", "plugin", "access", WITH]).1, "[]\n");
+    assert_eq!(m.run(&["--json", "plugin", "access", WITH]).1, "{\n  \"schema\": 2,\n  \"result\": []\n}\n");
     let (_, info, _) = m.run(&["plugin", "info", WITH]);
     let provides = "  Account type:\n    mock  Mock\n  Scopes:\n    read   read\n    write  write\n    peek   peek\n";
     assert!(info.contains(provides), "{info}");
@@ -1213,7 +1213,7 @@ fn prop_every_account_command_says_in_words_what_it_answers_as_json(tc: TestCase
         true => assert_eq!(report(&out)["account"]["subject"], json!("b"), "{out}"),
         false => assert_eq!(out, format!("✓ Took echo's access to the {} away\n", called(&b))),
     }
-    assert_eq!(m.run(&["--json", "plugin", "access", "echo"]).1, "[]\n");
+    assert_eq!(m.run(&["--json", "plugin", "access", "echo"]).1, "{\n  \"schema\": 2,\n  \"result\": []\n}\n");
 
     #[cfg(unix)]
     {

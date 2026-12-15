@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "properties": {
+    "total": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Tracks matching, before `offset` and `limit`."
+    },
+    "total_duration_secs": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "tracks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Track"
+      }
+    }
+  },
+  "required": [
+    "total",
+    "total_duration_secs",
+    "tracks"
+  ]
+}

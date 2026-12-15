@@ -2,7 +2,7 @@
 	import Monogram from '#lib/ui/Monogram.svelte';
 
 	/**
-	 * A project's or account's photo, or its monogram when there isn't one. Sizes match Monogram's. `2xl` heads a
+	 * An account's or page's photo, or its monogram when there isn't one. Sizes match Monogram's. `2xl` heads a
 	 * profile, party or venue page, as tall as the name, tagline and handle beside it.
 	 */
 	let { src = null, name, size = 'md' }: { src?: string | null; name: string; size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' } = $props();

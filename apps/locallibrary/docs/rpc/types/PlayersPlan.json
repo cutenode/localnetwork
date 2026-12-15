@@ -1,0 +1,40 @@
+{
+  "type": "object",
+  "properties": {
+    "library": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid",
+      "description": "The library they're for; `None` for the default (every library without models of its\nown)."
+    },
+    "library_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "from": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The models remembered now."
+    },
+    "to": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The models remembered after (empty: forgotten)."
+    }
+  },
+  "required": [
+    "library",
+    "library_name",
+    "from",
+    "to"
+  ],
+  "description": "What remembering (or forgetting) player models would change."
+}

@@ -204,7 +204,7 @@ export class BookingService {
 					.values({
 						spaceUri: space,
 						skey,
-						projectUri: performer.uri,
+						performerUri: performer.uri,
 						promoterDid: actor.did,
 						status: 'open',
 						title: input.show.title,
@@ -444,7 +444,7 @@ export class BookingService {
 		if (
 			thread.role === 'promoter' ||
 			thread.status !== 'confirmed' ||
-			thread.projectUri !== input.performerUri ||
+			thread.performerUri !== input.performerUri ||
 			shown?.did !== input.actor.did ||
 			shown.collection !== COLLECTION.show
 		)
@@ -610,7 +610,7 @@ export class BookingService {
 					.values({
 						spaceUri: input.space,
 						skey: ref.skey,
-						projectUri: performerUri,
+						performerUri,
 						promoterDid: author,
 						status: 'open',
 						title: value.show?.title ?? null,
@@ -675,7 +675,7 @@ export class BookingService {
 			const own = kind === 'status' && author === this.core.rootDid;
 
 			// Whatever performer the inquiry named, the root's opening record decides it.
-			if (own && value.performer) update.projectUri = value.performer;
+			if (own && value.performer) update.performerUri = value.performer;
 			await db.updateTable('bookingThread').set(update).where('spaceUri', '=', input.space).execute();
 
 			if (!own) await this.notifyParticipants({ kind, uri: input.uri, author, thread, value });
@@ -799,7 +799,7 @@ export class BookingService {
 				.execute();
 
 			if (participants.length === 0) return;
-			const performer = await this.performers.get(thread.projectUri).catch(() => null);
+			const performer = await this.performers.get(thread.performerUri).catch(() => null);
 
 			// The performer speaks as itself: which of its people wrote stays out (docs/adr/0004).
 			const data = {
@@ -866,7 +866,7 @@ export class BookingService {
 				...thread,
 				withdrawn: thread.status === 'cancelled' && !confirmed.has(thread.space)
 			})),
-			performerCount: new Set(rows.map((row) => row.projectUri)).size,
+			performerCount: new Set(rows.map((row) => row.performerUri)).size,
 			performers: this.performersOf(rows)
 		};
 	}
@@ -1018,14 +1018,14 @@ export class BookingService {
 
 		// Who it's with is all the directory adds, so a thread stays readable without it while it's down.
 		const performers = await unlessOffline(this.core.logger, () =>
-			this.performers.many(rows.map((row) => row.projectUri))
+			this.performers.many(rows.map((row) => row.performerUri))
 		);
 
 		if (!performers) return null;
 
 		return new Map(
 			rows.flatMap((row) => {
-				const performer = performers.get(row.projectUri);
+				const performer = performers.get(row.performerUri);
 
 				return performer ? [[row.spaceUri, performer] as const] : [];
 			})
@@ -1063,7 +1063,7 @@ export class BookingService {
 		const rows = await this.core.db
 			.selectFrom('bookingThread')
 			.innerJoin('bookingEvent', 'bookingEvent.spaceUri', 'bookingThread.spaceUri')
-			.select(['bookingThread.projectUri', 'bookingThread.skey'])
+			.select(['bookingThread.performerUri', 'bookingThread.skey'])
 			.where('bookingThread.promoterDid', '=', actor.did)
 			.where('bookingEvent.authorDid', '=', actor.did)
 			.where('bookingEvent.kind', '=', 'inquiry')
@@ -1072,7 +1072,7 @@ export class BookingService {
 			.execute();
 
 		// Oldest first, so a performer asked twice links to the newest thread.
-		return Object.fromEntries(rows.map((row) => [row.projectUri, row.skey]));
+		return Object.fromEntries(rows.map((row) => [row.performerUri, row.skey]));
 	}
 
 	async bySkey(skey: string): Promise<string | null> {

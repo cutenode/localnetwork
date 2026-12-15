@@ -1,0 +1,40 @@
+{
+  "type": "object",
+  "properties": {
+    "tracks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Track"
+      },
+      "description": "Every track, in the order the export lists them."
+    },
+    "playlists": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Playlist"
+      },
+      "description": "The playlists and folders, each pointing to its folder by `parent_id`:\n[`Library::display_order`] puts them in the order they're shown."
+    },
+    "history_playlists": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Number of history playlists (players record what was played)."
+    },
+    "history": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Playlist"
+      },
+      "description": "The history playlists themselves (and, in OneLibrary, their folders), shaped like\nplaylists.",
+      "default": []
+    }
+  },
+  "required": [
+    "tracks",
+    "playlists",
+    "history_playlists",
+    "history"
+  ],
+  "description": "A rekordbox library as seen on a device export."
+}

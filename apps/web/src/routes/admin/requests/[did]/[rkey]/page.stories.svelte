@@ -1,44 +1,44 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/addon-svelte-csf';
-	import { ada, neon, neonTide, request } from '#lib/testing/requests.ts';
+	import { ada, request } from '#lib/testing/requests.ts';
 	import { light } from '#lib/testing/light.ts';
 	import { desktop, phone } from '#lib/testing/viewports.ts';
 	import ReviewPage from './+page.svelte';
 
-	/**
-	 * The staff review of a change request whose avatar is a type the site won't show, which approval refuses, and of a
-	 * claim on an unclaimed DJ.
-	 */
+	/** The staff review of a request to list a DJ whose profile changed since they asked. */
 	const { Story } = defineMeta({ title: 'Patterns/Request review' });
 
 	const data = {
 		viewer: ada,
 		pendingRequests: 1,
-		request: request('update'),
-		project: neonTide,
-		listing: null,
-		changes: [{ field: 'profile.avatar', after: 'image yuq3pkca' }],
-		detailChanges: [],
-		stale: false,
-		managers: [neon],
+		request: request('list'),
+		listing: {
+			profile: {
+				did: 'did:plc:neon',
+				uri: 'at://did:plc:neon/computer.localnetwork.profile/self',
+				cid: 'bafynow',
+				record: {
+					basics: { name: 'Neon Tide', location: { city: 'Berlin', country: 'DE' } },
+					performer: { tagline: 'Two decks, all night', genres: ['techno', 'electro'] },
+					createdAt: '2026-10-30T00:00:00Z',
+					updatedAt: '2026-10-30T00:00:00Z'
+				},
+				avatarUrl: null
+			},
+			changed: true,
+			listed: false
+		},
 		decided: null,
 		history: [],
 		trail: [],
-		verification: null,
-		avatar: { type: 'image/svg+xml', shown: false },
-		tracklists: []
+		verification: null
 	};
 
 	/** A claim on a DJ a lineup named, with the links the host gave them for staff to check. */
 	const djClaim = {
 		...data,
-		project: null,
-		managers: [],
-		changes: [],
-		avatar: null,
+		listing: null,
 		request: request('claim', {
-			projectUri: null,
-			project: null,
 			performer: {
 				name: 'DJ Ada',
 				path: '/dj/3kada22222222/dj-ada',
@@ -58,9 +58,9 @@
 	};
 </script>
 
-<Story name="Avatar the site can't show" asChild><ReviewPage {data} params={{ did: 'did:plc:dj', rkey: '3kupdate' }} form={null} /></Story>
+<Story name="A DJ to list, changed since" asChild><ReviewPage {data} params={{ did: 'did:plc:dj', rkey: '3klist' }} form={null} /></Story>
 
-<Story name="Avatar the site can't show, on a phone" asChild globals={phone}><ReviewPage {data} params={{ did: 'did:plc:dj', rkey: '3kupdate' }} form={null} /></Story>
+<Story name="A DJ to list, changed since, on a phone" asChild globals={phone}><ReviewPage {data} params={{ did: 'did:plc:dj', rkey: '3klist' }} form={null} /></Story>
 
 <Story name="Claim on a DJ not on Local Network" asChild globals={desktop}><ReviewPage data={djClaim} params={{ did: 'did:plc:dj', rkey: '3kclaim' }} form={null} /></Story>
 

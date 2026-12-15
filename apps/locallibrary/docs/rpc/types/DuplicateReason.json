@@ -1,0 +1,30 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "same_file",
+      "description": "Several database rows for one audio file."
+    },
+    {
+      "type": "string",
+      "const": "same_audio",
+      "description": "Different files with identical audio (with `hash_audio`)."
+    },
+    {
+      "type": "string",
+      "const": "same_recording",
+      "description": "The same recording in another file or encoding (with `by_sound`): their fingerprints line\nup over most of both, and their lengths agree (an extended mix and its radio edit share\nmost of their audio, but not their length)."
+    },
+    {
+      "type": "string",
+      "const": "sync_manager_copy",
+      "description": "rekordbox Sync Manager copies: `Name-1.mp3` or `Name (1).mp3` next to `Name.mp3`, same size."
+    },
+    {
+      "type": "string",
+      "const": "same_metadata",
+      "description": "Same artist, title and duration."
+    }
+  ],
+  "description": "Why tracks are considered the same recording."
+}

@@ -1,0 +1,21 @@
+{
+  "name": "sync.apply",
+  "kind": "apply",
+  "pair": "sync.plan",
+  "operation": "sync",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/SyncRequest"
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/SyncResult"
+  }
+}

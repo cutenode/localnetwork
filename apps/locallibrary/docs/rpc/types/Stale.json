@@ -1,0 +1,71 @@
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "type": "string",
+          "const": "old"
+        },
+        "days": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Days since it was measured."
+        }
+      },
+      "required": [
+        "reason",
+        "days"
+      ],
+      "description": "Measured this many days ago."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "type": "string",
+          "const": "worn"
+        },
+        "bytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "description": "Bytes written since it was measured."
+        }
+      },
+      "required": [
+        "reason",
+        "bytes"
+      ],
+      "description": "This many bytes written since, a capacity's worth or more."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "type": "string",
+          "const": "moved"
+        },
+        "then": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "description": "The link it was measured on."
+        },
+        "now": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "description": "The link it's on now."
+        }
+      },
+      "required": [
+        "reason",
+        "then",
+        "now"
+      ],
+      "description": "Measured on a link of `then` bits a second, and now on `now`."
+    }
+  ],
+  "description": "Why a stored result may no longer hold."
+}

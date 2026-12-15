@@ -59,4 +59,10 @@ if (args.record) appendFileSync(args.history, `${JSON.stringify(comparison.entry
 
 const isFailing = args['regressions-only'] ? comparison.regressions.length > 0 : isFailed(comparison);
 
-if (isFailing) process.exit(1);
+// The log says why, since with --markdown the report goes only to that file (CI's run summary).
+if (isFailing) {
+	console.error(
+		`${comparison.regressions.length} regressions and ${comparison.problems.length} bad results, listed in the report${args.markdown ? ` (${args.markdown})` : ''}.`
+	);
+	process.exit(1);
+}

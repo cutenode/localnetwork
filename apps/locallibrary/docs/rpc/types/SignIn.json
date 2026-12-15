@@ -1,0 +1,15 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "oauth",
+      "description": "In the browser, with OAuth 2: `oauth`."
+    },
+    {
+      "type": "string",
+      "const": "keys",
+      "description": "By entering the keys the service gave the user: `keys`."
+    }
+  ],
+  "description": "How an account of a type is signed in to."
+}

@@ -1,0 +1,21 @@
+{
+  "name": "sets.publish.plan",
+  "kind": "plan",
+  "pair": "sets.publish.apply",
+  "operation": "sets.publish",
+  "long_running": false,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/SetPublishRequest"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/PublishPlan"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

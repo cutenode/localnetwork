@@ -1,0 +1,59 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "root": {
+      "type": "string"
+    },
+    "volume": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The volume's device (`disk4s1`, `/dev/sdb1`, `E:`)."
+    },
+    "filesystem": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "command": {
+      "type": "string"
+    },
+    "ok": {
+      "type": "boolean",
+      "description": "Whether the file system is consistent (after the repair, when repairing)."
+    },
+    "repaired": {
+      "type": "boolean"
+    },
+    "output": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The tool's report, last lines."
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "What to be wary of: the check hasn't run on this platform before."
+    }
+  },
+  "required": [
+    "drive",
+    "root",
+    "volume",
+    "filesystem",
+    "command",
+    "ok",
+    "repaired",
+    "output",
+    "warnings"
+  ]
+}

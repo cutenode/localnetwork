@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "timeout": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double",
+      "description": "How long a check has to answer, in seconds (0.001 to 3600), before it's\nstopped (a warning says so); `null` (or left out) puts it back to its default.",
+      "default": null
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  }
+}
