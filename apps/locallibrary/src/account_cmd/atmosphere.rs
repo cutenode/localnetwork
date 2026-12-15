@@ -227,26 +227,6 @@ pub fn sign_in(
     }
 }
 
-/// Sign the signed-in account in again, asking for the scopes `more` too and keeping what its
-/// session may do now (with the same storage and, when it isn't locallibrary's own, the same
-/// client document): `allowing` says what for. The browser may approve another account: the
-/// result says which.
-pub fn sign_in_again(
-    root: &std::path::Path,
-    account: &AccountInfo,
-    more: &[String],
-    allowing: &str,
-    browser: BrowserArgs,
-    out: Output,
-    ctx: &Ctx<'_>,
-) -> Result<AccountInfo> {
-    let info = sign_in(root, &again_request(account, more), browser, out, ctx)?;
-    if !out.json {
-        ok(format!("Signed in again as {}, allowing {allowing}", style(info.name()).bold()));
-    }
-    Ok(info)
-}
-
 /// Signing `account` in again, asking for the scopes `more` too and keeping what its session may
 /// do now, with the same storage and (when it isn't locallibrary's own) the same client document.
 /// The player signs in again with it too.
@@ -267,6 +247,26 @@ pub fn again_request(account: &AccountInfo, more: &[String]) -> api::AccountLogi
         scopes,
         ..Default::default()
     }
+}
+
+/// Sign the signed-in account in again, asking for the scopes `more` too and keeping what its
+/// session may do now (with the same storage and, when it isn't locallibrary's own, the same
+/// client document): `allowing` says what for. The browser may approve another account: the
+/// result says which.
+pub fn sign_in_again(
+    root: &std::path::Path,
+    account: &AccountInfo,
+    more: &[String],
+    allowing: &str,
+    browser: BrowserArgs,
+    out: Output,
+    ctx: &Ctx<'_>,
+) -> Result<AccountInfo> {
+    let info = sign_in(root, &again_request(account, more), browser, out, ctx)?;
+    if !out.json {
+        ok(format!("Signed in again as {}, allowing {allowing}", style(info.name()).bold()));
+    }
+    Ok(info)
 }
 
 fn storage_name(s: Storage) -> &'static str {
