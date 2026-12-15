@@ -134,6 +134,7 @@ stateDiagram-v2
   MustSignIn --> SignedIn: signs in again
   SignedIn --> SignedOut: SESSION_DAYS pass (30 by default), cookie deleted
   SignedIn --> SignedOut: POST /logout
+  SignedIn --> SignedOut: POST /logout?everywhere from Your data, ending every session of the account
 ```
 
 Source: [`src/lib/server/auth/session.ts`](../../src/lib/server/auth/session.ts), [`src/lib/server/app.ts`](../../src/lib/server/app.ts), [`src/routes/logout/+server.ts`](../../src/routes/logout/+server.ts), [`src/hooks.server.ts`](../../src/hooks.server.ts)
