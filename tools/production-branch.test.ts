@@ -35,7 +35,8 @@ interface State {
 
 // gh against STATE: `api` reads and writes the parts of GitHub's REST API the script calls, and
 // `--jq` runs jq as gh does; `secret list`, `secret set` (from stdin) and `repo deploy-key add`
-// likewise. Every call that changes something is written to CALLS. An unknown call fails.
+// likewise. Every call that changes something is written to CALLS. An unknown call fails, and so does
+// the `api` route FAIL names (as "GET rulesets/2").
 const gh = [
 	'#!/usr/bin/env node',
 	'const fs = require("node:fs");',
@@ -65,6 +66,7 @@ const gh = [
 	'if (command !== "api") process.exit(1);',
 	'const path = args.find((a, i) => i > 0 && a.startsWith("repos/")).replace(`repos/${process.env.REPO}/`, "");',
 	'const route = `${method} ${path}`;',
+	'if (route === process.env.FAIL) { process.stderr.write("gh: Server Error (HTTP 500)\\n"); process.exit(1); }',
 	'let m;',
 	'if ((m = /^GET git\\/ref\\/heads\\/(.+)$/.exec(route))) answer(state.refs[m[1]] && { object: { sha: state.refs[m[1]] } });',
 	'if (route === "POST git/refs") { state.refs[fields.ref.replace("refs/heads/", "")] = fields.sha; save(); answer({}); }',
@@ -117,14 +119,14 @@ afterEach(() => {
 const fresh = (): State => ({ refs: { main: MAIN }, environment: null, keys: [], secrets: {}, rulesets: [] });
 
 /** Runs the script against `state`, and returns what it printed, its exit status and GitHub after it. */
-const setUp = (state: State) => {
+const setUp = (state: State, fail = '') => {
 	const file = join(dir, 'state.json');
 
 	writeFileSync(file, JSON.stringify(state));
 
 	const { status, stdout, stderr } = spawnSync(script, {
 		encoding: 'utf8',
-		env: { ...bin.env, STATE: file, REPO, GH_REPO: REPO }
+		env: { ...bin.env, STATE: file, REPO, GH_REPO: REPO, FAIL: fail }
 	});
 
 	// SAFETY: the stand-in for gh writes State back as JSON.
@@ -235,6 +237,19 @@ describe('production-branch.sh', () => {
 			`ruleset "${HISTORY.name}": already matches .github/rulesets/production-history.json\nruleset "${UPDATES.name}": updated to match .github/rulesets/production-updates.json\n`
 		);
 		expect(again.state.rulesets).toEqual(state.rulesets);
+	});
+
+	// A read that fails inside the comparison would look like a difference and rewrite the ruleset.
+	it("stops when GitHub won't show a ruleset, without rewriting it", () => {
+		const { state } = setUp(fresh());
+
+		bin.reset();
+
+		const again = setUp(state, 'GET rulesets/2');
+
+		expect(again.status).toBe(1);
+		expect(again.state).toEqual(state);
+		expect(bin.calls()).toEqual([]);
 	});
 
 	it('names the other branches an existing environment lets in, for removing by hand', () => {

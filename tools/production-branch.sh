@@ -76,7 +76,12 @@ for file in .github/rulesets/production-*.json; do
   if [ -z "$id" ]; then
     gh api -X POST "repos/$repo/rulesets" --input "$file" > /dev/null
     echo "ruleset \"$name\": created"
-  elif [ "$(gh api "repos/$repo/rulesets/$id" | jq -S "$fields")" = "$(jq -S "$fields" "$file")" ]; then
+    continue
+  fi
+  # Read before comparing: a failed read inside the test would count as a difference, not stop.
+  current=$(gh api "repos/$repo/rulesets/$id" | jq -S "$fields")
+  wanted=$(jq -S "$fields" "$file")
+  if [ "$current" = "$wanted" ]; then
     echo "ruleset \"$name\": already matches $file"
   else
     gh api -X PUT "repos/$repo/rulesets/$id" --input "$file" > /dev/null
