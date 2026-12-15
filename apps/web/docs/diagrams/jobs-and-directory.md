@@ -51,12 +51,11 @@ flowchart LR
   Hour --> H5["venue-blocks"]
   Hour --> H10["unclaimed-djs"]
   Hour --> H9["calendar-copies"]
-  Hour --> H6["epk-view-expiry"]
   Hour --> H7["inbox-retention"]
   Hour --> H8["db-backup, with a bucket:<br/>once a UTC day"]
 ```
 
-Source: [`src/lib/server/app.ts`](../../src/lib/server/app.ts), [`src/lib/server/backup/backups.ts`](../../src/lib/server/backup/backups.ts), [`src/lib/server/services/epk-views.ts`](../../src/lib/server/services/epk-views.ts), [`src/lib/server/notifications/notifier.ts`](../../src/lib/server/notifications/notifier.ts)
+Source: [`src/lib/server/app.ts`](../../src/lib/server/app.ts), [`src/lib/server/backup/backups.ts`](../../src/lib/server/backup/backups.ts), [`src/lib/server/notifications/notifier.ts`](../../src/lib/server/notifications/notifier.ts)
 
 ## Directory sync
 

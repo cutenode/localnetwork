@@ -1,8 +1,6 @@
-import { error } from '@sveltejs/kit';
 import type { EpkWaiting } from '#lib/epk.ts';
-import { act, requireViewer, text } from '#lib/server/http.ts';
-import { requireManaging } from '#lib/server/epk-page.ts';
-import type { Actions, PageServerLoad } from './$types';
+import { requireViewer } from '#lib/server/http.ts';
+import type { PageServerLoad } from './$types';
 
 /**
  * The press kits of every performer the viewer manages them for: their own as a DJ (once their profile has the DJ
@@ -19,7 +17,6 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 
 	return {
 		viewerDid: viewer.did,
-		retentionDays: app.epkViews.retentionDays,
 		deleted: url.searchParams.has('deleted'),
 		teams: named.map((team) => ({
 			name: team.name,
@@ -33,26 +30,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 					requester,
 					createdAt
 				}))
-			),
-			views: app.epkViews.list(team)
+			)
 		}))
 	};
-};
-
-export const actions: Actions = {
-	/** Deletes a receipt of a view, for someone who manages the press kits of the performer the form names. */
-	forgetView: async ({ request, locals, url }) => {
-		const viewer = requireViewer(locals, url);
-		const form = await request.formData();
-		const team = await locals.app.teams.byUri(text(form, 'performer', 300));
-
-		if (!team) error(404, 'Press kit not found');
-		const found = await requireManaging(locals, url, team);
-
-		return act(async () => {
-			await locals.app.epkViews.remove(viewer, found.team, text(form, 'view', 64));
-
-			return { success: 'View deleted.' };
-		});
-	}
 };

@@ -295,7 +295,7 @@ Adds the performer sections to their profile ([glossary: DJ, Section](GLOSSARY.m
 **Worries**
 
 - Someone else claiming to be them or to manage them. Staff confirm every claim, and the profile lives in the DJ's own repo, so nobody else can edit it ([glossary: Review request](GLOSSARY.md#people-and-acts), [profile editor](apps/web/docs/features/dashboard/profile-editor.md)).
-- Their rates and rider leaking. Booking details sit in a space of their own for each performer, with only the root account in it, so the people who answer its bookings and staff see them only through the site, and each time staff read them leaves a receipt ([ADR 0011](docs/adr/0011-booking-details-stay-out-of-the-performer-space.md), [booking-details.ts](apps/web/src/lib/server/services/booking-details.ts)). A press kit's private part can hold a rider too: someone let in sees it on the site, and each of those views leaves a receipt, but a manager's or staff member's doesn't ([receipts](apps/web/docs/features/djs/press-kit-receipts.md)).
+- Their rates and rider leaking. Booking details sit in a space of their own for each performer, with only the root account in it, so the people who answer its bookings and staff see them only through the site, and each time staff read them leaves a receipt ([ADR 0011](docs/adr/0011-booking-details-stay-out-of-the-performer-space.md), [booking-details.ts](apps/web/src/lib/server/services/booking-details.ts)). A press kit's private part can hold a rider too, which only its managers and the people they let in can read ([press kits](apps/web/docs/features/djs/press-kits.md)).
 - Being credited with a b2b they never played ([ADR 0005](docs/adr/0005-b2b-partners-confirm-in-their-own-repo.md)).
 - A drive breaking, or rekordbox exporting over their edits, the night before a set ([Is it safe?](apps/locallibrary/README.md#is-it-safe)).
 - A player that won't load a track ([sets](apps/locallibrary/docs/sets.md#before-a-set)).
@@ -489,21 +489,15 @@ Most often a [promoter](#promoter). Adds a grant, which lets one account read on
 
 **Worries**
 
-- Their views being tracked. Each view through the site leaves a receipt the managers can see, at most one every 30 minutes and kept 90 days by default. Reading the private part from another client leaves none, though the booking details show only on the site ([receipts](apps/web/docs/features/djs/press-kit-receipts.md)).
 - Nobody let in can see who else is ([press kits](apps/web/docs/features/djs/press-kits.md)).
 - Someone declined can't ask again ([glossary: Press kit request](GLOSSARY.md#people-and-acts)).
 
 **Ask of a change**
 
 - Blocks: Can someone let into a press kit see who else was let in, or who asked? Guarded by [press-kits.test.ts's grants test](apps/web/tests/integration/press-kits.test.ts) and [its requests test](apps/web/tests/integration/press-kits.test.ts).
-- Blocks: Does a view receipt put the viewer's DID in the audit log, or outlive its retention? Guarded by [epk-views.test.ts's audit chain test](apps/web/src/lib/server/services/epk-views.test.ts) and [its retention test](apps/web/src/lib/server/services/epk-views.test.ts).
 - Blocks: Does someone read the private part before a manager approves them, or the rules approve them at once? Guarded by [epk.test.ts](apps/web/src/lib/server/services/epk.test.ts), [its test for approving at once](apps/web/src/lib/server/services/epk.test.ts) and [the press kit page test](apps/web/src/routes/@[handle]/press-kits/[rkey]/page.server.test.ts).
 - Note: Can someone declined ask again? Guarded by [epk.test.ts](apps/web/src/lib/server/services/epk.test.ts).
 - Note: Does the press kit stop printing to PDF? Guarded by [app.e2e.ts](apps/web/tests/e2e/app.e2e.ts).
-
-**Clashes with**
-
-- [Manager](#manager), who sees who viewed which press kit and when, for 90 days by default ([receipts](apps/web/docs/features/djs/press-kit-receipts.md)).
 
 **Leaves alone**
 
@@ -662,7 +656,6 @@ Adds the `manager` role in a performer's space, either an act's or a DJ's own. A
 **Comes to**
 
 - Use the `manager` role's capabilities: edit the performer's page and press kits, ask for a listing, answer bookings and announce shows ([capabilities.ts](apps/web/src/lib/capabilities.ts)).
-- See who viewed which press kit ([receipts](apps/web/docs/features/djs/press-kit-receipts.md)).
 - Decide press kit requests ([press kits](apps/web/docs/features/djs/press-kits.md)).
 
 **Uses today instead**
@@ -680,12 +673,10 @@ Adds the `manager` role in a performer's space, either an act's or a DJ's own. A
 - Blocks: When managers change, does a removed manager stay in a booking thread, the backstage or a press kit space, or a new one miss the live threads? Guarded by [manager-spaces.test.ts's removal test](apps/web/src/lib/server/services/manager-spaces.test.ts), [its backstage and press kit spaces test](apps/web/src/lib/server/services/manager-spaces.test.ts) and [its new manager test](apps/web/src/lib/server/services/manager-spaces.test.ts).
 - Blocks: Does publishing a draft overwrite a field another manager published since, without asking? Guarded by [epk-drafts.test.ts](apps/web/src/lib/server/services/epk-drafts.test.ts) and [its test for a field published since](apps/web/src/lib/server/services/epk-drafts.test.ts).
 - Blocks: Does a manager get credited, listed on the performer's page, or given `people.manage`? Guarded by [capabilities.ts](apps/web/src/lib/capabilities.ts), [capabilities.test.ts's people.manage test](apps/web/src/lib/capabilities.test.ts) and [its test for who's listed](apps/web/src/lib/capabilities.test.ts).
-- Note: Can anyone but the performer's managers delete a view receipt? Guarded by [epk-views.test.ts](apps/web/src/lib/server/services/epk-views.test.ts) and [its test for everyone else](apps/web/src/lib/server/services/epk-views.test.ts).
 - Note: Can someone who isn't a manager announce a show, or announce one for a performer that isn't listed? Guarded by [shows.test.ts](apps/web/src/lib/server/services/shows.test.ts).
 
 **Clashes with**
 
-- [Granted viewer](#granted-viewer), whose every look at a press kit through the site leaves a receipt the managers read ([receipts](apps/web/docs/features/djs/press-kit-receipts.md)).
 - [Promoter](#promoter), over rival status moves read in either order ([ADR 0008](docs/adr/0008-booking-status-follows-the-rules-not-record-dates.md)).
 
 **Leaves alone**
