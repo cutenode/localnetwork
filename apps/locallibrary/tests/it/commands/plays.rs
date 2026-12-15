@@ -25,10 +25,9 @@ fn a_session_is_printed_and_written_in_each_format() {
     let out = env.ok(&["plays", "export", d, "HISTORY 001", "-o", path(&csv)]);
     assert!(out.contains(&format!("wrote {} (HISTORY 001, 2 tracks)", csv.display())), "{out}");
     assert!(std::fs::read_to_string(&csv).unwrap().contains("It's In The Eyes"));
-    let err = env.fails(1, &["plays", "lists", d, "-o", path(&csv)]);
-    assert!(err.contains("name the history list to write"), "{err}");
-    let err = env.fails(1, &["plays", "lists", "-o", path(&csv)]);
-    assert!(err.contains("name a drive"), "{err}");
+    // Written out by `plays export` alone.
+    let err = env.fails(2, &["plays", "lists", d, "HISTORY 001", "-o", path(&csv)]);
+    assert!(err.contains("unexpected argument '-o'"), "{err}");
 }
 
 #[test]

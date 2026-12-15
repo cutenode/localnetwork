@@ -2,7 +2,7 @@
 
 Promoters find local DJs who fit their shows. DJs get a profile built around what promoters book on: sound, distance, slot, room size, and budget. Fans follow DJs and see where they play next.
 
-All data lives on the AT Protocol. Public profiles are ordinary atproto records; everything else (requests, staff roles, the audit log, booking threads, personal planners) lives in [atproto spaces](https://atproto.com/blog/atproto-spaces-alpha), the protocol's permissioned-data extension, where each space's read policy decides who can read it. Profiles, listings, the DJ stats, sets, press kits, shows and follows DJs and fans publish, and the few Bluesky and userinput.app records the site reads are indexed by [HappyView](https://happyview.dev), an AppView whose TypeScript scripts answer directory search and the show matcher and serve those records to the site. The app keeps its own SQLite index for space data, which it can rebuild from the network, alongside what exists only there (sessions, notifications, press kit view receipts and the geocode cache). Every public record is read through HappyView, never straight from a PDS or Bluesky's AppView (see [Directory](#directory) for the few exceptions); writes go to the PDS.
+All data lives on the AT Protocol. Public profiles are ordinary atproto records; everything else (requests, staff roles, the audit log, booking threads, personal planners) lives in [atproto spaces](https://atproto.com/blog/atproto-spaces-alpha), the protocol's permissioned-data extension, where each space's read policy decides who can read it. Profiles, listings, the DJ stats, sets, press kits, shows and follows DJs and fans publish, and the few Bluesky and userinput.app records the site reads are indexed by [HappyView](https://happyview.dev), an AppView whose TypeScript scripts answer directory search and the show matcher and serve those records to the site. The app keeps its own SQLite index for space data, which it can rebuild from the network, alongside what exists only there (sessions, notifications and the geocode cache). Every public record is read through HappyView, never straight from a PDS or Bluesky's AppView (see [Directory](#directory) for the few exceptions); writes go to the PDS.
 
 > Atproto spaces is an alpha (released 2026). This app is built against `@atproto/*@0.0.0-spaces-alpha-20261124235736` and the [0016 spaces proposal](https://github.com/bluesky-social/proposals/tree/main/0016-permissioned-data). Expect breaking changes upstream; all versions are pinned.
 
@@ -44,7 +44,6 @@ Each feature has a file in [`docs/features/`](docs/features/), in a folder for e
 | Press kit requests (`computer.localnetwork.epk.request`)                  | The performer's request space under the root                      | Askers, or root on their behalf          | Its press kit managers  |
 | Press kit grants (`computer.localnetwork.epk.grant`)                      | The performer's request space under the root                      | Root, when a manager lets someone in     | Its press kit managers  |
 | Press kit drafts (`computer.localnetwork.epk.draft`)                      | Each writer's repo in the performer's backstage space             | Managers, or root on their behalf        | Its press kit managers  |
-| Press kit view receipts                                                   | The app's database only                                           | The app                                  | Its press kit managers  |
 | People in acts, parties and venues (`computer.localnetwork.people.*`)     | One space per performer, party or venue under the root            | Root, for its people or staff            | Members (staff via app) |
 | Directory listing status (`computer.localnetwork.listing.status`)         | The same space                                                    | Root, after staff action                 | Members (staff via app) |
 | Who a performer is (`computer.localnetwork.performer`)                    | The performer's space, at the key `self`                          | Root, for page.edit holders or staff     | Members (staff via app) |
@@ -132,7 +131,7 @@ Every action (sign-in/out, submissions, revisions, withdrawals, decisions, direc
 2. In the actor's own repo inside the root's audit space, written with the actor's OAuth session.
 3. In the root account's repo in the same space, with the same record key and the chain fields (`seq`, `prev`, `hash`).
 
-Failed writes retry with exponential backoff. The syncer reads both copies back from the network and marks them _verified_ only if their content matches the chained entry; a copy edited later is flagged _failed_. If the local database is lost, the log is rebuilt from the root's chained copies. Denied attempts (e.g. a non-moderator trying to approve) are recorded with outcome `denied`. Booking message contents are never copied into the audit log, only metadata. A press kit view (`epk.view`) names no viewer: its details hold an HMAC of the viewer's DID under a salt only the app's receipt has, so deleting or expiring the receipt leaves the entry, and the chain, as they were. Staff opening a page they aren't one of the people of in edit mode (Edit as staff) write a `page.editAsStaff` entry before the editor draws, and a page save lists each field it changed with its value before and after, as a revised request does.
+Failed writes retry with exponential backoff. The syncer reads both copies back from the network and marks them _verified_ only if their content matches the chained entry; a copy edited later is flagged _failed_. If the local database is lost, the log is rebuilt from the root's chained copies. Denied attempts (e.g. a non-moderator trying to approve) are recorded with outcome `denied`. Booking message contents are never copied into the audit log, only metadata. Staff opening a page they aren't one of the people of in edit mode (Edit as staff) write a `page.editAsStaff` entry before the editor draws, and a page save lists each field it changed with its value before and after, as a revised request does.
 
 Accounts whose PDS doesn't run the spaces alpha can still sign in: the root files their requests and messages on their behalf (`onBehalfOf`), and their audit entries are marked "no spaces support". They see what the root holds for them at `/dashboard/account/data` (requests, booking inquiries and messages, press kit access requests and drafts) and can delete any of it, one at a time or a kind at once. The server deletes a record only when both the index and the record itself name the signed-in account in `onBehalfOf`, and records a `record.delete` audit entry. An open request then leaves the index, as if withdrawn; a decided one keeps its row without what it said (`deletedAt`), so its decision stands and a declined press kit request can't be asked again; a booking message leaves its thread. Audit entries can't be deleted there, since the root's copies form the hash chain, and neither can booking status changes, which set the thread's status for both sides.
 
@@ -142,7 +141,7 @@ A tracklist is a JSON blob (`application/json`, at most 1 MB) on a mix in a perf
 
 A mix can also link a set (`set`, a `com.atproto.repo.strongRef` to a `computer.localnetwork.dj.set` in the DJ's own repo), alongside its tracklist. The profile form offers the DJ's own sets, which it reads from HappyView, and posts the set's URI and CID; the CID pins the version that was picked. When a profile is saved, each newly linked set must be one the directory serves, by the DJ (`SetService.assertLinkable`). The profile looks the sets up in HappyView and says when one has changed since it was linked (a different CID) or is gone.
 
-A mix whose link is a plyr.fm track (`https://plyr.fm/track/<id>`) also gets a `recording` (a strongRef to the track's `fm.plyr.track` record) when a profile is saved (`withRecordings`, `src/lib/server/services/mix-recordings.ts`). The app asks plyr.fm's API for the track's record and keeps it only when it's in the DJ's repo, so the DJ hosts the audio. A link that's already published keeps its recording without asking again, and any other mix has none. The tracklist page plays the mix's recording first, then its linked set's, then its link, so the tracklist follows a plyr.fm mix in the page's own player.
+A mix whose link is a plyr.fm track (`https://plyr.fm/track/<id>`) also gets a `recording` (a strongRef to the track's `fm.plyr.track` record) when a profile is saved (`withRecordings`, `src/lib/server/services/mix-recordings.ts`). The app asks plyr.fm's API for the track's record and keeps it only when it's in the DJ's repo, so the DJ hosts the audio. A link that's already published keeps its recording without asking again, and any other mix has none. The tracklist page plays the mix's recording first, then its linked set's, then its link, so the tracklist follows a plyr.fm mix in the page's own player. The player reads the record from the DJ's repo through HappyView, at the version the mix points at, and plays its `audioUrl` from plyr's CDN; plyr.fm's API is asked only for the ID its own player takes, for a track whose file isn't public.
 
 ### Sync
 
@@ -564,7 +563,7 @@ flowchart LR
   App -- "account suggestions" --> Tern["tern (typeahead.cove.town)"]
   App -- "city search" --> Geo["Open-Meteo or Nominatim"]
   App -- "venue search and place details" --> Osm["Photon and Nominatim"]
-  App -- "track records" --> Plyr["api.plyr.fm"]
+  App -- "track IDs and records" --> Plyr["api.plyr.fm"]
   App -- "inbox email" --> Resend["Resend"]
   App -- "inbox DMs from the root" --> Chat["Bluesky chat"]
   App -- "token exchange" --> Tokens["Google, Mixcloud and SoundCloud<br/>token endpoints"]
@@ -602,7 +601,7 @@ flowchart TD
   end
   subgraph Server["On the server"]
     Index[("SQLite, rebuilt by sync:<br/>requests and their answers, threads, grants,<br/>people, performers, flags and flag groups")]
-    Only[("SQLite, not rebuilt:<br/>sessions, accounts, inboxes, email settings,<br/>receipts, the geocode and place caches, venue place suggestions, and columns like<br/>deletion marks and booking status as first read")]
+    Only[("SQLite, not rebuilt:<br/>sessions, accounts, inboxes, email settings,<br/>the geocode and place caches, venue place suggestions, and columns like<br/>deletion marks and booking status as first read")]
     Outbox[("SQLite audit log:<br/>delivered entries rebuilt from the root's copies")]
     Memory["Memory:<br/>rate limits, credentials, caches"]
     Config["Environment:<br/>ADMIN_DIDS, secrets"]
@@ -723,7 +722,6 @@ The tables behind the audit log and the syncer. Each line is a column the rows s
 ```mermaid
 erDiagram
   audit_entry ||--o{ audit_copy : "rkey is the entry id"
-  audit_entry ||--o| epk_view : "same id"
   space_watch ||--o{ synced_repo : "space_uri"
   space_watch ||--o{ sync_repo_retry : "space_uri"
   space_watch ||--o{ space_record : "space_uri"
@@ -739,11 +737,6 @@ erDiagram
     text uri PK
     text repo_did
     text rkey
-  }
-  epk_view {
-    text id PK
-    text viewer_did
-    text salt
   }
   space_watch {
     text space_uri PK

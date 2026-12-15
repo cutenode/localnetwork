@@ -1,4 +1,4 @@
-// content.ts: the markers painted on the page (Downloaded / nodl), how they
+// content.ts: the markers painted on the page (downloaded / no link), how they
 // follow storage and SoundCloud's lazy rendering, and the clicks on
 // SoundCloud's own download buttons that create marks.
 //
@@ -80,7 +80,7 @@ const mixedPage = () =>
 const downloadedStore = () => chrome.testStore().downloaded;
 
 describe('painting marks', () => {
-	it('paints a Downloaded mark on every layout, compact on playlist rows', async () => {
+	it('paints a downloaded mark on every layout, compact on playlist rows', async () => {
 		globalThis.chrome = createChrome({ storage: { downloaded: { '/a/one': ISO, '/l/one': ISO, '/t/one': ISO } } });
 		render(mixedPage(), '/c/sets/p');
 		await loadContentScript();
@@ -96,23 +96,41 @@ describe('painting marks', () => {
 		]);
 	});
 
-	// The check mark is a sign standing in for the word, so a screen reader is
-	// given the word: read as text, it would announce "check mark".
-	it('names the compact check mark "downloaded" for a screen reader', async () => {
+	// A compact pill is a sign standing in for the word, so a screen reader and
+	// the pointer's tooltip are given the words: read as text, "✓" would
+	// announce "check mark". A large pill's word is what it says, with the rest
+	// in the title where the word is short of it.
+	it('says every mark in plain words, on a sign and on a word', async () => {
 		globalThis.chrome = createChrome({ storage: { downloaded: { '/a/one': ISO, '/l/one': ISO } } });
-		render(mixedPage(), '/c/sets/p');
+		render(
+			playlistPage({
+				rows: [playlistRow({ href: '/a/one?in=c/sets/p' }), playlistRow({ href: '/a/two?in=c/sets/p' })]
+			}) + publicLikesPage({ items: [likedSound({ href: '/l/one' }), likedSound({ href: '/l/two' })] }),
+			'/c/sets/p'
+		);
+		served(track('/a/two'), track('/l/two'));
 		await loadContentScript();
+		const pillOf = (permalink: string) => artOf(permalink).querySelector('.tbx-mark__pill')!;
 
-		const check = artOf('/a/one').querySelector('.tbx-mark__pill')!;
-		expect(check.getAttribute('role')).toBe('img');
-		expect(accessibleName(check)).toBe('downloaded');
-		// The word itself needs nothing more.
-		const word = artOf('/l/one').querySelector('.tbx-mark__pill')!;
-		expect(word.hasAttribute('role')).toBe(false);
-		expect(accessibleName(word)).toBe('downloaded');
+		const named = (permalink: string) => {
+			const pill = pillOf(permalink);
+
+			return {
+				text: pill.textContent,
+				role: pill.getAttribute('role'),
+				name: accessibleName(pill),
+				title: pill.getAttribute('title')
+			};
+		};
+
+		expect(named('/a/one')).toEqual({ text: '✓', role: 'img', name: 'downloaded', title: 'downloaded' });
+		expect(named('/a/two')).toEqual({ text: '⊘', role: 'img', name: 'no download link', title: 'no download link' });
+		// The word itself needs nothing more, and isn't read out twice.
+		expect(named('/l/one')).toEqual({ text: 'downloaded', role: null, name: 'downloaded', title: null });
+		expect(named('/l/two')).toEqual({ text: 'no link', role: null, name: 'no link', title: 'no download link' });
 	});
 
-	it('paints nodl on tracks known to have no download link, unless they are downloaded', async () => {
+	it('paints no link on tracks known to have no download link, unless they are downloaded', async () => {
 		globalThis.chrome = createChrome({ storage: { downloaded: { '/a/both': ISO } } });
 		render(
 			playlistPage({
@@ -128,7 +146,7 @@ describe('painting marks', () => {
 		);
 		await loadContentScript();
 		expect(marksOf('/a/nodl')).toEqual([
-			{ kind: 'nodl', pill: 'nodl', className: 'tbx-mark tbx-mark--nodl tbx-mark--small' }
+			{ kind: 'nodl', pill: '⊘', className: 'tbx-mark tbx-mark--nodl tbx-mark--small' }
 		]);
 		expect(marksOf('/a/both').map((m) => m.kind)).toEqual(['downloaded']);
 
@@ -169,7 +187,7 @@ describe('painting marks', () => {
 	it("paints every pill on a track page's own hero artwork", async () => {
 		for (const [store, tracks, kind, pill] of [
 			[{ storage: { downloaded: { '/uploader/single-track': ISO } } }, [], 'downloaded', 'downloaded'],
-			[{}, [track('/uploader/single-track')], 'nodl', 'nodl']
+			[{}, [track('/uploader/single-track')], 'nodl', 'no link']
 		] satisfies [ChromeOptions, ReturnType<typeof track>[], string, string][]) {
 			globalThis.chrome = createChrome(store);
 			render(trackPage(), '/uploader/single-track');
@@ -218,7 +236,7 @@ describe('painting marks', () => {
 		render(playerBar({ href: '/a/two' }), '/discover');
 		await vi.advanceTimersByTimeAsync(200);
 		expect(markersIn(badgeArt())).toEqual([
-			{ kind: 'nodl', pill: 'nodl', className: 'tbx-mark tbx-mark--nodl tbx-mark--small' }
+			{ kind: 'nodl', pill: '⊘', className: 'tbx-mark tbx-mark--nodl tbx-mark--small' }
 		]);
 
 		render(playerBar({ href: null }), '/discover');

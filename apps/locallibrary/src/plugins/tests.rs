@@ -228,6 +228,13 @@ fn ids_and_places_that_clash_are_refused() {
         refused(&[manifest("events", "")]),
         "the events plugin's id is the sidecar's events.* methods' too: its plans would be named like them"
     );
+    // `import` isn't a command of locallibrary's, but a plugin's id would make it a top-level
+    // verb; `export` is the store's libraries' group already.
+    assert_eq!(
+        refused(&[manifest("import", "")]),
+        "the import plugin's id is a verb, which would be a command of its own: what goes out or comes in is a noun's, like \"playlist import\""
+    );
+    assert_eq!(refused(&[manifest("export", "")]), "the export plugin's id is a locallibrary command already");
     assert_eq!(
         refused(&[echo.clone(), manifest("say", "")]),
         "the say plugin's id is the echo plugin's command already"
@@ -278,7 +285,7 @@ fn commands_and_params_that_clash_are_refused() {
     }
 }
 
-/// An export format is one `export --format` takes: never one locallibrary has (or its alias),
+/// An export format is one `library export --format` takes: never one locallibrary has (or its alias),
 /// nor another plugin's.
 #[test]
 fn import_formats_and_set_formats_that_clash_are_refused() {
@@ -489,7 +496,14 @@ fn prop_plugins_that_clash_are_left_out_saying_why(tc: hegel::TestCase) {
     // A drive exporter's against `export`'s, a set exporter's against `sets export`'s.
     let formats = [("drive", names::<FormatArg>()), ("set", names::<crate::sets_cmd::FormatArg>())];
     let top: Vec<&String> = commands.iter().filter(|c| !c.contains(' ') && !namespaces.contains(&c.as_str())).collect();
-    let ungrouped: Vec<String> = commands.iter().filter(|c| !c.contains(' ') && !groups.contains(c)).cloned().collect();
+    // A place starting with `export` or `import` is refused by the manifest's own check, before
+    // any clash (loclib-plugin's tests cover it).
+    let places: Vec<String> = commands
+        .iter()
+        .filter(|c| !c.split(' ').next().is_some_and(|w| crate::help::IO_VERBS.contains(&w)))
+        .cloned()
+        .collect();
+    let ungrouped: Vec<String> = places.iter().filter(|c| !c.contains(' ') && !groups.contains(c)).cloned().collect();
 
     let n = tc.draw(gs::integers::<usize>().min_value(1).max_value(5));
     let mut plugins: Vec<Planned> = (0..n).map(|i| Planned::clean(&tc, &format!("plug-{i}"), i)).collect();
@@ -514,7 +528,7 @@ fn prop_plugins_that_clash_are_left_out_saying_why(tc: hegel::TestCase) {
                 p.alone = Some(format!("the {name} plugin's id is a locallibrary command already"));
             }
             2 => {
-                let place = tc.draw(gs::sampled_from(commands.clone()));
+                let place = tc.draw(gs::sampled_from(places.clone()));
                 p.place(&place);
                 p.alone = Some(format!("the {id} plugin's command {place:?} is a locallibrary command already"));
             }

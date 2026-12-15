@@ -38,7 +38,6 @@
 	const kits = [
 		['One for each kind of booking', 'Up to 20: a club night and a festival can get different bios, mixes and photos.'],
 		['You choose who sees them', 'Let in anyone signed in, promoters, people you follow or have played for, or only the people you approve.'],
-		['Receipts', 'See who opened a press kit and when.'],
 		['Shared with your crew', 'Everyone who manages your press kits edits the same ones, and sees what the others changed.']
 	];
 

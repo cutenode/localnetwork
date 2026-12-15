@@ -1,6 +1,8 @@
-//! `import`: another program's file read with a plugin's importer (`--format`), what it says about
-//! a drive's tracks added to them and the plays it logged kept as sessions, shown and asked about
-//! first as an edit is.
+//! `library import`: another program's file read with a plugin's importer (`--format`), what it
+//! says about a drive's tracks added to them and the plays it logged kept as sessions, shown and
+//! asked about first as an edit is. The library's, not a playlist's or the sessions' alone: one
+//! file brings tracks' keys, cues and My Tags and plays together, as `library export` writes them
+//! out.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -18,12 +20,12 @@ use crate::output::{self, Outcome, Output, dim, warn};
 
 #[derive(Args)]
 #[command(after_long_help = "Examples:
-  locallibrary import --format traktor collection.nml Home --dry-run
-  locallibrary import collection.nml          the importer for .nml files, onto the only drive")]
+  locallibrary library import --format traktor collection.nml Home --dry-run
+  locallibrary library import collection.nml          the importer for .nml files, onto the only drive")]
 pub struct ImportArgs {
     /// The file to read
     file: PathBuf,
-    #[arg(help = crate::LIBRARY_HELP)]
+    #[arg(help = crate::ONE_LIBRARY_HELP)]
     drive: Option<String>,
     /// What reads it: a format a plugin reads (`locallibrary plugin info` lists them) [default:
     /// the only one for the file's extension]

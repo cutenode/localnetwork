@@ -346,7 +346,7 @@ export type FeeFormRow = Record<'label' | 'tier', string>;
 
 /**
  * The profile form's fields by input name, for filling the form back in: a saved profile from `profileFormValues`, or
- * the submitted text from `formValues`, so number fields can be either.
+ * the text a refused save echoes, so number fields can be either.
  */
 export type ProfileFormValues = {
 	name?: string;

@@ -4,6 +4,6 @@ export default {
 	order: 30,
 	title: 'Set your home city',
 	gets: 'Promoters searching near them find you.',
-	href: '/dashboard/profile',
+	href: '/@me?edit',
 	done: ({ profile }) => !!profile?.basics.location
 } satisfies StepDefinition;

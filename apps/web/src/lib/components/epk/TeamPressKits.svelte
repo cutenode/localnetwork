@@ -1,39 +1,31 @@
 <script lang="ts">
 	import { Plus } from '@lucide/svelte';
 	import Handle from '#lib/components/Handle.svelte';
-	import { type EpkDashboard, type EpkViewReceipt, type EpkWaiting, kitLinks } from '#lib/epk.ts';
+	import { type EpkDashboard, type EpkWaiting, kitLinks } from '#lib/epk.ts';
 	import { accountLabel, formatDate, withDetail } from '#lib/format.ts';
 	import SectionHeader from '#lib/ui/SectionHeader.svelte';
 	import EpkKitList from './EpkKitList.svelte';
-	import EpkViewList from './EpkViewList.svelte';
 
 	/**
-	 * A DJ's press kits on the dashboard, for someone who manages them: who's waiting for an answer, the press kits and
-	 * drafts, and who opened them. Each part streams in on its own.
+	 * A DJ's press kits on the dashboard, for someone who manages them: who's waiting for an answer, and the press kits
+	 * and drafts. Each part streams in on its own.
 	 */
 	let {
 		name,
 		detail,
-		uri,
 		href,
 		viewerDid,
 		dashboard,
-		waiting,
-		views,
-		retentionDays
+		waiting
 	}: {
 		name: string;
 		/** What tells it apart from another performer of its name the viewer manages kits for, when one exists. */
 		detail?: string;
-		/** The performer's URI, which says whose a deleted receipt is. */
-		uri: string;
 		/** The performer's page, which its press kits are under. */
 		href: string;
 		viewerDid: string;
 		dashboard: Promise<EpkDashboard>;
 		waiting: Promise<EpkWaiting[]>;
-		views: Promise<EpkViewReceipt[]>;
-		retentionDays: number;
 	} = $props();
 
 	const id = $props.id();
@@ -63,5 +55,4 @@
 		{/if}
 	{/await}
 	<EpkKitList {dashboard} {links} {viewerDid} />
-	<EpkViewList {views} {href} {retentionDays} performer={uri} />
 </section>

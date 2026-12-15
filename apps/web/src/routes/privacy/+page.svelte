@@ -18,7 +18,6 @@
 		<p>Requests, claim evidence, decisions, staff roles, and the audit log live in spaces only staff can read. Audit entries record what happened (who, what, when, and which fields changed); booking message contents are never copied into the audit log.</p>
 		<h2 id="press-kits">Press kits</h2>
 		<p>A press kit's public part is a record in Local Network's repo that anyone can read. The rest sits in a space under Local Network's account that only the people who manage the performer's press kits, Local Network, and the people they let in can read. Asking to see it shares your handle and any message you give with those people only: requests sit in a separate space that only they and Local Network can read. Each person let in gets a record saying so in that same space, which any of them can have deleted to take access away. Drafts of a press kit sit in a space only the people who manage its press kits can read.</p>
-		<p>When someone let in opens a press kit on this site, the people who manage it see who and when. Local Network keeps that receipt for {data.retentionDays} days, and any of them can delete it sooner. The audit log keeps a record that the press kit was viewed, but not by whom.</p>
 		<h2 id="spaces">Parties and venues</h2>
 		<p>Each party and venue has a space under Local Network's account with who's in it, their roles, invites and requests to join, and whether it's listed in the directory. Only its people are members of the space, and staff see it through this site.</p>
 		<h2 id="booking-threads">Booking threads and your planner</h2>

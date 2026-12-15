@@ -11,10 +11,7 @@ const words = (fixed: string) => () => fixed;
  * What each action reads as after the actor's name. Keyed on every action so a new one has to say how it reads, but for
  * the few whose summary already says who did it.
  */
-const PHRASES: Record<
-	Exclude<AuditAction, 'epk.view' | 'system.bootstrap' | 'system.space'>,
-	(summary: string) => string
-> = {
+const PHRASES: Record<Exclude<AuditAction, 'system.bootstrap' | 'system.space'>, (summary: string) => string> = {
 	'auth.login': words('signed in'),
 	'auth.logout': words('signed out'),
 	'request.submit': said,
@@ -40,7 +37,6 @@ const PHRASES: Record<
 	'epk.grant': said,
 	'epk.decline': (summary) => said(summary).replace('a request to see', 'someone asking to see'),
 	'epk.revoke': said,
-	'epk.forget': said,
 	'show.save': said,
 	'show.delete': said,
 	'follow.create': said,

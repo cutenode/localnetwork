@@ -343,6 +343,8 @@ jobs:
         with:
           node-version-file: .node-version
       - uses: ./.github/actions/web-install
+      # The guides' axe check (src/lib/server/tools/guides.test.ts) renders them in Chromium.
+      - run: pnpm exec playwright install chromium
       - run: pnpm test:repeat
 
   # Known vulnerabilities in the deployed image's OS packages and node_modules (Grype), every week

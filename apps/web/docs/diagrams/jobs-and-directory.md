@@ -51,12 +51,11 @@ flowchart LR
   Hour --> H5["venue-blocks"]
   Hour --> H10["unclaimed-djs"]
   Hour --> H9["calendar-copies"]
-  Hour --> H6["epk-view-expiry"]
   Hour --> H7["inbox-retention"]
   Hour --> H8["db-backup, with a bucket:<br/>once a UTC day"]
 ```
 
-Source: [`src/lib/server/app.ts`](../../src/lib/server/app.ts), [`src/lib/server/backup/backups.ts`](../../src/lib/server/backup/backups.ts), [`src/lib/server/services/epk-views.ts`](../../src/lib/server/services/epk-views.ts), [`src/lib/server/notifications/notifier.ts`](../../src/lib/server/notifications/notifier.ts)
+Source: [`src/lib/server/app.ts`](../../src/lib/server/app.ts), [`src/lib/server/backup/backups.ts`](../../src/lib/server/backup/backups.ts), [`src/lib/server/notifications/notifier.ts`](../../src/lib/server/notifications/notifier.ts)
 
 ## Directory sync
 
@@ -156,7 +155,7 @@ flowchart LR
   Pages -- "Follow on performers<br/>and profiles" --> Q7["getFollowStatus"]
   Pages -- "Going and Interested<br/>on event pages" --> Q12["getRsvpStatus"]
   Pages -- "home, /charts, /artists, /for/djs" --> Q8["getCharts, getArtist,<br/>searchArtists"]
-  Pages -- "stats, press kits, profiles,<br/>verifications, bug report space,<br/>dashboard checklist, set pages" --> Q9["getRecords, listRecords"]
+  Pages -- "stats, press kits, profiles,<br/>verifications, bug report space,<br/>dashboard checklist, set pages,<br/>plyr.fm tracks" --> Q9["getRecords, listRecords"]
   Pages -- "claiming an unclaimed DJ" --> Q13["listProofs, which asks<br/>the account's PDS"]
 ```
 

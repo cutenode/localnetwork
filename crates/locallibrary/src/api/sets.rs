@@ -324,15 +324,16 @@ pub struct SetsQuery {
     pub until: Option<String>,
 }
 
-/// The DJ's sets, newest first.
-pub fn sets_list(store: &Store, req: &SetsQuery) -> Result<Vec<Set>> {
+/// The DJ's sets, newest first: none with no store, once `req` is checked as it is with one.
+pub fn sets_list(store: Option<&Store>, req: &SetsQuery) -> Result<Vec<Set>> {
     let filter = SetFilter {
         venue: req.venue.clone(),
         kind: req.kind.clone(),
         since: req.since.as_deref().map(|d| parse_day(d, false)).transpose()?,
         until: req.until.as_deref().map(|d| parse_day(d, true)).transpose()?,
     };
-    Ok(SetBook::load(store)?.sets.into_iter().filter(|s| filter.matches(s)).collect())
+    let book = store.map(SetBook::load).transpose()?.unwrap_or_default();
+    Ok(book.sets.into_iter().filter(|s| filter.matches(s)).collect())
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
@@ -406,12 +407,14 @@ pub struct TrackPlaysQuery {
     pub track: String,
 }
 
-/// When and where a track was played: every place it has in the DJ's sets, newest first.
-pub fn track_plays(store: &Store, req: &TrackPlaysQuery) -> Result<Vec<Appearance>> {
+/// When and where a track was played: every place it has in the DJ's sets, newest first (none
+/// with no store, once `req` is checked as it is with one).
+pub fn track_plays(store: Option<&Store>, req: &TrackPlaysQuery) -> Result<Vec<Appearance>> {
     if req.track.trim().is_empty() {
         return Err(Error::invalid("say which track: part of Artist - Title, or its path"));
     }
-    Ok(crate::sets::query::played(&SetBook::load(store)?, &req.track))
+    let book = store.map(SetBook::load).transpose()?.unwrap_or_default();
+    Ok(crate::sets::query::played(&book, &req.track))
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]

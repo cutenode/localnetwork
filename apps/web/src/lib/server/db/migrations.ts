@@ -824,6 +824,12 @@ export const migrations = {
 				)
 				.execute(db);
 		}
+	},
+	// Press kit view receipts are gone (pre-launch, so nothing is kept).
+	'030_no_epk_views': {
+		async up(db) {
+			await sql.raw('DROP TABLE epk_view').execute(db);
+		}
 	}
 } satisfies Record<string, Migration>;
 

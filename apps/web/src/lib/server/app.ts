@@ -56,7 +56,6 @@ import { PerformerSearch } from './services/performers';
 import { ProfileService } from './services/profiles';
 import { RsvpService } from './services/rsvps';
 import { EpkService } from './services/epk';
-import { EpkViews } from './services/epk-views';
 import { FollowService } from './services/follows';
 import { HeldRecords } from './services/held-records';
 import { PlannerService } from './services/planner';
@@ -332,7 +331,6 @@ export async function createApp(options: CreateAppOptions) {
 
 	const epks = new EpkService(core, teams, indexedRepo, (identifier) => identity.resolveIdentifier(identifier));
 
-	const epkViews = new EpkViews(core, epks, config.epkViewRetentionDays);
 	const shows = new ShowService(core, performerRegistry, happyView, indexedRepo, INDEX_WAIT_MS, flags);
 	const bookingDetails = new BookingDetailsService(core, performerRegistry);
 	const verifications = new VerificationService(core, indexedRepo, performerRegistry, identity);
@@ -530,7 +528,6 @@ export async function createApp(options: CreateAppOptions) {
 		recordings,
 		supports,
 		epks,
-		epkViews,
 		shows,
 		bookingDetails,
 		follows,
@@ -704,7 +701,6 @@ export async function createApp(options: CreateAppOptions) {
 			// Indexes the root's venue blocks and drops ones that are gone: one listRecords of the root's own repo. It writes
 			// nothing there, so pauseReconcilers leaves it running.
 			every(60 * 60_000, () => venues.reconcileBlocks(), 'venue-blocks');
-			every(60 * 60_000, () => epkViews.expire(), 'epk-view-expiry');
 			every(60 * 60_000, () => Promise.all([notifications.prune(), outbox.prune()]), 'inbox-retention');
 			every(15_000, () => outbox.processDue(), 'notification-delivery');
 			void logger.job('notification-recovery', () =>
