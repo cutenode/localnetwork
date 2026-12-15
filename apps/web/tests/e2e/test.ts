@@ -2,8 +2,14 @@ import { type BrowserContext, expect, type Page, type Request, test as base } fr
 
 export { expect };
 
-// Chromium and WebKit log every 4xx and 5xx answer as a console error in this form.
+// Chromium and WebKit log every 4xx and 5xx answer as a console error in this form. Firefox logs none.
 const failedLoad = /^Failed to load resource: the server responded with a status of (\d{3})\b/;
+
+/**
+ * What every document logs as it starts to unload, before the browser asks for the next one. Firefox stops the
+ * leaving document's loads right then, so the errors they raise can arrive before the next document's request does.
+ */
+const unloading = 'e2e: unloading';
 
 /**
  * Firefox's own report of an error, which names no page script as its source: one from its own code (its favicon
@@ -23,15 +29,16 @@ const isFirefoxOwn = (text: string, url: string) => text.startsWith('[JavaScript
  */
 export const test = base.extend<{ expectRefusals: (...statuses: number[]) => void }>({
 	expectRefusals: [
-		async ({ browser, context }, use) => {
+		async ({ browser, browserName, context }, use) => {
 			const errors: string[] = [];
 
 			const answered: number[] = [];
 
 			const expected: number[] = [];
 
-			// Each page between asking for another document and showing it, with the request it asked with.
-			const leaving = new Map<Page, Request>();
+			// Each page between starting to leave its document and showing the next, with the request it asked with once
+			// that has been seen.
+			const leaving = new Map<Page, Request | undefined>();
 
 			const isLeaving = (page: Page | null) => page !== null && leaving.has(page);
 
@@ -62,25 +69,44 @@ export const test = base.extend<{ expectRefusals: (...statuses: number[]) => voi
 					if (page && leaving.get(page) === request) leaving.delete(page);
 				});
 				watched.on('console', (message) => {
+					const page = message.page();
+
+					if (message.text() === unloading && page && !leaving.has(page)) leaving.set(page, undefined);
+
 					if (message.type() !== 'error') return;
 
 					const status = failedLoad.exec(message.text())?.[1];
 					const { url, lineNumber } = message.location();
 
 					if (status && status.startsWith('4')) answered.push(Number(status));
-					else if (!isLeaving(message.page()) && !isFirefoxOwn(message.text(), url))
+					else if (!isLeaving(page) && !isFirefoxOwn(message.text(), url))
 						errors.push(`console.error at ${url}:${lineNumber}: ${message.text()}`);
 				});
+
+				// Firefox has no console error for a refused or failed answer, so there the answers themselves count.
+				if (browserName === 'firefox')
+					watched.on('response', (response) => {
+						const status = response.status();
+
+						if (status >= 400 && status < 500) answered.push(status);
+						else if (status >= 500 && !isLeaving(response.frame().page()))
+							errors.push(`${status} answer for ${response.url()}`);
+					});
+
 				watched.on('weberror', (webError) => {
 					if (!isLeaving(webError.page()))
 						errors.push(`uncaught on ${webError.page()?.url()}: ${webError.error().stack}`);
 				});
+
+				return watched.addInitScript((text) => addEventListener('beforeunload', () => console.debug(text)), unloading);
 			};
 
-			watch(context);
-			browser.on('context', watch);
+			const watchNew = (watched: BrowserContext) => void watch(watched);
+
+			await watch(context);
+			browser.on('context', watchNew);
 			await use((...statuses) => expected.push(...statuses));
-			browser.off('context', watch);
+			browser.off('context', watchNew);
 			expect(errors, 'errors in the page').toEqual([]);
 			const statuses = (all: number[]) => [...new Set(all)].sort((a, b) => a - b);
 
