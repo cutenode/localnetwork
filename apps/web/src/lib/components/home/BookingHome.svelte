@@ -93,7 +93,7 @@
 	<div class="flex flex-col gap-8 sm:gap-12">
 		<div class="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
 			<div class="flex flex-col gap-3">
-				<SectionHeader id="recent-title" tone="low" title="New on the directory" />
+				<SectionHeader id="recent-title" eyebrow="DJ profiles" tone="low" title="New on the directory" />
 				{#if data.stats?.listed}
 					<p class="text-lede text-muted">
 						{pluralize(data.stats.listed, 'DJ')} in {pluralize(data.stats.cities, 'city', 'cities')}.
@@ -129,7 +129,7 @@
 {#if data.genres.length || data.cities.length}
 	<Section tone="sunken" labelledby="browse-title">
 		<div class="flex flex-col gap-8 sm:gap-12">
-			<SectionHeader id="browse-title" tone="mid" title="Find DJs by sound or city" />
+			<SectionHeader id="browse-title" eyebrow="Browse" tone="mid" title="Find DJs by sound or city" />
 			<div class="grid gap-8 md:grid-cols-2 md:gap-12">
 				{#if data.genres.length}
 					<div class="flex flex-col gap-3">
@@ -158,7 +158,7 @@
 
 <Section labelledby="promoters-title">
 	<div class="flex flex-col gap-8 sm:gap-12">
-		<SectionHeader id="promoters-title" tone="aqua" title="Describe the night. Get a shortlist with reasons." lede="The matcher scores every DJ on sound, distance, budget and room size, and tells you why each one made the list." />
+		<SectionHeader id="promoters-title" eyebrow="For promoters" tone="aqua" title="Describe the night. Get a shortlist with reasons." lede="The matcher scores every DJ on sound, distance, budget and room size, and tells you why each one made the list." />
 		<ul class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-4">
 			{#each perks as perk (perk.href)}
 				<li>
@@ -177,7 +177,7 @@
 
 <Section tone="sunken" labelledby="tools-title">
 	<div class="flex flex-col gap-8 sm:gap-12">
-		<SectionHeader id="tools-title" tone="high" title="Tools for DJs, from the crate to the booth." />
+		<SectionHeader id="tools-title" eyebrow="Tools for DJs" tone="high" title="From the crate to the booth." />
 		<ul class="flex flex-wrap gap-4">
 			{#each data.tools as tool (tool.id)}
 				<li class="flex min-w-0 flex-[1_1_26rem]">
@@ -198,6 +198,6 @@
 
 <Section tone="grid" labelledby="closing-title">
 	<SectionHeader id="closing-title" align="center" title="You play out? Get on the map." lede="List yourself. A moderator reviews every listing.">
-		{#snippet actions()}<Button size="lg" href="/dashboard/profile#section-performer">Get listed</Button><Button size="lg" variant="ghost" href="/for/djs">How it works for DJs</Button>{/snippet}
+		{#snippet actions()}<Button size="lg" href="/@me?edit#section-performer">Get listed</Button><Button size="lg" variant="ghost" href="/for/djs">How it works for DJs</Button>{/snippet}
 	</SectionHeader>
 </Section>

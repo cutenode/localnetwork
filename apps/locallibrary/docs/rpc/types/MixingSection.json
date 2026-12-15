@@ -1,0 +1,114 @@
+{
+  "type": "object",
+  "properties": {
+    "transitions": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Pairs of tracks played one after the other within sets (not across a track gone from\nthe library, nor a track played twice in a row)."
+    },
+    "keyed": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Transitions where both keys are known."
+    },
+    "same_key": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "adjacent": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "relative": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "energy_boost": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "clash": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "harmonic_share": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double",
+      "description": "(same + adjacent + relative + energy boost) / keyed."
+    },
+    "timed": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Transitions where both BPMs are known."
+    },
+    "median_step_pct": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double",
+      "description": "Median tempo change between consecutive tracks, in percent (half and double time count\nas the same tempo)."
+    },
+    "within_3pct": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double"
+    },
+    "within_6pct": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double"
+    },
+    "half_double": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Transitions that only line up at half or double time."
+    },
+    "genred": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Transitions where both tracks have a genre."
+    },
+    "genre_change_share": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double"
+    }
+  },
+  "required": [
+    "transitions",
+    "keyed",
+    "same_key",
+    "adjacent",
+    "relative",
+    "energy_boost",
+    "clash",
+    "harmonic_share",
+    "timed",
+    "median_step_pct",
+    "within_3pct",
+    "within_6pct",
+    "half_double",
+    "genred",
+    "genre_change_share"
+  ]
+}

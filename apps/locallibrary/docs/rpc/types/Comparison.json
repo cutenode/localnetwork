@@ -1,0 +1,45 @@
+{
+  "type": "object",
+  "properties": {
+    "relation": {
+      "$ref": "#/$defs/Relation"
+    },
+    "confidence": {
+      "$ref": "#/$defs/Confidence"
+    },
+    "suggestion": {
+      "$ref": "#/$defs/Suggestion"
+    },
+    "left": {
+      "$ref": "#/$defs/SideSummary"
+    },
+    "right": {
+      "$ref": "#/$defs/SideSummary"
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Evidence"
+      }
+    },
+    "overlap": {
+      "type": "number",
+      "format": "double",
+      "description": "Shared tracks / tracks in the smaller library."
+    },
+    "diff": {
+      "$ref": "#/$defs/LibraryDiff",
+      "description": "From the older side to the newer one (left -> right when undetermined)."
+    }
+  },
+  "required": [
+    "relation",
+    "confidence",
+    "suggestion",
+    "left",
+    "right",
+    "evidence",
+    "overlap",
+    "diff"
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "name": "history.delete.plan",
+  "kind": "plan",
+  "pair": "history.delete.apply",
+  "operation": "history.delete",
+  "long_running": false,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/DeleteHistoryRequest"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/EditPlan"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

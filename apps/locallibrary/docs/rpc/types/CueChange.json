@@ -1,0 +1,117 @@
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "set": {
+          "$ref": "#/$defs/SetCue"
+        }
+      },
+      "required": [
+        "set"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "set_many": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SetCue"
+          }
+        }
+      },
+      "required": [
+        "set_many"
+      ],
+      "additionalProperties": false,
+      "description": "Several cues set in turn, each as `set` sets one (what an import adds to a track)."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "update": {
+          "$ref": "#/$defs/UpdateCue"
+        }
+      },
+      "required": [
+        "update"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "delete": {
+          "$ref": "#/$defs/CueRef"
+        }
+      },
+      "required": [
+        "delete"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "copy": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "from"
+          ]
+        }
+      },
+      "required": [
+        "copy"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "carry": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string"
+            },
+            "shift_ms": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "from",
+            "shift_ms"
+          ]
+        }
+      },
+      "required": [
+        "carry"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "auto": {
+          "$ref": "#/$defs/AutoCues"
+        }
+      },
+      "required": [
+        "auto"
+      ],
+      "additionalProperties": false,
+      "description": "Recorded as the style, not the cues, so a replay places them on the grid and phrases the\ntrack has then."
+    }
+  ],
+  "description": "A cue edit as the drive's journal records it (see [`crate::edit::journal`]): a copy's source\nby its audio file (a device path), like the tracks edited, so a replay on a later export, where\nids differ, finds them."
+}

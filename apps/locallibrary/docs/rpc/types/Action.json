@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "properties": {
+    "label": {
+      "type": "string",
+      "description": "What a button offering it says."
+    },
+    "method": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The RPC method to call (`pull.apply`, `sync.plan`). Absent: the request that failed, again,\nwith `params` added to its own."
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "The parameters: the method's, or the ones to add to the request that failed. `null`\nmeans a value the user has to give (a name, a path).",
+      "default": {}
+    },
+    "elevate": {
+      "type": "boolean",
+      "description": "Run it with administrator rights (restart the sidecar elevated first)."
+    }
+  },
+  "required": [
+    "label",
+    "params"
+  ],
+  "description": "Something a front end can offer to resolve an error: call a method, or send the request that\nfailed again with some parameters added (`method` absent), or again with administrator rights."
+}

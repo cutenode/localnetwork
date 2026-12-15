@@ -1,0 +1,146 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "reset": {
+      "type": "boolean",
+      "description": "Start again from the defaults.",
+      "default": false
+    },
+    "sections": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/$defs/ProfileSection"
+      },
+      "description": "Publish exactly these sections.",
+      "default": null
+    },
+    "include": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ProfileSection"
+      },
+      "default": []
+    },
+    "exclude": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ProfileSection"
+      },
+      "default": []
+    },
+    "default_sections": {
+      "type": "boolean",
+      "description": "Go back to the default sections.",
+      "default": false
+    },
+    "precision": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Precision"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "pin": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "unpin": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "hide": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "unhide": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "hide_artist": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "unhide_artist": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "alias": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {}
+    },
+    "unalias": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "together": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Collaborations to keep as one act whoever is credited alone.",
+      "default": []
+    },
+    "apart": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Collaborations to split into their acts whoever is credited alone.",
+      "default": []
+    },
+    "unsplit": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Collaborations to split as the rule says again.",
+      "default": []
+    },
+    "headline": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The DJ's own headline (empty: back to the generated one).",
+      "default": null
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "description": "Changes to [`ProfilePrefs`], applied in field order after `reset`."
+}

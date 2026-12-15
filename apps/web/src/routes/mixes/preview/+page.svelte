@@ -58,7 +58,7 @@
 			/>
 			<div class="flex flex-col gap-3">
 				<p class="text-muted">Export one from a recording of your set with <a class="link" href="/tools/locallibrary">locallibrary</a>:</p>
-				<CodeBlock language="shell" code={'$ locallibrary mix "My set.wav" --drive Main --export my-set.mix.json'} />
+				<CodeBlock language="shell" code={'$ locallibrary mix export "My set.wav" --drive Main -o my-set.mix.json'} />
 			</div>
 			<!-- Dropping a file is for a pointer; the file button inside does the same from a keyboard. -->
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -81,7 +81,7 @@
 			{#if error}<p class="notice notice-error" role="alert">{error}</p>{/if}
 			<p class="text-small text-muted">
 				No export yet? <button type="button" class="link inline-flex cursor-pointer items-center gap-1" onclick={loadSample}><Sparkles class="size-3.5" />See a sample</button>. To show a report on your profile, add the file to a mix
-				when you <a class="link" href="/dashboard/profile">edit your profile</a>.
+				when you <a class="link" href="/@me?edit">edit your profile</a>.
 			</p>
 		</div>
 	{/if}

@@ -1,7 +1,6 @@
-//! Property tests of what's written out of a library: `export` (playlists, folders and history
-//! lists as M3U8, CSV or text, and libraries for Traktor, Serato and Engine DJ, the interop
-//! plugin's), rekordbox's own
-//! collection (`collection`: what's in it, what a drive lacks against it, exporting it), and
+//! Property tests of what's written out of a library: `library export` and `playlist export`
+//! (playlists, folders and whole libraries as M3U8, CSV or text, and for Traktor, Serato and
+//! Engine DJ, the interop plugin's), rekordbox's own collection (`collection`: what's in it, what a drive lacks against it, exporting it), and
 //! `analysis bench`. Printed for people, each says what its `--json` does, and what it writes is
 //! what it said it would.
 
@@ -23,7 +22,7 @@ fn files_under(dir: &Path) -> Vec<std::path::PathBuf> {
         .collect()
 }
 
-/// A playlist, folder, history list or whole library of drive A or Club, written in any list
+/// A playlist, folder or whole library of drive A or Club, written in any list
 /// format, as one file or a file per playlist, with paths any way: each file the JSON reports is
 /// there with its tracks (one line each, as text), and printed, the run names each; and the
 /// flags only plugins' formats take are refused.
@@ -31,13 +30,12 @@ fn files_under(dir: &Path) -> Vec<std::path::PathBuf> {
 fn prop_playlists_are_written_as_reported(tc: TestCase) {
     let fx = Env::from_template();
     let drive = tc.draw(gs::sampled_from(&["A", "Club"][..]));
-    let mut args: Vec<String> = vec!["export".into(), drive.into()];
-    let what = tc.draw(gs::integers::<u8>().max_value(2));
-    match what {
-        0 => {}
-        1 => args.push(if drive == "A" { "Set" } else { "aab" }.into()),
-        _ => args.extend(["--history".into(), "HISTORY 001".into()]),
-    }
+    let mut args: Vec<String> = match tc.draw(gs::booleans()) {
+        true => vec!["library".into(), "export".into(), drive.into()],
+        false => {
+            vec!["playlist".into(), "export".into(), drive.into(), if drive == "A" { "Set" } else { "aab" }.into()]
+        }
+    };
     let format = tc.draw(gs::sampled_from(&[None, Some("m3u8"), Some("csv"), Some("txt"), Some("text")][..]));
     let ext = tc.draw(gs::sampled_from(&["m3u8", "csv", "txt", "list"][..]));
     let split = tc.draw(gs::weighted_booleans(0.3));
@@ -66,7 +64,7 @@ fn prop_playlists_are_written_as_reported(tc: TestCase) {
         return;
     }
     if r.code != 0 {
-        // A history list Club doesn't have, or a playlist that isn't a folder split.
+        // A playlist that isn't a folder split.
         assert!(!out.exists() || split, "{said}");
         return;
     }
@@ -153,10 +151,10 @@ fn prop_other_dj_software_gets_the_files_planned(tc: TestCase) {
     let software = tc.draw(gs::sampled_from(&["traktor", "serato", "engine"][..]));
     let out = fx.home("for-dj");
     let music = path(&fx.home("music")).to_string();
-    let mut args: Vec<String> = vec!["export".into(), drive.into()];
-    if tc.draw(gs::booleans()) {
-        args.push(if drive == "A" { "Set" } else { "aab" }.into());
-    }
+    let mut args: Vec<String> = match tc.draw(gs::booleans()) {
+        true => vec!["playlist".into(), "export".into(), drive.into(), if drive == "A" { "Set" } else { "aab" }.into()],
+        false => vec!["library".into(), "export".into(), drive.into()],
+    };
     args.extend(["--format".into(), software.into(), "-o".into(), path(&out).into()]);
     let mut options: Vec<String> = Vec::new();
     for (option, p) in [("skip_analysis=true", 0.3), ("write_tags=true", 0.3), ("paths=drive", 0.2)] {

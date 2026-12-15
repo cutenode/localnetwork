@@ -1,0 +1,12 @@
+{
+  "name": "art.get",
+  "kind": "read",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/ArtworkRequest"
+  },
+  "result": {
+    "$ref": "#/$defs/OneOrMany_for_ArtworkImage"
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "type": "object",
+  "properties": {
+    "account": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AccountInfo"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The account it goes to. `None`: nobody's signed in, so it can only be looked at."
+    },
+    "collection": {
+      "type": "string"
+    },
+    "rkey": {
+      "type": "string"
+    },
+    "uri": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "`at://did/collection/rkey` (`None` while signed out)."
+    },
+    "record": {
+      "description": "The record exactly as it will be written."
+    },
+    "current": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Fetched"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "What's published there now, as Local Network's directory has it (`None`: nothing yet, as\nfar as it knows)."
+    },
+    "changed": {
+      "type": "boolean",
+      "description": "Whether publishing changes anything (time stamps aside)."
+    },
+    "missing_scope": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The scope the session lacks to write the record: sign in again allowing publishing\n(`account.login.begin` with `publish: true`) before applying."
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "What the DJ should know before publishing, in words: guesses made, things left out."
+    }
+  },
+  "required": [
+    "account",
+    "collection",
+    "rkey",
+    "uri",
+    "record",
+    "current",
+    "changed",
+    "missing_scope",
+    "notes"
+  ],
+  "description": "A record ready to publish, and what's published in its place now."
+}

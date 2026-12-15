@@ -1,0 +1,119 @@
+{
+  "type": "object",
+  "properties": {
+    "source": {
+      "type": "string"
+    },
+    "target": {
+      "type": "string"
+    },
+    "new_tracks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PlannedTrack"
+      }
+    },
+    "matched_tracks": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Source tracks already in the target."
+    },
+    "differing_tracks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TrackChange"
+      },
+      "description": "Those whose details, file, analysis or My Tags differ: the target's stay as they are."
+    },
+    "source_onelibrary_only": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TrackRef"
+      },
+      "description": "Tracks only the source's OneLibrary lists. A merge reads the source's export.pdb, so\nthey aren't brought across, and with any the source isn't taken in."
+    },
+    "takes_in_source": {
+      "type": "boolean",
+      "description": "Whether the target holds everything the source has once merged (every track, its\nplaylists and history), `differing_tracks` aside. Then the source's state goes into the\ntarget's lineage, so a `sync` afterwards copies the merged drive over the source."
+    },
+    "playlists": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PlannedPlaylist"
+      }
+    },
+    "artwork_files": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "copy_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "needed_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "description": "Estimated space needed on the target (cluster-rounded, including the new database)."
+    },
+    "free_space": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0
+    },
+    "fits": {
+      "type": "boolean"
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "history": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "History playlists to bring across (with [`MergeOptions::history`])."
+    },
+    "tagged_tracks": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "New tracks that bring My Tags along."
+    },
+    "new_tags": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Created"
+      },
+      "description": "My Tag categories and tags the target gets for them."
+    }
+  },
+  "required": [
+    "source",
+    "target",
+    "new_tracks",
+    "matched_tracks",
+    "differing_tracks",
+    "source_onelibrary_only",
+    "takes_in_source",
+    "playlists",
+    "artwork_files",
+    "copy_bytes",
+    "needed_bytes",
+    "free_space",
+    "fits",
+    "warnings",
+    "history",
+    "tagged_tracks",
+    "new_tags"
+  ]
+}

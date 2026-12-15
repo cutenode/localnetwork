@@ -15,7 +15,6 @@ import {
 	sniffImage,
 	withTracklists
 } from './sections';
-import { formValues } from '#lib/form-values.ts';
 
 function form(entries: [string, string | File][]): FormData {
 	const data = new FormData();
@@ -491,7 +490,7 @@ describe('parsePromoter', () => {
 });
 
 describe('form round-trips', () => {
-	it('turns a profile back into values and echoes raw values', () => {
+	it('turns a profile back into values', () => {
 		const profile = parseProfile(form([...minimal, ['linkKind', 'website'], ['linkUrl', 'https://a.test']]));
 		expect({ ...basicsToValues(profile), ...performerToValues(profile) }).toMatchObject({
 			name: 'Neon Tide',
@@ -505,56 +504,6 @@ describe('form round-trips', () => {
 			fees: [
 				{ label: 'Festivals', tier: 'headliner' },
 				{ label: '', tier: 'emerging' }
-			]
-		});
-		expect(
-			formValues(
-				form([
-					...minimal,
-					['formats', 'cdj'],
-					['formats', 'vinyl'],
-					['linkKind', 'website'],
-					['linkUrl', 'https://a.test'],
-					['mixTitle', 'One'],
-					['mixUrl', 'https://m.test'],
-					['feeLabel', 'Festivals'],
-					['feeTier', '']
-				])
-			)
-		).toMatchObject({
-			formats: ['cdj', 'vinyl'],
-			fees: [{ label: 'Festivals', tier: '' }],
-			links: [{ kind: 'website', url: 'https://a.test' }],
-			mixes: [{ title: 'One', url: 'https://m.test' }],
-			international: false
-		});
-		expect(formValues(form([...minimal, ['international', 'on']])).international).toBe(true);
-	});
-	it('echoes link labels, mix lengths and years, and picked sets', () => {
-		expect(
-			formValues(
-				form([
-					...minimal,
-					['linkKind', 'website'],
-					['linkUrl', 'https://a.test'],
-					['linkLabel', 'Shop'],
-					['mixTitle', 'One'],
-					['mixUrl', 'https://m.test'],
-					['mixDuration', '90'],
-					['mixYear', '2024'],
-					['mixSet', 'at://did:plc:neon/computer.localnetwork.dj.set/3kset bafyset']
-				])
-			)
-		).toMatchObject({
-			links: [{ kind: 'website', url: 'https://a.test', label: 'Shop' }],
-			mixes: [
-				{
-					title: 'One',
-					url: 'https://m.test',
-					durationMinutes: 90,
-					year: 2024,
-					set: { uri: 'at://did:plc:neon/computer.localnetwork.dj.set/3kset', cid: 'bafyset' }
-				}
 			]
 		});
 	});

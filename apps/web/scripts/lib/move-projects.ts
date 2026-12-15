@@ -932,8 +932,11 @@ async function rewriteRecords(sources: PlannerSources, move: ProjectMove, step: 
 			if (live?.value[field] !== move.uri) continue;
 			const { project: _project, ...rest } = live.value;
 
+			// A show keeps only what ties its calendar event to the performer: listings read the rest from the event.
 			const value =
-				collection === COLLECTION.show ? { ...rest, performer: move.performer } : { ...rest, subject: move.performer };
+				collection === COLLECTION.show
+					? { performer: move.performer, event: rest.event, createdAt: rest.createdAt }
+					: { ...rest, subject: move.performer };
 
 			await step(move, `point ${uri} at the performer`, () =>
 				client.putRecord({

@@ -63,6 +63,13 @@ describe('/', () => {
 		await expect.element(page.getByRole('link', { name: /localthing/ })).toHaveAttribute('href', '/tools/localthing');
 	});
 
+	it('labels each section with who it is for', async () => {
+		await show({ ...base, ...directory });
+
+		for (const label of ['DJ profiles', 'Browse', 'For promoters', 'Tools for DJs'])
+			await expect.element(page.getByText(label, { exact: true })).toBeVisible();
+	});
+
 	it('lists the next shows and the most played tracks', async () => {
 		await show({ ...base, ...directory, shows: Promise.resolve([tidal]), tracks: Promise.resolve(tracks) });
 

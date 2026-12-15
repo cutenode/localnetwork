@@ -1,0 +1,73 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "OS identifier: `disk4s1`, `/dev/sdb1`, `2:1` (disk:partition on Windows)."
+    },
+    "size": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "description": "Bytes."
+    },
+    "filesystem": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FsKind"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The file system on it, when there is one the OS recognises."
+    },
+    "filesystem_name": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The file system as the OS names it (\"MS-DOS FAT32\", \"vfat\", \"exFAT\"...)."
+    },
+    "label": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The volume label."
+    },
+    "mount": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Where it's mounted."
+    },
+    "cluster_size": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0,
+      "description": "Bytes per cluster, where the OS says."
+    },
+    "uuid": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The volume's or partition's UUID (a FAT serial number, a GPT GUID...)."
+    }
+  },
+  "required": [
+    "id",
+    "size",
+    "filesystem",
+    "filesystem_name",
+    "label",
+    "mount",
+    "cluster_size"
+  ],
+  "description": "One partition (or, for disks without a partition table, the disk itself)."
+}

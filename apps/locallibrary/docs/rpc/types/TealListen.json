@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "track": {
+      "$ref": "#/$defs/SetEntry",
+      "description": "The track, as a set keeps one."
+    },
+    "started": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When it started playing."
+    },
+    "listened_secs": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0,
+      "description": "How long it played, in seconds."
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "track",
+    "started",
+    "listened_secs"
+  ]
+}

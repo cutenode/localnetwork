@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "properties": {
+    "track": {
+      "$ref": "#/$defs/TrackRef"
+    },
+    "file": {
+      "type": "string"
+    },
+    "why": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "track",
+    "file",
+    "why"
+  ],
+  "description": "A track with a lossless file of its recording that isn't upgraded, and why."
+}

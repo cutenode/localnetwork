@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "properties": {
+    "url": {
+      "type": "string",
+      "description": "Where (https)."
+    },
+    "subject": {
+      "type": "string",
+      "description": "The account's id at the service, which tells two accounts apart (`/sub`)."
+    },
+    "name": {
+      "type": "string",
+      "description": "What the account is shown as (`/email`)."
+    }
+  },
+  "required": [
+    "url",
+    "subject",
+    "name"
+  ],
+  "description": "`whoami = { url = \"...\", subject = \"/sub\", name = \"/email\" }`: the endpoint the host gets with a\nnew access token, or keys just entered, and JSON pointers into its answer."
+}

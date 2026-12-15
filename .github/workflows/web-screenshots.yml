@@ -36,6 +36,8 @@ jobs:
         with:
           node-version-file: .node-version
       - uses: ./.github/actions/web-install
+      - name: Pull the stories' browser image
+        run: pnpm screens-browser:pull
       # Drawn from nothing, so a story that's gone leaves no screenshot behind.
       - run: find src -type d -name __screenshots__ -prune -exec rm -rf {} +
       # Twice: with no saved screenshot, Vitest draws one from two shots taken at once, which can catch the page

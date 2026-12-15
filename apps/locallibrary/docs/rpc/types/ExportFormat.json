@@ -1,0 +1,8 @@
+{
+  "type": "string",
+  "enum": [
+    "m3u8",
+    "csv",
+    "txt"
+  ]
+}

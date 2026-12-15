@@ -1,0 +1,16 @@
+{
+  "type": "array",
+  "prefixItems": [
+    {
+      "title": "path",
+      "description": "The file (or folder, or key below a drive's root).",
+      "type": "string"
+    },
+    {
+      "title": "error",
+      "type": "string"
+    }
+  ],
+  "minItems": 2,
+  "maxItems": 2
+}

@@ -43,7 +43,7 @@ export default {
 		],
 		'Match a show': [{ name: 'Match a show', href: '/match?go=1&genres=techno&radius=50' }],
 		'For DJs': [{ name: 'For DJs', href: '/for/djs' }],
-		'Turning on promoting': [{ name: 'Sign in', href: '/login?next=%2Fdashboard%2Fprofile%23section-promoter' }],
+		'Turning on promoting': [{ name: 'Sign in', href: '/login?next=%2F%40me%3Fedit%23section-promoter' }],
 		Planner: [{ name: 'Your planner', href: '/dashboard/planner' }]
 	}
 } satisfies LinkChecks;

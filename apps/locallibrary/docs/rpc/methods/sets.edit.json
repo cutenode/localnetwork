@@ -1,0 +1,12 @@
+{
+  "name": "sets.edit",
+  "kind": "immediate",
+  "long_running": true,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/EditSet"
+  },
+  "result": {
+    "$ref": "#/$defs/SetChange"
+  }
+}

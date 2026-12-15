@@ -1,0 +1,21 @@
+{
+  "name": "dedupe.plan",
+  "kind": "plan",
+  "pair": "dedupe.apply",
+  "operation": "dedupe",
+  "long_running": false,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/DedupeRequest"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/EditPlan"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

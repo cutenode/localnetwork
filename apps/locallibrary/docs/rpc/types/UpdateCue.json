@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "cue": {
+      "$ref": "#/$defs/CueRef"
+    },
+    "name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "color": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "cue"
+  ],
+  "description": "Rename and/or recolour cues (`\"\"` clears a name, `\"none\"` a colour)."
+}

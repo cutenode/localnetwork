@@ -556,11 +556,7 @@ fn the_queues_playlist_needs_a_name() {
 #[test]
 fn the_collection_is_analysed_from_the_palette() {
     // An analyzer with a key and a BPM, for the palette to offer writing them.
-    plugins_once_with(|manifest| {
-        manifest
-            + "\n[[contributes.analyzers]]\nname = \"heard\"\ntitle = \"Heard\"\nversion = \"1\"\n\
-               fields = { tone = \"string\", tempo = \"number\" }\nroles = { key = \"tone\", bpm = \"tempo\" }\n"
-    });
+    plugins_once_with(|manifest| manifest + HEARD);
     // Loaded before the collection opens, so it reads what analyzers kept: until some job loads
     // the plugins, no analyzer has a role.
     crate::plugins::host().unwrap();

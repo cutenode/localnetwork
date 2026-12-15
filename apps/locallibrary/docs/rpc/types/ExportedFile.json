@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "properties": {
+    "path": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string",
+      "description": "The playlist (or history list, or library) it holds."
+    },
+    "tracks": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "path",
+    "name",
+    "tracks"
+  ]
+}

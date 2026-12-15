@@ -1,0 +1,12 @@
+{
+  "name": "drive.retire",
+  "kind": "immediate",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/RetireDrive"
+  },
+  "result": {
+    "$ref": "#/$defs/DriveRecord"
+  }
+}

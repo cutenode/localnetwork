@@ -1,0 +1,12 @@
+{
+  "name": "doctor",
+  "kind": "read",
+  "long_running": true,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/DoctorRequest"
+  },
+  "result": {
+    "$ref": "#/$defs/DoctorReport"
+  }
+}

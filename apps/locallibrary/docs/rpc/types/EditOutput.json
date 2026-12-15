@@ -1,0 +1,748 @@
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "create_playlist"
+        },
+        "path": {
+          "type": "string"
+        },
+        "folder": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "op",
+        "path",
+        "folder"
+      ],
+      "description": "Create a playlist (or folder) at `path`, creating missing folders above it. Nothing\nhappens if it exists already."
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "rename_playlist"
+        },
+        "playlist": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "playlist",
+        "name"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "move_playlist"
+        },
+        "playlist": {
+          "type": "string"
+        },
+        "into": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "position": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0,
+          "default": null
+        }
+      },
+      "required": [
+        "op",
+        "playlist",
+        "into",
+        "position"
+      ],
+      "description": "Move a playlist or folder into folder `into` (the top level when absent or empty), at\n`position` among its new siblings (the end when absent)."
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "delete_playlist"
+        },
+        "playlist": {
+          "type": "string"
+        },
+        "with_tracks": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "op",
+        "playlist"
+      ],
+      "description": "Delete a playlist, or a folder with everything in it. Tracks stay in the library unless\n`with_tracks`: then tracks no playlist outside it (and no history list) uses go too, with\ntheir files, as when removing a guest's crate after a back-to-back set."
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "add_tracks"
+        },
+        "playlist": {
+          "type": "string"
+        },
+        "tracks": {
+          "$ref": "#/$defs/TrackSelector"
+        },
+        "position": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0,
+          "default": null
+        },
+        "sort": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Order the added tracks (see [`query::parse_sort`]).",
+          "default": null
+        },
+        "allow_repeats": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "op",
+        "playlist",
+        "tracks",
+        "position",
+        "sort",
+        "allow_repeats"
+      ],
+      "description": "Add tracks at `position` (the end when absent). Tracks already in the playlist are left\nout unless `allow_repeats`."
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "remove_tracks"
+        },
+        "playlist": {
+          "type": "string"
+        },
+        "tracks": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TrackSelector"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "positions": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          },
+          "default": []
+        }
+      },
+      "required": [
+        "op",
+        "playlist",
+        "tracks",
+        "positions"
+      ],
+      "description": "Remove every entry of the selected tracks and/or the entries at `positions`."
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "move_tracks"
+        },
+        "playlist": {
+          "type": "string"
+        },
+        "positions": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          }
+        },
+        "to": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "op",
+        "playlist",
+        "positions",
+        "to"
+      ],
+      "description": "Move the entries at `positions` (kept in their order) so the first lands at `to`."
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "set_tracks"
+        },
+        "playlist": {
+          "type": "string"
+        },
+        "tracks": {
+          "$ref": "#/$defs/TrackSelector"
+        },
+        "sort": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "limit": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0,
+          "default": null
+        },
+        "create": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "op",
+        "playlist",
+        "tracks",
+        "sort",
+        "limit",
+        "create"
+      ],
+      "description": "Make a playlist hold exactly the selected tracks (a query or filter may select none),\noptionally sorted and limited. With `create`, the playlist at exactly that path, made if\nmissing. Rule-based playlists use this."
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "set_entries"
+        },
+        "playlist": {
+          "type": "string"
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "create": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "op",
+        "playlist",
+        "paths"
+      ],
+      "description": "Make a playlist's entries exactly these audio files (device paths) in this order, repeats\nand all; none empties it. With `create`, the playlist at exactly that path, made (with\nmissing folders above it) if missing. Imported tracklists are made this way. The journal\nrecords these edits this way: filling a playlist (`SetTracks`), ordering it for mixing\n(`PlanSet`), and removing or moving entries whose files have other entries in it too."
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "sort_playlist"
+        },
+        "playlist": {
+          "type": "string"
+        },
+        "by": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "playlist",
+        "by"
+      ],
+      "description": "Reorder a playlist (see [`query::parse_sort`])."
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "dedupe"
+        },
+        "playlist": {
+          "type": "string"
+        },
+        "recordings": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "op",
+        "playlist",
+        "recordings"
+      ],
+      "description": "Drop repeated entries (the first stays); with `recordings`, also other copies of the same\nrecording (artist, title and duration)."
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "plan_set"
+        },
+        "playlist": {
+          "type": "string"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TrackSelector"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "into": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "op",
+        "playlist",
+        "start",
+        "into"
+      ],
+      "description": "Order a playlist for mixing (see [`harmony::order_set`], with how sure each key is from\nthe keys an analyzer heard already, see [`crate::sound::key_confidences`]): in place, or\ninto a new playlist at `into`."
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "edit_tracks"
+        },
+        "tracks": {
+          "$ref": "#/$defs/TrackSelector"
+        },
+        "fields": {
+          "$ref": "#/$defs/TrackFields"
+        }
+      },
+      "required": [
+        "op",
+        "tracks",
+        "fields"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "delete_tracks"
+        },
+        "tracks": {
+          "$ref": "#/$defs/TrackSelector"
+        },
+        "keep_files": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "op",
+        "tracks",
+        "keep_files"
+      ],
+      "description": "Delete tracks with their playlist and history entries, and (unless `keep_files`) their\naudio, analysis and artwork files when no other track uses them. A track goes with every\nrow of its audio file, in each database; a path may name one only the drive's other\ndatabase lists (OneLibrary, drifted from `export.pdb`), which is deleted there."
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "delete_unbacked"
+        },
+        "tracks": {
+          "$ref": "#/$defs/TrackSelector"
+        }
+      },
+      "required": [
+        "op",
+        "tracks"
+      ],
+      "description": "Delete tracks as `delete_tracks` does, leaving their files out of the backup: for tracks\nrekordbox's next export puts back, whose copies would only fill the drive. Undoing brings\nthe tracks back without their files, until that export. Only a plugin with the\n`library:delete-unbacked` capability can ask for it: `edit.plan` refuses it."
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "replace_track"
+        },
+        "duplicate": {
+          "$ref": "#/$defs/TrackSelector"
+        },
+        "keep": {
+          "$ref": "#/$defs/TrackSelector"
+        },
+        "keep_duplicate": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "op",
+        "duplicate",
+        "keep",
+        "keep_duplicate"
+      ],
+      "description": "Replace one copy of a recording with another: playlist and history entries (and My Tags)\nmove to `keep`, then `duplicate` is deleted unless `keep_duplicate`."
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "set_path"
+        },
+        "track": {
+          "$ref": "#/$defs/TrackSelector"
+        },
+        "path": {
+          "type": "string"
+        },
+        "file": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AudioFile"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "shift_ms": {
+          "type": "integer",
+          "format": "int32"
+        }
+      },
+      "required": [
+        "op",
+        "track",
+        "path"
+      ],
+      "description": "Point one track at another audio file on the drive (a device path), as when its file was\nmoved or renamed: in both databases and in the analysis files that record it. With `file`,\nthe file is another encoding of the recording (a lossless copy of an MP3): the rows take\nits format, size, sample rate, bit depth and bit rate, and with `shift_ms` its cues and\nbeat grid move by that much, for audio that starts at another point."
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "delete_history"
+        },
+        "names": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "all": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "op",
+        "names",
+        "all"
+      ],
+      "description": "Delete history lists (what players recorded) by name, or all of them."
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "delete_history_lists"
+        },
+        "lists": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/HistoryListName"
+          }
+        }
+      },
+      "required": [
+        "op",
+        "lists"
+      ],
+      "description": "Delete history lists, each the one with exactly its name and entries. The journal records\ndeleting history lists this way, so a replay leaves lists players recorded since, under a\nreused name too."
+    },
+    {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "action",
+            "tag",
+            "tracks"
+          ],
+          "properties": {
+            "action": {
+              "type": "string",
+              "const": "add"
+            },
+            "tag": {
+              "type": "string"
+            },
+            "tracks": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "action",
+            "tag",
+            "tracks"
+          ],
+          "properties": {
+            "action": {
+              "type": "string",
+              "const": "remove"
+            },
+            "tag": {
+              "type": "string"
+            },
+            "tracks": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "action",
+            "tag",
+            "to"
+          ],
+          "properties": {
+            "action": {
+              "type": "string",
+              "const": "rename"
+            },
+            "tag": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "action",
+            "tag"
+          ],
+          "properties": {
+            "action": {
+              "type": "string",
+              "const": "delete"
+            },
+            "tag": {
+              "type": "string"
+            }
+          }
+        }
+      ],
+      "description": "A My Tag edit (see [`crate::tags`]), its tracks named by file. `tags` edits are recorded\nthis way too.",
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "my_tag"
+        }
+      },
+      "required": [
+        "op"
+      ],
+      "unevaluatedProperties": false
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "cues"
+        },
+        "tracks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "change": {
+          "$ref": "#/$defs/CueChange"
+        }
+      },
+      "required": [
+        "op",
+        "tracks",
+        "change"
+      ],
+      "description": "A cue edit (see [`crate::cue_edit`]) on the tracks of these audio files (device paths).\n`cues` edits are recorded this way too."
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "set_artwork"
+        },
+        "tracks": {
+          "$ref": "#/$defs/TrackSelector"
+        },
+        "image": {
+          "$ref": "#/$defs/ImageSource"
+        }
+      },
+      "required": [
+        "op",
+        "tracks",
+        "image"
+      ],
+      "description": "Give tracks this artwork, scaled to the sizes players show (see [`crate::artwork`]). The\njournal records the tracks by file and the image as staged on the drive."
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "set_analysis"
+        },
+        "track": {
+          "type": "string"
+        },
+        "beats": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/Beat"
+          },
+          "description": "The beat grid: each beat's number in its bar (1-4), the tempo there and its time."
+        },
+        "phrases": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SongStructure"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The phrases, named as the track's mood names them."
+        },
+        "waveform": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WaveSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "op",
+        "track"
+      ],
+      "description": "Write a beat grid, phrases or a waveform into the analysis files of the track of this\naudio file (a device path, see [`crate::analysis_edit`]). Planned, a grid brings the\ntrack's BPM with it (an `edit_tracks`); the journal records a waveform as staged on the\ndrive."
+    }
+  ],
+  "description": "One change to a drive's library. Playlists are given as paths (`Folder/Name`) or unique\nnames; positions in a playlist count from 1."
+}

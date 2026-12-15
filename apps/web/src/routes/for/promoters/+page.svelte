@@ -51,7 +51,7 @@
 		['Reach your network', 'The people who follow you hear about each new night.']
 	];
 
-	const signIn = `/login?next=${encodeURIComponent('/dashboard/profile#section-promoter')}`;
+	const signIn = `/login?next=${encodeURIComponent('/@me?edit#section-promoter')}`;
 </script>
 
 <Section tone="grid" labelledby="hero-title">
@@ -248,7 +248,7 @@
 {#snippet turnOn()}
 	<SectionHeader id="closing-title" align="center" title="Put on shows? Turn on promoting." lede="Sign in with your Atmosphere account and tick “I put on shows” on your profile.">
 		{#snippet actions()}
-			{#if data.viewer}<Button size="lg" href="/dashboard/profile#section-promoter">Turn on promoting</Button>{:else}<Button size="lg" href={signIn}>Sign in</Button>{/if}
+			{#if data.viewer}<Button size="lg" href="/@me?edit#section-promoter">Turn on promoting</Button>{:else}<Button size="lg" href={signIn}>Sign in</Button>{/if}
 			<Button size="lg" variant="secondary" href="/djs">Find DJs</Button>
 		{/snippet}
 	</SectionHeader>

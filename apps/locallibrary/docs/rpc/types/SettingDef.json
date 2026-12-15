@@ -1,0 +1,41 @@
+{
+  "type": "object",
+  "properties": {
+    "key": {
+      "type": "string",
+      "description": "The setting's key, such as `auto_cue`."
+    },
+    "label": {
+      "type": "string",
+      "description": "The setting's name as rekordbox shows it."
+    },
+    "category": {
+      "$ref": "#/$defs/SettingCategory",
+      "description": "The group it belongs to."
+    },
+    "file": {
+      "$ref": "#/$defs/SettingsFile",
+      "description": "The file it's in."
+    },
+    "choices": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Choice"
+      },
+      "description": "The values it takes."
+    },
+    "default": {
+      "type": "string",
+      "description": "The id of rekordbox's default choice."
+    }
+  },
+  "required": [
+    "key",
+    "label",
+    "category",
+    "file",
+    "choices",
+    "default"
+  ],
+  "description": "One known setting: where it's stored and the values it takes."
+}

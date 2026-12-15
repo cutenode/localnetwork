@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "What requests name it by: lowercase letters, digits, `-` and `_`, starting with a letter, 64\ncharacters at most, and no other panel's."
+    },
+    "title": {
+      "type": "string",
+      "description": "What hosts show it as."
+    },
+    "where": {
+      "$ref": "#/$defs/Where",
+      "description": "What it's shown with: a track, unless it says.",
+      "default": "track"
+    }
+  },
+  "required": [
+    "name",
+    "title",
+    "where"
+  ],
+  "description": "Shown under a track's details, as `panel/render` answers for the track. Hosts ask for it as\nthe user comes to a track, so it answers quickly, reading only what it needs."
+}

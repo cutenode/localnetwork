@@ -24,7 +24,7 @@ const pageCursor = z.object({
 
 type PageCursor = z.infer<typeof pageCursor>;
 
-const startOf = (item: Listing) => Date.parse('kind' in item ? item.startsAt : item.record.startsAt);
+const startOf = (item: Listing) => Date.parse('kind' in item ? item.startsAt : item.event.startsAt);
 
 /** An event as lists of upcoming ones show it, `near` a place when the list is. Null when its party is gone. */
 export async function listedEvent(

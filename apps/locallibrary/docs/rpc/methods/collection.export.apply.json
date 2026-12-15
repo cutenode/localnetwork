@@ -1,0 +1,21 @@
+{
+  "name": "collection.export.apply",
+  "kind": "apply",
+  "pair": "collection.export.plan",
+  "operation": "collection.export",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/CollectionExportRequest"
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/CollectionExportReport"
+  }
+}

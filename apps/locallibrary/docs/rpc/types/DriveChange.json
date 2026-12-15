@@ -1,0 +1,15 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "databases",
+      "description": "Its database files: an export, an edit, a sync, or a player recording history."
+    },
+    {
+      "type": "string",
+      "const": "state",
+      "description": "Its `.locallibrary` state: its identity, name, library or lineage."
+    }
+  ],
+  "description": "What changed on a drive (see [`WatchEvent::Changed`])."
+}

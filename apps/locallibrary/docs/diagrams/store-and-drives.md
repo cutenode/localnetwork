@@ -7,7 +7,7 @@ What's in the store and on a drive, pull, push, copies, browsing and checks. The
 - [Inside a drive](#inside-a-drive)
 - [The .locallibrary folder](#the-locallibrary-folder)
 - [Saving a drive with pull](#saving-a-drive-with-pull)
-- [Writing a snapshot with library push](#writing-a-snapshot-with-library-push)
+- [Writing a snapshot with export push](#writing-a-snapshot-with-export-push)
 - [Copies of the store](#copies-of-the-store)
 - [Serving a store to another computer](#serving-a-store-to-another-computer)
 - [What a fetch does to each library](#what-a-fetch-does-to-each-library)
@@ -148,7 +148,7 @@ flowchart TD
 
 Source: [`crates/locallibrary/src/sync.rs`](../../../../crates/locallibrary/src/sync.rs), [`crates/locallibrary/src/device.rs`](../../../../crates/locallibrary/src/device.rs), [`crates/locallibrary/src/twins.rs`](../../../../crates/locallibrary/src/twins.rs), [`crates/locallibrary/src/store.rs`](../../../../crates/locallibrary/src/store.rs), [`src/store_cmd.rs`](../../src/store_cmd.rs)
 
-## Writing a snapshot with library push
+## Writing a snapshot with export push
 
 How any snapshot gets back onto a drive.
 

@@ -1,0 +1,34 @@
+{
+  "anyOf": [
+    {
+      "type": "integer",
+      "format": "int64",
+      "description": "A whole number."
+    },
+    {
+      "type": "number",
+      "format": "double",
+      "description": "A number, finite."
+    },
+    {
+      "type": "boolean",
+      "description": "True or false."
+    },
+    {
+      "type": "string",
+      "description": "A string."
+    },
+    {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "A list of strings."
+    },
+    {
+      "type": "null",
+      "description": "Worked out, with nothing to show."
+    }
+  ],
+  "description": "A field's value, as an analyzer answers it and the host keeps it: of the type the manifest\ndeclares (numbers are finite, as JSON's are), or null for one worked out with nothing to show\n(a track left out of an answer has no value: it wasn't worked out)."
+}

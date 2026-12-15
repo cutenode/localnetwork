@@ -161,6 +161,7 @@ flowchart TD
     workers["Worker threads: one per job"] -->|"Msg"| channel["Channel, read each tick"]
     opener["Track opener thread:<br/>one file at a time"] -->|"Opened, TrackInfo"| channel
     plugins["Threads reading each plugin"] -->|"Notice, Suggested"| channel
+    loader["Plugin loader thread, at start:<br/>then the services turned on"] -->|"PluginsLoaded"| channel
     stderr["stderr capture thread"] -->|"Log"| channel
     channel --> loop
     loop -->|"spawn"| workers
@@ -188,6 +189,7 @@ sequenceDiagram
     L-->>U: Library, tracks shown at once
     U->>B: Check files, index, sets, replay offer (not for the collection)
     U->>B: My Tags and analyzer fields, when shown
+    Note over U,B: Plugins loaded after the drive opened:<br/>its analyzer fields read then (PluginsLoaded)
     B-->>U: Missing: tracks with no audio file
     B-->>U: Indexed: sort ranks, Browse's groups (counted in its menu)
     B-->>U: Sets: the store's sets

@@ -1,0 +1,12 @@
+{
+  "name": "events.subscribe",
+  "kind": "control",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/Subscribe"
+  },
+  "result": {
+    "$ref": "#/$defs/Subscribed"
+  }
+}

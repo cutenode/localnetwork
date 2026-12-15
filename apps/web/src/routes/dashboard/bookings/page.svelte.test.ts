@@ -259,9 +259,7 @@ it('gives a DJ and a promoter each a next step when there are no bookings', asyn
 	await expect.element(page.getByRole('heading', { level: 1, name: 'Bookings' })).toBeVisible();
 	await expect.element(page.getByText(/When a promoter sends an inquiry to you/)).toBeInTheDocument();
 	await expect.element(page.getByRole('link', { name: 'Find DJs' })).not.toBeInTheDocument();
-	await expect
-		.element(page.getByRole('link', { name: 'Edit your profile' }))
-		.toHaveAttribute('href', '/dashboard/profile');
+	await expect.element(page.getByRole('link', { name: 'Edit your profile' })).toHaveAttribute('href', '/@me?edit');
 	await rerender({ data: data(PAT, []) });
 	await expect.element(page.getByRole('link', { name: 'Find DJs' })).toHaveAttribute('href', '/djs');
 });

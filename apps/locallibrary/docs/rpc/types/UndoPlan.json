@@ -1,0 +1,65 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "root": {
+      "type": "string"
+    },
+    "backup": {
+      "$ref": "#/$defs/BackupInfo"
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/FileChange"
+      },
+      "description": "The files that change."
+    },
+    "diff": {
+      "$ref": "#/$defs/PlaylistDiff",
+      "description": "How the playlists and tracks change, from the drive as it is to the drive put back."
+    },
+    "history_lists": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "History lists on the drive that the backup doesn't have: putting it back drops them."
+    },
+    "journal": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/JournalEntry"
+      },
+      "description": "Recorded edits taken off the journal: `edits replay` won't make them again."
+    },
+    "unbacked_audio": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Tracks that come back without the audio their change left out of its backup, which\nrekordbox's next export puts back."
+    },
+    "missing_audio": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Tracks the backup lists whose audio is neither on the drive nor in the backup: putting it\nback is refused unless forced."
+    }
+  },
+  "required": [
+    "drive",
+    "root",
+    "backup",
+    "files",
+    "diff",
+    "history_lists",
+    "journal",
+    "unbacked_audio",
+    "missing_audio"
+  ],
+  "description": "What putting a backup back would change."
+}

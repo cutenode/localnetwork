@@ -1,0 +1,21 @@
+{
+  "name": "playlist.publish.plan",
+  "kind": "plan",
+  "pair": "playlist.publish.apply",
+  "operation": "playlist.publish",
+  "long_running": false,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/PlaylistPublishRequest"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/PublishPlan"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

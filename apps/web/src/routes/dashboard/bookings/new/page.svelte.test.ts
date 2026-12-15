@@ -133,6 +133,6 @@ it('shows someone who does not promote how to turn it on, instead of the form', 
 	await expect.element(page.getByText('Only promoters send inquiries')).toBeInTheDocument();
 	await expect
 		.element(page.getByRole('link', { name: 'Edit your profile' }))
-		.toHaveAttribute('href', '/dashboard/profile#section-promoter');
+		.toHaveAttribute('href', '/@me?edit#section-promoter');
 	await expect.element(page.getByRole('button', { name: 'Send inquiry' })).not.toBeInTheDocument();
 });

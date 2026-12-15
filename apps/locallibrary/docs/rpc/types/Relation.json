@@ -1,0 +1,31 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "enum": [
+        "left_newer",
+        "right_newer"
+      ]
+    },
+    {
+      "type": "string",
+      "const": "identical",
+      "description": "Same content."
+    },
+    {
+      "type": "string",
+      "const": "diverged",
+      "description": "Same library, but both sides changed independently."
+    },
+    {
+      "type": "string",
+      "const": "unrelated",
+      "description": "Different libraries (little overlap): merge rather than sync."
+    },
+    {
+      "type": "string",
+      "const": "undetermined",
+      "description": "Same library, no way to tell which is newer."
+    }
+  ]
+}
