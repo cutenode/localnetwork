@@ -31,6 +31,7 @@ fn every_visible_command_has_a_heading_and_old_names_are_gone() {
         "compare",
         "push",
         "format",
+        "xml",
     ] {
         assert!(cmd.find_subcommand(old).is_none(), "{old} is still a command");
     }
@@ -47,7 +48,7 @@ fn a_mistyped_subcommand_is_recognised() {
     assert_eq!(similar_subcommand("plays", "stat").as_deref(), Some("stats"));
     assert_eq!(similar_subcommand("drive", "Main"), None);
     assert_eq!(similar_subcommand("drive", "Club drive"), None);
-    assert_eq!(similar_subcommand("library", "lgo").as_deref(), Some("log"));
+    assert_eq!(similar_subcommand("export", "lgo").as_deref(), Some("log"));
 }
 
 /// `--json` says to add `--yes` on a command that asks before it writes (`profile reset`),
@@ -192,5 +193,72 @@ fn the_top_level_help_is_built_when_it_may_be_shown() {
     }
     for args in [&["tracks"][..], &["drive", "ls"], &["--json", "status"], &["tracks", "--search", "house"]] {
         assert!(!asks(args), "{args:?}");
+    }
+}
+
+/// The export group's own children (what a drive holds, stored): a noun, so it's the one top-level
+/// `export` there may be.
+const EXPORT_GROUP: [&str; 5] = ["ls", "rename", "log", "push", "prune"];
+
+/// Every export and import there is: [`TOPIC`] lists each, and none may go missing unnoticed.
+/// `playlist import` and `tracklist import` are plugins'.
+const EXPORTS_AND_IMPORTS: [&str; 14] = [
+    "library export",
+    "library import",
+    "playlist export",
+    "playlist import",
+    "plays export",
+    "plays import",
+    "sets export",
+    "settings export",
+    "settings import",
+    "collection export",
+    "art export",
+    "mix export",
+    "profile export",
+    "tracklist import",
+];
+
+/// Every `export` and `import` is a noun's (`playlist export`): never a verb at the top level, by
+/// name or alias, nor a group of its own, and the export group takes nothing to write with. And
+/// [`TOPIC`]'s help opens with each one, plugins' included, and not with the export group.
+#[test]
+fn every_export_and_import_is_a_nouns_and_listed_in_the_topic() {
+    fn walk(cmd: &Command, path: &str, top: bool) {
+        for sc in cmd.get_subcommands().filter(|s| s.get_name() != "help") {
+            let at = format!("{path} {}", sc.get_name());
+            let children: Vec<&str> = sc.get_subcommands().map(|s| s.get_name()).filter(|n| *n != "help").collect();
+            match (IO_VERBS.contains(&sc.get_name()), top) {
+                (true, true) if sc.get_name() == "export" && sc.has_subcommands() => {
+                    assert_eq!(children, EXPORT_GROUP, "the export group holds only what a drive holds");
+                    let own = sc.get_arguments().filter(|a| !a.is_global_set() && a.get_id() != "help");
+                    let own: Vec<&str> = own.map(|a| a.get_id().as_str()).collect();
+                    assert_eq!(own, ["library"], "the export group takes nothing to write with");
+                }
+                (true, true) => {
+                    panic!("`{at}` is a verb at the top level: make it a noun's (`library {}`)", sc.get_name())
+                }
+                (true, false) => assert!(children.is_empty(), "`{at}` has subcommands of its own: {children:?}"),
+                (false, _) => {}
+            }
+            if top && let Some(alias) = sc.get_all_aliases().find(|a| IO_VERBS.contains(a)) {
+                panic!("`{at}` is spelled `{alias}` at the top level: make it a noun's");
+            }
+            walk(sc, &at, false);
+        }
+    }
+    let cmd = command();
+    walk(&cmd, "locallibrary", true);
+    let listed = io_commands(&cmd);
+    let mut paths: Vec<&str> = listed.iter().map(|(p, _)| p.as_str()).collect();
+    paths.sort();
+    let mut expected = EXPORTS_AND_IMPORTS;
+    expected.sort();
+    assert_eq!(paths, expected, "add a new one to EXPORTS_AND_IMPORTS");
+    let topic = cmd.find_subcommand(TOPIC).expect("the topic's group").clone().render_long_help().to_string();
+    assert!(topic.starts_with("What goes out of locallibrary"), "the topic comes first:\n{topic}");
+    let list = &topic[..topic.find("Usage:").expect("the group's usage")];
+    for path in paths {
+        assert!(list.contains(&format!("locallibrary {path} ")), "`{path}` missing from the topic:\n{topic}");
     }
 }

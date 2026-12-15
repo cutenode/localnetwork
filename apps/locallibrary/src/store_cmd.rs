@@ -538,7 +538,7 @@ fn fetched(r: &FetchReport, there: &str, both: &str, out: Output) -> ExitCode {
                 )),
                 (LibraryOutcome::Diverged, _) => output::warn(format!(
                     "{} changed {both}: it keeps this store's latest; push the other's with \
-                     `locallibrary library push --snapshot {}`",
+                     `locallibrary export push --snapshot {}`",
                     l.name,
                     l.head.map(|h| h.short()).unwrap_or_default()
                 )),

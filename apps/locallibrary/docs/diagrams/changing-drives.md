@@ -113,7 +113,7 @@ Source: [`crates/locallibrary/src/commit.rs`](../../../../crates/locallibrary/sr
 
 ## Copying a whole library
 
-How `sync` and `library push` write a drive, so it stays playable if the copy stops, unless `--delete-first` took its databases off.
+How `sync` and `export push` write a drive, so it stays playable if the copy stops, unless `--delete-first` took its databases off.
 
 ```mermaid
 flowchart LR

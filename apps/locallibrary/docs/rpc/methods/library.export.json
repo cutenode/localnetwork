@@ -1,5 +1,5 @@
 {
-  "name": "export",
+  "name": "library.export",
   "kind": "immediate",
   "long_running": true,
   "destructive": false,
