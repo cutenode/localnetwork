@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { showFormDefaults } from '#lib/shows.ts';
 import type { ShowDetails } from '#lib/types.ts';
-import { listedDj } from '#lib/server/testing/performers.ts';
+import { givePoint, listedDj } from '#lib/server/testing/performers.ts';
 import { ADMIN, CODJ, DJ, pressKitServices, PROMOTER, STRANGER } from '#lib/server/testing/press-kits.ts';
 import { writtenLog } from '#lib/server/testing/written-log.ts';
 import { callRoute, loadRoute } from '#lib/testing/route-event.ts';
@@ -116,6 +116,7 @@ describe('for a DJ', () => {
 
 	it('fills a new show in from the confirmed booking it was opened from', async () => {
 		const skey = await booking();
+		await givePoint(f.t, BERLIN);
 
 		expect((await loaded('new', `?booking=${skey}`)).values).toEqual({
 			...showFormDefaults,

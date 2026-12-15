@@ -38,8 +38,9 @@ export type RefreshTarget = { collection: string; accounts?: () => Promise<strin
 /**
  * What the app has HappyView re-read for older records: each of DJ_COLLECTIONS from the root and every DJ the directory
  * lists (`djs`, asked once), the root's verifications, DJ listings, listings, `performer.formerly` records, unclaimed
- * DJs and city points, the bug report space from its owner when there is one, then FOLLOWS: the Bluesky follows `followReaders` names,
- * and Local Network follows from every account that has any, since anyone can follow and the app keeps no list of them.
+ * DJs and city points, the bug report space from its owner when there is one, then FOLLOWS: the Bluesky follows
+ * `followReaders` names, and Local Network follows from every account that has any, since anyone can follow and the app
+ * keeps no list of them.
  */
 export function refreshTargets(
 	rootDid: string,

@@ -1,10 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { COLLECTION } from '#lib/nsid.ts';
 import type { Place } from '#lib/places.ts';
-import { silentLogger } from '../logger';
-import { ROOT } from '../testing/core';
-import { FakeNetwork } from '../testing/fakes';
-import { CityPoints, cityKey } from './city-points';
+import { createTestServices, ROOT } from '../testing/core';
+import { cityKey } from './city-points';
 
 const POTSDAM: Place = {
 	label: 'Potsdam, Brandenburg, Germany',
@@ -15,10 +13,17 @@ const POTSDAM: Place = {
 	lngE6: 13_064_500
 };
 
-/** CityPoints over a fake network, and the root's points there, by key. */
-function setup() {
-	const net = new FakeNetwork();
-	const points = new CityPoints({ root: async () => net.client(ROOT), logger: silentLogger });
+let t: Awaited<ReturnType<typeof createTestServices>> | undefined;
+
+afterEach(async () => {
+	await t?.db.destroy();
+	t = undefined;
+});
+
+/** CityPoints over a fake network and directory, and the root's points there, by key. */
+async function setup() {
+	t = await createTestServices();
+	const { net, points } = t;
 
 	const stored = () => Object.fromEntries(net.listed(ROOT, COLLECTION.city).map(({ rkey, record }) => [rkey, record]));
 
@@ -39,7 +44,7 @@ describe('cityKey', () => {
 
 describe('CityPoints', () => {
 	it('writes a public point for each city a search found, keyed by the city', async () => {
-		const { points, stored } = setup();
+		const { points, stored } = await setup();
 
 		await points.record([POTSDAM]);
 
@@ -55,7 +60,7 @@ describe('CityPoints', () => {
 	});
 
 	it('keeps the point a city already has', async () => {
-		const { points, stored } = setup();
+		const { points, stored } = await setup();
 		await points.record([POTSDAM]);
 
 		await points.record([
@@ -70,7 +75,7 @@ describe('CityPoints', () => {
 	});
 
 	it('gives no point to two cities of one name and country with no region', async () => {
-		const { points, stored } = setup();
+		const { points, stored } = await setup();
 		const springfield: Place = { label: 'Springfield', city: 'Springfield', country: 'US', latE6: 1, lngE6: 1 };
 
 		await points.record([springfield, { ...springfield, latE6: 2 }, { ...springfield, region: 'Illinois' }]);
@@ -81,10 +86,40 @@ describe('CityPoints', () => {
 	});
 
 	it("doesn't throw when the root can't write", async () => {
-		const { net, points, stored } = setup();
+		const { net, points, stored } = await setup();
 		net.failWrites(ROOT);
 
 		await expect(points.record([POTSDAM])).resolves.toBeUndefined();
 		expect(stored()).toEqual({});
+	});
+
+	it("reads a city's point by its exact name, region and country, ASCII case aside", async () => {
+		const { points } = await setup();
+		await points.record([POTSDAM]);
+
+		expect(await points.pointOf({ city: 'POTSDAM', region: 'brandenburg', country: 'de' })).toEqual({
+			latE6: 52_390_600,
+			lngE6: 13_064_500
+		});
+		expect(await points.pointOf({ city: 'Potsdam', country: 'DE' })).toBeNull();
+		expect(await points.pointOf({ city: 'Werder', region: 'Brandenburg', country: 'DE' })).toBeNull();
+	});
+
+	it('gives no point for coordinates off the Earth', async () => {
+		const { net, points } = await setup();
+		const address = { locality: 'Nowhere', country: 'DE' };
+
+		await net.client(ROOT).putRecord({
+			collection: COLLECTION.city,
+			rkey: cityKey(address),
+			record: {
+				address,
+				geo: { latitude: '95', longitude: '0' },
+				source: 'geonames',
+				createdAt: '2026-12-15T00:00:00Z'
+			}
+		});
+
+		expect(await points.pointOf({ city: 'Nowhere', country: 'DE' })).toBeNull();
 	});
 });
