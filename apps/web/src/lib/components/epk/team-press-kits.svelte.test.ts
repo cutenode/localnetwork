@@ -1,10 +1,15 @@
 import { page } from 'vitest/browser';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import type { EpkDashboard, EpkWaiting } from '#lib/epk.ts';
+import { loadFonts } from '#lib/testing/fonts.ts';
 import { neonKit, PROMOTER, waitingOn } from '#lib/testing/press-kits.ts';
 import TeamPressKits from './TeamPressKits.svelte';
 import '../../../routes/layout.css';
+
+// A face that lands after the list is in redraws its text a fraction of a pixel off the fallback's, and Chromium reports
+// that as a shift this order didn't cause.
+beforeEach(loadFonts);
 
 // The shifts Chromium reports are what Lighthouse adds up as Cumulative Layout Shift, which flagged this section on
 // /dashboard/press-kits (LOC-1506).
@@ -41,9 +46,6 @@ const open = async () => {
 		waiting: waiting.promise
 	});
 	await expect.element(page.getByRole('status', { name: 'Loading press kits' })).toBeVisible();
-	// The header starts loading the text and heading faces. One that lands after the list is in redraws its text a
-	// fraction of a pixel off the fallback's, and Chromium reports that as a shift this order didn't cause.
-	await document.fonts.ready;
 	await painted();
 	observer.observe({ type: 'layout-shift' });
 

@@ -1,17 +1,20 @@
 import { page, userEvent } from 'vitest/browser';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import ToolsPage from './+page.svelte';
 import ToolPage from './[tool]/+page.svelte';
 import GuidePage from './[tool]/docs/[page]/+page.svelte';
 import HotCues, { LETTERS } from '#lib/components/tools/HotCues.svelte';
 import { hotkeyTarget } from '#lib/hotkeys.svelte.ts';
+import { loadFonts } from '#lib/testing/fonts.ts';
 import { PAGE_META } from '#lib/testing/page-meta.ts';
 import { capture, cues, track } from '#lib/testing/tools.ts';
 import { demoTrack, tools } from '#lib/tools/index.ts';
 import type { Cue, InstallGuide, VisitorOs } from '#lib/tools/types.ts';
 // Which row holds the tabs, and which capture is showing, is down to the site's classes.
 import '../layout.css';
+
+beforeEach(loadFonts);
 
 const layout = { viewer: null, pendingRequests: 0, meta: PAGE_META };
 
