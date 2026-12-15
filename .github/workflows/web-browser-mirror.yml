@@ -1,11 +1,13 @@
 name: Web browser image mirror
 
 # Copies the image the stories' browser runs in (apps/web/.storybook/screens-browser.json) from Microsoft's registry to
-# GitHub's, by digest, and CI and every machine pull it from there (LOC-1513). It runs when a push to this repository
-# changes the pin, on any branch, so a pull request that changes it finds its image copied. Pull requests never run it,
-# so a fork's can't write packages.
+# GitHub's, by digest, and CI and every machine pull it from there (LOC-1513). A Playwright upgrade branch dispatches it
+# on itself (`gh workflow run web-browser-mirror.yml --ref <branch>`) before its pull request's stories run, and main's
+# push copies again on merge, which changes nothing when the digest is already there. Pull requests never run it, so a
+# fork's can't write packages.
 on:
   push:
+    branches: [main]
     paths:
       - apps/web/.storybook/screens-browser.json
       - .github/workflows/web-browser-mirror.yml

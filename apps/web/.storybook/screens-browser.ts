@@ -72,8 +72,8 @@ const image = () => {
 	// SAFETY: it's playwright's own package.json, and every package.json has a version.
 	const { version } = createRequire(import.meta.url)('playwright/package.json') as { version: string };
 
-	// Pinned by digest and pulled from GitHub's copy, which web-browser-mirror.yml makes when the pin changes
-	// (LOC-1513). Read here, not imported, so Vite's config doesn't load it and a new pin runs only the stories' jobs.
+	// Pinned by digest and pulled from GitHub's copy, which web-browser-mirror.yml makes on dispatch and when main's
+	// pin changes (LOC-1513). Read here, not imported, so Vite's config doesn't load it and a new pin runs only the stories' jobs.
 	// SAFETY: it's the pin kept beside this file, three strings.
 	const pin = createRequire(import.meta.url)('./screens-browser.json') as {
 		source: string;
@@ -83,7 +83,7 @@ const image = () => {
 
 	if (!pin.source.endsWith(`:v${version}-noble`))
 		throw new Error(
-			`Playwright is ${version}, but .storybook/screens-browser.json pins ${pin.source}: point it at v${version}'s image, with the index digest \`docker buildx imagetools inspect\` prints`
+			`Playwright is ${version}, but .storybook/screens-browser.json pins ${pin.source}: point it at v${version}'s image, with the index digest \`docker buildx imagetools inspect\` prints, and copy it with \`gh workflow run web-browser-mirror.yml --ref <branch>\``
 		);
 
 	return { version, image: `${pin.mirror}@${pin.digest}` };
