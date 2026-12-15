@@ -47,7 +47,7 @@ fn the_bar_says_how_signing_in_is_going() {
     assert!(shown(&t, 120).contains("Finding your account's server…  esc stop"));
     assert!(t.busy() && !t.typing());
 
-    // The browser didn't open, so the address to open by hand is shown.
+    // The browser didn't open, so the key copies the link to open by hand.
     t.sign_in = Some(SignIn::Waiting {
         server: "https://pds.example".into(),
         url: "https://pds.example/authorize".into(),
@@ -56,9 +56,10 @@ fn the_bar_says_how_signing_in_is_going() {
         cancel: CancelToken::new(),
     });
     let bar = shown(&t, 200);
-    assert!(bar.contains("Approve in your browser at https://pds.example"), "{bar}");
-    assert!(bar.contains("as a local development app"), "{bar}");
-    assert!(bar.contains("(the browser didn't open: https://pds.example/authorize)"), "{bar}");
+    assert!(bar.contains("The browser didn't open: sign in at pds.example"), "{bar}");
+    assert!(bar.contains("as a local development app") && bar.contains(" copy link"), "{bar}");
+    assert!(!bar.contains('('), "no asides in parentheses: {bar}");
+    assert_eq!(t.action(), "copy the sign-in link");
 
     t.sign_in = Some(SignIn::Waiting {
         server: "https://pds.example".into(),
@@ -177,7 +178,7 @@ fn esc_stops_a_sign_in_and_l_waits_for_it() {
         local_app: false,
     };
     on_event(&mut app, started);
-    assert!(shown(&app.profile.account, 120).contains("Approve in your browser at https://pds.example"));
+    assert!(shown(&app.profile.account, 120).contains("Approve in your browser at pds.example"));
     assert!(input(&mut app, KeyCode::Esc, KeyModifiers::NONE));
     assert!(cancel.is_cancelled());
 }
@@ -282,7 +283,7 @@ fn prop_the_bar_follows_typing_and_signing_in(tc: hegel::TestCase) {
                     let (server, url) = ("https://pds.example".to_string(), "https://pds.example/a".to_string());
                     on_event(&mut app, AccountEvent::Started { server, url, opened, local_app: false });
                     let bar = shown(&app.profile.account, 200);
-                    assert!(bar.contains("Approve in your browser") && bar.contains("didn't open") != opened, "{bar}");
+                    assert!(bar.contains("pds.example") && bar.contains("didn't open") != opened, "{bar}");
                 }
                 if tc.draw(gs::booleans()) {
                     assert!(input(&mut app, KeyCode::Esc, KeyModifiers::NONE));
@@ -372,7 +373,7 @@ fn prop_the_bar_says_who_is_signed_in_and_signing_out_asks(tc: hegel::TestCase) 
 }
 
 /// A handle is typed as its keys say (enter on nothing typed only asks for one), and while the
-/// browser is waited on the bar says where, and how to get there if it didn't open.
+/// browser is waited on the bar says where, and the key copies the link, or shows it.
 #[hegel::test(test_cases = 60)]
 fn prop_a_handle_is_typed_as_its_keys_say(tc: hegel::TestCase) {
     use hegel::generators as gs;
@@ -427,9 +428,15 @@ fn prop_a_handle_is_typed_as_its_keys_say(tc: hegel::TestCase) {
         cancel: cancel.clone(),
     });
     let bar = shown(&app.profile.account, 200);
-    assert!(bar.contains("Approve in your browser at pds.example"), "{bar}");
+    assert_eq!(bar.contains("Approve in your browser at pds.example"), opened, "{bar}");
+    assert_eq!(bar.contains("The browser didn't open: sign in at pds.example"), !opened, "{bar}");
     assert_eq!(bar.contains("as a local development app"), local_app, "{bar}");
-    assert_eq!(bar.contains(&format!("the browser didn't open: {url}")), !opened, "{bar}");
+    assert!(bar.contains(" copy link") && !bar.contains(&url), "{bar}");
+    // Copying it: a test's app copies nothing, so the link is shown to select instead.
+    super::press(&mut app);
+    let Some(Modal::Report(r)) = &app.modal else { panic!("no link shown") };
+    assert!(r.lines.iter().any(|(_, l)| *l == url), "{:?}", r.lines);
+    assert!(!cancel.is_cancelled(), "copying the link keeps waiting");
 }
 
 /// Enter on a handle starts signing in on a thread, which says how it went: here the client's

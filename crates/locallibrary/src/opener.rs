@@ -1,4 +1,5 @@
-//! Handing a web page to the default browser, or a file to the app the system opens it with.
+//! Handing a web page to the default browser, or a file to the app the system opens it with, and
+//! putting a web address on the clipboard.
 //!
 //! Only public `https:` addresses and files that exist are handed over, as a single argument and
 //! never through a shell, so nothing else can be started this way: no other URL scheme's handler,
@@ -62,6 +63,44 @@ pub fn open_file(path: &Path) -> Result<()> {
         return Err(Error::NotFound(format!("{} to open", path.display())));
     }
     launch(path.as_os_str())
+}
+
+/// Put `url`, a public `https:` address, on the clipboard: for when the browser opened it out of
+/// sight, or a different browser is wanted.
+pub fn copy_url(url: &str) -> Result<()> {
+    use std::io::Write;
+    let url = web_address(url)?;
+    #[cfg(target_os = "macos")]
+    let mut cmd = Command::new("pbcopy");
+    #[cfg(windows)]
+    let mut cmd = Command::new("clip");
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let mut cmd = match std::env::var_os("WAYLAND_DISPLAY") {
+        Some(_) => Command::new("wl-copy"),
+        None => {
+            let mut c = Command::new("xclip");
+            c.args(["-selection", "clipboard"]);
+            c
+        }
+    };
+    let program = cmd.get_program().to_string_lossy().into_owned();
+    let failed = |message: String| Error::External { command: program.clone(), message };
+    #[cfg(debug_assertions)]
+    if NEVER.load(Ordering::Relaxed) || std::env::var_os(NO_OPEN).is_some() {
+        return Err(failed(format!("not run: {NO_OPEN} is set")));
+    }
+    let mut child = cmd
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| failed(e.to_string()))?;
+    let wrote = child.stdin.take().map(|mut i| i.write_all(url.as_bytes()));
+    match (wrote, child.wait()) {
+        (Some(Err(e)), _) | (_, Err(e)) => Err(failed(e.to_string())),
+        (_, Ok(status)) if !status.success() => Err(failed(status.to_string())),
+        _ => Ok(()),
+    }
 }
 
 fn launch(target: &OsStr) -> Result<()> {

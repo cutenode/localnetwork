@@ -421,6 +421,7 @@ stateDiagram-v2
     Ending --> Starting: sign in again, as the same account, keeping its scopes
     Starting --> Waiting: the browser was sent
     Starting --> Out: esc, a cancel in the jobs list, or it failed
+    Waiting --> Waiting: sign in/out copies the link
     Waiting --> In: the browser came back
     Waiting --> Out: esc, a cancel in the jobs list, or it failed
     In --> SigningOut: sign in/out, then yes

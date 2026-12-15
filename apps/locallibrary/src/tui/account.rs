@@ -92,6 +92,9 @@ impl Account {
 
     /// What signing in or out is called now: what the actions menu offers.
     pub fn action(&self) -> String {
+        if matches!(self.sign_in, Some(SignIn::Waiting { .. })) {
+            return "copy the sign-in link".into();
+        }
         match &self.info {
             Some(a) if a.due_soon() => format!("sign in again as {}", a.name()),
             Some(a) => format!("sign out of {}", a.name()),
@@ -151,20 +154,18 @@ impl Account {
                 ]
                 .concat(),
             ),
-            (Some(SignIn::Waiting { server, url, opened, local_app, .. }), _) => {
+            // The link is too long for the bar: the key copies it, for a browser that opened it out
+            // of sight or didn't open at all.
+            (Some(SignIn::Waiting { server, opened, local_app, .. }), _) => {
+                let says = if *opened { "Approve in your browser at" } else { "The browser didn't open: sign in at" };
                 let mut spans = vec![Span::styled(
-                    format!(" {} Approve in your browser at {server}", icons::BUSY.get()),
+                    format!(" {} {says} {}", icons::BUSY.get(), host(server)),
                     fg(theme::current().info),
                 )];
                 if *local_app {
-                    spans.push(Span::styled(
-                        " as a local development app (locallibrary's page isn't online yet)",
-                        dim(),
-                    ));
+                    spans.push(Span::styled(" as a local development app", dim()));
                 }
-                if !opened {
-                    spans.push(Span::styled(format!(" (the browser didn't open: {url})"), dim()));
-                }
+                spans.extend(account_key("copy link"));
                 spans.extend(key(&PROFILE, Act::Escape, " stop"));
                 Line::from(spans)
             }
@@ -246,6 +247,11 @@ pub fn on_input(app: &mut App, key: KeyEvent) -> bool {
 /// once the session is about to end or has.
 pub fn press(app: &mut App) {
     let t = &mut app.profile.account;
+    if let Some(SignIn::Waiting { url, .. }) = &t.sign_in {
+        let url = url.clone();
+        copy_link(app, url);
+        return;
+    }
     // Signing in or out already.
     if t.sign_in.is_some() {
         return;
@@ -260,6 +266,28 @@ pub fn press(app: &mut App) {
     }
     let question = format!("Sign out of {}?", a.name());
     app.modal = Some(Modal::Ask(question, Box::new(start_sign_out)));
+}
+
+/// Put the sign-in link on the clipboard, or, when it can't be, show it to select.
+fn copy_link(app: &mut App, url: String) {
+    use super::drives::{Report, Tone};
+    if locallibrary::opener::copy_url(&url).is_ok() {
+        app.toast("copied the sign-in link: paste it into just one browser", Level::Info);
+        return;
+    }
+    let lines = vec![
+        (Tone::Text, "Open this link in just one browser:".to_string()),
+        (Tone::Text, String::new()),
+        (Tone::Text, url),
+        (Tone::Text, String::new()),
+        (Tone::Faint, "Most terminals select text over the player with shift or option held.".into()),
+    ];
+    app.modal = Some(Modal::Report(Report { title: "Sign-in link".into(), lines, scroll: 0 }));
+}
+
+/// `https://bsky.social/` as `bsky.social`.
+fn host(url: &str) -> &str {
+    url.split("://").nth(1).unwrap_or(url).trim_end_matches('/')
 }
 
 /// Signing `a`'s account in again, keeping what its session may do now, with the same storage and

@@ -280,3 +280,14 @@ fn prop_what_isnt_a_request_is_let_go(tc: TestCase) {
         assert_eq!(answer_to(stream), "", "{g:?}");
     }
 }
+
+/// A link opened in a second browser is refused as declined by Bluesky's servers; the refusal
+/// says what happened and what to do, and a plain decline still says it was declined.
+#[test]
+fn a_link_opened_in_another_browser_says_so() {
+    let q =
+        CallbackQuery::parse("error=access_denied&error_description=This+request+was+initiated+from+another+device");
+    assert_eq!(q.refusal().as_deref(), Some(ANOTHER_BROWSER));
+    let q = CallbackQuery::parse("error=access_denied&error_description=Access+denied");
+    assert_eq!(q.refusal().as_deref(), Some("the sign-in was declined, so locallibrary wasn't given access"));
+}
