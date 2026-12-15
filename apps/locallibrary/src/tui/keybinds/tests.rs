@@ -10,11 +10,11 @@ use ratatui::crossterm::event::{KeyCode, KeyModifiers, MouseEventKind};
 use serde_json::json;
 
 use super::*;
-#[cfg(feature = "account")]
-use crate::tui::app::testing::signed_in;
 use crate::tui::app::testing::{
     LEFT, app_on, app_with, key, last_message, library, mouse, plugged, plugins_once, press, wait,
 };
+#[cfg(feature = "account")]
+use crate::tui::app::testing::{publishing_on, signed_in};
 use crate::tui::app::{Focus, View};
 use crate::tui::keymap::{Modifiers, Scope};
 
@@ -330,6 +330,19 @@ fn signing_in_installs_the_published_keys() {
     app.on_keys_event(KeysEvent::AfterSignIn(Ok(locallibrary::api::AfterSignIn::Loaded(theirs))));
     assert_eq!(effective::current().keys(Act::Next), [K::Ch(']')]);
     assert_eq!(last_message(&app), "loaded your keys from @dj.example.com");
+}
+
+/// Signing in while publishing isn't available yet says nothing and leaves the keys here as they are.
+#[cfg(feature = "account")]
+#[test]
+fn signing_in_before_publishing_is_available_says_nothing() {
+    let (mut app, _dir) = app_with(library());
+    app.profile.account.info = Some(signed_in());
+    let (said, keys) = (app.log.len(), app.keybinds.clone());
+    app.on_keys_event(KeysEvent::AfterSignIn(Ok(locallibrary::api::AfterSignIn::Unavailable)));
+    assert_eq!(app.log.len(), said, "{:?}", app.log.back());
+    assert!(!app.publishing.published);
+    assert_eq!(app.keybinds, keys);
 }
 
 /// A session from before the player published keys is told once to sign in again.
@@ -704,6 +717,7 @@ fn signing_in_when_the_directory_cant_be_reached_says_so() {
     let closed = format!("http://{}", std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap());
     directory_at(&closed);
     let (mut app, _dir) = app_with(library());
+    publishing_on(&app);
     signs_in(&mut app, &closed);
     let failed = |a: &App| a.log.iter().any(|(m, ..)| m.starts_with("your published keys couldn't be read: "));
     wait(&mut app, failed);
@@ -733,6 +747,9 @@ fn prop_signing_in_settles_the_keys_here_and_the_accounts(tc: hegel::TestCase) {
         pds.put(session::DID, locallibrary::atmosphere::lexicon::KEYBINDS, "self", record(k));
     }
     let (mut app, _dir) = app_with(library());
+    if !reachable {
+        publishing_on(&app);
+    }
     if let Some(k) = here {
         app.set_keybinds(binds(&[("playback.next", &[k])]));
     }
@@ -808,4 +825,106 @@ fn importing_someones_keys_reads_them_and_shows_the_changes() {
     wait(&mut app, |a| last_message(a) != reading);
     assert!(app.modal.is_none(), "{}", last_message(&app));
     assert!(matches!(app.log.back(), Some((_, crate::tui::app::Level::Error, _))), "{:?}", app.log.back());
+}
+
+/// `take down your published keys…` asks with what's published, then deletes it. After that a
+/// change stays on this computer, and the Keys screen says so, until `publish your keys`.
+#[cfg(feature = "account")]
+#[test]
+fn taking_the_keys_down_keeps_changes_here_until_published() {
+    let keybinds = locallibrary::atmosphere::lexicon::KEYBINDS;
+    let pds = network();
+    let (mut app, _dir) = app_with(library());
+    press(&mut app, ":take down your published keys\n");
+    assert_eq!(last_message(&app), "sign in to take your keys down");
+    press(&mut app, ":publish your keys\n");
+    assert_eq!(last_message(&app), "sign in to publish your keys");
+    pds.put(session::DID, keybinds, "self", record("]"));
+    app.set_keybinds(binds(&[("playback.next", &["]"])]));
+    signs_in(&mut app, &pds.url);
+    wait(&mut app, |a| a.publishing.published);
+
+    press(&mut app, ":take down your published keys\n");
+    wait(&mut app, |a| matches!(a.modal, Some(Modal::Ask(..))));
+    let Some(Modal::Ask(question, _)) = &app.modal else { unreachable!() };
+    assert!(question.starts_with("take down your keys, published as"), "{question}");
+    press(&mut app, "y");
+    wait(&mut app, |a| said(a, "took your keys down; they stay on this computer until you publish them"));
+    assert!(pds.record(session::DID, keybinds, "self").is_none());
+    app.set_keybinds(binds(&[("playback.next", &["["])]));
+    assert!(app.publishing.due.is_none(), "a change after the takedown isn't published");
+    press(&mut app, ":change the keys\n");
+    let s = crate::tui::ui::screen(&mut app, 160, 45);
+    assert!(s.contains("Taken down from your account."), "{s}");
+    press(&mut app, "\u{1b}");
+
+    press(&mut app, ":publish your keys\n");
+    wait(&mut app, |a| a.publishing.published && !a.publishing.running);
+    let (stored, _) = pds.record(session::DID, keybinds, "self").unwrap();
+    assert_eq!(stored["bindings"], json!([{ "action": "playback.next", "keys": ["["] }]));
+    assert!(!app.publishing.kept_off);
+}
+
+/// Whatever the account has and whatever the session may do, taking the keys down ends with
+/// nothing published only when the session may delete and the answer is yes, and only then keeps
+/// a later change here; `publish your keys` always publishes again.
+#[cfg(feature = "account")]
+#[hegel::test(test_cases = 12)]
+fn prop_a_takedown_keeps_the_keys_off_only_once_its_done(tc: hegel::TestCase) {
+    let keybinds = locallibrary::atmosphere::lexicon::KEYBINDS;
+    let published: bool = tc.draw(gs::booleans());
+    let may_delete: bool = tc.draw(gs::booleans());
+    let yes: bool = tc.draw(gs::booleans());
+    let pds = network();
+    if published {
+        pds.put(session::DID, keybinds, "self", record("]"));
+    }
+    let (mut app, _dir) = app_with(library());
+    let scopes = match may_delete {
+        true => locallibrary::atmosphere::player_scopes().join(" "),
+        false => format!("atproto repo:{keybinds}?action=create&action=update"),
+    };
+    let session = session::session_json(session::DID, "s1", &pds.url, &scopes, None, "2099-01-01T00:00:00.000Z");
+    session::sign_in_as(&app.store_root, session);
+    app.profile.account.load(&app.store_root);
+    press(&mut app, ":take down your published keys\n");
+    wait(&mut app, |a| matches!(a.modal, Some(Modal::Ask(..))));
+    press(&mut app, if yes { "y" } else { "\u{1b}" });
+    let taken = yes && may_delete;
+    if yes {
+        wait(&mut app, |a| a.publishing.kept_off || last_message(a).starts_with("your keys weren't taken down: "));
+    }
+    assert_eq!(app.publishing.kept_off, taken);
+    assert_eq!(pds.record(session::DID, keybinds, "self").is_some(), published && !taken);
+    app.set_keybinds(binds(&[("playback.next", &["["])]));
+    assert_eq!(app.publishing.due.is_none(), taken, "a change is published unless taken down");
+
+    app.publishing.due = None;
+    press(&mut app, ":publish your keys\n");
+    wait(&mut app, |a| !a.publishing.running && (a.publishing.published || a.publishing.error.is_some()));
+    assert!(!app.publishing.kept_off);
+    assert!(pds.record(session::DID, keybinds, "self").is_some(), "{:?}", app.publishing.error);
+}
+
+/// A session from before the player could take keys down is asked about it with a warning, and a
+/// yes says why nothing came down.
+#[cfg(feature = "account")]
+#[test]
+fn a_session_that_cant_take_the_keys_down_says_why() {
+    let keybinds = locallibrary::atmosphere::lexicon::KEYBINDS;
+    let pds = network();
+    pds.put(session::DID, keybinds, "self", record("]"));
+    let (mut app, _dir) = app_with(library());
+    let old = format!("atproto repo:{keybinds}?action=create&action=update");
+    let session = session::session_json(session::DID, "s1", &pds.url, &old, None, "2099-01-01T00:00:00.000Z");
+    session::sign_in_as(&app.store_root, session);
+    app.profile.account.load(&app.store_root);
+    press(&mut app, ":take down your published keys\n");
+    wait(&mut app, |a| matches!(a.modal, Some(Modal::Ask(..))));
+    let Some(Modal::Ask(question, _)) = &app.modal else { unreachable!() };
+    assert!(question.contains("this session can't take it down yet: sign in again"), "{question}");
+    press(&mut app, "y");
+    wait(&mut app, |a| last_message(a).starts_with("your keys weren't taken down: "));
+    assert!(pds.record(session::DID, keybinds, "self").is_some());
+    assert!(!app.publishing.kept_off);
 }

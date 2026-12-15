@@ -1,0 +1,21 @@
+{
+  "name": "edit.plan",
+  "kind": "plan",
+  "pair": "edit.apply",
+  "operation": "edit",
+  "long_running": false,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/EditRequest"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/EditPlan"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

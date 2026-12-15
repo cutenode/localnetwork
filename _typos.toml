@@ -37,6 +37,8 @@ extend-ignore-re = [
     '''[0-9`]ths\b''',
     # Overmono's song title
     '''\bSo U Kno\b''',
+    # CIDs, like the pins in lexicons/network.json: base32 hashes that can spell a word by chance
+    '''\bbaf[a-z2-7]{50,}\b''',
     # Spotify IDs and the test key's base64url coordinates
     '''spotify:[a-z]+:[0-9A-Za-z]{22}''',
     '''"[xyd]": "[0-9A-Za-z_-]{43}"''',

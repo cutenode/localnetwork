@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Listing } from '#lib/events.ts';
 import { EVENT_STATUS } from '#lib/shows.ts';
-import { djLink } from '#lib/testing/shows.ts';
+import { djLink, showOf } from '#lib/testing/shows.ts';
 import type { ShowView } from '#lib/types.ts';
 import { parseSpaceRecordUri, parseSpaceUri } from './atproto/spaces';
 import { upcomingListings } from './events-list';
@@ -28,22 +28,8 @@ let hafen: VenueView;
 const NEON_TIDE = djLink('did:plc:neon', 'neon.test', 'Neon Tide');
 
 /** A show announced for Neon Tide, starting at `startsAt`. */
-const show = (rkey: string, startsAt: string): ShowView => ({
-	uri: `at://did:plc:neon/computer.localnetwork.show/${rkey}`,
-	cid: 'c',
-	did: 'did:plc:neon',
-	rkey,
-	performer: NEON_TIDE,
-	record: {
-		performer: NEON_TIDE.uri,
-		event: { uri: `at://did:plc:neon/community.lexicon.calendar.event/${rkey}`, cid: 'e' },
-		name: rkey,
-		startsAt,
-		location: { city: 'Berlin', country: 'DE' },
-		status: EVENT_STATUS.scheduled,
-		createdAt: '2026-10-01T00:00:00Z'
-	}
-});
+const show = (rkey: string, startsAt: string): ShowView =>
+	showOf(rkey, NEON_TIDE, { name: rkey, startsAt, endsAt: undefined, venue: undefined, tickets: undefined });
 
 /** The directory with `shows` upcoming, paged as listShows pages them: its cursor is where the next page starts. */
 const directory = (shows: ShowView[], queries: ShowQuery[] = []) => ({
@@ -168,7 +154,7 @@ describe('upcomingListings', () => {
 
 		const pages = await everyPage({ ...t, shows: directory(shows) }, { events: true });
 		const listed = pages.flat();
-		const starts = listed.map((item) => Date.parse('kind' in item ? item.startsAt : item.record.startsAt));
+		const starts = listed.map((item) => Date.parse('kind' in item ? item.startsAt : item.event.startsAt));
 
 		expect(pages.every((page) => page.length > 0 && page.length <= 30)).toBe(true);
 		expect(listed).toHaveLength(shows.length + events.length);

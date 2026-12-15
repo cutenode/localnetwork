@@ -1,0 +1,15 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "stored",
+      "description": "The stored tempo."
+    },
+    {
+      "type": "string",
+      "const": "estimate",
+      "description": "The estimate."
+    }
+  ],
+  "description": "Which of two tempos a [`TempoPrior`] finds more likely."
+}

@@ -325,6 +325,9 @@ fn keys_move_zoom_and_type() {
     for _ in 0..4 {
         key(&mut app, KeyCode::Esc);
     }
+    assert!(!app.quit, "esc never quits");
+    ctrl_c(&mut app);
+    ctrl_c(&mut app);
     assert!(app.quit);
 }
 
@@ -452,7 +455,9 @@ fn a_tab_clicked_while_typing_a_path_puts_the_line_away() {
     for _ in 0..4 {
         key(&mut app, KeyCode::Esc);
     }
-    assert!(app.quit, "esc twice quits, not typed");
+    ctrl_c(&mut app);
+    ctrl_c(&mut app);
+    assert!(app.quit, "ctrl-c twice quits, not typed");
 }
 
 /// A folder's listing that comes back after another folder was opened is too late to count;

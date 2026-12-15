@@ -96,7 +96,7 @@ describe('ArtistSupport', () => {
 	});
 
 	it('falls back for a DJ, place and track the directory knows little about', async () => {
-		const track = { id: 'name:dusk', title: 'Dusk', artist: 'Ferrule', artists: [{ name: 'Ferrule' }], supports: 1 };
+		const track = { key: 'name:dusk', title: 'Dusk', artist: 'Ferrule', artists: [{ name: 'Ferrule' }], supports: 1 };
 
 		const supports: ArtistSupports = {
 			artist: { name: 'Ferrule', supports: 1, djCount: 1 },

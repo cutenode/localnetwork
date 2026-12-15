@@ -1,24 +1,66 @@
-//! Lists the plugins locallibrary ships, and gives `locallibrary` on Windows the 8 MiB
-//! main-thread stack it has on Linux and macOS.
+//! Lists the plugins locallibrary ships, gives `locallibrary` on Windows the 8 MiB main-thread
+//! stack it has on Linux and macOS, says which commit it was built from, and puts a release
+//! build's RPC contract together from `docs/rpc/`.
 
 use std::path::{Path, PathBuf};
+use std::process::Command;
+
+#[path = "src/rpc/contract/docs.rs"]
+#[expect(dead_code, reason = "a build reads docs/rpc; the test that writes it splits the contract")]
+mod docs;
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     built_in();
     stack();
     contract_from_docs();
+    version();
+}
+
+/// Sets `LOCALLIBRARY_VERSION`, what `--version` says: the package's version, and in a git checkout
+/// the commit it was built from (`0.1.0 (680570e7f)`, the commit alone in `LOCALLIBRARY_COMMIT`), so
+/// a bug report from a source build says which. It's worked out again when HEAD moves.
+fn version() {
+    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let git = |args: &[&str]| {
+        let out = Command::new("git").args(args).current_dir(here).output().ok().filter(|o| o.status.success())?;
+        Some(String::from_utf8(out.stdout).ok()?.trim().to_string())
+    };
+    let package = std::env::var("CARGO_PKG_VERSION").unwrap();
+    let Some(commit) = git(&["rev-parse", "--short=9", "HEAD"]) else {
+        println!("cargo:rustc-env=LOCALLIBRARY_VERSION={package}");
+        println!("cargo:rustc-env=LOCALLIBRARY_COMMIT=");
+        return;
+    };
+    // HEAD names the branch, whose commit is in a file of its own or in packed-refs.
+    let branch = git(&["symbolic-ref", "-q", "HEAD"]);
+    for name in ["HEAD", "packed-refs"].into_iter().chain(branch.as_deref()) {
+        if let Some(path) = git(&["rev-parse", "--path-format=absolute", "--git-path", name]).map(PathBuf::from)
+            && path.exists()
+        {
+            println!("cargo:rerun-if-changed={}", path.display());
+        }
+    }
+    println!("cargo:rustc-env=LOCALLIBRARY_VERSION={package} ({commit})");
+    println!("cargo:rustc-env=LOCALLIBRARY_COMMIT={commit}");
 }
 
 /// Sets `contract_from_docs` for a release build of the features `docs/rpc/` describes (the
 /// account and peers methods): it answers the contract kept there rather than building it (see
-/// `src/rpc/contract.rs`).
+/// `src/rpc/contract.rs`), put together from its files into `OUT_DIR/contract.json`.
 fn contract_from_docs() {
     println!("cargo:rustc-check-cfg=cfg(contract_from_docs)");
     let on = |name: &str| std::env::var_os(name).is_some();
-    if !on("CARGO_CFG_DEBUG_ASSERTIONS") && on("CARGO_FEATURE_ACCOUNT") && on("CARGO_FEATURE_PEERS") {
-        println!("cargo:rustc-cfg=contract_from_docs");
+    if on("CARGO_CFG_DEBUG_ASSERTIONS") || !on("CARGO_FEATURE_ACCOUNT") || !on("CARGO_FEATURE_PEERS") {
+        return;
     }
+    println!("cargo:rustc-cfg=contract_from_docs");
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/rpc");
+    println!("cargo:rerun-if-changed={}", dir.display());
+    let files = docs::read(&dir).unwrap_or_else(|e| panic!("reading {}: {e}", dir.display()));
+    let out = Path::new(&std::env::var_os("OUT_DIR").unwrap()).join("contract.json");
+    std::fs::write(&out, docs::assemble(&files).to_string())
+        .unwrap_or_else(|e| panic!("writing {}: {e}", out.display()));
 }
 
 /// Writes `built_in.rs` to `OUT_DIR`, the table `plugins.rs` includes, in alphabetical order of id

@@ -9,6 +9,8 @@ use super::*;
 use crate::masterdb::{DEFAULT_KEY, open};
 use crate::test_util::{ANALYSIS_DIR, Fixture, UPDATE_COUNT, analysed, codec, scratch_db, writable};
 
+mod props;
+
 thread_local! {
     /// Run on the new file just before it's read back.
     pub(super) static BEFORE_READ_BACK: Cell<Option<fn(&Path)>> = const { Cell::new(None) };

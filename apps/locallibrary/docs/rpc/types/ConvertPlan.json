@@ -1,0 +1,94 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "root": {
+      "type": "string"
+    },
+    "to": {
+      "$ref": "#/$defs/Target"
+    },
+    "replaces": {
+      "type": "boolean",
+      "description": "The drive already has that database, and it's rebuilt, dropping what only it has (the\nwarnings name it)."
+    },
+    "adds": {
+      "type": "boolean",
+      "description": "The drive already has that database, and it keeps what it has. The counts below are then\nwhat it gains: tracks it lacks, playlists it lacks or that gain entries, folders made for\nthem, and history lists it lacks."
+    },
+    "tracks": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "playlists": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "folders": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "history_playlists": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "artwork": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Artwork images copied under the other database's file names."
+    },
+    "tagged_tracks": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Tracks whose My Tags come along from the other database's tags (that gain some, when\nadding)."
+    },
+    "needed_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "description": "Space needed: the new database, copied artwork, and the backup of the database files."
+    },
+    "free_space": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0
+    },
+    "fits": {
+      "type": "boolean"
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "drive",
+    "root",
+    "to",
+    "replaces",
+    "adds",
+    "tracks",
+    "playlists",
+    "folders",
+    "history_playlists",
+    "artwork",
+    "tagged_tracks",
+    "needed_bytes",
+    "free_space",
+    "fits",
+    "warnings"
+  ]
+}

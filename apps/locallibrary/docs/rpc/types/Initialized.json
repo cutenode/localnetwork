@@ -1,0 +1,36 @@
+{
+  "type": "object",
+  "properties": {
+    "protocol": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0,
+      "description": "Changes only when a change would break clients written for the previous one."
+    },
+    "version": {
+      "type": "string",
+      "description": "The sidecar's version."
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Features a client can check for: `progress`, `progress.scope`, `cancel`, `jobs.list`,\n`shutdown.cancel`, `events`, `plan_id`, `describe`, `error.detail`, and `account` when the\nsidecar was built with the Atmosphere account (the `account.*` and `*.publish.*` methods,\nand `settings.import_published.*`)."
+    },
+    "methods": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Every method's name (`rpc.describe` says more about each)."
+    }
+  },
+  "required": [
+    "protocol",
+    "version",
+    "capabilities",
+    "methods"
+  ],
+  "description": "What `initialize` answers."
+}

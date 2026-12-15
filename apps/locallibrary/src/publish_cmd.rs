@@ -1,5 +1,6 @@
-//! Publishing to the Atmosphere account: `settings publish`, `settings import --from-handle` /
-//! `--from-account`, `profile publish`, `sets publish`, and `playlist publish` and `unpublish`.
+//! Publishing to the Atmosphere account: `settings publish` and `unpublish`, `settings import
+//! --from-handle` / `--from-account`, `profile publish` and `unpublish`, `sets publish`, and
+//! `playlist publish` and `unpublish`.
 //!
 //! Each shows exactly what will be published (or imported), asks first, and then publishes (or
 //! imports) exactly that, with the exit statuses every other write has. A session signed in
@@ -474,7 +475,7 @@ pub fn playlist_publish(
     Ok(done.print(out))
 }
 
-fn render_unpublish(p: &api::UnpublishPlan, what: &str) {
+fn render_unpublish(p: &api::UnpublishPlan, what: &str, show: &impl Fn(&Value, Option<&Value>)) {
     match &p.account {
         Some(a) if p.current.is_some() => heading(&format!("Take down {what}, published as {}", a.name())),
         Some(a) => heading(&format!("Take down {what} as {}", a.name())),
@@ -489,7 +490,7 @@ fn render_unpublish(p: &api::UnpublishPlan, what: &str) {
             let when = ["updatedAt", "createdAt"].iter().find_map(|f| date(&current.value, f));
             let when = when.map_or("published".into(), |d| format!("published {d}"));
             say!("  {}", dim(format!("{} · {when}", current.uri)));
-            render_list(&current.value, None);
+            show(&current.value, None);
         }
         None => {
             say!("  {}", dim(p.uri.as_deref().unwrap_or_default()));
@@ -506,23 +507,18 @@ fn render_unpublish(p: &api::UnpublishPlan, what: &str) {
     say!("{}", dim("Copies other apps keep may stay on the network."));
 }
 
-/// `locallibrary playlist unpublish DRIVE PLAYLIST`, `playlist unpublish AT_URI` or `playlist
-/// unpublish --picks`: what's published, then (once confirmed, and signed in again if the session
-/// may not delete it) that record deleted from the account's own data server, which the directory
-/// may not have caught up with.
-pub fn playlist_unpublish(
-    store: &Option<PathBuf>,
-    req: &api::PlaylistUnpublishRequest,
-    dry_run: bool,
-    browser: BrowserArgs,
-    out: Output,
-    ctx: &Ctx<'_>,
+/// What's published, then (once confirmed, and signed in again if the session may not delete it)
+/// that record deleted from the account's own data server, which the directory may not have
+/// caught up with.
+fn unpublish_flow(
+    Run { root, dry_run, browser, out, ctx }: Run<'_>,
+    what: &str,
+    plan: impl Fn() -> locallibrary::Result<api::PlannedUnpublish>,
+    show: impl Fn(&Value, Option<&Value>),
 ) -> Result<ExitCode> {
-    let root = root(store);
-    let what = if req.picks { "your Picks" } else { "this playlist" };
-    let mut p = api::playlist_unpublish_plan(&root, req)?;
+    let mut p = plan()?;
     if !out.json {
-        render_unpublish(&p, what);
+        render_unpublish(&p, what, &show);
     }
     if dry_run || (out.json && !out.yes) {
         return Ok(out.not_applied(&p, if dry_run { Outcome::DryRun } else { Outcome::NotConfirmed }));
@@ -531,14 +527,13 @@ pub fn playlist_unpublish(
         bail!("not signed in to an Atmosphere account: `locallibrary account login <handle> --publish` signs in");
     };
     if p.missing_scope.is_some() {
-        let run = Run { root: &root, dry_run, browser, out, ctx };
-        let signed_in = match sign_in_to_publish(run, &account)? {
+        let signed_in = match sign_in_to_publish(Run { root, dry_run, browser, out, ctx }, &account)? {
             Ok(signed_in) => signed_in,
             Err(o) => return Ok(out.not_applied(&p, o)),
         };
-        p = api::playlist_unpublish_plan(&root, req)?;
+        p = plan()?;
         if !out.json {
-            render_unpublish(&p, what);
+            render_unpublish(&p, what, &show);
         }
         if p.missing_scope.is_some() {
             bail!("{} didn't allow taking it down (it wasn't granted when you signed in)", signed_in.name());
@@ -555,6 +550,53 @@ pub fn playlist_unpublish(
         }
         say!("  {}", dim(&done.uri));
     }))
+}
+
+/// `locallibrary playlist unpublish DRIVE PLAYLIST`, `playlist unpublish AT_URI` or `playlist
+/// unpublish --picks`.
+pub fn playlist_unpublish(
+    store: &Option<PathBuf>,
+    req: &api::PlaylistUnpublishRequest,
+    dry_run: bool,
+    browser: BrowserArgs,
+    out: Output,
+    ctx: &Ctx<'_>,
+) -> Result<ExitCode> {
+    let root = root(store);
+    let what = if req.picks { "your Picks" } else { "this playlist" };
+    let run = Run { root: &root, dry_run, browser, out, ctx };
+    unpublish_flow(run, what, || api::playlist_unpublish_plan(&root, req), render_list)
+}
+
+/// `locallibrary profile unpublish`.
+pub fn profile_unpublish(
+    store: &Option<PathBuf>,
+    dry_run: bool,
+    browser: BrowserArgs,
+    out: Output,
+    ctx: &Ctx<'_>,
+) -> Result<ExitCode> {
+    let root = root(store);
+    own_unpublish(Run { root: &root, dry_run, browser, out, ctx }, api::OwnRecord::Profile, render_profile)
+}
+
+/// `locallibrary settings unpublish`.
+pub fn settings_unpublish(
+    store: &Option<PathBuf>,
+    dry_run: bool,
+    browser: BrowserArgs,
+    out: Output,
+    ctx: &Ctx<'_>,
+) -> Result<ExitCode> {
+    let root = root(store);
+    own_unpublish(Run { root: &root, dry_run, browser, out, ctx }, api::OwnRecord::Settings, render_settings)
+}
+
+/// Take down the account's `record`, showing what's published with `show`. The player takes its
+/// keys down itself.
+fn own_unpublish(run: Run<'_>, record: api::OwnRecord, show: fn(&Value, Option<&Value>)) -> Result<ExitCode> {
+    let root = run.root.to_path_buf();
+    unpublish_flow(run, record.what(), || api::own_unpublish_plan(&root, record), show)
 }
 
 // ---------------------------------------------------------------------------------------------

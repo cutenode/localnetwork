@@ -1,0 +1,53 @@
+{
+  "type": "object",
+  "properties": {
+    "track": {
+      "$ref": "#/$defs/Track"
+    },
+    "audio_present": {
+      "type": "boolean",
+      "description": "Whether the audio file is on the drive."
+    },
+    "playlists": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Playlists holding the track, by path, sorted."
+    },
+    "history": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "History lists (what players recorded) holding the track, by name."
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "My Tags, as `Category/Tag`. Empty when the drive's tag database can't be read."
+    },
+    "copies": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TrackRef"
+      },
+      "description": "Other tracks on the drive that are the same recording (artist, title and duration)."
+    },
+    "analysis": {
+      "$ref": "#/$defs/AnalysisSummary"
+    }
+  },
+  "required": [
+    "track",
+    "audio_present",
+    "playlists",
+    "history",
+    "tags",
+    "copies",
+    "analysis"
+  ],
+  "description": "Everything known about one track on a drive: its details, where it's filed, problems with it\nand a summary of its analysis."
+}

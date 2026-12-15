@@ -1,0 +1,39 @@
+{
+  "type": "object",
+  "properties": {
+    "codec": {
+      "$ref": "#/$defs/Codec",
+      "description": "The format."
+    },
+    "rates": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "format": "uint32",
+        "minimum": 0
+      },
+      "description": "The sample rates it plays, in Hz."
+    },
+    "depths": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "format": "uint16",
+        "minimum": 0,
+        "maximum": 65535
+      },
+      "description": "The bit depths it plays. Lossy formats list 16, and their depth isn't checked."
+    },
+    "inferred": {
+      "type": "boolean",
+      "description": "Whether the rates and depths are inferred rather than documented."
+    }
+  },
+  "required": [
+    "codec",
+    "rates",
+    "depths",
+    "inferred"
+  ],
+  "description": "One audio format a model plays, at these sample rates (Hz) and bit depths."
+}

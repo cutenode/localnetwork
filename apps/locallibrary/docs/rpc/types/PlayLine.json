@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "start": {
+      "type": "number",
+      "format": "double",
+      "description": "Seconds into the mix."
+    },
+    "track_start": {
+      "type": "number",
+      "format": "double",
+      "description": "Seconds into the track at `start`."
+    },
+    "tempo": {
+      "type": "number",
+      "format": "double",
+      "description": "Playback speed: 1.0 as recorded."
+    }
+  },
+  "required": [
+    "start",
+    "track_start",
+    "tempo"
+  ],
+  "description": "A stretch of a [`Play`] at one speed, from `start` until the next line's."
+}

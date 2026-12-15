@@ -1,0 +1,21 @@
+{
+  "name": "push.apply",
+  "kind": "apply",
+  "pair": "push.plan",
+  "operation": "push",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/PushRequest"
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/SyncReport"
+  }
+}

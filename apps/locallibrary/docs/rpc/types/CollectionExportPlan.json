@@ -1,0 +1,193 @@
+{
+  "type": "object",
+  "properties": {
+    "collection": {
+      "type": "string",
+      "description": "The `master.db` exported (empty for a plugin's library source)."
+    },
+    "source": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The plugin's library source written instead, `<plugin>:<source>`."
+    },
+    "target": {
+      "type": "string"
+    },
+    "target_root": {
+      "type": "string"
+    },
+    "playlists": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The playlists chosen (a queue's: the playlist it's written as); empty for the whole\ncollection."
+    },
+    "queue": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/QueueExport"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The queue exported instead of the collection's playlists."
+    },
+    "tracks": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "playlist_count": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Playlists exported (not counting folders)."
+    },
+    "library_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "description": "Size of the exported library's files."
+    },
+    "copies": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/FileCopy"
+      }
+    },
+    "copy_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "deletes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/FileCopy"
+      },
+      "description": "Files on the target the exported library doesn't use."
+    },
+    "delete_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "unchanged": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "downloads": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Audio files to copy that are online only in Dropbox or Google Drive: copying downloads\nthem."
+    },
+    "download_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "missing": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Tracks left out because their audio isn't on this computer (\"Artist - Title\")."
+    },
+    "syncing": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Tracks whose analysis or artwork Cloud Library Sync hasn't finished bringing to this\ncomputer."
+    },
+    "unreadable": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Tracks with an analysis file that can't be read, or (from a plugin's source) whose cues,\nbeat grid or waveform can't be written: exported without it."
+    },
+    "replaces_library": {
+      "type": "boolean",
+      "description": "The target holds a library that wasn't exported from the collection, or files the export\nremoves though it holds no library."
+    },
+    "made_folder": {
+      "type": "boolean",
+      "description": "The folder exported to was made for this export (see\n[`crate::api::collection_export_plan`]): a caller that doesn't apply the plan takes it away."
+    },
+    "unsaved": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Unsaved"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "What the target holds that the export replaces and only it has (history lists players\nrecorded, changes since the last export): saved in the store first."
+    },
+    "needed_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "description": "Space the export needs on the target: the files it copies, its new databases, the backup\nof what it replaces, and the online-only files it downloads when their cloud folder is on\nthe same disk."
+    },
+    "free_space": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0
+    },
+    "fits": {
+      "type": "boolean"
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "smart": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SmartPlaylist"
+      },
+      "description": "Intelligent playlists exported with a smart rule for the target (see [`crate::smart`]),\nwhich `smart apply` keeps up to date: kept in the store once the export is applied."
+    }
+  },
+  "required": [
+    "collection",
+    "target",
+    "target_root",
+    "playlists",
+    "tracks",
+    "playlist_count",
+    "library_bytes",
+    "copies",
+    "copy_bytes",
+    "deletes",
+    "delete_bytes",
+    "unchanged",
+    "downloads",
+    "download_bytes",
+    "missing",
+    "syncing",
+    "unreadable",
+    "replaces_library",
+    "made_folder",
+    "unsaved",
+    "needed_bytes",
+    "free_space",
+    "fits",
+    "warnings",
+    "smart"
+  ]
+}

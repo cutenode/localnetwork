@@ -38,9 +38,9 @@ jobs:
           path: .lycheecache
           key: lychee-${{ github.run_id }}
           restore-keys: lychee-
-      # The action pins lychee 0.24.2.
       - uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:
+          lycheeVersion: v0.24.2
           args: >-
             --include-fragments --no-progress --exclude-loopback --exclude-private
             --cache --max-cache-age 7d --cache-exclude-status 400..
@@ -112,7 +112,10 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-      - uses: ./.github/actions/web-install
+      # Without install scripts: none of this reads what the web app's `prepare` makes, the network lexicons among it.
+      - uses: ./.github/actions/pnpm-install
+        with:
+          args: --ignore-scripts
       # The render tests draw the icon and the hero in Chromium.
       - run: pnpm exec playwright install chromium
         working-directory: packages/atstore

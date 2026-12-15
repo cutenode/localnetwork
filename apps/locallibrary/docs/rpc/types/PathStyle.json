@@ -1,0 +1,20 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "relative",
+      "description": "Relative to the output file's folder (absolute when there is no relative path, e.g. on\nanother Windows drive letter)."
+    },
+    {
+      "type": "string",
+      "const": "drive",
+      "description": "The drive's own path, `/Contents/Artist/Track.mp3`."
+    },
+    {
+      "type": "string",
+      "const": "absolute",
+      "description": "Absolute on this computer, through the drive's mount point."
+    }
+  ],
+  "description": "How file paths are written."
+}

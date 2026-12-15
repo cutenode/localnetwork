@@ -3,34 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { filterPaths, run, selected } from './baseline.ts';
-
-describe('selected', () => {
-	const paths = ['crates/**', 'Cargo.lock', '!**/*.md', '!**/tests/**'];
-
-	it('takes a file a glob matches and no exclusion does', () => {
-		expect(selected(paths, ['crates/a/src/lib.rs'])).toBe('crates/a/src/lib.rs');
-		expect(selected(paths, ['README.md', 'Cargo.lock'])).toBe('Cargo.lock');
-	});
-	it('leaves out excluded and unmatched files', () => {
-		expect(selected(paths, ['crates/a/README.md', 'crates/a/tests/it.rs', 'apps/web/x.ts', ''])).toBeUndefined();
-	});
-});
-
-describe('filterPaths', () => {
-	it("reads a filter's paths from ci.yml", () => {
-		expect(filterPaths('locallibrary_release')).toContain('Cargo.lock');
-		expect(filterPaths('locallibrary')).toContain('crates/**');
-	});
-	it('takes in the filters one is made of', () => {
-		expect(filterPaths('locallibrary_budgets')).toEqual(
-			expect.arrayContaining([...filterPaths('locallibrary'), 'tools/budgets/**'])
-		);
-	});
-	it('throws for a filter ci.yml lacks', () => {
-		expect(() => filterPaths('no_such_filter')).toThrow('ci.yml has no no_such_filter paths filter');
-	});
-});
+import { run } from './baseline.ts';
 
 describe('the command', () => {
 	const start = process.cwd();

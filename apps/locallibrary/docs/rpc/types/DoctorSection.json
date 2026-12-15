@@ -1,0 +1,31 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "enum": [
+        "duplicates",
+        "missing",
+        "orphans",
+        "unfiled",
+        "drift",
+        "large_files",
+        "compatibility"
+      ]
+    },
+    {
+      "type": "string",
+      "const": "checks",
+      "description": "What plugins' checks find on the drive (see [`crate::plugin::Plugins::run_checks`])."
+    },
+    {
+      "type": "string",
+      "const": "audio",
+      "description": "Audio files cut short or that don't decode. Only when asked for (`audio`, or `only`\nnaming it): it reads every file's last seconds."
+    },
+    {
+      "type": "string",
+      "const": "analysis",
+      "description": "Stored tempos and keys an analysis of the audio disagrees with, and tracks too loud,\nclipped or far from the library's level. Only when asked for (`analyze`, or `only` naming\nit): from what the analyzers chosen for tempo, key and loudness kept, which the app runs on\nthe tracks not analysed before, first."
+    }
+  ]
+}

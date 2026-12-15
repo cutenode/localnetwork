@@ -1,0 +1,18 @@
+{
+  "type": "object",
+  "properties": {
+    "heights": {
+      "type": "string",
+      "description": "One byte a column: its height, 0-255 of the waveform's full height."
+    },
+    "colors": {
+      "type": "string",
+      "description": "Three bytes a column: its red, green and blue."
+    }
+  },
+  "required": [
+    "heights",
+    "colors"
+  ],
+  "description": "One layer of a [`PackedWaveform`]."
+}

@@ -1,0 +1,12 @@
+{
+  "name": "account.check",
+  "kind": "read",
+  "long_running": true,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/NoParams"
+  },
+  "result": {
+    "$ref": "#/$defs/AccountInfo"
+  }
+}

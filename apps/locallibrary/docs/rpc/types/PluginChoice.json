@@ -1,0 +1,37 @@
+{
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "description": "What's asked, in a line."
+    },
+    "param": {
+      "type": "string",
+      "description": "The param the value chosen goes in: one of the hook's."
+    },
+    "multi": {
+      "type": "boolean",
+      "description": "Any of the items may be chosen, none too: the param is set to a list of their values."
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ChoiceItem"
+      },
+      "description": "What may be chosen, in the order shown."
+    },
+    "more": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PluginChoice"
+      },
+      "description": "Questions asked after this one before the hook runs again, each about a param of its own\n(and asking none of its own). A host that doesn't know them asks this one alone, so a hook\nstill asks what's left when it's run again."
+    }
+  },
+  "required": [
+    "title",
+    "param",
+    "items"
+  ],
+  "description": "A question for the user, with the items to choose from."
+}

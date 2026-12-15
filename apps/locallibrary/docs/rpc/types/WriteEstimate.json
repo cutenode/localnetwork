@@ -1,0 +1,75 @@
+{
+  "type": "object",
+  "properties": {
+    "work": {
+      "$ref": "#/$defs/Work",
+      "description": "What the write asks of the drive."
+    },
+    "speed": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DriveSpeed"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The result it's worked out from. `None`: the drive hasn't been measured."
+    },
+    "seconds": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0,
+      "description": "Seconds it will take, or at least take when `best_case`."
+    },
+    "best_case": {
+      "type": "boolean",
+      "description": "The write is longer than the rate has been seen to hold, so it could slow down past a cache\nregion the test didn't reach."
+    },
+    "limit": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Limit"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Which cost is the bigger."
+    },
+    "stale": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Stale"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Why the result may no longer hold."
+    },
+    "port_limit_bps": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0,
+      "description": "The USB link the drive is on, in bits a second, when it's near or below the drive's rate."
+    },
+    "ran_test": {
+      "type": "boolean",
+      "description": "The drive was timed for this plan, with a short test whose files are gone."
+    }
+  },
+  "required": [
+    "work",
+    "speed",
+    "best_case",
+    "ran_test"
+  ],
+  "description": "How long a write to a drive will take."
+}

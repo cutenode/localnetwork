@@ -1,0 +1,45 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "number",
+      "description": "A number, finite; an integer is one too."
+    },
+    {
+      "type": "string",
+      "const": "integer",
+      "description": "A whole number."
+    },
+    {
+      "type": "string",
+      "const": "string",
+      "description": "A string."
+    },
+    {
+      "type": "string",
+      "const": "boolean",
+      "description": "True or false."
+    },
+    {
+      "type": "string",
+      "const": "string[]",
+      "description": "A list of strings."
+    },
+    {
+      "type": "string",
+      "const": "beats",
+      "description": "A beat grid (feature `analysis`, see [`crate::Output`])."
+    },
+    {
+      "type": "string",
+      "const": "phrases",
+      "description": "A song structure: the mood and the phrases (feature `analysis`)."
+    },
+    {
+      "type": "string",
+      "const": "waveform",
+      "description": "A waveform in three bands, in a blob (feature `analysis`)."
+    }
+  ],
+  "description": "A field's type, as the manifest declares it: what its values are."
+}

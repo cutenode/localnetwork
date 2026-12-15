@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "all": {
+      "type": "boolean",
+      "description": "Include mounted volumes without a rekordbox export (possible sync targets).",
+      "default": false
+    }
+  }
+}

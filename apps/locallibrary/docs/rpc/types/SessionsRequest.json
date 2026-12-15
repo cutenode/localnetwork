@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "drive": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Only this drive's sessions and those of its library in the store. Default: every mounted\nrekordbox drive's and the whole store's.",
+      "default": null
+    },
+    "unassigned": {
+      "type": "boolean",
+      "description": "Only the sessions in no set that weren't dismissed (`sessions.dismiss`).",
+      "default": false
+    }
+  }
+}

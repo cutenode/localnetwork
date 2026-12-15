@@ -11,7 +11,7 @@
 	let { data, form }: PageProps = $props();
 
 	const ROLES: Record<StaffRole, { label: string; hint: string }> = {
-		moderator: { label: 'Moderator', hint: 'Decides review requests, hides projects, and reads the audit log.' },
+		moderator: { label: 'Moderator', hint: 'Decides review requests and reads the audit log.' },
 		admin: { label: 'Admin', hint: 'Everything, including staff and direct edits.' }
 	};
 
@@ -21,7 +21,7 @@
 <svelte:head><title>Staff · Local Network</title></svelte:head>
 
 <div class="flex flex-col gap-6">
-	<SectionHeader level={1} title="Staff" lede="Roles are records in the private staff space. Staff also join the member lists of the audit, moderation, staff and industry spaces, so they can read them from any atproto client." />
+	<SectionHeader level={1} title="Staff" lede="Roles are records in the private staff space. Staff also join the member lists of the audit, moderation and staff spaces, so they can read them from any atproto client." />
 	<FormMessage {form} />
 	<div class="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
 		<div class="flex flex-col gap-6">

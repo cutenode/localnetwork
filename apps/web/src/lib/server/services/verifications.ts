@@ -8,7 +8,7 @@ import { rkeyOf } from '../atproto/spaces';
 import { type Core, ForbiddenError, UserError } from '../core';
 import { nowIso } from '../db';
 import type { IndexedRepo } from '../happyview/indexed';
-import type { ProjectService } from './projects';
+import type { PerformerService } from './performer-registry';
 import { actorRole } from './requests';
 
 const verificationRecord = z.object({
@@ -28,13 +28,13 @@ type HandleResolver = { resolve(did: string): Promise<{ handle: string | null }>
  * Bluesky verifications issued from the root account. Apps that trust the root show a badge on the account for as
  * long as its handle and display name match the ones verified, so a rename needs a fresh one. Both are read from
  * HappyView, which keeps the root's verifications (happyview/dashboard/app.bsky.graph.verification.ts) and the
- * display names of the accounts they and the root's projects name (happyview/dashboard/app.bsky.actor.profile.ts).
+ * display names of the accounts they name and of performers (happyview/dashboard/app.bsky.actor.profile.ts).
  */
 export class VerificationService {
 	constructor(
 		private readonly core: Core,
 		private readonly indexed: IndexedRepo,
-		private readonly projects: Pick<ProjectService, 'managedBy'>,
+		private readonly performers: Pick<PerformerService, 'isPerformer'>,
 		private readonly identity: HandleResolver
 	) {}
 
@@ -71,7 +71,7 @@ export class VerificationService {
 	}
 
 	/**
-	 * Where each of `dids` stands, for the shortcuts on claims and project managers. Null when the root's verifications
+	 * Where each of `dids` stands, for the shortcuts on claims and performers' people. Null when the root's verifications
 	 * can't be read, so those pages leave the shortcut out instead of failing.
 	 */
 	async statuses(dids: string[]): Promise<Record<string, VerificationStatus> | null> {
@@ -100,14 +100,14 @@ export class VerificationService {
 
 	/**
 	 * Verifies `subject` under its current handle and display name, replacing an earlier verification of it in place:
-	 * apps count one per issuer and account. Only a project manager, or an account verified already, can be.
+	 * apps count one per issuer and account. Only someone who performs here, or an account verified already, can be.
 	 */
 	async grant(actor: Viewer, subject: string): Promise<{ handle: string; displayName: string }> {
 		await this.requireAdmin(actor, 'verification.grant', subject);
 		const previous = (await this.list()).find((item) => item.subject === subject);
 
-		if (!previous && (await this.projects.managedBy(subject)).length === 0)
-			throw new UserError('Only project managers can be verified');
+		if (!previous && !(await this.performers.isPerformer(subject)))
+			throw new UserError('Only performers can be verified');
 		const { handle, displayName } = await this.live(subject, { strict: true });
 
 		if (!handle) throw new UserError("That account's handle doesn't point back to it, so it can't be verified");

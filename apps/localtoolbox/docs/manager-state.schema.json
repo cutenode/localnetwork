@@ -295,7 +295,7 @@
 					"type": "string"
 				},
 				"tracks": {
-					"description": "The tracks that brought the artist onto the list, in the order they were seen, capped at fifty. What the row says the artist is here for.",
+					"description": "The tracks that brought the artist onto the list, in the order they were seen, capped at twenty. What the row says the artist is here for.",
 					"type": "array",
 					"items": { "$ref": "#/$defs/artistTrack" }
 				},

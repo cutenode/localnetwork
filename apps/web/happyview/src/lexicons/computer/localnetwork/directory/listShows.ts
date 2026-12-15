@@ -5,9 +5,7 @@ import type { Output, Params } from 'happyview:lexicons/computer.localnetwork.di
 import { FOLLOW, integer, marks, offset, pageSize, type SqlValue, text } from '../../../../lib/directory';
 import { rootDid } from '../../../../lib/env';
 import { distanceKm, point, withinBox } from '../../../../lib/geo';
-import { type ShowRow, showRows, showViews, UPCOMING } from '../../../../lib/shows';
-
-const SOONEST = ` ORDER BY (s.record::jsonb ->> 'startsAt')::timestamptz, s.uri COLLATE "C"`;
+import { SHOW_PLACE, type ShowRow, showRows, showViews, SOONEST, UPCOMING } from '../../../../lib/shows';
 
 export default async function handle(input: Params, ctx: QueryCtx): Promise<Output> {
 	const where = [UPCOMING];
@@ -35,7 +33,7 @@ export default async function handle(input: Params, ctx: QueryCtx): Promise<Outp
 	const radius = near && integer(input.radiusKm);
 
 	if (near && radius !== undefined) {
-		const { clause, values } = withinBox(near, radius, 's.record', 'location');
+		const { clause, values } = withinBox(near, radius, SHOW_PLACE.latE6, SHOW_PLACE.lngE6);
 
 		filter(clause, values);
 	}
