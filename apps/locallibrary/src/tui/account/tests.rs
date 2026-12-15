@@ -56,7 +56,7 @@ fn the_bar_says_how_signing_in_is_going() {
         cancel: CancelToken::new(),
     });
     let bar = shown(&t, 200);
-    assert!(bar.contains("The browser didn't open: sign in at pds.example"), "{bar}");
+    assert!(bar.contains("The browser didn't open the sign-in page for pds.example"), "{bar}");
     assert!(bar.contains("as a local development app") && bar.contains(" copy link"), "{bar}");
     assert!(!bar.contains('('), "no asides in parentheses: {bar}");
     assert_eq!(t.action(), "copy the sign-in link");
@@ -85,8 +85,11 @@ fn a_session_past_its_end_asks_to_sign_in_again() {
     assert!(!bar.contains("sign out"), "{bar}");
     assert!(!bar.contains("development client"), "a hosted client isn't called that: {bar}");
     assert_eq!(t.action(), "sign in again as @dj.example.com");
-    // It fits an 80-column terminal.
-    assert!(bar.chars().count() <= 80, "{bar}");
+
+    // Hours from its end, it ends today.
+    t.info = Some(signed_in(&(chrono::Utc::now() + chrono::Duration::hours(5)).to_rfc3339()));
+    let bar = shown(&t, 200);
+    assert!(bar.contains(" (today)  ") && bar.ends_with(" sign in again"), "{bar}");
 
     // Far off, it isn't said when.
     t.info = Some(signed_in("2099-01-01T00:00:00Z"));
@@ -292,9 +295,11 @@ fn prop_the_bar_follows_typing_and_signing_in(tc: hegel::TestCase) {
 }
 
 /// Signed in, the bar names the account (as the development client, when it is) and, as a
-/// warning in the last two days, says when to sign in again, or that the session has likely ended;
-/// signing out asks first, and yes signs out (only once: asked again while it does, it waits); a
-/// handle being typed is put away when another view is shown.
+/// warning in the last two days, says when the session ends, or that it has; narrower, the asides
+/// go first and what the key does stays. Signing out asks first, and yes signs out (only once:
+/// asked again while it does, it waits). Near the session's end the key signs in again, and
+/// signing out is an action of its own. A handle being typed is put away when another view is
+/// shown.
 #[hegel::test(test_cases = 100)]
 fn prop_the_bar_says_who_is_signed_in_and_signing_out_asks(tc: hegel::TestCase) {
     use hegel::generators as gs;
@@ -308,21 +313,30 @@ fn prop_the_bar_says_who_is_signed_in_and_signing_out_asks(tc: hegel::TestCase) 
     }
     let width = tc.draw(gs::integers::<u16>().min_value(40).max_value(220));
     app.profile.account.info = Some(info.clone());
-    let bar = shown(&app.profile.account, width);
+    // Wide enough for all of it.
+    let bar = shown(&app.profile.account, 220);
     assert!(bar.contains(&format!("Atmosphere account {}", info.name())), "{bar}");
     assert_eq!(bar.contains("as the development client"), loopback, "{bar}");
     if info.expired() {
-        assert!(bar.contains("session ended") && bar.ends_with(" sign in again"), "{bar}");
+        assert!(bar.contains("session ended"), "{bar}");
     } else if days == 1 {
         let by = local_time(info.sign_in_again_by, "%Y-%m-%d");
-        assert!(bar.contains(&format!("sign in again by {by} ({} days)", info.days_left())), "{bar}");
+        assert!(bar.contains(&format!("session ends {by} (1 day)")), "{bar}");
         // In the colour the terminal draws a warning with.
-        let line = app.profile.account.line(width);
-        let again = line.spans.iter().find(|s| s.content.contains("sign in again by")).unwrap();
+        let line = app.profile.account.line(220);
+        let ends = line.spans.iter().find(|s| s.content.contains("session ends")).unwrap();
         let warning = crate::tui::theme::fg(crate::tui::theme::current().warning);
-        assert_eq!(again.style.fg, warning.fg, "{bar}");
+        assert_eq!(ends.style.fg, warning.fg, "{bar}");
     } else {
-        assert!(!bar.contains("sign in again"), "{bar}");
+        assert!(!bar.contains("session"), "{bar}");
+    }
+    let says = if info.due_soon() { " sign in again" } else { " sign out" };
+    let line = app.profile.account.line(width);
+    let narrow = shown(&app.profile.account, width);
+    assert!(bar.ends_with(says) && narrow.ends_with(says), "{narrow}");
+    if line.width() > width as usize {
+        let asides = ["Atmosphere account", "development client", "day)"];
+        assert!(!asides.iter().any(|a| narrow.contains(a)), "an aside kept over the width: {narrow}");
     }
     // A handle being typed is put away when another view is shown.
     if tc.draw(gs::booleans()) {
@@ -330,13 +344,18 @@ fn prop_the_bar_says_who_is_signed_in_and_signing_out_asks(tc: hegel::TestCase) 
         app.profile.account.stop_typing();
         assert!(!app.profile.account.typing());
     }
-    // About to end or ended, the key signs in again (not pressed here: that goes to the network).
-    if info.due_soon() {
+    // About to end or ended, the key signs in again (not pressed here: that goes to the network),
+    // and signing out is its own action.
+    let sign_out = if info.due_soon() {
         assert_eq!(app.profile.account.action(), format!("sign in again as {}", info.name()));
-        return;
-    }
+        assert_eq!(app.profile.account.sign_out_too(), Some(format!("sign out of {}", info.name())));
+        Act::ProfileSignOut
+    } else {
+        assert_eq!(app.profile.account.sign_out_too(), None);
+        Act::ProfileAccount
+    };
     let no = tc.draw(gs::booleans());
-    super::press(&mut app);
+    app.perform(sign_out, None);
     assert!(matches!(&app.modal, Some(Modal::Ask(q, _)) if *q == format!("Sign out of {}?", info.name())));
     if no {
         keys(&mut app, "n");
@@ -345,6 +364,7 @@ fn prop_the_bar_says_who_is_signed_in_and_signing_out_asks(tc: hegel::TestCase) 
     }
     keys(&mut app, "y");
     assert!(app.profile.account.busy() && shown(&app.profile.account, width).contains("Signing out…"));
+    assert_eq!(app.profile.account.sign_out_too(), None, "not offered while signing out");
     super::press(&mut app);
     assert!(matches!(app.profile.account.sign_in, Some(SignIn::SigningOut)), "a second sign out waits for it");
     wait(&mut app, |a| !a.profile.account.busy());
@@ -408,13 +428,15 @@ fn prop_a_handle_is_typed_as_its_keys_say(tc: hegel::TestCase) {
     });
     let bar = shown(&app.profile.account, 200);
     assert_eq!(bar.contains("Approve in your browser at pds.example"), opened, "{bar}");
-    assert_eq!(bar.contains("The browser didn't open: sign in at pds.example"), !opened, "{bar}");
+    assert_eq!(bar.contains("The browser didn't open the sign-in page for pds.example"), !opened, "{bar}");
     assert_eq!(bar.contains("as a local development app"), local_app, "{bar}");
     assert!(bar.contains(" copy link") && !bar.contains(&url), "{bar}");
-    // Copying it: a test's app copies nothing, so the link is shown to select instead.
+    // Copying it: a test's app has no clipboard program, so the terminal's clipboard is tried and
+    // a terminal's sign-in offered, never the link broken over a panel's lines.
     super::press(&mut app);
-    let Some(Modal::Report(r)) = &app.modal else { panic!("no link shown") };
-    assert!(r.lines.iter().any(|(_, l)| *l == url), "{:?}", r.lines);
+    let Some(Modal::Report(r)) = &app.modal else { panic!("nothing said") };
+    assert!(r.lines.iter().any(|(_, l)| l.contains("account login --no-browser")), "{:?}", r.lines);
+    assert!(!r.lines.iter().any(|(_, l)| l.contains("pds.example/oauth")), "{:?}", r.lines);
     assert!(!cancel.is_cancelled(), "copying the link keeps waiting");
 }
 
@@ -471,27 +493,105 @@ fn a_copied_link_says_so() {
     assert_eq!(last_message(&app), "copied the sign-in link: paste it into just one browser");
 }
 
-/// With the session ended, the key signs the same account in again at once, with its own client
-/// document: here one that can't be used, which is said. That failing leaves the account signed
-/// in, as it was.
+/// With the session in its last days or ended, the key signs the same account in again at once,
+/// with its own client document: here one that can't be used, which is said. That failing leaves
+/// the account signed in, as it was.
 #[test]
-fn the_key_signs_an_ended_session_in_again() {
+fn the_key_signs_an_ending_or_ended_session_in_again() {
+    let one_day_left = (chrono::Utc::now() + chrono::Duration::hours(30)).to_rfc3339();
+    for until in [one_day_left.as_str(), "2020-01-01T00:00:00Z"] {
+        let (mut app, _dir) = blank(View::Profile);
+        let mut a = signed_in(until);
+        a.client = Client::Hosted { client_id: "https://localhost/again.json".into() };
+        // What signing in left in the store.
+        let saved = serde_json::json!({
+            "account": { "info": a, "session_id": "s1", "redirect_uri": "http://127.0.0.1/callback", "session": {} }
+        });
+        locallibrary::Store::open_or_init(&app.store_root).unwrap();
+        std::fs::write(app.store_root.join("atmosphere.json"), saved.to_string()).unwrap();
+        app.profile.account.load(&app.store_root);
+        assert_eq!(app.profile.account.info.as_ref(), Some(&a));
+        super::press(&mut app);
+        assert!(app.modal.is_none(), "no question first ({until})");
+        assert!(matches!(app.profile.account.sign_in, Some(SignIn::Starting(_))), "{until}");
+        wait(&mut app, |a| !a.profile.account.busy());
+        let said = "the client document at https://localhost/again.json can't be used";
+        assert!(app.log.iter().any(|(m, level, _)| m.contains(said) && *level == Level::Error), "{:?}", app.log);
+        assert_eq!(app.profile.account.info, Some(a), "still signed in");
+    }
+}
+
+/// Every bar fits an 80-column terminal with a long handle, keeping its keys: the asides go
+/// first (the development client, the label, the day count, the server).
+#[test]
+fn every_bar_fits_80_columns() {
+    let long = |until: &str| AccountInfo { handle: Some("a-long-handle.bsky.social".into()), ..signed_in(until) };
+    let soon = (chrono::Utc::now() + chrono::Duration::hours(30)).to_rfc3339();
+    let waiting = |opened| SignIn::Waiting {
+        server: "https://bsky.social".into(),
+        url: "https://bsky.social/oauth/authorize?x=1".into(),
+        opened,
+        local_app: true,
+        cancel: CancelToken::new(),
+    };
+    let ended = AccountInfo { client: Client::Loopback, ..long("2020-01-01T00:00:00Z") };
+    let bars = [
+        (Account { info: Some(long(&soon)), ..Default::default() }, "session ends", "  e sign in again"),
+        (Account { sign_in: Some(waiting(false)), ..Default::default() }, "didn't open", "  e copy link  esc stop"),
+        (Account { sign_in: Some(waiting(true)), ..Default::default() }, "Approve", "  e copy link  esc stop"),
+        (Account { info: Some(ended), ..Default::default() }, "session ended", "  e sign in again"),
+    ];
+    for (t, says, keys) in bars {
+        let bar = shown(&t, 80);
+        assert!(t.line(80).width() <= 80 && bar.contains(says) && bar.ends_with(keys), "{} columns: {bar}", bar.len());
+        assert!(t.line(200).width() > 80, "too short to tell: {bar}");
+    }
+}
+
+/// When the clipboard program fails, the link goes to the terminal's clipboard whole.
+#[test]
+fn the_terminals_clipboard_gets_the_whole_link() {
+    use base64::Engine;
+    let url = "https://bsky.social/oauth/authorize?client_id=https%3A%2F%2Fx&request_uri=urn%3Areq-1";
+    let sent = osc52(url);
+    let encoded = sent.strip_prefix("\x1b]52;c;").and_then(|s| s.strip_suffix('\x07')).unwrap();
+    let decoded = base64::engine::general_purpose::STANDARD.decode(encoded).unwrap();
+    assert_eq!(String::from_utf8(decoded).unwrap(), url);
+}
+
+/// Near the session's end, the actions menu and the palette offer signing out beside signing in
+/// again; far off, sign in/out signs out and nothing else is offered.
+#[test]
+fn signing_out_is_offered_beside_signing_in_again() {
     let (mut app, _dir) = blank(View::Profile);
-    let mut a = signed_in("2020-01-01T00:00:00Z");
-    a.client = Client::Hosted { client_id: "https://localhost/again.json".into() };
-    // What signing in left in the store.
-    let saved = serde_json::json!({
-        "account": { "info": a, "session_id": "s1", "redirect_uri": "http://127.0.0.1/callback", "session": {} }
-    });
-    locallibrary::Store::open_or_init(&app.store_root).unwrap();
-    std::fs::write(app.store_root.join("atmosphere.json"), saved.to_string()).unwrap();
-    app.profile.account.load(&app.store_root);
-    assert_eq!(app.profile.account.info.as_ref(), Some(&a));
-    super::press(&mut app);
-    assert!(app.modal.is_none(), "no question first");
-    assert!(matches!(app.profile.account.sign_in, Some(SignIn::Starting(_))));
-    wait(&mut app, |a| !a.profile.account.busy());
-    let said = "the client document at https://localhost/again.json can't be used";
-    assert!(app.log.iter().any(|(m, level, _)| m.contains(said) && *level == Level::Error), "{:?}", app.log);
-    assert_eq!(app.profile.account.info, Some(a), "still signed in");
+    let soon = (chrono::Utc::now() + chrono::Duration::hours(30)).to_rfc3339();
+    let names = |app: &App| match &app.modal {
+        Some(Modal::Pick(p)) => p.items.iter().map(|i| i.label.clone()).collect::<Vec<_>>(),
+        _ => panic!("no menu"),
+    };
+    for (until, offered) in [(soon.as_str(), true), ("2099-01-01T00:00:00Z", false)] {
+        app.profile.account.info = Some(signed_in(until));
+        app.perform(Act::PaneActions, None);
+        let menu = names(&app);
+        let again = menu.iter().position(|n| n == "sign in again as @dj.example.com");
+        let out = menu.iter().position(|n| n == "sign out of @dj.example.com");
+        assert_eq!((again.is_some(), out.is_some()), (offered, true), "{menu:?}");
+        if offered {
+            assert_eq!(out, again.map(|i| i + 1), "beside it: {menu:?}");
+        }
+        app.modal = None;
+        app.perform(Act::Palette, None);
+        assert_eq!(names(&app).contains(&"sign out of @dj.example.com".to_string()), offered);
+        app.modal = None;
+    }
+}
+
+/// Typed in the palette, "copy link" finds sign in/out first: what copies the link while the
+/// browser is waited on.
+#[test]
+fn copy_link_finds_sign_in_out() {
+    let (mut app, _dir) = blank(View::Profile);
+    app.open_palette_with("copy link");
+    let Some(Modal::Pick(p)) = &app.modal else { panic!("no palette") };
+    assert_eq!(p.items[p.shown[0]].label, "sign in to your Atmosphere account (or out)");
 }
