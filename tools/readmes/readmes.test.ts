@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { FIELDS, withRows } from '../pr-meta/pr-meta.ts';
 import { diagramFiles, diagramProblems, diagramsIn, run, unchecked } from './readmes.ts';
 
 const repo = resolve(import.meta.dirname, '../..');
@@ -90,7 +91,14 @@ const page = [
 const diagrams = diagramsIn(PAGE, page);
 
 const reported = (file: string, heading: string, paths: string) =>
-	`${file}#${heading}: ${paths} changed: update the diagram, or add a line \`diagrams-checked: ${file}#${heading}: <why>\` (or \`diagrams-checked: ${file}: <why>\` for every diagram in the file) to the pull request's body`;
+	`${file}#${heading}: ${paths} changed: update the diagram, or add the row \`| Diagrams checked | ${file}#${heading}: <why> |\` (or \`| Diagrams checked | ${file}: <why> |\` for every diagram in the file) to the table in the pull request's body`;
+
+/** A body whose table has a Diagrams checked row for each of `values`. */
+const checking = (...values: string[]) =>
+	withRows(
+		'## What and why\n',
+		values.map((value) => ({ field: FIELDS.checked, value }))
+	);
 
 const signIn = (paths: string) => reported(PAGE, 'sign-in', paths);
 
@@ -142,25 +150,28 @@ describe('unchecked', () => {
 
 	it('passes a diagram the body says why is still right, and only that one', () => {
 		const changed = ['apps/app/src/a.ts', 'crates/core/src/store.rs'];
-		const body = `## What and why\n\n  diagrams-checked: ${PAGE}#the-store: a rename inside the function\r\n`;
+		const store = `${PAGE}#the-store: a rename inside the function`;
 
-		expect(unchecked(diagrams, changed, body)).toEqual([signIn('apps/app/src/a.ts')]);
-		expect(unchecked(diagrams, changed, `${body}diagrams-checked: ${PAGE}#sign-in: only a log line\n`)).toEqual([]);
+		expect(unchecked(diagrams, changed, checking(store))).toEqual([signIn('apps/app/src/a.ts')]);
+		expect(unchecked(diagrams, changed, checking(store, `${PAGE}#sign-in: only a log line`))).toEqual([]);
 	});
 
 	it("passes every diagram in a file the body names, and no other file's", () => {
 		const changed = ['apps/app/src/a.ts', 'crates/core/src/store.rs'];
 		const other = { file: 'apps/app/README.md', heading: 'one', sources: ['apps/app/src/a.ts'] };
-		const body = `diagrams-checked: ${PAGE}: the page only describes the exported names, which stayed\n`;
+
+		const body = checking(
+			`[\`${PAGE}\`](https://github.com/cutenode/localnetwork/blob/main/${PAGE}): the page only describes the exported names, which stayed`
+		);
 
 		expect(unchecked([...diagrams, other], changed, body)).toEqual([
 			reported('apps/app/README.md', 'one', 'apps/app/src/a.ts')
 		]);
-		expect(unchecked(diagrams, changed, `diagrams-checked: ${PAGE}: \n`)).toHaveLength(2);
+		expect(unchecked(diagrams, changed, checking(`${PAGE}: `))).toHaveLength(2);
 	});
 
 	it('wants a reason after the diagram in the body', () => {
-		expect(unchecked(diagrams, ['apps/app/src/a.ts'], `diagrams-checked: ${PAGE}#sign-in: \n`)).toEqual([
+		expect(unchecked(diagrams, ['apps/app/src/a.ts'], checking(`${PAGE}#sign-in:`))).toEqual([
 			signIn('apps/app/src/a.ts')
 		]);
 	});
@@ -225,7 +236,7 @@ describe('run', () => {
 		writeFileSync('apps/app/src/a.ts', 'export {};\n');
 		writeFileSync('apps/app/README.md', readme(block('flowchart TD\n  A --> C\n', 'Source: [`a.ts`](src/a.ts)')));
 		commit('change');
-		writeFileSync('body.md', `diagrams-checked: ${PAGE}#sign-in: a.ts only exports now\n`);
+		writeFileSync('body.md', checking(`${PAGE}#sign-in: a.ts only exports now`));
 
 		expect(run(['drift', 'HEAD~1', 'body.md'])).toEqual({ lines: [], ok: true });
 	});

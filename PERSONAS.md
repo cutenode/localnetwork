@@ -1441,7 +1441,7 @@ Someone whose own app uses the `loclib-*` crates, the sidecar's JSON-RPC contrac
 
 **Ask of a change**
 
-- Blocks: Does it change a diagram's `Source:` file without the diagram or a `diagrams-checked:` line? Guarded by [the diagrams job](.github/workflows/repo-checks.yml).
+- Blocks: Does it change a diagram's `Source:` file without the diagram or a Diagrams checked row in its body? Guarded by [the diagrams job](.github/workflows/repo-checks.yml).
 - Blocks: Does a relative link or its anchor break, or a word fail typos? Guarded by [lychee](.github/workflows/repo-checks.yml) and [typos](.github/workflows/repo-checks.yml).
 - Blocks: Does a page fail axe or score under 1 for Lighthouse accessibility, or a localtoolbox view fail its audit? Guarded by [expectAccessible](apps/web/tests/e2e/axe.ts), [lighthouserc.cjs](apps/web/lighthouserc.cjs) and [localtoolbox's a11y test](apps/localtoolbox/test/a11y.test.ts).
 - Blocks: Does it leave a README, glossary, persona or ADR saying what the code no longer does? Guarded for PERSONAS.md's matrix by [personas.test.ts](tools/personas/personas.test.ts) and for localtoolbox's README by [docs.test.ts](apps/localtoolbox/test/docs.test.ts). Nothing checks the rest.

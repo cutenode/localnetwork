@@ -2,7 +2,7 @@
 // based on another open pull request's branch, with the one at its root), its layers in order, the
 // issues they name, the areas their labels and changed files touch, and how many are approved.
 import { LABELS, REPOSITORY, SHARED_LOOK } from './config.ts';
-import { namedIssues } from './issues.ts';
+import { namedIssues } from '../pr-meta/pr-meta.ts';
 import type { Label } from './labels.ts';
 
 export const PULLS_QUERY = `query($owner: String!, $name: String!, $cursor: String) {

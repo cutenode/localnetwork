@@ -301,8 +301,8 @@ CI holds what can be counted exactly (binary size, allocations, instructions) to
 raise one with a `Budget-Raise` line:
 
 - Take the numbers from a build of the tree you push. A commit after the measurement moves them
-  again, so the raise commit goes last, or the line goes in the pull request's body once CI has
-  measured the head. Rounding a size raise up to 16 KiB covers main's drift, not your own later code.
+  again, so the raise commit goes last, or a Budget raise row goes in the pull request's table once CI
+  has measured the head. Rounding a size raise up to 16 KiB covers main's drift, not your own later code.
 - Compare base and head on the same machine. Allocation bytes count path lengths, and macOS's
   temporary paths are longer than Linux's.
 - Find what grew in a binary with [cargo-bloat](https://github.com/RazrFalcon/cargo-bloat):
