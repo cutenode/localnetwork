@@ -276,6 +276,9 @@ fn prop_a_request_reads_as_its_query_only_at_the_callback(tc: TestCase) {
 fn prop_a_refusal_says_what_the_server_said_on_one_line(tc: TestCase) {
     let q = callback_query(&tc);
     let expected = q.error.as_deref().map(|e| match (e, q.error_description.as_deref()) {
+        ("access_denied", Some(d)) if d.contains("another device") => {
+            locallibrary::callback::ANOTHER_BROWSER.to_string()
+        }
         ("access_denied", _) => "the sign-in was declined, so locallibrary wasn't given access".to_string(),
         (_, Some(d)) if !d.is_empty() => format!("your account's server stopped the sign-in: {}", one_line(d)),
         (e, _) => format!("your account's server stopped the sign-in ({})", one_line(e)),

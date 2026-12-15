@@ -86,12 +86,19 @@ impl CallbackQuery {
     pub fn refusal(&self) -> Option<String> {
         let error = self.error.as_deref()?;
         Some(match (error, self.error_description.as_deref()) {
+            // The link was opened in one browser and then another: the first may be the default
+            // browser, having opened it out of sight.
+            ("access_denied", Some(d)) if d.contains("another device") => ANOTHER_BROWSER.to_string(),
             ("access_denied", _) => "the sign-in was declined, so locallibrary wasn't given access".to_string(),
             (_, Some(d)) if !d.is_empty() => format!("your account's server stopped the sign-in: {}", one_line(d)),
             (e, _) => format!("your account's server stopped the sign-in ({})", one_line(e)),
         })
     }
 }
+
+/// What a sign-in link opened in a second browser comes to.
+pub const ANOTHER_BROWSER: &str = "the sign-in link was opened in another browser first: approve it there, or sign in \
+                                   again and open the new link in just one browser";
 
 /// `application/x-www-form-urlencoded` decoding: `+` is a space, then percent-decoding.
 fn decode(s: &str) -> String {

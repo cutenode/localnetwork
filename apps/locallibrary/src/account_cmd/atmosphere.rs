@@ -332,8 +332,12 @@ pub fn again(a: &AccountInfo) -> String {
     }
 }
 
+/// `https://bsky.social/` as `bsky.social`.
+pub fn host(url: &str) -> &str {
+    url.split("://").nth(1).unwrap_or(url).trim_end_matches('/')
+}
+
 fn render_details(a: &AccountInfo) {
-    let host = |url: &str| url.split("://").nth(1).unwrap_or(url).trim_end_matches('/').to_string();
     say!("  {}", dim(format!("{} · data on {} · signed in at {}", a.did, host(&a.pds), host(&a.auth_server))));
     let line = format!("signed in {} · {}", local_time(a.signed_in_at, "%Y-%m-%d"), again(a));
     match a.due_soon() {
