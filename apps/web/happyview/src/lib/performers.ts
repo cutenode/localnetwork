@@ -36,16 +36,17 @@ const placeText = (alias: string, path: string) =>
 	`upper(coalesce(${alias}.record::jsonb #>> '{${path}}', '') COLLATE "C")`;
 
 /**
- * The root's point (aliased c) for the city of the profile p: the same city and country, ASCII case aside, in the same
- * region when the profile names one. When it names none and two regions have a city of that name, there's no knowing
- * which, so it has no point. Its placeholders are the root's DID and the city collection.
+ * The root's point (aliased c) for the city of the profile p: the same city, region and country, ASCII case aside, as
+ * CityPoints keys it. So a profile with no region only gets a point with none, even when one region has a city of that
+ * name: one rule wherever a point is looked up, and a city picked from the search always carries its region. With
+ * two such points there's no knowing which, so it has none. Its placeholders are the root's DID and the city collection.
  */
 const CITY_POINT =
 	` LEFT JOIN LATERAL (SELECT CASE WHEN count(*) = 1 THEN min(c.record) END AS record` +
 	` FROM happyview_records AS c WHERE c.did = ? AND c.collection = ?` +
 	` AND ${placeText('c', 'address,locality')} = ${placeText('p', 'basics,location,city')}` +
 	` AND ${placeText('c', 'address,country')} = ${placeText('p', 'basics,location,country')}` +
-	` AND ${placeText('p', 'basics,location,region')} IN ('', ${placeText('c', 'address,region')})) AS c ON true`;
+	` AND ${placeText('c', 'address,region')} = ${placeText('p', 'basics,location,region')}) AS c ON true`;
 
 /**
  * SQL for a listed performer's place as E6 integers, NULL when it has none: the coordinates in its profile when it has
