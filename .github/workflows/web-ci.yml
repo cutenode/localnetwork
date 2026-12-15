@@ -110,7 +110,7 @@ jobs:
       - if: github.event_name != 'pull_request' || !inputs.integration
         run: pnpm test
       - if: github.event_name == 'pull_request' && inputs.integration
-        run: pnpm exec vitest run --project server --tags-filter=large
+        run: pnpm exec vitest run --project server --project server-alone --tags-filter=large
       # Each story is also compared with its saved screenshots (.storybook/screens.setup.ts), which
       # web-screenshots.yml draws again. Its artifact is named apart from that workflow's, which
       # `pnpm screenshots:pull` reads.
