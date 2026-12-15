@@ -5,6 +5,7 @@ import { releaseProblems } from './release.ts';
 
 const { status, stdout } = spawnSync('dist', ['plan', '--output-format=json'], {
 	encoding: 'utf8',
+	maxBuffer: 1 << 28,
 	stdio: ['inherit', 'pipe', 'inherit']
 });
 
