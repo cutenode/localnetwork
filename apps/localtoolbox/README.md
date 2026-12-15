@@ -1280,8 +1280,8 @@ the page. Same toggle as the list button on every row of the Manager panel,
 same refusal to queue a track twice, on the page where the track is.
 
 That button is also where the page says a track **is** in the queue. On a
-queued track it is there without hovering, reading **queued** in the
-toolbox's accent; putting the pointer on it turns it into the **unqueue** it would become,
+queued track it is there without hovering, reading **queued** in the queue's
+green; putting the pointer on it turns it into the **unqueue** it would become,
 word and colour together (white, as a track leaving the queue). One control
 carrying the state and the click that changes it, rather than a pill in one
 corner and a button disagreeing in the other. It says so the moment the track

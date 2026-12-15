@@ -191,7 +191,7 @@ describe('the content script on SoundCloud', () => {
 		throw new Error(`no ${property} for ${selector}`);
 	}
 
-	/** The palette colors the sheet copies, by token name: `--tbx-color-accent` is `accent`. */
+	/** The palette colors the sheet copies, by token name: `--tbx-color-fg` is `fg`. */
 	const copied: Record<string, string> = Object.fromEntries(
 		[...css.matchAll(/--tbx-color-([a-z-]+):\s*(#[0-9a-f]{6});/g)].map(([, name, hex]) => [name, hex])
 	);
@@ -216,14 +216,19 @@ describe('the content script on SoundCloud', () => {
 
 	const declared = (selector: string, property: string) => colorOf(written(selector, property));
 
+	// The queue button keeps the green it already had: its color isn't part of
+	// LOC-329, and no token matches it (#00af73, against track-green #3cc850 and
+	// good #78de8c). Its green, ink and hover are the only colors of its own.
+	const queueGreen = ['oklch(0.66 0.16 162)', 'oklch(0.16 0.02 162)', 'oklch(0.72 0.16 162)'];
+
 	// The sheet can't import the tokens, so it copies the ones it uses, and
-	// writes no color of its own beside them.
+	// writes no color of its own beside them but the queue button's green.
 	it('copies its colors from the shared palette', () => {
 		expect(Object.keys(copied).length).toBeGreaterThan(0);
 
 		for (const [name, hex] of Object.entries(copied)) expect(hex, name).toBe(dark[name]);
 
-		expect(css).not.toMatch(/oklch\(/);
+		expect(queueGreen.reduce((rest, green) => rest.replaceAll(green, ''), css)).not.toMatch(/oklch\(/);
 	});
 
 	// WCAG 1.4.11: the download button sits in SoundCloud's white rows, so its

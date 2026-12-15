@@ -12,11 +12,9 @@
 /* The shared palette's colors (packages/tokens), copied, since this sheet
    can't import theme.css. Dark values: these sit on cover art and SoundCloud's
    own controls, which follow no theme of ours. test/contrast.test.ts holds
-   each to its token. The queue button is the accent, as a primary action and
-   current state are in the popup; the download button is the Manager tool's
-   tone. */
+   each to its token. The download button is the Manager tool's tone. The
+   queue button keeps its own green, which no token matches. */
 :root {
-	--tbx-color-accent: #00e1ff;
 	--tbx-color-acc-ink: #0a0a0f;
 	--tbx-color-fg: #f5f7fb;
 	--tbx-color-phrase-up: #e8a83c;
@@ -132,8 +130,8 @@
 	padding: 2px 8px;
 	border: 0;
 	border-radius: 999px;
-	background: var(--tbx-color-accent);
-	color: var(--tbx-color-acc-ink);
+	background: oklch(0.66 0.16 162);
+	color: oklch(0.16 0.02 162);
 	font:
 		600 11px/16px -apple-system,
 		BlinkMacSystemFont,
@@ -164,9 +162,8 @@
 	pointer-events: auto;
 }
 
-/* The popup's btn-primary hover: a step toward fg. */
 .tbx-queue.tbx-queue:hover {
-	background: color-mix(in oklab, var(--tbx-color-accent) 85%, var(--tbx-color-fg));
+	background: oklch(0.72 0.16 162);
 }
 
 /* White on its own vanishes into pale artwork, and anything dark into dark
