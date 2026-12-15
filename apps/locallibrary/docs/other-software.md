@@ -50,7 +50,7 @@ BPM are written there and then, never kept to wait: while rekordbox or its agent
 refused, and a track whose key or BPM rekordbox changed since the plan is held back. A key the
 collection has no row for is left out, with a warning.
 
-`collection` in place of a drive makes `cues set`, `rename`, `colour`, `rm`, `auto` and `copy` edit the collection's tracks (ids as `collection
+`collection` in place of a drive makes `cues set`, `rename`, `color`, `rm`, `auto` and `copy` edit the collection's tracks (ids as `collection
 tracks --json` gives them). An edit is written only once rekordbox and its agent (`rekordboxAgent`,
 which can outlive rekordbox) have both quit, and only over a fresh backup of `master.db` kept in
 the store (`collection/backups`, the latest 10 of each collection). It's laid out as rekordbox lays
