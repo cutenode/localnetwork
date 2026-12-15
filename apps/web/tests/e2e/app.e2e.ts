@@ -572,6 +572,14 @@ test.describe('signed in', () => {
 		// The old editor's address opens it too.
 		await page.goto('/dashboard/profile');
 		await expect(page).toHaveURL('/@neon.test?edit');
+		// A link inside the app to `/@me` keeps the field it points at, as onboarding's steps do.
+		await hydrated(page);
+		await page.evaluate(() => {
+			const link = Object.assign(document.createElement('a'), { href: '/@me?edit#bio' });
+			document.body.append(link);
+			link.click();
+		});
+		await expect(page).toHaveURL('/@neon.test?edit#bio');
 
 		await signOut(page);
 

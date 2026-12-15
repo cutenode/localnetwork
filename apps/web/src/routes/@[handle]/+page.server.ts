@@ -108,7 +108,10 @@ export const actions: Actions = {
 		});
 	},
 
-	/** Edit mode's save (savePage): the viewer's own profile, and their Bluesky pronouns when the form can change them. */
+	/**
+	 * Edit mode's save (savePage): the viewer's own profile, and their Bluesky pronouns when the form can change them. A
+	 * save that turns promoting on says so (`?saved=promoting`), since it adds a Promoter section to their dashboard.
+	 */
 	save: async (event) => {
 		const { locals, request, url } = event;
 		const viewer = requireViewer(locals, url);
@@ -127,6 +130,8 @@ export const actions: Actions = {
 				await app.profiles.save(viewer, { ...profile, swap: version || null });
 
 				if (bluesky && pronouns !== bluesky.pronouns) await app.profiles.saveBlueskyPronouns(viewer.did, pronouns);
+
+				if (profile.promoter && !previous?.record.promoter) return 'promoting';
 			},
 			async () => {
 				// SAFETY: a stale save read the profile before refusing, so there's one.

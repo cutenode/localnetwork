@@ -13,7 +13,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	const profile = await app.profiles.get(viewer.did);
 	const performer = profile?.record.performer;
 
-	if (!performer) redirect(303, '/dashboard/profile');
+	if (!performer) redirect(303, '/@me?edit');
 
 	return { panel: await bookingDetailsPanel(locals, await app.teams.forDj(viewer.did), performer.fees) };
 };

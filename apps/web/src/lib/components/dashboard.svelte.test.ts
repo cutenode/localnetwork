@@ -121,9 +121,7 @@ describe('RequestList', () => {
 		await render(RequestList, { requests: [] });
 
 		await expect.element(page.getByText('No review requests yet')).toBeInTheDocument();
-		await expect
-			.element(page.getByRole('link', { name: 'Your profile' }))
-			.toHaveAttribute('href', '/dashboard/profile');
+		await expect.element(page.getByRole('link', { name: 'Your profile' })).toHaveAttribute('href', '/@me');
 	});
 });
 

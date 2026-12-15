@@ -82,7 +82,7 @@
 	{#if editable}
 		<div class="flex flex-wrap gap-3">
 			{#if request.kind === 'list'}
-				<Button variant="secondary" href="/dashboard/profile">Edit your profile</Button>
+				<Button variant="secondary" href="/@me?edit">Edit your profile</Button>
 			{:else}
 				<Button variant="secondary" onclick={() => (editing = !editing)}>{editing ? 'Stop editing' : 'Edit request'}</Button>
 			{/if}

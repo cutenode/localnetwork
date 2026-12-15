@@ -1,3 +1,4 @@
+import type { Snippet } from 'svelte';
 import type { Capability } from '#lib/capabilities.ts';
 
 /** Which way the page is drawn for someone who may edit it: as everyone sees it, as its form, or with their rights set aside. */
@@ -58,6 +59,9 @@ export type EditMenuLinks = {
 	waiting?: number;
 	dashboardHref?: string;
 };
+
+/** A page's own rows in the bar's menu, each drawn with the menu's `row`: its title, and what goes beside it. */
+export type EditMenuRows = Snippet<[row: Snippet<[title: string, body: Snippet]>]>;
 
 /** How the page moves between its view and edit mode: the app's own navigation (goto), unless a harness drives its own. */
 export type Navigate = (url: string, options?: { reset?: boolean; refreshAll?: boolean }) => Promise<void>;

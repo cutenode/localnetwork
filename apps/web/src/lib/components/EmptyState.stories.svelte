@@ -13,7 +13,7 @@
 
 <Story name="With a next step" asChild>
 	<EmptyState title="No submissions yet" body="Claims and listings you ask staff for show up here.">
-		<Button variant="secondary" size="sm" href="/dashboard/profile">Your profile</Button>
+		<Button variant="secondary" size="sm" href="/@me">Your profile</Button>
 	</EmptyState>
 </Story>
 
@@ -31,6 +31,6 @@
 
 <Story name="Phone" asChild globals={phone}>
 	<EmptyState title="No submissions yet" body="Claims and listings you ask staff for show up here.">
-		<Button variant="secondary" size="sm" href="/dashboard/profile">Your profile</Button>
+		<Button variant="secondary" size="sm" href="/@me">Your profile</Button>
 	</EmptyState>
 </Story>

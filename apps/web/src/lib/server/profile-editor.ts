@@ -16,6 +16,8 @@ export type ProfileEditMode = {
 	version: string;
 	/** Their sign-in can't write their profile, which the bar says before they start rather than on Save. */
 	signedOut: boolean;
+	/** Where a DJ stands with Find DJs, which the edit bar's menu shows; null for a profile without the DJ section. */
+	findDjs: Awaited<ReturnType<typeof findDjs>> | null;
 	editor: Awaited<ReturnType<typeof editorFields>> | null;
 };
 
@@ -40,9 +42,10 @@ export async function profileEditMode(
 		role: 'owner'
 	};
 
-	const [editing, signIn] = await Promise.all([
+	const [editing, signIn, listing] = await Promise.all([
 		openEditor(locals, url, context, profile?.record.basics.name ?? ''),
-		app.accounts.get(viewer.did)
+		app.accounts.get(viewer.did),
+		profile?.record.performer ? findDjs(app, viewer) : null
 	]);
 
 	return {
@@ -50,7 +53,27 @@ export async function profileEditMode(
 		editing,
 		version: profile?.cid ?? '',
 		signedOut: !grantsProfile(signIn?.grantedScope, viewer.did, app.rootDid),
+		findDjs: listing,
 		editor: editing ? await editorFields(app, viewer, profile, signIn?.grantedScope) : null
+	};
+}
+
+/** Whether staff list `viewer` in Find DJs, or are looking at their request to be. */
+async function findDjs(app: App.Locals['app'], viewer: Viewer) {
+	const [listing, [request]] = await Promise.all([
+		app.djListings.get(viewer.did),
+		app.requests.list({
+			kind: 'list',
+			requester: viewer.did,
+			subject: performerUri(app.core.rootDid, { kind: 'dj', did: viewer.did }),
+			status: 'open',
+			limit: 1
+		})
+	]);
+
+	return {
+		listedAt: listing?.createdAt ?? null,
+		request: request ? { repoDid: request.repoDid, rkey: request.rkey, status: request.status } : null
 	};
 }
 
@@ -61,18 +84,7 @@ async function editorFields(
 	profile: ProfileView | null,
 	grantedScope: string | null | undefined
 ) {
-	const [listing, [listRequest], bluesky] = await Promise.all([
-		app.djListings.get(viewer.did),
-		app.requests.list({
-			kind: 'list',
-			requester: viewer.did,
-			subject: performerUri(app.core.rootDid, { kind: 'dj', did: viewer.did }),
-			status: 'open',
-			limit: 1
-		}),
-		app.profiles.blueskyPrefill(viewer.did)
-	]);
-
+	const bluesky = await app.profiles.blueskyPrefill(viewer.did);
 	// What their profile page shows (see personName).
 	const pronouns = bluesky?.pronouns ?? profile?.record.basics.pronouns ?? '';
 	// The form changes the pronouns on their Bluesky profile once they allow it, and can't make them one.
@@ -86,11 +98,6 @@ async function editorFields(
 		pronouns,
 		pronounsEdit,
 		sectionsOn: sectionsOf(profile?.record),
-		// Whether staff list them in Find DJs, or are looking at their request to be.
-		listing: listing ? { listedAt: listing.createdAt } : null,
-		listRequest: listRequest
-			? { repoDid: listRequest.repoDid, rkey: listRequest.rkey, status: listRequest.status }
-			: null,
 		geocoder: app.geocoder.enabled,
 		// Streamed, so the page shows while HappyView reads their sets.
 		sets: app.sets.published([viewer.did])

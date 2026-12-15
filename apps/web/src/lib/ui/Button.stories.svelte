@@ -37,7 +37,7 @@
 <Story name="As a link" asChild>
 	<div class="flex flex-wrap gap-3">
 		<Button href="/djs">Find DJs near you</Button>
-		<Button href="/dashboard/profile#section-performer" variant="secondary">Get listed</Button>
+		<Button href="/@me?edit#section-performer" variant="secondary">Get listed</Button>
 	</div>
 </Story>
 

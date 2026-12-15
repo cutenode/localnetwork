@@ -189,10 +189,9 @@ it('starts someone without a profile from their Bluesky one, and asks a session 
 		editor: {
 			values: { name: 'Neon on Bluesky', bio: 'Berlin techno' },
 			sectionsOn: { performer: false, promoter: false },
-			listing: null,
-			listRequest: null,
 			geocoder: false
-		}
+		},
+		findDjs: null
 	});
 	expect(await data.editor?.sets).toEqual([]);
 });
@@ -227,10 +226,9 @@ it('fills the form in from a saved profile, with the request to be listed that i
 		signedOut: false,
 		editor: {
 			values: { name: 'Neon', bio: 'Rolling techno', genres: 'techno' },
-			sectionsOn: { performer: true, promoter: false },
-			listing: null,
-			listRequest: { rkey: request.rkey, status: 'pending' }
-		}
+			sectionsOn: { performer: true, promoter: false }
+		},
+		findDjs: { listedAt: null, request: { rkey: request.rkey, status: 'pending' } }
 	});
 });
 
@@ -326,11 +324,29 @@ it("keeps the form's values and the Bluesky profile when the pronouns are too lo
 	});
 });
 
-it('says when staff list the account in Find DJs', async () => {
+it("says where a DJ stands with Find DJs whether or not they're editing, and nothing for anyone else", async () => {
 	await savedProfile();
 	const listed = await t.djListings.list(await t.viewer(ADMIN), DJ);
 
-	expect((await loaded(DJ)).listing).toEqual({ listedAt: listed.createdAt });
+	expect((await opened(DJ, '')).findDjs).toEqual({ listedAt: listed.createdAt, request: null });
+	expect((await opened(DJ)).findDjs).toEqual({ listedAt: listed.createdAt, request: null });
+	expect(await opened(DJ, '', ADMIN)).not.toHaveProperty('findDjs');
+
+	const { cid } = (await t.profiles.get(DJ))!;
+	await t.profiles.save(await t.viewer(DJ), { basics: { name: 'Neon' }, avatar: 'keep', swap: cid });
+	expect((await opened(DJ, '')).findDjs).toBeNull();
+});
+
+it('says a save that turned promoting on added a part of the dashboard, and only that save', async () => {
+	const form = { name: 'Neon', section: 'promoter' };
+
+	await expect(post('save', form)).rejects.toMatchObject({ status: 303, location: '/@neon.test?saved=promoting' });
+
+	const { cid } = (await t.profiles.get(DJ))!;
+	await expect(post('save', { ...form, bio: 'Rolling techno', cid })).rejects.toMatchObject({
+		status: 303,
+		location: '/@neon.test'
+	});
 });
 
 it('saves a new profile, then changes it from the version the form opened on', async () => {

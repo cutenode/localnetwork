@@ -74,7 +74,7 @@
 		email: 'bookings@neon-tide.test'
 	};
 
-	const editor = { values, photoBase: null, editHref: '/dashboard/profile' };
+	const editor = { values, photoBase: null, editHref: '/@me?edit' };
 
 	const behind = {
 		...editor,
