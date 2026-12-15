@@ -119,7 +119,7 @@ branch from the Actions tab (locallibrary scheduled, Run workflow):
   runs them;
 - the Bombadil explorations below;
 - mutation testing of the past week's changes to the `loclib-*` crates, the plugins and
-  `rekordbox-pdb` with [cargo-mutants](https://mutants.rs) (settings in `.cargo/mutants.toml`), in
+  `loclib-pdb` with [cargo-mutants](https://mutants.rs) (settings in `.cargo/mutants.toml`), in
   shards. The run's summary and the weekly issue list each missed mutant by file and line, with
   their diffs in each shard's `mutants.out` artifact; once `FAIL_ON_SURVIVORS` is on in
   `locallibrary-scheduled.yml`, a missed one fails the run too. Kill it with a test, or, when
@@ -546,7 +546,7 @@ configuration or upgrading dist, regenerate the file (`dist generate --mode=ci`,
 version and its archives' checksums in `.github/actions/install-dist/action.yml`.
 
 Each archive has `THIRD-PARTY-NOTICES.md` next to `LICENSE`: the licences of the crates the binary
-is built from, among them the vendored rekordbox-pdb's, which `template.pdb` is under too. The
+is built from, among them the vendored rekordbox-pdb's (loclib-pdb), which `template.pdb` is under too. The
 build jobs write it with `cargo notices` ([cargo-about](https://github.com/EmbarkStudios/cargo-about),
 set up in the root's `about.toml` and `about.hbs`) before dist builds, and the Homebrew formula
 installs it in `share/locallibrary`. `about.toml` accepts the licences `deny.toml` allows, which
