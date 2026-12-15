@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'internal.test';
-import { deliver, property } from '../../../../lib/record-testing';
+import { deliver, LONGEST_DID, longest, property } from '../../../../lib/record-testing';
 
 const KEYBINDS = 'computer.localnetwork.locallibrary.keybinds';
 
@@ -23,6 +23,23 @@ describe('locallibrary.keybinds record script', () => {
 
 		// Assert
 		expect(kept).toBeNull();
+	});
+
+	it('should keep the longest record its lexicon allows within the instruction limit', async () => {
+		// Arrange
+		const binding = { action: longest(128), keys: Array.from({ length: 8 }, () => longest(16)) };
+
+		const longestRecord = {
+			bindings: Array.from({ length: 512 }, () => binding),
+			from: LONGEST_DID,
+			updatedAt: '2026-10-01T00:00:00.000Z'
+		};
+
+		// Act
+		const { kept } = await deliver(KEYBINDS, LONGEST_DID, 'self', longestRecord);
+
+		// Assert
+		expect(kept).toEqual({ $type: KEYBINDS, ...longestRecord });
 	});
 
 	it('should never fail, and keep every record it lets in as written', async () => {
