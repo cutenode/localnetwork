@@ -170,11 +170,10 @@ fn refresh_puts_back_what_rekordbox_exported_over() {
 }
 
 /// The commands that, given no drive, read every mounted one.
-const READS: [&[&str]; 11] = [
+const READS: [&[&str]; 10] = [
     &["drive", "info"],
     &["tracks"],
     &["playlist", "ls"],
-    &["drive", "backups"],
     &["doctor"],
     &["drive", "space"],
     &["settings", "show"],

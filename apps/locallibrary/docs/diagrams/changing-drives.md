@@ -260,9 +260,9 @@ Source: [`crates/locallibrary/src/api/undo.rs`](../../../../crates/locallibrary/
 ```mermaid
 flowchart TD
     ask["A playlist or folder to bring back"] --> from{"From where?"}
-    from -->|"--backup"| backup["One of the drive's backups"]
-    from -->|"--snapshot"| snapshot["That snapshot"]
-    from -->|"neither"| newest["The newest snapshot of<br/>the library that has it"]
+    from -->|"--from a change's id"| backup["The drive before that change"]
+    from -->|"--from a snapshot"| snapshot["That snapshot"]
+    from -->|"no --from"| newest["The newest snapshot of<br/>the library that has it"]
     backup --> match["Entries matched to the drive's tracks by<br/>audio file. Those it lacks are left out and listed"]
     snapshot --> match
     newest --> match

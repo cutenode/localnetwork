@@ -9,20 +9,12 @@
       "type": "string",
       "description": "The playlist or folder: its path (`Folder/Name`), or its name when that's unique, as the\nsnapshot or backup has it."
     },
-    "snapshot": {
+    "from": {
       "type": [
         "string",
         "null"
       ],
-      "description": "The snapshot to take it from: an id prefix or a label [default: the newest snapshot of the\ndrive's library that has it].",
-      "default": null
-    },
-    "backup": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "Take it from one of the drive's backups instead (see [`super::list_backups`]).",
+      "description": "Where to take it from: a change's id (as [`super::undo_list`] gives it: the drive as it was\nbefore that change), or a snapshot's id prefix or label [default: the newest snapshot of the\ndrive's library that has it].",
       "default": null
     },
     "overwrite_archive": {
