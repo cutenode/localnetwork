@@ -2,7 +2,7 @@ import { cidForLex } from '@atproto/lex-cbor';
 import { jsonToLex } from '@atproto/lex-json';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { CALENDAR_EVENT, COLLECTION, DIRECTORY } from '#lib/nsid.ts';
+import { ADDRESS, CALENDAR_EVENT, COLLECTION, DIRECTORY } from '#lib/nsid.ts';
 import type { JsonRecord } from '../../src/lib/server/atproto/repo-client.ts';
 import { HappyViewClient } from '../../src/lib/server/happyview/client.ts';
 import { FOLLOWS } from '../../src/lib/server/happyview/refresh.ts';
@@ -28,7 +28,7 @@ async function event(did: string, collection: string, rkey: string, record: Json
 /** The DJ's performer URI: their profile. */
 const DJ_PERFORMER = `at://${DJ}/${COLLECTION.profile}/self`;
 
-const BERLIN = { city: 'Berlin', country: 'DE', latE6: 52_520_000, lngE6: 13_405_000 };
+const BERLIN = { $type: ADDRESS, locality: 'Berlin', country: 'DE' };
 
 /**
  * A DJ the root lists, with their profile, the root's calendar event, and the DJ's stats, a set and a show with its

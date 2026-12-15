@@ -1,6 +1,19 @@
-import type { ProfileRecord } from '../src/lib/types.ts';
+import { ADDRESS } from '../src/lib/nsid.ts';
+import type { Address, ProfileRecord } from '../src/lib/types.ts';
 
 const at = (lat: number, lng: number) => ({ latE6: Math.round(lat * 1e6), lngE6: Math.round(lng * 1e6) });
+
+type DemoCity = { locality: string; region?: string; country: string };
+
+/** The demo profiles' cities with their points, which dev-network writes as the city search would. */
+export const DEMO_CITY_POINTS: { city: DemoCity; point: { latE6: number; lngE6: number } }[] = [];
+
+/** A demo profile's city as it names it, with its point at `lat`, `lng` kept in DEMO_CITY_POINTS. */
+function city(place: DemoCity, lat: number, lng: number): Address {
+	DEMO_CITY_POINTS.push({ city: place, point: at(lat, lng) });
+
+	return { $type: ADDRESS, ...place };
+}
 
 /** A demo profile, as its account's own repo holds it. */
 type DemoProfile = Omit<ProfileRecord, 'createdAt' | 'updatedAt'>;
@@ -13,7 +26,7 @@ export const DEMO_DJ_PROFILES = [
 	{
 		handle: 'pirate.test',
 		profile: {
-			basics: { name: 'Pirate Signal', location: { city: 'London', country: 'GB', ...at(51.54, -0.05) } },
+			basics: { name: 'Pirate Signal', location: city({ locality: 'London', country: 'GB' }, 51.54, -0.05) },
 			performer: {
 				tagline: 'Jungle, garage, and everything in between',
 				genres: ['jungle', 'drum and bass', 'uk garage', 'breaks'],
@@ -32,7 +45,7 @@ export const DEMO_DJ_PROFILES = [
 			basics: {
 				name: 'Velvet Static',
 				pronouns: 'she/they',
-				location: { city: 'Brooklyn', region: 'New York', country: 'US', ...at(40.6782, -73.9442) }
+				location: city({ locality: 'Brooklyn', region: 'New York', country: 'US' }, 40.6782, -73.9442)
 			},
 			performer: {
 				tagline: 'Queer club classics and ballroom heat',
@@ -51,7 +64,7 @@ export const DEMO_DJ_PROFILES = [
 		profile: {
 			basics: {
 				name: 'Footwork Fever',
-				location: { city: 'Chicago', region: 'Illinois', country: 'US', ...at(41.8781, -87.6298) }
+				location: city({ locality: 'Chicago', region: 'Illinois', country: 'US' }, 41.8781, -87.6298)
 			},
 			performer: {
 				tagline: '160 bpm and climbing',
@@ -69,7 +82,7 @@ export const DEMO_DJ_PROFILES = [
 		profile: {
 			basics: {
 				name: 'Harbour Lights',
-				location: { city: 'Melbourne', region: 'Victoria', country: 'AU', ...at(-37.8136, 144.9631) }
+				location: city({ locality: 'Melbourne', region: 'Victoria', country: 'AU' }, -37.8136, 144.9631)
 			},
 			performer: {
 				tagline: 'Melodic house and progressive journeys',
@@ -88,7 +101,7 @@ export const DEMO_DJ_PROFILES = [
 		profile: {
 			basics: {
 				name: 'Glasshouse',
-				location: { city: 'Toronto', region: 'Ontario', country: 'CA', ...at(43.6532, -79.3832) }
+				location: city({ locality: 'Toronto', region: 'Ontario', country: 'CA' }, 43.6532, -79.3832)
 			},
 			performer: {
 				tagline: 'Wedding-proof open format with taste',
@@ -106,7 +119,7 @@ export const DEMO_DJ_PROFILES = [
 		profile: {
 			basics: {
 				name: 'Halflight',
-				location: { city: 'Potsdam', region: 'Brandenburg', country: 'DE', ...at(52.3906, 13.0645) }
+				location: city({ locality: 'Potsdam', region: 'Brandenburg', country: 'DE' }, 52.3906, 13.0645)
 			},
 			performer: {
 				tagline: 'Deep, dubby house for small rooms',
@@ -151,7 +164,7 @@ export const DEMO_DJ_PROFILE = {
 const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
 
 const address = (name: string, locality: string, country: string) => ({
-	$type: 'community.lexicon.location.address',
+	$type: ADDRESS,
 	name,
 	locality,
 	country
@@ -232,7 +245,7 @@ export const DEMO_PROFILE: Omit<ProfileRecord, 'createdAt' | 'updatedAt'> = {
 		name: 'Neon',
 		bio: 'Plays long techno sets in Berlin, and runs a monthly warehouse night with friends.',
 		pronouns: 'they/them',
-		location: { city: 'Berlin', region: 'Berlin', country: 'DE', ...at(52.52, 13.405) },
+		location: city({ locality: 'Berlin', region: 'Berlin', country: 'DE' }, 52.52, 13.405),
 		links: [{ kind: 'soundcloud', url: 'https://soundcloud.com/example-neon' }]
 	},
 	performer: {
@@ -253,8 +266,8 @@ export const DEMO_PROFILE: Omit<ProfileRecord, 'createdAt' | 'updatedAt'> = {
 	},
 	promoter: {
 		cities: [
-			{ city: 'Berlin', country: 'DE' },
-			{ city: 'Leipzig', country: 'DE' }
+			{ $type: ADDRESS, locality: 'Berlin', country: 'DE' },
+			{ $type: ADDRESS, locality: 'Leipzig', country: 'DE' }
 		]
 	},
 	takesInquiries: true
@@ -262,8 +275,8 @@ export const DEMO_PROFILE: Omit<ProfileRecord, 'createdAt' | 'updatedAt'> = {
 
 /** pat.test's Local Network profile: a promoter, which sending inquiries and keeping a planner need. */
 export const DEMO_PROMOTER_PROFILE: Omit<ProfileRecord, 'createdAt' | 'updatedAt'> = {
-	basics: { name: 'Pat', location: { city: 'Berlin', region: 'Berlin', country: 'DE', ...at(52.52, 13.405) } },
-	promoter: { cities: [{ city: 'Berlin', country: 'DE' }] }
+	basics: { name: 'Pat', location: city({ locality: 'Berlin', region: 'Berlin', country: 'DE' }, 52.52, 13.405) },
+	promoter: { cities: [{ $type: ADDRESS, locality: 'Berlin', country: 'DE' }] }
 };
 
 /** `tracks` in play order, starting `every` seconds apart when the set was recorded. */
@@ -391,7 +404,7 @@ export const DEMO_LISTED_DJ = {
 		basics: {
 			name: 'Kestrel',
 			bio: 'Jungle and footwork from Leeds, mostly on a Thursday.',
-			location: { city: 'Leeds', country: 'GB', ...at(53.8, -1.549) }
+			location: city({ locality: 'Leeds', country: 'GB' }, 53.8, -1.549)
 		},
 		performer: {
 			tagline: 'Rollers for small rooms',

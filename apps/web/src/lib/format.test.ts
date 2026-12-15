@@ -19,9 +19,10 @@ import {
 } from './format';
 import { inLocale } from './testing/locale.ts';
 import { request } from './testing/requests';
-import type { Fee, Location } from './types';
+import { ADDRESS } from './nsid.ts';
+import type { Address, Fee } from './types';
 
-const LEEDS: Location = { city: 'Leeds', region: 'England', country: 'GB' };
+const LEEDS: Address = { $type: ADDRESS, locality: 'Leeds', region: 'England', country: 'GB' };
 
 const profile = (fees?: Fee[]) => ({ fees, location: LEEDS });
 
@@ -67,10 +68,12 @@ describe('format helpers', () => {
 			'Emerging +2'
 		);
 		expect(kindLabel('duo')).toBe('Duo / B2B pair');
-		expect(placeLabel(profile())).toBe('Leeds, England, GB');
-		expect(placeLabel({ ...profile(), location: { city: 'Berlin', region: 'Berlin', country: 'DE' } })).toBe(
-			'Berlin, DE'
-		);
+		expect(placeLabel(LEEDS)).toBe('Leeds, England, GB');
+		expect(placeLabel({ $type: ADDRESS, locality: 'Berlin', region: 'Berlin', country: 'DE' })).toBe('Berlin, DE');
+		// Another app's kind of place, or none, has no label, whatever fields it shares with an address.
+		const elsewhere = { $type: 'app.example.place', locality: 'Leeds', country: 'GB' };
+		expect(placeLabel(elsewhere)).toBe('');
+		expect(placeLabel(undefined)).toBe('');
 		expect(pluralize(1, 'set')).toBe('1 set');
 		expect(pluralize(1200, 'city', 'cities')).toBe('1,200 cities');
 	});

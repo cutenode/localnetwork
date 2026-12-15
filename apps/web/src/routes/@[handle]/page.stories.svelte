@@ -1,4 +1,5 @@
 <script module lang="ts">
+	import { ADDRESS } from '#lib/nsid.ts';
 	import { defineMeta } from '@storybook/addon-svelte-csf';
 	import type { ActionResult } from '$app/forms';
 	import { expect, userEvent, waitFor, within } from 'storybook/test';
@@ -25,7 +26,7 @@
 	const owner: Viewer = { ...fan, did: NEON, handle: 'neon.test' };
 
 	const profile = neonProfile({
-		basics: { name: 'Neon Tide', location: { city: 'Berlin', country: 'DE' }, pronouns: 'they/them' },
+		basics: { name: 'Neon Tide', location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' }, pronouns: 'they/them' },
 		performer: { tagline: 'Four hours of rolling techno', genres: ['techno', 'electro'] }
 	});
 

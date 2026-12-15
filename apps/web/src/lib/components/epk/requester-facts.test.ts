@@ -2,6 +2,7 @@ import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import type { RequesterAbout } from '#lib/epk.ts';
 import RequesterFacts, { requesterFacts } from './RequesterFacts.svelte';
+import { ADDRESS } from '#lib/nsid.ts';
 
 const nobody: RequesterAbout = { promoter: null, performer: null, venues: [] };
 
@@ -11,8 +12,10 @@ describe('requesterFacts', () => {
 			...nobody,
 			promoter: {
 				cities: [
-					{ city: 'Brooklyn', country: 'US' },
-					{ city: 'Philadelphia', country: 'US' }
+					{ $type: ADDRESS, locality: 'Brooklyn', country: 'US' },
+					{ $type: ADDRESS, locality: 'Philadelphia', country: 'US' },
+					// Another app's kind of place, which has no name to give here.
+					{ $type: 'app.example.place', locality: 'Camden', country: 'US' }
 				]
 			}
 		};

@@ -18,6 +18,7 @@ import PerformerCard from './PerformerCard.svelte';
 import PerformerFields from './form/PerformerFields.svelte';
 import ScoreBar from './ScoreBar.svelte';
 import StatusPill from './StatusPill.svelte';
+import { ADDRESS } from '#lib/nsid.ts';
 
 beforeEach(loadFonts);
 
@@ -144,7 +145,9 @@ describe('PerformerCard', () => {
 		});
 
 	it('links a listed DJ to their profile, with their place, genres and distance', async () => {
-		await render(PerformerCard, { performer: neon({ location: { city: 'Berlin', country: 'DE' } }, 3.2) });
+		await render(PerformerCard, {
+			performer: neon({ location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' } }, 3.2)
+		});
 		await expect.element(page.getByRole('link', { name: 'Neon' })).toHaveAttribute('href', '/@neon.test');
 		await expect.element(page.getByText('Solo DJ · Berlin, DE')).toBeInTheDocument();
 		await expect.element(page.getByText('Ambient')).toBeInTheDocument();

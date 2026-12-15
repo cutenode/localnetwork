@@ -9,6 +9,7 @@ import type { PerformerResult } from '#lib/types.ts';
 import { loadRoute } from '#lib/testing/route-event.ts';
 import type { PageServerData } from './$types';
 import { load } from './+page.server.ts';
+import { ADDRESS } from '#lib/nsid.ts';
 
 const ADMIN = 'did:plc:admin';
 
@@ -25,7 +26,7 @@ beforeEach(async () => {
 	await listedDj(t, ADMIN, NEON, { name: 'Neon Tide', handle: 'neon.test' });
 	await listedDj(t, ADMIN, KILN, {
 		name: 'Kiln',
-		location: { city: 'Lisbon', country: 'PT', latE6: 38_722_000, lngE6: -9_139_000 },
+		location: { $type: ADDRESS, locality: 'Lisbon', country: 'PT' },
 		performer: { genres: ['house'] }
 	});
 });

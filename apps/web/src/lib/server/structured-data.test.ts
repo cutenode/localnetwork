@@ -14,6 +14,7 @@ import {
 	pressKitProfile,
 	setPlaylist
 } from './structured-data';
+import { ADDRESS } from '#lib/nsid.ts';
 
 const SITE = 'https://localnetwork.test';
 
@@ -24,7 +25,7 @@ const dj: PerformerPage = {
 	avatarUrl: '/media/did:plc:neon/bafyavatar',
 	tagline: 'Rolling techno',
 	genres: ['techno', 'electro'],
-	location: { city: 'Berlin', region: 'BE', country: 'DE' },
+	location: { $type: ADDRESS, locality: 'Berlin', region: 'BE', country: 'DE' },
 	links: [
 		{ kind: 'website', url: 'https://neontide.test' },
 		{ kind: 'soundcloud', url: 'http://soundcloud.test/neon' },
@@ -97,6 +98,17 @@ describe('performers', () => {
 			url: 'https://localnetwork.test/@crew.test',
 			mainEntity: { '@type': 'MusicGroup', name: 'Neon Crew', url: 'https://localnetwork.test/@crew.test' }
 		});
+	});
+
+	it("names an address's country alone when it has no city, and no place that isn't an address", () => {
+		const entity = (location: PerformerPage['location']) =>
+			jsonLdFor(at(bare.href), performerProfile({ ...bare, location }))?.mainEntity;
+
+		expect(entity({ $type: ADDRESS, country: 'DE' })).toMatchObject({
+			location: { address: { '@type': 'PostalAddress', addressCountry: 'DE' } }
+		});
+		expect(entity({ $type: ADDRESS, country: 'DE' })).not.toHaveProperty('location.address.addressLocality');
+		expect(entity({ $type: 'app.example.place' })).not.toHaveProperty('location');
 	});
 
 	it("names a press kit's profile page for the kit, from its public part", () => {
@@ -277,7 +289,7 @@ describe('profiles', () => {
 			...profile,
 			avatarUrl: null,
 			record: {
-				basics: { name: 'Mira', location: { city: 'Lagos', country: 'NG' } },
+				basics: { name: 'Mira', location: { $type: ADDRESS, locality: 'Lagos', country: 'NG' } },
 				createdAt: '2026-01-01T00:00:00Z',
 				updatedAt: '2026-03-01T00:00:00Z'
 			}

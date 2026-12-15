@@ -3,7 +3,7 @@ import { graphemeLen, utf8Len } from '@atproto/lex-data';
 import type { JsonObject } from '@atproto/lex-json';
 import { z } from 'zod';
 import { type LatLng, toE6 } from '#lib/geo.ts';
-import { CALENDAR_EVENT, COLLECTION } from '#lib/nsid.ts';
+import { ADDRESS, CALENDAR_EVENT, COLLECTION } from '#lib/nsid.ts';
 import { parsePerformerUri } from '#lib/server/performer-uri.ts';
 import {
 	EVENT_STATUS,
@@ -23,7 +23,7 @@ import type { BackfillFlags } from '../happyview/backfills';
 import type { DirectoryShow, HappyViewClient } from '../happyview/client';
 import { awaitIndexed, INDEX_WAIT_MS, type IndexedRepo, reindex } from '../happyview/indexed';
 import { atVenue, venueEnd, venueTime, zoneOf } from '../venue-time';
-import { ADDRESS, type CalendarEvent, calendarEvent, GEO, TICKETS } from './calendar-event';
+import { type CalendarEvent, calendarEvent, GEO, TICKETS } from './calendar-event';
 import { writeOwn } from './own-repo';
 import type { PerformerService } from './performer-registry';
 import { actorRole } from './requests';

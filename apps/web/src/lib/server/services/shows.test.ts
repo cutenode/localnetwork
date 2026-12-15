@@ -642,6 +642,20 @@ describe('shows and follows', () => {
 			expect(inState?.location).toEqual({ city: 'Berlin', region: 'Berlin', country: 'DE', ...BERLIN });
 		});
 
+		it('reads an event whose locations also hold a place, as the calendar event lexicon now allows', () => {
+			const place = {
+				$type: 'community.lexicon.location.place',
+				name: 'Halle Nord',
+				level: 'community.lexicon.location.place#venue',
+				locations: [{ $type: 'community.lexicon.location.geo', latitude: '52.52', longitude: '13.405' }]
+			};
+
+			expect(showEvent(event({ locations: [...event().locations, place] }))).toMatchObject({
+				venue: 'Halle Nord',
+				location: { city: 'Berlin', country: 'DE', ...BERLIN }
+			});
+		});
+
 		it("reads no show from an event its lexicon doesn't allow, or without a name that fits, a start, a city or coordinates on Earth", () => {
 			const { startsAt: _, ...startless } = event();
 			const [address, geo] = startless.locations;

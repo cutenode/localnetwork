@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { COLLECTION } from '#lib/nsid.ts';
+import { ADDRESS, COLLECTION } from '#lib/nsid.ts';
 import type { Place } from '#lib/places.ts';
 import { createTestServices, ROOT } from '../testing/core';
 import { cityKey } from './city-points';
@@ -97,12 +97,26 @@ describe('CityPoints', () => {
 		const { points } = await setup();
 		await points.record([POTSDAM]);
 
-		expect(await points.pointOf({ city: 'POTSDAM', region: 'brandenburg', country: 'de' })).toEqual({
-			latE6: 52_390_600,
-			lngE6: 13_064_500
-		});
-		expect(await points.pointOf({ city: 'Potsdam', country: 'DE' })).toBeNull();
-		expect(await points.pointOf({ city: 'Werder', region: 'Brandenburg', country: 'DE' })).toBeNull();
+		expect(await points.pointOf({ $type: ADDRESS, locality: 'POTSDAM', region: 'brandenburg', country: 'de' })).toEqual(
+			{
+				latE6: 52_390_600,
+				lngE6: 13_064_500
+			}
+		);
+		expect(await points.pointOf({ $type: ADDRESS, locality: 'Potsdam', country: 'DE' })).toBeNull();
+		expect(
+			await points.pointOf({ $type: ADDRESS, locality: 'Werder', region: 'Brandenburg', country: 'DE' })
+		).toBeNull();
+	});
+
+	it("gives no point for no place, an address without a city, or another app's kind of place", async () => {
+		const { points } = await setup();
+		await points.record([POTSDAM]);
+		const potsdam = { locality: 'Potsdam', region: 'Brandenburg', country: 'DE' };
+
+		expect(await points.pointOf(undefined)).toBeNull();
+		expect(await points.pointOf({ $type: ADDRESS, region: 'Brandenburg', country: 'DE' })).toBeNull();
+		expect(await points.pointOf({ $type: 'app.example.place', ...potsdam })).toBeNull();
 	});
 
 	it('gives no point for coordinates off the Earth', async () => {
@@ -120,6 +134,6 @@ describe('CityPoints', () => {
 			}
 		});
 
-		expect(await points.pointOf({ city: 'Nowhere', country: 'DE' })).toBeNull();
+		expect(await points.pointOf({ $type: ADDRESS, locality: 'Nowhere', country: 'DE' })).toBeNull();
 	});
 });

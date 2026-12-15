@@ -1,7 +1,7 @@
 import * as fc from 'fast-check';
 import type { JsonObject } from '@atproto/lex-json';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { COLLECTION } from '#lib/nsid.ts';
+import { ADDRESS, COLLECTION } from '#lib/nsid.ts';
 import { validateRecord } from '../atproto/lexicons';
 import { parseSpaceUri, sharedSpace } from '../atproto/spaces';
 import { attributionsIn } from '../testing/attributions';
@@ -203,7 +203,7 @@ describe('ListingWriter', () => {
 				basics: {
 					name: 'Night Shift',
 					bio: `With ${BO}`,
-					location: { city: `Near ${BO}`, country: 'DE' },
+					location: { $type: ADDRESS, locality: `Near ${BO}`, country: 'DE' },
 					links: [link, { kind: 'bluesky', url: `https://bsky.app/profile/${BO}` }]
 				}
 			}

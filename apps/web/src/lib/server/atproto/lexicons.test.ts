@@ -6,7 +6,7 @@ import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { capabilitiesFor, isRole, ROLES, SPACE_KINDS } from '#lib/capabilities.ts';
-import { COLLECTION, NS, PERMISSIONS } from '#lib/nsid.ts';
+import { ADDRESS, COLLECTION, NS, PERMISSIONS } from '#lib/nsid.ts';
 import { LEXICON_FILES } from '../../../../scripts/lib/lexicon-files.ts';
 import { DEMO_DJ_SETS } from '../../../../scripts/seed-data.ts';
 import {
@@ -110,7 +110,7 @@ describe('validateRecord', () => {
 	const cid = 'bafkreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm';
 
 	const profile = (avatar: JsonObject) => ({
-		basics: { name: 'Neon Tide', location: { city: 'Berlin', country: 'DE' }, avatar },
+		basics: { name: 'Neon Tide', location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' }, avatar },
 		performer: { genres: ['techno'] },
 		createdAt: '2026-10-06T00:00:00.000Z',
 		updatedAt: '2026-10-06T00:00:00.000Z'
@@ -193,7 +193,7 @@ describe('validateRecord', () => {
 					avatar,
 					bio: 'Warehouse techno.',
 					pronouns: 'they/them',
-					location: { city: 'Berlin', country: 'DE' },
+					location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' },
 					links: [{ kind: 'soundcloud', url: 'https://soundcloud.com/neontide' }]
 				},
 				performer: {
@@ -210,7 +210,7 @@ describe('validateRecord', () => {
 					lookingFor: 'Late slots.',
 					activeSince: 2016
 				},
-				promoter: { cities: [{ city: 'Leipzig', country: 'DE' }] }
+				promoter: { cities: [{ $type: ADDRESS, locality: 'Leipzig', country: 'DE' }] }
 			});
 
 			expect(validateRecord(COLLECTION.profile, record)).toMatchObject({ $type: COLLECTION.profile });

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { BSKY_PROFILE } from '#lib/nsid.ts';
+import { ADDRESS, BSKY_PROFILE } from '#lib/nsid.ts';
 import type { ResolvedIdentity } from '#lib/server/atproto/identity.ts';
 import { SCOPES } from '#lib/server/atproto/oauth.ts';
 import { silentLogger } from '#lib/server/logger.ts';
@@ -7,6 +7,7 @@ import { RateLimiter } from '#lib/server/rate-limit.ts';
 import { DjService } from '#lib/server/services/dj.ts';
 import { FakeOAuth } from '#lib/server/testing/fake-oauth.ts';
 import { createTestServices, ROOT } from '#lib/server/testing/core.ts';
+import { BERLIN, BERLIN_POINT, givePoint } from '#lib/server/testing/performers.ts';
 import type { Viewer } from '#lib/types.ts';
 import { callRoute, loadRoute } from '#lib/testing/route-event.ts';
 import { GET as findDjsStanding } from '../api/find-djs/+server.ts';
@@ -402,6 +403,21 @@ it('saves a new profile, then changes it from the version the form opened on', a
 	await expect(post('save', { ...form, name: 'Neon Tide', cid: saved.cid })).rejects.toMatchObject({ status: 303 });
 
 	expect((await t.profiles.get(DJ))?.record.basics.name).toBe('Neon Tide');
+});
+
+it("stores no coordinates a save posts, and opens with the city's point once it has one", async () => {
+	const posted = { name: 'Neon', city: 'Berlin', country: 'DE', latE6: '52520000', lngE6: '13405000' };
+	const cities = { section: 'promoter', bookCity: 'Leipzig', bookRegion: '', bookCountry: 'DE' };
+
+	await expect(post('save', { ...posted, ...cities })).rejects.toMatchObject({ status: 303 });
+
+	const { basics, promoter } = (await t.profiles.get(DJ))!.record;
+	expect(basics.location).toEqual(BERLIN);
+	expect(promoter).toEqual({ cities: [{ $type: ADDRESS, locality: 'Leipzig', country: 'DE' }] });
+	expect((await loaded(DJ)).values).not.toHaveProperty('latE6');
+
+	await givePoint(t, BERLIN);
+	expect((await loaded(DJ)).values).toMatchObject({ city: 'Berlin', ...BERLIN_POINT });
 });
 
 it('refuses a save over a version saved elsewhere since, with what that version holds', async () => {

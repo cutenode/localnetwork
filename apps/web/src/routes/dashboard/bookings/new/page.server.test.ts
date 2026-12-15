@@ -8,6 +8,7 @@ import { callRoute, loadRoute } from '#lib/testing/route-event.ts';
 import type { Viewer } from '#lib/types.ts';
 import { actions, load } from './+page.server.ts';
 import type { PageServerData } from './$types';
+import { ADDRESS } from '#lib/nsid.ts';
 
 const ADMIN = 'did:plc:admin';
 
@@ -241,7 +242,7 @@ describe('to a listed DJ', () => {
 	 */
 	const listMara = async (performer = true, takesInquiries = true) => {
 		await t.profiles.save(await t.viewer(STRANGER), {
-			basics: { name: 'Mara', location: { city: 'Leipzig', country: 'DE' } },
+			basics: { name: 'Mara', location: { $type: ADDRESS, locality: 'Leipzig', country: 'DE' } },
 			performer: performer ? { fees: [{ tier: 'emerging' }] } : undefined,
 			takesInquiries,
 			avatar: 'keep',

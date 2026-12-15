@@ -6,6 +6,7 @@ import { ADMIN, FRIEND, pressKitServices, STRANGER } from '#lib/server/testing/p
 import { loadRoute } from '#lib/testing/route-event.ts';
 import type { PageServerData } from './$types';
 import { load } from './+page.server.ts';
+import { ADDRESS } from '#lib/nsid.ts';
 
 let f: Awaited<ReturnType<typeof pressKitServices>>;
 
@@ -53,10 +54,13 @@ it('shows a listing with enough filled in, and the directory totals', async () =
 	// The filled-in listing first, so the newest one is bare and only the pick finds it.
 	await listedDj(f.t, ADMIN, FRIEND, {
 		name: 'Filled In',
-		location: { city: 'Leeds', country: 'GB', latE6: 53_800_000, lngE6: -1_550_000 },
+		location: { $type: ADDRESS, locality: 'Leeds', country: 'GB' },
 		performer: { tagline: 'Late-night jungle', genres: ['jungle'], fees: [{ tier: 'established' }] }
 	});
-	await listedDj(f.t, ADMIN, STRANGER, { name: 'Bare', location: { city: 'Leeds', country: 'GB' } });
+	await listedDj(f.t, ADMIN, STRANGER, {
+		name: 'Bare',
+		location: { $type: ADDRESS, locality: 'Leeds', country: 'GB' }
+	});
 
 	const directory = await (await loaded({ app: app(), url: '/for/djs' })).directory;
 

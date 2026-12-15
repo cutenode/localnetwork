@@ -105,8 +105,13 @@ async function editorFields(
 	// The form changes the pronouns on their Bluesky profile once they allow it, and can't make them one.
 	const allowed = grantsAll(grantedScope, SCOPES.bskyProfile, viewer.did, app.rootDid);
 	const pronounsEdit = bluesky ? (allowed ? 'field' : 'allow') : null;
+	// The place picker says distance search works once their city has a point, which is where distances come from.
+	const point = await app.points.pointOf(profile?.record.basics.location);
+
 	// Someone without a profile starts from their Bluesky one.
-	const values = profile ? profileFormValues(profile.record) : { name: bluesky?.name, bio: bluesky?.bio };
+	const values = profile
+		? { ...profileFormValues(profile.record), ...point }
+		: { name: bluesky?.name, bio: bluesky?.bio };
 
 	return {
 		values: pronounsEdit === 'field' ? { ...values, pronouns } : values,

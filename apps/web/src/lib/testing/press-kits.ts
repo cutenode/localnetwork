@@ -11,6 +11,7 @@ import {
 	kitLinks,
 	type RequesterAbout
 } from '#lib/epk.ts';
+import { ADDRESS } from '#lib/nsid.ts';
 import type { AccountView, BookingDetailsPanelData } from '#lib/types.ts';
 import { NEON } from './profiles.ts';
 
@@ -33,7 +34,7 @@ export const NEON_KIT_PERFORMER: KitPerformer = {
 	name: 'Neon Tide',
 	kind: 'DJ',
 	avatarUrl: null,
-	location: { city: 'Berlin', country: 'DE' },
+	location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' },
 	tagline: 'Rolling, hypnotic techno',
 	genres: ['techno', 'electro'],
 	highlights: ['Four-year residency at Halle Nord'],
@@ -80,7 +81,7 @@ export const NEON_CONTENT: EpkContent = {
 
 /** What a promoter's own profile says about them. */
 export const PROMOTER_ABOUT: RequesterAbout = {
-	promoter: { cities: [{ city: 'Leipzig', country: 'DE' }] },
+	promoter: { cities: [{ $type: ADDRESS, locality: 'Leipzig', country: 'DE' }] },
 	performer: null,
 	venues: []
 };

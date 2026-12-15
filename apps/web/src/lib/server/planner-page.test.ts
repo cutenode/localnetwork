@@ -4,6 +4,7 @@ import { silentLogger } from './logger';
 import { loadPlanner } from './planner-page';
 import { createTestServices } from './testing/core';
 import { writtenLog } from './testing/written-log';
+import { ADDRESS } from '#lib/nsid.ts';
 
 const ADMIN = 'did:plc:admin';
 
@@ -44,7 +45,7 @@ describe('loadPlanner', () => {
 	it('names a saved DJ by their profile, with an inquiry only once they take them', async () => {
 		const promoter = await t.viewer(PROMOTER);
 		await t.profiles.save(await t.viewer(DJ), {
-			basics: { name: 'Kestrel', location: { city: 'Leeds', country: 'GB' } },
+			basics: { name: 'Kestrel', location: { $type: ADDRESS, locality: 'Leeds', country: 'GB' } },
 			performer: { genres: ['jungle'] },
 			takesInquiries: true,
 			avatar: 'keep',

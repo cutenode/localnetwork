@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { COLLECTION } from '#lib/nsid.ts';
+import { ADDRESS, COLLECTION } from '#lib/nsid.ts';
 import { createTestServices, ROOT } from '#lib/server/testing/core.ts';
 import { callRoute, loadRoute } from '#lib/testing/route-event.ts';
 import type { PageServerData } from './$types';
@@ -26,7 +26,7 @@ afterEach(async () => {
 /** The DJ saves a profile with the DJ section on and asks to be listed; the moderator approves. */
 async function listDj() {
 	await t.profiles.save(await t.viewer(DJ), {
-		basics: { name: 'Neon', location: { city: 'Berlin', country: 'DE' } },
+		basics: { name: 'Neon', location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' } },
 		performer: { genres: ['techno'] },
 		avatar: 'keep',
 		swap: null

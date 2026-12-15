@@ -15,6 +15,7 @@ import {
 	sniffImage,
 	withTracklists
 } from './sections';
+import { ADDRESS } from '#lib/nsid.ts';
 
 function form(entries: [string, string | File][]): FormData {
 	const data = new FormData();
@@ -43,7 +44,7 @@ describe('parseBasics, parseLocation and parsePerformer', () => {
 		expect(parseProfile(form(minimal))).toEqual({
 			name: 'Neon Tide',
 			genres: ['techno', 'dub techno'],
-			location: { city: 'Berlin', country: 'DE' }
+			location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' }
 		});
 	});
 
@@ -81,8 +82,9 @@ describe('parseBasics, parseLocation and parsePerformer', () => {
 			])
 		);
 
+		// The coordinates the place picker posts aren't kept: distances come from the city's point.
+		expect(profile.location).toEqual({ $type: ADDRESS, locality: 'Berlin', region: 'Berlin', country: 'DE' });
 		expect(profile).toMatchObject({
-			location: { region: 'Berlin', latE6: 52520000, lngE6: 13405000 },
 			travel: { international: true, notes: 'Has a car' },
 			formats: ['vinyl'],
 			setTypes: ['peak'],
@@ -471,14 +473,15 @@ describe('parsePromoter', () => {
 	it('keeps a region only when one is given, and nothing when every row is empty', () => {
 		expect(parsePromoter(cities(['Leipzig', 'Saxony', 'de'], ['Berlin', '', 'DE']))).toEqual({
 			cities: [
-				{ city: 'Leipzig', region: 'Saxony', country: 'DE' },
-				{ city: 'Berlin', country: 'DE' }
+				{ $type: ADDRESS, locality: 'Leipzig', region: 'Saxony', country: 'DE' },
+				{ $type: ADDRESS, locality: 'Berlin', country: 'DE' }
 			]
 		});
 		expect(parsePromoter(cities(['', '', '']))).toEqual({});
-		expect(promoterToValues({ cities: [{ city: 'Berlin', country: 'DE' }] }).cities).toEqual([
-			{ city: 'Berlin', region: '', country: 'DE' }
-		]);
+		// The form has no row for another app's kind of place.
+		const elsewhere = { $type: 'app.example.place', locality: 'Leeds', country: 'GB' };
+		const saved = { cities: [{ $type: ADDRESS, locality: 'Berlin', country: 'DE' }, elsewhere] };
+		expect(promoterToValues(saved).cities).toEqual([{ city: 'Berlin', region: '', country: 'DE' }]);
 	});
 
 	it('refuses a city with no country, and more than 12 cities', () => {

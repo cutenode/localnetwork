@@ -9,7 +9,15 @@ import type { PageMeta } from '#lib/meta.ts';
 import type { MixReport } from '#lib/mix/report.ts';
 import type { JsonLd, JsonLdNode } from '#lib/structured-data.ts';
 import { musicBrainzUrl, trackArtists } from '#lib/supports.ts';
-import type { BasicsSection, Location, PerformerSection, ProfileLink, ProfileRecord, ProfileView } from '#lib/types.ts';
+import { addressOf } from '#lib/places.ts';
+import type {
+	BasicsSection,
+	PerformerSection,
+	ProfileLink,
+	ProfileRecord,
+	ProfileView,
+	RecordLocation
+} from '#lib/types.ts';
 import { isWebUrl } from '#lib/web-url.ts';
 
 /** A page's structured data, from its metadata. */
@@ -58,13 +66,14 @@ export type PerformerPage = {
 	avatarUrl: string | null;
 	tagline?: string;
 	genres?: string[];
-	location?: Location;
+	location?: RecordLocation;
 	links?: ProfileLink[];
 };
 
 /** A performer, as schema.org has one: a MusicGroup, which it says can be a solo musician too. */
 function musicGroup(performer: PerformerPage, base: string) {
-	const { name, tagline, genres = [], location, links } = performer;
+	const { name, tagline, genres = [], links } = performer;
+	const address = addressOf(performer.location);
 
 	return {
 		'@type': 'MusicGroup',
@@ -73,14 +82,14 @@ function musicGroup(performer: PerformerPage, base: string) {
 		...picture(performer.avatarUrl, base),
 		...(tagline && { description: tagline }),
 		...(genres.length > 0 && { genre: genres }),
-		...(location && {
+		...(address && {
 			location: {
 				'@type': 'Place',
 				address: {
 					'@type': 'PostalAddress',
-					addressLocality: location.city,
-					...(location.region && { addressRegion: location.region }),
-					addressCountry: location.country
+					...(address.locality && { addressLocality: address.locality }),
+					...(address.region && { addressRegion: address.region }),
+					addressCountry: address.country
 				}
 			}
 		}),

@@ -6,6 +6,7 @@ import type { OnboardingData } from '#lib/onboarding/checklist.ts';
 import type { Viewer } from '#lib/types.ts';
 import Page from './+page.svelte';
 import type { PageProps } from './$types';
+import { ADDRESS } from '#lib/nsid.ts';
 
 const viewer = (spacesCapable = true): Viewer => ({
 	did: 'did:plc:neon',
@@ -277,7 +278,7 @@ it('drops the checklist once every step is done', async () => {
 			name: 'Pat',
 			bio: 'Parties since 2019.',
 			links: [{ kind: 'website', url: 'https://pat.test' }],
-			location: { city: 'Berlin', country: 'DE' },
+			location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' },
 			avatar: { $type: 'blob' as const, ref: { $link: 'bafy' }, mimeType: 'image/png', size: 1 }
 		},
 		promoter: {},

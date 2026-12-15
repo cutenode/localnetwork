@@ -4,6 +4,9 @@
  */
 export const NS = 'computer.localnetwork' as const;
 
+/** The address a profile, a promoter's city, a show's details or a calendar event names a place by. */
+export const ADDRESS = 'community.lexicon.location.address';
+
 export const COLLECTION = {
 	auditEntry: `${NS}.audit.entry`,
 	request: `${NS}.moderation.request`,

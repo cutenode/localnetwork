@@ -3,7 +3,7 @@ import type { JsonObject } from '@atproto/lex-json';
 import { XRPCError } from '@atproto/api';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { COLLECTION, SPACE_TYPE } from '../../src/lib/nsid.ts';
+import { ADDRESS, COLLECTION, SPACE_TYPE } from '../../src/lib/nsid.ts';
 import { memberSpacePolicy, type StoredRecord } from '../../src/lib/server/atproto/repo-client.ts';
 import {
 	backstageSpace,
@@ -428,7 +428,9 @@ describe('moveProjects', () => {
 		// Nobody signs in for production's run.
 		const result = await moveProjects(sources([]), { apply: false });
 		const performer = performerUri(ROOT, { kind: 'dj', did: DJ });
-		const unset = { performer: performerFields, basics: basicsFields };
+		// The project's city goes to the profile as an address, without its coordinates.
+		const brooklyn = { $type: ADDRESS, locality: 'Brooklyn', region: 'New York', country: 'US' };
+		const unset = { performer: performerFields, basics: { ...basicsFields, location: brooklyn } };
 
 		expect(report(result, false)).toEqual([
 			`${PROJECT_URI} (tierney-cyren) -> ${DJ}'s own space, ${performer}`,
@@ -908,14 +910,14 @@ describe('moveProjects', () => {
 		const { avatar } = await seed();
 		const result = await moveProjects(sources(), { apply: true });
 		const { tagline, genres, travel, formats, setTypes, setLength, activeSince, capacity, highlights } = FIELDS;
-		const { lookingFor, links, location } = FIELDS;
+		const { lookingFor, links } = FIELDS;
 		const profile = record(DJ, COLLECTION.profile, 'self');
 
 		expect(profile).toMatchObject({
 			basics: {
 				name: 'Tierney',
 				bio: 'My own bio',
-				location,
+				location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' },
 				links,
 				avatar: { ref: avatar.ref, mimeType: 'image/png' }
 			},
