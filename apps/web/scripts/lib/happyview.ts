@@ -1,9 +1,11 @@
 import { execFile } from 'node:child_process';
 import { createHmac, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { type AddressInfo, createServer } from 'node:net';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { createInterface } from 'node:readline';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -58,20 +60,32 @@ const PROJECT_CONFIG = fileURLToPath(
 	new URL('../../node_modules/.cache/happyview-project/happyview.toml', import.meta.url)
 );
 
+/** Where Postgres puts its socket, which HappyView sees at the same path. */
+const SOCKET_MOUNT = '/var/run/postgresql';
+
+/** What HappyView logs (at info) once its port is bound. */
+const LISTENING = 'HappyView is listening';
+
+/** How HappyView's bind error ends when another process holds the port. */
+const PORT_TAKEN = 'Address already in use';
+
+/** How many ports HappyView tries, each found taken, before giving up. */
+const PORT_ATTEMPTS = 3;
+
 const execFileAsync = promisify(execFile);
 
 export type HappyView = { url: string; apiKey: string; stop(): Promise<void> };
 
 /**
  * Runs a real HappyView in Docker for development and tests: host networking so it reaches the local PLC and PDS,
- * Postgres in a container of its own, a Jetstream stand-in fed by the PDS firehose, and the plugins happyview.lock pins.
- * It serves the HappyView project (happyview/, as `pnpm happyview:project` last wrote it) and the dashboard's record
- * scripts, uploaded the way the deploy uploads them, with the script variables production sets by hand: ROOT_DID, and
- * USERINPUT_SPACE when there's one. The other authorities' lexicons the project tracks from the network are uploaded
- * from lexicons/network/ instead (`offlineProject`), so starting it needs no internet. Resolves once it answers, with an
- * API key holding the app's permissions. `stop()` removes both containers and their data, and testcontainers' Ryuk
- * removes them once this process is gone when it never called `stop()` (a killed test run). Set
- * DEBUG=testcontainers:containers to see their output.
+ * Postgres in a container of its own, reached over its socket, a Jetstream stand-in fed by the PDS firehose, and the
+ * plugins happyview.lock pins. It serves the HappyView project (happyview/, as `pnpm happyview:project` last wrote it)
+ * and the dashboard's record scripts, uploaded the way the deploy uploads them, with the script variables production
+ * sets by hand: ROOT_DID, and USERINPUT_SPACE when there's one. The other authorities' lexicons the project tracks
+ * from the network are uploaded from lexicons/network/ instead (`offlineProject`), so starting it needs no internet.
+ * Resolves once it answers, with an API key holding the app's permissions. `stop()` removes both containers and their
+ * data, and testcontainers' Ryuk removes them once this process is gone when it never called `stop()` (a killed test
+ * run). Set DEBUG=testcontainers:containers to see their output.
  */
 export async function startHappyView(options: {
 	plcUrl: string;
@@ -85,10 +99,9 @@ export async function startHappyView(options: {
 	const project = offlineProject(await readFile(join(PROJECT, 'happyview.toml'), 'utf8'));
 
 	const jetstream = await startJetstream(options);
-	const port = await freePort();
-	const databasePort = await freePort();
-	const url = `http://127.0.0.1:${port}`;
+	const sockets = await mkdtemp(join(tmpdir(), 'happyview-postgres-'));
 	const sessionSecret = randomBytes(32).toString('hex');
+	const tokenEncryptionKey = randomBytes(32).toString('base64');
 	const databasePassword = randomBytes(16).toString('hex');
 	const containers: StartedTestContainer[] = [];
 
@@ -96,11 +109,12 @@ export async function startHappyView(options: {
 	const stop = async () => {
 		await Promise.all(containers.map((container) => container.stop()));
 		await jetstream.close();
+		await rm(sockets, { recursive: true, force: true });
 	};
 
-	const env = {
-		DATABASE_URL: `postgres://happyview:${databasePassword}@127.0.0.1:${databasePort}/happyview`,
-		PUBLIC_URL: url,
+	const env = (port: number) => ({
+		DATABASE_URL: `postgres://happyview:${databasePassword}@localhost/happyview?host=${SOCKET_MOUNT}`,
+		PUBLIC_URL: `http://127.0.0.1:${port}`,
 		HOST: '127.0.0.1',
 		PORT: String(port),
 		PLC_URL: options.plcUrl,
@@ -109,33 +123,34 @@ export async function startHappyView(options: {
 		JETSTREAM_URL: jetstream.url,
 		// The stand-in serves only v1's /subscribe, and answers v2's path with a 400, which `auto` doesn't fall back on.
 		JETSTREAM_PROTOCOL: 'v1',
-		// Loaded before HappyView answers, so /health also means scripts can run.
+		// Loaded before HappyView listens, so listening also means scripts can run.
 		PLUGIN_DIR: '/plugins',
 		HAPPYVIEW_PROJECT: PROJECT_MOUNT,
 		// Nothing installs from the registry here, so HappyView never needs to read it.
 		PLUGIN_REGISTRY_URL: 'off',
 		SESSION_SECRET: sessionSecret,
-		TOKEN_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
-		RUST_LOG: 'warn'
-	};
+		// The same for every port tried, since each HappyView boots on the database the one before set up.
+		TOKEN_ENCRYPTION_KEY: tokenEncryptionKey,
+		// run.rs's info line saying it's listening is what `listening` waits for.
+		RUST_LOG: 'warn,happyview::run=info'
+	});
 
 	try {
+		// Postgres's own user writes the socket here.
+		await chmod(sockets, 0o777);
+
 		const postgres = new GenericContainer(POSTGRES_IMAGE)
-			.withNetworkMode('host')
 			// The data lives in memory and goes with the container.
 			.withTmpFs({ '/var/lib/postgresql/data': 'rw' })
-			.withEnvironment({
-				PGPORT: String(databasePort),
-				POSTGRES_USER: 'happyview',
-				POSTGRES_PASSWORD: databasePassword
-			})
-			// Host networking would otherwise put it on every interface. The directory queries' jsonb_array_elements chains
-			// plan far above jit_above_cost, so this image's JIT spent seconds compiling getCharts on every call for a few
-			// milliseconds of work. Production answers it without that wait.
-			.withCommand(['-c', 'listen_addresses=127.0.0.1', '-c', 'jit=off'])
-			// The image's first start runs its setup on a server that only listens on a socket, then restarts it, so a TCP
-			// answer means setup is done.
-			.withWaitStrategy(Wait.forSuccessfulCommand(`pg_isready --host 127.0.0.1 --port ${databasePort}`))
+			.withBindMounts([{ source: sockets, target: SOCKET_MOUNT }])
+			.withEnvironment({ POSTGRES_USER: 'happyview', POSTGRES_PASSWORD: databasePassword })
+			// Only a socket, so no port to pick and lose to another process. The directory queries' jsonb_array_elements
+			// chains plan far above jit_above_cost, so this image's JIT spent seconds compiling getCharts on every call for a
+			// few milliseconds of work. Production answers it without that wait.
+			.withCommand(['-c', 'listen_addresses=', '-c', 'jit=off'])
+			// The image's first start runs its setup on a server of its own, then restarts it, so the second server to say
+			// so is the one HappyView gets.
+			.withWaitStrategy(Wait.forLogMessage('database system is ready to accept connections', 2))
 			.withStartupTimeout(30_000);
 
 		containers.push(await postgres.start());
@@ -146,19 +161,35 @@ export async function startHappyView(options: {
 		await writeFile(staged, project.config);
 		await rename(staged, PROJECT_CONFIG);
 
-		const happyView = await new GenericContainer(IMAGE)
-			.withNetworkMode('host')
-			.withBindMounts([
-				{ source: PLUGIN_CACHE, target: '/plugins', mode: 'ro' },
-				{ source: PROJECT, target: PROJECT_MOUNT, mode: 'ro' },
-				{ source: PROJECT_CONFIG, target: `${PROJECT_MOUNT}/happyview.toml`, mode: 'ro' }
-			])
-			.withEnvironment(env)
-			.start();
+		let url = '';
 
-		containers.push(happyView);
+		for (let attempt = 1; !url; attempt++) {
+			const port = await freePort();
 
-		await waitForHealth(`${url}/health`, happyView.getId());
+			const happyView = await new GenericContainer(IMAGE)
+				.withNetworkMode('host')
+				.withBindMounts([
+					{ source: PLUGIN_CACHE, target: '/plugins', mode: 'ro' },
+					{ source: PROJECT, target: PROJECT_MOUNT, mode: 'ro' },
+					{ source: PROJECT_CONFIG, target: `${PROJECT_MOUNT}/happyview.toml`, mode: 'ro' },
+					{ source: sockets, target: SOCKET_MOUNT }
+				])
+				.withEnvironment(env(port))
+				.start();
+
+			containers.push(happyView);
+
+			if (!(await listening(happyView))) {
+				if (attempt === PORT_ATTEMPTS) throw new Error(`HappyView found ${PORT_ATTEMPTS} ports taken in a row`);
+				await containers.pop()?.stop();
+				continue;
+			}
+
+			url = `http://127.0.0.1:${port}`;
+			// The port is this HappyView's now, so what answers is it. Docker on a Mac (OrbStack) forwards the port to
+			// this side a moment after HappyView binds it.
+			await waitForHealth(`${url}/health`, happyView.getId());
+		}
 
 		const admin = await adminSession(url, sessionSecret);
 
@@ -301,6 +332,32 @@ export async function waitForHealth(url: string, id: string): Promise<void> {
 	throw new Error(`Container ${id} did not answer ${url} within 30s:\n${await docker('logs', '--tail', '20', id)}`);
 }
 
+/**
+ * Reads the container's output until HappyView says it's listening (true) or that another process took its port
+ * (false), which can happen in the seconds between `freePort` closing it and HappyView binding it. HappyView can't bind
+ * port 0 and say what it got, since PUBLIC_URL needs the number first, or take a bound socket, so a taken port gets
+ * another try. Throws with the last lines of output when HappyView exits or takes over 30s first.
+ */
+async function listening(container: StartedTestContainer): Promise<boolean> {
+	const output = await container.logs();
+	const lines = createInterface({ input: output });
+	const timeout = setTimeout(() => lines.close(), 30_000);
+
+	try {
+		for await (const line of lines) {
+			if (line.includes(LISTENING)) return true;
+
+			if (line.includes(PORT_TAKEN)) return false;
+		}
+	} finally {
+		clearTimeout(timeout);
+		output.destroy();
+	}
+
+	throw new Error(`HappyView did not listen within 30s:\n${await docker('logs', '--tail', '20', container.getId())}`);
+}
+
+/** A port nothing listens on right now, though another process can take it once this closes it. */
 async function freePort(): Promise<number> {
 	const server = createServer().listen(0, '127.0.0.1');
 	await once(server, 'listening');
