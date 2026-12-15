@@ -1,8 +1,9 @@
 import { createRawSnippet } from 'svelte';
 import { page, userEvent } from 'vitest/browser';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { riddenReport, sampleReport } from '#lib/mix/sample.ts';
+import { loadFonts } from '#lib/testing/fonts.ts';
 import type { BasicsSection, DjSetView } from '#lib/types.ts';
 import Avatar from './Avatar.svelte';
 import ClaimFields from './ClaimFields.svelte';
@@ -17,6 +18,8 @@ import PerformerCard from './PerformerCard.svelte';
 import PerformerFields from './form/PerformerFields.svelte';
 import ScoreBar from './ScoreBar.svelte';
 import StatusPill from './StatusPill.svelte';
+
+beforeEach(loadFonts);
 
 const SET_URI = 'at://did:plc:neon/computer.localnetwork.dj.set/3kset';
 

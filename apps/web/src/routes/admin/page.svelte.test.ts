@@ -1,9 +1,12 @@
 import { page } from 'vitest/browser';
-import { expect, it } from 'vitest';
+import { beforeEach, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
+import { loadFonts } from '#lib/testing/fonts.ts';
 import { ada } from '#lib/testing/requests.ts';
 import '../layout.css';
 import Page from './+page.svelte';
+
+beforeEach(loadFonts);
 
 const entry = (seq: number, summary: string) => ({
 	id: `e${seq}`,
