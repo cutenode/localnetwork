@@ -249,7 +249,8 @@ pub fn press(app: &mut App) {
     let t = &mut app.profile.account;
     if let Some(SignIn::Waiting { url, .. }) = &t.sign_in {
         let url = url.clone();
-        copy_link(app, url);
+        let copied = locallibrary::opener::copy_url(&url);
+        copy_link(app, url, copied);
         return;
     }
     // Signing in or out already.
@@ -268,10 +269,10 @@ pub fn press(app: &mut App) {
     app.modal = Some(Modal::Ask(question, Box::new(start_sign_out)));
 }
 
-/// Put the sign-in link on the clipboard, or, when it can't be, show it to select.
-fn copy_link(app: &mut App, url: String) {
+/// Say the sign-in link was put on the clipboard, or, when it couldn't be, show it to select.
+fn copy_link(app: &mut App, url: String, copied: locallibrary::Result<()>) {
     use super::drives::{Report, Tone};
-    if locallibrary::opener::copy_url(&url).is_ok() {
+    if copied.is_ok() {
         app.toast("copied the sign-in link: paste it into just one browser", Level::Info);
         return;
     }

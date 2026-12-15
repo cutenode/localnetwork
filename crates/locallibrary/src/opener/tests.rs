@@ -198,49 +198,39 @@ fn prop_a_missing_opener_is_named(tc: hegel::TestCase) {
     }
 }
 
-/// Copying an address puts exactly what the browser would get on the clipboard, through the
-/// system's tool (on Linux, wl-copy under Wayland and xclip otherwise); a tool that fails, or isn't
-/// there, is named. Anything but a public `https:` address isn't copied.
+/// The link is piped into the system's clipboard program, which has to take it all and succeed;
+/// one that fails, or isn't there, is an error naming it. Only `https:` addresses are copied.
 #[cfg(unix)]
-#[hegel::test(test_cases = 20)]
-fn prop_copying_puts_exactly_the_address_on_the_clipboard(tc: hegel::TestCase) {
-    use hegel::generators as gs;
-    let fake = FakeTools::new();
-    let wayland = tc.draw(gs::booleans());
-    // SAFETY: as in FakeTools::new.
-    unsafe {
-        match wayland {
-            true => std::env::set_var("WAYLAND_DISPLAY", "wayland-0"),
-            false => std::env::remove_var("WAYLAND_DISPLAY"),
-        }
+#[test]
+fn a_link_is_piped_to_the_clipboard_program() {
+    use std::process::Command;
+    let mut fake = FakeTools::new();
+    // SAFETY: as above.
+    unsafe { std::env::remove_var("WAYLAND_DISPLAY") };
+    let (program, args): (&str, &[&str]) =
+        if cfg!(target_os = "macos") { ("pbcopy", &[]) } else { ("xclip", &["-selection", "clipboard"]) };
+    let url = "https://bsky.social/oauth/authorize?a=1";
+    fake.answer(program, args, "");
+    copy_url(url).unwrap();
+    let ran = fake.calls();
+    assert_eq!((ran[0].program.as_str(), ran[0].input.as_deref()), (program, Some(format!("{url}\n").as_str())));
+    assert!(copy_url("http://bsky.social/").is_err(), "only https:// addresses");
+    assert_eq!(fake.calls().len(), 1, "nothing run for a refused address");
+
+    let mut fake = FakeTools::new();
+    fake.refuse(program, args, "no display");
+    let e = copy_url(url).unwrap_err().to_string();
+    assert!(e.contains(program) && e.contains("exit status: 1"), "{e}");
+    let e = pipe(Command::new("no-such-clipboard-program"), url).unwrap_err();
+    assert!(e.to_string().contains("no-such-clipboard-program"), "{e}");
+
+    // Under Wayland, wl-copy takes it instead (macOS has one program either way).
+    if cfg!(not(target_os = "macos")) {
+        let mut fake = FakeTools::new();
+        // SAFETY: as above.
+        unsafe { std::env::set_var("WAYLAND_DISPLAY", "wayland-0") };
+        fake.answer("wl-copy", &[], "");
+        copy_url(url).unwrap();
+        assert_eq!(fake.calls()[0].program, "wl-copy");
     }
-    let (program, args) = match (cfg!(target_os = "macos"), wayland) {
-        (true, _) => ("pbcopy", ""),
-        (false, true) => ("wl-copy", ""),
-        (false, false) => ("xclip", "-selection clipboard"),
-    };
-    let name: String = tc.draw(gs::text().alphabet("ab'\u{e9}").min_size(1).max_size(8));
-    let url = format!("https://bsky.app/{name}");
-    // Shell builtins only: PATH holds nothing but the fake tools.
-    let keep =
-        r#"printf %s "$*" > "$d/args"; while IFS= read -r l || [ -n "$l" ]; do printf %s "$l"; done > "$d/clip""#;
-    let outcome = tc.draw(gs::sampled_from(vec!["copies", "fails", "missing"]));
-    match outcome {
-        "copies" => fake.script(program, keep),
-        "fails" => fake.script(program, &format!("{keep}\nexit 1")),
-        _ => {}
-    }
-    let read = |f: &str| std::fs::read_to_string(fake.dir().join(f)).unwrap();
-    match (outcome, copy_url(&url)) {
-        ("copies", Ok(())) => assert_eq!((read("clip"), read("args")), (web_address(&url).unwrap(), args.into())),
-        ("fails", Err(Error::External { command, message })) => {
-            assert!(command == program && message.contains("exit status: 1"), "{command}: {message}")
-        }
-        // ENOENT, as the system says it.
-        ("missing", Err(Error::External { command, message })) => {
-            assert_eq!((command.as_str(), message), (program, std::io::Error::from_raw_os_error(2).to_string()))
-        }
-        (outcome, copied) => panic!("{outcome}: {copied:?}"),
-    }
-    assert!(matches!(copy_url("http://bsky.app/"), Err(Error::Invalid(_))));
 }

@@ -68,41 +68,38 @@ pub fn open_file(path: &Path) -> Result<()> {
 /// Put `url`, a public `https:` address, on the clipboard: for when the browser opened it out of
 /// sight, or a different browser is wanted.
 pub fn copy_url(url: &str) -> Result<()> {
-    use std::io::Write;
     let url = web_address(url)?;
     #[cfg(target_os = "macos")]
-    let mut cmd = Command::new("pbcopy");
+    let (program, args): (&str, &[&str]) = ("pbcopy", &[]);
     #[cfg(windows)]
-    let mut cmd = Command::new("clip");
+    let (program, args): (&str, &[&str]) = ("clip", &[]);
     #[cfg(all(unix, not(target_os = "macos")))]
-    let mut cmd = match std::env::var_os("WAYLAND_DISPLAY") {
-        Some(_) => Command::new("wl-copy"),
-        None => {
-            let mut c = Command::new("xclip");
-            c.args(["-selection", "clipboard"]);
-            c
-        }
+    let (program, args): (&str, &[&str]) = if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+        ("wl-copy", &[])
+    } else {
+        ("xclip", &["-selection", "clipboard"])
     };
-    let program = cmd.get_program().to_string_lossy().into_owned();
-    let failed = |message: String| Error::External { command: program.clone(), message };
+    let mut cmd = Command::new(program);
+    cmd.args(args);
     #[cfg(debug_assertions)]
     if NEVER.load(Ordering::Relaxed) || std::env::var_os(NO_OPEN).is_some() {
-        return Err(failed(format!("not run: {NO_OPEN} is set")));
+        return Err(Error::External { command: program.into(), message: format!("not run: {NO_OPEN} is set") });
     }
-    let mut child = cmd
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| failed(e.to_string()))?;
-    // Dropping stdin after writing ends the tool's input; it's waited for either way.
-    let wrote = child.stdin.take().map_or(Ok(()), |mut i| i.write_all(url.as_bytes()));
+    pipe(cmd, &url)
+}
+
+/// Run `cmd` with `text` as its input, quietly.
+fn pipe(mut cmd: Command, text: &str) -> Result<()> {
+    use std::io::Write;
+    let program = cmd.get_program().to_string_lossy().into_owned();
+    let failed = |message: String| Error::External { command: program.clone(), message };
+    let child = cmd.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+    let mut child = child.map_err(|e| failed(e.to_string()))?;
+    // Written, then closed, so the program sees the end of it.
+    let wrote = child.stdin.take().map(|mut input| input.write_all(text.as_bytes()));
     let status = child.wait().map_err(|e| failed(e.to_string()))?;
-    wrote.map_err(|e| failed(e.to_string()))?;
-    match status.success() {
-        true => Ok(()),
-        false => Err(failed(status.to_string())),
-    }
+    wrote.transpose().map_err(|e| failed(e.to_string()))?;
+    status.success().then_some(()).ok_or_else(|| failed(status.to_string()))
 }
 
 fn launch(target: &OsStr) -> Result<()> {

@@ -95,32 +95,6 @@ fn a_session_past_its_end_asks_to_sign_in_again() {
     assert!(bar.ends_with(" sign out"), "{bar}");
 }
 
-/// Once the session has ended, the key signs in again as the same account without asking to sign
-/// out: here as a client whose document is on this computer, which signing in refuses before going
-/// online. That failing leaves the account signed in, as it was.
-#[test]
-fn the_key_signs_in_again_once_the_session_ends() {
-    let (mut app, _dir) = blank(View::Profile);
-    let mut info = signed_in("2020-01-01T00:00:00Z");
-    info.client = Client::Hosted { client_id: "https://localhost/c.json".into() };
-    // What signing in left in the store.
-    let saved = serde_json::json!({
-        "account": { "info": info, "session_id": "s1", "redirect_uri": "http://127.0.0.1/callback", "session": {} }
-    });
-    std::fs::create_dir_all(&app.store_root).unwrap();
-    std::fs::write(app.store_root.join("atmosphere.json"), saved.to_string()).unwrap();
-    app.profile.account.load(&app.store_root);
-    assert!(app.profile.account.info.as_ref().is_some_and(AccountInfo::expired));
-
-    super::press(&mut app);
-    assert!(app.modal.is_none(), "it doesn't ask to sign out");
-    assert!(matches!(app.profile.account.sign_in, Some(SignIn::Starting(_))));
-    wait(&mut app, |a| !a.profile.account.busy());
-    let said = "the client document at https://localhost/c.json can't be used";
-    assert!(app.log.iter().any(|(m, level, _)| m.contains(said) && *level == Level::Error), "{:?}", app.log);
-    assert_eq!(app.profile.account.info, Some(info));
-}
-
 /// A tab clicked while a handle is typed shows its view and puts the handle away, as esc
 /// does, so the keys go to the view shown.
 #[test]
@@ -486,4 +460,38 @@ fn signing_in_looks_for_the_accounts_keys() {
     assert!(app.profile.account.signed_in());
     let read = |a: &App| a.log.iter().any(|(m, ..)| m.starts_with("your published keys couldn't be read: "));
     wait(&mut app, read);
+}
+
+/// Copied, the link isn't shown: it's said where it went.
+#[test]
+fn a_copied_link_says_so() {
+    let (mut app, _dir) = blank(View::Profile);
+    copy_link(&mut app, "https://pds.example/authorize".into(), Ok(()));
+    assert!(app.modal.is_none());
+    assert_eq!(last_message(&app), "copied the sign-in link: paste it into just one browser");
+}
+
+/// With the session ended, the key signs the same account in again at once, with its own client
+/// document: here one that can't be used, which is said. That failing leaves the account signed
+/// in, as it was.
+#[test]
+fn the_key_signs_an_ended_session_in_again() {
+    let (mut app, _dir) = blank(View::Profile);
+    let mut a = signed_in("2020-01-01T00:00:00Z");
+    a.client = Client::Hosted { client_id: "https://localhost/again.json".into() };
+    // What signing in left in the store.
+    let saved = serde_json::json!({
+        "account": { "info": a, "session_id": "s1", "redirect_uri": "http://127.0.0.1/callback", "session": {} }
+    });
+    locallibrary::Store::open_or_init(&app.store_root).unwrap();
+    std::fs::write(app.store_root.join("atmosphere.json"), saved.to_string()).unwrap();
+    app.profile.account.load(&app.store_root);
+    assert_eq!(app.profile.account.info.as_ref(), Some(&a));
+    super::press(&mut app);
+    assert!(app.modal.is_none(), "no question first");
+    assert!(matches!(app.profile.account.sign_in, Some(SignIn::Starting(_))));
+    wait(&mut app, |a| !a.profile.account.busy());
+    let said = "the client document at https://localhost/again.json can't be used";
+    assert!(app.log.iter().any(|(m, level, _)| m.contains(said) && *level == Level::Error), "{:?}", app.log);
+    assert_eq!(app.profile.account.info, Some(a), "still signed in");
 }
