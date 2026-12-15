@@ -224,9 +224,7 @@ it('leads a first visit with the checklist, making the profile right there', asy
 	await expect.element(page.getByText("This goes away when you're done.")).toBeInTheDocument();
 	await expect.element(page.getByText('0 of 6 done')).toBeInTheDocument();
 	await expect.element(page.getByLabelText('Name')).toHaveValue('Pat');
-	await expect
-		.element(page.getByRole('link', { name: 'Make your profile' }))
-		.toHaveAttribute('href', '/dashboard/profile');
+	await expect.element(page.getByRole('link', { name: 'Make your profile' })).toHaveAttribute('href', '/@me?edit');
 	expect(steps()).toEqual([
 		'  Make your profile',
 		'  Add a picture',
@@ -262,7 +260,7 @@ it('ticks off what a half-done profile has, and puts the checklist ahead of what
 	await expect.element(page.getByLabelText('Name')).not.toBeInTheDocument();
 	await expect
 		.element(page.getByRole('link', { name: 'Ask to be listed in Find DJs' }))
-		.toHaveAttribute('href', '/dashboard/profile#listing');
+		.toHaveAttribute('href', '/@me?edit#listing');
 
 	const [first, second] = [
 		page.getByRole('region', { name: 'Your checklist' }).element(),

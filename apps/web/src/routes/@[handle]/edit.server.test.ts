@@ -1,10 +1,15 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { BSKY_PROFILE } from '#lib/nsid.ts';
+import type { ResolvedIdentity } from '#lib/server/atproto/identity.ts';
 import { SCOPES } from '#lib/server/atproto/oauth.ts';
+import { silentLogger } from '#lib/server/logger.ts';
+import { RateLimiter } from '#lib/server/rate-limit.ts';
+import { DjService } from '#lib/server/services/dj.ts';
 import { FakeOAuth } from '#lib/server/testing/fake-oauth.ts';
 import { createTestServices, ROOT } from '#lib/server/testing/core.ts';
 import type { Viewer } from '#lib/types.ts';
 import { callRoute, loadRoute } from '#lib/testing/route-event.ts';
+import { GET } from '../dashboard/profile/+server.ts';
 import type { PageServerData } from './$types';
 import { actions, load } from './+page.server.ts';
 
@@ -26,8 +31,61 @@ afterEach(async () => {
 	await t.db.destroy();
 });
 
+/** Accounts' handles, verified both ways, as the identity resolver reports them. */
+const handles = new Map([
+	[ADMIN, 'admin.test'],
+	[DJ, 'neon.test'],
+	[LAPSED, 'lapsed.test']
+]);
+
+const identity = {
+	resolve: async (did: string): Promise<ResolvedIdentity> => ({
+		did,
+		handle: handles.get(did) ?? null,
+		pds: 'https://pds.test',
+		signingKey: 'did:key:z',
+		kemKey: null
+	}),
+	resolveHandle: async (handle: string) => [...handles].find(([, known]) => known === handle)?.[0] ?? null
+};
+
 /** The app as the profile pages read it, with the geocoder off. */
-const app = (oauth = new FakeOAuth()) => ({ ...t, oauth, rootDid: ROOT, geocoder: { enabled: false }, sets: t.sets });
+const app = (oauth = new FakeOAuth()) => ({
+	...t,
+	oauth,
+	rootDid: ROOT,
+	geocoder: { enabled: false },
+	sets: t.sets,
+	config: { publicUrl: 'https://localnetwork.test' },
+	identity,
+	dj: new DjService(t.indexedRepo, silentLogger),
+	limits: { profileMisses: new RateLimiter(30, 0.05) }
+});
+
+/** `did` signed in, with their handle, as a session has it. */
+const signedInAs = async (did: string): Promise<Viewer> => ({ ...(await t.viewer(did)), handle: handles.get(did)! });
+
+/** `did`'s profile page at `search`, as `viewer` (`did` by default) opens it. */
+const opened = async (did: string, search = '?edit', viewer: string | null = did) =>
+	loadRoute<PageServerData>(load, {
+		app: app(),
+		viewer: viewer ? await signedInAs(viewer) : null,
+		params: { handle: handles.get(did)! },
+		url: `/@${handles.get(did)}${search}`
+	});
+
+/** What the profile's fields start from in edit mode, for `did`. */
+const loaded = async (did: string) => (await opened(did)).editor!;
+
+/** Posts the profile page's `action` as DJ. */
+const post = async (action: keyof typeof actions, form: Record<string, string | string[]>, oauth?: FakeOAuth) =>
+	callRoute(actions[action], {
+		app: app(oauth),
+		viewer: await signedInAs(DJ),
+		params: { handle: 'neon.test' },
+		url: `/@neon.test?edit&/${action}`,
+		form
+	});
 
 /** Records a sign-in for DJ that granted `scope`. */
 const signedIn = (scope: string) =>
@@ -64,10 +122,6 @@ const blueskyRecord = async () =>
 	// ast-grep-ignore: no-direct-pds-read
 	(await t.net.client(DJ).getRecord({ collection: BSKY_PROFILE, rkey: 'self' }))?.value;
 
-/** The profile editor's load for `did`. */
-const loaded = async (did: string) =>
-	loadRoute<PageServerData>(load, { app: app(), viewer: await t.viewer(did), url: '/dashboard/profile' });
-
 /** Saves DJ's profile with the performer section on. */
 async function savedProfile() {
 	await t.profiles.save(await t.viewer(DJ), {
@@ -80,34 +134,73 @@ async function savedProfile() {
 	return (await t.profiles.get(DJ))!;
 }
 
-it('sends someone signed out to sign in', async () => {
-	await expect(callRoute(load, { app: app(), url: '/dashboard/profile' })).rejects.toMatchObject({
+it('sends the old editor to the profile page in edit mode, and someone signed out to sign in', async () => {
+	await expect(
+		callRoute(GET, { app: app(), viewer: await signedInAs(DJ), url: '/dashboard/profile' })
+	).rejects.toMatchObject({ status: 303, location: '/@neon.test?edit' });
+	await expect(callRoute(GET, { app: app(), url: '/dashboard/profile' })).rejects.toMatchObject({
 		status: 303,
 		location: '/login?next=%2Fdashboard%2Fprofile'
 	});
 });
 
+it("opens /@me as the viewer's own profile, keeping the query, and sends someone signed out to sign in", async () => {
+	const me = async (viewer: string | null) =>
+		callRoute(load, {
+			app: app(),
+			viewer: viewer ? await signedInAs(viewer) : null,
+			params: { handle: 'me' },
+			url: '/@me?edit'
+		});
+
+	await expect(me(DJ)).rejects.toMatchObject({ status: 303, location: '/@neon.test?edit' });
+	await expect(me(null)).rejects.toMatchObject({ location: '/login?next=%2F%40me%3Fedit' });
+});
+
+it('gives edit mode only to the person the profile is about, staff included, and opens it at ?edit', async () => {
+	const profile = await savedProfile();
+
+	expect(await opened(DJ, '')).toMatchObject({
+		subject: { kind: 'profile', uri: profile.uri },
+		can: ['page.edit'],
+		role: 'owner',
+		editing: false,
+		version: profile.cid,
+		editor: null
+	});
+	expect((await opened(DJ)).editing).toBe(true);
+
+	const visitor = await opened(DJ, '?edit', ADMIN);
+	expect(visitor).not.toHaveProperty('role');
+	expect(visitor).not.toHaveProperty('editor');
+	expect(await opened(DJ, '?edit', null)).not.toHaveProperty('role');
+});
+
 it('starts someone without a profile from their Bluesky one, and asks a session from before profiles to sign in again', async () => {
 	await blueskyProfile(DJ, { displayName: 'Neon on Bluesky', description: 'Berlin techno' });
 
-	const data = await loaded(DJ);
+	const data = await opened(DJ);
 
 	expect(data).toMatchObject({
 		profile: null,
-		values: { name: 'Neon on Bluesky', bio: 'Berlin techno' },
-		sectionsOn: { performer: false, promoter: false },
-		listing: null,
-		listRequest: null,
-		needsSignIn: true,
-		geocoder: false
+		version: '',
+		subject: { uri: `at://${DJ}/computer.localnetwork.profile/self` },
+		signedOut: true,
+		editor: {
+			values: { name: 'Neon on Bluesky', bio: 'Berlin techno' },
+			sectionsOn: { performer: false, promoter: false },
+			listing: null,
+			listRequest: null,
+			geocoder: false
+		}
 	});
-	expect(await data.sets).toEqual([]);
+	expect(await data.editor?.sets).toEqual([]);
 });
 
 it('opens with an empty form when the app has no Bluesky profile to start from', async () => {
-	const data = await loaded(LAPSED);
+	const editor = await loaded(LAPSED);
 
-	expect(data.values).toEqual({ name: undefined, bio: undefined });
+	expect(editor.values).toEqual({ name: undefined, bio: undefined });
 });
 
 it('fills the form in from a saved profile, with the request to be listed that is waiting', async () => {
@@ -127,15 +220,17 @@ it('fills the form in from a saved profile, with the request to be listed that i
 		listing: { subject: profile.uri, cid: profile.cid }
 	});
 
-	const data = await loaded(DJ);
+	const data = await opened(DJ);
 
 	expect(data).toMatchObject({
 		profile: { uri: profile.uri },
-		values: { name: 'Neon', bio: 'Rolling techno', genres: 'techno' },
-		sectionsOn: { performer: true, promoter: false },
-		listing: null,
-		listRequest: { rkey: request.rkey, status: 'pending' },
-		needsSignIn: false
+		signedOut: false,
+		editor: {
+			values: { name: 'Neon', bio: 'Rolling techno', genres: 'techno' },
+			sectionsOn: { performer: true, promoter: false },
+			listing: null,
+			listRequest: { rkey: request.rkey, status: 'pending' }
+		}
 	});
 });
 
@@ -162,22 +257,18 @@ it('lets someone with a Bluesky profile change its pronouns from the form once t
 	expect(await loaded(DJ)).toMatchObject({ pronounsEdit: 'field', values: { pronouns: 'she/her' } });
 });
 
-it('sends the viewer to allow changing their Bluesky pronouns, then back to the form', async () => {
+it('sends the viewer to allow changing their Bluesky pronouns, then back to the editor', async () => {
 	const oauth = new FakeOAuth();
 
-	await expect(
-		callRoute(actions.allowPronouns, {
-			app: app(oauth),
-			viewer: await t.viewer(DJ),
-			url: '/dashboard/profile?/allowPronouns',
-			form: {}
-		})
-	).rejects.toMatchObject({ status: 303, location: expect.stringContaining('/oauth/authorize') });
+	await expect(post('allowPronouns', {}, oauth)).rejects.toMatchObject({
+		status: 303,
+		location: expect.stringContaining('/oauth/authorize')
+	});
 
 	expect(oauth.started).toEqual([
 		{
 			identifier: DJ,
-			state: JSON.stringify({ next: '/dashboard/profile' }),
+			state: JSON.stringify({ next: '/@neon.test?edit' }),
 			account: undefined,
 			optional: 'bskyProfile'
 		}
@@ -185,13 +276,7 @@ it('sends the viewer to allow changing their Bluesky pronouns, then back to the 
 });
 
 it("says when the account's server won't let apps change pronouns, or can't be reached", async () => {
-	const allow = async (server: 'refusesOptional' | 'down') =>
-		callRoute(actions.allowPronouns, {
-			app: app(new FakeOAuth(server)),
-			viewer: await t.viewer(DJ),
-			url: '/dashboard/profile?/allowPronouns',
-			form: {}
-		});
+	const allow = (server: 'refusesOptional' | 'down') => post('allowPronouns', {}, new FakeOAuth(server));
 
 	expect(await allow('refusesOptional')).toMatchObject({
 		status: 400,
@@ -203,19 +288,14 @@ it("says when the account's server won't let apps change pronouns, or can't be r
 it('saves changed pronouns to the Bluesky profile, keeping the rest of it, and clears them', async () => {
 	await blueskyProfile(DJ, { displayName: 'Neon', description: 'Rolling techno', pronouns: 'she/her' });
 	await signedIn(`${SCOPES.base} ${SCOPES.bskyProfile}`);
-	const viewer = await t.viewer(DJ);
 
 	const save = async (pronouns: string) => {
 		const cid = (await t.profiles.get(DJ))?.cid ?? '';
 
-		await expect(
-			callRoute(actions.save, {
-				app: app(),
-				viewer,
-				url: '/dashboard/profile?/save',
-				form: { name: 'Neon', pronouns, cid }
-			})
-		).rejects.toMatchObject({ status: 303, location: '/dashboard/profile?saved=1' });
+		await expect(post('save', { name: 'Neon', pronouns, cid })).rejects.toMatchObject({
+			status: 303,
+			location: '/@neon.test'
+		});
 
 		return await blueskyRecord();
 	};
@@ -238,12 +318,7 @@ it("keeps the form's values and the Bluesky profile when the pronouns are too lo
 	await blueskyProfile(DJ, { displayName: 'Neon', pronouns: 'she/her' });
 	await signedIn(`${SCOPES.base} ${SCOPES.bskyProfile}`);
 
-	const result = await callRoute(actions.save, {
-		app: app(),
-		viewer: await t.viewer(DJ),
-		url: '/dashboard/profile?/save',
-		form: { name: 'Neon', pronouns: 'x'.repeat(21) }
-	});
+	const result = await post('save', { name: 'Neon', pronouns: 'x'.repeat(21) });
 
 	expect(result).toMatchObject({ status: 400, data: { error: 'Pronouns can be at most 20 characters' } });
 	expect(await blueskyRecord()).toMatchObject({
@@ -255,57 +330,45 @@ it('says when staff list the account in Find DJs', async () => {
 	await savedProfile();
 	const listed = await t.djListings.list(await t.viewer(ADMIN), DJ);
 
-	const data = await loaded(DJ);
-
-	expect(data.listing).toEqual({ listedAt: listed.createdAt });
+	expect((await loaded(DJ)).listing).toEqual({ listedAt: listed.createdAt });
 });
 
 it('saves a new profile, then changes it from the version the form opened on', async () => {
-	const viewer = await t.viewer(DJ);
 	const form = { name: 'Neon', bio: 'Rolling techno', section: 'performer', genres: 'techno, house' };
 
-	await expect(
-		callRoute(actions.save, { app: app(), viewer, url: '/dashboard/profile?/save', form })
-	).rejects.toMatchObject({ status: 303, location: '/dashboard/profile?saved=1' });
+	await expect(post('save', form)).rejects.toMatchObject({ status: 303, location: '/@neon.test' });
 
 	const saved = (await t.profiles.get(DJ))!;
 	expect(saved.record).toMatchObject({ basics: { name: 'Neon' }, performer: { genres: ['techno', 'house'] } });
 
-	await expect(
-		callRoute(actions.save, {
-			app: app(),
-			viewer,
-			url: '/dashboard/profile?/save',
-			form: { ...form, name: 'Neon Tide', cid: saved.cid }
-		})
-	).rejects.toMatchObject({ status: 303 });
+	await expect(post('save', { ...form, name: 'Neon Tide', cid: saved.cid })).rejects.toMatchObject({ status: 303 });
 
 	expect((await t.profiles.get(DJ))?.record.basics.name).toBe('Neon Tide');
 });
 
-it('points to the Promoter section once, when saving turns the promoter section on', async () => {
-	const viewer = await t.viewer(DJ);
-
-	const save = (form: Record<string, string>) =>
-		callRoute(actions.save, { app: app(), viewer, url: '/dashboard/profile?/save', form });
-
-	await expect(save({ name: 'Neon', section: 'promoter' })).rejects.toMatchObject({
-		location: '/dashboard/profile?saved=1&promoting=1'
+it('refuses a save over a version saved elsewhere since, with what that version holds', async () => {
+	const first = await savedProfile();
+	await t.profiles.save(await t.viewer(DJ), {
+		basics: { name: 'Neon Tide', bio: 'Rolling techno' },
+		avatar: 'keep',
+		swap: first.cid
 	});
+	const latest = (await t.profiles.get(DJ))!;
 
-	const saved = (await t.profiles.get(DJ))!;
-	await expect(save({ name: 'Neon Tide', section: 'promoter', cid: saved.cid })).rejects.toMatchObject({
-		location: '/dashboard/profile?saved=1'
+	const result = await post('save', { name: 'Neon', bio: 'Deep techno', cid: first.cid });
+
+	expect(result).toMatchObject({
+		status: 409,
+		data: {
+			values: { name: 'Neon', bio: 'Deep techno' },
+			conflict: { version: latest.cid, values: { name: 'Neon Tide', bio: 'Rolling techno' } }
+		}
 	});
+	expect((await t.profiles.get(DJ))?.record.basics.name).toBe('Neon Tide');
 });
 
 it('keeps what was typed and says what to fix when the profile has no name', async () => {
-	const result = await callRoute(actions.save, {
-		app: app(),
-		viewer: await t.viewer(DJ),
-		url: '/dashboard/profile?/save',
-		form: { bio: 'Rolling techno' }
-	});
+	const result = await post('save', { bio: 'Rolling techno' });
 
 	expect(result).toMatchObject({ status: 400, data: { error: 'Add your name', values: { bio: 'Rolling techno' } } });
 	expect(await t.profiles.get(DJ)).toBeNull();
@@ -314,12 +377,7 @@ it('keeps what was typed and says what to fix when the profile has no name', asy
 it('asks staff to list the profile in Find DJs, and opens the request', async () => {
 	const profile = await savedProfile();
 
-	const sent = callRoute(actions.requestListing, {
-		app: app(),
-		viewer: await t.viewer(DJ),
-		url: '/dashboard/profile?/requestListing',
-		form: { message: 'I play every weekend' }
-	});
+	const sent = post('requestListing', { message: 'I play every weekend' });
 
 	await expect(sent).rejects.toMatchObject({ status: 303 });
 	const [request] = await t.requests.list({ kind: 'list', requester: DJ });
@@ -333,28 +391,19 @@ it('asks staff to list the profile in Find DJs, and opens the request', async ()
 });
 
 it('refuses to ask for a listing before there is a profile to list', async () => {
-	const result = await callRoute(actions.requestListing, {
-		app: app(),
-		viewer: await t.viewer(DJ),
-		url: '/dashboard/profile?/requestListing',
-		form: {}
-	});
+	const result = await post('requestListing', {});
 
 	expect(result).toMatchObject({ status: 400, data: { error: 'Set up your profile first' } });
 	expect(await t.requests.list({ requester: DJ })).toEqual([]);
 });
 
-it('creates a profile from the first-run card with the Bluesky picture and bio', async () => {
+it('creates a profile from the first-run card with the Bluesky picture and bio, then opens it to edit', async () => {
 	const avatar = await blueskyProfile(DJ, { displayName: 'Neon on Bluesky', description: 'Berlin techno' }, true);
 
-	await expect(
-		callRoute(actions.create, {
-			app: app(),
-			viewer: await t.viewer(DJ),
-			url: '/dashboard/profile?/create',
-			form: { name: 'Neon', blueskyAvatar: 'on' }
-		})
-	).rejects.toMatchObject({ status: 303, location: '/dashboard/profile?created=1' });
+	await expect(post('create', { name: 'Neon', blueskyAvatar: 'on' })).rejects.toMatchObject({
+		status: 303,
+		location: '/@neon.test?edit'
+	});
 
 	expect((await t.profiles.get(DJ))?.record.basics).toEqual({ name: 'Neon', bio: 'Berlin techno', avatar });
 });
@@ -362,26 +411,20 @@ it('creates a profile from the first-run card with the Bluesky picture and bio',
 it("names a profile from the card after the Bluesky name, and leaves the picture off when it isn't asked for", async () => {
 	await blueskyProfile(DJ, { displayName: 'Neon on Bluesky' }, true);
 
-	await expect(
-		callRoute(actions.create, {
-			app: app(),
-			viewer: await t.viewer(DJ),
-			url: '/dashboard/profile?/create',
-			form: {}
-		})
-	).rejects.toMatchObject({ status: 303 });
+	await expect(post('create', {})).rejects.toMatchObject({ status: 303 });
 
 	expect((await t.profiles.get(DJ))?.record.basics).toEqual({ name: 'Neon on Bluesky' });
 });
 
 it('names a profile from the card after the handle, or the DID, without a Bluesky profile', async () => {
-	const viewer = { ...(await t.viewer(DJ)), handle: 'neon.test' };
+	const viewer = await signedInAs(DJ);
 
 	const create = (as: Viewer) =>
 		callRoute(actions.create, {
 			app: app(),
 			viewer: as,
-			url: '/dashboard/profile?/create',
+			params: { handle: 'me' },
+			url: '/@me?/create',
 			form: { blueskyAvatar: 'on' }
 		});
 
@@ -393,12 +436,7 @@ it('names a profile from the card after the handle, or the DID, without a Bluesk
 });
 
 it('refuses a name from the card that is too long', async () => {
-	const result = await callRoute(actions.create, {
-		app: app(),
-		viewer: await t.viewer(DJ),
-		url: '/dashboard/profile?/create',
-		form: { name: 'N'.repeat(65) }
-	});
+	const result = await post('create', { name: 'N'.repeat(65) });
 
 	expect(result).toMatchObject({ status: 400, data: { error: 'Name can be at most 64 characters' } });
 	expect(await t.profiles.get(DJ)).toBeNull();

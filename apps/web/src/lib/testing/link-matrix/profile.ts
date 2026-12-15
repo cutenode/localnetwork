@@ -56,7 +56,8 @@ export default {
 				pressKits: Promise.resolve(row === KITS ? [KIT] : []),
 				shows: Promise.resolve([]),
 				follow: undefined,
-				saved: null
+				saved: null,
+				Editor: null
 			},
 			form: null
 		}),
