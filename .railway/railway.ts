@@ -51,6 +51,7 @@ export default defineRailway(() => {
 			PLC_URL: 'https://plc.directory',
 			ADMIN_DIDS: preserve(),
 			ROOT_PASSWORD: preserve(),
+			OAUTH_PRIVATE_KEY: preserve(),
 			HAPPYVIEW_API_KEY: preserve(),
 			HAPPYVIEW_CLIENT_KEY: preserve(),
 			HAPPYVIEW_CLIENT_SECRET: preserve(),
