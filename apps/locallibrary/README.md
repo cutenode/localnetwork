@@ -223,7 +223,8 @@ run on macOS. [Platforms](docs/install.md#platforms) has the details.
 ## Credits
 
 - [rekordbox-pdb-rs](https://github.com/fragmede/rekordbox-pdb-rs) (MIT): `export.pdb` reading and
-  editing, vendored.
+  editing, vendored with our patches as
+  [loclib-pdb](../../vendor/rekordbox-pdb).
 - [rekordcrate](https://github.com/Holzhaus/rekordcrate) and [Deep Symmetry's
   crate-digger](https://github.com/Deep-Symmetry/crate-digger): the reverse-engineered formats this
   builds on.
@@ -242,7 +243,7 @@ run on macOS. [Platforms](docs/install.md#platforms) has the details.
 
 ## Licence
 
-MIT: see [LICENSE](LICENSE). The vendored rekordbox-pdb is MIT as well
+MIT: see [LICENSE](LICENSE). The vendored rekordbox-pdb (loclib-pdb) is MIT as well
 ([its licence](../../vendor/rekordbox-pdb/LICENSE)), and the test fixtures carry their own
 ([fixtures README](../../crates/locallibrary/tests/fixtures/README.md)). The release archives
 include `THIRD-PARTY-NOTICES.md`, the licences of every crate the binary is built from
@@ -300,7 +301,7 @@ flowchart LR
     bin --> wave["loclib-waveform<br/>the player's widgets, visualiser analysis"]
     bin --> sdk["loclib-plugin<br/>protocol, manifest, SDK"]
     core --> sdk
-    core --> pdb["rekordbox-pdb<br/>export.pdb, vendored"]
+    core --> pdb["loclib-pdb<br/>export.pdb, rekordbox-pdb fork"]
     core --> set["loclib-mysettings<br/>My Settings files"]
     core --> rkdb["loclib-rekordbox-db<br/>OneLibrary, master.db"]
     rkdb --> sqlc["loclib-sqlcipher<br/>SQLCipher pages, WAL"]

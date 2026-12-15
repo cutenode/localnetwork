@@ -74,32 +74,57 @@ fn check_range(field: &str, value: u64, size: usize) -> Result<()> {
 /// fields, or construct with `..Default::default()`.
 #[derive(Clone, Debug)]
 pub struct NewTrack {
+    /// The title.
     pub title: String,
+    /// The audio file's path on the drive.
     pub file_path: String,
+    /// The audio file's name; `None` takes it from `file_path`.
     pub filename: Option<String>,
+    /// The artist's name, found or added as an artist row.
     pub artist: Option<String>,
+    /// The album's name, found or added as an album row.
     pub album: Option<String>,
+    /// The genre's name, found or added as a genre row.
     pub genre: Option<String>,
+    /// The musical key's name, found or added as a key row.
     pub key: Option<String>,
+    /// The label's name, found or added as a label row.
     pub label: Option<String>,
+    /// The comment.
     pub comment: String,
+    /// The mix name.
     pub mix_name: String,
+    /// The release date string.
     pub release_date: String,
+    /// The path of the track's ANLZ analysis file.
     pub analyze_path: String,
     /// Defaults to empty; set to a `YYYY-MM-DD` string if desired.
     pub date_added: String,
+    /// BPM * 100.
     pub tempo: u32,
+    /// Playing time in seconds.
     pub duration: u16,
+    /// Release year, or 0.
     pub year: u16,
+    /// Bitrate, in kbit/s.
     pub bitrate: u32,
+    /// Sample rate, in Hz.
     pub sample_rate: u32,
+    /// Bits per sample.
     pub sample_depth: u16,
+    /// The audio file's size, in bytes.
     pub file_size: u32,
+    /// Track number on its album.
     pub track_number: u32,
+    /// Disc number.
     pub disc_number: u16,
+    /// Times played.
     pub play_count: u16,
+    /// Rating, 0 to 5 stars.
     pub rating: u8,
+    /// The color label's id, or 0 for none.
     pub color_id: u8,
+    /// The artwork's id, or 0 for none.
     pub artwork_id: u32,
 }
 
@@ -137,6 +162,7 @@ impl Default for NewTrack {
 }
 
 impl NewTrack {
+    /// A track with this title and path, and every other field at its default.
     pub fn new(title: impl Into<String>, file_path: impl Into<String>) -> NewTrack {
         NewTrack {
             title: title.into(),
@@ -468,10 +494,12 @@ pub struct PdbEditor {
 }
 
 impl PdbEditor {
+    /// An editor of the `export.pdb` at `path`.
     pub fn from_file<P: AsRef<Path>>(path: P) -> Result<PdbEditor> {
         Ok(PdbEditor::from_bytes(std::fs::read(path)?))
     }
 
+    /// An editor of an `export.pdb`'s bytes. A buffer that doesn't parse fails at the first edit.
     pub fn from_bytes(data: Vec<u8>) -> PdbEditor {
         // locallibrary patch: a file too short for its header doesn't panic here; the first edit
         // parses it and fails.
@@ -489,11 +517,13 @@ impl PdbEditor {
         }
     }
 
+    /// The edited file's bytes, with its headers brought up to date.
     pub fn to_bytes(&mut self) -> Vec<u8> {
         self.finalize();
         self.buf.clone()
     }
 
+    /// Writes the edited file to `path`.
     pub fn save<P: AsRef<Path>>(&mut self, path: P) -> Result<()> {
         let bytes = self.to_bytes();
         std::fs::write(path, bytes)?;
