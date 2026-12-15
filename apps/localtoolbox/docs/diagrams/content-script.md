@@ -82,12 +82,12 @@ Source: [`content.ts`](../../content.ts), [`content.css`](../../content.css)
 
 ## Pills and the queue button
 
-Each piece of artwork carries at most one pill, with `downloaded` winning. Details last as long as the page, so a `nodl` pill only goes when the track is marked or the tab reloads.
+Each piece of artwork carries at most one pill, with `downloaded` winning. Details last as long as the page, so a `no link` pill only goes when the track is marked or the tab reloads.
 
 ```mermaid
 stateDiagram-v2
   state "No pill" as None
-  state "nodl pill" as Nodl
+  state "no link pill" as Nodl
   state "downloaded pill" as Downloaded
   [*] --> None
   None --> Nodl: known details offer no link

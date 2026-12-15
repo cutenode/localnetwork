@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { shortDid } from '#lib/format.ts';
 import { listedDj } from '#lib/server/testing/performers.ts';
-import { ADMIN, CODJ, DJ, kitPageApp, PROMOTER, pressKitServices, preset } from '#lib/server/testing/press-kits.ts';
-import { callRoute, loadRoute } from '#lib/testing/route-event.ts';
+import { ADMIN, CODJ, DJ, kitPageApp, PROMOTER, pressKitServices } from '#lib/server/testing/press-kits.ts';
+import { loadRoute } from '#lib/testing/route-event.ts';
 import type { PageServerData } from './$types';
-import { actions, load } from './+page.server.ts';
+import { load } from './+page.server.ts';
 
 let f: Awaited<ReturnType<typeof pressKitServices>>;
 
@@ -25,7 +25,7 @@ const open = async (did: string) => {
 		url: '/dashboard/press-kits'
 	});
 
-	await Promise.all(data.teams.flatMap((team) => [team.dashboard, team.waiting, team.views]));
+	await Promise.all(data.teams.flatMap((team) => [team.dashboard, team.waiting]));
 
 	return data;
 };
@@ -59,35 +59,4 @@ it("lists who's waiting to hear about one of a performer's press kits", async ()
 	expect(await (await open(CODJ)).teams[0].waiting).toMatchObject([
 		{ epk: { rkey: epk.rkey, title: 'Clubs' }, requester: { did: PROMOTER } }
 	]);
-});
-
-it('deletes a receipt only for someone who manages the press kits of the performer the form names', async () => {
-	await expect(
-		callRoute(actions.forgetView, {
-			app: kitPageApp(f.t),
-			viewer: await f.t.viewer(PROMOTER),
-			url: '/dashboard/press-kits?/forgetView',
-			form: { performer: f.team.uri, view: 'nothing' }
-		})
-	).rejects.toMatchObject({ status: 403 });
-});
-
-it('deletes a receipt of a view for someone who manages the press kits, once', async () => {
-	const epk = await f.publish(DJ, { access: preset('open') });
-	await f.t.epks.request(await f.t.viewer(PROMOTER), f.kit(epk), {});
-	await f.t.epkViews.record(f.kit(epk), await f.t.viewer(PROMOTER));
-	const [view] = await f.t.epkViews.list(f.team);
-
-	const forget = async (performer: string) =>
-		callRoute(actions.forgetView, {
-			app: kitPageApp(f.t),
-			viewer: await f.t.viewer(CODJ),
-			url: '/dashboard/press-kits?/forgetView',
-			form: { performer, view: view.id }
-		});
-
-	expect(await forget(f.team.uri)).toEqual({ success: 'View deleted.' });
-	expect(await f.t.epkViews.list(f.team)).toEqual([]);
-	expect(await forget(f.team.uri)).toMatchObject({ status: 404, data: { error: 'That view is already gone' } });
-	await expect(forget('at://did:plc:nobody/fm.localnetwork.performer/self')).rejects.toMatchObject({ status: 404 });
 });

@@ -18,8 +18,11 @@ export type PageStatus = 'draft' | 'unlisted' | 'listed' | 'private';
 /** Who is looking: one of the page's people, staff who are also one of them, or staff on someone else's page. */
 export type EditRole = 'owner' | 'owner-staff' | 'staff';
 
-/** The kinds of page edit mode applies to: the ones the root writes, so staff can edit them too. */
-export type EditKind = 'act' | 'party' | 'venue' | 'event';
+/** The kinds of page edit mode applies to: the ones the root writes, so staff can edit them too, and a person's profile. */
+export type EditKind = SpaceEditKind | 'profile';
+
+/** The kinds of page the root writes, in a space whose capabilities staff hold. */
+export type SpaceEditKind = 'act' | 'party' | 'venue' | 'event';
 
 /** What a page that shows one thing is about: its kind, and the at:// URI of what it shows. */
 export type EditSubject = { kind: EditKind; uri: string };

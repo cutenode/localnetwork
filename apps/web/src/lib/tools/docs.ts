@@ -14,6 +14,20 @@ export function changelogEntry(tool: string, docs: ToolDoc[], version: string): 
 }
 
 /**
+ * The body of the `## <heading>` section in `markdown` (its file at `from`), up to the next `## ` heading. Throws when
+ * there's none, so a page built from it can't go out blank.
+ */
+export function docSection(markdown: string, heading: string, from: string): string {
+	const body = new RegExp(String.raw`^## ${RegExp.escape(heading)}\n([\s\S]*?)(?=^## |(?![\s\S]))`, 'm').exec(
+		markdown
+	)?.[1];
+
+	if (!body) throw new Error(`${from} has no ${heading} section`);
+
+	return body;
+}
+
+/**
  * A tool's guides from its README, `docs/*.md` and CHANGELOG.md, given as an eager `?raw`
  * `import.meta.glob` of them and the tool's folder in the repo. The overview comes first, then the
  * guides in the order it first links them, then any it doesn't link, by title, then the changelog.

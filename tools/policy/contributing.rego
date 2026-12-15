@@ -20,6 +20,7 @@ commands := f.contents.commands if {
 unlisted := {
 	".github/workflows/ci.yml#changes": "it picks the jobs a change needs",
 	".github/workflows/ci.yml#passed": "the check the ruleset requires, which fails when a job above did",
+	".github/workflows/ci.yml#prune-caches": "it deletes main's replaced caches, on a push to main only",
 	".github/workflows/pr-issue.yml#issue": "it reads the pull request's description, which Pull requests covers",
 	".github/workflows/pr-issue.yml#passed": "the check the ruleset requires, which fails when a job above did",
 	".github/workflows/locallibrary-ci.yml#other-os": "verify:rust's clippy, doctests and tests, on macOS and Windows",
@@ -46,7 +47,7 @@ unlisted := {
 	"./.github/actions/hpy": "Setup installs it",
 	"hpy happyview -C happyview types --locked": "it writes the types pnpm lint reads, as happyview:types does",
 	"pnpm happyview:test dj/set.test": "happyview:test's set tests again, at a lower instruction limit",
-	"pnpm exec vitest run --project server --tags-filter=large": "pnpm test's large tests, which test:coverage leaves out",
+	"pnpm exec vitest run --project server --project server-alone --tags-filter=large": "pnpm test's large tests, which test:coverage leaves out",
 	"pnpm exec vitest run --project storybook-phone --project storybook-tui-phone": "test:storybook's phone-width stories, which test:coverage leaves out",
 	"pnpm test:e2e --project \"$PROJECT\"": "test:e2e, for each browser CONTRIBUTING names",
 	"Pull the HappyView and Postgres images": "the tests pull them as they start",

@@ -124,6 +124,9 @@ such as `REKORDBOX`) or its mount path. `locallibrary --help` lists every comman
   to a drive you marked as an archive unless you say so.
 - A sync cut off part way (a pulled plug, Ctrl-C) leaves a drive players can still read, unless it
   ran with `--delete-first`, and running it again finishes the job.
+- Quitting the player while it writes to a drive waits for the write to finish (esc to stay). A
+  job past the point where it can safely stop says "can't stop now" instead of offering esc to
+  cancel.
 
 [Safety](docs/how-it-works.md#safety) has the full list.
 
