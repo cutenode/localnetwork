@@ -160,7 +160,7 @@ async function seed() {
 			$type: COLLECTION.show,
 			project: PROJECT_URI,
 			event: {
-				uri: `at://${DJ}/community.lexicon.calendar.event/3kevent`,
+				uri: `at://${DJ}/community.lexicon.calendar.event/3kshow`,
 				cid: 'bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm'
 			},
 			name: 'Tidal Hours',
@@ -498,7 +498,13 @@ describe('moveProjects', () => {
 		// Press kits, the DJ's show, the promoter's follow and planner save, and the root's opening record.
 		expect(record(ROOT, COLLECTION.epk, '3kkit')).toMatchObject({ performer });
 		expect(record(ROOT, COLLECTION.epk, '3kkit')).not.toHaveProperty('project');
-		expect(record(DJ, COLLECTION.show, '3kshow')).toMatchObject({ performer });
+		// The show's copies of its event are left behind: listings read the event.
+		expect(record(DJ, COLLECTION.show, '3kshow')).toEqual({
+			$type: COLLECTION.show,
+			performer,
+			event: { uri: `at://${DJ}/community.lexicon.calendar.event/3kshow`, cid: expect.any(String) },
+			createdAt: AT
+		});
 		expect(record(PROMOTER, COLLECTION.follow, '3kfollow')).toMatchObject({ subject: performer });
 		expect(spaceRecord(plannerSpace(PROMOTER), PROMOTER, COLLECTION.plannerSave, sha256(performer))).toMatchObject({
 			performer
