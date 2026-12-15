@@ -8,6 +8,7 @@
 	import { phone } from '#lib/testing/viewports.ts';
 	import Layout from '../+layout.svelte';
 	import Page from './+page.svelte';
+	import ProfileEditor from './ProfileEditor.svelte';
 
 	/** A person's profile, with its Follow button in each state a visitor can find it in, and Send inquiry on a listed DJ's. */
 	const { Story } = defineMeta({
@@ -43,7 +44,32 @@
 		pressKits: Promise.resolve([CLUBS_KIT]),
 		shows: Promise.resolve([showOf('3kshow', djLink(NEON, 'neon.test', 'Neon Tide'))]),
 		follow,
-		saved
+		saved,
+		Editor: null
+	});
+
+	/** Neon's own page, listed in Find DJs, with the editor open when `editing`. */
+	const owned = (editing: boolean) => ({
+		...data(owner, undefined, true),
+		subject: { kind: 'profile' as const, uri: profile.uri },
+		can: ['page.edit'] satisfies ['page.edit'],
+		role: 'owner' as const,
+		editing,
+		version: profile.cid,
+		signedOut: false,
+		editor: editing
+			? {
+					values: { name: 'Neon Tide', tagline: 'Four hours of rolling techno', genres: 'techno, electro', city: 'Berlin', country: 'DE' },
+					pronouns: 'they/them',
+					pronounsEdit: 'allow' as const,
+					sectionsOn: { performer: true, promoter: false },
+					listing: null,
+					listRequest: null,
+					geocoder: false,
+					sets: Promise.resolve([])
+				}
+			: null,
+		Editor: ProfileEditor
 	});
 
 	/** Neon's one published press kit, as the Press kits tab lists it. */
@@ -74,7 +100,7 @@
 	};
 </script>
 
-{#snippet page(pageData: ReturnType<typeof data>, form: { error: string; values: undefined; reauth: boolean } | null = null)}
+{#snippet page(pageData: ReturnType<typeof data> | ReturnType<typeof owned>, form: { error: string; values?: Record<string, string>; reauth: boolean } | null = null)}
 	<Layout data={{ viewer: pageData.viewer, pendingRequests: 0 }} params={{}}>
 		<Page data={pageData} params={{ handle: 'neon.test' }} {form} />
 	</Layout>
@@ -172,13 +198,33 @@
 	asChild
 	play={async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
-		await expect(canvas.getByRole('link', { name: 'Manage' })).toBeVisible();
+		await expect(canvas.getByRole('link', { name: 'Edit' })).toHaveAttribute('href', '/@neon.test?edit');
+		await expect(canvas.queryByRole('link', { name: 'Manage' })).toBeNull();
 		await expect(canvas.queryByRole('button', { name: /^Follow/ })).toBeNull();
 		await expect(canvas.queryByRole('link', { name: 'Send inquiry' })).toBeNull();
 	}}
 >
-	{@render page(data(owner, undefined, true))}
+	{@render page(owned(false))}
 </Story>
+
+<Story
+	name="Editing your profile"
+	asChild
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		await expect(canvas.getByRole('textbox', { name: 'Name (required)' })).toHaveValue('Neon Tide');
+		await expect(canvas.getByRole('checkbox', { name: 'I play out as a DJ' })).toBeChecked();
+		await expect(canvas.getByRole('button', { name: 'Ask to be listed' })).toBeVisible();
+	}}
+>
+	{@render page(owned(true))}
+</Story>
+
+<Story name="Editing your profile on a phone" asChild globals={phone}>{@render page(owned(true))}</Story>
+
+<Story name="Your profile didn't save" asChild>{@render page(owned(true), { error: 'Add your name', values: { name: '', bio: 'Rolling techno' }, reauth: false })}</Story>
+
+<Story name="Sign in again to edit your profile" asChild>{@render page({ ...owned(false), signedOut: true })}</Story>
 
 <Story name="Follow failed" asChild>{@render page(data(fan, followState(12)), { error: "Following isn't available right now. Try again in a minute.", values: undefined, reauth: false })}</Story>
 

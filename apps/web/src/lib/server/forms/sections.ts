@@ -98,7 +98,7 @@ export function parseLocation(form: FormData, required: boolean, missing: string
 }
 
 /**
- * The basics every profile and page has (`computer.localnetwork.section.defs#basics`), from BasicsFields: name,
+ * The basics every profile and page has (`computer.localnetwork.section.defs#basics`), from a profile or page form: name,
  * pronouns, bio and links. The place and the avatar are parsed on their own (parseLocation, parseAvatar), since
  * pages treat them differently. `unnamed` is the error for a missing name.
  */
@@ -422,7 +422,7 @@ function locationValues(location: Location | undefined) {
 	} satisfies ProfileFormValues;
 }
 
-/** The basics as BasicsFields' values. */
+/** The basics as the profile form's values. */
 export function basicsToValues(basics: Omit<BasicsSection, 'avatar'>) {
 	return {
 		name: basics.name,
