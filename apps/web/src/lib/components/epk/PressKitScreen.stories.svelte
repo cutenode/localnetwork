@@ -26,7 +26,7 @@
 
 	const epk = neonKit('3kclubs', 'Clubs');
 
-	const screen = { name: 'Neon Tide', href: '/@neon.test', mixesHref: '/dashboard/profile', viewerDid: 'did:plc:neon' };
+	const screen = { name: 'Neon Tide', href: '/@neon.test', mixesHref: '/@me?edit', viewerDid: 'did:plc:neon' };
 
 	const editor = {
 		...screen,

@@ -148,6 +148,27 @@ const storybookProject = (
 
 const TUI_SCREENS = { element: '[data-tui-story]', motion: true };
 
+// A project of tests run in Node, with HappyView's modules (above), the tools' captures as Storybook gets them
+// (.storybook/captures.ts), so no test run encodes them (from cold, encoding them took ten seconds before a test that
+// imports one could start), and the Postgres data directory the test emulator starts from. Its tests run in a new order
+// inside each file too, under the same seed as the file order below.
+const serverProject = (test: NonNullable<TestProjectInlineConfiguration['test']>): TestProjectInlineConfiguration => ({
+	extends: './vite.config.ts',
+	plugins: [captures()],
+	resolve: { alias: HAPPYVIEW_MODULES },
+	test: {
+		environment: 'node',
+		sequence: { shuffle: true },
+		globalSetup: ['./src/lib/server/testing/pglite.setup.ts'],
+		...test
+	}
+});
+
+// Server tests whose work is all CPU, so they run out of time when the other projects' workers and browsers share the
+// machine: the HappyView record scripts' properties took at most 1.1 s each alone, and up to 3.5 s, some past the 5 s
+// timeout, in the full coverage run (LOC-1156). They run in a project of their own once the others are done.
+const ALONE = ['src/lib/server/happyview/record-scripts.test.ts'];
+
 // The most a module in the client build's shared group (below) may weigh, and our modules, which
 // the group takes with Lucide's icons.
 const SHARED_MODULE_SIZE = 4096;
@@ -343,25 +364,17 @@ export default defineConfig({
 			thresholds: { lines: 99.9, functions: 99.7, statements: 99.6, branches: 95.7 }
 		},
 		projects: [
+			serverProject({
+				name: 'server',
+				include: ['src/**/*.{test,spec}.ts', 'scripts/**/*.{test,spec}.ts', '*.test.ts'],
+				exclude: ['src/**/*.svelte.{test,spec}.ts', ...ALONE]
+			}),
+			// Vitest runs a higher group order after the lower ones finish, the integration tests last of all
+			// (`fileParallelism: false` puts them in a group after every numbered one).
+			serverProject({ name: 'server-alone', include: ALONE, sequence: { shuffle: true, groupOrder: 1 } }),
 			{
 				extends: './vite.config.ts',
-				// The tools' captures as Storybook gets them (.storybook/captures.ts), so no test run encodes them: from cold,
-				// encoding them took ten seconds before a test that imports one could start.
-				plugins: [captures()],
-				resolve: { alias: HAPPYVIEW_MODULES },
-				test: {
-					name: 'server',
-					environment: 'node',
-					// Its tests in a new order inside each file too, under the same seed as the file order above.
-					sequence: { shuffle: true },
-					include: ['src/**/*.{test,spec}.ts', 'scripts/**/*.{test,spec}.ts', '*.test.ts'],
-					globalSetup: ['./src/lib/server/testing/pglite.setup.ts'],
-					exclude: ['src/**/*.svelte.{test,spec}.ts']
-				}
-			},
-			{
-				extends: './vite.config.ts',
-				// As in the server project.
+				// As in serverProject.
 				plugins: [captures()],
 				// Pre-bundled up front so a test importing them doesn't trigger a mid-run reload.
 				optimizeDeps: { ...BROWSER_TEST_DEPS, include: ['zod', 'fast-check'] },

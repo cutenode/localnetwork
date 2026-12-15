@@ -502,7 +502,10 @@ test.describe('signed in', () => {
 		await expect(page.getByRole('button', { name: /^Follow/ })).toBeVisible();
 	});
 
-	test('staff take a DJ out of Find DJs, they ask to be listed again, and staff list them', async ({ page }) => {
+	test('staff take a DJ out of Find DJs, they ask to be listed again, and staff list them', async ({
+		page,
+		browser
+	}) => {
 		// The seed lists neon.test. Staff's Manage link on their profile goes to the listing, which takes them out.
 		await signIn(page, 'ada.test', 'ada-pass', '/@neon.test');
 		await hydrated(page);
@@ -519,14 +522,37 @@ test.describe('signed in', () => {
 		}).toPass({ timeout: 30_000 });
 		await signOut(page);
 
-		await signIn(page, 'neon.test', 'neon-pass', '/dashboard/profile');
-		await expect(page.getByRole('heading', { level: 1, name: 'Your profile' })).toBeVisible();
+		// They edit their profile in place, on its page.
+		await signIn(page, 'neon.test', 'neon-pass', '/@neon.test?edit');
+		await hydrated(page);
+		await expect(page.getByRole('textbox', { name: 'Name (required)' })).toHaveValue('Neon');
 		await expectAccessible(page);
-		await page.getByRole('checkbox', { name: 'Take inquiries' }).check();
-		await submit(page.getByRole('button', { name: 'Save profile' }));
-		await expect(page.getByText('Saved. Your profile shows the changes now.')).toBeVisible();
-		await page.getByRole('button', { name: 'Ask to be listed' }).click();
-		await expect(page.getByText('Sent to staff. Nothing needed from you.')).toBeVisible();
+		// The seed takes inquiries already, and Save stays off until something changes.
+		await expect(page.getByRole('checkbox', { name: 'Take inquiries' })).toBeChecked();
+		await page.getByLabel('Bio', { exact: true }).fill('Plays long techno sets in Berlin. Taking bookings again.');
+		await submit(page.getByRole('button', { name: 'Save', exact: true }));
+		await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+		await expect(page).toHaveURL('/@neon.test');
+		await expect(page.getByText('Plays long techno sets in Berlin. Taking bookings again.')).toBeVisible();
+
+		// Without scripts, onboarding's link lands on Find DJs in the editor's side column, and asking is a plain form post.
+		const noScripts = await browser.newContext({
+			javaScriptEnabled: false,
+			baseURL: new URL(page.url()).origin,
+			storageState: await page.context().storageState()
+		});
+
+		const plain = await noScripts.newPage();
+		await plain.goto('/@me?edit#menu');
+		await plain.getByRole('textbox', { name: 'Note to staff (optional)' }).fill('Back for the winter');
+		await plain.getByRole('button', { name: 'Ask to be listed' }).click();
+		await expect(plain.getByText('Sent to staff. Nothing needed from you.')).toBeVisible();
+		await noScripts.close();
+		// With scripts, the bar's menu asks where they stand when it opens.
+		await page.reload();
+		await hydrated(page);
+		await page.getByRole('button', { name: 'More for this page' }).click();
+		await expect(page.getByRole('link', { name: 'See your request' })).toBeVisible();
 		await signOut(page);
 
 		await signIn(page, 'ada.test', 'ada-pass', '/admin/requests?kind=list');
@@ -557,18 +583,31 @@ test.describe('signed in', () => {
 		await expect(page.getByRole('link', { name: 'Neon', exact: true })).toHaveAttribute('href', '/@neon.test');
 	});
 
-	test("a DJ's profile leads to its editor, and others get none", async ({ page, expectRefusals }) => {
+	test("a DJ's profile opens in edit mode for them, and for nobody else", async ({ page, expectRefusals }) => {
 		// The staff console turns the second account away.
 		expectRefusals(403);
 		await signIn(page, 'neon.test', 'neon-pass', '/@neon.test');
-		await page.getByRole('link', { name: 'Manage', exact: true }).click();
-		await expect(page).toHaveURL('/dashboard/profile');
-		await expect(page.getByRole('heading', { level: 1, name: 'Your profile' })).toBeVisible();
+		await hydrated(page);
+		await page.getByRole('link', { name: 'Edit', exact: true }).click();
+		await expect(page).toHaveURL('/@neon.test?edit');
+		await expect(page.getByRole('textbox', { name: 'Name (required)' })).toBeVisible();
+		// The old editor's address opens it too.
+		await page.goto('/dashboard/profile');
+		await expect(page).toHaveURL('/@neon.test?edit');
+		// A link inside the app to `/@me` keeps the field it points at, as onboarding's steps do.
+		await hydrated(page);
+		await page.evaluate(() => {
+			const link = Object.assign(document.createElement('a'), { href: '/@me?edit#bio' });
+			document.body.append(link);
+			link.click();
+		});
+		await expect(page).toHaveURL('/@neon.test?edit#bio');
 
 		await signOut(page);
 
 		await signIn(page, 'pat.test', 'pat-pass', '/@neon.test');
 		await expect(page.getByRole('link', { name: 'Manage', exact: true })).toHaveCount(0);
+		await expect(page.getByRole('region', { name: 'Edit this page' })).toHaveCount(0);
 		// The staff console turns non-staff away before any of its pages load.
 		const admin = await page.goto('/admin/requests');
 		expect(admin?.status()).toBe(403);
@@ -941,7 +980,7 @@ test.describe('keeps what people entered', () => {
 		const modular = page.locator('input[name="formats"][value="modular"]');
 		const fee = page.getByLabel('What this fee covers').first();
 
-		await beforeHydration(page, '/dashboard/profile', async () => {
+		await beforeHydration(page, '/@neon.test?edit', async () => {
 			await tagline.fill('Typed before the script loaded');
 			await bio.fill('A bio typed early');
 			await modular.locator('xpath=..').click();

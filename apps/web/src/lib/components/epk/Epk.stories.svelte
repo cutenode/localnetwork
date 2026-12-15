@@ -65,9 +65,9 @@
 </Story>
 
 <Story name="Form" asChild>
-	<EpkForm {values} photoBase={null} editHref="/dashboard/profile" submitLabel="Publish press kit" />
+	<EpkForm {values} photoBase={null} editHref="/@me?edit" submitLabel="Publish press kit" />
 </Story>
 
 <Story name="Form, nothing yet" asChild>
-	<EpkForm values={epkFormDefaults} photoBase={null} editHref="/dashboard/profile" submitLabel="Publish press kit" />
+	<EpkForm values={epkFormDefaults} photoBase={null} editHref="/@me?edit" submitLabel="Publish press kit" />
 </Story>

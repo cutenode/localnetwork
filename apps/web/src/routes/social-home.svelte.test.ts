@@ -174,7 +174,7 @@ describe('/ with the social home', () => {
 		await expect.element(page.getByText('Follow DJs and acts to see their shows here')).toBeVisible();
 		await expect
 			.element(page.getByRole('link', { name: 'Set your home city' }))
-			.toHaveAttribute('href', '/dashboard/profile');
+			.toHaveAttribute('href', '/@me?edit#where');
 	});
 
 	it('marks cancelled and moved events, and leaves out mixes for acts without one', async () => {

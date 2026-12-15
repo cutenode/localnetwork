@@ -2093,17 +2093,6 @@ const fromNow = (hours: number) => new Date(Date.now() + hours * HOUR).toISOStri
 let announced = 0;
 
 /**
- * The copies of its event a show still carries, which its record script requires. They're stale on purpose, a past
- * start in another city, so a listing that read them instead of the event would show nothing.
- */
-const STALE_COPY = {
-	name: 'Stale copy',
-	startsAt: '2026-01-01T00:00:00.000Z',
-	location: { city: 'Munich', country: 'DE', ...MUNICH },
-	createdAt: '2026-10-01T00:00:00.000Z'
-};
-
-/**
  * Delivers a calendar event like Jetstream would, by `did` with `fields` over valid defaults (each a day later than the
  * last, at `place`, Berlin by default), then the show announcing it under the same record key for `performer`, with
  * `show` over its defaults. Returns the show's URI and CID.
@@ -2126,7 +2115,7 @@ async function publishShow(
 		...fields
 	});
 
-	return ingest(hv, did, COLLECTION.show, rkey, { performer, event, ...STALE_COPY, ...show });
+	return ingest(hv, did, COLLECTION.show, rkey, { performer, event, createdAt: '2026-10-01T00:00:00.000Z', ...show });
 }
 
 let followed = 0;
@@ -2150,29 +2139,14 @@ async function publishFollow(hv: FakeHappyView, did: string, subject: string, fi
 const showNames = (page: ShowPage) => page.shows.map((show) => show.event.name);
 
 describe('show record script', () => {
-	it("keeps a DJ's own shows, with only what listings read, and lists them with their event", async () => {
+	it("keeps a DJ's own shows, with only their performer and event, and lists them with that event", async () => {
 		// The queries check listings again, so a probe shows what got stored at all.
 		const hv = new FakeHappyView(ROOT, { lexicons: [STORED] });
 		await listDj(hv, 'did:plc:dj', 'DJ');
 		const dj = profileOf('did:plc:dj');
 		const crew = await listListing(hv, 'act', 'Crew', { people: ['did:plc:dj'] });
 		const startsAt = fromNow(48);
-
-		const kept = await publishShow(
-			hv,
-			'did:plc:dj',
-			dj,
-			{ name: 'Tidal Hours', startsAt },
-			{
-				name: 'Tidal Hours',
-				startsAt,
-				venue: 'Halle Nord',
-				location: { city: 'Berlin', country: 'DE', ...BERLIN, street: 'Nordufer 1' },
-				status: 'community.lexicon.calendar.event#scheduled',
-				tickets: 'https://tickets.example/tidal',
-				description: 'Not copied'
-			}
-		);
+		const kept = await publishShow(hv, 'did:plc:dj', dj, { name: 'Tidal Hours', startsAt }, { name: 'Not copied' });
 
 		// Only the DJ announces their own shows: nobody's naming an act's listing is kept, the root's included.
 		const forCrew = await publishShow(hv, ROOT, crew, { name: 'Crew Night' });
@@ -2181,9 +2155,9 @@ describe('show record script', () => {
 		const rooted = await publishShow(hv, ROOT, profileOf(ROOT));
 		const elsewhere = await publishShow(hv, ROOT, `at://did:plc:stranger/${COLLECTION.listing}/3kcrew`);
 		const broken = await publishShow(hv, 'did:plc:dj', dj, {}, { event: 'at://did:plc:dj/x/y' });
-		const placeless = await publishShow(hv, 'did:plc:dj', dj, {}, { location: { city: 'Berlin' } });
-		const unmapped = await publishShow(hv, 'did:plc:dj', dj, {}, { location: { city: 'Berlin', country: 'DE' } });
-		const scripted = await publishShow(hv, 'did:plc:dj', dj, {}, { tickets: 'JavaScript:alert(1)' });
+		// The queries find a show's event by the show's record key, so it can't name another.
+		const other = await publishShow(hv, 'did:plc:dj', dj, {}, { event: kept });
+		const undated = await publishShow(hv, 'did:plc:dj', dj, {}, { createdAt: 1 });
 
 		const { shows } = await query<ShowPage>(hv, 'listShows', { limit: 1 });
 
@@ -2193,12 +2167,6 @@ describe('show record script', () => {
 				record: {
 					performer: dj,
 					event: { uri: kept.uri.replace(COLLECTION.show, CALENDAR_EVENT), cid: expect.any(String) },
-					name: 'Tidal Hours',
-					startsAt,
-					venue: 'Halle Nord',
-					location: { city: 'Berlin', country: 'DE', ...BERLIN },
-					status: 'community.lexicon.calendar.event#scheduled',
-					tickets: 'https://tickets.example/tidal',
 					createdAt: '2026-10-01T00:00:00.000Z'
 				},
 				event: expect.objectContaining({ name: 'Tidal Hours', startsAt, locations: [geo(BERLIN)] }),
@@ -2207,46 +2175,10 @@ describe('show record script', () => {
 		]);
 		expect(hv.logs).toEqual([
 			...[forCrew, faked, member, rooted, elsewhere].map(({ uri }) => `skipped ${uri}: not by its performer`),
-			`skipped ${broken.uri}: bad event`,
-			`skipped ${placeless.uri}: bad place`,
-			`skipped ${unmapped.uri}: bad place`
+			...[broken, other].map(({ uri }) => `skipped ${uri}: bad event`),
+			`skipped ${undated.uri}: bad createdAt`
 		]);
-		expect(await storedUris(hv, COLLECTION.show)).toEqual([{ uri: kept.uri }, { uri: scripted.uri }]);
-		// Only web links stay: listings make the ticket link clickable.
-		const [unsafe] = (await query<ShowPage>(hv, 'getShows', { uris: scripted.uri })).shows;
-		expect(unsafe.record).not.toHaveProperty('tickets');
-	});
-
-	it("keeps only times Postgres reads as instants, since one it can't read would fail every listing", async () => {
-		const hv = new FakeHappyView(ROOT);
-		await listDj(hv, 'did:plc:dj', 'DJ');
-		const dj = profileOf('did:plc:dj');
-		const year = new Date().getUTCFullYear() + 1;
-
-		const skipped = [];
-
-		for (const startsAt of [
-			`${year}-02-30T20:00:00Z`,
-			// A year a hundred divides is a leap year only when four hundred does too.
-			'2100-02-29T20:00:00Z',
-			'tomorrow',
-			`${year}-05-01T20:00:00`,
-			`${year}-05-01T24:00:00Z`
-		])
-			skipped.push(await publishShow(hv, 'did:plc:dj', dj, {}, { startsAt }));
-
-		const kept = await publishShow(
-			hv,
-			'did:plc:dj',
-			dj,
-			{},
-			{ startsAt: `${year}-05-01T20:00:00.5+02:00`, endsAt: 'late' }
-		);
-
-		expect(hv.logs).toEqual(skipped.map(({ uri }) => `skipped ${uri}: bad name or times`));
-		const { shows } = await query<ShowPage>(hv, 'listShows');
-		expect(shows.map((show) => show.uri)).toEqual([kept.uri]);
-		expect(shows[0].record).not.toHaveProperty('endsAt');
+		expect(await storedUris(hv, COLLECTION.show)).toEqual([{ uri: kept.uri }]);
 	});
 
 	it('reads a show from its calendar event as its author last wrote it', async () => {
@@ -2304,7 +2236,7 @@ describe('show record script', () => {
 		await ingest(hv, 'did:plc:dj', COLLECTION.show, '3weventless', {
 			performer: dj,
 			event: { uri: `at://did:plc:dj/${CALENDAR_EVENT}/3weventless`, cid: 'bafyreievent' },
-			...STALE_COPY
+			createdAt: '2026-10-01T00:00:00.000Z'
 		});
 
 		await publishShow(hv, 'did:plc:dj', dj, {
@@ -2727,7 +2659,7 @@ describe('large directories', () => {
 					rkey,
 					record: { name: `Show ${i}`, startsAt: fromNow(1 + i), locations: [geo(place)], createdAt }
 				},
-				{ did, collection: COLLECTION.show, rkey, record: { performer: profileOf(did), event, ...STALE_COPY } }
+				{ did, collection: COLLECTION.show, rkey, record: { performer: profileOf(did), event, createdAt } }
 			];
 		}).flat();
 

@@ -380,7 +380,7 @@ describe('database', () => {
 		expect(account.spacesCapable).toBe(1);
 	});
 
-	it('names performers on threads and press kit views, and keeps no per-project tables or columns', async () => {
+	it('names performers on threads, and keeps no per-project tables or columns and no press kit view receipts', async () => {
 		db = await openDatabase(':memory:');
 
 		const columns = async (table: string) =>
@@ -389,9 +389,9 @@ describe('database', () => {
 			);
 
 		expect(await columns('booking_thread')).toContain('performer_uri');
-		expect(await columns('epk_view')).toContain('performer_uri');
 		expect((await columns('request')).filter((name) => name.includes('project'))).toEqual([]);
 		expect(await columns('project_details')).toEqual([]);
+		expect(await columns('epk_view')).toEqual([]);
 	});
 
 	it('parses JSON defensively', () => {

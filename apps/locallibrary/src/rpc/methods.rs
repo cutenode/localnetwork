@@ -757,7 +757,9 @@ fn build() -> Registry {
     .destructive();
 
     // Exports, health and history.
-    r.immediate("export", |c, req| Ok(api::export_playlist(c.existing()?.as_ref(), &req, c.ctx)?))
+    // The whole library, a playlist (`playlist`) or a history list (`history`): the CLI's
+    // `library export`, `playlist export` and `plays export`, scoped by its params.
+    r.immediate("library.export", |c, req| Ok(api::export_playlist(c.existing()?.as_ref(), &req, c.ctx)?))
         .long()
         .keeps_cache()
         .writes_to("output");
@@ -854,13 +856,13 @@ fn build() -> Registry {
     }
 
     // Sets, in the store's `sets.json` (written at once), and the sessions they're made from.
-    r.read("sets.list", |c, req| c.or_empty(|s| api::sets_list(s, &req))).quick();
+    r.read("sets.list", |c, req| Ok(api::sets_list(c.existing()?.as_ref(), &req)?)).quick();
     r.read("sets.get", |c, req| Ok(api::set_get(&c.to_read()?, &req)?)).quick();
     r.immediate("sets.new", |c, req| Ok(api::set_new(&c.store()?, &req, c.ctx)?)).long().keeps_cache();
     r.immediate("sets.edit", |c, req| Ok(api::set_edit(&c.store()?, &req, c.ctx)?)).long().keeps_cache();
     r.immediate("sets.delete", |c, req| Ok(api::set_delete(&c.to_read()?, &req)?)).destructive().keeps_cache();
     r.immediate("sets.export", |c, req| Ok(api::set_export(&c.to_read()?, &req)?)).keeps_cache().writes_to("output");
-    r.read("sets.played", |c, req| c.or_empty(|s| api::track_plays(s, &req))).quick();
+    r.read("sets.played", |c, req| Ok(api::track_plays(c.existing()?.as_ref(), &req)?)).quick();
     r.plan("sets.playlist.plan", |c, req| Ok(api::set_playlist_plan(&c.to_read()?, &req, c.ctx)?));
     r.apply("sets.playlist.apply", PlanStore::None, |c, req| Ok(api::set_playlist_apply(&c.to_read()?, &req, c.ctx)?));
     r.read("sets.suggest", |c, req| Ok(api::sets_suggest(c.existing()?.as_ref(), &req, c.ctx)?)).long();

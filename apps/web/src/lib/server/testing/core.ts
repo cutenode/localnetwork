@@ -19,7 +19,6 @@ import { BookingService } from '../services/bookings';
 import { DjService } from '../services/dj';
 import { DjListings } from '../services/dj-listings';
 import { EpkService } from '../services/epk';
-import { EpkViews } from '../services/epk-views';
 import { FollowService } from '../services/follows';
 import { HeldRecords } from '../services/held-records';
 import { performerListingSource } from '../services/performer-index';
@@ -203,7 +202,6 @@ export async function createTestServices(
 		throw new Error(`no such handle ${identifier}`);
 	});
 
-	const epkViews = new EpkViews(core, epks, 90);
 	const shows = new ShowService(core, performerRegistry, directory, indexedRepo, 0);
 	const bookingDetails = new BookingDetailsService(core, performerRegistry);
 
@@ -315,7 +313,6 @@ export async function createTestServices(
 		tracklists,
 		supports,
 		epks,
-		epkViews,
 		shows,
 		bookingDetails,
 		follows,

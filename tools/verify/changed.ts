@@ -19,7 +19,7 @@ export const picks = (files: string[], scripts: Scripts = SCRIPTS) =>
 		return file === undefined ? [] : [{ command, file }];
 	});
 
-const git = (cwd: string, ...args: string[]) => spawnSync('git', args, { cwd, encoding: 'utf8' });
+const git = (cwd: string, ...args: string[]) => spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 1 << 28 });
 
 /** What the branch changes from origin/main, and the working tree on top of it (new files too), from `cwd`, the root. */
 export const changedFiles = (cwd: string): Changed => {

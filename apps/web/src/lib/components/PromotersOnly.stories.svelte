@@ -12,7 +12,7 @@
 	name="Inquiry"
 	args={{ title: 'Only promoters send inquiries' }}
 	play={async ({ canvasElement }) => {
-		await expect(within(canvasElement).getByRole('link', { name: 'Edit your profile' })).toHaveAttribute('href', '/dashboard/profile#section-promoter');
+		await expect(within(canvasElement).getByRole('link', { name: 'Edit your profile' })).toHaveAttribute('href', '/@me?edit#section-promoter');
 	}}
 />
 

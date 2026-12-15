@@ -12,7 +12,7 @@ import report from './captures/locallibrary/report.png?enhanced&w=2560;1600;960'
 import reportPhone from './captures/locallibrary/report-phone.png?enhanced';
 import snapshots from './captures/locallibrary/snapshots.png?enhanced&w=2560;1600;960';
 import snapshotsPhone from './captures/locallibrary/snapshots-phone.png?enhanced';
-import { changelogEntry, loadDocs } from './docs.ts';
+import { changelogEntry, docSection, loadDocs } from './docs.ts';
 // Written by locallibrary, which signs in as https://<host>/oauth-client-metadata.json:
 //   locallibrary account client-metadata -o apps/web/src/lib/tools/locallibrary/oauth-client-metadata.json
 import clientMetadata from './locallibrary/oauth-client-metadata.json?raw';
@@ -39,6 +39,12 @@ const docs = loadDocs(
 
 // The install guide, with its Platforms section and how to update and uninstall.
 const guide = '/tools/locallibrary/docs/install';
+
+// The README's safety list, which the page shows as it stands, so there's one copy to keep right. loadDocs puts the
+// README first.
+const SAFETY = 'Is it safe?';
+
+const [readme] = docs;
 
 export const locallibrary: Tool = {
 	id: 'locallibrary',
@@ -168,6 +174,7 @@ export const locallibrary: Tool = {
 	},
 	status: 'Free. No download yet: you build it from source on a Mac.',
 	sections: [
+		{ title: SAFETY, markdown: docSection(readme.markdown, SAFETY, readme.path) },
 		{
 			title: 'Signing in',
 			markdown: `locallibrary signs in with your Atmosphere account, the one you use for Bluesky and other AT Protocol apps. You sign in on your account's own server, in your browser, so locallibrary never sees your password.
