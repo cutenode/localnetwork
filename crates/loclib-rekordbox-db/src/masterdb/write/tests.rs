@@ -604,13 +604,13 @@ fn empty_wal_files_are_no_changes() {
 }
 
 /// What in the database says sync is (or was) on refuses the write; the storage service rekordbox
-/// names even without sync doesn't.
+/// names, and the cloud agent's row it writes, even without sync don't.
 #[test]
 fn cloud_library_sync_in_the_database_refuses() {
     for (what, sql) in [
         ("usn", "UPDATE djmdContent SET usn = 5 WHERE ID = '4'"),
         ("synced", "UPDATE djmdPlaylist SET rb_local_synced = 1 WHERE ID = '10'"),
-        ("cloud agent", "INSERT INTO cloudAgentRegistry (ID, int_1) VALUES ('x', 1)"),
+        ("cloud agent", "INSERT INTO cloudAgentRegistry (ID, usn) VALUES ('x', 1)"),
         ("last count", "INSERT INTO agentRegistry (registry_id, int_1) VALUES ('lastUpdateCount', 7)"),
         ("last synced", "INSERT INTO agentRegistry (registry_id, str_1) VALUES ('lastSyncTime', '2026-11-01')"),
     ] {
@@ -628,7 +628,8 @@ fn cloud_library_sync_in_the_database_refuses() {
     f.exec(&format!(
         "INSERT INTO agentRegistry (registry_id) VALUES ('lastSyncTime');
          CREATE TABLE djmdCloudProperty (ID VARCHAR(255) PRIMARY KEY, Reserved1 TEXT, Reserved2 TEXT, {});
-         INSERT INTO djmdCloudProperty (ID, Reserved1, Reserved2) VALUES ('1', 'SyncService', 'Dropbox');",
+         INSERT INTO djmdCloudProperty (ID, Reserved1, Reserved2) VALUES ('1', 'SyncService', 'Dropbox');
+         INSERT INTO cloudAgentRegistry (ID, int_1) VALUES ('djmdSongTagList', 0);",
         crate::test_util::STATS
     ));
     write(&Lib::new(&f, false).target, |e| e.set_cues(TRACK, &[])).unwrap();

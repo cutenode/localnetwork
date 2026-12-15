@@ -2,11 +2,12 @@
 //! does not being able to tell.
 //!
 //! In a library sync was never on (rekordbox 7.2.18, 15,814 rows), `usn` is NULL on every row,
-//! `rb_local_synced` is 0, `cloudAgentRegistry` is empty, `agentRegistry` has no
-//! `lastUpdateCount` (DJCrate #229 sees it once sync is on) nor a `lastSyncTime` holding a time,
-//! and the agent's log says `sync mode: standalone => standalone` each time it starts.
-//! `djmdCloudProperty` names a storage service (`SyncService` `Dropbox`) even then, so it says
-//! nothing either way.
+//! `rb_local_synced` is 0, `agentRegistry` has no `lastUpdateCount` (DJCrate #229 sees it once
+//! sync is on) nor a `lastSyncTime` holding a time, and the agent's log says
+//! `sync mode: standalone => standalone` each time it starts. `djmdCloudProperty` names a storage
+//! service (`SyncService` `Dropbox`) even then, and the agent (3.3.0) writes a
+//! `cloudAgentRegistry` row (`djmdSongTagList`, `[]`, never synced) even then, so neither says
+//! anything either way: that row's `usn` and `rb_local_synced` are what would.
 //!
 //! The log speaks only for the agent's last run, and only while it's as new as the collection.
 //! Each run starts the log with a banner (`rekordboxAgent/3.1.4 (darwin_arm64; 27.0.0)`) and then
@@ -45,11 +46,6 @@ pub fn sync_on(conn: &Connection, agent_log: Option<&Path>, master: &Path) -> Re
         if any(conn, &synced).map_err(sql)? {
             return Ok(Some(on(&format!("rows in {table} are marked synced"))));
         }
-    }
-    if has_table(conn, "cloudAgentRegistry").map_err(sql)?
-        && any(conn, "SELECT 1 FROM cloudAgentRegistry LIMIT 1").map_err(sql)?
-    {
-        return Ok(Some(on("the cloud agent keeps state in cloudAgentRegistry")));
     }
     if tables_with(conn, "registry_id").map_err(sql)?.iter().any(|t| t == "agentRegistry") {
         if any(conn, "SELECT 1 FROM agentRegistry WHERE registry_id = 'lastUpdateCount'").map_err(sql)? {
@@ -103,10 +99,6 @@ pub fn sync_on_at(path: &Path, key: &str, agent_log: Option<&Path>) -> Result<Op
     let dir = crate::scratch::folder()?;
     let (db, _) = super::super::open_copy(path, key, &dir, false)?;
     sync_on(&db.conn, agent_log, path)
-}
-
-fn has_table(conn: &Connection, name: &str) -> rusqlite::Result<bool> {
-    conn.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1")?.exists([name])
 }
 
 fn any(conn: &Connection, sql: &str) -> rusqlite::Result<bool> {

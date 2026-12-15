@@ -197,10 +197,12 @@ fn prop_sync_is_off_only_when_everything_says_so(tc: TestCase) {
         "",
         "UPDATE djmdCue SET usn = 5 WHERE ID = 'c1'",
         "UPDATE djmdPlaylist SET rb_local_synced = 1 WHERE ID = '10'",
-        "INSERT INTO cloudAgentRegistry (ID, int_1) VALUES ('x', 1)",
+        "INSERT INTO cloudAgentRegistry (ID, usn) VALUES ('x', 1)",
         "INSERT INTO agentRegistry (registry_id, int_1) VALUES ('lastUpdateCount', 7)",
         "INSERT INTO agentRegistry (registry_id, str_1) VALUES ('lastSyncTime', '2026-11-01')",
+        // What rekordbox writes without sync too.
         "INSERT INTO agentRegistry (registry_id) VALUES ('lastSyncTime')",
+        "INSERT INTO cloudAgentRegistry (ID, int_1) VALUES ('djmdSongTagList', 0)",
     ];
     // Half the collections hint at nothing, so the log decides often enough.
     let mark = if tc.draw(gs::booleans()) { 0 } else { tc.draw(gs::integers::<usize>().max_value(marks.len() - 1)) };
@@ -243,7 +245,7 @@ fn prop_sync_is_off_only_when_everything_says_so(tc: TestCase) {
         "none" => None,
         mode => Some(mode),
     };
-    let marked = mark != 0 && mark != marks.len() - 1;
+    let marked = mark != 0 && mark < marks.len() - 2;
     let off = !marked && !missing && !gone && !stale && said == Some("standalone");
     let why = sync_on_at(&lib.target.master_db, DEFAULT_KEY, given.as_deref()).unwrap();
     assert_eq!(why.is_none(), off, "{why:?}");

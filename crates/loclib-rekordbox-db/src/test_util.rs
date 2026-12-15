@@ -256,8 +256,8 @@ pub fn library() -> Fixture {
 pub const UPDATE_COUNT: i64 = 74383;
 
 /// [`library`] with what a write of cues reads and writes besides, as rekordbox 7 has it:
-/// `contentCue` (empty: no track's list is written yet), `cloudAgentRegistry` (empty: Cloud
-/// Library Sync is off), `djmdContent.CueUpdated`, the cues' `ContentUUID`s, and a few rows
+/// `contentCue` (empty: no track's list is written yet), `cloudAgentRegistry` (empty, as
+/// before the agent writes its row), `djmdContent.CueUpdated`, the cues' `ContentUUID`s, and a few rows
 /// stamped below [`UPDATE_COUNT`].
 pub fn writable() -> Fixture {
     let f = library();
