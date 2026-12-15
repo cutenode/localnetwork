@@ -955,3 +955,20 @@ fn prop_what_an_analyzer_put_in_is_marked(tc: hegel::TestCase) {
         }
     }
 }
+
+/// A message too long for the status row takes rows of its own just above it, so it covers none of
+/// the deck: the "mixes into" panel was drawn over where the strip is in other views.
+#[test]
+fn a_long_message_covers_none_of_the_deck() {
+    let (mut app, _dir) = on_deck();
+    app.deck_layout = true;
+    let (w, h) = (100, 30);
+    let said = format!("{} end", "word ".repeat(30));
+    app.toast(said, crate::tui::app::Level::Error);
+    let s = screen(&mut app, w, h);
+    let rows: Vec<&str> = s.lines().collect();
+    let theirs: Vec<usize> = (0..rows.len()).filter(|&i| rows[i].contains("word")).collect();
+    // Two rows hold the message, the last just above the status row and the keys row.
+    assert_eq!(theirs, vec![h as usize - 4, h as usize - 3], "{s}");
+    assert!(rows[h as usize - 3].contains("end"), "{s}");
+}

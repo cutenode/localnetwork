@@ -56,7 +56,16 @@ use {
 };
 
 pub fn draw(f: &mut Frame, app: &mut App) {
+    // Messages too long for the status row take rows of their own, so they cover nothing: the
+    // footer says how much of the status row they'd have, and that decides.
     let shell = Shell::of(f.area());
+    let footer = Footer::of(app, shell.footer.width);
+    let message = footer.room(shell.status());
+    let toasts = match shell.density == Density::DeckOnly || app.help || app.show_log {
+        true => Toasts::None,
+        false => toasts(app, shell.footer.width, message),
+    };
+    let shell = Shell::with_messages(f.area(), toasts.rows());
     // Panes register where they are as they're drawn; hidden ones mustn't catch clicks.
     let a = &mut app.areas;
     a.density = shell.density;
@@ -105,10 +114,8 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         }
         false => over,
     };
-    let footer = Footer::of(app, shell.footer.width);
     app.areas.hints.extend(footer.hint_areas(shell.footer));
     f.render_widget(&footer, shell.footer);
-    let message = footer.room(shell.status());
     // The cursor goes on the row with focus, or on the view's tab where the view doesn't say which
     // row that is; not under what's over the view, which has the focus then.
     let covered = app.modal.is_some() || app.deck.outputs.is_some() || app.keys.is_some() || app.help || app.show_log;
@@ -134,8 +141,8 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         draw_help(f, app, over);
     } else if app.show_log {
         draw_log(f, app, over);
-    } else if shell.density != Density::DeckOnly {
-        draw_toasts(f, app, over, message);
+    } else {
+        draw_toasts(f, toasts, message, shell.messages);
     }
     app.transitions.follow(shown(app), shell.body.union(shell.strip));
     // The overview's where this frame drew it, the deck's or the strip's: none, none washed.

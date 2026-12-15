@@ -412,26 +412,39 @@ fn the_header_names_who_is_signed_in() {
     assert!(!rows(&s)[38].contains('@'), "{s}");
 }
 
-/// The latest message goes on the status line. One too long, or more than one, goes over the
-/// view just above the deck, and a dialog keeps it to the status line.
+/// The latest message goes on the status line. One too long, or more than one, takes rows of its
+/// own between the deck and the status line, which the view gives up, so it covers nothing; a
+/// dialog keeps it to the status line.
 #[test]
 fn messages_stay_off_the_deck() {
     let (mut app, _dir) = playing(TrackAnalysis { preview: Some(wave(400)), ..Default::default() });
-    let shell = Shell::of(Rect::new(0, 0, 80, 24));
+    let area = Rect::new(0, 0, 80, 24);
+    let shell = Shell::of(area);
     app.toast("saved", Level::Info);
     let buf = drawn(&mut app, 80, 24);
     assert!(text_of(&buf, shell.status())[0].contains("saved"));
 
     app.toast("word ".repeat(30), Level::Info);
     let buf = drawn(&mut app, 80, 24);
-    let text = text_of(&buf, Rect::new(0, 0, 80, shell.strip.y)).join("\n");
+    let kept = Shell::with_messages(area, 2);
+    assert_eq!((kept.messages.height, kept.footer, kept.body.height), (2, shell.footer, shell.body.height - 2));
+    let text = text_of(&buf, kept.messages).join("\n");
     assert!(text.contains("word word"), "{text}");
-    assert!(!text_of(&buf, shell.strip).join("").contains("word"));
+    assert!(!text_of(&buf, Rect::new(0, 0, 80, kept.messages.y)).join("").contains("word"));
+    assert_eq!(text_of(&buf, kept.strip)[0].trim_end(), text_of(&drawn_quiet(&mut app), shell.strip)[0].trim_end());
 
     app.modal = Some(Modal::Ask("Sure?".into(), Box::new(|_: &mut App| {})));
     let buf = drawn(&mut app, 80, 24);
     let line = text_of(&buf, shell.status())[0].clone();
     assert!(line.contains("word") && !text_of(&buf, shell.strip).join("").contains("word"), "{line}");
+}
+
+/// `app` drawn 80 by 24 with no message.
+fn drawn_quiet(app: &mut App) -> Buffer {
+    let toast = app.toast.take();
+    let buf = drawn(app, 80, 24);
+    app.toast = toast;
+    buf
 }
 
 /// The library as the room runs out: a pane collapses to its title and comes back with focus, the

@@ -55,28 +55,37 @@ pub(super) struct Shell {
     /// What the view draws in. With only the deck, what's left under it.
     pub body: Rect,
     pub strip: Rect,
+    /// Messages too long for the status row, between the deck and it: empty when there are none.
+    pub messages: Rect,
     /// The status row and the keys row.
     pub footer: Rect,
 }
 
 impl Shell {
     pub fn of(area: Rect) -> Shell {
+        Shell::with_messages(area, 0)
+    }
+
+    /// [`Shell::of`] with `messages` rows kept for messages, at most a third of the screen: the
+    /// view gives them up, so they cover nothing. With only the deck there's no room for them.
+    pub fn with_messages(area: Rect, messages: u16) -> Shell {
         let density = Density::of(area.width, area.height);
         if density == Density::DeckOnly {
             let strip_h = STRIP.min(area.height.saturating_sub(1)).max(1);
             let [strip, body] = Layout::vertical([Constraint::Length(strip_h), Constraint::Min(0)]).areas(area);
             let none = Rect::default();
-            return Shell { density, header: none, body, strip, footer: none };
+            return Shell { density, header: none, body, strip, messages: none, footer: none };
         }
         let strip_h = if density == Density::Full { STRIP_FULL } else { STRIP };
-        let [header, body, strip, footer] = Layout::vertical([
+        let [header, body, strip, messages, footer] = Layout::vertical([
             Constraint::Length(1),
             Constraint::Min(0),
             Constraint::Length(strip_h),
+            Constraint::Length(messages.min(area.height / 3)),
             Constraint::Length(2),
         ])
         .areas(area);
-        Shell { density, header, body, strip, footer }
+        Shell { density, header, body, strip, messages, footer }
     }
 
     /// Where popups go: anywhere above the deck, or with only the deck, what's left under it.
