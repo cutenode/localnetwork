@@ -1,0 +1,59 @@
+name: Web browser image mirror
+
+# Copies the image the stories' browser runs in (apps/web/.storybook/screens-browser.json) from Microsoft's registry to
+# GitHub's, by digest, and CI and every machine pull it from there (LOC-1513). It runs when a push to this repository
+# changes the pin, on any branch, so a pull request that changes it finds its image copied. Pull requests never run it,
+# so a fork's can't write packages.
+on:
+  push:
+    paths:
+      - apps/web/.storybook/screens-browser.json
+      - .github/workflows/web-browser-mirror.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Explicitly bash, which turns pipefail on.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  copy:
+    name: Copy the pinned image to ghcr.io
+    # A fork's copy of this workflow has no write access to cutenode's packages.
+    if: github.repository == 'cutenode/localnetwork'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write # pushes the copy to ghcr.io/cutenode
+    env:
+      PIN: apps/web/.storybook/screens-browser.json
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # skopeo comes with the runner. --all copies the index with every platform in it (CI's amd64, a Mac's arm64),
+      # and --preserve-digests refuses a copy that would change the digest the pin names.
+      - name: Copy
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          skopeo --version
+          source=$(jq -er .source "$PIN")
+          digest=$(jq -er .digest "$PIN")
+          mirror=$(jq -er .mirror "$PIN")
+          skopeo login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GITHUB_TOKEN"
+          skopeo copy --all --preserve-digests "docker://${source%:*}@$digest" "docker://$mirror:${source##*:}"
+      # CI's jobs and every machine pull it without signing in.
+      - name: Check it pulls without signing in
+        run: |
+          image="$(jq -er .mirror "$PIN")@$(jq -er .digest "$PIN")"
+          skopeo inspect --raw --no-creds "docker://$image" > /dev/null ||
+            { echo "::error::$image needs signing in to pull; make the package public in its settings"; exit 1; }

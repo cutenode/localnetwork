@@ -560,6 +560,11 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 			modified('apps/web/.storybook/screens-browser.ts'),
 			[...WEB_CODE, 'mix_report', POLICY]
 		],
+		[
+			"the stories' browser image, which only the stories pull",
+			modified('apps/web/.storybook/screens-browser.json'),
+			['web_verify', 'web_integration', POLICY]
+		],
 		["the stories' encoded captures", modified('apps/web/.storybook/captures.ts'), [...WEB_CODE, 'mix_report', POLICY]],
 		['the rest of Storybook', modified('apps/web/.storybook/preview.ts'), ['web_verify', 'web_integration', POLICY]],
 		[
