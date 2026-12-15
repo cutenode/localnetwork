@@ -482,3 +482,28 @@ fn signing_in_looks_for_the_accounts_keys() {
     let read = |a: &App| a.log.iter().any(|(m, ..)| m.starts_with("your published keys couldn't be read: "));
     wait(&mut app, read);
 }
+
+/// Copied, the link isn't shown: it's said where it went.
+#[test]
+fn a_copied_link_says_so() {
+    let (mut app, _dir) = blank(View::Profile);
+    copy_link(&mut app, "https://pds.example/authorize".into(), Ok(()));
+    assert!(app.modal.is_none());
+    assert_eq!(last_message(&app), "copied the sign-in link: paste it into just one browser");
+}
+
+/// With the session ended, the key signs the same account in again at once, with its own client
+/// document: here one that can't be used, which is said.
+#[test]
+fn the_key_signs_an_ended_session_in_again() {
+    let (mut app, _dir) = blank(View::Profile);
+    let mut a = signed_in("2020-01-01T00:00:00Z");
+    a.client = Client::Hosted { client_id: "https://localhost/again.json".into() };
+    app.profile.account.info = Some(a);
+    super::press(&mut app);
+    assert!(app.modal.is_none(), "no question first");
+    assert!(matches!(app.profile.account.sign_in, Some(SignIn::Starting(_))));
+    wait(&mut app, |a| !a.profile.account.busy());
+    let said = "the client document at https://localhost/again.json can't be used";
+    assert!(app.log.iter().any(|(m, level, _)| m.contains(said) && *level == Level::Error), "{:?}", app.log);
+}

@@ -192,3 +192,30 @@ fn prop_a_missing_opener_is_named(tc: hegel::TestCase) {
         other => panic!("{other:?}"),
     }
 }
+
+/// The link is piped into the system's clipboard program, which has to take it all and succeed;
+/// one that fails, or isn't there, is an error naming it. Only `https:` addresses are copied.
+#[cfg(unix)]
+#[test]
+fn a_link_is_piped_to_the_clipboard_program() {
+    use std::process::Command;
+    let mut fake = FakeTools::new();
+    // SAFETY: as above.
+    unsafe { std::env::remove_var("WAYLAND_DISPLAY") };
+    let (program, args): (&str, &[&str]) =
+        if cfg!(target_os = "macos") { ("pbcopy", &[]) } else { ("xclip", &["-selection", "clipboard"]) };
+    let url = "https://bsky.social/oauth/authorize?a=1";
+    fake.answer(program, args, "");
+    copy_url(url).unwrap();
+    let ran = fake.calls();
+    assert_eq!((ran[0].program.as_str(), ran[0].input.as_deref()), (program, Some(format!("{url}\n").as_str())));
+    assert!(copy_url("http://bsky.social/").is_err(), "only https:// addresses");
+    assert_eq!(fake.calls().len(), 1, "nothing run for a refused address");
+
+    let mut fake = FakeTools::new();
+    fake.refuse(program, args, "no display");
+    let e = copy_url(url).unwrap_err().to_string();
+    assert!(e.contains(program) && e.contains("exit status: 1"), "{e}");
+    let e = pipe(Command::new("no-such-clipboard-program"), url).unwrap_err();
+    assert!(e.to_string().contains("no-such-clipboard-program"), "{e}");
+}
