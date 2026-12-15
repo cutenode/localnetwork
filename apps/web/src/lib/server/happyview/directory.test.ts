@@ -1787,6 +1787,106 @@ describe('searchPerformers', () => {
 	});
 });
 
+describe('city points', () => {
+	const BRANDENBURG = { locality: 'Potsdam', region: 'Brandenburg', country: 'DE' };
+
+	/** Delivers `did`'s point for the city at `place`, at Potsdam's coordinates unless `geo` says otherwise. */
+	const cityPoint = (hv: FakeHappyView, did: string, rkey: string, place: JsonObject, geo?: JsonObject) =>
+		ingest(hv, did, COLLECTION.city, rkey, {
+			address: place,
+			geo: geo ?? { latitude: '52.3906', longitude: '13.0645' },
+			source: 'geonames',
+			createdAt: '2026-01-01T00:00:00.000Z'
+		});
+
+	/**
+	 * A directory with the root's points for Potsdam, Brandenburg, for Teltow with no region (at Potsdam's), and for a
+	 * Neustadt in Hesse and in Saxony (at Munich's and Hamburg's), and a stranger's point for Hamburg at Berlin's.
+	 */
+	async function directory() {
+		const hv = new FakeHappyView(ROOT);
+		await cityPoint(hv, ROOT, 'potsdam', BRANDENBURG);
+		await cityPoint(hv, ROOT, 'teltow', { locality: 'Teltow', country: 'DE' });
+		await cityPoint(
+			hv,
+			ROOT,
+			'neustadt-he',
+			{ locality: 'Neustadt', region: 'Hesse', country: 'DE' },
+			{ latitude: '48.1351', longitude: '11.582' }
+		);
+		await cityPoint(
+			hv,
+			ROOT,
+			'neustadt-sn',
+			{ locality: 'Neustadt', region: 'Saxony', country: 'DE' },
+			{ latitude: '53.551', longitude: '9.993' }
+		);
+		await cityPoint(
+			hv,
+			'did:plc:stranger',
+			'hamburg',
+			{ locality: 'Hamburg', country: 'DE' },
+			{ latitude: '52.52', longitude: '13.405' }
+		);
+
+		return hv;
+	}
+
+	it("measures a DJ without coordinates from the root's point for their city", async () => {
+		const hv = await directory();
+		// ASCII case aside, the same city, region and country.
+		await listPerformer(hv, { name: 'Potsdam', location: { city: 'potsdam', region: 'BRANDENBURG', country: 'de' } });
+		// A profile's own coordinates come first.
+		await listPerformer(hv, {
+			name: 'Own',
+			location: { city: 'Potsdam', region: 'Brandenburg', country: 'DE', ...BERLIN }
+		});
+		await listPerformer(hv, { name: 'Other Region', location: { city: 'Potsdam', region: 'Bavaria', country: 'DE' } });
+		await listPerformer(hv, { name: 'Neustadt Hesse', location: { city: 'Neustadt', region: 'Hesse', country: 'DE' } });
+		await listPerformer(hv, { name: 'Teltow', location: { city: 'Teltow', country: 'DE' } });
+		await listPerformer(hv, { name: 'Hamburg', location: { city: 'Hamburg', country: 'DE' } });
+
+		const near = await query<PerformerPage>(hv, 'searchPerformers', { ...BERLIN, radiusKm: 700, sort: 'name' });
+
+		expect(near.performers.map((found) => [nameOf(found), distanceOf(found)])).toEqual([
+			['Neustadt Hesse', 504_416],
+			['Own', 0],
+			['Potsdam', 27_191],
+			['Teltow', 27_191]
+		]);
+	});
+
+	it('gives a city typed with no region only a point with no region', async () => {
+		const hv = await directory();
+		// Brandenburg has a Potsdam, and Hesse and Saxony a Neustadt, but neither has a point without a region.
+		await listPerformer(hv, { name: 'Potsdam', location: { city: 'Potsdam', country: 'DE' } });
+		await listPerformer(hv, { name: 'Neustadt', location: { city: 'Neustadt', country: 'DE' } });
+		await listPerformer(hv, { name: 'Teltow', location: { city: 'Teltow', country: 'DE' } });
+
+		const near = await query<PerformerPage>(hv, 'searchPerformers', { ...BERLIN, radiusKm: 700, sort: 'name' });
+
+		expect(near.performers.map((found) => [nameOf(found), distanceOf(found)])).toEqual([['Teltow', 27_191]]);
+	});
+
+	it("scores a DJ's distance from the root's point for their city", async () => {
+		const hv = await directory();
+		await listPerformer(hv, { name: 'Potsdam', location: { city: 'Potsdam', region: 'Brandenburg', country: 'DE' } });
+		await listPerformer(hv, { name: 'Hamburg', location: { city: 'Hamburg', country: 'DE' } });
+
+		const { matches } = await query<{ matches: Match[] }>(hv, 'matchPerformers', {
+			...BERLIN,
+			radiusKm: 50,
+			includeOutOfRange: true
+		});
+
+		expect(matches.map((match) => [nameOf(match.performer), distanceOf(match.performer)])).toEqual([
+			['Potsdam', 27_191],
+			['Hamburg', undefined]
+		]);
+		expect(matches[1]).toMatchObject({ warnings: [{ code: 'locationUnknown' }] });
+	});
+});
+
 describe('matchPerformers', () => {
 	/** The candidate the scoring tests start from. */
 	const candidate: JsonObject = {
