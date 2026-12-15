@@ -345,6 +345,44 @@ fn a_step_is_clicked() {
     assert_eq!(app.prepare.selected(), sync_at, "under the last, nothing");
 }
 
+/// After every frame the terminal's cursor, still hidden, is at the start of the step selected,
+/// as the list scrolls: a screen reader reads the line the cursor is on. A dialog over the view
+/// keeps it off the rows.
+#[test]
+fn the_cursor_is_on_the_step_selected() {
+    for (w, h) in [(80, 24), (160, 45)] {
+        let (mut app, _dir) = blank(View::Prepare);
+        let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(w, h)).unwrap();
+        // Where the status row's last change left it.
+        terminal.set_cursor_position((w - 1, h - 2)).unwrap();
+        for (i, step) in STEPS.iter().enumerate() {
+            if i > 0 {
+                press(&mut app, "j");
+            }
+            super::super::draw_frame(&mut terminal, &mut app).unwrap();
+            let (backend, r) = (terminal.backend(), app.areas.prepare);
+            let at = backend.cursor_position();
+            let line: String = (at.x..w).map(|x| backend.buffer()[(x, at.y)].symbol()).collect();
+            assert!(!backend.cursor_visible(), "{w}x{h}");
+            assert!(
+                (at.x, r.contains(at)) == (r.x + 1, true),
+                "{w}x{h} {}: off the list, {at:?} in {r:?}\n{backend}",
+                step.label
+            );
+            assert!(
+                line.starts_with(icons::SELECTED.get()),
+                "{w}x{h} {}: not on the selected row, {line}\n{backend}",
+                step.label
+            );
+            let label: String = line.chars().skip(1 + GROUP).collect();
+            assert!(label.starts_with(step.label), "{w}x{h} {}: not on its step, {line}\n{backend}", step.label);
+        }
+        press(&mut app, "?");
+        super::super::draw_frame(&mut terminal, &mut app).unwrap();
+        assert_eq!(app.areas.focus, None, "{w}x{h}: under help");
+    }
+}
+
 /// Every line of every step, at any width and scrolled anywhere, is that step's to a click.
 #[hegel::test(test_cases = 60)]
 fn prop_each_line_belongs_to_its_step(tc: hegel::TestCase) {

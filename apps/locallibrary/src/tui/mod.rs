@@ -184,8 +184,23 @@ where
     B::Error: Send + Sync + 'static,
 {
     execute!(terminal.backend_mut(), BeginSynchronizedUpdate)?;
-    terminal.draw(|f| ui::draw(f, app))?;
+    draw_frame(terminal, app)?;
     execute!(terminal.backend_mut(), EndSynchronizedUpdate)?;
+    Ok(())
+}
+
+/// A frame, then the terminal's cursor (still hidden) at the start of the row with focus. A
+/// screen reader (VoiceOver in Terminal) reads the line the cursor is on, and left where the
+/// frame's last change was, that was the status row's count and free space, never the row.
+fn draw_frame<B>(terminal: &mut ratatui::Terminal<B>, app: &mut App) -> Result<()>
+where
+    B: ratatui::backend::Backend,
+    B::Error: Send + Sync + 'static,
+{
+    terminal.draw(|f| ui::draw(f, app))?;
+    if let Some(at) = app.areas.focus {
+        terminal.set_cursor_position(at)?;
+    }
     Ok(())
 }
 

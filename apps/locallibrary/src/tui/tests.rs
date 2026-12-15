@@ -145,3 +145,22 @@ fn a_crash_puts_the_keyboard_back() {
     assert!(!ENHANCED.load(Ordering::Relaxed));
     assert!(std::panic::catch_unwind(|| panic!("and again")).is_err());
 }
+
+/// A view that doesn't say which of its rows has focus gets the cursor, still hidden, on its tab,
+/// wherever the last frame's change left it: a screen reader then reads the view's name, not the
+/// status row's numbers.
+#[test]
+fn the_cursor_falls_back_to_the_views_tab() {
+    use self::app::View;
+    use self::app::testing::blank;
+    for view in [View::Library, View::Drives, View::Mixes, View::Profile] {
+        let (mut app, _dir) = blank(view);
+        let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+        terminal.set_cursor_position((79, 23)).unwrap();
+        draw_frame(&mut terminal, &mut app).unwrap();
+        let tab = app.areas.tabs.iter().find(|(v, _)| *v == view).map(|(_, r)| r.as_position());
+        let backend = terminal.backend();
+        assert!(!backend.cursor_visible(), "{view:?}");
+        assert_eq!(Some(backend.cursor_position()), tab, "{view:?}\n{backend}");
+    }
+}

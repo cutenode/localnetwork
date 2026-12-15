@@ -9,7 +9,7 @@ use std::rc::Rc;
 use std::sync::LazyLock;
 
 use ratatui::Frame;
-use ratatui::layout::Rect;
+use ratatui::layout::{Position, Rect};
 use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{List, ListItem};
 use unicode_width::UnicodeWidthStr;
@@ -328,17 +328,26 @@ pub fn draw(f: &mut Frame, app: &mut App, area: Rect) {
     refresh(app);
     let mut states = std::mem::take(&mut app.prepare_states);
     let rows = rows(app, &states.spans, &mut states.clipped, &keys, area.width);
+    let heights: Vec<usize> = rows.iter().map(Text::height).collect();
     let items: Vec<ListItem> = rows.into_iter().map(ListItem::new).collect();
     let frame = block(pane_title("Prepare", true), true)
         .title_top(Line::from(on).right_aligned())
         // The jobs that need the Library's search or list are in the commands.
         .title_bottom(Line::styled(keys.more.as_str(), faint()).right_aligned());
+    let inner = frame.inner(area);
     let list = List::new(items)
         .block(frame)
         .highlight_style(theme::selected())
         .highlight_symbol(Span::styled(icons::SELECTED.get(), fg(theme::current().accent)));
     f.render_stateful_widget(list, area, &mut app.prepare);
     app.prepare_states = states;
+    // The list has scrolled the step selected into view: its first line is where the cursor goes.
+    let selected = app.prepare.selected().filter(|&i| i >= app.prepare.offset() && i < heights.len());
+    app.areas.focus = selected.and_then(|i| {
+        let above: usize = heights[app.prepare.offset()..i].iter().sum();
+        let y = inner.y.saturating_add(u16::try_from(above).ok()?);
+        (y < inner.bottom()).then_some(Position { x: inner.x, y })
+    });
 }
 
 #[cfg(test)]
