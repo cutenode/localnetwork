@@ -1,0 +1,36 @@
+{
+  "type": "object",
+  "properties": {
+    "track": {
+      "$ref": "#/$defs/TrackRef"
+    },
+    "stored": {
+      "type": "string",
+      "description": "The library's key, as it stores it."
+    },
+    "estimate": {
+      "type": "string",
+      "description": "The analyzer's key, as a Camelot code (`8A`)."
+    },
+    "confidence": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "float",
+      "description": "0 to 1 (none: the analyzer doesn't say)."
+    },
+    "relation": {
+      "$ref": "#/$defs/KeyOutcome",
+      "description": "The estimate against the stored key: `fifth`, `relative`, `parallel` or `other`."
+    }
+  },
+  "required": [
+    "track",
+    "stored",
+    "estimate",
+    "confidence",
+    "relation"
+  ],
+  "description": "A track whose stored key the estimate doesn't agree with."
+}

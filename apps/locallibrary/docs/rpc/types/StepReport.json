@@ -1,0 +1,34 @@
+{
+  "type": "object",
+  "properties": {
+    "step": {
+      "$ref": "#/$defs/StepKind"
+    },
+    "done": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "What it did, in a line each."
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Warnings that came up as it ran (the plan's own aside)."
+    },
+    "reports": {
+      "type": "array",
+      "items": true,
+      "description": "Each operation's report, as its `*.apply` method returns it."
+    }
+  },
+  "required": [
+    "step",
+    "done",
+    "warnings",
+    "reports"
+  ],
+  "description": "What one step did."
+}

@@ -1,0 +1,45 @@
+{
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "What requests name it by: lowercase letters, digits, `-` and `_`, starting with a letter, 64\ncharacters at most, and no other operation's."
+    },
+    "title": {
+      "type": "string",
+      "description": "What hosts show it as."
+    },
+    "where": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Where"
+      },
+      "description": "Where hosts offer it (see [`Where`]).",
+      "default": [
+        "drive"
+      ]
+    },
+    "long_running": {
+      "type": "boolean",
+      "description": "Planning takes a while: the host shows progress.",
+      "default": false
+    },
+    "params": {
+      "description": "A JSON Schema for its params (an object)."
+    },
+    "cli": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Its own place on the command line, rather than `locallibrary <plugin> <name>`: a\ntop-level command (`import`), or one in a group of the host's (`playlist import`).\nBuilt-in plugins only."
+    }
+  },
+  "required": [
+    "name",
+    "title",
+    "where",
+    "long_running"
+  ],
+  "description": "Planned with `op/plan`, applied by the host, which works out from the edits whether it's\ndestructive."
+}

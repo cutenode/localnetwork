@@ -1,0 +1,277 @@
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "list"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Its heading, if it has one."
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ListItem"
+          },
+          "description": "The lines, in order."
+        }
+      },
+      "required": [
+        "kind",
+        "items"
+      ],
+      "description": "Lines, each with an optional second line."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "table"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Its heading, if it has one."
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Column"
+          },
+          "description": "The columns, in order."
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": true
+          },
+          "description": "The rows, each a cell a column, in the columns' order."
+        }
+      },
+      "required": [
+        "kind",
+        "columns",
+        "rows"
+      ],
+      "description": "Rows of cells (strings, numbers, booleans or `null`) under column headings: each a name,\nor (feature `views`) a name with what its cells are ([`Column`])."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "kv"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Its heading, if it has one."
+        },
+        "pairs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Pair"
+          },
+          "description": "The labelled values."
+        }
+      },
+      "required": [
+        "kind",
+        "pairs"
+      ],
+      "description": "Labelled values, in order."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "text"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Its heading, if it has one."
+        },
+        "text": {
+          "type": "string",
+          "description": "The text, shown as it is."
+        }
+      },
+      "required": [
+        "kind",
+        "text"
+      ],
+      "description": "Plain text."
+    },
+    {
+      "$ref": "#/$defs/PluginChoice",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "choose"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "description": "A question for the user (feature `choose`): the host asks it, then runs the command again\nwith what was chosen (see [`Choice`]). It's never drawn."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "tree"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Its heading, if it has one."
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TreeItem"
+          },
+          "description": "The items at the top, each with the items below it."
+        }
+      },
+      "required": [
+        "kind",
+        "items"
+      ],
+      "description": "Items with items below them (feature `views`)."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "chart"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Its heading, if it has one."
+        },
+        "style": {
+          "$ref": "#/$defs/ChartStyle",
+          "description": "Whether its series are lines or bars."
+        },
+        "series": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Series"
+          },
+          "description": "Its series, each named."
+        },
+        "x_label": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "What the x axis measures."
+        },
+        "y_label": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "What the y axis measures."
+        }
+      },
+      "required": [
+        "kind",
+        "style",
+        "series"
+      ],
+      "description": "Points, each series a line or bars (feature `views`)."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "image"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Its heading, if it has one."
+        },
+        "blob": {
+          "type": "string",
+          "description": "Its file's name in the scratch folder."
+        },
+        "alt": {
+          "type": "string",
+          "description": "What it shows, in a few words: what a host that can't draw it says instead."
+        },
+        "data": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The picture as a `data:` URL, filled in by the host once it has read the blob and\nfound an image there (locallibrary's: a PNG, shrunk to a preview): whatever a plugin\nsends here is replaced."
+        }
+      },
+      "required": [
+        "kind",
+        "blob",
+        "alt"
+      ],
+      "description": "A picture (features `views` and `blobs`): a file in the request's scratch folder, which\nthe host reads (see [`crate::Blob`])."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "sections"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Its heading, if it has one."
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Section"
+          },
+          "description": "The sections, in order. None of them is a question."
+        }
+      },
+      "required": [
+        "kind",
+        "items"
+      ],
+      "description": "Views one after another, each under a title of its own (feature `views`)."
+    }
+  ],
+  "description": "What a view command or a panel answers, by `kind`: what to show, or a question for the user\nfirst."
+}

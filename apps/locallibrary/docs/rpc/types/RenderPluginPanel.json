@@ -1,0 +1,29 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "plugin": {
+      "type": "string"
+    },
+    "panel": {
+      "type": "string",
+      "description": "One of the plugin's panels (`plugins.describe`)."
+    },
+    "drive": {
+      "type": "string",
+      "description": "A library's name, or a drive's mount path, name or id prefix."
+    },
+    "track": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0,
+      "description": "The track, by id."
+    }
+  },
+  "required": [
+    "plugin",
+    "panel",
+    "drive",
+    "track"
+  ]
+}

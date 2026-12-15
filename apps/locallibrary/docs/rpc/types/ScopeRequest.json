@@ -1,0 +1,18 @@
+{
+  "type": "object",
+  "properties": {
+    "method": {
+      "type": "string",
+      "description": "`GET`, `HEAD`, `POST`, `PUT`, `PATCH` or `DELETE`."
+    },
+    "url": {
+      "type": "string",
+      "description": "An https:// URL, or the start of one ending in `*`, written as it's read."
+    }
+  },
+  "required": [
+    "method",
+    "url"
+  ],
+  "description": "`{ method = \"POST\", url = \"https://www.googleapis.com/upload/youtube/v3/videos*\" }`: requests\nwith this method to this URL, or to any URL starting with it when it ends in `*`. The URL is\nwritten as it's read (`https://a.com/*`, not `https://a.com*`), so the start it names is a whole\nhost."
+}

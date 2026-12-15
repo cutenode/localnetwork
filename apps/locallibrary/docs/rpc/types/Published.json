@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "properties": {
+    "uri": {
+      "type": "string"
+    },
+    "cid": {
+      "type": "string",
+      "description": "Its content hash."
+    },
+    "written": {
+      "type": "boolean",
+      "description": "False when what's published was already the same, so nothing was written."
+    },
+    "record": true
+  },
+  "required": [
+    "uri",
+    "cid",
+    "written",
+    "record"
+  ],
+  "description": "A record published."
+}

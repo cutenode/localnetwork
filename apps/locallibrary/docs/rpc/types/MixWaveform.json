@@ -1,0 +1,55 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "columns_per_sec": {
+      "type": "number",
+      "format": "double"
+    },
+    "peak": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "format": "uint8",
+        "minimum": 0,
+        "maximum": 255
+      }
+    },
+    "low": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "format": "uint8",
+        "minimum": 0,
+        "maximum": 255
+      },
+      "description": "Below 200 Hz, 200 Hz-2 kHz, above 2 kHz."
+    },
+    "mid": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "format": "uint8",
+        "minimum": 0,
+        "maximum": 255
+      }
+    },
+    "high": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "format": "uint8",
+        "minimum": 0,
+        "maximum": 255
+      }
+    }
+  },
+  "required": [
+    "columns_per_sec",
+    "peak",
+    "low",
+    "mid",
+    "high"
+  ],
+  "description": "The mix's loudness for drawing it: per column, 0-255."
+}

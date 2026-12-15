@@ -1,0 +1,35 @@
+{
+  "name": "edits.replay.apply",
+  "kind": "apply",
+  "pair": "edits.replay.plan",
+  "operation": "edits.replay",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "type": "object",
+        "properties": {
+          "drive": {
+            "type": "string"
+          },
+          "overwrite_archive": {
+            "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "drive"
+        ]
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/EditReport"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "name": "track.show",
+  "kind": "read",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/TrackDetailsRequest"
+  },
+  "result": {
+    "type": "array",
+    "items": {
+      "$ref": "#/$defs/TrackDetails"
+    }
+  }
+}

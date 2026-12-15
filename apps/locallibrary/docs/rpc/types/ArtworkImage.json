@@ -1,0 +1,15 @@
+{
+  "type": "object",
+  "properties": {
+    "mime": {
+      "type": "string"
+    },
+    "base64": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "mime",
+    "base64"
+  ]
+}

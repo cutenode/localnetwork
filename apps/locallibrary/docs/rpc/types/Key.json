@@ -1,0 +1,13 @@
+{
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "description": "What it's called where the user gets it (`S3 access key`)."
+    }
+  },
+  "required": [
+    "title"
+  ],
+  "description": "`[contributes.account_types.keys.<name>]`: a key the user enters."
+}

@@ -1,0 +1,12 @@
+{
+  "name": "plugins.settings",
+  "kind": "read",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/PluginRef"
+  },
+  "result": {
+    "$ref": "#/$defs/Settings"
+  }
+}

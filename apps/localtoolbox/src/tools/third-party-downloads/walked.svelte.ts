@@ -40,6 +40,7 @@
 //                 happened to the one file that may have been handed to the
 //                 browser in that moment is the downloads list's to say.
 
+import { readAndFollow } from '$lib/follow';
 import type { GateOutcome, Track } from '$lib/types';
 import { storedTrack } from '$lib/stored';
 import { fallback, z } from '$lib/zod';
@@ -189,10 +190,12 @@ class Walked {
 	/** Takes in what the worker has said about gates done on their own page, now and from here on. */
 	async #follow() {
 		try {
-			this.#apply(Outcomes.parse((await chrome.storage.session.get(OUTCOMES))[OUTCOMES]));
-			chrome.storage.onChanged.addListener((changes, area) => {
-				if (area === 'session' && changes[OUTCOMES]) this.#apply(Outcomes.parse(changes[OUTCOMES].newValue));
-			});
+			await readAndFollow(
+				async () => this.#apply(Outcomes.parse((await chrome.storage.session.get(OUTCOMES))[OUTCOMES])),
+				(changes, area) => {
+					if (area === 'session' && changes[OUTCOMES]) this.#apply(Outcomes.parse(changes[OUTCOMES].newValue));
+				}
+			);
 		} catch (_e) {
 			// Nothing to follow: rows say what this popup saw.
 		}

@@ -1,0 +1,35 @@
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "ms": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "ms"
+      ],
+      "additionalProperties": false,
+      "description": "Milliseconds from the start."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "beat": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "beat"
+      ],
+      "additionalProperties": false,
+      "description": "A beat of the track's beat grid, counting from 1."
+    }
+  ],
+  "description": "A position in a track."
+}

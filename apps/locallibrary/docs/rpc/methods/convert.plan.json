@@ -1,0 +1,21 @@
+{
+  "name": "convert.plan",
+  "kind": "plan",
+  "pair": "convert.apply",
+  "operation": "convert",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/ConvertRequest"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/ConvertPlan"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

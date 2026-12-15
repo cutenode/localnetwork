@@ -3,15 +3,16 @@
 // measuring (see benchmarks/README.md). Two runs get the same key only when everything the
 // measurement reads is the same: each file of `commit` that ci.yml's FILTERS select, by path, mode
 // and blob, and what tools/budgets/runner.sh wrote to <runner-file> about the runner. Loaded only for
-// this command, as it needs the root's dependencies (see baseline.ts).
+// this command, as it needs the root's dependencies. verify keys its steps' passes the same way
+// (tools/verify/inputs.ts).
 //
 //   node tools/budgets/cli.ts key <commit> <name> <runner-file>
 //       prints `key=measured-<name>-<sha256>`
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { filterPaths, selecting } from './baseline.ts';
-import type { Outcome } from './budgets.ts';
+import { type Entry, filterPaths, selecting } from '../ci-filters.ts';
+import type { Outcome } from '../outcome.ts';
 
 // What the Rust workspace's measurements read, one set for both jobs: the workspace, its tests and
 // fixtures, the Markdown they read and the crates' READMEs (locallibrary_budgets, locallibrary_md,
@@ -21,32 +22,36 @@ import type { Outcome } from './budgets.ts';
 // only costs a measurement, and one left out could reuse a stale one.
 const FILTERS = ['locallibrary_budgets', 'locallibrary_release', 'locallibrary_md', 'locallibrary_readmes', 'ci'];
 
+/** Each file of `tree`, a commit or tree, as ls-tree prints it: `<mode> blob <object>\t<path>`. */
+export const treeEntries = (tree: string): string[] =>
+	execFileSync('git', ['ls-tree', '-r', '--full-tree', '-z', tree], { encoding: 'utf8', maxBuffer: 1 << 28 })
+		.split('\0')
+		.filter(Boolean);
+
 /**
- * `<name>-<sha256>` of every file of `commit` that one of `globs` selects (each a filter's list, as
- * ci.yml's changes job reads it), by path, mode and blob, and of `runner`. ci.yml's pass markers are
- * keyed with it too (tools/queue/passes.ts).
+ * The sha256 of each of `entries` (see treeEntries) whose file one of `globs` selects (each a filter's
+ * list, as ci.yml's changes job reads it), and of `outside`: what else the result depends on.
  */
-export function inputsKey(name: string, commit: string, globs: string[][], runner: string): string {
+export function entriesKey(entries: string[], globs: Entry[][], outside: string): string {
 	const selects = globs.map(selecting);
 
-	// `<mode> <type> <object>\t<path>` for every file of the commit, NUL-separated.
-	const tree = execFileSync('git', ['ls-tree', '-r', '--full-tree', '-z', commit], {
-		encoding: 'utf8',
-		maxBuffer: 1 << 26
-	});
-
-	const read = tree.split('\0').filter((entry) => {
+	const read = entries.filter((entry) => {
 		const path = entry.slice(entry.indexOf('\t') + 1);
 
-		return entry !== '' && selects.some((select) => select(path));
+		return selects.some((select) => select(path));
 	});
 
-	const hash = createHash('sha256')
-		.update([...read, '', runner].join('\n'))
+	return createHash('sha256')
+		.update([...read, '', outside].join('\n'))
 		.digest('hex');
-
-	return `${name}-${hash}`;
 }
+
+/**
+ * `<name>-<sha256>` of every file of `commit` that one of `globs` selects, by path, mode and blob, and
+ * of `runner` (entriesKey). ci.yml's pass markers are keyed with it too (tools/queue/passes.ts).
+ */
+export const inputsKey = (name: string, commit: string, globs: Entry[][], runner: string): string =>
+	`${name}-${entriesKey(treeEntries(commit), globs, runner)}`;
 
 /** The key for a measurement named `name` of `commit` on the runner `runner` describes. */
 export const measurementKey = (commit: string, name: string, runner: string): string =>

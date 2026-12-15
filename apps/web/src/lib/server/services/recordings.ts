@@ -23,10 +23,10 @@ const RECORDING_PAGES = 5;
 
 /**
  * The part of a `computer.localnetwork.dj.recording` the site reads: its audio, of a type and size the lexicon takes.
- * The player reads how long it plays from the audio itself, so a record without `durationSeconds` plays the same.
+ * The player reads how long it plays from the audio itself, so a record without `duration` plays the same.
  */
 const recordingSchema = z.object({
-	audio: z.object({
+	audioBlob: z.object({
 		$type: z.literal('blob'),
 		ref: z.object({ $link: z.string() }),
 		// The audio route sends it as the Content-Type, so it's a bare type and nothing more.
@@ -63,23 +63,24 @@ class Recent<T> {
 /**
  * Where a set's recording plays, decided when someone presses Play: its `recording` record (an `fm.plyr.track`, asked
  * of plyr.fm, or a `computer.localnetwork.dj.recording` on the DJ's PDS, served by /media/audio), then its links.
- * Records are read through HappyView. Recordings on a PDS play only for active accounts that manage an active project,
- * since the site streams their bytes, and not at all while pauseRecordingStream is on, which leaves the set's links to play.
+ * Records are read through HappyView. Recordings on a PDS play only for active accounts that perform here (a listed
+ * DJ, a DJ with a space of their own, or their managers), since the site streams their bytes, and not at all while
+ * pauseRecordingStream is on, which leaves the set's links to play.
  */
 export class RecordingService {
-	private readonly managers: Recent<boolean>;
+	private readonly performers: Recent<boolean>;
 
 	private readonly audios: Recent<RecordingAudio | null>;
 
 	constructor(
 		private readonly repos: IndexedRepo,
 		private readonly plyr: PlyrClient,
-		/** Whether the account is active and manages an active project. */
-		private readonly manages: (did: string) => Promise<boolean>,
+		/** Whether the account is active and performs here. */
+		private readonly performs: (did: string) => Promise<boolean>,
 		private readonly logger: Logger,
 		now: () => number = Date.now
 	) {
-		this.managers = new Recent(now);
+		this.performers = new Recent(now);
 		this.audios = new Recent(now);
 	}
 
@@ -132,14 +133,14 @@ export class RecordingService {
 	/** The audio of an indexed recording of `did` whose blob is `cid`, or null when there's none the site serves. */
 	audio(did: string, cid: string): Promise<RecordingAudio | null> {
 		return this.audios.get(`${did} ${cid}`, async () => {
-			if (!(await this.isManager(did))) return null;
+			if (!(await this.isPerformer(did))) return null;
 			const records = await this.repos.listAll(did, COLLECTION.djRecording, { pages: RECORDING_PAGES });
 
 			for (const record of records) {
 				const parsed = recordingSchema.safeParse(record.value);
 
-				if (parsed.success && parsed.data.audio.ref.$link === cid)
-					return { mimeType: parsed.data.audio.mimeType, size: parsed.data.audio.size };
+				if (parsed.success && parsed.data.audioBlob.ref.$link === cid)
+					return { mimeType: parsed.data.audioBlob.mimeType, size: parsed.data.audioBlob.size };
 			}
 
 			return null;
@@ -182,20 +183,17 @@ export class RecordingService {
 
 		if (!parsed?.success) return null;
 
-		if (!(await this.isManager(did))) return null;
+		if (!(await this.isPerformer(did))) return null;
 
-		return { kind: 'audio', src: `/media/audio/${did}/${parsed.data.audio.ref.$link}`, from: 'pds' };
+		return { kind: 'audio', src: `/media/audio/${did}/${parsed.data.audioBlob.ref.$link}`, from: 'pds' };
 	}
 
-	/**
-	 * Whether `did` is active and manages an active project. A directory that can't say reads as no, and isn't
-	 * remembered.
-	 */
-	private async isManager(did: string): Promise<boolean> {
+	/** Whether `did` is active and performs here. A directory that can't say reads as no, and isn't remembered. */
+	private async isPerformer(did: string): Promise<boolean> {
 		try {
-			return await this.managers.get(did, () => this.manages(did));
+			return await this.performers.get(did, () => this.performs(did));
 		} catch (error) {
-			this.logger.warn('could not check whether an account manages a project', { err: error, did });
+			this.logger.warn('could not check whether an account performs here', { err: error, did });
 
 			return false;
 		}

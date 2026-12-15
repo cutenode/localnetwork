@@ -1,0 +1,18 @@
+{
+  "type": "object",
+  "properties": {
+    "plugin": {
+      "type": "string"
+    },
+    "operation": {
+      "type": "string"
+    },
+    "params": true
+  },
+  "required": [
+    "plugin",
+    "operation",
+    "params"
+  ],
+  "description": "The plugin operation that fixes a finding, with its params (`plugins.op.plan`)."
+}

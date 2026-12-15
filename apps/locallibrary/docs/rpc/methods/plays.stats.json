@@ -1,0 +1,12 @@
+{
+  "name": "plays.stats",
+  "kind": "read",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/PlayStatsRequest"
+  },
+  "result": {
+    "$ref": "#/$defs/PlayStats"
+  }
+}

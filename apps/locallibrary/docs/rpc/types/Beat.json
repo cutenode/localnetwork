@@ -1,0 +1,30 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "beat_number": {
+      "type": "integer",
+      "format": "uint16",
+      "minimum": 0,
+      "maximum": 65535,
+      "description": "Position in the bar, 1-4."
+    },
+    "bpm": {
+      "type": "number",
+      "format": "double",
+      "description": "The tempo at this beat, in beats per minute."
+    },
+    "time_ms": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0,
+      "description": "When the beat falls, in milliseconds from the start of the track."
+    }
+  },
+  "required": [
+    "beat_number",
+    "bpm",
+    "time_ms"
+  ],
+  "description": "One beat of a track's beat grid."
+}

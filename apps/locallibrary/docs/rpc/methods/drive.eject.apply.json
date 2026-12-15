@@ -1,0 +1,24 @@
+{
+  "name": "drive.eject.apply",
+  "kind": "apply",
+  "pair": "drive.eject.plan",
+  "operation": "eject",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/EjectDrives"
+      }
+    ]
+  },
+  "result": {
+    "type": "array",
+    "items": {
+      "$ref": "#/$defs/EjectReport"
+    }
+  }
+}

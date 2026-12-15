@@ -1,0 +1,45 @@
+{
+  "type": "object",
+  "properties": {
+    "fingerprint": {
+      "$ref": "#/$defs/Hash"
+    },
+    "at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "op": {
+      "$ref": "#/$defs/LineageOp"
+    },
+    "snapshot": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Hash"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "source": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid",
+      "description": "Drive the content came from (sync/merge)."
+    },
+    "tracks": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "default": 0
+    }
+  },
+  "required": [
+    "fingerprint",
+    "at",
+    "op",
+    "tracks"
+  ]
+}

@@ -9,7 +9,7 @@
 	/** The booking inquiry form, to a DJ Find DJs lists, who answers for themself. */
 	const { Story } = defineMeta({
 		title: 'Patterns/Booking inquiry',
-		parameters: { sveltekit_experimental: { state: { page: { url: new URL('https://localnetwork.computer/dashboard/bookings/new?performer=at%3A%2F%2Fdid%3Aplc%3Aneon%2Fcomputer.localnetwork.profile%2Fself') } } } }
+		parameters: { sveltekit_experimental: { state: { page: { url: new URL('https://localnetwork.computer/dashboard/bookings/new?dj=did:plc:neon') } } } }
 	});
 
 	const viewer: Viewer = { did: 'did:plc:pat', handle: 'pat.test', roles: [], isAdmin: false, isStaff: false, spacesCapable: true };
@@ -22,7 +22,6 @@
 		waiting: 0,
 		needs: [],
 		access: Promise.resolve([]),
-		projects: Promise.resolve([]),
 		sections: Promise.resolve(null),
 		to: { uri: 'at://did:plc:neon/computer.localnetwork.profile/self', name: 'Neon', avatarUrl: null, place: 'Berlin, DE', href: '/@neon.test' },
 		promoting: true,

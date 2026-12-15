@@ -1,0 +1,47 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "library": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "snapshot": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "force": {
+      "type": "boolean",
+      "default": false
+    },
+    "verify": {
+      "type": "boolean",
+      "default": false
+    },
+    "keep_extra": {
+      "type": "boolean",
+      "default": false
+    },
+    "delete_first": {
+      "type": "boolean",
+      "default": false
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "drive"
+  ]
+}

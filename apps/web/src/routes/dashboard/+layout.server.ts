@@ -13,9 +13,6 @@ export const load: LayoutServerLoad = async ({ locals, url, params }) => {
 
 	if (thread) await locals.app.notifications.markReadBySubject(viewer.did, thread);
 
-	// Streamed, so the dashboard shows while the directory finds them; null when it's offline.
-	const projects = unlessOffline(locals.log, () => locals.app.projects.managedBy(viewer.did));
-
 	// The DJs whose press kits they manage (themself first), for the access requests waiting on them. Streamed, so the
 	// dashboard shows while the directory reads them; null when it's offline.
 	const teams = unlessOffline(locals.log, () => locals.app.teams.managedBy(viewer.did));
@@ -28,14 +25,9 @@ export const load: LayoutServerLoad = async ({ locals, url, params }) => {
 		return profile && sectionsOf(profile.record);
 	}).then((found) => found ?? null);
 
-	const [managed, shown, needs] = await Promise.all([
-		soon(projects),
-		soon(sections),
-		soon(needsYou(locals.app, viewer))
-	]);
+	const [shown, needs] = await Promise.all([soon(sections), soon(needsYou(locals.app, viewer))]);
 
 	return {
-		projects: managed.value,
 		sections: shown.value,
 		unread: await locals.app.notifications.unreadCount(viewer.did),
 		// Here rather than on Overview because the sidebar counts them on every dashboard page. Reading a notification never

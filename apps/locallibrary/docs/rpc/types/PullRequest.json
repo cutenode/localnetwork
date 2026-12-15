@@ -1,0 +1,49 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "library": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The library to pull into [default: the drive's, else a new one named after the drive].",
+      "default": null
+    },
+    "new_library": {
+      "type": "boolean",
+      "description": "Start a new library when no library has the name `library` gives. Without it, an unknown\nname is refused, so a typo doesn't start a new library.",
+      "default": false
+    },
+    "message": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "label": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Label the snapshot (see [`Store::add_label`]); when the drive is already saved, the label\ngoes on the snapshot it matches.",
+      "default": null
+    },
+    "force": {
+      "type": "boolean",
+      "default": false
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "drive"
+  ]
+}

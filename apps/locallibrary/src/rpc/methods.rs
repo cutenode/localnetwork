@@ -573,7 +573,7 @@ fn build() -> Registry {
     r.control::<api::Shutdown, ()>("shutdown");
 
     // Drives and their libraries.
-    r.read("status", |c, _: NoParams| Ok(api::status(c.existing()?.as_ref(), c.ctx)?)).long();
+    r.read("drives.status", |c, _: NoParams| Ok(api::status(c.existing()?.as_ref(), c.ctx)?)).long();
     r.read("drives.list", |c, req| Ok(api::list_drives_in_libraries(c.existing()?.as_ref(), &req))).quick();
     r.read("drives.mounted", |_, _: NoParams| Ok(api::drives_mounted())).quick();
     r.read("drive.info", |_, req| Ok(api::drive_info(&req)?)).quick();
@@ -842,6 +842,15 @@ fn build() -> Registry {
             Ok(api::settings_import_published_apply(c.root, &req)?)
         })
         .destructive();
+        for (record, plan, apply) in [
+            (api::OwnRecord::Profile, "profile.unpublish.plan", "profile.unpublish.apply"),
+            (api::OwnRecord::Settings, "settings.unpublish.plan", "settings.unpublish.apply"),
+            (api::OwnRecord::Keys, "keys.unpublish.plan", "keys.unpublish.apply"),
+        ] {
+            r.plan(plan, move |c, _: NoParams| Ok(api::own_unpublish_plan(c.root, record)?)).destructive();
+            r.apply(apply, PlanStore::None, move |c, _: NoParams| Ok(api::own_unpublish_apply(c.root, record)?))
+                .destructive();
+        }
     }
 
     // Sets, in the store's `sets.json` (written at once), and the sessions they're made from.

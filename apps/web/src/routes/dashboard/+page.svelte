@@ -96,16 +96,9 @@
 	{#if firstRun.value && !count}
 		<p class="text-small text-muted">Bookings, shows and anything else show up here when they need you.</p>
 	{:else if summary.value && !summary.value.hasBookings && !count}
-		{#await data.projects then projects}
-			{@const [act] = projects ?? []}
-			{#if act}
-				<p class="text-small text-muted">All quiet. A good time to freshen up <a class="link" href="/dashboard/projects/{act.slug}">{act.profile.name}</a>.</p>
-			{:else if !firstRun.value}
-				<EmptyState title="Nothing here yet" body="Bookings show up here as soon as someone writes.">
-					<div class="flex flex-wrap justify-center gap-2"><a class="btn-primary" href="/djs">Find DJs</a><a class="btn-secondary" href="/dashboard/projects/new">List a project</a></div>
-				</EmptyState>
-			{/if}
-		{/await}
+		<EmptyState title="Nothing here yet" body="Bookings show up here as soon as someone writes.">
+			<div class="flex flex-wrap justify-center gap-2"><a class="btn-primary" href="/djs">Find DJs</a><a class="btn-secondary" href="/dashboard/profile">Your profile</a></div>
+		</EmptyState>
 	{/if}
 
 	<LocallibraryCard status={locallibrary.value} />

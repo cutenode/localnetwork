@@ -1,5 +1,4 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
 	import { formFields } from '#lib/form-fields.svelte.ts';
 	import type { ProfileFormValues } from '#lib/types.ts';
 	import Avatar from '../Avatar.svelte';
@@ -8,29 +7,25 @@
 	import LinkFields from './LinkFields.svelte';
 
 	/**
-	 * What every profile and project has (`section.defs#basics`): a name, pronouns, a bio, a picture, where they're
-	 * based, and links. `nameAside` sits beside the name, like a project's kind. A project has to say where it is; a
-	 * person doesn't. A person's pronouns come from their Bluesky profile, so they pass `pronouns` (empty for none),
-	 * which shows them without a field; a project edits its own.
+	 * What every profile and page has (`section.defs#basics`): a name, pronouns, a bio, a picture, where they're based,
+	 * and links. A person's pronouns come from their Bluesky profile, so they pass `pronouns` (empty for none), which
+	 * shows them without a field; a page that edits its own leaves it out. `allowPronouns` is the form action that lets
+	 * this form change them there, for a button in place of the hint.
 	 */
 	let {
 		values = {},
 		avatarUrl = null,
 		geocoder = true,
-		nameLabel = 'Name',
 		description,
-		placeRequired = false,
-		nameAside,
-		pronouns
+		pronouns,
+		allowPronouns
 	}: {
 		values?: ProfileFormValues;
 		avatarUrl?: string | null;
 		geocoder?: boolean;
-		nameLabel?: string;
 		description: string;
-		placeRequired?: boolean;
-		nameAside?: Snippet;
 		pronouns?: string;
+		allowPronouns?: string;
 	} = $props();
 
 	const fields = $derived(formFields(values));
@@ -39,12 +34,9 @@
 </script>
 
 <FormSection title="The basics" {description}>
-	<div class={['grid gap-4', nameAside && 'sm:grid-cols-[minmax(0,1fr)_14rem]']}>
-		<div>
-			<label class="label" for="name">{nameLabel}</label>
-			<input id="name" class="input" name="name" bind:value={fields.name} required maxlength="64" />
-		</div>
-		{#if nameAside}{@render nameAside()}{/if}
+	<div>
+		<label class="label" for="name">Name</label>
+		<input id="name" class="input" name="name" bind:value={fields.name} required maxlength="64" />
 	</div>
 	{#if pronouns === undefined}
 		<div class="sm:max-w-60">
@@ -55,7 +47,12 @@
 		<div>
 			<p class="label">Pronouns</p>
 			<p class="text-body text-fg">{pronouns || 'None set'}</p>
-			<p class="hint">Change them in your Bluesky profile.</p>
+			{#if allowPronouns}
+				<button class="btn-secondary mt-2" formaction={allowPronouns} formnovalidate>Edit pronouns</button>
+				<p class="hint">They show on Bluesky too. You approve this with your account.</p>
+			{:else}
+				<p class="hint">Change them in your Bluesky profile.</p>
+			{/if}
 		</div>
 	{/if}
 	<div>
@@ -76,7 +73,7 @@
 </FormSection>
 
 <FormSection title="Where" description="Local matters: promoters search by distance from their venue.">
-	<PlacePicker {values} {geocoder} required={placeRequired} />
+	<PlacePicker {values} {geocoder} required={false} />
 </FormSection>
 
 <FormSection title="Links" description="Where people find you elsewhere.">

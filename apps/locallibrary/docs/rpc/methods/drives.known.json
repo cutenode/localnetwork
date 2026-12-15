@@ -1,0 +1,15 @@
+{
+  "name": "drives.known",
+  "kind": "read",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/FleetRequest"
+  },
+  "result": {
+    "type": "array",
+    "items": {
+      "$ref": "#/$defs/KnownDrive"
+    }
+  }
+}

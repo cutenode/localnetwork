@@ -6,12 +6,12 @@ import StrayMembers from './StrayMembers.svelte';
 describe('StrayMembers', () => {
 	it('names who is left and where', async () => {
 		await render(StrayMembers, {
-			strays: [{ did: 'did:plc:mod', handle: 'mod.test', spaces: ['audit', 'industry'] }]
+			strays: [{ did: 'did:plc:mod', handle: 'mod.test', spaces: ['audit', 'staff'] }]
 		});
 
 		await expect.element(page.getByRole('heading', { name: 'Still in private spaces' })).toBeVisible();
 		await expect.element(page.getByRole('link', { name: '@mod.test' })).toBeVisible();
-		await expect.element(page.getByText('audit, industry')).toBeVisible();
+		await expect.element(page.getByText('audit, staff')).toBeVisible();
 	});
 
 	it('shows nothing when nobody is left', async () => {

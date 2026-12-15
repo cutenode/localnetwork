@@ -206,6 +206,17 @@ describe('parseEpkForm', () => {
 			parseEpkForm(
 				form([
 					['title', 'x'],
+					['extraMixTitle', ''],
+					['extraMixUrl', 'https://example.com/promo']
+				]),
+				[],
+				[]
+			)
+		).rejects.toMatchObject({ message: /web address/, field: 'extraMixTitle' });
+		await expect(
+			parseEpkForm(
+				form([
+					['title', 'x'],
 					['newPhotos', new File(['hi'], 'x.png', { type: 'image/png' })]
 				]),
 				[],

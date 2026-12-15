@@ -298,7 +298,7 @@ fn prop_uploading_a_recording_publishes_the_set_pointing_at_it(tc: TestCase) {
     let said = format!("{said}\n{out}\n{err}");
     assert_eq!(code, 0, "{said}");
     let (recorded, cid) = pds.record(DID, "computer.localnetwork.dj.recording", id).unwrap();
-    assert_eq!(recorded["durationSeconds"], 2, "{said}");
+    assert_eq!(recorded["duration"], 2, "{said}");
     let (set_record, _) = pds.record(DID, "computer.localnetwork.dj.set", id).unwrap();
     assert_eq!(set_record["recording"], json!({ "uri": uri, "cid": cid }), "{said}");
     match json {
