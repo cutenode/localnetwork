@@ -178,6 +178,14 @@ it('sends any other name, or none, on to the current one, and is a 404 for an un
 	await expect(opened(`/venue/${venue.skey}/tresor`, { flags: {} })).rejects.toMatchObject({ status: 404 });
 });
 
+it('keeps a name in another script in its address, and opens there without sending it on', async () => {
+	const club = await t.venues.add(await t.viewer(ADMIN), { name: 'Клуб Арма', address: { country: 'RU' } });
+	const path = `/venue/${club.skey}/%D0%BA%D0%BB%D1%83%D0%B1-%D0%B0%D1%80%D0%BC%D0%B0`;
+
+	await expect(opened(`/venue/${club.skey}`)).rejects.toMatchObject({ status: 308, location: path });
+	expect((await opened(`/venue/${club.skey}/клуб-арма`)).meta.url).toBe(`https://localnetwork.test${path}`);
+});
+
 it('describes a venue it only knows the country of, without a map', async () => {
 	const somewhere = await t.venues.add(await t.viewer(ADMIN), { name: 'Somewhere', address: { country: 'DE' } });
 	const page = await opened(`/venue/${somewhere.skey}/somewhere`);

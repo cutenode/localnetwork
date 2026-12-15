@@ -1292,6 +1292,26 @@ describe('BookingService', () => {
 			expect(await t.bookings.threadsFor(DJ)).toEqual([]);
 		});
 
+		it('keeps threads open after the DJ turns Take inquiries off, refusing only new ones', async () => {
+			await listDj();
+			const space = await ask();
+
+			await listDj({ genres: ['techno'] }, false);
+			await expect(ask()).rejects.toThrow(NotFoundError);
+
+			await t.bookings.message({ actor: await t.viewer(PROMOTER), space, text: 'Still on?' });
+			await t.bookings.message({ actor: await t.viewer(DJ), space, text: 'Yes' });
+			await t.bookings.setStatus({ actor: await t.viewer(DJ), space, status: 'confirmed' });
+
+			expect(await t.bookings.threadsFor(PROMOTER)).toMatchObject([{ space, status: 'confirmed' }]);
+			const { events } = await t.bookings.thread(await t.viewer(DJ), space);
+			expect(events.flatMap((event) => ('text' in event && event.text ? [event.text] : []))).toEqual([
+				'Free?',
+				'Still on?',
+				'Yes'
+			]);
+		});
+
 		it('gives the DJ the same answers as their managers', () => {
 			for (const status of ['open', 'negotiating', 'confirmed', 'declined'])
 				for (const answered of [false, true])

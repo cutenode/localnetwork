@@ -1,3 +1,4 @@
+import type { FieldValues } from '#lib/components/edit/types.ts';
 import type { ProfileRecord, ProfileFormValues } from '#lib/types.ts';
 import {
 	basicsToValues,
@@ -62,4 +63,14 @@ export function profileFormValues(record: ProfileRecord): ProfileFormValues {
 		...promoterToValues(record.promoter ?? {}),
 		takesInquiries: record.takesInquiries === true
 	};
+}
+
+/** A saved profile's text fields as its form has them, for a save that met a newer version (savePage). */
+export function profileFieldValues(record: ProfileRecord): FieldValues {
+	const { name, bio, tagline, genres, city, region, country, travelNotes, highlights, lookingFor } =
+		profileFormValues(record);
+
+	const text = { name, bio, tagline, genres, city, region, country, travelNotes, highlights, lookingFor };
+
+	return Object.fromEntries(Object.entries(text).filter((entry): entry is [string, string] => entry[1] !== undefined));
 }

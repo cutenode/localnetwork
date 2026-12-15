@@ -73,7 +73,7 @@ fn a_clean_check_has_nothing_to_do() {
 fn which_drive_errors_keep_their_reason() {
     let env = Env::from_template();
     env.pulled("Second");
-    for args in [&["xml", "-o", "out.xml"][..], &["drive", "verify"]] {
+    for args in [&["library", "export", "--format", "rekordbox", "-o", "out.xml"][..], &["drive", "verify"]] {
         let r = env.run(&[&["--json"][..], args].concat());
         assert_eq!(r.code, 2, "{args:?}: {}", r.out);
         let e = &serde_json::from_str::<Value>(&r.out).unwrap()["error"];

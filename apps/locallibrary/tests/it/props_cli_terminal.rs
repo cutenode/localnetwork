@@ -110,7 +110,7 @@ fn prop_tab_offers_what_the_listings_list(tc: TestCase) {
         assert!(values(&tab).contains(&s["id"].as_str().unwrap()[..8]), "{s}: {tab:?}");
     }
     let tab = offered(&fx, &["pull", "--library"]);
-    let libraries: BTreeSet<String> = fx.json(&["library", "ls"])["result"]
+    let libraries: BTreeSet<String> = fx.json(&["export", "ls"])["result"]
         .as_array()
         .unwrap()
         .iter()

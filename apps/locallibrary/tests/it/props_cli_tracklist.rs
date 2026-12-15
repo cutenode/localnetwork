@@ -112,7 +112,7 @@ fn prop_an_xml_playlist_imports_as_the_tracks_it_names(tc: TestCase) {
     let list = lib.playlists.iter().find(|p| !p.is_folder && !p.track_ids.is_empty()).expect("a playlist");
     let name = lib.playlist_path(list.id);
     let file = env.outside("collection.xml");
-    env.ok(&["xml", d, "-o", path(&file)]);
+    env.ok(&["library", "export", d, "--format", "rekordbox", "-o", path(&file)]);
     let into = if onto_itself { name.clone() } else { "Imported".to_string() };
     // A choice of another track for an entry the list has.
     let chosen = choice.filter(|i| *i < list.track_ids.len()).map(|i| {

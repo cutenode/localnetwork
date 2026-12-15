@@ -57,14 +57,14 @@ fn a_traktor_collection_is_planned_written_and_overwritten_when_asked() {
     let before = drive_files(&main);
     let (d, out) = (path(&main), env.outside("traktor"));
     let o = path(&out);
-    let v = env.json(&["export", d, "--format", "traktor", "-o", o, "--dry-run"]);
+    let v = env.json(&["library", "export", d, "--format", "traktor", "-o", o, "--dry-run"]);
     assert_eq!(
         (&v["applied"], &v["plan"]["counts"]["tracks"], &v["plan"]["counts"]["playlists"]),
         (&json!(false), &json!(2), &json!(1))
     );
     assert!(!out.exists(), "a dry run writes nothing");
 
-    let v = env.json(&["export", d, "Set", "--format", "traktor", "-o", o]);
+    let v = env.json(&["playlist", "export", d, "Set", "--format", "traktor", "-o", o]);
     assert_eq!(v["outcome"], "applied", "{v}");
     let nml = std::fs::read_to_string(out.join("collection.nml")).unwrap();
     assert!(nml.contains("<NODE TYPE=\"PLAYLIST\" NAME=\"Set\">"), "{nml}");
@@ -76,7 +76,7 @@ fn a_traktor_collection_is_planned_written_and_overwritten_when_asked() {
     // Refused, planned or not, when it isn't seconds since 1970.
     for dry_run in [true, false] {
         let mut c = env.command();
-        c.env("SOURCE_DATE_EPOCH", "soon").args(["export", d, "--format", "traktor", "-o", o, "--replace"]);
+        c.env("SOURCE_DATE_EPOCH", "soon").args(["library", "export", d, "--format", "traktor", "-o", o, "--replace"]);
         let r = c.args(dry_run.then_some("--dry-run")).output().unwrap();
         let err = String::from_utf8(r.stderr).unwrap();
         assert_eq!(r.status.code(), Some(1), "{err}");
@@ -84,22 +84,51 @@ fn a_traktor_collection_is_planned_written_and_overwritten_when_asked() {
     }
     assert_eq!(std::fs::read_to_string(out.join("collection.nml")).unwrap(), nml, "left as it was");
     // Not again without asking (JSON never prompts: exit status 3), and with --replace.
-    let r = env.run(&["--json", "export", d, "--format", "traktor", "-o", o]);
+    let r = env.run(&["--json", "library", "export", d, "--format", "traktor", "-o", o]);
     assert_eq!(r.code, 3, "{}", r.out);
     assert_eq!(serde_json::from_str::<Value>(&r.out).unwrap()["outcome"], "not_confirmed");
-    assert_eq!(env.json(&["export", d, "--format", "traktor", "-o", o, "--replace"])["outcome"], "applied");
+    assert_eq!(env.json(&["library", "export", d, "--format", "traktor", "-o", o, "--replace"])["outcome"], "applied");
 
-    let on_drive = env.fails(1, &["export", d, "--format", "traktor", "-o", path(&main.join("exports"))]);
+    let on_drive = env.fails(1, &["library", "export", d, "--format", "traktor", "-o", path(&main.join("exports"))]);
     assert!(on_drive.contains("isn't written to the drive at"), "{on_drive}");
     assert!(
-        env.fails(1, &["export", d, "--format", "traktor", "-o", o, "--split"])
+        env.fails(1, &["library", "export", d, "--format", "traktor", "-o", o, "--split"])
             .contains("are for locallibrary's own formats")
     );
-    let list = env.fails(1, &["export", d, "-o", path(&env.outside("x.m3u8")), "--dry-run"]);
+    let list = env.fails(1, &["library", "export", d, "-o", path(&env.outside("x.m3u8")), "--dry-run"]);
     assert!(list.contains("--dry-run is for plugins' formats"), "{list}");
-    let tags = env.fails(2, &["export", d, "--format", "traktor", "-o", o, "--option", "write_tags=true"]);
+    let tags = env.fails(2, &["library", "export", d, "--format", "traktor", "-o", o, "--option", "write_tags=true"]);
     assert!(tags.contains("this format has no option \"write_tags\""), "{tags}");
     assert_eq!(drive_files(&main), before, "the drive is only read");
+}
+
+/// A session goes out in a plugin's format as a library does: a dry run plans it and writes
+/// nothing. The flags of locallibrary's own formats are refused with it, and its flags with those.
+#[test]
+fn a_session_is_planned_in_a_plugins_format() {
+    let env = Env::new();
+    let main = env.drive("Main");
+    crate::support::play(&main, "HISTORY 001", &[1, 2]);
+    let (d, out) = (path(&main), env.outside("traktor"));
+    let o = path(&out);
+    let session = ["plays", "export", d, "HISTORY 001", "-o", o];
+    let traktor = ["--format", "traktor", "--option", "include_history=true"];
+    let v = env.json(&[&session[..], &traktor, &["--dry-run"]].concat());
+    assert_eq!((&v["applied"], &v["plan"]["exporter"]), (&json!(false), &json!("traktor")), "{v}");
+    assert!(!out.exists(), "a dry run writes nothing");
+    // Named by its id, or the start of it, as `plays lists` gives it.
+    let id = env.json(&["plays", "lists", d])["sessions"][0]["id"].as_str().unwrap().to_string();
+    for named in [&id[..], &id[..8]] {
+        let by_id = env.json(&[&["plays", "export", d, named, "-o", o], &traktor[..], &["--dry-run"]].concat());
+        assert_eq!(by_id["plan"]["summary"], v["plan"]["summary"], "{by_id}");
+    }
+    let none = env.fails(1, &[&["plays", "export", d, "ffffffff", "-o", o], &traktor[..]].concat());
+    assert!(none.contains("no session \"ffffffff\" on Main"), "{none}");
+    let all = env.fails(1, &[&session[..], &traktor, &["--all"]].concat());
+    assert!(all.contains("--all and --paths are for locallibrary's own formats"), "{all}");
+    let own = env.fails(1, &[&session[..], &["--dry-run"]].concat());
+    assert!(own.contains("--dry-run is for plugins' formats"), "{own}");
+    assert!(!out.exists());
 }
 
 /// Serato's crates are written as they are; copying the audio for its cue tag isn't asked about
@@ -110,13 +139,13 @@ fn serato_crates_and_copies_are_written_unasked() {
     let main = env.drive("Main");
     let d = path(&main);
     let out = env.outside("serato");
-    let v = env.json(&["export", d, "--format", "serato", "-o", path(&out)]);
+    let v = env.json(&["library", "export", d, "--format", "serato", "-o", path(&out)]);
     assert_eq!(v["report"]["files"][0]["what"], "crate Set (2 tracks)", "{v}");
     assert!(out.join("_Serato_/Subcrates/Set.crate").is_file());
     assert!(!out.join("Contents").exists(), "no copies unless asked");
 
     let tags = env.outside("serato tags");
-    let copy = ["export", d, "--format", "serato", "-o", path(&tags), "--option", "write_tags=true"];
+    let copy = ["library", "export", d, "--format", "serato", "-o", path(&tags), "--option", "write_tags=true"];
     let planned = env.ok(&[&copy[..], &["--dry-run"]].concat());
     let size = std::fs::metadata(main.join(TRACK_1)).unwrap().len();
     // Shown as the platform writes paths (`\` between folders on Windows).
@@ -138,10 +167,10 @@ fn an_engine_library_takes_its_paths_relative() {
     let d = path(&main);
     let out = env.outside("engine");
     let o = path(&out);
-    let r = env.run(&["export", d, "--format", "engine", "-o", o, "--option", "paths=absolute"]);
+    let r = env.run(&["library", "export", d, "--format", "engine", "-o", o, "--option", "paths=absolute"]);
     assert_ne!(r.code, 0, "Engine's paths are relative: {}", r.out);
-    env.fails(2, &["export", d, "--format", "traktor", "-o", o, "--option", "paths=drive"]);
-    let v = env.json(&["export", d, "--format", "engine", "-o", o, "--option", "paths=drive"]);
+    env.fails(2, &["library", "export", d, "--format", "traktor", "-o", o, "--option", "paths=drive"]);
+    let v = env.json(&["library", "export", d, "--format", "engine", "-o", o, "--option", "paths=drive"]);
     assert_eq!((&v["report"]["counts"]["tracks"], &v["report"]["counts"]["playlists"]), (&json!(2), &json!(1)), "{v}");
     let db = out.join("Engine Library/Database2/m.db");
     let db = rusqlite::Connection::open_with_flags(db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
@@ -177,7 +206,7 @@ fn a_relative_output_folder_is_written() {
     let out = env
         .command()
         .current_dir(&dir)
-        .args(["--json", "export", path(&main), "--format", "traktor", "-o", "trak"])
+        .args(["--json", "library", "export", path(&main), "--format", "traktor", "-o", "trak"])
         .output()
         .unwrap();
     let v: Value = serde_json::from_slice(&out.stdout).unwrap();
@@ -210,7 +239,7 @@ fn copies_for_serato_outnumber_the_open_file_limit() {
     let mut sh = Command::new("sh");
     sh.args(["-c", "ulimit -n 64 && exec \"$@\"", "sh"])
         .arg(cli.get_program())
-        .args(["--json", "export", path(&root), "--format", "serato", "--option", "write_tags=true"])
+        .args(["--json", "library", "export", path(&root), "--format", "serato", "--option", "write_tags=true"])
         .args(["--option", "skip_analysis=true", "-o", path(&to)])
         .stdin(Stdio::null());
     for (k, v) in cli.get_envs() {
@@ -246,7 +275,7 @@ fn analysis_and_what_only_onelibrary_has_are_read() {
     }
     let export = |to: &str| {
         let out = env.outside(to);
-        env.json(&["export", d, "--format", "traktor", "-o", path(&out)]);
+        env.json(&["library", "export", d, "--format", "traktor", "-o", path(&out)]);
         std::fs::read_to_string(out.join("collection.nml")).unwrap()
     };
     let nml = export("read");
@@ -289,10 +318,10 @@ fn a_traktor_collection_imports_back() {
     let env = Env::new();
     let main = env.drive("Main");
     let (d, out) = (path(&main), env.outside("traktor"));
-    env.ok(&["--yes", "export", d, "--format", "traktor", "-o", path(&out)]);
+    env.ok(&["--yes", "library", "export", d, "--format", "traktor", "-o", path(&out)]);
     let collection = out.join("collection.nml");
     let nml = std::fs::read_to_string(&collection).unwrap();
-    let dry = ["import", path(&collection), d, "--dry-run"];
+    let dry = ["library", "import", path(&collection), d, "--dry-run"];
     let planned = env.json(&dry);
     assert_eq!(planned["plan"]["tracks"]["found"], planned["plan"]["tracks"]["entries"], "{planned}");
     assert_eq!(planned["outcome"], "nothing_to_do", "what came from the drive is there: {planned}");
@@ -304,7 +333,7 @@ fn a_traktor_collection_imports_back() {
     assert_eq!(changes.len(), 1, "{planned}");
     let warnings = planned["plan"]["warnings"].as_array().unwrap();
     assert!(warnings.iter().any(|w| w.as_str().unwrap().ends_with("1 hot cue(s) past H left out")), "{planned}");
-    env.ok(&["--yes", "import", path(&collection), d]);
+    env.ok(&["--yes", "library", "import", path(&collection), d]);
     assert_eq!(env.json(&dry)["plan"]["edits"]["changes"], json!([]), "what it planned is there");
 }
 

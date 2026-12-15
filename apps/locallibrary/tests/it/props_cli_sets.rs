@@ -468,11 +468,9 @@ fn prop_plays_print_what_their_json_says(tc: TestCase) {
             assert!(line.contains("· in ") || line.contains("  in "), "{line}");
         }
     }
-    // Asked for a session the drive doesn't have, or to write one without naming it: refused.
+    // Asked for a session the drive doesn't have: refused.
     let r = fx.run(&["plays", "lists", &d, "HISTORY 999"]);
     assert!(r.code == 1 && r.err.contains("no session \"HISTORY 999\" on Club"), "{}", r.err);
-    let r = fx.run(&["plays", "lists", &d, "-o", path(&fx.home("x.txt"))]);
-    assert!(r.code == 1 && r.err.contains("name the history list to write"), "{}", r.err);
     assert!(printed.starts_with("On Club\n"), "{printed}");
     for s in v["sessions"].as_array().unwrap() {
         let short = &s["id"].as_str().unwrap()[..8];

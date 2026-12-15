@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'internal.test';
-import { deliver, type JsonObject, mistyped, property, ROOT } from '../../../lib/record-testing';
+import { deliver, type JsonObject, LONGEST_DID, mistyped, property, ROOT } from '../../../lib/record-testing';
 
 const SHOW = 'computer.localnetwork.show';
 
@@ -77,6 +77,17 @@ describe('show record script', () => {
 
 		// Assert
 		expect(kept).toBeNull();
+	});
+
+	it('should keep the longest show its lexicon allows within the instruction limit', async () => {
+		// Arrange: the longest DID, and the longest record key, which the show and its event share.
+		const rkey = 's'.repeat(512);
+
+		// Act
+		const kept = await announce(LONGEST_DID, rkey);
+
+		// Assert
+		expect(kept).toEqual(show(LONGEST_DID, rkey));
 	});
 
 	it('should never fail, and keep every field of the type its lexicon gives it', async () => {

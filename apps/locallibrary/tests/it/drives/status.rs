@@ -73,7 +73,7 @@ fn status_says_where_each_drive_stands() {
         env.ok(&["--yes", "track", "set", "Main", "--track", "1", "--rating", "3"]);
     });
     env.ok(&["pull", "Main"]);
-    assert!(line(&env.ok(&["status"]), "B ").contains("behind the store (locallibrary library push)"));
+    assert!(line(&env.ok(&["status"]), "B ").contains("behind the store (locallibrary export push)"));
     unplugged(&a, &|| {
         env.ok(&["--yes", "track", "set", "B", "--track", "2", "--rating", "1"]);
     });
@@ -123,7 +123,7 @@ fn prop_status_and_compare_say_which_side_moved(tc: hegel::TestCase) {
     let state = line(&env.ok(&["status"]), "B ").to_string();
     let expected = match (store_moved, drive_edited) {
         (false, false) => "up to date",
-        (true, false) => "behind the store (locallibrary library push)",
+        (true, false) => "behind the store (locallibrary export push)",
         (false, true) => "has changes not in the store (locallibrary pull)",
         (true, true) => "diverged from the store",
     };

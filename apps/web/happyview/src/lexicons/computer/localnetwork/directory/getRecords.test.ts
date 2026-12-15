@@ -81,6 +81,24 @@ describe(QUERY, () => {
 		]);
 	});
 
+	it("should read a plyr.fm track from the DJ's PDS, which nothing indexes", async () => {
+		// Arrange
+		const uri = `at://${PLC_DID}/fm.plyr.track/3n4i32tb53722`;
+		const value = { title: 'Tidal Hours', audioUrl: 'https://audio.plyr.fm/audio/1f1884e652557ce1.mp3' };
+		test.mock('happyview.http', {
+			get: [ok(didDocument(PLC_DID, 'https://pds.example.com')), ok({ uri, cid: 'bafyreiplyr', value })]
+		});
+
+		// Act
+		const response = await test.query(QUERY, { uris: [uri] });
+
+		// Assert
+		expect(response.body).toEqual({ records: [{ uri, cid: 'bafyreiplyr', value }] });
+		expect(urls()[1]).toBe(
+			`https://pds.example.com/xrpc/com.atproto.repo.getRecord?repo=${encodeURIComponent(PLC_DID)}&collection=fm.plyr.track&rkey=3n4i32tb53722`
+		);
+	});
+
 	it('should leave out a record neither has and an account with no readable PDS', async () => {
 		// Arrange
 		test.mock('happyview.http', {

@@ -10,7 +10,8 @@ name: locallibrary CI
 # release-budgets runs on a group and on a pull request that changes what it measures (LOC-1407).
 # The slow suites (Bombadil, every feature
 # combination, mutation testing, fuzzing, a release build) and a weekly advisory check are in
-# locallibrary-scheduled.yml, and locallibrary-cache.yml keeps other-os's caches on main.
+# locallibrary-scheduled.yml, and locallibrary-cache.yml keeps other-os's caches on main and runs
+# the CLI's properties that a group's macOS shards leave out.
 on:
   workflow_call:
     inputs:
@@ -945,7 +946,10 @@ jobs:
   # (`lint`), and ride with macOS's first shard, where they take two minutes: two jobs a group leave
   # the plan's 5 macOS runners room for the two groups the queue builds at once. fmt doesn't depend
   # on the OS, so only Linux runs it. A job that can't get a runner (#88 waited for a macOS runner
-  # GitHub never gave it) holds up only itself.
+  # GitHub never gave it) holds up only itself. A group's macOS shards leave out the CLI's
+  # properties (`props_cli_*`), about 5 of their 34 minutes in run 46826455568 (LOC-1234): they
+  # compare the CLI's human output with its JSON, which nothing only macOS does changes, so Linux and
+  # Windows run them in every group, and locallibrary-cache.yml runs them on macOS nightly.
   other-os:
     if: inputs.windows || inputs.macos
     strategy:
@@ -966,6 +970,8 @@ jobs:
       SHARD: ${{ matrix.part }}/2
       # Whether this job runs clippy and the doctests.
       LINT: ${{ matrix.part == 'lint' || (matrix.os == 'macos-latest' && matrix.part == 1) }}
+      # The tests this job runs (see above).
+      TESTS: ${{ github.event_name == 'merge_group' && matrix.os == 'macos-latest' && 'not test(/^props_cli_/)' || 'all()' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1037,7 +1043,7 @@ jobs:
         uses: ./.github/actions/network-lexicons
       # Every failure, where the first would hide the rest of a run this long.
       - if: matrix.part != 'lint'
-        run: cargo nextest run --workspace --locked --no-fail-fast --partition "count:$SHARD"
+        run: cargo nextest run --workspace --locked --no-fail-fast --partition "count:$SHARD" -E "$TESTS"
       # As the test job's.
       - if: ${{ !cancelled() && matrix.part != 'lint' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -1,0 +1,33 @@
+id: measure-after-fonts
+valid:
+  - |
+    import { loadFonts } from '#lib/testing/fonts.ts';
+    it('gives each link a target', async () => {
+      await loadFonts();
+      await render(Page);
+      expect(link.getBoundingClientRect().height).toBeGreaterThanOrEqual(24);
+    });
+  - |
+    beforeEach(loadFonts);
+    it('scrolls inside its box', () => expect(menu.scrollHeight).toBeGreaterThan(menu.clientHeight));
+  - |
+    it('links each photo', async () => {
+      await render(EpkPhotos, { photos });
+      expect(link.getAttribute('href')).toBe('/photos/a.png');
+    });
+  - |
+    Object.defineProperty(document.documentElement, 'scrollHeight', { value: 400 });
+invalid:
+  - |
+    it('gives each link a target', async () => {
+      await render(Page);
+      expect(link.getBoundingClientRect().height).toBeGreaterThanOrEqual(24);
+    });
+  - 'const [first] = heading.getClientRects();'
+  - 'expect(menu.scrollHeight).toBeGreaterThan(menu.clientHeight);'
+  - 'const top = row.offsetTop;'
+  - "observer.observe({ type: 'layout-shift' });"
+  - |
+    await document.fonts.ready;
+    expect(box.getBoundingClientRect().width).toBe(column);
+  - 'expect(cell?.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);'
