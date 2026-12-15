@@ -229,7 +229,8 @@ pub fn sign_in(
 
 /// Signing `account` in again, asking for the scopes `more` too and keeping what its session may
 /// do now, with the same storage and (when it isn't locallibrary's own) the same client document.
-/// The player signs in again with it too.
+/// It names the account by its DID, never its handle: a handle can move to another account, whose
+/// server would then be asked for this session's scopes. The player signs in again with it too.
 pub fn again_request(account: &AccountInfo, more: &[String]) -> api::AccountLoginRequest {
     let mut scopes = atmosphere::kept_scopes(account);
     for s in more {
@@ -238,7 +239,7 @@ pub fn again_request(account: &AccountInfo, more: &[String]) -> api::AccountLogi
         }
     }
     api::AccountLoginRequest {
-        handle: Some(account.handle.clone().unwrap_or_else(|| account.did.clone())),
+        handle: Some(account.did.clone()),
         client_id: match &account.client {
             Client::Hosted { client_id } if client_id != atmosphere::CLIENT_ID => Some(client_id.clone()),
             _ => None,
@@ -324,7 +325,8 @@ fn render_account(a: &AccountInfo) {
 /// or that its session has likely ended.
 pub fn again(a: &AccountInfo) -> String {
     if a.days_left() >= 1 {
-        format!("sign in again by {} ({} days)", local_time(a.sign_in_again_by, "%Y-%m-%d"), a.days_left())
+        let days = crate::output::plural(a.days_left() as usize, "day");
+        format!("sign in again by {} ({days})", local_time(a.sign_in_again_by, "%Y-%m-%d"))
     } else if !a.expired() {
         format!("sign in again by {} (today)", local_time(a.sign_in_again_by, "%Y-%m-%d %H:%M"))
     } else {

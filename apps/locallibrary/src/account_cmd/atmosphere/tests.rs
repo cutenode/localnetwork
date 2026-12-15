@@ -20,22 +20,22 @@ fn signed_in(client_id: &str) -> AccountInfo {
     .unwrap()
 }
 
-/// Signing in again is as the same account, with the same storage and client document, keeping
-/// what the session may do now and asking for what's new once.
+/// Signing in again is as the same account, named by its DID rather than a handle that may have
+/// moved to another, with the same storage and client document, keeping what the session may do
+/// now and asking for what's new once.
 #[test]
 fn signing_in_again_keeps_the_account_and_what_it_may_do() {
     let mut a = signed_in("https://example.com/client.json");
     let more = [atmosphere::KEYBINDS_SCOPE.to_string(), atmosphere::REPORT_SCOPE.to_string()];
     let req = again_request(&a, &more);
-    assert_eq!(req.handle.as_deref(), Some("dj.example.com"));
+    assert_eq!(req.handle.as_deref(), Some("did:plc:abc"), "by its DID, not @dj.example.com");
     assert_eq!(req.client_id.as_deref(), Some("https://example.com/client.json"));
     assert_eq!(req.session_file, Some(true));
     let kept = atmosphere::kept_scopes(&a);
     assert!(kept.contains(&atmosphere::KEYBINDS_SCOPE.to_string()), "{kept:?}");
     assert_eq!(req.scopes, [kept, vec![atmosphere::REPORT_SCOPE.to_string()]].concat());
 
-    // Without a handle, by its DID; as locallibrary's own client, no document named; in the
-    // keychain, not a file.
+    // As locallibrary's own client, no document named; in the keychain, not a file.
     a.handle = None;
     a.client = Client::published();
     a.storage = Storage::Keychain;
