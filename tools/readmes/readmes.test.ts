@@ -190,12 +190,13 @@ describe('unchecked', () => {
 });
 
 describe('touched', () => {
-	it('marks each diagram a change reaches as updated, checked or to check, and leaves the rest out', () => {
+	it('marks each diagram a change reaches as updated (even with a row), checked or to check, and leaves the rest out', () => {
 		const other = { file: 'apps/app/README.md', heading: 'one', sources: ['apps/app/src/a.ts'] };
 		const changed = ['apps/app/src/a.ts', 'crates/core/src/store.rs', 'apps/app/README.md'];
 		const unreached = { file: 'apps/app/README.md', heading: 'two', sources: ['apps/app/src/z.ts'] };
+		const body = checking(`${PAGE}#the-store: a rename`, 'apps/app/README.md#one: redrawn anyway');
 
-		expect(touched([...diagrams, other, unreached], changed, checking(`${PAGE}#the-store: a rename`))).toEqual([
+		expect(touched([...diagrams, other, unreached], changed, body)).toEqual([
 			{ name: `${PAGE}#sign-in`, sources: ['apps/app/src/a.ts'], state: 'to check' },
 			{ name: `${PAGE}#the-store`, sources: ['crates/core/src/store.rs'], state: 'checked' },
 			{ name: 'apps/app/README.md#one', sources: ['apps/app/src/a.ts'], state: 'updated' }
