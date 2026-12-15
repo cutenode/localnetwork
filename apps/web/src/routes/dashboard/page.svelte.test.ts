@@ -247,7 +247,7 @@ it('ticks off what a half-done profile has, and puts the checklist ahead of what
 		}
 	});
 
-	await expect.element(page.getByText('3 of 7 done')).toBeInTheDocument();
+	await expect.element(page.getByText('3 of 8 done')).toBeInTheDocument();
 	expect(steps()).toEqual([
 		'x Make your profile',
 		'  Add a picture',
@@ -255,6 +255,7 @@ it('ticks off what a half-done profile has, and puts the checklist ahead of what
 		'  Add a bio and links',
 		'x Say if you DJ or put on shows',
 		'  Ask to be listed in Find DJs',
+		'  Take booking inquiries',
 		'x Follow a DJ'
 	]);
 	await expect.element(page.getByLabelText('Name')).not.toBeInTheDocument();
