@@ -256,6 +256,8 @@ The network is temporary; Ctrl-C stops it, and restarting resets everything (and
 
 `pnpm lint`'s block-edge space check (`scripts/block-edge-spaces.ts`) fails where Svelte would run text together. Svelte drops the whitespace just inside `{#if}`, `{#each}`, `{#key}` and `{#await}` and their `{:else}` branches, so `Neon Tide{#if by} by {by}{/if}` renders "Neon Tideby" and `{#if i}, {/if}{name}` renders "a,b". It names the file and line; put the space outside the block or write `{' '}`. localtoolbox's `pnpm lint` runs it too.
 
+Component tests check what a screen reader says with `listen` and `readThrough` from `src/lib/testing/spoken.ts`, which run Guidepup's [Virtual Screen Reader](https://github.com/guidepup/virtual-screen-reader) over the rendered page and return its phrases ("combobox, Your handle, invalid, required"). localtoolbox's tests import the same helper. Component tests load no app CSS, so the reader also reads parts that Tailwind hides at that width.
+
 Pull requests run the e2e tests in Chromium and on the Pixel 7 (`--project chromium`, `--project android`), a job each; the weekly run adds Firefox, WebKit and the iPhone, also a job each. A test that only passes on its retry fails the run (`failOnFlakyTests`).
 
 The e2e network takes ports 5199 (the app), 2682 (PLC) and 2683 (PDS). To run two checkouts at once, or when something else holds one, set `E2E_APP_PORT`, `E2E_PLC_PORT` and `E2E_PDS_PORT`.
