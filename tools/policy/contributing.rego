@@ -20,6 +20,7 @@ commands := f.contents.commands if {
 unlisted := {
 	".github/workflows/ci.yml#changes": "it picks the jobs a change needs",
 	".github/workflows/ci.yml#passed": "the check the ruleset requires, which fails when a job above did",
+	".github/workflows/ci.yml#prune-caches": "it deletes main's replaced caches, on a push to main only",
 	".github/workflows/pr-issue.yml#issue": "it reads the pull request's description, which Pull requests covers",
 	".github/workflows/pr-issue.yml#passed": "the check the ruleset requires, which fails when a job above did",
 	".github/workflows/locallibrary-ci.yml#other-os": "verify:rust's clippy, doctests and tests, on macOS and Windows",

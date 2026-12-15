@@ -1,6 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { CAPABILITIES, type Capability, capabilitiesIn, type SpaceKind } from '#lib/capabilities.ts';
-import type { EditKind, EditRefusal, FieldValues, PageContext } from '#lib/components/edit/types.ts';
+import type { EditRefusal, FieldValues, PageContext, SpaceEditKind } from '#lib/components/edit/types.ts';
 import { editUrl } from '#lib/components/edit/edit-url.ts';
 import type { Viewer } from '#lib/types.ts';
 import type { AuditLog } from './audit/log';
@@ -10,7 +10,7 @@ import type { Logger } from './logger';
 import { actorRole } from './services/requests';
 
 /** The space each kind of page lives in, whose capabilities staff hold on it. */
-const SPACE_OF: Record<EditKind, SpaceKind> = { act: 'performer', party: 'party', venue: 'venue', event: 'party' };
+const SPACE_OF: Record<SpaceEditKind, SpaceKind> = { act: 'performer', party: 'party', venue: 'venue', event: 'party' };
 
 /**
  * What a page that shows one thing spreads into its load data for edit mode: what it's about, what the viewer `can`
@@ -20,7 +20,7 @@ const SPACE_OF: Record<EditKind, SpaceKind> = { act: 'performer', party: 'party'
  */
 export function pageContext(
 	locals: { viewer: Viewer | null },
-	kind: EditKind,
+	kind: SpaceEditKind,
 	uri: string,
 	can: readonly Capability[]
 ): Partial<PageContext> {

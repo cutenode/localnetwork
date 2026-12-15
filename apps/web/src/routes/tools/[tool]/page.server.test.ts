@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import publishing from '../../../../../../lexicons/computer/localnetwork/locallibraryPublishing.json' with { type: 'json' };
 import { tools } from '#lib/tools/index.ts';
@@ -63,6 +64,20 @@ it('links the mix preview, and the profile records are published to', async () =
 	expect(signedOut).toContain('<a href="/for/djs">your Local Network profile</a>');
 	expect(signedIn).toContain('<a href="/@pat.test">your Local Network profile</a>');
 	expect(signedIn).not.toContain('/@me');
+});
+
+it('answers "is it safe?" above signing in, from the README\'s list as it stands', async () => {
+	const readme = readFileSync(new URL('../../../../../locallibrary/README.md', import.meta.url), 'utf8');
+	const items = /^## Is it safe\?\n([\s\S]*?)^## /m.exec(readme)![1].match(/^- /gm)!;
+	const { sections } = await locallibraryPage();
+	const safety = sections.find((section) => section.title === 'Is it safe?')!;
+
+	expect(sections.map((section) => section.title).slice(0, 2)).toEqual(['Is it safe?', 'Signing in']);
+	expect(safety.html.match(/<li>/g) ?? []).toHaveLength(items.length);
+	expect(safety.html).toContain('waits for the write to finish (esc to stay)');
+	expect(safety.html).toContain('says &quot;can&#39;t stop now&quot; instead of offering esc');
+	expect(safety.html).toContain('href="/tools/locallibrary/docs/drives#speed"');
+	expect(safety.html).toContain('href="/tools/locallibrary/docs/how-it-works#safety"');
 });
 
 const toolPage = (tool: string, flags: Partial<Flags> = {}, headers: Record<string, string> = {}) =>

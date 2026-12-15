@@ -190,8 +190,9 @@ const STORE_READS: [&str; 10] = [
 ];
 
 /// With no store yet, the reads of what it keeps answer what they do once there's an empty one (in
-/// their contract's shapes, never with a panic), and none of them makes it. Every run calls each,
-/// as only some orders of the other properties' calls get to one before the store is there.
+/// their contract's shapes, never with a panic), refusing the same params, and none of them makes
+/// it. Every run calls each, as only some orders of the other properties' calls get to one before
+/// the store is there.
 #[hegel::test(test_cases = 3)]
 fn prop_with_no_store_reads_answer_as_an_empty_one_does(tc: TestCase) {
     let fx = Env::new();
@@ -207,10 +208,6 @@ fn prop_with_no_store_reads_answer_as_an_empty_one_does(tc: TestCase) {
     locallibrary::Store::open_or_init(&fx.store).unwrap();
     let empty = answered(&fx, &requests);
     for (((m, params), a), b) in requests.iter().zip(&without).zip(&empty) {
-        // Params only the read itself checks (`sets.list`'s dates) go unchecked with no store to
-        // read, so it's the empty store's results the answers without one are held to.
-        if b.get("result").is_some() {
-            assert_eq!(a, b, "{} {params}: no store, then an empty one", m["name"]);
-        }
+        assert_eq!(a, b, "{} {params}: no store, then an empty one", m["name"]);
     }
 }

@@ -53,7 +53,7 @@
 		return { record, href: null, by, venue: record.venue ? { name: record.venue, href: null } : null, city: record.location.city, confirmed: null, edit: editable?.(item) ?? null };
 	}
 
-	const startOf = (item: Listing) => ('kind' in item ? item : item.record).startsAt;
+	const startOf = (item: Listing) => ('kind' in item ? item : item.event).startsAt;
 
 	/** Its generated cover, seeded from its record key, so it's the same one its page opens on. */
 	const coverOf = (item: Listing) => defaultCover(item.uri.split('/').pop() ?? item.uri);

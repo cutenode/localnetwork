@@ -348,7 +348,7 @@ it("leaves Save off a DJ's page for someone who doesn't promote, and refuses the
 	}).loadData<PageServerData>(load);
 
 	expect(page.saved).toBeNull();
-	expect(await post('save', fan)).toMatchObject({ data: { error: expect.stringContaining('Turn on I put on shows') } });
+	expect(await post('plan', fan)).toMatchObject({ data: { error: expect.stringContaining('Turn on I put on shows') } });
 });
 
 it("leaves Save unknown when the viewer's planner can't be read, and logs it", async () => {
@@ -391,10 +391,10 @@ it('saves a DJ to the planner, which their page then says, and removes them agai
 			}).loadData<PageServerData>(load)
 		).saved;
 
-	expect(await post('save', fan)).toEqual({ success: 'Saved to your planner' });
+	expect(await post('plan', fan)).toEqual({ success: 'Saved to your planner' });
 	expect(await saved()).toEqual([`at://${MARA}/${COLLECTION.profile}/self`]);
 	expect(await pageSays()).toBe(true);
-	expect(await post('unsave', fan)).toEqual({ success: 'Removed from your planner' });
+	expect(await post('unplan', fan)).toEqual({ success: 'Removed from your planner' });
 	expect(await saved()).toEqual([]);
 	expect(await pageSays()).toBe(false);
 });

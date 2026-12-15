@@ -51,12 +51,11 @@ flowchart LR
   Hour --> H5["venue-blocks"]
   Hour --> H10["unclaimed-djs"]
   Hour --> H9["calendar-copies"]
-  Hour --> H6["epk-view-expiry"]
   Hour --> H7["inbox-retention"]
   Hour --> H8["db-backup, with a bucket:<br/>once a UTC day"]
 ```
 
-Source: [`src/lib/server/app.ts`](../../src/lib/server/app.ts), [`src/lib/server/backup/backups.ts`](../../src/lib/server/backup/backups.ts), [`src/lib/server/services/epk-views.ts`](../../src/lib/server/services/epk-views.ts), [`src/lib/server/notifications/notifier.ts`](../../src/lib/server/notifications/notifier.ts)
+Source: [`src/lib/server/app.ts`](../../src/lib/server/app.ts), [`src/lib/server/backup/backups.ts`](../../src/lib/server/backup/backups.ts), [`src/lib/server/notifications/notifier.ts`](../../src/lib/server/notifications/notifier.ts)
 
 ## Directory sync
 
@@ -129,7 +128,7 @@ flowchart LR
   Jet -- "the root's, as party events'<br/>public copies" --> Copies["calendar event"]
   Jet -- "every account's" --> All["profile, dj.set, dj.recording,<br/>dj.profile, locallibrary.settings,<br/>locallibrary.keybinds, Keytrace proofs"]
   Jet -- "accounts with a profile" --> Events["calendar event"]
-  Jet -- "a DJ's own, naming<br/>their profile" --> Shows["show"]
+  Jet -- "a DJ's own, naming their profile<br/>and their event under its key" --> Shows["show"]
   Jet -- "managers, accounts the root<br/>verified, and accounts with a profile" --> Names["Bluesky display names<br/>and pronouns"]
   Jet -- "the root's, naming<br/>a DJ's profile" --> Kits["press kit"]
   Jet -- "of the root's performers,<br/>and of others' profiles" --> Follows["computer.localnetwork.follow"]
