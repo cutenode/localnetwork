@@ -13,6 +13,7 @@ import { parse } from 'smol-toml';
 import { GenericContainer, type StartedTestContainer, Wait } from 'testcontainers';
 import { z } from 'zod';
 import { HAPPYVIEW_PERMISSIONS, HappyViewClient } from '../../src/lib/server/happyview/client.ts';
+import type { SeededRecord } from '../../src/lib/server/testing/happyview.ts';
 import { pullMissingImages } from './docker-pull.ts';
 import { dashboardScripts } from './happyview-dashboard-scripts.ts';
 import { uploadDashboardScripts } from './happyview-deploy.ts';
@@ -51,6 +52,12 @@ const apiKeyOutput = z.object({ key: z.string() });
 
 const ADMIN_DID = 'did:web:localhost';
 
+/**
+ * Production's script limits, which System > General sets: instructions and seconds a run. web-ci.yml's happyview job
+ * runs the project's own tests at the same.
+ */
+const PRODUCTION_LIMITS = { script_instruction_limit: 1_000_000, script_wall_clock_seconds: 10 };
+
 /** Where the container sees the project, which it builds and serves at boot (HAPPYVIEW_PROJECT). */
 const PROJECT_MOUNT = '/project';
 
@@ -71,18 +78,26 @@ const LISTENING = 'HappyView is listening';
 
 const execFileAsync = promisify(execFile);
 
-export type HappyView = { url: string; apiKey: string; stop(): Promise<void> };
+export type HappyView = {
+	url: string;
+	apiKey: string;
+	/** Lets a script run take `limit` instructions, rather than production's 1,000,000. */
+	limitInstructions(limit: number): Promise<void>;
+	/** Replaces every record it holds with `records`, stored as they are, without running their record scripts. */
+	seed(records: SeededRecord[]): Promise<void>;
+	stop(): Promise<void>;
+};
 
 /**
  * Runs a real HappyView in Docker for development and tests: host networking so it reaches the local PLC and PDS,
  * Postgres in a container of its own, reached over its socket, a Jetstream stand-in fed by the PDS firehose, and the
  * plugins happyview.lock pins. It serves the HappyView project (happyview/, as `pnpm happyview:project` last wrote it)
  * and the dashboard's record scripts, uploaded the way the deploy uploads them, with the script variables production
- * sets by hand: ROOT_DID, and USERINPUT_SPACE when there's one. The other authorities' lexicons the project tracks
- * from the network are uploaded from lexicons/network/ instead (`offlineProject`), so starting it needs no internet.
- * Resolves once it answers, with an API key holding the app's permissions. `stop()` removes both containers and their
- * data, and testcontainers' Ryuk removes them once this process is gone when it never called `stop()` (a killed test
- * run). Set DEBUG=testcontainers:containers to see their output.
+ * sets by hand (ROOT_DID, and USERINPUT_SPACE when there's one) and production's script limits. The other authorities'
+ * lexicons the project tracks from the network are uploaded from lexicons/network/ instead (`offlineProject`), so
+ * starting it needs no internet. Resolves once it answers, with an API key holding the app's permissions. `stop()`
+ * removes both containers and their data, and testcontainers' Ryuk removes them once this process is gone when it never
+ * called `stop()` (a killed test run). Set DEBUG=testcontainers:containers to see their output.
  */
 export async function startHappyView(options: {
 	plcUrl: string;
@@ -159,7 +174,9 @@ export async function startHappyView(options: {
 			.withWaitStrategy(Wait.forLogMessage('database system is ready to accept connections', 2))
 			.withStartupTimeout(30_000);
 
-		containers.push(await postgres.start());
+		const database = await postgres.start();
+
+		containers.push(database);
 
 		// Renamed into place, so a HappyView starting beside this one never mounts a half-written file.
 		const staged = `${PROJECT_CONFIG}.${randomBytes(4).toString('hex')}`;
@@ -195,6 +212,8 @@ export async function startHappyView(options: {
 
 		for (const [key, value] of Object.entries(variables)) if (value) await admin.setVariable(key, value);
 
+		for (const [key, value] of Object.entries(PRODUCTION_LIMITS)) await admin.setSetting(key, value);
+
 		const deploy = new HappyViewClient({
 			url,
 			apiKey: await admin.createKey('deploy', ['scripts:read', 'scripts:manage'])
@@ -202,7 +221,13 @@ export async function startHappyView(options: {
 
 		await uploadDashboardScripts(deploy, await dashboardScripts());
 
-		return { url, apiKey: await admin.createKey('localnetwork', [...HAPPYVIEW_PERMISSIONS]), stop };
+		return {
+			url,
+			apiKey: await admin.createKey('localnetwork', [...HAPPYVIEW_PERMISSIONS]),
+			limitInstructions: (limit) => admin.setSetting('script_instruction_limit', limit),
+			seed: (records) => seed(database, records),
+			stop
+		};
 	} catch (error) {
 		await stop().catch(() => undefined);
 		throw error;
@@ -267,9 +292,9 @@ async function adminSession(url: string, sessionSecret: string) {
 	const signature = createHmac('sha256', signingKey).update(ADMIN_DID).digest('base64');
 	const headers = { cookie: `happyview_session=${signature}${ADMIN_DID}`, 'content-type': 'application/json' };
 
-	const send = async (path: string, body?: AdminBody) => {
+	const send = async (path: string, body?: AdminBody, method: 'POST' | 'PUT' = 'POST') => {
 		const response = await fetch(`${url}${path}`, {
-			method: body ? 'POST' : 'GET',
+			method: body ? method : 'GET',
 			headers,
 			body: body && JSON.stringify(body)
 		});
@@ -292,6 +317,11 @@ async function adminSession(url: string, sessionSecret: string) {
 			await send('/admin/script-variables', { key, value });
 		},
 
+		/** Sets an instance setting, as System > General does. */
+		async setSetting(key: string, value: number): Promise<void> {
+			await send(`/admin/settings/${key}`, { value: String(value) }, 'PUT');
+		},
+
 		/** A new API key with `permissions`. */
 		async createKey(name: string, permissions: string[]): Promise<string> {
 			const response = await send('/admin/api-keys', { name, permissions });
@@ -301,11 +331,40 @@ async function adminSession(url: string, sessionSecret: string) {
 	};
 }
 
-/** What the setup sends: a lexicon, a script variable, or an API key to create. */
+/** What the setup sends: a lexicon, a script variable, a setting's value, or an API key to create. */
 type AdminBody =
 	| { lexicon_json: LexiconDoc; backfill: boolean }
 	| { key: string; value: string }
+	| { value: string }
 	| { name: string; permissions: string[] };
+
+/** Where seed() puts the records, in Postgres's container, for Postgres to read. */
+const SEED_FILE = '/tmp/seed.json';
+
+/**
+ * Replaces every record HappyView holds with `records`, stored as they are without running their record scripts:
+ * copied into Postgres's container as JSON, then read by Postgres into the record store's happyview_records view, which
+ * files each one under its account and collection as HappyView's own writes are. Copied, not written to the socket
+ * directory both containers mount: on a Mac, Postgres read a large file there before all of it had arrived.
+ */
+async function seed(postgres: StartedTestContainer, records: SeededRecord[]): Promise<void> {
+	await postgres.copyContentToContainer([{ content: JSON.stringify(records), target: SEED_FILE, mode: 0o644 }]);
+
+	// One statement, so one transaction: a failed insert leaves the records as they were.
+	const { output, exitCode } = await postgres.exec([
+		'psql',
+		'--username=happyview',
+		'--set=ON_ERROR_STOP=1',
+		'--command',
+		`DELETE FROM happyview_records; INSERT INTO happyview_records (did, collection, rkey, cid, record)
+		SELECT did, collection, rkey, cid, record::text FROM json_to_recordset(pg_read_file('${SEED_FILE}')::json)
+			AS seeded(did text, collection text, rkey text, cid text, record json)`
+	]);
+
+	// psql prints the last statement's status: the insert's, with how many records it stored.
+	if (exitCode !== 0 || !output.includes(`INSERT 0 ${records.length}\n`))
+		throw new Error(`Seeding HappyView's records failed:\n${output}`);
+}
 
 /**
  * Waits for the container `id` to answer `url`, with its last lines of output if it doesn't within 30s. Host networking
