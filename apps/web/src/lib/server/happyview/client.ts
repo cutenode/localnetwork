@@ -137,7 +137,7 @@ const backfillJob = z.object({ id: z.string(), status: z.string(), note: z.strin
 /**
  * What HappyView notes on an account's job that it completes without reading anything, for a collection it backfills
  * another way, as the hosted instance does all of ours
- * (https://github.com/gamesgamesgamesgamesgames/happyview/blob/v3.0.0-beta.25/crates/happyview-source-jetstream/src/backfill/mod.rs#L669).
+ * (https://github.com/gamesgamesgamesgamesgames/happyview/blob/v3.0.0-beta.42/crates/happyview-source-jetstream/src/backfill/mod.rs#L691).
  */
 const SKIPPED_NOTE = 'is backfilled as a whole, not per account';
 

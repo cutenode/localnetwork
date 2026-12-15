@@ -20,7 +20,7 @@ import { PROJECT } from './happyview-project.ts';
 import { startJetstream } from './jetstream.ts';
 
 /** The HappyView production runs, as happyview/happyview.toml pins it. */
-const IMAGE = 'ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.25';
+const IMAGE = 'ghcr.io/gamesgamesgamesgamesgames/happyview:3.0.0-beta.42';
 
 /**
  * HappyView's database, as in production, whose dialect the scripts' SQL is written in. v3 needs Postgres 17 or later.

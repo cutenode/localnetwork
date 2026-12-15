@@ -28,8 +28,8 @@ export default async function handle(input: Event, ctx: RecordCtx): Promise<Deci
 
 		// An SQL lookup by uri reads every record, since the store computes uri when it's read. db.get doesn't: it splits
 		// the URI and looks up its did, collection and rkey on the store's unique index over those three. See get_sql and
-		// get_on in https://github.com/gamesgamesgamesgamesgames/happyview/blob/v3.0.0-beta.24/src/record_store/mod.rs#L1328-L1360
-		// and idx_records_v2_identity in https://github.com/gamesgamesgamesgamesgames/happyview/blob/v3.0.0-beta.24/migrations/postgres/20261011000001_records_v2.sql#L28-L29
+		// get_on in https://github.com/gamesgamesgamesgamesgames/happyview/blob/v3.0.0-beta.42/src/record_store/mod.rs#L1374-L1406
+		// and idx_records_v2_identity in https://github.com/gamesgamesgamesgamesgames/happyview/blob/v3.0.0-beta.42/migrations/postgres/20261011000001_records_v2.sql#L28-L29
 		const found = await db.get(subject);
 
 		if (!found) return null;
