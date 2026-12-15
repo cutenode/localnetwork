@@ -1,0 +1,24 @@
+name: Prune caches
+description: >-
+  Deletes main's caches that a newer one of the same key replaced. rust-cache and the pnpm store end
+  their keys in a hash of the lockfile, and CodeQL's TRAP cache in the commit, and a run restores the
+  newest cache whose key matches up to it. So once main's lockfile changes, or main gets a new commit
+  for CodeQL, the cache saved before it is never read again, but it held its space until GitHub
+  evicted it (LOC-1314, LOC-1499). Needs `actions: write`.
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+      run: |
+        gh api --paginate "repos/$GH_REPO/actions/caches?ref=refs/heads/main&per_page=100" --jq '.actions_caches[]' |
+          jq -rs 'map(select(.key | test("^(v0-rust|pnpm-store|codeql-trap)-.*-[0-9a-f]{8,}$")))
+            | group_by(.key | sub("-[0-9a-f]{8,}$"; "")) | map(sort_by(.created_at) | .[:-1][])
+            | .[] | "\(.id) \(.size_in_bytes / 1048576 | floor) \(.key)"' |
+          while read -r id mib key; do
+            echo "Deleting $key ($mib MiB), superseded"
+            gh cache delete "$id"
+          done
