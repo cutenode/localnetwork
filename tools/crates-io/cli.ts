@@ -13,6 +13,7 @@ const run: Run = (command, args, { input, env, show = false } = {}) => {
 	const result = spawnSync(command, args, {
 		input,
 		encoding: 'utf8',
+		maxBuffer: 1 << 28,
 		env: { ...process.env, ...env },
 		stdio: show ? 'inherit' : 'pipe'
 	});

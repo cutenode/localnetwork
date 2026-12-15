@@ -19,20 +19,28 @@ const AUDIO_CID = 'bafkreigtpuhqv5ggwnsphu54sjzurjztcspl4xp2t7wcaudioaudioaudio'
 
 const PLYR_URI = `at://${DJ}/fm.plyr.track/3plyr`;
 
+/** The version of the DJ's plyr.fm track their PDS has, which every recording here points at. */
+const PLYR_CID = 'bafyreidhpz44xek5jl5fbzsl6cf6v6o47rrsmywdkazong36wdkbhvtcjq';
+
+const PLYR_LINK = 'https://plyr.fm/track/1567';
+
+/** The DJ's PDS. */
+const PDS = 'https://pds.example.com';
+
 const SOUNDCLOUD = 'https://soundcloud.com/neon/tidal-hours';
 
 const ARCHIVE = 'https://archive.org/download/neon-tidal-hours/tidal-hours.mp3';
 
-/** The recording lexicon's `audio` maxSize: 300 MiB. */
+/** The recording lexicon's `audioBlob` maxSize: 300 MiB. */
 const MAX_SIZE = 314_572_800;
 
 /** A `computer.localnetwork.dj.recording` as locallibrary writes it: an hour long, unless `extra` says otherwise. */
 const recording = (
 	audio: Partial<{ mimeType: string; size: number; cid: string }> = {},
-	extra: JsonRecord = { durationSeconds: 3600 }
+	extra: JsonRecord = { duration: 3600 }
 ): JsonRecord => ({
 	$type: COLLECTION.djRecording,
-	audio: {
+	audioBlob: {
 		$type: 'blob',
 		ref: { $link: audio.cid ?? AUDIO_CID },
 		mimeType: audio.mimeType ?? 'audio/mpeg',
@@ -44,19 +52,52 @@ const recording = (
 
 type Seeded = { did?: string; collection: string; rkey: string; record: JsonRecord };
 
-type Options = { plyrTrack?: { gated?: boolean }; manages?: (did: string) => boolean; now?: () => number };
+/** An `fm.plyr.track` as plyr.fm writes it to the DJ's repo, with its file on plyr's CDN unless `extra` says otherwise. */
+const plyrRecord = (extra: JsonRecord = {}): JsonRecord => ({
+	$type: 'fm.plyr.track',
+	title: 'Tidal Hours',
+	artist: 'neon.test',
+	fileType: 'mp3',
+	audioUrl: 'https://audio.plyr.fm/audio/f1.mp3',
+	createdAt: '2026-10-26T12:00:00.000Z',
+	...extra
+});
+
+type Options = {
+	/** The DJ's `fm.plyr.track` at PLYR_URI, as their PDS answers for it (version PLYR_CID); without it, there's none. */
+	plyrTrack?: JsonRecord;
+	/** plyr.fm's numeric ID for PLYR_URI; without it, plyr.fm doesn't know the track. */
+	plyrId?: number | null;
+	performs?: (did: string) => boolean;
+	now?: () => number;
+};
 
 /**
- * A RecordingService over a HappyView that indexed `records` through their record scripts, a plyr.fm answering `plyrTrack` (with CDN audio unless
- * `gated`), and `DJ` as the only account that manages an active project unless `manages` says otherwise. Counts what
- * it asks.
+ * A RecordingService over a HappyView that indexed `records` through their record scripts and reads `plyrTrack` from
+ * the DJ's PDS, a plyr.fm that knows `plyrId`, and `DJ` as the only account that performs here unless `performs` says
+ * otherwise. Counts what it asks.
  */
-async function service(records: Seeded[], { plyrTrack, manages = (did) => did === DJ, now }: Options = {}) {
+async function service(records: Seeded[], { plyrTrack, plyrId, performs = (did) => did === DJ, now }: Options = {}) {
 	const hv = new FakeHappyView('did:plc:root');
 
 	for (const { did = DJ, ...rest } of records)
 		await hv.ingest({ did, cid: (await cidForLex(jsonToLex(rest.record))).toString(), ...rest });
-	const asked = { happyView: 0, plyr: 0, managers: 0 };
+	// What plyr.fm is asked, by path and query.
+	const plyr: string[] = [];
+	const asked = { happyView: 0, plyr, performers: 0 };
+
+	hv.web = (url) => {
+		if (url === `https://plc.directory/${DJ}`)
+			return {
+				status: 200,
+				body: { id: DJ, service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: PDS }] }
+			};
+
+		// ast-grep-ignore: no-direct-pds-read (a URL the fake PDS answers in the emulator; nothing is fetched)
+		const isTrack = url.startsWith(`${PDS}/xrpc/com.atproto.repo.getRecord?`) && url.endsWith('&rkey=3plyr');
+
+		return isTrack && plyrTrack ? { status: 200, body: { uri: PLYR_URI, cid: PLYR_CID, value: plyrTrack } } : undefined;
+	};
 
 	const directory = new HappyViewClient({
 		url: 'http://happyview.test',
@@ -68,31 +109,22 @@ async function service(records: Seeded[], { plyrTrack, manages = (did) => did ==
 	});
 
 	const plyrFetch: typeof globalThis.fetch = async (input) => {
-		asked.plyr++;
 		const url = new URL(input instanceof Request ? input.url : input);
+		asked.plyr.push(url.pathname + url.search);
 
-		if (!plyrTrack) return new Response('{}', { status: 404 });
+		if (url.pathname !== '/tracks/by-uri' || url.searchParams.get('uri') !== PLYR_URI || plyrId === undefined)
+			return new Response('{"error":"NotFound"}', { status: 404 });
 
-		if (url.pathname === '/tracks/by-uri')
-			return Response.json({
-				id: 1567,
-				title: 'Tidal Hours',
-				artist: 'neon.test',
-				file_id: 'f1',
-				image_url: null,
-				gated: plyrTrack.gated ?? false
-			});
-
-		return Response.json({ url: 'https://audio.plyr.fm/audio/f1.mp3' });
+		return Response.json({ legacy_id: plyrId, record: { uri: PLYR_URI, cid: PLYR_CID } });
 	};
 
 	const recordings = new RecordingService(
 		new IndexedRepo(directory, silentLogger),
 		new PlyrClient(silentLogger, plyrFetch),
 		async (did) => {
-			asked.managers++;
+			asked.performers++;
 
-			return manages(did);
+			return performs(did);
 		},
 		silentLogger,
 		now
@@ -107,33 +139,87 @@ const set = (record: JsonRecord, rkey = '3set'): Seeded => ({
 	record: { $type: COLLECTION.djSet, date: '2026-09-26', tracks: [], ...record }
 });
 
-const ref = (uri: string) => ({ uri, cid: 'bafyx' });
+const ref = (uri: string) => ({ uri, cid: PLYR_CID });
 
 describe('RecordingService.source', () => {
-	it("plays a plyr.fm recording from plyr's CDN, ahead of the set's links", async () => {
-		const { recordings } = await service([], { plyrTrack: {} });
+	it("plays a plyr.fm recording from the DJ's record, its file on plyr's CDN, ahead of the set's links", async () => {
+		const artwork = 'https://images.plyr.fm/images/abc.jpg';
+		const { recordings, asked } = await service([], { plyrTrack: plyrRecord({ imageUrl: artwork }), plyrId: 1567 });
 
 		expect(await recordings.source({ recording: ref(PLYR_URI), links: [{ uri: ARCHIVE }] }, flagsOff)).toEqual({
 			kind: 'audio',
 			src: 'https://audio.plyr.fm/audio/f1.mp3',
 			from: 'plyr.fm',
-			artwork: undefined,
-			link: 'https://plyr.fm/track/1567'
+			artwork,
+			link: undefined
+		});
+		expect(
+			await recordings.source({ recording: ref(PLYR_URI), links: [{ uri: SOUNDCLOUD }, { uri: PLYR_LINK }] }, flagsOff)
+		).toMatchObject({ kind: 'audio', link: PLYR_LINK });
+		expect(asked.plyr).toEqual([]);
+
+		// Artwork only over https, since the page shows it.
+		const { recordings: plain } = await service([], {
+			plyrTrack: plyrRecord({ imageUrl: 'http://images.plyr.fm/a.jpg' })
+		});
+
+		expect(await plain.source({ recording: ref(PLYR_URI) }, flagsOff)).toMatchObject({
+			kind: 'audio',
+			artwork: undefined
 		});
 	});
 
-	it("falls back to plyr's own player for a gated track, but takes audio from a link over it", async () => {
-		const { recordings } = await service([], { plyrTrack: { gated: true } });
+	it("falls back to plyr's own player for a gated, protected or unmirrored track, but takes audio from a link over it", async () => {
+		const byUri = `/tracks/by-uri?uri=${encodeURIComponent(PLYR_URI)}`;
 
-		expect(await recordings.source({ recording: ref(PLYR_URI), links: [{ uri: SOUNDCLOUD }] }, flagsOff)).toEqual({
-			kind: 'embed',
-			src: 'https://plyr.fm/embed/track/1567',
-			platform: 'plyr.fm',
-			link: 'https://plyr.fm/track/1567'
-		});
-		expect(await recordings.source({ recording: ref(PLYR_URI), links: [{ uri: ARCHIVE }] }, flagsOff)).toMatchObject({
-			from: 'archive.org'
-		});
+		for (const extra of [
+			{ supportGate: { type: 'any' } },
+			{ audioSpace: 'ats://did:plc:dj/fm.plyr.audio/3plyr' },
+			{ audioUrl: undefined },
+			{ audioUrl: 'https://pds.example.com/blobs/f1.mp3' },
+			{ audioUrl: 'http://audio.plyr.fm/audio/f1.mp3' },
+			{ audioUrl: 'not a url' }
+		]) {
+			const { recordings, asked } = await service([], { plyrTrack: plyrRecord(extra), plyrId: 1567 });
+
+			expect(await recordings.source({ recording: ref(PLYR_URI), links: [{ uri: SOUNDCLOUD }] }, flagsOff)).toEqual({
+				kind: 'embed',
+				src: 'https://plyr.fm/embed/track/1567',
+				platform: 'plyr.fm',
+				link: PLYR_LINK
+			});
+			expect(await recordings.source({ recording: ref(PLYR_URI), links: [{ uri: ARCHIVE }] }, flagsOff)).toMatchObject({
+				from: 'archive.org'
+			});
+			// The ID is remembered for a few minutes.
+			expect(asked.plyr).toEqual([byUri]);
+		}
+	});
+
+	it("uses the links when the DJ's record is gone, changed since, or not a track, or plyr.fm has no ID for it", async () => {
+		for (const options of [
+			{ plyrId: 1567 },
+			{ plyrTrack: plyrRecord({ supportGate: { type: 'any' } }), plyrId: null },
+			{ plyrTrack: plyrRecord({ supportGate: { type: 'any' } }) },
+			{ plyrTrack: plyrRecord({ audioUrl: 42 }), plyrId: 1567 }
+		]) {
+			const { recordings } = await service([], options);
+
+			expect(
+				await recordings.source({ recording: ref(PLYR_URI), links: [{ uri: SOUNDCLOUD }] }, flagsOff)
+			).toMatchObject({
+				platform: 'SoundCloud'
+			});
+		}
+
+		const { recordings } = await service([], { plyrTrack: plyrRecord(), plyrId: 1567 });
+
+		expect(
+			await recordings.source(
+				{ recording: { uri: PLYR_URI, cid: 'bafyolder' }, links: [{ uri: SOUNDCLOUD }] },
+				flagsOff
+			)
+		).toMatchObject({ platform: 'SoundCloud' });
 	});
 
 	it("uses the links when plyr.fm doesn't have the track", async () => {
@@ -148,7 +234,7 @@ describe('RecordingService.source', () => {
 		expect(await recordings.source({ recording: ref(PLYR_URI) }, flagsOff)).toBeNull();
 	});
 
-	it("plays a recording on a manager's PDS through the site's audio route", async () => {
+	it("plays a recording on a performer's PDS through the site's audio route", async () => {
 		const { recordings } = await service([{ collection: COLLECTION.djRecording, rkey: '3rec', record: recording() }]);
 
 		expect(await recordings.source({ recording: ref(`at://${DJ}/${COLLECTION.djRecording}/3rec`) }, flagsOff)).toEqual({
@@ -160,7 +246,7 @@ describe('RecordingService.source', () => {
 
 	it("plays the set's links instead of a PDS recording while pauseRecordingStream is on, and plyr.fm's as before", async () => {
 		const { recordings } = await service([{ collection: COLLECTION.djRecording, rkey: '3rec', record: recording() }], {
-			plyrTrack: {}
+			plyrTrack: plyrRecord()
 		});
 
 		const paused = { ...flagsOff, pauseRecordingStream: true };
@@ -174,7 +260,7 @@ describe('RecordingService.source', () => {
 		expect(await recordings.source({ recording: ref(PLYR_URI) }, paused)).toMatchObject({ from: 'plyr.fm' });
 	});
 
-	it('plays a recording without durationSeconds, which the player reads from the audio', async () => {
+	it('plays a recording without duration, which the player reads from the audio', async () => {
 		const { recordings } = await service([
 			{ collection: COLLECTION.djRecording, rkey: '3rec', record: recording({}, {}) }
 		]);
@@ -218,7 +304,7 @@ describe('RecordingService.source', () => {
 		expect(await recordings.audio(DJ, 'bafyover')).toBeNull();
 	});
 
-	it("doesn't offer a PDS recording that isn't audio, is too big, is missing, or isn't a manager's", async () => {
+	it("doesn't offer a PDS recording that isn't audio, is too big, is missing, or isn't a performer's", async () => {
 		const { recordings } = await service([
 			{ collection: COLLECTION.djRecording, rkey: 'video', record: recording({ mimeType: 'video/webm' }) },
 			{ collection: COLLECTION.djRecording, rkey: 'huge', record: recording({ size: MAX_SIZE + 1 }) },
@@ -277,7 +363,7 @@ describe('RecordingService.set and forMix', () => {
 	it("plays a mix's linked set, taking audio from either the set or the mix's own link", async () => {
 		const { recordings } = await service(
 			[set({ recording: ref(PLYR_URI) }), set({ links: [{ uri: SOUNDCLOUD }] }, '3embed')],
-			{ plyrTrack: {} }
+			{ plyrTrack: plyrRecord() }
 		);
 
 		const setUri = (rkey: string) => ({ uri: `at://${DJ}/${COLLECTION.djSet}/${rkey}`, cid: 'bafyx' });
@@ -300,7 +386,7 @@ describe('RecordingService.set and forMix', () => {
 	});
 
 	it("plays a mix's own recording before its linked set, and its link when the recording can't play", async () => {
-		const { recordings } = await service([set({ links: [{ uri: SOUNDCLOUD }] })], { plyrTrack: {} });
+		const { recordings } = await service([set({ links: [{ uri: SOUNDCLOUD }] })], { plyrTrack: plyrRecord() });
 		const linked = { uri: `at://${DJ}/${COLLECTION.djSet}/3set`, cid: 'bafyx' };
 
 		expect(await recordings.forMix({ url: SOUNDCLOUD, set: linked, recording: ref(PLYR_URI) }, flagsOff)).toMatchObject(
@@ -309,6 +395,11 @@ describe('RecordingService.set and forMix', () => {
 				src: 'https://audio.plyr.fm/audio/f1.mp3'
 			}
 		);
+		// A plyr.fm mix's link is its track's page, for when the file won't play.
+		expect(await recordings.forMix({ url: PLYR_LINK, recording: ref(PLYR_URI) }, flagsOff)).toMatchObject({
+			from: 'plyr.fm',
+			link: PLYR_LINK
+		});
 		expect(
 			await recordings.forMix({ url: SOUNDCLOUD, recording: ref(`at://${DJ}/app.bsky.feed.post/3rec`) }, flagsOff)
 		).toMatchObject({ platform: 'SoundCloud' });
@@ -349,7 +440,7 @@ describe('RecordingService.audio', () => {
 		expect(await recordings.audio(DJ, 'bafyunreferenced')).toBeNull();
 	});
 
-	it("refuses a blob a non-manager's recording, a video or an oversize one references", async () => {
+	it("refuses a blob a non-performer's recording, a video or an oversize one references", async () => {
 		const { recordings } = await service([
 			{ did: STRANGER, collection: COLLECTION.djRecording, rkey: 'a', record: recording() },
 			{
@@ -376,32 +467,32 @@ describe('RecordingService.audio', () => {
 		await recordings.audio(DJ, AUDIO_CID);
 		const lookups = asked.happyView;
 		await recordings.audio(DJ, AUDIO_CID);
-		expect(asked).toMatchObject({ happyView: lookups, managers: 1 });
+		expect(asked).toMatchObject({ happyView: lookups, performers: 1 });
 
 		now += 60_000;
 		expect(await recordings.audio(DJ, AUDIO_CID)).toEqual({ mimeType: 'audio/mpeg', size: 1234 });
 		expect(asked.happyView).toBeGreaterThan(lookups);
-		expect(asked.managers).toBe(2);
+		expect(asked.performers).toBe(2);
 	});
 
 	it('forgets the oldest lookups once it holds 500', async () => {
-		const { recordings, asked } = await service([], { manages: () => false });
+		const { recordings, asked } = await service([], { performs: () => false });
 		const accounts = Array.from({ length: 501 }, (_, index) => `did:plc:dj${index}`);
 
 		for (const did of accounts) await recordings.audio(did, AUDIO_CID);
-		expect(asked.managers).toBe(501);
+		expect(asked.performers).toBe(501);
 
 		await recordings.audio(accounts[1], AUDIO_CID);
-		expect(asked.managers).toBe(501);
+		expect(asked.performers).toBe(501);
 		await recordings.audio(accounts[0], AUDIO_CID);
-		expect(asked.managers).toBe(502);
+		expect(asked.performers).toBe(502);
 	});
 
-	it("reads a manager check that fails as no, and doesn't remember it", async () => {
+	it("reads a performer check that fails as no, and doesn't remember it", async () => {
 		let fail = true;
 
 		const { recordings } = await service([{ collection: COLLECTION.djRecording, rkey: 'a', record: recording() }], {
-			manages: () => {
+			performs: () => {
 				if (fail) throw new Error('directory down');
 
 				return true;

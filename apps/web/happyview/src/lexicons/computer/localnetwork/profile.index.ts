@@ -1,5 +1,5 @@
 // Runs before HappyView stores a computer.localnetwork.profile event: every account's profile at the key `self`, as
-// written, when every field the site reads has the type it expects.
+// written, when every field the site reads has the type it expects and its places fit their lexicon.
 //
 // Anyone can have a profile page; searchPerformers only reads the ones the root lists.
 import type { Event } from 'happyview:lexicons/computer.localnetwork.profile';

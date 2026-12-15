@@ -1,0 +1,29 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "root": {
+      "type": "string"
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "drive",
+    "root",
+    "files",
+    "bytes"
+  ],
+  "description": "The update files removing them would delete from a drive's root."
+}

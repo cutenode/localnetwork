@@ -1,0 +1,45 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "fat12",
+      "description": "FAT12."
+    },
+    {
+      "type": "string",
+      "const": "fat16",
+      "description": "FAT16."
+    },
+    {
+      "type": "string",
+      "const": "fat32",
+      "description": "FAT32."
+    },
+    {
+      "type": "string",
+      "const": "exfat",
+      "description": "exFAT."
+    },
+    {
+      "type": "string",
+      "const": "hfsplus",
+      "description": "HFS+ (Mac OS Extended)."
+    },
+    {
+      "type": "string",
+      "const": "apfs",
+      "description": "APFS."
+    },
+    {
+      "type": "string",
+      "const": "ntfs",
+      "description": "NTFS."
+    },
+    {
+      "type": "string",
+      "const": "other",
+      "description": "Any other file system."
+    }
+  ],
+  "description": "A file system found on a volume."
+}

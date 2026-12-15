@@ -1,0 +1,12 @@
+{
+  "name": "sessions.list",
+  "kind": "read",
+  "long_running": true,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/SessionsRequest"
+  },
+  "result": {
+    "$ref": "#/$defs/Gathered"
+  }
+}

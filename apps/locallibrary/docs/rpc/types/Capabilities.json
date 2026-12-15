@@ -1,0 +1,7 @@
+{
+  "type": "array",
+  "items": {
+    "$ref": "#/$defs/CapabilityNeed"
+  },
+  "description": "The capabilities a manifest asks for, in its order, each with why."
+}

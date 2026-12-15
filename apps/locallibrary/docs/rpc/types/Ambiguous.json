@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "properties": {
+    "track": {
+      "$ref": "#/$defs/TrackRef"
+    },
+    "candidates": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/RelocateCandidate"
+      }
+    }
+  },
+  "required": [
+    "track",
+    "candidates"
+  ],
+  "description": "A track and every file of its name found for it, none picked."
+}

@@ -1,5 +1,5 @@
-// searchProjects and searchPerformers filter and rank a performer, a project's profile or a DJ's, by what both have:
-// name, tagline, bio, lookingFor, highlights, genres, formats, setTypes, and location (which a DJ can leave out).
+// searchPerformers filters and ranks a performer, a DJ's profile, by its name, tagline, bio, lookingFor, highlights,
+// genres, formats, setTypes, and location (which it can leave out).
 import { asciiLower } from './checks';
 import { type Condition, list, marks, offset, pageSize, text } from './directory';
 import { normalizeGenres, similarities } from './genres';
@@ -80,23 +80,18 @@ const overlaps = (wanted: readonly string[], offered: readonly string[] | undefi
 	wanted.length === 0 || list(offered).some((value) => wanted.includes(value));
 
 /**
- * An SQL condition keeping records with a fee level (the objects at `fees`, a Postgres path into `column`, like
- * 'profile,fees') in one of `tiers`, or whose one fee from before fee levels (at `legacy`, when given) is, and its
- * placeholders' values. Fees that aren't a list count as none, rather than failing the query.
+ * An SQL condition keeping records with a public fee level (the objects at `fees`, a Postgres path into `column`, like
+ * 'performer,fees') in one of `tiers`, and its placeholders' values. Fees that aren't a list count as none, rather
+ * than failing the query.
  */
-export function inFeeTiers(column: string, fees: string, tiers: readonly string[], legacy?: string): Condition {
-	const inTiers = ` IN (${marks(tiers.length)})`;
+export function inFeeTiers(column: string, fees: string, tiers: readonly string[]): Condition {
 	const feeList = `${column}::jsonb #> '{${fees}}'`;
 
-	const clause =
-		`EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN left((${feeList})::text, 1) = '[' THEN ${feeList}` +
-		` ELSE '[]' END) AS fee WHERE fee ->> 'tier'${inTiers})`;
-
-	if (!legacy) return { clause, values: [...tiers] };
-
 	return {
-		clause: `(${clause} OR ${column}::jsonb #>> '{${legacy},tier}'${inTiers})`,
-		values: [...tiers, ...tiers]
+		clause:
+			`EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN left((${feeList})::text, 1) = '[' THEN ${feeList}` +
+			` ELSE '[]' END) AS fee WHERE fee ->> 'tier' IN (${marks(tiers.length)}))`,
+		values: [...tiers]
 	};
 }
 

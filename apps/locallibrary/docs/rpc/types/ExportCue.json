@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "properties": {
+    "at": {
+      "type": "number",
+      "format": "double"
+    },
+    "label": {
+      "type": "string"
+    },
+    "color": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "at",
+    "label"
+  ],
+  "description": "A hot cue (A-H), seconds into the track."
+}

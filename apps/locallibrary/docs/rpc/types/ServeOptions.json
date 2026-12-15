@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "local_only": {
+      "type": "boolean",
+      "description": "Stay on the local network: no relays, so only computers that can reach this one directly\ncan fetch.",
+      "default": false
+    }
+  }
+}

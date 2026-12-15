@@ -255,8 +255,15 @@ export type RecordEvent = { did: string; collection: string; rkey: string; cid: 
  * or type params the way HappyView binds them (Postgres infers each from the SQL here).
  */
 export class FakeHappyView {
+	/** Collections whose record script isn't deployed yet: what arrives for one isn't kept, and nothing reads it later. */
+	readonly undeployed = new Set<string>();
 	/** An account's records of a collection as its PDS lists them, for backfills; without it, there are none. */
 	repo?: (did: string, collection: string) => RecordEvent[];
+	/**
+	 * The accounts the relay lists as holding a collection (listReposByCollection), which a backfill naming no accounts
+	 * re-reads; without it, there are none.
+	 */
+	relay?: (collection: string) => string[];
 	/** Whether it completes an account's backfill without reading anything, as the hosted instance does. */
 	skipsAccounts = false;
 	/** Backfill jobs' statuses by id, in the order they started, with the note HappyView leaves on one it skips. */
@@ -306,7 +313,7 @@ export class FakeHappyView {
 		const handler = this.handler(trigger);
 
 		// HappyView only indexes a collection a record script handles (happyview.toml turns the others off).
-		if (!handler) return;
+		if (!handler || this.undeployed.has(collection)) return;
 		const uri = `at://${did}/${collection}/${rkey}`;
 		const action = !record ? 'delete' : this.stored.has(uri) ? 'update' : 'create';
 		let stored: JsonValue = record;
@@ -464,8 +471,8 @@ export class FakeHappyView {
 	}
 
 	/**
-	 * Re-reads the named accounts' records of `collection` through its record script, as one job, then answers the
-	 * way HappyView does once it has queued the job.
+	 * Re-reads the named accounts' records of `collection` through its record script, or with none named, every account
+	 * `relay` lists, as one job, then answers the way HappyView does once it has queued the job.
 	 */
 	private async backfill({ collection, dids = [], did }: z.infer<typeof BACKFILL>) {
 		const id = `job-${this.jobs.size}`;
@@ -478,8 +485,10 @@ export class FakeHappyView {
 
 		this.jobs.set(id, { status: 'running' });
 
-		// HappyView adds `did` to `dids` and ignores duplicates.
-		for (const account of new Set(did === undefined ? dids : [...dids, did]))
+		// HappyView adds `did` to `dids`, ignores duplicates, and finds the accounts through the relay when none are named.
+		const named = did === undefined ? dids : [...dids, did];
+
+		for (const account of new Set(named.length ? named : (this.relay?.(collection) ?? [])))
 			for (const event of this.repo?.(account, collection) ?? []) await this.ingest(event);
 		this.jobs.set(id, { status: 'completed' });
 

@@ -124,6 +124,9 @@ such as `REKORDBOX`) or its mount path. `locallibrary --help` lists every comman
   to a drive you marked as an archive unless you say so.
 - A sync cut off part way (a pulled plug, Ctrl-C) leaves a drive players can still read, unless it
   ran with `--delete-first`, and running it again finishes the job.
+- Quitting the player while it writes to a drive waits for the write to finish (esc to stay). A
+  job past the point where it can safely stop says "can't stop now" instead of offering esc to
+  cancel.
 
 [Safety](docs/how-it-works.md#safety) has the full list.
 
@@ -486,7 +489,7 @@ flowchart TD
     hub --> smart["smart<br/>list, add, rm, apply"]
     hub --> whole["Whole libraries<br/>merge, pack, convert"]
     hub --> clean["clean<br/>the demos plugin's operation"]
-    hub --> settings["settings<br/>schema, base, set, unset, show, apply, export, import, publish"]
+    hub --> settings["settings<br/>schema, base, set, unset, show, apply, export, import, publish, unpublish"]
     playlist ~~~ art
     track ~~~ edits
     tags ~~~ smart
@@ -507,7 +510,7 @@ flowchart TD
     hub --> plays["plays<br/>lists, stats, export, import"]
     hub --> sets["sets<br/>list, show, new, edit, delete, suggest, export, played, playlist, publish"]
     hub --> mix["mix<br/>which tracks a recording plays; export"]
-    hub --> profile["profile<br/>show, export, publish, sections, include, exclude, default-sections, pin, unpin, hide, unhide, alias, collab, headline, precision, prefs, reset"]
+    hub --> profile["profile<br/>show, export, publish, unpublish, sections, include, exclude, default-sections, pin, unpin, hide, unhide, alias, collab, headline, precision, prefs, reset"]
     hub --> players["players<br/>show, set, clear, models"]
     plays ~~~ profile
     sets ~~~ players

@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "properties": {
+    "peers": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Computers that fetched."
+    },
+    "files": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "peers",
+    "files",
+    "bytes"
+  ]
+}

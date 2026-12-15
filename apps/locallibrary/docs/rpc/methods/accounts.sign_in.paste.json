@@ -1,0 +1,12 @@
+{
+  "name": "accounts.sign_in.paste",
+  "kind": "immediate",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/PasteSignIn"
+  },
+  "result": {
+    "$ref": "#/$defs/AccountSignedIn"
+  }
+}

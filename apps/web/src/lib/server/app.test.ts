@@ -31,12 +31,14 @@ const BUGS = `at://${NEON}/app.userinput.space/bugs`;
 /** Every collection the app re-reads (refreshTargets), each with the record script a deploy left on HappyView. */
 const RECORD_SCRIPTS = [
 	...DJ_COLLECTIONS,
-	'app.bsky.graph.follow',
 	VERIFICATION,
 	COLLECTION.listingProfile,
 	COLLECTION.listing,
+	COLLECTION.performerFormerly,
 	COLLECTION.performerUnclaimed,
-	'app.userinput.space'
+	'app.userinput.space',
+	'app.bsky.graph.follow',
+	COLLECTION.follow
 ].map((collection) => ({
 	id: `record.index:${collection}`,
 	script_type: 'typescript',
@@ -252,7 +254,7 @@ describe('createApp', () => {
 		});
 
 		const app = await start();
-		const space = app.spaces.industry;
+		const space = app.spaces.staff;
 
 		expect(await app.core.fetchSpaceBlob!(space, NEON, 'typed')).toEqual({
 			bytes: new Uint8Array([1, 2, 3]),
@@ -422,7 +424,8 @@ describe('syncDirectory', () => {
 			expect.arrayContaining([
 				`happyview_refreshed:${COLLECTION.djSet}`,
 				`happyview_refreshed:${VERIFICATION}`,
-				'happyview_refreshed:app.userinput.space'
+				'happyview_refreshed:app.userinput.space',
+				`happyview_refreshed:${COLLECTION.follow}`
 			])
 		);
 
@@ -542,8 +545,8 @@ describe('syncDirectory', () => {
 					.toSorted((a, b) => a.localeCompare(b))
 			).toEqual(['refresh-records', 'refresh-records', 'reindex-shows'])
 		);
-		// The root's projects and DJ listings still, which the directory needs to list anything.
-		expect(collections).toEqual([COLLECTION.project, COLLECTION.listingProfile]);
+		// The root's listings still, which the directory needs to list anything.
+		expect(collections).toEqual([COLLECTION.listingProfile, COLLECTION.listing]);
 	});
 
 	it('leaves HappyView alone without an API key', async () => {
@@ -692,7 +695,7 @@ describe('start', () => {
 
 			await vi.waitFor(() =>
 				expect(new Set(skipped().map((note) => note.round))).toEqual(
-					new Set(['manager-spaces', 'staff-spaces', 'shared-spaces', 'listings', 'calendar-copies'])
+					new Set(['staff-spaces', 'shared-spaces', 'listings', 'calendar-copies'])
 				)
 			);
 			expect(deletes()).toBe(0);
@@ -752,7 +755,7 @@ describe('start', () => {
 						.filter((note) => note.flag === 'pauseReconcilers')
 						.map((note) => note.round)
 				)
-			).toEqual(new Set(['staff-spaces', 'manager-spaces', 'shared-spaces', 'listings', 'calendar-copies']));
+			).toEqual(new Set(['staff-spaces', 'shared-spaces', 'listings', 'calendar-copies']));
 			expect(deletes()).toBe(0);
 			expect(notes().some((note) => note.message === 'reconciled venue blocks')).toBe(true);
 		});

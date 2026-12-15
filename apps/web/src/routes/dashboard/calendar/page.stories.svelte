@@ -31,7 +31,6 @@
 		pendingRequests: 0,
 		unread: 0,
 		sections: Promise.resolve({ performer: true, promoter: true }),
-		projects: Promise.resolve([]),
 		waiting: 0,
 		needs: [],
 		access: Promise.resolve([]),

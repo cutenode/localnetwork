@@ -11,7 +11,7 @@ const entry = (seq: number, summary: string, actorStatus: CopyStatus, rootStatus
 	actorDid: ada.did,
 	actor: ada,
 	actorRole: 'admin',
-	action: 'project.update',
+	action: 'page.update',
 	subject: null,
 	subjectKind: null,
 	summary,
@@ -45,7 +45,7 @@ it('names outcomes in words and keeps verified copies quiet next to ones that ne
 			entries: [entry(2, 'Updated Neon Tide', 'verified', 'verified'), entry(1, 'Hid Glow', 'failed', 'verified')],
 			stats: { total: 2, pending: 0, failed: 1, unsupported: 0 },
 			orphans: 0,
-			actionGroups: ['project'],
+			actionGroups: ['page'],
 			filters: { actor: '', action: '', outcome: '', q: '' }
 		},
 		form: null

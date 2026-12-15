@@ -12,7 +12,7 @@ import report from './captures/locallibrary/report.png?enhanced&w=2560;1600;960'
 import reportPhone from './captures/locallibrary/report-phone.png?enhanced';
 import snapshots from './captures/locallibrary/snapshots.png?enhanced&w=2560;1600;960';
 import snapshotsPhone from './captures/locallibrary/snapshots-phone.png?enhanced';
-import { loadDocs } from './docs.ts';
+import { changelogEntry, docSection, loadDocs } from './docs.ts';
 // Written by locallibrary, which signs in as https://<host>/oauth-client-metadata.json:
 //   locallibrary account client-metadata -o apps/web/src/lib/tools/locallibrary/oauth-client-metadata.json
 import clientMetadata from './locallibrary/oauth-client-metadata.json?raw';
@@ -27,6 +27,24 @@ const latest = 'https://github.com/cutenode/localnetwork/releases/latest';
 
 // Its installers.
 const releases = `${latest}/download`;
+
+const docs = loadDocs(
+	'apps/locallibrary',
+	import.meta.glob<string>('../../../../locallibrary/{README.md,CHANGELOG.md,docs/*.md}', {
+		query: '?raw',
+		import: 'default',
+		eager: true
+	})
+);
+
+// The install guide, with its Platforms section and how to update and uninstall.
+const guide = '/tools/locallibrary/docs/install';
+
+// The README's safety list, which the page shows as it stands, so there's one copy to keep right. loadDocs puts the
+// README first.
+const SAFETY = 'Is it safe?';
+
+const [readme] = docs;
 
 export const locallibrary: Tool = {
 	id: 'locallibrary',
@@ -104,21 +122,34 @@ export const locallibrary: Tool = {
 	install: {
 		ready: {
 			flag: 'locallibraryInstallers',
-			status: `Free. Version ${version}, with installers for macOS, Linux and Windows.`,
+			release: { href: changelogEntry('locallibrary', docs, version), label: `Version ${version}` },
+			status: 'Free, with installers for macOS, Linux and Windows.',
 			note: 'Linux and Windows are experimental.',
+			more: { href: `${guide}#platforms`, label: 'What that means' },
 			steps: [
 				{
-					text: 'Run the line for your computer in a terminal.',
-					command: [
-						'# macOS and Linux',
-						`curl --proto '=https' --tlsv1.2 -LsSf ${releases}/locallibrary-installer.sh | sh`,
-						'',
-						'# Homebrew',
-						'brew install cutenode/tap/locallibrary',
-						'',
-						'# Windows, in PowerShell',
-						`powershell -ExecutionPolicy Bypass -c "irm ${releases}/locallibrary-installer.ps1 | iex"`
-					].join('\n'),
+					text: 'Run the command for your computer in a terminal.',
+					// Where the installers put it is `install-path` in dist-workspace.toml.
+					choices: [
+						{
+							label: 'macOS and Linux',
+							for: ['macos', 'linux'],
+							command: `curl --proto '=https' --tlsv1.2 -LsSf ${releases}/locallibrary-installer.sh | sh`,
+							where: 'It goes in ~/.local/bin.'
+						},
+						{
+							label: 'Homebrew',
+							command: 'brew install cutenode/tap/locallibrary',
+							where: "It goes in Homebrew's own folder."
+						},
+						{
+							label: 'Windows',
+							for: ['windows'],
+							command: `powershell -ExecutionPolicy Bypass -c "irm ${releases}/locallibrary-installer.ps1 | iex"`,
+							where: String.raw`It goes in %USERPROFILE%\.local\bin.`
+						}
+					],
+					more: { href: `${guide}#updating`, label: 'Updating and uninstalling' },
 					link: { href: latest, label: 'All downloads' }
 				},
 				{ text: 'Open a new terminal window, plug in your drives and set it up.', command: 'locallibrary setup' }
@@ -143,6 +174,7 @@ export const locallibrary: Tool = {
 	},
 	status: 'Free. No download yet: you build it from source on a Mac.',
 	sections: [
+		{ title: SAFETY, markdown: docSection(readme.markdown, SAFETY, readme.path) },
 		{
 			title: 'Signing in',
 			markdown: `locallibrary signs in with your Atmosphere account, the one you use for Bluesky and other AT Protocol apps. You sign in on your account's own server, in your browser, so locallibrary never sees your password.
@@ -164,14 +196,7 @@ Each one shows what it will publish and asks first. Tracks you mark unnamed go o
 A mix exported with \`locallibrary mix export … -o\` can go on your profile too, with its tracklist. [Preview its report](/mixes/preview) first.`
 		}
 	],
-	docs: loadDocs(
-		'apps/locallibrary',
-		import.meta.glob<string>('../../../../locallibrary/{README.md,CHANGELOG.md,docs/*.md}', {
-			query: '?raw',
-			import: 'default',
-			eager: true
-		})
-	),
+	docs,
 	hosts: () => [(process.env.LOCALLIBRARY_HOST || 'locallibrary.localnetwork.computer').toLowerCase()],
 	clientMetadata
 };

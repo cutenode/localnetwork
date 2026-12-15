@@ -1,12 +1,15 @@
 import type { JsonObject } from '@atproto/lex-json';
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
 import { COLLECTION } from '#lib/nsid.ts';
+import { IdentityResolver } from '../atproto/identity';
 import { memberSpacePolicy } from '../atproto/repo-client';
 import { parseSpaceUri } from '../atproto/spaces';
 import { attributionsIn } from '../testing/attributions';
 import { FakeRootClient } from '../testing/fakes';
 import { createTestServices, ROOT } from '../testing/core';
 import { ForbiddenError, NotFoundError, UserError } from '../core';
+import { silentLogger } from '../logger';
+import { AccountService } from './accounts';
 import { ACT_TYPE, performerRecord } from './performer-index';
 import { SharedSpaces } from './shared-spaces';
 
@@ -84,6 +87,57 @@ describe('SharedSpaces', () => {
 
 		expect(access(space)).toEqual({ [ADA]: readWrite, [BO]: { read: true, write: false } });
 		expect((await t.sharedSpaces.people(space, null)).map((view) => view.capabilities)[1]).toEqual(['guests.checkin']);
+	});
+
+	/** Has the site resolve identities as `resolve` does. */
+	const resolving = (resolve: IdentityResolver['resolve']) => {
+		const identity = new IdentityResolver({
+			plcUrl: 'https://plc.test',
+			allowPrivateNetwork: false,
+			logger: silentLogger
+		});
+
+		vi.spyOn(identity, 'resolve').mockImplementation(resolve);
+		t.core.accounts = new AccountService(t.db, silentLogger, identity);
+	};
+
+	it('learns the handle of someone staff add who never signed in here, so its pages and the audit log name them by it', async () => {
+		const space = await t.sharedSpaces.create(await t.viewer(ADA), 'party');
+
+		resolving(async (did) => ({
+			did,
+			handle: `${did.split(':')[2]}.test`,
+			pds: 'https://pds.test',
+			signingKey: 'did:key:z',
+			kemKey: null
+		}));
+		await t.sharedSpaces.addPerson(await t.viewer(ADMIN), space, { did: BO, role: 'cohost' });
+
+		expect(await t.sharedSpaces.people(space, null)).toContainEqual(
+			expect.objectContaining({ did: BO, handle: 'bo.test' })
+		);
+		expect((await t.audit.list({ action: 'people.add' }))[0].summary).toBe('Added @bo.test');
+	});
+
+	it("saves someone's record as it syncs without waiting for their identity to resolve", async () => {
+		const space = await t.sharedSpaces.create(await t.viewer(ADA), 'party');
+		const now = new Date().toISOString();
+
+		const bo = {
+			subject: BO,
+			role: 'cohost',
+			capabilities: [],
+			hidden: false,
+			via: 'staff',
+			createdAt: now,
+			updatedAt: now
+		};
+
+		resolving(() => new Promise(() => {}));
+
+		await t.sharedSpaces.index({ space, collection: COLLECTION.person, rkey: BO, value: bo });
+
+		expect((await t.sharedSpaces.people(space, null)).map(({ did }) => did).toSorted()).toEqual([ADA, BO]);
 	});
 
 	it('lets only staff add people directly, once each, in a role of the kind', async () => {
@@ -412,6 +466,28 @@ describe('SharedSpaces', () => {
 			expect(warn).toHaveBeenCalledTimes(6);
 		});
 
+		it("keeps an act as it was when its performer record changes to one it can't read", async () => {
+			const space = await t.sharedSpaces.createAct(await t.viewer(ADA), {
+				form: 'duo',
+				basics: { name: 'Crew' },
+				performer: { genres: ['techno'] }
+			});
+
+			const warn = vi.spyOn(t.core.logger, 'warn');
+
+			await t.sharedSpaces.index({ space, collection: COLLECTION.performer, rkey: 'self', value: { subject: {} } });
+
+			expect(await t.performerRegistry.byKey(parseSpaceUri(space)!.skey)).toMatchObject({
+				kind: 'act',
+				act: { basics: { name: 'Crew' } }
+			});
+			expect(warn).toHaveBeenCalledWith('ignoring a shared space record this app cannot read', {
+				space,
+				collection: COLLECTION.performer,
+				rkey: 'self'
+			});
+		});
+
 		it('indexes invites, links and requests to join, and drops each when deleted', async () => {
 			const space = await party();
 			const offer = { role: 'door', capabilities: ['guests.checkin'], createdAt: at };
@@ -641,6 +717,11 @@ describe('SharedSpaces', () => {
 		/** Ada's invite to Dee, as the root writes it to the space. */
 		const invite = { subject: DEE, role: 'door', capabilities: ['guests.checkin'], invitedBy: ADA, createdAt: at };
 
+		const invited = async (space: string) =>
+			(await t.db.selectFrom('spaceInvite').select('did').where('spaceUri', '=', space).execute()).map(
+				(row) => row.did
+			);
+
 		it('warns about what a change wrote that no audit entry named anyone for', async () => {
 			const space = await party();
 			const warn = vi.spyOn(t.core.logger, 'warn');
@@ -668,6 +749,25 @@ describe('SharedSpaces', () => {
 				{ actor: ADA, actorRole: 'member', subject: space, details: {} }
 			]);
 			expect(await log()).toBe(before);
+		});
+
+		it('admits someone in one batch with records written alongside, and indexes those too', async () => {
+			const space = await party();
+			const cy = { subject: CY, role: 'door', capabilities: ['guests.checkin'], hidden: false, via: 'staff' };
+
+			await t.sharedSpaces.change(space, (live) =>
+				t.sharedSpaces.admit(
+					live,
+					{ ...cy, createdAt: at, updatedAt: at },
+					[{ action: 'create', collection: COLLECTION.invite, rkey: DEE, record: invite }],
+					ADMIN
+				)
+			);
+
+			const people = await t.sharedSpaces.people(space, await t.viewer(ADMIN));
+			expect(people.map((view) => view.did).toSorted()).toEqual([ADA, BO, CY]);
+			expect(await invited(space)).toEqual([DEE]);
+			expect(access(space)[CY]).toEqual({ read: true, write: false });
 		});
 
 		it('starts a space with nothing to bring in line after when nothing follows its people', async () => {

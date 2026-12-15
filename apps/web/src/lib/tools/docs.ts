@@ -1,4 +1,31 @@
+import { slug } from 'github-slugger';
 import type { ToolDoc } from './types.ts';
+
+/**
+ * Where `tool`'s changelog guide has `version`'s entry: its `## [version]` heading, by the id GitHub and the guide page
+ * give it, or the guide's top while there's none yet (until a release renames Unreleased to it).
+ */
+export function changelogEntry(tool: string, docs: ToolDoc[], version: string): string {
+	const changelog = docs.find((doc) => doc.slug === 'changelog');
+	const page = `/tools/${tool}/docs/changelog`;
+	const heading = changelog?.markdown.split('\n').find((line) => line.startsWith(`## [${version}]`));
+
+	return heading ? `${page}#${slug(heading.slice('## '.length))}` : page;
+}
+
+/**
+ * The body of the `## <heading>` section in `markdown` (its file at `from`), up to the next `## ` heading. Throws when
+ * there's none, so a page built from it can't go out blank.
+ */
+export function docSection(markdown: string, heading: string, from: string): string {
+	const body = new RegExp(String.raw`^## ${RegExp.escape(heading)}\n([\s\S]*?)(?=^## |(?![\s\S]))`, 'm').exec(
+		markdown
+	)?.[1];
+
+	if (!body) throw new Error(`${from} has no ${heading} section`);
+
+	return body;
+}
 
 /**
  * A tool's guides from its README, `docs/*.md` and CHANGELOG.md, given as an eager `?raw`

@@ -1,0 +1,18 @@
+{
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "description": "Its title, shown above its view."
+    },
+    "view": {
+      "$ref": "#/$defs/View",
+      "description": "What it shows: any view but a question."
+    }
+  },
+  "required": [
+    "title",
+    "view"
+  ],
+  "description": "A part of a `sections` view: a view under a title of its own."
+}

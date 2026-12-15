@@ -13,8 +13,8 @@
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { selected, selecting } from '../budgets/baseline.ts';
-import type { Outcome } from '../coverage/coverage.ts';
+import { selected, selecting } from '../ci-filters.ts';
+import type { Outcome } from '../outcome.ts';
 
 const TARGETS = 'fuzz/fuzz_targets';
 

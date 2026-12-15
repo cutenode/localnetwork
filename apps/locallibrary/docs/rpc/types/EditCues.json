@@ -1,0 +1,83 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "drive": {
+      "type": "string",
+      "description": "The drive or library whose cues to edit; left out with `collection`.",
+      "default": ""
+    },
+    "collection": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CollectionRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Edit rekordbox's collection on this computer instead of a drive (`{}` for rekordbox's own\n`master.db`). It's written only while rekordbox and its agent are closed, over a fresh\nbackup in the store; an edit made while either runs waits in the store until both have quit."
+    },
+    "ids": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "format": "uint32",
+        "minimum": 0
+      }
+    },
+    "query": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Matches \"artist - title\" or path substrings; must match at least one track."
+    },
+    "playlist": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "album": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Every track whose album has this name."
+    },
+    "filter": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "A filter (see [`crate::query`]) with at least one term; must match at least one track."
+    },
+    "paths": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Device paths of the audio files (`/Contents/...`), as stable across exports."
+    },
+    "history": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The tracks of a history list (what a player recorded), by name."
+    },
+    "edit": {
+      "$ref": "#/$defs/CueOp"
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "description": "Which tracks an operation targets: the tracks that fit every field given, so a playlist and a\nfilter together pick the playlist's tracks the filter matches. At least one field must be set,\nand a blank query, filter, album, playlist or history list is refused rather than taken to\nmean every track.",
+  "required": [
+    "edit"
+  ]
+}

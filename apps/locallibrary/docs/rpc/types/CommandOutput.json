@@ -1,0 +1,11 @@
+{
+  "anyOf": [
+    {
+      "description": "A headless command's: shown as it is (`--json`), or not at all."
+    },
+    {
+      "$ref": "#/$defs/View"
+    }
+  ],
+  "description": "What a command answers."
+}

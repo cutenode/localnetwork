@@ -1,0 +1,66 @@
+{
+  "type": "object",
+  "properties": {
+    "hot_cue": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "`A`-`H`; `None` for memory cues."
+    },
+    "start_ms": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "end_ms": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint32",
+      "minimum": 0,
+      "description": "Where the loop ends, for loops."
+    },
+    "beat": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint32",
+      "minimum": 0,
+      "description": "The beat of the grid the cue sits on (counting from 1), if it's on one."
+    },
+    "loop_beats": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "A quantised loop's length in beats: `\"8\"`, `\"1/2\"`."
+    },
+    "name": {
+      "type": "string"
+    },
+    "color": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "`#rrggbb` for a hot cue with a palette colour, a colour name (`red`) for a memory cue."
+    },
+    "active_loop": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "hot_cue",
+    "start_ms",
+    "end_ms",
+    "beat",
+    "loop_beats",
+    "name",
+    "color",
+    "active_loop"
+  ],
+  "description": "A cue as shown to people."
+}

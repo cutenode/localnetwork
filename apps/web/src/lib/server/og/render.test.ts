@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import ArtistCard from '#lib/og/cards/ArtistCard.svelte';
 import { fitPng, MAX_CARD_BYTES, renderCard } from './render';
 
-/** A PNG of random pixels, which no palette shrinks much: at a card's size, the worst a photo behind it could be. */
-const noise = async (width = 1200, height = 630) =>
+/** A PNG of random pixels, which no palette shrinks much: the worst a photo behind a card could be. */
+const noise = async (width: number, height: number) =>
 	new Uint8Array(
 		await sharp({
 			create: {
@@ -56,13 +56,16 @@ describe('drawing a card', () => {
 	});
 
 	it('re-encodes a card over the limit with fewer colours until it fits', async () => {
-		const png = await noise();
+		// A hundredth of a card's pixels against a hundredth of the limit: a palette's bytes go with the pixel count, so
+		// 256 colors still don't fit and 16 do. At full size the 256-color encode alone took 0.7 s, and over 5 s under load.
+		const max = MAX_CARD_BYTES / 100;
+		const png = await noise(120, 63);
 
-		expect(png.byteLength).toBeGreaterThan(MAX_CARD_BYTES);
-		const fitted = await fitPng(png);
+		expect(png.byteLength).toBeGreaterThan(max);
+		const fitted = await fitPng(png, max);
 
-		expect(fitted.byteLength).toBeLessThanOrEqual(MAX_CARD_BYTES);
-		expect(imageSize(fitted)).toMatchObject({ type: 'png', width: 1200, height: 630 });
+		expect(fitted.byteLength).toBeLessThanOrEqual(max);
+		expect(imageSize(fitted)).toMatchObject({ type: 'png', width: 120, height: 63 });
 	});
 
 	it('fails rather than send a card no palette brings under the limit', async () => {

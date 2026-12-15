@@ -1,0 +1,36 @@
+{
+  "type": "object",
+  "properties": {
+    "info": {
+      "$ref": "#/$defs/CollectionInfo"
+    },
+    "library": {
+      "$ref": "#/$defs/Library"
+    },
+    "cues": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^\\d+$": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Cue"
+          }
+        }
+      }
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TagCategory"
+      }
+    }
+  },
+  "required": [
+    "info",
+    "library",
+    "cues",
+    "tags"
+  ],
+  "description": "Everything `collection.library` returns: counts, the library (tracks, playlists, history), cues\nby track and My Tags."
+}

@@ -1,0 +1,51 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "from": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Indexes into [`MixReport::plays`]."
+    },
+    "to": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "at": {
+      "type": "number",
+      "format": "double",
+      "description": "When the incoming track is first heard."
+    },
+    "overlap": {
+      "type": "number",
+      "format": "double",
+      "description": "Seconds both are heard together (negative: a gap between them)."
+    },
+    "harmony": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "`same key`, `±1`, `relative`, `energy boost`, or `clash`, from the played keys."
+    },
+    "tempo_change": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double",
+      "description": "Played tempo change, percent."
+    }
+  },
+  "required": [
+    "from",
+    "to",
+    "at",
+    "overlap",
+    "harmony",
+    "tempo_change"
+  ],
+  "description": "The change from one play to the next."
+}

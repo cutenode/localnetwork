@@ -65,6 +65,8 @@ pub enum Msg {
     /// The suggestion marked so (reviewed or dismissed) is no longer kept, or couldn't be
     /// forgotten: what's kept from now on says whether it's still offered.
     Forgotten(u64),
+    /// The plugins finished loading (see `App::start_plugins`).
+    PluginsLoaded,
     /// A plugin asks whether it may use more of an account, waiting for the answer here.
     AskAccess(Box<locallibrary::plugin::AccessQuestion>, Sender<bool>),
     /// A sign-in waits here for the keys it takes, entered in a form.
@@ -490,6 +492,7 @@ impl App {
             Msg::Notice(notice) => self.told(notice),
             Msg::Suggested(kept) => self.kept(kept),
             Msg::Forgotten(marked) => self.forgotten(marked),
+            Msg::PluginsLoaded => self.plugins_loaded(),
             Msg::AskAccess(question, reply) => self.ask_access(&question, reply),
             Msg::EnterKeys(start, reply) => self.enter_keys(&start, reply),
             Msg::TrackInfo(id, info) => {
@@ -499,7 +502,8 @@ impl App {
                     now.phrases = phrase_spans(&info.analysis, now.duration);
                     now.analysis = info.analysis;
                     now.waves = info.waves;
-                    now.from_plugins = info.from_plugins;
+                    now.filled = info.filled;
+                    now.key = now.key.or(info.key);
                     now.art = info.art;
                     now.matches = info.matches;
                     now.playlists = info.playlists;

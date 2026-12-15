@@ -1,0 +1,91 @@
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "event": {
+          "type": "string",
+          "const": "ready"
+        },
+        "code": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "event",
+        "code"
+      ],
+      "description": "Serving: give `code` to the other computer."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "event": {
+          "type": "string",
+          "const": "connected"
+        },
+        "peer": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "event",
+        "peer"
+      ],
+      "description": "A computer with the code connected (`peer`: its key, shortened)."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "event": {
+          "type": "string",
+          "const": "refused"
+        },
+        "peer": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "event",
+        "peer"
+      ],
+      "description": "A computer without the right code was turned away."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "event": {
+          "type": "string",
+          "const": "done"
+        },
+        "peer": {
+          "type": "string"
+        },
+        "snapshots": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "files": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "bytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "event",
+        "peer",
+        "snapshots",
+        "files",
+        "bytes"
+      ],
+      "description": "A computer that fetched disconnected, having been sent this much."
+    }
+  ],
+  "description": "What serving is doing, as it happens."
+}

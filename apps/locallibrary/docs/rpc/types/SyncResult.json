@@ -1,0 +1,39 @@
+{
+  "type": "object",
+  "properties": {
+    "source": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "target": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "report": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SyncReport"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "saved": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SnapshotInfo"
+      },
+      "description": "Snapshots taken along the way (after a set: the state the drive came back with, then the\nresult)."
+    }
+  },
+  "required": [
+    "source",
+    "target",
+    "report"
+  ]
+}

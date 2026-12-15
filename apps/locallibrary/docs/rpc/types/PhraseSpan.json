@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "start": {
+      "type": "number",
+      "format": "double"
+    },
+    "end": {
+      "type": "number",
+      "format": "double"
+    },
+    "kind": {
+      "type": "string",
+      "description": "`Intro`, `Up`, `Chorus`..."
+    }
+  },
+  "required": [
+    "start",
+    "end",
+    "kind"
+  ]
+}

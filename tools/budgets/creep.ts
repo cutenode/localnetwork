@@ -12,7 +12,8 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type Budget, type Measured, type Outcome, type Value, areasOf, declared, grownBy } from './budgets.ts';
+import type { Outcome } from '../outcome.ts';
+import { type Budget, type Measured, type Value, areasOf, declared, grownBy } from './budgets.ts';
 
 /** How many allowances of undeclared growth a metric may gather over the stretch. */
 export const CAP = 5;

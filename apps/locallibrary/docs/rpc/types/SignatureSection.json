@@ -1,0 +1,46 @@
+{
+  "type": "object",
+  "properties": {
+    "tracks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PlayedTrack"
+      },
+      "description": "Played in two or more sets, most sets first."
+    },
+    "transitions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SignatureTransition"
+      },
+      "description": "The same move from one track into another, in two or more sets."
+    },
+    "openers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PlayedTrack"
+      },
+      "description": "Opened (or closed) two or more sets."
+    },
+    "closers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PlayedTrack"
+      }
+    },
+    "played": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PlayedTrack"
+      },
+      "description": "Every track played, most sets first."
+    }
+  },
+  "required": [
+    "tracks",
+    "transitions",
+    "openers",
+    "closers",
+    "played"
+  ]
+}

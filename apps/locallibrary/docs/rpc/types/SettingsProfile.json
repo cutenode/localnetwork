@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "base": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Applied to every drive.",
+      "default": {}
+    },
+    "drives": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/DriveOverrides"
+      },
+      "description": "Per-drive deviations, keyed by drive id.",
+      "default": {}
+    }
+  },
+  "required": [
+    "base",
+    "drives"
+  ]
+}

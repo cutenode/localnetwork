@@ -97,15 +97,20 @@ pub(crate) struct Plugin {
     given: Mutex<Vec<(String, PathBuf)>>,
     /// The hooks under way that were handed audio files on no drive (see [`Plugin::hand_loose`]).
     loose: AtomicUsize,
+    /// Of those, the ones whose files are rekordbox's collection's.
+    loose_collection: AtomicUsize,
 }
 
 /// A hook under way handed audio files on no drive: its plugin's reads of a library are refused
 /// until it's dropped.
-pub(crate) struct Loose(Arc<Plugin>);
+pub(crate) struct Loose(Arc<Plugin>, bool);
 
 impl Drop for Loose {
     fn drop(&mut self) {
         self.0.loose.fetch_sub(1, Ordering::SeqCst);
+        if self.1 {
+            self.0.loose_collection.fetch_sub(1, Ordering::SeqCst);
+        }
     }
 }
 
@@ -414,14 +419,27 @@ impl Plugin {
     /// Refuses the plugin's reads of a library until what this answers is dropped: a hook under
     /// way has audio files on no drive, which no library has tracks for. Its callbacks can't say
     /// which hook they're for, so its other hooks' are refused meanwhile too.
-    pub(crate) fn hand_loose(self: &Arc<Self>) -> Loose {
+    /// `collection`: the files are rekordbox's collection's, which its refusals say.
+    pub(crate) fn hand_loose(self: &Arc<Self>, collection: bool) -> Loose {
         self.loose.fetch_add(1, Ordering::SeqCst);
-        Loose(self.clone())
+        if collection {
+            self.loose_collection.fetch_add(1, Ordering::SeqCst);
+        }
+        Loose(self.clone(), collection)
     }
 
     /// Whether a hook under way has audio files on no drive ([`Plugin::hand_loose`]).
     pub(crate) fn has_loose(&self) -> bool {
         self.loose.load(Ordering::SeqCst) > 0
+    }
+
+    /// Where the audio files a hook under way was handed are, for a refused library read: in
+    /// rekordbox's collection, or on no drive.
+    pub(crate) fn loose_where(&self) -> &'static str {
+        match self.loose_collection.load(Ordering::SeqCst) > 0 {
+            true => "in rekordbox's collection, not on a drive",
+            false => "on no drive",
+        }
     }
 }
 
@@ -433,6 +451,7 @@ impl Slot {
             net: Arc::default(),
             given: Mutex::default(),
             loose: AtomicUsize::default(),
+            loose_collection: AtomicUsize::default(),
         });
         Slot { plugin, launch, hosting: Arc::default(), events: Arc::default(), services: Mutex::default() }
     }

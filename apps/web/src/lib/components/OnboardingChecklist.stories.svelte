@@ -30,6 +30,7 @@
 				links: [{ kind: 'website', url: 'https://pat.test' }]
 			},
 			performer: {},
+			takesInquiries: true,
 			createdAt: '',
 			updatedAt: ''
 		},

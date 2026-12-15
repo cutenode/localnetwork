@@ -1,5 +1,5 @@
 import { page, userEvent } from 'vitest/browser';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import ToolsPage from './+page.svelte';
 import ToolPage from './[tool]/+page.svelte';
@@ -9,7 +9,7 @@ import { hotkeyTarget } from '#lib/hotkeys.svelte.ts';
 import { PAGE_META } from '#lib/testing/page-meta.ts';
 import { capture, cues, track } from '#lib/testing/tools.ts';
 import { demoTrack, tools } from '#lib/tools/index.ts';
-import type { Cue, InstallGuide } from '#lib/tools/types.ts';
+import type { Cue, InstallGuide, VisitorOs } from '#lib/tools/types.ts';
 // Which row holds the tabs, and which capture is showing, is down to the site's classes.
 import '../layout.css';
 
@@ -160,8 +160,15 @@ const toolData = ({
 	id = 'localthing',
 	list = cues,
 	analysis = track,
-	ready
-}: { id?: string; list?: [Cue, ...Cue[]]; analysis?: Partial<typeof track>; ready?: InstallGuide } = {}) => ({
+	ready,
+	os
+}: {
+	id?: string;
+	list?: [Cue, ...Cue[]];
+	analysis?: Partial<typeof track>;
+	ready?: InstallGuide;
+	os?: VisitorOs;
+} = {}) => ({
 	...layout,
 	tool: {
 		id,
@@ -178,6 +185,7 @@ const toolData = ({
 			}
 		}
 	},
+	os,
 	track: { ...track, ...analysis },
 	look: 'rekordbox' as const,
 	others: [{ id: 'otherthing', name: 'otherthing', tagline: 'Does another thing.' }],
@@ -199,6 +207,8 @@ const tab = (name: string) => page.getByRole('tab', { name });
 
 afterEach(async () => {
 	document.documentElement.style.fontSize = '';
+	vi.restoreAllMocks();
+	vi.useRealTimers();
 	await page.viewport(414, 896);
 });
 
@@ -474,6 +484,130 @@ describe('/tools/[tool]', () => {
 	});
 });
 
+describe('/tools/[tool] with a command for each kind of computer', () => {
+	const ready: InstallGuide = {
+		note: 'Linux and Windows are experimental.',
+		more: { href: '/tools/localthing/docs/install#platforms', label: 'What that means' },
+		steps: [
+			{
+				text: 'Run the command for your computer in a terminal.',
+				choices: [
+					{
+						label: 'macOS and Linux',
+						for: ['macos', 'linux'],
+						command: 'curl -LsSf https://get.test/localthing.sh | sh',
+						where: 'It goes in ~/.local/bin.'
+					},
+					{
+						label: 'Homebrew',
+						command: 'brew install test/tap/localthing',
+						where: "It goes in Homebrew's own folder."
+					},
+					{
+						label: 'Windows',
+						for: ['windows'],
+						command: 'powershell -c "irm https://get.test/localthing.ps1 | iex"',
+						where: 'It goes in %USERPROFILE%\\.local\\bin.'
+					}
+				],
+				more: { href: '/tools/localthing/docs/install#updating', label: 'Updating and uninstalling' }
+			},
+			{ text: 'Set it up.', command: 'localthing setup' }
+		]
+	};
+
+	const renderReady = (os?: VisitorOs) =>
+		render(ToolPage, { params: { tool: 'localthing' }, form, data: toolData({ ready, os }) });
+
+	const install = page.getByRole('region', { name: 'Install' });
+
+	const command = install.getByRole('region', { name: 'Step 1 command', exact: true });
+
+	it.each([
+		[undefined, 'macOS and Linux'],
+		['macos', 'macOS and Linux'],
+		['linux', 'macOS and Linux'],
+		['windows', 'Windows']
+	] as const)('starts on the command for the system the browser runs on (%s: %s)', async (os, label) => {
+		await renderReady(os);
+		await expect.element(install.getByRole('radio', { name: label })).toBeChecked();
+		await expect
+			.element(command)
+			.toHaveTextContent(ready.steps[0].choices!.find((choice) => choice.label === label)!.command);
+	});
+
+	it.each(ready.steps[0].choices!.map((choice) => [choice.label, choice]))(
+		'copies the %s command alone, and says where it goes',
+		async (label, choice) => {
+			const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+
+			await renderReady();
+			await install.getByText(label, { exact: true }).click();
+			await expect.element(command).toHaveTextContent(choice.command);
+			await install.getByRole('button', { name: 'Copy' }).click();
+			await expect.element(install.getByRole('button', { name: 'Copied' })).toBeInTheDocument();
+			expect(copy.mock.calls).toEqual([[choice.command]]);
+			await expect.element(install.getByRole('listitem').first()).toMatchTextContent(choice.where);
+			await expect
+				.element(install.getByRole('link', { name: 'Updating and uninstalling' }))
+				.toHaveAttribute('href', '/tools/localthing/docs/install#updating');
+		}
+	);
+
+	it('stops saying Copied when the next copy is refused', async () => {
+		vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValueOnce().mockRejectedValueOnce(new Error('denied'));
+		// Held, so only the refusal can take Copied away.
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+		await renderReady();
+		await install.getByRole('button', { name: 'Copy' }).click();
+		await install.getByRole('button', { name: 'Copied' }).click();
+		await expect.element(install.getByRole('button', { name: 'Copy' })).toBeInTheDocument();
+	});
+
+	it('moves between the commands with the arrow keys, and takes the next command after', async () => {
+		await renderReady();
+		await install.getByText('macOS and Linux', { exact: true }).click();
+		await userEvent.keyboard('{ArrowRight}');
+		await expect.element(install.getByRole('radio', { name: 'Homebrew' })).toBeChecked();
+		await expect.element(command).toHaveTextContent('brew install test/tap/localthing');
+		await expect
+			.element(install.getByRole('region', { name: 'Step 2 command', exact: true }))
+			.toHaveTextContent('localthing setup');
+	});
+
+	it('links what experimental means, and the version by the install button', async () => {
+		const data = toolData({ ready });
+
+		await render(ToolPage, {
+			params: { tool: 'localthing' },
+			form,
+			data: {
+				...data,
+				tool: {
+					...data.tool,
+					release: { href: '/tools/localthing/docs/changelog#100', label: 'Version 1.0.0' },
+					status: 'Free, with installers.'
+				}
+			}
+		});
+		await expect
+			.element(install.getByRole('link', { name: 'What that means' }))
+			.toHaveAttribute('href', '/tools/localthing/docs/install#platforms');
+		await expect
+			.element(page.getByRole('link', { name: 'Version 1.0.0' }))
+			.toHaveAttribute('href', '/tools/localthing/docs/changelog#100');
+		await expect.element(page.getByText('Version 1.0.0. Free, with installers.')).toBeVisible();
+	});
+
+	it('fits a 375 pixel wide phone without scrolling sideways, on its longest command', async () => {
+		await page.viewport(375, 812);
+		await renderReady('windows');
+		await expect.element(command).toBeVisible();
+		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(375);
+	});
+});
+
 describe('every tool', () => {
 	it('has a guide to lead with, for its Guides button', () => {
 		for (const tool of tools) expect(tool.docs.length, tool.id).toBeGreaterThanOrEqual(1);
@@ -644,6 +778,7 @@ describe('/tools/[tool] header', () => {
 					install: { source: { steps: [{ text: 'Build it.' }] } },
 					status: 'Free. No download yet.'
 				},
+				os: undefined,
 				track,
 				look: 'rekordbox',
 				others: [],
