@@ -419,7 +419,9 @@ stateDiagram-v2
     Typing --> Out: esc
     Typing --> Starting: enter
     In --> Ending: two days left, or past its end
-    Ending --> Again: sign in/out, as the same account, keeping its scopes
+    Ending --> Again: sign in/out, as the same account by its DID, keeping its scopes
+    Ending --> SigningOut: sign out of @handle, in e or the palette, then yes
+    Again --> Again: sign in/out copies the link
     Again --> In: the browser came back
     Again --> Ending: esc, a cancel in the jobs list, or it failed
     Starting --> Waiting: the browser was sent
