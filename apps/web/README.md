@@ -142,7 +142,7 @@ A tracklist is a JSON blob (`application/json`, at most 1 MB) on a mix in a perf
 
 A mix can also link a set (`set`, a `com.atproto.repo.strongRef` to a `computer.localnetwork.dj.set` in the DJ's own repo), alongside its tracklist. The profile form offers the DJ's own sets, which it reads from HappyView, and posts the set's URI and CID; the CID pins the version that was picked. When a profile is saved, each newly linked set must be one the directory serves, by the DJ (`SetService.assertLinkable`). The profile looks the sets up in HappyView and says when one has changed since it was linked (a different CID) or is gone.
 
-A mix whose link is a plyr.fm track (`https://plyr.fm/track/<id>`) also gets a `recording` (a strongRef to the track's `fm.plyr.track` record) when a profile is saved (`withRecordings`, `src/lib/server/services/mix-recordings.ts`). The app asks plyr.fm's API for the track's record and keeps it only when it's in the DJ's repo, so the DJ hosts the audio. A link that's already published keeps its recording without asking again, and any other mix has none. The tracklist page plays the mix's recording first, then its linked set's, then its link, so the tracklist follows a plyr.fm mix in the page's own player.
+A mix whose link is a plyr.fm track (`https://plyr.fm/track/<id>`) also gets a `recording` (a strongRef to the track's `fm.plyr.track` record) when a profile is saved (`withRecordings`, `src/lib/server/services/mix-recordings.ts`). The app asks plyr.fm's API for the track's record and keeps it only when it's in the DJ's repo, so the DJ hosts the audio. A link that's already published keeps its recording without asking again, and any other mix has none. The tracklist page plays the mix's recording first, then its linked set's, then its link, so the tracklist follows a plyr.fm mix in the page's own player. The player reads the record from the DJ's repo through HappyView, at the version the mix points at, and plays its `audioUrl` from plyr's CDN; plyr.fm's API is asked only for the ID its own player takes, for a track whose file isn't public.
 
 ### Sync
 
@@ -564,7 +564,7 @@ flowchart LR
   App -- "account suggestions" --> Tern["tern (typeahead.cove.town)"]
   App -- "city search" --> Geo["Open-Meteo or Nominatim"]
   App -- "venue search and place details" --> Osm["Photon and Nominatim"]
-  App -- "track records" --> Plyr["api.plyr.fm"]
+  App -- "track IDs and records" --> Plyr["api.plyr.fm"]
   App -- "inbox email" --> Resend["Resend"]
   App -- "inbox DMs from the root" --> Chat["Bluesky chat"]
   App -- "token exchange" --> Tokens["Google, Mixcloud and SoundCloud<br/>token endpoints"]

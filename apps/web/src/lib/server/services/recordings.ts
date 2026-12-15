@@ -1,14 +1,15 @@
 import { z } from 'zod';
 import type { DjSet } from '#lib/dj.ts';
 import { djSetSchema } from '#lib/dj-schema.ts';
+import { plyrTrackId } from '#lib/mix/links.ts';
 import { linkSources, PLYR_TRACK, type PlayerSource, preferred } from '#lib/mix/source.ts';
 import { COLLECTION } from '#lib/nsid.ts';
-import type { Flags, Mix } from '#lib/types.ts';
+import type { Flags, Mix, StrongRef } from '#lib/types.ts';
 import { parsePublicRecordUri } from '../atproto/spaces';
 import { RECORDING_MAX_BYTES, RECORDING_TYPES } from '../audio';
 import type { IndexedRepo } from '../happyview/indexed';
 import type { Logger } from '../logger';
-import type { PlyrClient } from '../plyr';
+import { type PlyrClient, plyrAudio } from '../plyr';
 
 /**
  * How long a lookup the audio route makes is reused. A playing <audio> asks for a new range on every seek, and each
@@ -61,11 +62,12 @@ class Recent<T> {
 }
 
 /**
- * Where a set's recording plays, decided when someone presses Play: its `recording` record (an `fm.plyr.track`, asked
- * of plyr.fm, or a `computer.localnetwork.dj.recording` on the DJ's PDS, served by /media/audio), then its links.
- * Records are read through HappyView. Recordings on a PDS play only for active accounts that perform here (a listed
- * DJ, a DJ with a space of their own, or their managers), since the site streams their bytes, and not at all while
- * pauseRecordingStream is on, which leaves the set's links to play.
+ * Where a set's recording plays, decided when someone presses Play: its `recording` record (an `fm.plyr.track`, whose
+ * file plays from plyr's CDN, or a `computer.localnetwork.dj.recording` on the DJ's PDS, served by /media/audio), then
+ * its links. Records are read through HappyView, which reads an `fm.plyr.track` from the DJ's PDS (lib/pds.ts there).
+ * Recordings on a PDS play only for active accounts that perform here (a listed DJ, a DJ with a space of their own, or
+ * their managers), since the site streams their bytes, and not at all while pauseRecordingStream is on, which leaves
+ * the set's links to play.
  */
 export class RecordingService {
 	private readonly performers: Recent<boolean>;
@@ -101,7 +103,7 @@ export class RecordingService {
 	 * pauseRecordingStream.
 	 */
 	async source(set: Pick<DjSet, 'recording' | 'links'>, flags: Flags): Promise<PlayerSource | null> {
-		const recording = set.recording ? await this.recording(set.recording.uri, flags) : null;
+		const recording = set.recording ? await this.recording(set.recording, flags, set.links) : null;
 
 		return preferred([recording, ...linkSources(set.links)]);
 	}
@@ -114,7 +116,7 @@ export class RecordingService {
 		const own = linkSources([{ uri: mix.url }]);
 
 		try {
-			const recording = mix.recording ? await this.recording(mix.recording.uri, flags) : null;
+			const recording = mix.recording ? await this.recording(mix.recording, flags, [{ uri: mix.url }]) : null;
 			const ref = mix.set && parsePublicRecordUri(mix.set.uri);
 			const set = ref && ref.collection === COLLECTION.djSet ? await this.set(ref.did, ref.rkey) : null;
 
@@ -147,12 +149,14 @@ export class RecordingService {
 		});
 	}
 
-	private async recording(uri: string, flags: Flags): Promise<PlayerSource | null> {
-		const ref = parsePublicRecordUri(uri);
+	/** What the recording `ref` plays. `links` are the set's or mix's, where a plyr.fm track's page may be. */
+	private async recording(ref: StrongRef, flags: Flags, links: { uri: string }[] = []): Promise<PlayerSource | null> {
+		const { uri } = ref;
+		const parts = parsePublicRecordUri(uri);
 
-		if (ref?.collection === PLYR_TRACK) return this.plyrTrack(uri);
+		if (parts?.collection === PLYR_TRACK) return this.plyrTrack(ref, links);
 
-		if (ref?.collection !== COLLECTION.djRecording) return null;
+		if (parts?.collection !== COLLECTION.djRecording) return null;
 
 		// Only a recording on a PDS streams through the site; plyr.fm's play from plyr's CDN.
 		if (flags.pauseRecordingStream) {
@@ -161,20 +165,35 @@ export class RecordingService {
 			return null;
 		}
 
-		return this.pdsRecording(ref.did, uri);
+		return this.pdsRecording(parts.did, uri);
 	}
 
-	/** A plyr.fm track plays from plyr's CDN, or in plyr's own player when its file isn't public. */
-	private async plyrTrack(uri: string): Promise<PlayerSource | null> {
-		const track = await this.plyr.track(uri);
+	/**
+	 * A plyr.fm track, read from the DJ's own `fm.plyr.track` record at the version `ref` pins: its file on plyr's CDN,
+	 * or plyr's own player when the file isn't public, which only plyr.fm can give the track's ID for.
+	 */
+	private async plyrTrack(ref: StrongRef, links: { uri: string }[]): Promise<PlayerSource | null> {
+		const record = (await this.repos.getRecords([ref.uri])).get(ref.uri);
+		const track = record?.cid === ref.cid ? plyrAudio(record.value) : null;
 
 		if (!track) return null;
-		const link = `https://plyr.fm/track/${track.id}`;
 
-		if (!track.audio)
-			return { kind: 'embed', src: `https://plyr.fm/embed/track/${track.id}`, platform: 'plyr.fm', link };
+		if (track.audio) {
+			const link = links.find(({ uri }) => plyrTrackId(uri))?.uri;
 
-		return { kind: 'audio', src: track.audio, from: 'plyr.fm', artwork: track.artwork, link };
+			return { kind: 'audio', src: track.audio, from: 'plyr.fm', artwork: track.artwork, link };
+		}
+
+		const id = await this.plyr.id(ref.uri);
+
+		return id === null
+			? null
+			: {
+					kind: 'embed',
+					src: `https://plyr.fm/embed/track/${id}`,
+					platform: 'plyr.fm',
+					link: `https://plyr.fm/track/${id}`
+				};
 	}
 
 	private async pdsRecording(did: string, uri: string): Promise<PlayerSource | null> {
