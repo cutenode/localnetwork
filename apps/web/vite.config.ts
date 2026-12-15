@@ -162,8 +162,9 @@ const serverProject = (test: NonNullable<TestProjectInlineConfiguration['test']>
 
 // Server tests whose work is all CPU, so they run out of time when the other projects' workers and browsers share the
 // machine: the HappyView record scripts' properties took at most 1.1 s each alone, and up to 3.5 s, some past the 5 s
-// timeout, in the full coverage run (LOC-1156). They run in a project of their own once the others are done.
-const ALONE = ['src/lib/server/happyview/record-scripts.test.ts'];
+// timeout, in the full coverage run (LOC-1156). So did the HappyView parity comparisons, about 0.2 s each alone, 2 s in
+// CI's coverage run and over 5 s on a busy Mac (LOC-1528). They run in a project of their own once the others are done.
+const ALONE = ['src/lib/server/happyview/record-scripts.test.ts', 'scripts/lib/happyview-parity.test.ts'];
 
 // The most a module in the client build's shared group (below) may weigh, and our modules, which
 // the group takes with Lucide's icons.

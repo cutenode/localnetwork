@@ -82,6 +82,16 @@ async function indexed(): Promise<FakeHappyView> {
 	return hv;
 }
 
+/** A new HappyView that has indexed nothing, whose backfills read `records` from their accounts' repos. */
+function unsynced(): FakeHappyView {
+	const hv = new FakeHappyView(ROOT);
+
+	hv.repo = (did, collection) => records.filter((record) => record.did === did && record.collection === collection);
+	hv.relay = relay;
+
+	return hv;
+}
+
 /** The app's client for `hv`, with an admin key for the backfills a sync asks for. */
 const client = (hv: Pick<FakeHappyView, 'fetch'>) =>
 	new HappyViewClient({ url: 'http://happyview.test', apiKey: 'hv_test', fetch: hv.fetch });
@@ -136,20 +146,19 @@ describe('happyview parity', () => {
 		expect(new Set([...asked, DIRECTORY.listProofs])).toEqual(new Set(queries));
 	});
 
-	it('reports what a new instance lacks until it syncs the way the app does', async () => {
-		const fresh = new FakeHappyView(ROOT);
+	// Comparing every query is all CPU (the query scripts on Postgres), so the comparisons before and after a sync are
+	// tests of their own: together they took 10.4 s on a busy Mac, past the 5 s timeout (LOC-1528).
+	it('reports what a new instance lacks before it syncs', async () => {
+		const before = await compare(cases, old, client(unsynced()));
 
-		fresh.repo = (did, collection) =>
-			records.filter((record) => record.did === did && record.collection === collection);
-		fresh.relay = relay;
-
-		const next = client(fresh);
-
-		const before = await compare(cases, old, next);
 		expect(before.map(({ name }) => name)).toEqual(
 			expect.arrayContaining(['getStats', 'searchPerformers', 'listShows', 'listRecords', 'getFollowStatus'])
 		);
 		expect(before[0].diff).toContain('Expected values to be strictly deep-equal');
+	});
+
+	it('finds nothing lacking once a new instance syncs the way the app does', async () => {
+		const next = client(unsynced());
 
 		const statuses = await syncLikeTheApp(next, { rootDid: ROOT, waitMs: 1_000 });
 		expect(Object.keys(statuses)).toEqual(['completed']);
@@ -157,10 +166,7 @@ describe('happyview parity', () => {
 	});
 
 	it('asks for the follows once every other re-read has finished, since a follow is kept only after what it follows', async () => {
-		const fresh = new FakeHappyView(ROOT);
-		fresh.repo = (did, collection) =>
-			records.filter((record) => record.did === did && record.collection === collection);
-		fresh.relay = relay;
+		const fresh = unsynced();
 		/** Each re-read as HappyView was asked for it and as it finished, in order. */
 		const steps: { step: 'asked' | 'finished'; collection: string }[] = [];
 
