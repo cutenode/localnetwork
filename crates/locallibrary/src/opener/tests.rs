@@ -224,13 +224,15 @@ fn a_link_is_piped_to_the_clipboard_program() {
     let e = pipe(Command::new("no-such-clipboard-program"), url).unwrap_err();
     assert!(e.to_string().contains("no-such-clipboard-program"), "{e}");
 
-    // Under Wayland, wl-copy takes it instead (macOS has one program either way).
-    if cfg!(not(target_os = "macos")) {
+    // On Linux under Wayland, its own clipboard program.
+    if !cfg!(target_os = "macos") {
         let mut fake = FakeTools::new();
+        fake.answer("wl-copy", &[], "");
         // SAFETY: as above.
         unsafe { std::env::set_var("WAYLAND_DISPLAY", "wayland-0") };
-        fake.answer("wl-copy", &[], "");
-        copy_url(url).unwrap();
+        let copied = copy_url(url);
+        unsafe { std::env::remove_var("WAYLAND_DISPLAY") };
+        copied.unwrap();
         assert_eq!(fake.calls()[0].program, "wl-copy");
     }
 }
