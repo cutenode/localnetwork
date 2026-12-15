@@ -13,8 +13,9 @@ use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use chrono::{DateTime, Utc};
 use indexmap::IndexMap;
-use locallibrary::{Device, anlz, pdb};
+use locallibrary::{Device, DeviceInfo, anlz, pdb};
 use loclib_waveform::{Art, bar_layout};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
@@ -45,7 +46,7 @@ const START: Duration = Duration::from_secs(45);
 const VIEWS: [(&str, View, bool, &str); 7] = [
     ("library", View::Library, false, "All tracks"),
     ("deck", View::Library, true, "spectrum"),
-    ("drives", View::Drives, false, "Demo"),
+    ("drives", View::Drives, false, "2026-06-15"),
     ("prepare", View::Prepare, false, "check the drive"),
     ("palette", View::Library, false, "search or filter the tracks"),
     ("help", View::Library, false, "enter runs it"),
@@ -85,6 +86,7 @@ fn mid_set() -> (App, MixerSource, TempDir, Fixture) {
     app.drives = std::mem::take(&mut drives.app.drives);
     app.drive_state.select(Some(0));
     app.history = drives.app.history.take();
+    pin_times(&mut app);
 
     let device = Device::open(&drives.root).unwrap();
     let track = device.library().unwrap().tracks.remove(0);
@@ -121,6 +123,36 @@ fn mid_set() -> (App, MixerSource, TempDir, Fixture) {
     app.audio = Some(audio);
     (app, out, dir, drives)
 }
+
+/// Every time the Drives view's data holds, set to [`SHOWN_AT`]. The fixture's come from the clock,
+/// and the player keeps each time it shows under its value (`ui::chrome::shown_time`): a lookup
+/// there compares one key more for about one set of times in 140, which made one run's drives frame
+/// count 20 instructions more than another's (LOC-1187).
+fn pin_times(app: &mut App) {
+    fn pin(d: &mut DeviceInfo) {
+        d.exported_at = d.exported_at.map(|_| SHOWN_AT);
+        if let Some(e) = &mut d.last_known {
+            e.at = SHOWN_AT;
+        }
+        if let Some(p) = &mut d.pending {
+            p.started = SHOWN_AT;
+        }
+    }
+    app.drives.iter_mut().for_each(pin);
+    for fd in app.status.iter_mut().flatten().flatten() {
+        pin(&mut fd.status.drive);
+        if let Some(h) = &mut fd.status.head {
+            h.created = SHOWN_AT;
+        }
+    }
+    for (library, snapshots) in app.history.iter_mut().flatten().flatten() {
+        library.created = SHOWN_AT;
+        snapshots.iter_mut().for_each(|s| s.created = SHOWN_AT);
+    }
+}
+
+/// Noon UTC, so the same day in the time zones the view is drawn in.
+const SHOWN_AT: DateTime<Utc> = DateTime::from_timestamp(1_781_524_800, 0).unwrap();
 
 /// A frame's worth of audio played, and the visualisers fed as a tick feeds them, a fixed step on.
 fn play_on(app: &mut App, out: &mut MixerSource) {
