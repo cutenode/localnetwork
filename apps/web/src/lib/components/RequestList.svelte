@@ -44,6 +44,6 @@
 	</ul>
 {:else}
 	<EmptyState title="No review requests yet" body="Claims and listings you ask staff for show up here.">
-		<Button variant="secondary" size="sm" href="/dashboard/profile">Your profile</Button>
+		<Button variant="secondary" size="sm" href="/@me">Your profile</Button>
 	</EmptyState>
 {/if}

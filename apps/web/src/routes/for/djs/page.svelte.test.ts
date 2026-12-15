@@ -52,7 +52,7 @@ describe('/for/djs', () => {
 		const hero = region('Get booked by promoters near you.');
 		await expect
 			.element(hero.getByRole('link', { name: 'Get listed' }))
-			.toHaveAttribute('href', '/dashboard/profile#section-performer');
+			.toHaveAttribute('href', '/@me?edit#section-performer');
 		await expect.element(region('How listing works.').getByText('Ask to be listed')).toBeVisible();
 	});
 

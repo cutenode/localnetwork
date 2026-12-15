@@ -12,10 +12,10 @@ const moderator: Viewer = {
 	spacesCapable: true
 };
 
-const app = { staff: { grants: async (did: string) => (did === moderator.did ? ['flags'] : []) } };
+const app = { staff: { permissions: async (did: string) => (did === moderator.did ? ['flags'] : []) } };
 
 it('lets staff into the console, with what they were granted', async () => {
-	expect(await callRoute(load, { app, viewer: moderator, url: '/admin/requests' })).toEqual({ grants: ['flags'] });
+	expect(await callRoute(load, { app, viewer: moderator, url: '/admin/requests' })).toEqual({ permissions: ['flags'] });
 });
 
 it('sends someone signed out to sign in, and refuses an account without a role', async () => {

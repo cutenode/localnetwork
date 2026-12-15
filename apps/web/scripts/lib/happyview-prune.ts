@@ -46,14 +46,15 @@ export function emptyProject(project: string): string {
 
 /**
  * Deletes the dashboard copies of our Lua scripts and lexicons, then deploys `project` again with `--prune-plugins`, so
- * happyview-lua (which happyview.lock doesn't list) goes. HappyView refuses to delete a copy while a project file
- * shadows it, so it first deploys an empty project, which leaves the copies answering, as they did before the
- * TypeScript deploy. Lexicons go before scripts, so no record arrives for a collection whose script is gone. A failure
- * part way, the pruning deploy included, deploys `project` again without pruning, so HappyView serves it either way.
- * Between the empty deploy and the last one, our collections lose their lexicons and HappyView drops the records that
- * arrive for them, so once the prune is done it asks for each collection the project stores to be re-read from `root`'s
- * repo, which the hosted instance doesn't do, and no one else's records are asked for. So it refuses, before changing
- * anything, unless `acceptGap` says losing them is accepted. Checks after that nothing is left in Lua or shadowed.
+ * happyview-lua (which happyview.lock doesn't list) goes. While the project is deployed, a delete of one of its ids
+ * deletes the project's own file and keeps the copy, so it first deploys an empty project, which leaves the copies
+ * answering, as they did before the TypeScript deploy. Lexicons go before scripts, so no record arrives for a
+ * collection whose script is gone. A failure part way, the pruning deploy included, deploys `project` again without
+ * pruning, so HappyView serves it either way. Between the empty deploy and the last one, our collections lose their
+ * lexicons and HappyView drops the records that arrive for them, so once the prune is done it asks for each collection
+ * the project stores to be re-read from `root`'s repo, which the hosted instance doesn't do, and no one else's records
+ * are asked for. So it refuses, before changing anything, unless `acceptGap` says losing them is accepted. Checks after
+ * that nothing is left in Lua or shadowed.
  */
 export async function prune(
 	client: HappyViewClient,

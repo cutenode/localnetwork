@@ -5,8 +5,11 @@ import { render } from 'vitest-browser-svelte';
 import { draftKey } from '#lib/form-draft.page-only.svelte.ts';
 import { setLocale } from '#lib/paraglide/runtime.js';
 import { SIGNED_OUT_COOKIE } from '#lib/signed-out-drafts.ts';
+import { loadFonts } from '#lib/testing/fonts.ts';
 import type { Viewer } from '#lib/types.ts';
 import Layout from './+layout.svelte';
+
+beforeEach(loadFonts);
 
 const viewer: Viewer = {
 	did: 'did:plc:pat',
@@ -68,11 +71,8 @@ it.each([
 	await page.viewport(1350, 940);
 	const late = createRawSnippet(() => ({ render: () => `<div id="late" style="height: ${from}px"></div>` }));
 	await render(Layout, { params: {}, data: { viewer: null, pendingRequests: 0 }, children: late });
-	// The first layout to use a web font starts loading it, and the swap moves the header's links a frame after the font
-	// is ready. Once a frame has laid the page out, every font it needs is loading, so after they're ready and the swap
-	// is painted, only the streamed content can move anything.
-	await frames(1);
-	await document.fonts.ready;
+	// Its fonts were loaded before it drew, so no face swaps in later, and once its first layout is painted only the
+	// streamed content can move anything.
 	await frames(2);
 	const shifts: PerformanceEntry[] = [];
 	const observer = new PerformanceObserver((list) => shifts.push(...list.getEntries()));

@@ -1319,11 +1319,13 @@ jobs:
   # was cancelled, or was skipped while its changes output was true (it didn't run), or on a draft.
   # Otherwise it's skipped, which GitHub counts as passing. A call's result covers every job in it,
   # so a job skipped because one it needs didn't finish (#88's tests, after its macOS build was
-  # cancelled) fails its tool's.
+  # cancelled) fails its tool's. A job cancelled on its own (a timeout) fails it too, but a cancelled
+  # run, by a newer push or by hand, leaves it cancelled under `!cancelled()`: not a red check beside
+  # the newer run's, and still not a pass for the ruleset (LOC-1527).
   passed:
     name: CI passed
     if: >-
-      always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+      !cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
       || (needs.changes.outputs.locallibrary == 'true' && needs.locallibrary.result == 'skipped')
       || (needs.changes.outputs.web == 'true' && needs.web.result == 'skipped')
       || (needs.changes.outputs.localtoolbox == 'true' && needs.localtoolbox.result == 'skipped')

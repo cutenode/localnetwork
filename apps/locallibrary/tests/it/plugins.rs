@@ -449,7 +449,14 @@ fn plugins_formats_ask_before_overwriting() {
     let env = env();
     let out = env.outside("out.m3u");
     let export = |more: &[&'static str]| {
-        let mut args = vec!["export".to_string(), "USB".into(), "--format".into(), "echo-m3u".into(), "-o".into()];
+        let mut args = vec![
+            "library".to_string(),
+            "export".into(),
+            "USB".into(),
+            "--format".into(),
+            "echo-m3u".into(),
+            "-o".into(),
+        ];
         args.push(path(&out).into());
         args.extend(more.iter().map(|m| m.to_string()));
         args
@@ -467,7 +474,7 @@ fn plugins_formats_ask_before_overwriting() {
     env.ok(&strs(&export(&["--replace"])));
     assert!(std::fs::read_to_string(&out).unwrap().starts_with("#EXTM3U"));
     assert!(
-        env.fails(1, &["export", "USB", "-o", path(&out), "--option", "a=b"])
+        env.fails(1, &["library", "export", "USB", "-o", path(&out), "--option", "a=b"])
             .contains("--option is for plugins' formats")
     );
     assert!(env.fails(1, &strs(&export(&["--split"]))).contains("are for locallibrary's own formats"));
@@ -478,7 +485,7 @@ fn plugins_formats_ask_before_overwriting() {
 fn plugins_formats_make_the_folders_they_write_into() {
     let env = env();
     let out = env.outside("new/dir/list.m3u");
-    env.ok(&["--yes", "export", "USB", "--format", "echo-m3u", "-o", path(&out)]);
+    env.ok(&["--yes", "library", "export", "USB", "--format", "echo-m3u", "-o", path(&out)]);
     assert!(std::fs::read_to_string(&out).unwrap().starts_with("#EXTM3U"));
 }
 

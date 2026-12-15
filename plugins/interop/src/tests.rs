@@ -1,7 +1,7 @@
 //! The plugin served over pipes to a host that answers its reads as locallibrary does, its files
 //! compared with what loclib-interop writes for the same library, root and analysis (the core
-//! exports' `Source`), as `locallibrary export --format traktor|serato|engine|rekordbox` writes
-//! them.
+//! exports' `Source`), as `locallibrary library export --format traktor|serato|engine|rekordbox`
+//! writes them.
 
 use std::path::Path;
 use std::sync::Arc;

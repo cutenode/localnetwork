@@ -115,7 +115,7 @@ such as `REKORDBOX`) or its mount path. `locallibrary --help` lists every comman
   before you say yes is a short test of a drive's speed, in its `.locallibrary/`, which the plan
   mentions and which is removed after ([Speed](docs/drives.md#speed)).
 - Edits, merges and other changes to a library made in place are backed up first, and `locallibrary undo` takes
-  the last one back. A `sync` or `library push` isn't backed up: it replaces the library, and `undo`
+  the last one back. A `sync` or `export push` isn't backed up: it replaces the library, and `undo`
   refuses after it.
 - It only writes inside the drive's `PIONEER/` and `Contents/` folders (and its own
   `.locallibrary/`), apart from a few commands made for it, such as `drive tidy`, which list what
@@ -124,6 +124,9 @@ such as `REKORDBOX`) or its mount path. `locallibrary --help` lists every comman
   to a drive you marked as an archive unless you say so.
 - A sync cut off part way (a pulled plug, Ctrl-C) leaves a drive players can still read, unless it
   ran with `--delete-first`, and running it again finishes the job.
+- Quitting the player while it writes to a drive waits for the write to finish (esc to stay). A
+  job past the point where it can safely stop says "can't stop now" instead of offering esc to
+  cancel.
 
 [Safety](docs/how-it-works.md#safety) has the full list.
 
@@ -223,7 +226,8 @@ run on macOS. [Platforms](docs/install.md#platforms) has the details.
 ## Credits
 
 - [rekordbox-pdb-rs](https://github.com/fragmede/rekordbox-pdb-rs) (MIT): `export.pdb` reading and
-  editing, vendored.
+  editing, vendored with our patches as
+  [loclib-pdb](../../vendor/rekordbox-pdb).
 - [rekordcrate](https://github.com/Holzhaus/rekordcrate) and [Deep Symmetry's
   crate-digger](https://github.com/Deep-Symmetry/crate-digger): the reverse-engineered formats this
   builds on.
@@ -242,7 +246,7 @@ run on macOS. [Platforms](docs/install.md#platforms) has the details.
 
 ## Licence
 
-MIT: see [LICENSE](LICENSE). The vendored rekordbox-pdb is MIT as well
+MIT: see [LICENSE](LICENSE). The vendored rekordbox-pdb (loclib-pdb) is MIT as well
 ([its licence](../../vendor/rekordbox-pdb/LICENSE)), and the test fixtures carry their own
 ([fixtures README](../../crates/locallibrary/tests/fixtures/README.md)). The release archives
 include `THIRD-PARTY-NOTICES.md`, the licences of every crate the binary is built from
@@ -300,7 +304,7 @@ flowchart LR
     bin --> wave["loclib-waveform<br/>the player's widgets, visualiser analysis"]
     bin --> sdk["loclib-plugin<br/>protocol, manifest, SDK"]
     core --> sdk
-    core --> pdb["rekordbox-pdb<br/>export.pdb, vendored"]
+    core --> pdb["loclib-pdb<br/>export.pdb, rekordbox-pdb fork"]
     core --> set["loclib-mysettings<br/>My Settings files"]
     core --> rkdb["loclib-rekordbox-db<br/>OneLibrary, master.db"]
     rkdb --> sqlc["loclib-sqlcipher<br/>SQLCipher pages, WAL"]
@@ -387,10 +391,10 @@ flowchart TD
     hub["locallibrary"]
     hub --> everyday["Everyday<br/>setup, status, refresh, prep, sync,<br/>pull, check, eject, undo, tui"]
     hub --> drives["Drives<br/>drive, provision, doctor, watch"]
-    hub --> library["Library and store<br/>tracks, library, store, diff, collection,<br/>export, xml, analyze"]
+    hub --> library["Library and store<br/>tracks, export, library, store, diff,<br/>collection, analyze"]
     hub --> editing["Editing<br/>playlist, track, tags, cues, art, edits,<br/>smart, merge, pack, convert, clean, settings"]
     hub --> plays["Plays and players<br/>plays, sets, mix, profile, players"]
-    hub --> other["Other<br/>account, plugin, bug, completions, help,<br/>analysis, import"]
+    hub --> other["Other<br/>account, plugin, bug, completions, help,<br/>analysis"]
     hub --> hidden["Not in the help<br/>rpc and man"]
     hub --> added["Plugins' own commands<br/>locallibrary PLUGIN NAME, listed under Other;<br/>those about the collection in collection --help too"]
     everyday ~~~ plays
@@ -457,17 +461,15 @@ Reading a library, and looking after the store.
 flowchart TD
     hub["Library and store"]
     hub --> tracks["tracks<br/>list, search, filter, sort"]
-    hub --> library["library<br/>ls, rename, log, push, prune"]
+    hub --> export["export<br/>ls, rename, log, push, prune"]
+    hub --> library["library<br/>export, import"]
     hub --> store["store<br/>info, gc, verify, index-limit, copy-on-write, label, unlabel, prune, copy, copies,<br/>browse, views, unbrowse, restore, serve, fetch"]
     hub --> diff["diff<br/>entries between two drives or snapshots"]
     hub --> collection["collection<br/>info, tracks, playlists, export, diff,<br/>and the rekordbox-backup plugin's backup, backups, verify"]
-    hub --> export["export<br/>M3U8, CSV, text or a plugin's format"]
-    hub --> xml["xml<br/>rekordbox XML"]
     hub --> analyze["analyze<br/>run plugins' analyzers,<br/>on a drive or the collection"]
     tracks ~~~ collection
-    library ~~~ export
-    store ~~~ xml
-    diff ~~~ analyze
+    export ~~~ diff
+    store ~~~ analyze
 ```
 
 Source: [`src/main.rs`](src/main.rs), [`src/library_cmd.rs`](src/library_cmd.rs), [`src/store_cmd.rs`](src/store_cmd.rs), [`src/diff_cmd.rs`](src/diff_cmd.rs), [`src/collection_cmd.rs`](src/collection_cmd.rs), [`src/export_cmd.rs`](src/export_cmd.rs), [`src/plugin_cmd/analyze.rs`](src/plugin_cmd/analyze.rs), [`plugins/rekordbox-backup/locallibrary-plugin.toml`](../../plugins/rekordbox-backup/locallibrary-plugin.toml)
@@ -479,11 +481,11 @@ The commands that change what's on a drive.
 ```mermaid
 flowchart TD
     hub["Editing"]
-    hub --> playlist["playlist<br/>ls, new, rename, move, delete, add, remove, reorder, sort, dedupe, order, fill, unfiled, import, publish, unpublish"]
+    hub --> playlist["playlist<br/>ls, new, rename, move, delete, add, remove, reorder, sort, dedupe, order, fill, unfiled, import, export, publish, unpublish"]
     hub --> track["track<br/>set, rm, replace, dedupe, relocate, upgrade, show, fetch, matches"]
     hub --> tags["tags<br/>list, add, untag, rename, delete"]
     hub --> cues["cues<br/>list, set, rename, colour, rm, copy, auto"]
-    hub --> art["art<br/>missing, set, auto, embed, unembed, fetch, get"]
+    hub --> art["art<br/>missing, set, auto, embed, unembed, fetch, export"]
     hub --> edits["edits<br/>list, replay, clear"]
     hub --> smart["smart<br/>list, add, rm, apply"]
     hub --> whole["Whole libraries<br/>merge, pack, convert"]
@@ -527,7 +529,7 @@ flowchart TD
     hub --> account["account<br/>status, login, logout, flags, TARGET status, TARGET sign-in, TARGET sign-out, TARGET restore"]
     hub --> plugin["plugin<br/>list, info, settings, access, roles, checks, providers, try"]
     hub --> misc["bug, completions, help"]
-    hub --> more["import, analysis bench"]
+    hub --> more["analysis bench"]
     hub --> rpc["Not in the help<br/>rpc, man, drive list, plugin serve, account client-metadata"]
     hub --> moved["Old names, still read<br/>drives, info, adopt, disks, format, verify, fsck, space, tidy, recordings, firmware, backups, restore, log, push, history, stats, playlists, mirror, compare"]
     account ~~~ more

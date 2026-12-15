@@ -45,7 +45,6 @@ export interface Database {
 	spaceInvite: SpaceInviteTable;
 	spaceInviteLink: SpaceInviteLinkTable;
 	spaceJoinRequest: SpaceJoinRequestTable;
-	epkView: EpkViewTable;
 	geocodeCache: GeocodeCacheTable;
 	osmPlace: OsmPlaceTable;
 	venuePlaceSuggestion: VenuePlaceSuggestionTable;
@@ -99,8 +98,6 @@ export const TABLE_SOURCE = {
 	spaceJoinRequest: 'rebuilt',
 	/** The root's performer.unclaimed records, for the lineup picker. */
 	unclaimedDj: 'rebuilt',
-	/** Press kit view receipts, which never go on atproto. */
-	epkView: 'server-only',
 	/** A cache: lookups fetch again, so a restore can go without it. */
 	geocodeCache: 'server-only',
 	/** A cache of places looked up in OpenStreetMap, which lookups fetch again. */
@@ -197,8 +194,8 @@ export interface RequestTable {
 export interface StaffRoleTable {
 	did: string;
 	role: 'admin' | 'moderator';
-	/** The grants a moderator holds, as a JSON array. */
-	grants: string | null;
+	/** The permissions a moderator holds, as a JSON array. */
+	permissions: string | null;
 	grantedBy: string | null;
 	note: string | null;
 	uri: string | null;
@@ -563,22 +560,6 @@ export interface SpaceJoinRequestTable {
 	spaceUri: string;
 	did: string;
 	message: string | null;
-	createdAt: string;
-}
-
-/**
- * Who viewed a press kit's private part. Only here, never on atproto: the audit chain holds an HMAC of the viewer's DID
- * under `salt`, so deleting the row leaves the chain whole but no longer says who it was.
- */
-export interface EpkViewTable {
-	/** The audit entry recording the view. */
-	id: string;
-	epkUri: string;
-	/** The press kit's title when it was viewed, so the receipt still reads after the press kit is gone. */
-	epkTitle: string;
-	performerUri: string;
-	viewerDid: string;
-	salt: string;
 	createdAt: string;
 }
 
