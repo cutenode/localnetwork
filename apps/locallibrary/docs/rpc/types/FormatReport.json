@@ -1,0 +1,54 @@
+{
+  "type": "object",
+  "properties": {
+    "disk": {
+      "type": "string"
+    },
+    "filesystem": {
+      "$ref": "#/$defs/Filesystem"
+    },
+    "label": {
+      "type": "string"
+    },
+    "mount": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Where the new volume is mounted (`None` if the OS didn't mount it)."
+    },
+    "cluster_size": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0,
+      "description": "Cluster size of the mounted volume, as the OS reports it."
+    },
+    "capacity": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0
+    },
+    "drive_name": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The locallibrary name the drive kept."
+    }
+  },
+  "required": [
+    "disk",
+    "filesystem",
+    "label",
+    "mount",
+    "cluster_size",
+    "capacity",
+    "drive_name"
+  ]
+}

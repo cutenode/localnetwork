@@ -1,0 +1,29 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "values": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Setting key -> value id (see [`settings::SCHEMA`])."
+    },
+    "drive": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Make these per-drive overrides instead of base values.",
+      "default": null
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "values"
+  ]
+}

@@ -182,6 +182,9 @@ pub enum Reason {
     NoStore,
     /// A parameter it needs is missing (`fields.param`).
     MissingParam,
+    /// Text it was given can't be read (a filter, a sort order, a plugin given as
+    /// MANIFEST:PROGRAM): fix it and ask again.
+    Syntax,
     /// The drive has no OneLibrary database (`exportLibrary.db`): convert to add one.
     NoOneLibrary,
     /// The drive has no rekordbox export.

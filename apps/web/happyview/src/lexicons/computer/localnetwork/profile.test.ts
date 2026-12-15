@@ -64,6 +64,35 @@ describe('profile record script', () => {
 		expect(kept).toEqual(kept.map(() => null));
 	});
 
+	it("should skip a profile with a place outside its lexicon's bounds, and keep one at them", async () => {
+		// Arrange
+		const place = (fields: JsonObject) => ({ location: { city: 'Leipzig', country: 'DE', ...fields } });
+		// 1,000 UTF-8 bytes in 500 characters. One 'ä' more is 1,002 bytes, which only a byte count refuses.
+		const atMost = { city: 'ä'.repeat(500), region: 'ä'.repeat(500), latE6: 90_000_000, lngE6: -180_000_000 };
+		const bounds = profileRecord('Vi', undefined, place(atMost));
+
+		// Act
+		const kept = [
+			await add('did:plc:na', profileRecord('Na', undefined, place({ city: 'ä'.repeat(501) }))),
+			await add('did:plc:ol', profileRecord('Ol', undefined, place({ city: '' }))),
+			await add('did:plc:pi', profileRecord('Pi', undefined, place({ country: 'DEU' }))),
+			await add('did:plc:qu', profileRecord('Qu', undefined, place({ country: 'D' }))),
+			// Two bytes once it's text, but a number.
+			await add('did:plc:wy', profileRecord('Wy', undefined, place({ country: 12 }))),
+			await add('did:plc:ro', profileRecord('Ro', undefined, place({ region: 'ä'.repeat(501) }))),
+			await add('did:plc:su', profileRecord('Su', undefined, place({ latE6: 90_000_001 }))),
+			await add('did:plc:ty', profileRecord('Ty', undefined, place({ lngE6: -180_000_001 }))),
+			await add(
+				'did:plc:ul',
+				profileRecord('Ul', { promoter: { cities: [{ city: 'x'.repeat(1001), country: 'DE' }] } })
+			)
+		];
+
+		// Assert
+		expect(kept).toEqual(kept.map(() => null));
+		expect(await add('did:plc:vi', bounds)).toEqual({ $type: PROFILE, ...bounds });
+	});
+
 	it('should remove a deleted profile', async () => {
 		// Arrange
 		await add('did:plc:lu', both);

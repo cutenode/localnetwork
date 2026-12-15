@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "properties": {
+    "drives": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DriveBackups"
+      }
+    },
+    "embeds": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/EmbedBackup"
+      },
+      "description": "`art unembed` puts these files back."
+    }
+  },
+  "required": [
+    "drives",
+    "embeds"
+  ],
+  "description": "What can be undone: every mounted drive's backups, and art embedded in files on this computer."
+}

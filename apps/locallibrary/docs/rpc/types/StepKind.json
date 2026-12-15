@@ -1,0 +1,55 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "clean",
+      "description": "Remove rekordbox's demo samples (`clean`)."
+    },
+    {
+      "type": "string",
+      "const": "replay",
+      "description": "Make the recorded edits again (`edits replay`)."
+    },
+    {
+      "type": "string",
+      "const": "smart",
+      "description": "Fill the rule-based playlists (`smart apply`)."
+    },
+    {
+      "type": "string",
+      "const": "player",
+      "description": "Put back the Device Name and colour players show (`drive player`)."
+    },
+    {
+      "type": "string",
+      "const": "settings",
+      "description": "Write My Settings (`settings apply`)."
+    },
+    {
+      "type": "string",
+      "const": "operations",
+      "description": "Run plugins' operations (`locallibrary PLUGIN OPERATION`)."
+    },
+    {
+      "type": "string",
+      "const": "pull",
+      "description": "Save drives in the store (`pull`)."
+    },
+    {
+      "type": "string",
+      "const": "sync",
+      "description": "Copy the newest library onto the other drives (`sync`)."
+    },
+    {
+      "type": "string",
+      "const": "check",
+      "description": "Check the drives for the players (`check`)."
+    },
+    {
+      "type": "string",
+      "const": "eject",
+      "description": "Eject the drives (`eject`)."
+    }
+  ],
+  "description": "A step of a job."
+}

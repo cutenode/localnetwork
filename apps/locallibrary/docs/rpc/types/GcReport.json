@@ -1,0 +1,29 @@
+{
+  "type": "object",
+  "properties": {
+    "removed_objects": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "freed_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "removed_snapshots": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "dry_run": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "removed_objects",
+    "freed_bytes",
+    "removed_snapshots",
+    "dry_run"
+  ]
+}

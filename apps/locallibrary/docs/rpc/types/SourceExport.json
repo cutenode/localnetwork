@@ -1,0 +1,70 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "plugin": {
+      "type": "string"
+    },
+    "source": {
+      "type": "string",
+      "description": "One of its library sources, by name."
+    },
+    "options": {
+      "description": "As the source's `options` schema says.",
+      "default": null
+    },
+    "grants": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The folders the plugin may read files in, absolute: granted for this read alone, and only\naudio files in them are copied."
+    },
+    "drive": {
+      "type": "string",
+      "description": "The drive or folder to write to."
+    },
+    "playlists": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Playlists or folders (paths) to export, with the tracks they use. Empty: every track and\nplaylist, or the selection the target was last exported with.",
+      "default": []
+    },
+    "all": {
+      "type": "boolean",
+      "description": "Export every track and playlist, whatever the target was exported with last.",
+      "default": false
+    },
+    "replace": {
+      "type": "boolean",
+      "description": "Replace a library the target holds that wasn't exported from the collection, or the\nfiles on a target with no library.",
+      "default": false
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Write to an archive or retired drive (see [`crate::fleet::check_target`]).",
+      "default": false
+    },
+    "queue": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/QueueExport"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Export these tracks as one playlist instead of the collection's playlists (a queue\narranged in the player). Not with `playlists` or `all`.",
+      "default": null
+    }
+  },
+  "required": [
+    "plugin",
+    "source",
+    "grants",
+    "drive"
+  ],
+  "description": "Building a drive from a plugin's library source."
+}

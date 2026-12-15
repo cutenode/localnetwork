@@ -92,6 +92,8 @@ export const SCOPES = {
 	minimal: 'atproto',
 	/** Posting a bug report to userinput.app, asked for when someone first sends one. */
 	bugReport: 'repo:app.userinput.discussion?action=create',
+	/** Changing the pronouns on the account's Bluesky profile, asked for when someone first edits them here. */
+	bskyProfile: 'repo:app.bsky.actor.profile?action=update',
 	/** Reading the account's email address, asked for when someone turns on email notifications. */
 	email: 'account:email',
 	/** The same, from a PDS that knows only the scopes from before granular permissions. */
@@ -107,6 +109,7 @@ const TIERS = [SCOPES.full, SCOPES.base, SCOPES.minimal];
  */
 export const OPTIONAL_SCOPES = {
 	bugReport: [SCOPES.bugReport],
+	bskyProfile: [SCOPES.bskyProfile],
 	email: [SCOPES.email, SCOPES.emailLegacy]
 } as const;
 

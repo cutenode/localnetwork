@@ -1,0 +1,52 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0,
+      "description": "Row id inside this export. Only meaningful within one export."
+    },
+    "parent_id": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint32",
+      "minimum": 0,
+      "description": "`None` for top-level nodes."
+    },
+    "name": {
+      "type": "string",
+      "description": "Its name, as the tree shows it."
+    },
+    "is_folder": {
+      "type": "boolean",
+      "description": "Whether it's a folder, holding other nodes instead of tracks."
+    },
+    "sort_order": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0,
+      "description": "Its place among the nodes in its folder: lowest first, then by id."
+    },
+    "track_ids": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "format": "uint32",
+        "minimum": 0
+      },
+      "description": "Track ids in playlist order (empty for folders)."
+    }
+  },
+  "required": [
+    "id",
+    "parent_id",
+    "name",
+    "is_folder",
+    "sort_order",
+    "track_ids"
+  ],
+  "description": "A playlist, or a folder of them: a node of the playlist tree."
+}

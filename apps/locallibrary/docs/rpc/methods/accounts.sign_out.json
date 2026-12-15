@@ -1,0 +1,12 @@
+{
+  "name": "accounts.sign_out",
+  "kind": "immediate",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/SignOut"
+  },
+  "result": {
+    "$ref": "#/$defs/AccountSignedOut"
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "type": "object",
+  "properties": {
+    "edits": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EditReport"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The edits' report, when there were any."
+    },
+    "sessions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The sessions kept, by id."
+    }
+  },
+  "required": [
+    "edits",
+    "sessions"
+  ],
+  "description": "What an import did."
+}

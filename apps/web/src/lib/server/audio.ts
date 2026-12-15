@@ -2,7 +2,7 @@ import { type Accept, BlobPermission } from '@atproto/oauth-scopes';
 import recordingLexicon from '../../../../../lexicons/computer/localnetwork/dj/recording.json' with { type: 'json' };
 import type { Logger } from './logger';
 
-const { accept, maxSize } = recordingLexicon.defs.main.record.properties.audio;
+const { accept, maxSize } = recordingLexicon.defs.main.record.properties.audioBlob;
 
 /**
  * The types a recording's audio can be, as its lexicon's `accept` lists them (`audio/*` and `video/mp4`), matched the
@@ -11,7 +11,7 @@ const { accept, maxSize } = recordingLexicon.defs.main.record.properties.audio;
 // SAFETY: the lexicon's accept list isn't empty, and each entry is a MIME type or a `type/*` pattern.
 export const RECORDING_TYPES = new BlobPermission(accept as [Accept, ...Accept[]]);
 
-/** The largest recording served: the recording lexicon's `audio` maxSize, 300 MiB. */
+/** The largest recording served: the recording lexicon's `audioBlob` maxSize, 300 MiB. */
 export const RECORDING_MAX_BYTES = maxSize;
 
 /** A plain answer for a refusal, so a browser shows the status rather than a media error page. */

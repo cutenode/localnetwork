@@ -8,7 +8,7 @@ import type { performerView } from 'happyview:lexicons/computer.localnetwork.dir
 import type { Output, Params } from 'happyview:lexicons/computer.localnetwork.directory.searchPerformers';
 import { type Condition, integer, listedDjs, text } from '../../../../lib/directory';
 import { rootDid } from '../../../../lib/env';
-import { distanceKm, meters, point, withinBox } from '../../../../lib/geo';
+import { distanceKm, jsonNumber, meters, point, withinBox } from '../../../../lib/geo';
 import { type Listed, listedProfiles, searched, withDistance } from '../../../../lib/performers';
 import {
 	inFeeTiers,
@@ -56,7 +56,15 @@ export default async function handle(input: Params, ctx: QueryCtx): Promise<Outp
 	const near = point(input.latE6, input.lngE6);
 	const radius = integer(input.radiusKm) ?? 50;
 
-	if (near) conditions.push(withinBox(near, radius, 'p.record', 'basics,location'));
+	if (near)
+		conditions.push(
+			withinBox(
+				near,
+				radius,
+				jsonNumber('p.record', 'basics,location,latE6'),
+				jsonNumber('p.record', 'basics,location,lngE6')
+			)
+		);
 
 	const wanted = performerFilter(input);
 	const sort = searchSort(input, needles, near);

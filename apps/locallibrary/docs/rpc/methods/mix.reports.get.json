@@ -1,0 +1,12 @@
+{
+  "name": "mix.reports.get",
+  "kind": "read",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/ReportRef"
+  },
+  "result": {
+    "$ref": "#/$defs/IdentifiedMix"
+  }
+}

@@ -256,4 +256,6 @@ fn in_music_folder(place: &str) -> bool {
 }
 
 #[cfg(test)]
+mod props;
+#[cfg(test)]
 mod tests;

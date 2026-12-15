@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "properties": {
+    "did": {
+      "type": "string"
+    },
+    "handle": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "When it was found by handle."
+    }
+  },
+  "required": [
+    "did",
+    "handle"
+  ],
+  "description": "An account found from its handle or DID."
+}

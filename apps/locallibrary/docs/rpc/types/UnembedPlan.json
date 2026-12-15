@@ -1,0 +1,28 @@
+{
+  "type": "object",
+  "properties": {
+    "backup": {
+      "$ref": "#/$defs/EmbedBackup"
+    },
+    "restored": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Files put back as they were."
+    },
+    "skipped": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Skip"
+      },
+      "description": "Files changed since the art went in (or gone): left as they are."
+    }
+  },
+  "required": [
+    "backup",
+    "restored",
+    "skipped"
+  ],
+  "description": "What taking embedded art back out would do."
+}

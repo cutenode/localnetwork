@@ -83,7 +83,7 @@ fn analysing_again_works_out_over_what_was_kept() {
     let tone = || fields.get(&audio, std::slice::from_ref(&heard))["echo"]["heard"]["tone"].clone();
     let kept = f.plugins.analyze("echo", "heard", "USB", Some(&ids), &f.store, &Ctx::silent()).unwrap();
     assert_eq!((kept.analyzed, kept.kept, tone()), (0, 1, FieldValue::String("1A".into())));
-    let again = f.plugins.analyze_again("echo", "heard", "USB", &ids, &f.store, &Ctx::silent()).unwrap();
+    let again = f.plugins.analyze_again("echo", "heard", "USB", Some(&ids), &f.store, &Ctx::silent()).unwrap();
     assert_eq!((again.analyzed, again.kept, tone()), (1, 0, FieldValue::String("8A".into())));
 }
 

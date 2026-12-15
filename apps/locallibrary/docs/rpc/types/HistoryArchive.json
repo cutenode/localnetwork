@@ -1,0 +1,30 @@
+{
+  "type": "object",
+  "properties": {
+    "lists": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ArchivedHistory"
+      },
+      "description": "Oldest first."
+    },
+    "snapshots": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Snapshots read."
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Snapshots that couldn't be read."
+    }
+  },
+  "required": [
+    "lists",
+    "snapshots",
+    "warnings"
+  ]
+}

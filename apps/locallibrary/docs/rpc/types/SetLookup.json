@@ -1,0 +1,36 @@
+{
+  "type": "object",
+  "properties": {
+    "asked": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Tracks the analyzers ran on (or had worked out already): those on a plugged-in drive that\nlists them."
+    },
+    "found": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Of those, tracks that got MusicBrainz IDs, now kept in the set."
+    },
+    "failed": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Of those, tracks an analyzer failed on. Each failure was a warning."
+    },
+    "unmounted": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Tracks whose files are on no plugged-in drive: not looked up."
+    }
+  },
+  "required": [
+    "asked",
+    "found",
+    "failed",
+    "unmounted"
+  ],
+  "description": "What looking up the MusicBrainz IDs of a set's tracks did (`sets.lookup`), counting the tracks\nthe record names without IDs by file, once however often the set plays them."
+}

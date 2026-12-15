@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "properties": {
+    "height": {
+      "type": "number",
+      "format": "float",
+      "description": "0.0-1.0 of the waveform's full height."
+    },
+    "color": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "format": "uint8",
+        "minimum": 0,
+        "maximum": 255
+      },
+      "minItems": 3,
+      "maxItems": 3,
+      "description": "Its colour, 8-bit RGB."
+    }
+  },
+  "required": [
+    "height",
+    "color"
+  ],
+  "description": "One drawn layer of a waveform column."
+}

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { cues } from '#lib/testing/tools.ts';
-import { loadDocs } from '#lib/tools/docs.ts';
+import { changelogEntry, loadDocs } from '#lib/tools/docs.ts';
 import { tools } from '#lib/tools/index.ts';
 import type { Tool } from '#lib/tools/types.ts';
-import { renderMarkdown, renderSections, rewriteHref } from './markdown';
+import { privacySection, renderMarkdown, renderSections, rewriteHref } from './markdown';
 
 const tool: Tool = {
 	id: 'localthing',
@@ -111,6 +111,52 @@ describe('renderMarkdown', () => {
 		expect(pages.size).toBeGreaterThan(10);
 		expect(broken).toEqual([]);
 	});
+
+	it("links each tool's install steps and version to its guides, anchors included", () => {
+		const idsOf = (html: string) => new Set([...html.matchAll(/ id="([^"]+)"/g)].map((match) => match[1]));
+
+		const links = tools.flatMap((owner) => {
+			const { ready } = owner.install;
+
+			return [ready?.release, ready?.more, ...(ready?.steps ?? []).map((step) => step.more)].flatMap((link) =>
+				link ? [{ owner, href: link.href }] : []
+			);
+		});
+
+		const broken = links.filter(({ owner, href }) => {
+			const [page, anchor] = href.split('#');
+			const doc = owner.docs.find((each) => page === `/tools/${owner.id}/docs/${each.slug}`);
+
+			return !doc || (anchor !== undefined && !idsOf(renderMarkdown(doc.markdown, owner, doc.path)).has(anchor));
+		});
+
+		expect(broken.map(({ href }) => href)).toEqual([]);
+		// locallibrary's version, experimental note and update line.
+		expect(links.length).toBeGreaterThanOrEqual(3);
+	});
+});
+
+describe('changelogEntry', () => {
+	const changelog = (markdown: string) =>
+		loadDocs('apps/localthing', {
+			'../../../../localthing/CHANGELOG.md': `# Changelog\n\nHow to add to it.\n\n${markdown}`
+		});
+
+	it("links a version's entry by the id its guide page gives its heading", () => {
+		const docs = changelog('## [Unreleased]\n\n## [1.2.0] - 2027-01-05\n\n- Y.\n\n## [1.1.0] - 2026-12-20\n\n- Z.\n');
+		const html = renderMarkdown(docs[0].markdown, tool, docs[0].path);
+		const href = changelogEntry('localthing', docs, '1.1.0');
+		const anchor = href.split('#')[1];
+
+		expect(href).toBe('/tools/localthing/docs/changelog#110---2026-12-20');
+		expect(html).toContain(`<h2 id="${anchor}">`);
+	});
+
+	it("links the changelog's top until the version has an entry", () => {
+		expect(changelogEntry('localthing', changelog('## [Unreleased]\n\n- Z.\n'), '1.1.0')).toBe(
+			'/tools/localthing/docs/changelog'
+		);
+	});
 });
 
 describe('renderSections', () => {
@@ -129,6 +175,21 @@ describe('renderSections', () => {
 		expect(section.html).toContain('href="/tools/localthing/docs/guide"');
 		expect(section.html).toContain(
 			'href="https://github.com/cutenode/localnetwork/blob/main/apps/localthing/src/main.ts"'
+		);
+	});
+});
+
+describe('privacySection', () => {
+	it('takes the Privacy section up to the next one, or to the end when it comes last', () => {
+		expect(privacySection('# localthing\n\n## Privacy\n\nNothing leaves.\n\n## Build\n\npnpm build\n', README)).toBe(
+			'\nNothing leaves.\n\n'
+		);
+		expect(privacySection('# localthing\n\n## Privacy\n\nNothing leaves.\n', README)).toBe('\nNothing leaves.\n');
+	});
+
+	it("names the file that's lost its Privacy section, so its page can't go out blank", () => {
+		expect(() => privacySection('# localthing\n\n## Build\n\npnpm build\n', README)).toThrow(
+			'apps/localthing/README.md has no Privacy section'
 		);
 	});
 });

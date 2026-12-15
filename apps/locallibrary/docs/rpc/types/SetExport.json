@@ -1,0 +1,42 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "set": {
+      "type": "string"
+    },
+    "format": {
+      "$ref": "#/$defs/SetFormat"
+    },
+    "drive": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "For `m3u8`: the drive the tracks are on (default: the only mounted rekordbox drive).",
+      "default": null
+    },
+    "output": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Write it to this file (otherwise it's answered as `text`). An M3U8's paths are relative\nto it.",
+      "default": null
+    },
+    "replace": {
+      "type": "boolean",
+      "description": "Replace a file already at `output` (refused otherwise).",
+      "default": false
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "set",
+    "format"
+  ]
+}

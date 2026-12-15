@@ -1,0 +1,12 @@
+{
+  "name": "sets.export",
+  "kind": "immediate",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/SetExport"
+  },
+  "result": {
+    "$ref": "#/$defs/SetExportReport"
+  }
+}

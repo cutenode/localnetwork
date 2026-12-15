@@ -19,10 +19,10 @@ const record = async (rkey: string, fields: JsonObject) =>
 describe('dj.recording record script', () => {
 	it("should keep every account's recordings with only what the site plays them by", async () => {
 		expect(
-			await record('3kept', { audio: AUDIO, durationSeconds: 7_200, createdAt, title: 'not in the lexicon' })
+			await record('3kept', { audioBlob: AUDIO, duration: 7_200, createdAt, title: 'not in the lexicon' })
 		).toEqual({
-			audio: AUDIO,
-			durationSeconds: 7_200,
+			audioBlob: AUDIO,
+			duration: 7_200,
 			createdAt
 		});
 	});
@@ -30,24 +30,25 @@ describe('dj.recording record script', () => {
 	it('should leave out a length that is not a positive whole number of seconds', async () => {
 		// Act
 		const kept = [
-			await record('3unmeasured', { audio: AUDIO, durationSeconds: 0, createdAt }),
-			await record('3fraction', { audio: AUDIO, durationSeconds: 1.5, createdAt })
+			await record('3unmeasured', { audioBlob: AUDIO, duration: 0, createdAt }),
+			await record('3fraction', { audioBlob: AUDIO, duration: 1.5, createdAt })
 		];
 
 		// Assert
 		expect(kept).toEqual([
-			{ audio: AUDIO, createdAt },
-			{ audio: AUDIO, createdAt }
+			{ audioBlob: AUDIO, createdAt },
+			{ audioBlob: AUDIO, createdAt }
 		]);
 	});
 
 	it('should skip a recording without an audio blob', async () => {
 		// Act
 		const kept = [
-			await record('3link', { audio: 'https://mixes.test/one.m4a', createdAt }),
-			await record('3unlinked', { audio: { ...AUDIO, ref: {} }, createdAt }),
-			await record('3negative', { audio: { ...AUDIO, size: -1 }, createdAt }),
-			await record('3untyped', { audio: { ...AUDIO, $type: 'file' }, createdAt }),
+			await record('3link', { audioBlob: 'https://mixes.test/one.m4a', createdAt }),
+			await record('3unlinked', { audioBlob: { ...AUDIO, ref: {} }, createdAt }),
+			await record('3negative', { audioBlob: { ...AUDIO, size: -1 }, createdAt }),
+			await record('3untyped', { audioBlob: { ...AUDIO, $type: 'file' }, createdAt }),
+			await record('3renamed', { audio: AUDIO, durationSeconds: 7_200, createdAt }),
 			await record('3silent', { createdAt })
 		];
 
@@ -57,7 +58,7 @@ describe('dj.recording record script', () => {
 
 	it('should remove a deleted recording', async () => {
 		// Arrange
-		await record('3gone', { audio: AUDIO, createdAt });
+		await record('3gone', { audioBlob: AUDIO, createdAt });
 
 		// Act
 		const { kept } = await deliver(RECORDING, 'did:plc:anyone', '3gone', null);
@@ -71,11 +72,11 @@ describe('dj.recording record script', () => {
 		const kept = await property(
 			521,
 			RECORDING,
-			() => ({ audio: AUDIO, durationSeconds: 3_600, createdAt }),
+			() => ({ audioBlob: AUDIO, duration: 3_600, createdAt }),
 			{ authors: ['did:plc:ada', 'did:plc:bea'], rkeys: ['3kprop1', '3kprop2'] },
 			(stored, given) =>
 				expect(
-					mistyped(stored, given, { audio: 'object', durationSeconds: 'integer', createdAt: 'string' }, ['audio'])
+					mistyped(stored, given, { audioBlob: 'object', duration: 'integer', createdAt: 'string' }, ['audioBlob'])
 				).toEqual([])
 		);
 

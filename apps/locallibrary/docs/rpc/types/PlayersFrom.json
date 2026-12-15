@@ -1,0 +1,25 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "given",
+      "description": "`--players`."
+    },
+    {
+      "type": "string",
+      "const": "library",
+      "description": "Remembered for the drive's library."
+    },
+    {
+      "type": "string",
+      "const": "default",
+      "description": "Remembered for every library."
+    },
+    {
+      "type": "string",
+      "const": "none",
+      "description": "None given or remembered."
+    }
+  ],
+  "description": "Where a drive's player models came from."
+}

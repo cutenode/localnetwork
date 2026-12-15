@@ -6,6 +6,7 @@
 import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import type { Outcome } from '../outcome.ts';
 
 interface Need {
 	name: string;
@@ -19,11 +20,6 @@ export interface App {
 	needs: Need[];
 	steps: string[];
 	next: string;
-}
-
-export interface Verdict {
-	lines: string[];
-	ok: boolean;
 }
 
 /** Every app with a setup file under `dir`, by name. */
@@ -42,7 +38,7 @@ const ready = ([command, ...args]: Need['probe'], env: NodeJS.ProcessEnv): boole
 	spawnSync(command, args, { env, stdio: 'ignore' }).status === 0;
 
 /** Sets up the apps called `names` (every app when there are none) from `root`. */
-export const setup = (names: string[], all: App[], root: string, env = process.env): Verdict => {
+export const setup = (names: string[], all: App[], root: string, env = process.env): Outcome => {
 	const unknown = names.filter((name) => !all.some((app) => app.name === name));
 
 	if (unknown.length > 0)

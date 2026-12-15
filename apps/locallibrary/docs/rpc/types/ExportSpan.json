@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "properties": {
+    "start": {
+      "type": "number",
+      "format": "double"
+    },
+    "end": {
+      "type": "number",
+      "format": "double"
+    }
+  },
+  "required": [
+    "start",
+    "end"
+  ]
+}

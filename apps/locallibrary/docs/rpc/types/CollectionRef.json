@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "db": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Default: `$LOCALLIBRARY_MASTERDB`, else rekordbox's own (see [`masterdb::default_path`]).",
+      "default": null
+    },
+    "key": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "SQLCipher passphrase. Default: `$LOCALLIBRARY_MASTERDB_KEY`, else the one every rekordbox\n6/7 installation uses.",
+      "default": null
+    }
+  },
+  "description": "Which `master.db` to read, and how."
+}

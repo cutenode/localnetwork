@@ -1,0 +1,12 @@
+{
+  "name": "library.rename",
+  "kind": "immediate",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/RenameLibrary"
+  },
+  "result": {
+    "$ref": "#/$defs/LibraryRecord"
+  }
+}

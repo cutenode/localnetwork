@@ -1,0 +1,25 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "track",
+      "description": "In the menu of the tracks selected."
+    },
+    {
+      "type": "string",
+      "const": "playlist",
+      "description": "In a playlist's menu."
+    },
+    {
+      "type": "string",
+      "const": "drive",
+      "description": "In a drive's menu."
+    },
+    {
+      "type": "string",
+      "const": "collection",
+      "description": "About this computer's rekordbox collection, not a track, a playlist or a drive: run without\none (a backup of the collection, say). Commands only: an operation edits a drive."
+    }
+  ],
+  "description": "Where a host offers a command or an operation: in the menu of the tracks selected, of a\nplaylist, or of a drive; or, for a command alone, with what's about rekordbox's collection on\nthis computer rather than a drive (`collection`). A host's palette has every one."
+}

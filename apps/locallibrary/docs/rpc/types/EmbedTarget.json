@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "properties": {
+    "path": {
+      "type": "string"
+    },
+    "size": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "replaces_art": {
+      "type": "boolean",
+      "description": "It has a front cover already, which is replaced."
+    }
+  },
+  "required": [
+    "path",
+    "size",
+    "replaces_art"
+  ],
+  "description": "A file art would be embedded in."
+}

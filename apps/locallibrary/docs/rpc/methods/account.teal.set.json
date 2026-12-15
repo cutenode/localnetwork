@@ -1,0 +1,12 @@
+{
+  "name": "account.teal.set",
+  "kind": "immediate",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/TealPlaysRequest"
+  },
+  "result": {
+    "$ref": "#/$defs/TealPlays"
+  }
+}

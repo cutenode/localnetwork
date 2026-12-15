@@ -1,0 +1,67 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "player": {
+      "type": "string"
+    },
+    "level": {
+      "$ref": "#/$defs/Level",
+      "description": "`problem`, or `warning` when it rests on a value the model's specs only infer."
+    },
+    "format": {
+      "type": "string",
+      "description": "The format (`FLAC`), or the file extension when it's no format players list."
+    },
+    "reason": {
+      "$ref": "#/$defs/Unplayable"
+    },
+    "sample_rate": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint32",
+      "minimum": 0,
+      "description": "The sample rate (Hz) the player doesn't take, when that's the reason."
+    },
+    "bit_depth": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint16",
+      "minimum": 0,
+      "maximum": 65535,
+      "description": "The bit depth the player doesn't take, when that's the reason."
+    },
+    "message": {
+      "type": "string",
+      "description": "The `formats` item's message."
+    },
+    "tracks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TrackRef"
+      },
+      "description": "One per audio file."
+    },
+    "transcodable": {
+      "type": "boolean",
+      "description": "The files are lossless, so packing them as lossless copies the player plays fixes this\n(see [`crate::pack::Transcode`])."
+    }
+  },
+  "required": [
+    "drive",
+    "player",
+    "level",
+    "format",
+    "reason",
+    "message",
+    "tracks",
+    "transcodable"
+  ],
+  "description": "Tracks one player won't load, for one reason."
+}

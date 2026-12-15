@@ -263,6 +263,11 @@ nextest's `hegel` profile (`.config/nextest.toml`), so every `#[hegel::test]` fu
 `props_*` modules aren't. The scheduled workflow's `hegel` job runs the same tests through that
 profile.
 
+CI builds and runs its test archive with cargo-llvm-cov's `--continuous-mode`, which writes each
+process's counters as it runs, so a child process a test kills keeps its coverage. The aliases leave it out because on macOS it also needs the
+counters section page-aligned. To match CI there, add `--continuous-mode` and the `RUSTFLAGS` from
+[cargo-llvm-cov's README](https://github.com/taiki-e/cargo-llvm-cov/blob/v0.9.4/README.md#collect-coverage-from-killed-processes).
+
 Run one coverage run at a time in a checkout. Both commands build into the same
 `target/llvm-cov-target`, and cargo-llvm-cov deletes the old build output there when it starts, so
 a second run takes the binaries out from under the first one's tests. Those tests fail to start
@@ -316,7 +321,7 @@ and merge, with the DJ's own files around the library and runs cancelled, or cut
 plug, at any progress checkpoint. The CLI's own, in `apps/locallibrary/tests/it/props_cli.rs` and
 `props_rpc.rs`, run the built binary: every command with random arguments and flags against the
 output contract, commands without `--yes` against the files they mustn't touch, edits against a
-model, and the sidecar against the contract in `docs/rpc/schema.json`. `props_cli_human.rs` and
+model, and the sidecar against the contract in `docs/rpc/`. `props_cli_human.rs` and
 `props_cli_changes.rs` check that each command's text says what its `--json` says, on drawn drives
 and stores; `props_cli_asked.rs` answers `setup`'s questions in a terminal and stops `watch` and
 `store serve` with Ctrl-C.

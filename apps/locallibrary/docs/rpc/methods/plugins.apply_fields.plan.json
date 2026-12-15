@@ -1,0 +1,21 @@
+{
+  "name": "plugins.apply_fields.plan",
+  "kind": "plan",
+  "pair": "plugins.apply_fields.apply",
+  "operation": "plugins.apply_fields",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/ApplyFields"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/EditPlan"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

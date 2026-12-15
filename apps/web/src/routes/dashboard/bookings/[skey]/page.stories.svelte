@@ -66,7 +66,6 @@
 		waiting: 0,
 		needs: [],
 		access: Promise.resolve([]),
-		projects: Promise.resolve([]),
 		sections: Promise.resolve(null),
 		thread: thread(status),
 		performer: neonTide,

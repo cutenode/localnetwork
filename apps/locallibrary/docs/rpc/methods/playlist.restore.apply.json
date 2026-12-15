@@ -1,0 +1,21 @@
+{
+  "name": "playlist.restore.apply",
+  "kind": "apply",
+  "pair": "playlist.restore.plan",
+  "operation": "playlist.restore",
+  "long_running": false,
+  "destructive": true,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/PlaylistRestoreRequest"
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/EditReport"
+  }
+}
