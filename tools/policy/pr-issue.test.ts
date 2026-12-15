@@ -11,7 +11,7 @@ const workflow = parse(readFileSync(resolve(repo, '.github/workflows/pr-issue.ym
 
 const template = readFileSync(resolve(repo, '.github/pull_request_template.md'), 'utf8');
 
-const step = workflow.jobs.issue.steps[0];
+const step = workflow.jobs.issue.steps.find((each: { run?: string }) => each.run !== undefined);
 
 // GitHub's API, as the step asks it: how many issues the pull request closes, which is CLOSES.
 const bin = mkdtempSync(join(tmpdir(), 'pr-issue-'));
@@ -25,10 +25,12 @@ writeFileSync(
 
 chmodSync(join(bin, 'gh'), 0o755);
 
-// Runs the workflow's own step as the runner does, for a pull request with this description and
-// branch, that GitHub says closes `closes` issues. GitHub knows only pull request 7.
+// Runs the workflow's own step as the runner does, from the repository's root with this tree's
+// tools/pr-meta (what the default branch has once this lands), for a pull request with this
+// description and branch, that GitHub says closes `closes` issues. GitHub knows only pull request 7.
 const passes = (BODY: string, BRANCH = 'bnb/some-feature', closes = 0, NUMBER = '7'): boolean =>
 	spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', step.run], {
+		cwd: repo,
 		env: {
 			PATH: `${bin}:${process.env.PATH}`,
 			BODY,
@@ -58,9 +60,12 @@ describe('the PR issue check', () => {
 		expect(passes(body)).toBe(true);
 	});
 
-	it('passes on a bnb/loc-123 branch with an empty description', () => {
-		expect(passes('', 'bnb/loc-44-foo')).toBe(true);
-	});
+	it.each(['bnb/loc-44-foo', 'bnb/feature-loc-44', 'loc-44-foo'])(
+		'passes on the branch %s with an empty description, as Linear links it',
+		(branch) => {
+			expect(passes('', branch)).toBe(true);
+		}
+	);
 
 	it('passes when GitHub says the pull request closes an issue', () => {
 		expect(passes('Fixes #301', 'bnb/some-feature', 1)).toBe(true);
@@ -80,7 +85,7 @@ describe('the PR issue check', () => {
 		expect(passes(body)).toBe(false);
 	});
 
-	it.each(['bnb/feature-loc-44', 'loc-44-foo', 'bnb/loc-foo'])('fails on the branch %s', (branch) => {
+	it.each(['bnb/loc-foo', 'bnb/block-44', 'bnb/aloc-44'])('fails on the branch %s', (branch) => {
 		expect(passes('', branch)).toBe(false);
 	});
 

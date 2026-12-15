@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FIELDS, withRows } from '../pr-meta/pr-meta.ts';
-import { diagramFiles, diagramProblems, diagramsIn, run, unchecked } from './readmes.ts';
+import { diagramFiles, diagramProblems, diagramsIn, run, touched, unchecked } from './readmes.ts';
 
 const repo = resolve(import.meta.dirname, '../..');
 
@@ -186,6 +186,20 @@ describe('unchecked', () => {
 		const changed = ['apps/app/src/a.ts', 'apps/app/src/c.ts'];
 
 		expect(unchecked([diagrams[0], second], changed, '')).toEqual([signIn('apps/app/src/a.ts, apps/app/src/c.ts')]);
+	});
+});
+
+describe('touched', () => {
+	it('marks each diagram a change reaches as updated, checked or to check, and leaves the rest out', () => {
+		const other = { file: 'apps/app/README.md', heading: 'one', sources: ['apps/app/src/a.ts'] };
+		const changed = ['apps/app/src/a.ts', 'crates/core/src/store.rs', 'apps/app/README.md'];
+		const unreached = { file: 'apps/app/README.md', heading: 'two', sources: ['apps/app/src/z.ts'] };
+
+		expect(touched([...diagrams, other, unreached], changed, checking(`${PAGE}#the-store: a rename`))).toEqual([
+			{ name: `${PAGE}#sign-in`, sources: ['apps/app/src/a.ts'], state: 'to check' },
+			{ name: `${PAGE}#the-store`, sources: ['crates/core/src/store.rs'], state: 'checked' },
+			{ name: 'apps/app/README.md#one', sources: ['apps/app/src/a.ts'], state: 'updated' }
+		]);
 	});
 });
 
