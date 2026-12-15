@@ -529,7 +529,7 @@ jobs:
               - 'apps/web/scripts/fuzz.ts'
               - 'apps/web/scripts/lib/{fuzz,lexicon-files}.ts'
               - 'tools/fuzz/compare.ts'
-              - 'apps/web/src/lib/{capabilities,epk,format,form-values,locale,nsid,web-url}.ts'
+              - 'apps/web/src/lib/{capabilities,epk,format,form-values,locale,nsid,places,web-url}.ts'
               - 'apps/web/src/lib/paraglide/**'
               - 'apps/web/project.inlang/**'
               - 'apps/web/src/lib/mix/{report,schema}.ts'
