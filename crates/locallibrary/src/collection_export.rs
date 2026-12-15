@@ -1,7 +1,7 @@
 //! Writing rekordbox's collection (`master.db` on this computer, see [`loclib_rekordbox_db::masterdb`]) to a
 //! drive or a folder, as rekordbox's Export does, so a library can be had from this computer
 //! without a drive rekordbox exported to. A folder written this way is a drive like any other:
-//! `pull` saves it in the store, and `library push` writes it to any drive. A plugin's library
+//! `pull` saves it in the store, and `export push` writes it to any drive. A plugin's library
 //! source is written the same way (a `Collected` library, filled by [`crate::plugin`]'s host): its
 //! audio files hashed before they're copied, and checked as they are, and analysis files made for
 //! tracks that come with cues, beat grids or waveforms.
@@ -969,7 +969,7 @@ pub fn apply(
     (report.deleted, report.deleted_bytes) = library_write::delete(target, &plan.written, ctx)?;
 
     if let Some(id) = &report.backup {
-        backup::seal(target, id)?;
+        backup::seal(target, id, &[])?;
     }
     let library = target.library()?;
     let scanned = target.scan_fingerprinted(Some(&library), ctx)?;

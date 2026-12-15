@@ -155,7 +155,8 @@ fn hosted_metadata_is_a_native_public_client() {
         m["scope"],
         "atproto blob:audio/* include:computer.localnetwork.locallibraryPublishing \
          repo:app.userinput.discussion?action=create \
-         repo:computer.localnetwork.locallibrary.keybinds?action=create&action=update \
+         repo:computer.localnetwork.locallibrary.keybinds \
+         repo:fm.teal.feed.play?action=create&action=update \
          rpc?aud=*&lxm=computer.localnetwork.directory.requestIndex&lxm=computer.localnetwork.flags.getFlags"
     );
     assert!(client_metadata("http://locallibrary.example/c.json", &[]).is_err());
@@ -901,7 +902,10 @@ fn redirect(tc: &TestCase) -> Redirect {
         state: tc.draw(gs::sampled_from(vec![0, 1, 1, 1, 2])),
         code: tc.draw(gs::optional(alnum())),
         error: tc.draw(gs::optional(gs::sampled_from(vec!["access_denied".to_string(), "server_error".into()]))),
-        error_description: tc.draw(gs::optional(gs::text().max_size(12))),
+        error_description: tc.draw(gs::optional(hegel::one_of!(
+            gs::text().max_size(12),
+            gs::just("This request was initiated from another device".to_string())
+        ))),
     }
 }
 
@@ -930,6 +934,10 @@ impl Redirect {
         let q = CallbackQuery::parse(&self.query(state));
         if self.state != 1 {
             other_attempt().to_string()
+        } else if q.error.as_deref() == Some("access_denied")
+            && q.error_description.as_deref().is_some_and(|d| d.contains("another device"))
+        {
+            ANOTHER_BROWSER.to_string()
         } else if let Some(refusal) = q.refusal() {
             refusal
         } else if self.code.is_none() {
@@ -965,6 +973,26 @@ fn prop_finishing_with_a_pasted_address_agrees_with_a_model(tc: TestCase) {
         assert!(!cancel_login(&id), "over");
     }
     assert_eq!(status(dir.path()).unwrap(), None);
+}
+
+/// Bluesky's servers refuse a link opened in a second browser as declined "from another device":
+/// signing in says what happened and what to do, and a plain decline still says it was declined.
+/// Only the Atmosphere sign-in reads Bluesky's words: the refusal every account plugin shares
+/// doesn't.
+#[test]
+fn a_link_opened_in_another_browser_says_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let declined = "the sign-in was declined, so locallibrary wasn't given access";
+    for (state, description, said) in
+        [("s1", "This+request+was+initiated+from+another+device", ANOTHER_BROWSER), ("s2", "Access+denied", declined)]
+    {
+        let id = waiting(dir.path(), state);
+        let url =
+            format!("http://127.0.0.1:1/callback?state={state}&error=access_denied&error_description={description}");
+        assert_eq!(finish_login_with_url(&id, &url).unwrap_err().to_string(), said);
+    }
+    let q = CallbackQuery::parse("error=access_denied&error_description=from+another+device");
+    assert_eq!(q.refusal().as_deref(), Some(declined));
 }
 
 /// Finishing in the browser goes the same way (and without a code, says so), and the browser
@@ -1236,6 +1264,8 @@ fn signing_in_again_keeps_what_the_session_may_do() {
     assert_eq!(kept_scopes(&signed_in_with(&["atproto", KEYBINDS_SCOPE])), player_scopes());
     let keys_only: Vec<&str> = publishing.iter().copied().filter(|s| s.contains(lexicon::KEYBINDS)).collect();
     assert_eq!(kept_scopes(&signed_in_with(&[&["atproto"][..], &keys_only].concat())), player_scopes());
+    let plays = [&DEFAULT_SCOPES[..], &[teal::PLAY_SCOPE]].concat();
+    assert_eq!(kept_scopes(&signed_in_with(&["atproto", teal::PLAY_SCOPE])), plays);
     // locallibrary's document allows a sign-in that keeps them all.
     let doc = client_metadata(CLIENT_ID, &[]).unwrap();
     assert_eq!(check_document(&doc, CLIENT_ID, &kept_scopes(&signed_in_with(&both))), Ok(()));

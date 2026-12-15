@@ -73,7 +73,7 @@ fn command(a: &Action) -> Option<String> {
     let yes = |key: &str| a.params.get(key) == Some(&Value::Bool(true));
     Some(match method {
         "pull.apply" => format!("locallibrary pull {}", p("drive")?),
-        "push.plan" => format!("locallibrary library push {}", p("drive")?),
+        "push.plan" => format!("locallibrary export push {}", p("drive")?),
         "sync.plan" => match a.params.get("direction").and_then(Value::as_str) {
             Some("left_to_right") => format!("locallibrary sync --from {} {}", p("left")?, p("right")?),
             Some("right_to_left") => format!("locallibrary sync --from {} {}", p("right")?, p("left")?),
@@ -82,7 +82,6 @@ fn command(a: &Action) -> Option<String> {
         "merge.plan" => format!("locallibrary merge {} {}", p("source")?, p("target")?),
         "undo.plan" => format!("locallibrary undo {}", p("drive")?),
         "undo.list" => "locallibrary undo --list".into(),
-        "drive.backups" => format!("locallibrary drive backups {}", p("drive")?),
         "drive.role" => {
             format!("locallibrary drive role {} {}", p("drive").unwrap_or_else(|| "<DRIVE>".into()), p("role")?)
         }
@@ -134,7 +133,7 @@ fn command(a: &Action) -> Option<String> {
         }
         "settings.schema" => "locallibrary settings schema".into(),
         "settings.import.plan" => "locallibrary settings import <DRIVE>".into(),
-        "library.list" => "locallibrary library ls".into(),
+        "library.list" => "locallibrary export ls".into(),
         _ => return None,
     })
 }

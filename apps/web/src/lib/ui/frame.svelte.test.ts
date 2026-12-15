@@ -1,10 +1,11 @@
 import { createRawSnippet, mount, unmount } from 'svelte';
 import { cdp, page, userEvent } from 'vitest/browser';
-import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { LayoutDashboard } from '@lucide/svelte';
 import EditBarFrame from '#lib/components/edit/EditBarFrame.svelte';
 import { siteNav } from '#lib/nav.ts';
+import { loadFonts } from '#lib/testing/fonts.ts';
 import { sticksOut } from '#lib/testing/sideways.ts';
 import { largeText } from '#lib/testing/text-size.ts';
 import ModeSwitch from './ModeSwitch.svelte';
@@ -14,6 +15,8 @@ import SiteHeader from './SiteHeader.svelte';
 // The cursor, the page column and the header's scroll padding come from the site's stylesheet, so the tests draw
 // with it.
 import '../../routes/layout.css';
+
+beforeEach(loadFonts);
 
 const emulate = (features: { name: string; value: string }[], media = '') =>
 	cdp().send('Emulation.setEmulatedMedia', { media, features });

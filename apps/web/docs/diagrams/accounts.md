@@ -36,7 +36,7 @@ sequenceDiagram
   else Anything else fails
     A-->>B: 303 to /login?error=login
   else Approved
-    A->>P: Trade the code for DPoP-bound tokens
+    A->>P: Trade the code for DPoP-bound tokens, signed with the client key when there is one
     A->>D: Save OAuth session, grant and account
     A->>D: Store the SHA-256 of a new web session
     A->>D: Audit auth.login
@@ -67,14 +67,14 @@ Source: [`src/lib/server/atproto/oauth.ts`](../../src/lib/server/atproto/oauth.t
 
 ## Optional scope opt-in
 
-How email and bug reports ask for one more scope after sign-in. It keeps what the account already granted and never asks below the tier it signed in with, so a refusal leaves the account as it was.
+How email, bug reports and editing pronouns ask for one more scope after sign-in. It keeps what the account already granted and never asks below the tier it signed in with, so a refusal leaves the account as it was.
 
 ```mermaid
 sequenceDiagram
   participant B as Browser
   participant A as App
   participant P as Account's PDS
-  B->>A: Email on in settings,<br/>or Allow on /report
+  B->>A: Email on in settings, Allow on /report,<br/>or Edit pronouns on the profile form
   opt Email, with the scope already granted
     A->>P: getSession for the address
     A-->>B: Link sent, or email on, and it stops here<br/>unless the address could not be read
@@ -89,7 +89,7 @@ sequenceDiagram
     B->>A: GET /oauth/callback
     alt Email declined
       A-->>B: 303 to settings?email=declined
-    else Bug reports declined
+    else Bug reports or pronouns declined
       A-->>B: 303 to /login?error=denied
     else Approved
       A->>A: Record the grant,<br/>read the address for email
@@ -98,7 +98,7 @@ sequenceDiagram
   end
 ```
 
-Source: [`src/routes/dashboard/account/notifications/+page.server.ts`](../../src/routes/dashboard/account/notifications/+page.server.ts), [`src/routes/report/+page.server.ts`](../../src/routes/report/+page.server.ts), [`src/routes/oauth/callback/+server.ts`](../../src/routes/oauth/callback/+server.ts), [`src/lib/server/atproto/oauth.ts`](../../src/lib/server/atproto/oauth.ts), [`src/lib/server/notifications/channels.ts`](../../src/lib/server/notifications/channels.ts)
+Source: [`src/routes/dashboard/account/notifications/+page.server.ts`](../../src/routes/dashboard/account/notifications/+page.server.ts), [`src/routes/report/+page.server.ts`](../../src/routes/report/+page.server.ts), [`src/routes/@[handle]/+page.server.ts`](../../src/routes/@[handle]/+page.server.ts), [`src/routes/oauth/callback/+server.ts`](../../src/routes/oauth/callback/+server.ts), [`src/lib/server/atproto/oauth.ts`](../../src/lib/server/atproto/oauth.ts), [`src/lib/server/notifications/channels.ts`](../../src/lib/server/notifications/channels.ts)
 
 ## Who writes a record
 
@@ -134,6 +134,7 @@ stateDiagram-v2
   MustSignIn --> SignedIn: signs in again
   SignedIn --> SignedOut: SESSION_DAYS pass (30 by default), cookie deleted
   SignedIn --> SignedOut: POST /logout
+  SignedIn --> SignedOut: POST /logout?everywhere from Your data, ending every session of the account
 ```
 
 Source: [`src/lib/server/auth/session.ts`](../../src/lib/server/auth/session.ts), [`src/lib/server/app.ts`](../../src/lib/server/app.ts), [`src/routes/logout/+server.ts`](../../src/routes/logout/+server.ts), [`src/hooks.server.ts`](../../src/hooks.server.ts)
@@ -215,11 +216,11 @@ flowchart TD
   Account -- "create or claim approved,<br/>or an admin adds them" --> Manager["Manager of a performer:<br/>on its managers list, at most 10"]
   Account -- "promoter sections on,<br/>sends an inquiry" --> Asker["Promoter side of a thread"]
   Account -- "grant" --> Reader["Reader of a press kit's private part"]
-  Account -- "staff.role from an admin" --> Mod["Moderator: reviews requests,<br/>hides performers, lists DJs,<br/>changes who's in a space,<br/>reads the audit log, and flags or<br/>flag groups if an admin grants them"]
+  Account -- "staff.role from an admin" --> Mod["Moderator: reviews requests,<br/>hides performers, lists DJs,<br/>changes who's in a space,<br/>sets venues' OpenStreetMap places,<br/>reads the audit log, and flags or<br/>flag groups if an admin allows them"]
   Account -- "staff.role, or ADMIN_DIDS" --> Admin["Admin: all that, plus flags, flag groups,<br/>direct edits, staff, verifications, System page"]
 ```
 
-Source: [`src/lib/server/services/staff.ts`](../../src/lib/server/services/staff.ts), [`src/lib/server/services/flags.ts`](../../src/lib/server/services/flags.ts), [`src/lib/server/app.ts`](../../src/lib/server/app.ts), [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts), [`src/lib/server/services/project-admin.ts`](../../src/lib/server/services/project-admin.ts)
+Source: [`src/lib/server/services/staff.ts`](../../src/lib/server/services/staff.ts), [`src/lib/server/services/flags.ts`](../../src/lib/server/services/flags.ts), [`src/lib/server/app.ts`](../../src/lib/server/app.ts), [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts)
 
 ## Capabilities by role
 

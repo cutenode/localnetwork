@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { formValues } from '#lib/form-values.ts';
 import { parseProfileForm, profileFormValues, sectionsOf } from './profile';
 
 function form(entries: [string, string][]): FormData {
@@ -194,12 +193,5 @@ describe('profileFormValues and sectionsOf', () => {
 				updatedAt: '2026-10-30T00:00:00.000Z'
 			})
 		).toMatchObject({ name: 'Neon', genres: '', mixes: [], cities: [] });
-	});
-
-	it('echo the city rows back after an error', () => {
-		expect(formValues(form(promoter)).cities).toEqual([
-			{ city: 'Leipzig', region: '', country: 'de' },
-			{ city: '', region: '', country: '' }
-		]);
 	});
 });

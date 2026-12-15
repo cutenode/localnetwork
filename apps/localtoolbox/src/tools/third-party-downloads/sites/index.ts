@@ -30,8 +30,8 @@
 // own words. It is absent outside the panel.
 //
 // `unlock` either throws an Error whose message is what the row should say, or
-// answers {url, note?}: the file to hand the downloader, and what the row
-// says about it.
+// answers {url, emailed?, followed?}: the file to hand the downloader, and what
+// the walk did on the person's behalf, for the row to say.
 //
 // A thrown error sends the person to the gate itself, which is what a failed
 // row offers. A gate that failed for want of something the panel can ask for
@@ -108,8 +108,10 @@ export interface UnlockDetails {
 export interface Unlocked {
 	/** The file. */
 	url: string;
-	/** Something the walk did on the person's own account, for the row to say. */
-	note?: string;
+	/** Whether the gate was handed the email address from settings. */
+	emailed?: true;
+	/** Who the walk followed on the person's own Spotify, when it did. */
+	followed?: string;
 }
 
 export const SITES: Site[] = [hypeddit, toneden, droploud, pumpyoursound, laylo, featurefm, fanlink];

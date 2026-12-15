@@ -5,7 +5,6 @@ Listings, moderation, search, the planner and booking threads. The rest are list
 - [Profiles and DJ listings](#profiles-and-dj-listings)
 - [Moderation requests](#moderation-requests)
 - [Request lifecycle](#request-lifecycle)
-- [Performer status](#performer-status)
 - [Search and the show matcher](#search-and-the-show-matcher)
 - [Planner flow](#planner-flow)
 - [Booking inquiry](#booking-inquiry)
@@ -18,11 +17,12 @@ How someone gets a profile, and how a DJ gets into Find DJs.
 
 ```mermaid
 flowchart TD
-  First["No profile yet: the first step of<br/>the /dashboard checklist, filled<br/>from their Bluesky profile"] --> Edit["/dashboard/profile"]
+  First["No profile yet: the first step of<br/>the /dashboard checklist, filled<br/>from their Bluesky profile"] --> Edit["/@[handle]?edit, the page in edit mode"]
   Edit --> Save["Writes computer.localnetwork.profile<br/>to their repo over the version the form opened"]
   Save --> Wait["Waits up to 5 s for HappyView to serve it"]
   Wait --> Page["/@[handle] shows it,<br/>sections decide the sidebar"]
-  Edit -- "DJ section on" --> Ask["list request in the moderation space"]
+  Wait -- "pronouns changed,<br/>once they allowed it" --> Bsky["Updates the pronouns on their<br/>app.bsky.actor.profile, asks for a re-read"]
+  Page -- "DJ section on: Ask to be listed<br/>in the edit bar's menu" --> Ask["list request in the moderation space"]
   Ask --> Review["Staff review the profile as it is now"]
   Review -- "approved" --> Listing["Root writes listing.profile,<br/>asks for a re-read of the profile"]
   Listing --> Find["searchPerformers shows them"]
@@ -30,11 +30,11 @@ flowchart TD
   Find --> Off["Turning the DJ section off hides<br/>them too, the listing stays"]
 ```
 
-Source: [`src/lib/server/services/profiles.ts`](../../src/lib/server/services/profiles.ts), [`src/lib/onboarding/steps/profile.ts`](../../src/lib/onboarding/steps/profile.ts), [`src/routes/dashboard/profile/+page.server.ts`](../../src/routes/dashboard/profile/+page.server.ts), [`src/lib/server/services/dj-listings.ts`](../../src/lib/server/services/dj-listings.ts), [`src/routes/admin/listings/[did]/+page.server.ts`](../../src/routes/admin/listings/[did]/+page.server.ts)
+Source: [`src/lib/server/services/profiles.ts`](../../src/lib/server/services/profiles.ts), [`src/lib/onboarding/steps/profile.ts`](../../src/lib/onboarding/steps/profile.ts), [`src/routes/@[handle]/+page.server.ts`](../../src/routes/@[handle]/+page.server.ts), [`src/lib/server/services/dj-listings.ts`](../../src/lib/server/services/dj-listings.ts), [`src/routes/admin/listings/[did]/+page.server.ts`](../../src/routes/admin/listings/[did]/+page.server.ts)
 
 ## Moderation requests
 
-A request from filing to decision. `create`, `claim` and `update` publish a performer; `list` lists a DJ; a `claim` on a venue makes the claimant an owner; a `claim` on an unclaimed DJ gives the DJ to the claimant.
+A request from filing to decision. `list` lists a DJ; a `claim` on a venue makes the claimant an owner; a `claim` on an unclaimed DJ gives the DJ to the claimant.
 
 ```mermaid
 sequenceDiagram
@@ -44,21 +44,19 @@ sequenceDiagram
   participant T as Staff
   participant P as Root's repo
   R->>A: Send the form
-  A->>S: Request in their repo,<br/>files as blobs
+  A->>S: Request in their repo
   Note over A,S: Without spaces, the root files it<br/>with onBehalfOf
   A->>A: Index it,<br/>audit request.submit
   T->>A: Open /admin/requests/[did]/[rkey]
-  A->>S: Read proposed files<br/>with the space credential
   T->>A: Decide
   alt Approved
-    A->>S: Copy and check<br/>avatar and tracklists
-    A->>P: Publish the performer<br/>or the DJ listing, add a venue's<br/>owner, or mark an unclaimed DJ claimed
+    A->>P: List the DJ, add a venue's owner,<br/>or mark an unclaimed DJ claimed
   end
   A->>S: Root writes the decision
   A->>A: Audit the decision
 ```
 
-Source: [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts), [`src/routes/admin/requests/[did]/[rkey]/+page.server.ts`](../../src/routes/admin/requests/[did]/[rkey]/+page.server.ts), [`src/routes/dashboard/projects/new/+page.server.ts`](../../src/routes/dashboard/projects/new/+page.server.ts), [`src/routes/dashboard/claim/[slug]/+page.server.ts`](../../src/routes/dashboard/claim/[slug]/+page.server.ts), [`src/routes/dashboard/claim/dj/[rkey]/+page.server.ts`](../../src/routes/dashboard/claim/dj/[rkey]/+page.server.ts), [`src/routes/dashboard/venues/[key]/claim/+page.server.ts`](../../src/routes/dashboard/venues/[key]/claim/+page.server.ts)
+Source: [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts), [`src/routes/admin/requests/[did]/[rkey]/+page.server.ts`](../../src/routes/admin/requests/[did]/[rkey]/+page.server.ts), [`src/routes/dashboard/claim/dj/[rkey]/+page.server.ts`](../../src/routes/dashboard/claim/dj/[rkey]/+page.server.ts), [`src/routes/dashboard/venues/[key]/claim/+page.server.ts`](../../src/routes/dashboard/venues/[key]/claim/+page.server.ts)
 
 ## Request lifecycle
 
@@ -80,23 +78,6 @@ stateDiagram-v2
 ```
 
 Source: [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts), [`src/lib/server/sync/projections.ts`](../../src/lib/server/sync/projections.ts), [`src/lib/server/db/schema.ts`](../../src/lib/server/db/schema.ts)
-
-## Performer status
-
-The `status` on a `computer.localnetwork.project` record. Moderators can hide and show a performer; only admins can archive.
-
-```mermaid
-stateDiagram-v2
-  [*] --> active: request approved, or an admin adds it
-  active --> hidden: staff
-  hidden --> active: staff
-  active --> archived: admin
-  hidden --> archived: admin
-  archived --> active: staff
-  archived --> hidden: staff
-```
-
-Source: [`src/lib/server/services/project-admin.ts`](../../src/lib/server/services/project-admin.ts), [`src/lib/types.ts`](../../src/lib/types.ts), [`src/routes/admin/projects/[slug]/+page.server.ts`](../../src/routes/admin/projects/[slug]/+page.server.ts)
 
 ## Search and the show matcher
 

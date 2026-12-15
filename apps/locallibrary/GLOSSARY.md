@@ -61,14 +61,15 @@ The edits a drive remembers making, so they can be put back after rekordbox expo
 _Avoid_: log, edit history
 
 **Undo copy**:
-What a change to a drive keeps on that drive so `undo` can reverse it: the databases and the files
-the change replaces or deletes.
-_Avoid_: backup, snapshot
+What a change keeps so `undo` can reverse it: on the drive for a drive's change, in the vault for
+art embedded on this computer. For a drive's change, it holds the databases and the files the
+change replaces or deletes.
+_Avoid_: backup, snapshot, backed up
 
-**Unbacked file**:
-A file a change deleted and left out of its undo copy, because rekordbox's next export puts it
-back. Only demo samples' files are. Undoing the change brings the track back without the file.
-_Avoid_: skipped file, excluded file
+**File left out of an undo copy**:
+A file a change deleted without keeping it in its undo copy, because rekordbox's next export puts
+it back. Only demo samples' files are. Undoing the change brings the track back without the file.
+_Avoid_: unbacked file, skipped file, excluded file
 
 ## Plugins
 
@@ -118,7 +119,9 @@ _Avoid_: store (the vault's folder), marketplace, catalogue, directory (the webs
 
 **Release**:
 One version of a plugin as its publisher published it: its manifest, and its program for each
-target it supports. A version is never published twice.
+target it supports. A version is never published twice. A release is a plugin's; the app's own
+are versions ("locallibrary 0.1.0"), and "GitHub Release" is only GitHub's name for where they're
+downloaded.
 _Avoid_: version (a release's number), build, package
 
 **Listing**:
@@ -327,3 +330,17 @@ _Avoid_: mix, session, take
 The player's view of what goes out to Local Network: your DJ profile and the Atmosphere account it's
 published with. Lowercase, like locallibrary; its tab sits apart at the right end of the top bar.
 _Avoid_: Publish, Profile (its old names)
+
+## Publishing
+
+**Section**:
+A group of what the localnetwork view can publish to your DJ profile, like Genres or Library,
+shown in the DJ section on the website. The same idea as the website's
+[Section](../../GLOSSARY.md#people-and-acts), and [ADR 0009](docs/adr/0009-only-counts-and-chosen-lists-are-published.md)
+names every one.
+_Avoid_: field, block, part
+
+**Picks**:
+Tracks you put on a public list one by one, to show what you're playing or rate. The website's
+charts are something else: counted from everyone's sets.
+_Avoid_: chart, favourites, top tracks

@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use locallibrary::anlz::Cue;
 use locallibrary::anlz::{PhraseKind, SongStructure, TrackAnalysis, TrackWaves};
+use locallibrary::fields::overlay::Filled;
 use locallibrary::{Library, Track};
 use loclib_waveform::{Art, Wave};
 
@@ -23,8 +24,8 @@ pub struct NowPlaying {
     pub root: PathBuf,
     pub analysis: TrackAnalysis,
     pub waves: DriveWaves,
-    /// What of the analysis is a plugin's, not the drive's: a line to show.
-    pub from_plugins: Option<String>,
+    /// What of the grid and waveforms in `analysis` an analyzer put in, the drive lacking them.
+    pub filled: Filled,
     pub art: Option<Art>,
     pub duration: Duration,
     pub key: Option<Camelot>,
@@ -126,6 +127,17 @@ impl NowPlaying {
         };
         (tried(mode).into_iter().find_map(|m| Some((of(m)?, Some(m)))))
             .or_else(|| Some((Wave::Layers(self.analysis.detail.as_ref()?), None)))
+    }
+
+    /// What's drawn in `mode` that an analyzer put in: the grid where the zoomed view shows it on
+    /// its ruler, and a waveform where the drive has none of any kind drawn in its place.
+    pub fn drawn_filled(&self, mode: BandMode) -> Filled {
+        let zoom = self.zoom_wave(mode);
+        Filled {
+            grid: self.filled.grid && zoom.is_some(),
+            preview: self.filled.preview && matches!(self.overview_wave(mode), Some((_, None))),
+            detail: self.filled.detail && matches!(zoom, Some((_, None))),
+        }
     }
 
     /// The tempo at `ms`: the beat grid's there, else the track's.

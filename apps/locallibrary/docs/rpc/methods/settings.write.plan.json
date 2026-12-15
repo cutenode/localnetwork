@@ -1,0 +1,21 @@
+{
+  "name": "settings.write.plan",
+  "kind": "plan",
+  "pair": "settings.write.apply",
+  "operation": "settings.write",
+  "long_running": false,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/SettingsApplyRequest"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/SettingsApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

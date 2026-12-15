@@ -227,6 +227,21 @@ describe('SpaceCredentialManager', () => {
 			invalid('com.atproto.space.getRecord')
 		);
 
+		// A well-formed record, but another one than was asked for.
+		const other = {
+			uri: `${SPACE}/${DJ}/${NOTE}/b`,
+			cid: 'bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm',
+			value: { $type: NOTE, text: 'hi' }
+		};
+
+		host.overrides.set('com.atproto.space.getRecord', () => Response.json(other));
+		await expect(credentials.readRecord({ space: SPACE, repo: DJ, collection: NOTE, rkey: 'a' })).rejects.toMatchObject(
+			{
+				...invalid('com.atproto.space.getRecord'),
+				message: expect.stringContaining('record is not the one requested')
+			}
+		);
+
 		// A credential whose header part is base64url `null`, which the token parser reads a field of.
 		credentials.invalidate(SPACE);
 		host.overrides.set('com.atproto.space.authorizeSpaceSync', () => Response.json({ credential: 'bnVsbA.e30.c2ln' }));

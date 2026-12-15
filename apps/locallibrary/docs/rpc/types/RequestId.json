@@ -1,0 +1,11 @@
+{
+  "anyOf": [
+    {
+      "type": "number"
+    },
+    {
+      "type": "string"
+    }
+  ],
+  "description": "A JSON-RPC request's id: a string or a number. Only describes ids in the schema: they're\npassed through as they came."
+}

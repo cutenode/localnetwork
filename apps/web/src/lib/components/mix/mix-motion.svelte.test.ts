@@ -1,11 +1,14 @@
 import { cdp, page, userEvent } from 'vitest/browser';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { sampleReport } from '#lib/mix/sample.ts';
+import { loadFonts } from '#lib/testing/fonts.ts';
 import MixReport from './MixReport.svelte';
 import MixTimeline from './MixTimeline.svelte';
 // The lane sizes and the reduced-motion rules come from the site's stylesheet, so the tests draw with it.
 import '../../../routes/layout.css';
+
+beforeEach(loadFonts);
 
 const reducedMotion = (value: 'reduce' | 'no-preference') =>
 	cdp().send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });

@@ -7,7 +7,7 @@ What's in the store and on a drive, pull, push, copies, browsing and checks. The
 - [Inside a drive](#inside-a-drive)
 - [The .locallibrary folder](#the-locallibrary-folder)
 - [Saving a drive with pull](#saving-a-drive-with-pull)
-- [Writing a snapshot with library push](#writing-a-snapshot-with-library-push)
+- [Writing a snapshot with export push](#writing-a-snapshot-with-export-push)
 - [Copies of the store](#copies-of-the-store)
 - [Serving a store to another computer](#serving-a-store-to-another-computer)
 - [What a fetch does to each library](#what-a-fetch-does-to-each-library)
@@ -65,7 +65,7 @@ flowchart TD
     hub --> yours["What you set<br/>settings.json, players.json, smart.json, sets.json, profile.json, mix.json"]
     hub --> registry["The registry<br/>drives.json"]
     hub --> worked["Worked out, kept to save time<br/>cache/, reports/, profile-document.json, flags.json"]
-    hub --> player["The player<br/>tui.json, keybinds.json"]
+    hub --> player["The player<br/>tui.json, keybinds.json, keybinds.unpublished"]
     hub --> art["art embed's copies<br/>embed-backups/"]
     hub --> plugins["Plugins<br/>plugins/ID/work/, plugins/ID/data/, scratch/, settings.json, plugins/settings.json, suggested.json, seen.json"]
     hub --> accounts["Accounts<br/>atmosphere.json, accounts.json, and without a keychain atmosphere-session.json, secrets/"]
@@ -148,7 +148,7 @@ flowchart TD
 
 Source: [`crates/locallibrary/src/sync.rs`](../../../../crates/locallibrary/src/sync.rs), [`crates/locallibrary/src/device.rs`](../../../../crates/locallibrary/src/device.rs), [`crates/locallibrary/src/twins.rs`](../../../../crates/locallibrary/src/twins.rs), [`crates/locallibrary/src/store.rs`](../../../../crates/locallibrary/src/store.rs), [`src/store_cmd.rs`](../../src/store_cmd.rs)
 
-## Writing a snapshot with library push
+## Writing a snapshot with export push
 
 How any snapshot gets back onto a drive.
 

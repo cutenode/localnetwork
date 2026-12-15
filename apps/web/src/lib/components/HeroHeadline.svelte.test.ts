@@ -3,9 +3,12 @@ import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import headline from '#lib/headline.json' with { type: 'json' };
+import { loadFonts } from '#lib/testing/fonts.ts';
 import HeroHeadline from './HeroHeadline.svelte';
 // What's showing is down to the site's classes, so the test draws with them.
 import '../../routes/layout.css';
+
+beforeEach(loadFonts);
 
 const { verbs } = headline;
 
@@ -83,6 +86,26 @@ describe('HeroHeadline', () => {
 
 		expect(done).toBe(true);
 		expect(your.getBoundingClientRect()).toMatchObject({ left, top });
+	});
+
+	it('keeps swapping each word after its first swap', async () => {
+		const interval = 100;
+		await show(interval);
+		let last = [verbs[0], nouns[0]];
+		const swaps = [0, 0];
+
+		// Each wait is at most 1.4 intervals, so three intervals hold at least two swaps per slot.
+		for (let t = 0; t < interval * 3; t += 10) {
+			vi.advanceTimersByTime(10);
+			settle();
+			const now = [words(showing(verbs)), words(showing(nouns))];
+			now.forEach((slot, s) => {
+				if (slot !== last[s]) swaps[s]++;
+			});
+			last = now;
+		}
+
+		expect(swaps.every((count) => count >= 2)).toBe(true);
 	});
 
 	it('brings new words in from above and from below', async () => {

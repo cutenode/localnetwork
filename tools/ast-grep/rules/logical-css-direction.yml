@@ -1,0 +1,64 @@
+# ADR 0019: new markup uses logical directions (`ms-`, `pe-`, `start-`, `text-start`), which flip for a
+# right-to-left language, instead of physical ones (`ml-`, `pr-`, `left-`, `text-left`), which don't.
+# It reads each opening tag's whole text, since the HTML parser splits a `class={[...]}` expression at its
+# spaces. A variant (`md:pl-4`), a negative (`-ml-2`) and a `class:` directive count too. Classes built
+# in `<script>` aren't checked.
+id: logical-css-direction
+language: Html
+severity: error
+message: This uses a physical direction, which stays put in a right-to-left language.
+note: Use the logical class, like `ms-2` for `ml-2`, `pe-4` for `pr-4`, `start-0` for `left-0` and `text-start` for `text-left`.
+files:
+  - 'apps/web/**/*.svelte'
+ignores:
+  # Files from before the rule. Take a file off once it uses logical directions.
+  - 'apps/web/src/lib/components/ChannelTopics.svelte'
+  - 'apps/web/src/lib/components/DjSets.svelte'
+  - 'apps/web/src/lib/components/FollowButton.page-only.svelte'
+  - 'apps/web/src/lib/components/GenreInput.svelte'
+  - 'apps/web/src/lib/components/GuideList.page-only.svelte'
+  - 'apps/web/src/lib/components/HandleInput.svelte'
+  - 'apps/web/src/lib/components/HowSignInWorks.svelte'
+  - 'apps/web/src/lib/components/InboxList.svelte'
+  - 'apps/web/src/lib/components/MixList.svelte'
+  - 'apps/web/src/lib/components/NearInput.svelte'
+  - 'apps/web/src/lib/components/PlacePicker.svelte'
+  - 'apps/web/src/lib/components/ShowList.svelte'
+  - 'apps/web/src/lib/components/SpacePeople.svelte'
+  - 'apps/web/src/lib/components/StaffTable.svelte'
+  - 'apps/web/src/lib/components/VenuePicker.svelte'
+  - 'apps/web/src/lib/components/edit/EditBar.svelte'
+  - 'apps/web/src/lib/components/edit/EditMenu.svelte'
+  - 'apps/web/src/lib/components/edit/SaveToast.svelte'
+  - 'apps/web/src/lib/components/epk/AccessMatrix.svelte'
+  - 'apps/web/src/lib/components/epk/PressKitPage.svelte'
+  - 'apps/web/src/lib/components/form/PerformerFields.svelte'
+  - 'apps/web/src/lib/components/form/UnclaimedDjPicker.svelte'
+  - 'apps/web/src/lib/components/home/EventCard.svelte'
+  - 'apps/web/src/lib/components/mix/MixTimeline.svelte'
+  - 'apps/web/src/lib/components/mix/MixTracklist.svelte'
+  - 'apps/web/src/lib/components/mix/SetPlayer.svelte'
+  - 'apps/web/src/lib/components/mix/TempoChart.svelte'
+  - 'apps/web/src/lib/components/tools/HotCues.svelte'
+  - 'apps/web/src/lib/components/tools/ToolboxMenu.svelte'
+  - 'apps/web/src/lib/profile-tabs/About.svelte'
+  - 'apps/web/src/lib/ui/HomepageProposals.stories.svelte'
+  - 'apps/web/src/lib/ui/ModeSwitch.svelte'
+  - 'apps/web/src/lib/ui/SidebarLayout.svelte'
+  - 'apps/web/src/lib/ui/SiteHeader.svelte'
+  - 'apps/web/src/routes/admin/projects/[[]slug[]]/+page.svelte'
+  - 'apps/web/src/routes/admin/system/+page.svelte'
+  - 'apps/web/src/routes/charts/+page.svelte'
+  - 'apps/web/src/routes/dashboard/account/requests/[[]did[]]/[[]rkey[]]/+page.svelte'
+  - 'apps/web/src/routes/dashboard/planner/shows/[[]rkey[]]/+page.svelte'
+  - 'apps/web/src/routes/djs/+page.svelte'
+  - 'apps/web/src/routes/login/create/+page.svelte'
+  - 'apps/web/src/routes/projects/[[]slug[]]/+page.svelte'
+  - 'apps/web/src/routes/shows/+page.svelte'
+  - 'apps/web/src/routes/tools/[[]tool[]]/docs/[[]page[]]/+page.svelte'
+rule:
+  any:
+    - kind: start_tag
+    - kind: self_closing_tag
+  # A class starting after a space, quote, `{`, a variant's `:` or `!`, maybe negative.
+  regex: '(?:^|[\s"''`{:!])-?(?:(?:ml|mr|pl|pr|left|right)-[\w\[(.]|text-(?:left|right)(?:$|[\s"''`}!]))'

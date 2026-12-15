@@ -253,7 +253,6 @@ const SPEC: &[Read] = {
         ("track.fields", "analysis:read", true, &[("tracks", AtMost(1000)), ("plugin", Plain)]),
         ("art.get", "artwork:read", true, &[("track", Plain), ("tracks", AtMost(50))]),
         ("drive.info", "drive:info", false, &[("drive", Drive)]),
-        ("drive.backups", "drive:info", false, &[("drive", Drive)]),
         ("drive.space", "drive:info", false, &[("drive", Drive)]),
         ("drives.list", "drive:info", false, &[("all", Plain)]),
         ("drives.mounted", "drive:info", false, &[]),
@@ -529,34 +528,41 @@ fn the_table_of_reads_is_the_spec() {
     assert_eq!(table, spec);
 }
 
-/// Each read a plugin may call is one of the sidecar's reads (as `docs/rpc/schema.json` has
-/// them), and takes each param listed for it; but for rekordbox's files, which the host answers
-/// itself and the sidecar doesn't have.
+/// Each read a plugin may call is one of the sidecar's reads (as `docs/rpc/` has them), and
+/// takes each param listed for it; but for rekordbox's files, which the host answers itself and
+/// the sidecar doesn't have.
 #[test]
 fn each_read_is_the_sidecars() {
+    /// A file of `docs/rpc/` (`methods/<name>.json`, `types/<Name>.json`), or `None` where there's
+    /// none. Read one by one rather than put together by the CLI's `contract/docs.rs`, which
+    /// compiled in here as well would count twice in coverage, never reached by this crate's
+    /// properties.
+    fn doc(file: &str) -> Option<Value> {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/locallibrary/docs/rpc");
+        let text = std::fs::read_to_string(dir.join(file)).ok()?;
+        Some(serde_json::from_str(&text).unwrap_or_else(|e| panic!("docs/rpc/{file}: {e}")))
+    }
     /// The params `schema` (or any schema it's made of) has.
-    fn names(schema: &Value, defs: &Value, out: &mut Vec<String>) {
+    fn names(schema: &Value, out: &mut Vec<String>) {
         if let Some(name) = schema["$ref"].as_str().and_then(|r| r.strip_prefix("#/$defs/")) {
-            return names(&defs[name], defs, out);
+            let def = doc(&format!("types/{name}.json")).unwrap_or_else(|| panic!("docs/rpc has no type {name}"));
+            return names(&def, out);
         }
         out.extend(schema["properties"].as_object().into_iter().flat_map(|p| p.keys().cloned()));
         for made_of in ["allOf", "anyOf", "oneOf"] {
-            schema[made_of].as_array().into_iter().flatten().for_each(|s| names(s, defs, out));
+            schema[made_of].as_array().into_iter().flatten().for_each(|s| names(s, out));
         }
     }
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/locallibrary/docs/rpc/schema.json");
-    let schema: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-    let methods = schema["methods"].as_array().unwrap();
     for read in READS {
-        let sidecars = methods.iter().find(|m| m["name"] == read.method);
+        let sidecars = doc(&format!("methods/{}.json", read.method));
         if collection::answers(read.method) {
             assert!(sidecars.is_none(), "{} is the host's own", read.method);
             continue;
         }
         let m = sidecars.unwrap_or_else(|| panic!("the sidecar has no {}", read.method));
-        assert_eq!(m["kind"], "read", "{}", read.method);
+        assert_eq!((&m["name"], &m["kind"]), (&json!(read.method), &json!("read")), "{}", read.method);
         let mut takes = Vec::new();
-        names(&m["params"], &schema["$defs"], &mut takes);
+        names(&m["params"], &mut takes);
         for (name, _) in read.params() {
             assert!(takes.iter().any(|t| t == name), "{} takes no `{name}`", read.method);
         }

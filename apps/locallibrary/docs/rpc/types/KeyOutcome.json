@@ -1,0 +1,35 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "correct",
+      "description": "The annotated key."
+    },
+    {
+      "type": "string",
+      "const": "fifth",
+      "description": "A fifth above or below in the same mode: a neighbour on the Camelot wheel."
+    },
+    {
+      "type": "string",
+      "const": "relative",
+      "description": "Major for its relative minor or back: same Camelot number."
+    },
+    {
+      "type": "string",
+      "const": "parallel",
+      "description": "Major for minor on the same tonic."
+    },
+    {
+      "type": "string",
+      "const": "other",
+      "description": "Any other key."
+    },
+    {
+      "type": "string",
+      "const": "missing",
+      "description": "The analyzer gave no key."
+    }
+  ],
+  "description": "MIREX's key categories, from the [Audio Key Detection task](https://music-ir.org/mirex/wiki/2021:Audio_Key_Detection).\nA fifth counts either way round, as MIREX has scored it since 2017 (mir_eval's\n`allow_descending_fifths`, [key.py](https://github.com/mir-evaluation/mir_eval/blob/main/mir_eval/key.py))."
+}

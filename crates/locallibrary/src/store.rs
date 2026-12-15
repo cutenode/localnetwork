@@ -61,6 +61,9 @@ pub const PLAYER_FILE: &str = "tui.json";
 /// The keys set in the player, beside [`PLAYER_FILE`] (see [`crate::keybinds`]).
 pub const KEYBINDS_FILE: &str = "keybinds.json";
 
+/// Marks the keys as taken down, beside [`KEYBINDS_FILE`] (see [`crate::keybinds::kept_off`]).
+pub const KEYBINDS_OFF_FILE: &str = "keybinds.unpublished";
+
 /// Where the player keeps [`PLAYER_FILE`] while there's no store at `store_root`: a folder beside
 /// it (`locallibrary-player` next to `locallibrary`), since the store refuses to be set up in a
 /// folder that holds anything else.
@@ -343,6 +346,12 @@ pub struct Store {
     root: PathBuf,
 }
 
+/// A store in a temporary folder, which is removed on drop (see [`Store::temporary`]).
+pub struct TemporaryStore {
+    pub store: Store,
+    _dir: tempfile::TempDir,
+}
+
 /// Held while modifying the store. Released on drop.
 pub struct StoreLock {
     _lock: fsutil::FileLock,
@@ -390,17 +399,24 @@ impl Store {
         Store::open(root)
     }
 
+    /// A new store in a temporary folder.
+    pub fn temporary() -> Result<TemporaryStore> {
+        let dir = tempfile::tempdir().at(std::env::temp_dir())?;
+        Ok(TemporaryStore { store: Store::open_or_init(dir.path().join("store"))?, _dir: dir })
+    }
+
     /// Refuses `root` unless it holds only what locallibrary keeps beside a store, the lock for
     /// making one, and what a make cut off before `store.json` left. With `making` (before the
     /// lock, while another process may be making it), also whatever making the store writes, as
     /// far as it got.
     fn holds_only_ours(root: &Path, making: bool) -> Result<()> {
-        const OURS: [&str; 6] = [
+        const OURS: [&str; 7] = [
             crate::audio_cache::CACHE_DIR,
             crate::mix::report::REPORTS_DIR,
             "profile-document.json",
             PLAYER_FILE,
             KEYBINDS_FILE,
+            KEYBINDS_OFF_FILE,
             "lock",
         ];
         const MAKING: [&str; 3] = ["objects", "snapshots", "store.json"];

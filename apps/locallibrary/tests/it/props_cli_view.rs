@@ -13,7 +13,7 @@ use crate::support::{Env, Running, line, path};
 
 /// The newest snapshot of drive A, by the id `log` shows.
 fn snapshot(env: &Env) -> String {
-    env.ok(&["library", "log", "A"]).lines().last().unwrap().split_whitespace().next().unwrap().to_string()
+    env.ok(&["export", "log", "A"]).lines().last().unwrap().split_whitespace().next().unwrap().to_string()
 }
 
 /// The file tree under `dir`, each file with its size through its link.
@@ -96,7 +96,7 @@ fn prop_a_kept_view_is_said_listed_and_removed(tc: TestCase) {
     let views = env.ok(&["store", "views"]);
     assert!(views.contains(path(&at)) && views.contains(&format!("snapshot {id}, opened ")), "{views}");
     let views: Value = serde_json::from_str(&env.ok(&["--json", "store", "views"])).unwrap();
-    assert_eq!(views.as_array().unwrap().len(), 2);
+    assert_eq!(views["result"].as_array().unwrap().len(), 2);
     assert!(env.ok(&["store", "info"]).contains("is open at"));
 
     let by_name: bool = tc.draw(gs::booleans());

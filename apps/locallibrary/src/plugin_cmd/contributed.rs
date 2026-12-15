@@ -1,5 +1,5 @@
 //! The commands and operations plugins add to the command line: `locallibrary <plugin> <name>`,
-//! or the place a manifest gives one (`import`, `playlist import`), with a flag for each param
+//! or the place a manifest gives one (`clean`, `playlist import`), with a flag for each param
 //! (see [`params`]), and `--choose PARAM=VALUE` for a question one asks (see [`super::choose`]).
 //! An operation, and a command planned first, show their plan and ask before they change
 //! anything (`--dry-run` stops there, `--yes` doesn't ask). `collection --help` lists the commands
@@ -44,10 +44,7 @@ const CHOOSE_ID: &str = "choose";
 fn contributed(name: &str, hook: Cli<'_>) -> clap::Command {
     let (title, params) = (hook.title(), hook.params());
     let drive = match hook {
-        Cli::Operation(_) => {
-            "A library's name, or a drive's mount path, name or id prefix [default: the only mounted \
-rekordbox drive, or the one library plugged in]"
-        }
+        Cli::Operation(_) => crate::ONE_LIBRARY_HELP,
         Cli::Command(_) => "A library's name, or a drive's mount path, name or id prefix, for it to read",
     };
     let required: Vec<&str> =
@@ -105,7 +102,7 @@ rekordbox drive, or the one library plugged in]"
 }
 
 /// `cmd` with the commands and operations plugins add: `locallibrary <plugin> <name>` for each,
-/// and each at the place its manifest gives it (`import`, `playlist import`). `collection --help`
+/// and each at the place its manifest gives it (`clean`, `playlist import`). `collection --help`
 /// lists those about rekordbox's collection (`where = ["collection"]`).
 pub fn add_to(mut cmd: clap::Command, plugins: &Plugins) -> clap::Command {
     let mut collection = Vec::new();

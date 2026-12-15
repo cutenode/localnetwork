@@ -1,0 +1,40 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "drive.mounted",
+      "description": "A drive was plugged in."
+    },
+    {
+      "type": "string",
+      "const": "drive.unmounted",
+      "description": "A drive was unplugged."
+    },
+    {
+      "type": "string",
+      "const": "drive.changed",
+      "description": "A drive's databases or its locallibrary state changed (`payload.changed` says which)."
+    },
+    {
+      "type": "string",
+      "const": "drive.pulled",
+      "description": "A drive was saved into the store as a new snapshot (`payload.history_lists`: the\nhistory lists the store lacked)."
+    },
+    {
+      "type": "string",
+      "const": "set.returned",
+      "description": "A drive back from a set was saved beside its library's newest snapshot."
+    },
+    {
+      "type": "string",
+      "const": "job.finished",
+      "description": "A request to the sidecar finished (`payload.method`, `payload.ok`)."
+    },
+    {
+      "type": "string",
+      "const": "plan.applied",
+      "description": "A plan was applied (`payload.operation`, `payload.summary`)."
+    }
+  ],
+  "description": "What a host tells plugins of: a closed list, each needing a capability (see\n[`EventName::capability`])."
+}

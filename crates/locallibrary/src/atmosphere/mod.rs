@@ -41,6 +41,7 @@ mod net;
 pub mod publishing;
 pub mod repo;
 pub mod store;
+pub mod teal;
 
 use rustc_hash::FxHashMap;
 use std::net::TcpListener;
@@ -132,10 +133,11 @@ pub const PUBLISH_SCOPES: [&str; 9] = [
     "rpc:computer.localnetwork.directory.requestIndex",
 ];
 
-/// What publishing the player's keys ([`lexicon::KEYBINDS`]) needs besides `atproto`: to create and
-/// replace that one record type. [`PUBLISH_SET`] grants it too, with deleting; the player asks for
-/// it alone ([`player_scopes`]), since keys are all it publishes.
-pub const KEYBINDS_SCOPE: &str = "repo:computer.localnetwork.locallibrary.keybinds?action=create&action=update";
+/// What publishing the player's keys ([`lexicon::KEYBINDS`]) needs besides `atproto`: to create,
+/// replace and delete (take down) that one record type, which servers write as the bare
+/// `repo:<nsid>`. [`PUBLISH_SET`] grants it too; the player asks for it alone ([`player_scopes`]),
+/// since keys are all it publishes.
+pub const KEYBINDS_SCOPE: &str = "repo:computer.localnetwork.locallibrary.keybinds";
 
 /// What the player's sign-in asks for: [`DEFAULT_SCOPES`] and [`KEYBINDS_SCOPE`], so the keys set
 /// in it follow the account, and nothing else it could change.
@@ -195,8 +197,9 @@ pub fn may_delete(info: &AccountInfo, collection: &str) -> bool {
 /// What signing `info`'s account in again asks for, so the session keeps what it may do now:
 /// [`DEFAULT_SCOPES`], publishing ([`PUBLISH_SET`]) when it may publish (any of the record types
 /// but the player's keys: a session from before the set granted one more still publishes the
-/// rest), else [`KEYBINDS_SCOPE`] when it may publish keys (the player's sign-in), and
-/// [`REPORT_SCOPE`] when it may file bug reports. Add what the new sign-in is for.
+/// rest), else [`KEYBINDS_SCOPE`] when it may publish keys (the player's sign-in),
+/// [`REPORT_SCOPE`] when it may file bug reports, and [`teal::PLAY_SCOPE`] when it may write
+/// teal.fm plays. Add what the new sign-in is for.
 pub fn kept_scopes(info: &AccountInfo) -> Vec<String> {
     let mut records = lexicon::COLLECTIONS.iter().filter(|c| **c != lexicon::KEYBINDS);
     let publishes = records.any(|c| missing_scope(info, c).is_none());
@@ -207,6 +210,9 @@ pub fn kept_scopes(info: &AccountInfo) -> Vec<String> {
     };
     if may_create(info, lexicon::DISCUSSION) {
         kept.push(REPORT_SCOPE.to_string());
+    }
+    if missing_scope(info, teal::PLAY).is_none() {
+        kept.push(teal::PLAY_SCOPE.to_string());
     }
     kept
 }
@@ -634,13 +640,21 @@ pub fn cancel_login(id: &str) -> bool {
     PENDING.lock().unwrap().remove(id).is_some()
 }
 
+/// What a sign-in link opened in a second browser comes to.
+const ANOTHER_BROWSER: &str = "the sign-in link was opened in another browser first: approve it there, or sign in \
+                               again and open the new link in just one browser";
+
 fn complete(p: &Pending, q: &CallbackQuery) -> Result<AccountInfo> {
     // A refusal counts only from this sign-in's own redirect (RFC 6749 4.1.2.1), as a code does.
     if !q.state.as_deref().is_some_and(|s| p.oauth.registry.store.expects(s)) {
         return Err(other_attempt());
     }
     if let Some(refusal) = q.refusal() {
-        return Err(Error::Account(refusal));
+        // Bluesky's servers refuse a link opened in a second browser as declined "from another
+        // device". The first may be the default browser, having opened it out of sight.
+        let elsewhere = q.error.as_deref() == Some("access_denied")
+            && q.error_description.as_deref().is_some_and(|d| d.contains("another device"));
+        return Err(Error::Account(if elsewhere { ANOTHER_BROWSER.into() } else { refusal }));
     }
     let code =
         q.code.as_deref().ok_or_else(|| Error::Account("the browser came back without a sign-in code".into()))?;
@@ -819,14 +833,16 @@ async fn revoke(session: &Session) -> bool {
 /// The client metadata document to host at `client_id` (an HTTPS URL, conventionally ending in
 /// `/oauth-client-metadata.json`) for [`Client::Hosted`]. Servers then show its host as the app's
 /// name and remember approvals. Its `scope` is the most any sign-in may ask for:
-/// [`DEFAULT_SCOPES`], [`PUBLISH_SET`], [`KEYBINDS_SCOPE`], [`REPORT_SCOPE`], and `extra`.
+/// [`DEFAULT_SCOPES`], [`PUBLISH_SET`], [`KEYBINDS_SCOPE`], [`REPORT_SCOPE`], [`teal::PLAY_SCOPE`] (a
+/// permission set can only grant its own namespace), and `extra`.
 pub fn client_metadata(client_id: &str, extra: &[String]) -> Result<serde_json::Value> {
     let url = uri(client_id)?;
     if url.scheme().as_str() != "https" {
         return Err(Error::invalid(format!("a hosted client ID is an https:// URL, not {client_id:?}")));
     }
     let host = url.authority().map(|a| a.host().to_string()).unwrap_or_default();
-    let all = [publish_scopes(), player_scopes(), vec![REPORT_SCOPE.into()], extra.to_vec()].concat();
+    let asked = [REPORT_SCOPE, teal::PLAY_SCOPE].map(String::from).to_vec();
+    let all = [publish_scopes(), player_scopes(), asked, extra.to_vec()].concat();
     let scope = self::scopes(&all)?.to_normalized_string();
     Ok(serde_json::json!({
         "client_id": client_id,

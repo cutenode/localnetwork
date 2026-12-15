@@ -1,7 +1,7 @@
-import { afterEach, describe, expect, it } from 'internal.test';
-import { atUris, byCreated, inOrder, offset, pageSize, type ProjectView, rootProjects } from './directory';
-import { publish, removeProjects } from './query-testing';
-import { ROOT } from './record-testing';
+// The functions that read the store run raw SQL for Postgres, which `hpy happyview test`'s SQLite can't, so the app's
+// tests cover them (src/lib/server/happyview/directory.test.ts).
+import { describe, expect, it } from 'internal.test';
+import { atUris, inOrder, offset, pageSize } from './directory';
 
 describe('pageSize', () => {
 	it('should take the default when missing and clamp to 1 up to the most', () => {
@@ -35,55 +35,10 @@ describe('inOrder', () => {
 
 describe('atUris', () => {
 	it('should match each whole at:// URI by its parts and nothing for the rest', () => {
-		expect(atUris(['at://did:plc:a/computer.localnetwork.project/3k', 'at://did:plc:a/c'], 's.')).toEqual({
+		expect(atUris(['at://did:plc:a/computer.localnetwork.dj.set/3k', 'at://did:plc:a/c'], 's.')).toEqual({
 			clause: '((s.did = ? AND s.collection = ? AND s.rkey = ?))',
-			values: ['did:plc:a', 'computer.localnetwork.project', '3k']
+			values: ['did:plc:a', 'computer.localnetwork.dj.set', '3k']
 		});
 		expect(atUris(['nope'], '').clause).toBe('(false)');
 	});
 });
-
-describe('byCreated', () => {
-	it('should sort newest or oldest first, then by URI', () => {
-		const projects = [
-			view('at://r/p/b', '2026-01-01'),
-			view('at://r/p/a', '2026-01-01'),
-			view('at://r/p/d', '2026-02-01')
-		];
-
-		expect([...projects].sort(byCreated('newest')).map((project) => project.uri)).toEqual([
-			'at://r/p/d',
-			'at://r/p/a',
-			'at://r/p/b'
-		]);
-		expect([...projects].sort(byCreated('oldest')).map((project) => project.uri)).toEqual([
-			'at://r/p/a',
-			'at://r/p/b',
-			'at://r/p/d'
-		]);
-	});
-});
-
-describe('rootProjects', () => {
-	afterEach(removeProjects);
-
-	it("should read every page of the root's projects that match", async () => {
-		// Arrange
-		for (let n = 0; n < 101; n++) await publish(`3lbx2kq7${String(n).padStart(3, '0')}c`);
-		await publish('3lbx2kq7zzz2c', {}, { status: 'hidden' });
-
-		// Act
-		const active = await rootProjects(ROOT, 'status', 'active');
-
-		// Assert
-		expect(active.length).toBe(101);
-	});
-});
-
-// Helpers
-
-/** A project view with only what sorting reads. */
-function view(uri: string, createdAt: string): ProjectView {
-	// SAFETY: byCreated reads only the URI and createdAt.
-	return { uri, cid: '', record: { createdAt } as ProjectView['record'] };
-}

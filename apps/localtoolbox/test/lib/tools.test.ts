@@ -13,14 +13,20 @@ describe('the registry', () => {
 
 		for (const tool of TOOLS) {
 			expect(tool.id).toMatch(/^[a-z-]+$/);
-			expect(tool.name).toBeTruthy();
-			expect(tool.short).toBeTruthy();
 			expect(tool.description).toMatch(/\.$/);
 			expect(tool.tone).toMatch(/^bg-[a-z]+-[a-z]+$/);
 			expect(tool.load).toBeTypeOf('function');
 		}
 
 		expect(new Set(TOOLS.map((t) => t.id)).size).toBe(4);
+	});
+
+	// One name per tool, written the same way for every tool: the menu, the header and the queue
+	// sheet's send buttons all show this one.
+	it('names each tool once, with a capital first and the rest in lower case', () => {
+		expect(TOOLS.map((tool) => tool.name)).toEqual(['Playlist to text', 'Manager', 'Downloader', 'Artists']);
+
+		for (const tool of TOOLS) expect(tool.name).toMatch(/^[A-Z][a-z ]*$/);
 	});
 
 	it('loads each tool’s panel from its own chunk, once', async () => {

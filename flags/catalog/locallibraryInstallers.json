@@ -1,0 +1,7 @@
+{
+	"$schema": "../flag.schema.json",
+	"key": "locallibraryInstallers",
+	"description": "/tools/locallibrary leads with the installer commands and the version, ahead of building from source. Turn it on once the version's GitHub Release is out.",
+	"type": "release",
+	"removeBy": "2027-03-01"
+}

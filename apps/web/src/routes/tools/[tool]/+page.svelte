@@ -1,6 +1,8 @@
 <script lang="ts">
+	import CommandChoices from '#lib/components/tools/CommandChoices.svelte';
 	import HotCues from '#lib/components/tools/HotCues.svelte';
 	import { WithGuides } from '#lib/components/tools/index.ts';
+	import type { InstallGuide } from '#lib/tools/types.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import Card from '#lib/ui/Card.svelte';
 	import CodeBlock from '#lib/ui/CodeBlock.svelte';
@@ -25,7 +27,7 @@
 			<div class="flex max-w-xs min-w-0 flex-col items-start gap-2">
 				<!-- Wraps for the same reason. -->
 				<Button href="#install" class="max-w-full text-center whitespace-normal">How to install it</Button>
-				{#if tool.status}<p class="text-small text-muted">{tool.status}</p>{/if}
+				{#if tool.status}<p class="text-small text-muted">{#if tool.release}<a class="link" href={tool.release.href}>{tool.release.label}</a>.{' '}{/if}{tool.status}</p>{/if}
 			</div>
 		</div>
 	</div>
@@ -59,20 +61,33 @@
 
 {#snippet install()}
 		<section id="install" aria-labelledby="install-title" class="flex scroll-mt-6 flex-col gap-5">
-			<div class="flex flex-col gap-2">
-				<h2 id="install-title" class="text-heading">Install</h2>
-				{#if tool.install.note}<p class="max-w-[38rem] text-pretty text-muted">{tool.install.note}</p>{/if}
-			</div>
-			<ol class="flex flex-col gap-5">
-				{#each tool.install.steps as step, i (step.text)}
-					<li class="flex gap-3.5">
-						<span class="grid size-7 shrink-0 place-items-center rounded-full bg-raised font-mono text-caption text-fg-soft" aria-hidden="true">{i + 1}</span>
-						<div class="flex min-w-0 flex-1 flex-col gap-3 pt-0.5">
-							<p>{step.text}</p>
-							{#if step.command}<CodeBlock language="shell" code={step.command} label="Step {i + 1} command" />{/if}
-						</div>
-					</li>
-				{/each}
-			</ol>
+			<h2 id="install-title" class="text-heading">Install</h2>
+			{#if tool.install.ready}
+				{@render guide(tool.install.ready, 'Step')}
+				<div class="flex flex-col gap-5 border-t border-line pt-6">
+					<h3 class="font-semibold">Or build it from source</h3>
+					{@render guide(tool.install.source, 'Source step')}
+				</div>
+			{:else}
+				{@render guide(tool.install.source, 'Step')}
+			{/if}
 		</section>
+{/snippet}
+
+<!-- Each command is a region of its own name, so the two guides' commands aren't all "Code". -->
+{#snippet guide({ note, more, steps }: InstallGuide, numbered: string)}
+	{#if note}<p class="-mt-2 max-w-[38rem] text-pretty text-muted">{note}{#if more}{' '}<a class="link" href={more.href}>{more.label}</a>{/if}</p>{/if}
+	<ol class="flex flex-col gap-5">
+		{#each steps as step, i (step.text)}
+			<li class="flex gap-3.5">
+				<span class="grid size-7 shrink-0 place-items-center rounded-full bg-raised font-mono text-caption text-fg-soft" aria-hidden="true">{i + 1}</span>
+				<div class="flex min-w-0 flex-1 flex-col gap-3 pt-0.5">
+					<p>{step.text}</p>
+					{#if step.choices}<CommandChoices choices={step.choices} os={data.os} label="{numbered} {i + 1} command" more={step.more} />{/if}
+					{#if step.command}<CodeBlock language="shell" code={step.command} label="{numbered} {i + 1} command" />{/if}
+					{#if step.link}<Button href={step.link.href} class="max-w-full self-start text-center whitespace-normal">{step.link.label}</Button>{/if}
+				</div>
+			</li>
+		{/each}
+	</ol>
 {/snippet}

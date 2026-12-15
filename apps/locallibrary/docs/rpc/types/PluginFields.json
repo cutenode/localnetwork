@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "properties": {
+    "tracks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TrackPluginFields"
+      },
+      "description": "Tracks with fields kept for their audio file as it is now; the others are left out."
+    },
+    "missing": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "format": "uint32",
+        "minimum": 0
+      },
+      "description": "Ids asked for that the library doesn't have."
+    }
+  },
+  "required": [
+    "tracks",
+    "missing"
+  ]
+}

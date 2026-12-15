@@ -140,7 +140,7 @@ fn prop_the_printed_report_says_what_the_json_does(tc: TestCase) {
     }
 }
 
-/// `profile document` printed is the document `--json` gives (but for when it was made), and
+/// `profile export` printed is the document `--json` gives (but for when it was made), and
 /// written to a file with `-o`, the file holds it; a file that's there is kept unless replaced.
 #[hegel::test_helper]
 fn document_agrees(tc: &TestCase, fx: &Env, drive: &str) {
@@ -150,15 +150,15 @@ fn document_agrees(tc: &TestCase, fx: &Env, drive: &str) {
         v.as_object_mut().unwrap().remove("schema");
         v
     };
-    let printed: Value = serde_json::from_str(&fx.ok(&["profile", "document", drive, "--no-analysis"])).unwrap();
-    let doc = fx.json(&["profile", "document", drive, "--no-analysis"]);
+    let printed: Value = serde_json::from_str(&fx.ok(&["profile", "export", drive, "--no-analysis"])).unwrap();
+    let doc = fx.json(&["profile", "export", drive, "--no-analysis"]);
     assert_eq!(without_time(printed), without_time(doc.clone()));
     let file = fx.home("profile.json");
     if tc.draw(gs::booleans()) {
         std::fs::write(&file, "mine").unwrap();
     }
     let replace = tc.draw(gs::booleans());
-    let mut args = vec!["profile", "document", drive, "--no-analysis", "-o", path(&file)];
+    let mut args = vec!["profile", "export", drive, "--no-analysis", "-o", path(&file)];
     if replace {
         args.push("--replace");
     }
@@ -313,7 +313,7 @@ impl Prefs {
             "hidden_artists": self.hidden_artists,
             "pinned": self.pinned,
             "precision": if self.exact { "exact" } else { "rounded" },
-            "schema": 1,
+            "schema": 2,
         });
         if let Some(s) = &self.sections {
             // In the order the sections come in.
@@ -477,7 +477,7 @@ fn prop_profile_choices_agree_with_a_model(tc: TestCase) {
             assert!(printed.contains(&format!("{from} → {to}")), "{printed}");
         }
         let sections = fx.json(&["profile", "sections"]);
-        let on: BTreeSet<String> = sections
+        let on: BTreeSet<String> = sections["result"]
             .as_array()
             .unwrap()
             .iter()

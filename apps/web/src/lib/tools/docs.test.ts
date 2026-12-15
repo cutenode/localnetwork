@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { loadDocs } from './docs';
+import { docSection, loadDocs } from './docs';
 import { findTool, tools } from './index';
 
 describe('loadDocs', () => {
@@ -69,11 +69,37 @@ describe('loadDocs', () => {
 	});
 });
 
+describe('docSection', () => {
+	const README = 'apps/localthing/README.md';
+
+	it('takes a section up to the next one, or to the end when it comes last', () => {
+		expect(
+			docSection('# localthing\n\n## Privacy\n\nNothing leaves.\n\n## Build\n\npnpm build\n', 'Privacy', README)
+		).toBe('\nNothing leaves.\n\n');
+		expect(docSection('# localthing\n\n## Privacy\n\nNothing leaves.\n', 'Privacy', README)).toBe(
+			'\nNothing leaves.\n'
+		);
+	});
+
+	it('finds a heading by its exact text, punctuation and all', () => {
+		const readme = '# localthing\n\n## Is it safe\n\nMaybe.\n\n## Is it safe?\n\n- Yes.\n';
+
+		expect(docSection(readme, 'Is it safe?', README)).toBe('\n- Yes.\n');
+	});
+
+	it("names the file that's lost the section, so a page built from it can't go out blank", () => {
+		expect(() => docSection('# localthing\n\n## Build\n\npnpm build\n', 'Privacy', README)).toThrow(
+			'apps/localthing/README.md has no Privacy section'
+		);
+	});
+});
+
 describe('the registry', () => {
 	it("bundles each tool's guides, but not the generated RPC contract", () => {
 		const locallibrary = findTool('locallibrary')!;
 		const slugs = locallibrary.docs.map((doc) => doc.slug);
-		expect(slugs[0]).toBe('readme');
+		// The install guide's "Previous" is the README, which the e2e tests follow.
+		expect(slugs.slice(0, 2)).toEqual(['readme', 'install']);
 		expect(slugs).toEqual(expect.arrayContaining(['install', 'commands', 'account', 'sidecar']));
 		expect(locallibrary.docs.find((doc) => doc.slug === 'install')).toMatchObject({
 			title: 'Installing locallibrary',

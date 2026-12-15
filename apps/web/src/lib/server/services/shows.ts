@@ -1,11 +1,19 @@
 import { TID } from '@atproto/common-web';
+import { graphemeLen, utf8Len } from '@atproto/lex-data';
 import type { JsonObject } from '@atproto/lex-json';
 import { z } from 'zod';
 import { type LatLng, toE6 } from '#lib/geo.ts';
 import { CALENDAR_EVENT, COLLECTION } from '#lib/nsid.ts';
 import { parsePerformerUri } from '#lib/server/performer-uri.ts';
-import { EVENT_STATUS, PERFORMER_SHOWS, type ShowFormValues, venueClock, venueDay } from '#lib/shows.ts';
-import type { Location, PerformerLink, ShowRecord, ShowView, StrongRef, Viewer } from '#lib/types.ts';
+import {
+	EVENT_STATUS,
+	PERFORMER_SHOWS,
+	type ShowFormValues,
+	showFormDefaults,
+	venueClock,
+	venueDay
+} from '#lib/shows.ts';
+import type { Location, PerformerLink, ShowEvent, ShowRecord, ShowView, StrongRef, Viewer } from '#lib/types.ts';
 import { isValidRecord, validateRecord } from '../atproto/lexicons';
 import { recordCid, xrpcErrorName } from '../atproto/repo-client';
 import { parsePublicRecordUri } from '../atproto/spaces';
@@ -15,7 +23,7 @@ import type { BackfillFlags } from '../happyview/backfills';
 import type { DirectoryShow, HappyViewClient } from '../happyview/client';
 import { awaitIndexed, INDEX_WAIT_MS, type IndexedRepo, reindex } from '../happyview/indexed';
 import { atVenue, venueEnd, venueTime, zoneOf } from '../venue-time';
-import { ADDRESS, type CalendarEvent, calendarEvent, GEO } from './calendar-event';
+import { ADDRESS, type CalendarEvent, calendarEvent, GEO, TICKETS } from './calendar-event';
 import { writeOwn } from './own-repo';
 import type { PerformerService } from './performer-registry';
 import { actorRole } from './requests';
@@ -75,7 +83,7 @@ const eventSchema = z.object({
 			})
 		)
 		.optional(),
-	uris: z.array(z.object({ uri: z.string() })).optional()
+	uris: z.array(z.object({ uri: z.string(), name: z.string().optional() })).optional()
 });
 
 type EventRecord = z.infer<typeof eventSchema>;
@@ -89,18 +97,59 @@ function readEvent(value: JsonObject): EventRecord | null {
 	return isValidRecord(CALENDAR_EVENT, value) ? (eventSchema.safeParse(value).data ?? null) : null;
 }
 
+/** The longest event name listings show, as the announce form allows (forms/show.ts). */
+const NAME = { graphemes: 120, bytes: 1200 };
+
+/** A show's calendar event as `showEvent` reads it, which always has coordinates. */
+type ReadEvent = ShowEvent & { location: { latE6: number; lngE6: number } };
+
+/**
+ * A show's calendar event as listings read it, or null when its lexicon doesn't allow it or it has no name that fits,
+ * start, city or coordinates. The event is kept as its author wrote it, maybe in another app, so its times move to the
+ * venue's clock and only a web ticket link is kept: listings make it clickable, and the lexicon's uri format also lets
+ * javascript: in.
+ */
+export function showEvent(value: JsonObject): ReadEvent | null {
+	const event = readEvent(value);
+	const address = event?.locations?.find((place) => place.$type === ADDRESS);
+	const geo = event?.locations?.find((place) => place.$type === GEO);
+	const [lat, lng] = [Number(geo?.latitude || NaN), Number(geo?.longitude || NaN)];
+	const city = address?.locality;
+	const country = address?.country?.toUpperCase();
+	const name = event?.name ?? '';
+	const fits = name.length > 0 && graphemeLen(name) <= NAME.graphemes && utf8Len(name) <= NAME.bytes;
+	const onEarth = Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+
+	if (!event?.startsAt || !fits || !onEarth || !city || country?.length !== 2) return null;
+	const place = { latE6: toE6(lat), lngE6: toE6(lng) };
+	// The lexicon allows only times that parse.
+	const zone = zoneOf(place);
+	const endsAt = event.endsAt && atVenue(event.endsAt, zone);
+	const tickets = event.uris?.find((link) => link.name === TICKETS)?.uri;
+
+	return {
+		name,
+		startsAt: atVenue(event.startsAt, zone),
+		...(endsAt && { endsAt }),
+		...(address?.name && { venue: address.name }),
+		location: { city, ...(address?.region && { region: address.region }), country, ...place },
+		...(event.status && { status: event.status }),
+		...(tickets && /^https?:\/\//i.test(tickets) && { tickets })
+	};
+}
+
 /**
  * The `community.lexicon.calendar.event` for a show, over `previous` (the event as it is now, when editing) so what
- * other calendar apps added to it stays, unless it no longer fits the lexicon. A start that moves from the one `listed`
- * (the show's copy) marks it rescheduled, and it stays rescheduled.
+ * other calendar apps added to it stays, unless it no longer fits the lexicon. A start that moves from `previous`'s
+ * marks it rescheduled, and it stays rescheduled.
  */
-export function eventRecord(input: ShowInput, previous?: JsonObject | null, listed?: ShowRecord | null): CalendarEvent {
+export function eventRecord(input: ShowInput, previous?: JsonObject | null): CalendarEvent {
 	const { location } = input;
 	const before = previous ? readEvent(previous) : null;
 	const startsAt = venueTime(input.date, input.start, zoneOf(location));
-	const wasMoved = [before?.status, listed?.status].includes(EVENT_STATUS.rescheduled);
+	const was = before?.startsAt;
 	// Compared as instants: the same moment can be written with different offsets.
-	const moved = wasMoved || (!!listed && Date.parse(listed.startsAt) !== Date.parse(startsAt));
+	const moved = before?.status === EVENT_STATUS.rescheduled || (!!was && Date.parse(was) !== Date.parse(startsAt));
 	const address: JsonObject = { $type: ADDRESS, locality: location.city, country: location.country };
 	const locations = [address];
 
@@ -124,82 +173,41 @@ export function eventRecord(input: ShowInput, previous?: JsonObject | null, list
 			...(input.end && { endsAt: venueEnd(input.date, input.start, input.end, zoneOf(location)) }),
 			status: input.cancelled ? EVENT_STATUS.cancelled : moved ? EVENT_STATUS.rescheduled : EVENT_STATUS.scheduled,
 			locations,
-			uris: input.tickets ? [{ uri: input.tickets, name: 'Tickets' }] : [],
+			uris: input.tickets ? [{ uri: input.tickets, name: TICKETS }] : [],
 			createdAt: before?.createdAt ?? nowIso()
 		},
 		before && previous
 	);
 }
 
-/** The show record for a written event: the performer, the event's version, and the copy of it listings read. */
-export function showRecord(
-	performer: string,
-	ref: StrongRef,
-	input: ShowInput,
-	event: CalendarEvent,
-	createdAt = nowIso()
-): ShowRecord {
-	const record: ShowRecord = {
-		performer,
-		event: ref,
-		name: input.name,
-		startsAt: event.startsAt,
-		location: input.location,
-		status: event.status,
-		createdAt
-	};
-
-	if (event.endsAt) record.endsAt = event.endsAt;
-
-	if (input.venue) record.venue = input.venue;
-
-	if (input.tickets) record.tickets = input.tickets;
-
-	return record;
+/** The show record for a written event: the performer and the event's version, which listings read. */
+export function showRecord(performer: string, ref: StrongRef, createdAt = nowIso()): ShowRecord {
+	return { performer, event: ref, createdAt };
 }
 
-/** The announce form's values for a show: its event as it is now, with the show's copy filling what the event lacks. */
-function formValues(show: ShowRecord, event: EventRecord | null): Omit<ShowFormValues, 'showCid' | 'eventCid'> {
-	const address = event?.locations?.find((place) => place.$type === ADDRESS);
-	const geo = event?.locations?.find((place) => place.$type === GEO);
-	const lat = Number(geo?.latitude);
-	const lng = Number(geo?.longitude);
-	const city = address?.locality;
-	const country = address?.country?.toUpperCase();
-	const fromEvent = !!city && country?.length === 2;
-	const location: Location = fromEvent ? { city, region: address?.region, country } : { ...show.location };
-
-	if (geo && Number.isFinite(lat) && Number.isFinite(lng))
-		Object.assign(location, { latE6: toE6(lat), lngE6: toE6(lng) });
-	else Object.assign(location, { latE6: show.location.latE6, lngE6: show.location.lngE6 });
-	const { latE6, lngE6 } = location;
-
-	// Without coordinates there's no clock to read times on; the form then asks for the city again anyway.
-	const local = (time: string) =>
-		latE6 === undefined || lngE6 === undefined ? time : atVenue(time, zoneOf({ latE6, lngE6 }));
-
-	const startsAt = local(event?.startsAt ?? show.startsAt);
-	const endsAt = event ? event.endsAt : show.endsAt;
+/** The announce form's values for a show, from its calendar event as it is now. */
+function formValues(event: ReadEvent): Omit<ShowFormValues, 'showCid' | 'eventCid'> {
+	const { location } = event;
 
 	return {
-		name: event?.name ?? show.name,
-		date: venueDay(startsAt),
-		start: venueClock(startsAt),
-		end: endsAt ? venueClock(local(endsAt)) : '',
-		venue: (fromEvent ? address?.name : show.venue) ?? '',
+		name: event.name,
+		date: venueDay(event.startsAt),
+		start: venueClock(event.startsAt),
+		end: event.endsAt ? venueClock(event.endsAt) : '',
+		venue: event.venue ?? '',
 		city: location.city,
 		region: location.region ?? '',
 		country: location.country,
-		latE6: latE6?.toString() ?? '',
-		lngE6: lngE6?.toString() ?? '',
-		tickets: (event ? event.uris?.[0]?.uri : show.tickets) ?? '',
-		cancelled: (event?.status ?? show.status) === EVENT_STATUS.cancelled
+		latE6: String(location.latE6),
+		lngE6: String(location.lngE6),
+		tickets: event.tickets ?? '',
+		cancelled: event.status === EVENT_STATUS.cancelled
 	};
 }
 
 /**
- * Shows performers announce. Each is a `community.lexicon.calendar.event` beside a `computer.localnetwork.show` with
- * the same key that ties it to the performer and copies what listings need, so calendar apps can read it. A DJ
+ * Shows performers announce. Each is a `community.lexicon.calendar.event`, so calendar apps can read it, beside a
+ * `computer.localnetwork.show` with the same key that ties it to the performer. Listings read the event. A DJ
  * announces their own, in their own repo. HappyView indexes both
  * (happyview/src/lexicons/computer/localnetwork/show.index.ts and
  * happyview/dashboard/community.lexicon.calendar.event.ts), answers every listing, and is where the app reads them
@@ -244,7 +252,8 @@ export class ShowService {
 
 	/**
 	 * A show announced for `performer`, as the announce form's values, read from HappyView: the calendar event as it is
-	 * now, since another app may have changed it. Null when there's no such show. `actor` has to be the DJ.
+	 * now, since another app may have changed it, or an empty form to write it again when it can't be read. Null when
+	 * there's no such show. `actor` has to be the DJ.
 	 */
 	async values(actor: Viewer, performer: string, rkey: string): Promise<ShowFormValues | null> {
 		await this.ownLink(actor, performer);
@@ -253,12 +262,14 @@ export class ShowService {
 
 		if (!show || record?.performer !== performer) return null;
 
-		return { ...formValues(record, event && readEvent(event.value)), showCid: show.cid, eventCid: event?.cid ?? '' };
+		const listing = event && showEvent(event.value);
+
+		return { ...(listing ? formValues(listing) : showFormDefaults), showCid: show.cid, eventCid: event?.cid ?? '' };
 	}
 
 	/**
-	 * Of `did`'s shows in `shows`, the ones whose calendar event changed after the show copied it, as HappyView has
-	 * the events. An event it doesn't have, or a HappyView that's down, reads as no change.
+	 * Of `did`'s shows in `shows`, the ones whose calendar event changed since the show last named its version, as
+	 * HappyView has the events. An event it doesn't have, or a HappyView that's down, reads as no change.
 	 */
 	async edited(did: string, shows: ShowView[]): Promise<string[]> {
 		const own = shows.filter((show) => show.did === did && parsePublicRecordUri(show.record.event.uri)?.did === did);
@@ -272,9 +283,9 @@ export class ShowService {
 	}
 
 	/**
-	 * Announces a show for `performer`, or makes `edit` to one of its shows: the calendar event and the show copying it.
-	 * A new show is one write, so neither is ever left without the other. An edit only lands on the versions its form
-	 * showed. The event's CID is worked out here, the way the PDS works it out.
+	 * Announces a show for `performer`, or makes `edit` to one of its shows: the calendar event and the show pointing at
+	 * it. A new show is one write, so neither is ever left without the other. An edit only lands on the versions its
+	 * form showed. The event's CID is worked out here, the way the PDS works it out.
 	 */
 	async save(actor: Viewer, performer: string, input: ShowInput, edit?: ShowEdit): Promise<StrongRef> {
 		const link = await this.ownLink(actor, performer);
@@ -293,10 +304,9 @@ export class ShowService {
 			throw new UserError(CHANGED, 409);
 		}
 
-		const written = validateRecord(CALENDAR_EVENT, eventRecord(input, event?.value, listed));
+		const written = validateRecord(CALENDAR_EVENT, eventRecord(input, event?.value));
 		const eventRef = { uri: `at://${did}/${CALENDAR_EVENT}/${key}`, cid: await recordCid(written) };
-		const copy = showRecord(performer, eventRef, input, written, listed?.createdAt);
-		const record = validateRecord(COLLECTION.show, JSON.parse(JSON.stringify(copy)));
+		const record = validateRecord(COLLECTION.show, showRecord(performer, eventRef, listed?.createdAt));
 
 		await writeOwn(this.core, did, REAUTH, async (client) => {
 			if (!edit)
@@ -307,7 +317,7 @@ export class ShowService {
 
 			// applyWrites can't swap single records, so an edit writes them one at a time, the event first: other calendar
 			// apps change only the event and this app's edits change both, so either trips the first swap, before anything
-			// is written. A show that changed alone stops the edit with its copy behind the new event, which the
+			// is written. A show that changed alone stops the edit with the show still naming the old event, which the
 			// performer's dashboard marks for review.
 			try {
 				await client.putRecord({
@@ -355,10 +365,10 @@ export class ShowService {
 		const link = await this.ownLink(actor, performer);
 		const { did } = actor;
 		const uri = `at://${did}/${COLLECTION.show}/${rkey}`;
-		const show = await this.indexed.getRecord(did, COLLECTION.show, rkey, { strict: true });
-		const listed = show && readShow(show.value);
+		const [show, event] = await this.stored(did, rkey);
 
-		if (listed?.performer !== performer) throw new NotFoundError('That show does not exist');
+		if ((show && readShow(show.value))?.performer !== performer) throw new NotFoundError('That show does not exist');
+		const name = event && readEvent(event.value)?.name;
 
 		await writeOwn(this.core, did, REAUTH, async (client) => {
 			await client.deleteRecord({ collection: CALENDAR_EVENT, rkey });
@@ -375,7 +385,7 @@ export class ShowService {
 			action: 'show.delete',
 			subject: uri,
 			subjectKind: 'show',
-			summary: `Deleted the show “${listed.name}” for ${link.name}`,
+			summary: name ? `Deleted the show “${name}” for ${link.name}` : `Deleted a show for ${link.name}`,
 			details: { performer }
 		});
 	}
@@ -443,14 +453,15 @@ export class ShowService {
 		const parts = parsePublicRecordUri(show.uri);
 		const record = readShow(show.record);
 		const performer = record && links.get(record.performer);
+		const event = showEvent(show.event);
 
-		if (parts?.collection !== COLLECTION.show || !record || !performer) {
+		if (parts?.collection !== COLLECTION.show || !record || !performer || !event) {
 			this.core.logger.warn('skipping an invalid show from the directory', { uri: show.uri });
 
 			return null;
 		}
 
-		const view: ShowView = { uri: show.uri, cid: show.cid, did: parts.did, rkey: parts.rkey, record, performer };
+		const view: ShowView = { uri: show.uri, cid: show.cid, did: parts.did, rkey: parts.rkey, record, event, performer };
 
 		if (show.distanceM !== undefined) view.distanceKm = show.distanceM / 1000;
 

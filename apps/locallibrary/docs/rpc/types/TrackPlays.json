@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "properties": {
+    "track": {
+      "$ref": "#/$defs/TrackRef"
+    },
+    "play_count": {
+      "type": "integer",
+      "format": "uint16",
+      "minimum": 0,
+      "maximum": 65535,
+      "description": "The play count rekordbox and the players keep (the higher of the two databases')."
+    },
+    "history_lists": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "History lists the track appears in."
+    }
+  },
+  "required": [
+    "track",
+    "play_count",
+    "history_lists"
+  ]
+}

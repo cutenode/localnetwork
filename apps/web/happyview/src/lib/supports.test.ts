@@ -13,7 +13,7 @@ describe('trackViewOf', () => {
 		});
 
 		expect(trackViewOf(`mbid:${MBID}`, track, 3)).toEqual({
-			id: `mbid:${MBID}`,
+			key: `mbid:${MBID}`,
 			title: 'Tide',
 			artist: 'Neon',
 			artists: [{ name: 'Neon', mbid: MBID }],

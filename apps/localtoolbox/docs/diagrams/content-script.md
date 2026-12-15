@@ -26,7 +26,7 @@ flowchart TD
   Listen["listenToPage: learn the hydration,<br/>listen, say hello"]
   Paint["first repaint"]
   Observe["MutationObserver on body"]
-  Storage["chrome.storage.onChanged"]
+  Storage["chrome.storage.onChanged,<br/>what it hears held until the first repaint"]
   Hook["capture click listener,<br/>from the first moment"]
   Top{"top frame?"}
   Answer["answer the panels' messages"]
@@ -34,13 +34,13 @@ flowchart TD
 
   PageData --> Wrap
   Wrap -.->|"held answers, after hello"| Listen
-  Load --> Read
+  Load --> Storage
+  Storage --> Read
   Load --> Hook
   Load --> Top
   Read --> Listen
   Listen --> Paint
   Paint --> Observe
-  Paint --> Storage
   Top -->|yes| Answer
   Top -->|no| Quiet
 ```
@@ -82,12 +82,12 @@ Source: [`content.ts`](../../content.ts), [`content.css`](../../content.css)
 
 ## Pills and the queue button
 
-Each piece of artwork carries at most one pill, with `downloaded` winning. Details last as long as the page, so a `nodl` pill only goes when the track is marked or the tab reloads.
+Each piece of artwork carries at most one pill, with `downloaded` winning. Details last as long as the page, so a `no link` pill only goes when the track is marked or the tab reloads.
 
 ```mermaid
 stateDiagram-v2
   state "No pill" as None
-  state "nodl pill" as Nodl
+  state "no link pill" as Nodl
   state "downloaded pill" as Downloaded
   [*] --> None
   None --> Nodl: known details offer no link
@@ -212,6 +212,7 @@ flowchart TD
   Saved{"saved?"}
   Mark["mark the track,<br/>if pref:mark is on"]
   Gone["queue the track,<br/>a tab has opened: the gate, or a page gate<br/>with help, marked when its file lands"]
+  Followed["followed on Spotify?<br/>the status region shows it for 6 s"]
 
   Start --> Kind
   Kind -->|"Download file"| Press
@@ -222,6 +223,8 @@ flowchart TD
   Save --> Saved
   Saved -->|yes| Mark
   Saved -->|no| Gone
+  Mark --> Followed
+  Gone --> Followed
 ```
 
 Source: [`content.ts`](../../content.ts), [`src/background.ts`](../../src/background.ts)
@@ -249,12 +252,15 @@ sequenceDiagram
     W-->>O: came back or not
   end
   alt a file, and it saves
-    O-->>W: URL, folder, filename, mark
+    O-->>W: URL, folder, filename, mark, followed
     W->>W: chrome.downloads
-    W-->>C: saved, mark
+    W-->>C: saved, mark, followed
   else a page, a throw, or a refused save
     Note over W: tab opens beside the page
-    W-->>C: not saved
+    W-->>C: not saved, followed
+  end
+  opt followed on Spotify
+    Note over C: the status region shows "followed the artist on Spotify" for 6 s
   end
   Note over W: offscreen page closes when idle
 ```

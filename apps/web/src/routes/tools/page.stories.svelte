@@ -4,7 +4,8 @@
 	import HotCues, { lookOf } from '#lib/components/tools/HotCues.svelte';
 	import { PAGE_META } from '#lib/testing/page-meta.ts';
 	import { phone } from '#lib/testing/viewports.ts';
-	import { demoTrack, findTool, tools } from '#lib/tools/index.ts';
+	import { demoTrack, findTool, installShown, tools } from '#lib/tools/index.ts';
+	import type { VisitorOs } from '#lib/tools/types.ts';
 	import Layout from '../+layout.svelte';
 	import ToolsPage from './+page.svelte';
 	import ToolPage from './[tool]/+page.svelte';
@@ -29,6 +30,15 @@
 		track: demoTrack
 	};
 
+	/** Homebrew's command, picked from the installers' switch, is the only one shown. */
+	const picksHomebrew = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+		const install = within(canvasElement.querySelector<HTMLElement>('#install') ?? canvasElement);
+
+		await userEvent.click(install.getByText('Homebrew', { selector: 'label' }));
+		await expect(install.getByRole('radio', { name: 'Homebrew' })).toBeChecked();
+		await expect(install.getByRole('region', { name: 'Step 1 command' })).toHaveTextContent(/^brew install cutenode\/tap\/locallibrary$/);
+	};
+
 	/** A number picks its cue while focus is in the tool's hot cues: 3 is C. Focus leaves after, as it was. */
 	const numbersPick = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
 		const deck = canvasElement.querySelector<HTMLElement>('#locallibrary') ?? canvasElement;
@@ -43,12 +53,24 @@
 
 	const guides = (id: string) => (findTool(id)?.docs ?? []).map(({ slug, title }) => ({ slug, title }));
 
-	const toolData = (id: string) => {
-		const { name, kind, tagline, summary, cues, install, status } = findTool(id) ?? tools[0];
+	// `ready`: the tool's release flag is on, so the page leads with its ready-made way to install it. `os`: the system the
+	// visitor's browser says it runs on, which picks the installer shown first.
+	const toolData = (id: string, ready = false, os?: VisitorOs) => {
+		const tool = findTool(id) ?? tools[0];
+		const { name, kind, tagline, summary, cues } = tool;
 
 		const others = tools.filter((other) => other.id !== id).map((other) => ({ id: other.id, name: other.name, tagline: other.tagline }));
 
-		return { ...layout, tool: { id, name, kind, tagline, summary, cues, install, status }, track: demoTrack, look: lookOf(id), others, sections: [], guides: guides(id) };
+		return {
+			...layout,
+			tool: { id, name, kind, tagline, summary, cues, ...installShown(tool, () => ready) },
+			os,
+			track: demoTrack,
+			look: lookOf(id),
+			others,
+			sections: [],
+			guides: guides(id)
+		};
 	};
 
 	// The second cue's capture never arrives: 192.0.2.1 is reserved for documentation, so nothing answers.
@@ -86,8 +108,8 @@
 	<Layout data={layout} params={{}}><ToolsPage data={toolsData} params={{}} form={null} /></Layout>
 {/snippet}
 
-{#snippet tool(id: string)}
-	<Layout data={layout} params={{}}><ToolPage data={toolData(id)} params={{ tool: id }} form={null} /></Layout>
+{#snippet tool(id: string, ready = false, os?: VisitorOs)}
+	<Layout data={layout} params={{}}><ToolPage data={toolData(id, ready, os)} params={{ tool: id }} form={null} /></Layout>
 {/snippet}
 
 {#snippet loading()}
@@ -109,6 +131,20 @@
 <Story name="localtoolbox" asChild>{@render tool('localtoolbox')}</Story>
 
 <Story name="localtoolbox on a phone" asChild globals={phone}>{@render tool('localtoolbox')}</Story>
+
+<Story name="locallibrary with its installers" asChild>{@render tool('locallibrary', true)}</Story>
+
+<Story name="locallibrary with its installers, on a phone" asChild globals={phone}>{@render tool('locallibrary', true)}</Story>
+
+<Story name="locallibrary with its installers, Homebrew picked" asChild play={picksHomebrew}>{@render tool('locallibrary', true)}</Story>
+
+<Story name="locallibrary with its installers, on Windows" asChild>{@render tool('locallibrary', true, 'windows')}</Story>
+
+<Story name="locallibrary with its installers, on Windows, on a phone" asChild globals={phone}>{@render tool('locallibrary', true, 'windows')}</Story>
+
+<Story name="localtoolbox in the Chrome Web Store" asChild>{@render tool('localtoolbox', true)}</Story>
+
+<Story name="localtoolbox in the Chrome Web Store, on a phone" asChild globals={phone}>{@render tool('localtoolbox', true)}</Story>
 
 <Story name="A capture still loading" asChild>{@render loading()}</Story>
 

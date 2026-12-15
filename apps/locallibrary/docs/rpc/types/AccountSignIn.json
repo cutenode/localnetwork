@@ -1,0 +1,50 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Finishes it: [`Plugins::finish_account_sign_in`] or\n[`Plugins::finish_account_sign_in_with_url`], or with keys\n[`Plugins::finish_account_sign_in_with_keys`]."
+    },
+    "type": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string",
+      "description": "What the account type is called (`Mixcloud`), from its plugin's manifest."
+    },
+    "plugin": {
+      "type": "string",
+      "description": "The account plugin signing in."
+    },
+    "url": {
+      "type": "string",
+      "description": "Open this in the browser: the service's sign-in page, or where the user gets the keys."
+    },
+    "redirect_uri": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Where the browser comes back to, when it signs in there."
+    },
+    "keys": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "The keys to enter, by name, and what each is called, when it's signed in to with keys."
+    },
+    "named": {
+      "type": "boolean",
+      "description": "The user names the account, since its type's keys don't say who they're for: the sign-in\nfinishes with its name besides the keys."
+    }
+  },
+  "required": [
+    "id",
+    "type",
+    "title",
+    "plugin",
+    "url"
+  ],
+  "description": "A sign-in to an account of a type, waiting for the browser, or for the user's keys."
+}

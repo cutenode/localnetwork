@@ -6,7 +6,7 @@ mod error;
 mod estimate;
 mod probe;
 #[cfg(any(test, feature = "test-util"))]
-#[doc(hidden)]
+#[cfg_attr(docsrs, doc(cfg(feature = "test-util")))]
 pub mod test_util;
 
 use std::ffi::OsString;

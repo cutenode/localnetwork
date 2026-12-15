@@ -1,0 +1,54 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "enum": [
+        "audio",
+        "analysis",
+        "artwork",
+        "databases",
+        "other"
+      ]
+    },
+    {
+      "type": "string",
+      "const": "settings",
+      "description": "Player and mixer My Settings."
+    },
+    {
+      "type": "string",
+      "const": "rekordbox_other",
+      "description": "Everything else rekordbox keeps under `PIONEER/`."
+    },
+    {
+      "type": "string",
+      "const": "locallibrary_backups",
+      "description": "`.locallibrary/backups`: undo copies taken before merges, cleans and edits."
+    },
+    {
+      "type": "string",
+      "const": "locallibrary",
+      "description": "The rest of `.locallibrary/` (identity, hash cache)."
+    },
+    {
+      "type": "string",
+      "const": "recordings",
+      "description": "WAV files recorded on the player (`PIONEER REC`, `ALPHATHETA REC`)."
+    },
+    {
+      "type": "string",
+      "const": "os_clutter",
+      "description": "`._*`, `.DS_Store`, `.Spotlight-V100`, `.fseventsd`, `Thumbs.db`..."
+    },
+    {
+      "type": "string",
+      "const": "trash",
+      "description": "`.Trashes`, `$RECYCLE.BIN`: deleted files still using space."
+    },
+    {
+      "type": "string",
+      "const": "loose_audio",
+      "description": "Audio files outside the library."
+    }
+  ]
+}

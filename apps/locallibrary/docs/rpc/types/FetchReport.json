@@ -1,0 +1,48 @@
+{
+  "type": "object",
+  "properties": {
+    "peer": {
+      "type": "string",
+      "description": "Where it was fetched from: the other computer's key, shortened, or a plugin's store\ndestination (`<plugin>:<destination>`)."
+    },
+    "libraries": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/FetchedLibrary"
+      }
+    },
+    "snapshots": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "files": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Stored files copied, and the store had already."
+    },
+    "bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "present": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "dry_run": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "peer",
+    "libraries",
+    "snapshots",
+    "files",
+    "bytes",
+    "present",
+    "dry_run"
+  ]
+}

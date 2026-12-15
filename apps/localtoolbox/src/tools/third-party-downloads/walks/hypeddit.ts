@@ -312,9 +312,11 @@ export async function unlock(pageUrl: string, details: UnlockDetails): Promise<U
 		);
 	}
 
-	// A follow and a library save happened on the person's own Spotify, so the
-	// row says whose.
-	return followed
-		? { url: answer.URL, note: `followed ${gate.artist || 'the artist'} on Spotify, saved the track` }
-		: { url: answer.URL };
+	// The address went to the artist and Hypeddit, and a follow and a library
+	// save happened on the person's own Spotify, so the row says both, and whose.
+	return {
+		url: answer.URL,
+		...(wantsEmail && { emailed: true }),
+		...(followed && { followed: gate.artist || 'the artist' })
+	};
 }

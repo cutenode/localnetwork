@@ -52,7 +52,7 @@
 	const yours = (items: SidebarGroup['items']): SidebarGroup[] => [{ items: main }, { continues: true, items: [{ href: '/dashboard/planner', label: 'Planner', icon: NotebookPen }] }, { label: 'Yours', items }];
 
 	const own = [
-		{ href: '/dashboard/profile', label: 'You', monogram: 'neon.test' },
+		{ href: '/@me', label: 'You', monogram: 'neon.test' },
 		{ href: '/party/3kneon/neon-tide', label: 'Neon Tide', monogram: 'Neon Tide' },
 		{ href: '/party/new', label: 'Start a party', icon: Plus, exact: true }
 	];

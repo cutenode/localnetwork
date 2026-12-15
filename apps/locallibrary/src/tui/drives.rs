@@ -24,7 +24,7 @@ use uuid::Uuid;
 use super::app::{App, Focus, Level, View, collection_root};
 use super::browse::{Category, NodeId};
 use super::edits::{Modal, Prompt, PromptFor};
-use super::keymap::{self, Act};
+use super::keymap::{self, Act, Over};
 use super::palette::{Item, Picker, Then};
 
 /// What happens once a confirmed change has been made: the next step of something that takes
@@ -355,7 +355,9 @@ impl App {
             Act::Undo => self.undo_on(root),
             Act::Eject => self.eject(vec![root]),
             Act::Plugin(plugin, name) => self.plugin_act(plugin, name, Some(root), None),
-            Act::Analyze(plugin, analyzer) => self.analyze(plugin, analyzer, Some(root), None),
+            Act::Analyze(plugin, analyzer, over @ (Over::New | Over::All)) => {
+                self.analyze(plugin, analyzer, Some(root), None, over)
+            }
             Act::ApplyFields(plugin, analyzer) => self.apply_fields(plugin, analyzer, Some(root)),
             Act::Export(plugin, format, from) => self.plugin_export(plugin, format, from, Some(root)),
             Act::Import(plugin, format) => self.plugin_import(plugin, format, Some(root)),
@@ -734,7 +736,7 @@ impl App {
     /// has it when `None`).
     pub(super) fn plan_restore(&mut self, root: PathBuf, playlist: String, snapshot: Option<String>) {
         let store_root = self.store_root.clone();
-        let req = api::PlaylistRestoreRequest { drive: root.display().to_string(), playlist, snapshot, backup: None };
+        let req = api::PlaylistRestoreRequest { drive: root.display().to_string(), playlist, from: snapshot };
         self.plan(root, move |ctx| {
             let store = Store::open(&store_root).ok();
             Ok(Box::new(api::playlist_restore_plan(store.as_ref(), &req, ctx)?))

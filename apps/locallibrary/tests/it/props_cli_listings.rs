@@ -122,7 +122,7 @@ fn prop_tags_and_cues_print_what_their_json_says(tc: TestCase) {
     let cues = fx.json(&["cues", "list", "A", "--track", "1"]);
     let out = fx.ok(&["cues", "list", "A", "--track", "1"]);
     let said = format!("{out}\n{cues}");
-    for t in cues.as_array().unwrap() {
+    for t in cues["result"].as_array().unwrap() {
         has_line(
             &out,
             &format!(
@@ -297,7 +297,7 @@ fn prop_track_details_and_matches_print_what_their_json_says(tc: TestCase) {
         assert_eq!(printed.code, 2, "{said}");
     }
     if printed.code == 0 {
-        let list: Value = serde_json::from_str(&json.out).unwrap();
+        let list = serde_json::from_str::<Value>(&json.out).unwrap()["result"].clone();
         let heads: Vec<&str> = printed.out.lines().filter(|l| l.starts_with('#')).collect();
         assert_eq!(heads.len(), list.as_array().unwrap().len(), "{said}");
         for (h, d) in heads.iter().zip(list.as_array().unwrap()) {
@@ -315,7 +315,7 @@ fn prop_track_details_and_matches_print_what_their_json_says(tc: TestCase) {
         return;
     }
     let list: Value = serde_json::from_str(&json.out).unwrap();
-    let list = list.as_array().unwrap();
+    let list = list["result"].as_array().unwrap();
     assert!(list.len() <= limit.parse().unwrap(), "{said}");
     if list.is_empty() {
         assert!(printed.out.starts_with("no tracks on the drive mix into that one"), "{said}");
@@ -368,7 +368,7 @@ fn prop_recorded_edits_and_backups_print_what_their_json_says(tc: TestCase) {
     let v = fx.json(&["edits", "list", drive]);
     let out = fx.ok(&["edits", "list", drive]);
     let said = format!("{out}\n{v}");
-    let list = v.as_array().unwrap();
+    let list = v["result"].as_array().unwrap();
     assert_eq!(out.starts_with("no edits recorded on this drive"), list.is_empty(), "{said}");
     let mut lines = out.lines();
     for e in list {
@@ -382,26 +382,19 @@ fn prop_recorded_edits_and_backups_print_what_their_json_says(tc: TestCase) {
     let v = fx.json(&["undo", "--list"]);
     let out = fx.ok(&["undo", "--list"]);
     let said = format!("{out}\n{v}");
-    let drives = v["drives"].as_array().unwrap();
-    assert_eq!(
-        out.starts_with("Nothing to undo on the mounted drives."),
-        drives.is_empty() && v["embeds"].as_array().unwrap().is_empty(),
-        "{said}"
-    );
-    for d in drives {
-        assert!(out.contains(&format!("{} (", d["drive"].as_str().unwrap())), "{said}");
-        let backups = d["backups"].as_array().unwrap();
-        if backups.is_empty() {
-            assert!(out.contains("  no backups"), "{said}");
-        }
-        for b in backups {
-            let id = b["id"].as_str().unwrap();
-            let line =
-                out.lines().find(|l| l.starts_with(&format!("  {id}  "))).unwrap_or_else(|| panic!("{id}: {said}"));
-            assert_eq!(line.ends_with("<- undo"), b["next"] == true, "{line:?}");
-            let journal = b["journal"].as_u64().unwrap();
-            assert_eq!(line.contains(&format!(", {journal} recorded edit(s)")), journal > 0, "{line:?}");
-        }
+    let changes = v["changes"].as_array().unwrap();
+    assert_eq!(out.starts_with("Nothing to undo on the mounted drives."), changes.is_empty(), "{said}");
+    // One line each, newest first, as the JSON lists them.
+    let ids: Vec<&str> = changes.iter().map(|c| c["id"].as_str().unwrap()).collect();
+    let printed: Vec<&str> = out.lines().filter_map(|l| l.split("  ").next()).filter(|id| ids.contains(id)).collect();
+    assert_eq!(printed, ids, "{said}");
+    for c in changes.iter().filter(|c| c["kind"] == "drive") {
+        let id = c["id"].as_str().unwrap();
+        let line = out.lines().find(|l| l.starts_with(&format!("{id}  "))).unwrap_or_else(|| panic!("{id}: {said}"));
+        assert!(line.contains(&format!("{}: ", c["drive"].as_str().unwrap())), "{line:?}");
+        assert_eq!(line.ends_with("<- undo"), c["next"] == true, "{line:?}");
+        let journal = c["journal"].as_u64().unwrap();
+        assert_eq!(line.contains(&format!(", {journal} recorded edit(s)")), journal > 0, "{line:?}");
     }
 
     let clear = ["edits", "clear", drive, "--dry-run"];
@@ -416,7 +409,7 @@ fn prop_recorded_edits_and_backups_print_what_their_json_says(tc: TestCase) {
             }
             let r = fx.json(&["--yes", "edits", "clear", drive]);
             assert_eq!(r["outcome"], "applied", "{r}");
-            assert_eq!(fx.json(&["edits", "list", drive]), serde_json::json!([]));
+            assert_eq!(fx.json(&["edits", "list", drive])["result"], serde_json::json!([]));
         }
         _ => assert_eq!(planned.code, printed.code, "{said}"),
     }
@@ -518,7 +511,7 @@ fn prop_smart_playlists_agree_with_a_model(tc: TestCase) {
     // Applied, there's nothing left to change.
     let again = fx.ok(&["smart", "apply", drive, "--dry-run"]);
     assert!(again.contains(&format!("{drive}: nothing to change")), "{again}");
-    let lists = fx.json(&["playlist", "ls", drive]);
+    let lists = fx.json(&["playlist", "ls", drive])["result"].clone();
     // A rule for library A only leaves the club drive alone.
     for (path, (filter, limit, _)) in model.iter().filter(|(_, r)| !r.2 || drive == "A") {
         let name = path.rsplit('/').next().unwrap();
@@ -612,6 +605,6 @@ fn prop_missing_audio_is_found_where_it_was_put(tc: TestCase) {
     assert!(applied.out.contains(&format!("relocated {n} track(s)")), "{}", applied.out);
     for id in ids("repointed").into_iter().chain(ids("copied")) {
         let d = fx.json(&["track", "show", "Club", "--track", &id.to_string()]);
-        assert_eq!(d[0]["audio_present"], true, "track {id}: {}", d[0]);
+        assert_eq!(d["result"][0]["audio_present"], true, "track {id}: {}", d["result"][0]);
     }
 }

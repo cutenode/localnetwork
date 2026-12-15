@@ -1,0 +1,21 @@
+{
+  "name": "upgrade.apply",
+  "kind": "apply",
+  "pair": "upgrade.plan",
+  "operation": "upgrade",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/UpgradeRequest"
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/EditReport"
+  }
+}

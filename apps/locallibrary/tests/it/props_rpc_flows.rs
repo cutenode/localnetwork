@@ -404,7 +404,7 @@ fn prop_plans_of_any_kind_apply_once(tc: TestCase) {
     let v = s.call("edit.apply", edit);
     assert!(v["error"].is_null(), "{v}");
     let kinds = [
-        ("drive.restore", "undo", json!({ "drive": a })),
+        ("undo", "undo", json!({ "drive": a })),
         ("playlist.restore", "playlist.restore", json!({ "drive": a, "playlist": "Set" })),
         ("history.delete", "history.delete", json!({ "drive": a, "names": ["HISTORY 001"] })),
         ("store.gc", "store.gc", json!({})),

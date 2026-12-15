@@ -91,6 +91,7 @@ jobs:
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     permissions:
       actions: read
+      contents: read
       issues: write
     uses: ./.github/workflows/scheduled-issue.yml
     with:

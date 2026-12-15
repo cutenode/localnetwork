@@ -3,17 +3,16 @@
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
+use std::process::{Child, ChildStdin, ExitStatus, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
-use assert_cmd::cargo::CommandCargoExt;
 use locallibrary::Store;
 use locallibrary::device::dunce_canonicalize;
 use locallibrary::fields::{Analyzer, FieldStore, FieldValue, Fields};
 use serde_json::{Value, json};
 
-use crate::support::{blank_drive, demo_drive};
+use crate::support::{Env, blank_drive, demo_drive, path};
 
 /// Generous: the first run of a freshly built binary can be slow to start.
 const WAIT: Duration = Duration::from_secs(60);
@@ -252,7 +251,7 @@ fn an_id_in_flight_is_refused_until_its_response() {
 fn initialize_describes_the_sidecar() {
     let mut s = Sidecar::start();
     let v = s.call(1, "initialize", json!({}))["result"].clone();
-    assert_eq!(v["protocol"], 1, "{v}");
+    assert_eq!(v["protocol"], 2, "{v}");
     assert_eq!(v["version"], env!("CARGO_PKG_VERSION"));
     let has = |list: &Value, x: &str| list.as_array().unwrap().contains(&json!(x));
     for c in ["progress", "progress.scope", "cancel", "jobs.list", "shutdown.cancel"] {
@@ -261,7 +260,7 @@ fn initialize_describes_the_sidecar() {
     for m in ["initialize", "version", "jobs.list", "$/cancel", "shutdown", "sync.apply", "rpc.describe"] {
         assert!(has(&v["methods"], m), "{m}");
     }
-    assert!(has(&v["methods"], "drive.restore.plan") && !has(&v["methods"], "drive.restore.preview"));
+    assert!(has(&v["methods"], "undo.plan") && !has(&v["methods"], "drive.restore.preview"));
     assert!(has(&v["capabilities"], "describe"));
     assert!(!has(&v["methods"], "$/test.wait"));
     // `version` still answers as it did.
@@ -301,7 +300,7 @@ fn initialize_says_whether_the_account_is_there() {
 fn paths_to_write_to_are_absolute_and_fsck_says_it_can_destroy() {
     let mut s = Sidecar::start();
     for (id, method, params) in [
-        (1, "export", json!({ "drive": "A", "output": "list.m3u8" })),
+        (1, "library.export", json!({ "drive": "A", "output": "list.m3u8" })),
         (2, "recordings.collect.plan", json!({ "drive": "A", "to": "recordings" })),
         (3, "store.copy", json!({ "path": "copy" })),
     ] {
@@ -374,7 +373,7 @@ fn collection_cue_edits_take_an_absolute_master_db_only() {
 fn describe_says_what_each_method_takes_and_returns() {
     let mut s = Sidecar::start();
     let all = s.call(1, "rpc.describe", json!({}))["result"].clone();
-    assert_eq!((&all["protocol"], &all["version"]), (&json!(1), &json!(env!("CARGO_PKG_VERSION"))));
+    assert_eq!((&all["protocol"], &all["version"]), (&json!(2), &json!(env!("CARGO_PKG_VERSION"))));
     let methods = all["methods"].as_array().unwrap();
     let listed = s.call(2, "initialize", json!({}))["result"]["methods"].as_array().unwrap().len();
     assert_eq!(methods.len(), listed, "initialize lists every method rpc.describe does");
@@ -403,44 +402,51 @@ fn describe_says_what_each_method_takes_and_returns() {
     assert!(s.exit().success());
 }
 
-/// The contract in docs/rpc is what `rpc --emit-schema` writes. When a method or a type changes,
-/// regenerate it: `cargo run -p locallibrary -- rpc --emit-schema apps/locallibrary/docs/rpc`
-/// (or run this test with `LOCALLIBRARY_BLESS=1`).
+/// sidecar.md's table of commands and methods has a row for every command `--help` lists (each
+/// page `man` writes for a command without subcommands) and none for a command that's gone, and
+/// names only methods the sidecar has (`rpc --emit-schema`'s list).
 #[test]
 #[cfg_attr(
     not(all(feature = "account", feature = "peers")),
-    ignore = "docs/rpc describes the default build, which has the account and peers methods"
+    ignore = "sidecar.md describes the default build, which has the account and peers commands"
 )]
-fn the_contract_in_docs_is_current() {
+fn the_command_table_in_docs_is_current() {
+    let env = Env::new();
     let dir = tempfile::tempdir().unwrap();
-    let status = Command::cargo_bin("locallibrary")
+    let (man, contract) = (dir.path().join("man"), dir.path().join("rpc"));
+    env.ok(&["man", "--output", path(&man)]);
+    env.ok(&["rpc", "--emit-schema", path(&contract)]);
+    let schema: Value = serde_json::from_str(&std::fs::read_to_string(contract.join("schema.json")).unwrap()).unwrap();
+    let methods: Vec<&str> =
+        schema["methods"].as_array().unwrap().iter().map(|m| m["name"].as_str().unwrap()).collect();
+    // Pages are named for the command's words joined by `-`: `locallibrary-drive-ls.1`.
+    let mut commands: Vec<String> = std::fs::read_dir(&man)
         .unwrap()
-        .args(["rpc", "--emit-schema"])
-        .arg(dir.path())
-        .stdout(Stdio::null())
-        .status()
-        .unwrap();
-    assert!(status.success());
-    let docs = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs/rpc");
-    let bless = std::env::var_os("LOCALLIBRARY_BLESS").is_some_and(|v| v == "1");
-    let mut stale = Vec::new();
-    for name in ["schema.json", "locallibrary.d.ts"] {
-        let made = std::fs::read_to_string(dir.path().join(name)).unwrap();
-        let kept = std::fs::read_to_string(docs.join(name)).unwrap_or_default();
-        if made != kept {
-            if bless {
-                std::fs::create_dir_all(&docs).unwrap();
-                std::fs::write(docs.join(name), made).unwrap();
-            } else {
-                stale.push(name);
-            }
-        }
-    }
+        .map(|e| e.unwrap().path())
+        .filter(|p| !std::fs::read_to_string(p).unwrap().contains(".SH SUBCOMMANDS"))
+        .map(|p| p.file_stem().unwrap().to_str().unwrap().trim_start_matches("locallibrary-").to_string())
+        .collect();
+    let docs = std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs/sidecar.md")).unwrap();
+    let table = docs.split("\n## Commands and methods\n").nth(1).expect("sidecar.md has the table");
+    let rows: Vec<(String, Vec<&str>)> = table
+        .lines()
+        .take_while(|l| !l.starts_with("## "))
+        .filter_map(|l| l.strip_prefix("| `"))
+        .map(|l| {
+            let (command, methods) = l.split_once("` | ").expect("a row is | `command` | methods |");
+            (command.replace(' ', "-"), methods.split('`').skip(1).step_by(2).collect())
+        })
+        .collect();
+    let listed: Vec<&str> = rows.iter().map(|(c, _)| c.as_str()).collect();
+    let gone: Vec<&str> = listed.iter().copied().filter(|c| !commands.iter().any(|k| k == c)).collect();
+    commands.retain(|c| !listed.contains(&c.as_str()));
+    commands.sort();
+    let unknown: Vec<&str> =
+        rows.iter().flat_map(|(_, m)| m.iter().copied()).filter(|m| !methods.contains(m)).collect();
     assert!(
-        stale.is_empty(),
-        "docs/rpc/{stale:?} is out of date: the RPC contract changed. Regenerate it with \
-         `cargo run -p locallibrary -- rpc --emit-schema apps/locallibrary/docs/rpc` \
-         (or LOCALLIBRARY_BLESS=1 cargo test)"
+        commands.is_empty() && gone.is_empty() && unknown.is_empty(),
+        "docs/sidecar.md's table of commands and methods is out of date. Missing commands: {commands:?}. \
+         Commands that are gone: {gone:?}. Methods the sidecar doesn't have: {unknown:?}"
     );
 }
 
@@ -475,7 +481,7 @@ fn sigterm_cancels_running_requests_then_exits() {
     s.send(1, "$/test.wait", json!({ "ms": 600_000 }));
     // An answer means the signal handler is in place and request 1 is running.
     assert_eq!(s.call(2, "jobs.list", json!({}))["result"][0]["id"], 1);
-    let kill = Command::new("kill").args(["-TERM", &s.child.id().to_string()]).status().unwrap();
+    let kill = std::process::Command::new("kill").args(["-TERM", &s.child.id().to_string()]).status().unwrap();
     assert!(kill.success());
     assert_eq!(kind(&s.reply_to(1)), "cancelled");
     assert_eq!(s.exit().code(), Some(128 + 15));
@@ -1148,6 +1154,8 @@ fn old_method_names_are_not_found() {
         "drive.reidentify",
         "drive.rename",
         "drive.restore",
+        "drive.restore.plan",
+        "drive.restore.apply",
         "drive.sets",
         "edits.clear",
         "firmware.remove",

@@ -1,0 +1,15 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "check",
+      "description": "With locallibrary's check before a set and doctor (`check/run`)."
+    },
+    {
+      "type": "string",
+      "const": "apply",
+      "description": "Before a plan is applied (`plan/check`): a guard."
+    }
+  ],
+  "description": "When a check runs."
+}

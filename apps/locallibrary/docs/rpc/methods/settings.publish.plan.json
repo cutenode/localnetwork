@@ -1,0 +1,21 @@
+{
+  "name": "settings.publish.plan",
+  "kind": "plan",
+  "pair": "settings.publish.apply",
+  "operation": "settings.publish",
+  "long_running": false,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/WriteOptions"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/PublishPlan"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

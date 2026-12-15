@@ -1,0 +1,21 @@
+{
+  "name": "collection.export.plan",
+  "kind": "plan",
+  "pair": "collection.export.apply",
+  "operation": "collection.export",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/CollectionExportRequest"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/CollectionExportPlan"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

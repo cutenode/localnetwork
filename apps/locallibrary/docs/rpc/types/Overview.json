@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "properties": {
+    "heights": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "format": "uint8",
+        "minimum": 0,
+        "maximum": 255
+      }
+    },
+    "colors": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "heights",
+    "colors"
+  ]
+}

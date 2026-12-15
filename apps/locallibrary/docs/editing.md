@@ -71,7 +71,7 @@ locallibrary playlist rename Home "Archive/Friday" "Friday, 10 October"
 locallibrary playlist delete Home "Sam" --with-tracks   # a guest's merged crate, and the tracks only it used
 locallibrary playlist unfiled Home                   # tracks in no playlist, so players can find them
 locallibrary playlist import Home spotify.csv --into "From Spotify"
-locallibrary track set Home --filter "bpm:>=128 genre:techno" --rating 5 --colour red
+locallibrary track set Home --filter "bpm:>=128 genre:techno" --rating 5 --color red
 locallibrary track set Home --track 12 --bpm 126.5 --isrc GBDUW0000059 --release-date 2019-05-01
 locallibrary track fetch Home --playlist "Sets/2026/Friday"  # details missing, found on MusicBrainz
 locallibrary track rm Home --filter "is:unfiled plays:0" --dry-run
@@ -232,7 +232,7 @@ own collection. Two ways to keep edits:
 ```bash
 locallibrary edits list           # every edit made to the library (.locallibrary/edits.json on its drives)
 locallibrary edits replay Home   # make them again after an export; edits that no longer apply are skipped
-locallibrary xml --only "Sets/2026" -o sets.xml   # or take playlists back into rekordbox
+locallibrary playlist export Home "Sets/2026" --format rekordbox -o sets.xml   # or take playlists back into rekordbox
 ```
 
 `locallibrary refresh` makes the edits again along with the rest an export replaces, see [After
@@ -264,13 +264,13 @@ app's sidecar) before editing a drive this version has edited.
 
 ```bash
 locallibrary drive restore Home --playlist "Sets/2026/Friday"              # from the newest snapshot that has it
-locallibrary drive restore Home --playlist "Sets/2026" --snapshot 3f9a2c   # a whole folder, from that snapshot
-locallibrary drive restore REKORDBOX --playlist "Friday" --backup 20261004T165600.123Z --dry-run
+locallibrary drive restore Home --playlist "Sets/2026" --from 3f9a2c   # a whole folder, from that snapshot
+locallibrary drive restore REKORDBOX --playlist "Friday" --from 20261004T165600.123Z --dry-run   # as it was before that change
 ```
 
 `drive restore --playlist` takes one playlist, or a folder and everything in it, as a stored
-snapshot (`pull` keeps them) or one of the drive's backups has it, without touching the rest of the
-library. Without `--snapshot` or `--backup` it uses the newest snapshot of the drive's library that
+snapshot (`pull` keeps them) or the drive before one of its changes (`undo --list` gives their ids)
+has it, without touching the rest of the library. Without `--from` it uses the newest snapshot of the drive's library that
 has the playlist. It's an ordinary playlist edit: shown first, backed up, recorded for `edits
 replay`, and taken back by `undo`. A playlist only OneLibrary had (a CDJ-3000X makes its
 playlists there alone) is found there too, and comes back into both databases. Missing playlists
@@ -385,10 +385,10 @@ in the drive's journal, so `edits replay` makes them again after rekordbox expor
 
 ```bash
 locallibrary cues Home --track 12                      # hot cues, memory cues and loops
-locallibrary cues set Home --track 12 --hot B --at 1:02.5 --loop 8 --name Drop --colour red
+locallibrary cues set Home --track 12 --hot B --at 1:02.5 --loop 8 --name Drop --color red
 locallibrary cues set Home --track 12 --memory --beat 129   # on the beat grid (--snap moves a time to the nearest beat)
 locallibrary cues rename Home --track 12 --hot B "Big drop"
-locallibrary cues colour Home --track 12 --memory-beat 129 aqua
+locallibrary cues color Home --track 12 --memory-beat 129 aqua
 locallibrary cues rm Home --track 12 --hot B           # or --memory-at 1:00, --all
 locallibrary cues copy Home --from 12 --to 40          # e.g. onto a duplicate
 locallibrary cues auto Home --playlist New --style rekordbox   # placed from the grid and phrases
@@ -441,7 +441,7 @@ the seek index rekordbox stored for VBR MP3s. For your computer's collection, `a
 "Reload Tag" in rekordbox, so every future export carries the art. `art embed` lists the files it
 will rewrite and asks first, and keeps a copy of each file as it was in the store
 (`embed-backups/`, the last 5 embeds, counted in `store info`): `art unembed` puts them back,
-each one only if it hasn't changed since (`--list` shows the embeds kept, `--backup ID` picks
+each one only if it hasn't changed since (`undo --list` shows the embeds kept, `--from ID` picks
 one). `art set` is an edit like the others: it shows its plan and asks first, the drive is backed
 up before it's written, and it's recorded with the picture kept on the drive
 (`.locallibrary/artwork/`, the 240×240 JPEG, named by its hash), so `edits replay` sets it again
@@ -479,7 +479,7 @@ A clean's backup holds only the databases: every export brings the samples back,
 after each `refresh` would only fill the drive, and a drive too full to copy them can still be
 cleaned. `locallibrary undo` can't restore those files. It brings the tracks and their playlist
 entries back without them, says which, and they stay that way until rekordbox's next export or
-another `clean`. `drive backups` counts the files a backup left out. `edits replay` leaves them
+another `clean`. `undo --list` counts the files a backup left out. `edits replay` leaves them
 out too, but a clean an earlier version recorded is replayed as it was made, files backed up.
 
 ## Convert

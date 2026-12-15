@@ -2,7 +2,7 @@
 # to break one file at a time.
 package fixtures
 
-passed_if := "always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || (needs.changes.outputs.run == 'true' && contains(needs.*.result, 'skipped')))"
+passed_if := "!cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || (needs.changes.outputs.run == 'true' && contains(needs.*.result, 'skipped')))"
 
 passed_step := {"run": "exit 1"}
 
@@ -142,7 +142,6 @@ repo := [
 	{"path": "lexicons/computer/localnetwork/tool/record.json", "contents": {"id": "computer.localnetwork.tool.record"}},
 	{"path": "lexicons/computer/localnetwork/toolPublishing.json", "contents": {"id": "computer.localnetwork.toolPublishing"}},
 	{"path": "lexicons/computer/localnetwork/dj/set.json", "contents": {"id": "computer.localnetwork.dj.set"}},
-	{"path": "lexicons/community/lexicon/location/address.json", "contents": {"id": "community.lexicon.location.address"}},
 	{"path": "lexicons/network.json", "contents": {"version": 2, "lexicons": ["community.lexicon.calendar.event"]}},
 	{"path": "/scratch/reads.json", "contents": {"reads": [
 		{"from": "crates/x/src/lib.rs", "path": "lexicons/computer/localnetwork/dj/set.json"},

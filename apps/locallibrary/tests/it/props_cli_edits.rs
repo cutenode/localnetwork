@@ -190,7 +190,9 @@ pub fn plan_is_printed(p: &Value, out: &str, said: &str) {
 /// Every playlist and folder on `drive`, by path.
 fn playlist_paths(fx: &Env, drive: &str) -> BTreeSet<String> {
     let r = fx.run(&["--json", "playlist", "ls", drive]);
-    let Ok(Value::Array(list)) = serde_json::from_str::<Value>(&r.out) else { return BTreeSet::new() };
+    let Some(Value::Array(list)) = serde_json::from_str::<Value>(&r.out).ok().map(|mut v| v["result"].take()) else {
+        return BTreeSet::new();
+    };
     let by_id = |id: &Value| list.iter().find(|p| p["id"] == *id);
     list.iter()
         .map(|p| {
@@ -270,7 +272,7 @@ const EDITS: &[&[&str]] = &[
     &["undo", "@d"],
     &["undo", "@d", "--force"],
     &["drive", "restore", "@d", "--playlist", "@p"],
-    &["drive", "restore", "@d", "--playlist", "@p", "--backup", "@backup"],
+    &["drive", "restore", "@d", "--playlist", "@p", "--from", "@backup"],
     &["plays", "lists", "@d", "HISTORY 001", "--delete"],
     &["plays", "lists", "@d", "--delete", "--force"],
     &["cues", "set", "@d", "--track", "@t", "--hot", "B", "--at", "1.5", "--name", "Drop", "--colour", "red"],
@@ -308,14 +310,11 @@ fn fill(tc: &TestCase, fx: &Env, d: &Drive, words: &[&str]) -> Vec<String> {
             "@p" => pick(d.playlists),
             "@n" => pick(&names),
             "Folder/@n" => format!("Folder/{}", pick(&names)),
-            // The drive's newest backup, if it has one.
+            // The drive's newest change kept, if it has one.
             "@backup" => {
-                let backups = fx.json(&["drive", "backups", d.name]);
-                let newest = backups["backups"]
-                    .as_array()
-                    .and_then(|b| b.first())
-                    .or_else(|| backups.as_array().and_then(|b| b.first()));
-                newest.and_then(|b| b["id"].as_str()).unwrap_or("none").to_string()
+                let kept = fx.json(&["undo", "--list", d.name]);
+                let newest = kept["changes"].as_array().and_then(|c| c.first());
+                newest.and_then(|c| c["id"].as_str()).unwrap_or("none").to_string()
             }
             "@list" => path(&fx.home(&pick(&["list.txt", "list.m3u8", "nothing.txt"]))).to_string(),
             w => w.to_string(),
@@ -481,7 +480,7 @@ fn prop_edits_print_their_plan_and_do_what_it_says(tc: TestCase) {
                 for t in p["tracks"].as_array().unwrap() {
                     let id = t["track"]["id"].to_string();
                     let now = fx.json(&["cues", "list", d.name, "--track", &id]);
-                    assert_eq!(now[0]["cues"], t["after"], "track {id}\n{said}");
+                    assert_eq!(now["result"][0]["cues"], t["after"], "track {id}\n{said}");
                 }
             }
             if p["operation"] == "tags" {

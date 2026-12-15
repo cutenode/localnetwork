@@ -1,0 +1,80 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "written": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Edits written now, whole or in part (see `held`).",
+      "default": 0
+    },
+    "tracks": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Tracks whose cues were written now.",
+      "default": 0
+    },
+    "waiting": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Edits still waiting to be written, held ones included.",
+      "default": 0
+    },
+    "why": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Why they're waiting."
+    },
+    "held": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Each track held back and not written, as `edit on track: why`."
+    },
+    "count": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "prefixItems": [
+        {
+          "type": "integer",
+          "format": "int64"
+        },
+        {
+          "type": "integer",
+          "format": "int64"
+        }
+      ],
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "`localUpdateCount` before and after the write."
+    },
+    "backup": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The backup taken right before it."
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Tracks an undo left as they are."
+    }
+  },
+  "required": [
+    "written",
+    "tracks",
+    "waiting"
+  ],
+  "description": "What came of writing the collection."
+}

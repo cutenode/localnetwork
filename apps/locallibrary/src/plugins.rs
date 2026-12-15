@@ -22,6 +22,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use clap::{CommandFactory, ValueEnum};
 use indexmap::IndexMap;
 use locallibrary::api::RpcFailure;
+use locallibrary::error::Reason;
 use locallibrary::mix::report::ShownField;
 use locallibrary::plugin::{
     Access, AccessQuestion, AskAccess, Launch, Log, Options, PluginSpec, Plugins, Reads, RecordWrite,
@@ -118,7 +119,7 @@ fn loaded() -> Result<&'static Loaded> {
 }
 
 /// The plugins, if they've been checked and weren't refused: none while they're being checked,
-/// which reads the command line (whose `export --format` takes their formats).
+/// which reads the command line (whose `library export --format` takes their formats).
 pub fn checked() -> Option<&'static Plugins> {
     LOADED.get()?.as_ref().ok().map(|l| &l.plugins)
 }
@@ -145,6 +146,8 @@ pub fn dev() -> Vec<&'static Manifest> {
 /// then, since theirs would be missing from the command line.
 pub fn dev_loaded() -> Result<()> {
     if !dev_values().0.is_empty() {
+        // A value that can't be read is said with its reason, which the load's cached error loses.
+        dev_plugins()?;
         host()?;
     }
     Ok(())
@@ -180,11 +183,39 @@ fn dev_given() -> Result<Vec<Vec<PathBuf>>> {
             return Err(Error::Invalid(format!(
                 "{from} {}: give each plugin's manifest and the program to run it with, as MANIFEST{SEPARATOR}PROGRAM",
                 value.to_string_lossy()
-            )));
+            ))
+            .because(Reason::Syntax));
         }
         given.push(paths);
     }
     Ok(given)
+}
+
+/// Each plugin given for this run: its manifest file, the manifest, and the program to start it
+/// with, read from [`dev_given`].
+fn dev_plugins() -> Result<Vec<(PathBuf, Manifest, PathBuf)>> {
+    let mut plugins = Vec::new();
+    for paths in dev_given()? {
+        let mut paths = paths.into_iter();
+        while let Some(file) = paths.next() {
+            let m = dev_manifest(&file)?;
+            // An account plugin is its manifest alone (ADR 0001), never started: what follows it is
+            // the next manifest.
+            let program = match m.is_account_plugin() {
+                true => PathBuf::new(),
+                false => dev_program(&paths.next().ok_or_else(|| {
+                    Error::Invalid(format!(
+                        "the {} plugin in {} runs a program: give it after the manifest, as MANIFEST{SEPARATOR}PROGRAM",
+                        m.id,
+                        file.display()
+                    ))
+                    .because(Reason::Syntax)
+                })?),
+            };
+            plugins.push((file, m, program));
+        }
+    }
+    Ok(plugins)
 }
 
 /// The program given for a plugin locallibrary doesn't ship, as it's started: a path with a folder
@@ -250,26 +281,10 @@ fn load() -> Result<Loaded> {
         all.push((spec, how));
     }
     let (mut given, mut dev_specs) = (Vec::new(), Vec::new());
-    for paths in dev_given()? {
-        let mut paths = paths.into_iter();
-        while let Some(file) = paths.next() {
-            let m = dev_manifest(&file)?;
-            // An account plugin is its manifest alone (ADR 0001), never started: what follows it is
-            // the next manifest.
-            let program = match m.is_account_plugin() {
-                true => PathBuf::new(),
-                false => dev_program(&paths.next().ok_or_else(|| {
-                    Error::Invalid(format!(
-                        "the {} plugin in {} runs a program: give it after the manifest, as MANIFEST{SEPARATOR}PROGRAM",
-                        m.id,
-                        file.display()
-                    ))
-                })?),
-            };
-            let launch = Launch { program, args: Vec::new(), env_remove: env_remove.clone() };
-            dev_specs.push(PluginSpec::third_party(m, launch)?);
-            given.push(file);
-        }
+    for (file, m, program) in dev_plugins()? {
+        let launch = Launch { program, args: Vec::new(), env_remove: env_remove.clone() };
+        dev_specs.push(PluginSpec::third_party(m, launch)?);
+        given.push(file);
     }
     let manifests = all.iter().map(|(s, _)| &s.manifest).chain(dev_specs.iter().map(|s| &s.manifest));
     let mut clashes = check(&manifests.collect::<Vec<_>>(), !dev_specs.is_empty());
@@ -374,8 +389,8 @@ pub(crate) fn exe() -> std::io::Result<PathBuf> {
     })
 }
 
-/// A name a plugin adds where it must be its alone (the command line, `export --format`, `import
-/// --format`): whose it is ("the echo plugin's command") and what it is ("the echo plugin's
+/// A name a plugin adds where it must be its alone (the command line, `library export --format`,
+/// `library import --format`): whose it is ("the echo plugin's command") and what it is ("the echo plugin's
 /// command \"say\"").
 type Claim = (String, String);
 
@@ -383,6 +398,7 @@ type Claim = (String, String);
 /// be told from locallibrary's own, or from another plugin's. That's an id or a place on the
 /// command line (`cli`) named like a command there (one of locallibrary's, or another plugin's id
 /// or command), a place in something that isn't one of locallibrary's groups of commands, an id
+/// that's `export` or `import` (a verb at the top level, see [`crate::help::IO_VERBS`]), an id
 /// that's a namespace of the sidecar's methods (its plans would be named like theirs,
 /// `sync.group`), a command and an operation of one name, a param named like a flag its command
 /// has anyway, and an export format (or an import format) named like another, or like one of
@@ -442,6 +458,12 @@ fn check(manifests: &[&Manifest], dev: bool) -> Vec<Option<String>> {
         }
         let (mut places, mut exports, mut imports) = (IndexMap::new(), IndexMap::new(), IndexMap::new());
         claim(&mut places, &top, id, format!("the {id} plugin"), format!("the {id} plugin's id"))?;
+        // Its commands are `locallibrary <id> <name>`: a verb there would be a top-level writer.
+        if crate::help::IO_VERBS.contains(&id.as_str()) {
+            return Err(format!(
+                "the {id} plugin's id is a verb, which would be a command of its own: what goes out or comes in is a noun's, like \"playlist {id}\""
+            ));
+        }
         let commands = m.contributes.commands.iter().filter_map(|c| c.cli.as_deref());
         for place in commands.chain(m.contributes.operations.iter().filter_map(|o| o.cli.as_deref())) {
             if let Some((group, _)) = place.split_once(' ')

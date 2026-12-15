@@ -1,8 +1,9 @@
 [package]
 name = "locallibrary-core"
 description = "Store, sync, compare, merge and configure rekordbox USB library exports"
-# Not on crates.io: it's built on the vendored rekordbox-pdb, which isn't published either, and it
-# carries the test plugin below. The loclib-* crates are its parts that can be.
+# Not on crates.io: its build reads the repository's flags/catalog/ (build.rs) and it takes the
+# repository's lexicons/ in with include_str!, neither of which a package carries, and it has the
+# test plugin below as a binary. The loclib-* crates (loclib-pdb among them) are its parts that can be.
 publish = false
 version.workspace = true
 edition.workspace = true
@@ -39,6 +40,7 @@ account = [
     "dep:jacquard-api",
     "dep:jacquard-identity",
     "dep:jacquard-oauth",
+    "dep:serde_ipld_dagcbor",
     "dep:unicode-segmentation",
 ]
 # Fetching snapshots from another computer's store (`store serve`, `store fetch`): iroh's
@@ -47,7 +49,7 @@ account = [
 peers = ["dep:iroh", "dep:iroh-tickets"]
 
 [dependencies]
-rekordbox-pdb.workspace = true
+loclib-pdb.workspace = true
 blake3.workspace = true
 chrono.workspace = true
 directories.workspace = true
@@ -98,6 +100,9 @@ loclib-transcode = { workspace = true, features = ["schemars"] }
 iroh = { version = "1.3", optional = true }
 iroh-tickets = { version = "1", optional = true }
 unicode-segmentation = { version = "1.13.3", optional = true }
+# DAG-CBOR, to work out the CID of a Lexicon document fetched from the network and compare it with
+# the one lexicons/network.json pins (jacquard's own dependency, so nothing new is built).
+serde_ipld_dagcbor = { version = "0.6.4", optional = true }
 # The plugin protocol the plugin host speaks (`plugin`).
 loclib-plugin.workspace = true
 # How a URL's query spells a plugin's secret, to leave that out of what the plugin is told too.

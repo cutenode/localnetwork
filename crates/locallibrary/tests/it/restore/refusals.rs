@@ -88,7 +88,7 @@ fn a_backup_whose_audio_is_gone_is_put_back_only_when_forced() {
 }
 
 fn restore(drive: &Path, playlist: &str) -> PlaylistRestoreRequest {
-    PlaylistRestoreRequest { drive: path(drive), playlist: playlist.into(), snapshot: None, backup: None }
+    PlaylistRestoreRequest { drive: path(drive), playlist: playlist.into(), from: None }
 }
 
 /// A restore must name what to restore and at most one source, for a drive the store can place;
@@ -103,17 +103,14 @@ fn a_playlist_restore_must_say_what_and_from_where() {
     };
 
     assert!(plan(&restore(&main, " / ")).to_string().contains("give the playlist or folder"));
-    let both = PlaylistRestoreRequest {
-        snapshot: Some("abcd".into()),
-        backup: Some("efgh".into()),
-        ..restore(&main, "Friday")
-    };
-    assert!(plan(&both).to_string().contains("not both"));
+    // Neither a change on the drive nor a snapshot.
+    let nowhere = PlaylistRestoreRequest { from: Some("efgh".into()), ..restore(&main, "Friday") };
+    assert!(matches!(plan(&nowhere).inner(), Error::NotFound(_)), "{}", plan(&nowhere));
     assert!(plan(&restore(&main, "Friday")).to_string().contains("isn't linked to a library in the store"));
 
     api::pull(&store, &api::PullRequest { drive: path(&main), ..Default::default() }, &Ctx::silent()).unwrap();
     let err = plan(&restore(&main, "Friday"));
     assert!(matches!(err.inner(), Error::NotFound(m) if m.contains("in any snapshot of \"Main\"")), "{err}");
     let offered: Vec<Option<String>> = err.detail().actions.into_iter().map(|a| a.method).collect();
-    assert_eq!(offered, [Some("drive.backups".to_string())]);
+    assert_eq!(offered, [Some("undo.list".to_string())]);
 }

@@ -1,7 +1,8 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { SHARED } from './vite.config.ts';
+import type { TestProjectInlineConfiguration } from 'vitest/config';
+import config, { SHARED } from './vite.config.ts';
 
 const LIB = join(import.meta.dirname, 'src/lib');
 
@@ -20,4 +21,16 @@ it('reads Windows paths and the queries Vite adds to a module', () => {
 	expect(SHARED.test('C:\\app\\src\\lib\\components\\Follow.page-only.svelte?svelte&type=style&lang.css')).toBe(false);
 	expect(SHARED.test('C:\\app\\src\\lib\\components\\tools\\Card.svelte')).toBe(false);
 	expect(SHARED.test('C:\\app\\src\\lib\\components\\Card.svelte')).toBe(true);
+});
+
+it("bundles every browser test project's dependencies from a fresh scan of its tests", () => {
+	const browserProjects = (config.test?.projects ?? []).filter(
+		(project): project is TestProjectInlineConfiguration =>
+			project instanceof Object && 'test' in project && !!project.test?.browser?.enabled
+	);
+
+	expect(browserProjects.length).toBeGreaterThan(0);
+	expect(
+		browserProjects.filter((project) => !project.optimizeDeps?.force).map((project) => project.test?.name)
+	).toEqual([]);
 });

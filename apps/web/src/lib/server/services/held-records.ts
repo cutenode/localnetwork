@@ -207,7 +207,7 @@ export class HeldRecords {
 		if (kind === 'request') {
 			const kept = await db
 				.updateTable('request')
-				.set({ record: sql<string>`json_remove(record, '$.profile', '$.details', '$.claim', '$.message')`, deletedAt })
+				.set({ record: sql<string>`json_remove(record, '$.claim', '$.message')`, deletedAt })
 				.where('uri', '=', uri)
 				.where('status', 'not in', ['pending', 'changes_requested'])
 				.executeTakeFirst();

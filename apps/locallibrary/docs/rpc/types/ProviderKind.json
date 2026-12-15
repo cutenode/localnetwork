@@ -1,0 +1,15 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "artwork",
+      "description": "Cover art: an image."
+    },
+    {
+      "type": "string",
+      "const": "metadata",
+      "description": "Tags: a title, an artist, an album..."
+    }
+  ],
+  "description": "What a provider finds for a track."
+}

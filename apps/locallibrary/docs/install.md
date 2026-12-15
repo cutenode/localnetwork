@@ -2,8 +2,8 @@
 
 ## Install
 
-There hasn't been a release yet (see [Releasing](../CONTRIBUTING.md#releasing)), so for now you
-build it from source, with Rust 1.91 or newer:
+There's no ready-made download yet (see [Releasing](../CONTRIBUTING.md#releasing)), so for now
+you build it from source, with Rust 1.91 or newer:
 
 ```bash
 git clone https://github.com/cutenode/localnetwork.git
@@ -18,11 +18,11 @@ off:
 
 - `account`: the Atmosphere account and publishing to it (`account`, `profile publish`, `sets
   publish`, `settings publish`, `settings import --from-handle` and `--from-account`, posting
-  with `bug`, the player's sign-in, and the sidecar's `account.*` and `*.publish.*` methods). The
-  AT Protocol sign-in and identity clients and their DNS lookups are for this alone, about 40 of
-  the 600 crates the command builds; the HTTP client, async runtime, TLS and keychain are built
-  either way, for plugins. Without it the profile and its document are still made, just not
-  published, and `bug` opens GitHub's bug report form.
+  with `bug`, the player's sign-in, and the sidecar's `account.*`, `*.publish.*` and
+  `*.unpublish.*` methods). The AT Protocol sign-in and identity clients and their DNS lookups are
+  for this alone, about 40 of the 600 crates the command builds; the HTTP client, async runtime,
+  TLS and keychain are built either way, for plugins. Without it the profile and its document are
+  still made, just not published, and `bug` opens GitHub's bug report form.
 - `tui`: the player (`locallibrary tui`, and `locallibrary` on its own in a terminal).
 - `playback`: the player's audio output, and with it ALSA on Linux. Without it the player
   browses, edits and shows waveforms, but has no output to play through.
@@ -39,29 +39,6 @@ cargo install --path localnetwork/apps/locallibrary --locked --no-default-featur
 ```
 
 The library (`crates/locallibrary` at the repository root) has the `account` and `peers` features too, on by default.
-
-### Once there's a release
-
-Each [GitHub Release](https://github.com/cutenode/localnetwork/releases) will have `locallibrary` for
-macOS (Apple silicon and Intel), Linux (x86_64) and Windows (x86_64), and installers for it. The
-Linux and Windows builds are experimental and untested on hardware (see [Platforms](#platforms)).
-
-```bash
-# macOS and Linux
-curl --proto '=https' --tlsv1.2 -LsSf https://github.com/cutenode/localnetwork/releases/latest/download/locallibrary-installer.sh | sh
-
-# Homebrew
-brew install cutenode/tap/locallibrary
-```
-
-```powershell
-# Windows
-powershell -ExecutionPolicy Bypass -c "irm https://github.com/cutenode/localnetwork/releases/latest/download/locallibrary-installer.ps1 | iex"
-```
-
-The shell and PowerShell installers put `locallibrary` in `~/.cargo/bin` (`%USERPROFILE%\.cargo\bin`
-on Windows). The Linux build needs glibc 2.35 or newer (Ubuntu 22.04, Debian 12) and ALSA's library
-(`libasound2`, which desktops already have) for the player's audio.
 
 ### Shell completion and man pages
 
@@ -135,7 +112,7 @@ hardware**. CI runs the tests on both, and clippy for Windows, on every pull req
 locallibrary. Most commands only read and write files, and are
 written to work the same on all three. The commands that drive the operating system's own disk tools
 have only been tried on a real drive on macOS: `drive format` (with `--check-capacity` too, and `provision --format`),
-`drive fsck`, `eject` (and `--eject` on `sync`, `library push` and `provision`, and `prep`) and
+`drive fsck`, `eject` (and `--eject` on `sync`, `export push` and `provision`, and `prep`) and
 `drive rename --label`. On Linux and Windows the weekly disk-image tests format and eject a disk
 image (`.github/workflows/locallibrary-scheduled.yml`), and nothing runs `drive fsck` or
 `drive rename --label` there, so their plans carry a warning (the sidecar and the terminal

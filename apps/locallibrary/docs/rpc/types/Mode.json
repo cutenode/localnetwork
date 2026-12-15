@@ -1,0 +1,15 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "headless",
+      "description": "Answers any JSON, shown as it is (`--json`) or not at all."
+    },
+    {
+      "type": "string",
+      "const": "view",
+      "description": "Answers a [`crate::View`]."
+    }
+  ],
+  "description": "What a command answers."
+}

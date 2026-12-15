@@ -4,3 +4,10 @@
 # properties CI passes. Local runs leave it out too, so they fail on what CI fails on.
 [profiles.development]
 suppress_health_check = ["too_slow"]
+
+# On CI, every failing test case prints its draws and its panic as it runs. Otherwise a failure
+# that doesn't happen again when Hegel replays it ("unconfirmed failure: failed 0 of 10 replays")
+# prints neither, and says nothing of what failed. The test runner shows a test's output only
+# when it fails.
+[profiles.ci]
+verbosity = "verbose"

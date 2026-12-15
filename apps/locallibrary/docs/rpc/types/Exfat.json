@@ -1,0 +1,28 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "no",
+      "description": "It doesn't."
+    },
+    {
+      "type": "string",
+      "const": "yes",
+      "description": "It does, with any firmware."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "firmware": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "firmware"
+      ],
+      "additionalProperties": false,
+      "description": "With this firmware version or later."
+    }
+  ],
+  "description": "Whether a model reads exFAT."
+}
