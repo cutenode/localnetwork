@@ -230,23 +230,23 @@ esac
 		});
 
 		describe('for a head measured by another commit', () => {
-			const measuredBy = (path: string) => {
+			const measuredBy = (file: string) => {
 				repo();
 				mkdirSync('tools/budgets', { recursive: true });
 				writeFileSync('tools/budgets/cachegrind.sh', 'valgrind');
 				writeFileSync('tools/budgets/budgets.ts', 'check');
 				const base = commit('base');
 				fakeGh({ [base]: ['7'] }, ['7']);
-				mkdirSync(dirname(path), { recursive: true });
-				writeFileSync(path, 'changed');
+				mkdirSync(dirname(file), { recursive: true });
+				writeFileSync(file, 'changed');
 
-				return [base, commit(path)];
+				return [base, commit(file)];
 			};
 
 			it.each(['tools/budgets/cachegrind.sh', '.github/actions/release-budgets/action.yml'])(
 				'finds nothing when %s counts another way there',
-				async (path) => {
-					const [base = '', head = ''] = measuredBy(path);
+				async (file) => {
+					const [base = '', head = ''] = measuredBy(file);
 
 					expect((await run(['baseline', base, 'sizes', 'budgets', 'out', head])).lines).toEqual([
 						'found=false',
@@ -254,8 +254,8 @@ esac
 					]);
 				}
 			);
-			it.each(['tools/budgets/budgets.ts', 'src/a.rs'])('downloads as before when it changes %s', async (path) => {
-				const [base = '', head = ''] = measuredBy(path);
+			it.each(['tools/budgets/budgets.ts', 'src/a.rs'])('downloads as before when it changes %s', async (file) => {
+				const [base = '', head = ''] = measuredBy(file);
 
 				expect((await run(['baseline', base, 'sizes', 'budgets', 'out', head])).lines).toEqual([
 					'found=true',
