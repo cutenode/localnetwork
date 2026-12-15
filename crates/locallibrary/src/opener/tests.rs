@@ -199,11 +199,10 @@ fn prop_a_missing_opener_is_named(tc: hegel::TestCase) {
 }
 
 /// The link is piped into the system's clipboard program, which has to take it all and succeed;
-/// one that fails, or isn't there, is an error naming it. Only `https:` addresses are copied.
+/// one that fails is an error naming it. Only `https:` addresses are copied.
 #[cfg(unix)]
 #[test]
 fn a_link_is_piped_to_the_clipboard_program() {
-    use std::process::Command;
     let mut fake = FakeTools::new();
     // SAFETY: as above.
     unsafe { std::env::remove_var("WAYLAND_DISPLAY") };
@@ -221,8 +220,6 @@ fn a_link_is_piped_to_the_clipboard_program() {
     fake.refuse(program, args, "no display");
     let e = copy_url(url).unwrap_err().to_string();
     assert!(e.contains(program) && e.contains("exit status: 1"), "{e}");
-    let e = pipe(Command::new("no-such-clipboard-program"), url).unwrap_err();
-    assert!(e.to_string().contains("no-such-clipboard-program"), "{e}");
 
     // On Linux under Wayland, its own clipboard program.
     if !cfg!(target_os = "macos") {
@@ -235,4 +232,15 @@ fn a_link_is_piped_to_the_clipboard_program() {
         copied.unwrap();
         assert_eq!(fake.calls()[0].program, "wl-copy");
     }
+}
+
+/// Piping, as the clipboard programs are run on every system (`clip` on Windows): the program
+/// gets the text and has to succeed (`sort`, which every system has, here), and one that isn't
+/// there is an error naming it.
+#[test]
+fn text_is_piped_to_a_program_that_takes_it() {
+    use std::process::Command;
+    pipe(Command::new("sort"), "https://bsky.social/oauth/authorize?a=1").unwrap();
+    let e = pipe(Command::new("no-such-clipboard-program"), "https://bsky.social/").unwrap_err();
+    assert!(e.to_string().contains("no-such-clipboard-program"), "{e}");
 }
