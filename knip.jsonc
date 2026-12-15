@@ -62,6 +62,8 @@
 				"!src/lib/track-identity.ts!",
 				// The generated covers (LOC-1260): only their tests and stories draw them until the event page does (LOC-1300).
 				"!src/lib/cover/**!",
+				// Theme code (LOC-1515): only its tests read it until the Look editor does.
+				"!src/lib/theme/**!",
 				// Edit mode's story and test helpers.
 				"!src/lib/components/edit/EditBarFrame.svelte!",
 				"!src/lib/components/edit/EditPageHarness.svelte!"
