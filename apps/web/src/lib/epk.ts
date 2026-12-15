@@ -284,15 +284,6 @@ export type EpkGrantView = {
 /** How a grant came about, from its record or index row, where a value this app doesn't know reads as approved. */
 export const grantVia = (via: string): EpkGrantView['via'] => (via === 'auto' || via === 'invited' ? via : 'approved');
 
-/** A receipt of someone with access viewing a press kit's private part, for the people who manage it. */
-export type EpkViewReceipt = {
-	/** The audit entry recording the view. */
-	id: string;
-	viewer: AccountView;
-	epk: { uri: string; rkey: string; title: string };
-	viewedAt: string;
-};
-
 /** Where the viewer stands with a press kit's private part. */
 export type EpkAccessState =
 	| { kind: 'manager' }

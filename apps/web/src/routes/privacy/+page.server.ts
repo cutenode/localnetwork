@@ -13,7 +13,6 @@ const README = 'apps/localtoolbox/README.md';
 const localtoolboxHtml = renderMarkdown(privacySection(readme, README), localtoolbox, README);
 
 export const load: PageServerLoad = ({ locals }) => ({
-	retentionDays: locals.app.epkViews.retentionDays,
 	sessionDays: locals.app.config.sessionDays,
 	localtoolboxHtml,
 	meta: pageMeta(locals.app.config.publicUrl, {
