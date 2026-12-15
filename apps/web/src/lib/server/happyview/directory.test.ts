@@ -1811,12 +1811,13 @@ describe('city points', () => {
 		});
 
 	/**
-	 * A directory with the root's points for Potsdam, Brandenburg, and for a Neustadt in Hesse and in Saxony (at Munich's
-	 * and Hamburg's), and a stranger's point for Hamburg at Berlin's.
+	 * A directory with the root's points for Potsdam, Brandenburg, for Teltow with no region (at Potsdam's), and for a
+	 * Neustadt in Hesse and in Saxony (at Munich's and Hamburg's), and a stranger's point for Hamburg at Berlin's.
 	 */
 	async function directory() {
 		const hv = new FakeHappyView(ROOT);
 		await cityPoint(hv, ROOT, 'potsdam', BRANDENBURG);
+		await cityPoint(hv, ROOT, 'teltow', { locality: 'Teltow', country: 'DE' });
 		await cityPoint(
 			hv,
 			ROOT,
@@ -1852,20 +1853,30 @@ describe('city points', () => {
 			location: { city: 'Potsdam', region: 'Brandenburg', country: 'DE', ...BERLIN }
 		});
 		await listPerformer(hv, { name: 'Other Region', location: { city: 'Potsdam', region: 'Bavaria', country: 'DE' } });
-		// Without a region, the one city of that name in the country, but not one of two.
-		await listPerformer(hv, { name: 'No Region', location: { city: 'Potsdam', country: 'DE' } });
-		await listPerformer(hv, { name: 'Neustadt', location: { city: 'Neustadt', country: 'DE' } });
 		await listPerformer(hv, { name: 'Neustadt Hesse', location: { city: 'Neustadt', region: 'Hesse', country: 'DE' } });
+		await listPerformer(hv, { name: 'Teltow', location: { city: 'Teltow', country: 'DE' } });
 		await listPerformer(hv, { name: 'Hamburg', location: { city: 'Hamburg', country: 'DE' } });
 
 		const near = await query<PerformerPage>(hv, 'searchPerformers', { ...BERLIN, radiusKm: 700, sort: 'name' });
 
 		expect(near.performers.map((found) => [nameOf(found), distanceOf(found)])).toEqual([
 			['Neustadt Hesse', 504_416],
-			['No Region', 27_191],
 			['Own', 0],
-			['Potsdam', 27_191]
+			['Potsdam', 27_191],
+			['Teltow', 27_191]
 		]);
+	});
+
+	it('gives a city typed with no region only a point with no region', async () => {
+		const hv = await directory();
+		// Brandenburg has a Potsdam, and Hesse and Saxony a Neustadt, but neither has a point without a region.
+		await listPerformer(hv, { name: 'Potsdam', location: { city: 'Potsdam', country: 'DE' } });
+		await listPerformer(hv, { name: 'Neustadt', location: { city: 'Neustadt', country: 'DE' } });
+		await listPerformer(hv, { name: 'Teltow', location: { city: 'Teltow', country: 'DE' } });
+
+		const near = await query<PerformerPage>(hv, 'searchPerformers', { ...BERLIN, radiusKm: 700, sort: 'name' });
+
+		expect(near.performers.map((found) => [nameOf(found), distanceOf(found)])).toEqual([['Teltow', 27_191]]);
 	});
 
 	it("scores a DJ's distance from the root's point for their city", async () => {
