@@ -10,5 +10,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	// fails the counts.
 	records.catch((error) => locals.log.warn('could not list the records held for someone', { err: error }));
 
-	return { records: (await soon(records)).value };
+	return {
+		records: (await soon(records)).value,
+		sessions: await locals.app.sessions.list(viewer.did, locals.sessionToken)
+	};
 };
