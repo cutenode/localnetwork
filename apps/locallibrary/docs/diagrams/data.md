@@ -19,7 +19,7 @@ How the bytes on a drive become the library every command works with. A `combine
 
 ```mermaid
 flowchart TD
-    pdb["export.pdb"] --> reader["rekordbox-pdb"]
+    pdb["export.pdb"] --> reader["loclib-pdb"]
     one["exportLibrary.db and its WAL"] --> decrypt["Decrypt, replay the WAL's<br/>committed transactions"]
     reader --> library["Library model:<br/>tracks, playlists, history lists"]
     decrypt -->|"no export.pdb, or combined"| library
