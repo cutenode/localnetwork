@@ -25,14 +25,14 @@
       "additionalProperties": {
         "type": "string"
       },
-      "description": "Which of its fields has each role it answers (`bpm = \"bpm\"`): what the host reads for\nthat role (see [`Role`])."
+      "description": "Which of its fields has each role it answers (`\"bpm\": \"bpm\"`): what the host reads for\nthat role (see [`Role`])."
     },
     "display": {
       "type": "object",
       "additionalProperties": {
         "$ref": "#/$defs/FieldDisplay"
       },
-      "description": "How hosts show some of its fields, by field (`display.lufs = { unit = \"LUFS\" }`): in the\nplayer's columns, `track show` and the mix report."
+      "description": "How hosts show some of its fields, by field (`\"display\": { \"lufs\": { \"unit\": \"LUFS\" } }`): in the\nplayer's columns, `track show` and the mix report."
     }
   },
   "required": [
