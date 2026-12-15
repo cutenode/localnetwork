@@ -471,7 +471,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: node tools/budgets/cli.ts baseline "$(git rev-parse HEAD^1)" locallibrary_budgets budgets target/budgets-base >> "$GITHUB_OUTPUT"
+        run: node tools/budgets/cli.ts baseline "$(git rev-parse HEAD^1)" locallibrary_budgets budgets target/budgets-base HEAD >> "$GITHUB_OUTPUT"
       # A base this job measures is saved as the head is, so a rerun judges the same numbers, as in
       # release-budgets (LOC-1530).
       - if: github.event_name == 'pull_request' && steps.baseline.outputs.found != 'true'
@@ -490,8 +490,14 @@ jobs:
       # In this checkout, as a byte count includes the length of the paths it reads, with this
       # commit's scripts.
       - if: github.event_name == 'pull_request' && steps.baseline.outputs.found != 'true' && steps.measured-base.outputs.cache-hit != 'true'
+        env:
+          COUNTED: ${{ steps.baseline.outputs.counted }}
         run: |
-          echo "::notice::No run measured $(git rev-parse --short HEAD^1) or a commit before it that changed none of what this measures, so this job measures it too"
+          if [ "$COUNTED" = differently ]; then
+            echo "::notice::This commit's scripts count differently from $(git rev-parse --short HEAD^1)'s, so this job measures it with them"
+          else
+            echo "::notice::No run measured $(git rev-parse --short HEAD^1) or a commit before it that changed none of what this measures, so this job measures it too"
+          fi
           cp tools/budgets/*.sh "$RUNNER_TEMP/"
           head=$(git rev-parse HEAD)
           git checkout -q --detach HEAD^1
@@ -636,7 +642,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           BASE: ${{ steps.base.outputs.sha }}
           ARTIFACT: ${{ matrix.artifact }}
-        run: node tools/budgets/cli.ts baseline "$BASE" locallibrary_release "$ARTIFACT" target/budgets-base >> "$GITHUB_OUTPUT"
+        run: node tools/budgets/cli.ts baseline "$BASE" locallibrary_release "$ARTIFACT" target/budgets-base HEAD >> "$GITHUB_OUTPUT"
       # A base this job measures is saved as the head is, so a rerun judges the same numbers: a count
       # still moves by about 2,000 instructions between runs, which an exact Budget-Raise can't take
       # (LOC-1530). Its key covers this commit's tooling too, which measures it.
@@ -659,8 +665,13 @@ jobs:
       - if: steps.baseline.outputs.found != 'true' && steps.measured-base.outputs.cache-hit != 'true'
         env:
           BASE: ${{ steps.base.outputs.sha }}
+          COUNTED: ${{ steps.baseline.outputs.counted }}
         run: |
-          echo "::notice::No run measured ${BASE:0:9} or a commit before it that changed none of what this measures, so this job measures it too"
+          if [ "$COUNTED" = differently ]; then
+            echo "::notice::This commit's scripts count differently from ${BASE:0:9}'s, so this job measures it with them"
+          else
+            echo "::notice::No run measured ${BASE:0:9} or a commit before it that changed none of what this measures, so this job measures it too"
+          fi
           git worktree add "$RUNNER_TEMP/base" "$BASE"
       # Counted once: a base from before LOC-1187 counts its frames differently from run to run, and
       # only the head is held to counting the same twice.

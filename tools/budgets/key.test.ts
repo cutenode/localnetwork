@@ -444,6 +444,12 @@ describe('the budget jobs', () => {
 			);
 		});
 
+		it("takes a run's numbers for the base only when this commit's scripts count as the base's did", () => {
+			expect(steps.find((step) => step.id === 'baseline')?.run).toMatch(
+				/cli\.ts baseline .+ target\/budgets-base HEAD >> "\$GITHUB_OUTPUT"$/
+			);
+		});
+
 		it('judges again on a hit, and neither measures nor saves', () => {
 			const hit = ran(steps, 'pull_request', true);
 

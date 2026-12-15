@@ -35,7 +35,9 @@ on main that changed none of what the job measures (`tools/budgets/baseline.ts`,
 `ci.yml`'s paths filter for the job and lists the job's artifacts once). Merge queue groups measure
 what the `budgets` job does and run `release-budgets`, and a group's head becomes main, so a commit
 has its numbers when it lands. The artifacts keep the repository's default retention. When no run
-measured the base, the job measures it too and says so in a notice.
+measured the base, the job measures it too and says so in a notice. It does the same when the
+commit it judges counts with other scripts than the base did (`tools/budgets/*.sh` or the release
+action), so a change to how counts are made moves the base and the head alike and needs no raise.
 
 A pull request's merge commit has to sit on a base with its branch's current `tools/budgets/`
 (`tools/budgets/cli.ts current`), or the job fails before measuring: GitHub's merge commit can be
