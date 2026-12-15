@@ -145,7 +145,7 @@ describe('EpkPhotos', () => {
 
 describe('EpkForm', () => {
 	it('keeps what was entered in the rows it adds, and starts over from new values', async () => {
-		const props = { photoBase: null, editHref: '/dashboard/profile', submitLabel: 'Save changes' };
+		const props = { photoBase: null, editHref: '/@me?edit', submitLabel: 'Save changes' };
 		const { rerender } = await render(EpkForm, { ...props, values: epkFormDefaults });
 		const extraMix = page.getByRole('textbox', { name: 'Extra mix 2 name' });
 		const quote = page.getByRole('textbox', { name: 'Quote 2', exact: true });
@@ -176,7 +176,7 @@ describe('EpkForm', () => {
 	it('drops a row when asked', async () => {
 		await render(EpkForm, {
 			photoBase: null,
-			editHref: '/dashboard/profile',
+			editHref: '/@me?edit',
 			submitLabel: 'Save changes',
 			values: {
 				...epkFormDefaults,
@@ -199,7 +199,7 @@ describe('EpkForm', () => {
 	it('counts the press photo checks', async () => {
 		await render(EpkForm, {
 			photoBase: null,
-			editHref: '/dashboard/profile',
+			editHref: '/@me?edit',
 			submitLabel: 'Save changes',
 			values: epkFormDefaults
 		});
@@ -219,7 +219,7 @@ describe('EpkForm', () => {
 				extraMixes: [{ title: 'Promo', url: 'https://soundcloud.com/neon/promo', visibility: 'private' }]
 			},
 			photoBase: '/epk/did:plc:dj/3k/photos',
-			editHref: '/dashboard/profile',
+			editHref: '/@me?edit',
 			submitLabel: 'Save changes'
 		});
 
@@ -235,7 +235,7 @@ describe('EpkForm', () => {
 		await expect.element(page.getByRole('radio', { name: 'On request' }).nth(2)).toBeChecked();
 		await expect
 			.element(page.getByRole('link', { name: 'Add some to your page' }))
-			.toHaveAttribute('href', '/dashboard/profile');
+			.toHaveAttribute('href', '/@me?edit');
 		await expect
 			.element(page.getByRole('listitem').filter({ hasText: 'Every photo credited' }))
 			.not.toHaveClass(/text-good/);
@@ -248,7 +248,7 @@ describe('EpkForm', () => {
 				mixes: [{ title: 'Halle Nord closing', url: 'https://soundcloud.com/neon/halle-nord', visibility: 'public' }]
 			},
 			photoBase: null,
-			editHref: '/dashboard/profile',
+			editHref: '/@me?edit',
 			submitLabel: 'Save changes'
 		});
 		const mix = page.getByRole('group', { name: 'Who can play Halle Nord closing' });
@@ -276,7 +276,7 @@ describe('EpkForm', () => {
 				photos: [photo('bafywide', 4500, 3000), photo('bafytall', 3000, 4500), photo('bafysquare', 3000, 3000)]
 			},
 			photoBase: null,
-			editHref: '/dashboard/profile',
+			editHref: '/@me?edit',
 			submitLabel: 'Save changes'
 		});
 		const checks = page.getByRole('list', { name: 'Press photo checklist' }).getByRole('listitem');
@@ -291,7 +291,7 @@ describe('EpkForm', () => {
 		await render(EpkForm, {
 			values: { ...epkFormDefaults, photos: [{ cid: 'bafyold', alt: 'Old flyer', credit: '', visibility: 'public' }] },
 			photoBase: '/epk/did:plc:dj/3k/photos',
-			editHref: '/dashboard/profile',
+			editHref: '/@me?edit',
 			submitLabel: 'Save changes'
 		});
 		const photo = page.getByRole('group', { name: 'Who sees photo 1' });
@@ -305,7 +305,7 @@ describe('EpkForm', () => {
 		const mix = { title: 'Halle Nord closing', url: 'https://soundcloud.com/neon/halle-nord' };
 		const wide = { cid: 'bafywide', alt: 'Wide', credit: 'Mara', visibility: 'public' as const };
 		const tall = { cid: 'bafytall', alt: 'Tall', credit: 'Mara', visibility: 'private' as const };
-		const props = { photoBase: null, editHref: '/dashboard/profile', submitLabel: 'Save changes' };
+		const props = { photoBase: null, editHref: '/@me?edit', submitLabel: 'Save changes' };
 
 		const { rerender } = await render(EpkForm, {
 			...props,
@@ -335,7 +335,7 @@ describe('EpkForm', () => {
 			values: epkFormDefaults,
 			action: '?/publish',
 			photoBase: null,
-			editHref: '/dashboard/profile',
+			editHref: '/@me?edit',
 			submitLabel: 'Publish',
 			actions: createRawSnippet(() => ({ render: () => '<a href="/dashboard">Cancel</a>' }))
 		});

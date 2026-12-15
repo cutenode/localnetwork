@@ -15,7 +15,7 @@ const step = (order: number, overrides: Partial<StepDefinition> = {}): StepDefin
 	order,
 	title: `Step ${order}`,
 	gets: 'Something good.',
-	href: '/dashboard/profile',
+	href: '/@me?edit',
 	done: () => false,
 	...overrides
 });

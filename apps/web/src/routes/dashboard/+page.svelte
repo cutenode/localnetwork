@@ -97,7 +97,7 @@
 		<p class="text-small text-muted">Bookings, shows and anything else show up here when they need you.</p>
 	{:else if summary.value && !summary.value.hasBookings && !count}
 		<EmptyState title="Nothing here yet" body="Bookings show up here as soon as someone writes.">
-			<div class="flex flex-wrap justify-center gap-2"><a class="btn-primary" href="/djs">Find DJs</a><a class="btn-secondary" href="/dashboard/profile">Your profile</a></div>
+			<div class="flex flex-wrap justify-center gap-2"><a class="btn-primary" href="/djs">Find DJs</a><a class="btn-secondary" href="/@me">Your profile</a></div>
 		</EmptyState>
 	{/if}
 

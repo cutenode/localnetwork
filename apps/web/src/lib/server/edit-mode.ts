@@ -68,31 +68,33 @@ export async function openEditor(
 /**
  * The body of a page's `?/save` action, the one way edit mode writes. `save` calls the page's service with the version
  * of the page the form was opened on (its hidden `cid`), so a change saved elsewhere since isn't overwritten. A saved
- * page goes back to its view. A refused one comes back as the form's values with why: the field at fault for a
- * `FieldError`, a sign-in for a `ReauthError`, and for a stale write (a `UserError` with status 409, as every service's
- * stale-write check throws) the page's `latest` values and version, which the editor sets beside what was typed.
+ * page goes back to its view, with `?saved=` and what `save` gave when the page has something to say about that save.
+ * A refused one comes back as the form's values with why: the field at fault for a `FieldError`, a sign-in for a
+ * `ReauthError`, and for a stale write (a `UserError` with status 409, as every service's stale-write check throws) the
+ * page's `latest` values and version, which the editor sets beside what was typed.
  */
 export async function savePage(
 	event: { url: URL; locals: { log: Logger } },
 	form: FormData,
-	save: (version: string) => Promise<void>,
+	save: (version: string) => Promise<string | void>,
 	latest: () => Promise<{ version: string; values: FieldValues }>
 ) {
 	const values = stringValues(form);
 
 	const result = await act(async () => {
 		try {
-			await save(text(form, 'cid', 200));
+			return { saved: (await save(text(form, 'cid', 200))) ?? null };
 		} catch (cause) {
 			if (!(cause instanceof UserError) || cause.status !== 409) throw cause;
 			event.locals.log.info('a page save met a newer version', { path: event.url.pathname });
 
 			return fail<EditRefusal>(409, { error: cause.message, values, reauth: false, conflict: await latest() });
 		}
-
-		return { saved: true };
 	}, values);
 
 	if (!('saved' in result)) return result;
-	redirect(303, editUrl(event.url, false));
+	const view = new URL(editUrl(event.url, false), event.url);
+
+	if (result.saved) view.searchParams.set('saved', result.saved);
+	redirect(303, `${view.pathname}${view.search}`);
 }

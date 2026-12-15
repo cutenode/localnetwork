@@ -28,6 +28,8 @@
           - "apps/web/src/lib/server/active-accounts.*"
           - "apps/web/src/lib/server/profile-page.*"
           - "apps/web/src/lib/server/profile-editor.*"
+          - "apps/web/src/lib/find-djs.*"
+          - "apps/web/src/routes/api/find-djs/**"
           - "apps/web/src/lib/server/performer-uri.*"
           - "apps/web/src/lib/server/locallibrary.*"
           - "apps/web/src/lib/server/shown-performer.*"

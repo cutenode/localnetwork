@@ -58,9 +58,7 @@ it("lists the sections and everything that is the viewer's own", async () => {
 	}
 
 	const yours = nav.getByRole('list', { name: 'Yours' });
-	await expect
-		.element(yours.getByRole('link', { name: 'You', exact: true }))
-		.toHaveAttribute('href', '/dashboard/profile');
+	await expect.element(yours.getByRole('link', { name: 'You', exact: true })).toHaveAttribute('href', '/@me');
 	await expect.element(nav.getByRole('link', { name: /Staff console/ })).not.toBeInTheDocument();
 	await expect.element(nav.getByRole('link', { name: 'View site' })).not.toBeInTheDocument();
 	// Without a profile the planner shows on its own; the Promoter section waits until it's turned on.

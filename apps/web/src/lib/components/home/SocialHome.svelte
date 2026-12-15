@@ -209,7 +209,7 @@
 				<div role="status" class="h-48 animate-pulse rounded-xl bg-raised" aria-label="Loading what's near you"></div>
 			{:then area}
 				{#if !area}
-					{@render note("See what's on near you", 'Set your home city and its shows land here.', '/dashboard/profile', 'Set your home city')}
+					{@render note("See what's on near you", 'Set your home city and its shows land here.', '/@me?edit#where', 'Set your home city')}
 				{:else}
 					<section aria-labelledby="near-title" class="flex flex-col gap-4">
 						<div class="flex items-end justify-between gap-2"><h2 id="near-title" class="text-heading">Near {area.place.place}</h2><a class="link text-small" href="/shows">All shows</a></div>

@@ -44,7 +44,7 @@
 		...STEPS,
 		...collect({
 			'./steps/mixes.ts': {
-				default: { order: 80, title: 'Add a mix', gets: 'Promoters hear you before they book.', href: '/dashboard/profile', flag: 'parityCanary', done: () => false }
+				default: { order: 80, title: 'Add a mix', gets: 'Promoters hear you before they book.', href: '/@me?edit', flag: 'parityCanary', done: () => false }
 			}
 		})
 	];

@@ -56,7 +56,7 @@
 </script>
 
 {#snippet calls()}
-	<Button size="lg" href="/dashboard/profile#section-performer">Get listed</Button>
+	<Button size="lg" href="/@me?edit#section-performer">Get listed</Button>
 {/snippet}
 
 <Section tone="grid" labelledby="hero-title">

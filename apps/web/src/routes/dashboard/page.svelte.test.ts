@@ -261,7 +261,7 @@ it('ticks off what a half-done profile has, and puts the checklist ahead of what
 	await expect.element(page.getByLabelText('Name')).not.toBeInTheDocument();
 	await expect
 		.element(page.getByRole('link', { name: 'Ask to be listed in Find DJs' }))
-		.toHaveAttribute('href', '/@me?edit#listing');
+		.toHaveAttribute('href', '/@me?edit#menu');
 
 	const [first, second] = [
 		page.getByRole('region', { name: 'Your checklist' }).element(),
@@ -296,7 +296,7 @@ it('gives someone with nothing yet a next step', async () => {
 
 	await expect.element(page.getByText('Nothing here yet')).toBeInTheDocument();
 	await expect.element(page.getByRole('link', { name: 'Find DJs' })).toHaveAttribute('href', '/djs');
-	await expect.element(page.getByRole('link', { name: 'Your profile' })).toHaveAttribute('href', '/dashboard/profile');
+	await expect.element(page.getByRole('link', { name: 'Your profile' })).toHaveAttribute('href', '/@me');
 });
 
 it("says when the account's server can't keep private data", async () => {

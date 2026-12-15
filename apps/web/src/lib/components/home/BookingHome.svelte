@@ -198,6 +198,6 @@
 
 <Section tone="grid" labelledby="closing-title">
 	<SectionHeader id="closing-title" align="center" title="You play out? Get on the map." lede="List yourself. A moderator reviews every listing.">
-		{#snippet actions()}<Button size="lg" href="/dashboard/profile#section-performer">Get listed</Button><Button size="lg" variant="ghost" href="/for/djs">How it works for DJs</Button>{/snippet}
+		{#snippet actions()}<Button size="lg" href="/@me?edit#section-performer">Get listed</Button><Button size="lg" variant="ghost" href="/for/djs">How it works for DJs</Button>{/snippet}
 	</SectionHeader>
 </Section>
