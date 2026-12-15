@@ -11,7 +11,7 @@ use std::sync::LazyLock;
 use ratatui::Frame;
 use ratatui::layout::{Position, Rect};
 use ratatui::text::{Line, Span, Text};
-use ratatui::widgets::{List, ListItem};
+use ratatui::widgets::{List, ListItem, ListState};
 use unicode_width::UnicodeWidthStr;
 
 use super::app::{App, Level};
@@ -335,6 +335,7 @@ pub fn draw(f: &mut Frame, app: &mut App, area: Rect) {
         // The jobs that need the Library's search or list are in the commands.
         .title_bottom(Line::styled(keys.more.as_str(), faint()).right_aligned());
     let inner = frame.inner(area);
+    turn_page(&mut app.prepare, &heights, usize::from(inner.height));
     let list = List::new(items)
         .block(frame)
         .highlight_style(theme::selected())
@@ -348,6 +349,20 @@ pub fn draw(f: &mut Frame, app: &mut App, area: Rect) {
         let y = inner.y.saturating_add(u16::try_from(above).ok()?);
         (y < inner.bottom()).then_some(Position { x: inner.x, y })
     });
+}
+
+/// Brings the step selected into view a page at a time: down past the list's bottom it comes in
+/// at the top, up past its top at the bottom. ratatui's list scrolls only as far as the step, which
+/// keeps each step after the first on the same screen line, so the hidden cursor stays in the same
+/// cell and VoiceOver in Terminal, which reads a line when the cursor moves to it, says nothing.
+fn turn_page(state: &mut ListState, heights: &[usize], room: usize) {
+    let Some(i) = state.selected().filter(|&i| i < heights.len()) else { return };
+    let height = |from: usize| heights[from..=i].iter().sum::<usize>();
+    if i < state.offset() {
+        *state.offset_mut() = (0..i).find(|&top| height(top) <= room).unwrap_or(i);
+    } else if height(state.offset()) > room {
+        *state.offset_mut() = i;
+    }
 }
 
 #[cfg(test)]

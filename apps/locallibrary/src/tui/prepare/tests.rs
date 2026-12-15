@@ -383,6 +383,30 @@ fn the_cursor_is_on_the_step_selected() {
     }
 }
 
+/// Each step selected, down the list and back up at 80x24, where it scrolls, moves the terminal's
+/// cursor: VoiceOver in Terminal reads a line when the cursor moves to it, and scrolled only as far
+/// as the step, the list kept the cursor where it was and VoiceOver said nothing.
+#[test]
+fn each_step_selected_moves_the_cursor() {
+    let (mut app, _dir) = blank(View::Prepare);
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+    super::super::draw_frame(&mut terminal, &mut app).unwrap();
+    let mut at = terminal.backend().cursor_position();
+    let mut scrolled = false;
+    let down = std::iter::repeat_n("j", STEPS.len() - 1);
+    for key in down.chain(std::iter::repeat_n("k", STEPS.len() - 1)) {
+        let (from, offset) = (app.prepare.selected(), app.prepare.offset());
+        press(&mut app, key);
+        super::super::draw_frame(&mut terminal, &mut app).unwrap();
+        scrolled |= app.prepare.offset() != offset;
+        let now = terminal.backend().cursor_position();
+        let backend = terminal.backend();
+        assert_ne!(now, at, "{key} from {from:?} to {:?}: the cursor stayed\n{backend}", app.prepare.selected());
+        at = now;
+    }
+    assert!(scrolled, "the list never scrolled at 80x24");
+}
+
 /// Every line of every step, at any width and scrolled anywhere, is that step's to a click.
 #[hegel::test(test_cases = 60)]
 fn prop_each_line_belongs_to_its_step(tc: hegel::TestCase) {
