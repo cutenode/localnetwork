@@ -112,6 +112,19 @@
 	--container-page: 60.5rem;
 }
 
+/* Text set on a cover scales with the cover, not the screen: a share of its height, in container query units, so a wide
+   desktop cover isn't quieter than a phone's. The Style lab's 600px 3:2 cover has a 57px title and a 20px date tag, and
+   its 316px one 30px and 15px. A cover's box is an inline-size container (`@container`) and sets --cover-ratio, its
+   width over its height, when it isn't 3:2. Inline, so the ratio is read on the text itself: a variable on :root would
+   have taken the ratio there, where no cover sets one. */
+@theme inline {
+	--text-cover: clamp(1.2rem, calc(14.25cqi / (var(--cover-ratio, 1.5))), 3.8rem);
+	--text-cover--line-height: 1.2;
+	--text-cover--letter-spacing: -0.03em;
+	--text-cover--font-weight: 900;
+	--text-cover-tag: clamp(0.9375rem, calc(5.0625cqi / (var(--cover-ratio, 1.5))), 1.25rem);
+}
+
 /*
  * The same tokens with light values: printed pages (a press kit saved as PDF), a page whose root has
  * the `light` class (localtoolbox's light theme, or a website visitor who picked Light), and one whose
@@ -233,6 +246,10 @@
 	font-stretch: 125%;
 }
 @utility text-title {
+	font-family: var(--font-title);
+	font-stretch: 125%;
+}
+@utility text-cover {
 	font-family: var(--font-title);
 	font-stretch: 125%;
 }
