@@ -85,6 +85,13 @@ Judging always runs fresh: the base's numbers, the trailers, the body and the al
 measures as before. Merge queue groups and pushes to main always measure, since main's numbers come
 from them, and only pull requests save to the cache, so a pull request reads only its own.
 
+A base the job measures itself, when no run did, is saved the same way, under a key of its own
+inputs and of the measuring commit's `tools/budgets/`, `.github/actions/` and workflow. Two runs of
+one binary count thousands of instructions apart (allocations from threads in whatever order they
+run, and hash tables seeded per process), so measuring the base again on a rerun against a head
+the cache kept moved the growth by up to 19,077 instructions with nothing changed (LOC-1530), and
+an exact `Budget-Raise` failed again.
+
 The key leaves out the runner's CPU, since a fresh run lands on any runner and its base was measured
 on another anyway. So a rerun on the same inputs gets the same numbers back, not a new draw. To
 measure again, delete the entry the run's notice names with `gh cache delete <key>`. The website's
