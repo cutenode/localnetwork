@@ -36,7 +36,7 @@ sequenceDiagram
   else Anything else fails
     A-->>B: 303 to /login?error=login
   else Approved
-    A->>P: Trade the code for DPoP-bound tokens
+    A->>P: Trade the code for DPoP-bound tokens, signed with the client key when there is one
     A->>D: Save OAuth session, grant and account
     A->>D: Store the SHA-256 of a new web session
     A->>D: Audit auth.login

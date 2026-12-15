@@ -1,5 +1,9 @@
+import { JoseKey } from '@atproto/oauth-client-node';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig, serviceDidFor } from './config';
+
+/** Stands in for a secret value, which an error must never repeat. */
+const SECRET = 's3cret-key-material';
 
 const base = {
 	ROOT_IDENTIFIER: 'localnetwork.computer',
@@ -114,6 +118,20 @@ describe('loadConfig', () => {
 		).toEqual({ key: 'hvc_key', secret: 'hvs_secret' });
 		expect(() => loadConfig({ ...base, HAPPYVIEW_CLIENT_KEY: 'hvc_key' })).toThrow(/HAPPYVIEW_CLIENT_SECRET/);
 		expect(() => loadConfig({ ...base, HAPPYVIEW_CLIENT_SECRET: 'hvs_secret' })).toThrow(/HAPPYVIEW_CLIENT_SECRET/);
+	});
+
+	it('takes the OAuth signing key as a private JWK, refusing anything else without quoting it', async () => {
+		const key = await JoseKey.generate(['ES256'], 'web-test');
+		const problem = 'OAUTH_PRIVATE_KEY: must be a private JWK, as JSON';
+
+		expect(loadConfig(base).oauthKey).toBeUndefined();
+		expect(loadConfig({ ...base, OAUTH_PRIVATE_KEY: '' }).oauthKey).toBeUndefined();
+		expect(loadConfig({ ...base, OAUTH_PRIVATE_KEY: JSON.stringify(key.privateJwk) }).oauthKey).toEqual(key.privateJwk);
+
+		for (const value of [JSON.stringify(key.publicJwk), `{"d":"${SECRET}"`, SECRET]) {
+			expect(() => loadConfig({ ...base, OAUTH_PRIVATE_KEY: value })).toThrow(problem);
+			expect(() => loadConfig({ ...base, OAUTH_PRIVATE_KEY: value })).not.toThrow(SECRET);
+		}
 	});
 
 	it('suggests accounts from tern unless ACTOR_SEARCH names another service or none', () => {
