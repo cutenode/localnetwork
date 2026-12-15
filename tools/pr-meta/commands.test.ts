@@ -29,6 +29,8 @@ describe('run', () => {
 	afterEach(() => {
 		process.chdir(start);
 		process.env.PATH = path;
+		delete process.env.BODY;
+		delete process.env.BRANCH;
 		rmSync(dir, { recursive: true });
 	});
 
@@ -61,10 +63,32 @@ describe('run', () => {
 		});
 	});
 
-	it.each([[[]], [['raises']], [['move', '--yes']], [['move', '--apply', 'x']], [['other']]])(
+	it.each([
+		['Some context.\n\nPart of LOC-44', 'bnb/some-feature', ['LOC-44']],
+		['Fixes LOC-3 <!-- Fixes LOC-12 -->', 'bnb/loc-9-reader', ['LOC-3', 'LOC-9']]
+	])('names the issues in %j on %s', (BODY, BRANCH, issues) => {
+		process.env.BODY = BODY;
+		process.env.BRANCH = BRANCH;
+
+		expect(run(['issue'])).toEqual({ lines: issues, ok: true });
+	});
+
+	it('fails when the body and branch name no issue, or are missing', () => {
+		expect(run(['issue'])).toEqual({ lines: [], ok: false });
+
+		process.env.BODY = 'Related to LOC-12';
+		process.env.BRANCH = 'bnb/loc-foo';
+
+		expect(run(['issue'])).toEqual({ lines: [], ok: false });
+	});
+
+	it.each([[[]], [['raises']], [['issue', 'x']], [['move', '--yes']], [['move', '--apply', 'x']], [['other']]])(
 		'prints its usage for %j',
 		(args) => {
-			expect(run(args)).toEqual({ lines: ['usage: cli.ts raises <body-file>... | cli.ts move [--apply]'], ok: false });
+			expect(run(args)).toEqual({
+				lines: ['usage: cli.ts raises <body-file>... | cli.ts move [--apply] | cli.ts issue'],
+				ok: false
+			});
 		}
 	);
 });

@@ -7,10 +7,13 @@
 //       moves every open pull request's loose metadata lines into its body's table (`moved`), and
 //       prints the pull requests it changed. Without --apply it only prints them. Running it again
 //       changes nothing. A line that names issues among other words stays where it is.
+//   node tools/pr-meta/cli.ts issue
+//       prints the LOC issues the pull request with the body in BODY and the branch in BRANCH names,
+//       and fails when it names none (.github/workflows/pr-issue.yml)
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import type { Outcome } from '../outcome.ts';
-import { bodyRaises, moved, rowsIn } from './pr-meta.ts';
+import { bodyRaises, moved, namedIssues, rowsIn } from './pr-meta.ts';
 
 /** Each open pull request's number and body. */
 function openPulls(): { number: number; body: string }[] {
@@ -44,9 +47,15 @@ export function run([command, ...args]: string[]): Outcome {
 		return { lines: raises.map(({ metric, amount, why }) => `Budget-Raise: ${metric} +${amount}: ${why}`), ok: true };
 	}
 
+	if (command === 'issue' && args.length === 0) {
+		const issues = namedIssues(process.env.BODY ?? '', process.env.BRANCH ?? '');
+
+		return { lines: issues, ok: issues.length > 0 };
+	}
+
 	if (command === 'move' && (args.length === 0 || (args.length === 1 && args[0] === '--apply'))) {
 		return move(args[0] === '--apply');
 	}
 
-	return { lines: ['usage: cli.ts raises <body-file>... | cli.ts move [--apply]'], ok: false };
+	return { lines: ['usage: cli.ts raises <body-file>... | cli.ts move [--apply] | cli.ts issue'], ok: false };
 }
