@@ -41,6 +41,9 @@ const open = async () => {
 		waiting: waiting.promise
 	});
 	await expect.element(page.getByRole('status', { name: 'Loading press kits' })).toBeVisible();
+	// The header starts loading the text and heading faces. One that lands after the list is in redraws its text a
+	// fraction of a pixel off the fallback's, and Chromium reports that as a shift this order didn't cause.
+	await document.fonts.ready;
 	await painted();
 	observer.observe({ type: 'layout-shift' });
 
