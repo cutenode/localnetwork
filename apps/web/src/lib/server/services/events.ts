@@ -36,6 +36,7 @@ import {
 } from '../venue-time';
 import { authorOf, recordAttribution } from './attributions';
 import { ADDRESS, type CalendarEvent, calendarEvent, GEO, TICKETS } from './calendar-event';
+import type { CityPoints } from './city-points';
 import { savedChanges } from './diff';
 import type { PartyService } from './parties';
 import type { PerformerService } from './performer-registry';
@@ -137,12 +138,6 @@ export class ZoneChangeError extends UserError {
 
 /** The venue's time zone, from its coordinates, or null when it has none yet. */
 export const venueZone = ({ geo }: VenueView) => (geo ? zoneOf(venuePlace(geo)) : null);
-
-/** A location's time zone, or null when it has no coordinates (typed by hand, not picked from the city search). */
-const locationZone = (location: Location | undefined) =>
-	location?.latE6 !== undefined && location.lngE6 !== undefined
-		? zoneOf({ latE6: location.latE6, lngE6: location.lngE6 })
-		: null;
 
 /** The night's times and the lineup's from what was entered, on `zone`'s clock. */
 function readTimes(input: EventInput, date: string, start: string, zone: string): Times {
@@ -256,6 +251,7 @@ export class EventService {
 		private readonly performers: Pick<PerformerService, 'byRef'>,
 		private readonly parties: Pick<PartyService, 'bySpace'>,
 		private readonly profiles: Pick<ProfileService, 'get'>,
+		private readonly points: Pick<CityPoints, 'pointOf'>,
 		/** The site's address, which the calendar copy links the event's and venue's pages by. */
 		private readonly publicUrl: string
 	) {}
@@ -674,13 +670,23 @@ export class EventService {
 		return venue && venueZone(venue);
 	}
 
-	/** The time zone a new venue-less draft starts on: its party's area's, else its creator's profile's, else UTC. */
+	/**
+	 * The time zone a new venue-less draft starts on: its party's city's, else its creator's profile's, else UTC. A city
+	 * counts once it has a point (`CityPoints`).
+	 */
 	async homeZone(party: string, creator: string): Promise<string> {
-		const area = locationZone((await this.parties.bySpace(party))?.basics.location);
+		const area = await this.locationZone((await this.parties.bySpace(party))?.basics.location);
 
 		if (area) return area;
 
-		return locationZone((await this.profiles.get(creator))?.record.basics.location) ?? 'UTC';
+		return (await this.locationZone((await this.profiles.get(creator))?.record.basics.location)) ?? 'UTC';
+	}
+
+	/** The time zone of the city `location` names, from the city's point, or null when it has none. */
+	private async locationZone(location: Location | undefined): Promise<string | null> {
+		const point = location && (await this.points.pointOf(location));
+
+		return point ? zoneOf(point) : null;
 	}
 
 	/**

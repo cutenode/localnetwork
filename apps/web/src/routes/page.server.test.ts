@@ -5,7 +5,7 @@ import { PerformerSearch } from '#lib/server/services/performers.ts';
 import type { ProfileService } from '#lib/server/services/profiles.ts';
 import { ShowService } from '#lib/server/services/shows.ts';
 import { createTestServices } from '#lib/server/testing/core.ts';
-import { BERLIN, listedDj } from '#lib/server/testing/performers.ts';
+import { BERLIN, givePoint, listedDj } from '#lib/server/testing/performers.ts';
 import { loadRoute, routeEvent } from '#lib/testing/route-event.ts';
 import type { Location, PerformerSection, StrongRef } from '#lib/types.ts';
 import type { PageServerData } from './$types';
@@ -231,7 +231,12 @@ describe('with the social home on', () => {
 		const fan = await t.viewer(FRIEND);
 
 		await t.follows.follow(fan, (await t.profiles.get(DJ))!);
-		await t.profiles.save(fan, { basics: { name: 'Fan', location: BERLIN }, avatar: 'keep', swap: null });
+		await givePoint(t, BERLIN);
+		await t.profiles.save(fan, {
+			basics: { name: 'Fan', location: { city: 'Berlin', country: 'DE' } },
+			avatar: 'keep',
+			swap: null
+		});
 
 		const data = await home({
 			viewer: fan,
@@ -266,6 +271,16 @@ describe('with the social home on', () => {
 		expect(await uris(picked.network)).toEqual([]);
 		expect((await picked.area)?.place).toEqual(PICKED);
 		expect(await none.area).toBeNull();
+	});
+
+	it('uses the place picked last for a viewer whose home city has no point, whatever coordinates they keep', async () => {
+		const fan = await t.viewer(FRIEND);
+		await t.profiles.save(fan, { basics: { name: 'Fan', location: BERLIN }, avatar: 'keep', swap: null });
+
+		const elsewhere = { ...PICKED, place: 'Hamburg', lat: 53.551, lng: 9.994 };
+		const data = await home({ viewer: fan, cookies: { ln_shows_place: JSON.stringify(elsewhere) } });
+
+		expect((await data.area)?.place).toEqual(elsewhere);
 	});
 
 	it("falls back to the place picked when the viewer's profile can't be read", async () => {

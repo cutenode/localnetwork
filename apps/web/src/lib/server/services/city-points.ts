@@ -1,13 +1,21 @@
 import { createHash } from 'node:crypto';
+import { isValidLatLng, toE6 } from '#lib/geo.ts';
 import { COLLECTION } from '#lib/nsid.ts';
 import type { Place } from '#lib/places.ts';
-import { validateRecord } from '../atproto/lexicons';
+import { isValidRecord, validateRecord } from '../atproto/lexicons';
 import { xrpcErrorName } from '../atproto/repo-client';
 import type { Core } from '../core';
 import { nowIso } from '../db';
+import type { IndexedRepo } from '../happyview/indexed';
 
 /** A city as people's records name it: `community.lexicon.location.address`'s locality, region and country. */
 type CityAddress = { locality: string; region?: string; country: string };
+
+/** A city's point, in millionths of a degree. */
+export type CityPoint = { latE6: number; lngE6: number };
+
+/** What pointOf reads of a `computer.localnetwork.city` record. */
+type PointRecord = { geo: { latitude: string; longitude: string } };
 
 /** Uppercases ASCII letters only, as the directory's SQL compares city names (`upper(... COLLATE "C")`). */
 const asciiUpper = (text: string) => text.replace(/[a-z]/g, (letter) => letter.toUpperCase());
@@ -22,7 +30,7 @@ export function cityKey({ locality, region, country }: CityAddress): string {
 	return createHash('sha256').update(parts.join('\n')).digest('hex').slice(0, 32);
 }
 
-const addressOf = ({ city, region, country }: Place): CityAddress => ({
+const addressOf = ({ city, region, country }: Pick<Place, 'city' | 'region' | 'country'>): CityAddress => ({
 	locality: city,
 	...(region && { region }),
 	country
@@ -44,7 +52,23 @@ function unambiguous(places: Place[]): Place[] {
  * keeping coordinates in their own records. A city nobody has searched has none.
  */
 export class CityPoints {
-	constructor(private readonly core: Pick<Core, 'root' | 'logger'>) {}
+	constructor(
+		private readonly core: Pick<Core, 'root' | 'rootDid' | 'logger'>,
+		private readonly repos: Pick<IndexedRepo, 'getRecord'>
+	) {}
+
+	/**
+	 * The point of the city `place` names, matched on its exact name, region and country (ASCII case aside), as the
+	 * directory measures distances. Null when no search has found that city yet.
+	 */
+	async pointOf(place: Pick<Place, 'city' | 'region' | 'country'>): Promise<CityPoint | null> {
+		const found = await this.repos.getRecord(this.core.rootDid, COLLECTION.city, cityKey(addressOf(place)));
+
+		if (!found || !isValidRecord<PointRecord>(COLLECTION.city, found.value)) return null;
+		const [lat, lng] = [Number(found.value.geo.latitude), Number(found.value.geo.longitude)];
+
+		return isValidLatLng(lat, lng) ? { latE6: toE6(lat), lngE6: toE6(lng) } : null;
+	}
 
 	/**
 	 * Writes a point for each of `places` (GeoNames results from the city search) that has none yet. It never changes a

@@ -26,14 +26,17 @@ type Locals = { app: App; viewer: Viewer | null; log: Pick<Logger, 'warn'> };
 export const networkShows = ({ app, log }: Locals, did: string) =>
 	unlessOffline(log, async () => (await app.shows.upcoming({ follower: did, limit: SHOWS })).items);
 
-/** The viewer's home city, from their profile, as a place shows can be near. Null without one or its coordinates. */
+/** The viewer's home city, from their profile, as a place shows can be near. Null without one or the city's point. */
 async function homeCity({ app, log }: Locals, did: string): Promise<ShowsPlace | null> {
 	try {
 		const location = (await app.profiles.get(did))?.record.basics.location;
 
-		if (location?.latE6 === undefined || location.lngE6 === undefined) return null;
+		if (!location) return null;
+		const point = await app.points.pointOf(location);
 
-		return { place: location.city, lat: location.latE6 / 1e6, lng: location.lngE6 / 1e6, radiusKm: HOME_RADIUS_KM };
+		if (!point) return null;
+
+		return { place: location.city, lat: point.latE6 / 1e6, lng: point.lngE6 / 1e6, radiusKm: HOME_RADIUS_KM };
 	} catch (error) {
 		log.warn("couldn't read the viewer's home city", { err: error });
 

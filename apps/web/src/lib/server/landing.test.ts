@@ -11,34 +11,45 @@ const djWith = (changes: Partial<ProfileRecord>) => {
 	return { ...dj, dj: { ...dj.dj, profile: { ...profile, record: { ...profile.record, ...changes } } } };
 };
 
-it('asks the matcher about nothing for a listing without a genre', () => {
-	expect(sampleNight(djWith({ performer: { genres: [] } }))).toBeNull();
+/** City points with one for London (GeoNames', not the seed profile's own coordinates), as CityPoints reads them. */
+const points = {
+	pointOf: async ({ city, country }: { city: string; country: string }) =>
+		city === 'London' && country === 'GB' ? { latE6: 51_508_530, lngE6: -125_740 } : null
+};
+
+it('asks the matcher about nothing for a listing without a genre', async () => {
+	expect(await sampleNight(djWith({ performer: { genres: [] } }), points)).toBeNull();
 });
 
-it("asks about a DJ's main sound near their city, as the same search on /match", () => {
-	expect(sampleNight(listedDemoDj(0))).toMatchObject({
+it("asks about a DJ's main sound near their city's point, as the same search on /match", async () => {
+	expect(await sampleNight(listedDemoDj(0), points)).toMatchObject({
 		genre: 'jungle',
 		place: 'London, GB',
-		href: '/match?go=1&genres=jungle&radius=50&place=London%2C+GB&lat=51.54&lng=-0.05'
+		href: '/match?go=1&genres=jungle&radius=50&place=London%2C+GB&lat=51.50853&lng=-0.12574'
 	});
 });
 
-it('asks the matcher about nothing for a DJ listing without a performer section', () => {
+it('asks the matcher about nothing for a DJ listing without a performer section', async () => {
 	const dj = listedDemoDj(0);
 	const { performer: _performer, ...record } = dj.dj.profile.record;
 
-	expect(sampleNight({ ...dj, dj: { ...dj.dj, profile: { ...dj.dj.profile, record } } })).toBeNull();
+	expect(await sampleNight({ ...dj, dj: { ...dj.dj, profile: { ...dj.dj.profile, record } } }, points)).toBeNull();
 });
 
-it('asks about a main sound anywhere for a listing with no place', () => {
+it('asks about a main sound anywhere for a listing with no place, or a city with no point', async () => {
 	const { location: _location, ...basics } = listedDemoDj(0).dj.profile.record.basics;
 
-	expect(sampleNight(djWith({ basics }))).toEqual({
+	const anywhere = {
 		criteria: { genres: ['jungle'], location: undefined, radiusKm: 50 },
 		genre: 'jungle',
 		place: null,
 		href: '/match?go=1&genres=jungle&radius=50'
-	});
+	};
+
+	expect(await sampleNight(djWith({ basics }), points)).toEqual(anywhere);
+	const leeds = djWith({ basics: { ...basics, location: { city: 'Leeds', country: 'GB' } } });
+
+	expect(await sampleNight(leeds, points)).toEqual(anywhere);
 });
 
 it('passes over the newest listing when it names no genres, for one filled in', async () => {

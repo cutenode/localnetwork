@@ -16,6 +16,7 @@ import { AccountService } from '../services/accounts';
 import { BookingPerformers } from '../services/booking-performers';
 import { BookingDetailsService } from '../services/booking-details';
 import { BookingService } from '../services/bookings';
+import { CityPoints } from '../services/city-points';
 import { DjService } from '../services/dj';
 import { DjListings } from '../services/dj-listings';
 import { EpkService } from '../services/epk';
@@ -220,6 +221,8 @@ export async function createTestServices(
 	const venuePlaces = new VenuePlaceSuggestions(core, venues, osmPlaces);
 
 	const venueRules = new VenueRules(core);
+	// Tests give a city a point with `points.record`, as the city search does.
+	const points = new CityPoints(core, indexedRepo);
 
 	const events = new EventService(
 		core,
@@ -229,6 +232,7 @@ export async function createTestServices(
 		performerRegistry,
 		parties,
 		profiles,
+		points,
 		PUBLIC_URL
 	);
 
@@ -331,6 +335,7 @@ export async function createTestServices(
 		venues,
 		venuePlaces,
 		venueRules,
+		points,
 		events,
 		dj,
 		unclaimedDjs,
