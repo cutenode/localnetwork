@@ -4,7 +4,7 @@
 	import { expect, userEvent, waitFor, within } from 'storybook/test';
 	import { draftKey } from '#lib/form-draft.page-only.svelte.ts';
 	import { fakeEnhance } from '#lib/testing/fake-enhance.ts';
-	import type { ProfileEditMode } from '#lib/server/profile-editor.ts';
+	import type { FindDjsStanding } from '#lib/find-djs.ts';
 	import { NEON, neonProfile } from '#lib/testing/profiles.ts';
 	import { PAGE_META } from '#lib/testing/page-meta.ts';
 	import { djLink, showOf } from '#lib/testing/shows.ts';
@@ -53,7 +53,7 @@
 	});
 
 	/** Where Neon stands with Find DJs: listed. */
-	const LISTED: ProfileEditMode['findDjs'] = { listedAt: '2026-10-30T00:00:00Z', request: null };
+	const LISTED: FindDjsStanding = { listedAt: '2026-10-30T00:00:00Z', request: null };
 
 	/** Neon's own page, listed in Find DJs, with the editor open when `editing`. */
 	const owned = (editing: boolean) => ({
@@ -64,7 +64,9 @@
 		editing,
 		version: profile.cid,
 		signedOut: false,
-		findDjs: LISTED,
+		listable: true,
+		// Only editing loads it with the page; viewing, the menu asks for it.
+		findDjs: editing ? LISTED : null,
 		editor: editing
 			? {
 					values: { name: 'Neon Tide', tagline: 'Four hours of rolling techno', genres: 'techno, electro', city: 'Berlin', country: 'DE' },
@@ -96,8 +98,12 @@
 	/** What saving typed into the editor keeps in this browser, gone after the story so the next starts clean. */
 	const dropDraft = () => () => localStorage.removeItem(draftKey(owner, `edit:${profile.uri}`)!);
 
-	/** Neon's own page while asking to be listed in Find DJs: on, but not listed or asked yet. */
-	const unlisted = () => ({ ...owned(false), bookable: false, findDjs: { listedAt: null, request: null } });
+	/** Neon's own page while asking to be listed in Find DJs: on, but not listed or asked yet, as the menu hears when it opens. */
+	const unlisted = () => ({
+		...owned(false),
+		bookable: false,
+		Editor: ((internals, props) => ProfileEditor(internals, { ...props, fetchStanding: async () => ({ listedAt: null, request: null }) })) satisfies typeof ProfileEditor
+	});
 
 	/** Neon's one published press kit, as the Press kits tab lists it. */
 	const CLUBS_KIT = {

@@ -502,7 +502,10 @@ test.describe('signed in', () => {
 		await expect(page.getByRole('button', { name: /^Follow/ })).toBeVisible();
 	});
 
-	test('staff take a DJ out of Find DJs, they ask to be listed again, and staff list them', async ({ page }) => {
+	test('staff take a DJ out of Find DJs, they ask to be listed again, and staff list them', async ({
+		page,
+		browser
+	}) => {
 		// The seed lists neon.test. Staff's Manage link on their profile goes to the listing, which takes them out.
 		await signIn(page, 'ada.test', 'ada-pass', '/@neon.test');
 		await hydrated(page);
@@ -528,9 +531,25 @@ test.describe('signed in', () => {
 		await submit(page.getByRole('button', { name: 'Save', exact: true }));
 		await expect(page.getByText('Saved', { exact: true })).toBeVisible();
 		await expect(page).toHaveURL('/@neon.test');
-		await page.getByRole('link', { name: 'Edit', exact: true }).click();
-		await page.getByRole('button', { name: 'Ask to be listed' }).click();
-		await expect(page.getByText('Sent to staff. Nothing needed from you.')).toBeVisible();
+
+		// Without scripts, onboarding's link lands on Find DJs in the editor's side column, and asking is a plain form post.
+		const noScripts = await browser.newContext({
+			javaScriptEnabled: false,
+			baseURL: new URL(page.url()).origin,
+			storageState: await page.context().storageState()
+		});
+
+		const plain = await noScripts.newPage();
+		await plain.goto('/@me?edit#menu');
+		await plain.getByRole('textbox', { name: 'Note to staff (optional)' }).fill('Back for the winter');
+		await plain.getByRole('button', { name: 'Ask to be listed' }).click();
+		await expect(plain.getByText('Sent to staff. Nothing needed from you.')).toBeVisible();
+		await noScripts.close();
+		// With scripts, the bar's menu asks where they stand when it opens.
+		await page.reload();
+		await hydrated(page);
+		await page.getByRole('button', { name: 'More for this page' }).click();
+		await expect(page.getByRole('link', { name: 'See your request' })).toBeVisible();
 		await signOut(page);
 
 		await signIn(page, 'ada.test', 'ada-pass', '/admin/requests?kind=list');

@@ -1,6 +1,7 @@
 import { page } from 'vitest/browser';
-import { expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
+import type { FindDjsStanding } from '#lib/find-djs.ts';
 import { PAGE_META } from '#lib/testing/page-meta.ts';
 import { NEON, neonProfile } from '#lib/testing/profiles.ts';
 import type { ProfileEditMode } from '#lib/server/profile-editor.ts';
@@ -39,17 +40,34 @@ const editor: NonNullable<ProfileEditMode['editor']> = {
 	sets: Promise.resolve([])
 };
 
+/** What `/api/find-djs` answers with, and every address the page fetched. */
+function serveStanding(answer: () => Response) {
+	const fetched: string[] = [];
+
+	vi.stubGlobal('fetch', async (url: string) => {
+		fetched.push(url);
+
+		return url === '/api/find-djs' ? answer() : new Response(null, { status: 404 });
+	});
+
+	return fetched;
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
 /**
  * Neon's own page, a DJ, with the editor open when `editing` (its fields starting from `fields`), the result of a form
- * posted to it, and where they stand with Find DJs (not listed, by default).
+ * posted to it, and where they stand with Find DJs (not listed, by default; null for someone who isn't a DJ). Editing
+ * loads that standing with the page; viewing, `/api/find-djs` answers with it when the menu asks.
  */
-const open = (
+const open = async (
 	editing: boolean,
 	form: { error: string; values?: Record<string, string>; reauth: boolean } | null = null,
 	fields: Partial<NonNullable<ProfileEditMode['editor']>> = {},
-	findDjs: ProfileEditMode['findDjs'] = { listedAt: null, request: null }
-) =>
-	render(Page, {
+	standing: FindDjsStanding | null = { listedAt: null, request: null }
+) => {
+	const fetched = serveStanding(() => Response.json(standing));
+	await render(Page, {
 		params: { handle: 'neon.test' },
 		data: {
 			viewer: owner,
@@ -72,12 +90,16 @@ const open = (
 			editing,
 			version: profile.cid,
 			signedOut: false,
-			findDjs,
+			listable: standing !== null,
+			findDjs: editing ? standing : null,
 			editor: editing ? { ...editor, ...fields } : null,
 			Editor: ProfileEditor
 		},
 		form
 	});
+
+	return { fetched };
+};
 
 it('gives its owner Edit in place of Manage, and shows them their page as someone signed out sees it', async () => {
 	await open(false);
@@ -142,20 +164,45 @@ it("shows a refused request to be listed beside it in the menu, not as the bar's
 	await expect.element(bar().getByRole('status')).toHaveTextContent('Editing Nothing changed yet');
 });
 
-it('asks to be listed from the menu while viewing the page too', async () => {
+it('asks where they stand only once the menu opens while viewing the page, then asks to be listed from it', async () => {
+	const { fetched } = await open(
+		false,
+		null,
+		{},
+		{ listedAt: null, request: { repoDid: 'did:plc:root', rkey: '3kask', status: 'pending' } }
+	);
+
+	await expect.element(page.getByRole('link', { name: 'Edit', exact: true })).toBeVisible();
+	expect(fetched).toEqual([]);
+
+	await openMenu();
+
+	await expect.element(bar().getByRole('link', { name: 'See your request' })).toBeVisible();
+	expect(fetched).toEqual(['/api/find-djs']);
+});
+
+it("says when it couldn't check Find DJs, and asks again when the menu opens again", async () => {
 	await open(false);
+	serveStanding(() => new Response(null, { status: 502 }));
+	await openMenu();
+
+	await expect.element(bar().getByText("Couldn't check. Reopen to try again")).toBeVisible();
+
+	serveStanding(() => Response.json({ listedAt: null, request: null }));
+	await openMenu();
 	await openMenu();
 
 	await expect.element(bar().getByRole('button', { name: 'Ask to be listed' })).toBeVisible();
 });
 
-it("has nothing on Find DJs for someone who isn't a DJ", async () => {
-	await open(false, null, {}, null);
+it("has nothing on Find DJs for someone who isn't a DJ, and doesn't ask", async () => {
+	const { fetched } = await open(false, null, {}, null);
 	await openMenu();
 
 	await expect.element(bar().getByText('Shows to')).toBeVisible();
 	expect(bar().getByText('Find DJs').query()).toBeNull();
 	expect(document.querySelector('form[action="?/requestListing"]')).toBeNull();
+	expect(fetched).toEqual([]);
 });
 
 it('opens a save refused without scripts with what was typed, and why in the bar', async () => {

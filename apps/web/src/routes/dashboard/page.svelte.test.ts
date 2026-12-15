@@ -260,7 +260,7 @@ it('ticks off what a half-done profile has, and puts the checklist ahead of what
 	await expect.element(page.getByLabelText('Name')).not.toBeInTheDocument();
 	await expect
 		.element(page.getByRole('link', { name: 'Ask to be listed in Find DJs' }))
-		.toHaveAttribute('href', '/@me#menu');
+		.toHaveAttribute('href', '/@me?edit#menu');
 
 	const [first, second] = [
 		page.getByRole('region', { name: 'Your checklist' }).element(),
