@@ -19,12 +19,13 @@ pub fn reading_time(msg: &str) -> Duration {
 
 /// A drive's name as shown, worked out the same on every system: `name` (its adopted name, else
 /// its volume's), with the drive letter after it for a drive mounted at one, as Explorer shows it
-/// (`SD (E:)`), or the letter alone when the name is only where it's mounted (`E:\`).
-pub fn drive_name(name: &str, root: &Path) -> String {
+/// (`SD (E:)`), or the letter alone when the name is only where it's mounted (`E:\`). It takes the
+/// name by value so the usual case, no letter, hands it back without a copy on every frame.
+pub fn drive_name(name: String, root: &Path) -> String {
     let path = root.to_string_lossy();
     let letter = path.strip_suffix(['\\', '/']).unwrap_or(&path);
     if !matches!(letter.as_bytes(), [l, b':'] if l.is_ascii_alphabetic()) {
-        return name.to_string();
+        return name;
     }
     match name.is_empty() || name == path {
         true => letter.to_string(),
@@ -84,7 +85,7 @@ impl App {
             .map(|d| d.name.clone().unwrap_or_else(|| d.volume_name.clone()))
             .or_else(|| self.loaded.as_ref().filter(|l| l.root() == root).map(|l| l.device.name()))
             .unwrap_or_else(|| root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
-        drive_name(&name, root)
+        drive_name(name, root)
     }
 
     /// Whether the screen needs redrawing at animation rate. The first drive scan counts: the loop
