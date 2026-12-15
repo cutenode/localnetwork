@@ -26,9 +26,9 @@ const SOUNDCLOUD = 'https://soundcloud.com/neon/tidal-hours';
 
 const down = () => new Response('down', { status: 500 });
 
-/** plyr.fm's answer for a track that names `record` as its own. */
-const named = (record: { uri: string | null; cid: string | null }) => () =>
-	Response.json({ id: 1567, title: 'Tidal Hours', atproto_record_uri: record.uri, atproto_record_cid: record.cid });
+/** plyr.fm's answer for a track that names `record` as its own (fm.plyr.unspecced.getTrack, which /tracks/<id> redirects to). */
+const named = (record: { uri: string; cid: string } | null) => () =>
+	Response.json({ id: 'trk_dj.3plyr', legacy_id: 1567, record, metadata: { title: 'Tidal Hours' } });
 
 /** A plyr.fm answering each track ID from `first`, or as `answer` sets, and 404ing any other, counting what it's asked. */
 function plyr(first: Record<string, () => Response>) {
@@ -63,7 +63,7 @@ describe('withRecordings', () => {
 			track(STRANGER),
 			{ uri: `at://${DJ}/app.bsky.feed.post/3plyr`, cid: CID },
 			{ uri: track(DJ).uri, cid: 'not a cid' },
-			{ uri: track(DJ).uri, cid: null }
+			null
 		].map(named)) {
 			const { client } = plyr({ 1567: record });
 

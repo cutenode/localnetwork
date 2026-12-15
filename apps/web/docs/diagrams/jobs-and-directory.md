@@ -155,7 +155,7 @@ flowchart LR
   Pages -- "Follow on performers<br/>and profiles" --> Q7["getFollowStatus"]
   Pages -- "Going and Interested<br/>on event pages" --> Q12["getRsvpStatus"]
   Pages -- "home, /charts, /artists, /for/djs" --> Q8["getCharts, getArtist,<br/>searchArtists"]
-  Pages -- "stats, press kits, profiles,<br/>verifications, bug report space,<br/>dashboard checklist, set pages" --> Q9["getRecords, listRecords"]
+  Pages -- "stats, press kits, profiles,<br/>verifications, bug report space,<br/>dashboard checklist, set pages,<br/>plyr.fm tracks" --> Q9["getRecords, listRecords"]
   Pages -- "claiming an unclaimed DJ" --> Q13["listProofs, which asks<br/>the account's PDS"]
 ```
 
