@@ -8,7 +8,7 @@
 	import EditBar from './EditBar.svelte';
 	import { editUrl } from './edit-url.ts';
 	import type { FieldEntries } from './fields.ts';
-	import type { ConflictField, EditActivity, EditMenuLinks, EditPhase, EditRefusal, EditRole, EditSubject, EditView, Navigate, PageStatus } from './types.ts';
+	import type { ConflictField, EditActivity, EditMenuLinks, EditMenuRows, EditPhase, EditRefusal, EditRole, EditSubject, EditView, Navigate, PageStatus } from './types.ts';
 
 	/**
 	 * Edit mode around a page that shows one thing. For a visitor it draws the page and nothing more. For someone the
@@ -32,6 +32,7 @@
 		labels,
 		form,
 		links,
+		menu,
 		signedOut = false,
 		url,
 		viewer,
@@ -56,9 +57,11 @@
 		/** The page's action data: a save refused without scripts. */
 		form?: EditRefusal | null;
 		links?: EditMenuLinks;
+		/** The page's own rows in the menu (EditMenu's `own`). */
+		menu?: EditMenuRows;
 		signedOut?: boolean;
 		/** The page's address and who's signed in: SvelteKit's page state's, unless a harness gives its own. */
-		url?: { pathname: string; search: string };
+		url?: { pathname: string; search: string; hash?: string };
 		viewer?: { did: string } | null;
 		navigate?: Navigate;
 		/** Where the leave question's guard goes: the app's navigations, unless a harness drives its own. */
@@ -176,6 +179,11 @@
 		menuOpen = false;
 	}
 
+	// A link to the page's `#menu` (onboarding's Find DJs step) opens the menu, for what's in it.
+	$effect(() => {
+		if (here.hash === '#menu') menuOpen = true;
+	});
+
 	// A page opened at `?edit` (a link, a reload) loads the editor at once; so does opening the menu.
 	$effect(() => {
 		// Read first, so opening the menu tries again even in edit mode, after the editor failed to load.
@@ -204,6 +212,7 @@
 			{status}
 			{role}
 			{links}
+			own={menu}
 			{auditHref}
 			edit={phase === 'view' ? { href: editHref, run: open } : undefined}
 			onvisitor={phase === 'edit' ? () => onvisitor(true) : undefined}

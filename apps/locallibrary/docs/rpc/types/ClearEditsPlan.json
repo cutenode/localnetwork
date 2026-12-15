@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "root": {
+      "type": "string"
+    },
+    "entries": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/JournalEntry"
+      }
+    }
+  },
+  "required": [
+    "drive",
+    "root",
+    "entries"
+  ],
+  "description": "The recorded edits clearing the journal would forget."
+}

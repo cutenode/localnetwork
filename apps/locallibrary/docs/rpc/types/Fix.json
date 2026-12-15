@@ -1,0 +1,11 @@
+{
+  "anyOf": [
+    {
+      "$ref": "#/$defs/PluginFix"
+    },
+    {
+      "$ref": "#/$defs/HostAction"
+    }
+  ],
+  "description": "What fixes a finding, planned on the drive it was found on and confirmed as any plan is: a\nplugin's operation (what a plugin's check says), or one of the host's own flows (what its own\nchecks say), each as the sidecar's `check` answers it."
+}

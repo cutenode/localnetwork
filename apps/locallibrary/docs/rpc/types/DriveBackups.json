@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "root": {
+      "type": "string"
+    },
+    "backups": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/UndoableBackup"
+      },
+      "description": "Newest first."
+    }
+  },
+  "required": [
+    "drive",
+    "root",
+    "backups"
+  ]
+}

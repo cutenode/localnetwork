@@ -41,6 +41,17 @@ export function profileHref(account: AccountView): string {
 }
 
 /**
+ * Where `url` goes when it's `/@me`, the viewer's own profile, which the server redirects to: their profile with the
+ * query and `#field` kept. The app's own navigation drops the hash when it follows a redirect, so it goes here
+ * instead (`/@me?edit#bio` from onboarding). Null for any other address, or with nobody signed in.
+ */
+export function ownProfileUrl(url: URL, viewer: AccountView | null): string | null {
+	if (url.pathname !== '/@me' || !viewer) return null;
+
+	return `${profileHref(viewer)}${url.search}${url.hash}`;
+}
+
+/**
  * A set's page, from the set's at:// URI: under its DJ's handle when it's known, else their DID, which the page sends
  * on to the handle.
  */
@@ -110,17 +121,15 @@ export function formatShowDate(iso: string | null | undefined, withTime = false)
 export const asShowDate = (iso: string): string => `${iso.slice(0, 19)}Z`;
 
 /**
- * A night the way lists lead with it, like "Sat 14 Nov", from a show date, which is in UTC, and `withYear`, like
- * "Sat 14 Nov 2025". In English the day comes first, as British English writes it; another language takes its own order.
+ * How a show date's night is written, in UTC as show dates are. In English the day comes first, as British English
+ * writes it; another language takes its own order.
  */
+export const nightFormat = (options: Intl.DateTimeFormatOptions) =>
+	new Intl.DateTimeFormat(languageOf() === 'en' ? 'en-GB' : languageOf(), { ...options, timeZone: 'UTC' });
+
+/** A night the way lists lead with it, like "Sat 14 Nov", from a show date, and `withYear`, like "Sat 14 Nov 2025". */
 export const nightLabel = (iso: string, withYear = false): string =>
-	new Intl.DateTimeFormat(languageOf() === 'en' ? 'en-GB' : languageOf(), {
-		weekday: 'short',
-		day: 'numeric',
-		month: 'short',
-		year: withYear ? 'numeric' : undefined,
-		timeZone: 'UTC'
-	})
+	nightFormat({ weekday: 'short', day: 'numeric', month: 'short', year: withYear ? 'numeric' : undefined })
 		.format(new Date(iso))
 		.replace(',', '');
 

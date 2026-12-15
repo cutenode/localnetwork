@@ -12,7 +12,7 @@ const projectConfig = z.object({ network_lexicons: z.object({ include: z.array(z
  * `[network_lexicons]`, and the lexicons that table lists, as `pnpm lexicons:install` put them in `installed`, for
  * uploading once HappyView answers. HappyView tracks each network lexicon before it listens, one at a time, through a
  * DNS lookup, the authority's DID document and a read from its PDS (`track_declared`, at
- * https://github.com/gamesgamesgamesgamesgames/happyview/blob/v3.0.0-beta.25/src/admin/network_lexicons.rs#L345, from
+ * https://github.com/gamesgamesgamesgamesgames/happyview/blob/v3.0.0-beta.42/src/admin/network_lexicons.rs#L355, from
  * `boot`), and has no way to take one from disk. Over the internet that took up to 8s apiece, so a slow plc.directory
  * kept it from answering /health in time.
  */

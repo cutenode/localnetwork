@@ -88,7 +88,7 @@ flowchart TD
     export --> write["Copy what differs, build both databases,<br/>swap them in"]
     write --> target["A drive, or a folder laid out like one"]
     target -->|"pull"| store[("Store")]
-    store -->|"library push"| drive["Any drive"]
+    store -->|"export push"| drive["Any drive"]
     cue["A cue edit, planned on master.db's cues<br/>and those waiting"] --> staged[("Store: staged.json")]
     staged -.->|"shown as if written"| player
     staged -->|"rekordbox or its agent running:<br/>waits, the player tries every 5 s"| staged
@@ -176,7 +176,7 @@ flowchart TD
     index --> match
     match --> report["Mix report: plays, transitions,<br/>tempo, keys, a 3-band waveform"]
     report --> html["--html, --open: the interactive page"]
-    report --> data["--export: JSON for Local Network,<br/>or a plugin's format"]
+    report --> data["mix export: JSON for Local Network,<br/>or a plugin's format"]
     report -.->|"--format, --open, sets new --recording,<br/>a save in the player or sidecar"| kept["Kept in the store's reports/"]
     report --> set["sets new, from the recording"]
 ```
@@ -202,7 +202,7 @@ flowchart TD
     owned --> report
     report -->|"only the publishable sections:<br/>sets, energy, genres, artists, era, library, players"| document["Profile document: rounded unless<br/>precision is exact, no paths, list<br/>names or exact dates"]
     prefs[("profile.json<br/>include, hide artist, alias, precision")] --> document
-    document -->|"profile document -o"| file["A file"]
+    document -->|"profile export -o"| file["A file"]
     document -->|"profile publish"| account["computer.localnetwork.dj.profile"]
 ```
 
@@ -214,13 +214,14 @@ The commands that write files for other software.
 
 ```mermaid
 flowchart LR
-    export["export"] --> own["M3U8, CSV, text"]
+    export["library export,<br/>playlist export"] --> own["M3U8, CSV, text"]
     export --> format["A plugin's format"]
-    xml["xml"] --> rekordbox["interop plugin:<br/>rekordbox XML"]
-    mix["mix --export --format"] --> format
+    export -->|"--format rekordbox"| rekordbox["interop plugin:<br/>rekordbox XML"]
+    mix["mix export --format"] --> format
     sets["sets export"] --> format
     format --> traktor["interop plugin: Traktor, Serato, Engine DJ,<br/>and rekordbox for a drive's library"]
     plays["plays export"] --> own
+    plays --> format
     sets --> setformats["Text, Mixcloud, CUE, YouTube, 1001Tracklists,<br/>Podcasting 2.0, CSV, M3U8"]
 ```
 

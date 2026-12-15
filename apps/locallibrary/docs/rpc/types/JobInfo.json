@@ -1,0 +1,33 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RequestId"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "`null` for a notification (and for `watch`)."
+    },
+    "method": {
+      "type": "string"
+    },
+    "started": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "queued": {
+      "type": "boolean",
+      "description": "Waiting for a worker."
+    }
+  },
+  "required": [
+    "id",
+    "method",
+    "started"
+  ],
+  "description": "A running request, as `jobs.list` lists it."
+}

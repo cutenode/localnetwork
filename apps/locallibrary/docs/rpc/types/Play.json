@@ -1,0 +1,147 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "track": {
+      "$ref": "#/$defs/Track"
+    },
+    "start": {
+      "type": "number",
+      "format": "double",
+      "description": "Seconds into the mix where the track is first and last heard."
+    },
+    "end": {
+      "type": "number",
+      "format": "double"
+    },
+    "track_start": {
+      "type": "number",
+      "format": "double",
+      "description": "Seconds into the track at those points."
+    },
+    "track_end": {
+      "type": "number",
+      "format": "double"
+    },
+    "tempo": {
+      "type": "number",
+      "format": "double",
+      "description": "Playback speed: 1.0 as recorded, 1.03 is +3%."
+    },
+    "speed_range": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "prefixItems": [
+        {
+          "type": "number",
+          "format": "double"
+        },
+        {
+          "type": "number",
+          "format": "double"
+        }
+      ],
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "The slowest and fastest speeds it was played at, when the pitch fader was ridden during it\n(see [`matcher::Found::speed_range`]); `tempo` is then their average."
+    },
+    "lines": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PlayLine"
+      },
+      "description": "Where it was heard at each speed and from which part of the track, in mix order: one line\nfor a steady play, more for a ride or a loop or cue jump. Reports made before these were\nkept have none."
+    },
+    "played_bpm": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double",
+      "description": "The track's BPM at that speed."
+    },
+    "key_lock": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "description": "Whether key lock (master tempo) was on: `None` when the speed is too close to 1.0 to tell."
+    },
+    "semitones": {
+      "type": "number",
+      "format": "double",
+      "description": "Pitch change from the speed, in semitones (0 with key lock)."
+    },
+    "key": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The track's key in Camelot notation (the library may use note names or Open Key)."
+    },
+    "played_key": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The key heard: the track's key moved by `semitones`, in Camelot notation."
+    },
+    "confidence": {
+      "type": "number",
+      "format": "double",
+      "description": "0-1."
+    },
+    "votes": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "presence": {
+      "type": "array",
+      "items": {
+        "type": "number",
+        "format": "float"
+      },
+      "description": "How clearly the track is heard, every [`matcher::PRESENCE_STEP`] seconds from `start` (0-1).\nFades and EQ swaps show up as slopes."
+    },
+    "presence_step": {
+      "type": "number",
+      "format": "double"
+    },
+    "jumps": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0,
+      "description": "Loops and cue jumps inside the play."
+    },
+    "alternates": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Alternate"
+      },
+      "description": "Other library tracks matching the same stretch of the mix."
+    }
+  },
+  "required": [
+    "track",
+    "start",
+    "end",
+    "track_start",
+    "track_end",
+    "tempo",
+    "played_bpm",
+    "key_lock",
+    "semitones",
+    "key",
+    "played_key",
+    "confidence",
+    "votes",
+    "presence",
+    "presence_step",
+    "jumps",
+    "alternates"
+  ],
+  "description": "One track heard in the mix."
+}

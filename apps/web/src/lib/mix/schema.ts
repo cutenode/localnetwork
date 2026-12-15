@@ -145,7 +145,7 @@ export function parseMixReport(value: JsonValue): ParseResult {
 
 	// A JSON array, or an object in some other format, is a different kind of file.
 	if (Array.isArray(value) || (header && header.format !== MIX_REPORT_FORMAT)) {
-		return { ok: false, error: 'This isn’t a mix report from locallibrary (`locallibrary mix … --export`).' };
+		return { ok: false, error: 'This isn’t a mix report from locallibrary (`locallibrary mix export …`).' };
 	}
 
 	if (header?.version !== undefined && header.version > MIX_REPORT_VERSION) {
@@ -172,7 +172,7 @@ export function parseMixReportText(raw: string | Uint8Array): ParseResult {
 	try {
 		json = JSON.parse(ArrayBuffer.isView(raw) ? new TextDecoder().decode(raw) : raw);
 	} catch {
-		return { ok: false, error: 'That file isn’t JSON. Export it with `locallibrary mix … --export set.mix.json`.' };
+		return { ok: false, error: 'That file isn’t JSON. Export it with `locallibrary mix export … -o set.mix.json`.' };
 	}
 
 	return parseMixReport(json);

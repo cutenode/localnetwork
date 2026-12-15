@@ -15,8 +15,8 @@ How a tracklist gets from locallibrary onto a DJ's profile.
 
 ```mermaid
 flowchart TD
-  Export["locallibrary mix ... --export"] --> Preview["/mixes/preview, in the browser only"]
-  Export --> Profile["/dashboard/profile, at most 1 MB:<br/>blob in their own repo"]
+  Export["locallibrary mix export ..."] --> Preview["/mixes/preview, in the browser only"]
+  Export --> Profile["/@[handle]?edit, at most 1 MB:<br/>blob in their own repo"]
   Profile --> DjPage["/@[handle]/mixes/[n]:<br/>getBlob from the DJ's repo, validated, cached in memory"]
 ```
 
@@ -74,13 +74,13 @@ flowchart TD
   Active -- "yes" --> Set["Set record from HappyView"]
   HV --> Set
   Set --> Recording{"Its recording?"}
-  Recording -- "fm.plyr.track" --> Plyr["api.plyr.fm: file on audio.plyr.fm,<br/>or plyr's player if it's gated"]
+  Recording -- "fm.plyr.track" --> Plyr["The DJ's record through HappyView,<br/>at the version the set pins: its file on<br/>audio.plyr.fm, or plyr's player (its ID from<br/>api.plyr.fm) if the file isn't public"]
   Recording -- "dj.recording by an active account<br/>that performs here" --> Stream["/media/audio/[did]/[cid]"]
   Recording -- "none, it won't resolve, or a dj.recording<br/>while pauseRecordingStream is on" --> Links["Its links: archive.org plays directly,<br/>others in their own players"]
   Stream --> Blob["getBlob from the DJ's PDS,<br/>Range answered by the app, nothing stored"]
 ```
 
-Source: [`src/lib/server/services/recordings.ts`](../../src/lib/server/services/recordings.ts), [`src/lib/server/media/audio.ts`](../../src/lib/server/media/audio.ts), [`src/routes/media/audio/[did]/[cid]/+server.ts`](../../src/routes/media/audio/[did]/[cid]/+server.ts), [`src/routes/sets/[did]/[rkey]/player.json/+server.ts`](../../src/routes/sets/[did]/[rkey]/player.json/+server.ts), [`src/lib/server/plyr.ts`](../../src/lib/server/plyr.ts)
+Source: [`src/lib/server/services/recordings.ts`](../../src/lib/server/services/recordings.ts), [`src/lib/server/media/audio.ts`](../../src/lib/server/media/audio.ts), [`src/routes/media/audio/[did]/[cid]/+server.ts`](../../src/routes/media/audio/[did]/[cid]/+server.ts), [`src/routes/sets/[did]/[rkey]/player.json/+server.ts`](../../src/routes/sets/[did]/[rkey]/player.json/+server.ts), [`src/lib/server/plyr.ts`](../../src/lib/server/plyr.ts), [`happyview/src/lib/pds.ts`](../../happyview/src/lib/pds.ts)
 
 ## A set's page
 

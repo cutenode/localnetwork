@@ -1,0 +1,12 @@
+{
+  "name": "diff",
+  "kind": "read",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/DiffRequest"
+  },
+  "result": {
+    "$ref": "#/$defs/PlaylistDiff"
+  }
+}

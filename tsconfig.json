@@ -12,5 +12,5 @@
 		"verbatimModuleSyntax": true,
 		"types": ["node"]
 	},
-	"include": ["tools/**/*.ts", "vitest.config.ts", ".railway/railway.ts", "apps/locallibrary/docs/rpc/locallibrary.d.ts"]
+	"include": ["tools/**/*.ts", "vitest.config.ts", ".railway/railway.ts"]
 }

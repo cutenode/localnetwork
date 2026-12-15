@@ -43,7 +43,7 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
 ```
 
 - Only a trusted parent process may spawn and drive the sidecar: it acts with your rights.
-  Requests name files and folders it reads and writes (`output` for exports, `plugins.export.*`
+  Requests name files and folders it reads and writes (`output` for `library.export`, `plugins.export.*`
   and `mix.export`, `to` for `recordings.collect.*`, `path` for `store.copy`,
   images and audio for `art.*`, `file` for `firmware.*`, a plugin's path params (`file` for the
   tracklist plugin's `import`), `db` for `collection.*`, any folder as a drive)
@@ -51,8 +51,8 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   on a socket or to another user, and never pass web content (a page's or a renderer's input) into
   its parameters. It refuses relative paths to write to and a line longer than 16 MiB; those checks
   only catch mistakes.
-- [`docs/rpc/schema.json`](../docs/rpc/schema.json) describes every method:
-  its `kind` (`read`; `plan` and `apply`, paired; `immediate`, a change with no plan step;
+- [`docs/rpc/`](../docs/rpc/) describes every method, a file each in `methods/`, the types they
+  use in `types/` and the rest in `contract.json`: its `kind` (`read`; `plan` and `apply`, paired; `immediate`, a change with no plan step;
   `control`, about the sidecar itself), whether it's `long_running` (sends
   `progress`, can be cancelled) or `destructive` (can delete or overwrite something), and JSON
   Schemas for its `params` and `result`, with the `progress`, `event` and `serve` notifications. A `read`
@@ -60,16 +60,16 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   when it's about the store itself (`store.info`, `store.history`, `store.verify`, `drive.log`).
   Nor does a change to something the store holds already (`drive.forget`, `sets.delete`,
   `store.gc.plan`...): with no store it fails with `not_found`.
-  [`docs/rpc/locallibrary.d.ts`](../docs/rpc/locallibrary.d.ts) has the same as TypeScript types
-  (`Methods["sync.apply"]["params"]`, `Params<"sync.apply">`, `Result<"sync.apply">`).
-  `locallibrary rpc --emit-schema DIR` writes both for the version you run, and `rpc.describe`
-  answers the same at run time (`{"method": "sync.apply"}` for one method). Both come from the
-  one list of methods the sidecar dispatches from, and a test fails when the files in `docs/rpc`
-  are out of date.
+  `locallibrary rpc --emit-schema DIR` writes the whole contract for the version you run, as
+  `schema.json` and as TypeScript types in `locallibrary.d.ts` (`Methods["sync.apply"]["params"]`,
+  `Params<"sync.apply">`, `Result<"sync.apply">`), and `rpc.describe` answers the same at run time
+  (`{"method": "sync.apply"}` for one method). They come from the one list of methods the sidecar
+  dispatches from, and a test fails when the files in `docs/rpc` are out of date.
 - Names are `noun.verb` (`drive.info`, `tracks.query`); a change is `<op>.plan` and
   `<op>.apply`. `drive.restore.plan` is the plan `drive.restore.apply` applies (an `undo`
-  plan), as `drive.eject.plan` makes `eject` plans. A few
-  methods are a single verb, as the CLI's commands are: `compare`, `diff`, `check`, `doctor`, `export`;
+  plan), as `drive.eject.plan` makes `eject` plans. Names
+  are noun-first, as the CLI's commands are (`library.export` is `library export`). A few
+  methods are a single word, as their commands are: `compare`, `diff`, `check`, `doctor`;
   `refresh` and `prep` are jobs of several steps.
 - Every `*.plan` answers with the plan's own fields plus `plan_id`, `operation` (the method's name
   without `.plan`, except `undo`, `eject` and `set` for `drive.restore.plan`, `drive.eject.plan` and
@@ -275,7 +275,7 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   roles run), `doctor.orphans.plan/apply`,
   `analysis.bench` (scoring rekordbox and the analyzers chosen for key and bpm against GiantSteps annotations), `plays.history`, `plays.archive`,
   `plays.stats`, `profile.build` (the report, preferences and document), `profile.document`,
-  `profile.prefs`, `profile.prefs.set`, `export`, `diff`, `check`, `players.models` (what each model
+  `profile.prefs`, `profile.prefs.set`, `library.export`, `diff`, `check`, `players.models` (what each model
   reads), `players.show/set/clear` (`{models, library}`; the models `check` uses without `players`),
   `account.status`, `account.check`, `account.flags` (optional `refresh`: each flag on or off, how
   fresh the website's answer is, and `needs_sign_in`), `account.logout`,
@@ -390,8 +390,8 @@ here or a method is misnamed.
 | `analyze` | `plugins.analyze`, `plugins.apply_fields.plan`, `plugins.apply_fields.apply`, `plugins.apply_analysis.plan`, `plugins.apply_analysis.apply` |
 | `art auto` | `art.auto.plan`, `art.auto.apply` |
 | `art embed` | `art.embed.plan`, `art.embed.apply` |
+| `art export` | `art.get`, `art.path` |
 | `art fetch` | `plugins.provide`, `plugins.provide.plan`, `plugins.provide.apply` |
-| `art get` | `art.get`, `art.path` |
 | `art missing` | `art.missing` |
 | `art set` | `art.set.plan`, `art.set.apply` |
 | `art unembed` | `art.unembed.plan`, `art.unembed.apply` |
@@ -451,15 +451,15 @@ here or a method is misnamed.
 | `edits list` | `edits.list` |
 | `edits replay` | `edits.replay.plan`, `edits.replay.apply` |
 | `eject` | `drive.eject.plan`, `drive.eject.apply` |
-| `export` | `export`, `plugins.export.plan`, `plugins.export.apply` |
-| `import` | `plugins.import.plan`, `plugins.import.apply` |
-| `library log` | `store.history` |
-| `library ls` | `library.list` |
-| `library prune` | `store.prune.plan`, `store.prune.apply` |
-| `library push` | `push.plan`, `push.apply` |
-| `library rename` | `library.rename` |
+| `export log` | `store.history` |
+| `export ls` | `library.list` |
+| `export prune` | `store.prune.plan`, `store.prune.apply` |
+| `export push` | `push.plan`, `push.apply` |
+| `export rename` | `library.rename` |
+| `library export` | `library.export`, `plugins.export.plan`, `plugins.export.apply` |
+| `library import` | `plugins.import.plan`, `plugins.import.apply` |
 | `merge` | `merge.plan`, `merge.apply` |
-| `mix` | `mix.index`, `mix.identify`, `mix.export`, `mix.reports.html` |
+| `mix export` | `mix.export` |
 | `pack` | `pack.plan`, `pack.apply` |
 | `players clear` | `players.clear.plan`, `players.clear.apply` |
 | `players models` | `players.models` |
@@ -468,6 +468,7 @@ here or a method is misnamed.
 | `playlist add` | `edit.plan`, `edit.apply` |
 | `playlist dedupe` | `edit.plan`, `edit.apply` |
 | `playlist delete` | `edit.plan`, `edit.apply` |
+| `playlist export` | `library.export`, `plugins.export.plan`, `plugins.export.apply` |
 | `playlist fill` | `edit.plan`, `edit.apply` |
 | `playlist import` | `plugins.op.plan`, `plugins.op.apply` |
 | `playlist ls` | `playlists.tree` |
@@ -481,9 +482,9 @@ here or a method is misnamed.
 | `playlist sort` | `edit.plan`, `edit.apply` |
 | `playlist unfiled` | `edit.plan`, `edit.apply` |
 | `playlist unpublish` | `playlist.unpublish.plan`, `playlist.unpublish.apply` |
-| `plays export` | `export` |
+| `plays export` | `library.export`, `plugins.export.plan`, `plugins.export.apply` |
 | `plays import` | `sessions.import` |
-| `plays lists` | `plays.history`, `plays.archive`, `sessions.list`, `history.delete.plan`, `history.delete.apply`, `export` |
+| `plays lists` | `plays.history`, `plays.archive`, `sessions.list`, `history.delete.plan`, `history.delete.apply` |
 | `plays stats` | `plays.stats` |
 | `plugin access` | `accounts.access.list`, `accounts.access.give`, `accounts.access.set_default`, `accounts.access.take_away` |
 | `plugin checks` | `plugins.checks`, `plugins.checks.set`, `plugins.checks.timeout.set` |
@@ -497,8 +498,8 @@ here or a method is misnamed.
 | `profile alias` | `profile.prefs.set` |
 | `profile collab` | `profile.prefs.set` |
 | `profile default-sections` | `profile.prefs.set` |
-| `profile document` | `profile.document` |
 | `profile exclude` | `profile.prefs.set` |
+| `profile export` | `profile.document` |
 | `profile headline` | `profile.prefs.set` |
 | `profile hide` | `profile.prefs.set` |
 | `profile include` | `profile.prefs.set` |
@@ -580,7 +581,6 @@ here or a method is misnamed.
 | `tui` | none |
 | `undo` | `undo.list`, `undo.plan`, `undo.apply` |
 | `watch` | `watch.start`, `watch.stop` |
-| `xml` | `plugins.export.plan`, `plugins.export.apply` |
 
 ## Accounts
 

@@ -1,0 +1,29 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "drives": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The drives going to the set (a library's name: its mounted clones, but archive and retired\nones); the first is the reference the others must match."
+    },
+    "players": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Player models to check the drives against (`CDJ-2000NXS2`, `CDJ-3000X`...). Without any,\neach drive is checked against the models remembered for its library, if any.",
+      "default": []
+    },
+    "audio": {
+      "type": "boolean",
+      "description": "Also open every audio file and decode its last seconds, to find files that are cut short\nor don't decode. It reads a little of every file, so it takes a while on a big drive.",
+      "default": false
+    }
+  },
+  "required": [
+    "drives"
+  ]
+}

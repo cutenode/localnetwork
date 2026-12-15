@@ -1,9 +1,9 @@
 import type { ActionResult } from '$app/forms';
-import type { ComponentProps } from 'svelte';
 import { page, userEvent } from 'vitest/browser';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { hotkeys } from '#lib/hotkeys.svelte.ts';
+import { fakeEnhance } from '#lib/testing/fake-enhance.ts';
 import EditPageHarness from './EditPageHarness.svelte';
 import { mergeConflict, readFields, writeFields } from './fields.ts';
 import type { EditRefusal } from './types.ts';
@@ -12,45 +12,16 @@ import type { EditRefusal } from './types.ts';
 // inside the test's time limit, and a busy run's first cold load of it outlasted that.
 await import('./editor.ts');
 
-type Enhance = NonNullable<ComponentProps<typeof EditPageHarness>['enhance']>;
-
-/**
- * Stands in for the page's server behind SvelteKit's enhance, which hands the editor what was sent and the answer:
- * it keeps each send's form, and answers with what the test queued (an error once there's nothing left). SvelteKit's
- * own parsing of an answer needs a running app, which a component test doesn't have.
- */
+/** The page's server behind the editor: it keeps each send, and answers with what the test queued, then an error. */
 function fakeServer() {
 	const answers: ActionResult[] = [];
 	const sent: { action: string; body: FormData }[] = [];
 
-	const enhance: Enhance = (form, submit) => {
-		const send = async (event: SubmitEvent) => {
-			event.preventDefault();
-			const action = new URL(form.action);
-			const body = new FormData(form, event.submitter);
-			sent.push({ action: form.action, body });
+	const enhance = fakeEnhance((send) => {
+		sent.push(send);
 
-			const callback = await submit?.({
-				action,
-				formData: body,
-				formElement: form,
-				submitter: event.submitter,
-				cancel: () => {},
-				controller: new AbortController()
-			});
-
-			const result = answers.shift() ?? { type: 'error', error: { message: 'Down', status: 500 } };
-
-			// SAFETY: the queued answers are what a page's `?/save` gives (savePage), whose refusals are the EditRefusals
-			// the editor's submit asks for.
-			await callback?.({ action, formData: body, formElement: form, update: async () => {}, result: result as never });
-		};
-
-		const listener = (event: SubmitEvent) => void send(event);
-		form.addEventListener('submit', listener);
-
-		return { destroy: () => form.removeEventListener('submit', listener) };
-	};
+		return answers.shift() ?? { type: 'error', error: { message: 'Down', status: 500 } };
+	});
 
 	return { answers, sent, enhance };
 }
@@ -458,6 +429,15 @@ describe('edit mode', () => {
 		await userEvent.keyboard('{Escape}');
 		await expect.element(more).toHaveAttribute('aria-expanded', 'false');
 		await expect.element(more).toHaveFocus();
+	});
+
+	it("opens the menu for a link to the page's #menu", async () => {
+		await render(EditPageHarness, { ...owner, url: new URL(`https://localnetwork.test${VIEW}#menu`) });
+
+		await expect
+			.element(page.getByRole('button', { name: 'More for this page' }))
+			.toHaveAttribute('aria-expanded', 'true');
+		await expect.element(page.getByText('Everyone')).toBeInTheDocument();
 	});
 
 	it('marks staff on a page that is not theirs, and says their editing is logged', async () => {

@@ -1,0 +1,39 @@
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "type": "string",
+      "description": "Stable: `not_found`, `conflict`, `stale_plan`, `invalid_params`... (see [`crate::Error::code`])."
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Reason"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Which decision a `conflict` needs, or what else would resolve the error."
+    },
+    "fields": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "The values it's about: a `path` (for `invalid_params`, where in the request), the space\n`needed` and `available`, the `drive`, `left` and `right`..."
+    },
+    "actions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Action"
+      },
+      "description": "What a front end can offer: call `method` with `params` (the request that failed, with\nsome parameters added, is one), with administrator rights when `elevate` is set."
+    }
+  },
+  "required": [
+    "kind",
+    "reason",
+    "fields",
+    "actions"
+  ],
+  "description": "An error response's `error.data`: what a front end can act on without reading the message."
+}

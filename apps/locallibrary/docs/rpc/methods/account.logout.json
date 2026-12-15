@@ -1,0 +1,12 @@
+{
+  "name": "account.logout",
+  "kind": "immediate",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/WriteOptions"
+  },
+  "result": {
+    "$ref": "#/$defs/LogoutReport"
+  }
+}

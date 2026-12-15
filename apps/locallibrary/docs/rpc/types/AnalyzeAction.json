@@ -1,0 +1,28 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "analyzer": {
+      "type": "string",
+      "description": "One of the plugin's analyzers."
+    },
+    "drive": {
+      "type": "string",
+      "description": "The drive, by id or name."
+    },
+    "tracks": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "format": "uint32",
+        "minimum": 0
+      },
+      "description": "Only these tracks, by id [default: every one]."
+    }
+  },
+  "required": [
+    "analyzer",
+    "drive"
+  ],
+  "description": "`analyze`'s params."
+}

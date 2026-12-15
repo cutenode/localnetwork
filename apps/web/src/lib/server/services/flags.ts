@@ -468,6 +468,10 @@ export class FlagService {
 		await this.indexGroup(ref.uri, record);
 	}
 
+	/**
+	 * Indexes a flag record unless the index already holds a newer save. A save indexes its record at once, and the sync
+	 * can deliver an older one after it. updatedAt is always this server's ISO time, so the strings compare in time order.
+	 */
 	async indexFlag(uri: string, record: FlagRecord): Promise<void> {
 		const values = {
 			enabled: record.enabled === false ? 0 : 1,
@@ -482,14 +486,20 @@ export class FlagService {
 			updatedAt: record.updatedAt
 		};
 
-		await this.core.db
+		const { numInsertedOrUpdatedRows } = await this.core.db
 			.insertInto('featureFlag')
 			.values({ key: record.key, ...values })
-			.onConflict((oc) => oc.column('key').doUpdateSet(values))
-			.execute();
+			.onConflict((oc) =>
+				oc.column('key').doUpdateSet(values).whereRef('featureFlag.updatedAt', '<=', 'excluded.updatedAt')
+			)
+			.executeTakeFirst();
+
 		this.loaded = null;
+
+		if (numInsertedOrUpdatedRows === 0n) this.core.logger.info('kept a newer flag than the record indexed', { uri });
 	}
 
+	/** Indexes a group record unless the index already holds a newer save, as indexFlag does. */
 	async indexGroup(uri: string, record: FlagGroupRecord): Promise<void> {
 		const values = {
 			name: record.name,
@@ -501,12 +511,18 @@ export class FlagService {
 			updatedAt: record.updatedAt
 		};
 
-		await this.core.db
+		const { numInsertedOrUpdatedRows } = await this.core.db
 			.insertInto('flagGroup')
 			.values({ rkey: rkeyOf(uri), ...values })
-			.onConflict((oc) => oc.column('rkey').doUpdateSet(values))
-			.execute();
+			.onConflict((oc) =>
+				oc.column('rkey').doUpdateSet(values).whereRef('flagGroup.updatedAt', '<=', 'excluded.updatedAt')
+			)
+			.executeTakeFirst();
+
 		this.loaded = null;
+
+		if (numInsertedOrUpdatedRows === 0n)
+			this.core.logger.info('kept a newer flag group than the record indexed', { uri });
 	}
 
 	async removeFlagByUri(uri: string): Promise<void> {

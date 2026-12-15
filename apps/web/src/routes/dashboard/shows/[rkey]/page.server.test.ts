@@ -219,7 +219,7 @@ describe('for a DJ', () => {
 			location: expect.stringMatching(/^\/dashboard\/shows\/\w+\?saved=announced$/)
 		});
 
-		expect((await f.t.shows.forPerformer(f.team.uri)).map((show) => show.record.name)).toEqual(['Tidal Hours']);
+		expect((await f.t.shows.forPerformer(f.team.uri)).map((show) => show.event.name)).toEqual(['Tidal Hours']);
 	});
 
 	it('edits a show from the versions its form opened on', async () => {

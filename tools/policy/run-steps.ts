@@ -20,7 +20,8 @@ export interface Step {
 }
 
 interface Action {
-	inputs: Record<string, { default?: string }>;
+	// An action without inputs leaves the key out.
+	inputs?: Record<string, { default?: string }>;
 	runs: { steps: Step[] };
 }
 
@@ -77,7 +78,7 @@ function bash(run: string, env: Context): Context {
 }
 
 function action(uses: string, inputs: Context, env: Context, context: Context): Context {
-	const { inputs: declared, runs } = load<Action>(join(uses, 'action.yml'));
+	const { inputs: declared = {}, runs } = load<Action>(join(uses, 'action.yml'));
 
 	const own = Object.fromEntries(
 		Object.entries(declared).map(([name, input]) => [`inputs.${name}`, inputs[name] ?? input.default])

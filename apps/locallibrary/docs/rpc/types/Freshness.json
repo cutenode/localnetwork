@@ -1,0 +1,20 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "fresh",
+      "description": "Younger than [`FRESH`]."
+    },
+    {
+      "type": "string",
+      "const": "stale",
+      "description": "The website hasn't answered since, but it's younger than [`LAST_KNOWN_GOOD`]."
+    },
+    {
+      "type": "string",
+      "const": "none",
+      "description": "No answer, or one older than that: every flag is off."
+    }
+  ],
+  "description": "How much an answer can be gone by."
+}

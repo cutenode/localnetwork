@@ -16,7 +16,8 @@ name: CI
 # and atstore's checks, the workflow lint, Bombadil's install and type check, and the repo's
 # policies, spelling and links, on the commit that goes on main; its pull requests passed the rest on Linux. A push to main runs only what main's runs keep for pull requests to use: the
 # web app's and localtoolbox's coverage and sizes to compare with, the Rust and Docker caches when
-# what they're keyed on changed, and CodeQL's analysis, plus HappyView's deploy when what it sends changed.
+# what they're keyed on changed, and CodeQL's analysis, plus HappyView's deploy when what it sends changed,
+# then deletes the caches those replaced.
 # Its commit is the merge queue group's, which already passed.
 on:
   push:
@@ -231,7 +232,7 @@ jobs:
               - 'vendor/*/src/**'
               - '.cargo/config.toml'
               - '{apps/locallibrary,crates/*}/build.rs'
-              - 'apps/locallibrary/docs/rpc/schema.json'
+              - 'apps/locallibrary/docs/rpc/**'
               - 'plugins/*/locallibrary-plugin.toml'
               - 'plugins/accounts/**'
               - 'lexicons/computer/localnetwork/{locallibrary,dj}/**'
@@ -1293,6 +1294,24 @@ jobs:
       unchanged: ${{ needs.changes.outputs.codeql_unchanged }}
       base: ${{ needs.changes.outputs.codeql_base }}
 
+  # On a push to main, once the jobs above saved their caches, deletes the ones they replaced. A
+  # lockfile change left main's old Rust caches (about 4.5 GiB) beside the new ones until the nightly
+  # run in locallibrary-cache.yml, and every push left a CodeQL TRAP cache no run reads again, so the
+  # repository's caches went past 9 GiB (LOC-1499).
+  prune-caches:
+    needs: [changes, locallibrary, web, localtoolbox, atstore, mix-report, npm-advisories, workflow-lint, repo-checks, dependency-review, codeql]
+    if: ${{ !cancelled() && github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/prune-caches
+
   # The check the "Protect Main" ruleset requires. A job in a called workflow that can't fail
   # (`continue-on-error`) is a coverage report, `semver`, or a new check that reports only until
   # every open pull request passes it (.github/CONTRIBUTING.md#adding-a-check, report_only in
@@ -1316,7 +1335,7 @@ jobs:
       || (needs.changes.outputs.dependency_review == 'true' && needs.dependency-review.result == 'skipped')
       || (needs.changes.outputs.codeql == 'true' && needs.codeql.result == 'skipped')
       || needs.changes.outputs.draft == 'true')
-    needs: [changes, locallibrary, web, localtoolbox, atstore, mix-report, npm-advisories, workflow-lint, repo-checks, dependency-review, codeql]
+    needs: [changes, locallibrary, web, localtoolbox, atstore, mix-report, npm-advisories, workflow-lint, repo-checks, dependency-review, codeql, prune-caches]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -10,6 +10,7 @@ import {
 	initials,
 	kindLabel,
 	nightLabel,
+	ownProfileUrl,
 	placeLabel,
 	pluralize,
 	requestTitle,
@@ -120,5 +121,21 @@ describe("formatting in the reader's locale", () => {
 
 	it('formats en-XA exactly as English, so the pseudo-locale only changes the words', async () => {
 		expect(await inLocale('en-XA', formatted)).toEqual(formatted());
+	});
+});
+
+describe('ownProfileUrl', () => {
+	const at = (path: string) => new URL(path, 'https://localnetwork.test');
+
+	it("takes /@me to the viewer's own profile, keeping the query and the field it points at", () => {
+		const viewer = { did: 'did:plc:neon', handle: 'neon.test' };
+
+		expect(ownProfileUrl(at('/@me?edit#bio'), viewer)).toBe('/@neon.test?edit#bio');
+		expect(ownProfileUrl(at('/@me#menu'), { did: 'did:plc:neon', handle: null })).toBe('/@did:plc:neon#menu');
+	});
+
+	it('leaves every other address, and /@me with nobody signed in, to the server', () => {
+		expect(ownProfileUrl(at('/@meg.test?edit#bio'), { did: 'did:plc:neon', handle: 'neon.test' })).toBeNull();
+		expect(ownProfileUrl(at('/@me?edit#bio'), null)).toBeNull();
 	});
 });

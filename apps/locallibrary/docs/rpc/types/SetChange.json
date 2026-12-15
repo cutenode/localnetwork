@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "properties": {
+    "set": {
+      "$ref": "#/$defs/Set"
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "set",
+    "notes"
+  ],
+  "description": "A set as it was saved, and what's worth telling the DJ about it (tentative matches, tracks\nlogged but not heard in the recording, a day to check, how inserted tracks were found)."
+}

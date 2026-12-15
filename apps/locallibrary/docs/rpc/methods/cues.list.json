@@ -1,0 +1,15 @@
+{
+  "name": "cues.list",
+  "kind": "read",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/ListCues"
+  },
+  "result": {
+    "type": "array",
+    "items": {
+      "$ref": "#/$defs/TrackCues"
+    }
+  }
+}

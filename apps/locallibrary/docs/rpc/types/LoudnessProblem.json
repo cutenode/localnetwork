@@ -1,0 +1,20 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "over_zero",
+      "description": "Its true peak is above 0 dBTP: a player's converter or a lossy encode can clip it."
+    },
+    {
+      "type": "string",
+      "const": "clipped",
+      "description": "Runs of samples at full scale: clipped when it was mastered or converted."
+    },
+    {
+      "type": "string",
+      "const": "far_from_median",
+      "description": "Its integrated loudness is more than [`FAR_FROM_MEDIAN_LU`] from the library's median."
+    }
+  ],
+  "description": "What may be wrong with a track's level."
+}

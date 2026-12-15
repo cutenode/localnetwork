@@ -683,6 +683,11 @@ impl locallibrary::op::AnyPlanned for Plan {
 /// greeting.
 const ECHO: &str = include_str!("../../../../../crates/loclib-plugin/examples/echo/locallibrary-plugin.toml");
 
+/// The test plugin's `heard` analyzer, to end the echo plugin's manifest with: it works out a key
+/// (`tone`) and a BPM (`tempo`) from what a track's file says in JSON.
+pub const HEARD: &str = "\n[[contributes.analyzers]]\nname = \"heard\"\ntitle = \"Heard\"\nversion = \"1\"\n\
+                         fields = { tone = \"string\", tempo = \"number\" }\nroles = { key = \"tone\", bpm = \"tempo\" }\n";
+
 /// The plugins with the echo plugin among them, for this test: its manifest written in `dir` and
 /// named by `LOCALLIBRARY_TEST_PLUGINS`, which the host reads once, as it's first used. Call it
 /// before anything opens the palette or a menu.

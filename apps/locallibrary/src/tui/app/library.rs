@@ -187,7 +187,7 @@ impl App {
         let (store_root, generation) = (self.store_root.clone(), l.generation);
         let job = move || {
             let sets = match Store::open(&store_root) {
-                Ok(store) => api::sets_list(&store, &api::SetsQuery::default()).map_err(|e| e.to_string()),
+                Ok(store) => api::sets_list(Some(&store), &api::SetsQuery::default()).map_err(|e| e.to_string()),
                 Err(_) => Ok(Vec::new()),
             };
             Msg::Sets(generation, sets)
@@ -205,6 +205,21 @@ impl App {
             Msg::MyTags(generation, api::tags_by_track(&drive).map_err(|e| e.to_string()))
         };
         self.spawn_or(job, move |e| Msg::MyTags(generation, Err(e)));
+    }
+
+    /// [`Self::read_fields`] if the open drive shows what analyzers worked out: a plugin's field
+    /// as a column, or the key and BPM an analyzer of the plugins loaded works out.
+    pub(in crate::tui) fn read_fields_shown(&mut self) {
+        if !self.field_columns.is_empty() || AnalyzedRoles::any_installed() {
+            self.read_fields();
+        }
+    }
+
+    /// The plugins finished loading. A drive opened before then didn't know which analyzers work
+    /// out keys and BPMs: it's read as if they'd loaded first.
+    pub(in crate::tui) fn plugins_loaded(&mut self) {
+        self.analyzed_roles = AnalyzedRoles::chosen(Store::open(&self.store_root).ok().as_ref());
+        self.read_fields_shown();
     }
 
     /// Read what the analyzers installed worked out for the open drive's tracks in the

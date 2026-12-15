@@ -1,0 +1,13 @@
+{
+  "type": "object",
+  "properties": {
+    "event": {
+      "$ref": "#/$defs/StepTag",
+      "description": "Always `step`."
+    }
+  },
+  "required": [
+    "event"
+  ],
+  "description": "`{\"event\": \"step\"}`."
+}

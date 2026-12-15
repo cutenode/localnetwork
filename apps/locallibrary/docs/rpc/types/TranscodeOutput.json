@@ -1,0 +1,30 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "players": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Player models (see `players models`); none: the ones remembered for the source's library.",
+      "default": []
+    },
+    "container": {
+      "$ref": "#/$defs/Container",
+      "description": "The container copies are written in: AIFF unless given.",
+      "default": "aiff"
+    },
+    "decode_lossy": {
+      "type": "boolean",
+      "description": "Also decode lossy files the players can't play (an MP3 at 22.05 kHz) into lossless copies:\nbigger, but no further loss. Lossy files are never encoded lossy again.",
+      "default": false
+    }
+  },
+  "required": [
+    "players",
+    "container",
+    "decode_lossy"
+  ],
+  "description": "Which players a packed drive's copies are for, and how they're made."
+}

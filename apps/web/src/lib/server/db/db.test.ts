@@ -135,13 +135,13 @@ describe('database', () => {
 
 	it("keeps a moderator's permissions when their column is renamed", async () => {
 		db = await openDatabase(':memory:');
-		// Put the column back as 012 left it, with a moderator in it, and run 030 on its own.
+		// Put the column back as 012 left it, with a moderator in it, and run 031 on its own.
 		await sql`ALTER TABLE staff_role RENAME COLUMN permissions TO grants`.execute(db);
 		await sql`INSERT INTO staff_role (did, role, grants, created_at) VALUES ('did:plc:mod', 'moderator', '["flags"]', 'now')`.execute(
 			db
 		);
 
-		await migrations['030_staff_permissions'].up(db);
+		await migrations['031_staff_permissions'].up(db);
 
 		expect(await db.selectFrom('staffRole').select(['did', 'permissions']).execute()).toEqual([
 			{ did: 'did:plc:mod', permissions: '["flags"]' }
@@ -395,7 +395,7 @@ describe('database', () => {
 		expect(account.spacesCapable).toBe(1);
 	});
 
-	it('names performers on threads and press kit views, and keeps no per-project tables or columns', async () => {
+	it('names performers on threads, and keeps no per-project tables or columns and no press kit view receipts', async () => {
 		db = await openDatabase(':memory:');
 
 		const columns = async (table: string) =>
@@ -404,9 +404,9 @@ describe('database', () => {
 			);
 
 		expect(await columns('booking_thread')).toContain('performer_uri');
-		expect(await columns('epk_view')).toContain('performer_uri');
 		expect((await columns('request')).filter((name) => name.includes('project'))).toEqual([]);
 		expect(await columns('project_details')).toEqual([]);
+		expect(await columns('epk_view')).toEqual([]);
 	});
 
 	it('parses JSON defensively', () => {

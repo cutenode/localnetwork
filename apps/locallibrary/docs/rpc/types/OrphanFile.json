@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "properties": {
+    "path": {
+      "type": "string",
+      "description": "Drive key."
+    },
+    "size": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "class": {
+      "$ref": "#/$defs/FileClass"
+    }
+  },
+  "required": [
+    "path",
+    "size",
+    "class"
+  ]
+}

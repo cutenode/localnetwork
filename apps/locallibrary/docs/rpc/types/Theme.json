@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "What hosts name it by: lowercase letters, digits, `-` and `_`, starting with a letter, 64\ncharacters at most, and no other theme's."
+    },
+    "title": {
+      "type": "string",
+      "description": "What hosts show it as."
+    },
+    "tokens": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Its colours by token name, nested a level for each dot (`cues.hot`): one at least."
+    }
+  },
+  "required": [
+    "name",
+    "title",
+    "tokens"
+  ],
+  "description": "`[[contributes.themes]]`: a theme's colours, by the names of [`theme::TOKENS`] as tables (`cues.hot =\n\"#28e214\"`, `ui = { accent = \"#ff8800\" }`), each `#rrggbb` (a gradient, `waveform.*`, a list\nof two or more). What it leaves out is the default's."
+}

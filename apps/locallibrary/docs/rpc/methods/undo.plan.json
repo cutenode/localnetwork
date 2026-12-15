@@ -1,0 +1,21 @@
+{
+  "name": "undo.plan",
+  "kind": "plan",
+  "pair": "undo.apply",
+  "operation": "undo",
+  "long_running": false,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/UndoRequest"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/UndoPlan"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

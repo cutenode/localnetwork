@@ -825,8 +825,14 @@ export const migrations = {
 				.execute(db);
 		}
 	},
+	// Press kit view receipts are gone (pre-launch, so nothing is kept).
+	'030_no_epk_views': {
+		async up(db) {
+			await sql.raw('DROP TABLE epk_view').execute(db);
+		}
+	},
 	// What an admin lets a moderator do is a permission now, in the staff.role record and here.
-	'030_staff_permissions': {
+	'031_staff_permissions': {
 		async up(db) {
 			await sql.raw('ALTER TABLE staff_role RENAME COLUMN grants TO permissions').execute(db);
 		}
