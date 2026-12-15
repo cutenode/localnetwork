@@ -133,8 +133,8 @@ export async function startHappyView(options: {
 	};
 
 	try {
-		// Postgres's own user writes the socket here.
-		await chmod(sockets, 0o777);
+		// Postgres's own user writes the socket here, and nothing else needs to list it.
+		await chmod(sockets, 0o733);
 
 		const postgres = new GenericContainer(POSTGRES_IMAGE)
 			// The data lives in memory and goes with the container.
