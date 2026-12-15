@@ -14,8 +14,8 @@
 # its lock to threads in turn rather than to whichever the kernel woke first. Each of them changed
 # how the heap was laid out or how far a lookup probed from one run to the next. Runs of the CLI's
 # commands moved by up to 209,128 instructions without these and by up to 2,025 with them, what's
-# left being when a thread that exited is joined. The library sits at one path, as its path is in
-# the environment.
+# left being when a thread that exited is joined. The library sits in a folder of its own, whose name is as long
+# every time, as the environment's size moves the count.
 #   cachegrind.sh [--toggle-collect=<function>] [<name>=<value>...] <command> [<arg>...]
 set -euo pipefail
 tool=(--tool=cachegrind --cache-sim=no --cachegrind-out-file=/dev/null)
@@ -24,10 +24,9 @@ if [[ ${1:-} == --toggle-collect=* ]]; then
 fi
 vars=()
 while [[ ${1:-} == *=* ]]; do vars+=("$1") && shift; done
-getrandom=${TMPDIR:-/tmp}/budgets-getrandom.so
-built=$(mktemp)
-trap 'rm -f "$built"' EXIT
-cc -shared -fPIC -O2 -o "$built" -x c - <<'EOF'
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+cc -shared -fPIC -O2 -o "$dir/getrandom.so" -x c - <<'EOF'
 #include <string.h>
 #include <sys/types.h>
 ssize_t getrandom(void *buf, size_t len, unsigned flags) {
@@ -36,7 +35,6 @@ ssize_t getrandom(void *buf, size_t len, unsigned flags) {
   return (ssize_t)len;
 }
 EOF
-mv -f "$built" "$getrandom"
-env -i PATH=/usr/bin:/bin LD_PRELOAD="$getrandom" RAYON_NUM_THREADS=1 GLIBC_TUNABLES=glibc.malloc.arena_max=1 \
+env -i PATH=/usr/bin:/bin LD_PRELOAD="$dir/getrandom.so" RAYON_NUM_THREADS=1 GLIBC_TUNABLES=glibc.malloc.arena_max=1 \
   "${vars[@]}" valgrind --fair-sched=yes "${tool[@]}" "$@" 2>&1 >/dev/null |
   tee /dev/stderr | sed -n 's/.*I *refs: *//p' | tr -d ,
