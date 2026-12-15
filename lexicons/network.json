@@ -14,6 +14,7 @@
     "community.lexicon.location.fsq",
     "community.lexicon.location.geo",
     "community.lexicon.location.hthree",
+    "community.lexicon.location.place",
     "dev.keytrace.claim",
     "dev.keytrace.signature",
     "org.atgrp.about",
