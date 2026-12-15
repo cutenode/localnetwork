@@ -1,13 +1,26 @@
 /* Injected on soundcloud.com by the Manager tool: the markers painted over
-   cover art ("downloaded" for tracks the user has downloaded, "nodl" for
+   cover art ("downloaded" for tracks the user has downloaded, "no link" for
    tracks that turned out to have no download link at all), the queue button,
    which comes up when the art is hovered and stays up by itself on a track
    that is in the queue, and the button that stands in for SoundCloud's own
    download controls. The markers and the queue button go on every picture of
    a track the page has: list rows and tiles, a track page's hero, the player
-   bar. The markers are purely visual: the overlay ignores pointer events, so
-   play buttons and links beneath it keep working. All class names are
-   prefixed to stay clear of SoundCloud's own. */
+   bar. The overlay ignores pointer events, so play buttons and links beneath
+   it keep working; only its pill takes the pointer, so its title shows. All
+   class names are prefixed to stay clear of SoundCloud's own. */
+
+/* The shared palette's colors (packages/tokens), copied, since this sheet
+   can't import theme.css. Dark values: these sit on cover art and SoundCloud's
+   own controls, which follow no theme of ours. test/contrast.test.ts holds
+   each to its token. The queue button is the accent, as a primary action and
+   current state are in the popup; the download button is the Manager tool's
+   tone. */
+:root {
+	--tbx-color-accent: #00e1ff;
+	--tbx-color-acc-ink: #0a0a0f;
+	--tbx-color-fg: #f5f7fb;
+	--tbx-color-phrase-up: #e8a83c;
+}
 
 .tbx-mark {
 	position: absolute;
@@ -64,6 +77,8 @@
 	text-transform: none;
 	white-space: nowrap;
 	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+	/* So its title, the mark in words, shows under the pointer. */
+	pointer-events: auto;
 }
 
 /* No download link: just a dark pill in the same corner, artwork untouched. */
@@ -73,7 +88,8 @@
 }
 
 /* Playlist rows show 32 px thumbnails and the player bar a 30 px one: the
-   pill shrinks, and "downloaded" becomes a check mark (set from the script). */
+   pill shrinks, and the word becomes a sign, "✓" for downloaded and "⊘" for
+   no link (set from the script). */
 .tbx-mark--small .tbx-mark__pill {
 	right: 1px;
 	bottom: 1px;
@@ -116,8 +132,8 @@
 	padding: 2px 8px;
 	border: 0;
 	border-radius: 999px;
-	background: oklch(0.66 0.16 162);
-	color: oklch(0.16 0.02 162);
+	background: var(--tbx-color-accent);
+	color: var(--tbx-color-acc-ink);
 	font:
 		600 11px/16px -apple-system,
 		BlinkMacSystemFont,
@@ -148,8 +164,9 @@
 	pointer-events: auto;
 }
 
+/* The popup's btn-primary hover: a step toward fg. */
 .tbx-queue.tbx-queue:hover {
-	background: oklch(0.72 0.16 162);
+	background: color-mix(in oklab, var(--tbx-color-accent) 85%, var(--tbx-color-fg));
 }
 
 /* White on its own vanishes into pale artwork, and anything dark into dark
@@ -194,6 +211,24 @@
 	padding: 0 3px;
 	font-size: 9px;
 	line-height: 13px;
+}
+
+/* The sign is about 12 by 13 px, too small to hit, so the click target is a
+   24 px circle around it (WCAG 2.5.8's minimum) while the sign stays small.
+   A circle rather than a square: centered on a 32 px thumbnail's corner
+   sign, the square would reach the middle, where SoundCloud's play button
+   is, and the circle stops short of it. `::before`, since `::after` carries
+   the hovered word. It inherits the button's `pointer-events`, so it takes
+   clicks only while the button is up. */
+.tbx-queue.tbx-queue--small::before {
+	content: '';
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	width: 24px;
+	height: 24px;
+	margin: -12px 0 0 -12px;
+	border-radius: 50%;
 }
 
 /* ---- Our download button, where SoundCloud's own was ----------------------
@@ -250,8 +285,8 @@
 	border-radius: 8px;
 	overflow: visible;
 	clip-path: none;
-	background: oklch(0.72 0.17 68);
-	color: oklch(0.16 0.02 68);
+	background: var(--tbx-color-phrase-up);
+	color: var(--tbx-color-acc-ink);
 	font:
 		600 12px/16px -apple-system,
 		BlinkMacSystemFont,
@@ -280,9 +315,9 @@
 	max-width: 100%;
 	border: 0;
 	border-radius: 4px;
-	background: oklch(0.72 0.17 68);
-	/* Dark, as on the queue button: white on this orange is 2.6:1. */
-	color: oklch(0.16 0.02 68);
+	background: var(--tbx-color-phrase-up);
+	/* Dark, as on the queue button: white on this amber is 2.1:1. */
+	color: var(--tbx-color-acc-ink);
 	font:
 		600 12px/16px -apple-system,
 		BlinkMacSystemFont,
@@ -314,13 +349,15 @@
 }
 
 .tbx-dl:hover {
-	background: oklch(0.66 0.17 68);
-	color: oklch(0.16 0.02 68);
+	background: color-mix(in oklab, var(--tbx-color-phrase-up) 85%, var(--tbx-color-fg));
+	color: var(--tbx-color-acc-ink);
 	text-decoration: none;
 }
 
+/* In the ink, not the amber: the amber is 2.1:1 on SoundCloud's white page,
+   under the 3:1 a focus ring needs. */
 .tbx-dl:focus-visible {
-	outline: 2px solid oklch(0.72 0.17 68);
+	outline: 2px solid var(--tbx-color-acc-ink);
 	outline-offset: 2px;
 }
 

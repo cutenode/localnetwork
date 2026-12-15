@@ -179,8 +179,8 @@ describe.each([
 describe('the content script on SoundCloud', () => {
 	const css = read('content.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
-	/** A declaration of the rule whose selector list has `selector` in it. */
-	function declared(selector: string, property: string) {
+	/** A declaration of the rule whose selector list has `selector` in it, as written. */
+	function written(selector: string, property: string) {
 		for (const [, selectors, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
 			if (!selectors.split(',').some((one) => one.trim() === selector)) continue;
 			const value = body.match(new RegExp(`(?:^|;|\\s)${property}:\\s*([^;]+);`))?.[1];
@@ -190,6 +190,50 @@ describe('the content script on SoundCloud', () => {
 
 		throw new Error(`no ${property} for ${selector}`);
 	}
+
+	/** The palette colors the sheet copies, by token name: `--tbx-color-accent` is `accent`. */
+	const copied: Record<string, string> = Object.fromEntries(
+		[...css.matchAll(/--tbx-color-([a-z-]+):\s*(#[0-9a-f]{6});/g)].map(([, name, hex]) => [name, hex])
+	);
+
+	/** A color the sheet writes, with its copied tokens filled in and a `color-mix()` mixed. */
+	function colorOf(value: string): string {
+		const filled = value.replace(/var\(--tbx-color-([a-z-]+)\)/g, (_all, name: string) => {
+			if (!copied[name]) throw new Error(`no --tbx-color-${name}`);
+
+			return copied[name];
+		});
+
+		const mix = filled.match(/^color-mix\(in oklab, (\S+) (\d+)%, (\S+)\)$/);
+
+		if (!mix) return filled;
+
+		return new Color(mix[1])
+			.mix(mix[3], 1 - Number(mix[2]) / 100, { space: 'oklab' })
+			.to('srgb')
+			.toString({ format: 'hex' });
+	}
+
+	const declared = (selector: string, property: string) => colorOf(written(selector, property));
+
+	// The sheet can't import the tokens, so it copies the ones it uses, and
+	// writes no color of its own beside them.
+	it('copies its colors from the shared palette', () => {
+		expect(Object.keys(copied).length).toBeGreaterThan(0);
+
+		for (const [name, hex] of Object.entries(copied)) expect(hex, name).toBe(dark[name]);
+
+		expect(css).not.toMatch(/oklch\(/);
+	});
+
+	// WCAG 1.4.11: the download button sits in SoundCloud's white rows, so its
+	// ring has to stand out from the page and from the button it rings.
+	it('rings a focused download button at 3:1 or better on the page and on the button', () => {
+		const ring = colorOf(written('.tbx-dl:focus-visible', 'outline').replace(/^\S+ solid /, ''));
+
+		expect(ratio(ring, '#ffffff')).toBeGreaterThanOrEqual(3);
+		expect(ratio(ring, declared('.tbx-dl.tbx-dl', 'background'))).toBeGreaterThanOrEqual(3);
+	});
 
 	// A see-through pill sits on cover art, which can be anything, so it is
 	// laid over white and over black and read on both.
@@ -213,7 +257,7 @@ describe('the content script on SoundCloud', () => {
 			".tbx-queue.tbx-queue[data-state$=':yes']:hover"
 		],
 		['the downloaded pill', '.tbx-mark__pill', '.tbx-mark__pill'],
-		['the nodl pill', '.tbx-mark--nodl .tbx-mark__pill', '.tbx-mark--nodl .tbx-mark__pill'],
+		['the no link pill', '.tbx-mark--nodl .tbx-mark__pill', '.tbx-mark--nodl .tbx-mark__pill'],
 		['the followed note', '.tbx-status.tbx-status.tbx-status--shown', '.tbx-status.tbx-status.tbx-status--shown']
 	])('reads %s at 4.5:1 or better', (_name, backgroundOf, colourOf) => {
 		const ink = declared(colourOf, 'color');
