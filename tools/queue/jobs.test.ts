@@ -783,6 +783,15 @@ function simulate(event: Event, files: [string, string][], found: string[] = [],
 
 		const contexts = { github, needs: { changes: { outputs, result: 'success' } } };
 
+		// A job of ci.yml's own, not a call: it runs as itself.
+		if (job.uses === undefined) {
+			const runs = holds(job.if, { github, needs: { ...Object.fromEntries(needs), ...contexts.needs } });
+
+			if (runs) ran.push(call);
+			needs.set(call, { result: runs ? 'success' : 'skipped' });
+			continue;
+		}
+
 		const inputs = Object.fromEntries(
 			Object.entries(job.with ?? {}).map(([name, value]) => [name, given(value, contexts)])
 		);
@@ -1043,6 +1052,15 @@ describe.skipIf(bash < 4)('Hegel coverage in a merge queue group', () => {
 	it('runs on a pull request with the Linux jobs, and not on a push to main', () => {
 		expect(simulate('pull_request', RUST_CODE).ran).toContain('locallibrary/hegel');
 		expect(simulate('push', modified('Cargo.lock')).ran).not.toContain('locallibrary/hegel');
+	});
+});
+
+// Only main saves caches, so only its pushes replace any (LOC-1499).
+describe.skipIf(bash < 4)("pruning main's replaced caches", () => {
+	it('runs after a push to main, and never for a pull request or a group', () => {
+		expect(simulate('push', modified('Cargo.lock')).ran).toContain('prune-caches');
+		expect(simulate('pull_request', modified('Cargo.lock')).ran).not.toContain('prune-caches');
+		expect(simulate('merge_group', modified('Cargo.lock')).ran).not.toContain('prune-caches');
 	});
 });
 
