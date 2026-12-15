@@ -59,6 +59,19 @@ export function jsonNumber(column: string, path: string): string {
 	return `(CASE WHEN strpos('-0123456789', left((${value})::text, 1)) > 0 THEN (${value})::numeric END)`;
 }
 
+/** A decimal degree as a JSON string, short enough that its E6 integer fits, with no ? either. */
+const DEGREE = '^"-{0,1}[0-9]{1,3}([.][0-9]{1,15}){0,1}"$';
+
+/**
+ * `column`'s JSON string at `path` (a Postgres path, like 'geo,latitude'), a decimal degree as community.lexicon.location
+ * .geo writes one, as an E6 integer, or NULL when it isn't one.
+ */
+export function degreeE6(column: string, path: string): string {
+	const value = `${column}::jsonb #> '{${path}}'`;
+
+	return `(CASE WHEN (${value})::text ~ '${DEGREE}' THEN round(((${value}) #>> '{}')::numeric * 1000000)::bigint END)`;
+}
+
 /**
  * An SQL condition keeping the E6 integers `latE6` and `lngE6` (SQL expressions, NULL when unknown) inside a bounding
  * box around `center`, and its placeholders' values. A box that crosses the antimeridian takes longitudes on both
