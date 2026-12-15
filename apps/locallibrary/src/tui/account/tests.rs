@@ -94,25 +94,30 @@ fn a_session_past_its_end_asks_to_sign_in_again() {
     assert!(bar.ends_with(" sign out"), "{bar}");
 }
 
-/// Signing in again is as the same account, with the same storage and client document, keeping
-/// what the session may do now.
+/// Once the session has ended, the key signs in again as the same account without asking to sign
+/// out: here as a client whose document is on this computer, which signing in refuses before going
+/// online. That failing leaves the account signed in, as it was.
 #[test]
-fn signing_in_again_keeps_the_account_and_what_it_may_do() {
-    let mut a = signed_in("2020-01-01T00:00:00Z");
-    a.scopes = atmosphere::player_scopes();
-    let req = again_request(&a);
-    assert_eq!(req.handle.as_deref(), Some("dj.example.com"));
-    assert_eq!(req.client_id.as_deref(), Some("https://example.com/client.json"));
-    assert_eq!(req.session_file, Some(true));
-    assert_eq!(req.scopes, atmosphere::kept_scopes(&a));
-    assert!(req.scopes.contains(&atmosphere::KEYBINDS_SCOPE.to_string()), "{:?}", req.scopes);
+fn the_key_signs_in_again_once_the_session_ends() {
+    let (mut app, _dir) = blank(View::Profile);
+    let mut info = signed_in("2020-01-01T00:00:00Z");
+    info.client = Client::Hosted { client_id: "https://localhost/c.json".into() };
+    // What signing in left in the store.
+    let saved = serde_json::json!({
+        "account": { "info": info, "session_id": "s1", "redirect_uri": "http://127.0.0.1/callback", "session": {} }
+    });
+    std::fs::create_dir_all(&app.store_root).unwrap();
+    std::fs::write(app.store_root.join("atmosphere.json"), saved.to_string()).unwrap();
+    app.profile.account.load(&app.store_root);
+    assert!(app.profile.account.info.as_ref().is_some_and(AccountInfo::expired));
 
-    // Without a handle, by its DID; as locallibrary's own client, no document named.
-    a.handle = None;
-    a.client = Client::Hosted { client_id: atmosphere::CLIENT_ID.into() };
-    let req = again_request(&a);
-    assert_eq!(req.handle.as_deref(), Some("did:plc:abc"));
-    assert_eq!(req.client_id, None);
+    super::press(&mut app);
+    assert!(app.modal.is_none(), "it doesn't ask to sign out");
+    assert!(matches!(app.profile.account.sign_in, Some(SignIn::Starting(_))));
+    wait(&mut app, |a| !a.profile.account.busy());
+    let said = "the client document at https://localhost/c.json can't be used";
+    assert!(app.log.iter().any(|(m, level, _)| m.contains(said) && *level == Level::Error), "{:?}", app.log);
+    assert_eq!(app.profile.account.info, Some(info));
 }
 
 /// A tab clicked while a handle is typed shows its view and puts the handle away, as esc

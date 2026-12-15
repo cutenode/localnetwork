@@ -1,14 +1,14 @@
 //! The Atmosphere account in the Profile view: the bar at its top says who's signed in, and
 //! signing in (by name in `:` or the view's `e` menu) asks for the handle; signed in, the same
 //! asks whether to sign out, or, once its session is about to end or has, signs it in again.
-//! Signing in and out run on threads, which report back as [`AccountEvent`]s. Signing in asks to publish the player's keys too, and loads the account's.
+//! Signing in and out run on threads, which report back as [`AccountEvent`]s. Signing in asks to
+//! publish the player's keys too, and loads the account's.
 
 use std::path::Path;
 
 use locallibrary::api::{self, AccountInfo, Client};
 use locallibrary::atmosphere;
 use locallibrary::error::Reason;
-use locallibrary::keychain::Storage;
 use locallibrary::progress::{CancelToken, Ctx, NoProgress};
 use ratatui::crossterm::event::KeyEvent;
 use ratatui::text::{Line, Span};
@@ -255,26 +255,11 @@ pub fn press(app: &mut App) {
         return;
     };
     if a.due_soon() {
-        start_sign_in(app, again_request(&a));
+        start_sign_in(app, crate::account_cmd::again_request(&a, &[]));
         return;
     }
     let question = format!("Sign out of {}?", a.name());
     app.modal = Some(Modal::Ask(question, Box::new(start_sign_out)));
-}
-
-/// Signing `a`'s account in again, keeping what its session may do now, with the same storage and
-/// (when it isn't locallibrary's own) the same client document.
-fn again_request(a: &AccountInfo) -> api::AccountLoginRequest {
-    api::AccountLoginRequest {
-        handle: Some(a.handle.clone().unwrap_or_else(|| a.did.clone())),
-        client_id: match &a.client {
-            Client::Hosted { client_id } if client_id != atmosphere::CLIENT_ID => Some(client_id.clone()),
-            _ => None,
-        },
-        session_file: Some(a.storage == Storage::File),
-        scopes: atmosphere::kept_scopes(a),
-        ..Default::default()
-    }
 }
 
 fn start_sign_in(app: &mut App, req: api::AccountLoginRequest) {

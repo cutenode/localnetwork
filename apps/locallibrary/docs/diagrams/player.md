@@ -410,6 +410,7 @@ stateDiagram-v2
     state "Signing out" as SigningOut
     state "Signed in" as In
     state "Session ending or ended" as Ending
+    state "Signing in again" as Again
     state "Signed out" as Out
     [*] --> Out
     [*] --> In: an account saved
@@ -418,7 +419,9 @@ stateDiagram-v2
     Typing --> Out: esc
     Typing --> Starting: enter
     In --> Ending: two days left, or past its end
-    Ending --> Starting: sign in again, as the same account, keeping its scopes
+    Ending --> Again: sign in/out, as the same account, keeping its scopes
+    Again --> In: the browser came back
+    Again --> Ending: esc, a cancel in the jobs list, or it failed
     Starting --> Waiting: the browser was sent
     Starting --> Out: esc, a cancel in the jobs list, or it failed
     Waiting --> In: the browser came back

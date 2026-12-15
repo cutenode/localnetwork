@@ -384,7 +384,8 @@ needs.
   reveal. The actions menu (`e`) and the palette put a section in the public document or take it
   out, show the document and write it, hide an artist and round the numbers. The bar at the top
   shows your [Atmosphere account](account.md): `l` in the actions menu signs in (type your handle,
-  approve in the browser), and signed in, signs out after asking.
+  approve in the browser), and signed in, signs out after asking. In the session's last two days, or
+  once it has ended, it signs in again as the same account instead, keeping what the session may do.
 - **Export**: in the palette, "export" writes the playlist, set, history list or all tracks shown as
   M3U8, CSV or text, asking where first. A plugin's format ("export for traktor…", or "export for
   rekordbox…" for rekordbox XML, in a drive's `e` menu too) asks where and for the format's options in a form, then shows what it would write (each

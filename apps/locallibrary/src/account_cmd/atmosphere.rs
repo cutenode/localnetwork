@@ -240,13 +240,24 @@ pub fn sign_in_again(
     out: Output,
     ctx: &Ctx<'_>,
 ) -> Result<AccountInfo> {
+    let info = sign_in(root, &again_request(account, more), browser, out, ctx)?;
+    if !out.json {
+        ok(format!("Signed in again as {}, allowing {allowing}", style(info.name()).bold()));
+    }
+    Ok(info)
+}
+
+/// Signing `account` in again, asking for the scopes `more` too and keeping what its session may
+/// do now, with the same storage and (when it isn't locallibrary's own) the same client document.
+/// The player signs in again with it too.
+pub fn again_request(account: &AccountInfo, more: &[String]) -> api::AccountLoginRequest {
     let mut scopes = atmosphere::kept_scopes(account);
     for s in more {
         if !scopes.contains(s) {
             scopes.push(s.clone());
         }
     }
-    let req = api::AccountLoginRequest {
+    api::AccountLoginRequest {
         handle: Some(account.handle.clone().unwrap_or_else(|| account.did.clone())),
         client_id: match &account.client {
             Client::Hosted { client_id } if client_id != atmosphere::CLIENT_ID => Some(client_id.clone()),
@@ -255,12 +266,7 @@ pub fn sign_in_again(
         session_file: Some(account.storage == Storage::File),
         scopes,
         ..Default::default()
-    };
-    let info = sign_in(root, &req, browser, out, ctx)?;
-    if !out.json {
-        ok(format!("Signed in again as {}, allowing {allowing}", style(info.name()).bold()));
     }
-    Ok(info)
 }
 
 fn storage_name(s: Storage) -> &'static str {
@@ -367,3 +373,6 @@ fn render_details(a: &AccountInfo) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
