@@ -3,7 +3,8 @@ import type { JsonObject } from '@atproto/lex-json';
 import { XRPCError } from '@atproto/api';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { ADDRESS, COLLECTION, SPACE_TYPE } from '../../src/lib/nsid.ts';
+import { COLLECTION, SPACE_TYPE } from '../../src/lib/nsid.ts';
+import { ADDRESS } from '../../src/lib/places.ts';
 import { memberSpacePolicy, type StoredRecord } from '../../src/lib/server/atproto/repo-client.ts';
 import {
 	backstageSpace,

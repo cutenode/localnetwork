@@ -4,7 +4,7 @@ import { silentLogger } from './logger';
 import { loadPlanner } from './planner-page';
 import { createTestServices } from './testing/core';
 import { writtenLog } from './testing/written-log';
-import { ADDRESS } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 
 const ADMIN = 'did:plc:admin';
 

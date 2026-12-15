@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseProfileForm, profileFormValues, sectionsOf } from './profile';
-import { ADDRESS } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 
 function form(entries: [string, string][]): FormData {
 	const data = new FormData();

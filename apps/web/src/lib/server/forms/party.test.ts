@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { partyValues } from './party';
-import { ADDRESS } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 
 describe('partyValues', () => {
 	it("gives a party's page as its form's text, empty for what it hasn't got", () => {

@@ -6,7 +6,7 @@ import { ADMIN, FRIEND, pressKitServices, STRANGER } from '#lib/server/testing/p
 import { loadRoute } from '#lib/testing/route-event.ts';
 import type { PageServerData } from './$types';
 import { load } from './+page.server.ts';
-import { ADDRESS } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 
 let f: Awaited<ReturnType<typeof pressKitServices>>;
 

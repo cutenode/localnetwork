@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { ADDRESS, COLLECTION } from '#lib/nsid.ts';
+import { COLLECTION } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 import type { ResolvedIdentity } from '#lib/server/atproto/identity.ts';
 import { silentLogger } from '#lib/server/logger.ts';
 import { RateLimiter } from '#lib/server/rate-limit.ts';

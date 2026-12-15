@@ -3,7 +3,7 @@ import { flagsOff } from '#lib/testing/flags.ts';
 import type { BasicsSection, PerformerSection, ProfileView } from '#lib/types.ts';
 import { artistMeta, listed, mixMeta, pageMeta, performerImage, pressKitMeta, profileMeta } from './meta';
 import type { ShownPerformer } from './shown-performer';
-import { ADDRESS } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 
 const SITE = 'https://localnetwork.test';
 

@@ -6,7 +6,8 @@ import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { capabilitiesFor, isRole, ROLES, SPACE_KINDS } from '#lib/capabilities.ts';
-import { ADDRESS, COLLECTION, NS, PERMISSIONS } from '#lib/nsid.ts';
+import { COLLECTION, NS, PERMISSIONS } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 import { LEXICON_FILES } from '../../../../scripts/lib/lexicon-files.ts';
 import { DEMO_DJ_SETS } from '../../../../scripts/seed-data.ts';
 import {

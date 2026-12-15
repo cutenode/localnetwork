@@ -1,7 +1,8 @@
 import type { JsonObject } from '@atproto/lex-json';
 import { XRPCError } from '@atproto/api';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ADDRESS, BSKY_PROFILE, COLLECTION } from '#lib/nsid.ts';
+import { BSKY_PROFILE, COLLECTION } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 import { ReauthError, UserError } from '../core';
 import { HappyViewClient, HappyViewError } from '../happyview/client';
 import { IndexedRepo } from '../happyview/indexed';

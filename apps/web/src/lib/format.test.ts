@@ -19,7 +19,7 @@ import {
 } from './format';
 import { inLocale } from './testing/locale.ts';
 import { request } from './testing/requests';
-import { ADDRESS } from './nsid.ts';
+import { ADDRESS } from './places.ts';
 import type { Address, Fee } from './types';
 
 const LEEDS: Address = { $type: ADDRESS, locality: 'Leeds', region: 'England', country: 'GB' };

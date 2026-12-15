@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { ADDRESS } from '#lib/nsid.ts';
+	import { ADDRESS } from '#lib/places.ts';
 	import { defineMeta } from '@storybook/addon-svelte-csf';
 	import { collect, type OnboardingData, STEPS } from '#lib/onboarding/checklist.ts';
 	import { flagsOff } from '#lib/testing/flags.ts';

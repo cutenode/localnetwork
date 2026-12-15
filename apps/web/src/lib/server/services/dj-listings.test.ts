@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ADDRESS, COLLECTION } from '#lib/nsid.ts';
+import { COLLECTION } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 import type { PerformerSection } from '#lib/types.ts';
 import { recordCid } from '../atproto/repo-client';
 import { ForbiddenError } from '../core';

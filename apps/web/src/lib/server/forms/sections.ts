@@ -1,7 +1,7 @@
 import { MIX_REPORT_MAX_BYTES } from '#lib/mix/report.ts';
 import { parseMixReportText } from '#lib/mix/schema.ts';
-import { ADDRESS, COLLECTION } from '#lib/nsid.ts';
-import { addressOf, placeValues } from '#lib/places.ts';
+import { COLLECTION } from '#lib/nsid.ts';
+import { ADDRESS, addressOf, placeValues } from '#lib/places.ts';
 import { normalizeGenres } from '#lib/taxonomy/genres.ts';
 import { FEE_TIERS, FORMATS, isOneOf, LINK_KINDS, SET_TYPES } from '#lib/taxonomy/options.ts';
 import { feeRows, strings } from '#lib/form-values.ts';

@@ -14,7 +14,7 @@ import {
 	pressKitProfile,
 	setPlaylist
 } from './structured-data';
-import { ADDRESS } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 
 const SITE = 'https://localnetwork.test';
 

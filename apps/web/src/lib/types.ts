@@ -7,7 +7,7 @@ import type { BlobRef } from '@atproto/lex-data';
 import type { BookingRole } from './bookings.page-only.ts';
 import type { Capability, SpaceKind } from './capabilities.ts';
 import type { localnetwork } from './lexicons/computer.ts';
-import type { ADDRESS } from './nsid.ts';
+import type { ADDRESS } from './places.ts';
 
 export type BlobRefJson = { $type: 'blob'; ref: { $link: string }; mimeType: string; size: number };
 

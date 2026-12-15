@@ -8,7 +8,7 @@ import { callRoute, loadRoute } from '#lib/testing/route-event.ts';
 import type { Viewer } from '#lib/types.ts';
 import { actions, load } from './+page.server.ts';
 import type { PageServerData } from './$types';
-import { ADDRESS } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 
 const ADMIN = 'did:plc:admin';
 

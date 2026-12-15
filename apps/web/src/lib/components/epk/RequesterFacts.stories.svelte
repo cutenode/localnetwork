@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { ADDRESS } from '#lib/nsid.ts';
+	import { ADDRESS } from '#lib/places.ts';
 	import { defineMeta } from '@storybook/addon-svelte-csf';
 	import type { RequesterAbout } from '#lib/epk.ts';
 	import { phone } from '#lib/testing/viewports.ts';

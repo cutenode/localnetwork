@@ -8,7 +8,7 @@ import EpkAsk from './EpkAsk.svelte';
 import NewKitScreen from './NewKitScreen.svelte';
 import PressKitPage from './PressKitPage.svelte';
 import PressKitScreen from './PressKitScreen.svelte';
-import { ADDRESS } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 
 afterEach(() => {
 	vi.restoreAllMocks();

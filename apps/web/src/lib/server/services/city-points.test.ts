@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { ADDRESS, COLLECTION } from '#lib/nsid.ts';
-import type { Place } from '#lib/places.ts';
+import { COLLECTION } from '#lib/nsid.ts';
+import { ADDRESS, type Place } from '#lib/places.ts';
 import { createTestServices, ROOT } from '../testing/core';
 import { cityKey } from './city-points';
 

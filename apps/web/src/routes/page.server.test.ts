@@ -10,7 +10,7 @@ import { loadRoute, routeEvent } from '#lib/testing/route-event.ts';
 import type { Address, PerformerSection, StrongRef } from '#lib/types.ts';
 import type { PageServerData } from './$types';
 import { load } from './+page.server.ts';
-import { ADDRESS } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 
 const ADMIN = 'did:plc:admin';
 

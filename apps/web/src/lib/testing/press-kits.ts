@@ -11,7 +11,7 @@ import {
 	kitLinks,
 	type RequesterAbout
 } from '#lib/epk.ts';
-import { ADDRESS } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 import type { AccountView, BookingDetailsPanelData } from '#lib/types.ts';
 import { NEON } from './profiles.ts';
 

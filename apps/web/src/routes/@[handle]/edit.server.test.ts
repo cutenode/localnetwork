@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { ADDRESS, BSKY_PROFILE } from '#lib/nsid.ts';
+import { BSKY_PROFILE } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 import type { ResolvedIdentity } from '#lib/server/atproto/identity.ts';
 import { SCOPES } from '#lib/server/atproto/oauth.ts';
 import { silentLogger } from '#lib/server/logger.ts';

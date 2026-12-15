@@ -1,4 +1,4 @@
-import { ADDRESS } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 import { performerUri } from '#lib/server/performer-uri.ts';
 import type { Address, PerformerSection, RecordLocation } from '#lib/types.ts';
 import type { CityPoint } from '../services/city-points';

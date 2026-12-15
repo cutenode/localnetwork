@@ -3,7 +3,8 @@ import { graphemeLen, utf8Len } from '@atproto/lex-data';
 import type { JsonObject } from '@atproto/lex-json';
 import { z } from 'zod';
 import { type LatLng, toE6 } from '#lib/geo.ts';
-import { ADDRESS, CALENDAR_EVENT, COLLECTION } from '#lib/nsid.ts';
+import { CALENDAR_EVENT, COLLECTION } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 import { parsePerformerUri } from '#lib/server/performer-uri.ts';
 import {
 	EVENT_STATUS,

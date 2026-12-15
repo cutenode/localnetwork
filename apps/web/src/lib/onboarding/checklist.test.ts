@@ -4,7 +4,7 @@ import type { FlagKey } from '#lib/flags/keys.generated.ts';
 import { flagsOff } from '#lib/testing/flags.ts';
 import type { Flags, ProfileRecord } from '#lib/types.ts';
 import { checklist, collect, type OnboardingData, type StepDefinition, STEPS } from './checklist';
-import { ADDRESS } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 
 const FLAG = 'parityCanary' satisfies FlagKey;
 

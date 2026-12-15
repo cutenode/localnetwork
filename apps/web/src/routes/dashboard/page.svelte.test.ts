@@ -6,7 +6,7 @@ import type { OnboardingData } from '#lib/onboarding/checklist.ts';
 import type { Viewer } from '#lib/types.ts';
 import Page from './+page.svelte';
 import type { PageProps } from './$types';
-import { ADDRESS } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 
 const viewer = (spacesCapable = true): Viewer => ({
 	did: 'did:plc:neon',

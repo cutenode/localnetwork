@@ -4,7 +4,7 @@ import { flagsOff } from '#lib/testing/flags.ts';
 import { loadRoute } from '#lib/testing/route-event.ts';
 import type { LayoutServerData } from './$types';
 import { load } from './+layout.server.ts';
-import { ADDRESS } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 
 const ADMIN = 'did:plc:admin';
 

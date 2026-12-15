@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import type { Place } from '#lib/places.ts';
+import { ADDRESS, type Place } from '#lib/places.ts';
 import { HappyViewClient } from '#lib/server/happyview/client.ts';
 import { RateLimiter } from '#lib/server/rate-limit.ts';
 import { PerformerSearch } from '#lib/server/services/performers.ts';
@@ -9,7 +9,6 @@ import type { PerformerResult } from '#lib/types.ts';
 import { loadRoute } from '#lib/testing/route-event.ts';
 import type { PageServerData } from './$types';
 import { load } from './+page.server.ts';
-import { ADDRESS } from '#lib/nsid.ts';
 
 const ADMIN = 'did:plc:admin';
 

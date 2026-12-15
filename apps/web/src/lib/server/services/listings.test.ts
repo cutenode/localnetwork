@@ -1,7 +1,8 @@
 import * as fc from 'fast-check';
 import type { JsonObject } from '@atproto/lex-json';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ADDRESS, COLLECTION } from '#lib/nsid.ts';
+import { COLLECTION } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 import { validateRecord } from '../atproto/lexicons';
 import { parseSpaceUri, sharedSpace } from '../atproto/spaces';
 import { attributionsIn } from '../testing/attributions';

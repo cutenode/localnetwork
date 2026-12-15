@@ -5,7 +5,7 @@ import { capabilitiesFor } from '#lib/capabilities.ts';
 import { EVENT_STATUS } from '#lib/shows.ts';
 import PartyPage from './PartyPage.svelte';
 import { readFields, writeFields } from './edit/fields.ts';
-import { ADDRESS } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 
 // The editor's code, loaded with this file. Edit mode loads it with `import()` once the editor opens, which in a test is
 // inside the test's time limit, and a busy run's first cold load of it outlasted that.

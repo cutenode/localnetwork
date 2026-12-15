@@ -6,7 +6,7 @@ import { NEON, neonPlaying, neonProfile as view } from '#lib/testing/profiles.ts
 import type { FollowState, ProfileView, Viewer } from '#lib/types.ts';
 import Page from './+page.svelte';
 import { PAGE_META } from '#lib/testing/page-meta.ts';
-import { ADDRESS } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 
 const withMixes = view({
 	performer: { mixes: [{ title: 'Warehouse Hours', url: 'https://soundcloud.com/neon/warehouse' }] }

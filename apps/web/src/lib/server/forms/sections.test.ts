@@ -15,7 +15,7 @@ import {
 	sniffImage,
 	withTracklists
 } from './sections';
-import { ADDRESS } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 
 function form(entries: [string, string | File][]): FormData {
 	const data = new FormData();

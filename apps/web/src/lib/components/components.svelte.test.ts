@@ -18,7 +18,7 @@ import PerformerCard from './PerformerCard.svelte';
 import PerformerFields from './form/PerformerFields.svelte';
 import ScoreBar from './ScoreBar.svelte';
 import StatusPill from './StatusPill.svelte';
-import { ADDRESS } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 
 beforeEach(loadFonts);
 

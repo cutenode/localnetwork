@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ADDRESS, CALENDAR_EVENT, COLLECTION } from '#lib/nsid.ts';
+import { CALENDAR_EVENT, COLLECTION } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 import { EVENT_STATUS } from '#lib/shows.ts';
 import type { Address, Viewer } from '#lib/types.ts';
 import { validateRecord } from '../atproto/lexicons';

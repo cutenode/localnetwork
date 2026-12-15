@@ -1,9 +1,8 @@
 import { expect, it } from 'vitest';
-import { addressOf } from '#lib/places.ts';
+import { ADDRESS, addressOf } from '#lib/places.ts';
 import type { PerformerSection, ProfileRecord, RecordLocation } from '#lib/types.ts';
 import { listedDemoDj } from '#lib/testing/listed-performers.ts';
 import { directorySample, sampleNight } from './landing.ts';
-import { ADDRESS } from '#lib/nsid.ts';
 
 /** The seed data's first DJ, with `changes` made to their profile. */
 const djWith = (changes: Partial<ProfileRecord>) => {

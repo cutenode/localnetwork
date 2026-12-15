@@ -8,7 +8,7 @@ import {
 	showFormDefaults,
 	showHours
 } from './shows';
-import { ADDRESS } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 
 describe('showHours', () => {
 	it("reads the venue's clock off the times, whatever the offset", () => {

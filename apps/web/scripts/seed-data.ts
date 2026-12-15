@@ -1,4 +1,4 @@
-import { ADDRESS } from '../src/lib/nsid.ts';
+import { ADDRESS } from '../src/lib/places.ts';
 import type { Address, ProfileRecord } from '../src/lib/types.ts';
 
 const at = (lat: number, lng: number) => ({ latE6: Math.round(lat * 1e6), lngE6: Math.round(lng * 1e6) });

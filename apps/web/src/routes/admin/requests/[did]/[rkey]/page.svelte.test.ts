@@ -4,7 +4,7 @@ import { render } from 'vitest-browser-svelte';
 import type { ProfileView, Viewer } from '#lib/types.ts';
 import { ada, harbour, request } from '#lib/testing/requests.ts';
 import Page from './+page.svelte';
-import { ADDRESS } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 
 const DJ = 'did:plc:neon';
 

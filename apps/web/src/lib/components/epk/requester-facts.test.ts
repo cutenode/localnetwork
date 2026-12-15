@@ -2,7 +2,7 @@ import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import type { RequesterAbout } from '#lib/epk.ts';
 import RequesterFacts, { requesterFacts } from './RequesterFacts.svelte';
-import { ADDRESS } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 
 const nobody: RequesterAbout = { promoter: null, performer: null, venues: [] };
 
