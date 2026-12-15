@@ -42,7 +42,7 @@ const tidal: ShowView = showOf('1', djLink('did:plc:neon', 'neon.test', 'Neon Ti
 	tickets: undefined
 });
 
-const tracks: SupportedTrack[] = [{ id: '1', title: 'Night Bus', artist: 'Ferrule', artists: [], supports: 9 }];
+const tracks: SupportedTrack[] = [{ key: '1', title: 'Night Bus', artist: 'Ferrule', artists: [], supports: 9 }];
 
 const show = (data: PageData) => render(Page, { params: {}, form: null, data });
 

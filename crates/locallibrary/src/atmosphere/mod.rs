@@ -133,10 +133,11 @@ pub const PUBLISH_SCOPES: [&str; 9] = [
     "rpc:computer.localnetwork.directory.requestIndex",
 ];
 
-/// What publishing the player's keys ([`lexicon::KEYBINDS`]) needs besides `atproto`: to create and
-/// replace that one record type. [`PUBLISH_SET`] grants it too, with deleting; the player asks for
-/// it alone ([`player_scopes`]), since keys are all it publishes.
-pub const KEYBINDS_SCOPE: &str = "repo:computer.localnetwork.locallibrary.keybinds?action=create&action=update";
+/// What publishing the player's keys ([`lexicon::KEYBINDS`]) needs besides `atproto`: to create,
+/// replace and delete (take down) that one record type, which servers write as the bare
+/// `repo:<nsid>`. [`PUBLISH_SET`] grants it too; the player asks for it alone ([`player_scopes`]),
+/// since keys are all it publishes.
+pub const KEYBINDS_SCOPE: &str = "repo:computer.localnetwork.locallibrary.keybinds";
 
 /// What the player's sign-in asks for: [`DEFAULT_SCOPES`] and [`KEYBINDS_SCOPE`], so the keys set
 /// in it follow the account, and nothing else it could change.

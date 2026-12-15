@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RequestId"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The `store.serve` request it's about."
+    },
+    "event": {
+      "$ref": "#/$defs/ServeEvent"
+    }
+  },
+  "required": [
+    "id",
+    "event"
+  ],
+  "description": "A `serve` notification's parameters: what `store.serve` is doing."
+}

@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "root": {
+      "type": "string"
+    },
+    "known": {
+      "$ref": "#/$defs/DriveRecord",
+      "description": "The registered drive whose identity it takes."
+    }
+  },
+  "required": [
+    "drive",
+    "root",
+    "known"
+  ],
+  "description": "What giving a drive back a known drive's identity would do."
+}

@@ -1,0 +1,24 @@
+{
+  "name": "sync.many.apply",
+  "kind": "apply",
+  "pair": "sync.many.plan",
+  "operation": "sync.many",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/SyncManyRequest"
+      }
+    ]
+  },
+  "result": {
+    "type": "array",
+    "items": {
+      "$ref": "#/$defs/TargetResult"
+    }
+  }
+}

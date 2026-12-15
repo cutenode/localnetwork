@@ -21,6 +21,7 @@ flowchart TD
   Edit --> Save["Writes computer.localnetwork.profile<br/>to their repo over the version the form opened"]
   Save --> Wait["Waits up to 5 s for HappyView to serve it"]
   Wait --> Page["/@[handle] shows it,<br/>sections decide the sidebar"]
+  Wait -- "pronouns changed,<br/>once they allowed it" --> Bsky["Updates the pronouns on their<br/>app.bsky.actor.profile, asks for a re-read"]
   Edit -- "DJ section on" --> Ask["list request in the moderation space"]
   Ask --> Review["Staff review the profile as it is now"]
   Review -- "approved" --> Listing["Root writes listing.profile,<br/>asks for a re-read of the profile"]
@@ -33,7 +34,7 @@ Source: [`src/lib/server/services/profiles.ts`](../../src/lib/server/services/pr
 
 ## Moderation requests
 
-A request from filing to decision. `create`, `claim` and `update` publish a performer; `list` lists a DJ; a `claim` on a venue makes the claimant an owner; a `claim` on an unclaimed DJ gives the DJ to the claimant.
+A request from filing to decision. `list` lists a DJ; a `claim` on a venue makes the claimant an owner; a `claim` on an unclaimed DJ gives the DJ to the claimant.
 
 ```mermaid
 sequenceDiagram
@@ -43,21 +44,19 @@ sequenceDiagram
   participant T as Staff
   participant P as Root's repo
   R->>A: Send the form
-  A->>S: Request in their repo,<br/>files as blobs
+  A->>S: Request in their repo
   Note over A,S: Without spaces, the root files it<br/>with onBehalfOf
   A->>A: Index it,<br/>audit request.submit
   T->>A: Open /admin/requests/[did]/[rkey]
-  A->>S: Read proposed files<br/>with the space credential
   T->>A: Decide
   alt Approved
-    A->>S: Copy and check<br/>avatar and tracklists
-    A->>P: Publish the performer<br/>or the DJ listing, add a venue's<br/>owner, or mark an unclaimed DJ claimed
+    A->>P: List the DJ, add a venue's owner,<br/>or mark an unclaimed DJ claimed
   end
   A->>S: Root writes the decision
   A->>A: Audit the decision
 ```
 
-Source: [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts), [`src/routes/admin/requests/[did]/[rkey]/+page.server.ts`](../../src/routes/admin/requests/[did]/[rkey]/+page.server.ts), [`src/routes/dashboard/projects/new/+page.server.ts`](../../src/routes/dashboard/projects/new/+page.server.ts), [`src/routes/dashboard/claim/[slug]/+page.server.ts`](../../src/routes/dashboard/claim/[slug]/+page.server.ts), [`src/routes/dashboard/claim/dj/[rkey]/+page.server.ts`](../../src/routes/dashboard/claim/dj/[rkey]/+page.server.ts), [`src/routes/dashboard/venues/[key]/claim/+page.server.ts`](../../src/routes/dashboard/venues/[key]/claim/+page.server.ts)
+Source: [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts), [`src/routes/admin/requests/[did]/[rkey]/+page.server.ts`](../../src/routes/admin/requests/[did]/[rkey]/+page.server.ts), [`src/routes/dashboard/claim/dj/[rkey]/+page.server.ts`](../../src/routes/dashboard/claim/dj/[rkey]/+page.server.ts), [`src/routes/dashboard/venues/[key]/claim/+page.server.ts`](../../src/routes/dashboard/venues/[key]/claim/+page.server.ts)
 
 ## Request lifecycle
 

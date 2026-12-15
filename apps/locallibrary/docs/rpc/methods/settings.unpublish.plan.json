@@ -1,0 +1,21 @@
+{
+  "name": "settings.unpublish.plan",
+  "kind": "plan",
+  "pair": "settings.unpublish.apply",
+  "operation": "settings.unpublish",
+  "long_running": false,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/WriteOptions"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/UnpublishPlan"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

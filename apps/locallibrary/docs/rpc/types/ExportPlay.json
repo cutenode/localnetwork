@@ -1,0 +1,127 @@
+{
+  "type": "object",
+  "properties": {
+    "track": {
+      "$ref": "#/$defs/ExportTrack"
+    },
+    "start": {
+      "type": "number",
+      "format": "double",
+      "description": "Seconds into the mix where the track is first and last heard."
+    },
+    "end": {
+      "type": "number",
+      "format": "double"
+    },
+    "trackStart": {
+      "type": "number",
+      "format": "double",
+      "description": "Seconds into the track at those points."
+    },
+    "trackEnd": {
+      "type": "number",
+      "format": "double"
+    },
+    "tempo": {
+      "type": "number",
+      "format": "double",
+      "description": "Playback speed: 1.03 is +3%."
+    },
+    "speedRange": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "prefixItems": [
+        {
+          "type": "number",
+          "format": "double"
+        },
+        {
+          "type": "number",
+          "format": "double"
+        }
+      ],
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "The slowest and fastest speeds, when the pitch fader was ridden; `tempo` is their average."
+    },
+    "lines": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ExportLine"
+      },
+      "description": "Where it was heard at each speed and from which part of the track, in mix order (see\n[`ExportLine`]); left out of reports made before they were kept."
+    },
+    "playedBpm": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double"
+    },
+    "keyLock": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "description": "`None` when the speed is too close to 1.0 to tell."
+    },
+    "semitones": {
+      "type": "number",
+      "format": "double"
+    },
+    "key": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Camelot notation (`8A`)."
+    },
+    "playedKey": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "confidence": {
+      "type": "number",
+      "format": "double",
+      "description": "0-1."
+    },
+    "presence": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "format": "uint8",
+        "minimum": 0,
+        "maximum": 255
+      },
+      "description": "How clearly the track is heard, every `presenceStep` seconds from `start`, 0-100."
+    },
+    "presenceStep": {
+      "type": "number",
+      "format": "double"
+    },
+    "jumps": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0,
+      "description": "Loops and cue jumps."
+    }
+  },
+  "required": [
+    "track",
+    "start",
+    "end",
+    "trackStart",
+    "trackEnd",
+    "tempo",
+    "keyLock",
+    "semitones",
+    "confidence",
+    "presence",
+    "presenceStep",
+    "jumps"
+  ]
+}

@@ -76,6 +76,9 @@
 	/* The initials on the biggest Monogram, a project page's stand-in photo: monogram on a phone, monogram-lg above. */
 	--text-monogram: 1.75rem;
 	--text-monogram-lg: 2.5rem;
+	/* The day of the month heading a night in a list of shows, as the Style lab's Events screen sets it. */
+	--text-day: 2.2rem;
+	--text-day--line-height: 1;
 	--text-title: clamp(1.75rem, 3.4vw, 3rem);
 	--text-title--line-height: 1.02;
 	--text-title--letter-spacing: -0.03em;

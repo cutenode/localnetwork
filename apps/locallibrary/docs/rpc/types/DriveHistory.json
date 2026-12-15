@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "lists": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/HistoryList"
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "drive",
+    "lists",
+    "warnings"
+  ]
+}

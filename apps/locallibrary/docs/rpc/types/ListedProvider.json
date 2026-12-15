@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "properties": {
+    "plugin": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "kind": {
+      "$ref": "#/$defs/ProviderKind"
+    }
+  },
+  "required": [
+    "plugin",
+    "name",
+    "title",
+    "kind"
+  ]
+}

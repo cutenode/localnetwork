@@ -1,0 +1,12 @@
+{
+  "name": "accounts.restore_automatically",
+  "kind": "immediate",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/RestoreAutomatically"
+  },
+  "result": {
+    "$ref": "#/$defs/AutoRestore"
+  }
+}

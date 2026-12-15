@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "properties": {
+    "backup": {
+      "type": "string"
+    },
+    "restored": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "skipped": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Skip"
+      },
+      "description": "Files changed since (or gone), left as they are."
+    }
+  },
+  "required": [
+    "backup",
+    "restored",
+    "skipped"
+  ],
+  "description": "What taking embedded art back out did."
+}

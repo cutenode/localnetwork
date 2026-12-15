@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "properties": {
+    "on": {
+      "type": "boolean"
+    },
+    "missing_scope": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The scope the session lacks to write plays: sign in again asking for it\n([`atmosphere::teal::PLAY_SCOPE`]) before any is written."
+    }
+  },
+  "required": [
+    "on",
+    "missing_scope"
+  ]
+}

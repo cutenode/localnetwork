@@ -58,7 +58,7 @@
 	<section aria-labelledby="tracks-title" class="flex flex-col gap-3">
 		<h2 id="tracks-title" class="text-heading">Tracks</h2>
 		<ol class="flex flex-col gap-4">
-			{#each supports.tracks as { track, plays } (track.id)}
+			{#each supports.tracks as { track, plays } (track.key)}
 				<li class="card overflow-hidden">
 					<div class="flex items-baseline justify-between gap-3 border-b border-line px-4 py-3">
 						<div class="flex min-w-0 flex-col">

@@ -155,7 +155,7 @@ fn hosted_metadata_is_a_native_public_client() {
         m["scope"],
         "atproto blob:audio/* include:computer.localnetwork.locallibraryPublishing \
          repo:app.userinput.discussion?action=create \
-         repo:computer.localnetwork.locallibrary.keybinds?action=create&action=update \
+         repo:computer.localnetwork.locallibrary.keybinds \
          repo:fm.teal.feed.play?action=create&action=update \
          rpc?aud=*&lxm=computer.localnetwork.directory.requestIndex&lxm=computer.localnetwork.flags.getFlags"
     );

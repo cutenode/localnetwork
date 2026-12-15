@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "at": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "track": {
+      "type": "string",
+      "description": "A search for one of the drive's tracks (`Artist - Title`, part of it, or a path), else\nthe track as typed: `Artist - Title`."
+    }
+  },
+  "required": [
+    "at",
+    "track"
+  ]
+}

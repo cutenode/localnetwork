@@ -55,9 +55,9 @@
 
 <Story name="Pads on, 160 wide" args={{ id: 'footer/pads-wide' }} play={drawn('PADS')} />
 
-<Story name="After one esc, 80 wide" args={{ id: 'footer/quit-narrow' }} play={drawn('esc again to quit')} />
+<Story name="After one ctrl-c, 80 wide" args={{ id: 'footer/quit-narrow' }} play={drawn('ctrl-c again to quit')} />
 
-<Story name="After one esc, 160 wide" args={{ id: 'footer/quit-wide' }} play={drawn('esc again to quit')} />
+<Story name="After one ctrl-c, 160 wide" args={{ id: 'footer/quit-wide' }} play={drawn('ctrl-c again to quit')} />
 
 <Story name="Compact hints, 80 wide" args={{ id: 'footer/hints-compact-narrow' }} play={drawn('? help')} />
 

@@ -1,0 +1,21 @@
+{
+  "name": "provision.plan",
+  "kind": "plan",
+  "pair": "provision.apply",
+  "operation": "provision",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/ProvisionRequest"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/ProvisionPlan"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

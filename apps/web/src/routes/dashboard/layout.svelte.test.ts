@@ -3,7 +3,7 @@ import { page } from 'vitest/browser';
 import { expect, it } from 'vitest';
 import { cleanup, render } from 'vitest-browser-svelte';
 import { flagsOff } from '#lib/testing/flags.ts';
-import type { ProjectView, Viewer } from '#lib/types.ts';
+import type { Viewer } from '#lib/types.ts';
 import Layout from './+layout.svelte';
 
 const children = createRawSnippet(() => ({ render: () => '<p>Page</p>' }));
@@ -16,13 +16,6 @@ const viewer = (isStaff: boolean): Viewer => ({
 	isStaff,
 	spacesCapable: true
 });
-
-// SAFETY: the sidebar reads only a project's slug and name.
-const neon = {
-	uri: 'at://did:plc:root/computer.localnetwork.project/2',
-	slug: 'neon-tide',
-	profile: { name: 'Neon Tide' }
-} as ProjectView;
 
 const calendarOn = { ...flagsOff, dashboardCalendar: true };
 
@@ -42,7 +35,6 @@ it("lists the sections and everything that is the viewer's own", async () => {
 			waiting: 0,
 			needs: [],
 			access: Promise.resolve([]),
-			projects: Promise.resolve([neon]),
 			sections: Promise.resolve(null),
 			flags: calendarOn
 		},
@@ -69,12 +61,6 @@ it("lists the sections and everything that is the viewer's own", async () => {
 	await expect
 		.element(yours.getByRole('link', { name: 'You', exact: true }))
 		.toHaveAttribute('href', '/dashboard/profile');
-	await expect
-		.element(yours.getByRole('link', { name: 'Neon Tide' }))
-		.toHaveAttribute('href', '/dashboard/projects/neon-tide');
-	await expect
-		.element(yours.getByRole('link', { name: 'List a project' }))
-		.toHaveAttribute('href', '/dashboard/projects/new');
 	await expect.element(nav.getByRole('link', { name: /Staff console/ })).not.toBeInTheDocument();
 	await expect.element(nav.getByRole('link', { name: 'View site' })).not.toBeInTheDocument();
 	// Without a profile the planner shows on its own; the Promoter section waits until it's turned on.
@@ -91,7 +77,6 @@ it('adds the staff console, with the requests waiting, for staff', async () => {
 			waiting: 0,
 			needs: [],
 			access: Promise.resolve([]),
-			projects: Promise.resolve([]),
 			sections: Promise.resolve(null)
 		},
 		children
@@ -111,7 +96,6 @@ it('marks the inbox with a dot, not a count, while something is unread', async (
 			waiting: 0,
 			needs: [],
 			access: Promise.resolve([]),
-			projects: Promise.resolve([]),
 			sections: Promise.resolve(null)
 		},
 		children
@@ -140,35 +124,12 @@ it('counts everything waiting on the viewer on Overview, press kit asks once the
 			waiting: 1,
 			needs: [row('a')],
 			access: Promise.resolve([row('b')]),
-			projects: Promise.resolve([]),
 			sections: Promise.resolve(null)
 		},
 		children
 	});
 
 	await expect.element(page.getByRole('link', { name: 'Overview 2' }).first()).toHaveAttribute('href', '/dashboard');
-});
-
-it('still offers to list a project when the directory is offline', async () => {
-	await render(Layout, {
-		params: {},
-		data: {
-			viewer: viewer(false),
-			pendingRequests: 0,
-			unread: 0,
-			waiting: 0,
-			needs: [],
-			access: Promise.resolve([]),
-			projects: Promise.resolve(null),
-			sections: Promise.resolve(null)
-		},
-		children
-	});
-	const nav = await menu();
-
-	const yours = nav.getByRole('list', { name: 'Yours' });
-	await expect.element(yours.getByRole('link', { name: 'List a project' })).toBeInTheDocument();
-	expect(yours.getByRole('link').elements()).toHaveLength(2);
 });
 
 it('offers to start a party while spacePages is on', async () => {
@@ -185,7 +146,6 @@ it('offers to start a party while spacePages is on', async () => {
 				waiting: 0,
 				needs: [],
 				access: Promise.resolve([]),
-				projects: Promise.resolve([]),
 				sections: Promise.resolve(null)
 			},
 			children
@@ -197,11 +157,13 @@ it('offers to start a party while spacePages is on', async () => {
 	await expect
 		.element((await open(true)).getByRole('link', { name: 'Start a party' }))
 		.toHaveAttribute('href', '/party/new');
-	await expect.element((await open(false)).getByRole('link', { name: 'Start a party' })).not.toBeInTheDocument();
+	const off = await open(false);
+	await expect.element(off.getByRole('link', { name: 'Start a party' })).not.toBeInTheDocument();
+	expect(off.getByRole('link').elements()).toHaveLength(1);
 });
 
-it('shows a DJ their press kits and projects and a promoter their Promoter section, by the sections their profile has on', async () => {
-	const open = async (sections: { performer: boolean; promoter: boolean }, projects: ProjectView[] = []) => {
+it('shows a DJ their press kits and a promoter their Promoter section, by the sections their profile has on', async () => {
+	const open = async (sections: { performer: boolean; promoter: boolean }) => {
 		cleanup();
 
 		await render(Layout, {
@@ -213,7 +175,6 @@ it('shows a DJ their press kits and projects and a promoter their Promoter secti
 				waiting: 0,
 				needs: [],
 				access: Promise.resolve([]),
-				projects: Promise.resolve(projects),
 				sections: Promise.resolve(sections)
 			},
 			children
@@ -227,19 +188,13 @@ it('shows a DJ their press kits and projects and a promoter their Promoter secti
 	await expect.element(promoter.getByRole('link', { name: 'Book DJs' })).toHaveAttribute('href', '/dashboard/promoter');
 	await expect.element(promoter.getByRole('link', { name: 'Planner' })).toHaveAttribute('href', '/dashboard/planner');
 	await expect.element(nav.getByRole('link', { name: 'You', exact: true })).toBeInTheDocument();
-	await expect.element(nav.getByRole('link', { name: 'List a project' })).not.toBeInTheDocument();
 	await expect.element(nav.getByRole('link', { name: 'Press kits' })).not.toBeInTheDocument();
 
 	nav = await open({ performer: true, promoter: false });
 	await expect.element(nav.getByRole('link', { name: 'Press kits' })).toHaveAttribute('href', '/dashboard/press-kits');
-	await expect.element(nav.getByRole('link', { name: 'List a project' })).toBeInTheDocument();
 	await expect.element(nav.getByRole('list', { name: 'Promoter' })).not.toBeInTheDocument();
 	await expect.element(nav.getByRole('link', { name: 'Book DJs' })).not.toBeInTheDocument();
 	await expect.element(nav.getByRole('link', { name: 'Planner' })).not.toBeInTheDocument();
-
-	// Projects someone manages stay, whatever their profile says.
-	nav = await open({ performer: false, promoter: false }, [neon]);
-	await expect.element(nav.getByRole('link', { name: 'Neon Tide' })).toBeInTheDocument();
 });
 
 it('leaves Calendar out while dashboardCalendar is off', async () => {
@@ -252,7 +207,6 @@ it('leaves Calendar out while dashboardCalendar is off', async () => {
 			waiting: 0,
 			needs: [],
 			access: Promise.resolve([]),
-			projects: Promise.resolve([]),
 			sections: Promise.resolve(null)
 		},
 		children

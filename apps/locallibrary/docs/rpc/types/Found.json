@@ -1,0 +1,48 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "provider": {
+      "type": "string",
+      "description": "Its provider, `<plugin>.<provider>`."
+    },
+    "source": {
+      "type": "string",
+      "description": "Where it's from, as the provider says."
+    },
+    "label": {
+      "type": "string",
+      "description": "What it is, in a line."
+    },
+    "score": {
+      "type": "number",
+      "format": "double",
+      "description": "How sure the provider is that it's the track's, 0 to 1."
+    },
+    "artwork": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The image, by its id in the answer's `images`: an artwork provider's."
+    },
+    "metadata": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TrackMetadata"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The tags: a metadata provider's, each it has."
+    }
+  },
+  "required": [
+    "provider",
+    "source",
+    "label",
+    "score"
+  ],
+  "description": "A candidate a provider found for a track."
+}

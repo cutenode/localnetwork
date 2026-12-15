@@ -1,0 +1,52 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "8 lowercase hex digits, which `{account:<type>/<id>}` names it by."
+    },
+    "plugin": {
+      "type": "string",
+      "description": "The plugin given it."
+    },
+    "type": {
+      "type": "string"
+    },
+    "account": {
+      "$ref": "#/$defs/AccountId"
+    },
+    "name": {
+      "type": "string",
+      "description": "What the account is shown as, kept so an access remembered of one signed out still says."
+    },
+    "scopes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The type's scopes, by name."
+    },
+    "default": {
+      "type": "boolean",
+      "description": "It's the plugin's default for the type: `{account:<type>}` names it.",
+      "default": false
+    },
+    "declined": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The scopes (by name) the user declined when the plugin asked for them, or a sign-in for it\nasked the service for and the service didn't grant all they ask, until it's given them\nagain: the plugin isn't asked about them till then. Those it needs are in `scopes` too, and\nstill can't be used."
+    }
+  },
+  "required": [
+    "id",
+    "plugin",
+    "type",
+    "account",
+    "name",
+    "scopes",
+    "default"
+  ],
+  "description": "The scopes of an account a plugin was given."
+}

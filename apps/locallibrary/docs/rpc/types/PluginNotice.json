@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "properties": {
+    "plugin": {
+      "type": "string",
+      "description": "The plugin's id."
+    },
+    "message": {
+      "type": "string"
+    },
+    "operation": {
+      "$ref": "#/$defs/Suggested"
+    },
+    "action": {
+      "$ref": "#/$defs/HostAction"
+    }
+  },
+  "required": [
+    "plugin",
+    "message"
+  ],
+  "description": "A line a plugin tells the user (`host/notify`), and what it suggests, with its params: one of\nits operations (`operation`) or one of the host's actions (`action`) on its own contributions.\nThe front end offers to start it, and the user confirms it as when they start it themselves."
+}

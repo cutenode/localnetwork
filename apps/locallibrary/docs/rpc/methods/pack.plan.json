@@ -1,0 +1,21 @@
+{
+  "name": "pack.plan",
+  "kind": "plan",
+  "pair": "pack.apply",
+  "operation": "pack",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/PackRequest"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/PackPlan"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

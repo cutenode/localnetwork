@@ -1,0 +1,36 @@
+{
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "string",
+      "description": "The format it reads, which requests name it by (`importer`): lowercase letters, digits,\n`-` and `_`, starting with a letter, 64 characters at most, and no other importer's."
+    },
+    "title": {
+      "type": "string",
+      "description": "What hosts show it as."
+    },
+    "extension": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The file it reads usually ends in this: lowercase letters and digits, without the dot\n(`nml`)."
+    },
+    "options": {
+      "description": "A JSON Schema for its options (an object)."
+    },
+    "provides": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ImportKind"
+      },
+      "description": "What it reads: what of a track's (and the plays) the host takes from it."
+    }
+  },
+  "required": [
+    "format",
+    "title",
+    "provides"
+  ],
+  "description": "Run with `import/read` on a file the user names: the host finds what it read on a drive and\nplans the edits itself, so it needs no capability to plan one."
+}

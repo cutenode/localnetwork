@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "properties": {
+    "summary": {
+      "$ref": "#/$defs/LibrarySummary"
+    },
+    "library": {
+      "$ref": "#/$defs/Library",
+      "description": "Its tracks are the page asked for (every track when unpaged)."
+    },
+    "page": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Page"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Set when paged."
+    }
+  },
+  "required": [
+    "summary",
+    "library"
+  ]
+}

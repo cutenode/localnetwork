@@ -1,0 +1,21 @@
+{
+  "name": "art.embed.apply",
+  "kind": "apply",
+  "pair": "art.embed.plan",
+  "operation": "art.embed",
+  "long_running": false,
+  "destructive": true,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/EmbedArtwork"
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/EmbedReport"
+  }
+}

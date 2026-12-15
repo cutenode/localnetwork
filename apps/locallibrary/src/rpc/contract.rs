@@ -2,8 +2,9 @@
 //! the notifications it sends and its errors' `data`, from the [registry](super::methods). It's
 //! what `rpc.describe` answers and what `locallibrary rpc --emit-schema DIR` writes (with
 //! TypeScript types made from it, see [`super::typescript`]). A release build of the default
-//! features answers the copy in `docs/rpc/` that `the_contract_in_docs_is_current` keeps current
-//! instead of building it, which leaves the schemas' code out of the binary.
+//! features answers the copy in `docs/rpc/` (a file for each method and type, see `contract/docs.rs`) that
+//! `the_contract_in_docs_is_current` keeps current instead of building it, which leaves the
+//! schemas' code out of the binary.
 
 use std::path::Path;
 use std::sync::OnceLock;
@@ -47,9 +48,10 @@ fn made() -> Value {
     build(registry(), registry().methods().collect())
 }
 
+/// docs/rpc's files, put together by build.rs.
 #[cfg(contract_from_docs)]
 fn made() -> Value {
-    serde_json::from_str(include_str!("../../docs/rpc/schema.json")).expect("docs/rpc/schema.json is JSON")
+    serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/contract.json"))).expect("build.rs writes JSON")
 }
 
 /// What `rpc.describe` answers: the contract with the version, or one method of it (with the
@@ -104,6 +106,8 @@ fn build(registry: &Registry, methods: Vec<&Method>) -> Value {
         d.insert("result".into(), m.result_schema(&mut results, registry).to_value());
         described.push(Value::Object(d));
     }
+    // In order of name, as docs/rpc's files are put together.
+    described.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
     let notifications = json!({
         "progress": results.subschema_for::<api::ProgressParams>().to_value(),
         "event": results.subschema_for::<api::Notice>().to_value(),
@@ -156,6 +160,7 @@ fn merge_definitions(contract: &mut Value, params: &mut SchemaGenerator, results
     for (name, s) in out {
         defs.entry(name).or_insert(s);
     }
+    defs.sort_keys();
     contract["$defs"] = Value::Object(defs);
 }
 

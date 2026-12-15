@@ -40,9 +40,12 @@ pub enum Keys {
     Hints(Rc<HintsRow>),
     /// A line being typed: what's asked, what's typed so far, and what follows it.
     Typed { asked: Vec<Span<'static>>, typed: String, after: Vec<Span<'static>> },
-    /// A line of its own: the first run's, or that esc again quits.
+    /// A line of its own: the first run's, or that ctrl-c again quits.
     Said(Vec<Span<'static>>),
 }
+
+/// The columns a typed line's text and cursor keep on the keys row, however long the question.
+const TYPED_ROOM: usize = 12;
 
 /// The keys row when it's the hints, as drawn: made once while the keys, where the player is, the
 /// hints setting, the chip, the width and how it looks stay as they are.
@@ -97,21 +100,32 @@ impl Widget for &Footer {
             super::spread(left, self.place.clone(), area.width).render(status, buf);
         }
         let keys = *rows.last().unwrap_or(&area);
-        let asked = match &self.keys {
+        // The hints row comes made, its chip and all, so a hints frame builds nothing here.
+        let spans = match &self.keys {
             Keys::Hints(row) => return (&row.line).render(keys, buf),
-            Keys::Typed { asked, .. } | Keys::Said(asked) => asked,
+            Keys::Said(said) => {
+                let mut spans = lead(self.mode);
+                spans.extend(said.iter().cloned());
+                spans
+            }
+            Keys::Typed { asked, typed, after } => {
+                let mut spans = lead(self.mode);
+                let cursor = Span::styled(icons::CURSOR.get(), fg(theme::current().accent));
+                // The question is cut short first, so what's typed and its cursor keep their room
+                // even when the question (a track's full name, say) is as wide as the row.
+                let used: usize = spans.iter().map(Span::width).sum();
+                let kept = (typed.width() + cursor.width()).min(TYPED_ROOM);
+                spans.extend(fit(asked.clone(), width.saturating_sub(used + kept)));
+                // What's typed keeps its end in view, its cursor after it, then what follows if it fits.
+                let used: usize = spans.iter().map(Span::width).sum();
+                let room = width.saturating_sub(used + cursor.width());
+                spans.push(Span::styled(typed_tail(typed, room).to_string(), bold(theme::current().text)));
+                spans.push(cursor);
+                let used: usize = spans.iter().map(Span::width).sum();
+                spans.extend(fit(after.clone(), width.saturating_sub(used)));
+                spans
+            }
         };
-        let mut spans = lead(self.mode);
-        spans.extend(asked.iter().cloned());
-        if let Keys::Typed { typed, after, .. } = &self.keys {
-            // What's typed keeps its end in view, its cursor after it, then what follows if it fits.
-            let used: usize = spans.iter().map(Span::width).sum();
-            let room = width.saturating_sub(used + 1);
-            spans.push(Span::styled(typed_tail(typed, room).to_string(), bold(theme::current().text)));
-            spans.push(Span::styled(icons::CURSOR.get(), fg(theme::current().accent)));
-            let used: usize = spans.iter().map(Span::width).sum();
-            spans.extend(fit(after.clone(), width.saturating_sub(used)));
-        }
         Line::from(fit(spans, width)).render(keys, buf);
     }
 }
@@ -216,9 +230,9 @@ fn keys(app: &App, mode: Option<&'static str>, width: u16) -> Keys {
     Keys::Hints(keymap::effective::memo(|k| *k == key, || key, || hints_row(app, mode, width)))
 }
 
-/// After one esc with nothing open, for the second it lasts.
+/// After one ctrl-c, for the second it lasts.
 pub(super) fn quit_line() -> Vec<Span<'static>> {
-    vec![Span::styled("esc", theme::key()), Span::styled(" again to quit", dim())]
+    vec![Span::styled("ctrl-c", theme::key()), Span::styled(" again to quit", dim())]
 }
 
 /// What the player's doing: the job's progress first, else the first of what the job list (`&`)

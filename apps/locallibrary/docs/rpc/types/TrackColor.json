@@ -1,0 +1,45 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "pink",
+      "description": "Pink, rekordbox's colour 1."
+    },
+    {
+      "type": "string",
+      "const": "red",
+      "description": "Red, rekordbox's colour 2."
+    },
+    {
+      "type": "string",
+      "const": "orange",
+      "description": "Orange, rekordbox's colour 3."
+    },
+    {
+      "type": "string",
+      "const": "yellow",
+      "description": "Yellow, rekordbox's colour 4."
+    },
+    {
+      "type": "string",
+      "const": "green",
+      "description": "Green, rekordbox's colour 5."
+    },
+    {
+      "type": "string",
+      "const": "aqua",
+      "description": "Aqua, rekordbox's colour 6."
+    },
+    {
+      "type": "string",
+      "const": "blue",
+      "description": "Blue, rekordbox's colour 7."
+    },
+    {
+      "type": "string",
+      "const": "purple",
+      "description": "Purple, rekordbox's colour 8."
+    }
+  ],
+  "description": "rekordbox's eight track colours."
+}

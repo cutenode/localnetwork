@@ -1,0 +1,73 @@
+{
+  "type": "object",
+  "properties": {
+    "track": {
+      "$ref": "#/$defs/TrackRef"
+    },
+    "playlists": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Playlists the track is in."
+    },
+    "history": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "History lists (what players recorded) the track is in."
+    },
+    "cues": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Hot cues, memory cues and loops in its analysis files."
+    },
+    "play_count": {
+      "type": "integer",
+      "format": "uint16",
+      "minimum": 0,
+      "maximum": 65535
+    },
+    "lossless": {
+      "type": "boolean",
+      "description": "FLAC, WAV, AIFF or Apple Lossless."
+    },
+    "bitrate": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "sample_rate": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "bit_depth": {
+      "type": "integer",
+      "format": "uint16",
+      "minimum": 0,
+      "maximum": 65535
+    },
+    "file_size": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "date_added": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "track",
+    "playlists",
+    "history",
+    "cues",
+    "play_count",
+    "lossless",
+    "bitrate",
+    "sample_rate",
+    "bit_depth",
+    "file_size",
+    "date_added"
+  ]
+}

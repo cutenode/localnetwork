@@ -75,6 +75,9 @@ pub struct Publishing {
     pub error: Option<String>,
     /// The keys here are the account's: a publish went through, or signing in found them so.
     pub published: bool,
+    /// They were taken down, so changes aren't published until the DJ publishes them
+    /// (`keybinds::kept_off`).
+    pub kept_off: bool,
     /// "Sign in again" was said already this run.
     #[cfg(feature = "account")]
     scope_said: bool,
@@ -119,6 +122,7 @@ pub fn title(act: Act, plugins: &[&'static Manifest]) -> String {
         Act::End(1) => "the last row",
         Act::Focus(true) => "previous pane",
         Act::HotCue => "hot cues A to H, in order",
+        Act::DeleteHotCue => "delete hot cues A to H, in order",
         Act::Remove => "remove from the list, delete the playlist",
         Act::MixForget => "forget a recording",
         Act::PaneActions => "the pane's actions",
@@ -270,7 +274,7 @@ impl App {
     }
 
     /// Keep `binds` as the keys: written to `keybinds.json` (without what's as it came), in effect
-    /// at once, and, signed in, published once the changes settle.
+    /// at once, and, signed in, published once the changes settle, unless they were taken down.
     pub(in crate::tui) fn set_keybinds(&mut self, mut binds: Keybinds) {
         let plugins = manifests();
         binds.keys.retain(|id, keys| ids::act(id, &plugins).is_none_or(|act| !as_it_came(act, keys)));
@@ -282,7 +286,7 @@ impl App {
         }
         effective::install(Effective::new(&binds, &plugins));
         self.keybinds = binds;
-        if self.profile.account.signed_in() {
+        if self.profile.account.signed_in() && !self.publishing.kept_off {
             self.publishing.due = Some(Instant::now() + SETTLE);
         }
     }
@@ -301,6 +305,7 @@ impl App {
                 Err(e) => self.toast(format!("plugins' keys weren't moved to keybinds.json: {e}"), Level::Error),
             }
         }
+        self.publishing.kept_off = keybinds::kept_off(&self.store_root);
         match keybinds::load(&self.store_root) {
             Ok(binds) => {
                 let e = Effective::new(&binds, &manifests());

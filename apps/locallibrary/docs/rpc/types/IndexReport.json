@@ -1,0 +1,60 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "tracks": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Tracks in the library."
+    },
+    "indexed": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Tracks in the index."
+    },
+    "fingerprinted": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Fingerprinted just now (the rest came from the cache)."
+    },
+    "missing": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TrackRef"
+      },
+      "description": "Audio files missing from the drive."
+    },
+    "failed": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TrackFailure"
+      },
+      "description": "Audio files that couldn't be decoded."
+    },
+    "long": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TrackRef"
+      },
+      "description": "Tracks over 20 minutes ([`LONGEST_TRACK_SECS`]), left out: recorded sets, not tracks.",
+      "default": []
+    },
+    "hashes": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "tracks",
+    "indexed",
+    "fingerprinted",
+    "missing",
+    "failed",
+    "long",
+    "hashes"
+  ]
+}

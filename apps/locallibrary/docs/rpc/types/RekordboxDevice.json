@@ -1,0 +1,43 @@
+{
+  "type": "object",
+  "properties": {
+    "device_id": {
+      "type": "string",
+      "default": ""
+    },
+    "device_name": {
+      "type": "string",
+      "default": ""
+    },
+    "background_color": {
+      "type": "string",
+      "default": ""
+    },
+    "background_color_libplus": {
+      "type": "string",
+      "default": ""
+    },
+    "device_filesystem": {
+      "type": "string",
+      "default": ""
+    },
+    "backup_pc_name": {
+      "type": "string",
+      "default": ""
+    },
+    "backup_date": {
+      "type": "string",
+      "default": ""
+    }
+  },
+  "required": [
+    "device_id",
+    "device_name",
+    "background_color",
+    "background_color_libplus",
+    "device_filesystem",
+    "backup_pc_name",
+    "backup_date"
+  ],
+  "description": "rekordbox's record of the device."
+}
