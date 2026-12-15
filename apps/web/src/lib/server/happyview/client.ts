@@ -300,7 +300,10 @@ export class HappyViewClient {
 		await this.request('/admin/scripts', { admin: true, body: { ...script, script_type: 'typescript' } });
 	}
 
-	/** Deletes a dashboard script. HappyView refuses (409) while a project file has the same id (`scripts:manage`). */
+	/**
+	 * Deletes a dashboard script (`scripts:manage`). While a deployed project has a file with the same id, HappyView
+	 * deletes that file instead and keeps the dashboard copy.
+	 */
 	async deleteScript(id: string): Promise<void> {
 		await this.request(`/admin/scripts/${encodeURIComponent(id)}`, { admin: true, method: 'DELETE' });
 	}
@@ -312,7 +315,10 @@ export class HappyViewClient {
 		return z.array(storedLexicon).parse(await response.json());
 	}
 
-	/** Deletes a dashboard lexicon, keeping its records. Refused (409) while a project file defines it (`lexicons:delete`). */
+	/**
+	 * Deletes a dashboard lexicon, keeping its records (`lexicons:delete`). While a deployed project defines it,
+	 * HappyView takes it out of the project instead and keeps the dashboard copy.
+	 */
 	async deleteLexicon(id: string): Promise<void> {
 		await this.request(`/admin/lexicons/${encodeURIComponent(id)}`, { admin: true, method: 'DELETE' });
 	}
