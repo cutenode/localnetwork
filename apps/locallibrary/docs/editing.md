@@ -71,7 +71,7 @@ locallibrary playlist rename Home "Archive/Friday" "Friday, 10 October"
 locallibrary playlist delete Home "Sam" --with-tracks   # a guest's merged crate, and the tracks only it used
 locallibrary playlist unfiled Home                   # tracks in no playlist, so players can find them
 locallibrary playlist import Home spotify.csv --into "From Spotify"
-locallibrary track set Home --filter "bpm:>=128 genre:techno" --rating 5 --colour red
+locallibrary track set Home --filter "bpm:>=128 genre:techno" --rating 5 --color red
 locallibrary track set Home --track 12 --bpm 126.5 --isrc GBDUW0000059 --release-date 2019-05-01
 locallibrary track fetch Home --playlist "Sets/2026/Friday"  # details missing, found on MusicBrainz
 locallibrary track rm Home --filter "is:unfiled plays:0" --dry-run
@@ -385,10 +385,10 @@ in the drive's journal, so `edits replay` makes them again after rekordbox expor
 
 ```bash
 locallibrary cues Home --track 12                      # hot cues, memory cues and loops
-locallibrary cues set Home --track 12 --hot B --at 1:02.5 --loop 8 --name Drop --colour red
+locallibrary cues set Home --track 12 --hot B --at 1:02.5 --loop 8 --name Drop --color red
 locallibrary cues set Home --track 12 --memory --beat 129   # on the beat grid (--snap moves a time to the nearest beat)
 locallibrary cues rename Home --track 12 --hot B "Big drop"
-locallibrary cues colour Home --track 12 --memory-beat 129 aqua
+locallibrary cues color Home --track 12 --memory-beat 129 aqua
 locallibrary cues rm Home --track 12 --hot B           # or --memory-at 1:00, --all
 locallibrary cues copy Home --from 12 --to 40          # e.g. onto a duplicate
 locallibrary cues auto Home --playlist New --style rekordbox   # placed from the grid and phrases

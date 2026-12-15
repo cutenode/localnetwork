@@ -134,7 +134,8 @@ locallibrary drive firmware REKORDBOX ~/Downloads/CDJ3000Xv150.UPD [--replace]  
 
 - `provision` is one plan: format, give it an identity (under its volume name, or `--name`), make it
   another copy of a library from `--like` (a library's name or a drive) or write the latest
-  snapshot, write the settings profile, set the role and player name, read everything back, eject.
+  snapshot (of `--library`, else the one library plugged in, else the store's only one), write
+  the settings profile, set the role and player name, read everything back, eject.
   It stops at the first step that fails, and says which.
 - `eject` unmounts a drive and powers it off (`diskutil eject`, `udisksctl`, Explorer's Eject),
   which takes the disk's other volumes too: it names them first. It's refused while a
@@ -151,7 +152,7 @@ locallibrary drive firmware REKORDBOX ~/Downloads/CDJ3000Xv150.UPD [--replace]  
 
 ```bash
 locallibrary drive player BACKUP                                # the name and colour players show
-locallibrary drive player BACKUP --name "BACKUP B" --colour 6
+locallibrary drive player BACKUP --name "BACKUP B" --color 6
 locallibrary drive contact REKORDBOX "sam@example.com" --playlist
 ```
 

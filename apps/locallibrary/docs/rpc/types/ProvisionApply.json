@@ -22,7 +22,7 @@
         "string",
         "null"
       ],
-      "description": "The library to push (without `like`) [default: the only library].",
+      "description": "The library to push (without `like`) [default: the one library plugged in, else the only one\nin the store].",
       "default": null
     },
     "name": {

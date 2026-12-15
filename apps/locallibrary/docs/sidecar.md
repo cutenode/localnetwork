@@ -411,7 +411,7 @@ here or a method is misnamed.
 | `completions` | none |
 | `convert` | `convert.plan`, `convert.apply` |
 | `cues auto` | `cues.plan`, `cues.apply` |
-| `cues colour` | `cues.plan`, `cues.apply` |
+| `cues color` | `cues.plan`, `cues.apply` |
 | `cues copy` | `cues.plan`, `cues.apply` |
 | `cues list` | `cues.list` |
 | `cues rename` | `cues.plan`, `cues.apply` |

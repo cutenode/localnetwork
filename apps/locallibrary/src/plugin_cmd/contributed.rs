@@ -44,10 +44,7 @@ const CHOOSE_ID: &str = "choose";
 fn contributed(name: &str, hook: Cli<'_>) -> clap::Command {
     let (title, params) = (hook.title(), hook.params());
     let drive = match hook {
-        Cli::Operation(_) => {
-            "A library's name, or a drive's mount path, name or id prefix [default: the only mounted \
-rekordbox drive, or the one library plugged in]"
-        }
+        Cli::Operation(_) => crate::ONE_LIBRARY_HELP,
         Cli::Command(_) => "A library's name, or a drive's mount path, name or id prefix, for it to read",
     };
     let required: Vec<&str> =

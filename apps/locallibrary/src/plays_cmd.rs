@@ -129,7 +129,7 @@ pub struct ImportArgs {
     /// The CSV file Beat Link Trigger's Playlist Writer wrote
     file: PathBuf,
     /// The drive whose library the tracks are looked up in [default: the only mounted rekordbox
-    /// drive, else none]
+    /// drive, or the newest drive of the one library plugged in, else none]
     #[arg(long)]
     drive: Option<String>,
     /// The session's name [default: the file's]
@@ -140,8 +140,9 @@ pub struct ImportArgs {
 #[derive(Args)]
 pub struct StatsArgs {
     /// A library (its newest drive plugged in, else its latest snapshot), a drive (its mount
-    /// path, name or id prefix), or snapshot:<id prefix>
-    source: String,
+    /// path, name or id prefix), or snapshot:<id prefix> [default: the only mounted rekordbox
+    /// drive, or the newest drive of the one library plugged in]
+    source: Option<String>,
     /// Also what was played since this snapshot (a label or id prefix) or this date (2026, 2026-09
     /// or 2026-09-30: since the newest snapshot from before it)
     #[arg(long, value_name = "SNAPSHOT|DATE")]
@@ -355,8 +356,9 @@ fn list_sessions(h: &Histories, with_store: bool) {
 
 pub fn stats(args: StatsArgs, store: &Option<PathBuf>, out: Output) -> Result<ExitCode> {
     crate::output::show_all(args.all);
+    let source = crate::jobs_cmd::drive_or_default(args.source, store, "show play stats for")?;
     let store = crate::diff_cmd::existing_store(store)?;
-    let req = api::PlayStatsRequest { source: args.source, since: args.since, limit: Some(args.limit) };
+    let req = api::PlayStatsRequest { source, since: args.since, limit: Some(args.limit) };
     let s = api::play_stats(store.as_ref(), &req)?;
     out.emit_paged(&s, render_stats);
     Ok(ExitCode::SUCCESS)
