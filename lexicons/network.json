@@ -53,7 +53,7 @@
     },
     "community.lexicon.calendar.event": {
       "uri": "at://did:plc:mtr7qrqtcyseedx3jyr5o7db/com.atproto.lexicon.schema/community.lexicon.calendar.event",
-      "cid": "bafyreigqh6tvhgfifv647ns2jck3gwe6hvmqsehbow7zuhoviwle2esysm"
+      "cid": "bafyreig5zvfouk7mges325o6dcrw2nsjarq3dbin3th5uq75a6aiklfeti"
     },
     "community.lexicon.calendar.rsvp": {
       "uri": "at://did:plc:mtr7qrqtcyseedx3jyr5o7db/com.atproto.lexicon.schema/community.lexicon.calendar.rsvp",
@@ -74,6 +74,10 @@
     "community.lexicon.location.hthree": {
       "uri": "at://did:plc:mtr7qrqtcyseedx3jyr5o7db/com.atproto.lexicon.schema/community.lexicon.location.hthree",
       "cid": "bafyreic6xmiv4ycbcfvcvj5uu537ytl7hnjazcxf7hhd7g6o6s7p6tonky"
+    },
+    "community.lexicon.location.place": {
+      "uri": "at://did:plc:mtr7qrqtcyseedx3jyr5o7db/com.atproto.lexicon.schema/community.lexicon.location.place",
+      "cid": "bafyreih6bgni4gsroobptfeqi3x5tlepsgyqhz5tfleeheufwvonj45sp4"
     },
     "dev.keytrace.claim": {
       "uri": "at://did:plc:hcwfdlmprcc335oixyfsw7u3/com.atproto.lexicon.schema/dev.keytrace.claim",
