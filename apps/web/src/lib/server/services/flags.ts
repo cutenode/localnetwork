@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { FlagKey } from '#lib/flags/keys.generated.ts';
 import { writerLangs } from '#lib/locale.ts';
 import { COLLECTION } from '#lib/nsid.ts';
-import type { FlagGroupView, FlagPreview, Flags, FlagView, StaffGrant, Viewer } from '#lib/types.ts';
+import type { FlagGroupView, FlagPreview, Flags, FlagView, StaffPermission, Viewer } from '#lib/types.ts';
 import { validateRecord } from '../atproto/lexicons';
 import { rkeyOf } from '../atproto/spaces';
 import type { AuditChange, AuditEvent } from '../audit/log';
@@ -123,7 +123,7 @@ export class FlagService {
 	/** `overrides` forces flags on (true) or off for every caller, from FLAG_OVERRIDES in development and tests. */
 	constructor(
 		private readonly core: Core,
-		private readonly staff: Pick<StaffService, 'grants'>,
+		private readonly staff: Pick<StaffService, 'permissions'>,
 		private readonly overrides: Record<string, boolean> = {}
 	) {
 		for (const key of Object.keys(overrides)) {
@@ -270,8 +270,9 @@ export class FlagService {
 		return (await this.groups()).find((group) => group.rkey === rkey) ?? null;
 	}
 
-	private async requireGrant(actor: Viewer, grant: StaffGrant): Promise<void> {
-		if (!(await this.staff.grants(actor.did)).includes(grant)) throw new ForbiddenError("You don't manage these");
+	private async requirePermission(actor: Viewer, permission: StaffPermission): Promise<void> {
+		if (!(await this.staff.permissions(actor.did)).includes(permission))
+			throw new ForbiddenError("You don't manage these");
 	}
 
 	private async audit(
@@ -286,7 +287,7 @@ export class FlagService {
 	 * can't be turned on for them until it's on for every account, and lowering it for accounts turns them off.
 	 */
 	async updateFlag(actor: Viewer, key: string, input: FlagInput): Promise<void> {
-		await this.requireGrant(actor, 'flags');
+		await this.requirePermission(actor, 'flags');
 
 		if (!inCatalog(key)) throw new UserError('There is no flag with that key', 404);
 
@@ -339,7 +340,7 @@ export class FlagService {
 		});
 	}
 
-	/** What a preview cookie turns on or off for `viewer`, while they still hold the flags grant. */
+	/** What a preview cookie turns on or off for `viewer`, while they still hold the flags permission. */
 	async preview(
 		viewer: Viewer,
 		cookie: string | undefined,
@@ -347,7 +348,7 @@ export class FlagService {
 	): Promise<FlagPreview | null> {
 		const preview = openPreview(cookie, sessionToken, viewer.did);
 
-		if (!preview || !(await this.staff.grants(viewer.did)).includes('flags')) return null;
+		if (!preview || !(await this.staff.permissions(viewer.did)).includes('flags')) return null;
 
 		return preview;
 	}
@@ -357,7 +358,7 @@ export class FlagService {
 	 * nothing changes for anyone else.
 	 */
 	async recordPreview(actor: Viewer, key: string, on: boolean | null): Promise<void> {
-		await this.requireGrant(actor, 'flags');
+		await this.requirePermission(actor, 'flags');
 
 		if (!inCatalog(key)) throw new UserError('There is no flag with that key', 404);
 		await this.audit(actor, {
@@ -379,7 +380,7 @@ export class FlagService {
 	}
 
 	async createGroup(actor: Viewer, input: FlagGroupInput): Promise<string> {
-		await this.requireGrant(actor, 'flagGroups');
+		await this.requirePermission(actor, 'flagGroups');
 		await this.checkName(input.name);
 		const rkey = TID.nextStr();
 		const now = nowIso();
@@ -397,7 +398,7 @@ export class FlagService {
 
 	/** Saving what's already set writes nothing. */
 	async updateGroup(actor: Viewer, rkey: string, input: FlagGroupInput): Promise<void> {
-		await this.requireGrant(actor, 'flagGroups');
+		await this.requirePermission(actor, 'flagGroups');
 		const group = (await this.load()).groups.get(rkey);
 
 		if (!group) throw new UserError('That group no longer exists', 404);
@@ -417,7 +418,7 @@ export class FlagService {
 
 	/** A group a flag uses stays, so deleting one can't quietly turn a flag off for its members. */
 	async deleteGroup(actor: Viewer, rkey: string): Promise<void> {
-		await this.requireGrant(actor, 'flagGroups');
+		await this.requirePermission(actor, 'flagGroups');
 		const { flags, groups } = await this.load();
 		const group = groups.get(rkey);
 

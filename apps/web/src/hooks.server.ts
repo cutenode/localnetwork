@@ -137,7 +137,7 @@ export function serverHooks({
 				event.locals.flags = { ...event.locals.flags, ...preview };
 				event.locals.flagPreview = preview;
 			} else if (cookie) {
-				// Expired, someone else's, or its staff member lost the grant: it can't come back, so it goes.
+				// Expired, someone else's, or its staff member lost the permission: it can't come back, so it goes.
 				event.cookies.delete(PREVIEW_COOKIE, { path: '/' });
 			}
 		}
