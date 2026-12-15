@@ -527,10 +527,13 @@ test.describe('signed in', () => {
 		await hydrated(page);
 		await expect(page.getByRole('textbox', { name: 'Name (required)' })).toHaveValue('Neon');
 		await expectAccessible(page);
-		await page.getByRole('checkbox', { name: 'Take inquiries' }).check();
+		// The seed takes inquiries already, and Save stays off until something changes.
+		await expect(page.getByRole('checkbox', { name: 'Take inquiries' })).toBeChecked();
+		await page.getByLabel('Bio', { exact: true }).fill('Plays long techno sets in Berlin. Taking bookings again.');
 		await submit(page.getByRole('button', { name: 'Save', exact: true }));
 		await expect(page.getByText('Saved', { exact: true })).toBeVisible();
 		await expect(page).toHaveURL('/@neon.test');
+		await expect(page.getByText('Plays long techno sets in Berlin. Taking bookings again.')).toBeVisible();
 
 		// Without scripts, onboarding's link lands on Find DJs in the editor's side column, and asking is a plain form post.
 		const noScripts = await browser.newContext({
