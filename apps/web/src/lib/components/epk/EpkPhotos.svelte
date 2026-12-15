@@ -11,7 +11,10 @@
 		{@const src = `${base}/${photo.image.ref.$link}`}
 		<li class="flex flex-col gap-1.5 print:break-inside-avoid">
 			<a href={src} target="_blank" rel="noopener" class="block overflow-hidden rounded-lg border border-line bg-raised">
-				<img {src} alt={photo.alt} loading="lazy" class="aspect-[4/5] w-full object-cover" />
+				<!-- The photo rounds its own corners to the frame's inside: Chromium draws a photo straight into the frame's
+				     rounded clip on most machines and through a layer on some, and the two antialias the corners
+				     differently. Clipped by its own rounded clip-path, it draws the same corners either way (LOC-1507). -->
+				<img {src} alt={photo.alt} loading="lazy" class="aspect-[4/5] w-full object-cover [clip-path:inset(0_round_calc(var(--radius-lg)_-_1px))]" />
 			</a>
 			<p class="flex items-center justify-between gap-2 text-caption text-muted">
 				<span class="inline-flex min-w-0 items-center gap-1 truncate">
