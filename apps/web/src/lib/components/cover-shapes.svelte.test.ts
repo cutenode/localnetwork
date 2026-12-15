@@ -1,8 +1,9 @@
 import { page } from 'vitest/browser';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import type { EventPageView } from '#lib/events.ts';
 import { EVENT_STATUS } from '#lib/shows.ts';
+import { loadFonts } from '#lib/testing/fonts.ts';
 import { PAGE_META } from '#lib/testing/page-meta.ts';
 import VenuePage from '../../routes/venue/[key]/[[name]]/+page.svelte';
 import EventPage from './EventPage.svelte';
@@ -11,6 +12,8 @@ import MixList from './MixList.svelte';
 import '../../routes/layout.css';
 
 const covers = () => [...document.querySelectorAll('canvas[data-cover]')].map((cover) => cover.getBoundingClientRect());
+
+beforeEach(loadFonts);
 
 afterEach(() => page.viewport(414, 896));
 
