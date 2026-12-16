@@ -31,10 +31,13 @@ const app = () => ({
 });
 
 it('sums up the queue, the directory, the audit log, and sync for staff', async () => {
+	const venue = await t.venues.add(await t.viewer(DJ), { name: 'Tresor', address: { country: 'DE' } });
+
 	const request = await t.requests.submit({
 		actor: await t.viewer(DJ),
-		kind: 'create',
-		profile: { name: 'Neon Tide', kind: 'solo', genres: ['techno'], location: { city: 'Berlin', country: 'DE' } }
+		kind: 'claim',
+		space: venue.space,
+		claim: { relationship: 'owner', evidence: 'Our site lists me' }
 	});
 
 	await t.audit.idle();

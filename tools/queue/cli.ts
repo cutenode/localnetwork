@@ -1,12 +1,22 @@
 // `node tools/queue/cli.ts`, on a merge queue group: prints `tested=true` or `tested=false` for the
 // step's outputs, and why to the log. windows.ts says what it compares. `node tools/queue/cli.ts
-// passes ...` prints a pull request's pass keys (passes.ts), and only it loads the root's
-// dependencies: the merge queue's step runs on Node alone.
+// passes ...` prints a pull request's pass keys, `group-passed ...` whether a group's pull request
+// saved a pass for one of its jobs (passes.ts), and `wiring ...` the jobs a pull request's change to
+// a reusable workflow can fail (wiring.ts). Only those three load the root's dependencies: the
+// Windows step runs on Node alone.
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import type { Outcome } from '../outcome.ts';
 import { windowsTested } from './windows.ts';
 
-async function passes() {
-	const { run } = await import('./passes.ts');
+const { GITHUB_REPOSITORY: repo = '', GITHUB_SHA: sha = '', HEAD_REF: headRef = '' } = process.env;
+
+const get = (path: string) =>
+	execFileSync('gh', ['api', `repos/${repo}/${path}`], { encoding: 'utf8', maxBuffer: 1 << 28 });
+
+async function printed(module: string) {
+	// SAFETY: passes.ts and wiring.ts both export a `run` of this shape.
+	const { run } = (await import(module)) as { run: (args: string[]) => Outcome };
 	const { lines, ok } = run(process.argv.slice(2));
 
 	for (const line of lines) console.log(line);
@@ -14,12 +24,28 @@ async function passes() {
 	process.exitCode = ok ? 0 : 1;
 }
 
-function windows() {
-	const { GITHUB_REPOSITORY: repo = '', GITHUB_SHA: sha = '', WORKFLOWS_CHANGED: workflowsChanged } = process.env;
+async function group() {
+	const { LEAVES, groupPassed, passKey } = await import('./passes.ts');
+	const [, name = '', commit = '', runnerFile = ''] = process.argv.slice(2);
 
-	const verdict = windowsTested({ sha, repo, workflowsChanged }, (path) =>
-		execFileSync('gh', ['api', `repos/${repo}/${path}`], { encoding: 'utf8', maxBuffer: 1 << 28 })
+	if (!(name in LEAVES))
+		throw new Error(`usage: cli.ts group-passed <${Object.keys(LEAVES).join('|')}> <commit> <runner-file>`);
+
+	// SAFETY: checked just above.
+	const key = passKey(commit, name as keyof typeof LEAVES, readFileSync(runnerFile, 'utf8').trim());
+	const verdict = groupPassed(key, { repo, headRef }, get);
+
+	console.error(
+		verdict.passed
+			? `::notice title=Passed earlier::${name} passed on the same inputs in ${verdict.ref}'s run (${key}).`
+			: `::notice title=${name} runs::${verdict.why}`
 	);
+
+	process.stdout.write(`passed=${verdict.passed}\n`);
+}
+
+function windows() {
+	const verdict = windowsTested({ sha, repo, workflowsChanged: process.env.WORKFLOWS_CHANGED }, get);
 
 	console.error(
 		verdict.tested
@@ -30,4 +56,9 @@ function windows() {
 	process.stdout.write(`tested=${verdict.tested}\n`);
 }
 
-await (process.argv[2] === 'passes' ? passes() : windows());
+const [, , command] = process.argv;
+
+if (command === 'passes') await printed('./passes.ts');
+else if (command === 'wiring') await printed('./wiring.ts');
+else if (command === 'group-passed') await group();
+else windows();

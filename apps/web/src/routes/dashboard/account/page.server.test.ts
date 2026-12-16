@@ -25,8 +25,9 @@ it("says where each page stands from the viewer's own records", async () => {
 	const actor = await t.viewer(DJ);
 	await t.requests.submit({
 		actor,
-		kind: 'create',
-		profile: { name: 'Neon Tide', kind: 'solo', genres: ['techno'], location: { city: 'Berlin', country: 'DE' } }
+		kind: 'claim',
+		space: (await t.venues.add(actor, { name: 'Tresor', address: { country: 'DE' } })).space,
+		claim: { relationship: 'owner', evidence: 'Our site lists me' }
 	});
 	await t.audit.idle();
 

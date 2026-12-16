@@ -1,0 +1,75 @@
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "event": {
+          "type": "string",
+          "const": "job.started"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RequestId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "method": {
+          "type": "string"
+        },
+        "started": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "event",
+        "id",
+        "method",
+        "started"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "event": {
+          "type": "string",
+          "const": "job.finished"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RequestId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "method": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "kind": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The error's `kind`, when it failed."
+        }
+      },
+      "required": [
+        "event",
+        "id",
+        "method",
+        "ok"
+      ]
+    }
+  ],
+  "description": "A request starting or finishing."
+}

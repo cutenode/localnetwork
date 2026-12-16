@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "known": {
+      "type": "string",
+      "description": "The registered drive whose identity it takes."
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "drive",
+    "known"
+  ]
+}

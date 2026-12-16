@@ -1,0 +1,41 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "drive": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "A library's name, or a drive's mount path, name or id prefix. An operation needs one.",
+      "default": null
+    },
+    "playlist": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The playlist they're on, as `playlists.tree` names it.",
+      "default": null
+    },
+    "tracks": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "format": "uint32",
+        "minimum": 0
+      },
+      "description": "The tracks they chose, by id.",
+      "default": []
+    },
+    "set": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The set they're on, by id (`sets.list`).",
+      "default": null
+    }
+  },
+  "description": "Where the user is, for a plugin's command or operation."
+}

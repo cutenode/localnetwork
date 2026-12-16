@@ -1,23 +1,18 @@
-import { readdirSync } from 'node:fs';
-import { join } from 'node:path';
-import { expect, it } from 'vitest';
-import { SHARED } from './vite.config.ts';
+import { it } from 'vitest';
+import type { TestProjectInlineConfiguration } from 'vitest/config';
+import config from './vite.config.ts';
 
-const LIB = join(import.meta.dirname, 'src/lib');
+// The test's own `expect`: the config calls Storybook's plugin, whose presets (from Storybook 11) load
+// `storybook/test`, which swaps Vitest's global `expect` for its own, so Vitest would count none of the global one's
+// assertions. Importing the config inside the test instead put its seconds of loading under the test's time limit.
+it("bundles every browser test project's dependencies from a fresh scan of its tests", ({ expect }) => {
+	const browserProjects = (config.test?.projects ?? []).filter(
+		(project): project is TestProjectInlineConfiguration =>
+			project instanceof Object && 'test' in project && !!project.test?.browser?.enabled
+	);
 
-const modules = readdirSync(LIB, { recursive: true, encoding: 'utf8' }).filter((file) =>
-	/\.(ts|js|svelte)$/.test(file)
-);
-
-// What the shared file may take: anything in src/lib but a page-only module, the Tools pages' components and edit mode.
-const mayShare = (file: string) => !/\.page-only\./.test(file) && !/^components[\\/](tools|edit)[\\/]/.test(file);
-
-it("keeps page-only modules, the Tools pages' components and edit mode out of the shared file", () => {
-	expect(modules.filter((file) => SHARED.test(join(LIB, file)) !== mayShare(file))).toEqual([]);
-});
-
-it('reads Windows paths and the queries Vite adds to a module', () => {
-	expect(SHARED.test('C:\\app\\src\\lib\\components\\Follow.page-only.svelte?svelte&type=style&lang.css')).toBe(false);
-	expect(SHARED.test('C:\\app\\src\\lib\\components\\tools\\Card.svelte')).toBe(false);
-	expect(SHARED.test('C:\\app\\src\\lib\\components\\Card.svelte')).toBe(true);
+	expect(browserProjects.length).toBeGreaterThan(0);
+	expect(
+		browserProjects.filter((project) => !project.optimizeDeps?.force).map((project) => project.test?.name)
+	).toEqual([]);
 });

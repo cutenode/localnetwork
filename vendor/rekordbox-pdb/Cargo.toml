@@ -1,12 +1,21 @@
 [package]
-name = "rekordbox-pdb"
-version = "0.1.0+locallibrary.1"
+# fragmede's rekordbox-pdb with locallibrary's patches (PATCHES.md), under a name of its own on
+# crates.io, where `rekordbox-pdb` is upstream's. The library keeps upstream's name, so code still
+# says `use rekordbox_pdb::...`.
+name = "loclib-pdb"
+version = "0.1.0"
 edition = "2021"
 rust-version.workspace = true
-description = "Read and write the rekordbox export.pdb / exportExt.pdb databases from PIONEER USB exports (vendored with patches, see PATCHES.md)"
+description = "Read and write rekordbox's export.pdb and exportExt.pdb databases on USB exports (a fork of rekordbox-pdb)"
+readme = "README.md"
+keywords = ["rekordbox", "pioneer", "cdj", "pdb", "dj"]
+categories = ["encoding", "parser-implementations", "multimedia::audio"]
 license = "MIT"
-repository = "https://github.com/fragmede/rekordbox-pdb-rs"
-publish = false
+repository.workspace = true
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
 
 [lib]
 name = "rekordbox_pdb"

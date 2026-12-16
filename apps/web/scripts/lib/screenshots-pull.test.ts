@@ -1,8 +1,18 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+	appendFileSync,
+	cpSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { dirname, join, relative } from 'node:path';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { type Gh, pullScreenshots, WORKFLOW } from './screenshots-pull.ts';
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
@@ -10,6 +20,12 @@ const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
 const OLD = 'src/lib/ui/__screenshots__/Old.stories.svelte/Default-storybook.png';
 
 const NEW = 'src/lib/ui/__screenshots__/Button.stories.svelte/Primary-storybook-phone.png';
+
+// A committed repo each test's app starts as a copy of, and its commit. A git spawn takes tens of ms on an idle machine
+// and can take over a second on a busy one, so the repo is made once, not in every test (LOC-1544).
+let template: string;
+
+let templateHead: string;
 
 let app: string;
 
@@ -32,7 +48,7 @@ const gh =
 	({ workflowName = WORKFLOW, conclusion = 'success' } = {}): Gh =>
 	([command, verb, , ...rest]) => {
 		if (command === 'run' && verb === 'view')
-			return JSON.stringify({ workflowName, conclusion, headSha: git('rev-parse', 'HEAD').trim() });
+			return JSON.stringify({ workflowName, conclusion, headSha: templateHead });
 
 		const dir = rest[rest.indexOf('--dir') + 1];
 
@@ -44,19 +60,29 @@ const gh =
 const pull = (options: { gh?: Gh; commit?: boolean } = {}) =>
 	pullScreenshots({ app, run: '42', gh: gh(), commit: true, ...options });
 
+beforeAll(() => {
+	template = mkdtempSync(join(tmpdir(), 'screenshots-template-'));
+	// With no template, so no sample hooks to copy.
+	gitIn(template, 'init', '--quiet', '--template=');
+	// A repo of the test's own: no signing prompt and none of this machine's hooks. Written in one go rather than a git
+	// config spawn each.
+	appendFileSync(
+		join(template, '.git/config'),
+		`[user]\n\tname = Test\n\temail = test@example.com\n[commit]\n\tgpgsign = false\n[core]\n\thooksPath = ${join(template, '.git', 'no-hooks')}\n`
+	);
+	write(template, OLD);
+	write(template, 'src/lib/ui/Button.svelte', '<button>Go</button>');
+	gitIn(template, 'add', '--all');
+	gitIn(template, 'commit', '--quiet', '--message', 'start');
+	templateHead = gitIn(template, 'rev-parse', 'HEAD').trim();
+});
+
+afterAll(() => rmSync(template, { recursive: true }));
+
 beforeEach(() => {
 	app = mkdtempSync(join(tmpdir(), 'screenshots-pull-'));
+	cpSync(template, app, { recursive: true });
 	drawn = mkdtempSync(join(tmpdir(), 'screenshots-drawn-'));
-	git('init', '--quiet');
-	// A repo of the test's own: no signing prompt and none of this machine's hooks.
-	git('config', 'user.name', 'Test');
-	git('config', 'user.email', 'test@example.com');
-	git('config', 'commit.gpgsign', 'false');
-	git('config', 'core.hooksPath', join(app, '.git', 'no-hooks'));
-	write(app, OLD);
-	write(app, 'src/lib/ui/Button.svelte', '<button>Go</button>');
-	git('add', '--all');
-	git('commit', '--quiet', '--message', 'start');
 	write(drawn, NEW);
 });
 
@@ -86,21 +112,24 @@ describe('pullScreenshots', () => {
 
 		onTestFinished(() => rmSync(hooked, { recursive: true }));
 
-		write(hooked, 'README.md', 'hooked');
-		gitIn(hooked, 'init', '--quiet', '--initial-branch', 'main');
-		// So a commit that strays in here goes through, and the check below names it.
-		gitIn(hooked, 'config', 'user.name', 'Hooked');
-		gitIn(hooked, 'config', 'user.email', 'hooked@example.com');
-		gitIn(hooked, 'config', 'commit.gpgsign', 'false');
-		gitIn(hooked, 'add', '--all');
-		gitIn(hooked, 'commit', '--quiet', '--message', 'hooked');
+		cpSync(template, hooked, { recursive: true });
 
-		// Its config, its index and its HEAD commit.
-		const state = () => [
-			readFileSync(join(hooked, '.git/config'), 'utf8'),
-			gitIn(hooked, 'ls-files', '--stage'),
-			gitIn(hooked, 'rev-parse', 'HEAD')
-		];
+		const config = join(hooked, '.git/config');
+
+		// So a commit that strays in here goes through, and a stray `git config user.name Test` changes its config.
+		writeFileSync(config, readFileSync(config, 'utf8').replace('name = Test', 'name = Hooked'));
+
+		// Every file of its repo, so anything git writes there shows: its config, its index, its HEAD and its objects.
+		const state = () =>
+			Object.fromEntries(
+				readdirSync(join(hooked, '.git'), { recursive: true, withFileTypes: true })
+					.filter((entry) => entry.isFile())
+					.map((entry) => {
+						const path = join(entry.parentPath, entry.name);
+
+						return [relative(hooked, path), readFileSync(path, 'base64')];
+					})
+			);
 
 		const before = state();
 

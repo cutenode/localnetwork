@@ -3,16 +3,17 @@
 import type { QueryCtx } from 'happyview:ctx';
 import type { facet, place } from 'happyview:lexicons/computer.localnetwork.directory.defs';
 import type { Output, Params } from 'happyview:lexicons/computer.localnetwork.directory.getStats';
-import { asciiLower, compareBytes } from '../../../../lib/checks';
+import { compareBytes } from '../../../../lib/checks';
 import { listedDjs } from '../../../../lib/directory';
 import { rootDid } from '../../../../lib/env';
 import { listedProfiles } from '../../../../lib/performers';
+import { address } from '../../../../lib/places';
 
-/** Most common first, then by name in any case, then byte by byte. */
+/** Most common first, then by name in any case and script, then byte by byte. */
 const byCount =
 	<T extends { count: number }>(name: (item: T) => string) =>
 	(a: T, b: T) =>
-		b.count - a.count || compareBytes(asciiLower(name(a)), asciiLower(name(b))) || compareBytes(name(a), name(b));
+		b.count - a.count || compareBytes(name(a).toLowerCase(), name(b).toLowerCase()) || compareBytes(name(a), name(b));
 
 export default async function handle(input: Params, ctx: QueryCtx): Promise<Output> {
 	const root = rootDid(ctx.env);
@@ -22,7 +23,8 @@ export default async function handle(input: Params, ctx: QueryCtx): Promise<Outp
 
 	for (const performer of djs) {
 		for (const genre of new Set(performer.genres)) genres.set(genre, (genres.get(genre) ?? 0) + 1);
-		const { city, country } = performer.basics.location ?? {};
+		// SAFETY: a record is JSON.
+		const { locality: city, country } = address(performer.basics.location as Json | undefined) ?? {};
 
 		if (!city || !country) continue;
 		// Cities are told apart as written, and countries in any case.

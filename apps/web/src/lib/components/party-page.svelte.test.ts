@@ -5,6 +5,7 @@ import { capabilitiesFor } from '#lib/capabilities.ts';
 import { EVENT_STATUS } from '#lib/shows.ts';
 import PartyPage from './PartyPage.svelte';
 import { readFields, writeFields } from './edit/fields.ts';
+import { ADDRESS } from '#lib/places.ts';
 
 // The editor's code, loaded with this file. Edit mode loads it with `import()` once the editor opens, which in a test is
 // inside the test's time limit, and a busy run's first cold load of it outlasted that.
@@ -14,7 +15,7 @@ const party = {
 	basics: {
 		name: 'Night Shift',
 		bio: 'Techno on Thursdays.',
-		location: { city: 'Berlin', country: 'DE' },
+		location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' },
 		links: [{ kind: 'website', url: 'https://nightshift.example' }]
 	},
 	avatarUrl: '/media/did:plc:root/bafkreiavatar'
@@ -132,6 +133,26 @@ describe('PartyPage', () => {
 
 		await page.getByRole('button', { name: 'View as visitor' }).click();
 		expect(listed.elements()).toHaveLength(1);
+	});
+
+	it('lists its events in edit mode with no slot for someone who may not add one, a venue before its date is set', async () => {
+		const events = [
+			{
+				href: '/party/3lzparty/3mspring/spring',
+				name: 'Spring',
+				status: EVENT_STATUS.scheduled,
+				venue: 'Tresor',
+				draft: true,
+				private: false,
+				neverConfirmed: false
+			}
+		];
+
+		await render(PartyPage, { props: { ...host, party, people, events, status: 'listed', editing: true } });
+
+		const listed = page.getByRole('region', { name: 'Upcoming events' }).getByRole('listitem');
+		await expect.element(listed).toMatchTextContent(/Spring\s*Draft\s*Tresor/);
+		expect(page.getByRole('link', { name: /^Add an event/ }).elements()).toHaveLength(0);
 	});
 
 	it('turns each part into its field in edit mode, with a slot that adds an event', async () => {

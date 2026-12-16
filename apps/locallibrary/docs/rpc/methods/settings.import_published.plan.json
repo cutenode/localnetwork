@@ -1,0 +1,21 @@
+{
+  "name": "settings.import_published.plan",
+  "kind": "plan",
+  "pair": "settings.import_published.apply",
+  "operation": "settings.import_published",
+  "long_running": false,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/ImportPublishedSettings"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/SettingsImportPlan"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

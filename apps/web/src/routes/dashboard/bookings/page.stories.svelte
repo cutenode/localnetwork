@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import type { BookingListThread, PerformerLink, ThreadPerformers, Viewer } from '#lib/types.ts';
 	import { phone } from '#lib/testing/viewports.ts';
 	import Page from './+page.svelte';
@@ -71,7 +71,6 @@
 		waiting: 0,
 		needs: [],
 		access: Promise.resolve([]),
-		projects: Promise.resolve([]),
 		sections: Promise.resolve(null),
 		threads: list,
 		performerCount: 1,

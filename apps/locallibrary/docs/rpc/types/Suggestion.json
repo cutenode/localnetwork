@@ -1,0 +1,19 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "enum": [
+        "nothing",
+        "update_right",
+        "update_left",
+        "merge"
+      ]
+    },
+    {
+      "type": "string",
+      "const": "choose_or_merge",
+      "description": "Diverged: pick a side explicitly, or merge."
+    }
+  ],
+  "description": "What to do about it."
+}

@@ -1,0 +1,36 @@
+{
+  "type": "object",
+  "properties": {
+    "plugin": {
+      "type": "string"
+    },
+    "settings": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Each one set, else its default; never a secret."
+    },
+    "secrets": {
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "description": "Whether each secret setting is set, never what it is; `null` for each when the keychain\ncan't say (see `secrets_unknown`)."
+    },
+    "secrets_unknown": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Why the keychain can't say, when it can't: the rest is answered all the same."
+    }
+  },
+  "required": [
+    "plugin",
+    "settings",
+    "secrets"
+  ],
+  "description": "A plugin's settings now: each one set, else its default."
+}

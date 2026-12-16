@@ -1,0 +1,12 @@
+{
+  "name": "snapshot.label",
+  "kind": "immediate",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/LabelRequest"
+  },
+  "result": {
+    "$ref": "#/$defs/SnapshotLabel"
+  }
+}

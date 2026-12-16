@@ -1,0 +1,12 @@
+{
+  "name": "sets.new",
+  "kind": "immediate",
+  "long_running": true,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/NewSet"
+  },
+  "result": {
+    "$ref": "#/$defs/SetChange"
+  }
+}

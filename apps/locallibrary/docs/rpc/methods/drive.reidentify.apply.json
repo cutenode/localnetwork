@@ -1,0 +1,21 @@
+{
+  "name": "drive.reidentify.apply",
+  "kind": "apply",
+  "pair": "drive.reidentify.plan",
+  "operation": "drive.reidentify",
+  "long_running": false,
+  "destructive": true,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/Reidentify"
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/DeviceInfo"
+  }
+}

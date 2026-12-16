@@ -1,0 +1,36 @@
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "hot": {
+          "$ref": "#/$defs/HotCue"
+        }
+      },
+      "required": [
+        "hot"
+      ],
+      "additionalProperties": false,
+      "description": "`{\"hot\": \"B\"}`"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "memory": {
+          "$ref": "#/$defs/CuePosition"
+        }
+      },
+      "required": [
+        "memory"
+      ],
+      "additionalProperties": false,
+      "description": "`{\"memory\": {\"ms\": 62500}}`: the memory cue nearest the position (within 0.1 s)."
+    },
+    {
+      "type": "string",
+      "const": "all",
+      "description": "Every cue."
+    }
+  ],
+  "description": "Which existing cues an edit is about."
+}

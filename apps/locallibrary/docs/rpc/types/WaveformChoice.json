@@ -1,0 +1,22 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "enum": [
+        "none",
+        "all"
+      ]
+    },
+    {
+      "type": "string",
+      "const": "preview",
+      "description": "The whole-track overview."
+    },
+    {
+      "type": "string",
+      "const": "detail",
+      "description": "The scrolling one, which is large: about 150 columns a second."
+    }
+  ],
+  "description": "Which waveforms `track.analysis` and `tracks.analysis` send."
+}

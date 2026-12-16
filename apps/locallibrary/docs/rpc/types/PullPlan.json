@@ -1,0 +1,50 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "root": {
+      "type": "string"
+    },
+    "library": {
+      "type": "string",
+      "description": "The library it's saved into."
+    },
+    "new_library": {
+      "type": "boolean",
+      "description": "The store has no such library yet (or no store at all): pulling starts it."
+    },
+    "relation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Relation"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The library's latest snapshot (left) against the drive (right): `right_newer` means the\ndrive holds changes the store lacks, `identical` that it's saved already. `None` when the\nlibrary has no snapshot yet."
+    },
+    "head": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SnapshotInfo"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The library's latest snapshot."
+    }
+  },
+  "required": [
+    "drive",
+    "root",
+    "library",
+    "new_library",
+    "relation",
+    "head"
+  ],
+  "description": "What saving a drive in the store (`pull`) would do."
+}

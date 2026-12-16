@@ -1,3 +1,4 @@
+import type { Snippet } from 'svelte';
 import type { Capability } from '#lib/capabilities.ts';
 
 /** Which way the page is drawn for someone who may edit it: as everyone sees it, as its form, or with their rights set aside. */
@@ -18,8 +19,11 @@ export type PageStatus = 'draft' | 'unlisted' | 'listed' | 'private';
 /** Who is looking: one of the page's people, staff who are also one of them, or staff on someone else's page. */
 export type EditRole = 'owner' | 'owner-staff' | 'staff';
 
-/** The kinds of page edit mode applies to: the ones the root writes, so staff can edit them too. */
-export type EditKind = 'act' | 'party' | 'venue' | 'event';
+/** The kinds of page edit mode applies to: the ones the root writes, so staff can edit them too, and a person's profile. */
+export type EditKind = SpaceEditKind | 'profile';
+
+/** The kinds of page the root writes, in a space whose capabilities staff hold. */
+export type SpaceEditKind = 'act' | 'party' | 'venue' | 'event';
 
 /** What a page that shows one thing is about: its kind, and the at:// URI of what it shows. */
 export type EditSubject = { kind: EditKind; uri: string };
@@ -55,6 +59,9 @@ export type EditMenuLinks = {
 	waiting?: number;
 	dashboardHref?: string;
 };
+
+/** A page's own rows in the bar's menu, each drawn with the menu's `row`: its title, and what goes beside it. */
+export type EditMenuRows = Snippet<[row: Snippet<[title: string, body: Snippet]>]>;
 
 /** How the page moves between its view and edit mode: the app's own navigation (goto), unless a harness drives its own. */
 export type Navigate = (url: string, options?: { reset?: boolean; refreshAll?: boolean }) => Promise<void>;

@@ -1,0 +1,56 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "ids": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "format": "uint32",
+        "minimum": 0
+      }
+    },
+    "query": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Matches \"artist - title\" or path substrings; must match at least one track."
+    },
+    "playlist": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "album": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Every track whose album has this name."
+    },
+    "filter": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "A filter (see [`crate::query`]) with at least one term; must match at least one track."
+    },
+    "paths": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Device paths of the audio files (`/Contents/...`), as stable across exports."
+    },
+    "history": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The tracks of a history list (what a player recorded), by name."
+    }
+  },
+  "description": "Which tracks an operation targets: the tracks that fit every field given, so a playlist and a\nfilter together pick the playlist's tracks the filter matches. At least one field must be set,\nand a blank query, filter, album, playlist or history list is refused rather than taken to\nmean every track."
+}

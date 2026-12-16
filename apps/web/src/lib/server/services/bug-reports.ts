@@ -1,5 +1,4 @@
 import { AtUri } from '@atproto/syntax';
-import Bowser from 'bowser';
 import { discussionUrl, USERINPUT } from '#lib/bug-report.ts';
 import { validateRecord } from '../atproto/lexicons';
 import { grantsAll, SCOPES } from '../atproto/oauth';
@@ -7,21 +6,6 @@ import type { RepoClient } from '../atproto/repo-client';
 import type { IndexedRepo } from '../happyview/indexed';
 import type { Logger } from '../logger';
 import type { AccountService } from './accounts';
-
-/**
- * "Chrome 141, macOS" from a User-Agent header, or undefined when it names no browser. Here rather than in
- * #lib/bug-report.ts, which the report form imports, so the parser stays on the server.
- */
-export function browserLabel(userAgent: string | null | undefined): string | undefined {
-	if (!userAgent) return undefined;
-	const { browser, os } = Bowser.parse(userAgent);
-
-	if (!browser.name) return undefined;
-	const major = browser.version?.split('.')[0];
-
-	// Browsers freeze the OS version in the User-Agent (Chrome says macOS 10.15 on every Mac), so only its name goes in.
-	return [[browser.name, major].filter(Boolean).join(' '), os.name].filter(Boolean).join(', ');
-}
 
 /**
  * Bug reports from signed-in people, posted from their own account into Local Network's space on

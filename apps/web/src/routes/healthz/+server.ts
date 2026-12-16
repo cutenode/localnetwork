@@ -7,7 +7,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 
 	const backups = locals.app.backupStatus;
 
-	// Still 200 when HappyView is down or the backups are stale: the app is up, and pages that need projects say the
+	// Still 200 when HappyView is down or the backups are stale: the app is up, and pages that need the directory say the
 	// directory is offline. `backup` is `stale` with none in the last two days, `off` without a bucket.
 	return json(
 		{

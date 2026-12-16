@@ -1,0 +1,21 @@
+{
+  "name": "cues.plan",
+  "kind": "plan",
+  "pair": "cues.apply",
+  "operation": "cues",
+  "long_running": false,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/EditCues"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/CuePlan"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

@@ -1,0 +1,70 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "root": {
+      "type": "string"
+    },
+    "action": {
+      "type": "string",
+      "description": "`add`, `remove`, `rename` or `delete`."
+    },
+    "tag": {
+      "type": "string",
+      "description": "The category or tag edited (as the drive spells it, if it has it)."
+    },
+    "to": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The new name, for a rename."
+    },
+    "created": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Created"
+      }
+    },
+    "tracks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TrackRef"
+      },
+      "description": "Tracks that gain (`add`) or lose (`remove`, `delete`) the tag."
+    },
+    "unchanged": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Selected tracks that already have (`add`) or don't have (`remove`) the tag."
+    },
+    "databases": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Source"
+      },
+      "description": "The databases the edit changes."
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "drive",
+    "root",
+    "action",
+    "tag",
+    "to",
+    "created",
+    "tracks",
+    "unchanged",
+    "databases",
+    "warnings"
+  ]
+}

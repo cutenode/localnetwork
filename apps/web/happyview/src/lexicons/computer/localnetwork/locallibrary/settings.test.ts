@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'internal.test';
-import { deliver, property } from '../../../../lib/record-testing';
+import { deliver, LONGEST_DID, longest, property } from '../../../../lib/record-testing';
 
 const SETTINGS = 'computer.localnetwork.locallibrary.settings';
 
@@ -23,6 +23,34 @@ describe('locallibrary.settings record script', () => {
 
 		// Assert
 		expect(kept).toBeNull();
+	});
+
+	it('should keep the longest record its lexicon allows within the instruction limit', async () => {
+		// Arrange: every setting the lexicon has, each at its 32 bytes.
+		const settings = (names: string) => Object.fromEntries(names.split(' ').map((name) => [name, longest(32)]));
+
+		const longestRecord = {
+			player: settings(
+				'onAirDisplay quantize autoCueLevel ejectLock sync playMode quantizeBeatValue hotCueAutoLoad needleLock ' +
+					'jogMode autoCue masterTempo tempoRange vinylSpeedAdjust beatJumpBeatValue'
+			),
+			display: settings(
+				'lcdBrightness language jogRingBrightness jogRingIndicator slipFlashing discSlotIllumination hotCueColor ' +
+					'timeMode phaseMeter jogDisplayMode padButtonBrightness jogLcdBrightness waveformDivisions waveformDisplay ' +
+					'overviewWaveformType waveformColor waveformCurrentPosition keyDisplayFormat'
+			),
+			mixer: settings(
+				'channelFaderCurve crossfaderCurve headphonesPreEq headphonesMonoSplit beatFxQuantize micLowCut talkOverMode ' +
+					'talkOverLevel midiChannel midiButtonType mixerDisplayBrightness mixerIndicatorBrightness channelFaderCurveLong'
+			),
+			updatedAt: '2026-10-01T00:00:00.000Z'
+		};
+
+		// Act
+		const { kept } = await deliver(SETTINGS, LONGEST_DID, 'self', longestRecord);
+
+		// Assert
+		expect(kept).toEqual({ $type: SETTINGS, ...longestRecord });
 	});
 
 	it('should never fail, and keep every record it lets in as written', async () => {

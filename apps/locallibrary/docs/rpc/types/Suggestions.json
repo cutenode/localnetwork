@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "properties": {
+    "candidates": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Candidate"
+      },
+      "description": "Newest first."
+    },
+    "sessions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Session"
+      },
+      "description": "The candidates' sessions, newest first."
+    }
+  },
+  "required": [
+    "candidates",
+    "sessions"
+  ],
+  "description": "The sets the sessions suggest, and the sessions they're made of."
+}

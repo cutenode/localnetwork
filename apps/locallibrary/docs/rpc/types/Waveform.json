@@ -1,0 +1,30 @@
+{
+  "type": "object",
+  "properties": {
+    "style": {
+      "$ref": "#/$defs/WaveformStyle",
+      "description": "The kind of waveform it was made from."
+    },
+    "columns_per_sec": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double",
+      "description": "Columns per second of audio for scrolling (detail) waveforms; `None` for previews, whose\ncolumns span the whole track."
+    },
+    "columns": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/WaveColumn"
+      },
+      "description": "The columns, from the start of the track."
+    }
+  },
+  "required": [
+    "style",
+    "columns_per_sec",
+    "columns"
+  ],
+  "description": "A waveform as drawn: columns of two layers each, from the start of the track."
+}

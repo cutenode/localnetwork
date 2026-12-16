@@ -1,0 +1,35 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "root": {
+      "type": "string"
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TidyItem"
+      }
+    },
+    "bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "trash_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "description": "Space in the trash that `empty_trash` would free."
+    }
+  },
+  "required": [
+    "drive",
+    "root",
+    "items",
+    "bytes",
+    "trash_bytes"
+  ]
+}

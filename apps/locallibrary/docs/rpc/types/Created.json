@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "properties": {
+    "path": {
+      "type": "string",
+      "description": "`Category` or `Category/Tag`."
+    },
+    "database": {
+      "$ref": "#/$defs/Source"
+    }
+  },
+  "required": [
+    "path",
+    "database"
+  ],
+  "description": "A category or tag an edit creates."
+}

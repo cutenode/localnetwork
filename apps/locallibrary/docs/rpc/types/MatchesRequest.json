@@ -1,0 +1,32 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "drive",
+    "track"
+  ],
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "combined": {
+      "type": "boolean",
+      "description": "The whole library, as exports have it: on a drive with both databases, with the tracks,\nplaylists and history only OneLibrary holds added. Those tracks' ids have the top bit set\n(2^31 and up); edits refuse them.",
+      "default": false
+    },
+    "track": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "limit": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint",
+      "minimum": 0,
+      "default": null
+    }
+  }
+}

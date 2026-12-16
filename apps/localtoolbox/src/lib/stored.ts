@@ -9,6 +9,9 @@
 import type { Track } from '$lib/types';
 import { fallback, z } from './zod.ts';
 
+/** What a panel says when storage refuses to take its list (it no longer fits, most likely). */
+export const UNSAVED = 'couldn’t save the list. storage refused the write.';
+
 /** Anything with a track's path on it, which is all a stored track is checked for. */
 const Permalinked = z.looseObject({ permalink: z.string().check(z.minLength(1)) });
 

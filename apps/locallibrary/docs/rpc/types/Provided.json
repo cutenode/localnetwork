@@ -1,0 +1,43 @@
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "$ref": "#/$defs/ProviderKind"
+    },
+    "asked": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "How many tracks they were asked about."
+    },
+    "offers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Offer"
+      },
+      "description": "Each track something was found for (tags only when they'd change it), in the library's\norder."
+    },
+    "images": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "The images the candidates are of, each once, by id (its content's hash): in base64."
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "A provider that failed (what the others found is offered), one that answered more than is\nkept (the rest left out), and what each said it found nothing for."
+    }
+  },
+  "required": [
+    "kind",
+    "asked",
+    "offers",
+    "images",
+    "warnings"
+  ],
+  "description": "What the providers found."
+}

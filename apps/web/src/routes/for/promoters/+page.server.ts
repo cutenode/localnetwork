@@ -9,7 +9,7 @@ const SHORTLIST = 3;
 const CANDIDATES = 12;
 
 export const load: PageServerLoad = ({ locals }) => {
-	const { performers, profiles, geocoder, config } = locals.app;
+	const { performers, profiles, points, geocoder, config } = locals.app;
 	const viewer = locals.viewer;
 
 	// Streamed, so the page paints before the directory answers: a real listing and the totals, then the matcher's real
@@ -19,7 +19,7 @@ export const load: PageServerLoad = ({ locals }) => {
 	const shortlist = directory.then(async (found) => {
 		if (!found) return null;
 
-		const night = found.example && sampleNight(found.example);
+		const night = found.example && (await sampleNight(found.example, points));
 
 		// A directory with nobody in it yet, or nobody with a sound to search on.
 		if (!night) return { genre: null, place: null, href: '/match', results: [] };

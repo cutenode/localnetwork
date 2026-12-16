@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "properties": {
+    "removed": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "failed": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Failure"
+      }
+    }
+  },
+  "required": [
+    "removed",
+    "bytes",
+    "failed"
+  ]
+}
