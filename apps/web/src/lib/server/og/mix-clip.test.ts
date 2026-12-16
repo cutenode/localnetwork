@@ -1,11 +1,12 @@
 import sharp from 'sharp';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import MixCard, { mixLine } from '#lib/og/cards/MixCard.svelte';
 import { avatar } from '#lib/og/cards/fixtures.ts';
 import type { MixPlay, MixReport } from '#lib/mix/report.ts';
 import { sampleReport } from '#lib/mix/sample.ts';
 import { CARD, ink } from '#lib/og/style.ts';
-import { drawMixClip, MIX_SWEEP, nowPlaying } from './mix-clip';
+import { clipTimeline, drawMixClip, MIX_SWEEP, nowPlaying } from './mix-clip';
 import { renderCard } from './render';
 
 const card = { title: 'Late Room', performer: 'Neon Tide', cover: avatar, waveform: sampleReport.waveform };
@@ -54,6 +55,52 @@ describe("a mix clip's line", () => {
 	});
 });
 
+describe("a mix clip's timeline", () => {
+	/** Any time at all: a DJ's report is theirs to write, past what the schema lets through. */
+	const anyTime = fc.oneof(
+		fc.double(),
+		fc.constantFrom(Number.NaN, Infinity, -Infinity, 0, -1, 86_400),
+		fc.integer({ min: 0, max: 86_400 })
+	);
+
+	it('runs seven seconds in at most 38 frames, each a while, whatever times the report gives', () => {
+		fc.assert(
+			fc.property(
+				anyTime,
+				fc.array(anyTime, { maxLength: 2000 }),
+				fc.array(fc.tuple(anyTime, anyTime), { maxLength: 50 }),
+				(durationSecs, starts, gaps) => {
+					const timeline = clipTimeline({
+						...report(
+							starts.map((start) => play(start)),
+							gaps.map(([start, end]) => ({ start, end }))
+						),
+						mix: { ...sampleReport.mix, durationSecs }
+					});
+
+					expect(timeline.reduce((sum, { secs }) => sum + secs, 0)).toBeCloseTo(7, 9);
+					expect(timeline.length).toBeLessThanOrEqual(6 * 6 + 2);
+					expect(timeline.every(({ secs }) => Number.isFinite(secs) && secs > 0)).toBe(true);
+				}
+			),
+			{ numRuns: 200 }
+		);
+	});
+
+	it('drops a change at or past the end, and shows one before the start from it', () => {
+		const plays = [
+			play(-50, { title: 'Early' }),
+			play(1740, { title: 'At the end' }),
+			play(90_000, { title: 'Past it' })
+		];
+
+		expect(clipTimeline(report(plays)).map(({ line, secs }) => [line, secs])).toEqual([
+			['126 BPM · 8A · Early, Ferrule', 6],
+			[mixLine(sampleReport.mix.durationSecs, 3), 1]
+		]);
+	});
+});
+
 describe('a mix clip', () => {
 	it("shows each change in turn over the sweep, the card's own frame last, at the card's size", async () => {
 		const clip = await drawMixClip(card, sampleReport);
@@ -79,10 +126,13 @@ describe('a mix clip', () => {
 		expect(clip.frames.reduce((sum, { secs }) => sum + secs, 0)).toBeCloseTo(7);
 	});
 
-	it('is only the card, when nothing was found in the mix', async () => {
+	it('is only the card, over the sweep too, when nothing was found in the mix', async () => {
 		const clip = await drawMixClip(card, report([]));
+		const line = mixLine(sampleReport.mix.durationSecs, 0);
 
-		expect(clip.frames.map(({ secs }) => secs)).toEqual([1]);
+		expect(clip.frames.map(({ secs }) => secs)).toEqual([6, 1]);
+		expect(clip.frames[0].png).toEqual(clip.frames[1].png);
+		expect(clip.frames[1].png).toEqual(await renderCard(MixCard, { ...card, line }, CARD.width));
 	});
 
 	it("sweeps the card's waveform: what's drawn between its cover and its footer lies inside, from edge to edge", async () => {
