@@ -1132,7 +1132,7 @@ fn prop_every_account_command_says_in_words_what_it_answers_as_json(tc: TestCase
         // refresh token runs out, when the service said.
         let time = |key: &str| serde_json::from_value::<chrono::DateTime<chrono::Utc>>(account[key].clone()).ok();
         let signs_out = time("signs_out");
-        let (at, then) = (signs_out.unwrap_or_default(), chrono::Utc::now());
+        let (at, then) = (signs_out.unwrap_or_default(), loclib_model::timestamp::now());
         let (day, minute) =
             (|t| locallibrary::local_time(t, "%Y-%m-%d"), |t| locallibrary::local_time(t, "%Y-%m-%d %H:%M"));
         let state = match lasting {

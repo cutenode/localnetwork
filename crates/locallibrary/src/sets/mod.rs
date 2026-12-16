@@ -90,7 +90,9 @@ pub struct Set {
     pub sessions: Vec<String>,
     /// In play order.
     pub tracks: Vec<SetEntry>,
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub created_at: DateTime<Utc>,
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub updated_at: DateTime<Utc>,
 }
 
@@ -560,8 +562,10 @@ impl Session {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Window {
     /// Recorded after this, when known.
+    #[serde(with = "loclib_model::timestamp::OptionalTimestamp")]
     pub after: Option<DateTime<Utc>>,
     /// Recorded before this, when known.
+    #[serde(with = "loclib_model::timestamp::OptionalTimestamp")]
     pub before: Option<DateTime<Utc>>,
     /// The times come from the log itself (an imported log): when the first track started and
     /// the last one stopped.
@@ -607,6 +611,7 @@ pub struct ImportedSession {
     pub tool: String,
     /// The file it was imported from.
     pub file: PathBuf,
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub imported_at: DateTime<Utc>,
     pub plays: Vec<TimedPlay>,
 }
@@ -616,8 +621,10 @@ pub struct ImportedSession {
 #[serde(deny_unknown_fields)]
 pub struct TimedPlay {
     pub entry: SetEntry,
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub started: DateTime<Utc>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(with = "loclib_model::timestamp::OptionalTimestamp")]
     pub stopped: Option<DateTime<Utc>>,
     /// The player it was played on (`3`), when the log says.
     #[serde(default, skip_serializing_if = "Option::is_none")]

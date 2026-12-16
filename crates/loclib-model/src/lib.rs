@@ -15,6 +15,7 @@ pub mod reflink;
 #[doc(hidden)]
 pub mod test_util;
 pub mod theme;
+pub mod timestamp;
 pub mod tokens;
 
 pub use model::{Library, Playlist, Track, TrackColor};

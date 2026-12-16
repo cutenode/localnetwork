@@ -108,6 +108,10 @@ impl SoundCloud {
     }
 
     /// With a track of the account's titled `title`, made `ago` before now.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "SoundCloud's own times: clippy.toml's rule is for locallibrary's files"
+    )]
     pub(super) fn having(mut self, title: &str, ago: TimeDelta) -> SoundCloud {
         let made = (Utc::now() - ago).format("%Y/%m/%d %H:%M:%S +0000").to_string();
         self.tracks.push((title.into(), made, "https://soundcloud.com/dj/older".into()));
@@ -194,6 +198,10 @@ impl SoundCloud {
     }
 
     /// Makes the track the last form is for: SoundCloud's answer to it.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "SoundCloud's own times: clippy.toml's rule is for locallibrary's files"
+    )]
     fn make(&mut self) -> Value {
         let title = self.received.forms.last().and_then(|f| f.field("track[title]")).unwrap().to_string();
         let made = Utc::now().format("%Y/%m/%d %H:%M:%S +0000").to_string();

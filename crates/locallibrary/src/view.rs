@@ -37,6 +37,7 @@ use crate::{Error, Result};
 pub struct View {
     pub path: PathBuf,
     pub snapshot: Hash,
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub created: DateTime<Utc>,
 }
 
@@ -79,7 +80,7 @@ pub struct Closed {
 pub fn open(vault: &Vault, id: &Hash, to: Option<&Path>) -> Result<Opened> {
     available()?;
     let snapshot = vault.load_snapshot(id)?;
-    let view = View { path: folder_for(id, to)?, snapshot: *id, created: Utc::now() };
+    let view = View { path: folder_for(id, to)?, snapshot: *id, created: loclib_model::timestamp::now() };
     let path = view.path.clone();
     let opened = update(vault, |views| views.push(view.clone())).and_then(|()| fill(vault, &snapshot, view));
     if opened.is_err() {

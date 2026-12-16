@@ -5,8 +5,6 @@
 
 use std::path::Path;
 
-use chrono::Utc;
-
 use crate::atmosphere::directory::{self, Fetched};
 use crate::atmosphere::repo::{self, Resolved};
 use crate::atmosphere::{self, lexicon};
@@ -42,7 +40,7 @@ pub enum AfterSignIn {
 /// Publish `keybinds.json` as the signed-in account's keybinds record (written only when it
 /// changes what's published, and only over the version Local Network's directory has).
 pub fn keybinds_publish(vault_root: &Path) -> Result<Published> {
-    let record = keybinds::load(vault_root)?.to_record(Utc::now());
+    let record = keybinds::load(vault_root)?.to_record(loclib_model::timestamp::now());
     let plan = publish::plan(vault_root, lexicon::KEYBINDS, "self", record)?;
     publish::apply(vault_root, &plan)
 }

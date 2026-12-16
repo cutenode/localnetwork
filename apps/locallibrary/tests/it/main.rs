@@ -78,6 +78,7 @@ mod sets;
 mod settings_file;
 mod support;
 mod tags;
+mod timestamps;
 mod tracklist;
 mod tracklist_xml;
 

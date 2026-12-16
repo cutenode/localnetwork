@@ -62,8 +62,8 @@ fn content(s: &Session) -> Result<Value> {
         source: s.source.clone(),
         exact: s.window.exact,
         plays,
-        after: s.window.after.map(|t| t.to_rfc3339()),
-        before: s.window.before.map(|t| t.to_rfc3339()),
+        after: s.window.after.map(loclib_model::timestamp::format),
+        before: s.window.before.map(loclib_model::timestamp::format),
         dismissed: s.dismissed,
     })
 }

@@ -91,7 +91,7 @@ fn edit_here(studio: &Vault, library: Uuid, parent: Hash) -> Hash {
     let mine = locallibrary::vault::Snapshot {
         parents: vec![parent],
         message: Some("edited here".into()),
-        created: chrono::Utc::now(),
+        created: loclib_model::timestamp::now(),
         ..base
     };
     let id = studio.save_snapshot(mine).unwrap().id;

@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use chrono::{Local, Utc};
+use chrono::Local;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -60,7 +60,7 @@ pub struct SetChange {
 /// is the one given, else the recording's, else the one its sessions' windows agree on; failing
 /// those, a note asks for it.
 pub fn set_new(vault: &Vault, req: &NewSet, ctx: &Ctx<'_>) -> Result<SetChange> {
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     let today = now.with_timezone(&Local).date_naive();
     let mut set = Set { date: today, created_at: now, updated_at: now, ..Default::default() };
     req.fields.apply(&mut set)?;
@@ -194,7 +194,7 @@ pub fn set_edit(vault: &Vault, req: &EditSet, ctx: &Ctx<'_>) -> Result<SetChange
         set.recording = Some(Recording { path: r.mix.path, report: Some(id) });
     }
     build::read_musicbrainz(vault, &mut set.tracks, &super::mounted_exports());
-    set.updated_at = Utc::now();
+    set.updated_at = loclib_model::timestamp::now();
     // Read again: gathering sessions and identifying a recording take a while.
     let mut book = SetBook::load(vault)?;
     *book.find_mut(&set.id)? = set.clone();

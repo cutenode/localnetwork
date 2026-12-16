@@ -22,6 +22,7 @@ chrono.workspace = true
 fs4.workspace = true
 hegeltest = { workspace = true, optional = true }
 loclib-capacity.workspace = true
+loclib-model.workspace = true
 loclib-progress.workspace = true
 rustc-hash.workspace = true
 schemars = { version = "1.2", default-features = false, features = ["derive", "std", "chrono04"], optional = true }
@@ -31,7 +32,7 @@ thiserror.workspace = true
 
 [features]
 # `JsonSchema` for the types a plan and a report carry.
-schemars = ["dep:schemars"]
+schemars = ["dep:schemars", "loclib-model/schemars"]
 # `test_util`: ready-made results and work, and Hegel generators of them, for tests in this crate
 # and the ones built on it.
 test-util = ["dep:hegeltest"]

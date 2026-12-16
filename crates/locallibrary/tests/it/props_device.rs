@@ -4,7 +4,6 @@
 
 use crate::common;
 
-use chrono::Utc;
 use hegel::TestCase;
 use hegel::generators as gs;
 use locallibrary::Hash;
@@ -59,7 +58,7 @@ fn prop_a_cut_off_operation_says_what_finishes_it(tc: TestCase) {
 fn prop_the_lineage_keeps_the_newest_states_without_repeats(tc: TestCase) {
     let entry = |n: u8| LineageEntry {
         fingerprint: Hash::of(&[n]),
-        at: Utc::now(),
+        at: loclib_model::timestamp::now(),
         op: LineageOp::Sync,
         snapshot: None,
         source: None,

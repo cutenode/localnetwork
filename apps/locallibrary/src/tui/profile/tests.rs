@@ -224,7 +224,7 @@ fn signing_in_takes_a_handle_and_signing_out_asks_first() {
     assert!(screen.contains("Atmosphere account @dj.example.com as the development client"), "{screen}");
     assert!(!screen.contains("sign in again"), "far off, when to sign in again isn't said:\n{screen}");
     // Within a couple of days, it is.
-    let soon = chrono::Utc::now() + chrono::Duration::hours(30);
+    let soon = loclib_model::timestamp::now() + chrono::Duration::hours(30);
     app.profile.account.info.as_mut().unwrap().sign_in_again_by = soon;
     let screen = render(&mut app.profile, 140, 30);
     assert!(screen.contains("sign in again by") && screen.contains("(1 days)"), "{screen}");

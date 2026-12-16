@@ -229,7 +229,7 @@ impl Operation for SetPublish {
             if record.is_some() {
                 set.recording_record = record.clone();
             }
-            set.updated_at = Utc::now();
+            set.updated_at = loclib_model::timestamp::now();
             book.save(vault)?;
         }
         Ok(SetPublished { set: p.set.clone(), url, name, record, warnings })

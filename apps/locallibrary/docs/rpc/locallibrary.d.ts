@@ -2390,7 +2390,7 @@ export type FileProblem = {
    * The modification time the good copy had (restored on repair, so syncs and caches see the
    * file they knew).
    */
-  mtime?: number | null;
+  mtime?: UnixSeconds | null;
   /** Why it couldn't be read. */
   error?: string | null;
   /** `None`: no known-good copy is available. */
@@ -2447,6 +2447,9 @@ export type ReferenceKind =
   | "cache"
   /** An older snapshot holding the same version of the file. */
   | "history";
+
+/** A file's modification time in whole seconds since 1970-01-01 UTC. */
+export type UnixSeconds = number;
 
 /** Where a damaged or missing file can be rewritten from. */
 export type RepairSource =
@@ -3336,10 +3339,13 @@ export type JobInfo = {
   /** `null` for a notification (and for `watch`). */
   id: RequestId | null;
   method: string;
-  started: string;
+  started: Timestamp;
   /** Waiting for a worker. */
   queued?: boolean;
 };
+
+/** An instant: RFC 3339 in UTC to the millisecond (`2026-12-16T12:34:56.789Z`). */
+export type Timestamp = string;
 
 /** What `events.subscribe` answers: from here on, events say what changes. */
 export type Subscribed = {
@@ -3411,7 +3417,7 @@ export type DeviceInfo = {
    */
   has_library_plus: boolean;
   pdb: PdbHeader | null;
-  exported_at: string | null;
+  exported_at: Timestamp | null;
   summary: LibrarySummary | null;
   settings_files: string[];
   total_space: number | null;
@@ -3456,7 +3462,7 @@ export type LibrarySummary = {
 
 export type PendingOp = {
   op: LineageOp;
-  started: string;
+  started: Timestamp;
   description: string;
   /** The undo copy it made before changing anything: putting it back takes it back. */
   undo_copy?: string | null;
@@ -3498,7 +3504,7 @@ export type DbIdentity = {
 
 export type LineageEntry = {
   fingerprint: Hash;
-  at: string;
+  at: Timestamp;
   op: LineageOp;
   snapshot?: Hash | null;
   /** Drive the content came from (sync/merge). */
@@ -3587,7 +3593,7 @@ export type SnapshotInfo = {
   short_id: string;
   export_id: string;
   parents: Hash[];
-  created: string;
+  created: Timestamp;
   message: string | null;
   source: SnapshotSource | null;
   fingerprint: Hash;
@@ -3629,7 +3635,7 @@ export type ListedDrive = {
    */
   has_library_plus: boolean;
   pdb: PdbHeader | null;
-  exported_at: string | null;
+  exported_at: Timestamp | null;
   summary: LibrarySummary | null;
   settings_files: string[];
   total_space: number | null;
@@ -3689,7 +3695,7 @@ export type PlanFields = {
   clones?: CloneTarget[];
   /** How long writing it to its drive will take, for a write big enough to matter. */
   estimate?: WriteEstimate | null;
-  planned_at: string;
+  planned_at: Timestamp;
 };
 
 /** A drive, folder or file an operation reads or writes, and its state when it was planned. */
@@ -3772,7 +3778,7 @@ export type DriveSpeed = {
    */
   holds_for: number | null;
   /** When it was measured. */
-  measured_at: string;
+  measured_at: Timestamp;
   /** What measured it. */
   measured_by: MeasuredBy;
   /** The USB link the drive was on then, in bits a second. */
@@ -4251,7 +4257,7 @@ export type KeptChange =
     drive: string;
     root: string;
     id: string;
-    created: string;
+    created: Timestamp;
     reason: string;
     files: string[];
     /**
@@ -4303,7 +4309,7 @@ export type KeptChange =
   | {
     kind: "art";
     id: string;
-    created: string;
+    created: Timestamp;
     /** The image that went in. */
     image: string;
     files: EmbeddedFile[];
@@ -4315,10 +4321,10 @@ export type EmbeddedFile = {
   /** Its copy as it was, in the undo copy's folder. */
   saved: string;
   /** Its modification time before (put back with it). */
-  mtime_before: number;
+  mtime_before: UnixSeconds;
   /** The file once the art went in: it's only put back while it's still that. */
   size: number;
-  mtime: number;
+  mtime: UnixSeconds;
   /**
    * What it held once the art went in, by content: its size and mtime, taken moments after it
    * was written, can't tell a rewrite in the same second or two (see [`fsutil::settled`]).
@@ -4356,7 +4362,7 @@ export type UndoPlan = {
 
 export type UndoCopyInfo = {
   id: string;
-  created: string;
+  created: Timestamp;
   reason: string;
   files: string[];
   /**
@@ -4465,7 +4471,7 @@ export type PhraseOutput = {
 };
 
 export type JournalEntry = {
-  at: string;
+  at: Timestamp;
   edits: EditOutput[];
   /** What the edits did, as described when they were applied. */
   changes: string[];
@@ -4512,10 +4518,10 @@ export type SideSummary = {
   tracks: number;
   playlists: number;
   sequence: number | null;
-  exported_at: string | null;
+  exported_at: Timestamp | null;
   changed_since_last_sync: boolean;
   interrupted_operation: boolean;
-  last_synced: string | null;
+  last_synced: Timestamp | null;
 };
 
 export type Evidence = {
@@ -4581,7 +4587,7 @@ export type SyncPlan = {
 export type PlannedCopy = {
   path: string;
   size: number;
-  mtime: number;
+  mtime: UnixSeconds;
   class: FileClass;
   reason: CopyReason;
   hash?: Hash | null;
@@ -4862,8 +4868,8 @@ export type ExportRecord = {
   id: string;
   name: string;
   head: Hash | null;
-  created: string;
-  updated: string;
+  created: Timestamp;
+  updated: Timestamp;
 };
 
 /** A copy of a vault: kept in the copy as `copy.json`, and in the vault's `copies.json`. */
@@ -4873,11 +4879,11 @@ export type CopyRecord = {
   vault: string;
   from: string;
   /** When the latest copy started. */
-  started: string;
+  started: Timestamp;
   /** When the latest copy finished; `None` while one runs, or after one was stopped. */
-  finished: string | null;
+  finished: Timestamp | null;
   /** When a copy last finished with every snapshot: the copy holds the vault as it was then. */
-  last_complete: string | null;
+  last_complete: Timestamp | null;
   snapshots: number;
   objects: number;
   bytes: number;
@@ -4976,11 +4982,11 @@ export type CopyStatus = {
   vault: string;
   from: string;
   /** When the latest copy started. */
-  started: string;
+  started: Timestamp;
   /** When the latest copy finished; `None` while one runs, or after one was stopped. */
-  finished: string | null;
+  finished: Timestamp | null;
   /** When a copy last finished with every snapshot: the copy holds the vault as it was then. */
-  last_complete: string | null;
+  last_complete: Timestamp | null;
   snapshots: number;
   objects: number;
   bytes: number;
@@ -5005,15 +5011,15 @@ export type CopyStatus = {
 export type SnapshotLabel = {
   name: string;
   snapshot: Hash;
-  created: string;
+  created: Timestamp;
 };
 
 /** An export in the vault, for listings. */
 export type ExportListing = {
   id: string;
   name: string;
-  created: string;
-  updated: string;
+  created: Timestamp;
+  updated: Timestamp;
   /** Its snapshots, back from the latest through first parents. */
   snapshots: number;
   /** The latest snapshot. */
@@ -6113,7 +6119,7 @@ export type UnembedPlan = {
  */
 export type EmbedUndoCopy = {
   id: string;
-  created: string;
+  created: Timestamp;
   /** The image that went in. */
   image: string;
   files: EmbeddedFile[];
@@ -6815,7 +6821,7 @@ export type ArchivedHistory = {
    * It was recorded after this: when the snapshot before `first_seen` of the same drive was
    * taken (which didn't hold it). `None` when that drive wasn't pulled before.
    */
-  recorded_after: string | null;
+  recorded_after: Timestamp | null;
   /** How many snapshots hold it. */
   snapshots: number;
 };
@@ -6824,7 +6830,7 @@ export type ArchivedHistory = {
 export type Sighting = {
   snapshot: Hash;
   short_id: string;
-  created: string;
+  created: Timestamp;
   export: string;
   /** The drive the snapshot was pulled from. */
   drive: string | null;
@@ -6856,7 +6862,7 @@ export type TrackPlays = {
 export type PlayedSince = {
   snapshot: Hash;
   short_id: string;
-  created: string;
+  created: Timestamp;
   /** History lists recorded since. */
   new_histories: string[];
   /** Tracks played since, most first. */
@@ -7154,10 +7160,10 @@ export type AccountInfo = {
   auth_server: string;
   /** What was given. */
   scopes: string[];
-  signed_in_at: string;
+  signed_in_at: Timestamp;
   /** The latest a session can last on Bluesky's servers; sign in again before then. */
-  sign_in_again_by: string;
-  access_expires_at: string | null;
+  sign_in_again_by: Timestamp;
+  access_expires_at: Timestamp | null;
   client: Client;
   storage: Storage;
 };
@@ -7194,7 +7200,7 @@ export type FlagReport = {
   flags: FlagState[];
   freshness: Freshness;
   /** When the website last answered, however long ago. */
-  fetched_at: string | null;
+  fetched_at: Timestamp | null;
   /** The session can't ask about flags that target an account or group: only a new sign-in can. */
   needs_sign_in: boolean;
 };
@@ -7270,7 +7276,7 @@ export type ProfileView = {
 };
 
 export type ProfileReport = {
-  generated: string;
+  generated: Timestamp;
   options: ProfileOptions;
   basis: Basis;
   sources: SourceInfo[];
@@ -7628,7 +7634,7 @@ export type ProfilePrefs = {
 
 export type ProfileDocument = {
   version: number;
-  generatedAt: string;
+  generatedAt: Timestamp;
   precision: Precision;
   /** `plays`, `history` or `library` (see [`Basis`]). */
   basis: Basis;
@@ -7852,8 +7858,8 @@ export type Set = {
   sessions?: string[];
   /** In play order. */
   tracks: SetEntryOutput[];
-  created_at: string;
-  updated_at: string;
+  created_at: Timestamp;
+  updated_at: Timestamp;
 };
 
 /** Someone the DJ played with. */
@@ -7974,9 +7980,9 @@ export type Candidate = {
  */
 export type Window = {
   /** Recorded after this, when known. */
-  after: string | null;
+  after: Timestamp | null;
   /** Recorded before this, when known. */
-  before: string | null;
+  before: Timestamp | null;
   /**
    * The times come from the log itself (an imported log): when the first track started and
    * the last one stopped.
@@ -8032,15 +8038,15 @@ export type ImportedSession = {
   tool: string;
   /** The file it was imported from. */
   file: string;
-  imported_at: string;
+  imported_at: Timestamp;
   plays: TimedPlay[];
 };
 
 /** One play in an imported log. */
 export type TimedPlay = {
   entry: SetEntryOutput;
-  started: string;
-  stopped?: string | null;
+  started: Timestamp;
+  stopped?: Timestamp | null;
   /** The player it was played on (`3`), when the log says. */
   player?: string | null;
 };
@@ -8075,7 +8081,7 @@ export type IdentifiedMix = {
   coverage: number;
   waveform: MixWaveform;
   tempo_range: number;
-  analysed_at: string;
+  analysed_at: Timestamp;
   elapsed_secs: number;
   /**
    * Audio a browser can play for the mix: the recording, or for an Audacity project an export
@@ -8288,8 +8294,8 @@ export type MixExport = {
   format: string;
   version: number;
   generator: Generator;
-  /** RFC 3339. */
-  analysedAt: string;
+  /** When it was analysed: written as a timestamp (loclib_model::timestamp). */
+  analysedAt: Timestamp;
   mix: ExportedMix;
   /** Playback speeds searched, as a fraction either way (0.16 is ±16%). */
   tempoRange: number;
@@ -8457,7 +8463,7 @@ export type SavedReport = {
   tracks: number | null;
   /** Fraction of the mix identified. */
   coverage: number | null;
-  analysed_at: string | null;
+  analysed_at: Timestamp | null;
   /** The report as data (`<id>.json`): `mix.reports.get` reads it. */
   report: string | null;
   /** The interactive page (`<id>.html`). */
@@ -8465,7 +8471,7 @@ export type SavedReport = {
   /** The portable export (`<id>.mix.json`), for Local Network. */
   export: string | null;
   /** When one of its files last changed. */
-  modified: string;
+  modified: Timestamp;
 };
 
 /** Where a report's interactive page was written. */
@@ -8527,7 +8533,7 @@ export type FleetDrive = {
 
 /** A drive's logbook, kept in the vault's registry. */
 export type DriveLog = {
-  first_seen?: string | null;
+  first_seen?: Timestamp | null;
   /** Bytes written to it by sync, push and repair. */
   bytes_written: number;
   /** Operations that wrote to it. */
@@ -8538,17 +8544,17 @@ export type DriveLog = {
   /** Newest last, at most 50 (the oldest are dropped). */
   problems?: FleetProblem[];
   /** No longer in use: hidden from listings, refused as a sync target. */
-  retired?: string | null;
+  retired?: Timestamp | null;
 };
 
 export type CheckEntry = {
-  at: string;
+  at: Timestamp;
   ok: boolean;
   summary: string;
 };
 
 export type FleetProblem = {
-  at: string;
+  at: Timestamp;
   /** `damaged_files`, `unreadable_files`, `missing_files`, `repair_failed`, `fs_errors`. */
   kind: string;
   detail: string;
@@ -8563,7 +8569,7 @@ export type KnownDrive = {
   /** Where it is mounted now, if it is. */
   mounted: string | null;
   last_mount: string;
-  last_seen: string;
+  last_seen: Timestamp;
   capacity: number | null;
   standing: Standing;
   log: DriveLog;
@@ -8653,7 +8659,7 @@ export type DriveRecord = {
   name: string;
   export_id: string | null;
   last_mount: string;
-  last_seen: string;
+  last_seen: Timestamp;
   last_fingerprint: Hash | null;
   /** What the drive is for (see [`crate::fleet`]). */
   role?: Role | null;
@@ -8702,7 +8708,7 @@ export type SnapshotMatch = {
 export type RegisteredRef = {
   id: string;
   name: string;
-  last_seen: string;
+  last_seen: Timestamp;
 };
 
 /** What giving a drive back a known drive's identity would do. */
@@ -8995,8 +9001,8 @@ export type Recording = {
    */
   duration_secs: number | null;
   /** When the file was last written: the end of the recording. */
-  modified: string;
-  started: string | null;
+  modified: Timestamp;
+  started: Timestamp | null;
 };
 
 export type WavFormat = {
@@ -9357,7 +9363,7 @@ export type VaultAccount = {
    * When its access token expires, when the service said: it's refreshed before then when it
    * can be.
    */
-  expires?: string | null;
+  expires?: Timestamp | null;
   /** It's refreshed without signing in again. */
   refreshes: boolean;
   /**
@@ -9365,7 +9371,7 @@ export type VaultAccount = {
    * refreshed, else as its refresh token runs out, when the service said. Front ends warn
    * within [`crate::plugin::WARN_DAYS`] of it.
    */
-  signs_out?: string | null;
+  signs_out?: Timestamp | null;
   /** Its tokens are kept (the keychain may have lost them). */
   signed_in: boolean;
 };
@@ -9443,7 +9449,7 @@ export type AccountSignedIn = {
    * When its access token expires, when the service said: it's refreshed before then when it
    * can be.
    */
-  expires?: string | null;
+  expires?: Timestamp | null;
   /** It's refreshed without signing in again. */
   refreshes: boolean;
   /**
@@ -9451,7 +9457,7 @@ export type AccountSignedIn = {
    * refreshed, else as its refresh token runs out, when the service said. Front ends warn
    * within [`crate::plugin::WARN_DAYS`] of it.
    */
-  signs_out?: string | null;
+  signs_out?: Timestamp | null;
   /** Its tokens are kept (the keychain may have lost them). */
   signed_in: boolean;
   /**
@@ -9493,7 +9499,7 @@ export type AccountSignedOut = {
    * When its access token expires, when the service said: it's refreshed before then when it
    * can be.
    */
-  expires?: string | null;
+  expires?: Timestamp | null;
   /** It's refreshed without signing in again. */
   refreshes: boolean;
   /**
@@ -9501,7 +9507,7 @@ export type AccountSignedOut = {
    * refreshed, else as its refresh token runs out, when the service said. Front ends warn
    * within [`crate::plugin::WARN_DAYS`] of it.
    */
-  signs_out?: string | null;
+  signs_out?: Timestamp | null;
   /** Its tokens are kept (the keychain may have lost them). */
   signed_in: boolean;
   /** The service was told to forget its tokens (it has a revocation endpoint, which answered). */
@@ -11045,7 +11051,7 @@ export type JobEvent = {
   event: "job.started";
   id: RequestId | null;
   method: string;
-  started: string;
+  started: Timestamp;
 } | {
   event: "job.finished";
   id: RequestId | null;
@@ -11382,7 +11388,7 @@ export type FileProblemOutput = {
    * The modification time the good copy had (restored on repair, so syncs and caches see the
    * file they knew).
    */
-  mtime?: number | null;
+  mtime?: UnixSeconds | null;
   /** Why it couldn't be read. */
   error?: string | null;
   /** `None`: no known-good copy is available. */

@@ -190,7 +190,7 @@ fn prop_late_in_a_session_publishing_says_to_sign_in_again(tc: TestCase) {
     let pds = crate::support::account::publishing_server();
     let fx = Env::from_template().with_directory(&pds.url);
     let hours = tc.draw(gs::integers::<i64>().min_value(1).max_value(47));
-    let by = (chrono::Utc::now() + chrono::Duration::hours(hours)).to_rfc3339();
+    let by = (loclib_model::timestamp::now() + chrono::Duration::hours(hours)).to_rfc3339();
     sign_in(&fx.vault, &pds.url, &PUBLISHING, json!({ "sign_in_again_by": by }));
     let value = tc.draw(gs::sampled_from(&["quantize=on", "quantize=off", "jog_mode=cdj"][..]));
     fx.ok(&["--yes", "settings", "set", value]);

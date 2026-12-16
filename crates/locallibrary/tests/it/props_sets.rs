@@ -10,7 +10,7 @@ use indexmap::IndexMap;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use chrono::{DateTime, Duration, Local, NaiveDate, TimeZone, Utc};
+use chrono::{DateTime, Duration, Local, NaiveDate, SubsecRound, TimeZone, Utc};
 use hegel::TestCase;
 use hegel::generators as gs;
 use locallibrary::api::{
@@ -744,10 +744,12 @@ fn maybe_text(tc: &TestCase) -> Option<String> {
     tc.draw(gs::booleans()).then(|| text(tc))
 }
 
+/// An instant to the millisecond, as the clock reads them and files keep them.
 #[hegel::test_helper]
 fn time(tc: &TestCase) -> DateTime<Utc> {
     let last = DateTime::from_timestamp(4_000_000_000, 999_999_999).unwrap();
     tc.draw(gs::default::<DateTime<Utc>>().min_value(DateTime::UNIX_EPOCH.naive_utc()).max_value(last.naive_utc()))
+        .trunc_subsecs(3)
 }
 
 #[hegel::test_helper]
@@ -1408,7 +1410,11 @@ fn prop_history_lists_on_drives_are_sessions_once_each(tc: TestCase) {
                     ),
                     false => {
                         assert_eq!((s.first_seen_on.as_deref(), s.window.after), (None, after(l)), "{}", s.name);
-                        assert!(s.window.before.is_some_and(|b| b >= from && b <= Utc::now()), "{:?}", s.window);
+                        assert!(
+                            s.window.before.is_some_and(|b| b >= from && b <= loclib_model::timestamp::now()),
+                            "{:?}",
+                            s.window
+                        );
                     }
                 }
                 assert!(s.tracks.iter().all(|e| e.session.as_ref() == Some(&s.id) && e.origin == EntryOrigin::Session));
@@ -1422,7 +1428,7 @@ fn prop_history_lists_on_drives_are_sessions_once_each(tc: TestCase) {
         assert_eq!(got, want);
     };
 
-    let from = Utc::now();
+    let from = loclib_model::timestamp::now();
     let all = api::sessions(Some(&desk.vault), &SessionsRequest::default(), &Ctx::silent()).unwrap();
     check(&all.sessions, &lists, from);
     let warned: Vec<bool> = all.warnings.iter().map(|w| w.starts_with("Broken: ")).collect();
@@ -1433,7 +1439,7 @@ fn prop_history_lists_on_drives_are_sessions_once_each(tc: TestCase) {
         .filter(|l| l.saved || l.drives.contains("Backup"))
         .map(|l| Listed { drives: l.drives.iter().filter(|d| *d == "Backup").cloned().collect(), ..l.clone() })
         .collect();
-    let from = Utc::now();
+    let from = loclib_model::timestamp::now();
     check(&api::sessions(Some(&desk.vault), &req, &Ctx::silent()).unwrap().sessions, &on_backup, from);
 
     // Lists on drives since they were pulled go together when they share a drive; a group whose

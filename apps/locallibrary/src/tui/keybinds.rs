@@ -274,7 +274,7 @@ impl App {
     pub(in crate::tui) fn set_keybinds(&mut self, mut binds: Keybinds) {
         let plugins = manifests();
         binds.keys.retain(|id, keys| ids::act(id, &plugins).is_none_or(|act| !as_it_came(act, keys)));
-        binds.updated_at = Some(chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
+        binds.updated_at = Some(loclib_model::timestamp::format(loclib_model::timestamp::now()));
         if self.keybinds_unreadable {
             self.toast("keybinds.json can't be read, so the keys aren't saved over it", Level::Error);
         } else if let Err(e) = keybinds::save(&self.vault_root, &binds) {

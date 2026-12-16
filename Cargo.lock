@@ -4528,6 +4528,7 @@ dependencies = [
  "fs4",
  "hegeltest",
  "loclib-capacity",
+ "loclib-model",
  "loclib-progress",
  "rustc-hash",
  "schemars",
@@ -4620,6 +4621,7 @@ dependencies = [
 name = "loclib-model"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "codspeed-criterion-compat",
  "dunce",
  "hegeltest",

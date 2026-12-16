@@ -92,6 +92,7 @@ pub fn player_file(vault_root: &Path, name: &str) -> Option<PathBuf> {
 struct VaultMeta {
     format: u32,
     id: Uuid,
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     created: DateTime<Utc>,
 }
 
@@ -101,7 +102,9 @@ pub struct ExportRecord {
     pub id: Uuid,
     pub name: String,
     pub head: Option<Hash>,
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub created: DateTime<Utc>,
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub updated: DateTime<Utc>,
 }
 
@@ -113,6 +116,7 @@ pub struct DriveRecord {
     #[serde(default)]
     pub export_id: Option<Uuid>,
     pub last_mount: PathBuf,
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub last_seen: DateTime<Utc>,
     #[serde(default)]
     pub last_fingerprint: Option<Hash>,
@@ -136,7 +140,7 @@ impl DriveRecord {
             name: name.into(),
             export_id: None,
             last_mount,
-            last_seen: Utc::now(),
+            last_seen: loclib_model::timestamp::now(),
             last_fingerprint: None,
             role: None,
             hardware: None,
@@ -159,6 +163,7 @@ pub struct Snapshot {
     pub id: Hash,
     pub export_id: Uuid,
     pub parents: Vec<Hash>,
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub created: DateTime<Utc>,
     #[serde(default)]
     pub message: Option<String>,
@@ -181,6 +186,7 @@ pub struct SnapshotInfo {
     pub short_id: String,
     pub export_id: Uuid,
     pub parents: Vec<Hash>,
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub created: DateTime<Utc>,
     pub message: Option<String>,
     pub source: Option<SnapshotSource>,
@@ -207,6 +213,7 @@ pub struct SnapshotInfo {
 pub struct SnapshotLabel {
     pub name: String,
     pub snapshot: Hash,
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub created: DateTime<Utc>,
 }
 
@@ -256,6 +263,7 @@ struct SnapshotHead {
     id: Hash,
     export_id: Uuid,
     parents: Vec<Hash>,
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     created: DateTime<Utc>,
     #[serde(default)]
     message: Option<String>,
@@ -297,9 +305,11 @@ impl SnapshotHead {
 pub struct PrunedSnapshot {
     pub export_id: Uuid,
     pub parents: Vec<Hash>,
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub created: DateTime<Utc>,
     pub fingerprint: Hash,
     /// When it was pruned.
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub pruned: DateTime<Utc>,
 }
 
@@ -390,7 +400,7 @@ impl Vault {
             }
             fsutil::write_json_atomic(
                 &meta_path,
-                &VaultMeta { format: VAULT_FORMAT, id: Uuid::new_v4(), created: Utc::now() },
+                &VaultMeta { format: VAULT_FORMAT, id: Uuid::new_v4(), created: loclib_model::timestamp::now() },
             )?;
         }
         Vault::open(root)
@@ -619,8 +629,8 @@ impl Vault {
             id: Uuid::new_v4(),
             name: name.to_string(),
             head: None,
-            created: Utc::now(),
-            updated: Utc::now(),
+            created: loclib_model::timestamp::now(),
+            updated: loclib_model::timestamp::now(),
         };
         libs.push(rec.clone());
         self.save_exports(&libs)?;
@@ -636,7 +646,13 @@ impl Vault {
                 Error::conflict(Reason::Exists, format!("an export named {name:?} already exists")).with("name", name)
             );
         }
-        libs.push(ExportRecord { id, name: name.to_string(), head, created: Utc::now(), updated: Utc::now() });
+        libs.push(ExportRecord {
+            id,
+            name: name.to_string(),
+            head,
+            created: loclib_model::timestamp::now(),
+            updated: loclib_model::timestamp::now(),
+        });
         self.save_exports(&libs)
     }
 
@@ -645,7 +661,7 @@ impl Vault {
         let lib =
             libs.iter_mut().find(|l| l.id == export).ok_or_else(|| Error::NotFound(format!("export {export}")))?;
         lib.head = Some(head);
-        lib.updated = Utc::now();
+        lib.updated = loclib_model::timestamp::now();
         self.save_exports(&libs)
     }
 
@@ -824,7 +840,8 @@ impl Vault {
             }
             return Err(label_taken(l));
         }
-        let label = SnapshotLabel { name: name.to_string(), snapshot: *snapshot, created: Utc::now() };
+        let label =
+            SnapshotLabel { name: name.to_string(), snapshot: *snapshot, created: loclib_model::timestamp::now() };
         labels.push(label.clone());
         self.save_labels(&labels)?;
         Ok(label)
@@ -891,7 +908,7 @@ impl Vault {
                 parents: s.parents,
                 created: s.created,
                 fingerprint: s.fingerprint,
-                pruned: Utc::now(),
+                pruned: loclib_model::timestamp::now(),
             };
             pruned.insert(*id, p);
             doomed.push(self.snapshot_path(id));

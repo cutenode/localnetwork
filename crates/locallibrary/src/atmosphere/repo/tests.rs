@@ -10,7 +10,8 @@ use crate::atmosphere::Storage;
 #[test]
 fn a_session_without_permission_to_publish_is_stopped_before_the_server() {
     let dir = tempfile::tempdir().unwrap();
-    let record = crate::publish::settings_record(&[("quantize".into(), "off".into())].into(), chrono::Utc::now());
+    let record =
+        crate::publish::settings_record(&[("quantize".into(), "off".into())].into(), loclib_model::timestamp::now());
     let err = put_record(dir.path(), "did:plc:abc", lexicon::SETTINGS, "self", &record, None).unwrap_err();
     assert!(err.to_string().contains("not signed in"), "{err}");
     assert!(std::fs::read_dir(dir.path()).unwrap().next().is_none(), "nothing written");
@@ -56,7 +57,8 @@ fn a_refused_write_says_how_to_go_on() {
     crate::vault::Vault::open_or_init(dir.path()).unwrap();
     let scopes = crate::atmosphere::tests::mock_pds::allowed(&crate::atmosphere::publish_scopes()).join(" ");
     crate::atmosphere::tests::save_session(dir.path(), "did:plc:abc", &pds, &scopes);
-    let record = crate::publish::settings_record(&[("quantize".into(), "off".into())].into(), chrono::Utc::now());
+    let record =
+        crate::publish::settings_record(&[("quantize".into(), "off".into())].into(), loclib_model::timestamp::now());
     let write = |status: u16, headers: &str, body: Value| {
         *next.lock().unwrap() = (status, headers.to_string(), body);
         put_record(dir.path(), "did:plc:abc", lexicon::SETTINGS, "self", &record, None).unwrap_err()
@@ -223,7 +225,7 @@ fn prop_a_write_that_cant_go_stops_before_the_server(tc: hegel::TestCase) {
     let collection = tc.draw(gs::sampled_from(lexicon::COLLECTIONS.to_vec()));
     let mut record = match collection {
         lexicon::SETTINGS => {
-            crate::publish::settings_record(&[("sync".into(), "on".into())].into(), chrono::Utc::now())
+            crate::publish::settings_record(&[("sync".into(), "on".into())].into(), loclib_model::timestamp::now())
         }
         lexicon::PROFILE => {
             json!({ "$type": collection, "generatedAt": "2026-10-04T09:30:00.000Z", "precision": "exact", "basis": "plays" })
@@ -245,7 +247,7 @@ fn prop_a_write_that_cant_go_stops_before_the_server(tc: hegel::TestCase) {
         lexicon::PLAYLIST => {
             json!({ "$type": collection, "name": "Warm-up", "tracks": [], "createdAt": "2026-10-04T09:30:00.000Z" })
         }
-        lexicon::KEYBINDS => crate::keybinds::Keybinds::default().to_record(chrono::Utc::now()),
+        lexicon::KEYBINDS => crate::keybinds::Keybinds::default().to_record(loclib_model::timestamp::now()),
         _ => {
             json!({ "$type": collection, "date": "2026-10-03", "tracks": [], "createdAt": "2026-10-04T09:30:00.000Z" })
         }
@@ -363,7 +365,8 @@ fn prop_a_refused_write_says_how_to_go_on_whatever_the_server_says(tc: hegel::Te
         pds,
         &crate::atmosphere::tests::mock_pds::allowed(&crate::atmosphere::publish_scopes()).join(" "),
     );
-    let record = crate::publish::settings_record(&[("sync".into(), "on".into())].into(), chrono::Utc::now());
+    let record =
+        crate::publish::settings_record(&[("sync".into(), "on".into())].into(), loclib_model::timestamp::now());
     let err = put_record(dir.path(), "did:plc:abc", lexicon::SETTINGS, "self", &record, None).unwrap_err();
     let text = err.to_string();
     assert!(!text.chars().any(char::is_control), "{text:?}");
@@ -653,7 +656,8 @@ fn prop_a_session_that_cant_be_restored_writes_nothing(tc: hegel::TestCase) {
     file.save(root).unwrap();
     let recording = root.join("set.m4a");
     std::fs::write(&recording, b"audio").unwrap();
-    let record = crate::publish::settings_record(&[("sync".into(), "on".into())].into(), chrono::Utc::now());
+    let record =
+        crate::publish::settings_record(&[("sync".into(), "on".into())].into(), loclib_model::timestamp::now());
     let err = match tc.draw(gs::integers::<u8>().max_value(3)) {
         0 => put_record(root, "did:plc:abc", lexicon::SETTINGS, "self", &record, None).unwrap_err(),
         1 => create_record(root, "did:plc:abc", lexicon::SET, &set()).unwrap_err(),

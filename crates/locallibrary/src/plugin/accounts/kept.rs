@@ -60,11 +60,13 @@ pub(super) struct Kept {
     /// What the service gave, as it names them.
     pub scopes: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(with = "loclib_model::timestamp::OptionalTimestamp")]
     pub expires_at: Option<DateTime<Utc>>,
     /// It's refreshed without signing in again.
     pub refreshes: bool,
     /// When its refresh token runs out, when the service said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(with = "loclib_model::timestamp::OptionalTimestamp")]
     pub refresh_expires_at: Option<DateTime<Utc>>,
 }
 

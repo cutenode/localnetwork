@@ -48,6 +48,7 @@ pub struct Account {
     /// When its access token expires, when the service said: it's refreshed before then when it
     /// can be.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(with = "loclib_model::timestamp::OptionalTimestamp")]
     pub expires: Option<DateTime<Utc>>,
     /// It's refreshed without signing in again.
     pub refreshes: bool,
@@ -55,6 +56,7 @@ pub struct Account {
     /// refreshed, else as its refresh token runs out, when the service said. Front ends warn
     /// within [`crate::plugin::WARN_DAYS`] of it.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(with = "loclib_model::timestamp::OptionalTimestamp")]
     pub signs_out: Option<DateTime<Utc>>,
     /// Its tokens are kept (the keychain may have lost them).
     pub signed_in: bool,
@@ -240,7 +242,7 @@ impl Plugin {
         let tokens = self.kept_tokens(vault, &k)?.ok_or_else(signed_out)?;
         let stale = match refused {
             Some(refused) => tokens.access_token == refused,
-            None => tokens.expiring(Utc::now()),
+            None => tokens.expiring(loclib_model::timestamp::now()),
         };
         if !stale {
             return Ok(tokens.access_token);

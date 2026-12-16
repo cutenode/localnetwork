@@ -830,8 +830,13 @@ impl Server {
             watching.every = Duration::from_millis(ms.max(100));
         }
         let cancel = CancelToken::new();
-        let job =
-            Job { id: Value::Null, method: "watch".into(), started: Utc::now(), cancel: cancel.clone(), queued: false };
+        let job = Job {
+            id: Value::Null,
+            method: "watch".into(),
+            started: loclib_model::timestamp::now(),
+            cancel: cancel.clone(),
+            queued: false,
+        };
         let started = job.started;
         let key = self.jobs.start(job)?;
         let event = api::JobEvent::Started { id: Value::Null, method: "watch".into(), started };
@@ -883,8 +888,13 @@ impl Server {
         let cancel = CancelToken::new();
         let progress = RpcProgress::new(id.clone(), self.out.clone());
         PROGRESS.watch(&progress.0);
-        let job =
-            Job { id: id.clone(), method: method.clone(), started: Utc::now(), cancel: cancel.clone(), queued: true };
+        let job = Job {
+            id: id.clone(),
+            method: method.clone(),
+            started: loclib_model::timestamp::now(),
+            cancel: cancel.clone(),
+            queued: true,
+        };
         let started = job.started;
         let key = match self.jobs.start(job) {
             Ok(key) => key,

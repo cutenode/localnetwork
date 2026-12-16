@@ -379,7 +379,7 @@ fn snapshot(i: usize) -> SnapshotInfo {
         short_id: format!("snap{i:02}"),
         export_id: Uuid::nil(),
         parents: Vec::new(),
-        created: chrono::Utc::now(),
+        created: loclib_model::timestamp::now(),
         message: None,
         source: None,
         fingerprint: Hash::of(b"library"),
@@ -411,8 +411,8 @@ fn prop_background_results_land_where_they_belong(tc: TestCase) {
         id: Uuid::nil(),
         name: "Demo".into(),
         head: None,
-        created: chrono::Utc::now(),
-        updated: chrono::Utc::now(),
+        created: loclib_model::timestamp::now(),
+        updated: loclib_model::timestamp::now(),
     };
     let kinds = turns(&tc, 20);
     for step in 0..tc.draw(gs::integers::<usize>().min_value(20).max_value(40)) {
@@ -1789,8 +1789,8 @@ fn prop_a_click_does_what_it_points_at(tc: TestCase) {
                     id: Uuid::nil(),
                     name: "Demo".into(),
                     head: None,
-                    created: chrono::Utc::now(),
-                    updated: chrono::Utc::now(),
+                    created: loclib_model::timestamp::now(),
+                    updated: loclib_model::timestamp::now(),
                 };
                 app.history = Some(Ok(vec![(record, (0..4).map(snapshot).collect())]));
                 app.view = View::Drives;

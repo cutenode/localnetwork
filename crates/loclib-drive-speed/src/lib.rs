@@ -50,6 +50,7 @@ pub struct DriveSpeed {
     /// is the rate past the drive's cache region, good for any size.
     pub holds_for: Option<u64>,
     /// When it was measured.
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub measured_at: DateTime<Utc>,
     /// What measured it.
     pub measured_by: MeasuredBy,

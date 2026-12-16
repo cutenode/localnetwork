@@ -58,6 +58,7 @@ const WRITTEN_KEPT: usize = 50;
 #[serde(deny_unknown_fields)]
 pub struct Staged {
     pub id: String,
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub at: DateTime<Utc>,
     /// The `master.db` it's for (its canonical path).
     pub db: PathBuf,
@@ -72,6 +73,7 @@ pub struct Staged {
 #[serde(deny_unknown_fields)]
 pub struct Written {
     pub id: String,
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub at: DateTime<Utc>,
     pub db: PathBuf,
     /// What it did, in a few words.
@@ -265,7 +267,13 @@ fn stage(vault: &Vault, db: &Path, key: &str, edit: CollectionCueEdit, ctx: &Ctx
     let _lock = lock(vault, ctx)?;
     let mut all = all_staged(vault)?;
     let id = uuid::Uuid::new_v4().to_string();
-    all.push(Staged { id: id.clone(), at: Utc::now(), db: db.to_path_buf(), key: key_id(key), edit });
+    all.push(Staged {
+        id: id.clone(),
+        at: loclib_model::timestamp::now(),
+        db: db.to_path_buf(),
+        key: key_id(key),
+        edit,
+    });
     save(&staged_path(vault), &all)?;
     Ok(id)
 }
@@ -523,7 +531,8 @@ fn write_waiting(vault: &Vault, db: &Path, key: &str, expect: Expect<'_>, ctx: &
                 }
                 made.push(done);
             }
-            let mut writing = Writing { at: Utc::now(), db: db.to_path_buf(), ..Default::default() };
+            let mut writing =
+                Writing { at: loclib_model::timestamp::now(), db: db.to_path_buf(), ..Default::default() };
             for (s, done) in mine.iter().zip(made) {
                 if done.is_empty() {
                     continue;
@@ -585,6 +594,7 @@ fn write_waiting(vault: &Vault, db: &Path, key: &str, expect: Expect<'_>, ctx: &
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Writing {
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     at: DateTime<Utc>,
     db: PathBuf,
     /// The writes to remember, their backup and count given once known.
@@ -597,7 +607,7 @@ impl Written {
     fn new(id: &str, db: &Path, what: String, before: Vec<CuesBefore>, after: Vec<CuesBefore>) -> Written {
         Written {
             id: id.to_string(),
-            at: Utc::now(),
+            at: loclib_model::timestamp::now(),
             db: db.to_path_buf(),
             what,
             backup: PathBuf::new(),
@@ -739,7 +749,7 @@ fn prune_backups(vault: &Vault, db: &Path) -> Result<()> {
         .filter(|n| n.starts_with("master.") && n.ends_with(".db"))
         .collect();
     names.sort();
-    let since = Utc::now() - chrono::Duration::days(REPAIR_BACKUP_DAYS);
+    let since = loclib_model::timestamp::now() - chrono::Duration::days(REPAIR_BACKUP_DAYS);
     let pinned =
         written(vault, db)?.into_iter().rev().find(|w| w.repair && !w.undone && w.at > since).map(|w| w.backup);
     let extra = names.len().saturating_sub(BACKUPS_KEPT);
@@ -910,7 +920,8 @@ fn undo_written(vault: &Vault, db: &Path, key: &str, id: &str, ctx: &Ctx<'_>) ->
         let (before, after) = out.into_iter().unzip();
         let mut undo = Written::new(&uuid::Uuid::new_v4().to_string(), db, format!("undo: {}", w.what), before, after);
         undo.undoes = Some(id.to_string());
-        let writing = Writing { at: Utc::now(), db: db.to_path_buf(), written: vec![undo], done: Vec::new() };
+        let writing =
+            Writing { at: loclib_model::timestamp::now(), db: db.to_path_buf(), written: vec![undo], done: Vec::new() };
         intend(vault, &writing)?;
         Ok(writing)
     });
@@ -1018,7 +1029,12 @@ impl Operation for CollectionRepairPlan {
             let what = format!("repair the cue lists of {} track(s)", ids.len());
             let mut repair = Written::new(&uuid::Uuid::new_v4().to_string(), db, what, before, after);
             repair.repair = true;
-            let writing = Writing { at: Utc::now(), db: db.to_path_buf(), written: vec![repair], done: Vec::new() };
+            let writing = Writing {
+                at: loclib_model::timestamp::now(),
+                db: db.to_path_buf(),
+                written: vec![repair],
+                done: Vec::new(),
+            };
             intend(&vault, &writing)?;
             Ok(writing)
         });

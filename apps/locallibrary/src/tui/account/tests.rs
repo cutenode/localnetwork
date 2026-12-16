@@ -319,7 +319,8 @@ fn prop_the_bar_says_who_is_signed_in_and_signing_out_asks(tc: hegel::TestCase) 
     use hegel::generators as gs;
     let (mut app, _dir) = blank(View::Profile);
     let days = tc.draw(gs::sampled_from(&[-400i64, -1, 1, 3, 200][..]));
-    let until = (chrono::Utc::now() + chrono::Duration::days(days) + chrono::Duration::hours(12)).to_rfc3339();
+    let until =
+        (loclib_model::timestamp::now() + chrono::Duration::days(days) + chrono::Duration::hours(12)).to_rfc3339();
     let mut info = signed_in(&until);
     let loopback = tc.draw(gs::booleans());
     if loopback {

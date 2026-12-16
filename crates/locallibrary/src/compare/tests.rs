@@ -36,7 +36,7 @@ fn side(label: &str, fp: u8, lineage: &[u8], library: Library) -> Side {
             .iter()
             .map(|f| LineageEntry {
                 fingerprint: Hash::of(&[*f]),
-                at: Utc::now(),
+                at: loclib_model::timestamp::now(),
                 op: LineageOp::Sync,
                 snapshot: None,
                 source: None,
@@ -86,10 +86,10 @@ fn more_tracks_alone_dont_make_a_drive_newer() {
     // Whichever side the other signals favour, one with fewer tracks isn't copied on them.
     let mut newer = newer;
     newer.sequence = Some(9);
-    newer.exported_at = Some(Utc::now());
+    newer.exported_at = Some(loclib_model::timestamp::now());
     let mut older = older;
     older.sequence = Some(1);
-    older.exported_at = Some(Utc::now() - chrono::Duration::days(3));
+    older.exported_at = Some(loclib_model::timestamp::now() - chrono::Duration::days(3));
     newer.library.tracks[0].date_added = "2026-02-01".into();
     let c = compare(&older, &newer);
     assert_eq!((c.relation, c.confidence), (Relation::Undetermined, Confidence::Low), "{:?}", c.evidence);
@@ -164,7 +164,7 @@ fn prop_comparing_the_other_way_round_swaps_the_answer(tc: hegel::TestCase) {
         s.sequence = tc.draw(gs::optional(gs::integers::<u32>().max_value(9)));
         s.exported_at = tc
             .draw(gs::optional(gs::integers::<i64>().min_value(0).max_value(5)))
-            .map(|d| Utc::now() - chrono::Duration::days(d));
+            .map(|d| loclib_model::timestamp::now() - chrono::Duration::days(d));
         s.pending = tc.draw(gs::weighted_booleans(0.15));
         s.mid_copy = s.pending && tc.draw(gs::booleans());
         s.export_id = tc.draw(gs::optional(gs::integers::<u128>().max_value(1))).map(Uuid::from_u128);
@@ -226,8 +226,8 @@ fn prop_packed_drives_and_newer_sides_with_fewer_tracks_are_not_copied_over(tc: 
     let mut more = side("More", 2, &[], lib(&pool[..n], "2026-01-01"));
     fewer.sequence = Some(newer_seq);
     more.sequence = Some(newer_seq - 1);
-    fewer.exported_at = Some(Utc::now());
-    more.exported_at = Some(Utc::now() - chrono::Duration::days(days));
+    fewer.exported_at = Some(loclib_model::timestamp::now());
+    more.exported_at = Some(loclib_model::timestamp::now() - chrono::Duration::days(days));
     for (l, r) in [(&fewer, &more), (&more, &fewer)] {
         let c = compare(l, r);
         assert_eq!((c.relation, c.confidence), (Relation::Undetermined, Confidence::Low), "{:?}", c.evidence);
@@ -288,7 +288,7 @@ fn prop_a_snapshot_database_listed_without_a_hash_cant_be_compared_from(tc: hege
         id: Hash::of(b"snapshot"),
         export_id: Uuid::from_u128(1),
         parents: Vec::new(),
-        created: Utc::now(),
+        created: loclib_model::timestamp::now(),
         message: None,
         source: None,
         fingerprint: Hash::of(b"state"),

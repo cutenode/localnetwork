@@ -606,7 +606,7 @@ fn a_file_copied_as_it_was_written_is_checked_by_content_next_time() {
     let audio = paths::key(&a.library().unwrap().tracks[0].file_path);
     let src = paths::to_fs(a.root(), &audio);
     // Ahead of the clock, so the copy is made within its window however slow the machine is.
-    let written = chrono::Utc::now().timestamp() + 30;
+    let written = loclib_model::timestamp::now().timestamp() + 30;
     locallibrary::fsutil::set_mtime(&src, written).unwrap();
     sync::sync_drive_to_drive(&mut a, &mut b, &SyncOptions::default(), &Ctx::silent()).unwrap();
 

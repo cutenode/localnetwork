@@ -46,7 +46,7 @@ fn answered(vault: &Vault, key: &str, on: bool, at: DateTime<Utc>) {
 #[cfg(feature = "account")]
 #[test]
 fn a_plugins_flags_are_asked_again_once_their_answer_is_due() {
-    let t0 = Utc::now();
+    let t0 = loclib_model::timestamp::now();
     for (which, key, holding) in
         [("flag", keys::YOUTUBE_DESTINATION, false), ("kill_switch", keys::PAUSE_MUSICBRAINZ_LOOKUPS, true)]
     {
@@ -69,8 +69,8 @@ fn a_plugins_flags_are_asked_again_once_their_answer_is_due() {
 fn without_a_vault_every_flag_is_off() {
     let (plugins, _dir, _) = host("flag", keys::YOUTUBE_DESTINATION);
     let plugin = &plugins.slot("held").unwrap().plugin;
-    assert!(plugin.held_back_at(None, Utc::now()).is_err());
+    assert!(plugin.held_back_at(None, loclib_model::timestamp::now()).is_err());
     assert!(lock(&plugin.held.0).is_none());
     let (plugins, _dir, _) = host("kill_switch", keys::PAUSE_MUSICBRAINZ_LOOKUPS);
-    assert!(plugins.slot("held").unwrap().plugin.held_back_at(None, Utc::now()).is_ok());
+    assert!(plugins.slot("held").unwrap().plugin.held_back_at(None, loclib_model::timestamp::now()).is_ok());
 }

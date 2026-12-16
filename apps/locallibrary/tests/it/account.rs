@@ -159,7 +159,7 @@ fn the_flags_are_shown_as_the_website_answers() {
 
 /// A day on the calendar, `hours` from now.
 fn from_now(hours: i64) -> String {
-    (chrono::Utc::now() + chrono::Duration::hours(hours)).to_rfc3339()
+    (loclib_model::timestamp::now() + chrono::Duration::hours(hours)).to_rfc3339()
 }
 
 #[test]

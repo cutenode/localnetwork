@@ -173,6 +173,7 @@ pub struct Saved {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub did: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(with = "loclib_model::timestamp::OptionalTimestamp")]
     pub synced_at: Option<DateTime<Utc>>,
     /// Each record's content as this computer and the space last agreed on it, by record type,
     /// then record key.
@@ -318,7 +319,7 @@ pub fn sync(vault: &Vault, prefer: Option<Side>) -> Result<SyncReport> {
         sync_kind(vault, &account.did, kind, prefer, &mut saved, &mut report)?;
     }
     report.left_out = std::mem::take(&mut saved.run.left_out);
-    saved.synced_at = Some(Utc::now());
+    saved.synced_at = Some(loclib_model::timestamp::now());
     saved.save(vault)?;
     Ok(report)
 }

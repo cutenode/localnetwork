@@ -4,7 +4,6 @@
 //! under Local Network's root account that every current manager of the project reads. Sharing it
 //! again replaces the copy; [`unshare`] deletes it. Publishing is still the DJ's.
 
-use chrono::Utc;
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::json;
@@ -42,10 +41,11 @@ pub fn share(vault: &Vault, query: &str, project: &str) -> Result<Shared> {
     let book = SetBook::load(vault)?;
     let set = book.find(query)?;
     let unnamed = set.unnamed(&[], &ProfilePrefs::load(vault)?)?;
-    let now = Utc::now();
+    let now = loclib_model::timestamp::now();
     let record = publish::set_record(set, &unnamed.positions, None, now);
     lexicon::validate(lexicon::SET, &record)?;
-    let mut draft = json!({ "$type": lexicon::SET_DRAFT, "set": record, "sharedAt": now.to_rfc3339() });
+    let mut draft =
+        json!({ "$type": lexicon::SET_DRAFT, "set": record, "sharedAt": loclib_model::timestamp::format(now) });
     if let Some(notes) = set.notes.as_deref().filter(|n| !n.trim().is_empty()) {
         draft["notes"] = notes.into();
     }

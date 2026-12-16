@@ -59,6 +59,7 @@ pub const KEEP: usize = 10;
 #[serde(deny_unknown_fields)]
 pub struct UndoCopyInfo {
     pub id: String,
+    #[serde(with = "loclib_model::timestamp::Timestamp")]
     pub created: DateTime<Utc>,
     pub reason: String,
     pub files: Vec<String>,
@@ -184,7 +185,7 @@ pub(crate) fn create(
     undoes: Option<&str>,
 ) -> Result<UndoCopyInfo> {
     let seq = list(device)?.iter().map(|b| b.seq).max().unwrap_or(0) + 1;
-    let created = Utc::now();
+    let created = loclib_model::timestamp::now();
     let mut id = created.format("%Y%m%dT%H%M%S%.3fZ").to_string();
     let dir = unused(&undo_copies_dir(device), &mut id);
     let mut files = Vec::new();

@@ -64,7 +64,7 @@ fn prop_the_account_says_what_its_session_allows(tc: TestCase) {
         _ => vec!["atproto", "transition:generic"],
     };
     let hours = tc.draw(gs::sampled_from(&[-48i64, 2, 24 * 30][..]));
-    let again = (chrono::Utc::now() + chrono::Duration::hours(hours)).to_rfc3339();
+    let again = (loclib_model::timestamp::now() + chrono::Duration::hours(hours)).to_rfc3339();
     let keychain = tc.draw(gs::weighted_booleans(0.3));
     let hosted = tc.draw(gs::booleans());
     let mut info = json!({ "sign_in_again_by": again });
