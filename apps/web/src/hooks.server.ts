@@ -12,6 +12,7 @@ import { clientAddressSeen, clientIp, guardArea, isUnlisted } from '#lib/server/
 import { createLogger, type Logger } from '#lib/server/logger.ts';
 import { movedTo } from '#lib/server/moved-pages.ts';
 import { toolSite } from '#lib/server/tools/site.ts';
+import { SpaceUnavailableError } from '#lib/server/sync/space-reader.ts';
 import { getTextDirection } from '#lib/paraglide/runtime.js';
 import { paraglideMiddleware } from '#lib/paraglide/server.js';
 
@@ -224,6 +225,9 @@ export function serverHooks({
 					requestId
 				};
 			}
+
+			// A space read that failed says so, as a page should, rather than show the space as empty.
+			if (input.error instanceof SpaceUnavailableError) return { status: 503, message: input.error.message, requestId };
 
 			return { status: 500, message: 'Something went wrong on our side.', requestId };
 		}

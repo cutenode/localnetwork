@@ -102,13 +102,15 @@ flowchart LR
   Thrown -- "bad record in an action" --> Invalid["fail(400)"]
   Thrown -- "HTTP error or redirect" --> Kit["SvelteKit answers it"]
   Thrown -- "HappyViewError" --> Directory["503: the directory<br/>isn't answering"]
+  Thrown -- "SpaceUnavailableError" --> Space["503: the space<br/>can't be read right now"]
   Thrown -- "anything else" --> Ours["500, logged with<br/>its request id"]
   Directory --> Page["Error page"]
+  Space --> Page
   Ours --> Page
   Listing["HappyView down on a<br/>page that lists records"] -- "unlessOffline" --> Offline["The page says<br/>it's offline"]
 ```
 
-Source: [`src/hooks.server.ts`](../../src/hooks.server.ts), [`src/lib/server/http.ts`](../../src/lib/server/http.ts), [`src/lib/server/core.ts`](../../src/lib/server/core.ts), [`src/lib/server/happyview/offline.ts`](../../src/lib/server/happyview/offline.ts)
+Source: [`src/hooks.server.ts`](../../src/hooks.server.ts), [`src/lib/server/http.ts`](../../src/lib/server/http.ts), [`src/lib/server/core.ts`](../../src/lib/server/core.ts), [`src/lib/server/sync/space-reader.ts`](../../src/lib/server/sync/space-reader.ts), [`src/lib/server/happyview/offline.ts`](../../src/lib/server/happyview/offline.ts)
 
 ## Rate limits
 

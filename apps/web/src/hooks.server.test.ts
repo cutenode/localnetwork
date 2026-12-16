@@ -14,6 +14,7 @@ import { HappyViewError } from '#lib/server/happyview/client.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { cacheBriefly, requireFlag } from '#lib/server/http.ts';
 import { RateLimiter } from '#lib/server/rate-limit.ts';
+import { SpaceUnavailableError } from '#lib/server/sync/space-reader.ts';
 import { createTestServices } from '#lib/server/testing/core.ts';
 import { type WrittenLine, writtenLog } from '#lib/server/testing/written-log.ts';
 import type { Logger } from '#lib/server/logger.ts';
@@ -704,6 +705,22 @@ it("tells the visitor the directory is down when HappyView doesn't answer, and h
 		['error', '/broken', 'req-2'],
 		['error', '/broken', 'req-2']
 	]);
+});
+
+it("tells the visitor a space can't be read right now when its host is down", async () => {
+	const { handleError } = hooksWith(async () => ({}));
+	const locals = { requestId: 'req-3', log: capturingLogger([]) };
+
+	const down = new SpaceUnavailableError(
+		'ats://did:plc:root/computer.localnetwork.space.booking/gig',
+		new Error('fetch failed')
+	);
+
+	expect(handleError(errorInput({ kind: 'unknown', error: down }, locals))).toEqual({
+		status: 503,
+		message: "This space can't be read right now. Try again in a few minutes.",
+		requestId: 'req-3'
+	});
 });
 
 it("passes on the status and message of SvelteKit's own errors, with a request id even before the hook set one", async () => {
