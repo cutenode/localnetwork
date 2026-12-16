@@ -161,19 +161,20 @@ it('is not found while spacePages is off, for a key with no party, and for a dra
 	expect(await opened(ADMIN)).toMatchObject({ status: 'draft', role: 'staff' });
 });
 
-it('describes a party with no bio by its name, and previews its picture', async () => {
+it('describes a party with no bio by its name, and previews its card', async () => {
 	space = await t.parties.start(await t.viewer(HOST), {
 		basics: { name: 'Night Shift' },
 		avatar: { upload: { bytes: new Uint8Array([1, 2, 3]), mimeType: 'image/png' } },
 		publish: true
 	});
 	key = parseSpaceUri(space)!.skey;
-	const { avatarUrl } = (await t.parties.bySpace(space))!;
+	const { meta } = await opened(null);
 
-	expect((await opened(null)).meta).toMatchObject({
+	expect(meta).toMatchObject({
 		description: 'Night Shift, a party on Local Network.',
-		image: { url: `https://localnetwork.test${avatarUrl}`, alt: 'Night Shift' }
+		image: { alt: 'Night Shift, a party' }
 	});
+	expect(meta.image?.url).toMatch(new RegExp(`^https://localnetwork\\.test/og/party/${key}/[0-9a-f]{24}\\.png$`));
 });
 
 it('saves the page and goes back to its view, and publishes a draft', async () => {

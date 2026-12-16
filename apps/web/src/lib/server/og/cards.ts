@@ -2,6 +2,7 @@ import pTimeout from 'p-timeout';
 import sharp from 'sharp';
 import { asShowDate, nightLabel } from '#lib/format.ts';
 import type { PerformerCardProps } from '#lib/og/cards/PerformerCard.svelte';
+import { coverPixels } from '#lib/og/cover-pixels.ts';
 import { ink, SCALE } from '#lib/og/style.ts';
 import { isCancelled } from '#lib/shows.ts';
 import { LINK_KINDS, labelFor } from '#lib/taxonomy/options.ts';
@@ -61,6 +62,20 @@ export async function cardImage(
 
 		return null;
 	}
+}
+
+/**
+ * The generated cover a record without art of its own shows (coverPixels), `width`×`height` points, as a PNG data URL.
+ * Flat squares in a few colors, which a PNG keeps exactly, in under 100 KB at a card's size.
+ */
+export async function coverImage(key: string, width: number, height: number): Promise<string> {
+	const { data, ...size } = coverPixels(key, width, height);
+
+	const png = await sharp(data, { raw: { ...size, channels: 4 } })
+		.png()
+		.toBuffer();
+
+	return `data:image/png;base64,${png.toString('base64')}`;
 }
 
 /** The bytes of a `data:` URL's base64 payload, as mix reports embed their covers. */

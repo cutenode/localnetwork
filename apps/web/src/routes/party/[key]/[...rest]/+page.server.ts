@@ -5,7 +5,7 @@ import { openEditor, pageContext, savePage } from '#lib/server/edit-mode.ts';
 import { answerEvent, changeEvent, eventPage, findEvent, LINK_TOKEN, saveEvent } from '#lib/server/event-page.ts';
 import { parsePartyForm, partyValues } from '#lib/server/forms/party.ts';
 import { cacheBriefly, requireViewer, text } from '#lib/server/http.ts';
-import { pageMeta } from '#lib/server/meta.ts';
+import { partyMeta } from '#lib/server/meta.ts';
 import { findParty, upcomingEvents } from '#lib/server/party-page.ts';
 import { spacePagePath } from '#lib/space-paths.ts';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
@@ -27,7 +27,7 @@ export const load: PageServerLoad = async (event) => {
 
 	if (shown) return eventPage(event, found, shown);
 	const { party, people, can, inside } = found;
-	const { name, bio } = party.basics;
+	const { name } = party.basics;
 	const path = spacePagePath('party', party.skey, name);
 
 	if (url.pathname !== path) redirect(308, `${path}${url.search}`);
@@ -36,6 +36,7 @@ export const load: PageServerLoad = async (event) => {
 	const context = pageContext(locals, 'party', party.space, can);
 
 	cacheBriefly(event, 60, context.can ?? []);
+	const events = await upcomingEvents(locals.app, party, inside);
 
 	return {
 		...context,
@@ -43,19 +44,13 @@ export const load: PageServerLoad = async (event) => {
 		version: party.cid,
 		status,
 		party: { basics: party.basics, avatarUrl: party.avatarUrl },
-		events: await upcomingEvents(locals.app, party, inside),
+		events,
 		newEventHref: can.includes('events.manage') ? `/party/${party.skey}/new` : null,
 		people: people
 			.filter((person) => isListedRole('party', person.role) && !person.hidden)
 			.map(({ did, handle, role }) => ({ did, handle, role })),
 		geocoder: locals.app.geocoder.enabled,
-		meta: pageMeta(locals.app.config.publicUrl, {
-			title: name,
-			description: bio ?? `${name}, a party on Local Network.`,
-			path,
-			image: party.avatarUrl ? { path: party.avatarUrl, alt: name } : undefined,
-			noindex: !party.publishedAt
-		})
+		meta: partyMeta(locals.app.config.publicUrl, party, events, path)
 	};
 };
 

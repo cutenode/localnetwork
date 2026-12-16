@@ -1,6 +1,7 @@
 import { sampleReport } from '#lib/mix/sample.ts';
 import type { PerformerCardProps } from './PerformerCard.svelte';
 import type { SetCardProps } from './SetCard.svelte';
+import type { SpaceCardProps } from './SpaceCard.svelte';
 
 /**
  * A made-up picture, `width`×`height`, in place of the JPEG the server makes from a stored one. In flat colors: a
@@ -57,5 +58,34 @@ export const set: SetCardProps = {
 		{ n: 1, title: 'Night Bus', artist: 'Ferrule' },
 		{ n: 2, title: 'Low Tide (Dub) with a remix credit too long for one line of the card', artist: 'Mira Okonkwo' },
 		{ n: 4, title: 'Signal Path', artist: 'Kiln, Ferrule and a collective of selectors' }
+	]
+};
+
+/** A venue as its card shows it: its cover in place of a photo, its address and its next nights. */
+export const venue: SpaceCardProps = {
+	name: 'Halle Nord',
+	kind: 'Venue',
+	place: 'Nordufer 12, Berlin, Germany',
+	picture: picture(360, 360, '#14061f', '#28c8dc'),
+	nights: [
+		{ night: 'Sat 14 Nov', name: 'Tidal Hours', with: 'Neon Tide crew' },
+		{
+			night: 'Fri 20 Nov',
+			name: 'Low End Theory with a name too long for one line of the card',
+			with: 'Bassline Society'
+		},
+		{ night: 'Sat 5 Dec', name: 'Closing Party', with: null }
+	]
+};
+
+/** A party as its card shows it. */
+export const party: SpaceCardProps = {
+	name: 'Tidal Hours',
+	kind: 'Party',
+	place: 'Berlin, Germany',
+	picture: avatar,
+	nights: [
+		{ night: 'Sat 14 Nov', name: 'Tidal Hours: Winter', with: 'Halle Nord' },
+		{ night: 'Sat 12 Dec', name: 'Tidal Hours: Solstice', with: 'Tresor' }
 	]
 };

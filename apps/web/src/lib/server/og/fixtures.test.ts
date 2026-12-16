@@ -6,11 +6,13 @@ import {
 	avatar,
 	longName,
 	nextGig,
+	party,
 	performer,
 	photo,
 	rightToLeftName,
 	scripts,
 	set,
+	venue,
 	waveform
 } from '#lib/og/cards/fixtures.ts';
 import MixCard from '#lib/og/cards/MixCard.svelte';
@@ -18,10 +20,11 @@ import PerformerCard from '#lib/og/cards/PerformerCard.svelte';
 import PressKitCard from '#lib/og/cards/PressKitCard.svelte';
 import SetCard from '#lib/og/cards/SetCard.svelte';
 import SiteCard from '#lib/og/cards/SiteCard.svelte';
+import SpaceCard from '#lib/og/cards/SpaceCard.svelte';
 import { CARD, SERVED } from '#lib/og/style.ts';
 import { silentLogger } from '../logger';
 import { PHOTO_TYPES } from '../images';
-import { cardImage, unclaimedDjCard } from './cards';
+import { cardImage, coverImage, unclaimedDjCard } from './cards';
 import { isDrawable } from './drawable';
 import { MAX_CARD_BYTES, type Png, renderCard } from './render';
 
@@ -80,6 +83,14 @@ const CARDS: [name: string, draw: () => Promise<Png>][] = [
 	['an unclaimed DJ', () => renderCard(PerformerCard, unclaimedDjCard({ name: 'Mira Okonkwo', links: [] }))],
 	['a set', () => renderCard(SetCard, set)],
 	['a set with a long title', () => renderCard(SetCard, { ...set, title: longName, dj: longName })],
+	[
+		'a venue over its generated cover',
+		async () => renderCard(SpaceCard, { ...venue, picture: await coverImage('3lfvenue', 216, 216) })
+	],
+	[
+		'a party with nothing coming up and no picture',
+		() => renderCard(SpaceCard, { ...party, picture: null, nights: [] })
+	],
 	['the site', () => renderCard(SiteCard, {})],
 	...Object.entries(scripts).map(([script, name]): [string, () => Promise<Png>] => [
 		`a performer named in ${script}`,
@@ -88,6 +99,10 @@ const CARDS: [name: string, draw: () => Promise<Png>][] = [
 	...Object.entries(scripts).map(([script, title]): [string, () => Promise<Png>] => [
 		`a set named in ${script}`,
 		() => renderCard(SetCard, { ...set, title })
+	]),
+	...Object.entries(scripts).map(([script, name]): [string, () => Promise<Png>] => [
+		`a venue named in ${script}`,
+		() => renderCard(SpaceCard, { ...venue, name })
 	])
 ];
 

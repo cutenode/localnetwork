@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { ListedEvent } from '#lib/events.ts';
+import { EVENT_STATUS } from '#lib/shows.ts';
 import { flagsOff } from '#lib/testing/flags.ts';
 import type { BasicsSection, PerformerSection, ProfileView } from '#lib/types.ts';
 import {
@@ -6,10 +8,12 @@ import {
 	listed,
 	mixMeta,
 	pageMeta,
+	partyMeta,
 	performerImage,
 	pressKitMeta,
 	profileMeta,
-	unclaimedDjMeta
+	unclaimedDjMeta,
+	venueMeta
 } from './meta';
 import type { ShownPerformer } from './shown-performer';
 
@@ -238,6 +242,66 @@ describe('unclaimed DJs', () => {
 			'DJ Ada, a DJ not on Local Network yet'
 		);
 		expect(unclaimedDjMeta(SITE, { ...ada, name: 'نيون' }, '/dj/3kada').image).toEqual(SITE_CARD);
+	});
+});
+
+describe('venues and parties', () => {
+	const tresor = {
+		skey: '3lfv',
+		name: 'Tresor',
+		address: { street: 'Köpenicker Str. 70', locality: 'Berlin', country: 'DE' }
+	};
+
+	const opening: ListedEvent = {
+		kind: 'event',
+		uri: 'at://did:plc:root/computer.localnetwork.event/3lfe',
+		href: '/party/3lfp/3lfe/winter-opening',
+		name: 'Winter Opening',
+		startsAt: '2026-12-05T23:00:00+01:00',
+		status: EVENT_STATUS.scheduled,
+		party: { name: 'Night Shift', href: '/party/3lfp/night-shift' },
+		venue: { name: 'Tresor', href: '/venue/3lfv/tresor' },
+		confirmed: true
+	};
+
+	const nightShift = {
+		skey: '3lfp',
+		basics: { name: 'Night Shift', location: { city: 'Berlin', country: 'DE' } },
+		avatarUrl: '/media/did:plc:root/bafyflyer',
+		publishedAt: '2026-11-01T00:00:00Z'
+	};
+
+	it("shows a venue's card, with its address and whether it has nights coming up", () => {
+		const meta = venueMeta(SITE, tresor, [opening], '/venue/3lfv/tresor');
+
+		expect(meta).toMatchObject({
+			title: 'Tresor',
+			description: 'Tresor in Berlin, DE: upcoming events on Local Network.'
+		});
+		expect(meta.image?.url).toMatch(/^https:\/\/localnetwork\.test\/og\/venue\/3lfv\/[0-9a-f]{24}\.png$/);
+		expect(meta.image?.alt).toBe('Tresor, a venue at Köpenicker Str. 70, Berlin, DE, with its next nights');
+		expect(venueMeta(SITE, tresor, [], '/venue/3lfv/tresor').image?.alt).toBe(
+			'Tresor, a venue at Köpenicker Str. 70, Berlin, DE'
+		);
+		expect(venueMeta(SITE, { ...tresor, name: 'نيون' }, [], '/venue/3lfv').image).toEqual(SITE_CARD);
+	});
+
+	it("shows a published party's card, and a draft's or an undrawable name's picture", () => {
+		const meta = partyMeta(SITE, nightShift, [], '/party/3lfp/night-shift');
+
+		expect(meta).toMatchObject({ description: 'Night Shift, a party on Local Network.', noindex: false });
+		expect(meta.image?.url).toMatch(/^https:\/\/localnetwork\.test\/og\/party\/3lfp\/[0-9a-f]{24}\.png$/);
+		expect(meta.image?.alt).toBe('Night Shift, a party in Berlin, DE');
+
+		const picture = { url: `${SITE}/media/did:plc:root/bafyflyer`, alt: 'Night Shift' };
+
+		expect(partyMeta(SITE, { ...nightShift, publishedAt: null }, [], '/party/3lfp')).toMatchObject({
+			image: picture,
+			noindex: true
+		});
+		expect(
+			partyMeta(SITE, { ...nightShift, basics: { name: 'نيون' }, avatarUrl: null }, [], '/party/3lfp').image
+		).toEqual(SITE_CARD);
 	});
 });
 

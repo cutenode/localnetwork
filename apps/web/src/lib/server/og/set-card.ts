@@ -1,9 +1,9 @@
-import { createHash } from 'node:crypto';
 import { type DjSet, setName, setPlace } from '#lib/dj.ts';
 import { nightLabel } from '#lib/format.ts';
 import type { SetCardProps } from '#lib/og/cards/SetCard.svelte';
 import { trackArtists } from '#lib/supports.ts';
 import type { ProfileView } from '#lib/types.ts';
+import { versionOf } from './paths';
 
 /** How many named tracks a set's card lists. */
 const TRACKS = 3;
@@ -44,7 +44,6 @@ export function setCard(
 	} satisfies Omit<SetCardProps, 'avatar'>;
 
 	const avatar = profile?.record.basics.avatar?.ref.$link ?? null;
-	const version = createHash('sha256').update(JSON.stringify({ props, avatar })).digest('hex').slice(0, 24);
 
-	return { props, version };
+	return { props, version: versionOf({ props, avatar }) };
 }
