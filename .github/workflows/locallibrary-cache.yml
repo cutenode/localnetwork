@@ -89,6 +89,7 @@ jobs:
       budgets: false
       coverage: false
       dist: false
+      signing: false
       windows: true
       macos: true
       semver: false

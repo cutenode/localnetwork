@@ -72,6 +72,7 @@ jobs:
       locallibrary_budgets: ${{ steps.scope.outputs.locallibrary_budgets }}
       locallibrary_coverage: ${{ steps.scope.outputs.locallibrary_coverage }}
       locallibrary_dist: ${{ steps.scope.outputs.locallibrary_dist }}
+      locallibrary_signing: ${{ steps.scope.outputs.locallibrary_signing }}
       locallibrary_windows: ${{ steps.scope.outputs.locallibrary_windows }}
       locallibrary_macos: ${{ steps.scope.outputs.locallibrary_macos }}
       locallibrary_semver: ${{ steps.scope.outputs.locallibrary_semver }}
@@ -303,6 +304,14 @@ jobs:
               - '.github/build-setup.yml'
               - '.github/actions/install-dist/**'
               - '.github/actions/unsigned-windows/**'
+              - '.github/workflows/locallibrary-release.yml'
+              - '.github/workflows/locallibrary-ci.yml'
+            # How a release signs Windows after dist builds it, which locallibrary-ci.yml's signing job
+            # runs over a fake archive (LOC-1323).
+            locallibrary_signing:
+              - 'dist-workspace.toml'
+              - 'tools/dist-repack/**'
+              - '.github/actions/install-dist/**'
               - '.github/workflows/locallibrary-release.yml'
               - '.github/workflows/locallibrary-ci.yml'
             # What rust-cache keys main's caches on: the manifests, the lockfile, the toolchain and
@@ -860,7 +869,7 @@ jobs:
           declare -A out=()
           set_if() { if "${@:2}"; then out[$1]=true; else out[$1]=false; fi; }
           for name in locallibrary_linux locallibrary_docs locallibrary_cache locallibrary_deny locallibrary_release \
-            locallibrary_dist locallibrary_windows locallibrary_macos locallibrary_semver locallibrary_commands locallibrary_fuzz \
+            locallibrary_dist locallibrary_signing locallibrary_windows locallibrary_macos locallibrary_semver locallibrary_commands locallibrary_fuzz \
             locallibrary_crates locallibrary_budgets locallibrary_coverage web_verify web_docs web_integration web_e2e web_lighthouse \
             web_docker web_fuzz web_deploy localtoolbox atstore mix_report npm_advisories workflow_lint repo_checks_policy \
             repo_checks_lexicons repo_checks_diagrams repo_checks_bombadil repo_checks_text repo_checks_commits dependency_review; do
@@ -878,6 +887,7 @@ jobs:
             # (locallibrary_release_code, LOC-1456): a change to how they're wired up measures nothing.
             set_if locallibrary_release matched locallibrary_release_code
             set_if locallibrary_dist changed locallibrary_dist
+            set_if locallibrary_signing changed locallibrary_signing
             set_if locallibrary_semver changed locallibrary_semver
             set_if locallibrary_commands changed locallibrary_commands
             set_if locallibrary_fuzz changed locallibrary_fuzz
@@ -917,6 +927,7 @@ jobs:
           # don't depend on the runner's speed. Integration, e2e and Docker stay on pull requests.
           if [ "$EVENT" = merge_group ]; then
             set_if locallibrary_release changed locallibrary_release
+            set_if locallibrary_signing changed locallibrary_signing
             set_if locallibrary_budgets changed locallibrary_budgets
             set_if web_lighthouse changed web_lighthouse
             set_if web_verify changed web
@@ -978,7 +989,7 @@ jobs:
           fi
           # A call starts when one of its jobs has something to do.
           set_if locallibrary any locallibrary_linux locallibrary_lint locallibrary_clippy_windows locallibrary_msrv \
-            locallibrary_cache locallibrary_deny locallibrary_release locallibrary_budgets locallibrary_coverage \
+            locallibrary_cache locallibrary_deny locallibrary_release locallibrary_signing locallibrary_budgets locallibrary_coverage \
             locallibrary_windows locallibrary_macos locallibrary_semver locallibrary_fuzz
           set_if web any web_verify web_docs web_integration web_e2e web_lighthouse web_docker web_fuzz web_deploy
           set_if repo_checks any repo_checks_policy repo_checks_knip repo_checks_lexicons repo_checks_bombadil \
@@ -1060,6 +1071,7 @@ jobs:
       budgets: ${{ needs.changes.outputs.locallibrary_budgets == 'true' }}
       coverage: ${{ needs.changes.outputs.locallibrary_coverage == 'true' }}
       dist: ${{ needs.changes.outputs.locallibrary_dist == 'true' }}
+      signing: ${{ needs.changes.outputs.locallibrary_signing == 'true' }}
       windows: ${{ needs.changes.outputs.locallibrary_windows == 'true' }}
       macos: ${{ needs.changes.outputs.locallibrary_macos == 'true' }}
       semver: ${{ needs.changes.outputs.locallibrary_semver == 'true' }}

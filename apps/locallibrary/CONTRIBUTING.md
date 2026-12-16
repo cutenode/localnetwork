@@ -532,8 +532,10 @@ Homebrew formula, creates the GitHub Release with all of them and pushes the for
 On pull requests that change a `Cargo.toml`, `dist-workspace.toml`, `rust-toolchain.toml`,
 `.github/build-setup.yml`, `.github/actions/install-dist`, `.github/actions/unsigned-windows`
 or the workflow itself, `locallibrary-ci.yml`'s lint job runs `dist plan`, which checks the
-configuration, then plans again with Windows signing taken out, as a build without the Azure
-secrets does.
+configuration, then plans again with Windows signing taken out, as every build does. Its signing
+job signs an archive dist fakes with a stand-in signer, as a release signs Windows, when a pull
+request or a merge queue group changes `dist-workspace.toml`, `.github/actions/install-dist`,
+`tools/dist-repack` or either workflow.
 `locallibrary-release.yml` is dist 0.33.0's generated workflow with hand-written additions listed
 at its top, so `dist-workspace.toml` sets `allow-dirty = ["ci"]`. After changing the dist
 configuration or upgrading dist, regenerate the file (`dist generate --mode=ci`, with
@@ -571,9 +573,13 @@ name.
   - `APPLE_API_ISSUER`: the issuer ID shown above the keys list.
 - Windows signing, through Azure Artifact Signing: the account, endpoint and certificate profile
   named under `[dist.azure-windows-sign]` in `dist-workspace.toml`, with a Public Trust profile.
-  dist signs `locallibrary.exe` as it builds it, in the `build-windows-artifacts` job, and the
-  PowerShell installer in the `sign-artifacts` job. Those two jobs sign in to Azure through
-  GitHub's OIDC token, and no other job gets one, so these name an identity and aren't passwords:
+  `build-local-artifacts` builds Windows unsigned. The `sign-windows-artifacts` job then signs the
+  bare `locallibrary.exe`, `repack-windows-artifacts` puts it back in its archive and writes the
+  archive's checksums again (`tools/dist-repack`), and the `sign-artifacts` job signs the
+  PowerShell installer. Only the two signing jobs sign in to Azure through GitHub's OIDC token,
+  and they run none of the repository's code and build nothing, so no dependency's build script
+  runs beside the token (`tools/policy/oidc.rego`).
+  These name an identity and aren't passwords:
   - `AZURE_CLIENT_ID`: the app registration whose federated credential trusts the `release`
     environment, with the Artifact Signing Certificate Profile Signer role on the account;
   - `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID`: where the account is.

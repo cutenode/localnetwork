@@ -580,6 +580,7 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 			modified('.github/actions/apt-packages/action.yml'),
 			[...RUST, 'mix_report', 'workflow_lint', POLICY]
 		],
+		['how a release signs Windows', modified('tools/dist-repack/settings.ts'), ['locallibrary_signing', POLICY]],
 		[
 			'the Rust that ships',
 			modified('crates/locallibrary/src/lib.rs'),
@@ -636,6 +637,11 @@ describe.skipIf(bash < 4)('what a pull request runs', () => {
 			'locallibrary_release',
 			POLICY
 		]);
+	});
+
+	// A dry run of the signing only a release does for real (LOC-1323).
+	it('signs a stand-in Windows archive in a group that changed how a release signs it', () => {
+		expect(runs(modified('tools/dist-repack/repack.ts'), 'merge_group')).toEqual(['locallibrary_signing', POLICY]);
 	});
 
 	// A pull request that only changes how the release budgets are wired up skips them (LOC-1456).
@@ -837,6 +843,7 @@ const NEVER = new Set([
 	'locallibrary_budgets',
 	'locallibrary_coverage',
 	'locallibrary_release',
+	'locallibrary_signing',
 	'locallibrary_deny',
 	'locallibrary_semver',
 	'locallibrary_fuzz',

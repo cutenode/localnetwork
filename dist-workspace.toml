@@ -53,8 +53,10 @@ pkg-config = "*"
 "azure/login" = "a641126d1b8aa4d1fa005f4f92df94a3a4c4c906" # v3.1.0
 
 # Sign the Windows binary and the PowerShell installer with Azure Artifact Signing. None of these
-# names is a secret: the workflow signs in to Azure with the AZURE_* secrets. Without them,
-# .github/actions/unsigned-windows deletes this table for the build.
+# names is a secret: the workflow signs in to Azure with the AZURE_* secrets. dist never signs:
+# .github/actions/unsigned-windows deletes this table for the build, and locallibrary-release.yml
+# signs the binary and the installer after it with these settings, in jobs that run none of the
+# repository's code (LOC-1323).
 [dist.azure-windows-sign]
 endpoint = "https://eus.codesigning.azure.net/"
 account-name = "localnetwork"
