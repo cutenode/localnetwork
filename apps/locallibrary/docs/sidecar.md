@@ -404,6 +404,7 @@ here or a method is misnamed.
 | `collection info` | `collection.info` |
 | `collection playlists` | `collection.library` |
 | `collection repair` | none |
+| `collection restore` | none |
 | `collection staged` | none |
 | `collection tracks` | `collection.library` |
 | `collection undo` | none |

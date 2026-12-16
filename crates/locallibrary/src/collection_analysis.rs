@@ -189,7 +189,10 @@ fn saved(
         }
         (Err(Error::PartlyWritten { backup, share_backup, pending, count, source }), Some((before, mut warnings))) => {
             let (b, p) = (backup.clone(), pending.clone());
-            warnings.push(Error::PartlyWritten { backup: b, share_backup, pending: p, count, source }.to_string());
+            warnings.push(
+                crate::Error::from(Error::PartlyWritten { backup: b, share_backup, pending: p, count, source })
+                    .to_string(),
+            );
             Ok(Saved { before, warnings, backup: Some(backup), count, pending })
         }
         (Err(e), _) => Err(e),

@@ -432,6 +432,17 @@ pub fn collection_undo_plan(
     collection_write::undo_plan(store, &db, &key)
 }
 
+/// Plan putting the collection back as one of its backups holds it, the latest unless `id` (or a
+/// unique prefix of it) names one (see [`collection_write::restore_plan`]).
+pub fn collection_restore_plan(
+    store: &Store,
+    req: &CollectionRef,
+    id: Option<&str>,
+) -> Result<Planned<collection_write::CollectionRestorePlan>> {
+    let (db, key) = collection_target(req)?;
+    collection_write::restore_plan(store, &db, &key, id)
+}
+
 /// The cue edits waiting for the collection, held ones too (see [`collection_write::staged`]).
 pub fn collection_staged(store: &Store, req: &CollectionRef) -> Result<Vec<collection_write::Staged>> {
     let (db, _) = collection_target(req)?;

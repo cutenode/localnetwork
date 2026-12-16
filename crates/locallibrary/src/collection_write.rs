@@ -23,8 +23,8 @@
 //! Undo moves forward ([`undo_plan`]): it writes what an edit replaced as a new change with new
 //! stamps, so `localUpdateCount` only rises. A track whose rows changed since (every column
 //! compared) is left as it is, with a warning, and when that leaves nothing to put back nothing is
-//! written. An edit still waiting is just dropped. Restoring a backup whole is only for a damaged
-//! file (`locallibrary collection` doesn't offer it).
+//! written. An edit still waiting is just dropped. Restoring a backup whole ([`restore_plan`]) is for
+//! a write that went wrong: it takes back whatever rekordbox changed since too.
 
 use std::path::{Path, PathBuf};
 
@@ -1110,6 +1110,9 @@ impl Operation for CollectionFlushPlan {
     }
 }
 
+mod restore;
+pub(crate) use restore::restore_command;
+pub use restore::{CollectionRestorePlan, CollectionRestoreReport, restore_plan};
 mod values;
 pub use values::{ValuesPlan, ValuesTrack, values_plan};
 

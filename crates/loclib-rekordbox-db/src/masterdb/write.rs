@@ -47,8 +47,8 @@
 //! new files renamed in once `master.db` has been swapped in (see the `share` module).
 //!
 //! Undo moves forward: each edit answers what it replaced ([`CuesBefore`], [`TrackBefore`]), which
-//! a later write puts back as a new change, with new stamps. Restoring a backup whole would take
-//! `localUpdateCount` back, so it's only for a damaged file.
+//! a later write puts back as a new change, with new stamps. Restoring a backup whole ([`restore()`])
+//! takes `localUpdateCount` back, so it's only for a write that went wrong.
 
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -65,12 +65,14 @@ use crate::onelibrary::cipher::{self, Codec};
 use crate::{Error, Refusal, Result};
 
 mod cues;
+mod restore;
 mod share;
 #[cfg(any(test, feature = "test-util"))]
 pub use share::FAIL_RENAMES;
 mod sync;
 
 pub use cues::{CueEntry, CuesBefore, cue_list_mismatches, cue_rows_at};
+pub use restore::{Restored, restore};
 pub use share::FileBefore;
 pub use sync::{sync_on, sync_on_at};
 
