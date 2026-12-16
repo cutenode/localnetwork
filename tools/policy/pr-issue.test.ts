@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -13,10 +13,36 @@ const template = readFileSync(resolve(repo, '.github/pull_request_template.md'),
 
 const step = workflow.jobs.issue.steps.find((each: { run?: string }) => each.run !== undefined);
 
+const checkout = workflow.jobs.issue.steps.find(
+	(each: { with?: Record<string, string> }) => each.with?.['sparse-checkout'] !== undefined
+);
+
+// The files the step's checkout holds, from this tree (what the default branch has once this lands):
+// each sparse path whole, and the files directly in every folder above it, as git's cone mode (the
+// checkout's default) gives them. No packages are installed there.
+const tree = mkdtempSync(join(tmpdir(), 'pr-issue-tree-'));
+
+for (const path of checkout.with['sparse-checkout'].split('\n').filter((line: string) => line !== '')) {
+	const parts = path.split('/');
+
+	for (const depth of parts.keys()) {
+		const folder = parts.slice(0, depth).join('/');
+
+		for (const entry of readdirSync(resolve(repo, folder), { withFileTypes: true })) {
+			if (entry.isFile()) cpSync(resolve(repo, folder, entry.name), join(tree, folder, entry.name));
+		}
+	}
+
+	cpSync(resolve(repo, path), join(tree, path), { recursive: true });
+}
+
 // GitHub's API, as the step asks it: how many issues the pull request closes, which is CLOSES.
 const bin = mkdtempSync(join(tmpdir(), 'pr-issue-'));
 
-afterAll(() => rmSync(bin, { recursive: true, force: true }));
+afterAll(() => {
+	rmSync(bin, { recursive: true, force: true });
+	rmSync(tree, { recursive: true, force: true });
+});
 
 writeFileSync(
 	join(bin, 'gh'),
@@ -25,12 +51,11 @@ writeFileSync(
 
 chmodSync(join(bin, 'gh'), 0o755);
 
-// Runs the workflow's own step as the runner does, from the repository's root with this tree's
-// tools/pr-meta (what the default branch has once this lands), for a pull request with this
+// Runs the workflow's own step as the runner does, from its checkout, for a pull request with this
 // description and branch, that GitHub says closes `closes` issues. GitHub knows only pull request 7.
 const passes = (BODY: string, BRANCH = 'bnb/some-feature', closes = 0, NUMBER = '7'): boolean =>
 	spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', step.run], {
-		cwd: repo,
+		cwd: tree,
 		env: {
 			PATH: `${bin}:${process.env.PATH}`,
 			BODY,

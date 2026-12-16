@@ -264,7 +264,7 @@ describe('enrich', () => {
 	});
 
 	it("never changes the text around the table, or people's rows", async () => {
-		const marker = /<!--|-->|<\/?details|<summary/i;
+		const marker = /<!--|--!?>|<\/?details|<summary/i;
 		const text = fc.string({ maxLength: 40 }).filter((value) => !marker.test(value));
 
 		const row = fc.record({

@@ -1,16 +1,18 @@
 // The command line of commands.ts, which says what each command does. `enrich` talks to GitHub and
-// Linear, so it's started here, with the clients enrich.ts is tested with stand-ins for.
+// Linear, so it's started here, with the clients enrich.ts is tested with stand-ins for. Its modules
+// load only for it: pr-issue.yml runs `issue` from a checkout of tools/pr-meta and the files above
+// it, with no packages installed, which has none of them (tools/policy/pr-issue.test.ts).
 import { readFileSync } from 'node:fs';
-import { GITHUB, LINEAR, client } from '../linear/graphql.ts';
-import { repoLabels } from '../linear/labels.ts';
 import { report } from '../outcome.ts';
-import { appDiagrams } from '../readmes/readmes.ts';
 import { run } from './commands.ts';
-import { enrich } from './enrich.ts';
 
 const args = process.argv.slice(2);
 
 if (args.length === 1 && args[0] === 'enrich') {
+	const { GITHUB, LINEAR, client } = await import('../linear/graphql.ts');
+	const { repoLabels } = await import('../linear/labels.ts');
+	const { appDiagrams } = await import('../readmes/readmes.ts');
+	const { enrich } = await import('./enrich.ts');
 	const key = process.env.LINEAR_API_KEY ?? '';
 	const log = (line: string) => process.stdout.write(`${line}\n`);
 
