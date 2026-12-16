@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { sampleReport } from '#lib/mix/sample.ts';
 import type { Core } from '#lib/server/core.ts';
 import { type Logger, silentLogger } from '#lib/server/logger.ts';
-import { type ClipStore, createClipStore } from '#lib/server/og/clips.ts';
+import { createClipStore } from '#lib/server/og/clips.ts';
 import { clipPaths } from '#lib/server/og/paths.ts';
 import { mixPageServices } from '#lib/server/testing/mixes.ts';
 import { DJ } from '#lib/server/testing/press-kits.ts';
@@ -18,7 +18,7 @@ import { GET as mixClip } from './dj/[did]/mixes/[n]/[version].mp4/+server.ts';
 describe("a mix's link-preview clip", () => {
 	let f: Awaited<ReturnType<typeof mixPageServices>>;
 	let dir: string;
-	let clips: ClipStore;
+	let clips: ReturnType<typeof createClipStore>;
 	let warnings: unknown[];
 
 	const profile = async (): Promise<ProfileView> => (await f.t.profiles.get(DJ))!;

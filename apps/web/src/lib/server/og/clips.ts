@@ -292,8 +292,6 @@ export function createClipStore({
 	};
 }
 
-export type ClipStore = ReturnType<typeof createClipStore>;
-
 /**
  * A stored clip as a response, or a 404 when there's none: all of it, or the one range a `Range` header asks for, as
  * players ask. `version` names it, so it's kept for good.
