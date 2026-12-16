@@ -150,7 +150,7 @@ describe('PressKitPage', () => {
 });
 
 describe('PressKitScreen', () => {
-	const screen = { name: 'Neon Tide', href: '/@neon.test', mixesHref: '/dashboard/profile', viewerDid: 'did:plc:neon' };
+	const screen = { name: 'Neon Tide', href: '/@neon.test', mixesHref: '/@me?edit', viewerDid: 'did:plc:neon' };
 
 	const editor = {
 		epk: null,
@@ -283,7 +283,7 @@ describe('NewKitScreen', () => {
 	const screen = {
 		name: 'Neon Tide',
 		href: '/@neon.test',
-		mixesHref: '/dashboard/profile',
+		mixesHref: '/@me?edit',
 		values: epkFormDefaults
 	};
 

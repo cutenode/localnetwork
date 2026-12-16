@@ -1,0 +1,52 @@
+{
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "What requests name it by: lowercase letters, digits, `-` and `_`, starting with a letter, 64\ncharacters at most, and no other command's."
+    },
+    "title": {
+      "type": "string",
+      "description": "What hosts show it as."
+    },
+    "mode": {
+      "$ref": "#/$defs/Mode",
+      "description": "What it answers: `headless` for any JSON, `view` for a view to draw."
+    },
+    "where": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Where"
+      },
+      "description": "Where hosts offer it (see [`Where`]).",
+      "default": [
+        "drive"
+      ]
+    },
+    "plan": {
+      "type": "boolean",
+      "description": "Planned first: the host asks for a dry run, shows its plan ([`CommandPlan`]) and runs it\nonly once the user confirms."
+    },
+    "long_running": {
+      "type": "boolean",
+      "description": "Running it takes a while: hosts show its progress and offer to stop it, and give it longer\nto stop once asked before they kill the plugin."
+    },
+    "params": {
+      "description": "A JSON Schema for its params (an object)."
+    },
+    "cli": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Its own place on the command line (see [`Operation::cli`])."
+    }
+  },
+  "required": [
+    "name",
+    "title",
+    "mode",
+    "where"
+  ],
+  "description": "Run with `command/run`."
+}

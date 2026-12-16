@@ -1,0 +1,45 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "text",
+      "description": "`01. Artist - Title`."
+    },
+    {
+      "type": "string",
+      "const": "mixcloud",
+      "description": "Mixcloud's tracklist paste: `Artist - Title - 00:04:12`, with its rules checked."
+    },
+    {
+      "type": "string",
+      "const": "cue",
+      "description": "A CUE sheet for the recording."
+    },
+    {
+      "type": "string",
+      "const": "youtube",
+      "description": "Chapters for a YouTube description: `04:12 Artist - Title`."
+    },
+    {
+      "type": "string",
+      "const": "1001",
+      "description": "For 1001Tracklists: `[0:04:12] Artist - Title`. Unconfirmed: their site documents no\npaste format, so this is the cue-time style tracklists are usually written in."
+    },
+    {
+      "type": "string",
+      "const": "chapters",
+      "description": "Podcasting 2.0 JSON chapters, for podcast apps: a chapter for each track with a start time."
+    },
+    {
+      "type": "string",
+      "const": "csv",
+      "description": "`#,Start,Artist,Title,Album,Label,Genre,BPM,Key,ISRC,Year,Unnamed`."
+    },
+    {
+      "type": "string",
+      "const": "m3u8",
+      "description": "A playlist of the tracks on a drive."
+    }
+  ],
+  "description": "How a set is written out."
+}

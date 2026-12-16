@@ -1,0 +1,31 @@
+{
+  "name": "settings.write.apply",
+  "kind": "apply",
+  "pair": "settings.write.plan",
+  "operation": "settings.write",
+  "long_running": false,
+  "destructive": true,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/ApplySettings"
+      }
+    ]
+  },
+  "result": {
+    "anyOf": [
+      {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/DriveSettingsResult"
+        }
+      },
+      {
+        "$ref": "#/$defs/ApplyReport"
+      }
+    ]
+  }
+}

@@ -1,6 +1,7 @@
 import { Agent } from '@atproto/api';
 import {
 	buildAtprotoLoopbackClientMetadata,
+	JoseKey,
 	NodeOAuthClient,
 	OAuthCallbackError,
 	type NodeSavedSession,
@@ -92,6 +93,8 @@ export const SCOPES = {
 	minimal: 'atproto',
 	/** Posting a bug report to userinput.app, asked for when someone first sends one. */
 	bugReport: 'repo:app.userinput.discussion?action=create',
+	/** Changing the pronouns on the account's Bluesky profile, asked for when someone first edits them here. */
+	bskyProfile: 'repo:app.bsky.actor.profile?action=update',
 	/** Reading the account's email address, asked for when someone turns on email notifications. */
 	email: 'account:email',
 	/** The same, from a PDS that knows only the scopes from before granular permissions. */
@@ -107,6 +110,7 @@ const TIERS = [SCOPES.full, SCOPES.base, SCOPES.minimal];
  */
 export const OPTIONAL_SCOPES = {
 	bugReport: [SCOPES.bugReport],
+	bskyProfile: [SCOPES.bskyProfile],
 	email: [SCOPES.email, SCOPES.emailLegacy]
 } as const;
 
@@ -209,6 +213,18 @@ export function isLoopback(publicUrl: string): boolean {
 	return hostname === '127.0.0.1' || hostname === '[::1]' || hostname === 'localhost';
 }
 
+/**
+ * The client's signing key, when it signs in as a confidential client. A loopback client can't be one, so it never
+ * has a key.
+ */
+function signingKey(config: Config): JoseKey | undefined {
+	return config.oauthKey && !isLoopback(config.publicUrl) ? new JoseKey(config.oauthKey) : undefined;
+}
+
+/**
+ * With a signing key, the client authenticates its token requests with it (private_key_jwt), and the public half is
+ * published at /oauth/jwks.json. A PDS keeps a confidential client's sessions longer than a public one's two weeks.
+ */
 export function clientMetadata(config: Config, scope: string): OAuthClientMetadataInput {
 	const redirectUri = `${config.publicUrl}/oauth/callback` as const;
 
@@ -218,6 +234,14 @@ export function clientMetadata(config: Config, scope: string): OAuthClientMetada
 			scope
 		});
 	}
+
+	const auth = config.oauthKey
+		? ({
+				token_endpoint_auth_method: 'private_key_jwt',
+				token_endpoint_auth_signing_alg: 'ES256',
+				jwks_uri: `${config.publicUrl}/oauth/jwks.json`
+			} as const)
+		: ({ token_endpoint_auth_method: 'none' } as const);
 
 	return {
 		client_id: `${config.publicUrl}/oauth-client-metadata.json`,
@@ -229,7 +253,7 @@ export function clientMetadata(config: Config, scope: string): OAuthClientMetada
 		scope,
 		grant_types: ['authorization_code', 'refresh_token'],
 		response_types: ['code'],
-		token_endpoint_auth_method: 'none',
+		...auth,
 		application_type: 'web',
 		dpop_bound_access_tokens: true
 	};
@@ -284,6 +308,15 @@ export class OAuthService {
 			timeoutMs?: number;
 		}
 	) {
+		const key = signingKey(deps.config);
+
+		if (key) deps.logger.info('signing in as a confidential OAuth client', { kid: key.kid });
+		else if (!deps.config.dev && !isLoopback(deps.config.publicUrl)) {
+			deps.logger.warn(
+				'signing in as a public OAuth client, whose sessions end after two weeks: set OAUTH_PRIVATE_KEY'
+			);
+		}
+
 		this.client = new NodeOAuthClient({
 			// The client hands fetch a Request, whose redirect mode the guarded fetch can't tell from the default and so
 			// refuses. Passing the mode along, with `follow` turned into `error`, means no request leaves the guard. Each
@@ -297,6 +330,7 @@ export class OAuthService {
 				return deps.fetch(request, { redirect, signal });
 			},
 			clientMetadata: clientMetadata(deps.config, DECLARED_SCOPES),
+			keyset: key && [key],
 			// An http PDS only lives on a private network, which ALLOW_PRIVATE_NETWORK already lets the
 			// production build reach (scripts/dev-network.ts --production, for Lighthouse's signed-in pages).
 			allowHttp: deps.config.dev || deps.config.allowPrivateNetwork,
@@ -310,6 +344,11 @@ export class OAuthService {
 
 	get metadata() {
 		return this.client.clientMetadata;
+	}
+
+	/** The public half of the signing key, which the metadata's jwks_uri names. Empty for a public client. */
+	get jwks() {
+		return this.client.jwks;
 	}
 
 	/**

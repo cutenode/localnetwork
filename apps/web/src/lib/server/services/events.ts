@@ -35,7 +35,8 @@ import {
 	zoneOf
 } from '../venue-time';
 import { authorOf, recordAttribution } from './attributions';
-import { ADDRESS, type CalendarEvent, calendarEvent, GEO } from './calendar-event';
+import { ADDRESS, type CalendarEvent, calendarEvent, GEO, TICKETS } from './calendar-event';
+import type { CityPoints } from './city-points';
 import { savedChanges } from './diff';
 import type { PartyService } from './parties';
 import type { PerformerService } from './performer-registry';
@@ -138,12 +139,6 @@ export class ZoneChangeError extends UserError {
 /** The venue's time zone, from its coordinates, or null when it has none yet. */
 export const venueZone = ({ geo }: VenueView) => (geo ? zoneOf(venuePlace(geo)) : null);
 
-/** A location's time zone, or null when it has no coordinates (typed by hand, not picked from the city search). */
-const locationZone = (location: Location | undefined) =>
-	location?.latE6 !== undefined && location.lngE6 !== undefined
-		? zoneOf({ latE6: location.latE6, lngE6: location.lngE6 })
-		: null;
-
 /** The night's times and the lineup's from what was entered, on `zone`'s clock. */
 function readTimes(input: EventInput, date: string, start: string, zone: string): Times {
 	const lineup = (input.lineup ?? []).map(({ performer, start: set, end }): EventCredit => {
@@ -224,7 +219,7 @@ export function calendarCopy(event: EventView, publicUrl: string): CalendarEvent
 			{ $type: `${CALENDAR_EVENT}#uri`, uri: `${publicUrl}${spacePagePath('venue', venue.skey, name)}`, name }
 		],
 		uris: [
-			...(record.tickets ? [{ uri: record.tickets, name: 'Tickets' }] : []),
+			...(record.tickets ? [{ uri: record.tickets, name: TICKETS }] : []),
 			{ uri: `${publicUrl}${eventPagePath(party.skey, event.rkey, record.name)}`, name: 'Local Network' }
 		],
 		createdAt: record.publishedAt
@@ -256,6 +251,7 @@ export class EventService {
 		private readonly performers: Pick<PerformerService, 'byRef'>,
 		private readonly parties: Pick<PartyService, 'bySpace'>,
 		private readonly profiles: Pick<ProfileService, 'get'>,
+		private readonly points: Pick<CityPoints, 'pointOf'>,
 		/** The site's address, which the calendar copy links the event's and venue's pages by. */
 		private readonly publicUrl: string
 	) {}
@@ -513,7 +509,8 @@ export class EventService {
 	 */
 	async reconcileCalendarCopies(venue?: string): Promise<number> {
 		const root = await this.core.root();
-		// The root's own repo: each copy is checked against what the root wrote, which a directory that's behind can't say.
+		// The root's own repo: a copy the directory lacks would stay public once the event isn't listed. It could be the
+		// directory's once a re-read that says it finished has read the account (LOC-1129).
 		// ast-grep-ignore: no-direct-pds-read
 		const stored = new Map((await root.listRecords(CALENDAR_EVENT)).map(({ uri, cid }) => [uri, cid]));
 		let query = this.core.db.selectFrom('event').selectAll().where('publishedAt', 'is not', null);
@@ -673,18 +670,27 @@ export class EventService {
 		return venue && venueZone(venue);
 	}
 
-	/** The time zone a new venue-less draft starts on: its party's area's, else its creator's profile's, else UTC. */
+	/**
+	 * The time zone a new venue-less draft starts on: its party's city's, else its creator's profile's, else UTC. A city
+	 * counts once it has a point (`CityPoints`).
+	 */
 	async homeZone(party: string, creator: string): Promise<string> {
-		const area = locationZone((await this.parties.bySpace(party))?.basics.location);
+		const area = await this.locationZone((await this.parties.bySpace(party))?.basics.location);
 
 		if (area) return area;
 
-		return locationZone((await this.profiles.get(creator))?.record.basics.location) ?? 'UTC';
+		return (await this.locationZone((await this.profiles.get(creator))?.record.basics.location)) ?? 'UTC';
+	}
+
+	/** The time zone of the city `location` names, from the city's point, or null when it has none. */
+	private async locationZone(location: Location | undefined): Promise<string | null> {
+		const point = location && (await this.points.pointOf(location));
+
+		return point ? zoneOf(point) : null;
 	}
 
 	/**
-	 * Whether `uri` names a DJ's profile, an unclaimed DJ the root keeps, or an act that's on the site. Projects don't go
-	 * on lineups.
+	 * Whether `uri` names a DJ's profile, an unclaimed DJ the root keeps, or an act that's on the site.
 	 */
 	private async isPerformer(uri: string): Promise<boolean> {
 		const ref = parsePerformerUri(this.core.rootDid, uri);

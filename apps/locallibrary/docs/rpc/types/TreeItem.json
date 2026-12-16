@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "properties": {
+    "label": {
+      "type": "string",
+      "description": "The item itself."
+    },
+    "detail": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "More about it, shown beside it."
+    },
+    "children": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TreeItem"
+      },
+      "description": "The items below it, in order."
+    }
+  },
+  "required": [
+    "label"
+  ],
+  "description": "An item of a tree, with the items below it."
+}

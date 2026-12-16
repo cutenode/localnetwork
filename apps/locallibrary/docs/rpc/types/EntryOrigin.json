@@ -1,0 +1,20 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "session",
+      "description": "A session logged it."
+    },
+    {
+      "type": "string",
+      "const": "recording",
+      "description": "It was heard in the recording."
+    },
+    {
+      "type": "string",
+      "const": "added",
+      "description": "The DJ added it."
+    }
+  ],
+  "description": "Where a set's track came from."
+}

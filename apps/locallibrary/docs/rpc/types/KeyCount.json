@@ -1,0 +1,17 @@
+{
+  "type": "array",
+  "prefixItems": [
+    {
+      "title": "key",
+      "type": "string"
+    },
+    {
+      "title": "count",
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    }
+  ],
+  "minItems": 2,
+  "maxItems": 2
+}

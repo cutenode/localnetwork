@@ -53,21 +53,33 @@ function boundingBox(center: Point, radiusKm: number) {
  * value's type is told by the first character of its text, since HappyView's raw SQL may only call the functions on its
  * allowlist, and jsonb_typeof isn't one.
  */
-function number(column: string, path: string): string {
+export function jsonNumber(column: string, path: string): string {
 	const value = `${column}::jsonb #> '{${path}}'`;
 
 	return `(CASE WHEN strpos('-0123456789', left((${value})::text, 1)) > 0 THEN (${value})::numeric END)`;
 }
 
+/** A decimal degree as a JSON string, short enough that its E6 integer fits, with no ? either. */
+const DEGREE = '^"-{0,1}[0-9]{1,3}([.][0-9]{1,15}){0,1}"$';
+
 /**
- * An SQL condition keeping the latE6 and lngE6 under `location` (a Postgres path into `column`, like
- * 'profile,location') inside a bounding box around `center`, and its placeholders' values. A box that crosses the
- * antimeridian takes longitudes on both sides.
+ * `column`'s JSON string at `path` (a Postgres path, like 'geo,latitude'), a decimal degree as community.lexicon.location
+ * .geo writes one, as an E6 integer, or NULL when it isn't one.
  */
-export function withinBox(center: Point, radiusKm: number, column: string, location: string): Condition {
+export function degreeE6(column: string, path: string): string {
+	const value = `${column}::jsonb #> '{${path}}'`;
+
+	return `(CASE WHEN (${value})::text ~ '${DEGREE}' THEN round(((${value}) #>> '{}')::numeric * 1000000)::bigint END)`;
+}
+
+/**
+ * An SQL condition keeping the E6 integers `latE6` and `lngE6` (SQL expressions, NULL when unknown) inside a bounding
+ * box around `center`, and its placeholders' values. A box that crosses the antimeridian takes longitudes on both
+ * sides.
+ */
+export function withinBox(center: Point, radiusKm: number, latE6: string, lngE6: string): Condition {
 	const box = boundingBox(center, radiusKm);
-	const lng = number(column, `${location},lngE6`);
-	const clause = `${number(column, `${location},latE6`)} BETWEEN ? AND ?`;
+	const clause = `${latE6} BETWEEN ? AND ?`;
 	const values: SqlValue[] = [Math.floor(box.minLat * 1e6), Math.ceil(box.maxLat * 1e6)];
 
 	if (box.maxLng - box.minLng >= 360) return { clause, values };
@@ -87,5 +99,5 @@ export function withinBox(center: Point, radiusKm: number, column: string, locat
 
 	for (const [min, max] of ranges) values.push(Math.floor(min * 1e6), Math.ceil(max * 1e6));
 
-	return { clause: `${clause} AND (${ranges.map(() => `${lng} BETWEEN ? AND ?`).join(' OR ')})`, values };
+	return { clause: `${clause} AND (${ranges.map(() => `${lngE6} BETWEEN ? AND ?`).join(' OR ')})`, values };
 }

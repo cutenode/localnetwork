@@ -1,8 +1,8 @@
 [package]
 name = "locallibrary"
 description = "Command line interface for locallibrary"
-# Released with dist (archives, installers, Homebrew), not to crates.io: locallibrary-core, the
-# plugins and the vendored rekordbox-pdb it's built from aren't published.
+# Released with dist (archives, installers, Homebrew), not to crates.io: locallibrary-core and the
+# plugins it's built from aren't published.
 publish = false
 version.workspace = true
 edition.workspace = true
@@ -181,11 +181,11 @@ loclib-memcmp = { path = "../../crates/loclib-memcmp" }
 tempfile.workspace = true
 hegeltest.workspace = true
 assert_cmd = "2"
-rekordbox-pdb.workspace = true
+loclib-pdb.workspace = true
 image.workspace = true
 # Builds rekordbox-shaped collection databases (`master.db`) for `collection`'s tests.
 rusqlite.workspace = true
-# Checks the RPC sidecar's answers against its contract (docs/rpc/schema.json).
+# Checks the RPC sidecar's answers against its contract (docs/rpc/).
 jsonschema.workspace = true
 # For the library's test helpers the CLI's tests share (crates/locallibrary/tests/support): copying
 # drives with their files' modification times, and signing in as jacquard does.
@@ -210,5 +210,8 @@ workspace = true
 
 [build-dependencies]
 loclib-plugin.workspace = true
+# docs/rpc's files by path, for the release build's contract (src/rpc/contract/docs.rs).
+indexmap.workspace = true
+serde_json.workspace = true
 # Reads this manifest's dependencies, to check there's one for every plugin (build.rs).
 toml = { version = "1.1.6", default-features = false, features = ["std", "serde", "parse", "preserve_order"] }

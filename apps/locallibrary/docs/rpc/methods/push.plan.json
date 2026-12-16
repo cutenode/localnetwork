@@ -1,0 +1,21 @@
+{
+  "name": "push.plan",
+  "kind": "plan",
+  "pair": "push.apply",
+  "operation": "push",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/PushRequest"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/PushPreview"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

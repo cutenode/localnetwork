@@ -1,0 +1,46 @@
+{
+  "type": "object",
+  "properties": {
+    "from": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Indexes into `plays`."
+    },
+    "to": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "at": {
+      "type": "number",
+      "format": "double"
+    },
+    "overlap": {
+      "type": "number",
+      "format": "double",
+      "description": "Seconds both are heard together (negative: a gap)."
+    },
+    "harmony": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "`same key`, `±1`, `relative`, `energy boost` or `clash`."
+    },
+    "tempoChange": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double",
+      "description": "Played tempo change, percent."
+    }
+  },
+  "required": [
+    "from",
+    "to",
+    "at",
+    "overlap"
+  ]
+}

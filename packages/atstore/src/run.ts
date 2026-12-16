@@ -10,20 +10,25 @@ export const ROOT = join(import.meta.dirname, '../../..');
 /** Where a command runs, what it adds to the environment, and what interrupts it. */
 type Options = { cwd?: string; env?: Record<string, string>; signal?: AbortSignal };
 
+/** Sends a process group SIGTERM, unless it fails with one of the codes that mean nothing is left to end. */
+function endGroup(pid: number, nothingLeft: string[]) {
+	try {
+		process.kill(-pid, 'SIGTERM');
+	} catch (error) {
+		// SAFETY: process.kill throws Node's system errors, which carry a code.
+		if (!nothingLeft.includes((error as NodeJS.ErrnoException).code!)) throw error;
+	}
+}
+
 /** Ends a child's process group, and so everything it started, unless it's over already. */
 function end(child: ChildProcess) {
 	if (child.exitCode !== null || child.signalCode !== null) return;
 
-	try {
-		// SAFETY: a detached child that is still running has a pid, which is its group's.
-		process.kill(-child.pid!, 'SIGTERM');
-	} catch (error) {
-		// A command can end before Node reaps it and sets its exit code. Its group then holds only its
-		// zombie, which macOS refuses to signal (EPERM), and there is nothing left to end. Anything else
-		// is a real failure to end the command.
-		// SAFETY: process.kill throws Node's system errors, which carry a code.
-		if ((error as NodeJS.ErrnoException).code !== 'EPERM') throw error;
-	}
+	// A command can end before Node reaps it and sets its exit code. Its group then holds only its
+	// zombie, which macOS refuses to signal (EPERM), and there is nothing left to end. Anything else
+	// is a real failure to end the command.
+	// SAFETY: a detached child that is still running has a pid, which is its group's.
+	endGroup(child.pid!, ['EPERM']);
 }
 
 /**
@@ -65,6 +70,7 @@ export async function start(
 	const child = spawnGroup(command, args, options, ['ignore', 'pipe', 'pipe']);
 	const exited = once(child, 'exit');
 	const tail: string[] = [];
+	let isReady = false;
 
 	const stop = async () => {
 		end(child);
@@ -86,10 +92,19 @@ export async function start(
 
 				if (!ready.test(line)) return;
 
+				isReady = true;
 				clearTimeout(timer);
 				resolve();
 			});
 		}
+
+		// Something the command started can keep its output open after it exits, which holds close back
+		// until that ends too. So once the command exits unready, end the rest of its group. An empty group
+		// (ESRCH) or one holding only zombies (EPERM) has nothing left to end.
+		// SAFETY: a child that exited had started, so it has a pid, which is its group's.
+		child.once('exit', () => {
+			if (!isReady) endGroup(child.pid!, ['ESRCH', 'EPERM']);
+		});
 
 		// close, not exit: exit can come before the last of the output has been read, and close waits
 		// until both streams have ended, so the error always holds everything the command wrote.

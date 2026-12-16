@@ -449,7 +449,7 @@ describe('the answer, row by row', () => {
 	});
 });
 
-describe('the nodl pill', () => {
+describe('the no link pill', () => {
 	const pills = () => [...document.querySelectorAll('.tbx-mark')].map((mark) => mark.textContent);
 
 	it('appears when the page loads a track with no download link after the page was painted', async () => {
@@ -460,8 +460,8 @@ describe('the nodl pill', () => {
 		pageLoaded('/tracks', [track(1), track(2, { downloadable: true })]);
 		// The repaint is coalesced, as for the page's own rendering.
 		await vi.advanceTimersByTimeAsync(150);
-		expect(pills()).toEqual(['nodl']);
-		expect(document.querySelector(`a[href^="${permalink(1)}"]`)!.closest('.trackItem')!.textContent).toContain('nodl');
+		expect(pills()).toEqual(['⊘']);
+		expect(document.querySelector(`a[href^="${permalink(1)}"]`)!.closest('.trackItem')!.textContent).toContain('⊘');
 	});
 });
 

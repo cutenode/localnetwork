@@ -27,11 +27,11 @@ describe('unlessOffline', () => {
 		const { logger, lines, notes } = writtenLog();
 
 		const search = () =>
-			client.query('searchProjects', { q: 'deep house', country: 'DE', kinds: [], limit: undefined });
+			client.query('searchPerformers', { q: 'deep house', country: 'DE', kinds: [], limit: undefined });
 
 		expect(await unlessOffline(logger, search)).toBeNull();
 		expect(notes()).toMatchObject([
-			{ message: 'directory offline', query: { name: 'searchProjects', params: ['q', 'country'] } }
+			{ message: 'directory offline', query: { name: 'searchPerformers', params: ['q', 'country'] } }
 		]);
 		expect(JSON.stringify(lines)).not.toMatch(/deep|DE"/);
 	});

@@ -1,0 +1,96 @@
+{
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The JSON Schema editors check it with (`manifest.schema.json`). Nothing else reads it."
+    },
+    "id": {
+      "type": "string",
+      "description": "Lowercase letters, digits, `-` and `_`, starting with a letter."
+    },
+    "name": {
+      "type": "string",
+      "description": "The plugin's name, as hosts show it to the user. Not empty."
+    },
+    "version": {
+      "type": "string",
+      "description": "The plugin's version (semver)."
+    },
+    "protocol": {
+      "type": "string",
+      "description": "The protocol versions it speaks, as a semver requirement (`^0.3`)."
+    },
+    "flag": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "A feature flag it needs on, by its key in the repository's `flags/catalog/`\n(`youtubeDestination`): while it's off for whoever is signed in, the host leaves the plugin\nout and says why."
+    },
+    "kill_switch": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "A kill switch, by its key there (`pauseMusicbrainzLookups`): while it's on, the host leaves\nthe plugin out."
+    },
+    "capabilities": {
+      "$ref": "#/$defs/Capabilities",
+      "description": "What it may call back for, each with why (see [`Capability`]).",
+      "default": []
+    },
+    "accounts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/AccountNeed"
+      },
+      "description": "The account types it asks for, and the scopes of each it needs."
+    },
+    "contributes": {
+      "$ref": "#/$defs/Contributions",
+      "description": "What it adds to locallibrary, by kind (see [`Contributions`]).",
+      "default": {
+        "account_types": [],
+        "commands": [],
+        "destinations": [],
+        "events": [],
+        "operations": [],
+        "panels": [],
+        "analyzers": [],
+        "checks": [],
+        "exporters": [],
+        "importers": [],
+        "providers": [],
+        "services": [],
+        "sources": [],
+        "themes": [],
+        "settings": []
+      }
+    },
+    "net": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/NetLimit"
+      },
+      "description": "How often the host may send `net/fetch` requests to some of the hosts it talks to."
+    },
+    "lexicons": {
+      "type": "array",
+      "items": true,
+      "description": "The Lexicon documents of the record types its `atmosphere:write:` capabilities name, as\ntheir authorities publish them, and of the definitions they refer to."
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "version",
+    "protocol",
+    "capabilities",
+    "contributes"
+  ],
+  "description": "Read tolerantly: a key this side doesn't know is left out (see [`Manifest::unknown`]), and a\nmanifest locallibrary ships may have none, which its build checks."
+}

@@ -1,0 +1,18 @@
+{
+  "type": "object",
+  "properties": {
+    "value": {
+      "type": "boolean",
+      "description": "The value."
+    },
+    "inferred": {
+      "type": "boolean",
+      "description": "Whether no source confirms the value, so it's inferred (from a related model, say)."
+    }
+  },
+  "required": [
+    "value",
+    "inferred"
+  ],
+  "description": "A value, and whether it's inferred rather than documented."
+}

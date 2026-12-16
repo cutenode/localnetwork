@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "properties": {
+    "providers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ListedProvider"
+      },
+      "description": "In the order the plugins are."
+    },
+    "auto_pick": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double",
+      "description": "A candidate alone scoring this or more (0 to 1) is picked for the user: the\n`providers.auto_pick` setting. None (the default): every candidate waits to be picked."
+    }
+  },
+  "required": [
+    "providers",
+    "auto_pick"
+  ],
+  "description": "The providers the plugins have, and when one's candidate is picked for the user, as `plugin\nproviders` and the sidecar's `plugins.providers` show them."
+}

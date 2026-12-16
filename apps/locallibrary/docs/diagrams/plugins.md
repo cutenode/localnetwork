@@ -231,7 +231,7 @@ Source: [`crates/locallibrary/src/plugin/net.rs`](../../../../crates/locallibrar
 
 ## How plugins change a library
 
-Plugins never write to a drive. What each kind of hook answers becomes a plan the host makes.
+Plugins never write to a drive or to rekordbox's collection. What each kind of hook answers becomes a plan the host makes.
 
 ```mermaid
 flowchart TD
@@ -245,6 +245,7 @@ flowchart TD
     guards --> confirm["Confirmed like any change"]
     guards -->|"a blocking guard found something"| blocked["Not applied"]
     confirm --> write["The one write routine:<br/>backed up, journaled"]
+    analyzer -->|"analyze collection --apply key,bpm"| collection["Confirmed, then written into rekordbox's master.db<br/>over a backup, with rekordbox closed"]
 ```
 
 Source: [`crates/locallibrary/src/plugin/operations.rs`](../../../../crates/locallibrary/src/plugin/operations.rs), [`crates/locallibrary/src/plugin/providers.rs`](../../../../crates/locallibrary/src/plugin/providers.rs), [`crates/locallibrary/src/plugin/imports.rs`](../../../../crates/locallibrary/src/plugin/imports.rs), [`crates/locallibrary/src/plugin/analyzers.rs`](../../../../crates/locallibrary/src/plugin/analyzers.rs), [`crates/locallibrary/src/plugin/apply.rs`](../../../../crates/locallibrary/src/plugin/apply.rs), [`crates/locallibrary/src/plugin/sources.rs`](../../../../crates/locallibrary/src/plugin/sources.rs), [`crates/locallibrary/src/plugin/exports.rs`](../../../../crates/locallibrary/src/plugin/exports.rs)
@@ -265,12 +266,15 @@ Source: [`crates/locallibrary/src/plugin/sources.rs`](../../../../crates/localli
 
 ## Running an analyzer
 
-`track/analyze` over a drive's tracks or rekordbox's collection's, or for `analysis bench` over audio files too. Each audio file is handed to the plugin read only.
+`track/analyze` over a drive's tracks or rekordbox's collection's, or for `analysis bench` over audio files too. Each audio file is handed to the plugin read only. The player's palette, or a drive's `e` menu, picks which tracks.
 
 ```mermaid
 flowchart TD
     tracks["analyze: the drive's tracks"] --> each{"Each track"}
     collection["analyze collection: the collection's tracks,<br/>audio where master.db says.<br/>No drive given, library reads refused"] --> each
+    palette["The player's palette<br/>or a drive's e menu"] -->|"the playing, selected<br/>or marked tracks"| tracks
+    palette -->|"all unanalyzed: those with<br/>no key or no BPM"| tracks
+    palette -->|"reanalyze all: every one, again"| again["Over what was kept"] --> ask
     each -->|"its audio isn't there"| failed["A warning, counted as failed"]
     each -->|"fields kept for this file<br/>and analyzer version"| kept["Left as it is"]
     each -->|"otherwise"| ask["track/analyze, a few at a time"]
@@ -279,9 +283,10 @@ flowchart TD
     ask -->|"a field it didn't declare"| failed
     bench["analysis bench: the analyzers chosen<br/>for key and bpm, on a drive's tracks or files"] --> measure["track/analyze afresh, a few at a time.<br/>Files on no drive: library reads refused"]
     measure --> scored["Scored against the dataset, nothing kept"]
+    fields -->|"a track with no key or BPM"| shown["The player's Key and BPM columns,<br/>after a ~, and the playing track's key"]
 ```
 
-Source: [`crates/locallibrary/src/plugin/analyzers.rs`](../../../../crates/locallibrary/src/plugin/analyzers.rs), [`crates/locallibrary/src/fields.rs`](../../../../crates/locallibrary/src/fields.rs), [`src/plugin_cmd/analyze.rs`](../../src/plugin_cmd/analyze.rs), [`crates/locallibrary/src/sound/bench.rs`](../../../../crates/locallibrary/src/sound/bench.rs)
+Source: [`crates/locallibrary/src/plugin/analyzers.rs`](../../../../crates/locallibrary/src/plugin/analyzers.rs), [`crates/locallibrary/src/fields.rs`](../../../../crates/locallibrary/src/fields.rs), [`src/plugin_cmd/analyze.rs`](../../src/plugin_cmd/analyze.rs), [`crates/locallibrary/src/sound/bench.rs`](../../../../crates/locallibrary/src/sound/bench.rs), [`src/tui/plugins/analyzers.rs`](../../src/tui/plugins/analyzers.rs)
 
 ## Running checks and guards
 

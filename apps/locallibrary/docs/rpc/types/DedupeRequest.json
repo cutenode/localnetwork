@@ -1,0 +1,32 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "hash_audio": {
+      "type": "boolean",
+      "description": "Also find copies by audio content (see [`crate::doctor`]).",
+      "default": false
+    },
+    "by_sound": {
+      "type": "boolean",
+      "description": "Also find copies by their sound: the same recording in another file or encoding (see\n[`crate::doctor`]).",
+      "default": false
+    },
+    "metadata": {
+      "type": "boolean",
+      "description": "Also replace tracks that only share artist, title and duration (they may be different\nedits of a recording).",
+      "default": false
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "drive"
+  ]
+}

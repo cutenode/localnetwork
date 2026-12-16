@@ -1,0 +1,54 @@
+{
+  "type": "object",
+  "properties": {
+    "source": {
+      "$ref": "#/$defs/RestoreSource"
+    },
+    "path": {
+      "type": "string",
+      "description": "The playlist or folder's path, as the source has it (and as it will be on the drive)."
+    },
+    "folder": {
+      "type": "boolean"
+    },
+    "playlists": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Playlists restored: one, or every playlist in the folder."
+    },
+    "entries": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Entries put back."
+    },
+    "missing": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/MissingEntry"
+      },
+      "description": "Entries left out because their track isn't on the drive any more."
+    },
+    "untouched": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Playlists in the folder on the drive that the source doesn't have: left as they are."
+    },
+    "plan": {
+      "$ref": "#/$defs/EditPlan"
+    }
+  },
+  "required": [
+    "source",
+    "path",
+    "folder",
+    "playlists",
+    "entries",
+    "missing",
+    "untouched",
+    "plan"
+  ]
+}

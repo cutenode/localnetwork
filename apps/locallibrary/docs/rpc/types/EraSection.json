@@ -1,0 +1,55 @@
+{
+  "type": "object",
+  "properties": {
+    "tracks": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Collection tracks with a release year."
+    },
+    "median_year": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "int32"
+    },
+    "oldest": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "int32"
+    },
+    "newest": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "int32"
+    },
+    "recent_share": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double",
+      "description": "Released this year or last."
+    },
+    "decades": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DecadeCount"
+      },
+      "description": "Oldest first."
+    }
+  },
+  "required": [
+    "tracks",
+    "median_year",
+    "oldest",
+    "newest",
+    "recent_share",
+    "decades"
+  ]
+}

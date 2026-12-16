@@ -1,0 +1,15 @@
+{
+  "type": "object",
+  "properties": {
+    "tracks": {
+      "$ref": "#/$defs/Count"
+    },
+    "playlists": {
+      "$ref": "#/$defs/Count"
+    }
+  },
+  "required": [
+    "tracks",
+    "playlists"
+  ]
+}

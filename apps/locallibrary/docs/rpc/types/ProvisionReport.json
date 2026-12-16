@@ -1,0 +1,96 @@
+{
+  "type": "object",
+  "properties": {
+    "format": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FormatReport"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "drive": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DeviceInfo"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "copy": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SyncReport"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "settings": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ApplyReport"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "player": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PlayerIdentity"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "verify": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ScrubReport"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "eject": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EjectReport"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "stopped": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StepError"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Where it stopped, when a step failed (the steps before it stay done)."
+    }
+  },
+  "required": [
+    "format",
+    "drive",
+    "copy",
+    "settings",
+    "player",
+    "verify",
+    "eject",
+    "stopped"
+  ]
+}

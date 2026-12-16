@@ -5,6 +5,9 @@ import { createTestServices } from '../testing/core';
 import { HappyViewClient } from './client';
 import { refreshForScript } from './refresh';
 
+/** A backfill job's body: the accounts it names, if any. */
+const BACKFILL = z.object({ collection: z.string(), dids: z.array(z.string()).optional() });
+
 describe('re-reading a collection for a new record script', () => {
 	let t: Awaited<ReturnType<typeof createTestServices>>;
 
@@ -21,7 +24,7 @@ describe('re-reading a collection for a new record script', () => {
 	/** A HappyView that answers backfills, and turns away a job that names any account in `refuse`. */
 	function happyView(refuse = new Set<string>()) {
 		/** The accounts each backfill job named, in the order they came. */
-		const jobs: { collection: string; dids: string[] }[] = [];
+		const jobs: z.infer<typeof BACKFILL>[] = [];
 		let polls = 0;
 
 		const client = new HappyViewClient({
@@ -34,16 +37,16 @@ describe('re-reading a collection for a new record script', () => {
 				if (pathname === '/admin/backfill/status') polls += 1;
 
 				if (pathname !== '/admin/backfill') return Response.json([]);
-				const job = z.object({ collection: z.string(), dids: z.array(z.string()) }).parse(await request.json());
+				const job = BACKFILL.parse(await request.json());
 				jobs.push(job);
 
-				return job.dids.some((did) => refuse.has(did))
+				return job.dids?.some((did) => refuse.has(did))
 					? new Response('no', { status: 500 })
 					: Response.json({ id: `job${jobs.length}`, status: 'running' }, { status: 201 });
 			}
 		});
 
-		const backfilled = () => jobs.flatMap(({ collection, dids }) => dids.map((did) => `${collection} ${did}`));
+		const backfilled = () => jobs.flatMap(({ collection, dids = [] }) => dids.map((did) => `${collection} ${did}`));
 
 		return { client, jobs, backfilled, polls: () => polls };
 	}
@@ -79,8 +82,21 @@ describe('re-reading a collection for a new record script', () => {
 			accounts: async () => accounts
 		});
 
-		expect(hv.jobs.map(({ dids }) => dids.length)).toEqual([500, 500, 200]);
-		expect(hv.jobs.flatMap(({ dids }) => dids)).toEqual(accounts);
+		expect(hv.jobs.map(({ dids }) => dids?.length)).toEqual([500, 500, 200]);
+		expect(hv.jobs.flatMap(({ dids = [] }) => dids)).toEqual(accounts);
+	});
+
+	it('leaves finding the accounts to HappyView when given none, in one job per script version', async () => {
+		const hv = happyView();
+
+		const refresh = (version: string) =>
+			refreshForScript(t.core, hv.client, { collection: COLLECTION.follow, version });
+
+		await refresh('v1');
+		await refresh('v1');
+		expect(hv.jobs).toStrictEqual([{ collection: COLLECTION.follow }]);
+		await refresh('v2');
+		expect(hv.jobs).toHaveLength(2);
 	});
 
 	it('keeps each collection to its own script version', async () => {

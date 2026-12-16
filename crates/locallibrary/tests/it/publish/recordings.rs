@@ -97,10 +97,10 @@ fn an_mp3_goes_up_with_its_tracks_as_chapters() {
     plan.apply(None, &Ctx::silent()).unwrap();
 
     let (record, _) = pds.record(DID, RECORDING, ID).unwrap();
-    let (mime, sent) = pds.blob(record["audio"]["ref"]["$link"].as_str().unwrap()).unwrap();
+    let (mime, sent) = pds.blob(record["audioBlob"]["ref"]["$link"].as_str().unwrap()).unwrap();
     assert_eq!(mime, "audio/mpeg");
     assert!(sent.ends_with(&audio) && sent.len() > audio.len(), "the same audio, after a tag");
-    assert_eq!(record["audio"]["size"].as_u64(), Some(sent.len() as u64));
+    assert_eq!(record["audioBlob"]["size"].as_u64(), Some(sent.len() as u64));
     let read = MpegFile::read_from(&mut std::io::Cursor::new(&sent), ParseOptions::new()).unwrap();
     let chapters: Vec<_> = read
         .id3v2()
@@ -164,9 +164,9 @@ fn a_recording_goes_up_as_a_blob_and_the_sets_record_points_at_it() {
 
     let (record, cid) = pds.record(DID, RECORDING, ID).unwrap();
     assert_eq!(published.cid, cid);
-    let link = record["audio"]["ref"]["$link"].as_str().unwrap();
+    let link = record["audioBlob"]["ref"]["$link"].as_str().unwrap();
     assert_eq!(pds.blob(link), Some(("audio/mpeg".to_string(), audio.clone())));
-    assert_eq!((record["audio"]["size"].as_u64(), &record["durationSeconds"]), (Some(audio.len() as u64), &json!(1)));
+    assert_eq!((record["audioBlob"]["size"].as_u64(), &record["duration"]), (Some(audio.len() as u64), &json!(1)));
 
     // The set keeps the record, and its record points at it.
     let set_plan = api::set_publish_plan(&root, &SetPublishRequest { set: ID.into(), hide: vec![] }).unwrap();
@@ -335,13 +335,13 @@ fn prop_an_upload_goes_as_planned_or_stops_saying_why(tc: hegel::TestCase) {
             (format!("at://{DID}/{RECORDING}/{ID}").as_str(), cid.as_str())
         );
         let mime = if as_is { "audio/mpeg" } else { "audio/mp4" };
-        let link = record["audio"]["ref"]["$link"].as_str().unwrap();
+        let link = record["audioBlob"]["ref"]["$link"].as_str().unwrap();
         assert_eq!(pds.blob(link), Some((mime.to_string(), sent.clone())));
         assert_eq!(pointed_at(), Some(StrongRef { uri: published.uri, cid: cid.clone() }));
         // Another recording published there since, planned again it replaces that; with yet another
         // published there before it's applied, it's refused as stale, the set pointing where it did.
         let (mut theirs, _) = pds.record(DID, RECORDING, ID).unwrap();
-        theirs["durationSeconds"] = json!(9001);
+        theirs["duration"] = json!(9001);
         pds.put(DID, RECORDING, ID, theirs.clone());
         let again = api::set_upload_plan(&root, &SetUploadRequest { max_bytes, ..upload_request() }).unwrap();
         assert!(
@@ -349,7 +349,7 @@ fn prop_an_upload_goes_as_planned_or_stops_saying_why(tc: hegel::TestCase) {
             "{:?}",
             again.summary
         );
-        theirs["durationSeconds"] = json!(9002);
+        theirs["duration"] = json!(9002);
         pds.put(DID, RECORDING, ID, theirs);
         assert_eq!(again.apply(None, &Ctx::silent()).unwrap_err().code(), "stale_plan");
         assert_eq!(pointed_at().map(|r| r.cid), Some(cid.clone()));

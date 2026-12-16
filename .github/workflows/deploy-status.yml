@@ -5,8 +5,12 @@ name: Deploy status
 # CI's. A skip used to go unseen until someone noticed production was behind. A skipped or failed
 # deploy opens an issue, or comments on the one still open, and the next deploy that succeeds closes
 # it. GitHub only runs status workflows from the default branch, which is the one Railway deploys.
+# Railway can also leave a deploy pending for good (LOC-1491), so an hourly run reports one still
+# pending after half an hour, once, unless a newer commit's deploy has reported since.
 on:
   status:
+  schedule:
+    - cron: "41 * * * *"
 
 permissions: {}
 
@@ -22,15 +26,17 @@ defaults:
 jobs:
   issue:
     if: >-
-      startsWith(github.event.context, 'localnetwork.computer')
+      github.event_name == 'schedule'
+      || (startsWith(github.event.context, 'localnetwork.computer')
       && github.event.state != 'pending'
-      && contains(github.event.branches.*.name, 'main')
+      && contains(github.event.branches.*.name, 'main'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      # The tracking-issue action.
+      # The tracking-issue action, and the deploy step's lookups of main's deploys.
       contents: read
       issues: write
+      statuses: read
     # tools/policy/deploy-status.test.ts runs these steps against a stand-in for gh.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -39,14 +45,52 @@ jobs:
           sparse-checkout: .github/actions/tracking-issue
       - id: deploy
         env:
+          GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          CONTEXT: ${{ github.event.context }}
           STATE: ${{ github.event.state }}
           DESCRIPTION: ${{ github.event.description }}
           SHA: ${{ github.event.sha }}
           MESSAGE: ${{ github.event.commit.commit.message }}
           TARGET: ${{ github.event.target_url }}
           SERVER: ${{ github.server_url }}
+          EVENT: ${{ github.event_name }}
+          # The deploy issue's title, as the tracking-issue step below opens it.
+          TITLE: Production deploy skipped or failed
+          # main's newest commits, each with Railway's latest status for it.
+          QUERY: >-
+            query($owner: String!, $name: String!, $context: String!) {
+              repository(owner: $owner, name: $name) {
+                defaultBranchRef { target { ... on Commit { history(first: 100) {
+                  nodes { oid messageHeadline status { context(name: $context) {
+                    state description targetUrl createdAt
+                  } } }
+                } } } }
+              }
+            }
         run: |
+          if [ "$EVENT" = schedule ]; then
+            CONTEXT="localnetwork.computer - localnetwork"
+            # The newest commit Railway reported a deploy for, past ones it had nothing to deploy for
+            # (as below), when that report is a pending one from over 30 minutes ago. Deploys take
+            # about 3.
+            stuck=$(gh api graphql -f owner="${GH_REPO%/*}" -f name="${GH_REPO#*/}" -f context="$CONTEXT" -f query="$QUERY" |
+              jq -r 'first(.data.repository.defaultBranchRef.target.history.nodes[]
+                | select(.status.context | . != null and (.state != "SUCCESS" or (.description | startswith("Success")))))
+                | select(.status.context | .state == "PENDING" and now - (.createdAt | fromdateiso8601) > 1800)
+                | .oid, .status.context.description, .status.context.targetUrl // "", .status.context.createdAt, .messageHeadline')
+            if [ -z "$stuck" ]; then exit 0; fi
+            { read -r SHA; read -r DESCRIPTION; read -r TARGET; read -r since; read -r MESSAGE; } <<< "$stuck"
+            since=" at $since, and nothing after it"
+            # Once per deploy: the open deploy issue already reported the commit when its body or a
+            # comment this workflow wrote does. Anyone can comment there, so only Actions' text counts.
+            if gh issue list --label ci --state open --limit 100 --json title,author,body,comments |
+                jq -e --arg title "$TITLE" --arg said "for $SERVER/$GH_REPO/commit/$SHA" '
+                  any(.[] | select(.title == $title and .author.login == "app/github-actions")
+                    | .body, (.comments[]? | select(.author.login == "github-actions") | .body); contains($said))' > /dev/null; then
+              exit 0
+            fi
+          fi
           commit="$SERVER/$GH_REPO/commit/$SHA"
           # main's commits are the merge queue's merges, which name their pull request.
           pr=$(sed -nE '1s/^Merge pull request #([0-9]+).*/\1/p' <<< "$MESSAGE")
@@ -60,8 +104,20 @@ jobs:
             if [[ $DESCRIPTION == Success* ]]; then echo "resolved=true" >> "$GITHUB_OUTPUT"; fi
             exit 0
           fi
-          body=$(printf 'Railway reported "%s" for %s.\n\n%s\n\nThe live site keeps serving the last deploy that succeeded.\n' \
-            "$DESCRIPTION" "$commit" "${TARGET:-}")
+          # Railway cancels a deploy when a newer commit's starts, and can report the cancel after the
+          # newer one went out. When the newest deploy that went out (as above) contains this commit,
+          # production already runs it and there's nothing to report. A lookup that fails falls
+          # through and reports as before.
+          if live=$(gh api graphql -f owner="${GH_REPO%/*}" -f name="${GH_REPO#*/}" -f context="$CONTEXT" -f query="$QUERY" |
+              jq -r 'first(.data.repository.defaultBranchRef.target.history.nodes[]
+                | select(.status.context | .state == "SUCCESS" and (.description | startswith("Success"))) | .oid)') \
+            && [ -n "$live" ] \
+            && [[ $(gh api "repos/$GH_REPO/compare/$SHA...$live" | jq -r .status) =~ ^(ahead|identical)$ ]]; then
+            echo "::notice::Production already runs $live, which contains $SHA"
+            exit 0
+          fi
+          body=$(printf 'Railway reported "%s" for %s%s.\n\n%s\n\nThe live site keeps serving the last deploy that succeeded.\n' \
+            "$DESCRIPTION" "$commit" "${since:-}" "${TARGET:-}")
           delimiter=$(openssl rand -hex 16)
           printf 'body<<%s\n%s\n%s\n' "$delimiter" "$body" "$delimiter" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/tracking-issue

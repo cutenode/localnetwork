@@ -1,0 +1,21 @@
+{
+  "name": "settings.import.apply",
+  "kind": "apply",
+  "pair": "settings.import.plan",
+  "operation": "settings.import",
+  "long_running": false,
+  "destructive": true,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/ImportSettings"
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/SettingsProfile"
+  }
+}

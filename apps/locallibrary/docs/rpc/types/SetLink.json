@@ -1,0 +1,28 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "uri": {
+      "type": "string",
+      "description": "`https://...`"
+    },
+    "name": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "What it is, as the plugin that published the set there named it (`plyr.fm`)."
+    },
+    "from": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The destination that published the set there (`mixcloud:mix`): publishing there again\nreplaces this link. None for one the DJ added."
+    }
+  },
+  "required": [
+    "uri"
+  ],
+  "description": "Somewhere people can listen to a set."
+}

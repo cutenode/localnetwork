@@ -1,0 +1,21 @@
+{
+  "name": "drive.rename.apply",
+  "kind": "apply",
+  "pair": "drive.rename.plan",
+  "operation": "drive.rename",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/RenameDrive"
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/RenameReport"
+  }
+}

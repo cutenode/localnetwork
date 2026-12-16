@@ -1,11 +1,11 @@
 /**
  * Checks that another HappyView answers the directory the way the current one does, before HAPPYVIEW_URL moves to it.
- * First it brings the new one in step the way the app does on boot (has it re-read the root's projects, DJ listings
- * and the records the app re-reads, and waits for those), unless `--compare-only`. The new one serves what the deploy
- * gives it (the HappyView project and the dashboard's record scripts, scripts/happyview-deploy.ts), with ROOT_DID and
- * USERINPUT_SPACE set as script variables. Then it asks both instances every computer.localnetwork.directory.* query
- * about the root and the projects, DJs, shows, sets, artists and records the old one knows, and prints each answer
- * that differs. Exits non-zero when any does.
+ * First it brings the new one in step the way the app does on boot (has it re-read the root's repo and the records
+ * the app re-reads, and waits for those), unless `--compare-only`. The new one serves what the deploy gives it (the
+ * HappyView project and the dashboard's record scripts, scripts/happyview-deploy.ts), with ROOT_DID and USERINPUT_SPACE
+ * set as script variables. Then it
+ * asks both instances every computer.localnetwork.directory.* query about the root and the listed DJs, shows, sets,
+ * artists and records the old one knows, and prints each answer that differs. Exits non-zero when any does.
  *
  *   ROOT_IDENTIFIER=localnetwork.computer HAPPYVIEW_API_KEY=… pnpm happyview:parity <old url> <new url> [--compare-only]
  *

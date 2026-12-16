@@ -1,0 +1,12 @@
+{
+  "name": "plugins.checks.timeout.set",
+  "kind": "immediate",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/SetTimeout"
+  },
+  "result": {
+    "$ref": "#/$defs/Checks"
+  }
+}

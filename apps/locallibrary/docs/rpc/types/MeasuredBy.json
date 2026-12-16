@@ -1,0 +1,15 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "test",
+      "description": "A timed write of a scratch file."
+    },
+    {
+      "type": "string",
+      "const": "write",
+      "description": "A real write to the drive, whose rate replaced the test's."
+    }
+  ],
+  "description": "What measured a drive's speed."
+}

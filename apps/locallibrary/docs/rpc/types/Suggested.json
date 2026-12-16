@@ -1,0 +1,18 @@
+{
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "The operation's name, or the action's (`art.fetch`)."
+    },
+    "params": {
+      "description": "Its params, when it takes any: an object, 64 KiB at most as JSON.",
+      "default": null
+    }
+  },
+  "required": [
+    "name",
+    "params"
+  ],
+  "description": "What a plugin suggests (`host/notify`): an operation's or an action's name, and its params."
+}

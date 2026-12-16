@@ -1,0 +1,23 @@
+{
+  "type": "array",
+  "prefixItems": [
+    {
+      "title": "numerator",
+      "description": "The top of the fraction: 4 in 4/1.",
+      "type": "integer",
+      "format": "uint16",
+      "minimum": 0,
+      "maximum": 65535
+    },
+    {
+      "title": "denominator",
+      "description": "The bottom of the fraction: 2 in 1/2.",
+      "type": "integer",
+      "format": "uint16",
+      "minimum": 0,
+      "maximum": 65535
+    }
+  ],
+  "minItems": 2,
+  "maxItems": 2
+}

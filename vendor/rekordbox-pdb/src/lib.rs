@@ -19,6 +19,9 @@
 //! }
 //! ```
 
+#![cfg_attr(docsrs, feature(doc_cfg))]
+#![warn(missing_docs)]
+
 use std::fmt;
 
 pub mod edit;
@@ -40,10 +43,13 @@ pub(crate) const ROW_GROUP_SIZE: usize = 0x24;
 /// Errors returned when reading or editing a database.
 #[derive(Debug)]
 pub enum PdbError {
+    /// Reading or writing the file failed.
     Io(std::io::Error),
     /// A DeviceSQL string had an unrecognised kind byte.
     UnknownString {
+        /// The string's first byte.
         kind: u8,
+        /// Where the string starts in the file.
         offset: usize,
     },
     /// No table of the requested type exists in the file.
@@ -60,13 +66,18 @@ pub enum PdbError {
     UnsupportedTable(u32),
     /// A row's allocation would not fit in a single page.
     RowTooLarge {
+        /// The bytes the row needs, aligned.
         alloc: usize,
+        /// The most a page holds.
         max: usize,
     },
     /// A numeric field value does not fit in its on-disk width.
     ValueOutOfRange {
+        /// The field's name.
         field: String,
+        /// The value given.
         value: u64,
+        /// The field's width, in bytes.
         size: usize,
     },
     /// A page would exceed the 511-slot count encoding limit.
@@ -121,6 +132,7 @@ impl From<std::io::Error> for PdbError {
     }
 }
 
+/// A result whose error is a [`PdbError`].
 pub type Result<T> = std::result::Result<T, PdbError>;
 
 // ---------------------------------------------------------------------------

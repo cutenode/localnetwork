@@ -1,0 +1,50 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "source": {
+      "type": "string"
+    },
+    "target": {
+      "type": "string"
+    },
+    "playlists": {
+      "$ref": "#/$defs/PlaylistMode",
+      "default": "folder"
+    },
+    "folder_name": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Folder name for [`PlaylistMode::Folder`] (default: the source drive's name).",
+      "default": null
+    },
+    "only_playlists": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Only merge these source playlists (paths like `Sets/Warmup` or unique names) and the\ntracks in them. Empty = everything.",
+      "default": []
+    },
+    "match_mode": {
+      "$ref": "#/$defs/MatchMode",
+      "default": "metadata"
+    },
+    "history": {
+      "type": "boolean",
+      "description": "Also bring the source's history playlists (what players recorded during a set) across,\nexcept ones the target already has.",
+      "default": false
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "source",
+    "target"
+  ]
+}

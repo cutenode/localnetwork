@@ -93,7 +93,7 @@ fn no_key_is_bound_twice() {
 
 /// Where a narrower scope takes a wider one's key on purpose (it's looked up first, so it wins):
 /// the scope, what the key does in the wider one, what it does here, and why.
-const OWN_WAY: [(Scope, Act, Act, &str); 13] = [
+const OWN_WAY: [(Scope, Act, Act, &str); 14] = [
     (Scope::Mixes, Act::PlayPause, Act::MixPlay, "space plays the set open, not the deck"),
     (Scope::Mixes, Act::Next, Act::MixTrack(true), "n skips the set's tracks"),
     (Scope::Mixes, Act::Prev, Act::MixTrack(false), "p goes back in the set's tracks"),
@@ -105,6 +105,7 @@ const OWN_WAY: [(Scope, Act, Act, &str); 13] = [
     (Scope::Pads, Act::ShowView(View::Drives), Act::HotCue, "the digits are hot cues with the pads on"),
     (Scope::Pads, Act::ShowView(View::Mixes), Act::HotCue, "the digits are hot cues with the pads on"),
     (Scope::Pads, Act::ShowView(View::Profile), Act::HotCue, "the digits are hot cues with the pads on"),
+    (Scope::Pads, Act::Jobs, Act::DeleteHotCue, "shift 7 deletes hot cue G with the pads on"),
     (Scope::Report, Act::Activate, Act::Escape, "results have nothing to do, so enter closes them"),
     (Scope::Messages, Act::Activate, Act::Escape, "the messages have nothing to do, so enter closes them"),
 ];
@@ -160,6 +161,7 @@ fn written(shown: &str) -> Vec<KeyEvent> {
         "space" => Some(KeyCode::Char(' ')),
         "del" => Some(KeyCode::Delete),
         "1-8" => Some(KeyCode::Char('1')),
+        "⇧1-8" => Some(KeyCode::Char('!')),
         t if t.chars().count() == 1 => t.chars().next().map(KeyCode::Char),
         _ => None,
     };
@@ -394,7 +396,7 @@ fn reached(act: Act) -> Reached {
     use Reached::*;
     match act {
         Act::None => LeftOut("a row that only explains"),
-        Act::HotCue => LeftOut("takes the digit pressed"),
+        Act::HotCue | Act::DeleteHotCue => LeftOut("takes the digit pressed"),
         Act::Palette | Act::Actions | Act::PaneActions => LeftOut("opens a list from the view's own key"),
         Act::Move(_) | Act::Page(_) | Act::End(_) | Act::Focus(_) | Act::Activate | Act::Escape => {
             LeftOut("moving about means nothing from a list over the view")
@@ -420,6 +422,7 @@ fn reached(act: Act) -> Reached {
         | Act::PluginSettings(_)
         | Act::AccountSignIn(..)
         | Act::AccountSignOut(_)
+        | Act::ProfileSignOut
         | Act::PluginAccess(_)
         | Act::Review(_)
         | Act::Dismiss(_)
@@ -513,6 +516,8 @@ fn reached(act: Act) -> Reached {
         | Act::Keys
         | Act::KeysImport
         | Act::KeysReset
+        | Act::KeysUnpublish
+        | Act::KeysPublish
         | Act::KeysPreset(_)
         | Act::SetHotCue
         | Act::DeleteCues
@@ -535,32 +540,33 @@ fn every_action_has_a_palette_name_or_is_deliberately_left_out() {
     }
 }
 
-/// The twelve jobs that lived only in the palette have a home in Prepare or Drives, and the ones
-/// with a key there show it there.
+/// The jobs that lived only in the palette have a home: Prepare's steps (the Drives view offers
+/// the same), or the palette for those that need the Library's search or list. A step runs by its
+/// letter in the actions menus and has no key of its own in either view.
 #[test]
 fn the_palette_only_jobs_have_homes() {
     use super::super::prepare;
-    let jobs = [
+    let steps = [
         Act::Pull,
-        Act::Check,
         Act::SetPrep,
         Act::SyncGroup,
         Act::Pack,
         Act::RestorePlaylist,
         Act::Replay,
-        Act::SmartList,
         Act::SmartApply,
-        Act::SmartNew,
-        Act::ExportList,
         Act::Eject,
     ];
-    for act in jobs {
+    for act in steps {
         assert!(prepare::holds(act), "{act:?}");
     }
+    for act in [Act::Check, Act::SmartList, Act::SmartNew, Act::ExportList] {
+        assert!(!prepare::holds(act) && typed_name(act).is_some(), "{act:?}");
+    }
     for (keyed, letter) in
-        [(Act::Check, 'c'), (Act::Pull, 's'), (Act::SyncGroup, 'g'), (Act::Pack, 'p'), (Act::Eject, 'd')]
+        [(Act::SetPrep, "c"), (Act::Pull, "s"), (Act::SyncGroup, "y"), (Act::Pack, "a"), (Act::Eject, "e")]
     {
-        assert_eq!(lookup(&[Scope::Actions], &press(KeyCode::Char(letter))).map(|b| b.act), Some(keyed));
+        assert_eq!(menu_letters(&[keyed]), [letter]);
+        assert_eq!(menu_act(&steps, &press(KeyCode::Char(letter.chars().next().unwrap()))), Some(keyed));
         for scope in [Scope::Prepare, Scope::Drives] {
             assert!(key_for(&[scope], keyed).is_none(), "{keyed:?} has a key of its own in {scope:?}");
         }
