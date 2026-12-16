@@ -25,8 +25,9 @@ const FONTS = [
 ] as const;
 
 /**
- * Palettes a card still over MAX_CARD_BYTES at CARD's size is re-encoded with. A PNG stores 17 to 256 colours at 8 bits a pixel, so fewer
- * than 256 saves little until 16, at 4 bits: random noise came to 759 KB at 256 or 64 colours and 379 KB at 16.
+ * Palettes a card still over MAX_CARD_BYTES at CARD's size is re-encoded with. A PNG stores 17 to 256 colors at 8 bits a
+ * pixel, so fewer than 256 saves little until 16, at 4 bits: random noise came to 759 KB at 256 or 64 colors and 379 KB
+ * at 16.
  */
 const PALETTES = [256, 16];
 
@@ -107,7 +108,7 @@ export async function renderCard<Props extends Record<string, unknown>>(
 
 /**
  * `png` within `max` bytes. One drawn at SCALE that's over goes down to CARD's size first (a photo behind a card can take
- * it over), which keeps every colour, and then fewer and fewer colours. Past the smallest palette it's an error, so no
+ * it over), which keeps every color, and then fewer and fewer colors. Past the smallest palette it's an error, so no
  * app is sent a picture it won't show.
  */
 export async function fitPng(png: Png, max = MAX_CARD_BYTES): Promise<Png> {
@@ -123,13 +124,13 @@ export async function fitPng(png: Png, max = MAX_CARD_BYTES): Promise<Png> {
 
 	if (smaller.byteLength <= max) return smaller;
 
-	for (const colours of PALETTES) {
+	for (const colors of PALETTES) {
 		const fewer = new Uint8Array(
-			await sharp(smaller).png({ palette: true, colours, effort: PALETTE_EFFORT }).toBuffer()
+			await sharp(smaller).png({ palette: true, colors, effort: PALETTE_EFFORT }).toBuffer()
 		);
 
 		if (fewer.byteLength <= max) return fewer;
 	}
 
-	throw new Error(`a card is over ${max} bytes even with ${PALETTES.at(-1)} colours`);
+	throw new Error(`a card is over ${max} bytes even with ${PALETTES.at(-1)} colors`);
 }

@@ -22,7 +22,7 @@ describe("a card's picture", () => {
 	});
 
 	it('keeps what draws the eye when it crops, not the middle', async () => {
-		// A grey photo with a bright, colourful subject at its right edge, cropped to a square.
+		// A gray photo with a bright, colorful subject at its right edge, cropped to a square.
 		const subject = await sharp({ create: { width: 100, height: 100, channels: 3, background: '#e8b090' } })
 			.png()
 			.toBuffer();

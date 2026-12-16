@@ -56,8 +56,8 @@ describe('drawing a card', () => {
 		expect(await again.renderCard(card.default, artist)).toEqual(first);
 	});
 
-	it('halves a card over the limit, keeping every colour, before it takes any away', async () => {
-		// A hundredth of a card's pixels against a hundredth of the limit: at full size the 256-colour encode alone took
+	it('halves a card over the limit, keeping every color, before it takes any away', async () => {
+		// A hundredth of a card's pixels against a hundredth of the limit: at full size the 256-color encode alone took
 		// 0.7 s, and over 5 s under load.
 		const png = await noise(120, 64);
 		const halved = await sharp(png).resize(60).png().toBuffer();
@@ -69,7 +69,7 @@ describe('drawing a card', () => {
 		expect((await sharp(fitted).metadata()).isPalette).toBe(false);
 	});
 
-	it('takes colours away from a halved card still over the limit until it fits', async () => {
+	it('takes colors away from a halved card still over the limit until it fits', async () => {
 		const png = await noise(120, 64);
 		const max = (await sharp(png).resize(60).png().toBuffer()).byteLength - 1;
 		const fitted = await fitPng(png, max);

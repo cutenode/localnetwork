@@ -14,7 +14,7 @@ import { cardImage } from './cards';
 import { MAX_CARD_BYTES, type Png, renderCard } from './render';
 
 /**
- * A photo as a camera takes one: a wash of colour with grain, which a PNG can't squeeze the way it does the stories'
+ * A photo as a camera takes one: a wash of color with grain, which a PNG can't squeeze the way it does the stories'
  * flat pictures. Seeded noise isn't offered by sharp, so the grain is the same on every run only because the input is.
  */
 const camera = async () => {

@@ -23,8 +23,9 @@ export const PICTURE_WAIT_MS = 3000;
 /**
  * A picture cropped to `width`×`height` as a JPEG data URL, at SCALE times as many pixels: a type Satori draws (it can't
  * WebP), and only as many pixels as the card shows. The crop keeps what draws the eye (a face, the brightest and most
- * colourful part) rather than the middle, so a DJ at the edge of a wide photo stays in it. Null unless the bytes, whatever type they were stored as, are a picture of a type `accept`
- * lists (sharp would also read an SVG or a TIFF) within MAX_INPUT_PIXELS.
+ * colorful part) rather than the middle, so a DJ at the edge of a wide photo stays in it. Null unless the bytes,
+ * whatever type they were stored as, are a picture of a type `accept` lists (sharp would also read an SVG or a TIFF)
+ * within MAX_INPUT_PIXELS.
  */
 export async function cardImage(
 	bytes: Uint8Array,
