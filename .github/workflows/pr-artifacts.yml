@@ -1,0 +1,78 @@
+name: PR artifacts
+
+# Publishes pages on a pull request's Artifacts tab (.github/actions/pr-artifact), tied to the commit a run tested:
+# "Story screenshots" when CI's stories didn't match their saved screenshots, and "Story redraws" with the stories
+# web-screenshots.yml drew differently from the branch's. tools/pr-artifacts builds them from the run's artifacts.
+#
+# workflow_run runs this file from the default branch with a token that can write the pull request, for a fork's pull
+# request too, which pull_request can't give it. So it checks out only the default branch and never runs a pull
+# request's code: it reads the run's artifacts as data and escapes every name in them. tools/policy/pr_artifacts.rego
+# holds every job that publishes to this.
+on:
+  # zizmor: ignore[dangerous-triggers] it checks out only the default branch, as above
+  workflow_run:
+    workflows: [CI, Web story screenshots]
+    types: [completed]
+
+permissions: {}
+
+# A newer run of the same workflow on the same head publishes over an older one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.workflow_run.name }}-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: true
+
+# Explicitly bash, which turns pipefail on.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  publish:
+    # Merge queue groups and pushes to main have no pull request to publish on (tools/pr-artifacts/plan.ts).
+    if: contains(fromJSON('["pull_request", "workflow_dispatch"]'), github.event.workflow_run.event)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # To find the pull requests by their head and publish on them.
+      pull-requests: write
+      # To download the run's artifacts.
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - uses: ./.github/actions/pnpm-install
+        with:
+          args: --filter localnetwork-monorepo
+      - id: plan
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node tools/pr-artifacts/cli.ts plan
+      - if: steps.plan.outputs.pulls != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          run-id: ${{ steps.plan.outputs.run }}
+          github-token: ${{ github.token }}
+          pattern: ${{ steps.plan.outputs.artifacts }}
+          path: ${{ runner.temp }}/artifacts
+      - id: page
+        if: steps.plan.outputs.pulls != ''
+        env:
+          ARTIFACTS: ${{ runner.temp }}/artifacts
+          PAGE: ${{ runner.temp }}/page.html
+        run: |
+          mkdir -p "$ARTIFACTS"
+          node tools/pr-artifacts/cli.ts page "$ARTIFACTS" "$PAGE"
+      - if: steps.page.outputs.file != ''
+        uses: ./.github/actions/pr-artifact
+        with:
+          pulls: ${{ steps.plan.outputs.pulls }}
+          name: ${{ steps.plan.outputs.name }}
+          file: ${{ steps.page.outputs.file }}
+          sha: ${{ steps.plan.outputs.sha }}
