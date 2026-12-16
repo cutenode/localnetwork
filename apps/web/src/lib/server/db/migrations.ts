@@ -838,7 +838,7 @@ export const migrations = {
 		}
 	},
 	// Groups that granted Local Network a shared session (ADR 0022).
-	'032_group_session': {
+	'034_group_session': {
 		async up(db) {
 			await sql
 				.raw(
