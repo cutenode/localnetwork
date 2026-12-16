@@ -646,7 +646,7 @@ it("previews a listed event with its card, and one never confirmed with the site
 	const listed = await make();
 	const never = await make({ date: '2026-11-01' });
 
-	expect((await opened(null, `/party/${key}/${listed}/winter-opening`)).meta.image.url).toMatch(
+	expect((await opened(null, `/party/${key}/${listed}/winter-opening`)).meta.image?.url).toMatch(
 		new RegExp(`^https://localnetwork\\.test/og/party/${key}/${listed}/[0-9a-f]{24}\\.png$`)
 	);
 	expect((await opened(DOOR, `/party/${key}/${never}/winter-opening`)).meta).toMatchObject({
