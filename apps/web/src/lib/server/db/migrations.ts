@@ -836,6 +836,13 @@ export const migrations = {
 		async up(db) {
 			await sql.raw('ALTER TABLE staff_role RENAME COLUMN grants TO permissions').execute(db);
 		}
+	},
+	// A private event's link token is read from its record in the party's space, only to check a link, so no row keeps a
+	// copy (pre-launch, so the rows are rewritten in place).
+	'032_event_without_link_token': {
+		async up(db) {
+			await sql.raw(`UPDATE event SET record = json_remove(record, '$.linkToken')`).execute(db);
+		}
 	}
 } satisfies Record<string, Migration>;
 

@@ -100,7 +100,7 @@ Source: [`src/lib/server/services/own-repo.ts`](src/lib/server/services/own-repo
 
 ### Where reads come from
 
-Most space records come back through the app's own sync, and public records through HappyView. The app reads a press kit's private part and planners straight from their space, the first through the space reader, which can also list a collection across a space's writers without storing anything. A few public reads go straight to a PDS (see [Directory](#directory)).
+Most space records come back through the app's own sync, and public records through HappyView. The app reads a press kit's private part, a party's events, a venue's approvals and planners straight from their space, all but planners through the space reader, which stores nothing it reads. A few public reads go straight to a PDS (see [Directory](#directory)).
 
 ```mermaid
 flowchart TD
