@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, realpathSync, renameSync, rmSync } from 'node:fs';
+import { readdirSync, realpathSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, relative } from 'node:path';
 
@@ -15,12 +15,13 @@ const packageName = (path: string) =>
 /**
  * Cuts each package `files` reach into, as installed under `root` (a `pnpm deploy` output), down to those files plus its
  * manifest and license, and says how many it kept. Every file is resolved first, so a missing one fails the run with
- * nothing cut.
+ * nothing cut. The rest are deleted where they are: in a Docker build, `root` comes from an earlier layer, and overlayfs
+ * refuses to rename a directory from one (EXDEV).
  */
 export function pruneTo(root: string, files: string[]): string {
 	const resolve = createRequire(join(root, 'package.json')).resolve;
 	const missing: string[] = [];
-	const kept = new Map<string, string[]>();
+	const kept = new Map<string, Set<string>>();
 
 	for (const file of files) {
 		let resolved: string;
@@ -33,26 +34,19 @@ export function pruneTo(root: string, files: string[]): string {
 		}
 
 		const dir = dirname(realpathSync(resolve(`${packageName(file)}/package.json`)));
+		const paths = kept.get(dir) ?? new Set(ALWAYS);
 
-		kept.set(dir, [...(kept.get(dir) ?? ALWAYS), relative(dir, resolved)]);
+		kept.set(dir, paths.add(relative(dir, resolved)));
 	}
 
 	if (missing.length) throw new Error(`${root} is missing files the cards read:\n${missing.join('\n')}`);
 
 	for (const [dir, paths] of kept) {
-		const full = `${dir}.full`;
+		for (const entry of readdirSync(dir, { recursive: true, withFileTypes: true })) {
+			const path = join(entry.parentPath, entry.name);
 
-		renameSync(dir, full);
-
-		for (const path of paths) {
-			// A package with no LICENSE file.
-			if (!existsSync(join(full, path))) continue;
-
-			mkdirSync(dirname(join(dir, path)), { recursive: true });
-			cpSync(join(full, path), join(dir, path));
+			if (entry.isFile() && !paths.has(relative(dir, path))) rmSync(path);
 		}
-
-		rmSync(full, { recursive: true });
 	}
 
 	return `kept the ${files.length} files the cards read of ${kept.size} packages`;

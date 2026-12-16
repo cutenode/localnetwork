@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
@@ -42,6 +42,10 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 it('cuts each package the files are in down to them, its manifest and license, and leaves other packages alone', () => {
+	// Cut where it is, never moved: a Docker build can't rename a directory an earlier layer wrote.
+	const onest = () => statSync(join(root, 'node_modules/@fontsource/onest/files')).ino;
+	const before = onest();
+
 	expect(pruneTo(root, ['@fontsource/onest/files/a-400.woff', '@iconify-json/noto/icons.json'])).toBe(
 		'kept the 2 files the cards read of 2 packages'
 	);
@@ -50,6 +54,7 @@ it('cuts each package the files are in down to them, its manifest and license, a
 	expect(tree('node_modules/@iconify-json/noto')).toEqual(['icons.json', 'package.json']);
 	expect(tree('node_modules/sharp')).toEqual(['files/a-400.woff', 'files/a-900.woff', 'index.js', 'package.json']);
 	expect(readdirSync(join(root, 'node_modules/.pnpm/@fontsource+onest@5/node_modules/@fontsource'))).toEqual(['onest']);
+	expect(onest()).toBe(before);
 });
 
 it('fails on a file that is missing, naming it, and cuts nothing', () => {
