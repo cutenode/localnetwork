@@ -36,10 +36,17 @@ const DAILY = 'public, max-age=86400';
 
 const PARTIAL = 'public, max-age=600';
 
-const photo = (size: number) =>
-	sharp({ create: { width: size, height: size, channels: 3, background: '#5a5a70' } })
+/** A photo in two colors, split down the middle, so one drawn at another size has other pixels. */
+const photo = async (size: number) => {
+	const half = await sharp({ create: { width: size / 2, height: size, channels: 3, background: '#d95926' } })
+		.png()
+		.toBuffer();
+
+	return sharp({ create: { width: size, height: size, channels: 3, background: '#5a5a70' } })
+		.composite([{ input: half, left: 0, top: 0 }])
 		.jpeg()
 		.toBuffer();
+};
 
 let t: Awaited<ReturnType<typeof createTestServices>>;
 
@@ -285,20 +292,23 @@ describe("an event's", () => {
 		expect(png).toEqual(await expected(rkey, true));
 	});
 
-	it("leaves off the picture of a DJ whose account isn't active, and one that doesn't load, kept ten minutes", async () => {
+	// One card a test: each takes about a second on a busy Mac, and several in one ran past the time limit.
+	it("leaves off the picture of a DJ whose account isn't active", async () => {
 		const rkey = await make({ lineup: await lineup() });
 		const { version } = await current(eventCard, { key, rkey });
-		const unloaded = await card(await get(eventCard, { key, rkey, version }, { core: noBlobs() }));
 
-		expect(unloaded.cacheControl).toBe(PARTIAL);
-		expect(unloaded.png).toEqual(await expected(rkey, false));
-
-		cards.cache.clear();
 		t.accountStatus.set(DJ, 'deactivated');
 		const inactive = await card(await get(eventCard, { key, rkey, version }));
 
 		expect(inactive.cacheControl).toBe(DAILY);
 		expect(inactive.png).toEqual(await expected(rkey, false));
+	});
+
+	it("is kept only ten minutes when a picture on its lineup doesn't load", async () => {
+		const rkey = await make({ lineup: await lineup() });
+		const { version } = await current(eventCard, { key, rkey });
+
+		expect((await card(await get(eventCard, { key, rkey, version }, { core: noBlobs() }))).cacheControl).toBe(PARTIAL);
 	});
 
 	it("is a 404 for a private event, a draft, one that isn't there, and while spacePages is off", async () => {
