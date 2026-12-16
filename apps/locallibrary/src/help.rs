@@ -176,7 +176,8 @@ fn tree() -> Command {
 /// written before the command line is parsed into [`crate::Cli`]).
 fn color_asked() -> Option<clap::ColorChoice> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let value = args.iter().enumerate().find_map(|(i, a)| match a.strip_prefix("--color") {
+    let flag = |a: &str| a.strip_prefix("--colour").or_else(|| a.strip_prefix("--color")).map(str::to_string);
+    let value = args.iter().enumerate().find_map(|(i, a)| match flag(a).as_deref() {
         Some(v) if v.starts_with('=') => Some(v[1..].to_string()),
         Some("") => args.get(i + 1).cloned(),
         _ => None,

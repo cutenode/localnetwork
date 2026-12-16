@@ -38,6 +38,7 @@ import { BookingPerformers } from './services/booking-performers';
 import { BookingDetailsService } from './services/booking-details';
 import { BookingService } from './services/bookings';
 import { BugReportService } from './services/bug-reports';
+import { CityPoints } from './services/city-points';
 import { DjService } from './services/dj';
 import { DjListings } from './services/dj-listings';
 import { performerListingSource } from './services/performer-index';
@@ -426,7 +427,8 @@ export async function createApp(options: CreateAppOptions) {
 		db,
 		logger: logger.child({ component: 'geocode' }),
 		provider: config.geocoder,
-		userAgent
+		userAgent,
+		points: new CityPoints(core)
 	});
 
 	const backups = config.backup

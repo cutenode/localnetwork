@@ -21,7 +21,7 @@
       "items": {
         "type": "string"
       },
-      "description": "The account types it asks for (`[[accounts]]`)."
+      "description": "The account types it asks for (`accounts`)."
     },
     "account_types": {
       "type": "array",

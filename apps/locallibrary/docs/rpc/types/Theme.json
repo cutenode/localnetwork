@@ -20,5 +20,5 @@
     "title",
     "tokens"
   ],
-  "description": "`[[contributes.themes]]`: a theme's colours, by the names of [`theme::TOKENS`] as tables (`cues.hot =\n\"#28e214\"`, `ui = { accent = \"#ff8800\" }`), each `#rrggbb` (a gradient, `waveform.*`, a list\nof two or more). What it leaves out is the default's."
+  "description": "`contributes.themes`: a theme's colours, by the names of [`theme::TOKENS`] as objects\n(`\"cues\": { \"hot\": \"#28e214\" }`, `\"ui\": { \"accent\": \"#ff8800\" }`), each `#rrggbb` (a gradient,\n`waveform.*`, a list of two or more). What it leaves out is the default's."
 }

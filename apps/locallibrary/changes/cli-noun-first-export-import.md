@@ -18,6 +18,10 @@
   and `--replace`, and `--dry-run` for a plugin's format); `mix` keeps `--html` and `--open`.
   `profile document` is `profile export`. `plays export` takes a plugin's `--format` for a
   history list (by its name, path or id), as `library export` does.
+- `plays stats` and `provision` go by the drive every other command takes when given none: the
+  only mounted rekordbox drive, or the newest drive of the one library plugged in. `plays stats`
+  no longer needs one named, and `provision` writes the library plugged in before the store's
+  only one.
 - The sidecar's `export` is `library.export`, with the same params.
 - A plugin's `cli` place can't start with `export` or `import`: give it a noun first, like
   `playlist import`. A plugin whose id is `export` or `import` is left out, since its commands

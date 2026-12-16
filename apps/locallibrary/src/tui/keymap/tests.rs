@@ -422,6 +422,7 @@ fn reached(act: Act) -> Reached {
         | Act::PluginSettings(_)
         | Act::AccountSignIn(..)
         | Act::AccountSignOut(_)
+        | Act::ProfileSignOut
         | Act::PluginAccess(_)
         | Act::Review(_)
         | Act::Dismiss(_)

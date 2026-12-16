@@ -514,7 +514,8 @@ impl App {
             | Act::ProfileDocument
             | Act::ProfileWrite
             | Act::ProfileRounding
-            | Act::ProfileAccount => profile::perform(self, act),
+            | Act::ProfileAccount
+            | Act::ProfileSignOut => profile::perform(self, act),
             Act::MixOpen | Act::MixZoom | Act::MixExport | Act::MixReport => mix::perform(self, act),
         }
     }

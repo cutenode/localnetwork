@@ -26,7 +26,7 @@ pub(crate) const FEATURE: Feature = Feature {
 /// `check/run` (feature `checks`): what the check finds on the drive `context.drive`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct RunCheck {
-    /// One of the manifest's checks run `when = "check"`.
+    /// One of the manifest's checks run `"when": "check"`.
     pub check: String,
     /// The drive to check, and the plugin's settings.
     #[serde(default)]
@@ -37,7 +37,7 @@ pub struct RunCheck {
 /// drive `context.drive`. Its findings are shown with the plan's warnings.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PlanCheck {
-    /// One of the manifest's checks run `when = "apply"`.
+    /// One of the manifest's checks run `"when": "apply"`.
     pub check: String,
     /// The plan's (`edit`, a plugin's `<plugin>.<operation>`).
     pub operation: String,
@@ -87,7 +87,7 @@ impl Hook for RunCheck {
     }
 }
 
-/// For a guard: a check run `when = "apply"`.
+/// For a guard: a check run `"when": "apply"`.
 impl Hook for PlanCheck {
     const METHOD: &'static str = PLAN_CHECK;
     type Answer = Findings;
@@ -143,7 +143,7 @@ impl When {
     }
 }
 
-/// `[[contributes.checks]]`: names, titles, and when each runs.
+/// `contributes.checks`: names, titles, and when each runs.
 pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
     let (at, c) = ("contributes.checks", &m.contributes);
     unique_names(at, "name", c.checks.iter().map(|x| x.name.as_str()).enumerate())?;

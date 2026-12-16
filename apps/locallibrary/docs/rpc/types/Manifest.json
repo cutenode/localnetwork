@@ -1,6 +1,13 @@
 {
   "type": "object",
   "properties": {
+    "$schema": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The JSON Schema editors check it with (`manifest.schema.json`). Nothing else reads it."
+    },
     "id": {
       "type": "string",
       "description": "Lowercase letters, digits, `-` and `_`, starting with a letter."
@@ -15,14 +22,11 @@
     },
     "protocol": {
       "type": "string",
-      "description": "The protocol versions it speaks, as a semver requirement (`^0.2`)."
+      "description": "The protocol versions it speaks, as a semver requirement (`^0.3`)."
     },
     "capabilities": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/Capability"
-      },
-      "description": "What it may call back for (see [`Capability`]).",
+      "$ref": "#/$defs/Capabilities",
+      "description": "What it may call back for, each with why (see [`Capability`]).",
       "default": []
     },
     "accounts": {

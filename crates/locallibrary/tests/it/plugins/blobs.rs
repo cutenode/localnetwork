@@ -9,7 +9,7 @@ use super::*;
 
 /// The echo plugin, which may plan artwork.
 fn artist(options: Options) -> Fixture {
-    Fixture::new(|dir| vec![spec(dir, &granting(&["artwork:plan"]), &[])], options)
+    Fixture::new(|dir| vec![spec(dir, &with_capabilities(&["artwork:plan"]), &[])], options)
 }
 
 impl Fixture {

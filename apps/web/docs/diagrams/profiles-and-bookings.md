@@ -90,6 +90,9 @@ flowchart TD
   City["City search"] --> Places["/api/places, cached in SQLite"]
   Places --> Find
   Places --> Match
+  Places -- "a GeoNames city<br/>found the first time" --> Point["Root writes its point,<br/>computer.localnetwork.city"]
+  Point -. "distance to a DJ<br/>who names the city" .-> Search
+  Point -.-> Rank
   City -- "typed, not picked" --> Lookup["/djs looks it up once,<br/>same cache"]
   Lookup --> Search
   Search --> Dj["/@[handle] for a listed DJ"]
@@ -100,7 +103,7 @@ flowchart TD
   Dj --> Save["Save to the planner"]
 ```
 
-Source: [`src/routes/djs/+page.server.ts`](../../src/routes/djs/+page.server.ts), [`src/routes/match/+page.server.ts`](../../src/routes/match/+page.server.ts), [`src/lib/server/services/performers.ts`](../../src/lib/server/services/performers.ts), [`src/routes/@[handle]/+page.svelte`](../../src/routes/@[handle]/+page.svelte), [`src/lib/server/geocode.ts`](../../src/lib/server/geocode.ts), [`happyview/src/lib/directory.ts`](../../happyview/src/lib/directory.ts)
+Source: [`src/routes/djs/+page.server.ts`](../../src/routes/djs/+page.server.ts), [`src/routes/match/+page.server.ts`](../../src/routes/match/+page.server.ts), [`src/lib/server/services/performers.ts`](../../src/lib/server/services/performers.ts), [`src/routes/@[handle]/+page.svelte`](../../src/routes/@[handle]/+page.svelte), [`src/lib/server/geocode.ts`](../../src/lib/server/geocode.ts), [`src/lib/server/services/city-points.ts`](../../src/lib/server/services/city-points.ts), [`happyview/src/lib/directory.ts`](../../happyview/src/lib/directory.ts)
 
 ## Planner flow
 

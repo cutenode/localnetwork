@@ -11,7 +11,7 @@ use super::show::{self, MAX_DESCRIPTION, MAX_TAGS, Section};
 use super::*;
 
 /// The Mixcloud account plugin's manifest: the account type the plugin asks for.
-const MIXCLOUD_ACCOUNT: &str = include_str!("../../accounts/mixcloud-account/locallibrary-plugin.toml");
+const MIXCLOUD_ACCOUNT: &str = include_str!("../../accounts/mixcloud-account/locallibrary-plugin.json");
 
 fn set() -> PublishedSet {
     PublishedSet {

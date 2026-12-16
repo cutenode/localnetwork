@@ -34,7 +34,7 @@ const ISLES_COVER: &str = "https://i.discogs.com/aXNsZXM/rs:fit/g:sm/q:90/h:600/
 const GLUE_COVER: &str = "https://i.discogs.com/Z2x1ZQ/rs:fit/g:sm/q:90/h:600/w:600/UjExMDUwMDAx.jpeg";
 
 /// The account plugin's manifest, which provides the account type the plugin asks for.
-const ACCOUNT: &str = include_str!("../../accounts/discogs-account/locallibrary-plugin.toml");
+const ACCOUNT: &str = include_str!("../../accounts/discogs-account/locallibrary-plugin.json");
 
 /// As the host fails a request naming an account the plugin has no access to.
 const NO_ACCESS: &str = "it has no access to a discogs account";
@@ -308,7 +308,12 @@ fn the_manifest_is_a_built_in_provider_with_a_discogs_account() {
     manifest.validate(true).unwrap();
     let capabilities: Vec<String> = manifest.capabilities.iter().map(ToString::to_string).collect();
     assert_eq!(capabilities, ["library:read", "net:api.discogs.com", "net:i.discogs.com"]);
-    assert_eq!(manifest.net, [NetLimit { host: "api.discogs.com".into(), per_second: 1.0 }]);
+    let limit = NetLimit {
+        host: "api.discogs.com".into(),
+        per_second: 1.0,
+        reason: "Discogs allows 60 requests a minute from a signed-in account.".into(),
+    };
+    assert_eq!(manifest.net, [limit]);
     let covers = Provider { name: "covers".into(), title: SOURCE.into(), kind: ProviderKind::Artwork };
     let tags = Provider { name: "tags".into(), title: SOURCE.into(), kind: ProviderKind::Metadata };
     assert_eq!(manifest.contributes.providers, [covers, tags]);

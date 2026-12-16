@@ -9,13 +9,11 @@ use crate::support::{Env, Rpc};
 /// The echo manifest these tests register, granted every event, listening for `on`, and with a
 /// service, `beat`.
 fn listening(on: &[&str]) -> String {
-    let granted = echo().replace(
-        r#"capabilities = ["library:read", "library:plan""#,
-        r#"capabilities = ["library:read", "library:plan", "events:drives", "events:jobs", "events:plans""#,
-    );
-    let on: Vec<String> = on.iter().map(|e| format!("{e:?}")).collect();
-    let service = "[[contributes.services]]\nname = \"beat\"\ntitle = \"The beat\"\n";
-    format!("{granted}\n[[contributes.events]]\non = [{}]\n\n{service}", on.join(", "))
+    let asking = crate::manifests::asking_also(&echo(), &["events:drives", "events:jobs", "events:plans"]);
+    crate::manifests::edited(&asking, |m| {
+        m["contributes"]["events"] = serde_json::json!([{ "on": on }]);
+        m["contributes"]["services"] = serde_json::json!([{ "name": "beat", "title": "The beat" }]);
+    })
 }
 
 /// The payload of each `event` the plugin logged (`echo: event <name> <drive> <payload>`) of
@@ -100,8 +98,12 @@ fn the_sidecar_runs_services_and_sends_what_plugins_say() {
     assert_eq!(heard["operation"], json!({ "name": "playlist", "params": { "name": "job.finished" } }));
 }
 
-/// A service, `suggests`, suggesting each of the host's actions echo has contributions for.
-const SUGGESTS: &str = "\n[[contributes.services]]\nname = \"suggests\"\ntitle = \"Suggestions\"\n";
+/// `manifest` with a service, `suggests`, suggesting each of the host's actions echo has
+/// contributions for.
+fn suggesting(manifest: &str) -> String {
+    let service = serde_json::json!({ "name": "suggests", "title": "Suggestions" });
+    crate::manifests::adding(manifest, "/contributes/services", service)
+}
 
 /// The sidecar sends the host's actions a plugin suggests as its `plugin.notice` events'
 /// `action`, which a front end starts with the sidecar's own methods, filled in from it: what the
@@ -109,7 +111,7 @@ const SUGGESTS: &str = "\n[[contributes.services]]\nname = \"suggests\"\ntitle =
 #[test]
 fn the_sidecar_sends_the_actions_plugins_suggest() {
     let mut env = Env::new();
-    env.plugins(&[&(echo() + SUGGESTS)]);
+    env.plugins(&[&suggesting(&echo())]);
     env.demo("USB");
     let mut rpc = Rpc::start(env.command());
     rpc.call(1, "events.subscribe", json!({ "kinds": ["plugin"] }));
@@ -147,7 +149,7 @@ fn the_watch_agent_tells_plugins_and_keeps_their_suggestions() {
     use crate::support::play;
 
     let mut env = Env::new();
-    env.plugins(&[&(listening(&["drive.pulled"]) + SUGGESTS)]);
+    env.plugins(&[&suggesting(&listening(&["drive.pulled"]))]);
     let main = env.pulled("Main");
     // What the `suggests` service suggests its actions on.
     env.demo("USB");
@@ -193,7 +195,7 @@ fn prop_the_watch_agent_says_what_services_tell_the_user(tc: hegel::TestCase) {
     use hegel::generators as gs;
 
     let mut env = Env::new();
-    env.plugins(&[&(listening(&["drive.pulled"]) + SUGGESTS)]);
+    env.plugins(&[&suggesting(&listening(&["drive.pulled"]))]);
     env.pulled("Main");
     env.demo("USB");
     // Mostly printed for people with suggestions on, the case that says the most.

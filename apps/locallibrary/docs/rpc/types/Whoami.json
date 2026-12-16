@@ -19,5 +19,5 @@
     "subject",
     "name"
   ],
-  "description": "`whoami = { url = \"...\", subject = \"/sub\", name = \"/email\" }`: the endpoint the host gets with a\nnew access token, or keys just entered, and JSON pointers into its answer."
+  "description": "`\"whoami\": { \"url\": \"...\", \"subject\": \"/sub\", \"name\": \"/email\" }`: the endpoint the host gets with a\nnew access token, or keys just entered, and JSON pointers into its answer."
 }

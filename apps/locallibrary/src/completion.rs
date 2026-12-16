@@ -123,7 +123,7 @@ pub fn man(args: ManArgs, out: Output) -> Result<ExitCode> {
 
 /// What an argument takes, for completing it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Takes {
+pub(crate) enum Takes {
     /// A drive, or a library (its lead clone).
     Drive,
     /// One particular drive: a library's name isn't taken (see [`is_drive_only`]).
@@ -142,7 +142,7 @@ enum Takes {
     Session,
 }
 
-fn takes(a: &Arg) -> Option<Takes> {
+pub(crate) fn takes(a: &Arg) -> Option<Takes> {
     if !a.get_action().takes_values() {
         return None;
     }

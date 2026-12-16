@@ -51,7 +51,7 @@ pub fn edits() -> impl Iterator<Item = Act> {
 }
 
 /// `act`'s id, which never changes once released (see `ids.txt`). None: it can't be bound (a
-/// fixed key, an act that carries what it's for, a look, or a plugin's list item).
+/// fixed key, an act that carries what it's for, a look, or a list item).
 pub fn id(act: Act) -> Option<Cow<'static, str>> {
     let s = |id: &'static str| Some(Cow::Borrowed(id));
     match act {
@@ -201,7 +201,8 @@ pub fn id(act: Act) -> Option<Cow<'static, str>> {
         | Act::End(_)
         | Act::CrateMove(_)
         | Act::Change(_) => None,
-        // What carries a value found at runtime, a look, or a plugin's list item.
+        // What carries a value found at runtime, a look, a plugin's list item, or what's listed only
+        // now and then (signing out near a session's end).
         Act::Bands(_)
         | Act::KeyNotation(_)
         | Act::KeyPalette(_)
@@ -214,6 +215,7 @@ pub fn id(act: Act) -> Option<Cow<'static, str>> {
         | Act::Hints(_)
         | Act::HelpHint(_)
         | Act::AccountSignOut(_)
+        | Act::ProfileSignOut
         | Act::Review(_)
         | Act::Dismiss(_)
         | Act::Fix(_)

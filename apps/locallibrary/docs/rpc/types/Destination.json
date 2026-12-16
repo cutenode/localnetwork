@@ -19,5 +19,5 @@
     "title",
     "kind"
   ],
-  "description": "`[[contributes.destinations]]`: somewhere the user copies their store to (`store`), or\npublishes sets at (`set`)."
+  "description": "`contributes.destinations`: somewhere the user copies their store to (`store`), or\npublishes sets at (`set`)."
 }

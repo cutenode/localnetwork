@@ -123,6 +123,15 @@ fn history_stats_export_and_diff() {
     let v = env.json(&["plays", "stats", path(&a)]);
     assert_eq!(v["tracks"], 2);
     assert_eq!(v["history_lists"], 0);
+    // With none named, the stats are of the drive every command takes: the only one mounted.
+    let volumes = env.root.join("volumes");
+    let mounted = dj_drive(&volumes, "Mounted");
+    let stats = |args: &[&str]| {
+        let out = crate::locallibrary(&env.root.join("store"), &[&volumes]).arg("--json").args(args).output().unwrap();
+        serde_json::from_slice::<Value>(&out.stdout).unwrap()
+    };
+    assert_eq!(stats(&["plays", "stats"]), stats(&["plays", "stats", path(&mounted)]));
+    assert_eq!(stats(&["plays", "stats"])["tracks"], 2);
 
     let v = env.json(&["playlist", "export", path(&a), "Set", "-o", path(&env.root.join("set.csv"))]);
     assert_eq!(v["report"]["format"], "csv");

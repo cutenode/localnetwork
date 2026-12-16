@@ -145,7 +145,7 @@ repo := [
 	{"path": "lexicons/network.json", "contents": {"version": 2, "lexicons": ["community.lexicon.calendar.event"]}},
 	{"path": "/scratch/reads.json", "contents": {"reads": [
 		{"from": "crates/x/src/lib.rs", "path": "lexicons/computer/localnetwork/dj/set.json"},
-		{"from": "apps/locallibrary/src/plugins.rs", "path": "plugins/p/locallibrary-plugin.toml"},
+		{"from": "apps/locallibrary/src/plugins.rs", "path": "plugins/p/locallibrary-plugin.json"},
 		{"from": "crates/x/tests/lexicons.rs", "path": "lexicons/"},
 	]}},
 	{"path": "/scratch/harden.json", "contents": {"harden": [

@@ -27,13 +27,14 @@ fn asking_once() -> &'static Path {
     DIR.get_or_init(|| {
         let dir = tempfile::tempdir().unwrap();
         echo_plugin(dir.path());
-        let file = dir.path().join("echo.toml");
-        let required = r#"x-from = "selection.tracks" } }, required = ["name"] }"#;
-        let manifest = std::fs::read_to_string(&file).unwrap();
-        assert!(manifest.contains(required));
-        let more = "\n[[contributes.providers]]\nname = \"found\"\ntitle = \"Found\"\nkind = \"metadata\"\n\n\
-                    [[contributes.settings]]\nkey = \"answer\"\ntitle = \"Answer\"\ntype = \"string\"\n";
-        std::fs::write(&file, manifest.replace(required, r#"x-from = "selection.tracks" } } }"#) + more).unwrap();
+        crate::tui::app::testing::edit_echo(dir.path(), |m| {
+            let params = m["contributes"]["operations"][0]["params"].as_object_mut().unwrap();
+            assert!(params.remove("required").is_some(), "the operation requires its name");
+            let found = serde_json::json!({ "name": "found", "title": "Found", "kind": "metadata" });
+            m["contributes"]["providers"].as_array_mut().unwrap().push(found);
+            let answer = serde_json::json!({ "key": "answer", "title": "Answer", "type": "string" });
+            m["contributes"]["settings"].as_array_mut().unwrap().push(answer);
+        });
         mounted(dir.path());
         dir
     })
