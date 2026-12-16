@@ -1,5 +1,5 @@
 import { type DjSet, setName, setPlace } from '#lib/dj.ts';
-import type { EventSummary, ListedEvent } from '#lib/events.ts';
+import type { EventPageView, EventSummary, ListedEvent } from '#lib/events.ts';
 import { formatShowDate, placeLabel, pluralize, profileHref, setHref } from '#lib/format.ts';
 import { type PageImage, type PageMeta, SITE_NAME } from '#lib/meta.ts';
 import { SERVED } from '#lib/og/style.ts';
@@ -7,6 +7,7 @@ import { bareMbid } from '#lib/supports.ts';
 import type { AccountView, PerformerTeam, ProfileView } from '#lib/types.ts';
 import { type PageRecords, recordTags } from './meta-records';
 import { isDrawable } from './og/drawable';
+import { eventCard } from './og/event-card';
 import { cardPaths } from './og/paths';
 import { setCard } from './og/set-card';
 import { partyCard, venueCard } from './og/space-cards';
@@ -325,4 +326,40 @@ export function partyMeta(
 					: undefined,
 		noindex: !party.publishedAt
 	});
+}
+
+/**
+ * An event's page at `path`, with its card (its cover, night, place and lineup) while it's listed: published and
+ * public. A draft or a private event, which only some see, has neither a card nor a place in search.
+ */
+export function eventMeta(
+	publicUrl: string,
+	party: Pick<PartyView, 'skey' | 'basics'>,
+	event: EventPageView,
+	{ path, isListed }: { path: string; isListed: boolean }
+): PageMeta {
+	const drawn = isListed && isDrawable(event.name) ? eventCard(party.basics.name, event) : null;
+
+	return pageMeta(publicUrl, {
+		title: event.name,
+		description: event.description ?? `${event.name}, a night by ${party.basics.name}.`,
+		path,
+		image: drawn ? card(cardPaths.event(party.skey, event.rkey, drawn.version), eventAlt(drawn.props)) : undefined,
+		noindex: !isListed
+	});
+}
+
+/** What an event's card says: "Winter Opening by Night Shift, Sat 5 Dec at Tresor, Berlin, with Ada, Kiln and 2 more". */
+function eventAlt({
+	name,
+	party,
+	night,
+	place,
+	cancelled,
+	lineup
+}: NonNullable<ReturnType<typeof eventCard>>['props']) {
+	const names = lineup.length > 3 ? [...lineup.slice(0, 2), `${lineup.length - 2} more`] : lineup;
+	const playing = names.length ? `, with ${new Intl.ListFormat('en').format(names)}` : '';
+
+	return `${name} by ${party}, ${cancelled ? 'cancelled, ' : ''}${night}${place ? ` at ${place}` : ''}${playing}`;
 }

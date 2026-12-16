@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { EventCardProps } from '#lib/og/cards/EventCard.svelte';
 import type { SetCardProps } from '#lib/og/cards/SetCard.svelte';
 import type { SpaceCardProps } from '#lib/og/cards/SpaceCard.svelte';
 import type { PerformerTeam } from '#lib/types.ts';
@@ -12,7 +13,10 @@ const performerBase = (ref: PerformerTeam['ref']) => `/og/dj/${ref.did}`;
  * a new address.
  */
 export const versionOf = (shown: {
-	props: Omit<SetCardProps, 'avatar'> | Omit<SpaceCardProps, 'picture'>;
+	props:
+		| Omit<SetCardProps, 'avatar'>
+		| Omit<SpaceCardProps, 'picture'>
+		| (Omit<EventCardProps, 'cover' | 'lineup'> & { lineup: string[] });
 	avatar?: string | null;
 }) => createHash('sha256').update(JSON.stringify(shown)).digest('hex').slice(0, 24);
 
@@ -34,6 +38,8 @@ export const cardPaths = {
 	/** A venue's and a party's cards draw their events too, so a hash of what they show names them (space-cards.ts). */
 	venue: (key: string, version: string) => `/og/venue/${key}/${version}.png`,
 	party: (key: string, version: string) => `/og/party/${key}/${version}.png`,
+	/** An event's, under its party's key as its page is, named by a hash of what it shows (event-card.ts). */
+	event: (key: string, rkey: string, version: string) => `/og/party/${key}/${rkey}/${version}.png`,
 	artist: (mbid: string) => `/og/artist/${mbid}.png`,
 	site: '/og/site.png'
 };

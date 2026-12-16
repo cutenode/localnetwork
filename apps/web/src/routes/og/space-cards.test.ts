@@ -2,6 +2,8 @@ import { type HttpError, isHttpError, isRedirect, type Redirect } from '@sveltej
 import { imageSize } from 'image-size';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { defaultCover, groundOf } from '#lib/cover/render.ts';
+import EventCard from '#lib/og/cards/EventCard.svelte';
 import SpaceCard from '#lib/og/cards/SpaceCard.svelte';
 import { CARD, SERVED } from '#lib/og/style.ts';
 import { parseSpaceRecordUri, parseSpaceUri } from '#lib/server/atproto/spaces.ts';
@@ -9,12 +11,14 @@ import { silentLogger } from '#lib/server/logger.ts';
 import { coverImage, performerAvatar } from '#lib/server/og/cards.ts';
 import { MAX_CARD_BYTES, renderCard } from '#lib/server/og/render.ts';
 import { cards } from '#lib/server/og/serve.ts';
+import { performerUri } from '#lib/server/performer-uri.ts';
 import type { EventInput } from '#lib/server/services/events.ts';
 import type { VenueView } from '#lib/server/services/venues.ts';
 import { createTestServices, ROOT } from '#lib/server/testing/core.ts';
 import { flagsOff } from '#lib/testing/flags.ts';
 import type { Flags } from '#lib/types.ts';
 import { GET as partyCard } from './party/[key]/[version].png/+server.ts';
+import { GET as eventCard } from './party/[key]/[rkey]/[version].png/+server.ts';
 import { GET as venueCard } from './venue/[key]/[version].png/+server.ts';
 
 /** What a route answers: a response, or the HTTP error or redirect it throws. */
@@ -24,7 +28,11 @@ const ADMIN = 'did:plc:admin';
 
 const HOST = 'did:plc:host';
 
+const DJ = 'did:plc:dj';
+
 const IMMUTABLE = 'public, max-age=31536000, immutable';
+
+const DAILY = 'public, max-age=86400';
 
 const PARTIAL = 'public, max-age=600';
 
@@ -113,7 +121,7 @@ beforeEach(async () => {
 	vi.setSystemTime(new Date('2026-11-13T12:00:00Z'));
 	// Spaces made under a stopped clock can have the keys an earlier test's had, so its cards aren't kept for this one.
 	cards.cache.clear();
-	t = await createTestServices({ admins: [ADMIN] });
+	t = await createTestServices({ admins: [ADMIN], capable: [DJ] });
 	party = await t.parties.start(await t.viewer(HOST), {
 		basics: { name: 'Night Shift' },
 		avatar: { upload: { bytes: await photo(300), mimeType: 'image/jpeg' } },
@@ -206,18 +214,122 @@ describe("a party's", () => {
 	});
 });
 
-it("sends a venue's and a party's card to the site's while pauseOgCards is on", async () => {
-	await make();
+describe("an event's", () => {
+	/** The lineup: an act, a DJ with a picture, a DJ with no profile here, and one not on the site yet. */
+	const lineup = async () => {
+		await t.turnOn(HOST, 'performer');
+		const host = await t.viewer(HOST);
+		const act = await t.sharedSpaces.createAct(host, { form: 'duo', basics: { name: 'Crew' } });
+		const { dj } = await t.unclaimedDjs.add(host, party, { name: 'DJ Ada', links: [] });
+
+		await t.accounts.recordLogin({
+			did: DJ,
+			handle: 'dj.test',
+			pdsUrl: null,
+			grantedScope: '',
+			spacesCapable: false,
+			publicWrites: false
+		});
+		await t.profiles.save(await t.viewer(DJ), {
+			basics: { name: 'Neon Tide' },
+			avatar: { upload: { bytes: await photo(200), mimeType: 'image/jpeg' } },
+			swap: null
+		});
+
+		return [
+			{ performer: performerUri(ROOT, { kind: 'act', skey: parseSpaceUri(act)!.skey }) },
+			{ performer: performerUri(ROOT, { kind: 'dj', did: DJ }) },
+			{ performer: performerUri(ROOT, { kind: 'dj', did: 'did:plc:quiet' }) },
+			{ performer: dj.uri }
+		];
+	};
+
+	/** The card as it should be drawn for event `rkey`, with the DJ's picture or without. */
+	const expected = async (rkey: string, withPicture: boolean) => {
+		const profile = (await t.profiles.get(DJ))!;
+
+		const picture =
+			withPicture &&
+			(await performerAvatar(
+				t.core,
+				{ repo: DJ, basics: profile.record.basics },
+				52,
+				{ partial: false },
+				silentLogger
+			));
+
+		return renderCard(EventCard, {
+			name: 'Winter Opening',
+			party: 'Night Shift',
+			night: 'Sat 5 Dec',
+			place: 'Tresor, Berlin',
+			cancelled: false,
+			cover: { src: await coverImage(rkey, CARD.width, CARD.height), ground: groundOf(defaultCover(rkey)) },
+			lineup: [
+				{ name: 'Crew', avatar: null },
+				{ name: '@dj.test', avatar: picture || null },
+				{ name: 'did:plc:quiet', avatar: null },
+				{ name: 'DJ Ada', avatar: null }
+			]
+		});
+	};
+
+	it('draws its cover, night, party, place and lineup with their pictures, kept a day at a hash of them', async () => {
+		const rkey = await make({ lineup: await lineup() });
+		const { location, version } = await current(eventCard, { key, rkey });
+
+		expect(location).toMatch(new RegExp(`^/og/party/${key}/${rkey}/[0-9a-f]{24}\\.png$`));
+		const { png, cacheControl } = await card(await get(eventCard, { key, rkey, version }));
+
+		expect(cacheControl).toBe(DAILY);
+		expect(png).toEqual(await expected(rkey, true));
+	});
+
+	it("leaves off the picture of a DJ whose account isn't active, and one that doesn't load, kept ten minutes", async () => {
+		const rkey = await make({ lineup: await lineup() });
+		const { version } = await current(eventCard, { key, rkey });
+		const unloaded = await card(await get(eventCard, { key, rkey, version }, { core: noBlobs() }));
+
+		expect(unloaded.cacheControl).toBe(PARTIAL);
+		expect(unloaded.png).toEqual(await expected(rkey, false));
+
+		cards.cache.clear();
+		t.accountStatus.set(DJ, 'deactivated');
+		const inactive = await card(await get(eventCard, { key, rkey, version }));
+
+		expect(inactive.cacheControl).toBe(DAILY);
+		expect(inactive.png).toEqual(await expected(rkey, false));
+	});
+
+	it("is a 404 for a private event, a draft, one that isn't there, and while spacePages is off", async () => {
+		const answers = async (flags: Partial<Flags> = {}) =>
+			Promise.all(
+				[await make({ audience: 'private' }), await make({ publish: false }), '3lfmissing'].map(
+					async (rkey) => (await get(eventCard, { key, rkey, version: 'old' }, { flags })).status
+				)
+			);
+
+		expect(await answers()).toEqual([404, 404, 404]);
+		expect(
+			(await get(eventCard, { key, rkey: await make(), version: 'old' }, { flags: { spacePages: false } })).status
+		).toBe(404);
+	});
+});
+
+it("sends a venue's, a party's and an event's card to the site's while pauseOgCards is on", async () => {
+	const rkey = await make();
 	const paused = { flags: { pauseOgCards: true } };
 
 	const sent = await Promise.all([
 		current(venueCard, { key: venue.skey }).then(({ version }) => get(venueCard, { key: venue.skey, version }, paused)),
-		current(partyCard, { key }).then(({ version }) => get(partyCard, { key, version }, paused))
+		current(partyCard, { key }).then(({ version }) => get(partyCard, { key, version }, paused)),
+		current(eventCard, { key, rkey }).then(({ version }) => get(eventCard, { key, rkey, version }, paused))
 	]);
 
 	expect(
 		sent.map((outcome) => [outcome.status, outcome instanceof Response && outcome.headers.get('location')])
 	).toEqual([
+		[302, '/og/site.png'],
 		[302, '/og/site.png'],
 		[302, '/og/site.png']
 	]);

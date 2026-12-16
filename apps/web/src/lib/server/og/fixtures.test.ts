@@ -1,9 +1,12 @@
 import { imageSize } from 'image-size';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
+import { defaultCover, groundOf } from '#lib/cover/render.ts';
 import ArtistCard from '#lib/og/cards/ArtistCard.svelte';
+import EventCard from '#lib/og/cards/EventCard.svelte';
 import {
 	avatar,
+	event,
 	longName,
 	nextGig,
 	party,
@@ -91,6 +94,18 @@ const CARDS: [name: string, draw: () => Promise<Png>][] = [
 		'a party with nothing coming up and no picture',
 		() => renderCard(SpaceCard, { ...party, picture: null, nights: [] })
 	],
+	[
+		'an event over its generated cover',
+		async () =>
+			renderCard(EventCard, {
+				...event,
+				cover: {
+					src: await coverImage('3lfevent', CARD.width, CARD.height),
+					ground: groundOf(defaultCover('3lfevent'))
+				}
+			})
+	],
+	['a cancelled event with a long name', () => renderCard(EventCard, { ...event, name: longName, cancelled: true })],
 	['the site', () => renderCard(SiteCard, {})],
 	...Object.entries(scripts).map(([script, name]): [string, () => Promise<Png>] => [
 		`a performer named in ${script}`,
@@ -103,6 +118,10 @@ const CARDS: [name: string, draw: () => Promise<Png>][] = [
 	...Object.entries(scripts).map(([script, name]): [string, () => Promise<Png>] => [
 		`a venue named in ${script}`,
 		() => renderCard(SpaceCard, { ...venue, name })
+	]),
+	...Object.entries(scripts).map(([script, name]): [string, () => Promise<Png>] => [
+		`an event named in ${script}`,
+		() => renderCard(EventCard, { ...event, name })
 	])
 ];
 

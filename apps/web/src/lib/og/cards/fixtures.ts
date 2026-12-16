@@ -1,4 +1,5 @@
 import { sampleReport } from '#lib/mix/sample.ts';
+import type { EventCardProps } from './EventCard.svelte';
 import type { PerformerCardProps } from './PerformerCard.svelte';
 import type { SetCardProps } from './SetCard.svelte';
 import type { SpaceCardProps } from './SpaceCard.svelte';
@@ -87,5 +88,22 @@ export const party: SpaceCardProps = {
 	nights: [
 		{ night: 'Sat 14 Nov', name: 'Tidal Hours: Winter', with: 'Halle Nord' },
 		{ night: 'Sat 12 Dec', name: 'Tidal Hours: Solstice', with: 'Tresor' }
+	]
+};
+
+/** An event as its card shows it, over a flat stand-in for its generated cover. */
+export const event: EventCardProps = {
+	name: 'Tidal Hours: Winter',
+	party: 'Tidal Hours',
+	night: 'Sat 14 Nov',
+	place: 'Halle Nord, Berlin',
+	cancelled: false,
+	cover: { src: picture(1200, 630, '#14061f', '#f852c9'), ground: '#14061f' },
+	lineup: [
+		{ name: 'Neon Tide', avatar },
+		{ name: 'Mira Okonkwo', avatar: null },
+		{ name: 'Ferrule', avatar: picture(360, 360, '#3cc850', '#3060f0') },
+		{ name: 'Kiln', avatar: null },
+		{ name: 'Selector Sam', avatar: null }
 	]
 };
