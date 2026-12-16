@@ -151,6 +151,8 @@ describe("a mix's link-preview clip", () => {
 		await clips.idle();
 
 		expect(await clips.stored(clipPaths.mix({ kind: 'dj', did: DJ }, 1, (await profile()).cid))).toBe(false);
+		// Not even tried.
+		expect(warnings).toEqual([]);
 	});
 
 	it("is a 404 for a mix that isn't there or has no tracklist, a DJ who isn't, and an account that isn't active", async () => {
