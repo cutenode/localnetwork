@@ -36,10 +36,11 @@ const CACHE_BYTES = 32 * 1024 * 1024;
 const RENDERS = 2;
 
 /**
- * Cards that may wait their turn. The slowest takes about 0.7 s (one over a camera photo, mostly resvg drawing it), so
- * this is several seconds' wait.
+ * Cards that may wait their turn, so the last waits about 4.5 s, within the "few seconds" Meta's crawler gives a card.
+ * The slowest card took 0.67 s, and 0.77 s cold (one over a grainy camera photo, mostly resvg drawing it), and resvg
+ * draws one at a time on the event loop: 6 × 0.75 s. The rest are turned away to come back after RETRY_AFTER.
  */
-const WAITING = 16;
+const WAITING = 6;
 
 /** How long a turned-away crawler is asked to wait, in seconds. */
 const RETRY_AFTER = 5;

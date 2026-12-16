@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { silentLogger } from '../logger';
 import type { Png } from './render';
-import { createCardServer, type Drawing, sendToSiteCard } from './serve';
+import { cards, createCardServer, type Drawing, sendToSiteCard } from './serve';
 
 /** A card of `bytes` bytes. */
 const png = (bytes: number): Png => new Uint8Array(bytes);
@@ -74,6 +74,19 @@ describe('the card server', () => {
 		expect((await waiting).status).toBe(200);
 		// With room again, the turned-away card is drawn.
 		expect((await server.respond(silentLogger, '/turned-away', async () => png(10))).status).toBe(200);
+	});
+
+	it("lets the app's cards wait behind two drawing and six waiting, and turns the seventh waiter away", async () => {
+		const first = held();
+		const paths = Array.from({ length: 8 }, (_, n) => `/queued/${n}`);
+		const queued = paths.map((path) => cards.respond(silentLogger, path, first.draw));
+
+		const seventh = cards.respond(silentLogger, '/queued/seventh', async () => png(10));
+
+		first.finish();
+		expect((await Promise.all(queued)).map((answer) => answer.status)).toEqual(paths.map(() => 200));
+		expect((await seventh).status).toBe(503);
+		expect((await seventh).headers.get('retry-after')).toBe('5');
 	});
 
 	it('keeps a card drawn without a picture for ten minutes, here and by whoever fetched it', async () => {
