@@ -23,8 +23,8 @@
 #
 # oxc's packages (oxlint, oxfmt, oxc-parser and the rest) are the exception to the month: the `oxc`
 # group checks them daily and puts them in one pull request, and the `dependencies` group ignores
-# them. Its cooldown is 3 days, the age pnpm-workspace.yaml's minimumReleaseAge needs before pnpm
-# installs a release. It updates package.json too, since the apps pin oxlint to an exact version.
+# them. It keeps the week-long cooldown, and it updates package.json too, since the apps pin oxlint
+# to an exact version.
 version: 2
 multi-ecosystem-groups:
   dependencies:
@@ -85,7 +85,7 @@ updates:
     multi-ecosystem-group: oxc
     patterns: ["oxc*", "@oxc-*/*", "oxlint*", "@oxlint/*", "oxfmt*"]
     cooldown:
-      default-days: 3
+      default-days: 7
     versioning-strategy: increase
   - package-ecosystem: docker
     directory: /apps/web
