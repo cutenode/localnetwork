@@ -193,6 +193,16 @@ describe('serviceDidFor', () => {
 		expect(serviceDidFor('https://ln.example')).toBe('did:web:ln.example');
 		expect(serviceDidFor('https://ln.example:8443')).toBe('did:web:ln.example%3A8443');
 	});
+
+	it("names a group host by its address as written, as group-host's own config does", () => {
+		const host = (url: string) => serviceDidFor(url, { localhostLoopback: false });
+
+		expect(host('https://groups.example')).toBe('did:web:groups.example');
+		expect(host('http://localhost:2584')).toBe('did:web:localhost%3A2584');
+		expect(host('http://127.0.0.1:2584')).toBe('did:web:127.0.0.1%3A2584');
+		// group-host won't start at an IPv6 address (atproto's did::web takes a hostname), so this only has to be one did:web.
+		expect(host('http://[::1]:2583')).toBe('did:web:%5B%3A%3A1%5D%3A2583');
+	});
 });
 
 describe('getConfig', () => {
