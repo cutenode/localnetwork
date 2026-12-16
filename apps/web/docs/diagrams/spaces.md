@@ -78,9 +78,10 @@ flowchart LR
   Reads -- "the root's own records: grants,<br/>people, opening records" --> R3["Root session: listSpaceRecords,<br/>getSpaceRecord"]
   Reads -- "who's in a space" --> R4["Root session: listMembers"]
   Reads -- "planners" --> R5["The person's OAuth session"]
+  Reads -- "a group's members, roles and<br/>capability sets" --> R6["getRecord with a credential from<br/>the group's shared session"]
 ```
 
-Source: [`src/lib/server/app.ts`](../../src/lib/server/app.ts), [`src/lib/server/atproto/credentials.ts`](../../src/lib/server/atproto/credentials.ts), [`src/lib/server/services/epk.ts`](../../src/lib/server/services/epk.ts), [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts), [`src/lib/server/services/manager-spaces.ts`](../../src/lib/server/services/manager-spaces.ts), [`src/lib/server/services/planner.ts`](../../src/lib/server/services/planner.ts)
+Source: [`src/lib/server/app.ts`](../../src/lib/server/app.ts), [`src/lib/server/atproto/credentials.ts`](../../src/lib/server/atproto/credentials.ts), [`src/lib/server/services/epk.ts`](../../src/lib/server/services/epk.ts), [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts), [`src/lib/server/services/manager-spaces.ts`](../../src/lib/server/services/manager-spaces.ts), [`src/lib/server/services/planner.ts`](../../src/lib/server/services/planner.ts), [`src/lib/server/groups/sessions.ts`](../../src/lib/server/groups/sessions.ts)
 
 ## Space sync pass
 
