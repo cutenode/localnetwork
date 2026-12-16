@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { expect, within } from 'storybook/test';
 	import { showFormDefaults } from '#lib/shows.ts';
 	import type { PerformerLink, Viewer } from '#lib/types.ts';

@@ -1,16 +1,20 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { PAGE_META } from '#lib/testing/page-meta.ts';
 	import { neonProfile } from '#lib/testing/profiles.ts';
 	import { phone } from '#lib/testing/viewports.ts';
 	import Layout from '../+layout.svelte';
 	import type { PageData } from './$types';
 	import DjsPage from './+page.svelte';
+	import { page } from '$app/state';
 
 	/** The live Find DJs page in the real layout: its title with the description under it, over the filters and results. */
 	const { Story } = defineMeta({
 		title: 'Pages/Find DJs',
-		parameters: { layout: 'fullscreen', sveltekit_experimental: { state: { page: { url: new URL('https://localnetwork.computer/djs') } } } }
+		parameters: { layout: 'fullscreen' },
+		beforeEach() {
+			page.url = new URL('https://localnetwork.computer/djs');
+		}
 	});
 
 	const layout = { viewer: null, pendingRequests: 0, meta: PAGE_META };

@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import type { LocallibraryStatus } from '#lib/dj.ts';
 	import { phone } from '#lib/testing/viewports.ts';
 	import LocallibraryCard from './LocallibraryCard.svelte';

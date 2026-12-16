@@ -30,7 +30,7 @@
 - [ ] The READMEs, `docs/` and `--help` still say what the code does (`apps/locallibrary/docs/rpc/` too, for a sidecar change)
 - [ ] Mermaid diagrams whose `Source:` files changed still match the code (or a Diagrams checked row below says why)
 
-<!-- One row per value. Issue: "Fixes LOC-123" or "Fixes #123" closes it when this merges, and "Part of LOC-123" links it without closing it. The PR issue check needs one. Diagrams checked: "<file>#<heading>: <why>" for each diagram the drift check lists that still holds. Budget raise: "<metric> +<amount>: <why>", for a raise added after CI measured the head. -->
+<!-- One row per value. Issue: "Fixes LOC-123" or "Fixes #123" closes it when this merges, and "Part of LOC-123" links it without closing it. The PR issue check needs one. Diagrams checked: "<file>#<heading>: <why>" for each diagram the drift check lists that still holds. Budget raise: "<metric> +<amount>: <why>", for a raise added after CI measured the head. A workflow adds and updates the other rows. -->
 
 <details><summary>Checks and links</summary>
 
