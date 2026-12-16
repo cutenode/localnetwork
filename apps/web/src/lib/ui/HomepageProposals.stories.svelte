@@ -1,10 +1,10 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { clock, colors } from '#lib/mix/report.ts';
 	import { sampleReport } from '#lib/mix/sample.ts';
 	import { locallibrary } from '#lib/tools/locallibrary.ts';
 	import { localtoolbox } from '#lib/tools/localtoolbox.ts';
-	import type { ShowRecord } from '#lib/types.ts';
+	import type { ShowEvent, ShowRecord } from '#lib/types.ts';
 	import Button from './Button.svelte';
 	import Card from './Card.svelte';
 	import { onColour } from './contrast.ts';
@@ -66,27 +66,30 @@
 
 	const event = (rkey: string) => ({ uri: `at://did:plc:neon/community.lexicon.calendar.event/${rkey}`, cid: 'bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm' });
 
-	/** Upcoming shows as their computer.localnetwork.show records, with the name each DJ's card shows. */
-	const shows: { name: string; slug: string; record: ShowRecord }[] = [
+	/** Upcoming shows: each computer.localnetwork.show record, the calendar event it points at, and the name each DJ's card shows. */
+	const shows: { name: string; slug: string; record: ShowRecord; event: ShowEvent }[] = [
 		{
 			name: 'Neon Tide',
 			slug: 'neon-tide',
-			record: { performer: dj('neon-tide'), event: event('3m2tidal'), name: 'Tidal Hours', startsAt: '2026-10-16T23:00:00+02:00', endsAt: '2026-10-17T06:00:00+02:00', venue: 'Halle Nord', location: { city: 'Berlin', region: 'Berlin', country: 'DE', latE6: 52536000, lngE6: 13370000 }, tickets: 'https://tickets.example/tidal-hours', createdAt: '2026-10-01T12:00:00Z' }
+			record: { performer: dj('neon-tide'), event: event('3m2tidal'), createdAt: '2026-10-01T12:00:00Z' },
+			event: { name: 'Tidal Hours', startsAt: '2026-10-16T23:00:00+02:00', endsAt: '2026-10-17T06:00:00+02:00', venue: 'Halle Nord', location: { city: 'Berlin', region: 'Berlin', country: 'DE', latE6: 52536000, lngE6: 13370000 }, tickets: 'https://tickets.example/tidal-hours' }
 		},
 		{
 			name: 'Saffron Social',
 			slug: 'saffron-social',
-			record: { performer: dj('saffron-social'), event: event('3m2roof'), name: 'Saffron Social on the roof', startsAt: '2026-10-17T15:00:00+02:00', endsAt: '2026-10-17T22:00:00+02:00', venue: 'Klunkerkranich', location: { city: 'Berlin', region: 'Berlin', country: 'DE', latE6: 52481300, lngE6: 13432200 }, createdAt: '2026-10-02T12:00:00Z' }
+			record: { performer: dj('saffron-social'), event: event('3m2roof'), createdAt: '2026-10-02T12:00:00Z' },
+			event: { name: 'Saffron Social on the roof', startsAt: '2026-10-17T15:00:00+02:00', endsAt: '2026-10-17T22:00:00+02:00', venue: 'Klunkerkranich', location: { city: 'Berlin', region: 'Berlin', country: 'DE', latE6: 52481300, lngE6: 13432200 } }
 		},
 		{
 			name: 'Lowkey Lagos',
 			slug: 'lowkey-lagos',
-			record: { performer: dj('lowkey-lagos'), event: event('3m2arches'), name: 'Lowkey Lagos presents', startsAt: '2026-10-17T22:00:00+01:00', endsAt: '2026-10-18T04:00:00+01:00', venue: 'Arches Yard', location: { city: 'London', country: 'GB' }, createdAt: '2026-10-03T12:00:00Z' }
+			record: { performer: dj('lowkey-lagos'), event: event('3m2arches'), createdAt: '2026-10-03T12:00:00Z' },
+			event: { name: 'Lowkey Lagos presents', startsAt: '2026-10-17T22:00:00+01:00', endsAt: '2026-10-18T04:00:00+01:00', venue: 'Arches Yard', location: { city: 'London', country: 'GB' } }
 		}
 	];
 
 	/** The venue's clock: a show's times carry its UTC offset, so their first characters read as local time. */
-	const hours = (record: ShowRecord) => (record.endsAt ? `${record.startsAt.slice(11, 16)} to ${record.endsAt.slice(11, 16)}` : `${record.startsAt.slice(11, 16)} till late`);
+	const hours = (night: ShowEvent) => (night.endsAt ? `${night.startsAt.slice(11, 16)} to ${night.endsAt.slice(11, 16)}` : `${night.startsAt.slice(11, 16)} till late`);
 
 	const record = JSON.stringify(shows[0].record, null, 2);
 
@@ -212,7 +215,7 @@
 	</Section>
 </Story>
 
-<!-- Upcoming shows on the homepage, from computer.localnetwork.show records. They're listed at /shows today, but not on the homepage. -->
+<!-- Upcoming shows on the homepage, from computer.localnetwork.show records and their calendar events. They're listed at /shows today, but not on the homepage. -->
 <Story name="Shows" asChild>
 	<Section labelledby="shows-title">
 		<div class="flex flex-wrap gap-8 sm:gap-14">
@@ -227,13 +230,13 @@
 					<a href="/shows" class="text-small font-semibold text-accent no-underline">All shows →</a>
 				</div>
 				<ol class="flex flex-col gap-2.5">
-					{#each shows as show (show.record.name)}
+					{#each shows as show (show.event.name)}
 						<Card as="li" padding="sm" class="flex items-start gap-x-4 sm:flex-wrap sm:items-center sm:gap-x-5 sm:gap-y-3">
-							<DateBlock date={show.record.startsAt.slice(0, 10)} />
+							<DateBlock date={show.event.startsAt.slice(0, 10)} />
 							<div class="flex min-w-0 flex-[1_1_14rem] flex-col gap-2">
 								<div>
-									<p class="text-lede font-semibold">{show.record.name}</p>
-									<p class="text-small text-muted">{show.record.venue}, {show.record.location.city} · {hours(show.record)}</p>
+									<p class="text-lede font-semibold">{show.event.name}</p>
+									<p class="text-small text-muted">{show.event.venue}, {show.event.location.city} · {hours(show.event)}</p>
 								</div>
 								<p class="flex items-center gap-2.5 text-small"><Monogram name={show.name} size="sm" /><a href="/@{show.slug}.test" class="no-underline">{show.name}</a></p>
 								<a href="/dashboard/bookings/new?performer={encodeURIComponent(show.record.performer)}" class="text-small font-semibold text-accent no-underline sm:hidden">Book {show.name} →</a>

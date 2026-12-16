@@ -1,6 +1,6 @@
 import { languageOf } from './locale.ts';
-import { FEE_TIERS, labelFor, PROJECT_KINDS } from './taxonomy/options';
-import type { AccountView, DjSetView, Fee, Location, ProjectProfile, RequestKind, RequestView } from './types';
+import { FEE_TIERS, labelFor, PERFORMER_KINDS } from './taxonomy/options';
+import type { AccountView, DjSetView, Location, Fee, RequestKind, RequestView } from './types';
 
 export function shortDid(did: string): string {
 	if (did.length <= 24) return did;
@@ -19,36 +19,36 @@ export const withDetail = (name: string, detail?: string) => (detail ? `${name} 
 
 /** What each kind of review request is called in lists. */
 export const REQUEST_KIND_LABEL: Record<RequestKind, string> = {
-	create: 'New project',
 	claim: 'Claim',
-	update: 'Changes',
 	list: 'Listing'
 };
 
-/**
- * Who or what a request is about: its project, the venue or unclaimed DJ a claim is for, the profile it proposes, or for
- * a listing request, the requester.
- */
-export function requestSubject(
-	request: Pick<RequestView, 'kind' | 'project' | 'venue' | 'performer' | 'record' | 'requester'>
-): string {
+/** Who or what a request is about: the requester for a listing request, or the venue or unclaimed DJ a claim is for. */
+export function requestSubject(request: Pick<RequestView, 'kind' | 'venue' | 'performer' | 'requester'>): string {
 	if (request.kind === 'list') return accountLabel(request.requester);
 
-	return (
-		request.project?.name ?? request.venue?.name ?? request.performer?.name ?? request.record.profile?.name ?? 'Project'
-	);
+	return request.venue?.name ?? request.performer?.name ?? 'Unclaimed DJ';
 }
 
 /** A request's name on every list and page that shows one: its kind and what it's about. */
-export function requestTitle(
-	request: Pick<RequestView, 'kind' | 'project' | 'venue' | 'performer' | 'record' | 'requester'>
-): string {
+export function requestTitle(request: Pick<RequestView, 'kind' | 'venue' | 'performer' | 'requester'>): string {
 	return `${REQUEST_KIND_LABEL[request.kind]}: ${requestSubject(request)}`;
 }
 
 /** Where an account's profile is: at its handle, or at its DID when it has no verified handle. */
 export function profileHref(account: AccountView): string {
 	return `/@${account.handle ?? account.did}`;
+}
+
+/**
+ * Where `url` goes when it's `/@me`, the viewer's own profile, which the server redirects to: their profile with the
+ * query and `#field` kept. The app's own navigation drops the hash when it follows a redirect, so it goes here
+ * instead (`/@me?edit#bio` from onboarding). Null for any other address, or with nobody signed in.
+ */
+export function ownProfileUrl(url: URL, viewer: AccountView | null): string | null {
+	if (url.pathname !== '/@me' || !viewer) return null;
+
+	return `${profileHref(viewer)}${url.search}${url.hash}`;
 }
 
 /**
@@ -121,23 +121,17 @@ export function formatShowDate(iso: string | null | undefined, withTime = false)
 export const asShowDate = (iso: string): string => `${iso.slice(0, 19)}Z`;
 
 /**
- * A night the way lists lead with it, like "Sat 14 Nov", from a show date, which is in UTC. In English the day comes
- * first, as British English writes it; another language takes its own order.
+ * How a show date's night is written, in UTC as show dates are. In English the day comes first, as British English
+ * writes it; another language takes its own order.
  */
-export const nightLabel = (iso: string): string =>
-	new Intl.DateTimeFormat(languageOf() === 'en' ? 'en-GB' : languageOf(), {
-		weekday: 'short',
-		day: 'numeric',
-		month: 'short',
-		timeZone: 'UTC'
-	})
+export const nightFormat = (options: Intl.DateTimeFormatOptions) =>
+	new Intl.DateTimeFormat(languageOf() === 'en' ? 'en-GB' : languageOf(), { ...options, timeZone: 'UTC' });
+
+/** A night the way lists lead with it, like "Sat 14 Nov", from a show date, and `withYear`, like "Sat 14 Nov 2025". */
+export const nightLabel = (iso: string, withYear = false): string =>
+	nightFormat({ weekday: 'short', day: 'numeric', month: 'short', year: withYear ? 'numeric' : undefined })
 		.format(new Date(iso))
 		.replace(',', '');
-
-/** A profile's fee levels, reading a record written before `fees` as one level. */
-export function feeLevels(profile: Pick<ProjectProfile, 'fees' | 'fee'>): Fee[] {
-	return profile.fees ?? (profile.fee ? [profile.fee] : []);
-}
 
 /** A fee level's tier, like "Established". What it costs is private, in the performer's booking details. */
 export function feeLabel(fee: Fee): string {
@@ -145,8 +139,8 @@ export function feeLabel(fee: Fee): string {
 }
 
 /** The first fee level, and how many more there are, for one-line listings. Empty without fees. */
-export function feeSummary(profile: Pick<ProjectProfile, 'fees' | 'fee'>): string {
-	const [first, ...rest] = feeLevels(profile);
+export function feeSummary(performer: { fees?: Fee[] }): string {
+	const [first, ...rest] = performer.fees ?? [];
 
 	if (!first) return '';
 
@@ -154,7 +148,7 @@ export function feeSummary(profile: Pick<ProjectProfile, 'fees' | 'fee'>): strin
 }
 
 export function kindLabel(kind: string): string {
-	return labelFor(PROJECT_KINDS, kind);
+	return labelFor(PERFORMER_KINDS, kind);
 }
 
 export function placeLabel(place: { location: Location }): string {

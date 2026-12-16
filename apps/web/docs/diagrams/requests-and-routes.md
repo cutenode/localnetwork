@@ -65,7 +65,7 @@ flowchart TD
   Audit --> Result["Page data or a redirect"]
 ```
 
-Source: [`src/routes/+layout.server.ts`](../../src/routes/+layout.server.ts), [`src/routes/dashboard/+layout.server.ts`](../../src/routes/dashboard/+layout.server.ts), [`src/lib/server/manage.ts`](../../src/lib/server/manage.ts), [`src/lib/server/http.ts`](../../src/lib/server/http.ts)
+Source: [`src/routes/+layout.server.ts`](../../src/routes/+layout.server.ts), [`src/routes/dashboard/+layout.server.ts`](../../src/routes/dashboard/+layout.server.ts), [`src/lib/server/http.ts`](../../src/lib/server/http.ts)
 
 ## Response caching
 
@@ -75,11 +75,11 @@ What each response lets a browser or a shared cache keep. Pages that show the sa
 flowchart LR
   Responses["Cache-Control"]
   Responses -- "/charts, /artists, party, venue,<br/>event and unclaimed DJ pages: 60 s" --> Brief["cacheBriefly: public with no session<br/>cookie, else private, Vary: Cookie;<br/>no-store for anyone who can edit it"]
-  Responses -- "an active performer's<br/>mix page: 5 minutes" --> Brief
+  Responses -- "a DJ's mix page: 5 minutes" --> Brief
   Responses -- "/media, recordings, most /og cards" --> Year["public, a year, immutable,<br/>the one kind without Vary: Cookie"]
   Responses -- "/og artist cards, /og/site.png" --> Hour["public, an hour and a day"]
   Responses -- "public press kit photos" --> Day["public, a day, immutable"]
-  Responses -- "private and draft photos, request avatars" --> Private["private, an hour"]
+  Responses -- "private and draft photos" --> Private["private, an hour"]
   Responses -- "/api/actors, /api/places" --> Api["private, 5 minutes"]
   Responses -- "/api/venues,<br/>/api/unclaimed-djs" --> Venues["private, a minute"]
   Responses -- "player.json, chapters.json" --> Sets["public, 1 and 5 minutes"]
@@ -88,7 +88,7 @@ flowchart LR
   Responses -- "/healthz, token exchange, audit export,<br/>getFlags with a token, paused cards<br/>and recordings" --> Never["no-store"]
 ```
 
-Source: [`src/lib/server/http.ts`](../../src/lib/server/http.ts), [`src/routes/charts/+page.server.ts`](../../src/routes/charts/+page.server.ts), [`src/routes/venue/[key]/[[name]]/+page.server.ts`](../../src/routes/venue/[key]/[[name]]/+page.server.ts), [`src/routes/projects/[slug]/mixes/[n]/+page.server.ts`](../../src/routes/projects/[slug]/mixes/[n]/+page.server.ts), [`src/routes/media/[did]/[cid]/+server.ts`](../../src/routes/media/[did]/[cid]/+server.ts), [`src/lib/server/og/serve.ts`](../../src/lib/server/og/serve.ts), [`src/lib/server/press-kit-pages.ts`](../../src/lib/server/press-kit-pages.ts), [`src/routes/api/places/+server.ts`](../../src/routes/api/places/+server.ts), [`src/routes/sets/[did]/[rkey]/player.json/+server.ts`](../../src/routes/sets/[did]/[rkey]/player.json/+server.ts), [`src/lib/server/flags/get-flags.ts`](../../src/lib/server/flags/get-flags.ts)
+Source: [`src/lib/server/http.ts`](../../src/lib/server/http.ts), [`src/routes/charts/+page.server.ts`](../../src/routes/charts/+page.server.ts), [`src/routes/venue/[key]/[[name]]/+page.server.ts`](../../src/routes/venue/[key]/[[name]]/+page.server.ts), [`src/lib/server/mix-page.ts`](../../src/lib/server/mix-page.ts), [`src/routes/media/[did]/[cid]/+server.ts`](../../src/routes/media/[did]/[cid]/+server.ts), [`src/lib/server/og/serve.ts`](../../src/lib/server/og/serve.ts), [`src/lib/server/press-kit-pages.ts`](../../src/lib/server/press-kit-pages.ts), [`src/routes/api/places/+server.ts`](../../src/routes/api/places/+server.ts), [`src/routes/sets/[did]/[rkey]/player.json/+server.ts`](../../src/routes/sets/[did]/[rkey]/player.json/+server.ts), [`src/lib/server/flags/get-flags.ts`](../../src/lib/server/flags/get-flags.ts)
 
 ## Error paths
 
@@ -122,13 +122,14 @@ flowchart LR
   Limits -- "login: 10 a minute" --> L1["/login and /login/create,<br/>per address"]
   Limits -- "flags: 60, then 1 a second" --> F1["getFlags with a token,<br/>per address"]
   Limits -- "search: 60, then 2 a second" --> S1["/api/actors, /api/places,<br/>/api/venues and /api/unclaimed-djs,<br/>per address"]
+  Limits -- "Photon: 5, then 1 a second" --> P1["OpenStreetMap place searches,<br/>for the whole app"]
   Limits -- "profileMisses: 30 in 10 minutes" --> M1["/@[handle] and its set pages<br/>naming no account, per address"]
   Limits -- "optIn: 5 in 10 minutes" --> O1["Turning email or DMs on,<br/>per account"]
   Limits -- "testSend: 3 an hour" --> T1["Test messages, per account"]
   Limits -- "email confirmations" --> C1["5 a day per account, 3 a day per<br/>account and email, 10 a day per<br/>email, 100 an hour overall"]
 ```
 
-Source: [`src/lib/server/app.ts`](../../src/lib/server/app.ts), [`src/lib/server/rate-limit.ts`](../../src/lib/server/rate-limit.ts), [`src/lib/server/flags/get-flags.ts`](../../src/lib/server/flags/get-flags.ts), [`src/lib/server/profile-page.ts`](../../src/lib/server/profile-page.ts), [`src/lib/server/notifications/channels.ts`](../../src/lib/server/notifications/channels.ts)
+Source: [`src/lib/server/app.ts`](../../src/lib/server/app.ts), [`src/lib/server/rate-limit.ts`](../../src/lib/server/rate-limit.ts), [`src/lib/server/osm-places.ts`](../../src/lib/server/osm-places.ts), [`src/lib/server/flags/get-flags.ts`](../../src/lib/server/flags/get-flags.ts), [`src/lib/server/profile-page.ts`](../../src/lib/server/profile-page.ts), [`src/lib/server/notifications/channels.ts`](../../src/lib/server/notifications/channels.ts)
 
 ## Route families
 
@@ -140,7 +141,6 @@ flowchart LR
   Routes -- "anyone" --> Public["Public pages, media,<br/>previews, players"]
   Routes -- "anyone" --> Signin["/login, /oauth/callback"]
   Routes -- "signed-in account" --> Dash["/dashboard, Follow,<br/>Save, /report"]
-  Routes -- "a performer's managers" --> Manage["/dashboard/projects/[slug]"]
   Routes -- "a thread's participants" --> Thread["/dashboard/bookings/[skey]"]
   Routes -- "moderators and admins" --> Console["/admin"]
   Routes -- "admins only" --> Edit["/admin/staff, /admin/system,<br/>/admin/verifications"]
@@ -149,18 +149,18 @@ flowchart LR
   Routes -- "anyone, for locallibrary's<br/>loopback sign-ins" --> Exchange["/api/token-exchange/[service]"]
 ```
 
-Source: [`src/lib/server/http.ts`](../../src/lib/server/http.ts), [`src/lib/server/manage.ts`](../../src/lib/server/manage.ts), [`src/lib/server/services/bookings.ts`](../../src/lib/server/services/bookings.ts), [`src/routes/admin/+layout.server.ts`](../../src/routes/admin/+layout.server.ts), [`src/lib/server/forms/flags.ts`](../../src/lib/server/forms/flags.ts), [`src/lib/server/flags/get-flags.ts`](../../src/lib/server/flags/get-flags.ts), [`src/routes/xrpc/com.atproto.space.notifySpaceUpdate/+server.ts`](../../src/routes/xrpc/com.atproto.space.notifySpaceUpdate/+server.ts)
+Source: [`src/lib/server/http.ts`](../../src/lib/server/http.ts), [`src/lib/server/services/bookings.ts`](../../src/lib/server/services/bookings.ts), [`src/routes/admin/+layout.server.ts`](../../src/routes/admin/+layout.server.ts), [`src/lib/server/forms/flags.ts`](../../src/lib/server/forms/flags.ts), [`src/lib/server/flags/get-flags.ts`](../../src/lib/server/flags/get-flags.ts), [`src/routes/xrpc/com.atproto.space.notifySpaceUpdate/+server.ts`](../../src/routes/xrpc/com.atproto.space.notifySpaceUpdate/+server.ts)
 
 ## Public pages
 
-The pages anyone can read. A performer that isn't active shows only to its managers and staff; everyone else gets a 404. So does an event never confirmed, to anyone outside its party.
+The pages anyone can read. An event never confirmed is a 404 to anyone outside its party, and an old project page redirects to the performer it became.
 
 ```mermaid
 flowchart LR
   Public["Public pages"]
   Public --> Home["/, /for, /for/djs, /for/promoters,<br/>/about, /privacy"]
   Public --> Find["/djs, /match"]
-  Public --> Performer["/projects/[slug]<br/>/projects/[slug]/mixes/[n]"]
+  Public --> Moved["/projects/[slug]/[...rest]: 308 through<br/>the root's performer.formerly record"]
   Public --> Profile["/@[handle]<br/>/@[handle]/sets/[rkey]<br/>/@[handle]/press-kits/[rkey], /new,<br/>and its editor at ?edit"]
   Public --> Shows["/shows"]
   Public --> Party["/party/[key]/[...rest] (spacePages),<br/>drafts for its people and staff;<br/>/party/new signed in"]
@@ -176,7 +176,7 @@ flowchart LR
   Public --> Report["/report, which sends signed-out<br/>visitors to GitHub"]
 ```
 
-Source: [`src/routes/projects/[slug]/+page.server.ts`](../../src/routes/projects/[slug]/+page.server.ts), [`src/lib/server/project-page.ts`](../../src/lib/server/project-page.ts), [`src/routes/@[handle]/sets/[rkey]/+page.server.ts`](../../src/routes/@[handle]/sets/[rkey]/+page.server.ts), [`src/routes/report/+page.server.ts`](../../src/routes/report/+page.server.ts), [`src/lib/server/http.ts`](../../src/lib/server/http.ts), [`src/lib/server/party-page.ts`](../../src/lib/server/party-page.ts), [`src/lib/server/event-page.ts`](../../src/lib/server/event-page.ts), [`src/routes/venue/[key]/[[name]]/+page.server.ts`](../../src/routes/venue/[key]/[[name]]/+page.server.ts), [`src/routes/dj/[rkey]/[[name]]/+page.server.ts`](../../src/routes/dj/[rkey]/[[name]]/+page.server.ts)
+Source: [`src/routes/projects/[slug]/[...rest]/+server.ts`](../../src/routes/projects/[slug]/[...rest]/+server.ts), [`src/routes/@[handle]/sets/[rkey]/+page.server.ts`](../../src/routes/@[handle]/sets/[rkey]/+page.server.ts), [`src/routes/report/+page.server.ts`](../../src/routes/report/+page.server.ts), [`src/lib/server/http.ts`](../../src/lib/server/http.ts), [`src/lib/server/party-page.ts`](../../src/lib/server/party-page.ts), [`src/lib/server/event-page.ts`](../../src/lib/server/event-page.ts), [`src/routes/venue/[key]/[[name]]/+page.server.ts`](../../src/routes/venue/[key]/[[name]]/+page.server.ts), [`src/routes/dj/[rkey]/[[name]]/+page.server.ts`](../../src/routes/dj/[rkey]/[[name]]/+page.server.ts)
 
 ## Dashboard routes
 
@@ -193,14 +193,12 @@ flowchart LR
   Dash --> Book["/bookings, /bookings/new<br/>(sends once promoting is on),<br/>/bookings/[skey] for participants,<br/>and staff to read, audited"]
   Dash --> Promoter["/promoter, in the sidebar<br/>once promoting is on"]
   Dash --> Plan["/planner, /planner/shows/[rkey]<br/>needs promoting on, and spaces"]
-  Dash --> Claim["/claim/[slug], /claim/dj/[rkey] (spacePages),<br/>/projects/new, /venues/[key]/claim,<br/>/settings and /events (peopleSpaces)"]
+  Dash --> Claim["/claim/dj/[rkey] (spacePages),<br/>/venues/[key]/claim,<br/>/settings and /events (peopleSpaces)"]
   Dash --> Access["/access/[rkey]"]
   Dash --> Own["/profile/booking, /shows/[rkey],<br/>/press-kits, /press-kits/[rkey]/access<br/>a DJ's own"]
-  Dash --> Manage["/projects/[slug]<br/>the performer's managers"]
-  Manage --> Mine["/profile"]
 ```
 
-Source: [`src/routes/dashboard/+layout.server.ts`](../../src/routes/dashboard/+layout.server.ts), [`src/lib/server/moved-pages.ts`](../../src/lib/server/moved-pages.ts), [`src/routes/dashboard/projects/[slug]/+layout.server.ts`](../../src/routes/dashboard/projects/[slug]/+layout.server.ts), [`src/routes/dashboard/account/requests/[did]/[rkey]/+page.server.ts`](../../src/routes/dashboard/account/requests/[did]/[rkey]/+page.server.ts), [`src/lib/server/planner-page.ts`](../../src/lib/server/planner-page.ts)
+Source: [`src/routes/dashboard/+layout.server.ts`](../../src/routes/dashboard/+layout.server.ts), [`src/lib/server/moved-pages.ts`](../../src/lib/server/moved-pages.ts), [`src/routes/dashboard/account/requests/[did]/[rkey]/+page.server.ts`](../../src/routes/dashboard/account/requests/[did]/[rkey]/+page.server.ts), [`src/lib/server/planner-page.ts`](../../src/lib/server/planner-page.ts)
 
 ## Staff console routes
 
@@ -210,20 +208,21 @@ Everything under `/admin`, by the guard each page or action uses. Services that 
 flowchart LR
   Staff["requireStaff<br/>moderators and admins"]
   Staff --> Over["/admin"]
-  Staff --> Requests["/admin/requests, /[did]/[rkey],<br/>/[did]/[rkey]/mixes/[n]"]
+  Staff --> Requests["/admin/requests, /[did]/[rkey]"]
   Staff --> Listings["/admin/listings/[did]"]
   Staff --> Spaces["/admin/spaces, /[kind]/[skey]"]
   Staff --> Audit["/admin/audit, /[id], /export"]
+  Staff --> Places["/admin/venues/places"]
   Admin["requireAdmin<br/>admins"]
   Admin --> People["/admin/staff"]
   Admin --> System["/admin/system"]
   Admin --> Verify["/admin/verifications"]
-  Grant["requireGrant<br/>admins, and moderators<br/>an admin gave the grant"]
-  Grant -- "flags" --> Flags["/admin/flags, /[key]"]
-  Grant -- "flagGroups" --> Groups["/admin/flags/groups, /[rkey]"]
+  Permission["requirePermission<br/>admins, and moderators<br/>an admin gave the permission"]
+  Permission -- "flags" --> Flags["/admin/flags, /[key]"]
+  Permission -- "flagGroups" --> Groups["/admin/flags/groups, /[rkey]"]
 ```
 
-Source: [`src/routes/admin/+layout.server.ts`](../../src/routes/admin/+layout.server.ts), [`src/routes/admin/system/+page.server.ts`](../../src/routes/admin/system/+page.server.ts), [`src/routes/admin/staff/+page.server.ts`](../../src/routes/admin/staff/+page.server.ts), [`src/routes/admin/verifications/+page.server.ts`](../../src/routes/admin/verifications/+page.server.ts), [`src/lib/server/forms/flags.ts`](../../src/lib/server/forms/flags.ts), [`src/routes/admin/flags/+page.server.ts`](../../src/routes/admin/flags/+page.server.ts), [`src/routes/admin/flags/groups/+page.server.ts`](../../src/routes/admin/flags/groups/+page.server.ts)
+Source: [`src/routes/admin/+layout.server.ts`](../../src/routes/admin/+layout.server.ts), [`src/routes/admin/venues/places/+page.server.ts`](../../src/routes/admin/venues/places/+page.server.ts), [`src/routes/admin/system/+page.server.ts`](../../src/routes/admin/system/+page.server.ts), [`src/routes/admin/staff/+page.server.ts`](../../src/routes/admin/staff/+page.server.ts), [`src/routes/admin/verifications/+page.server.ts`](../../src/routes/admin/verifications/+page.server.ts), [`src/lib/server/forms/flags.ts`](../../src/lib/server/forms/flags.ts), [`src/routes/admin/flags/+page.server.ts`](../../src/routes/admin/flags/+page.server.ts), [`src/routes/admin/flags/groups/+page.server.ts`](../../src/routes/admin/flags/groups/+page.server.ts)
 
 ## Endpoints
 
@@ -237,13 +236,13 @@ flowchart LR
   Ep --> Sets["/sets/[did]/[rkey]/<br/>player.json, chapters.json"]
   Ep --> Og["/og/*.png"]
   Ep --> Api["/api/actors, /api/places,<br/>/api/venues and /api/unclaimed-djs<br/>(spacePages), /api/token-exchange/[service]"]
-  Ep --> Docs["/oauth-client-metadata.json<br/>/.well-known/did.json"]
+  Ep --> Docs["/oauth-client-metadata.json<br/>/oauth/jwks.json<br/>/.well-known/did.json"]
   Ep --> Session["/oauth/callback,<br/>POST /logout"]
   Ep --> Xrpc["/xrpc: notifySpaceUpdate,<br/>confirmRegistration,<br/>directory.requestIndex,<br/>flags.getFlags"]
-  Ep --> Signed["Viewer checked: dashboard<br/>photos, request avatars,<br/>/admin/audit/export"]
+  Ep --> Signed["Viewer checked:<br/>/admin/audit/export"]
 ```
 
-Source: [`src/routes/media/[did]/[cid]/+server.ts`](../../src/routes/media/[did]/[cid]/+server.ts), [`src/routes/media/audio/[did]/[cid]/+server.ts`](../../src/routes/media/audio/[did]/[cid]/+server.ts), [`src/routes/sets/[did]/[rkey]/player.json/+server.ts`](../../src/routes/sets/[did]/[rkey]/player.json/+server.ts), [`src/routes/og/site.png/+server.ts`](../../src/routes/og/site.png/+server.ts), [`src/routes/api/actors/+server.ts`](../../src/routes/api/actors/+server.ts), [`src/routes/xrpc/computer.localnetwork.flags.getFlags/+server.ts`](../../src/routes/xrpc/computer.localnetwork.flags.getFlags/+server.ts), [`src/routes/xrpc/computer.localnetwork.directory.requestIndex/+server.ts`](../../src/routes/xrpc/computer.localnetwork.directory.requestIndex/+server.ts), [`src/routes/xrpc/com.atproto.space.notifySpaceUpdate/+server.ts`](../../src/routes/xrpc/com.atproto.space.notifySpaceUpdate/+server.ts), [`src/routes/xrpc/com.atproto.space.confirmRegistration/+server.ts`](../../src/routes/xrpc/com.atproto.space.confirmRegistration/+server.ts), [`src/routes/healthz/+server.ts`](../../src/routes/healthz/+server.ts), [`src/routes/.well-known/did.json/+server.ts`](../../src/routes/.well-known/did.json/+server.ts)
+Source: [`src/routes/media/[did]/[cid]/+server.ts`](../../src/routes/media/[did]/[cid]/+server.ts), [`src/routes/media/audio/[did]/[cid]/+server.ts`](../../src/routes/media/audio/[did]/[cid]/+server.ts), [`src/routes/sets/[did]/[rkey]/player.json/+server.ts`](../../src/routes/sets/[did]/[rkey]/player.json/+server.ts), [`src/routes/og/site.png/+server.ts`](../../src/routes/og/site.png/+server.ts), [`src/routes/api/actors/+server.ts`](../../src/routes/api/actors/+server.ts), [`src/routes/xrpc/computer.localnetwork.flags.getFlags/+server.ts`](../../src/routes/xrpc/computer.localnetwork.flags.getFlags/+server.ts), [`src/routes/xrpc/computer.localnetwork.directory.requestIndex/+server.ts`](../../src/routes/xrpc/computer.localnetwork.directory.requestIndex/+server.ts), [`src/routes/xrpc/com.atproto.space.notifySpaceUpdate/+server.ts`](../../src/routes/xrpc/com.atproto.space.notifySpaceUpdate/+server.ts), [`src/routes/xrpc/com.atproto.space.confirmRegistration/+server.ts`](../../src/routes/xrpc/com.atproto.space.confirmRegistration/+server.ts), [`src/routes/healthz/+server.ts`](../../src/routes/healthz/+server.ts), [`src/routes/.well-known/did.json/+server.ts`](../../src/routes/.well-known/did.json/+server.ts), [`src/routes/oauth/jwks.json/+server.ts`](../../src/routes/oauth/jwks.json/+server.ts)
 
 ## Smaller pages and endpoints
 

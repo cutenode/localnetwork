@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "dry_run": {
+      "type": "boolean",
+      "default": false
+    },
+    "create_missing": {
+      "type": "boolean",
+      "description": "Write all four files even when the profile doesn't mention their settings.",
+      "default": false
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "drive"
+  ]
+}

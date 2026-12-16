@@ -6,7 +6,7 @@ import { z } from 'zod';
 /**
  * The functions HappyView 3 lets plugin raw SQL call on Postgres, from `ALWAYS_FORBIDDEN_FUNCTIONS` and
  * `PLUGIN_SQL_FUNCTIONS`
- * (https://github.com/gamesgamesgamesgamesgames/happyview/blob/v3.0.0-beta.25/src/raw_sql_guard.rs#L162). It refuses the
+ * (https://github.com/gamesgamesgamesgamesgames/happyview/blob/v3.0.0-beta.42/src/raw_sql_guard.rs#L162). It refuses the
  * forbidden ones everywhere, and anything not allowed (or of a schema other than public or pg_catalog) unless the SQL
  * runs on a least-privileged login pool. The dev container checks that, and the hosted store's route didn't, so the
  * scripts keep to it.

@@ -233,7 +233,7 @@ describe('a rerun', () => {
 			'cargo nextest run -p locallibrary --no-default-features --locked -E "test(commands_come_with_the_features_built_in)"',
 			'cargo fmt --manifest-path fuzz/Cargo.toml --check',
 			'cargo clippy --manifest-path fuzz/Cargo.toml --all-targets --locked -- -D warnings',
-			'pnpm lexicons:goat lint --lint-level error',
+			'pnpm lexicons:goat lint --lint-level warn',
 			'pnpm policy',
 			'typos'
 		];

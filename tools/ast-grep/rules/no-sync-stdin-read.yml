@@ -1,0 +1,36 @@
+# From Node 24.21, readFileSync on a pipe overflows a 64 KiB heap buffer when the pipe delivers over
+# 64 KiB in short reads before a full one (nodejs/node#66341), and the process aborts with
+# `malloc(): invalid size`. CI's changes job hit it reading `gh api --paginate` output (LOC-1504).
+# Stdin is read with node:stream/consumers instead. This rule, and the "Not readFileSync" comments
+# in tools/imports/cli.ts, tools/regen/cli.ts and bombadil/make-mix.mjs, go once a 24.x release
+# ships the fix (nodejs/node#66939).
+#
+# It flags `readFileSync` called on stdin's descriptor (0 or `process.stdin.fd`) or on
+# `/dev/stdin`, as the named import or through a module object (`fs.readFileSync`).
+id: no-sync-stdin-read
+language: TypeScript
+severity: error
+message: This reads stdin with readFileSync, which can overflow the heap on a pipe (https://github.com/nodejs/node/pull/66939).
+note: Read stdin with node:stream/consumers, as in `const input = await text(process.stdin);`.
+rule:
+  kind: call_expression
+  all:
+    - has: { field: function, regex: '^(\w+\.)?readFileSync$' }
+    # Its first argument is stdin's descriptor or device path.
+    - has:
+        field: arguments
+        has: { nthChild: 1, regex: '^(0|process\.stdin\.fd|[''"`]/dev/stdin[''"`])$' }
+---
+# The same reads in JavaScript (.js, .mjs, .cjs).
+id: no-sync-stdin-read-js
+language: JavaScript
+severity: error
+message: This reads stdin with readFileSync, which can overflow the heap on a pipe (https://github.com/nodejs/node/pull/66939).
+note: Read stdin with node:stream/consumers, as in `const input = await text(process.stdin);`.
+rule:
+  kind: call_expression
+  all:
+    - has: { field: function, regex: '^(\w+\.)?readFileSync$' }
+    - has:
+        field: arguments
+        has: { nthChild: 1, regex: '^(0|process\.stdin\.fd|[''"`]/dev/stdin[''"`])$' }

@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "properties": {
+    "targets": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/JobDrive"
+      },
+      "description": "The drives it's about."
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/JobStep"
+      },
+      "description": "Every step, including the ones that won't run (`runs: false`, with the reason)."
+    }
+  },
+  "required": [
+    "targets",
+    "steps"
+  ],
+  "description": "A job's plan: its steps, in the order they run (see the module docs)."
+}

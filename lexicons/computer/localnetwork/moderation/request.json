@@ -5,13 +5,16 @@
 		"main": {
 			"type": "record",
 			"key": "tid",
-			"description": "A request to create, claim, or change a project, to claim a venue or an unclaimed DJ, or to list a DJ in the directory. Written by the requesting account into its own repo in the moderation space; only staff, who are members of that space, can read it.",
+			"description": "A request to claim a venue or an unclaimed DJ, or to list a DJ in the directory. Written by the requesting account into its own repo in the moderation space; only staff, who are members of that space, can read it.",
 			"record": {
 				"type": "object",
 				"required": ["kind", "createdAt"],
 				"properties": {
-					"kind": { "type": "string", "maxLength": 16, "knownValues": ["create", "claim", "update", "list"] },
-					"project": { "type": "string", "format": "at-uri" },
+					"kind": {
+						"type": "string",
+						"maxLength": 16,
+						"knownValues": ["claim", "list"]
+					},
 					"performer": {
 						"type": "string",
 						"format": "at-uri",
@@ -20,28 +23,47 @@
 					"space": {
 						"type": "string",
 						"format": "at-uri",
-						"description": "The venue's space a claim is for, when it isn't a project's or an unclaimed DJ's."
+						"description": "The venue's space a claim is for."
 					},
-					"baseRevision": { "type": "integer", "minimum": 1 },
-					"profile": { "type": "ref", "ref": "computer.localnetwork.defs#projectProfile" },
-					"details": { "type": "ref", "ref": "computer.localnetwork.defs#projectDetails" },
-					"claim": { "type": "ref", "ref": "#claim" },
-					"listing": { "type": "ref", "ref": "#listingSubject" },
-					"message": { "type": "string", "maxLength": 20000, "maxGraphemes": 2000 },
+					"claim": {
+						"type": "ref",
+						"ref": "#claim"
+					},
+					"listing": {
+						"type": "ref",
+						"ref": "#listingSubject"
+					},
+					"message": {
+						"type": "string",
+						"maxLength": 20000,
+						"maxGraphemes": 2000
+					},
 					"langs": {
 						"type": "array",
-						"description": "The languages the requester wrote in: the message, the claim's evidence, and the profile's and details' text.",
+						"description": "The languages the requester wrote in: the message and the claim's evidence.",
 						"maxLength": 3,
-						"items": { "type": "string", "format": "language" }
+						"items": {
+							"type": "string",
+							"format": "language"
+						}
 					},
 					"onBehalfOf": {
 						"type": "string",
 						"format": "did",
 						"description": "Set when the root account files the request for an account whose PDS does not support atproto spaces yet."
 					},
-					"withdrawnAt": { "type": "string", "format": "datetime" },
-					"createdAt": { "type": "string", "format": "datetime" },
-					"updatedAt": { "type": "string", "format": "datetime" }
+					"withdrawnAt": {
+						"type": "string",
+						"format": "datetime"
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "datetime"
+					},
+					"updatedAt": {
+						"type": "string",
+						"format": "datetime"
+					}
 				}
 			}
 		},
@@ -71,8 +93,20 @@
 					"maxLength": 32,
 					"knownValues": ["self", "member", "manager", "agent", "owner"]
 				},
-				"evidence": { "type": "string", "maxLength": 20000, "maxGraphemes": 2000 },
-				"links": { "type": "array", "maxLength": 10, "items": { "type": "string", "format": "uri", "maxLength": 2048 } }
+				"evidence": {
+					"type": "string",
+					"maxLength": 20000,
+					"maxGraphemes": 2000
+				},
+				"links": {
+					"type": "array",
+					"maxLength": 10,
+					"items": {
+						"type": "string",
+						"format": "uri",
+						"maxLength": 2048
+					}
+				}
 			}
 		}
 	}

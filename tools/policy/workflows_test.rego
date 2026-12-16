@@ -56,16 +56,23 @@ test_no_passed_job if {
 	".github/workflows/site-ci.yml: add a `passed` job that fails when any other job fails (see localtoolbox-ci.yml)" in workflows.deny with input as with_ci(broken)
 }
 
-always_msg := ".github/workflows/site-ci.yml: the passed job's `if` should be `always() && (...)`, with the conditions it fails on, so it runs when jobs fail or are skipped"
+if_msg := ".github/workflows/site-ci.yml: the passed job's `if` should be `!cancelled() && (...)`, with the conditions it fails on, so it runs when jobs fail or are skipped, but not in a run a newer one cancelled"
 
 test_passed_without_if if {
 	broken := json.remove(ci, ["jobs/passed/if"])
-	always_msg in workflows.deny with input as with_ci(broken)
+	if_msg in workflows.deny with input as with_ci(broken)
 }
 
 test_passed_always_runs if {
-	broken := json.patch(ci, [{"op": "replace", "path": "/jobs/passed/if", "value": "always()"}])
-	always_msg in workflows.deny with input as with_ci(broken)
+	broken := json.patch(ci, [{"op": "replace", "path": "/jobs/passed/if", "value": "!cancelled()"}])
+	if_msg in workflows.deny with input as with_ci(broken)
+}
+
+# Under always() it ran in a run a newer one cancelled, and failed on the needs that run cancelled.
+test_passed_fails_superseded_runs if {
+	always_if := concat("", ["always() && (", substring(fixtures.passed_if, count("!cancelled() && ("), -1)])
+	broken := json.patch(ci, [{"op": "replace", "path": "/jobs/passed/if", "value": always_if}])
+	if_msg in workflows.deny with input as with_ci(broken)
 }
 
 test_passed_misses_a_job if {
@@ -110,7 +117,7 @@ draft_outputs := {
 
 draft_step := {"if": "needs.changes.outputs.draft == 'true'", "run": "exit 1"}
 
-draft_if := "always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || (needs.changes.outputs.run == 'true' && contains(needs.*.result, 'skipped')) || needs.changes.outputs.draft == 'true')"
+draft_if := "!cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || (needs.changes.outputs.run == 'true' && contains(needs.*.result, 'skipped')) || needs.changes.outputs.draft == 'true')"
 
 draft_msg := ".github/workflows/site-ci.yml: the passed job should exit 1 when the changes job's draft output is true, or a draft's skipped jobs pass it"
 
@@ -393,13 +400,16 @@ test_windows_skip if {
 		with workflows.reports as reports
 }
 
-# The pull request's pass keys come from the same command line and skip nothing in a merge queue group.
+# The pull request's pass keys and the group's pass lookup come from the same command line, and skip
+# no Windows job.
 test_pass_keys_need_no_filter if {
 	keys := {"run": "node tools/queue/cli.ts passes HEAD runner.txt >> \"$GITHUB_OUTPUT\""}
+	lookup := {"run": "node tools/queue/cli.ts group-passed locallibrary_hegel HEAD runner.txt >> \"$GITHUB_OUTPUT\""}
 	count(workflows.deny) == 0 with input as with_ci(json.patch(ci, [
 		{"op": "replace", "path": "/jobs/changes/steps/1/with/filters", "value": "run:\n  - 'apps/**'\n  - 'packages/**'\nworkflow_lint:\n  - '.github/workflows/**'\n  - '.github/actions/**'\n"},
 		{"op": "add", "path": "/jobs/changes/steps/-", "value": {"run": "node tools/queue/cli.ts >> \"$GITHUB_OUTPUT\"", "env": from_filter}},
 		{"op": "add", "path": "/jobs/changes/steps/-", "value": keys},
+		{"op": "add", "path": "/jobs/changes/steps/-", "value": lookup},
 	]))
 		with workflows.reports as reports
 }

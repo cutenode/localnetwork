@@ -1,0 +1,28 @@
+{
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "description": "What it lets a plugin do, in a few words, as the user is asked to allow it."
+    },
+    "asks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The service's scopes it asks for at signing in, as the service names them. None for a\nscope only locallibrary knows, which the service's own scopes already allow."
+    },
+    "requests": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ScopeRequest"
+      },
+      "description": "The requests it covers: the only ones the host fills the account's token into for it."
+    }
+  },
+  "required": [
+    "title",
+    "requests"
+  ],
+  "description": "`contributes.account_types[].scopes.<name>`: one thing a plugin may do with an account."
+}

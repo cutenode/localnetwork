@@ -1,0 +1,38 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "folders": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Folders of lossless files (on this computer or another drive), with everything below them."
+    },
+    "remove_old": {
+      "type": "boolean",
+      "description": "Delete the lossy files the tracks used (they're backed up first).",
+      "default": false
+    },
+    "players": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The players the drive is for: a lossless file one of them can't play isn't used. None: the\nones remembered for the drive's library (none remembered: not checked).",
+      "default": []
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "drive",
+    "folders"
+  ]
+}

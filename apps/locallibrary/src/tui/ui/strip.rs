@@ -65,8 +65,23 @@ pub(super) fn draw_strip(f: &mut Frame, app: &mut App, area: Rect) {
     let [line, wave] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     f.render_widget(strip_line(app, line.width as usize), line);
     if wave.height >= 2 {
+        let wave = after_mark(wave, app.now.as_ref().is_some_and(|n| n.drawn_filled(app.band_mode()).preview));
         app.areas.overview = wave;
         draw_overview(app, f.buffer_mut(), wave, 1, false);
+    }
+}
+
+/// `area` less a column at its left where `marked`, for a dim `~` beside what an analyzer put in
+/// (as on the library's keys and BPMs). Where the drive has its own the waveforms keep it.
+pub(super) fn after_mark(area: Rect, marked: bool) -> Rect {
+    let column = u16::from(marked).min(area.width);
+    Rect { x: area.x + column, width: area.width - column, ..area }
+}
+
+/// The dim `~` left of `area`, on row `y`: what's beside it is an analyzer's, not the drive's.
+pub(super) fn mark(buf: &mut Buffer, area: Rect, y: u16) {
+    if let Some(cell) = area.x.checked_sub(1).and_then(|x| buf.cell_mut((x, y))) {
+        cell.set_symbol("~").set_style(dim());
     }
 }
 
@@ -97,7 +112,8 @@ pub(super) fn keep_waves(app: &mut App) {
 }
 
 /// The overview at `area`, its played part behind the playhead, with `cue_rows` for its cues at
-/// most and the phrases in its last row.
+/// most and the phrases in its last row. An analyzer's waveform has its `~` left of `area`, in the
+/// column [`after_mark`] leaves.
 pub(super) fn draw_overview(app: &mut App, buf: &mut Buffer, area: Rect, cue_rows: u16, phrases: bool) {
     keep_waves(app);
     let size = (area.width, area.height, cue_rows, phrases);
@@ -144,6 +160,11 @@ pub(super) fn draw_overview(app: &mut App, buf: &mut Buffer, area: Rect, cue_row
         if let Some(ahead) = ahead.filter(|_| eighth > 0) {
             buf[(x + 1, y)] = ahead;
         }
+    }
+    // Beside the waveform's middle row, under the markers and over the phrases.
+    if app.now.as_ref().is_some_and(|n| n.drawn_filled(app.band_mode()).preview) {
+        let rows = area.height.saturating_sub(app.waves.markers + u16::from(phrases));
+        mark(buf, area, area.y + app.waves.markers + rows.saturating_sub(1) / 2);
     }
 }
 

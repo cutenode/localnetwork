@@ -3,7 +3,14 @@ import { isValidRecordKey } from '@atproto/syntax';
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { RecordValidationError, validateRecord } from '../atproto/lexicons';
-import { anyRecord, nearlyValidRecord, RECORD_COLLECTIONS, recordKey, validRecord } from './lexicon-arbitraries';
+import {
+	anyRecord,
+	breakable,
+	nearlyValidRecord,
+	RECORD_COLLECTIONS,
+	recordKey,
+	validRecord
+} from './lexicon-arbitraries';
 
 describe('lexicon arbitraries', () => {
 	it('cover every record collection', () => {
@@ -32,7 +39,12 @@ describe('lexicon arbitraries', () => {
 			);
 		});
 
-		it('makes nearly valid records validateRecord refuses', () => {
+		it.skipIf(breakable(collection))('has no nearly valid records, as it takes any object as one', () => {
+			expect(validateRecord(collection, { any: ['thing'] })).toMatchObject({ $type: collection });
+			expect(() => nearlyValidRecord(collection)).toThrow('so none is nearly valid');
+		});
+
+		it.runIf(breakable(collection))('makes nearly valid records validateRecord refuses', () => {
 			fc.assert(
 				fc.property(nearlyValidRecord(collection), ({ record, path }) => {
 					expect(() => validateRecord(collection, record), `broken at ${path}`).toThrow(RecordValidationError);

@@ -1,0 +1,41 @@
+{
+  "type": "object",
+  "properties": {
+    "files": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PluginExportedFile"
+      },
+      "description": "The files written (or, for a dry run, that would be)."
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer",
+        "format": "uint64",
+        "minimum": 0
+      },
+      "description": "What went in, as labelled numbers in the order to show them (`{\"tracks\": 12, \"cues\":\n40}`): the labels are the plugin's own words."
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "What the format can't hold, and what to do with the files: the same for any library."
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Problems with this library: missing audio, cues the format has no room for...",
+      "default": []
+    }
+  },
+  "required": [
+    "files",
+    "warnings"
+  ],
+  "description": "What `export/write` answers."
+}

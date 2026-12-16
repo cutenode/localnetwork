@@ -1,0 +1,29 @@
+{
+  "type": "object",
+  "properties": {
+    "path": {
+      "type": "string"
+    },
+    "size": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "track": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TrackRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The track using it, if any."
+    }
+  },
+  "required": [
+    "path",
+    "size",
+    "track"
+  ]
+}

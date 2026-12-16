@@ -97,10 +97,10 @@ pub fn run(args: TagsArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<
         }
         Some(TagsCommand::List { drive, tracks }) => return list(drive, tracks, out),
         Some(TagsCommand::Add { drive, tag, select, dry_run }) => {
-            (drive, TagAction::Add { tag, tracks: select.selector() }, dry_run)
+            (drive, TagAction::Add { tag, tracks: select.required()? }, dry_run)
         }
         Some(TagsCommand::Untag { drive, tag, select, dry_run }) => {
-            (drive, TagAction::Remove { tag, tracks: select.selector() }, dry_run)
+            (drive, TagAction::Remove { tag, tracks: select.required()? }, dry_run)
         }
         Some(TagsCommand::Rename { drive, tag, to, dry_run }) => (Some(drive), TagAction::Rename { tag, to }, dry_run),
         Some(TagsCommand::Delete { drive, tag, dry_run }) => (drive, TagAction::Delete { tag }, dry_run),

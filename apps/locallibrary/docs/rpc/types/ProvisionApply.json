@@ -1,0 +1,128 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "target"
+  ],
+  "properties": {
+    "target": {
+      "type": "string",
+      "description": "The new drive: a mounted volume, or (with `format`) a disk such as `disk4`."
+    },
+    "like": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "A drive to copy the library from [default: push the library's latest snapshot].",
+      "default": null
+    },
+    "library": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The library to push (without `like`) [default: the one library plugged in, else the only one\nin the store].",
+      "default": null
+    },
+    "name": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "locallibrary name for the new drive.",
+      "default": null
+    },
+    "format": {
+      "type": "boolean",
+      "description": "Erase and format it first.",
+      "default": false
+    },
+    "filesystem": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Filesystem"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Default: FAT32, which every player reads.",
+      "default": null
+    },
+    "label": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Volume label. Default: the drive's locallibrary name, else its current label.",
+      "default": null
+    },
+    "cluster_size": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint32",
+      "minimum": 0,
+      "description": "Bytes per cluster. Default: [`Filesystem::default_cluster_size`].",
+      "default": null
+    },
+    "check_capacity": {
+      "type": "boolean",
+      "description": "Test the disk's real capacity first (see [`capacity`]), and stop if it is fake.",
+      "default": false
+    },
+    "role": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "player_name": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Device Name and colour players show.",
+      "default": null
+    },
+    "player_colour": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "int64",
+      "default": null
+    },
+    "settings": {
+      "type": "boolean",
+      "description": "Write the settings profile [default: yes].",
+      "default": true
+    },
+    "verify": {
+      "type": "boolean",
+      "description": "Read everything back afterwards [default: yes].",
+      "default": true
+    },
+    "eject": {
+      "type": "boolean",
+      "default": false
+    },
+    "format_identity": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The plan's `format.identity`, when formatting: the disk the user confirmed.",
+      "default": null
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "description": "[`provision_apply`] with a request (rather than a plan id)."
+}

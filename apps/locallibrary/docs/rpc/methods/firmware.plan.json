@@ -1,0 +1,21 @@
+{
+  "name": "firmware.plan",
+  "kind": "plan",
+  "pair": "firmware.apply",
+  "operation": "firmware",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/FirmwareRequest"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/FirmwarePlan"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

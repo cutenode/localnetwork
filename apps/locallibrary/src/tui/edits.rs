@@ -1601,10 +1601,16 @@ impl App {
         };
         let drive = self.drive_label(&root);
         let done = result.is_ok();
+        // What a check found may not hold for a drive written to since: Eject asks for another.
+        if done && let Some(c) = self.checked.as_mut().filter(|c| c.drives.iter().any(|d| touched.contains(d))) {
+            c.changed = true;
+            self.prepare_states.forget();
+        }
         if let Ok(a) = &result
             && (a.report["backup"].is_string() || a.operation == "undo")
         {
             self.last_backup = Some(self.drive_at(root.clone()));
+            self.prepare_states.forget();
         }
         let saving_cue = self.cue_saving.is_some();
         match result.map(|a| *a) {
@@ -1713,6 +1719,7 @@ impl App {
                     format!("{by}: {} written, {} kept", plural(changes, "change"), plural(sessions, "history list"));
                 if report["edits"]["backup"].is_string() {
                     self.last_backup = Some(self.drive_at(root.clone()));
+                    self.prepare_states.forget();
                     msg.push_str(UNDO_HINT);
                 }
                 self.toast(msg, Level::Info);
@@ -1722,12 +1729,12 @@ impl App {
                 self.show_planned_answer(command, report);
             }
             Ok(Applied { operation, report })
-                if matches!(operation.as_str(), "collection.undo" | "collection.apply")
+                if matches!(operation.as_str(), "collection.undo" | "collection.apply" | "collection.values")
                     || !report["collection"].is_null() =>
             {
                 let write = match operation.as_str() {
                     "collection.undo" => &report["write"],
-                    "collection.apply" => &report,
+                    "collection.apply" | "collection.values" => &report,
                     _ => &report["collection"],
                 };
                 let write: CollectionWrite = serde_json::from_value(write.clone()).unwrap_or_default();
@@ -1742,9 +1749,11 @@ impl App {
                     ),
                     (false, 0) if undo => "nothing put back in rekordbox's collection".into(),
                     (false, 0) => "nothing written to rekordbox's collection".into(),
-                    (false, _) if undo => {
-                        "undone in rekordbox's collection: the cues as they were, written as a new change".into()
-                    }
+                    (false, _) if undo => "undone in rekordbox's collection: as it was, written as a new change".into(),
+                    (false, _) if operation == "collection.values" => format!(
+                        "wrote the keys and BPMs of {} to rekordbox's collection{UNDO_HINT}",
+                        plural(write.tracks, "track")
+                    ),
                     (false, n) => format!("wrote {} to rekordbox's collection{UNDO_HINT}", plural(n, "cue edit")),
                 };
                 if !write.held.is_empty() {

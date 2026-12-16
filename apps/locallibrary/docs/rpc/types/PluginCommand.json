@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "properties": {
+    "plugin": {
+      "type": "string"
+    },
+    "command": {
+      "type": "string"
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ExportFile"
+      },
+      "description": "The files it would write, as the plugin says, each with whether it's there already."
+    }
+  },
+  "required": [
+    "plugin",
+    "command",
+    "files"
+  ],
+  "description": "A plugin's command, planned: what it said it would do, to run once confirmed."
+}

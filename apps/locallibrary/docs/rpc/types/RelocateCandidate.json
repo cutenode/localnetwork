@@ -1,0 +1,32 @@
+{
+  "type": "object",
+  "properties": {
+    "path": {
+      "type": "string",
+      "description": "A key on the drive, or a path on this computer."
+    },
+    "on_drive": {
+      "type": "boolean"
+    },
+    "size": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "duration_secs": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double",
+      "description": "Seconds, when its headers say."
+    }
+  },
+  "required": [
+    "path",
+    "on_drive",
+    "size",
+    "duration_secs"
+  ],
+  "description": "A file a missing track could be."
+}

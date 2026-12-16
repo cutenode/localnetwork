@@ -1,0 +1,41 @@
+{
+  "type": "object",
+  "properties": {
+    "tracks": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Collection tracks whose phrase analysis was read."
+    },
+    "high": {
+      "type": "number",
+      "format": "double"
+    },
+    "mid": {
+      "type": "number",
+      "format": "double"
+    },
+    "low": {
+      "type": "number",
+      "format": "double"
+    },
+    "curve": {
+      "type": "array",
+      "items": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "format": "double"
+      },
+      "description": "Average mood (high 1, mid 0.5, low 0) across ten stretches of a set."
+    }
+  },
+  "required": [
+    "tracks",
+    "high",
+    "mid",
+    "low",
+    "curve"
+  ]
+}

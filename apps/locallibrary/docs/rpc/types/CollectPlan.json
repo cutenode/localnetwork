@@ -1,0 +1,38 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "root": {
+      "type": "string"
+    },
+    "to": {
+      "type": "string"
+    },
+    "recordings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Recording"
+      }
+    },
+    "bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "delete": {
+      "type": "boolean",
+      "description": "Each is deleted from the drive once its copy is verified."
+    }
+  },
+  "required": [
+    "drive",
+    "root",
+    "to",
+    "recordings",
+    "bytes",
+    "delete"
+  ],
+  "description": "What collecting recordings would copy (and, with `delete`, delete from the drive)."
+}

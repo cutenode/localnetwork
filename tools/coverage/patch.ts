@@ -13,7 +13,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import type { Outcome } from './coverage.ts';
+import type { Outcome } from '../outcome.ts';
 
 const DIFF_COVER = 'diff-cover==11.0.0';
 

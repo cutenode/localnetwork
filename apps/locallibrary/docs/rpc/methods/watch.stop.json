@@ -1,0 +1,12 @@
+{
+  "name": "watch.stop",
+  "kind": "control",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/StopWatch"
+  },
+  "result": {
+    "$ref": "#/$defs/WatchStopped"
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "file": {
+      "type": "string",
+      "description": "A Beat Link Trigger Playlist Writer CSV."
+    },
+    "drive": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The drive whose library the log's tracks are looked up in. Default: the only mounted\nrekordbox drive, or the newest drive of the one library plugged in (with none, the log is\nkept as it is).",
+      "default": null
+    },
+    "name": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Default: the file's name.",
+      "default": null
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "file"
+  ]
+}

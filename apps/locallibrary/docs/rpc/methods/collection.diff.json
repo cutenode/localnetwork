@@ -1,0 +1,12 @@
+{
+  "name": "collection.diff",
+  "kind": "read",
+  "long_running": true,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/CollectionDiffRequest"
+  },
+  "result": {
+    "$ref": "#/$defs/DriveDiff"
+  }
+}

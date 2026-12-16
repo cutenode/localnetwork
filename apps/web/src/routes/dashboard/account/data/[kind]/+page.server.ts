@@ -12,7 +12,7 @@ export const load: PageServerLoad = async ({ locals, url, params }) => {
 
 	const records = locals.app.heldRecords.list(viewer).then((all) => all.filter((record) => record.kind === kind));
 
-	// Streamed, so the page shows while the directory names the projects. Caught here too, so a failure only fails the list.
+	// Streamed, so the page shows while the site names the performers. Caught here too, so a failure only fails the list.
 	records.catch((failure) => locals.log.warn('could not list the records held for someone', { err: failure }));
 
 	return { kind, records };

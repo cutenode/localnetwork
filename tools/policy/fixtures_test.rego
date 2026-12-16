@@ -2,7 +2,7 @@
 # to break one file at a time.
 package fixtures
 
-passed_if := "always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || (needs.changes.outputs.run == 'true' && contains(needs.*.result, 'skipped')))"
+passed_if := "!cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || (needs.changes.outputs.run == 'true' && contains(needs.*.result, 'skipped')))"
 
 passed_step := {"run": "exit 1"}
 

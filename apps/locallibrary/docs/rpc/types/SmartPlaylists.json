@@ -1,0 +1,16 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "playlists": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SmartPlaylist"
+      },
+      "default": []
+    }
+  },
+  "required": [
+    "playlists"
+  ]
+}

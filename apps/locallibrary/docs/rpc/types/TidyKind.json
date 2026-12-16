@@ -1,0 +1,13 @@
+{
+  "type": "string",
+  "enum": [
+    "apple_double",
+    "ds_store",
+    "thumbnails",
+    "temporary_items",
+    "spotlight",
+    "fs_events",
+    "trash",
+    "temp_files"
+  ]
+}

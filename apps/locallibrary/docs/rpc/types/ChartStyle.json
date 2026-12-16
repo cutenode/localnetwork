@@ -1,0 +1,15 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "line",
+      "description": "Each series as a line through its points."
+    },
+    {
+      "type": "string",
+      "const": "bar",
+      "description": "Each series as bars, one for each point."
+    }
+  ],
+  "description": "How a chart draws its series."
+}

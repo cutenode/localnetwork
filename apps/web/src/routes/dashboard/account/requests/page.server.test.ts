@@ -19,13 +19,17 @@ afterEach(async () => {
 	await t.db.destroy();
 });
 
-/** `did` asks staff for a new project named `name`. */
-const ask = async (did: string, name: string) =>
-	t.requests.submit({
-		actor: await t.viewer(did),
-		kind: 'create',
-		profile: { name, kind: 'solo', genres: ['techno'], location: { city: 'Berlin', country: 'DE' } }
+/** `did` claims a venue named `name`. */
+const ask = async (did: string, name: string) => {
+	const actor = await t.viewer(did);
+
+	return t.requests.submit({
+		actor,
+		kind: 'claim',
+		space: (await t.venues.add(actor, { name, address: { country: 'DE' } })).space,
+		claim: { relationship: 'owner', evidence: 'Our site lists me' }
 	});
+};
 
 it("lists the viewer's own requests and nobody else's", async () => {
 	const own = await ask(DJ, 'Neon Tide');

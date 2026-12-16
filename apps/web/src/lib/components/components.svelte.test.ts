@@ -1,8 +1,9 @@
 import { createRawSnippet } from 'svelte';
 import { page, userEvent } from 'vitest/browser';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { riddenReport, sampleReport } from '#lib/mix/sample.ts';
+import { loadFonts } from '#lib/testing/fonts.ts';
 import type { BasicsSection, DjSetView } from '#lib/types.ts';
 import Avatar from './Avatar.svelte';
 import ClaimFields from './ClaimFields.svelte';
@@ -14,9 +15,11 @@ import TempoChart from './mix/TempoChart.svelte';
 import PlacePicker from './PlacePicker.svelte';
 import { djSummary } from '#lib/performers.ts';
 import PerformerCard from './PerformerCard.svelte';
-import ProjectForm from './ProjectForm.svelte';
+import PerformerFields from './form/PerformerFields.svelte';
 import ScoreBar from './ScoreBar.svelte';
 import StatusPill from './StatusPill.svelte';
+
+beforeEach(loadFonts);
 
 const SET_URI = 'at://did:plc:neon/computer.localnetwork.dj.set/3kset';
 
@@ -64,24 +67,19 @@ describe('ClaimFields', () => {
 		await expect.element(page.getByText('localnetwork did:plc:neon')).toBeInTheDocument();
 	});
 
-	it('keeps what was entered, and starts over from new values', async () => {
+	it('keeps what was entered, claims as the DJ without asking, and starts over from new values', async () => {
 		const claimant = { did: 'did:plc:pat', handle: 'pat.test' };
-
-		const { rerender } = await render(ClaimFields, {
-			values: { relationship: 'manager', links: 'https://a.test' },
-			claimant
-		});
-
+		const { rerender } = await render(ClaimFields, { values: { links: 'https://a.test' }, claimant });
 		const links = page.getByRole('textbox', { name: 'Supporting links' });
+		const relationship = () => document.querySelector<HTMLInputElement>('input[name=relationship]')?.value;
 
-		await expect.element(page.getByRole('radio', { name: "I'm their manager" })).toBeChecked();
-		await page.getByRole('radio', { name: "I'm their booking agent" }).click();
+		await expect.element(links).toHaveValue('https://a.test');
 		await links.fill('https://b.test');
-		await expect.element(page.getByRole('radio', { name: "I'm their booking agent" })).toBeChecked();
 		await expect.element(links).toHaveValue('https://b.test');
+		await expect.element(page.getByRole('radio')).not.toBeInTheDocument();
+		expect(relationship()).toBe('self');
 
-		await rerender({ values: { relationship: 'member', links: 'https://c.test' }, claimant });
-		await expect.element(page.getByRole('radio', { name: "I'm a member of this group" })).toBeChecked();
+		await rerender({ values: { links: 'https://c.test' }, claimant });
 		await expect.element(links).toHaveValue('https://c.test');
 	});
 });
@@ -184,12 +182,10 @@ describe('MixList', () => {
 		const tracklist = { $type: 'blob' as const, ref: { $link: 'bafkrei' }, mimeType: 'application/json', size: 1 };
 		await render(MixList, {
 			mixes: [{ title: 'Tidal Hours', url: 'https://soundcloud.com/neon/tidal-hours', durationMinutes: 90, tracklist }],
-			tracklistHref: (i: number) => `/projects/neon-tide/mixes/${i + 1}`
+			tracklistHref: (i: number) => `/@neon.test/mixes/${i + 1}`
 		});
 		await expect.element(page.getByText('SoundCloud · 1 h 30 min')).toBeInTheDocument();
-		await expect
-			.element(page.getByRole('link', { name: 'Tracklist' }))
-			.toHaveAttribute('href', '/projects/neon-tide/mixes/1');
+		await expect.element(page.getByRole('link', { name: 'Tracklist' })).toHaveAttribute('href', '/@neon.test/mixes/1');
 		// Clicking would load SoundCloud's player, so this stops at the closed state.
 		await expect
 			.element(page.getByRole('button', { name: 'Play Tidal Hours' }))
@@ -264,77 +260,22 @@ describe('TempoChart', () => {
 	});
 });
 
-describe('ProjectForm', () => {
-	it('posts back link labels and mix lengths and years it has no fields for', async () => {
-		await render(ProjectForm, {
-			values: {
-				links: [{ kind: 'website', url: 'https://a.test', label: 'Shop' }],
-				mixes: [{ title: 'One', url: 'https://m.test', durationMinutes: 90, year: 2024 }]
-			},
-			geocoder: false
-		});
-
-		const hidden = (name: string) =>
-			document.querySelector<HTMLInputElement>(`input[type=hidden][name=${name}]`)?.value;
-
-		expect([hidden('linkLabel'), hidden('mixDuration'), hidden('mixYear')]).toEqual(['Shop', '90', '2024']);
-	});
-
-	it('posts what was entered, and starts over from new values', async () => {
-		const { rerender } = await render(ProjectForm, {
-			values: {
-				name: 'Neon Tide',
-				formats: ['vinyl'],
-				fees: [{ label: 'Club nights', tier: '' }]
-			},
-			avatarUrl: '/avatar.png',
-			geocoder: false
-		});
-
-		const posted = () => {
-			const form = new FormData(document.querySelector('form')!);
-
-			return {
-				name: form.get('name'),
-				formats: form.getAll('formats'),
-				removeAvatar: form.get('removeAvatar'),
-				fee: form.get('feeLabel')
-			};
-		};
-
-		await page.getByRole('textbox', { name: 'Project name' }).fill('Neon Tide Live');
-		await page.getByText('Modular').click();
-		await page.getByRole('checkbox', { name: 'Remove the current image' }).click();
-		await page.getByRole('textbox', { name: 'What this fee covers' }).fill('Warehouse nights');
-		expect(posted()).toEqual({
-			name: 'Neon Tide Live',
-			formats: ['vinyl', 'modular'],
-			removeAvatar: 'on',
-			fee: 'Warehouse nights'
-		});
-
-		await rerender({
-			values: { name: 'Halflight', formats: ['cdj'], removeAvatar: 'on' },
-			avatarUrl: '/avatar.png',
-			geocoder: false
-		});
-		await expect.element(page.getByRole('textbox', { name: 'Project name' })).toHaveValue('Halflight');
-		await expect.element(page.getByRole('checkbox', { name: 'Remove the current image' })).toBeChecked();
-		expect(posted()).toMatchObject({ name: 'Halflight', formats: ['cdj'], removeAvatar: 'on' });
-	});
-});
-
-describe('ProjectForm set picker', () => {
+describe('PerformerFields set picker', () => {
 	const picker = () => page.getByRole('combobox', { name: 'Set (optional):' });
 	const options = () => [...document.querySelectorAll<HTMLOptionElement>('select[name=mixSet] option')];
-	const posted = () => new FormData(document.querySelector('form')!).getAll('mixSet');
 
-	it("keeps the linked set while sets load, then offers the managers' sets", async () => {
+	// What the profile form would post for each mix: the fields named mixSet, as the browser sends them.
+	const posted = () =>
+		[...document.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[name=mixSet]')].flatMap((field) =>
+			field.disabled ? [] : [field.value]
+		);
+
+	it("keeps the linked set while sets load, then offers the DJ's sets", async () => {
 		let resolve: (sets: DjSetView[]) => void = () => {};
 
 		const sets = new Promise<DjSetView[]>((done) => (resolve = done));
 
-		await render(ProjectForm, { values: { mixes: [linkedMix] }, sets, geocoder: false });
+		await render(PerformerFields, { values: { mixes: [linkedMix] }, sets });
 
 		await expect.element(picker()).toBeInTheDocument();
 		expect(options().map((option) => [option.text, option.disabled])).toEqual([
@@ -361,33 +302,32 @@ describe('ProjectForm set picker', () => {
 	});
 
 	it('says when there are no sets to pick, and where they come from', async () => {
-		await render(ProjectForm, {
+		await render(PerformerFields, {
 			values: { mixes: [{ title: 'New', url: '' }] },
-			sets: Promise.resolve([]),
-			geocoder: false
+			sets: Promise.resolve([])
 		});
 		await expect.element(page.getByRole('option', { name: 'No published sets yet' })).toBeDisabled();
 		await expect.element(page.getByRole('link', { name: 'locallibrary sets publish' })).toBeInTheDocument();
 	});
 
 	it("keeps the linked set when sets can't load", async () => {
-		await render(ProjectForm, { values: { mixes: [linkedMix] }, sets: Promise.resolve(null), geocoder: false });
+		await render(PerformerFields, { values: { mixes: [linkedMix] }, sets: Promise.resolve(null) });
 		await expect.element(page.getByRole('option', { name: "Couldn't load sets" })).toBeDisabled();
 		expect(posted()).toEqual([`${SET_URI} bafylinked`]);
 	});
 
-	it('has no picker without sets to pick from', async () => {
-		await render(ProjectForm, { values: { mixes: [linkedMix] }, geocoder: false });
+	it('has no picker without sets to pick from, and keeps the set each mix links', async () => {
+		await render(PerformerFields, { values: { mixes: [{ title: 'Unlinked', url: '' }, linkedMix] } });
 		await expect.element(picker()).not.toBeInTheDocument();
-		expect(posted()).toEqual([]);
+		// One for each mix, in their order, as the form is read.
+		expect(posted()).toEqual(['', `${SET_URI} bafylinked`]);
 	});
 });
 
 describe('PlacePicker', () => {
 	it('drops picked coordinates once the place is edited by hand', async () => {
 		await render(PlacePicker, {
-			values: { city: 'Berlin', country: 'DE', latE6: 52_520_000, lngE6: 13_405_000 },
-			geocoder: false
+			values: { city: 'Berlin', country: 'DE', latE6: 52_520_000, lngE6: 13_405_000 }
 		});
 		const coordinate = (name: string) => document.querySelector<HTMLInputElement>(`input[name=${name}]`)?.value;
 		expect([coordinate('latE6'), coordinate('lngE6')]).toEqual(['52520000', '13405000']);

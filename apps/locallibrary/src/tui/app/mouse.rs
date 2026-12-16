@@ -56,6 +56,8 @@ pub struct Areas {
     pub hints: Vec<(Rect, Act)>,
     /// The loop chip under player mode's waveforms: a click ends the loop.
     pub loop_chip: Rect,
+    /// Where the row with focus starts, for the terminal's cursor (see `tui::draw_frame`).
+    pub focus: Option<Position>,
 }
 
 /// A drag along the zoomed waveform: where it started, and the seconds a column stands for.
@@ -341,6 +343,12 @@ impl App {
         };
         if row < top || (f == Focus::Details && self.areas.matches.height == 0) {
             return None;
+        }
+        // Prepare's steps take a line each, or more where what they do is under them.
+        if self.view == View::Prepare {
+            let i = crate::tui::prepare::row_at(self, (row - top) as usize)?;
+            self.prepare.select(Some(i));
+            return Some(i);
         }
         // The Drives view shows each row on two lines: a drive's name, then where it's mounted (a
         // library's, then how its clones stand).

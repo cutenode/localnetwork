@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "tracks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/LoudnessFinding"
+      }
+    }
+  },
+  "required": [
+    "drive",
+    "tracks"
+  ],
+  "description": "One drive's tracks whose level may be a problem."
+}

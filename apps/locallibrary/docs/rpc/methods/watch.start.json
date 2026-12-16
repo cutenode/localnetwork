@@ -1,0 +1,12 @@
+{
+  "name": "watch.start",
+  "kind": "control",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/StartWatch"
+  },
+  "result": {
+    "$ref": "#/$defs/WatchStarted"
+  }
+}

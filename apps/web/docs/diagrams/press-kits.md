@@ -5,7 +5,7 @@ Drafts, grants, views and deletes. A press kit belongs to a DJ, whose press kit 
 - [Press kit drafts and publishing](#press-kit-drafts-and-publishing)
 - [Press kit access rules](#press-kit-access-rules)
 - [Press kit grant lifecycle](#press-kit-grant-lifecycle)
-- [Press kit views and receipts](#press-kit-views-and-receipts)
+- [Opening a press kit](#opening-a-press-kit)
 - [Deleting a press kit](#deleting-a-press-kit)
 
 ## Press kit drafts and publishing
@@ -78,26 +78,20 @@ stateDiagram-v2
 
 Source: [`src/lib/server/services/epk.ts`](../../src/lib/server/services/epk.ts), [`src/lib/server/db/schema.ts`](../../src/lib/server/db/schema.ts), [`src/lib/epk.ts`](../../src/lib/epk.ts)
 
-## Press kit views and receipts
+## Opening a press kit
 
-What opening a press kit reads, and the receipt it leaves. A manager's own view leaves no receipt.
+What opening a press kit reads, for whoever manages it, someone let in, and anyone else.
 
 ```mermaid
 flowchart TD
   Open["Opening a press kit"] --> Public["Public record from HappyView"]
   Public --> State{"accessState"}
   State -- "manager" --> Content["Private part, read with the<br/>root's space credential"]
-  State -- "granted" --> Receipt{"Viewed in the<br/>last 30 minutes?"}
+  State -- "granted" --> Content
   State -- "anyone else" --> Teaser["Public part, and how to ask"]
-  Receipt -- "no" --> Audit["Audit epk.view: root as actor,<br/>HMAC of the viewer's DID under a salt"]
-  Audit --> Row["epk_view: the DID and the salt"]
-  Row --> Content
-  Receipt -- "yes" --> Content
-  Row --> Managers["Its press kit managers see it"]
-  Row --> Expire["Deleted by a manager, or<br/>after EPK_VIEW_RETENTION_DAYS"]
 ```
 
-Source: [`src/lib/server/services/epk-views.ts`](../../src/lib/server/services/epk-views.ts), [`src/lib/server/services/epk.ts`](../../src/lib/server/services/epk.ts)
+Source: [`src/lib/server/press-kit-pages.ts`](../../src/lib/server/press-kit-pages.ts), [`src/lib/server/services/epk.ts`](../../src/lib/server/services/epk.ts)
 
 ## Deleting a press kit
 

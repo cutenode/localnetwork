@@ -1,0 +1,21 @@
+{
+  "name": "plugins.apply_analysis.apply",
+  "kind": "apply",
+  "pair": "plugins.apply_analysis.plan",
+  "operation": "plugins.apply_analysis",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/ApplyAnalysis"
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/EditReport"
+  }
+}

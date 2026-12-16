@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { lineRaises } from '../pr-meta/pr-meta.ts';
 import { type Budget, type Measured, compared, declared, loosened, problems, run, spread, table } from './budgets.ts';
 
 const budget = (allowance = 10): Budget => ({
@@ -53,7 +54,7 @@ describe('problems', () => {
 	});
 	it('fails one unit over the allowance', () => {
 		expect(problems(rows({ binary: 1000 }, { binary: 1011 }), 1, none)).toEqual([
-			"size/binary: 11 bytes more than its base, 1 over what's allowed: if it's meant, add a commit with the trailer `Budget-Raise: size/binary +1: <why>`. Measures: The release binary."
+			"size/binary: 11 bytes more than its base, 1 over what's allowed: if it's meant, add a commit with the trailer `Budget-Raise: size/binary +1: <why>` in its last paragraph. Measures: The release binary."
 		]);
 	});
 	it("allows each of a merge queue group's pull requests its allowance", () => {
@@ -74,7 +75,7 @@ describe('problems', () => {
 
 		expect(problems(rows({ binary: 1000 }, { binary: 1110 }), 1, raised)).toEqual([]);
 		expect(problems(rows({ binary: 1000 }, { binary: 1115 }), 1, raised)).toEqual([
-			"size/binary: 115 bytes more than its base, 5 over what's allowed: if it's meant, add a commit with the trailer `Budget-Raise: size/binary +5: <why>`. Measures: The release binary."
+			"size/binary: 115 bytes more than its base, 5 over what's allowed: if it's meant, add a commit with the trailer `Budget-Raise: size/binary +5: <why>` in its last paragraph. Measures: The release binary."
 		]);
 	});
 	it('passes a metric with no base, and fails one nothing measured', () => {
@@ -101,13 +102,13 @@ describe('problems', () => {
 		};
 
 		expect(problems(compared('tui', frame, { 'library.bytes': 10 }, { 'library.bytes': 13 }), 1, none)).toEqual([
-			"tui/library.bytes: 3 bytes more than its base, 3 over what's allowed: if it's meant, add a commit with the trailer `Budget-Raise: tui/library.bytes +3: <why>`. Measures: Bytes allocated by a frame."
+			"tui/library.bytes: 3 bytes more than its base, 3 over what's allowed: if it's meant, add a commit with the trailer `Budget-Raise: tui/library.bytes +3: <why>` in its last paragraph. Measures: Bytes allocated by a frame."
 		]);
 	});
 	it('names the packages a list gained', () => {
 		const grown = compared('deps', names, { cli: ['a'] }, { cli: ['a', 'b', 'c'] });
 		expect(problems(grown, 1, none)).toEqual([
-			"deps/cli: b, c added, 2 over what's allowed: if it's meant, add a commit with the trailer `Budget-Raise: deps/cli +2: <why>`. Measures: Packages the CLI links."
+			"deps/cli: b, c added, 2 over what's allowed: if it's meant, add a commit with the trailer `Budget-Raise: deps/cli +2: <why>` in its last paragraph. Measures: Packages the CLI links."
 		]);
 	});
 });
@@ -117,23 +118,12 @@ describe('declared', () => {
 		const log =
 			'Budget-Raise: size/binary +100: a decoder\n\nbudget-raise: size/binary +20: its tables\r\nBudget-Raise: deps/cli +1: rustls\n';
 
-		expect(declared(log, '2026-12-01')).toEqual(
+		expect(declared(lineRaises(log))).toEqual(
 			new Map([
 				['size/binary', 120],
 				['deps/cli', 1]
 			])
 		);
-	});
-	it('takes no trailer without an amount or a reason', () => {
-		expect(
-			declared('Budget-Raise: size/binary: a decoder\nBudget-Raise: size/binary +5:\nBudget-Raise: size/binary 5: x\n')
-		).toEqual(none);
-	});
-	it('lets a body line allow any growth, until the date', () => {
-		const body = 'Text.\n\n budget-raise: size/binary: the new decoder needs it\r\nbudget-raise: size/other:\n';
-
-		expect(declared(body, '2026-11-30')).toEqual(new Map([['size/binary', Infinity]]));
-		expect(declared(body, '2026-12-01')).toEqual(none);
 	});
 });
 
@@ -222,7 +212,7 @@ describe('the commands', () => {
 			expect(lines.slice(2)).toEqual([
 				'| size/binary | 1000 | 1011 | +11 | 10 bytes |',
 				'',
-				"size/binary: 11 bytes more than its base, 1 over what's allowed: if it's meant, add a commit with the trailer `Budget-Raise: size/binary +1: <why>`. Measures: The release binary."
+				"size/binary: 11 bytes more than its base, 1 over what's allowed: if it's meant, add a commit with the trailer `Budget-Raise: size/binary +1: <why>` in its last paragraph. Measures: The release binary."
 			]);
 		});
 		it('passes growth within the allowance times the entries, and a declared raise', () => {
@@ -292,7 +282,7 @@ describe('the commands', () => {
 			write('benchmarks/budgets/size.json', budget(20));
 			expect(run(['raises', 'HEAD', 'raises.md'])).toEqual({
 				lines: [
-					"size/binary: loosened: if it's meant, add a commit with the trailer `Budget-Raise: size/binary +0: <why>`"
+					"size/binary: loosened: if it's meant, add a commit with the trailer `Budget-Raise: size/binary +0: <why>` in its last paragraph"
 				],
 				ok: false
 			});

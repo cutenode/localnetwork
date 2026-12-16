@@ -2,7 +2,7 @@
 
 ## What and why
 
-<!-- What this changes and the problem it solves. "Fixes #123" or "Fixes LOC-123" closes the issue when it merges, and "Part of LOC-123" links it without closing it. The PR issue check needs one of them. -->
+<!-- What this changes and the problem it solves. The issue goes in the table at the end. -->
 
 ## How it was tested
 
@@ -28,4 +28,16 @@
 - [ ] Changes shared look? List the open PRs whose screenshots this redraws
 - [ ] For locallibrary: `apps/locallibrary/changes/<branch without bnb/>.md` has a changelog line, if people using it will notice
 - [ ] The READMEs, `docs/` and `--help` still say what the code does (`apps/locallibrary/docs/rpc/` too, for a sidecar change)
-- [ ] Mermaid diagrams whose `Source:` files changed still match the code (or the body says why with a `diagrams-checked:` line)
+- [ ] Mermaid diagrams whose `Source:` files changed still match the code (or a Diagrams checked row below says why)
+
+<!-- One row per value. Issue: "Fixes LOC-123" or "Fixes #123" closes it when this merges, and "Part of LOC-123" links it without closing it. The PR issue check needs one. Diagrams checked: "<file>#<heading>: <why>" for each diagram the drift check lists that still holds. Budget raise: "<metric> +<amount>: <why>", for a raise added after CI measured the head. A workflow adds and updates the other rows. -->
+
+<details><summary>Checks and links</summary>
+
+<!-- pr-meta -->
+| Field | Value |
+| --- | --- |
+| Issue | |
+<!-- /pr-meta -->
+
+</details>
