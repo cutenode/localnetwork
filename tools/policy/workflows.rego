@@ -90,10 +90,11 @@ deny contains msg if {
 	msg := sprintf("%s: the passed job's `if` should be `!cancelled() && (...)`, with the conditions it fails on, so it runs when jobs fail or are skipped, but not in a run a newer one cancelled", [path])
 }
 
+# A job that needs passed runs after it (ci.yml's production job), so passed can't need it back.
 deny contains msg if {
 	some path, wf in gated
 	passed := wf.jobs.passed
-	others := {id | some id, _ in wf.jobs; id != "passed"}
+	others := {id | some id, job in wf.jobs; id != "passed"; not "passed" in needs(job)}
 	some id in ((others - needs(passed)) - outside_passed)
 	msg := sprintf("%s: the passed job should need %q", [path, id])
 }

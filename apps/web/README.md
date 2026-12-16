@@ -539,7 +539,7 @@ How the website reaches production on Railway. HappyView and the root's PDS run 
 
 ```mermaid
 flowchart LR
-  Build["main, once checks pass:<br/>Railway builds apps/web/Dockerfile"] --> Service["Service localnetwork<br/>one replica"]
+  Build["production, which CI fast-forwards<br/>to main once checks pass:<br/>Railway builds apps/web/Dockerfile"] --> Service["Service localnetwork<br/>one replica"]
   Config[".railway/railway.ts"] -- "railway config apply" --> Service
   Site["localnetwork.computer"] --> Service
   ToolHost["locallibrary.localnetwork<br/>.computer"] --> Service

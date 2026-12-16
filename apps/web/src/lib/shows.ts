@@ -1,3 +1,4 @@
+import { placeValues } from './places.ts';
 import type { ShowDetails, ShowEvent } from './types';
 
 /** The most upcoming shows a performer's page lists. */
@@ -66,7 +67,7 @@ export const isCancelled = (show: Pick<ShowEvent, 'status'>) => show.status === 
  * `point`, the coordinates of the show's city (`CityPoints`), when it has one.
  */
 export function bookingValues(show: ShowDetails, point: { latE6: number; lngE6: number } | null): ShowFormValues {
-	const place = show.location;
+	const { city, region, country } = placeValues(show.location);
 
 	return {
 		...showFormDefaults,
@@ -74,9 +75,9 @@ export function bookingValues(show: ShowDetails, point: { latE6: number; lngE6: 
 		date: show.date ? venueDay(show.date) : '',
 		start: show.date ? venueClock(show.date) : showFormDefaults.start,
 		venue: show.venue ?? '',
-		city: place?.city ?? '',
-		region: place?.region ?? '',
-		country: place?.country ?? '',
+		city,
+		region,
+		country,
 		latE6: point?.latE6.toString() ?? '',
 		lngE6: point?.lngE6.toString() ?? ''
 	};

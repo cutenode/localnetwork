@@ -1,7 +1,9 @@
 import { cidForLex } from '@atproto/lex-cbor';
 import { type JsonObject, jsonToLex } from '@atproto/lex-json';
 import { CALENDAR_EVENT, COLLECTION, DIRECTORY } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 import { KNOWN_GENRES } from '#lib/taxonomy/genres.ts';
+import { cityKey } from '../services/city-points';
 import type { SeededRecord } from './happyview';
 
 export const BERLIN = { latE6: 52_520_000, lngE6: 13_405_000 };
@@ -51,7 +53,7 @@ export function profileRecord(
 	basics: JsonObject = {}
 ): JsonObject {
 	return {
-		basics: { name, location: { city: 'Berlin', country: 'DE', ...BERLIN }, ...basics },
+		basics: { name, location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' }, ...basics },
 		...sections,
 		createdAt: '2026-01-01T00:00:00.000Z',
 		updatedAt: '2026-01-01T00:00:00.000Z'
@@ -63,12 +65,30 @@ const TIERS = ['community', 'emerging', 'established', 'headliner'];
 /** A show to match DJs for. */
 const SHOW = { ...BERLIN, budgetTier: 'emerging', capacity: 300, setType: 'peak', formats: 'vinyl' };
 
+/** How many cities listedDjs' DJs are spread over. */
+const CITIES = 50;
+
+/** `root`'s point for each city listedDjs' DJs are in, as the city search writes them, so distances are measured. */
+const cityPoints = (root: string) =>
+	Array.from({ length: CITIES }, (_unused, c) => {
+		const address = { locality: `City ${c}`, country: 'DE' };
+		const latitude = String((47_000_000 + ((c * 6007) % 8_000_000)) / 1e6);
+		const longitude = String((6_000_000 + ((c * 99_991) % 9_000_000)) / 1e6);
+
+		return {
+			did: root,
+			collection: COLLECTION.city,
+			rkey: cityKey(address),
+			record: { address, geo: { latitude, longitude }, source: 'geonames', createdAt: '2026-01-01T00:00:00.000Z' }
+		};
+	});
+
 /**
- * `count` DJs' profiles and DJ stats, and `root`'s listings of them, as their record scripts keep them, with `levels`
- * fee levels each. Without a CID: each directory adds its own.
+ * `count` DJs' profiles and DJ stats, `root`'s listings of them and its points for their cities, as their record
+ * scripts keep them, with `levels` fee levels each. Without a CID: each directory adds its own.
  */
 function listedDjs(root: string, count: number, levels = 1) {
-	return Array.from({ length: count }, (_unused, i) => {
+	const djs = Array.from({ length: count }, (_unused, i) => {
 		const did = `did:plc:dj${i}`;
 
 		const genres = Array.from({ length: 1 + (i % 6) }, (_, j) => KNOWN_GENRES[(i * 11 + j * 13) % KNOWN_GENRES.length]);
@@ -91,12 +111,7 @@ function listedDjs(root: string, count: number, levels = 1) {
 			},
 			{
 				bio: 'A DJ who plays warehouse parties and small clubs. '.repeat(5),
-				location: {
-					city: `City ${i % 50}`,
-					country: 'DE',
-					latE6: 47_000_000 + ((i * 6007) % 8_000_000),
-					lngE6: 6_000_000 + ((i * 99_991) % 9_000_000)
-				}
+				location: { $type: ADDRESS, locality: `City ${i % CITIES}`, country: 'DE' }
 			}
 		);
 
@@ -113,7 +128,9 @@ function listedDjs(root: string, count: number, levels = 1) {
 			{ did, collection: COLLECTION.djProfile, rkey: 'self', record: stats },
 			{ did: root, collection: COLLECTION.listingProfile, rkey: did, record: { subject: did, createdAt: listedAt } }
 		];
-	}).flat();
+	});
+
+	return [...djs.flat(), ...cityPoints(root)];
 }
 
 /** 1,000 shows by 50 listed DJs, starting an hour apart from an hour from now, and a fan's follows of 25 of the DJs. */

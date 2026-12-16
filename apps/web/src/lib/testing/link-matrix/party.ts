@@ -17,7 +17,7 @@ export default {
 				editing: false,
 				version: 'bafyreiparty',
 				status: 'listed',
-				party: { basics: { name: 'Night Shift' }, avatarUrl: null },
+				party: { basics: { name: 'Night Shift' }, avatarUrl: null, point: null },
 				events: [
 					{
 						href: '/party/3lzparty/3mwinter/winter-opening',

@@ -29,9 +29,9 @@ fn demo_app() -> (App, tempfile::TempDir, PathBuf) {
 
 #[test]
 fn a_checks_report_says_how_it_went_problems_first() {
-    assert_eq!(check_lines(&report(0, 0))[0], (Tone::Ok, "Ready: no problems, no warnings.".into()));
-    assert_eq!(check_lines(&report(0, 1))[0], (Tone::Warning, "No problems, 1 warning.".into()));
-    assert_eq!(check_lines(&report(2, 1))[0], (Tone::Problem, "2 problems, 1 warning.".into()));
+    assert_eq!(check_lines(&report(0, 0), &[])[0], (Tone::Ok, "Ready: no problems, no warnings.".into()));
+    assert_eq!(check_lines(&report(0, 1), &[])[0], (Tone::Warning, "No problems, 1 warning.".into()));
+    assert_eq!(check_lines(&report(2, 1), &[])[0], (Tone::Problem, "2 problems, 1 warning.".into()));
 
     let mut r = report(1, 1);
     let players = |models: &[&str], from| DrivePlayers {
@@ -65,7 +65,7 @@ fn a_checks_report_says_how_it_went_problems_first() {
         tracks: (1..=7).map(|id| TrackRef { id, name: format!("Track {id}"), file_path: String::new() }).collect(),
         transcodable: true,
     }];
-    let lines: Vec<String> = check_lines(&r).into_iter().map(|(_, l)| l).collect();
+    let lines: Vec<String> = check_lines(&r, &[]).into_iter().map(|(_, l)| l).collect();
     let at = |l: &str| lines.iter().position(|x| x == l).unwrap_or_else(|| panic!("{l}: {lines:#?}"));
     at("DNA: CDJ-3000");
     at("DNA: XDJ-AZ (remembered for its library)");
@@ -312,7 +312,7 @@ fn prop_a_checks_report_lists_each_drive_problems_first(tc: hegel::TestCase) {
             transcodable: false,
         })
         .collect();
-    let lines = check_lines(&r);
+    let lines = check_lines(&r, &[]);
     let tone = match (r.problems, r.warnings) {
         (0, 0) => Tone::Ok,
         (0, _) => Tone::Warning,
@@ -754,7 +754,7 @@ fn prop_a_check_says_which_players_it_was_for(tc: hegel::TestCase) {
             library: None,
         })
         .collect();
-    let lines = check_lines(&r);
+    let lines = check_lines(&r, &[]);
     for p in &r.players {
         let models = if p.models.is_empty() { "no player models".to_string() } else { p.models.join(", ") };
         let head = format!("{}: {models}", p.drive);

@@ -40,6 +40,7 @@ mod state;
 mod stderr;
 mod terminal;
 mod theme;
+mod tonight;
 mod transitions;
 mod ui;
 

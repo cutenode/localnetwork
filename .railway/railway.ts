@@ -17,8 +17,10 @@ export default defineRailway(() => {
 	const backups = bucket('localnetwork-backups', { region: 'iad' });
 
 	const localnetwork = service('localnetwork', {
-		// Deploys main once its checks pass.
-		source: github('cutenode/localnetwork', { branch: 'main', checkSuites: true }),
+		// Deploys the production branch, which CI fast-forwards to main once its checks pass (ci.yml's production
+		// job). Waiting on check suites would wait on scheduled runs on that commit too, and skip the deploy when one
+		// fails (LOC-1502).
+		source: github('cutenode/localnetwork', { branch: 'production', checkSuites: false }),
 		build: {
 			buildEnvironment: 'V3',
 			builder: 'DOCKERFILE',
