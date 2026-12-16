@@ -6,6 +6,7 @@
 # a CI run's environment holds its branch names and ids (LOC-830). With --toggle-collect, only the
 # instructions <function> and what it calls run on its thread count, under callgrind, which can tell
 # them apart. The command's output is dropped and what it and valgrind print to stderr goes on to stderr.
+# Through cat, not /dev/stderr, which Linux won't open when stderr is a socket, as Node's pipes are.
 # CALLGRIND_OUT keeps callgrind's profile in that file, for frame-instructions.sh to keep runs that differ.
 #
 # The command runs the same way every time, so one binary counts the same on every run (LOC-1530):
@@ -37,4 +38,4 @@ ssize_t getrandom(void *buf, size_t len, unsigned flags) {
 EOF
 env -i PATH=/usr/bin:/bin LD_PRELOAD="$dir/getrandom.so" RAYON_NUM_THREADS=1 GLIBC_TUNABLES=glibc.malloc.arena_max=1 \
   "${vars[@]}" valgrind --fair-sched=yes "${tool[@]}" "$@" 2>&1 >/dev/null |
-  tee /dev/stderr | sed -n 's/.*I *refs: *//p' | tr -d ,
+  tee >(cat >&2) | sed -n 's/.*I *refs: *//p' | tr -d ,
