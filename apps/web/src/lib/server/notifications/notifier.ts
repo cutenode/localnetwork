@@ -97,7 +97,9 @@ export class Notifier {
 				.returning(['id', 'recipientDid'])
 				.execute();
 
-			const queued = await outbox?.enqueue(trx, rows, KINDS[input.kind].topic, input.at);
+			// A kind with no topic stays in the inbox.
+			const { topic } = KINDS[input.kind];
+			const queued = topic && (await outbox?.enqueue(trx, rows, topic, input.at));
 
 			return { rows: rows.length, queued };
 		});

@@ -853,6 +853,31 @@ export const migrations = {
 				)
 				.execute(db);
 		}
+	},
+	// Group spaces registered for their host's notices, and each writer's last revision read from one (ADR 0022).
+	'035_group_space_notify': {
+		async up(db) {
+			await sql
+				.raw(
+					`CREATE TABLE group_space (
+						space_uri TEXT PRIMARY KEY,
+						notify_token TEXT NOT NULL,
+						created_at TEXT NOT NULL
+					)`
+				)
+				.execute(db);
+
+			await sql
+				.raw(
+					`CREATE TABLE group_space_cursor (
+						space_uri TEXT NOT NULL REFERENCES group_space (space_uri) ON DELETE CASCADE,
+						repo_did TEXT NOT NULL,
+						rev TEXT NOT NULL,
+						PRIMARY KEY (space_uri, repo_did)
+					)`
+				)
+				.execute(db);
+		}
 	}
 } satisfies Record<string, Migration>;
 
