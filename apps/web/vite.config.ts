@@ -72,6 +72,14 @@ const PAGE = {
 // a rounded corner's.
 const SCREENSHOTS = { threshold: 0, includeAA: false, allowedMismatchedPixels: 0 };
 
+// The stories files tagged `tui`, and the rest of src's (vite.config.test.ts checks the split). A project loads every
+// file it collects, even one whose stories its tags all skip, and after Storybook 11 the 348 files the four projects
+// loaded only to skip took about a third of the run (LOC-1581). So the TUI projects collect only theirs, and the others
+// everything else. Vitest's exclude takes no negation, so the rest is spelled out as what isn't under src/lib/tui.
+const TUI_STORIES = ['src/lib/tui/**'];
+
+const OTHER_STORIES = ['src/*.*', 'src/!(lib)/**', 'src/lib/*.*', 'src/lib/!(tui)/**'];
+
 /** A screenshot's file name: the story's, then its project's without the browser vitest adds to it. */
 const shotName = (arg: string, project: string, ext: string) => `${arg}-${project.replace(/ \(.*\)$/, '')}${ext}`;
 
@@ -100,6 +108,8 @@ const storybookProject = (
 		server: BROWSER_TEST_SERVER,
 		test: {
 			name,
+			// Storybook's plugin collects the files main.ts names, and keeps this.
+			exclude: options?.tags?.include?.includes('tui') ? OTHER_STORIES : TUI_STORIES,
 			globalSetup: ['./.storybook/screens-browser.ts'],
 			setupFiles: [
 				'./.storybook/vitest.setup.ts',
