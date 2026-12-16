@@ -193,19 +193,22 @@ fn prop_repaired_lists_agree_and_put_back_disagree_as_they_did(tc: TestCase) {
 /// whether sync is on or that it can't tell, and the end of a long log is read before the whole.
 #[hegel::test(test_cases = 100)]
 fn prop_sync_is_off_only_when_everything_says_so(tc: TestCase) {
+    // Each with whether it's a sign of sync: what rekordbox writes without sync too isn't.
     let marks = [
-        "",
-        "UPDATE djmdCue SET usn = 5 WHERE ID = 'c1'",
-        "UPDATE djmdPlaylist SET rb_local_synced = 1 WHERE ID = '10'",
-        "INSERT INTO cloudAgentRegistry (ID, int_1) VALUES ('x', 1)",
-        "INSERT INTO agentRegistry (registry_id, int_1) VALUES ('lastUpdateCount', 7)",
-        "INSERT INTO agentRegistry (registry_id, str_1) VALUES ('lastSyncTime', '2026-11-01')",
-        "INSERT INTO agentRegistry (registry_id) VALUES ('lastSyncTime')",
+        ("", false),
+        ("UPDATE djmdCue SET usn = 5 WHERE ID = 'c1'", true),
+        ("UPDATE djmdPlaylist SET rb_local_synced = 1 WHERE ID = '10'", true),
+        ("INSERT INTO cloudAgentRegistry (ID, text_1) VALUES ('djmdPlaylist', '[]')", true),
+        ("INSERT INTO agentRegistry (registry_id, int_1) VALUES ('lastUpdateCount', 7)", true),
+        ("INSERT INTO agentRegistry (registry_id, str_1) VALUES ('lastSyncTime', '2026-11-01')", true),
+        ("INSERT INTO agentRegistry (registry_id) VALUES ('lastSyncTime')", false),
+        ("INSERT INTO cloudAgentRegistry (ID, text_1) VALUES ('djmdSongTagList', '[]')", false),
     ];
     // Half the collections hint at nothing, so the log decides often enough.
     let mark = if tc.draw(gs::booleans()) { 0 } else { tc.draw(gs::integers::<usize>().max_value(marks.len() - 1)) };
+    let (sql, marked) = marks[mark];
     let f = writable();
-    f.exec(marks[mark]);
+    f.exec(sql);
     let lib = Lib::new(&f, tc.draw(gs::booleans()));
     let run =
         |mode: &str| format!("[261126T012213.000-0600] I/main\n  rekordboxAgent/3.1.4\nI/sync mode: null => {mode}\n");
@@ -243,7 +246,6 @@ fn prop_sync_is_off_only_when_everything_says_so(tc: TestCase) {
         "none" => None,
         mode => Some(mode),
     };
-    let marked = mark != 0 && mark != marks.len() - 1;
     let off = !marked && !missing && !gone && !stale && said == Some("standalone");
     let why = sync_on_at(&lib.target.master_db, DEFAULT_KEY, given.as_deref()).unwrap();
     assert_eq!(why.is_none(), off, "{why:?}");

@@ -44,8 +44,8 @@ export async function performerCardResponse(
 
 	if (flags.pauseOgCards) return cards.kept(path) ?? sendToSiteCard(log, path);
 
-	return cards.respond(log, path, async () =>
-		renderCard(PerformerCard, performerCard(shown, await performerAvatar(app.core, shown, 360, log)))
+	return cards.respond(log, path, async (drawing) =>
+		renderCard(PerformerCard, performerCard(shown, await performerAvatar(app.core, shown, 360, drawing, log)))
 	);
 }
 
@@ -68,7 +68,7 @@ export async function mixCardResponse(
 	if (flags.pauseOgCards) return cards.kept(path) ?? sendToSiteCard(log, path);
 
 	try {
-		return await cards.respond(log, path, async () => {
+		return await cards.respond(log, path, async (drawing) => {
 			const report = await app.tracklists.published(tracklist, shown.repo);
 			// A report's cover takes the same types as a press photo (mix/schema.ts).
 			const cover = report.mix.cover && dataUrlBytes(report.mix.cover);
@@ -80,7 +80,7 @@ export async function mixCardResponse(
 				durationSecs: report.mix.durationSecs,
 				tracks: report.plays.length,
 				// Without a cover of its own, the performer's picture.
-				cover: embedded || (await performerAvatar(app.core, shown, COVER, log)),
+				cover: embedded || (await performerAvatar(app.core, shown, COVER, drawing, log)),
 				waveform: report.waveform
 			});
 		});
