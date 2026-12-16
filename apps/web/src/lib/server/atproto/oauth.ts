@@ -5,6 +5,7 @@ import {
 	JoseKey,
 	NodeOAuthClient,
 	OAuthCallbackError,
+	type AtprotoDid,
 	type NodeSavedSession,
 	type NodeSavedState,
 	type OAuthClientMetadataInput,
@@ -333,8 +334,7 @@ function sqliteStore<T>(db: Db, table: 'oauthState' | 'oauthSession', prefix = '
 }
 
 /** Whether a group's grant writes in Local Network's space of `kind` under it. The host names the group for `self`. */
-function writesSpace(granted: string, group: string, kind: SpaceKind): boolean {
-	if (!isDidString(group)) return false;
+function writesSpace(granted: string, group: AtprotoDid, kind: SpaceKind): boolean {
 	const space = { spaceType: SPACE_TYPE[kind], authority: group, skey: 'self' };
 
 	return new ScopePermissions(granted.split(' ')).allowsSpace(space, { action: 'create', collection: COLLECTION.role });
@@ -368,7 +368,7 @@ function groupSessionStore(db: Db) {
 			if (expected) {
 				if (expected.group !== key) throw new Error(`Signed in as ${key}, not ${expected.group}`);
 
-				if (!writesSpace(value.tokenSet.scope, key, expected.kind)) throw new GroupSpaceMissing(key);
+				if (!writesSpace(value.tokenSet.scope, value.tokenSet.sub, expected.kind)) throw new GroupSpaceMissing(key);
 			}
 
 			await store.set(key, value);
