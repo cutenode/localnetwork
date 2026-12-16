@@ -641,10 +641,12 @@ describe('BookingService', () => {
 
 		it('tells the side that lost a race, and logs it as denied', async () => {
 			const space = await open();
+			const dj = await t.viewer(DJ);
+			const promoter = await t.viewer(PROMOTER);
 
 			const results = await Promise.allSettled([
-				t.bookings.setStatus({ actor: await t.viewer(DJ), space, status: 'declined' }),
-				t.bookings.setStatus({ actor: await t.viewer(PROMOTER), space, status: 'cancelled' })
+				t.bookings.setStatus({ actor: dj, space, status: 'declined' }),
+				t.bookings.setStatus({ actor: promoter, space, status: 'cancelled' })
 			]);
 
 			await t.audit.idle();

@@ -19,12 +19,20 @@
 #
 # Security updates don't wait for the month or the cooldown: they come as soon as an advisory is
 # published, grouped into one pull request per ecosystem by the `*-security` groups. The
-# multi-ecosystem group only covers version updates.
+# multi-ecosystem groups only cover version updates.
+#
+# oxc's packages (oxlint, oxfmt, oxc-parser and the rest) are the exception to the month: the `oxc`
+# group checks them daily and puts them in one pull request, and the `dependencies` group ignores
+# them. Its cooldown is 3 days, the age pnpm-workspace.yaml's minimumReleaseAge needs before pnpm
+# installs a release. It updates package.json too, since the apps pin oxlint to an exact version.
 version: 2
 multi-ecosystem-groups:
   dependencies:
     schedule:
       interval: monthly
+  oxc:
+    schedule:
+      interval: daily
 updates:
   - package-ecosystem: github-actions
     directory: /
@@ -54,6 +62,13 @@ updates:
     cooldown:
       default-days: 7
     versioning-strategy: lockfile-only
+    # The oxc entry below updates these.
+    ignore:
+      - dependency-name: "oxc*"
+      - dependency-name: "@oxc-*/*"
+      - dependency-name: "oxlint*"
+      - dependency-name: "@oxlint/*"
+      - dependency-name: "oxfmt*"
     # pnpm-workspace.yaml names these at exact versions (allowBuilds, trustPolicyExclude), which
     # Dependabot can't update, so a bump of any of them comes on its own to fix by hand.
     groups:
@@ -65,6 +80,13 @@ updates:
       npm-security:
         applies-to: security-updates
         patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /
+    multi-ecosystem-group: oxc
+    patterns: ["oxc*", "@oxc-*/*", "oxlint*", "@oxlint/*", "oxfmt*"]
+    cooldown:
+      default-days: 3
+    versioning-strategy: increase
   - package-ecosystem: docker
     directory: /apps/web
     multi-ecosystem-group: dependencies

@@ -13,7 +13,7 @@ Copied from `skills/install-anti-slop/assets/anti-slop/` (git tree `a7831feb0c09
 ## Local configuration
 
 - Moved from `apps/web/tools/oxlint/anti-slop/` to the repo root when a second TypeScript app (apps/localtoolbox) joined.
-- `@oxlint/plugins` is pinned, in the root `package.json`, to the exact `oxlint` version every app installs (1.86.0). Upgrade them together.
+- `@oxlint/plugins` is pinned, in the root `package.json`, to the exact `oxlint` version every app installs. Dependabot's daily `oxc` group (`.github/dependabot.yml`) upgrades them together.
 - The root `.oxlintrc.json` ignores this directory and agent tooling directories; the root `.oxfmtrc.json` ignores this directory so formatting doesn't drift from upstream.
 - `apps/web/tsconfig.json` includes `../../tools`, so the web app's `pnpm check` typechecks the plugin and its tests against the pinned `@oxlint/plugins` types.
 

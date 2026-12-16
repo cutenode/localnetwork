@@ -76,10 +76,9 @@ describe('prune', () => {
 
 	it("deletes only the dashboard copies, never the project's own files, which a delete reaches while it's deployed", async () => {
 		const hv = new FakeInstance();
+		const plan = await prunePlan(hv.client());
 
-		const [outcome] = await Promise.allSettled([
-			prune(hv.client(), hv.hpy, PROJECT, await prunePlan(hv.client()), ACCEPTED)
-		]);
+		const [outcome] = await Promise.allSettled([prune(hv.client(), hv.hpy, PROJECT, plan, ACCEPTED)]);
 
 		expect(hv.log.filter((entry) => entry.startsWith('DELETE project'))).toEqual([]);
 		expect(outcome).toEqual({ status: 'fulfilled', value: undefined });

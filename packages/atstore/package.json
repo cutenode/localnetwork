@@ -23,9 +23,9 @@
 		"@types/node": "^24.19.1",
 		"@vitest/coverage-v8": "^5.0.3",
 		"image-size": "^2.0.4",
-		"oxfmt": "^0.71.0",
-		"oxlint": "1.86.0",
-		"oxlint-tsgolint": "^7.0.2004",
+		"oxfmt": "^0.82.0",
+		"oxlint": "1.96.0",
+		"oxlint-tsgolint": "^7.0.2009",
 		"playwright": "^1.64.0",
 		"typescript": "^6.0.3",
 		"vitest": "^5.0.3"
