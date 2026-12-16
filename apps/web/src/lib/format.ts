@@ -1,6 +1,7 @@
 import { languageOf } from './locale.ts';
 import { FEE_TIERS, labelFor, PERFORMER_KINDS } from './taxonomy/options';
-import type { AccountView, DjSetView, Location, Fee, RequestKind, RequestView } from './types';
+import { addressOf } from './places.ts';
+import type { AccountView, DjSetView, Fee, RecordLocation, RequestKind, RequestView } from './types';
 
 export function shortDid(did: string): string {
 	if (did.length <= 24) return did;
@@ -38,6 +39,17 @@ export function requestTitle(request: Pick<RequestView, 'kind' | 'venue' | 'perf
 /** Where an account's profile is: at its handle, or at its DID when it has no verified handle. */
 export function profileHref(account: AccountView): string {
 	return `/@${account.handle ?? account.did}`;
+}
+
+/**
+ * Where `url` goes when it's `/@me`, the viewer's own profile, which the server redirects to: their profile with the
+ * query and `#field` kept. The app's own navigation drops the hash when it follows a redirect, so it goes here
+ * instead (`/@me?edit#bio` from onboarding). Null for any other address, or with nobody signed in.
+ */
+export function ownProfileUrl(url: URL, viewer: AccountView | null): string | null {
+	if (url.pathname !== '/@me' || !viewer) return null;
+
+	return `${profileHref(viewer)}${url.search}${url.hash}`;
 }
 
 /**
@@ -140,11 +152,12 @@ export function kindLabel(kind: string): string {
 	return labelFor(PERFORMER_KINDS, kind);
 }
 
-export function placeLabel(place: { location: Location }): string {
-	const { city, region, country } = place.location;
+/** A record's place as a line of text, or '' when it has none this app can show (another app's kind of location). */
+export function placeLabel(location: RecordLocation | undefined): string {
+	const { locality, region, country } = addressOf(location) ?? {};
 
 	// A city that's its own region (Berlin, Berlin) is named once.
-	return [city, region === city ? undefined : region, country].filter(Boolean).join(', ');
+	return [locality, region === locality ? undefined : region, country].filter(Boolean).join(', ');
 }
 
 export function initials(name: string): string {

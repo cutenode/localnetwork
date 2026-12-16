@@ -353,21 +353,39 @@ needs.
   [rule](editing.md#rule-based-playlists) from the search box's filter and the list's sort (saved in
   the store, then shown filling its playlist on the open drive), "smart apply" fills every rule on
   the drive, and "smart" lists them.
-- **Prepare** (`2`): the jobs that get a drive ready for a set, each with what it does. `enter`
-  runs the one selected, on the drive open in the library, the same as in the palette: check it,
-  check every drive of its library together, sync, pack, save a snapshot, fill the rule-based
-  playlists, read it again.
+- **Prepare** (`2`): a checklist for the drive open in the library, each step with where it stands
+  and what it does. **Tonight** gets it ready for a set, in the order you'd run it: the drives going
+  tonight, the players, save, sync, pack (optional), check, eject. **Fix** puts a drive right: bring
+  back a playlist, replay edits, fill the rule-based playlists, undo. `tab` goes to the next group.
+  `enter` runs the step selected, as the palette does, and `e` lists them by their letters, the same
+  as the Drives view's `e`. Players opens the player models picker. Drives lists every drive plugged
+  in, each in its lane: the library's clones are synced, a drive with the set role is the set
+  drive, and an archive, a retired or packed drive, another library's and one the store doesn't
+  know are only checked, each saying why. The open drive and its clones are marked to begin with,
+  and `space` marks another or takes one off. Check and eject take every drive marked, saved or
+  not, and sync the clones marked, the newest copied onto the rest. A step run before the drives'
+  status is read waits for it; a sync then plans and asks, and planned once you've left the view it
+  waits on its row as "plan ready" until you run sync again. A sync that can't tell which drive is
+  newest says "failed" on its row. The state comes
+  from what the player has read: how the drive stands against the store and its latest snapshot,
+  whether its library's drives are identical, and the last check this run. Eject says ready only
+  after a check of all of those drives found no problems and knew the player models. A write to one
+  of them after the check (a sync, a pack, an edit) makes the check say "changed since the check",
+  and eject asks for another. Under 100 columns what a step does goes under it. The rule-based
+  playlists' rules, a rule-based playlist from the search and exporting a list are in the palette
+  (`:`), as the pane's frame says.
 - **Drives** (`3`): each library with its drives under it (how many are plugged in, whether they're
   identical and saved), then the drives of no library. On a library, `enter` opens its newest drive
-  in the library view, and `e` syncs (`g`), checks (`a`) or ejects (`d`) its drives plugged in; the
+  in the library view, and `e` syncs (`y`), checks (`c`) or ejects (`e`) its drives plugged in; the
   pane beside it lists its drives, those not plugged in too. On a drive: identity, library summary,
   space, store status, role, logbook (writes, clean ejects, the last verify and file-system check,
   problems), copies, My Settings files and interrupted operations, and the work: `e` lists what can
-  be done to the selected drive, each planned in the background (with progress in the status line;
+  be done to the selected drive, Prepare's steps by the same letters, each planned in the background (with progress in the status line;
   `esc` stops it) and confirmed like an edit. **Pull** saves it in the store. **Check** runs the
-  checklist of `locallibrary check` against the player models remembered for it, and **set prep**
-  checks it with the other mounted drives of its library, with the results in a panel. **Sync**
-  copies the newest drive of its group over the others plugged in, or says why none is newest.
+  checklist of `locallibrary check` against the player models remembered for it, with the other
+  drives going tonight (Prepare's drives step), and shows the results in a panel. **Sync**
+  copies the newest of its library's clones going tonight over the others, or says why none is
+  newest.
   **Pack** puts the marked playlists (`m` in the sidebar), the playlist shown or the queue (saved as
   a playlist first) from the drive open in the library onto it, for a set. **Restore** brings back a
   playlist or folder from a snapshot picked from its library's. **Replay** makes recorded edits
@@ -384,7 +402,12 @@ needs.
   reveal. The actions menu (`e`) and the palette put a section in the public document or take it
   out, show the document and write it, hide an artist and round the numbers. The bar at the top
   shows your [Atmosphere account](account.md): `l` in the actions menu signs in (type your handle,
-  approve in the browser), and signed in, signs out after asking.
+  approve in the browser), and signed in, signs out after asking. While the browser is waited on, it
+  copies the sign-in link to paste into just one browser. Where no clipboard program takes it, the
+  link goes to the terminal's clipboard, and a panel says how to sign in from a terminal instead.
+  In the session's last two days, or once it has ended, it signs in again as the same account,
+  keeping what the session may do, and "sign out of @handle" (`n` in the actions menu, or `:`) signs
+  out.
 - **Export**: in the palette, "export" writes the playlist, set, history list or all tracks shown as
   M3U8, CSV or text, asking where first. A plugin's format ("export for traktor…", or "export for
   rekordbox…" for rekordbox XML, in a drive's `e` menu too) asks where and for the format's options in a form, then shows what it would write (each
@@ -577,8 +600,10 @@ Prepare:
 
 | Keys | |
 | --- | --- |
-| `enter` | run the job selected, on the drive open in the library |
-| `e` | the same jobs, each with its letter |
+| `enter` | run the step selected, on the drive open in the library: Tonight's top to bottom gets it ready for a set, Fix puts it right |
+| `e` | the same steps, each with its letter |
+| `tab` | the next group of steps, Tonight then Fix (shift-tab: back) |
+| `:` | smart playlists' rules, a smart playlist from the search and exporting a list are in the commands |
 
 ## Keys in Drives
 
@@ -587,7 +612,7 @@ Drives:
 | Keys | |
 | --- | --- |
 | `enter` | open the drive in the library (a library: its newest clone) |
-| `e` | what can be done to the selected drive: save a snapshot, check, sync, pack, bring back a playlist, replay edits, undo, eject, plugins' commands; to a library's clones: sync, check, eject (each shows its plan and asks first) |
+| `e` | what can be done to the selected drive, as Prepare lists it: player models, save a snapshot, sync, pack, check, eject, bring back a playlist, replay edits, fill the smart playlists, undo, plugins' commands; to a library's clones: sync, check, eject (each shows its plan and asks first) |
 
 Snapshots:
 
@@ -643,7 +668,7 @@ By name, in :
 | `:` | put the section in the document, or take it out |
 | `:` | show the document a public profile would get |
 | `:` | write the document as JSON in the store folder |
-| `:` | sign in with your Atmosphere account (the one for Bluesky and other AT Protocol apps; alpha); signed in, sign out (asks first) |
+| `:` | sign in with your Atmosphere account (the one for Bluesky and other AT Protocol apps; alpha); signed in, sign out or in again; while the browser is waited on, copy the sign-in link |
 
 ## Keys everywhere
 

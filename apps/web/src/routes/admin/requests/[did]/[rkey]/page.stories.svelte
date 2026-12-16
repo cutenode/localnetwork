@@ -1,5 +1,6 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { ADDRESS } from '#lib/places.ts';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { ada, request } from '#lib/testing/requests.ts';
 	import { light } from '#lib/testing/light.ts';
 	import { desktop, phone } from '#lib/testing/viewports.ts';
@@ -18,7 +19,7 @@
 				uri: 'at://did:plc:neon/computer.localnetwork.profile/self',
 				cid: 'bafynow',
 				record: {
-					basics: { name: 'Neon Tide', location: { city: 'Berlin', country: 'DE' } },
+					basics: { name: 'Neon Tide', location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' } },
 					performer: { tagline: 'Two decks, all night', genres: ['techno', 'electro'] },
 					createdAt: '2026-10-30T00:00:00Z',
 					updatedAt: '2026-10-30T00:00:00Z'

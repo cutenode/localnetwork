@@ -31,6 +31,7 @@ export const CAN: { text: string; covers: string[] }[] = [
 	},
 	{ text: 'Log the changes you make here', covers: ['computer.localnetwork.space.audit'] },
 	{ text: 'Post a bug report, only when you send one', covers: ['app.userinput.discussion'] },
+	{ text: 'Change the pronouns on your Bluesky profile, only when you edit them', covers: ['app.bsky.actor.profile'] },
 	{ text: 'See your email address, only if you turn on email', covers: ['account:email', 'transition:email'] }
 ];
 
@@ -55,7 +56,7 @@ export const CAN_AS_GROUP: { text: string; covers: string[] }[] = [
 	}
 ];
 
-/** What it never gets: none of the scopes reach the account itself or other apps' records. */
+/** What it never gets: none of the scopes reach the account itself, or other apps' records beyond the lines above. */
 export const CANNOT = [
 	'See your password',
 	'Change your email, handle or password',

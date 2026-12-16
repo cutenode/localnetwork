@@ -2,6 +2,7 @@ import type { JsonObject } from '@atproto/lex-json';
 import { XRPCError } from '@atproto/api';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BSKY_PROFILE, COLLECTION } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 import { ReauthError, UserError } from '../core';
 import { HappyViewClient, HappyViewError } from '../happyview/client';
 import { IndexedRepo } from '../happyview/indexed';
@@ -91,7 +92,7 @@ describe('ProfileService.save and blueskyPrefill', () => {
 
 	it("saves a new profile to the account's own repo with its picture, and the directory serves it at once", async () => {
 		await t.profiles.save(await t.viewer(DJ), {
-			basics: { name: 'Neon', location: { city: 'Berlin', country: 'DE' } },
+			basics: { name: 'Neon', location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' } },
 			performer: {},
 			avatar: { upload: png },
 			swap: null
@@ -276,6 +277,13 @@ describe('ProfileService.save and blueskyPrefill', () => {
 		expect(await t.profiles.blueskyPrefill(DJ)).toEqual({ name: 'N'.repeat(64), bio: undefined, avatar: undefined });
 
 		vi.spyOn(FakeRootClient.prototype, 'getRecord').mockRejectedValueOnce(new XRPCError(502, 'UpstreamFailure'));
+		expect(await t.profiles.blueskyPrefill(DJ)).toBeNull();
+	});
+
+	it("won't make a Bluesky profile just to hold pronouns", async () => {
+		await expect(t.profiles.saveBlueskyPronouns(DJ, 'they/them')).rejects.toThrow(
+			new UserError('Set up a Bluesky profile to add pronouns', 409)
+		);
 		expect(await t.profiles.blueskyPrefill(DJ)).toBeNull();
 	});
 });

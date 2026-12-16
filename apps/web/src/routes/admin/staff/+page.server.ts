@@ -23,16 +23,16 @@ export const actions: Actions = {
 			return { success: 'Role granted' };
 		});
 	},
-	grants: async ({ locals, url, request }) => {
+	permissions: async ({ locals, url, request }) => {
 		const viewer = requireAdmin(locals, url);
 		const form = await request.formData();
 
 		return act(async () => {
 			const picked = ['flags', 'flagGroups'] as const;
-			const grants = picked.filter((grant) => form.getAll('grants').includes(grant));
-			await locals.app.staff.setGrants(viewer, text(form, 'did', 300), grants);
+			const permissions = picked.filter((permission) => form.getAll('permissions').includes(permission));
+			await locals.app.staff.setPermissions(viewer, text(form, 'did', 300), permissions);
 
-			return { success: 'Grants saved' };
+			return { success: 'Permissions saved' };
 		});
 	},
 	revoke: async ({ locals, url, request }) => {

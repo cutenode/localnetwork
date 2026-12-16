@@ -137,7 +137,7 @@ const backfillJob = z.object({ id: z.string(), status: z.string(), note: z.strin
 /**
  * What HappyView notes on an account's job that it completes without reading anything, for a collection it backfills
  * another way, as the hosted instance does all of ours
- * (https://github.com/gamesgamesgamesgamesgames/happyview/blob/v3.0.0-beta.25/crates/happyview-source-jetstream/src/backfill/mod.rs#L669).
+ * (https://github.com/gamesgamesgamesgamesgames/happyview/blob/v3.0.0-beta.42/crates/happyview-source-jetstream/src/backfill/mod.rs#L691).
  */
 const SKIPPED_NOTE = 'is backfilled as a whole, not per account';
 
@@ -300,7 +300,10 @@ export class HappyViewClient {
 		await this.request('/admin/scripts', { admin: true, body: { ...script, script_type: 'typescript' } });
 	}
 
-	/** Deletes a dashboard script. HappyView refuses (409) while a project file has the same id (`scripts:manage`). */
+	/**
+	 * Deletes a dashboard script (`scripts:manage`). While a deployed project has a file with the same id, HappyView
+	 * deletes that file instead and keeps the dashboard copy.
+	 */
 	async deleteScript(id: string): Promise<void> {
 		await this.request(`/admin/scripts/${encodeURIComponent(id)}`, { admin: true, method: 'DELETE' });
 	}
@@ -312,7 +315,10 @@ export class HappyViewClient {
 		return z.array(storedLexicon).parse(await response.json());
 	}
 
-	/** Deletes a dashboard lexicon, keeping its records. Refused (409) while a project file defines it (`lexicons:delete`). */
+	/**
+	 * Deletes a dashboard lexicon, keeping its records (`lexicons:delete`). While a deployed project defines it,
+	 * HappyView takes it out of the project instead and keeps the dashboard copy.
+	 */
 	async deleteLexicon(id: string): Promise<void> {
 		await this.request(`/admin/lexicons/${encodeURIComponent(id)}`, { admin: true, method: 'DELETE' });
 	}
@@ -327,16 +333,21 @@ export class HappyViewClient {
 	/**
 	 * Asks HappyView to re-read the records of `collection` in each repo `dids` lists from its PDS, through the record
 	 * script. The hosted instance reads nothing and its jobs end BACKFILL_SKIPPED. HappyView takes 500 accounts per job, so
-	 * a longer list starts a job per 500, one after another. Returns the job ids.
+	 * a longer list starts a job per 500, one after another. Without `dids`, one job re-reads every account the relay lists
+	 * as holding records of `collection` (HappyView's network backfill). Returns the job ids.
 	 */
-	async backfill(collection: string, dids: string[]): Promise<string[]> {
+	async backfill(collection: string, dids?: string[]): Promise<string[]> {
+		const start = async (body: { collection: string; dids?: string[] }) => {
+			const response = await this.request('/admin/backfill', { admin: true, body });
+
+			return backfillJob.parse(await response.json()).id;
+		};
+
+		if (!dids) return [await start({ collection })];
 		const jobs: string[] = [];
 
-		for (let start = 0; start < dids.length; start += BACKFILL_DIDS) {
-			const body = { collection, dids: dids.slice(start, start + BACKFILL_DIDS) };
-			const response = await this.request('/admin/backfill', { admin: true, body });
-			jobs.push(backfillJob.parse(await response.json()).id);
-		}
+		for (let first = 0; first < dids.length; first += BACKFILL_DIDS)
+			jobs.push(await start({ collection, dids: dids.slice(first, first + BACKFILL_DIDS) }));
 
 		return jobs;
 	}

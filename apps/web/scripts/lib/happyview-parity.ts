@@ -3,7 +3,7 @@ import { AtUri } from '@atproto/syntax';
 import PQueue from 'p-queue';
 import { CALENDAR_EVENT, COLLECTION } from '#lib/nsid.ts';
 import type { DirectoryOutputs, HappyViewClient } from '../../src/lib/server/happyview/client.ts';
-import { refreshTargets } from '../../src/lib/server/happyview/refresh.ts';
+import { FOLLOWS, type RefreshTarget, refreshTargets } from '../../src/lib/server/happyview/refresh.ts';
 import { syncHappyView } from '../../src/lib/server/happyview/sync.ts';
 
 type Name = keyof DirectoryOutputs;
@@ -157,10 +157,11 @@ export async function compare(cases: ParityCase[], old: HappyViewClient, next: H
 /**
  * Brings `next` in step with this app the way it does on boot: re-reads the root's repo (syncHappyView), then re-reads
  * what refreshTargets lists and every listed DJ's shows, a collection per job (per 500 accounts), and waits up to
- * `waitMs` for each job. The DJs come from the root's DJ listings, since `next` has none of their profiles before those
- * re-reads, and they stand in for the follow readers too: a DJ whose press kits don't read follows has their follows
- * dropped by the follow script. Returns how many jobs ended in each status, with a collection HappyView turned away
- * counted once, as its error.
+ * `waitMs` for each job. FOLLOWS go once the rest have finished, since their scripts keep a follow only when what it
+ * rests on is kept. The DJs come from the root's DJ listings, since `next` has none of their profiles before those
+ * re-reads, and they stand in for the Bluesky follow readers too: a DJ whose press kits don't read follows has their
+ * follows dropped by the follow script. Returns how many jobs ended in each status, with a collection HappyView turned
+ * away counted once, as its error.
  */
 export async function syncLikeTheApp(
 	next: HappyViewClient,
@@ -170,28 +171,29 @@ export async function syncLikeTheApp(
 	const djs = await listedDjs(next, options.rootDid);
 	const listed = async () => djs;
 
-	const targets = [
+	const targets: RefreshTarget[] = [
 		...refreshTargets(options.rootDid, { djs: listed, followReaders: listed, userinputSpace: options.userinputSpace }),
 		{ collection: COLLECTION.show, accounts: listed }
 	];
 
 	const queue = new PQueue({ concurrency: CONCURRENCY });
 
-	const statuses = await Promise.all(
-		targets.map(({ collection, accounts }) =>
-			queue.add(async () => {
-				try {
-					const jobs = await next.backfill(collection, await accounts());
+	const reread = ({ collection, accounts }: RefreshTarget) =>
+		queue.add(async () => {
+			try {
+				const jobs = await next.backfill(collection, await accounts?.());
 
-					return await Promise.all(
-						jobs.map(async (job) => (await next.awaitBackfill(job, options.waitMs)) ?? 'unknown')
-					);
-				} catch (error) {
-					return [`error: ${error instanceof Error ? error.message : String(error)}`];
-				}
-			})
-		)
-	);
+				return await Promise.all(jobs.map(async (job) => (await next.awaitBackfill(job, options.waitMs)) ?? 'unknown'));
+			} catch (error) {
+				return [`error: ${error instanceof Error ? error.message : String(error)}`];
+			}
+		});
+
+	const isFollows = ({ collection }: RefreshTarget) => FOLLOWS.has(collection);
+	const rest = targets.values().filter((target) => !isFollows(target));
+	const statuses = await Promise.all(rest.map(reread));
+
+	statuses.push(...(await Promise.all(targets.values().filter(isFollows).map(reread))));
 
 	return Object.fromEntries([...Map.groupBy(statuses.flat(), String)].map(([status, all]) => [status, all.length]));
 }

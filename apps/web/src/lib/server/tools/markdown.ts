@@ -73,18 +73,6 @@ export function renderMarkdown(markdown: string, tool: Tool, from: string): stri
 }
 
 /**
- * The body of a tool's `## Privacy` section in `markdown` (its file at `from`), up to the next `## ` heading. Throws
- * when there's none, so a page built from it can't go out blank.
- */
-export function privacySection(markdown: string, from: string): string {
-	const privacy = /^## Privacy\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(markdown)?.[1];
-
-	if (!privacy) throw new Error(`${from} has no Privacy section`);
-
-	return privacy;
-}
-
-/**
  * A tool page's sections as HTML, their links resolved like the overview's, which `loadDocs` puts first. A link to
  * `/@me` goes to `me`, the reader's own profile, or to /for/djs for someone signed out.
  */

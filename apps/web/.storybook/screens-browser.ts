@@ -64,11 +64,15 @@ export const SCREENS_BROWSER_ARGS = [
  *  stories' browser gave it, so caches machines already filled stay in use. `pnpm fixtures:captures` uses it too. */
 export const NPM_CACHE = 'locallibrary-tui-browser-npm';
 
+/** The build CI's runners (amd64) use, also on an arm64 Mac (emulated), so the saved screenshots are drawn by the
+ *  Chromium that checks them. */
+export const BROWSER_PLATFORM = 'linux/amd64';
+
 /** The label that says which process started the container: it alone removes it. */
 const OWNER = 'localnetwork.screens-browser.owner';
 
 /** The image of the Playwright the tests use: its server and its client must be the same version. */
-const image = () => {
+export const browserImage = () => {
 	// SAFETY: it's playwright's own package.json, and every package.json has a version.
 	const { version } = createRequire(import.meta.url)('playwright/package.json') as { version: string };
 
@@ -138,7 +142,7 @@ export default async function setup(project: TestProject) {
 		return;
 	}
 
-	const { version, image: from } = image();
+	const { version, image: from } = browserImage();
 	const running = owner();
 	// Another story project's setup in this run, or another run in this checkout, started it: use it, and leave it
 	// to them to remove. One whose run was killed before it could clean up is replaced.
@@ -157,10 +161,8 @@ export default async function setup(project: TestProject) {
 				NAME,
 				'--label',
 				`${OWNER}=${process.pid}`,
-				// The build CI's runners (amd64) use, also on an arm64 Mac (emulated), so the saved screenshots are drawn
-				// by the Chromium that checks them.
 				'--platform',
-				'linux/amd64',
+				BROWSER_PLATFORM,
 				'--init',
 				'--volume',
 				`${NPM_CACHE}:/root/.npm/_cacache`,
@@ -184,7 +186,8 @@ export default async function setup(project: TestProject) {
 			],
 			{ stdio: ['ignore', 'ignore', 'inherit'] }
 		);
-	// The image is pulled once; the server then takes a few seconds to start.
+	// The image is pulled once (CI pulls it before the tests, `pnpm screens-browser:pull`); the server then takes a few
+	// seconds to start.
 	const started = Date.now();
 
 	while (!(listening() && (await reachable()))) {

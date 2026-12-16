@@ -31,6 +31,7 @@ import {
 	spaceRecordUri,
 	spaceUri
 } from '#lib/server/atproto/spaces.ts';
+import { cityAddress } from '#lib/server/forms/sections.ts';
 import { detailsText, sectionsText, withLangs } from '#lib/server/langs.ts';
 import { performerUri } from '#lib/server/performer-uri.ts';
 import { bookingDetailsSpace, DETAILS_KEY } from '#lib/server/services/booking-details.ts';
@@ -66,7 +67,7 @@ const projectRecord = z.object({
 			name: z.string(),
 			kind: z.string(),
 			genres: z.array(z.string()),
-			location: z.object({ city: z.string(), country: z.string() }).loose(),
+			location: z.object({ city: z.string(), region: z.string().optional(), country: z.string() }).loose(),
 			fees: z.array(fee).optional(),
 			fee: fee.optional(),
 			mixes: z.array(z.object({ title: z.string(), url: z.string() }).catchall(z.json())).optional()
@@ -712,9 +713,12 @@ const blobRef = z.object({ ref: z.object({ $link: z.string() }), mimeType: z.str
  */
 async function djFields(sources: MoveSources, dj: string, project: ProjectRecord) {
 	const fees = publicFees(feeLevels(project.profile));
+	// A profile names its place by an address (LOC-727), where a project kept a city.
+	const { city, region, country } = project.profile.location;
+	const location = cityAddress(city, region, country);
 
 	const from = jsonObject.parse(
-		JSON.parse(JSON.stringify({ ...project.profile, fees: fees.length ? fees : undefined }))
+		JSON.parse(JSON.stringify({ ...project.profile, location, fees: fees.length ? fees : undefined }))
 	);
 
 	const offered = SECTIONS.flatMap((section) =>
@@ -932,8 +936,11 @@ async function rewriteRecords(sources: PlannerSources, move: ProjectMove, step: 
 			if (live?.value[field] !== move.uri) continue;
 			const { project: _project, ...rest } = live.value;
 
+			// A show keeps only what ties its calendar event to the performer: listings read the rest from the event.
 			const value =
-				collection === COLLECTION.show ? { ...rest, performer: move.performer } : { ...rest, subject: move.performer };
+				collection === COLLECTION.show
+					? { performer: move.performer, event: rest.event, createdAt: rest.createdAt }
+					: { ...rest, subject: move.performer };
 
 			await step(move, `point ${uri} at the performer`, () =>
 				client.putRecord({

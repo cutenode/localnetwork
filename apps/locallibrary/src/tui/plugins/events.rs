@@ -67,6 +67,7 @@ impl App {
 
     /// Offers what plugins suggested before (in the player or the `watch` agent), saying how many
     /// it can't (another version's), and runs the services the user turned on, in the background.
+    /// Once the plugins are loaded, the player hears so ([`Msg::PluginsLoaded`]).
     pub(in crate::tui) fn start_plugins(&self) {
         let tx = self.sender();
         self.change_kept(move |root| {
@@ -78,11 +79,11 @@ impl App {
             }
             Ok(kept.notices)
         });
-        let store_root = self.store_root.clone();
+        let (loaded, store_root) = (self.sender(), self.store_root.clone());
         std::thread::spawn(move || {
-            if let Ok(plugins) = crate::plugins::host() {
-                plugins.run_services(Store::open(&store_root).ok().as_ref());
-            }
+            let Ok(plugins) = crate::plugins::host() else { return };
+            let _ = loaded.send(Msg::PluginsLoaded);
+            plugins.run_services(Store::open(&store_root).ok().as_ref());
         });
     }
 

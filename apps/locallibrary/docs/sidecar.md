@@ -43,7 +43,7 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
 ```
 
 - Only a trusted parent process may spawn and drive the sidecar: it acts with your rights.
-  Requests name files and folders it reads and writes (`output` for exports, `plugins.export.*`
+  Requests name files and folders it reads and writes (`output` for `library.export`, `plugins.export.*`
   and `mix.export`, `to` for `recordings.collect.*`, `path` for `store.copy`,
   images and audio for `art.*`, `file` for `firmware.*`, a plugin's path params (`file` for the
   tracklist plugin's `import`), `db` for `collection.*`, any folder as a drive)
@@ -66,13 +66,12 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   (`{"method": "sync.apply"}` for one method). They come from the one list of methods the sidecar
   dispatches from, and a test fails when the files in `docs/rpc` are out of date.
 - Names are `noun.verb` (`drive.info`, `tracks.query`); a change is `<op>.plan` and
-  `<op>.apply`. `drive.restore.plan` is the plan `drive.restore.apply` applies (an `undo`
-  plan), as `drive.eject.plan` makes `eject` plans. A few
-  methods are a single verb, as the CLI's commands are: `compare`, `diff`, `check`, `doctor`, `export`;
+  `<op>.apply`, and `drive.eject.plan` makes `eject` plans. Names
+  are noun-first, as the CLI's commands are (`library.export` is `library export`). A few
+  methods are a single word, as their commands are: `compare`, `diff`, `check`, `doctor`;
   `refresh` and `prep` are jobs of several steps.
 - Every `*.plan` answers with the plan's own fields plus `plan_id`, `operation` (the method's name
-  without `.plan`, except `undo`, `eject` and `set` for `drive.restore.plan`, `drive.eject.plan` and
-  `prep.plan`), `summary` (a few lines for a dialog), `warnings` (all of them), `destructive` (it
+  without `.plan`, except `eject` and `set` for `drive.eject.plan` and `prep.plan`), `summary` (a few lines for a dialog), `warnings` (all of them), `destructive` (it
   deletes or overwrites something), `noop` (applying it changes nothing), `drives` (each `{root,
   name, writes, drive}`), `clones` and `planned_at`. A request's `drive` takes a library's name
   too, meaning its lead clone (the newest of its drives plugged in), except in methods about one
@@ -197,9 +196,8 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   adds `library`, the store's name for the library `library_id` is.
 - `version` lists every method. Most mirror a command ([Commands and methods](#commands-and-methods) maps
   each command to its methods): `drives.status` (each mounted drive's status; the CLI's `status` is `fleet.status`), `drives.list`, `drive.info`,
-  `drive.adopt.plan/apply`, `drive.library`, `drive.backups`, `drive.restore.plan/apply` (`{drive,
-  backup?, force?}`), `undo.list`, `undo.plan/apply` (`{drive?, backup?, force?}`; either apply
-  takes the other's `plan_id`), `compare`, `sync.plan/apply`, `sync.many.plan/apply`,
+  `drive.adopt.plan/apply`, `drive.library`, `undo.list`, `undo.plan/apply` (`{drive?, backup?,
+  force?}`), `compare`, `sync.plan/apply`, `sync.many.plan/apply`,
   `pull.plan/apply` (refuses a `library` the store doesn't have unless `new_library: true`; `label`
   names the snapshot), `snapshot.label` (`{label, snapshot}`, or `{label, remove: true}`),
   `snapshot.library` (`{snapshot, offset?, limit?}`: the library players saw when it was taken,
@@ -274,7 +272,7 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   roles run), `doctor.orphans.plan/apply`,
   `analysis.bench` (scoring rekordbox and the analyzers chosen for key and bpm against GiantSteps annotations), `plays.history`, `plays.archive`,
   `plays.stats`, `profile.build` (the report, preferences and document), `profile.document`,
-  `profile.prefs`, `profile.prefs.set`, `export`, `diff`, `check`, `players.models` (what each model
+  `profile.prefs`, `profile.prefs.set`, `library.export`, `diff`, `check`, `players.models` (what each model
   reads), `players.show/set/clear` (`{models, library}`; the models `check` uses without `players`),
   `account.status`, `account.check`, `account.flags` (optional `refresh`: each flag on or off, how
   fresh the website's answer is, and `needs_sign_in`), `account.logout`,
@@ -389,8 +387,8 @@ here or a method is misnamed.
 | `analyze` | `plugins.analyze`, `plugins.apply_fields.plan`, `plugins.apply_fields.apply`, `plugins.apply_analysis.plan`, `plugins.apply_analysis.apply` |
 | `art auto` | `art.auto.plan`, `art.auto.apply` |
 | `art embed` | `art.embed.plan`, `art.embed.apply` |
+| `art export` | `art.get`, `art.path` |
 | `art fetch` | `plugins.provide`, `plugins.provide.plan`, `plugins.provide.apply` |
-| `art get` | `art.get`, `art.path` |
 | `art missing` | `art.missing` |
 | `art set` | `art.set.plan`, `art.set.apply` |
 | `art unembed` | `art.unembed.plan`, `art.unembed.apply` |
@@ -413,7 +411,7 @@ here or a method is misnamed.
 | `completions` | none |
 | `convert` | `convert.plan`, `convert.apply` |
 | `cues auto` | `cues.plan`, `cues.apply` |
-| `cues colour` | `cues.plan`, `cues.apply` |
+| `cues color` | `cues.plan`, `cues.apply` |
 | `cues copy` | `cues.plan`, `cues.apply` |
 | `cues list` | `cues.list` |
 | `cues rename` | `cues.plan`, `cues.apply` |
@@ -423,7 +421,6 @@ here or a method is misnamed.
 | `diff` | `diff`, `compare` |
 | `doctor` | `doctor`, `doctor.orphans.plan`, `doctor.orphans.apply` |
 | `drive adopt` | `drive.adopt.plan`, `drive.adopt.apply`, `drive.adopt_as.plan`, `drive.adopt_as.apply` |
-| `drive backups` | `drive.backups` |
 | `drive contact` | `drive.contact.plan`, `drive.contact.apply` |
 | `drive disks` | `disks.list` |
 | `drive firmware` | `firmware.plan`, `firmware.apply`, `firmware.remove.plan`, `firmware.remove.apply` |
@@ -439,7 +436,7 @@ here or a method is misnamed.
 | `drive recordings` | `recordings.list`, `recordings.collect.plan`, `recordings.collect.apply` |
 | `drive reidentify` | `drive.reidentify.plan`, `drive.reidentify.apply` |
 | `drive rename` | `drive.rename.plan`, `drive.rename.apply` |
-| `drive restore` | `drive.restore.plan`, `drive.restore.apply`, `playlist.restore.plan`, `playlist.restore.apply` |
+| `drive restore` | `playlist.restore.plan`, `playlist.restore.apply` |
 | `drive retire` | `drive.retire` |
 | `drive role` | `drive.role` |
 | `drive space` | `drive.space` |
@@ -450,15 +447,15 @@ here or a method is misnamed.
 | `edits list` | `edits.list` |
 | `edits replay` | `edits.replay.plan`, `edits.replay.apply` |
 | `eject` | `drive.eject.plan`, `drive.eject.apply` |
-| `export` | `export`, `plugins.export.plan`, `plugins.export.apply` |
-| `import` | `plugins.import.plan`, `plugins.import.apply` |
-| `library log` | `store.history` |
-| `library ls` | `library.list` |
-| `library prune` | `store.prune.plan`, `store.prune.apply` |
-| `library push` | `push.plan`, `push.apply` |
-| `library rename` | `library.rename` |
+| `export log` | `store.history` |
+| `export ls` | `library.list` |
+| `export prune` | `store.prune.plan`, `store.prune.apply` |
+| `export push` | `push.plan`, `push.apply` |
+| `export rename` | `library.rename` |
+| `library export` | `library.export`, `plugins.export.plan`, `plugins.export.apply` |
+| `library import` | `plugins.import.plan`, `plugins.import.apply` |
 | `merge` | `merge.plan`, `merge.apply` |
-| `mix` | `mix.index`, `mix.identify`, `mix.export`, `mix.reports.html` |
+| `mix export` | `mix.export` |
 | `pack` | `pack.plan`, `pack.apply` |
 | `players clear` | `players.clear.plan`, `players.clear.apply` |
 | `players models` | `players.models` |
@@ -467,6 +464,7 @@ here or a method is misnamed.
 | `playlist add` | `edit.plan`, `edit.apply` |
 | `playlist dedupe` | `edit.plan`, `edit.apply` |
 | `playlist delete` | `edit.plan`, `edit.apply` |
+| `playlist export` | `library.export`, `plugins.export.plan`, `plugins.export.apply` |
 | `playlist fill` | `edit.plan`, `edit.apply` |
 | `playlist import` | `plugins.op.plan`, `plugins.op.apply` |
 | `playlist ls` | `playlists.tree` |
@@ -480,9 +478,9 @@ here or a method is misnamed.
 | `playlist sort` | `edit.plan`, `edit.apply` |
 | `playlist unfiled` | `edit.plan`, `edit.apply` |
 | `playlist unpublish` | `playlist.unpublish.plan`, `playlist.unpublish.apply` |
-| `plays export` | `export` |
+| `plays export` | `library.export`, `plugins.export.plan`, `plugins.export.apply` |
 | `plays import` | `sessions.import` |
-| `plays lists` | `plays.history`, `plays.archive`, `sessions.list`, `history.delete.plan`, `history.delete.apply`, `export` |
+| `plays lists` | `plays.history`, `plays.archive`, `sessions.list`, `history.delete.plan`, `history.delete.apply` |
 | `plays stats` | `plays.stats` |
 | `plugin access` | `accounts.access.list`, `accounts.access.give`, `accounts.access.set_default`, `accounts.access.take_away` |
 | `plugin checks` | `plugins.checks`, `plugins.checks.set`, `plugins.checks.timeout.set` |
@@ -496,8 +494,8 @@ here or a method is misnamed.
 | `profile alias` | `profile.prefs.set` |
 | `profile collab` | `profile.prefs.set` |
 | `profile default-sections` | `profile.prefs.set` |
-| `profile document` | `profile.document` |
 | `profile exclude` | `profile.prefs.set` |
+| `profile export` | `profile.document` |
 | `profile headline` | `profile.prefs.set` |
 | `profile hide` | `profile.prefs.set` |
 | `profile include` | `profile.prefs.set` |
@@ -579,7 +577,6 @@ here or a method is misnamed.
 | `tui` | none |
 | `undo` | `undo.list`, `undo.plan`, `undo.apply` |
 | `watch` | `watch.start`, `watch.stop` |
-| `xml` | `plugins.export.plan`, `plugins.export.apply` |
 
 ## Accounts
 

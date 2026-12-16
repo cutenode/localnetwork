@@ -8,5 +8,5 @@
 ### Fixed
 
 - `plugin check` warns of each key in a manifest that locallibrary doesn't know, such as a
-  misspelt `[[contributes.comands]]`, and lists them under `unknown` with `--json`. A plugin
+  misspelt `contributes.comands`, and lists them under `unknown` with `--json`. A plugin
   whose manifest has one runs again: it was failed for describing itself otherwise.

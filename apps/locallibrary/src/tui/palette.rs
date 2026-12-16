@@ -96,6 +96,8 @@ pub enum Then {
     /// Remember the player models marked (one item per [`locallibrary::api::player_models`]) for
     /// the library `library`, called `name`.
     Players { library: Uuid, name: String },
+    /// Tonight's drives: those at `roots` (one per item) marked go (see `tui::tonight`).
+    Tonight { roots: Vec<PathBuf> },
 }
 
 impl Picker {
@@ -318,8 +320,14 @@ impl App {
             let item = Item { unavailable: m.unavailable, words: words.into(), ..Item::new(m.label, in_menu.clone()) };
             named.then_some((Act::Edit(m.action), item))
         });
+        // Near a session's end, "sign in/out" signs in again: signing out is its own entry then.
+        let sign_out = self.profile.account.sign_out_too().filter(|_| self.view == View::Profile);
+        let sign_out = sign_out.map(|name| {
+            (Act::ProfileSignOut, Item { words: "log out, logout".into(), ..Item::new(name, in_menu.clone()) })
+        });
         let acts = commands_in(self.view, &keymap::scopes(self))
             .into_iter()
+            .chain(sign_out)
             .chain(super::looks::items())
             .chain(super::choices::items())
             .chain(edits)
@@ -361,11 +369,17 @@ impl App {
         let skipped =
             [Act::Activate, Act::PaneActions, Act::MixForget, Act::MixPlay, Act::MixTrack(true), Act::MixTrack(false)];
         let own = mine().filter(|b| !b.name.is_empty() && !skipped.contains(&b.act)).map(|b| b.act);
-        let acts: Vec<Act> = if scope == Scope::Prepare { prepare::jobs().to_vec() } else { own.collect() };
+        let mut acts: Vec<Act> = if scope == Scope::Prepare { prepare::jobs().collect() } else { own.collect() };
+        // Near a session's end, sign in/out signs in again: signing out goes beside it.
+        let sign_out = self.profile.account.sign_out_too();
+        if let Some(at) = acts.iter().position(|a| *a == Act::ProfileAccount).filter(|_| sign_out.is_some()) {
+            acts.insert(at + 1, Act::ProfileSignOut);
+        }
         let letters = keymap::menu_letters(&acts);
         let named = acts.into_iter().zip(letters).map(|(act, letter)| {
             let name = match act {
                 Act::ProfileAccount => self.profile.account.action(),
+                Act::ProfileSignOut => sign_out.clone().unwrap_or_default(),
                 _ => keymap::name(act).to_string(),
             };
             (act, Item { unavailable: self.unavailable(act), ..Item::new(name, letter) })
@@ -510,8 +524,9 @@ impl App {
             let Then::Choose(asking) = p.then else { unreachable!("matched above") };
             return self.answer(*asking, values);
         }
-        // An import of keys, and the player models, take their marked rows too, whatever's selected.
-        let takes_marks = matches!(p.then, Then::Keys(_) | Then::Players { .. });
+        // An import of keys, the player models and tonight's drives take their marked rows too,
+        // whatever's selected.
+        let takes_marks = matches!(p.then, Then::Keys(_) | Then::Players { .. } | Then::Tonight { .. });
         let selected = p.selected();
         let why = match selected {
             None => Some(p.empty.to_string()),
@@ -550,6 +565,7 @@ impl App {
             // `preview_keys` makes it with every row marked.
             Then::Keys(import) => self.take_keys(*import, p.marks.unwrap_or_default()),
             Then::Players { library, name } => self.remember_players(library, name, &p.marks.unwrap_or_default()),
+            Then::Tonight { roots } => self.tonight_picked(roots, &p.marks.unwrap_or_default()),
         }
     }
 }

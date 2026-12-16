@@ -4,6 +4,7 @@
 	import { roleLabel } from '#lib/capabilities.ts';
 	import type { EventSummary } from '#lib/events.ts';
 	import { accountLabel, asShowDate, nightLabel, placeLabel, profileHref } from '#lib/format.ts';
+	import { placeValues } from '#lib/places.ts';
 	import { EVENT_STATUS, showHours } from '#lib/shows.ts';
 	import { LINK_KINDS, labelFor } from '#lib/taxonomy/options.ts';
 	import type { AccountView, BasicsSection } from '#lib/types.ts';
@@ -30,7 +31,8 @@
 		geocoder = true,
 		...edit
 	}: Omit<ComponentProps<typeof EditMode>, 'children' | 'name' | 'labels' | 'missing'> & {
-		party?: { basics: Omit<BasicsSection, 'avatar'>; avatarUrl: string | null } | null;
+		/** A party, with its city's point when it has one. */
+		party?: { basics: Omit<BasicsSection, 'avatar'>; avatarUrl: string | null; point?: { latE6: number; lngE6: number } | null } | null;
 		events?: EventSummary[];
 		newEventHref?: string | null;
 		/** Its hosts and cohosts who show to everyone. */
@@ -42,7 +44,7 @@
 
 	const name = $derived(basics?.name ?? 'New party');
 
-	const place = $derived(basics?.location && placeLabel({ location: basics.location }));
+	const place = $derived(placeLabel(basics?.location));
 
 	const labels = { name: 'Name', bio: 'Bio', city: 'City', region: 'Region', country: 'Country' };
 </script>
@@ -106,7 +108,7 @@
 					{/if}
 					<section aria-labelledby="area" class="card flex flex-col gap-3 p-5">
 						<h2 id="area" class="section-title">Area</h2>
-						<PlacePicker values={basics?.location} {geocoder} required={false} missing="Pick a city from the search so people nearby find it." />
+						<PlacePicker values={{ ...placeValues(basics?.location), ...party?.point }} {geocoder} required={false} missing="Pick a city from the search so people nearby find it." />
 					</section>
 					<section aria-labelledby="links" class="card flex flex-col gap-3 p-5">
 						<h2 id="links" class="section-title">Links</h2>

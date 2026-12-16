@@ -28,11 +28,17 @@ mod sources;
 /// The echo manifest as these tests register it ([`echo_plugin`]): its `echo` command at
 /// `locallibrary say` taking flags, and its operation at `locallibrary playlist fresh`.
 fn echo() -> String {
-    let params = r#"params = { type = "object", properties = { name = { type = "string" }, times = { type = "integer" }, loud = { type = "boolean" }, file = { type = "string", x-path = true } } }
-cli = "say""#;
-    echo_plugin()
-        .replacen("params = { type = \"object\" }", params, 1)
-        .replace("title = \"Make a playlist\"", "title = \"Make a playlist\"\ncli = \"playlist fresh\"")
+    let params = serde_json::json!({ "type": "object", "properties": {
+        "name": { "type": "string" },
+        "times": { "type": "integer" },
+        "loud": { "type": "boolean" },
+        "file": { "type": "string", "x-path": true },
+    } });
+    crate::manifests::edited(&echo_plugin(), |m| {
+        m["contributes"]["commands"][0]["params"] = params;
+        m["contributes"]["commands"][0]["cli"] = "say".into();
+        m["contributes"]["operations"][0]["cli"] = "playlist fresh".into();
+    })
 }
 
 /// The repository's `plugins/`.
@@ -111,8 +117,8 @@ fn env() -> Env {
 /// An [`Env`] with the echo plugin and a secret setting of its, `token`.
 fn with_a_secret() -> Env {
     let mut env = Env::new();
-    let secret = "\n[[contributes.settings]]\nkey = \"token\"\ntitle = \"Token\"\ntype = \"secret\"\n";
-    env.plugins(&[&format!("{}{secret}", echo())]);
+    let token = serde_json::json!({ "key": "token", "title": "Token", "type": "secret" });
+    env.plugins(&[&crate::manifests::adding(&echo(), "/contributes/settings", token)]);
     env
 }
 
@@ -449,7 +455,14 @@ fn plugins_formats_ask_before_overwriting() {
     let env = env();
     let out = env.outside("out.m3u");
     let export = |more: &[&'static str]| {
-        let mut args = vec!["export".to_string(), "USB".into(), "--format".into(), "echo-m3u".into(), "-o".into()];
+        let mut args = vec![
+            "library".to_string(),
+            "export".into(),
+            "USB".into(),
+            "--format".into(),
+            "echo-m3u".into(),
+            "-o".into(),
+        ];
         args.push(path(&out).into());
         args.extend(more.iter().map(|m| m.to_string()));
         args
@@ -467,7 +480,7 @@ fn plugins_formats_ask_before_overwriting() {
     env.ok(&strs(&export(&["--replace"])));
     assert!(std::fs::read_to_string(&out).unwrap().starts_with("#EXTM3U"));
     assert!(
-        env.fails(1, &["export", "USB", "-o", path(&out), "--option", "a=b"])
+        env.fails(1, &["library", "export", "USB", "-o", path(&out), "--option", "a=b"])
             .contains("--option is for plugins' formats")
     );
     assert!(env.fails(1, &strs(&export(&["--split"]))).contains("are for locallibrary's own formats"));
@@ -478,7 +491,7 @@ fn plugins_formats_ask_before_overwriting() {
 fn plugins_formats_make_the_folders_they_write_into() {
     let env = env();
     let out = env.outside("new/dir/list.m3u");
-    env.ok(&["--yes", "export", "USB", "--format", "echo-m3u", "-o", path(&out)]);
+    env.ok(&["--yes", "library", "export", "USB", "--format", "echo-m3u", "-o", path(&out)]);
     assert!(std::fs::read_to_string(&out).unwrap().starts_with("#EXTM3U"));
 }
 
@@ -724,7 +737,7 @@ fn prop_check_and_doctor_name_the_tracks_whose_artwork_is_gone(tc: hegel::TestCa
 #[test]
 fn a_plugin_that_clashes_is_left_out() {
     let mut env = Env::new();
-    env.plugins(&[&echo(), &echo().replace("id = \"echo\"", "id = \"events\"")]);
+    env.plugins(&[&echo(), &echo().replace("\"id\": \"echo\"", "\"id\": \"events\"")]);
     let why = "the events plugin's id is the sidecar's events.* methods' too: its plans would be named like them";
     let r = env.run(&["status"]);
     assert_eq!(r.code, 0, "{}", r.err);

@@ -18,11 +18,15 @@ use super::*;
 /// The echo manifest (as plugin `id`) with a check `found` and a guard `guard` besides its own,
 /// each answering as its `findings` setting says (see the test plugin's `checked`).
 fn checking(id: &str) -> String {
-    let more = "[[contributes.checks]]\nname = \"found\"\ntitle = \"Found\"\n\n\
-                [[contributes.checks]]\nname = \"guard\"\ntitle = \"Guard\"\nwhen = [\"apply\"]\n\n\
-                [[contributes.settings]]\nkey = \"findings\"\ntitle = \"Findings\"\ntype = \"string\"\n\n\
-                [[contributes.settings]]";
-    ECHO.replace("id = \"echo\"", &format!("id = \"{id}\"")).replacen("[[contributes.settings]]", more, 1)
+    let m = crate::manifests::push(echo_as(id), "/contributes/checks", json!({ "name": "found", "title": "Found" }));
+    let mut m = crate::manifests::push(
+        m,
+        "/contributes/checks",
+        json!({ "name": "guard", "title": "Guard", "when": ["apply"] }),
+    );
+    let findings = json!({ "key": "findings", "title": "Findings", "type": "string" });
+    m["contributes"]["settings"].as_array_mut().unwrap().insert(0, findings);
+    crate::manifests::text(&m)
 }
 
 impl Fixture {

@@ -35,13 +35,18 @@ fn start(hooks: Hooks) -> Session {
     start_with(echo::MANIFEST.into(), hooks)
 }
 
-/// Serving `manifest` (TOML).
+/// Serving `manifest` (JSON).
 fn start_with(manifest: String, hooks: Hooks) -> Session {
     let (plugin_in, to_plugin) = pipe().unwrap();
     let (from_plugin, plugin_out) = pipe().unwrap();
     let served = std::thread::spawn(move || serve(&manifest, hooks, plugin_in, plugin_out));
     let (host, incoming) = Peer::new(from_plugin, to_plugin);
     Session { host, incoming, served }
+}
+
+/// This protocol's major and minor (`0.3`): a version with both is compatible with it.
+fn this_minor() -> &'static str {
+    PROTOCOL_VERSION.rsplit_once('.').unwrap().0
 }
 
 fn hello(protocol: &str, features: &[&str]) -> Value {
@@ -95,11 +100,39 @@ fn echo_manifest() -> Manifest {
     Manifest::parse(echo::MANIFEST).unwrap()
 }
 
+/// The echo example's manifest, as JSON, with `change` made to it.
+fn echo_changed(change: impl FnOnce(&mut Value)) -> String {
+    let mut m: Value = serde_json::from_str(echo::MANIFEST).unwrap();
+    change(&mut m);
+    m.to_string()
+}
+
+/// `item` added to the contributions of `kind` (`services`) in a manifest's JSON.
+fn contribute(m: &mut Value, kind: &str, item: Value) {
+    let list = &mut m["contributes"][kind];
+    match list.as_array_mut() {
+        Some(list) => list.push(item),
+        None => *list = json!([item]),
+    }
+}
+
+/// `capability` asked for first, with a reason, in a manifest's JSON.
+fn ask_first(m: &mut Value, capability: &str) {
+    let list = m["capabilities"].as_array_mut().unwrap();
+    list.insert(0, json!({ "capability": capability, "reason": "To test." }));
+}
+
+/// The echo example's manifest, with `item` added to its contributions of `kind`.
+fn echo_with(kind: &str, item: Value) -> String {
+    echo_changed(|m| contribute(m, kind, item))
+}
+
 /// `hello` says who the plugin is and the features of the hooks it has, whatever the host's.
 #[test]
 fn hello_answers_who_the_plugin_is_and_ignores_unknown_features() {
     let s = start(echo::hooks());
-    let reply: HelloReply = s.host.request(method::HELLO, &hello("0.2.7", &["telepathy"])).unwrap();
+    let reply: HelloReply =
+        s.host.request(method::HELLO, &hello(&format!("{}.7", this_minor()), &["telepathy"])).unwrap();
     let plugin = PluginInfo { id: "echo".into(), version: "0.1.0".into() };
     // And the SDK's own.
     let features = [
@@ -138,9 +171,10 @@ fn an_incompatible_protocol_is_refused() {
     }
     // Refused, it's still waiting for a hello.
     assert_eq!(s.call(method::DESCRIBE, json!({})).unwrap_err().message, "hello first");
-    let e = s.call(method::HELLO, json!({ "protocol": "0.2.0" })).unwrap_err();
+    let ours = format!("{}.0", this_minor());
+    let e = s.call(method::HELLO, json!({ "protocol": ours })).unwrap_err();
     assert_eq!((e.kind(), e.message.as_str()), (Some("invalid_params"), "invalid params: missing field `host`"));
-    s.call(method::HELLO, hello("0.2.0", &[])).unwrap();
+    s.call(method::HELLO, hello(&ours, &[])).unwrap();
     s.stop();
 }
 
@@ -435,8 +469,10 @@ fn hooks_run_only_for_what_the_manifest_declares() {
 /// only for a source the manifest declares.
 #[test]
 fn a_source_answers_its_library_a_page_at_a_time() {
-    let granted = echo::MANIFEST.replace(r#""library:plan"]"#, r#""library:plan", "fs:read"]"#);
-    let manifest = format!("{granted}\n[[contributes.sources]]\nname = \"files\"\ntitle = \"Files\"\n");
+    let manifest = echo_changed(|m| {
+        ask_first(m, "fs:read");
+        contribute(m, "sources", json!({ "name": "files", "title": "Files" }));
+    });
     assert_eq!(Manifest::parse(&manifest).unwrap().validate(false).map_err(|e| e.to_string()), Ok(()));
     let read = |req: ReadLibrary, _: &Host| {
         let page: usize = req.cursor.as_deref().map_or(Ok(0), str::parse).map_err(|_| RpcError::invalid_params("x"))?;
@@ -635,7 +671,7 @@ fn protocol(tc: &TestCase) -> String {
     match tc.draw(gs::integers::<u8>().max_value(5)) {
         0 => tc.draw(gs::sampled_from(vec!["", "one", "0.2", "0.2.0.0", "^0.2.0", "v0.2.0"])).to_string(),
         _ => {
-            let [major, minor] = tc.draw(gs::arrays(gs::integers::<u8>().max_value(2)));
+            let [major, minor] = tc.draw(gs::arrays(gs::integers::<u8>().max_value(3)));
             format!("{major}.{minor}.{}", tc.draw(gs::integers::<u16>()))
         }
     }
@@ -651,13 +687,7 @@ fn prop_hello_comes_first_and_then_the_plugin_describes_its_manifest(tc: TestCas
     manifest.id = tc.draw(gs::from_regex("[a-z][a-z0-9_-]{0,11}"));
     manifest.name = tc.draw(gs::text().min_size(1).max_size(12));
     manifest.version = format!("{}.{}.{}", tc.draw(gs::integers::<u8>()), tc.draw(gs::integers::<u8>()), 0);
-    // JSON's strings are TOML's, but for DEL, which TOML has escaped.
-    let quoted = |s: &str| json!(s).to_string().replace('\u{7f}', "\\u007f");
-    let toml = echo::MANIFEST
-        .replacen("id = \"echo\"", &format!("id = {}", quoted(&manifest.id)), 1)
-        .replacen("name = \"Echo\"", &format!("name = {}", quoted(&manifest.name)), 1)
-        .replacen("version = \"0.1.0\"", &format!("version = {}", quoted(&manifest.version)), 1);
-    let s = start_with(toml, echo::hooks());
+    let s = start_with(serde_json::to_string_pretty(&manifest).unwrap(), echo::hooks());
     let others = vec![
         "describe",
         "command/run",
@@ -708,7 +738,8 @@ fn prop_hello_comes_first_and_then_the_plugin_describes_its_manifest(tc: TestCas
                 let theirs = protocol(&tc);
                 let features: Vec<String> = tc.draw(gs::vecs(gs::from_regex("[a-z]{1,8}")).max_size(2));
                 let features: Vec<&str> = features.iter().map(String::as_str).collect();
-                let speaks = semver::Version::parse(&theirs).is_ok_and(|v| (v.major, v.minor) == (0, 2));
+                let speaks =
+                    semver::Version::parse(&theirs).is_ok_and(|v| format!("{}.{}", v.major, v.minor) == this_minor());
                 match s.host.request::<_, HelloReply>(method::HELLO, &hello(&theirs, &features)) {
                     Ok(reply) => {
                         assert!(speaks, "{theirs:?}");
@@ -726,7 +757,7 @@ fn prop_hello_comes_first_and_then_the_plugin_describes_its_manifest(tc: TestCas
         }
     }
     if !greeted {
-        let ours = format!("0.2.{}", tc.draw(gs::integers::<u16>()));
+        let ours = format!("{}.{}", this_minor(), tc.draw(gs::integers::<u16>()));
         assert_eq!(s.host.request::<_, HelloReply>(method::HELLO, &hello(&ours, &[])), Ok(greeting));
     }
     let again = s.call(method::HELLO, hello(PROTOCOL_VERSION, &[])).unwrap_err();
@@ -1366,11 +1397,11 @@ fn prop_a_hook_cancelled_before_it_starts_never_runs(tc: TestCase) {
 /// doesn't is refused saying so.
 #[hegel::test(test_cases = 10)]
 fn prop_a_service_or_source_runs_only_when_declared(tc: TestCase) {
-    let manifest = echo::MANIFEST.replacen(r#"capabilities = ["#, r#"capabilities = ["fs:read", "#, 1);
-    let manifest = format!(
-        "{manifest}\n[[contributes.services]]\nname = \"beat\"\ntitle = \"Beat\"\n\
-         [[contributes.sources]]\nname = \"beat\"\ntitle = \"Beat\"\n"
-    );
+    let manifest = echo_changed(|m| {
+        ask_first(m, "fs:read");
+        contribute(m, "services", json!({ "name": "beat", "title": "Beat" }));
+        contribute(m, "sources", json!({ "name": "beat", "title": "Beat" }));
+    });
     let hooks = Hooks::new().on(|_: crate::StartService, _: &Host| Ok(()));
     let s = start_with(manifest, hooks.on(|_: ReadLibrary, _: &Host| Ok(LibraryPage::default())));
     s.host.request::<_, HelloReply>(method::HELLO, &hello(PROTOCOL_VERSION, &[])).unwrap();

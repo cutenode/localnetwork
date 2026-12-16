@@ -12,6 +12,7 @@ use locallibrary::Error;
 use locallibrary::api::RpcFailure;
 use locallibrary::plugin::{Launch, Options, PluginSpec, Plugins, Reads, third_party_problems};
 use locallibrary::progress::Ctx;
+use loclib_plugin::{AccountNeed, NetLimit};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -25,6 +26,12 @@ struct Checked {
     /// None when its manifest can't be read as one.
     id: Option<String>,
     version: Option<String>,
+    /// What it asks to be able to do, and why it says it needs to.
+    capabilities: Vec<plugins::Granted>,
+    /// The account types it asks for, with the scopes and why.
+    accounts: Vec<AccountNeed>,
+    /// How often it may ask each server, and whose rule that is.
+    net: Vec<NetLimit>,
     /// The features it and locallibrary both have, once it has shaken hands: none when it hasn't.
     features: Vec<String>,
     /// What keeps it from running: none when it would.
@@ -49,6 +56,9 @@ pub fn check(manifest: &Path, program: Vec<OsString>, out: Output) -> Result<Exi
             let checked = Checked {
                 id: None,
                 version: None,
+                capabilities: Vec::new(),
+                accounts: Vec::new(),
+                net: Vec::new(),
                 features: Vec::new(),
                 problems: vec![e.to_string()],
                 unknown: Vec::new(),
@@ -69,6 +79,9 @@ pub fn check(manifest: &Path, program: Vec<OsString>, out: Output) -> Result<Exi
     let mut checked = Checked {
         id: Some(m.id.clone()),
         version: Some(m.version.clone()),
+        capabilities: plugins::Granted::all(&m),
+        accounts: m.accounts.clone(),
+        net: m.net.clone(),
         features: Vec::new(),
         problems: third_party_problems(&m),
         unknown: m.unknown().to_vec(),
@@ -98,6 +111,15 @@ fn render(c: &Checked) {
     }
     for problem in &c.problems {
         say!("{} {problem}", style("✗").red().bold());
+    }
+    for capability in &c.capabilities {
+        say!("  {} {}  {}", dim("may"), capability.means, dim(&capability.reason));
+    }
+    for need in &c.accounts {
+        say!("  {} {} accounts ({})  {}", dim("asks for"), need.name, need.scopes.join(", "), dim(&need.reason));
+    }
+    for limit in &c.net {
+        say!("  {} {}  {}", dim("limits itself to"), plugins::rate(limit), dim(&limit.reason));
     }
     for key in &c.unknown {
         warn(format!("{key} isn't a key this locallibrary knows (a newer one's, or a typo)"));

@@ -11,7 +11,7 @@ Shows, follows, inbox delivery and channels. The rest are listed in the [README]
 
 ## Announcing a show
 
-A show is two records with the same key in the DJ's own repo, naming their profile. A confirmed booking thread can prefill the form, and the show announced from it is noted in the thread's space, never in the show.
+A show is two records with the same key in the DJ's own repo, naming their profile. A confirmed booking thread can prefill the form, with coordinates from the root's point for its city, and the show announced from it is noted in the thread's space, never in the show.
 
 ```mermaid
 sequenceDiagram
@@ -61,7 +61,7 @@ flowchart TD
   Write -. "performer follows read by" .-> Followed
   Home["/ with socialHome on"] -- "signed out" --> Near
   Home -- "signed in" --> Followed
-  Home -- "signed in, then" --> HomeCity["listShows near their home city,<br/>else the city in the cookie"]
+  Home -- "signed in, then" --> HomeCity["listShows near their home city's point,<br/>else the city in the cookie"]
 ```
 
 Source: [`src/lib/server/services/follows.ts`](../../src/lib/server/services/follows.ts), [`src/routes/@[handle]/+page.server.ts`](../../src/routes/@[handle]/+page.server.ts), [`src/routes/shows/+page.server.ts`](../../src/routes/shows/+page.server.ts), [`src/lib/server/shows-place.ts`](../../src/lib/server/shows-place.ts), [`src/lib/server/social-home.ts`](../../src/lib/server/social-home.ts), [`happyview/src/lexicons/computer/localnetwork/directory/listShows.ts`](../../happyview/src/lexicons/computer/localnetwork/directory/listShows.ts), [`src/lib/server/events-list.ts`](../../src/lib/server/events-list.ts)

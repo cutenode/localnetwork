@@ -56,8 +56,8 @@ Current tools:
   elsewhere, and the ones the page had not loaded yet say so. Opening a
   link puts that track in the session queue, a batch of rows can be ticked to
   queue, mark or remove in one go, and the marks are painted on the SoundCloud
-  page itself: a "Downloaded" pill on the cover art of tracks you have
-  downloaded, a "nodl" pill on tracks with no link, and a "+ queue" button that
+  page itself: a "downloaded" pill on the cover art of tracks you have
+  downloaded, a "no link" pill on tracks with no link, and a "+ queue" button that
   comes up when you hover cover art, to fill the queue without leaving the page
   — which stays up reading "queued" on the tracks already in it. SoundCloud's
   own download buttons are replaced with this extension's, which does on the
@@ -634,6 +634,10 @@ in several other ways as well:
   control. Rows here are icons and colour; without this none of that is
   checked. It also follows focus: into a sheet as it comes up and back to its
   button, and to the heading of the view a click opened.
+- **Spoken output** (`spoken.test.ts`): what a screen reader says reading
+  through the popup and opening settings from the keyboard, in order, from
+  Guidepup's Virtual Screen Reader through the helper the website's tests
+  use (`apps/web/src/lib/testing/spoken.ts`).
 - **Contrast** (`contrast.test.ts`): jsdom paints nothing, so the colours are
   read where they are written instead. Every text colour on every surface in
   both themes, the content script's buttons and pills on SoundCloud, and every
@@ -711,6 +715,7 @@ test/
   property/dom-fuzz.test.ts     the content script over generated and truncated pages
   integration/page-to-panel.test.ts  page → content script → panel, and back
   a11y.test.ts           every panel through the accessibility audit
+  spoken.test.ts         what a screen reader says, item by item
   contrast.test.ts       text against what it is written on, in both themes
   resilience.test.ts     every panel against a browser that says no
   scale.test.ts          five hundred rows: reading, writes, markers, rows
@@ -1252,12 +1257,13 @@ needs no extra host permissions.)
 ### The markers on the page
 
 A track you have downloaded gets a translucent overlay on its cover art with
-a white **Downloaded** pill in the bottom-right corner, wherever that track
+a white **downloaded** pill in the bottom-right corner, wherever that track
 appears: playlist rows, Likes rows (List view), Likes tiles (Badges view), a
 track page's own hero artwork, and the player bar. Playlist rows show 32 px
 thumbnails and the player bar a 30 px one, too small for the word, so there
 the pill shrinks to a check mark in the same corner, which a screen reader
-still reads as "downloaded".
+still reads as "downloaded", and which shows the word as its title under
+the pointer.
 
 A track page's hero is marked from the page's own identity rather than from a
 link, because nothing in the hero holds the track's path — its title is a
@@ -1288,7 +1294,8 @@ is queued — from the popup, or from the button itself — and stops the moment
 leaves, in every tab at once; it is gone with the queue when the browser
 closes. On playlist rows and in the player bar, where the artwork is 32 px or
 so, there is room for a sign instead: a queued track keeps the **+** the pill
-used to carry, and hovering makes it a **−**.
+used to carry, and hovering makes it a **−**. The sign stays small, but its
+target is a 24 px circle around it.
 
 It sits on every picture of a track the markers do: playlist rows, Likes rows
 and tiles, a track page's hero, the player bar. It is only _there_ while the
@@ -1313,13 +1320,15 @@ appears on pages loaded after that; a tab already open gets it at the next
 change to the queue, or when it is reloaded.
 
 A track the page has loaded and that offers no download link at all gets a
-dark **nodl** pill in the same corner (artwork left as is), so the ones not
-worth opening are visible at a glance. One pill per track: a downloaded mark
-wins over "nodl", being the end of the story. The nodl pills follow what the
+dark **no link** pill in the same corner (artwork left as is), so the ones not
+worth opening are visible at a glance. On a 32 px thumbnail it is a **⊘**,
+which says "no download link" to a screen reader and as its title. One pill per
+track: a downloaded mark wins over "no link", being the end of the story. The
+no link pills follow what the
 page has loaded, so they appear as SoundCloud's own client loads each track:
 the rows the page arrived with straight away, the rest as the list is
 scrolled. A track whose purchase link is only known from the page never gets
-a "nodl" pill: its SoundCloud download is unknown.
+a "no link" pill: its SoundCloud download is unknown.
 
 What "downloaded" means: SoundCloud's own **Download file** button or a
 purchase-link button was clicked on a SoundCloud page itself, the
@@ -1927,7 +1936,7 @@ asks SoundCloud for nothing.
 **Kept in the tab, in memory.** What is learned goes into a map in the
 content script, by permalink, and nowhere else: not extension storage, and not
 other tabs. A reload, or closing the tab, starts again from what the page
-loads then. Learning anything repaints the markers, so "nodl" pills appear as
+loads then. Learning anything repaints the markers, so "no link" pills appear as
 SoundCloud loads the tracks. Versions before this one kept every track's
 details for thirty days in `chrome.storage.local` under `details`;
 `background.ts` removes that key when this version is installed over one of
@@ -1955,10 +1964,10 @@ painted the same way.
 **Measured** on real pages, signed out, with the last version that asked
 SoundCloud's API itself and with this one (before → after):
 
-| Page                                                 | `nodl` pills before the panel opens | Rows the panel had an answer for | The extension's own `api-v2` requests | The panel's answer |
-| ---------------------------------------------------- | ----------------------------------- | -------------------------------- | ------------------------------------- | ------------------ |
-| playlist `anjunadeep/sets/anjunadeep-2026`, 135 rows | 5 → 126                             | 135 → 135                        | 4 → 0                                 | 472 ms → 6 ms      |
-| Likes `feelmybicep/likes`, 48 rows                   | 0 → 22                              | 48 → 48                          | 1 → 0                                 | not measured       |
+| Page                                                 | "no link" pills before the panel opens | Rows the panel had an answer for | The extension's own `api-v2` requests | The panel's answer |
+| ---------------------------------------------------- | -------------------------------------- | -------------------------------- | ------------------------------------- | ------------------ |
+| playlist `anjunadeep/sets/anjunadeep-2026`, 135 rows | 5 → 126                                | 135 → 135                        | 4 → 0                                 | 472 ms → 6 ms      |
+| Likes `feelmybicep/likes`, 48 rows                   | 0 → 22                                 | 48 → 48                          | 1 → 0                                 | not measured       |
 
 Both were scrolled to those rows first. Unscrolled, the same playlist showed
 15 rows with 5 → 15 pills, and the Likes page 9 rows with 0 → 5.
@@ -2118,8 +2127,8 @@ other tools, so a channel upload searches for the channel.
   hold one: the bar counts it among the page's tracks but the button has
   nothing to add. Reloading the tab settles it.
 - Marks are stored per browser profile and are not synced.
-- On playlist rows the thumbnail is 32 px, so the Downloaded pill is a check
-  mark rather than the word ("nodl" still fits), and the queue button is a
+- On playlist rows the thumbnail is 32 px, so the pills are signs rather than
+  words (a check mark for downloaded, a ⊘ for no link), and the queue button is a
   plus, a check mark once queued, or a minus under the pointer.
 - The queue button needs the popup to have been opened at least once this
   browsing session: it is the popup that opens session storage to the content
@@ -2131,7 +2140,7 @@ other tools, so a channel upload searches for the channel.
 - The queue button follows the cover art, so it reaches only tracks whose art
   is on screen — there is no button in a search result's text row or the
   sidebar's related tracks.
-- "nodl" pills only appear for tracks the page in that tab has loaded, and go
+- "no link" pills only appear for tracks the page in that tab has loaded, and go
   with a reload until the reloaded page loads them again.
 - SoundCloud's class names, hydration format and API answers are not a public
   API and may change; everything relied on is listed above.
@@ -2669,7 +2678,7 @@ through a page, held together until something is done with the whole batch.
 Why it exists: opening a download link used to mark its track as downloaded on
 the spot, which said something that was not known yet — the file had not been
 saved, and often the gate behind the link had not even been walked. The mark is
-worth more than that: it is what the "Downloaded" pill on the SoundCloud page
+worth more than that: it is what the "downloaded" pill on the SoundCloud page
 means, and what **Hide downloaded** hides. So a track opened from the Manager
 tool goes into this queue instead, and the mark is made from here, once, for
 the batch — after the files really have been saved.

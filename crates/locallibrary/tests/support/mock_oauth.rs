@@ -374,44 +374,34 @@ pub fn service(state: Arc<Mutex<Service>>) -> Server {
 pub const WITH: &str = "mock-accounts";
 
 /// An account plugin providing the `mock` account type at `server`, asking `whoami` who signed
-/// in, with the type's keys `keys` besides: where its token goes (`token = { query =
-/// "access_token" }`; `Bearer` in the `Authorization` header when they don't say), or the port the
+/// in, with the type's keys `more` besides (an object): where its token goes (`"token": {"query":
+/// "access_token"}`; `Bearer` in the `Authorization` header when they don't say), or the port the
 /// browser comes back to. Its scopes: `read` covers GETs under `/r/`, `write` POSTs under `/w/`,
 /// and `peek`, which asks the service for nothing, GETs under `/p/`.
-pub fn account_plugin(server: &str, whoami: &str, keys: &str) -> String {
-    format!(
-        r#"id = "{WITH}"
-name = "Mock accounts"
-version = "0.1.0"
-protocol = "^0.2"
-
-[[contributes.account_types]]
-type = "mock"
-title = "Mock"
-authorize_url = "{server}/authorize"
-token_url = "{server}/token"
-client_id = "locallibrary-test"
-revoke_url = "{server}/revoke"
-always = ["openid"]
-whoami = {{ url = "{whoami}", subject = "/sub", name = "/email" }}
-one_account = {{ login_hint = "{{subject}}" }}
-another_account = {{ prompt = "select_account" }}
-{keys}
-[contributes.account_types.scopes.read]
-title = "read"
-asks = ["read"]
-requests = [{{ method = "GET", url = "{server}/r/*" }}]
-
-[contributes.account_types.scopes.write]
-title = "write"
-asks = ["write", "read"]
-requests = [{{ method = "POST", url = "{server}/w/*" }}]
-
-[contributes.account_types.scopes.peek]
-title = "peek"
-requests = [{{ method = "GET", url = "{server}/p/*" }}]
-"#
-    )
+pub fn account_plugin(server: &str, whoami: &str, more: Value) -> String {
+    let mut account_type = json!({
+        "type": "mock",
+        "title": "Mock",
+        "authorize_url": format!("{server}/authorize"),
+        "token_url": format!("{server}/token"),
+        "client_id": "locallibrary-test",
+        "revoke_url": format!("{server}/revoke"),
+        "always": ["openid"],
+        "whoami": { "url": whoami, "subject": "/sub", "name": "/email" },
+        "one_account": { "login_hint": "{subject}" },
+        "another_account": { "prompt": "select_account" },
+        "scopes": {
+            "read": { "title": "read", "asks": ["read"], "requests": [{ "method": "GET", "url": format!("{server}/r/*") }] },
+            "write": {
+                "title": "write",
+                "asks": ["write", "read"],
+                "requests": [{ "method": "POST", "url": format!("{server}/w/*") }],
+            },
+            "peek": { "title": "peek", "requests": [{ "method": "GET", "url": format!("{server}/p/*") }] },
+        },
+    });
+    account_type.as_object_mut().unwrap().extend(more.as_object().cloned().unwrap_or_default());
+    account_plugin_of(account_type)
 }
 
 /// An account plugin providing the `mock` account type at `server`, signed in to with an `access`
@@ -419,36 +409,35 @@ requests = [{{ method = "GET", url = "{server}/p/*" }}]
 /// `whoami` (an address) who they're for when it's given. Its scopes: `read` covers GETs under
 /// `/r/`, and `write` POSTs under `/w/`.
 pub fn keys_account_plugin(server: &str, whoami: Option<&str>) -> String {
-    let whoami = whoami.map(|w| format!("whoami = {{ url = \"{w}\", subject = \"/id\", name = \"/name\" }}\n"));
-    format!(
-        r#"id = "{WITH}"
-name = "Mock accounts"
-version = "0.1.0"
-protocol = "^0.2"
+    let mut account_type = json!({
+        "type": "mock",
+        "title": "Mock",
+        "kind": "keys",
+        "keys_url": format!("{server}/keys"),
+        "authorization": "LOW {access}:{secret}",
+        "keys": { "access": { "title": "Access key" }, "secret": { "title": "Secret key" } },
+        "scopes": {
+            "read": { "title": "read", "requests": [{ "method": "GET", "url": format!("{server}/r/*") }] },
+            "write": { "title": "write", "requests": [{ "method": "POST", "url": format!("{server}/w/*") }] },
+        },
+    });
+    if let Some(w) = whoami {
+        account_type["whoami"] = json!({ "url": w, "subject": "/id", "name": "/name" });
+    }
+    account_plugin_of(account_type)
+}
 
-[[contributes.account_types]]
-type = "mock"
-title = "Mock"
-kind = "keys"
-keys_url = "{server}/keys"
-authorization = "LOW {{access}}:{{secret}}"
-{whoami}
-[contributes.account_types.keys.access]
-title = "Access key"
-
-[contributes.account_types.keys.secret]
-title = "Secret key"
-
-[contributes.account_types.scopes.read]
-title = "read"
-requests = [{{ method = "GET", url = "{server}/r/*" }}]
-
-[contributes.account_types.scopes.write]
-title = "write"
-requests = [{{ method = "POST", url = "{server}/w/*" }}]
-"#,
-        whoami = whoami.unwrap_or_default()
-    )
+/// The manifest of the account plugin [`WITH`] providing `account_type`, as JSON text.
+pub fn account_plugin_of(account_type: Value) -> String {
+    let protocol = format!("^{}", loclib_plugin::PROTOCOL_VERSION.rsplit_once('.').unwrap().0);
+    let manifest = json!({
+        "id": WITH,
+        "name": "Mock accounts",
+        "version": "0.1.0",
+        "protocol": protocol,
+        "contributes": { "account_types": [account_type] },
+    });
+    serde_json::to_string_pretty(&manifest).unwrap()
 }
 
 /// Starts a server with `start` and drops it, over and over: it closes its listener each time, so a

@@ -1,15 +1,11 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import Button from './Button.svelte';
 
 	const { Story } = defineMeta({
 		title: 'Primitives/Button',
 		component: Button,
 		tags: ['autodocs'],
-		argTypes: {
-			variant: { control: 'inline-radio', options: ['primary', 'secondary', 'ghost'] },
-			size: { control: 'inline-radio', options: ['sm', 'md', 'lg'] }
-		},
 		args: { variant: 'primary', size: 'md' }
 	});
 </script>
@@ -37,7 +33,7 @@
 <Story name="As a link" asChild>
 	<div class="flex flex-wrap gap-3">
 		<Button href="/djs">Find DJs near you</Button>
-		<Button href="/dashboard/profile#section-performer" variant="secondary">Get listed</Button>
+		<Button href="/@me?edit#section-performer" variant="secondary">Get listed</Button>
 	</div>
 </Story>
 

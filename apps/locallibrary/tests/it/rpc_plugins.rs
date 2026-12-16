@@ -13,15 +13,16 @@ use crate::support::{Env, Rpc, echo_plugin, jpeg, path};
 /// asked about a param its schema doesn't require: the host checks the params first), and in place
 /// of its provider one, `found`, answering as its `answer` setting says.
 fn asking() -> String {
-    let manifest = echo_plugin();
-    let required = ", required = [\"name\"] }";
-    let provider = "name = \"tags\"\ntitle = \"The tags as they are\"";
-    assert!(manifest.contains(required) && manifest.contains(provider));
-    manifest.replace(required, " }").replace(provider, "name = \"found\"\ntitle = \"Found\"").replacen(
-        "[[contributes.settings]]",
-        "[[contributes.settings]]\nkey = \"answer\"\ntitle = \"Answer\"\ntype = \"string\"\n\n[[contributes.settings]]",
-        1,
-    )
+    crate::manifests::edited(&echo_plugin(), |m| {
+        let c = &mut m["contributes"];
+        let params = c["operations"][0]["params"].as_object_mut().unwrap();
+        assert!(params.remove("required").is_some(), "the echo operation requires its name");
+        assert_eq!(c["providers"][0]["name"], "tags");
+        c["providers"][0]["name"] = json!("found");
+        c["providers"][0]["title"] = json!("Found");
+        let answer = json!({ "key": "answer", "title": "Answer", "type": "string" });
+        c["settings"].as_array_mut().unwrap().insert(0, answer);
+    })
 }
 
 /// The sidecar with [`asking`]'s plugin, on the demo drive USB (two tracks), and the drive's path.
@@ -152,9 +153,8 @@ fn the_sidecar_offers_what_providers_find_and_applies_the_picks() {
 #[test]
 fn the_sidecar_sends_an_image_once_however_many_tracks_its_for() {
     let mut env = Env::new();
-    let covers = "[[contributes.providers]]\nname = \"covers\"\ntitle = \"Covers\"\nkind = \"artwork\"\n\n\
-                  [[contributes.settings]]";
-    env.plugins(&[&asking().replacen("[[contributes.settings]]", covers, 1)]);
+    let covers = json!({ "name": "covers", "title": "Covers", "kind": "artwork" });
+    env.plugins(&[&crate::manifests::adding(&asking(), "/contributes/providers", covers)]);
     let drive = path(&env.demo("USB")).to_string();
     let mut s = Rpc::start(env.command());
     let cover = jpeg(64);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'internal.test';
-import { deliver, type JsonObject, mistyped, property } from '../../../../lib/record-testing';
+import { deliver, type JsonObject, LONGEST_DID, mistyped, property } from '../../../../lib/record-testing';
 
 const RECORDING = 'computer.localnetwork.dj.recording';
 
@@ -65,6 +65,17 @@ describe('dj.recording record script', () => {
 
 		// Assert
 		expect(kept).toBeNull();
+	});
+
+	it('should keep the longest recording its lexicon allows within the instruction limit', async () => {
+		// Arrange
+		const audioBlob = { ...AUDIO, size: 314_572_800 };
+
+		// Act
+		const { kept } = await deliver(RECORDING, LONGEST_DID, '3klongest', { audioBlob, duration: 86_400, createdAt });
+
+		// Assert
+		expect(kept).toEqual({ audioBlob, duration: 86_400, createdAt });
 	});
 
 	it('should never fail, and keep the audio as written and every field it keeps of its type', async () => {

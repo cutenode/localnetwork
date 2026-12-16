@@ -67,6 +67,11 @@
     },
     {
       "type": "string",
+      "const": "backups_gone",
+      "description": "Backups made since the one to go back to are gone, so what their changes touched can't be\nput back as it was: force it to put back what's kept."
+    },
+    {
+      "type": "string",
       "const": "has_identity",
       "description": "The drive already has its own identity: re-identify it to replace it."
     },

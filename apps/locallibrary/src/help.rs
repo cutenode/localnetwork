@@ -7,7 +7,7 @@ use clap::{Command, CommandFactory};
 const GROUPS: &[(&str, &[&str])] = &[
     ("Everyday", &["setup", "status", "refresh", "prep", "sync", "pull", "check", "eject", "undo", "tui"]),
     ("Drives", &["drive", "provision", "doctor", "watch"]),
-    ("Library and store", &["tracks", "library", "store", "diff", "collection", "export", "xml", "analyze"]),
+    ("Library and store", &["tracks", "library", "export", "store", "diff", "collection", "analyze"]),
     (
         "Editing",
         &[
@@ -79,7 +79,10 @@ fn visible_names(cmd: &Command, out: &mut Vec<String>) {
 /// The command line `locallibrary` parses: [`crate::Cli`] and what plugins add, with the
 /// top-level help grouped.
 pub fn command() -> Command {
-    let mut cmd = tree();
+    let mut cmd = tree(crate::plugins::host().ok());
+    let topic = exports_and_imports(&cmd);
+    // Before the group's own usage, so `help export` opens with the list it's asked for.
+    cmd = cmd.mut_subcommand(TOPIC, |c| c.before_long_help(topic));
     // Built first, so the help subcommand clap adds is there to be listed.
     cmd.build();
     let groups = grouped(&cmd);
@@ -90,13 +93,27 @@ pub fn command() -> Command {
     cmd.help_template(template)
 }
 
-/// [`command`] for reading this run's command line. Only asking for help shows the top-level help,
-/// and building every command for that took a sixth of the time of each run.
-pub fn for_this_run() -> Command {
-    match help_may_be_asked(std::env::args_os().skip(1)) {
-        true => command(),
-        false => tree(),
+/// This run's command line, read with what it was read with. Only asking for help shows the
+/// top-level help, and building every command for that took a sixth of the time of each run. And
+/// only a command line naming a plugin's place on it is read with the plugins' (see
+/// [`crate::plugins::needed_to_parse`]): one that doesn't read without them is read again with them.
+pub fn for_this_run() -> (Command, Result<clap::ArgMatches, clap::Error>) {
+    let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
+    let read = |mut cmd: Command| {
+        let matches = cmd.try_get_matches_from_mut(&args);
+        (cmd, matches)
+    };
+    if help_may_be_asked(args.iter().skip(1).cloned()) {
+        return read(command());
     }
+    if !crate::plugins::needed_to_parse(&args[1.min(args.len())..]) {
+        match read(tree(None)) {
+            (cmd, Ok(matches)) => return (cmd, Ok(matches)),
+            // Dropping it takes as long as a tenth of building it, for nothing.
+            (cmd, Err(_)) => std::mem::forget(cmd),
+        }
+    }
+    read(tree(crate::plugins::host().ok()))
 }
 
 /// Whether `args` might show the top-level help: none at all, `help`, or `-h`, `--help` or a short
@@ -112,11 +129,47 @@ fn help_may_be_asked(args: impl Iterator<Item = std::ffi::OsString>) -> bool {
     })
 }
 
-/// Every command and flag, with the plugins' and the marks of what writes.
-fn tree() -> Command {
-    // The plugins first: `export --format` lists their formats once they're checked. Refused,
-    // they add nothing (what uses them says why).
-    let plugins = crate::plugins::host().ok();
+/// The group whose long help lists every `<thing> export` and `<thing> import`: `locallibrary help
+/// export`.
+pub const TOPIC: &str = "export";
+
+/// The commands that write something out of locallibrary or read it in: every one is a noun's
+/// `export` or `import`, never a verb of its own.
+pub const IO_VERBS: [&str; 2] = ["export", "import"];
+
+/// Every visible `export` and `import` under a noun, plugins' included, as `locallibrary help
+/// TOPIC` lists them. Read from the command tree, so the list can't go stale. The top-level
+/// `export` group (the libraries in the store) is a noun of its own, not a writer.
+pub fn io_commands(cmd: &Command) -> Vec<(String, String)> {
+    fn walk(cmd: &Command, path: &str, found: &mut Vec<(String, String)>) {
+        // Not clap's `help`, which names every command again.
+        for sc in cmd.get_subcommands().filter(|s| !s.is_hide_set() && s.get_name() != "help") {
+            let at = format!("{path} {}", sc.get_name()).trim_start().to_string();
+            if !path.is_empty() && IO_VERBS.contains(&sc.get_name()) {
+                let about = sc.get_about().map(|a| a.to_string()).unwrap_or_default();
+                found.push((at.clone(), about));
+            }
+            walk(sc, &at, found);
+        }
+    }
+    let mut found = Vec::new();
+    walk(cmd, "", &mut found);
+    found
+}
+
+/// [`TOPIC`]'s long help: each of [`io_commands`] and what it does.
+fn exports_and_imports(cmd: &Command) -> String {
+    let found = io_commands(cmd);
+    let width = found.iter().map(|(path, _)| path.len()).max().unwrap_or(0);
+    let lines: Vec<String> =
+        found.iter().map(|(path, about)| format!("  locallibrary {path:width$}  {about}")).collect();
+    format!("What goes out of locallibrary and comes in: each is a noun's export or import.\n{}", lines.join("\n"))
+}
+
+/// Every command and flag, with those of `plugins` (none: they weren't needed, or were refused,
+/// and what uses them says why), and the marks of what writes.
+fn tree(plugins: Option<&locallibrary::plugin::Plugins>) -> Command {
+    // The plugins come first: `library export --format` lists their formats once they're checked.
     let mut cmd = crate::Cli::command();
     if let Some(plugins) = plugins {
         cmd = crate::plugin_cmd::add_to(cmd, plugins);
@@ -136,7 +189,8 @@ fn tree() -> Command {
 /// written before the command line is parsed into [`crate::Cli`]).
 fn color_asked() -> Option<clap::ColorChoice> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let value = args.iter().enumerate().find_map(|(i, a)| match a.strip_prefix("--color") {
+    let flag = |a: &str| a.strip_prefix("--colour").or_else(|| a.strip_prefix("--color")).map(str::to_string);
+    let value = args.iter().enumerate().find_map(|(i, a)| match flag(a).as_deref() {
         Some(v) if v.starts_with('=') => Some(v[1..].to_string()),
         Some("") => args.get(i + 1).cloned(),
         _ => None,

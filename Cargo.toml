@@ -34,6 +34,8 @@ loclib-interop = { path = "crates/loclib-interop", version = "0.1.0" }
 loclib-mixid = { path = "crates/loclib-mixid", version = "0.1.0" }
 loclib-model = { path = "crates/loclib-model", version = "0.1.0" }
 loclib-mysettings = { path = "crates/loclib-mysettings", version = "0.1.0" }
+# fragmede's rekordbox-pdb with locallibrary's patches; its library is still `rekordbox_pdb`.
+loclib-pdb = { path = "vendor/rekordbox-pdb", version = "0.1.0" }
 loclib-plugin = { path = "crates/loclib-plugin", version = "0.1.0" }
 loclib-progress = { path = "crates/loclib-progress", version = "0.1.0" }
 loclib-rekordbox-db = { path = "crates/loclib-rekordbox-db", version = "0.1.0" }
@@ -43,7 +45,6 @@ loclib-testkit = { path = "crates/loclib-testkit" }
 loclib-transcode = { path = "crates/loclib-transcode", version = "0.1.0" }
 loclib-tracklist = { path = "crates/loclib-tracklist", version = "0.1.0" }
 loclib-waveform = { path = "crates/loclib-waveform", version = "0.1.0" }
-rekordbox-pdb = { path = "vendor/rekordbox-pdb" }
 rekordcrate = { version = "0.3", default-features = false }
 aes = "0.9.3"
 anyhow = "1"
@@ -152,9 +153,8 @@ opt-level = 3
 opt-level = 3
 
 # What every run of a debug build of the CLI does first: reading its command line (with clap's
-# checks of it) and checking the plugins' manifests, whose JSON Schemas are compiled against the
-# 2020-12 meta-schema (a release build skips that, see `PluginSpec::built_in`). Unoptimised,
-# that was a third of the CPU time of the tests that run the CLI hundreds of times.
+# checks of it). Unoptimised, that was a third of the CPU time of the tests that run the CLI
+# hundreds of times.
 [profile.dev.package.clap_builder]
 opt-level = 3
 

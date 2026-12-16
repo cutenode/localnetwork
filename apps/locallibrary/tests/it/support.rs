@@ -27,7 +27,7 @@ pub fn recording(seed: u32, secs: f64, rate: u32, bits: u16, delay_ms: usize) ->
 /// loclib-plugin's echo plugin, which the plugin host's test plugin is.
 #[cfg(debug_assertions)]
 pub fn echo_plugin() -> String {
-    include_str!("../../../../crates/loclib-plugin/examples/echo/locallibrary-plugin.toml").into()
+    include_str!("../../../../crates/loclib-plugin/examples/echo/locallibrary-plugin.json").into()
 }
 
 /// A JPEG, of `side` pixels square.
@@ -243,7 +243,7 @@ impl Env {
             .iter()
             .enumerate()
             .map(|(i, m)| {
-                let file = self.outside(&format!("plugin-{i}.toml"));
+                let file = self.outside(&format!("plugin-{i}.json"));
                 std::fs::write(&file, m).unwrap();
                 file
             })

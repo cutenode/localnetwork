@@ -53,14 +53,14 @@ fn a_track() -> Where {
     Where::Track
 }
 
-/// `[[contributes.panels]]`: names and titles, each shown with a track.
+/// `contributes.panels`: names and titles, each shown with a track.
 pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
     let (at, c) = ("contributes.panels", &m.contributes);
     unique_names(at, "name", c.panels.iter().map(|x| x.name.as_str()).enumerate())?;
     for (i, x) in c.panels.iter().enumerate() {
         shown(format!("{at}[{i}].title"), &x.title)?;
         if x.offered != Where::Track {
-            return Err(invalid(format!("{at}[{i}].where"), "a panel is shown with a track: where = \"track\""));
+            return Err(invalid(format!("{at}[{i}].where"), "a panel is shown with a track: \"where\": [\"track\"]"));
         }
     }
     Ok(())

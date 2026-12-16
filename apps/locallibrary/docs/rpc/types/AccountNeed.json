@@ -12,7 +12,7 @@
       },
       "description": "The type's scopes it needs, by name (`youtube-upload`)."
     },
-    "why": {
+    "reason": {
       "type": "string",
       "description": "Why it needs them, shown when the user gives it access."
     },
@@ -27,7 +27,7 @@
   "required": [
     "type",
     "scopes",
-    "why"
+    "reason"
   ],
-  "description": "`[[accounts]]`: an account type a plugin asks for, the scopes of it it needs and why, and those\nit can do without."
+  "description": "`accounts`: an account type a plugin asks for, the scopes of it it needs and why, and those\nit can do without."
 }

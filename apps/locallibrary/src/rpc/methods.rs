@@ -598,16 +598,14 @@ fn build() -> Registry {
     r.read("track.matches", |_, req| Ok(api::harmonic_matches_cached(&LIBRARIES, &req)?)).quick();
 
     // Backups and undo.
-    r.read("drive.backups", |_, req| Ok(api::list_backups(&req)?)).quick();
-    r.plan("drive.restore.plan", |_, req: api::RestoreBackup| {
-        Ok(api::undo_plan(&api::UndoRequest { drive: Some(req.drive), backup: req.backup, force: req.force })?)
+    r.read("undo.list", |c, req: api::UndoListRequest| {
+        // One drive's list holds no art, so it needs no store.
+        let store = if req.drive.is_none() { c.existing() } else { Ok(None) };
+        let mut list = api::undo_list(store.as_ref().ok().and_then(Option::as_ref), &req)?;
+        list.warnings.extend(store.err().map(|e| crate::restore_cmd::store_left_out(e.message)));
+        Ok(list)
     })
-    .operation("undo")
-    .destructive();
-    r.apply("drive.restore.apply", PlanStore::None, |_, req| Ok(api::restore_backup(&req)?))
-        .operation("undo")
-        .destructive();
-    r.read("undo.list", |c, req| Ok(api::undo_list(c.existing()?.as_ref(), &req)?)).quick();
+    .quick();
     r.plan("undo.plan", |_, req| Ok(api::undo_plan(&req)?)).destructive();
     r.apply("undo.apply", PlanStore::None, |c, req| Ok(api::undo_apply(&req, c.ctx)?)).destructive();
 
@@ -757,7 +755,9 @@ fn build() -> Registry {
     .destructive();
 
     // Exports, health and history.
-    r.immediate("export", |c, req| Ok(api::export_playlist(c.existing()?.as_ref(), &req, c.ctx)?))
+    // The whole library, a playlist (`playlist`) or a history list (`history`): the CLI's
+    // `library export`, `playlist export` and `plays export`, scoped by its params.
+    r.immediate("library.export", |c, req| Ok(api::export_playlist(c.existing()?.as_ref(), &req, c.ctx)?))
         .long()
         .keeps_cache()
         .writes_to("output");
@@ -854,13 +854,13 @@ fn build() -> Registry {
     }
 
     // Sets, in the store's `sets.json` (written at once), and the sessions they're made from.
-    r.read("sets.list", |c, req| c.or_empty(|s| api::sets_list(s, &req))).quick();
+    r.read("sets.list", |c, req| Ok(api::sets_list(c.existing()?.as_ref(), &req)?)).quick();
     r.read("sets.get", |c, req| Ok(api::set_get(&c.to_read()?, &req)?)).quick();
     r.immediate("sets.new", |c, req| Ok(api::set_new(&c.store()?, &req, c.ctx)?)).long().keeps_cache();
     r.immediate("sets.edit", |c, req| Ok(api::set_edit(&c.store()?, &req, c.ctx)?)).long().keeps_cache();
     r.immediate("sets.delete", |c, req| Ok(api::set_delete(&c.to_read()?, &req)?)).destructive().keeps_cache();
     r.immediate("sets.export", |c, req| Ok(api::set_export(&c.to_read()?, &req)?)).keeps_cache().writes_to("output");
-    r.read("sets.played", |c, req| c.or_empty(|s| api::track_plays(s, &req))).quick();
+    r.read("sets.played", |c, req| Ok(api::track_plays(c.existing()?.as_ref(), &req)?)).quick();
     r.plan("sets.playlist.plan", |c, req| Ok(api::set_playlist_plan(&c.to_read()?, &req, c.ctx)?));
     r.apply("sets.playlist.apply", PlanStore::None, |c, req| Ok(api::set_playlist_apply(&c.to_read()?, &req, c.ctx)?));
     r.read("sets.suggest", |c, req| Ok(api::sets_suggest(c.existing()?.as_ref(), &req, c.ctx)?)).long();

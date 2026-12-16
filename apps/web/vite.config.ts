@@ -12,6 +12,7 @@ import { resolve } from 'node:path';
 import { captures, FILES_URL } from './.storybook/captures.ts';
 import { stubPlayers } from './.storybook/stub-players.ts';
 import { PINNED, SCREENS_BROWSER, SCREENS_BROWSER_ARGS } from './.storybook/screens-browser.ts';
+import { SHARED } from './shared-chunk.ts';
 import { phone, tallPhone, VIEWPORTS, wide } from './src/lib/testing/viewports.ts';
 
 // Vitest's module cache leaves out a module that calls `import.meta.glob(`, whose output changes when a file the glob
@@ -107,6 +108,9 @@ const storybookProject = (
 			// Without Docker, this machine's Chromium, and no comparing
 			// (`.storybook/screens.setup.ts`).
 			provide: { screens: { compare: PINNED, element, captures: FILES_URL } },
+			// Storybook's plugin turns the browser API's file writes off unless this asks for them, and they save each
+			// screenshot and a failure's actual and diff images. The server listens on localhost only.
+			api: { allowWrite: true },
 			browser: {
 				enabled: true,
 				provider: !PINNED
@@ -143,6 +147,28 @@ const storybookProject = (
 };
 
 const TUI_SCREENS = { element: '[data-tui-story]', motion: true };
+
+// A project of tests run in Node, with HappyView's modules (above), the tools' captures as Storybook gets them
+// (.storybook/captures.ts), so no test run encodes them (from cold, encoding them took ten seconds before a test that
+// imports one could start), and the Postgres data directory the test emulator starts from. Its tests run in a new order
+// inside each file too, under the same seed as the file order below.
+const serverProject = (test: NonNullable<TestProjectInlineConfiguration['test']>): TestProjectInlineConfiguration => ({
+	extends: './vite.config.ts',
+	plugins: [captures()],
+	resolve: { alias: HAPPYVIEW_MODULES },
+	test: {
+		environment: 'node',
+		sequence: { shuffle: true },
+		globalSetup: ['./src/lib/server/testing/pglite.setup.ts'],
+		...test
+	}
+});
+
+// Server tests whose work is all CPU, so they run out of time when the other projects' workers and browsers share the
+// machine: the HappyView record scripts' properties took at most 1.1 s each alone, and up to 3.5 s, some past the 5 s
+// timeout, in the full coverage run (LOC-1156). So did the HappyView parity comparisons, about 0.2 s each alone, 2 s in
+// CI's coverage run and over 5 s on a busy Mac (LOC-1528). They run in a project of their own once the others are done.
+const ALONE = ['src/lib/server/happyview/record-scripts.test.ts', 'scripts/lib/happyview-parity.test.ts'];
 
 // The most a module in the client build's shared group (below) may weigh, and our modules, which
 // the group takes with Lucide's icons.
@@ -195,11 +221,6 @@ const isShared = (id: string, ctx: Rolldown.ChunkingContext) => {
 		(ctx.getModuleInfo(id)?.importedIds.every((dep) => isSmall(dep, ctx)) ?? false)
 	);
 };
-
-// Every page loads the shared file, so it leaves out what only some pages load: a module named `*.page-only.*`
-// (FollowButton.page-only.svelte), the Tools pages' own components, and edit mode, which only people who can edit a
-// page use. A new page-only module needs only its name.
-export const SHARED = /[\\/]src[\\/]lib[\\/](?!components[\\/](?:tools|edit)[\\/]|.*\.page-only\.)/;
 
 export default defineConfig({
 	plugins: [
@@ -344,25 +365,17 @@ export default defineConfig({
 			thresholds: { lines: 99.9, functions: 99.7, statements: 99.6, branches: 95.7 }
 		},
 		projects: [
+			serverProject({
+				name: 'server',
+				include: ['src/**/*.{test,spec}.ts', 'scripts/**/*.{test,spec}.ts', '*.test.ts'],
+				exclude: ['src/**/*.svelte.{test,spec}.ts', ...ALONE]
+			}),
+			// Vitest runs a higher group order after the lower ones finish, the integration tests last of all
+			// (`fileParallelism: false` puts them in a group after every numbered one).
+			serverProject({ name: 'server-alone', include: ALONE, sequence: { shuffle: true, groupOrder: 1 } }),
 			{
 				extends: './vite.config.ts',
-				// The tools' captures as Storybook gets them (.storybook/captures.ts), so no test run encodes them: from cold,
-				// encoding them took ten seconds before a test that imports one could start.
-				plugins: [captures()],
-				resolve: { alias: HAPPYVIEW_MODULES },
-				test: {
-					name: 'server',
-					environment: 'node',
-					// Its tests in a new order inside each file too, under the same seed as the file order above.
-					sequence: { shuffle: true },
-					include: ['src/**/*.{test,spec}.ts', 'scripts/**/*.{test,spec}.ts', '*.test.ts'],
-					globalSetup: ['./src/lib/server/testing/pglite.setup.ts'],
-					exclude: ['src/**/*.svelte.{test,spec}.ts']
-				}
-			},
-			{
-				extends: './vite.config.ts',
-				// As in the server project.
+				// As in serverProject.
 				plugins: [captures()],
 				// Pre-bundled up front so a test importing them doesn't trigger a mid-run reload.
 				optimizeDeps: { ...BROWSER_TEST_DEPS, include: ['zod', 'fast-check'] },

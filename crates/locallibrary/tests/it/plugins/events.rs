@@ -15,12 +15,8 @@ use super::*;
 
 /// The echo plugin's manifest, listening for `on` (granted).
 pub(super) fn listening(on: &[&str]) -> String {
-    let events: Vec<String> = on.iter().map(|e| format!("{e:?}")).collect();
-    format!(
-        "{}\n[[contributes.events]]\non = [{}]\n",
-        granting(&["events:drives", "events:jobs", "events:plans"]),
-        events.join(", ")
-    )
+    let m = crate::manifests::also_asking(echo(), &["events:drives", "events:jobs", "events:plans"]);
+    text(&crate::manifests::push(m, "/contributes/events", json!({ "on": on })))
 }
 
 /// The plugins `specs` makes, and what they tell the user.
@@ -58,7 +54,7 @@ fn heard(f: &Fixture) -> Vec<(String, String, Value)> {
 fn a_plugin_is_told_of_what_it_listens_for() {
     let (f, notices) = told(
         |dir| {
-            let other = ECHO.replace("id = \"echo\"", "id = \"other\"");
+            let other = ECHO.replace("\"id\": \"echo\"", "\"id\": \"other\"");
             vec![spec(dir, &listening(&["drive.mounted", "job.finished"]), &[]), spec(dir, &other, &[])]
         },
         Options::default(),
@@ -203,7 +199,7 @@ fn what_a_plugin_tells_the_user_is_a_short_line() {
 /// file of them that can't be read is left as it is.
 #[test]
 fn a_suggestion_is_one_of_the_plugins_operations() {
-    let manifest = listening(&["plan.applied"]).replace("name = \"playlist\"", "name = \"other\"");
+    let manifest = listening(&["plan.applied"]).replace("\"name\": \"playlist\"", "\"name\": \"other\"");
     let (f, notices) = told(|dir| vec![spec(dir, &manifest, &[])], Options::default());
     let event = Event { name: EventName::PlanApplied, drive: Some("USB".into()), payload: json!({}) };
     f.plugins.deliver(&event, Some(&f.store));
@@ -544,10 +540,14 @@ fn prop_a_suggestion_that_cant_be_checked_is_told_or_left_out_saying_why(tc: heg
 fn prop_a_suggestion_that_cant_be_checked_is_told_or_left_out_saying_why_case(tc: &hegel::TestCase, by_default: bool) {
     use hegel::generators as gs;
     let message: String = tc.draw(gs::from_regex("[a-z]{1,8}").fullmatch(true));
-    let sheet =
-        "[[contributes.exporters]]\nformat = \"sheet\"\ntitle = \"Set sheet\"\nextension = \"txt\"\nsource = \"set\"\n";
-    let listening = listening(&["plan.applied"]).replacen("\"library:plan\"", "\"library:plan\", \"sets:read\"", 1);
-    let manifest = format!("{listening}\n{sheet}");
+    let sheet = json!({ "format": "sheet", "title": "Set sheet", "extension": "txt", "source": "set" });
+    let manifest = crate::manifests::edited(&listening(&["plan.applied"]), |m| {
+        *m = crate::manifests::push(
+            crate::manifests::also_asking(m.take(), &["sets:read"]),
+            "/contributes/exporters",
+            sheet,
+        );
+    });
     let specs = |dir: &Path| vec![spec(dir, &manifest, &[])];
     let (f, notices) = match by_default {
         true => (Fixture::new(specs, Options::default()), Arc::new(Mutex::new(Vec::new()))),

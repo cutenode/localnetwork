@@ -1,0 +1,53 @@
+{
+	"$schema": "../../crates/loclib-plugin/manifest.schema.json",
+	"id": "soundcloud",
+	"name": "SoundCloud",
+	"version": "0.1.0",
+	"protocol": "^0.3",
+	"capabilities": [
+		{
+			"capability": "net:api.soundcloud.com",
+			"reason": "It sends a set's recording, title and tracklist to SoundCloud's API."
+		}
+	],
+	"contributes": {
+		"destinations": [
+			{
+				"name": "track",
+				"title": "A track on SoundCloud",
+				"kind": "set"
+			}
+		],
+		"settings": [
+			{
+				"key": "sharing",
+				"title": "Who can listen to a set's track",
+				"type": "enum",
+				"choices": [
+					"private",
+					"public"
+				],
+				"default": "private"
+			},
+			{
+				"key": "genre",
+				"title": "Genre of a set's track (else none)",
+				"type": "string"
+			},
+			{
+				"key": "picture",
+				"title": "Artwork for a set's track (JPEG or PNG, else SoundCloud's)",
+				"type": "file"
+			}
+		]
+	},
+	"accounts": [
+		{
+			"type": "soundcloud",
+			"scopes": [
+				"upload"
+			],
+			"reason": "It uploads each set you publish to SoundCloud as a track on your account."
+		}
+	]
+}

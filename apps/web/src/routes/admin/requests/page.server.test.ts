@@ -11,6 +11,8 @@ const MOD = 'did:plc:mod';
 
 const DJ = 'did:plc:dj';
 
+const GLOW = 'did:plc:glow';
+
 let t: Awaited<ReturnType<typeof createTestServices>>;
 
 let pending: RequestView;
@@ -20,7 +22,7 @@ let rejected: RequestView;
 let claim: RequestView;
 
 beforeEach(async () => {
-	t = await createTestServices({ admins: [ADMIN], capable: [ADMIN, MOD, DJ] });
+	t = await createTestServices({ admins: [ADMIN], capable: [ADMIN, MOD, DJ, GLOW] });
 	const admin = await t.viewer(ADMIN);
 	const dj = await t.viewer(DJ);
 	await t.staff.grant(admin, MOD, 'moderator');
@@ -88,4 +90,31 @@ it('sends someone signed out to sign in', async () => {
 	await expect(loadRoute<PageServerData>(load, { app: t, url: '/admin/requests' })).rejects.toMatchObject({
 		status: 303
 	});
+});
+
+it("shows one requester's requests, counted for them alone, inside the status and kind it's on", async () => {
+	const admin = await t.viewer(ADMIN);
+	const watergate = await t.venues.add(admin, { name: 'Watergate', address: { country: 'DE' } });
+	const evidence = { relationship: 'owner', evidence: 'I book the nights' };
+
+	const requester = await t.viewer(GLOW);
+	const theirs = await t.requests.submit({ actor: requester, kind: 'claim', space: watergate.space, claim: evidence });
+
+	const glow = await queue(`/admin/requests?requester=${GLOW}`);
+	expect(uris(glow)).toEqual([theirs.uri]);
+	expect(glow.counts).toMatchObject({ pending: 1, rejected: 0 });
+	expect(glow.requester).toMatchObject({ did: GLOW });
+
+	const dj = await queue(`/admin/requests?requester=${encodeURIComponent(DJ)}&status=all&kind=claim`);
+	expect(uris(dj)).toEqual([rejected.uri, claim.uri].sort());
+	expect(dj.counts).toMatchObject({ pending: 2, rejected: 1 });
+});
+
+it("shows every requester's requests for a requester that isn't a DID", async () => {
+	for (const requester of ['', 'neon.test', 'did:plc:', 'did:plc:mod extra']) {
+		const data = await queue(`/admin/requests?requester=${encodeURIComponent(requester)}`);
+
+		expect(data.requester).toBeNull();
+		expect(data.counts.pending).toBe(2);
+	}
 });

@@ -128,8 +128,9 @@ export function accessibleName(el: Element) {
 	if (wrapping && contentName(wrapping)) return contentName(wrapping);
 
 	// The content before the title, as browsers compute it: a button's title is
-	// its name only when it has nothing to say for itself.
-	const content = contentName(el);
+	// its name only when it has nothing to say for itself. An `img` is never
+	// named from its content.
+	const content = el.getAttribute('role') === 'img' ? '' : contentName(el);
 
 	if (content) return content;
 

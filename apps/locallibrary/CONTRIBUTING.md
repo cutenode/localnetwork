@@ -47,7 +47,7 @@ depend on `locallibrary`: they read the library through the host's callbacks, an
 every one into its binary (`apps/locallibrary/src/plugins.rs`, from the table `build.rs` writes).
 Their tests sit beside their code, driving the plugin over in-memory pipes with loclib-plugin's
 `FakeHost` (see its README's "Testing a plugin"); the CLI's tests run them through the real one.
-Account plugins are the exception: each is a `locallibrary-plugin.toml` alone in
+Account plugins are the exception: each is a `locallibrary-plugin.json` alone in
 `plugins/accounts/<id>/`, outside the workspace, which `build.rs` includes and nothing runs, so
 adding one is adding its folder.
 
@@ -74,7 +74,7 @@ skips Windows when the pull request passed it on the same files:
 | `test` | 3 shards, each running a third of the tests from that archive under [cargo-nextest](https://nexte.st) |
 | `coverage` | merges the shards' profiles and fails below the thresholds `cargo coverage` uses (see Coverage); the totals go to the run summary and a comment on the pull request |
 | `hegel` | the Hegel property tests alone from the same archive, against the same thresholds (`cargo hegel-coverage`); its totals sit beside the whole suite's |
-| `other-os` | on macOS and Windows, without coverage: `cargo nextest run` in 2 shards, and clippy and the doctests, in a job of their own on Windows and with the first shard on macOS |
+| `other-os` | on macOS and Windows, without coverage: `cargo nextest run` in 2 shards, and clippy and the doctests, in a job of their own on Windows and with the first shard on macOS. A merge queue group's macOS shards leave out the CLI's properties (`props_cli_*`), which `locallibrary-cache.yml` runs on macOS nightly |
 | `fuzz-targets` | on pull requests that change what the fuzz targets reach: which of them (see Fuzzing) |
 | `fuzz` | each of those targets for a minute |
 | `fuzz-coverage` | the same targets' coverage: the kept corpus replayed, against `main`'s last weekly numbers |
@@ -119,7 +119,7 @@ branch from the Actions tab (locallibrary scheduled, Run workflow):
   runs them;
 - the Bombadil explorations below;
 - mutation testing of the past week's changes to the `loclib-*` crates, the plugins and
-  `rekordbox-pdb` with [cargo-mutants](https://mutants.rs) (settings in `.cargo/mutants.toml`), in
+  `loclib-pdb` with [cargo-mutants](https://mutants.rs) (settings in `.cargo/mutants.toml`), in
   shards. The run's summary and the weekly issue list each missed mutant by file and line, with
   their diffs in each shard's `mutants.out` artifact; once `FAIL_ON_SURVIVORS` is on in
   `locallibrary-scheduled.yml`, a missed one fails the run too. Kill it with a test, or, when
@@ -263,6 +263,11 @@ nextest's `hegel` profile (`.config/nextest.toml`), so every `#[hegel::test]` fu
 `props_*` modules aren't. The scheduled workflow's `hegel` job runs the same tests through that
 profile.
 
+CI builds and runs its test archive with cargo-llvm-cov's `--continuous-mode`, which writes each
+process's counters as it runs, so a child process a test kills keeps its coverage. The aliases leave it out because on macOS it also needs the
+counters section page-aligned. To match CI there, add `--continuous-mode` and the `RUSTFLAGS` from
+[cargo-llvm-cov's README](https://github.com/taiki-e/cargo-llvm-cov/blob/v0.9.4/README.md#collect-coverage-from-killed-processes).
+
 Run one coverage run at a time in a checkout. Both commands build into the same
 `target/llvm-cov-target`, and cargo-llvm-cov deletes the old build output there when it starts, so
 a second run takes the binaries out from under the first one's tests. Those tests fail to start
@@ -296,8 +301,8 @@ CI holds what can be counted exactly (binary size, allocations, instructions) to
 raise one with a `Budget-Raise` line:
 
 - Take the numbers from a build of the tree you push. A commit after the measurement moves them
-  again, so the raise commit goes last, or the line goes in the pull request's body once CI has
-  measured the head. Rounding a size raise up to 16 KiB covers main's drift, not your own later code.
+  again, so the raise commit goes last, or a Budget raise row goes in the pull request's table once CI
+  has measured the head. Rounding a size raise up to 16 KiB covers main's drift, not your own later code.
 - Compare base and head on the same machine. Allocation bytes count path lengths, and macOS's
   temporary paths are longer than Linux's.
 - Find what grew in a binary with [cargo-bloat](https://github.com/RazrFalcon/cargo-bloat):
@@ -541,7 +546,7 @@ configuration or upgrading dist, regenerate the file (`dist generate --mode=ci`,
 version and its archives' checksums in `.github/actions/install-dist/action.yml`.
 
 Each archive has `THIRD-PARTY-NOTICES.md` next to `LICENSE`: the licences of the crates the binary
-is built from, among them the vendored rekordbox-pdb's, which `template.pdb` is under too. The
+is built from, among them the vendored rekordbox-pdb's (loclib-pdb), which `template.pdb` is under too. The
 build jobs write it with `cargo notices` ([cargo-about](https://github.com/EmbarkStudios/cargo-about),
 set up in the root's `about.toml` and `about.hbs`) before dist builds, and the Homebrew formula
 installs it in `share/locallibrary`. `about.toml` accepts the licences `deny.toml` allows, which

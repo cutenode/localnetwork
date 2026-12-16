@@ -1,5 +1,5 @@
-//! `locallibrary-plugin.toml`: who a plugin is, what it may call back for and what it adds to
-//! locallibrary. Hosts draw the contributions; plugins never ship UI code.
+//! `locallibrary-plugin.json`: who a plugin is, what it may call back for and why, and what it adds
+//! to locallibrary. Hosts draw the contributions; plugins never ship UI code.
 
 use std::borrow::Cow;
 use std::fmt;
@@ -14,21 +14,24 @@ use serde_json::Value;
 
 use crate::{Context, PROTOCOL_VERSION, RpcError, hooks};
 
-/// Read tolerantly: a key this side doesn't know is left out, and [`Manifest::validate`] refuses
-/// it only in a plugin locallibrary ships (see [`Manifest::unknown`]).
+/// Read tolerantly: a key this side doesn't know is left out (see [`Manifest::unknown`]), and a
+/// manifest locallibrary ships may have none, which its build checks.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Manifest {
+    /// The JSON Schema editors check it with (`manifest.schema.json`). Nothing else reads it.
+    #[serde(rename = "$schema", default, skip_serializing_if = "Option::is_none")]
+    pub schema: Option<String>,
     /// Lowercase letters, digits, `-` and `_`, starting with a letter.
     pub id: String,
     /// The plugin's name, as hosts show it to the user. Not empty.
     pub name: String,
     /// The plugin's version (semver).
     pub version: String,
-    /// The protocol versions it speaks, as a semver requirement (`^0.2`).
+    /// The protocol versions it speaks, as a semver requirement (`^0.3`).
     pub protocol: String,
-    /// What it may call back for (see [`Capability`]).
+    /// What it may call back for, each with why (see [`Capability`]).
     #[serde(default)]
-    pub capabilities: Vec<Capability>,
+    pub capabilities: Capabilities,
     /// The account types it asks for, and the scopes of each it needs.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub accounts: Vec<hooks::accounts::AccountNeed>,
@@ -261,9 +264,9 @@ impl Setting {
     }
 }
 
-/// `[[net]]`: at most `per_second` `net/fetch` requests a second to `host`, one of the plugin's
-/// `net:` capabilities as it's written (`musicbrainz.org`, `*.archive.org`), however many hooks
-/// are under way: the limit the server asks its clients to keep.
+/// `net`: at most `per_second` `net/fetch` requests a second to `host`, one of the plugin's `net:`
+/// capabilities as it's written (`musicbrainz.org`, `*.archive.org`), however many hooks are under
+/// way: the limit the server asks its clients to keep.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct NetLimit {
     /// One of the plugin's `net:` capabilities as it's written, without `net:` (`musicbrainz.org`,
@@ -272,6 +275,58 @@ pub struct NetLimit {
     /// How many `net/fetch` requests a second the host sends there at most: at least 1/3600 (one
     /// an hour).
     pub per_second: f64,
+    /// Why this limit: whose rule it is.
+    pub reason: String,
+}
+
+/// A capability a manifest asks for, and why: the reason is shown wherever someone decides whether
+/// to trust the plugin (`plugin info`, `plugin check`, the prompt before it first runs).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CapabilityNeed {
+    /// What it may do.
+    pub capability: Capability,
+    /// Why it needs to, in the plugin's own words: never blank.
+    pub reason: String,
+}
+
+/// The capabilities a manifest asks for, in its order, each with why.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(transparent)]
+pub struct Capabilities(Vec<CapabilityNeed>);
+
+impl Capabilities {
+    /// Whether `capability` is one of them.
+    pub fn contains(&self, capability: &Capability) -> bool {
+        self.iter().any(|c| c == capability)
+    }
+
+    /// Each capability, in the manifest's order.
+    pub fn iter(&self) -> impl Iterator<Item = &Capability> {
+        self.0.iter().map(|n| &n.capability)
+    }
+
+    /// Each capability with why it's asked for.
+    pub fn needs(&self) -> &[CapabilityNeed] {
+        &self.0
+    }
+
+    /// Whether it asks for none.
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+/// The same capabilities in the same order, whatever their reasons.
+impl<const N: usize> PartialEq<[Capability; N]> for Capabilities {
+    fn eq(&self, other: &[Capability; N]) -> bool {
+        self.iter().eq(other)
+    }
+}
+
+impl FromIterator<CapabilityNeed> for Capabilities {
+    fn from_iter<I: IntoIterator<Item = CapabilityNeed>>(needs: I) -> Capabilities {
+        Capabilities(needs.into_iter().collect())
+    }
 }
 
 /// What a plugin may call back for. A closed list: a manifest naming another is refused.
@@ -493,7 +548,7 @@ pub enum ManifestError {
     /// It couldn't be read: its syntax, a key it must have and doesn't, or a value of the wrong
     /// type.
     #[error("{0}")]
-    Parse(#[from] toml::de::Error),
+    Parse(#[from] serde_json::Error),
     /// `at` says where (`contributes.commands[1].name`).
     #[error("{at}: {message}")]
     Invalid {
@@ -541,7 +596,7 @@ pub(crate) fn unique_names<'a>(
 pub(crate) fn object_schema(at: String, schema: Option<&Value>) -> Result<(), ManifestError> {
     let Some(schema) = schema else { return Ok(()) };
     if schema.get("type") != Some(&Value::from("object")) {
-        return Err(invalid(at, "must be a JSON Schema for an object (type = \"object\")"));
+        return Err(invalid(at, "must be a JSON Schema for an object (\"type\": \"object\")"));
     }
     jsonschema::validator_for(schema).map_err(|e| invalid(&at, format!("isn't a valid JSON Schema: {e}")))?;
     let mut positional = None;
@@ -603,7 +658,7 @@ fn is_param_name(s: &str) -> bool {
         && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
 }
 
-/// A place on the command line: one or two names (`import`, `playlist import`).
+/// A place on the command line: one or two names (`clean`, `playlist import`).
 fn is_cli_path(s: &str) -> bool {
     let words: Vec<&str> = s.split(' ').collect();
     words.len() <= 2 && words.iter().all(|w| is_name(w))
@@ -655,25 +710,28 @@ pub(crate) fn shown(at: impl Into<String>, text: &str) -> Result<(), ManifestErr
 }
 
 impl Manifest {
-    /// Reads `locallibrary-plugin.toml`, leaving out keys it doesn't know (see
-    /// [`Manifest::unknown`]). See [`Manifest::validate`] for what else is checked.
-    pub fn parse(toml: &str) -> Result<Manifest, ManifestError> {
+    /// Reads `locallibrary-plugin.json`, leaving out keys it doesn't know (see
+    /// [`Manifest::unknown`]). A value that doesn't fit says where it is
+    /// (`contributes.account_types[0].token`), since a line and column alone are hard to find in
+    /// JSON. See [`Manifest::validate`] for what else is checked.
+    pub fn parse(json: &str) -> Result<Manifest, ManifestError> {
         let mut unknown = Vec::new();
+        let mut json = serde_json::Deserializer::from_str(json);
+        let mut left_out = |path: serde_ignored::Path| unknown.push(at(&path));
+        let read = serde_ignored::Deserializer::new(&mut json, &mut left_out);
         let mut manifest: Manifest =
-            serde_ignored::deserialize(toml::Deserializer::parse(toml)?, |path| unknown.push(at(&path)))?;
+            serde_path_to_error::deserialize(read).map_err(|e| match e.path().to_string() {
+                path if path == "." => ManifestError::Parse(e.into_inner()),
+                path => invalid(path, e.into_inner().to_string()),
+            })?;
+        json.end()?;
         manifest.unknown = unknown;
         Ok(manifest)
     }
 
-    /// A manifest the app's build read from TOML and wrote as JSON: what it ships parses in a
-    /// tenth of the time, on every start.
-    pub fn from_json(json: &str) -> serde_json::Result<Manifest> {
-        serde_json::from_str(json)
-    }
-
     /// The keys [`Manifest::parse`] left out, where they were (`contributes.commands[0].colour`):
-    /// a newer locallibrary's, or mistakes, which [`Manifest::validate`] refuses in a plugin
-    /// locallibrary ships.
+    /// a newer locallibrary's, or mistakes, which the build of locallibrary refuses in a plugin it
+    /// ships.
     pub fn unknown(&self) -> &[String] {
         &self.unknown
     }
@@ -689,12 +747,11 @@ impl Manifest {
         !self.contributes.account_types.is_empty()
     }
 
-    /// Checks what parsing doesn't: names, titles, versions, capabilities, schemas and settings,
-    /// answering the first rule it breaks (see [`Manifest::problems`]). `built_in`: the host ships
-    /// this plugin itself, so its commands and operations may have places of their own on the
-    /// command line (`cli`), its account type may use Local Network's token exchange, and a key it
-    /// doesn't know is a mistake, refused (another plugin's is left out, see
-    /// [`Manifest::unknown`]).
+    /// Checks what parsing doesn't: names, titles, versions, capabilities and why each is asked for,
+    /// schemas and settings, answering the first rule it breaks (see [`Manifest::problems`]).
+    /// `built_in`: the host ships this plugin itself, so its commands and operations may have places
+    /// of their own on the command line (`cli`), and its account type may use Local Network's token
+    /// exchange.
     pub fn validate(&self, built_in: bool) -> Result<(), ManifestError> {
         self.problems(built_in).into_iter().next().map_or(Ok(()), Err)
     }
@@ -703,10 +760,6 @@ impl Manifest {
     /// `plugin try` lists, so a plugin's author fixes them in one go.
     pub fn problems(&self, built_in: bool) -> Vec<ManifestError> {
         let rules = [
-            self.unknown
-                .first()
-                .filter(|_| built_in)
-                .map_or(Ok(()), |key| Err(invalid(key, "isn't a key locallibrary knows"))),
             match is_name(&self.id) {
                 true => Ok(()),
                 false => Err(invalid("id", format!("{:?} isn't a name: {NAME_RULE}", self.id))),
@@ -748,11 +801,15 @@ impl Manifest {
         Ok(())
     }
 
-    /// Each capability is there once, and only a plugin the host ships deletes without a backup.
+    /// Each capability is there once with a reason, and only a plugin the host ships deletes
+    /// without a backup.
     fn capabilities_fit(&self, built_in: bool) -> Result<(), ManifestError> {
-        let mut granted = FxHashSet::default();
-        if let Some((i, c)) = self.capabilities.iter().enumerate().find(|(_, c)| !granted.insert(*c)) {
-            return Err(invalid(format!("capabilities[{i}]"), format!("{c} is there twice")));
+        let mut asked = FxHashSet::default();
+        for (i, need) in self.capabilities.needs().iter().enumerate() {
+            if !asked.insert(&need.capability) {
+                return Err(invalid(format!("capabilities[{i}]"), format!("{} is there twice", need.capability)));
+            }
+            shown(format!("capabilities[{i}].reason"), &need.reason)?;
         }
         if !built_in && let Some(i) = self.capabilities.iter().position(|c| *c == Capability::LibraryDeleteUnbacked) {
             return Err(invalid(
@@ -788,6 +845,13 @@ impl Manifest {
                 return Err(invalid(
                     at,
                     format!("{cli:?} isn't one or two names ({NAME_RULE}), like \"playlist import\""),
+                ));
+            }
+            // What goes out or comes in is a noun's (`playlist import`), as every command's is.
+            if cli.split(' ').next().is_some_and(|w| ["export", "import"].contains(&w)) {
+                return Err(invalid(
+                    at,
+                    format!("{cli:?} starts with a verb: give it a noun first, like \"playlist import\""),
                 ));
             }
             if !places.insert(cli) {
@@ -834,6 +898,7 @@ impl Manifest {
             if !limited.insert(&x.host) {
                 return Err(invalid(format!("{at}.host"), format!("{:?} is limited twice", x.host)));
             }
+            shown(format!("{at}.reason"), &x.reason)?;
             // So the time between two requests is one the host can wait.
             if !(x.per_second.is_finite() && x.per_second * 3600.0 >= 1.0) {
                 return Err(invalid(format!("{at}.per_second"), "is how many requests a second, at least 1/3600"));

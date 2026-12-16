@@ -19,24 +19,23 @@ use loclib_plugin::{
 use rustc_hash::FxHashMap;
 use serde_json::{Value, json};
 
-const MANIFEST: &str = r#"
-id = "bench"
-name = "Bench"
-version = "0.1.0"
-protocol = "^0.2"
-capabilities = ["fs:read"]
-
-[[contributes.analyzers]]
-name = "tempo"
-title = "Tempo and key"
-version = "1"
-fields = { bpm = "number", key = "string" }
-roles = { bpm = "bpm", key = "key" }
-
-[[contributes.sources]]
-name = "library"
-title = "A made-up library"
-"#;
+const MANIFEST: &str = r#"{
+    "id": "bench",
+    "name": "Bench",
+    "version": "0.1.0",
+    "protocol": "^0.3",
+    "capabilities": [{ "capability": "fs:read", "reason": "Its library source reads a folder." }],
+    "contributes": {
+        "analyzers": [{
+            "name": "tempo",
+            "title": "Tempo and key",
+            "version": "1",
+            "fields": { "bpm": "number", "key": "string" },
+            "roles": { "bpm": "bpm", "key": "key" }
+        }],
+        "sources": [{ "name": "library", "title": "A made-up library" }]
+    }
+}"#;
 
 /// The folder the user granted: every track's audio file is under it.
 const ROOT: &str = "/Users/dj/Music";

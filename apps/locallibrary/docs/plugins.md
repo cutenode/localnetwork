@@ -28,13 +28,13 @@ Installing and updating plugins from a registry is planned (see
   several. It reads rekordbox XML collections too, as an import format (`rekordbox-xml`) and a
   library source (see [Other DJ software](other-software.md#rekordbox-xml)).
 - **interop**: the library for Traktor, Serato and Engine DJ, and as rekordbox XML
-  (`locallibrary export LIBRARY --format traktor -o DIR`, or `locallibrary xml`), and a set or a
-  mix as a playlist for the first three (`locallibrary sets export SET --format traktor --drive
-  LIBRARY -o DIR`, see [Other DJ software](other-software.md#other-dj-software)); and Traktor's
-  collection read back: the keys, BPMs and cues it has for a drive's tracks (`locallibrary import
-  collection.nml LIBRARY`), or a whole drive built from it (`locallibrary collection export DRIVE
-  --from interop:traktor --grant FOLDER --option collection=FILE`), see [From
-  Traktor](other-software.md#from-traktor).
+  (`locallibrary library export LIBRARY --format traktor -o DIR`, or `--format rekordbox`), and
+  a set or a mix as a playlist for the first three (`locallibrary sets export SET --format
+  traktor --drive LIBRARY -o DIR`, see [Other DJ software](other-software.md#other-dj-software));
+  and Traktor's collection read back: the keys, BPMs and cues it has for a drive's tracks
+  (`locallibrary library import collection.nml LIBRARY`), or a whole drive built from it
+  (`locallibrary collection export DRIVE --from interop:traktor --grant FOLDER --option
+  collection=FILE`), see [From Traktor](other-software.md#from-traktor).
 - **demos**: `locallibrary clean LIBRARY` removes rekordbox's demo tracks and their files (see
   [Editing](editing.md#clean)), and its check lists them in `check` and `doctor`, with `clean` as
   the fix. `refresh` runs it first. Its `delete_unbacked` edit leaves the files out of the backup,
@@ -212,12 +212,13 @@ export and import formats, its providers, its services, its library sources and 
 
 A plugin whose id, commands or export or import formats clash with locallibrary's, or with another
 plugin's, is left out: every command warns which and why, and the other plugins work. Two plugins
-clashing with each other are both left out.
+clashing with each other are both left out. So is one whose id is `export` or `import`, which
+would make its commands top-level verbs.
 
 ## Where they show up
 
 On the command line, what a plugin adds runs as commands of its own or of locallibrary's
-(`analyze`, `export --format`, `import`, `art fetch`), and `locallibrary collection --help` lists
+(`analyze`, `library export --format`, `library import`, `art fetch`), and `locallibrary collection --help` lists
 the commands about rekordbox's collection on this computer. In the player (`locallibrary tui`) it's
 in the palette (`:`), and a drive's menu or the actions menu (`e`) where it works on a drive, tracks
 or a playlist (one about the collection is in the palette alone, and needs no drive open), with a
@@ -228,7 +229,7 @@ tracks, the playlist, the drive) starting as it (see [the player](player.md)). T
 ## Account plugins
 
 An account plugin provides one account type (Google, say) and nothing else. It's a manifest
-alone, its `[[contributes.account_types]]`: how to sign in to the service, how to ask it who
+alone, its `contributes.account_types`: how to sign in to the service, how to ask it who
 signed in, and the scopes a plugin may be given, each with the requests it covers. It has no
 code, so locallibrary never starts one: it runs every sign-in from the manifest and keeps the
 tokens itself (see [the decision](adr/0001-account-plugins-are-manifests.md)). Only the ones
@@ -237,7 +238,7 @@ google-account, mixcloud-account and soundcloud-account do, and archive-account,
 and plyr-account take keys you enter instead (see [the decision](adr/0002-keys-accounts.md)). `locallibrary plugin` lists the account type each adds, and `plugin
 info` its scopes.
 
-A plugin asks for accounts of a type with `[[accounts]]`, naming the scopes it needs and why:
+A plugin asks for accounts of a type with `accounts`, naming the scopes it needs and its `reason`:
 youtube asks for a google account to upload videos with; archive, mixcloud, plyr and soundcloud
 each for an account of their own type to upload with; discogs for a discogs account to search
 with.
@@ -426,7 +427,8 @@ tracks without artwork have covers fetched, when a plugin finds them.
 ## Commands and operations
 
 They're `locallibrary ID NAME`, or where the plugin puts them (`locallibrary playlist import`, the
-tracklist plugin's `import`). Their params are flags (`--into Sets`, `--append`; `KEY=VALUE` pairs
+tracklist plugin's `import`). A place starts with a noun, so one starting with `export` or
+`import` is refused (`playlist import`, not `import playlist`). Their params are flags (`--into Sets`, `--append`; `KEY=VALUE` pairs
 for a map, repeated), or JSON with `--params`. `locallibrary ID NAME --help` lists them. A command
 shows what it answers as a list or a table (its rows as they come, when the plugin sends them so),
 labelled values, a tree, a chart (as a table of its points), a picture (said in words) or
@@ -516,25 +518,26 @@ planned or applied unless you choose to.
 
 ## Export formats
 
-They're `locallibrary export LIBRARY --format FORMAT -o PATH`, with the plugin's options as
-`--option KEY=VALUE`. `--dry-run` lists what it would write (each file, what goes in, what the
+They're `locallibrary library export LIBRARY --format FORMAT -o PATH` (`playlist export
+LIBRARY PLAYLIST...` for some playlists or folders, `plays export LIBRARY LIST` for a history list),
+with the plugin's options as `--option KEY=VALUE`. `--dry-run` lists what it would write (each file, what goes in, what the
 format can't hold), and overwriting a file is asked about first unless `--replace`. In the player
 they're in the palette and a drive's menu: an export shows what it would write and asks before
 writing it.
 
 A format may write out a set or a recorded mix instead (`plugin info` says which): `locallibrary
-sets export SET --format FORMAT -o PATH [--drive LIBRARY]`, and `locallibrary mix RECORDING
---format FORMAT --export PATH` (one recording, its report kept in the store for the plugin to
-read), with `--option`, `--dry-run` and `--replace` as above. In the player, a set's formats are
-in the palette while the set is open (Browse › Sets). One format can write out more than one of
-them, with the same options: interop's `traktor`, `serato` and `engine` take a drive's library, a
-set or a mix (see [Other DJ software](other-software.md#sets-and-mixes)).
+sets export SET --format FORMAT -o PATH [--drive LIBRARY]`, and `locallibrary mix export
+RECORDING --format FORMAT -o PATH` (one recording, its report kept in the store for the plugin to
+read, but for a `--dry-run`'s: no report is saved and no store made), with `--option`, `--dry-run`
+and `--replace` as above. In the player, a set's formats are in the palette while the set is open
+(Browse › Sets). One format can write out more than one of them, with the same options: interop's
+`traktor`, `serato` and `engine` take a drive's library, a set or a mix (see [Other DJ software](other-software.md#sets-and-mixes)).
 
 ## Import formats
 
 An importer reads another program's file (a collection, a play log) for what it says about tracks:
-their keys and BPMs, cues, My Tags, and the plays it logged. `locallibrary import FILE [LIBRARY]
---format FORMAT` (the format a plugin reads files ending in the file's extension with, unless
+their keys and BPMs, cues, My Tags, and the plays it logged. `locallibrary library import FILE
+[LIBRARY] --format FORMAT` (the format a plugin reads files ending in the file's extension with, unless
 `--format` says; `--option KEY=VALUE` for its options) finds those tracks on the drive the way
 `playlist import` finds a tracklist's, by file, ISRC, then artist and title, and says how many it
 couldn't (not on the drive, or could be several). It only adds to what they have: a key and a BPM
@@ -707,9 +710,9 @@ query, playlists, analysis, artwork and `drive.info`, each read whole however lo
 it), `host.fetch(..)` to go online, `host.put_record(..)` to write an [Atmosphere
 record](#atmosphere-records) and `host.partial_rows(..)` to send a view's rows as they're ready. A command or an operation may answer a question for you (`Choice`) instead, or several
 at once (`Choice::together`), and is run again with your answers as its params. A command with
-`plan = true` answers its plan (`CommandPlan`: a summary, warnings and the files it would write)
+`"plan": true` answers its plan (`CommandPlan`: a summary, warnings and the files it would write)
 when it's asked for a dry run, and is run with the same request once you confirm; one with
-`long_running = true` is shown with its progress. `where = ["collection"]` puts a command with
+`"long_running": true` is shown with its progress. `"where": ["collection"]` puts a command with
 rekordbox's collection rather than on a drive, and `context.data_dir` is the plugin's own folder
 for what it keeps (`plugins/ID/data/` in the store). A view (a
 command's, a panel's) is any of loclib-plugin's kinds, each with a plain text form for a host
@@ -719,7 +722,7 @@ you something. Each family of hooks is an optional feature of the protocol, so a
 locallibrary adds kinds of hooks without breaking older plugins.
 
 To run one you're writing, give locallibrary its manifest and the program that serves it, for that
-run only: `locallibrary --dev-plugin locallibrary-plugin.toml:target/debug/my-plugin plugin list`
+run only: `locallibrary --dev-plugin locallibrary-plugin.json:target/debug/my-plugin plugin list`
 (`;` between the two on Windows). A program path is read from the folder you run locallibrary in,
 though the program runs in the plugin's own work folder (`plugins/ID/work/` in the store), so a
 file it's handed needs a full path. The program takes no arguments here: wrap them in a script. An
@@ -732,7 +735,7 @@ locallibrary doesn't ship: no command of its own (`cli`), so its commands run as
 NAME`, no
 `library:delete-unbacked`, no token exchange for its account types, and an id none of
 locallibrary's plugins has, so it can't take their settings or access. Every run warns that it's
-loaded, naming its capabilities, and one that breaks a rule or clashes with locallibrary's
+loaded, naming each capability with the manifest's `reason` for it, and one that breaks a rule or clashes with locallibrary's
 commands or plugins fails the run, saying why.
 
 `locallibrary plugin try MANIFEST PROGRAM` tries one first, the program given as `--dev-plugin`
@@ -740,12 +743,28 @@ takes it, or after `--` with its arguments (`plugin try MANIFEST -- python3 "$PW
 checks the manifest by those rules, listing every rule it breaks, then starts the program,
 refusing anything it calls back for (a read, `net/fetch`, an account): it must answer `hello` and
 `describe` exactly as its manifest says, and have the features its contributions need. It lists
-the features it and locallibrary both have, or what's wrong, with exit status 4, a manifest parse
-error (its syntax, or a capability there isn't) included (`--json`: `{id, version, features,
-problems, unknown, outcome}`). A key or section in the manifest locallibrary doesn't know, such as
-a misspelt `[[contributes.comands]]`, is a warning (`unknown`) rather than a problem: the plugin
-runs without it, since a newer locallibrary's keys may be among them. `plugin check` is the same
-command.
+each capability, account and `net` limit with its `reason`, the features it and locallibrary both
+have, or what's wrong, with exit status 4, a manifest parse error (its syntax, or a capability
+there isn't) included (`--json`: `{id, version, capabilities, accounts, net, features, problems,
+unknown, outcome}`). A key in the manifest locallibrary doesn't know, such as a misspelled
+`contributes.comands`, is a warning (`unknown`) rather than a problem: the plugin runs without it,
+since a newer locallibrary's keys may be among them. `plugin check` is the same command.
+
+## The manifest
+
+A plugin's manifest is `locallibrary-plugin.json`, plain JSON that
+[manifest.schema.json](../../../crates/loclib-plugin/manifest.schema.json) describes (point
+`$schema` at it for your editor). Each capability it asks for, each account and each `net` limit
+carries a `reason`, shown wherever you decide whether to trust it:
+
+```json
+"capabilities": [
+	{ "capability": "net:musicbrainz.org", "reason": "It asks MusicBrainz which recording an ISRC is." }
+]
+```
+
+A `locallibrary-plugin.toml` is refused (see [the decision](adr/0010-plugin-manifests-are-json.md)).
+The plugins locallibrary ships are checked when it's built, never as it runs.
 
 ## Safety
 

@@ -32,6 +32,7 @@ thiserror.workspace = true
 [features]
 # `wal::tests::build`: WALs written as SQLite writes them, for tests in this crate and the ones
 # built on it.
+# Unstable public API: it changes with the tests that use it, outside semver.
 test-util = []
 # `untrusted`: opening a decrypted database, or any SQLite file someone else wrote, with rusqlite
 # safely.

@@ -55,6 +55,23 @@ export const partyListing = (name = 'Late') => ({
 	updatedAt: '2026-01-01T00:00:00.000Z'
 });
 
+/** The longest DID the DID syntax allows: 2,048 characters. */
+export const LONGEST_DID = `did:plc:${'a'.repeat(2_040)}`;
+
+/**
+ * The longest text a lexicon's `maxLength` (UTF-8 bytes) and `maxGraphemes` allow together: `graphemes` graphemes of
+ * `bytes / graphemes` bytes each, an 'x' (one byte) or 'é' (two) followed by combining acute accents (two each).
+ */
+export function longest(bytes: number, graphemes = bytes): string {
+	const each = bytes / graphemes;
+	const base = each % 2 === 0 ? '\u00e9' : 'x';
+
+	return (base + '́'.repeat(Math.floor((each - 1) / 2))).repeat(graphemes);
+}
+
+/** A URL of `bytes` bytes, as long as a lexicon's `uri` format with that maxLength allows. */
+export const longestUrl = (bytes: number) => `https://x.test/${'x'.repeat(bytes - 15)}`;
+
 /** A seeded random number generator (Park and Miller's) from 0 up to 1. */
 export function seeded(seed: number): () => number {
 	let state = seed;

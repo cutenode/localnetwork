@@ -72,7 +72,7 @@ pub enum CollectionCommand {
     #[command(
         after_help = "Tracks Cloud Library Sync keeps in Dropbox or Google Drive are read from there (online-only \
 files are downloaded). Exporting again copies only what changed. A folder exported to is a drive like any other: \
-`locallibrary pull FOLDER` saves it in the store, and `library push` writes it to a USB drive.
+`locallibrary pull FOLDER` saves it in the store, and `export push` writes it to a USB drive.
 
 With --from, a plugin reads the library instead (`locallibrary plugin info` lists their sources): only audio files in \
 the folders you --grant it are copied, and cues and beat grids it brings are written to new analysis files.",
@@ -137,8 +137,8 @@ the folders you --grant it are copied, and cues and beat grids it brings are wri
     Drop { id: String },
     /// What a drive lacks against the collection: tracks, playlists and playlist entries
     Diff {
-        #[arg(help = crate::LIBRARY_HELP)]
-        drive: String,
+        #[arg(help = crate::ONE_LIBRARY_HELP)]
+        drive: Option<String>,
         /// Only this playlist, or the playlists in this folder
         #[arg(long, short)]
         playlist: Option<String>,
@@ -278,6 +278,7 @@ pub fn run(args: CollectionArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx
             return Ok(ExitCode::SUCCESS);
         }
         CollectionCommand::Diff { drive, playlist } => {
+            let drive = crate::jobs_cmd::drive_or_default(drive, store, "compare")?;
             let d = api::collection_diff(&api::CollectionDiffRequest { collection: req, drive, playlist })?;
             out.emit_paged(&d, |d| {
                 say!(

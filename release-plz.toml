@@ -1,6 +1,7 @@
 # release-plz (https://release-plz.dev): versions, changelogs and crates.io releases of the
-# loclib crates. Only packages Cargo can publish take part, so the CLI, its plugins, loclib-testkit
-# and the vendored rekordbox-pdb (all `publish = false`) are left alone. The CLI ships with dist.
+# loclib crates, loclib-pdb (the vendored rekordbox-pdb fork) among them. Only packages Cargo can
+# publish take part, so the CLI, locallibrary-core, the plugins, loclib-testkit and loclib-memcmp (all
+# `publish = false`) are left alone. The CLI ships with dist.
 #
 # Each crate has its own version. `release-plz update` bumps the crates that changed and writes
 # their CHANGELOG.md from the conventional commits that touched them, in an ordinary pull request;

@@ -408,7 +408,7 @@ impl App {
                 View::Profile => profile::switch_pane(self),
                 View::Mixes => mix::switch_pane(self),
                 View::Drives => self.cycle_drive_pane(back),
-                View::Prepare => {}
+                View::Prepare => crate::tui::prepare::next_group(self, back),
             },
             Act::Search => {
                 self.searching = true;
@@ -514,7 +514,8 @@ impl App {
             | Act::ProfileDocument
             | Act::ProfileWrite
             | Act::ProfileRounding
-            | Act::ProfileAccount => profile::perform(self, act),
+            | Act::ProfileAccount
+            | Act::ProfileSignOut => profile::perform(self, act),
             Act::MixOpen | Act::MixZoom | Act::MixExport | Act::MixReport => mix::perform(self, act),
         }
     }
@@ -747,6 +748,8 @@ impl App {
                 }
                 self.show_drive_pane(self.drive_pane);
             }
+            // Which drives go tonight comes from it.
+            View::Prepare if self.status.is_none() => self.refresh_status(),
             View::Profile
                 if (self.profile.view.is_none() && !self.profile.loading)
                     || crate::tui::profile::collection_changed(self) =>

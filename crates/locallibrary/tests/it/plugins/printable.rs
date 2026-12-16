@@ -143,9 +143,7 @@ fn prop_no_control_character_a_plugin_sends_reaches_the_output(tc: TestCase) {
             json!([planned.summary, planned.warnings])
         }
         Answer::Manifest => {
-            // As TOML spells it: escaped, as JSON escapes it, and DEL too.
-            let title = serde_json::to_string(&said).unwrap().replace('\u{7f}', "\\u007f");
-            let manifest = ECHO.replace("title = \"Answer the params\"", &format!("title = {title}"));
+            let manifest = text(&set(echo(), "/contributes/commands/0/title", json!(said)));
             let f = Fixture::new(|dir| vec![spec(dir, &manifest, &[])], Options::default());
             assert_eq!(f.echo_params(json!({ "n": 1 })).unwrap(), json!({ "n": 1 }), "it describes itself as it is");
             serde_json::to_value(f.plugins.manifests().collect::<Vec<_>>()).unwrap()

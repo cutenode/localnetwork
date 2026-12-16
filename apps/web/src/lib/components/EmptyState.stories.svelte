@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { phone } from '#lib/testing/viewports.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import EmptyState from './EmptyState.svelte';
@@ -13,7 +13,7 @@
 
 <Story name="With a next step" asChild>
 	<EmptyState title="No submissions yet" body="Claims and listings you ask staff for show up here.">
-		<Button variant="secondary" size="sm" href="/dashboard/profile">Your profile</Button>
+		<Button variant="secondary" size="sm" href="/@me">Your profile</Button>
 	</EmptyState>
 </Story>
 
@@ -31,6 +31,6 @@
 
 <Story name="Phone" asChild globals={phone}>
 	<EmptyState title="No submissions yet" body="Claims and listings you ask staff for show up here.">
-		<Button variant="secondary" size="sm" href="/dashboard/profile">Your profile</Button>
+		<Button variant="secondary" size="sm" href="/@me">Your profile</Button>
 	</EmptyState>
 </Story>

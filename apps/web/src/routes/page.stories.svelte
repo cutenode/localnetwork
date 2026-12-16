@@ -1,17 +1,21 @@
 <script module lang="ts">
 	import { PAGE_META } from '#lib/testing/page-meta.ts';
 	import { phone } from '#lib/testing/viewports.ts';
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
+	import { goto } from '@storybook/sveltekit/navigation.mock';
+	import { expect, userEvent } from 'storybook/test';
 	import { toolCards } from '#lib/tools/index.ts';
 	import type { HomeArea } from '#lib/home-events.ts';
 	import { performerSummary } from '#lib/performers.ts';
 	import { listedDemoPerformers } from '#lib/testing/listed-performers.ts';
 	import { showOf } from '#lib/testing/shows.ts';
+	import { addressOf } from '#lib/places.ts';
 	import type { FollowState, PerformerLink, ShowView, SupportedTrack, Viewer } from '#lib/types.ts';
 	import { flagsOff } from '#lib/testing/flags.ts';
 	import { green } from '#lib/testing/light.ts';
 	import Layout from './+layout.svelte';
 	import Page from './+page.svelte';
+	import { page } from '$app/state';
 
 	/**
 	 * The live homepage: the real `+layout.svelte` around the real `+page.svelte`, fed the seed data's DJs and the real
@@ -20,7 +24,10 @@
 	 */
 	const { Story } = defineMeta({
 		title: 'Patterns/Homepage',
-		parameters: { layout: 'fullscreen', sveltekit_experimental: { state: { page: { url: new URL('https://localnetwork.computer/') } } } }
+		parameters: { layout: 'fullscreen' },
+		beforeEach() {
+			page.url = new URL('https://localnetwork.computer/');
+		}
 	});
 
 	const performers = listedDemoPerformers();
@@ -39,9 +46,9 @@
 	}
 
 	const places = performers.flatMap(({ dj }) => {
-		const { location } = dj.profile.record.basics;
+		const city = addressOf(dj.profile.record.basics.location);
 
-		return location ? [{ city: location.city, country: location.country }] : [];
+		return city?.locality ? [{ city: city.locality, country: city.country }] : [];
 	});
 
 	const cities = tally(places, (place) => `${place.city},${place.country}`).map(({ key, count }) => ({ ...key, count }));
@@ -164,7 +171,17 @@
 	</Layout>
 {/snippet}
 
-<Story name="Full page" asChild>{@render home(null, directory)}</Story>
+<!-- The header's keys go where its links do. -->
+<Story
+	name="Full page"
+	asChild
+	play={async () => {
+		await userEvent.keyboard('w');
+		await expect(goto).toHaveBeenCalledWith('/shows');
+	}}
+>
+	{@render home(null, directory)}
+</Story>
 
 <Story name="Full page on a phone" asChild globals={phone}>{@render home(null, directory)}</Story>
 

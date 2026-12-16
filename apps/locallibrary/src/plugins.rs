@@ -29,7 +29,7 @@ use locallibrary::plugin::{
 };
 use locallibrary::progress::Ctx;
 use locallibrary::{Error, Result};
-use loclib_plugin::{AccountType, Capability, ExportFrom, Manifest, SettingType};
+use loclib_plugin::{AccountType, Capability, CapabilityNeed, ExportFrom, Manifest, NetLimit, SettingType};
 use rustc_hash::FxHashMap;
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -40,11 +40,35 @@ use params::properties;
 /// Serves a plugin over stdin and stdout until its input closes (the SDK's `serve`).
 type Serve = fn(std::io::Stdin, std::io::Stdout);
 
-/// The plugins built into locallibrary: each one's manifest (its `locallibrary-plugin.toml`) and
+/// The plugins built into locallibrary: each one's manifest (its `locallibrary-plugin.json`) and
 /// how it serves, which an account plugin doesn't: locallibrary signs in from its manifest and
 /// never starts it. build.rs writes it from the folders in `plugins/`, so adding one is its folder
 /// and a dependency on its crate, or an account plugin's folder in `plugins/accounts/`.
 const BUILT_IN: &[(&str, &str, Option<Serve>)] = include!(concat!(env!("OUT_DIR"), "/built_in.rs"));
+
+/// Where the plugins locallibrary ships add to the command line: the id of each with commands or
+/// operations, and each one's own place (`playlist import`). build.rs writes it with [`BUILT_IN`].
+const BUILT_IN_PLACES: &[&str] = include!(concat!(env!("OUT_DIR"), "/built_in_places.rs"));
+
+/// Whether reading the command line `args` (the program's name left out) needs the plugins: it
+/// names a place one of them adds to it, or plugins locallibrary doesn't ship (or, in the tests,
+/// test plugins) are given, whose places nobody knows before reading their manifests. Most
+/// commands don't, so they're read without the plugins' commands (one that does fails without
+/// them anyway, and is read again with them). The plugins still load once it's read: taking a
+/// plugin's command out of it (`plugin_cmd::take`) loads them, and what loading says (the
+/// analyzers' roles, `fields::roles::set_offered`) is read by commands that never name a plugin.
+pub fn needed_to_parse(args: &[OsString]) -> bool {
+    #[cfg(debug_assertions)]
+    if std::env::var_os(TEST_PLUGINS).is_some() {
+        return true;
+    }
+    if !dev_values().0.is_empty() {
+        return true;
+    }
+    let words: Vec<&str> = args.iter().filter_map(|a| a.to_str()).take_while(|a| *a != "--").collect();
+    let pairs = words.windows(2).map(|w| format!("{} {}", w[0], w[1]));
+    words.iter().map(|w| w.to_string()).chain(pairs).any(|place| BUILT_IN_PLACES.contains(&place.as_str()))
+}
 
 /// Plugins the CLI's and the sidecar's tests add: manifest files (a list, as `PATH` is), each
 /// served by the plugin host's test plugin. Only in builds with debug assertions (the tests'):
@@ -119,7 +143,7 @@ fn loaded() -> Result<&'static Loaded> {
 }
 
 /// The plugins, if they've been checked and weren't refused: none while they're being checked,
-/// which reads the command line (whose `export --format` takes their formats).
+/// which reads the command line (whose `library export --format` takes their formats).
 pub fn checked() -> Option<&'static Plugins> {
     LOADED.get()?.as_ref().ok().map(|l| &l.plugins)
 }
@@ -130,15 +154,16 @@ pub fn host() -> Result<&'static Plugins> {
     Ok(&loaded()?.plugins)
 }
 
-/// The plugins left out for clashing, and why: none if they couldn't be loaded at all.
+/// The plugins left out for clashing, and why: none if they haven't been loaded (this command
+/// hasn't needed them so far) or couldn't be.
 pub fn left_out() -> &'static [(Manifest, String)] {
-    loaded().map_or(&[], |l| &l.left_out)
+    LOADED.get().and_then(|l| l.as_ref().ok()).map_or(&[], |l| &l.left_out)
 }
 
-/// The plugins given for this run, which locallibrary doesn't ship: none if they couldn't be
-/// loaded at all.
+/// The plugins given for this run, which locallibrary doesn't ship: none if they haven't been
+/// loaded or couldn't be (given any, they're loaded before the command line is read).
 pub fn dev() -> Vec<&'static Manifest> {
-    let Ok(l) = loaded() else { return Vec::new() };
+    let Some(Ok(l)) = LOADED.get() else { return Vec::new() };
     l.dev.iter().filter_map(|id| l.plugins.manifest(id).ok()).collect()
 }
 
@@ -191,6 +216,13 @@ fn dev_given() -> Result<Vec<Vec<PathBuf>>> {
     Ok(given)
 }
 
+/// A plugin locallibrary ships: its manifest, which its build checked. Read on every run, so
+/// without [`Manifest::parse`]'s note of where each key was (a string for every key, kept only to
+/// say where one was wrong or unknown): build.rs refused any that was.
+fn shipped_manifest(json: &str) -> Manifest {
+    serde_json::from_str(json).expect("build.rs checked it")
+}
+
 /// Each plugin given for this run: its manifest file, the manifest, and the program to start it
 /// with, read from [`dev_given`].
 fn dev_plugins() -> Result<Vec<(PathBuf, Manifest, PathBuf)>> {
@@ -228,17 +260,30 @@ pub fn dev_program(program: &Path) -> PathBuf {
     }
 }
 
-/// The manifest in `file`, of a plugin locallibrary doesn't ship.
+/// The manifest in `file`, of a plugin locallibrary doesn't ship. A manifest is JSON: a TOML one
+/// (as manifests once were) is refused, naming the file to write instead.
 pub fn dev_manifest(file: &Path) -> Result<Manifest> {
+    if file.extension().is_some_and(|e| e == "toml") {
+        return Err(Error::Invalid(format!(
+            "{}: a plugin's manifest is JSON now: write it as {} (manifest.schema.json in loclib-plugin says what it holds)",
+            file.display(),
+            file.with_file_name("locallibrary-plugin.json").display()
+        )));
+    }
     let text = std::fs::read_to_string(file).map_err(|source| Error::Io { path: file.to_path_buf(), source })?;
     Manifest::parse(&text).map_err(|e| Error::Parse { path: file.to_path_buf(), message: e.to_string() })
+}
+
+/// Whether locallibrary ships the plugin `id`.
+pub fn ships(id: &str) -> bool {
+    BUILT_IN.iter().any(|row| row.0 == id)
 }
 
 /// Why `m`, a plugin locallibrary doesn't ship, can't run beside the others, if it can't: its id
 /// is one of a plugin locallibrary ships, whose settings and access to your accounts it would
 /// have, or `clash`, what [`check`] says of it beside them.
 fn unfit(m: &Manifest, clash: Option<String>) -> Option<String> {
-    if BUILT_IN.iter().any(|row| row.0 == m.id) {
+    if ships(&m.id) {
         return Some(format!(
             "the {} plugin is one locallibrary ships: another can't take its id, or its settings and access to your accounts",
             m.id
@@ -250,8 +295,7 @@ fn unfit(m: &Manifest, clash: Option<String>) -> Option<String> {
 /// Why `m`, a plugin locallibrary doesn't ship, couldn't run beside those it does, if it
 /// couldn't (see [`unfit`]).
 pub fn unfit_beside_shipped(m: &Manifest) -> Option<String> {
-    let shipped: Vec<Manifest> =
-        BUILT_IN.iter().map(|&(_, json, _)| Manifest::from_json(json).expect("build.rs wrote it")).collect();
+    let shipped: Vec<Manifest> = BUILT_IN.iter().map(|&(_, json, _)| shipped_manifest(json)).collect();
     let all: Vec<&Manifest> = shipped.iter().chain([m]).collect();
     unfit(m, check(&all, true).pop().flatten())
 }
@@ -259,15 +303,15 @@ pub fn unfit_beside_shipped(m: &Manifest) -> Option<String> {
 fn load() -> Result<Loaded> {
     // Only the test plugins are added to it, and a release has none.
     #[cfg_attr(not(debug_assertions), allow(unused_mut))]
-    let mut found: Vec<(Manifest, Option<Serves>)> = BUILT_IN
-        .iter()
-        .map(|&(_, m, serve)| (Manifest::from_json(m).expect("build.rs wrote it"), serve.map(Serves::Linked)))
-        .collect();
+    let mut found: Vec<(Manifest, Option<Serves>)> =
+        BUILT_IN.iter().map(|&(_, m, serve)| (shipped_manifest(m), serve.map(Serves::Linked))).collect();
+    // The tests' plugins stand in for plugins locallibrary ships, whose build checked theirs.
     #[cfg(debug_assertions)]
     for file in std::env::var_os(TEST_PLUGINS).iter().flat_map(std::env::split_paths) {
         let manifest = std::fs::read_to_string(&file)
             .map_err(|e| Error::Invalid(format!("the test plugin {}: {e}", file.display())))?;
         let parsed = Manifest::parse(&manifest).map_err(|e| Error::Invalid(format!("a plugin's manifest: {e}")))?;
+        parsed.validate(true).map_err(|e| Error::Invalid(format!("the {} plugin's manifest: {e}", parsed.id)))?;
         found.push((parsed, Some(Serves::Test(manifest))));
     }
     let (mut specs, mut serves, mut left_out) = (Vec::new(), FxHashMap::default(), Vec::new());
@@ -276,7 +320,7 @@ fn load() -> Result<Loaded> {
     let mut all = Vec::new();
     for (manifest, how) in found {
         let launch = Launch { program: program.clone(), args: Vec::new(), env_remove: env_remove.clone() };
-        let mut spec = PluginSpec::shipped(manifest, launch)?;
+        let mut spec = PluginSpec::shipped(manifest, launch);
         spec.launch.args = vec!["plugin".into(), "serve".into(), spec.manifest.id.clone().into()];
         all.push((spec, how));
     }
@@ -389,8 +433,8 @@ pub(crate) fn exe() -> std::io::Result<PathBuf> {
     })
 }
 
-/// A name a plugin adds where it must be its alone (the command line, `export --format`, `import
-/// --format`): whose it is ("the echo plugin's command") and what it is ("the echo plugin's
+/// A name a plugin adds where it must be its alone (the command line, `library export --format`,
+/// `library import --format`): whose it is ("the echo plugin's command") and what it is ("the echo plugin's
 /// command \"say\"").
 type Claim = (String, String);
 
@@ -398,6 +442,7 @@ type Claim = (String, String);
 /// be told from locallibrary's own, or from another plugin's. That's an id or a place on the
 /// command line (`cli`) named like a command there (one of locallibrary's, or another plugin's id
 /// or command), a place in something that isn't one of locallibrary's groups of commands, an id
+/// that's `export` or `import` (a verb at the top level, see [`crate::help::IO_VERBS`]), an id
 /// that's a namespace of the sidecar's methods (its plans would be named like theirs,
 /// `sync.group`), a command and an operation of one name, a param named like a flag its command
 /// has anyway, and an export format (or an import format) named like another, or like one of
@@ -457,6 +502,12 @@ fn check(manifests: &[&Manifest], dev: bool) -> Vec<Option<String>> {
         }
         let (mut places, mut exports, mut imports) = (IndexMap::new(), IndexMap::new(), IndexMap::new());
         claim(&mut places, &top, id, format!("the {id} plugin"), format!("the {id} plugin's id"))?;
+        // Its commands are `locallibrary <id> <name>`: a verb there would be a top-level writer.
+        if crate::help::IO_VERBS.contains(&id.as_str()) {
+            return Err(format!(
+                "the {id} plugin's id is a verb, which would be a command of its own: what goes out or comes in is a noun's, like \"playlist {id}\""
+            ));
+        }
         let commands = m.contributes.commands.iter().filter_map(|c| c.cli.as_deref());
         for place in commands.chain(m.contributes.operations.iter().filter_map(|o| o.cli.as_deref())) {
             if let Some((group, _)) = place.split_once(' ')
@@ -661,18 +712,39 @@ pub fn shown_fields(
     }
 }
 
-/// A capability a plugin has, and what it lets the plugin do.
+/// A capability a plugin asks for, what it lets the plugin do, and why the plugin says it needs it.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct Granted {
     pub capability: Capability,
     /// In plain words.
     pub means: String,
+    /// The plugin's own words, from its manifest.
+    pub reason: String,
 }
 
 impl Granted {
     pub fn all(m: &Manifest) -> Vec<Granted> {
-        m.capabilities.iter().map(|c| Granted { capability: c.clone(), means: means(c) }).collect()
+        let info = |n: &CapabilityNeed| Granted {
+            capability: n.capability.clone(),
+            means: means(&n.capability),
+            reason: n.reason.clone(),
+        };
+        m.capabilities.needs().iter().map(info).collect()
     }
+}
+
+/// A `net` limit as a listing says it: "1 request a second to api.discogs.com", or a minute or an
+/// hour when it's under one a second ("30 requests a minute"), so a slow one reads as a count.
+pub fn rate(limit: &NetLimit) -> String {
+    let (n, per) = match limit.per_second {
+        n if n >= 1.0 => (n, "a second"),
+        n if n * 60.0 >= 1.0 => (n * 60.0, "a minute"),
+        n => (n * 3600.0, "an hour"),
+    };
+    // Two places at most, so a rate written as a long fraction still reads as its count.
+    let n = (n * 100.0).round() / 100.0;
+    let s = if n == 1.0 { "" } else { "s" };
+    format!("{n} request{s} {per} to {}", limit.host)
 }
 
 fn means(c: &Capability) -> String {
@@ -724,7 +796,7 @@ pub struct Listed {
     pub name: String,
     pub version: String,
     pub capabilities: Vec<Granted>,
-    /// The account types it asks for (`[[accounts]]`).
+    /// The account types it asks for (`accounts`).
     pub accounts: Vec<String>,
     /// What it adds: its account types by type, its commands, destinations, operations, panels,
     /// analyzers, checks, providers, services, library sources and themes by name, the events it

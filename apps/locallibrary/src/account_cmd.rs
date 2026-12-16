@@ -26,7 +26,7 @@ use serde::Serialize;
 #[cfg(feature = "tui")]
 pub use accounts::{getting_keys, signing_out};
 #[cfg(feature = "account")]
-pub use atmosphere::{again, sign_in_again};
+pub use atmosphere::{again, again_request, host, sign_in_again};
 
 use crate::output::Output;
 use crate::plugins;

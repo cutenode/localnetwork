@@ -18,7 +18,7 @@ use crate::jobs_cmd::usage;
 use crate::output::{self, Output, dim, heading, ok};
 use crate::plugins::params::{self, cell};
 use crate::plugins::providers::Providers;
-use crate::plugins::{Described, Listed, Secrets, Settings};
+use crate::plugins::{self, Described, Listed, Secrets, Settings};
 
 /// `name`s of a kind (`command`), in a phrase: `commands echo, titles`.
 fn named(what: &str, names: &[String]) -> Option<String> {
@@ -36,7 +36,7 @@ pub(super) fn list(all: &[Listed]) {
         }
         say!("{}  {} {}", style(&p.id).bold(), p.name, dim(&p.version));
         for g in &p.capabilities {
-            say!("  {} {}", dim("may"), g.means);
+            say!("  {} {}  {}", dim("may"), g.means, dim(&g.reason));
         }
         if !p.accounts.is_empty() {
             say!("  {} {} accounts", dim("asks for"), p.accounts.join(", "));
@@ -67,7 +67,8 @@ pub(super) fn list(all: &[Listed]) {
     }
 }
 
-/// How a plugin's command or operation is run: `locallibrary import`, `locallibrary echo titles`.
+/// How a plugin's command or operation is run: `locallibrary playlist import`, `locallibrary echo
+/// titles`.
 pub(super) fn invocation(id: &str, name: &str, cli: Option<&str>) -> String {
     format!("locallibrary {}", cli.map_or_else(|| format!("{id} {name}"), String::from))
 }
@@ -89,7 +90,7 @@ pub(super) fn info(d: &Described) {
             }
         }
     };
-    section("May:", d.capabilities.iter().map(|g| (g.means.clone(), String::new())).collect());
+    section("May:", d.capabilities.iter().map(|g| (g.means.clone(), g.reason.clone())).collect());
     for t in &c.account_types {
         section("Account type:", vec![(t.name.clone(), t.title.clone())]);
         section("Scopes:", t.scopes.iter().map(|(name, s)| (name.clone(), s.title.clone())).collect());
@@ -101,9 +102,10 @@ pub(super) fn info(d: &Described) {
             true => "no access".to_string(),
             false => format!("access to {}", names.join(", ")),
         };
-        (n.name.clone(), format!("{} ({}; {access})", n.why, n.scopes.join(", ")))
+        (n.name.clone(), format!("{} ({}; {access})", n.reason, n.scopes.join(", ")))
     });
     section(&format!("Accounts (locallibrary plugin access {}):", m.id), accounts.collect());
+    section("Limits:", m.net.iter().map(|l| (plugins::rate(l), l.reason.clone())).collect());
     // With the menus that offer it.
     let offered = |title: &str, places: &[Where]| {
         let places: Vec<&str> = places.iter().map(|w| w.name()).collect();
@@ -146,9 +148,9 @@ pub(super) fn info(d: &Described) {
     section("Checks (locallibrary plugin checks):", checks.collect());
     // Each kind of what they write out, and how it's run.
     let of = [
-        (ExportFrom::Drive, "Export formats (locallibrary export LIBRARY --format FORMAT -o ...):"),
+        (ExportFrom::Drive, "Export formats (locallibrary library export LIBRARY --format FORMAT -o ...):"),
         (ExportFrom::Set, "Set export formats (locallibrary sets export SET --format FORMAT -o ...):"),
-        (ExportFrom::Mix, "Mix export formats (locallibrary mix RECORDING --format FORMAT --export ...):"),
+        (ExportFrom::Mix, "Mix export formats (locallibrary mix export RECORDING --format FORMAT -o ...):"),
     ];
     for (source, title) in of {
         let exporters = c.exporters.iter().filter(|e| e.takes(source)).map(|e| {
@@ -162,7 +164,7 @@ pub(super) fn info(d: &Described) {
         let provides: Vec<&str> = i.provides.iter().map(|k| k.name()).collect();
         (i.format.clone(), format!("{}, {reads}: {}", i.title, provides.join(", ")))
     });
-    section("Import formats (locallibrary import FILE LIBRARY --format FORMAT):", importers.collect());
+    section("Import formats (locallibrary library import FILE LIBRARY --format FORMAT):", importers.collect());
     let providers = c.providers.iter().map(|p| {
         let verb = match p.kind {
             loclib_plugin::ProviderKind::Artwork => "art fetch",

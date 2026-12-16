@@ -2,7 +2,7 @@
 // A show is a sidecar of the calendar event under its record key, which holds its times and place.
 import type { showView } from 'happyview:lexicons/computer.localnetwork.directory.defs';
 import { listedDjs, marks, PROFILE, query, type SqlValue, uriParts } from './directory';
-import { meters } from './geo';
+import { degreeE6, meters } from './geo';
 import { listedProfiles } from './performers';
 
 const SHOW = 'computer.localnetwork.show';
@@ -20,24 +20,20 @@ const INSTANT =
 	'|([0-9]{2}(0[48]|[2468][048]|[13579][26])|(0[48]|[2468][048]|[13579][26])00)-02-29)' +
 	'T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]+){0,1}(Z|[+-](0[0-9]|1[0-5]):[0-5][0-9])$';
 
-/** A decimal degree as a JSON string, short enough that its E6 integer fits, with no ? either. */
-const DEGREE = '^"-{0,1}[0-9]{1,3}([.][0-9]{1,15}){0,1}"$';
-
 /** The event's (aliased e) `field` as a timestamptz, or NULL when Postgres couldn't read it as one. */
 const instant = (field: string) =>
 	`CASE WHEN e.record::jsonb ->> '${field}' ~ '${INSTANT}' THEN (e.record::jsonb ->> '${field}')::timestamptz END`;
 
 /** The geo location's (aliased g) `field` as an E6 integer, or NULL when it isn't a decimal degree string. */
-const e6 = (field: string) =>
-	`CASE WHEN (g.value -> '${field}')::text ~ '${DEGREE}'` +
-	` THEN round((g.value ->> '${field}')::numeric * 1000000)::bigint END`;
+const e6 = (field: string) => degreeE6('g.value', field);
 
 /**
  * The FROM after a show (aliased s): its calendar event (e), and t with the event's start and end (timestamptz) and
  * its first geo location's coordinates (E6 integers). A show without an event, or whose event has no geo location,
- * has no row. Its one placeholder is the event's collection.
+ * has no row. Its one placeholder is the event's collection. A function, since a script's top level can't call what it
+ * imports.
  */
-const WITH_EVENT =
+const withEvent = () =>
 	` JOIN happyview_records AS e ON e.did = s.did AND e.collection = ? AND e.rkey = s.rkey` +
 	` CROSS JOIN LATERAL (SELECT ${instant('startsAt')} AS "startsAt", ${instant('endsAt')} AS "endsAt",` +
 	` ${e6('latitude')} AS "latE6", ${e6('longitude')} AS "lngE6"` +
@@ -87,7 +83,7 @@ export async function showRows(
 	return query<ShowRow>(
 		`SELECT s.uri, s.cid, s.record, e.record AS event, t."latE6", t."lngE6",` +
 			` s.record::jsonb ->> 'performer' AS performer` +
-			` FROM happyview_records AS s${WITH_EVENT} WHERE s.did IN (${marks(djs.length)}) AND s.collection = ?` +
+			` FROM happyview_records AS s${withEvent()} WHERE s.did IN (${marks(djs.length)}) AND s.collection = ?` +
 			` AND s.record::jsonb ->> 'performer' = 'at://' || s.did || '/' || ? || '/self'` +
 			` AND t."startsAt" IS NOT NULL AND t."latE6" IS NOT NULL AND t."lngE6" IS NOT NULL${where}${order}`,
 		[EVENT, ...djs, SHOW, PROFILE, ...args]

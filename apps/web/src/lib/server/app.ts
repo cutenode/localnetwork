@@ -38,6 +38,7 @@ import { BookingPerformers } from './services/booking-performers';
 import { BookingDetailsService } from './services/booking-details';
 import { BookingService } from './services/bookings';
 import { BugReportService } from './services/bug-reports';
+import { CityPoints } from './services/city-points';
 import { DjService } from './services/dj';
 import { DjListings } from './services/dj-listings';
 import { performerListingSource } from './services/performer-index';
@@ -56,7 +57,6 @@ import { PerformerSearch } from './services/performers';
 import { ProfileService } from './services/profiles';
 import { RsvpService } from './services/rsvps';
 import { EpkService } from './services/epk';
-import { EpkViews } from './services/epk-views';
 import { FollowService } from './services/follows';
 import { HeldRecords } from './services/held-records';
 import { PlannerService } from './services/planner';
@@ -342,7 +342,6 @@ export async function createApp(options: CreateAppOptions) {
 
 	const epks = new EpkService(core, teams, indexedRepo, (identifier) => identity.resolveIdentifier(identifier));
 
-	const epkViews = new EpkViews(core, epks, config.epkViewRetentionDays);
 	const shows = new ShowService(core, performerRegistry, happyView, indexedRepo, INDEX_WAIT_MS, flags);
 	const bookingDetails = new BookingDetailsService(core, performerRegistry);
 	const verifications = new VerificationService(core, indexedRepo, performerRegistry, identity);
@@ -374,6 +373,7 @@ export async function createApp(options: CreateAppOptions) {
 	const venues = new VenueService(core, sharedSpaces, limits.write, osmPlaces);
 	const venuePlaces = new VenuePlaceSuggestions(core, venues, osmPlaces);
 	const venueRules = new VenueRules(core);
+	const points = new CityPoints(core, indexedRepo);
 
 	const events = new EventService(
 		core,
@@ -383,6 +383,7 @@ export async function createApp(options: CreateAppOptions) {
 		performerRegistry,
 		parties,
 		profiles,
+		points,
 		config.publicUrl
 	);
 
@@ -438,7 +439,8 @@ export async function createApp(options: CreateAppOptions) {
 		db,
 		logger: logger.child({ component: 'geocode' }),
 		provider: config.geocoder,
-		userAgent
+		userAgent,
+		points
 	});
 
 	const backups = config.backup
@@ -541,7 +543,6 @@ export async function createApp(options: CreateAppOptions) {
 		recordings,
 		supports,
 		epks,
-		epkViews,
 		shows,
 		bookingDetails,
 		follows,
@@ -553,6 +554,7 @@ export async function createApp(options: CreateAppOptions) {
 		bugReports,
 		sessions,
 		geocoder,
+		points,
 		osmPlaces,
 		actorSearch,
 		limits,
@@ -715,7 +717,6 @@ export async function createApp(options: CreateAppOptions) {
 			// Indexes the root's venue blocks and drops ones that are gone: one listRecords of the root's own repo. It writes
 			// nothing there, so pauseReconcilers leaves it running.
 			every(60 * 60_000, () => venues.reconcileBlocks(), 'venue-blocks');
-			every(60 * 60_000, () => epkViews.expire(), 'epk-view-expiry');
 			every(60 * 60_000, () => Promise.all([notifications.prune(), outbox.prune()]), 'inbox-retention');
 			every(15_000, () => outbox.processDue(), 'notification-delivery');
 			void logger.job('notification-recovery', () =>
