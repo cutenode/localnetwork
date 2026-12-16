@@ -9,7 +9,7 @@ import type { IdentityResolver } from '../atproto/identity';
 import { isTooDeep, RecordValidationError, TOO_DEEP } from '../atproto/lexicons';
 import type { StoredRecord } from '../atproto/repo-client';
 import { currentSpaceUris, parseSpaceUri, spaceRecordUri } from '../atproto/spaces';
-import { UserError } from '../core';
+import { NotFoundError, UserError } from '../core';
 import type { Logger } from '../logger';
 import { isRepoUnavailable, listWritersOutput, MAX_PAGES, REPO_WRITE } from './engine';
 import { downloadRepo } from './repo-archive';
@@ -34,6 +34,27 @@ export class SpaceUnavailableError extends UserError {
 		this.cause = cause;
 	}
 }
+
+/**
+ * A read of a space its authority says isn't there: deleted, or never was. A 404; a page with a gone path can show a
+ * deleted one as 410.
+ */
+export class SpaceNotFoundError extends NotFoundError {
+	constructor(
+		readonly space: string,
+		readonly deleted: boolean,
+		cause: unknown
+	) {
+		super(deleted ? 'This space was deleted.' : "This space doesn't exist.");
+		this.name = 'SpaceNotFoundError';
+		this.cause = cause;
+	}
+}
+
+/** The methods only a space's authority answers. A writer's repo host saying a space is gone says nothing about it. */
+const AUTHORITY_METHODS = new Set(['com.atproto.space.authorizeSpaceSync', 'com.atproto.space.listWriters']);
+
+const SPACE_GONE = new Set(['SpaceDeleted', 'SpaceNotFound']);
 
 /**
  * Reads a space's records on demand, straight from the space with the root's credential: its writers from the
@@ -124,12 +145,24 @@ export class SpaceReader {
 		});
 	}
 
-	/** Runs `read`, turning a host's failure into a SpaceUnavailableError. A record too deep to check is the record's. */
+	/**
+	 * Runs `read`, turning a host's failure into a SpaceUnavailableError, or into a SpaceNotFoundError when the space's
+	 * authority says it's gone. A record too deep to check is the record's.
+	 */
 	private async reading<T>(space: string, collection: string, read: () => Promise<T>): Promise<T> {
 		try {
 			return await read();
 		} catch (error) {
 			if (error instanceof RecordValidationError) throw error;
+
+			const isGone =
+				error instanceof XrpcResponseError && AUTHORITY_METHODS.has(error.nsid ?? '') && SPACE_GONE.has(error.error);
+
+			if (isGone) {
+				this.deps.logger.info('read a space its authority says is gone', { reason: error.error, space });
+				throw new SpaceNotFoundError(space, error.error === 'SpaceDeleted', error);
+			}
+
 			// The space and collection, not the repo: the line this lands on can name who is reading.
 			this.deps.logger.warn('could not read a space', { err: error, space, collection });
 			throw new SpaceUnavailableError(space, error);

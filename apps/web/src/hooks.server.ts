@@ -12,7 +12,7 @@ import { clientAddressSeen, clientIp, guardArea, isUnlisted } from '#lib/server/
 import { createLogger, type Logger } from '#lib/server/logger.ts';
 import { movedTo } from '#lib/server/moved-pages.ts';
 import { toolSite } from '#lib/server/tools/site.ts';
-import { SpaceUnavailableError } from '#lib/server/sync/space-reader.ts';
+import { SpaceNotFoundError, SpaceUnavailableError } from '#lib/server/sync/space-reader.ts';
 import { getTextDirection } from '#lib/paraglide/runtime.js';
 import { paraglideMiddleware } from '#lib/paraglide/server.js';
 
@@ -215,6 +215,12 @@ export function serverHooks({
 		const { event } = input;
 		const requestId = event.locals.requestId ?? randomUUID();
 
+		// A space read says what went wrong rather than show the space as empty: gone (404), or its host down (503). The
+		// reader has logged it already.
+		if (input.error instanceof SpaceNotFoundError || input.error instanceof SpaceUnavailableError) {
+			return { status: input.error.status, message: input.error.message, requestId };
+		}
+
 		if (input.kind === 'unknown') {
 			(event.locals.log ?? logger).error('unhandled error', { err: input.error, path: event.url.pathname, requestId });
 
@@ -225,9 +231,6 @@ export function serverHooks({
 					requestId
 				};
 			}
-
-			// A space read that failed says so, as a page should, rather than show the space as empty.
-			if (input.error instanceof SpaceUnavailableError) return { status: 503, message: input.error.message, requestId };
 
 			return { status: 500, message: 'Something went wrong on our side.', requestId };
 		}

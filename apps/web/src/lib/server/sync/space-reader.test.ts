@@ -8,7 +8,7 @@ import { type Logger, silentLogger } from '../logger';
 import { remoteObject } from '../testing/remote-bodies';
 import { FakeSpaceHost } from '../testing/space-host';
 import { writtenLog } from '../testing/written-log';
-import { SpaceReader, SpaceUnavailableError } from './space-reader';
+import { SpaceNotFoundError, SpaceReader, SpaceUnavailableError } from './space-reader';
 
 const SPACE = bookingSpace('did:plc:root', 'gig');
 
@@ -34,14 +34,18 @@ const reading = (host: FakeSpaceHost, options: { logger?: Logger; maxPages?: num
 	return new SpaceReader({ credentials, identity: host.identity, logger, maxPages: options.maxPages });
 };
 
-/** The error underneath the SpaceUnavailableError a read should fail with. */
-async function unavailable(read: Promise<unknown>): Promise<Error> {
-	const error = await read.then(
+/** The error a read that should fail failed with. */
+const rejection = (read: Promise<unknown>): Promise<Error> =>
+	read.then(
 		() => {
 			throw new Error('the read resolved');
 		},
-		(cause: unknown) => cause
+		(cause: unknown) => (cause instanceof Error ? cause : new Error(`the read failed with ${String(cause)}`))
 	);
+
+/** The error underneath the SpaceUnavailableError a read should fail with. */
+async function unavailable(read: Promise<unknown>): Promise<Error> {
+	const error = await rejection(read);
 
 	if (!(error instanceof SpaceUnavailableError)) throw error;
 	expect(error).toMatchObject({ space: SPACE, status: 503 });
@@ -185,6 +189,27 @@ describe('SpaceReader', () => {
 			});
 		});
 
+		it("throws not found when the authority says the space is gone, and unavailable when only a writer's host does", async () => {
+			const listWriters = (error: string) =>
+				host.overrides.set('com.atproto.space.listWriters', () => Response.json({ error }, { status: 400 }));
+
+			const read = () => rejection(reader.list({ space: SPACE, collection: NOTE }));
+			await host.put(DJ, NOTE, 'a', note('one'));
+
+			listWriters('SpaceNotFound');
+			expect(await read()).toMatchObject({ name: 'SpaceNotFoundError', space: SPACE, status: 404, deleted: false });
+
+			listWriters('SpaceDeleted');
+			expect(await read()).toMatchObject({ name: 'SpaceNotFoundError', status: 404, deleted: true });
+
+			host.overrides.clear();
+			host.repoErrors.set(DJ, 'SpaceDeleted');
+			expect(await unavailable(reader.list({ space: SPACE, collection: NOTE }))).toMatchObject({
+				error: 'SpaceDeleted',
+				nsid: 'com.atproto.space.getRepo'
+			});
+		});
+
 		it('throws the unavailable error when the host cannot be reached, and logs the space and collection', async () => {
 			const { logger, notes } = writtenLog();
 			reader = reading(host, { logger });
@@ -269,6 +294,16 @@ describe('SpaceReader', () => {
 			expect(notes).toEqual([
 				{ message: 'space MAC did not verify; retrying with a refreshed KEM key', reason: 'MAC does not match' }
 			]);
+		});
+
+		it('throws not found for a record in a space whose authority says it was deleted', async () => {
+			await host.put(DJ, NOTE, 'a', note('hi'));
+			host.credentialError = 'SpaceDeleted';
+
+			const error = await rejection(reader.get({ space: SPACE, repo: DJ, collection: NOTE, rkey: 'a' }));
+
+			expect(error).toBeInstanceOf(SpaceNotFoundError);
+			expect(error).toMatchObject({ status: 404, deleted: true, message: 'This space was deleted.' });
 		});
 
 		it('throws the unavailable error when the host cannot be reached', async () => {

@@ -68,7 +68,7 @@ Source: [`src/lib/server/atproto/credentials.ts`](../../src/lib/server/atproto/c
 
 ## Reads outside the sync
 
-What the app reads from a space directly, without going through the local copy. The space reader stores nothing it reads, and a host that's down, refuses, or fails a MAC check fails the read with `SpaceUnavailableError`, never an empty list. No page lists through it yet.
+What the app reads from a space directly, without going through the local copy. The space reader stores nothing it reads. A host that's down, refuses, or fails a MAC check fails the read with `SpaceUnavailableError` (503), never an empty list. A space its authority says is deleted or not there fails with `SpaceNotFoundError` (404). No page lists through it yet.
 
 ```mermaid
 flowchart LR

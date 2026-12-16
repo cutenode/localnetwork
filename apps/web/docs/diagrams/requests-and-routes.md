@@ -103,9 +103,11 @@ flowchart LR
   Thrown -- "HTTP error or redirect" --> Kit["SvelteKit answers it"]
   Thrown -- "HappyViewError" --> Directory["503: the directory<br/>isn't answering"]
   Thrown -- "SpaceUnavailableError" --> Space["503: the space<br/>can't be read right now"]
+  Thrown -- "SpaceNotFoundError" --> Gone["404: the space's authority<br/>says it's gone"]
   Thrown -- "anything else" --> Ours["500, logged with<br/>its request id"]
   Directory --> Page["Error page"]
   Space --> Page
+  Gone --> Page
   Ours --> Page
   Listing["HappyView down on a<br/>page that lists records"] -- "unlessOffline" --> Offline["The page says<br/>it's offline"]
 ```
