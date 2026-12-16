@@ -17,7 +17,8 @@ export const versionOf = (shown: {
 	props:
 		| Omit<SetCardProps, 'avatar'>
 		| Omit<SpaceCardProps, 'picture'>
-		| (Omit<EventCardProps, 'cover' | 'lineup'> & { lineup: string[] });
+		| (Omit<EventCardProps, 'cover' | 'lineup'> & { lineup: string[] })
+		| { cid: string; clip: number };
 	avatar?: string | null;
 }) => createHash('sha256').update(JSON.stringify(shown)).digest('hex').slice(0, 24);
 
@@ -45,4 +46,13 @@ export const cardPaths = {
 	/** A list page's (list-cards.ts), drawn hourly from what it lists then. */
 	list: (page: ListPage) => `/og/list/${page}.png`,
 	site: '/og/site.png'
+};
+
+/** Goes up whenever clips are drawn or encoded differently, so every clip gets a new address. */
+export const CLIP_VERSION = 1;
+
+/** Where each link-preview clip lives: next to its card, named by the card's version and CLIP_VERSION (clips.ts). */
+export const clipPaths = {
+	mix: (ref: PerformerTeam['ref'], n: number, cid: string) =>
+		`${performerBase(ref)}/mixes/${n}/${versionOf({ props: { cid, clip: CLIP_VERSION } })}.mp4`
 };

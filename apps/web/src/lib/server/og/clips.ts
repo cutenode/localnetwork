@@ -1,0 +1,268 @@
+import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { mkdir, mkdtemp, readdir, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { Readable } from 'node:stream';
+import { promisify } from 'node:util';
+import { error } from '@sveltejs/kit';
+import { LRUCache } from 'lru-cache';
+import PQueue from 'p-queue';
+import { ink } from '#lib/og/style.ts';
+import type { Logger } from '../logger';
+import { parseRange } from '../media/audio';
+import type { Png } from './render';
+import { IMMUTABLE } from './serve';
+
+/**
+ * A link-preview clip as it's encoded: card-sized `frames`, each shown for `secs` in turn, while a playhead sweeps
+ * `sweep` (a part of the frame) left to right over the first SWEEP_SECS. The part of `sweep` still ahead of it is dimmed.
+ */
+export type Clip = {
+	frames: { png: Png; secs: number }[];
+	sweep: { x: number; y: number; width: number; height: number };
+};
+
+/** How long the playhead takes to cross, in seconds. */
+export const SWEEP_SECS = 6;
+
+const FPS = 24;
+
+/**
+ * How much of the canvas color covers the part of the sweep still ahead of the playhead. Over the flat canvas it
+ * changes nothing, so the box can slide off past the sweep's end.
+ */
+const DIM = 0.7;
+
+/** The playhead's width, in pixels. */
+const PLAYHEAD = 4;
+
+/** About 1.5 MB a clip: iMessage takes 10 MB for a preview's video and picture together. */
+const BITRATE = ['-b:v', '1500k', '-maxrate', '2000k', '-bufsize', '3000k'];
+
+/** Clips kept on the volume before the least recently used go: about 1,300 of them. */
+export const CLIP_BYTES = 2 * 1024 ** 3;
+
+const hex = (color: string) => `0x${color.slice(1)}`;
+
+/** ffmpeg's arguments for `clip`, whose frames' list is `list` and whose output is `out`, both in its folder. */
+export function ffmpegArgs({ frames, sweep: { x, y, width, height } }: Clip, list: string, out: string): string[] {
+	const ahead = `${x}+${width}*min(t/${SWEEP_SECS},1)`;
+
+	const graph = [
+		`color=c=${hex(ink.canvas)}@${DIM}:s=${width}x${height}:r=${FPS},format=rgba[dim]`,
+		`color=c=${hex(ink.fg)}:s=${PLAYHEAD}x${height}:r=${FPS}[head]`,
+		`[0:v]fps=${FPS},format=rgba[frames]`,
+		`[frames][dim]overlay=x='${ahead}':y=${y}:shortest=1[dimmed]`,
+		`[dimmed][head]overlay=x='${ahead}-${PLAYHEAD / 2}':y=${y}:enable='lt(t,${SWEEP_SECS})':shortest=1,format=yuv420p[v]`
+	].join(';');
+
+	const secs = frames.reduce((sum, frame) => sum + frame.secs, 0);
+
+	return [
+		'-nostdin',
+		'-loglevel',
+		'error',
+		'-f',
+		'concat',
+		'-i',
+		list,
+		'-filter_complex',
+		graph,
+		'-map',
+		'[v]',
+		'-c:v',
+		'libx264',
+		'-profile:v',
+		'high',
+		'-preset',
+		'veryfast',
+		'-pix_fmt',
+		'yuv420p',
+		'-r',
+		String(FPS),
+		...BITRATE,
+		'-movflags',
+		'+faststart',
+		'-an',
+		'-t',
+		String(secs),
+		'-y',
+		out
+	];
+}
+
+/**
+ * The concat demuxer's list of `frames`, named by their place, each shown for its `secs`. The last is named twice, as
+ * the demuxer otherwise drops its duration.
+ */
+export const frameList = (frames: Clip['frames']) =>
+	[
+		'ffconcat version 1.0',
+		...frames.flatMap(({ secs }, i) => [`file ${i}.png`, `duration ${secs}`]),
+		`file ${frames.length - 1}.png`,
+		''
+	].join('\n');
+
+/** A file's name in the store: a hash of its address, which has a DID's colons in it. */
+const fileName = (path: string) => `${createHash('sha256').update(path).digest('hex').slice(0, 32)}.mp4`;
+
+/**
+ * Link-preview clips kept as files in `dir` (a folder on the volume), up to `budget` bytes, least recently used out
+ * first. A clip is only ever made in the background by `warm`, one at a time with `ffmpeg` in a child process, so a
+ * crawler never waits on one: a page names its clip once it's here.
+ */
+export function createClipStore({
+	dir,
+	budget,
+	logger,
+	ffmpeg = 'ffmpeg'
+}: {
+	dir: string;
+	budget: number;
+	logger: Logger;
+	ffmpeg?: string;
+}) {
+	const tmp = join(dir, 'tmp');
+
+	const files = new LRUCache<string, number>({
+		maxSize: budget,
+		sizeCalculation: (bytes) => bytes,
+		dispose: (bytes, name, reason) => {
+			if (reason !== 'evict') return;
+			logger.info('dropped the least recently used clip', { clip: { name, bytes } });
+			void unlink(join(dir, name)).catch((cause: unknown) => logger.warn('could not delete a clip', { err: cause }));
+		}
+	});
+
+	/** What's on the volume, oldest first, once a process; a clip that was being made when it stopped is dropped. */
+	let loaded: Promise<void> | undefined;
+
+	const load = () =>
+		(loaded ??= (async () => {
+			await rm(tmp, { recursive: true, force: true });
+			await mkdir(tmp, { recursive: true });
+			const names = (await readdir(dir)).filter((name) => name.endsWith('.mp4'));
+
+			const found = await Promise.all(
+				names.map(async (name) => {
+					const { size, mtimeMs } = await stat(join(dir, name));
+
+					return { name, size, mtimeMs };
+				})
+			);
+
+			for (const { name, size } of found.toSorted((a, b) => a.mtimeMs - b.mtimeMs)) files.set(name, size);
+		})());
+
+	const queue = new PQueue({ concurrency: 1 });
+	const warming = new Set<string>();
+
+	/** Encodes `clip` into the store as `name`, in a folder of its own that goes when it's done. */
+	async function encode(clip: Clip, name: string) {
+		const work = await mkdtemp(join(tmp, 'clip-'));
+
+		try {
+			await Promise.all(clip.frames.map(({ png }, i) => writeFile(join(work, `${i}.png`), png)));
+			await writeFile(join(work, 'frames.txt'), frameList(clip.frames));
+			await promisify(execFile)(ffmpeg, ffmpegArgs(clip, 'frames.txt', 'clip.mp4'), { cwd: work });
+			const { size } = await stat(join(work, 'clip.mp4'));
+			await rename(join(work, 'clip.mp4'), join(dir, name));
+			files.set(name, size);
+
+			return size;
+		} finally {
+			await rm(work, { recursive: true, force: true });
+		}
+	}
+
+	return {
+		/** Whether the clip at `path` is here. */
+		async stored(path: string): Promise<boolean> {
+			await load();
+
+			return files.has(fileName(path));
+		},
+
+		/** The clip at `path`'s file and size, or null when it isn't here. */
+		async file(path: string): Promise<{ file: string; size: number } | null> {
+			await load();
+			const name = fileName(path);
+			const size = files.get(name);
+
+			return size === undefined ? null : { file: join(dir, name), size };
+		},
+
+		/**
+		 * Makes the clip at `path` from what `draw` gives, unless it's here or on its way. It waits its turn behind the
+		 * others, and a failure is logged and left for the next request to try again.
+		 */
+		warm(path: string, draw: (log: Logger) => Promise<Clip>): Promise<void> {
+			const name = fileName(path);
+
+			if (warming.has(name)) return Promise.resolve();
+			warming.add(name);
+
+			return queue
+				.add(() =>
+					logger.job(
+						'og-clip',
+						async () => {
+							await load();
+
+							if (files.has(name)) return;
+							const started = performance.now();
+							logger.info('encoding a clip');
+
+							try {
+								const clip = await draw(logger);
+								const bytes = await encode(clip, name);
+								logger.set({
+									clip: { ms: Math.round(performance.now() - started), bytes, frames: clip.frames.length }
+								});
+							} catch (cause) {
+								logger.warn('could not make a clip', { err: cause });
+							}
+						},
+						{ clip: { path } }
+					)
+				)
+				.finally(() => warming.delete(name));
+		},
+
+		/** Resolves once every clip asked for is made. */
+		idle: () => queue.onIdle()
+	};
+}
+
+export type ClipStore = ReturnType<typeof createClipStore>;
+
+/**
+ * A stored clip as a response, or a 404 when there's none: all of it, or the one range a `Range` header asks for, as
+ * players ask. `version` names it, so it's kept for good.
+ */
+export function clipResponse(stored: { file: string; size: number } | null, range: string | null, version: string) {
+	if (!stored) error(404, 'Not found');
+	const { file, size } = stored;
+	const asked = parseRange(range, size);
+	const headers = { 'accept-ranges': 'bytes', etag: `"${version}"`, 'x-content-type-options': 'nosniff' };
+
+	if (asked === 'unsatisfiable') {
+		return new Response(null, { status: 416, headers: { ...headers, 'content-range': `bytes */${size}` } });
+	}
+
+	const { start, end } = asked ?? { start: 0, end: size - 1 };
+	// SAFETY: a file's read stream gives Buffers, which are Uint8Arrays.
+	const body = Readable.toWeb(createReadStream(file, { start, end })) as ReadableStream<Uint8Array>;
+
+	return new Response(body, {
+		status: asked ? 206 : 200,
+		headers: {
+			...headers,
+			'content-type': 'video/mp4',
+			'content-length': String(end - start + 1),
+			'cache-control': IMMUTABLE,
+			...(asked && { 'content-range': `bytes ${start}-${end}/${size}` })
+		}
+	});
+}

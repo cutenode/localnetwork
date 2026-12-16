@@ -54,9 +54,13 @@ export async function mixPageServices() {
 		async mixes(): Promise<Mix[]> {
 			return (await t.profiles.get(DJ))?.record.performer?.mixes ?? [];
 		},
-		/** The app as the mix pages read it, with a plyr.fm that has no tracks. */
+		/**
+		 * The app as the mix pages read it, with a plyr.fm that has no tracks, and no link-preview clips, which aren't made
+		 * either: drawing them is CPU the page tests don't need (routes/og/clips.test.ts makes them).
+		 */
 		app: () => ({
 			...kitPageApp(t),
+			clips: { stored: async () => false, warm: async () => {} },
 			recordings: new RecordingService(
 				t.indexedRepo,
 				new PlyrClient(silentLogger, async () => new Response('{}', { status: 404 })),
