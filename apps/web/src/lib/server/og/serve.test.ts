@@ -77,11 +77,14 @@ describe('the card server', () => {
 	});
 
 	it("lets the app's cards wait behind two drawing and six waiting, and turns the seventh waiter away", async () => {
+		// Paths of this run's own: the app's server keeps the cards it draws, so a card from an earlier run is served
+		// without queueing.
+		const run = `/queued/${crypto.randomUUID()}`;
 		const first = held();
-		const paths = Array.from({ length: 8 }, (_, n) => `/queued/${n}`);
+		const paths = Array.from({ length: 8 }, (_, n) => `${run}/${n}`);
 		const queued = paths.map((path) => cards.respond(silentLogger, path, first.draw));
 
-		const seventh = cards.respond(silentLogger, '/queued/seventh', async () => png(10));
+		const seventh = cards.respond(silentLogger, `${run}/seventh`, async () => png(10));
 
 		first.finish();
 		expect((await Promise.all(queued)).map((answer) => answer.status)).toEqual(paths.map(() => 200));
