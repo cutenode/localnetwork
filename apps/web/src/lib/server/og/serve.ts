@@ -36,8 +36,8 @@ const CACHE_BYTES = 32 * 1024 * 1024;
 const RENDERS = 2;
 
 /**
- * Cards that may wait their turn. The slowest takes about 0.9 s (one over a camera photo, mostly encoding it), so this
- * is several seconds' wait.
+ * Cards that may wait their turn. The slowest takes about 0.7 s (one over a camera photo, mostly resvg drawing it), so
+ * this is several seconds' wait.
  */
 const WAITING = 16;
 

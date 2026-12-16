@@ -232,7 +232,15 @@ describe('link-preview cards', () => {
 			const kit = await f.publish(DJ, { photos: [{ image, alt: 'Neon Tide behind the decks' }] });
 			const params = (cid: string) => ({ rkey: kit.rkey, cid });
 
-			expect(await card(await get(pressKitCard, params(kit.cid)))).toBe(IMMUTABLE);
+			const answer = await get(pressKitCard, params(kit.cid));
+
+			if (!(answer instanceof Response)) throw new Error(`expected a card, got ${answer.status}`);
+			// Its top-left pixel is the photo's gray (#5a5a70) under the lightest of its shade, not the card's near-black.
+			const corner = sharp(await answer.clone().arrayBuffer()).extract({ left: 0, top: 0, width: 1, height: 1 });
+			const [red] = await corner.raw().toBuffer();
+
+			expect(await card(answer)).toBe(IMMUTABLE);
+			expect(red).toBeGreaterThan(64);
 			expect(await get(pressKitCard, params(profile.cid))).toMatchObject({
 				status: 302,
 				location: `/og/press-kit/${kit.rkey}/${kit.cid}.png`
