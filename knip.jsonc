@@ -49,6 +49,8 @@
 				"**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts,mdx,svelte,css}!",
 				"!{scripts,tests,fuzz,.storybook}/**!",
 				"!lighthouserc.cjs!",
+				// The build's shared-chunk rule, which only vite.config.ts reads.
+				"!shared-chunk.ts!",
 				// Test and story helpers.
 				"!src/lib/{testing,server/testing}/**!",
 				"!happyview/src/lib/*-testing.ts!",

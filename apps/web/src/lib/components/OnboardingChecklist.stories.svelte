@@ -1,6 +1,6 @@
 <script module lang="ts">
 	import { ADDRESS } from '#lib/places.ts';
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { collect, type OnboardingData, STEPS } from '#lib/onboarding/checklist.ts';
 	import { flagsOff } from '#lib/testing/flags.ts';
 	import { desktop, phone } from '#lib/testing/viewports.ts';
