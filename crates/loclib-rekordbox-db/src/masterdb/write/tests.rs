@@ -604,35 +604,52 @@ fn empty_wal_files_are_no_changes() {
 }
 
 /// What in the database says sync is (or was) on refuses the write; the storage service rekordbox
-/// names, and the cloud agent's row it writes, even without sync don't.
+/// names, and the `cloudAgentRegistry` row agent 3.3.0 writes, even without sync don't. Any other
+/// row there, or that row holding more or marked synced, still refuses.
 #[test]
 fn cloud_library_sync_in_the_database_refuses() {
+    let agent = |row: &str| format!("INSERT INTO cloudAgentRegistry {row}");
     for (what, sql) in [
-        ("usn", "UPDATE djmdContent SET usn = 5 WHERE ID = '4'"),
-        ("synced", "UPDATE djmdPlaylist SET rb_local_synced = 1 WHERE ID = '10'"),
-        ("cloud agent", "INSERT INTO cloudAgentRegistry (ID, usn) VALUES ('x', 1)"),
+        ("usn", "UPDATE djmdContent SET usn = 5 WHERE ID = '4'".to_string()),
+        ("synced", "UPDATE djmdPlaylist SET rb_local_synced = 1 WHERE ID = '10'".to_string()),
+        ("agent synced", agent("(ID, text_1, rb_local_synced) VALUES ('djmdSongTagList', '[]', 1)")),
+        ("agent usn", agent("(ID, text_1, usn) VALUES ('djmdSongTagList', '[]', 3)")),
+        ("agent other row", agent("(ID, text_1) VALUES ('djmdPlaylist', '[]')")),
+        ("agent tags", agent("(ID, text_1) VALUES ('djmdSongTagList', '[\"7\"]')")),
+        ("agent count", agent("(ID, int_1, text_1) VALUES ('djmdSongTagList', 2, '[]')")),
+        ("agent text 0", agent("(ID, str_1, text_1) VALUES ('djmdSongTagList', 0, '[]')")),
+        ("agent no value", agent("(ID) VALUES ('djmdSongTagList')")),
         ("last count", "INSERT INTO agentRegistry (registry_id, int_1) VALUES ('lastUpdateCount', 7)"),
-        ("last synced", "INSERT INTO agentRegistry (registry_id, str_1) VALUES ('lastSyncTime', '2026-11-01')"),
+        (
+            "last synced",
+            "INSERT INTO agentRegistry (registry_id, str_1) VALUES ('lastSyncTime', '2026-11-01')".to_string(),
+        ),
     ] {
         let f = writable();
-        f.exec(sql);
+        f.exec(&sql);
         let lib = Lib::new(&f, false);
         let before = lib.bytes();
-        let e = write(&lib.target, |e| e.set_cues(TRACK, &[])).unwrap_err();
+        let Err(e) = write(&lib.target, |e| e.set_cues(TRACK, &[])) else { panic!("{what}: written") };
         assert!(matches!(e, Error::Refused(Refusal::CloudSync(_))), "{what}: {e}");
         assert!(e.to_string().contains("Cloud Library Sync"), "{e}");
         assert_eq!(lib.bytes(), before, "{what}");
         assert_eq!(lib.leftovers(false), Vec::<String>::new(), "{what}");
     }
-    let f = writable();
-    f.exec(&format!(
-        "INSERT INTO agentRegistry (registry_id) VALUES ('lastSyncTime');
-         CREATE TABLE djmdCloudProperty (ID VARCHAR(255) PRIMARY KEY, Reserved1 TEXT, Reserved2 TEXT, {});
-         INSERT INTO djmdCloudProperty (ID, Reserved1, Reserved2) VALUES ('1', 'SyncService', 'Dropbox');
-         INSERT INTO cloudAgentRegistry (ID, int_1) VALUES ('djmdSongTagList', 0);",
-        crate::test_util::STATS
-    ));
-    write(&Lib::new(&f, false).target, |e| e.set_cues(TRACK, &[])).unwrap();
+    // The agent's row: which value column holds its `[]` wasn't recorded, and a number may be 0.
+    for row in
+        ["(ID, text_1) VALUES ('djmdSongTagList', '[]')", "(ID, int_1, str_1) VALUES ('djmdSongTagList', 0, '[]')"]
+    {
+        let f = writable();
+        f.exec(&format!(
+            "INSERT INTO agentRegistry (registry_id) VALUES ('lastSyncTime');
+             CREATE TABLE djmdCloudProperty (ID VARCHAR(255) PRIMARY KEY, Reserved1 TEXT, Reserved2 TEXT, {});
+             INSERT INTO djmdCloudProperty (ID, Reserved1, Reserved2) VALUES ('1', 'SyncService', 'Dropbox');
+             {};",
+            crate::test_util::STATS,
+            agent(row)
+        ));
+        write(&Lib::new(&f, false).target, |e| e.set_cues(TRACK, &[])).unwrap();
+    }
 }
 
 static CALLS: AtomicUsize = AtomicUsize::new(0);

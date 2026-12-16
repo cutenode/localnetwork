@@ -256,16 +256,17 @@ pub fn library() -> Fixture {
 pub const UPDATE_COUNT: i64 = 74383;
 
 /// [`library`] with what a write of cues reads and writes besides, as rekordbox 7 has it:
-/// `contentCue` (empty: no track's list is written yet), `cloudAgentRegistry` (empty, as
-/// before the agent writes its row), `djmdContent.CueUpdated`, the cues' `ContentUUID`s, and a few rows
-/// stamped below [`UPDATE_COUNT`].
+/// `contentCue` (empty: no track's list is written yet), `cloudAgentRegistry` (empty, as agent
+/// 3.1.4 leaves it without sync), `djmdContent.CueUpdated`, the cues' `ContentUUID`s, and a few
+/// rows stamped below [`UPDATE_COUNT`].
 pub fn writable() -> Fixture {
     let f = library();
     f.exec(&format!(
         "ALTER TABLE djmdContent ADD COLUMN CueUpdated VARCHAR(255);
          CREATE TABLE contentCue (ID VARCHAR(255) PRIMARY KEY, ContentID VARCHAR(255), Cues TEXT,
              rb_cue_count INTEGER, {STATS});
-         CREATE TABLE cloudAgentRegistry (ID VARCHAR(255) PRIMARY KEY, int_1 BIGINT, {STATS});
+         CREATE TABLE cloudAgentRegistry (ID VARCHAR(255) PRIMARY KEY, int_1 BIGINT, str_1 VARCHAR(255),
+             text_1 TEXT, {STATS});
          UPDATE djmdCue SET ContentUUID = 'uuid-' || ContentID;
          UPDATE djmdContent SET rb_local_usn = 74000 + rowid, CueUpdated = '1';"
     ));

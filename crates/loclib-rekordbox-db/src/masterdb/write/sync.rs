@@ -1,13 +1,17 @@
 //! Whether Cloud Library Sync is on, told conservatively: anything that hints at it counts, and so
 //! does not being able to tell.
 //!
-//! In a library sync was never on (rekordbox 7.2.18, 15,814 rows), `usn` is NULL on every row,
-//! `rb_local_synced` is 0, `agentRegistry` has no `lastUpdateCount` (DJCrate #229 sees it once
-//! sync is on) nor a `lastSyncTime` holding a time, and the agent's log says
-//! `sync mode: standalone => standalone` each time it starts. `djmdCloudProperty` names a storage
-//! service (`SyncService` `Dropbox`) even then, and the agent (3.3.0) writes a
-//! `cloudAgentRegistry` row (`djmdSongTagList`, `[]`, never synced) even then, so neither says
-//! anything either way: that row's `usn` and `rb_local_synced` are what would.
+//! In a library sync was never on (rekordbox 7.2.18, agent 3.1.4, 15,814 rows), `usn` is NULL on
+//! every row, `rb_local_synced` is 0, `cloudAgentRegistry` is empty, `agentRegistry` has no
+//! `lastUpdateCount` (DJCrate #229 sees it once sync is on) nor a `lastSyncTime` holding a time,
+//! and the agent's log says `sync mode: standalone => standalone` each time it starts.
+//! `djmdCloudProperty` names a storage service (`SyncService` `Dropbox`) even then, so it says
+//! nothing either way.
+//!
+//! In another library sync was never on (rekordbox 7, exact version not recorded, agent 3.3.0),
+//! the agent's log says the same, and `cloudAgentRegistry` holds one row: `djmdSongTagList`, with
+//! `[]` for its value, `usn` NULL and `rb_local_synced` 0. That row alone isn't taken as sync;
+//! any other row there, or that row holding anything else, still is.
 //!
 //! The log speaks only for the agent's last run, and only while it's as new as the collection.
 //! Each run starts the log with a banner (`rekordboxAgent/3.1.4 (darwin_arm64; 27.0.0)`) and then
@@ -20,6 +24,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use rusqlite::Connection;
+use rustc_hash::FxHashSet;
 
 use super::tables_with;
 use crate::{Error, Result};
@@ -46,6 +51,10 @@ pub fn sync_on(conn: &Connection, agent_log: Option<&Path>, master: &Path) -> Re
         if any(conn, &synced).map_err(sql)? {
             return Ok(Some(on(&format!("rows in {table} are marked synced"))));
         }
+    }
+    let registry = super::cues::columns(conn, "cloudAgentRegistry").map_err(sql)?;
+    if !registry.is_empty() && any(conn, &cloud_agent_state(&registry)).map_err(sql)? {
+        return Ok(Some(on("the cloud agent keeps state in cloudAgentRegistry")));
     }
     if tables_with(conn, "registry_id").map_err(sql)?.iter().any(|t| t == "agentRegistry") {
         if any(conn, "SELECT 1 FROM agentRegistry WHERE registry_id = 'lastUpdateCount'").map_err(sql)? {
@@ -99,6 +108,37 @@ pub fn sync_on_at(path: &Path, key: &str, agent_log: Option<&Path>) -> Result<Op
     let dir = crate::scratch::folder()?;
     let (db, _) = super::super::open_copy(path, key, &dir, false)?;
     sync_on(&db.conn, agent_log, path)
+}
+
+/// Columns every rekordbox table has besides its values. `usn` and `rb_local_synced` are checked on
+/// every table before `cloudAgentRegistry` is.
+const STATS: [&str; 9] = [
+    "uuid",
+    "rb_data_status",
+    "rb_local_data_status",
+    "rb_local_deleted",
+    "rb_local_synced",
+    "usn",
+    "rb_local_usn",
+    "created_at",
+    "updated_at",
+];
+
+/// SQL finding a `cloudAgentRegistry` row (with these lowercase `columns`) other than the one
+/// agent 3.3.0 writes without sync: `djmdSongTagList`, each value column NULL, `[]` or 0, at least
+/// one of them `[]`. Which column holds the `[]` wasn't recorded, so any may.
+fn cloud_agent_state(columns: &FxHashSet<String>) -> String {
+    let values: Vec<&String> = columns.iter().filter(|c| *c != "id" && !STATS.contains(&c.as_str())).collect();
+    let empty = |c: &&String| format!("(typeof(\"{c}\") = 'text' AND \"{c}\" = '[]')");
+    // With no value column there's no `[]` to find, so every row counts.
+    let one: Vec<String> = values.iter().map(empty).chain(["0".to_string()]).collect();
+    let mut harmless = vec!["ID IS 'djmdSongTagList'".to_string(), format!("({})", one.join(" OR "))];
+    harmless.extend(
+        values
+            .iter()
+            .map(|c| format!("(\"{c}\" IS NULL OR {} OR (typeof(\"{c}\") = 'integer' AND \"{c}\" = 0))", empty(c))),
+    );
+    format!("SELECT 1 FROM cloudAgentRegistry WHERE NOT ({}) LIMIT 1", harmless.join(" AND "))
 }
 
 fn any(conn: &Connection, sql: &str) -> rusqlite::Result<bool> {
