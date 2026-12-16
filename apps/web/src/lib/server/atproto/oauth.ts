@@ -333,6 +333,14 @@ function sqliteStore<T>(db: Db, table: 'oauthState' | 'oauthSession', prefix = '
 	};
 }
 
+/**
+ * The service DID of a group host at `url`, which group-host takes from its address by default: `did:web:` and its host,
+ * with every colon (a port's, or an IPv6 address's) percent-encoded.
+ */
+export function hostServiceDid(url: URL): string {
+	return `did:web:${url.host.replaceAll(':', '%3A')}`;
+}
+
 /** Whether a group's grant writes in Local Network's space of `kind` under it. The host names the group for `self`. */
 function writesSpace(granted: string, group: AtprotoDid, kind: SpaceKind): boolean {
 	const space = { spaceType: SPACE_TYPE[kind], authority: group, skey: 'self' };
@@ -542,8 +550,8 @@ export class OAuthService {
 	/**
 	 * Signs Local Network in as `group` through its own bot membership (ADR 0022): starts the sign-in, approves it at the
 	 * group's host with the root's service auth, and finishes it, keeping only a session for `group` that writes in
-	 * Local Network's space of `kind`. The host's service DID is its address's `did:web`, as group-host sets it by
-	 * default. Throws GroupApprovalRefused when the host refuses, as it does while the bot isn't a member.
+	 * Local Network's space of `kind`. The host's service DID is hostServiceDid's. Throws GroupApprovalRefused when the
+	 * host refuses, as it does while the bot isn't a member.
 	 */
 	async approveAsBot(
 		group: string,
@@ -552,7 +560,7 @@ export class OAuthService {
 	): Promise<string> {
 		const lxm = 'org.atgrp.internal.approveAuthorization';
 		const started = await this.groups.authorize(group, { scope: SCOPES.group });
-		const aud = `did:web:${started.host.replace(':', '%3A')}`;
+		const aud = hostServiceDid(started);
 
 		const response = await this.deps.fetch(`${started.origin}/xrpc/${lxm}`, {
 			method: 'POST',
