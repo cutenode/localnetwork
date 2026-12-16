@@ -288,7 +288,12 @@ fn the_manifest_is_a_built_in_artwork_and_metadata_provider() {
     );
     let on = vec![EventName::DriveMounted, EventName::DriveChanged];
     assert_eq!(manifest.contributes.events, [Listener { on }]);
-    assert_eq!(manifest.net, [NetLimit { host: "musicbrainz.org".into(), per_second: 1.0 }]);
+    let limit = NetLimit {
+        host: "musicbrainz.org".into(),
+        per_second: 1.0,
+        reason: "MusicBrainz asks for a request a second from each address, on average.".into(),
+    };
+    assert_eq!(manifest.net, [limit]);
     let covers = Provider { name: "covers".into(), title: SOURCE.into(), kind: ProviderKind::Artwork };
     let tags = Provider { name: "tags".into(), title: TAGS_SOURCE.into(), kind: ProviderKind::Metadata };
     assert_eq!(manifest.contributes.providers, [covers, tags]);

@@ -194,6 +194,7 @@ jobs:
               - '.github/actions/budget-base/**'
               # What tools/budgets imports from the rest of tools/.
               - 'tools/{ci-filters,outcome}.ts'
+              - 'tools/pr-meta/{pr-meta,commands,cli}.ts'
               - 'benchmarks/budgets/**'
               # tools/budgets/cli.ts runs on it, as the coverage job's tools do.
               - '.node-version'
@@ -233,7 +234,7 @@ jobs:
               - '.cargo/config.toml'
               - '{apps/locallibrary,crates/*}/build.rs'
               - 'apps/locallibrary/docs/rpc/**'
-              - 'plugins/*/locallibrary-plugin.toml'
+              - 'plugins/*/locallibrary-plugin.json'
               - 'plugins/accounts/**'
               - 'lexicons/computer/localnetwork/{locallibrary,dj}/**'
               - 'benchmarks/budgets/**'
@@ -242,6 +243,7 @@ jobs:
               - '.github/actions/apt-packages/**'
               - 'tools/budgets/**'
               - 'tools/{ci-filters,outcome}.ts'
+              - 'tools/pr-meta/{pr-meta,commands,cli}.ts'
               - '.node-version'
               - '.github/workflows/locallibrary-ci.yml'
               - '!fuzz/**'
@@ -331,6 +333,7 @@ jobs:
               - 'tools/{ci-filters,outcome}.ts'
               - 'tools/budgets/*.ts'
               - '!tools/budgets/*.test.ts'
+              - 'tools/pr-meta/{pr-meta,commands,cli}.ts'
               - 'benchmarks/budgets/web.json'
               # scripts/fuzz.ts builds its table with it.
               - 'tools/fuzz/compare.ts'
@@ -578,6 +581,8 @@ jobs:
               # The block-edge space check its `pnpm lint` runs.
               - 'apps/web/scripts/block-edge-spaces.ts'
               - 'apps/web/scripts/lib/block-edge-spaces.ts'
+              # The spoken-output helper its test/spoken.test.ts shares with the web app.
+              - 'apps/web/src/lib/testing/spoken.ts'
               - '.github/ISSUE_TEMPLATE/localtoolbox-bug.yml'
               - 'packages/tokens/**'
               - '.oxlintrc.json'

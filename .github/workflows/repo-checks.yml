@@ -171,8 +171,8 @@ jobs:
       - run: pnpm lexicons:goat breaking
 
   # Every pull request, Markdown alone too: a diagram (apps/*/README.md and apps/*/docs/diagrams/)
-  # whose Source: files changed needs its own file changed, or a `diagrams-checked:` line in the
-  # body saying why it still holds (.github/CONTRIBUTING.md#checks).
+  # whose Source: files changed needs its own file changed, or a Diagrams checked row in the
+  # body's table saying why it still holds (.github/CONTRIBUTING.md#checks).
   diagrams:
     if: inputs.diagrams
     runs-on: ubuntu-latest

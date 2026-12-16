@@ -164,7 +164,7 @@ flowchart LR
     browser --> github["GitHub's bug form"]
 ```
 
-Source: [`crates/locallibrary/src/plugin/net.rs`](../../../../crates/locallibrary/src/plugin/net.rs), [`crates/locallibrary/src/plugin/accounts.rs`](../../../../crates/locallibrary/src/plugin/accounts.rs), [`src/bug_cmd.rs`](../../src/bug_cmd.rs), [`plugins/accounts`](../../../../plugins/accounts), [`plugins/discogs/locallibrary-plugin.toml`](../../../../plugins/discogs/locallibrary-plugin.toml)
+Source: [`crates/locallibrary/src/plugin/net.rs`](../../../../crates/locallibrary/src/plugin/net.rs), [`crates/locallibrary/src/plugin/accounts.rs`](../../../../crates/locallibrary/src/plugin/accounts.rs), [`src/bug_cmd.rs`](../../src/bug_cmd.rs), [`plugins/accounts`](../../../../plugins/accounts), [`plugins/discogs/locallibrary-plugin.json`](../../../../plugins/discogs/locallibrary-plugin.json)
 
 ## Programs on this computer
 
@@ -182,6 +182,7 @@ flowchart LR
     watch["watch --install"] --> login["launchctl, systemctl"]
     writes["Drive writes on macOS, from a terminal"] --> job["launchctl, and sh and cat<br/>to write the copy jobs run"]
     open["Opening a page or file"] --> opener["open, rundll32, xdg-open"]
+    copy["Copying a sign-in link"] --> clip["pbcopy, clip, wl-copy, xclip"]
     pager["Long lists"] --> less["sh running $PAGER, else less"]
 ```
 

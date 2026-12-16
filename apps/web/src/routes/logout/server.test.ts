@@ -42,14 +42,18 @@ afterEach(async () => {
 /** The app at `publicUrl`. */
 const app = (publicUrl = 'https://localnetwork.test') => ({ ...t, oauth, sessions, config: { publicUrl } });
 
-/** `did` signs out of a fresh session at `publicUrl`, in a browser that holds `cookies` besides the session's. */
-async function signOut(did: string | null, { cookies = {}, publicUrl = 'https://localnetwork.test' } = {}) {
+/** `did` signs out of a fresh session at `publicUrl` by posting to `url`, in a browser that holds `cookies` besides the session's. */
+async function signOut(
+	did: string | null,
+	{ cookies = {}, publicUrl = 'https://localnetwork.test', url = '/logout' } = {}
+) {
 	const token = await sessions.create(did ?? DJ, 'Firefox');
 
 	const event = routeEvent({
 		app: app(publicUrl),
 		viewer: did ? await t.viewer(did) : null,
 		sessionToken: token,
+		url,
 		cookies: { ...cookies, [SESSION_COOKIE]: token },
 		form: {}
 	});
@@ -74,6 +78,28 @@ it('ends the session, revokes the OAuth grant, and logs the sign-out', async () 
 	expect(cookies.deleted).toContain(SESSION_COOKIE);
 	expect(oauth.revoked).toEqual([DJ]);
 	expect(await logouts()).toEqual([{ actorDid: DJ, actorRole: 'member', summary: 'Signed out' }]);
+});
+
+it("leaves the account's other browsers signed in", async () => {
+	const elsewhere = await sessions.create(DJ, 'Safari');
+
+	await signOut(DJ);
+
+	expect(await sessions.resolve(elsewhere)).toBe(DJ);
+});
+
+it('with `everywhere`, ends every session of the account, this one too, and logs it as such', async () => {
+	const elsewhere = await sessions.create(DJ, 'Safari');
+	const someoneElse = await sessions.create(MOD, 'Safari');
+
+	const { cookies, session } = await signOut(DJ, { url: '/logout?everywhere' });
+
+	expect(session).toBeNull();
+	expect(await sessions.resolve(elsewhere)).toBeNull();
+	expect(await sessions.resolve(someoneElse)).toBe(MOD);
+	expect(cookies.deleted).toContain(SESSION_COOKIE);
+	expect(oauth.revoked).toEqual([DJ]);
+	expect(await logouts()).toEqual([{ actorDid: DJ, actorRole: 'member', summary: 'Signed out everywhere' }]);
 });
 
 it("tells the browser's scripts whose drafts to drop, adding to accounts signed out before", async () => {

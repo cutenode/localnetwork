@@ -8,14 +8,14 @@
       },
       "description": "The type's scopes, by name."
     },
-    "why": {
+    "reason": {
       "type": "string",
       "description": "What they're for, shown when the user is asked for them."
     }
   },
   "required": [
     "scopes",
-    "why"
+    "reason"
   ],
-  "description": "`optional = [{ scopes = [\"read\"], why = \"...\" }]`: scopes a plugin can do without, and what\nthey're for."
+  "description": "`\"optional\": [{ \"scopes\": [\"read\"], \"reason\": \"...\" }]`: scopes a plugin can do without, and what\nthey're for."
 }

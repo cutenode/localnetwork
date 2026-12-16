@@ -61,7 +61,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   rekordbox exports again. One plan can mix them all, under one backup. `undo` takes the last change
   back (run again, the one before) and is refused when the drive changed since (a rekordbox export,
   a sync, history players recorded) unless `--force`; putting a backup back backs up what it
-  replaces, so an undo can be redone. `drive backups` and `drive restore` reach older ones, and each
+  replaces, so an undo can be redone. `undo --list` and `undo ID` reach older ones, and each
   drive keeps its newest 10 backups of each kind, so small edits never prune the only copy of a
   deleted track.
 - **Plans before changes.** Every command that changes or deletes something (on a drive, in the
@@ -260,7 +260,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   --auto-pick` (0.9) or more chosen for you, and locallibrary plans the edits itself, confirmed
   as any are (the player's actions menu has both, and its palette the auto-pick; the sidecar
   `plugins.provide`, `plugins.provide.plan/apply`, `plugins.providers` and `plugins.providers.set`).
-  Checks (`[[contributes.checks]]`, `check/run`, the `checks` feature) find what's wrong with a
+  Checks (`contributes.checks`, `check/run`, the `checks` feature) find what's wrong with a
   drive: what they find is in `check` and `doctor` (`--only checks`), named `PLUGIN.CHECK`, a
   problem counting as one, with the command line of the plugin's operation that fixes it when
   there is one; a check that fails or takes longer than 10 seconds is a warning. Guards (`when =
@@ -433,7 +433,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   encodes, and ID3 chapters in a copy of an MP3 that goes up as it is (an AAC or M4A file that goes
   up as it is gets none). They name tracks as the set's record does, `--hide` included.
 - **Account plugins.** An account plugin provides one account type and nothing else: a manifest
-  (`[[contributes.account_types]]`) saying how to sign in to the service, who signed in, and the
+  (`contributes.account_types`) saying how to sign in to the service, who signed in, and the
   scopes a plugin may be given, each with the requests it covers. It has no code, so locallibrary
   never starts one (`plugin serve` refuses), and only the ones it ships may use Local Network's
   token exchange. Five ship, a folder each in `plugins/accounts/`: google-account (its scope
@@ -544,8 +544,8 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   - `loclib-waveform`: the player's ratatui widgets (overview and detail waveforms, cue lane,
     phrase strip, spectrum, scope, cover art in half blocks), in the colours of a palette the
     caller passes, a theme's (`Palette::of`).
-  - `loclib-plugin`: the plugin protocol (versioned on its own, at 0.2.0; each family of hooks
-    an optional feature named in its handshake), the `locallibrary-plugin.toml` manifest (read
+  - `loclib-plugin`: the plugin protocol (versioned on its own, at 0.3.0; each family of hooks
+    an optional feature named in its handshake), the `locallibrary-plugin.json` manifest (read
     tolerantly, keys a newer locallibrary adds left out) and its checks, a JSON-RPC peer over a
     pair of pipes and an SDK for writing plugins in Rust, a hook per request type, with typed
     reads of a drive, `net/fetch` through the host, files in a request's scratch folder for big
@@ -575,7 +575,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
 - The commands are grouped by what they're for, and `locallibrary --help` lists them under headings
   (Everyday, Drives, Library and store, Editing, Plays and players, Other) with common tasks. Drive
   commands are under `drive` (`drive ls`, `info`, `adopt`, `disks`, `format`, `verify`, `fsck`,
-  `space`, `tidy`, `recordings`, `firmware`, `backups`, `restore`), snapshot history under `export`
+  `space`, `tidy`, `recordings`, `firmware`, `restore`), snapshot history under `export`
   (`export log`, `push`, `prune`), history lists and play counts under `plays` (`plays lists`,
   `stats`, `export`, `import`), the playlist tree is `playlist ls`, copying one drive onto another
   is `sync --from` and which of two drives is newer is `diff --summary`. `drive`,
@@ -630,7 +630,7 @@ Windows builds are experimental and untested on hardware (see Platforms in the R
   redo), and `undo` run again steps back to the change before instead of putting the same backup
   back. Backups are numbered in the order they're made on the drive and keep files' modification
   times, and each drive keeps the newest 10 of each kind: backups holding removed tracks' audio
-  and backups undos took are counted apart (`drive backups` shows which hold audio).
+  and backups undos took are counted apart (`undo --list` shows which hold audio).
 - Files players and rekordbox keep for one drive (`PIONEER/LOG`, `CDJ`, `MPJ`, `TRASHBOX`,
   `RBFLTR.DAT`, `playlists3*.sync`) aren't copied, deleted or counted in the library's
   fingerprint. Without lineage, `sync` doesn't take the drive with more tracks as newer on that

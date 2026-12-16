@@ -56,12 +56,12 @@ choose the store. `locallibrary --help` lists the commands by what they're for, 
 Commands that read a library (`tracks`, `playlist ls`, `doctor`, `tags`, `art missing`, `edits
 list`) read each library plugged in once, from its lead clone, when given none, and each rekordbox
 drive of no library; those that read what each drive keeps for itself (`drive info`, `drive
-backups`, `drive space`, `settings show`, `plays lists`) read every mounted rekordbox drive. Each
+space`, `settings show`, `plays lists`) read every mounted rekordbox drive. Each
 comes under its name, and one on its own is printed as if it were named. `tracks --format tsv` or
 `csv` puts them in one listing with a `drive` column, even when only one is mounted, as `--json`
 keeps its shape too (see JSON). One that can't be read is left out with a line on stderr, and the
 exit status is 5; when none can be, the first one's error is the command's. `library export`,
-`library import`, `playlist export`, `plays export`, `drive verify`, `drive recordings`, `mix`, `mix
+`library import`, `playlist export`, `plays export`, `drive restore`, `drive verify`, `drive recordings`, `mix`, `mix
 export`, `sets export` and `doctor --fix-orphans` given no drive take the only mounted rekordbox
 drive, or, when the mounted drives that belong to a library all belong to one, its lead clone
 (`refresh` first looks for the drive rekordbox exported over recorded edits on). When that can't be
@@ -97,7 +97,9 @@ its drives.
 | `locallibrary pull [<library> \| <drive>] [-l LIB] [-m MSG] [--label L]` | Snapshot a drive into the store (with a library, or no drive, every mounted drive of one library), see [The store](store.md) |
 | `locallibrary check [<library> \| <drive>...] [--players MODEL,...] [--audio] [--verbose]` | Check the drives you're taking to a set, down to tracks a player won't load (`--audio`: and audio files cut short; tracks too loud or clipped, once `analyze` or `doctor --analyze` has measured them; what plugins' checks find); exit status 4 on problems, see [Before a set](sets.md#before-a-set) |
 | `locallibrary eject [<library> \| <drive>...]` | Unmount drives and power them off (experimental on Linux and Windows), see [Setting up and handing over](drives.md#setting-up-and-handing-over) |
-| `locallibrary undo [<library> \| <drive>] [--list]` | Take back the last change locallibrary made to a library or drive (run again, the one before), after a plan of the files, playlists (in both databases), history lists and recorded edits that change; refused if the drive changed since, unless `--force`; `--list` shows what can be undone on every mounted drive |
+| `locallibrary undo [<library> \| <drive>] [--dry-run]` | Take back the last change locallibrary made to a library or drive (run again, the one before), after a plan of the files, playlists (in both databases), history lists and recorded edits that change; refused if the drive changed since, unless `--force` |
+| `locallibrary undo --list [<drive>]` | Every change kept, newest first, each with its id: every mounted drive's, and art embedded in files on this computer |
+| `locallibrary undo <ID> [--drive DRIVE] [--dry-run]` | Go back to before that change: each file it or a later change touched is put back as it was, and the plan names the later changes. Refused when a backup made since is gone (pruned or unreadable), unless `--force`: what the backups left hold goes back, and what only the gone one held stays as it is. `--drive` says which drive, for one at a path locallibrary doesn't look at, or with a copy plugged in that holds the change too. Art embedded on this computer: its files put back, as `art unembed --from ID` does |
 | `locallibrary` / `locallibrary tui [<library>]` | Interactive player, see [Player](player.md) |
 
 **Drives**
@@ -115,7 +117,7 @@ its drives.
 | `locallibrary drive space [<drive>]` / `drive tidy <drive>` / `drive recordings [<drive>]` | What's using a drive and when it fills; remove OS clutter; copy off set recordings, see [Space](drives.md#space) |
 | `locallibrary drive speed <drive> [--measure]` | How fast a drive writes, which plans estimate their time from, see [Speed](drives.md#speed) |
 | `locallibrary drive firmware <drive> [file.UPD] [--remove]` | Stage a player or mixer firmware update, see [Setting up and handing over](drives.md#setting-up-and-handing-over) |
-| `locallibrary drive backups [<drive>]` / `drive restore <library> \| <drive>` | The backups taken before every change to a library made in place; put any of them back (`--backup ID`; `--dry-run` shows what would change; refuses a backup whose audio has since been removed, unless `--force`; a `clean`'s backup doesn't hold the demo samples, so those tracks come back without audio, and it says so). `--playlist P` brings back one playlist or folder from a snapshot or backup, see [Bringing back a playlist](editing.md#bringing-back-a-playlist) |
+| `locallibrary drive restore [<library> \| <drive>] --playlist P [--from ID] [--dry-run]` | Bring back one playlist or folder from a snapshot (its id prefix or label), or from the drive as it was before a change (its id in `undo --list`), see [Bringing back a playlist](editing.md#bringing-back-a-playlist) |
 | `locallibrary provision <target>` | Set up a new drive in one step, see [Setting up and handing over](drives.md#setting-up-and-handing-over) |
 | `locallibrary doctor [<library>] [--hash-audio] [--by-sound] [--audio] [--analyze] [--only SECTION,...]` | Health report: duplicates with a suggested keeper (`--by-sound`: also the same recording in another file or encoding), missing or cut-short files, orphaned files, tracks in no playlist, database drift, files over 4 GB, how players read the drive, what plugins' checks find (`--audio`: audio files cut short or that don't decode; `--analyze`: tempos and keys an analysis of the audio disagrees with, and tracks too loud, clipped or far from the library's level); `--fix-orphans` deletes orphans after a backup; `--fix-tempo` doubles or halves the beat grids of tempos that are half or double; `--fix-analysis` moves analysis to rekordbox's folder for its track's file |
 | `locallibrary analysis bench [<library> \| <drive>] [--keys PATH] [--tempos DIR] [--audio DIR]` | Score rekordbox's stored keys and tempos, and the analyzers `doctor --analyze` runs for key and bpm (see [Roles](plugins.md#roles)), against the GiantSteps datasets (`--keys`, `--tempos` or both), see [Checking the analysis](drives.md#checking-the-analysis) |
@@ -140,12 +142,12 @@ its drives.
 | `locallibrary store copy --to PLUGIN:DESTINATION [--dry-run]` / `store restore --from PLUGIN:DESTINATION [--library L]... [--dry-run]` | Copy the store to a plugin's store destination, and bring back what a copy there has that this store lacks (nothing here is replaced), see [Plugins](plugins.md) |
 | `locallibrary diff <a> <b> [--playlist P]` | Playlist entries added, removed and moved between libraries (a library's newest drive plugged in, else its latest snapshot), drives or `snapshot:<id>`s |
 | `locallibrary diff <a> <b> --summary` | Which drive is newer, the evidence, and the differences (in both databases) |
-| `locallibrary collection [info\|tracks\|playlists\|diff <library>]` | rekordbox's own collection on this computer (`master.db`), and what a drive lacks against it, see [rekordbox's collection](other-software.md#rekordboxs-collection) |
+| `locallibrary collection [info\|tracks\|playlists\|diff [<library>]]` | rekordbox's own collection on this computer (`master.db`), and what a drive lacks against it, see [rekordbox's collection](other-software.md#rekordboxs-collection) |
 | `locallibrary cues set collection --track ID ...` / `collection staged\|apply\|drop ID\|undo\|repair [--dry-run]` | Edit the collection's cues, written once rekordbox and its agent have quit over a backup; list what waits, write it, drop one, take the latest back, rewrite its cue lists from the rows, see [Editing its cues](other-software.md#editing-its-cues) |
 | `locallibrary collection export <drive or folder> [--playlist P]...` | Write the collection to a drive or folder as rekordbox's Export does, Cloud Library Sync tracks included, see [Exporting it without rekordbox](other-software.md#exporting-it-without-rekordbox) |
 | `locallibrary collection export <drive or folder> --from PLUGIN:SOURCE --grant FOLDER...` | Build it from a plugin's library source instead, copying only audio files in the folders granted, see [Library sources](plugins.md#library-sources) |
 | `locallibrary library export [<library>] -o FILE` / `playlist export [<library>] PLAYLIST -o FILE` | The whole library, or a playlist or folder of it, as M3U8, CSV or text (`--split`: a file per playlist) |
-| `locallibrary library export [<library>] --format traktor\|serato\|engine\|rekordbox -o PATH [--option KEY=VALUE]... [--dry-run]` | The library for other DJ software (the interop plugin's), written on this computer: a folder, or for `rekordbox` an XML file to import into rekordbox (`playlist export <library> PLAYLIST... --format rekordbox`: just those playlists or folders and their tracks), see [Other DJ software](other-software.md#other-dj-software) |
+| `locallibrary library export [<library>] --format traktor\|serato\|engine\|rekordbox -o PATH [--option KEY=VALUE]... [--dry-run]` | The library for other DJ software (the interop plugin's), written on this computer: a folder, or for `rekordbox` an XML file to import into rekordbox (`playlist export [<library>] PLAYLIST... --format rekordbox`: just those playlists or folders and their tracks), see [Other DJ software](other-software.md#other-dj-software) |
 | `locallibrary library export [<library>] --format FORMAT -o PATH [--option KEY=VALUE]... [--dry-run] [--replace]` | A format a plugin adds; overwriting a file is asked about first unless `--replace`, see [Plugins](plugins.md) |
 | `locallibrary library import FILE [<library>] [--format FORMAT] [--option KEY=VALUE]... [--dry-run]` | Read another program's file with a plugin's importer: keys, BPMs, cues and My Tags added to the tracks it finds where they have none, plays kept as histories, see [Plugins](plugins.md#import-formats) |
 | `locallibrary help export` | Every `export` and `import` there is, each under its noun |
@@ -157,7 +159,7 @@ its drives.
 | --- | --- |
 | `locallibrary playlist [<library>]` | A library's playlist tree (`playlist ls`) |
 | `locallibrary playlist ...` | Create, rename, move, delete, fill, sort, order for mixing and import playlists, see [Editing playlists and tracks](editing.md#editing-playlists-and-tracks) |
-| `locallibrary track ...` | Show a track's details and where it's filed (`track <library> --query ...`), rate, colour and edit tracks, delete them, replace duplicates, find missing files (`track relocate`, see [Missing files](editing.md#missing-files)), swap MP3s for lossless files of their recording (`track upgrade`, see [Upgrading to lossless](editing.md#upgrading-to-lossless)), find harmonic matches, find their tags online (`track fetch`, see [Providers](plugins.md#providers)); `track show` prints plugins' panels after a track's details (see [Panels](plugins.md#panels)) |
+| `locallibrary track ...` | Show a track's details and where it's filed (`track [<library>] --query ...`), rate, colour and edit tracks, delete them, replace duplicates, find missing files (`track relocate`, see [Missing files](editing.md#missing-files)), swap MP3s for lossless files of their recording (`track upgrade`, see [Upgrading to lossless](editing.md#upgrading-to-lossless)), find harmonic matches, find their tags online (`track fetch`, see [Providers](plugins.md#providers)); `track show` prints plugins' panels after a track's details (see [Panels](plugins.md#panels)) |
 | `locallibrary tags ...` | My Tags: list, `add`/`untag` tracks, `rename`, `delete` a tag, see [My Tags](editing.md#my-tags) |
 | `locallibrary cues ...` | Hot cues, memory cues and loops: list, set, rename, recolour, delete, copy, place from the grid and phrases (`auto`), see [Cues](editing.md#cues) |
 | `locallibrary art [<library>] ...` | Tracks without artwork (`art missing`), and setting it, from a file or online (`art fetch`), see [Cover art](editing.md#cover-art) |
@@ -165,8 +167,8 @@ its drives.
 | `locallibrary smart ...` | Rule-based playlists kept in the store and written to drives, see [Rule-based playlists](editing.md#rule-based-playlists) |
 | `locallibrary merge <source> <target>` | Add the source's missing tracks and playlists to the target library (`--history`: and its history playlists) |
 | `locallibrary pack <library> <drive> --playlist P` | A drive for a set holding only some playlists, with `--transcode` as copies its players play, see [Drives for a set](editing.md#drives-for-a-set) |
-| `locallibrary convert <library> --to onelibrary\|device-library` | Build OneLibrary from `export.pdb` or the reverse; one the drive has gains what it lacks (`--replace` rebuilds it), see [Convert](editing.md#convert) |
-| `locallibrary clean <library>` | Remove rekordbox's bundled demo tracks (which pile up with every export) with their files, analysis and playlist entries: the demos plugin's, see [Clean](editing.md#clean). `undo` brings back the tracks, not their files, which the next export does |
+| `locallibrary convert [<library>] --to onelibrary\|device-library` | Build OneLibrary from `export.pdb` or the reverse; one the drive has gains what it lacks (`--replace` rebuilds it), see [Convert](editing.md#convert) |
+| `locallibrary clean [<library>]` | Remove rekordbox's bundled demo tracks (which pile up with every export) with their files, analysis and playlist entries: the demos plugin's, see [Clean](editing.md#clean). `undo` brings back the tracks, not their files, which the next export does |
 | `locallibrary settings [<drive>] ...` | The settings profile, or a drive's settings; `settings export [FILE]` and `settings import FILE` take everything set here (the player's preferences and plugins' settings included) to another computer, see [Settings](settings.md) |
 
 **Plays and players**
@@ -178,13 +180,13 @@ its drives.
 | `locallibrary plays export [<drive>] <LIST> -o FILE` | Write a history as text, CSV or M3U8 |
 | `locallibrary plays export [<drive>] <LIST> --format FORMAT -o PATH [--option KEY=VALUE]... [--dry-run]` | A history in a format a plugin adds for a library, see [Plugins](plugins.md#export-formats). `traktor`, `serato` and `engine` need `--option include_history=true` (it goes as a playlist); `rekordbox` takes none |
 | `locallibrary plays import FILE.csv [--drive D] [--name N]` | Keep a log from Beat Link Trigger's Playlist Writer as a history, with the time each track played |
-| `locallibrary plays stats <library\|drive\|snapshot:ID> [--since SNAPSHOT\|DATE]` | Most played, never played, and what was played since a snapshot or a date |
+| `locallibrary plays stats [<library\|drive\|snapshot:ID>] [--since SNAPSHOT\|DATE]` | Most played, never played, and what was played since a snapshot or a date |
 | `locallibrary sets [list] [--venue V] [--kind K] [--since D] [--until D]` | Your sets, newest first, see [Sets](sets.md#sets) |
 | `locallibrary sets suggest [--dismiss SESSION]` | The sets your histories suggest, each with the command that declares it |
 | `locallibrary sets new\|show\|edit\|delete ...` | Declare a set from histories or a recording, show it, change its details and tracklist, delete it (and its record and recording's on your Atmosphere account when they're published) |
 | `locallibrary sets export <SET> [--format text\|mixcloud\|cue\|youtube\|1001\|chapters\|csv\|m3u8] [-o FILE]` | A set's tracklist for Mixcloud, a CUE sheet, YouTube chapters, 1001Tracklists, podcast apps' chapters, a spreadsheet, or a playlist file |
 | `locallibrary sets export <SET> --format FORMAT -o PATH [--drive LIB] [--option KEY=VALUE]... [--dry-run] [--replace]` | A set in a format a plugin adds for sets, see [Plugins](plugins.md#export-formats) |
-| `locallibrary sets played <QUERY>` / `sets playlist <SET> <library>` | When and where you played a track; a playlist of a set's tracks in a library |
+| `locallibrary sets played <QUERY>` / `sets playlist <SET> [<library>]` | When and where you played a track; a playlist of a set's tracks in a library |
 | `locallibrary sets publish <SET>` | Publish a set on your Atmosphere account, see [Publishing](account.md#publishing) |
 | `locallibrary sets publish <SET> --upload [--max-mib N] [--dry-run]` | Upload the set's recording to your Atmosphere account (encoded as AAC by ffmpeg when it has to be), then publish the set pointing to it, see [Sets](sets.md#sets) |
 | `locallibrary sets publish <SET> --to PLUGIN:DESTINATION [--dry-run]` | Publish a set with its recording at a plugin's set destination: the plugin's dry run is shown and you're always asked; the link it answers becomes the set's, see [Plugins](plugins.md) |

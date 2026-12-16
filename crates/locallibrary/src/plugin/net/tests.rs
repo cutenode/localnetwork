@@ -3,11 +3,13 @@ use hegel::generators as gs;
 
 use super::*;
 
-fn net(hosts: &[&str]) -> Vec<Capability> {
-    hosts.iter().map(|h| Capability::Net(h.to_string())).collect()
+fn net(hosts: &[&str]) -> Capabilities {
+    let need =
+        |h: &&str| loclib_plugin::CapabilityNeed { capability: Capability::Net(h.to_string()), reason: "R".into() };
+    hosts.iter().map(need).collect()
 }
 
-fn refused_at(capabilities: &[Capability], url: &str, loopback: bool) -> Option<String> {
+fn refused_at(capabilities: &Capabilities, url: &str, loopback: bool) -> Option<String> {
     refused(capabilities, &Url::parse(url).unwrap(), loopback)
 }
 

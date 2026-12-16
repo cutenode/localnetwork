@@ -57,9 +57,9 @@ pub struct AnalyzeArgs {
     dry_run: bool,
 }
 
-/// The help of `analyze`'s drive argument.
+/// The help of `analyze`'s library argument: [`crate::ONE_LIBRARY_HELP`], or rekordbox's collection.
 const DRIVE_HELP: &str = concat!(
-    "The drive: its mount path, name or id prefix, ",
+    "A library's name, a drive's mount path, name or id prefix, ",
     crate::cues_cmd::or_collection!(),
     " [default: the only mounted rekordbox drive, or the newest drive of the one library plugged in]"
 );

@@ -667,8 +667,8 @@ fn prop_login_asks_for_the_account_and_tries_the_one_typed(tc: TestCase) {
 }
 
 /// Publishing in a terminal from a session that may not publish asks to sign in again: said no,
-/// it stops there as declined; said yes, it signs in again for the same account (by handle, or
-/// its DID when it has none) with the same client, which here is one on this computer that
+/// it stops there as declined; said yes, it signs in again for the same account (by its DID,
+/// with a handle or without) with the same client, which here is one on this computer that
 /// sign-in refuses, so it fails saying so. Either way nothing is published and the session
 /// stays as it was.
 #[cfg(unix)]

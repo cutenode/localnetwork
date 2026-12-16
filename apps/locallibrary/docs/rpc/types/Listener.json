@@ -12,5 +12,5 @@
   "required": [
     "on"
   ],
-  "description": "`[[contributes.events]]`: what the plugin is told of (`event/notify`)."
+  "description": "`contributes.events`: what the plugin is told of (`event/notify`)."
 }

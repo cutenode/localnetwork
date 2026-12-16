@@ -660,12 +660,12 @@ fn the_drives_view_pulls_checks_and_ejects() {
     press(&mut app, "3");
     assert_eq!(app.view, View::Drives);
 
-    // e lists what can be done; pull is the first.
+    // e lists what can be done, in Prepare's order; s saves.
     press(&mut app, "e");
     let Some(Modal::Pick(p)) = &app.modal else { panic!("no menu") };
     assert!(p.title.starts_with("Drive · "));
-    assert!(p.items[0].label.starts_with("save a snapshot"));
-    press(&mut app, "\n");
+    assert!(p.items.iter().any(|i| i.label.starts_with("save a snapshot") && i.detail == "s"));
+    press(&mut app, "s");
     let (op, summary) = confirming(&mut app);
     assert_eq!(op, "pull");
     assert!(summary.contains("starting the library"), "{summary}");
@@ -1994,7 +1994,7 @@ fn the_drive_menu_acts_on_its_own_drive() {
     app.drive_state.select(Some(0));
     press(&mut app, "3e");
     app.drive_state.select(Some(1));
-    press(&mut app, "\n");
+    press(&mut app, "s");
     let (op, _) = confirming(&mut app);
     let Some(Modal::Confirm(c)) = &app.modal else { panic!() };
     assert_eq!((op.as_str(), c.root.as_path()), ("pull", root.as_path()));
@@ -2005,7 +2005,7 @@ fn the_drive_menu_acts_on_its_own_drive() {
     app.drive_state.select(Some(0));
     press(&mut app, "e");
     app.handle_msg(Msg::Drives(vec![b]));
-    press(&mut app, "\n");
+    press(&mut app, "s");
     assert!(app.job.is_none() && app.modal.is_none());
     assert_eq!(last_message(&app), "DEMO isn't plugged in any more");
 }
@@ -2027,7 +2027,7 @@ fn the_drive_menu_and_u_know_their_drive_by_identity() {
     app.drive_state.select(Some(0));
     press(&mut app, "3e");
     app.handle_msg(Msg::Drives(vec![stranger.clone()]));
-    press(&mut app, "\n");
+    press(&mut app, "s");
     assert!(app.job.is_none() && app.modal.is_none());
     assert_eq!(last_message(&app), "DEMO isn't plugged in any more");
 
@@ -2035,7 +2035,7 @@ fn the_drive_menu_and_u_know_their_drive_by_identity() {
     app.handle_msg(Msg::Drives(vec![ours.clone()]));
     press(&mut app, "e");
     app.handle_msg(Msg::Drives(vec![elsewhere.clone()]));
-    press(&mut app, "\n");
+    press(&mut app, "s");
     let (op, _) = confirming(&mut app);
     let Some(Modal::Confirm(c)) = &app.modal else { panic!() };
     assert_eq!((op.as_str(), c.root.as_path()), ("pull", moved.as_path()));
@@ -3746,10 +3746,12 @@ fn prop_the_deck_plays_any_analysis(tc: hegel::TestCase) {
 fn a_plugins_analysis_fills_in_what_the_drive_lacks() {
     let (dir, root) = demo_drive();
     echo_plugin(dir.path());
-    let heard = "\n[[contributes.analyzers]]\nname = \"heard\"\ntitle = \"Heard\"\nversion = \"1\"\n\
-                 fields = { grid = \"beats\", wave = \"waveform\" }\n";
-    let manifest = std::fs::read_to_string(dir.path().join("echo.toml")).unwrap();
-    std::fs::write(dir.path().join("echo.toml"), manifest + heard).unwrap();
+    super::testing::edit_echo(dir.path(), |m| {
+        let heard = serde_json::json!({
+            "name": "heard", "title": "Heard", "version": "1", "fields": { "grid": "beats", "wave": "waveform" },
+        });
+        m["contributes"]["analyzers"].as_array_mut().unwrap().push(heard);
+    });
     let device = Device::open_export(&root).unwrap();
     let t = device.library().unwrap().tracks[0].clone();
     // The drive has no analysis for it: rekordbox's files are gone.
@@ -3792,11 +3794,12 @@ fn a_plugins_analysis_fills_in_what_the_drive_lacks() {
 fn an_analyzers_key_is_the_playing_tracks_where_it_has_none() {
     use locallibrary::fields::Role;
     let (dir, root) = demo_drive();
-    echo_plugin(dir.path());
-    let heard = "\n[[contributes.analyzers]]\nname = \"heard\"\ntitle = \"Heard\"\nversion = \"1\"\n\
-                 fields = { tone = \"string\" }\nroles = { key = \"tone\" }\n";
-    let manifest = std::fs::read_to_string(dir.path().join("echo.toml")).unwrap();
-    std::fs::write(dir.path().join("echo.toml"), manifest + heard).unwrap();
+    echo_plugin_with(dir.path(), |m| {
+        let heard = serde_json::json!({
+            "name": "heard", "title": "Heard", "version": "1", "fields": { "tone": "string" }, "roles": { "key": "tone" },
+        });
+        m["contributes"]["analyzers"].as_array_mut().unwrap().push(heard);
+    });
     let device = Device::open_export(&root).unwrap();
     let own = device.library().unwrap().tracks[0].clone();
     assert!(Camelot::parse(&own.key).is_some(), "rekordbox analysed it: {}", own.key);
@@ -4105,13 +4108,10 @@ fn a_drive_plugged_in_is_listed_and_told_to_plugins() {
     let dir = tempfile::tempdir().unwrap();
     echo_plugin(dir.path());
     mounted(dir.path());
-    let file = dir.path().join("echo.toml");
-    let manifest = std::fs::read_to_string(&file).unwrap().replacen(
-        r#"capabilities = ["library:read", "library:plan""#,
-        r#"capabilities = ["library:read", "library:plan", "events:drives""#,
-        1,
-    );
-    std::fs::write(&file, manifest + "\n[[contributes.events]]\non = [\"drive.mounted\"]\n").unwrap();
+    super::testing::edit_echo(dir.path(), |m| {
+        super::testing::also_asking(m, &["events:drives"]);
+        m["contributes"]["events"] = serde_json::json!([{ "on": ["drive.mounted"] }]);
+    });
     let logs = Arc::new(Mutex::new(Vec::<String>::new()));
     let logged = logs.clone();
     crate::plugins::log_to(Some(Arc::new(move |_, line| logged.lock().unwrap().push(line.into()))));

@@ -43,10 +43,17 @@ impl AskAccess for Confirming {
 /// The echo plugin writing `fm.plyr.track` records (a title of 30 bytes at most, its Lexicon in
 /// the manifest) and Local Network's sets (locallibrary's Lexicon).
 fn writing() -> String {
-    let lexicon = "\n[[lexicons]]\nlexicon = 1\nid = \"fm.plyr.track\"\n[lexicons.defs.main]\ntype = \"record\"\n\
-                   key = \"tid\"\n[lexicons.defs.main.record]\ntype = \"object\"\nrequired = [\"title\"]\n\
-                   properties = { title = { type = \"string\", maxLength = 30 } }\n";
-    granting(&["atmosphere:write:fm.plyr.track", "atmosphere:write:computer.localnetwork.dj.set"]) + lexicon
+    let lexicon = json!({
+        "lexicon": 1,
+        "id": "fm.plyr.track",
+        "defs": { "main": { "type": "record", "key": "tid", "record": {
+            "type": "object",
+            "required": ["title"],
+            "properties": { "title": { "type": "string", "maxLength": 30 } },
+        } } },
+    });
+    let capabilities = ["atmosphere:write:fm.plyr.track", "atmosphere:write:computer.localnetwork.dj.set"];
+    crate::manifests::adding(&with_capabilities(&capabilities), "/lexicons", lexicon)
 }
 
 /// Echo writing records (see [`writing`]), the user answering as `confirming` says.

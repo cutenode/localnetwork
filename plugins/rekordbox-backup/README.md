@@ -137,8 +137,8 @@ It uses these SDK features:
   of `master.db` into the request's scratch folder, with or without the cloud agent's sign-in) and
   `collection.tracks` (every track's files, artist and album, read from that copy or from a
   backup's `master.db`).
-- Commands with `where = ["collection"]` and a place on the command line, `plan = true` (a dry
-  run the user confirms) and `long_running = true` (progress, and time to stop cleanly).
+- Commands with `"where": ["collection"]` and a place on the command line, `"plan": true` (a dry
+  run the user confirms) and `"long_running": true` (progress, and time to stop cleanly).
 - Questions (`choose`), views (tables and sections), scratch folders, `context.data_dir`, a
   service with `host/notify`, and settings.
 - `test_util::FakeHost` for its tests.

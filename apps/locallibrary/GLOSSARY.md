@@ -61,14 +61,15 @@ The edits a drive remembers making, so they can be put back after rekordbox expo
 _Avoid_: log, edit history
 
 **Undo copy**:
-What a change to a drive keeps on that drive so `undo` can reverse it: the databases and the files
-the change replaces or deletes.
-_Avoid_: backup, snapshot
+What a change keeps so `undo` can reverse it: on the drive for a drive's change, in the vault for
+art embedded on this computer. For a drive's change, it holds the databases and the files the
+change replaces or deletes.
+_Avoid_: backup, snapshot, backed up
 
-**Unbacked file**:
-A file a change deleted and left out of its undo copy, because rekordbox's next export puts it
-back. Only demo samples' files are. Undoing the change brings the track back without the file.
-_Avoid_: skipped file, excluded file
+**File left out of an undo copy**:
+A file a change deleted without keeping it in its undo copy, because rekordbox's next export puts
+it back. Only demo samples' files are. Undoing the change brings the track back without the file.
+_Avoid_: unbacked file, skipped file, excluded file
 
 ## Plugins
 
@@ -82,9 +83,9 @@ A plugin that ships with locallibrary. Its publisher is Local Network.
 _Avoid_: first-party, bundled, core plugin
 
 **Capability**:
-What a plugin's manifest asks of locallibrary, such as reaching a server or hearing an event.
-Copying sign-in tokens is a capability of its own. An account's scopes are a separate thing, given
-through access.
+What a plugin's manifest asks of locallibrary, such as reaching a server or hearing an event, with
+the reason it gives. Copying sign-in tokens is a capability of its own. An account's scopes are a
+separate thing, given through access.
 _Avoid_: permission, feature, grant
 
 **Guard**:
@@ -230,6 +231,22 @@ _Avoid_: session, play log
 **Prepare**:
 Getting drives ready before a gig, and the player's view of those jobs.
 _Avoid_: set prep, gig prep, pre-flight
+
+**Step**:
+A row of Prepare: one job, with its letter in `e` and where it stands. Running a step starts its job.
+_Avoid_: task, item
+
+**Tonight**:
+Prepare's steps for a set, in the order they're run: drives, player models, save, sync, pack, check, eject.
+_Avoid_: checklist (for the group), pre-flight
+
+**Fix**:
+Prepare's steps that put a drive right, each on its own: bring back a playlist, replay edits, fill the smart playlists, undo.
+_Avoid_: repair (that's `drive verify --repair`, from a good copy), recovery
+
+**Player model**:
+A CDJ or controller the drive will be played on, remembered for its library. A check tests the drive against them, and without any it only warns.
+_Avoid_: deck (that's the player's own), hardware
 
 ## The player
 

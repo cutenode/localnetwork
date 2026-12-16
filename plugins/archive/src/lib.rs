@@ -12,8 +12,8 @@ use std::io::{Read, Write};
 use loclib_plugin::{Hooks, Host, PublishSet, Published, RpcError};
 use serde_json::Value;
 
-/// `locallibrary-plugin.toml`, which locallibrary compiles in and holds the plugin to.
-pub const MANIFEST: &str = include_str!("../locallibrary-plugin.toml");
+/// `locallibrary-plugin.json`, which locallibrary compiles in and holds the plugin to.
+pub const MANIFEST: &str = include_str!("../locallibrary-plugin.json");
 
 /// Where the Archive shows an item, by its identifier.
 const DETAILS: &str = "https://archive.org/details/";

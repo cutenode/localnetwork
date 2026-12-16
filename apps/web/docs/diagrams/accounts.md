@@ -36,7 +36,7 @@ sequenceDiagram
   else Anything else fails
     A-->>B: 303 to /login?error=login
   else Approved
-    A->>P: Trade the code for DPoP-bound tokens
+    A->>P: Trade the code for DPoP-bound tokens, signed with the client key when there is one
     A->>D: Save OAuth session, grant and account
     A->>D: Store the SHA-256 of a new web session
     A->>D: Audit auth.login
@@ -134,6 +134,7 @@ stateDiagram-v2
   MustSignIn --> SignedIn: signs in again
   SignedIn --> SignedOut: SESSION_DAYS pass (30 by default), cookie deleted
   SignedIn --> SignedOut: POST /logout
+  SignedIn --> SignedOut: POST /logout?everywhere from Your data, ending every session of the account
 ```
 
 Source: [`src/lib/server/auth/session.ts`](../../src/lib/server/auth/session.ts), [`src/lib/server/app.ts`](../../src/lib/server/app.ts), [`src/routes/logout/+server.ts`](../../src/routes/logout/+server.ts), [`src/hooks.server.ts`](../../src/hooks.server.ts)

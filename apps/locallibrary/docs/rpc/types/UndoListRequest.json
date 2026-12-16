@@ -7,7 +7,7 @@
         "string",
         "null"
       ],
-      "description": "Only this drive [default: every mounted drive].",
+      "description": "Only this drive's changes [default: every mounted drive's, and art embedded on this\ncomputer].",
       "default": null
     }
   }

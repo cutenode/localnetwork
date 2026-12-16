@@ -66,14 +66,12 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   (`{"method": "sync.apply"}` for one method). They come from the one list of methods the sidecar
   dispatches from, and a test fails when the files in `docs/rpc` are out of date.
 - Names are `noun.verb` (`drive.info`, `tracks.query`); a change is `<op>.plan` and
-  `<op>.apply`. `drive.restore.plan` is the plan `drive.restore.apply` applies (an `undo`
-  plan), as `drive.eject.plan` makes `eject` plans. Names
+  `<op>.apply`, and `drive.eject.plan` makes `eject` plans. Names
   are noun-first, as the CLI's commands are (`library.export` is `library export`). A few
   methods are a single word, as their commands are: `compare`, `diff`, `check`, `doctor`;
   `refresh` and `prep` are jobs of several steps.
 - Every `*.plan` answers with the plan's own fields plus `plan_id`, `operation` (the method's name
-  without `.plan`, except `undo`, `eject` and `set` for `drive.restore.plan`, `drive.eject.plan` and
-  `prep.plan`), `summary` (a few lines for a dialog), `warnings` (all of them), `destructive` (it
+  without `.plan`, except `eject` and `set` for `drive.eject.plan` and `prep.plan`), `summary` (a few lines for a dialog), `warnings` (all of them), `destructive` (it
   deletes or overwrites something), `noop` (applying it changes nothing), `drives` (each `{root,
   name, writes, drive}`), `clones` and `planned_at`. A request's `drive` takes a library's name
   too, meaning its lead clone (the newest of its drives plugged in), except in methods about one
@@ -198,9 +196,8 @@ if (!preview.noop && (await confirmDialog(preview.summary, preview.warnings))) {
   adds `library`, the store's name for the library `library_id` is.
 - `version` lists every method. Most mirror a command ([Commands and methods](#commands-and-methods) maps
   each command to its methods): `drives.status` (each mounted drive's status; the CLI's `status` is `fleet.status`), `drives.list`, `drive.info`,
-  `drive.adopt.plan/apply`, `drive.library`, `drive.backups`, `drive.restore.plan/apply` (`{drive,
-  backup?, force?}`), `undo.list`, `undo.plan/apply` (`{drive?, backup?, force?}`; either apply
-  takes the other's `plan_id`), `compare`, `sync.plan/apply`, `sync.many.plan/apply`,
+  `drive.adopt.plan/apply`, `drive.library`, `undo.list`, `undo.plan/apply` (`{drive?, backup?,
+  force?}`), `compare`, `sync.plan/apply`, `sync.many.plan/apply`,
   `pull.plan/apply` (refuses a `library` the store doesn't have unless `new_library: true`; `label`
   names the snapshot), `snapshot.label` (`{label, snapshot}`, or `{label, remove: true}`),
   `snapshot.library` (`{snapshot, offset?, limit?}`: the library players saw when it was taken,
@@ -414,7 +411,7 @@ here or a method is misnamed.
 | `completions` | none |
 | `convert` | `convert.plan`, `convert.apply` |
 | `cues auto` | `cues.plan`, `cues.apply` |
-| `cues colour` | `cues.plan`, `cues.apply` |
+| `cues color` | `cues.plan`, `cues.apply` |
 | `cues copy` | `cues.plan`, `cues.apply` |
 | `cues list` | `cues.list` |
 | `cues rename` | `cues.plan`, `cues.apply` |
@@ -424,7 +421,6 @@ here or a method is misnamed.
 | `diff` | `diff`, `compare` |
 | `doctor` | `doctor`, `doctor.orphans.plan`, `doctor.orphans.apply` |
 | `drive adopt` | `drive.adopt.plan`, `drive.adopt.apply`, `drive.adopt_as.plan`, `drive.adopt_as.apply` |
-| `drive backups` | `drive.backups` |
 | `drive contact` | `drive.contact.plan`, `drive.contact.apply` |
 | `drive disks` | `disks.list` |
 | `drive firmware` | `firmware.plan`, `firmware.apply`, `firmware.remove.plan`, `firmware.remove.apply` |
@@ -440,7 +436,7 @@ here or a method is misnamed.
 | `drive recordings` | `recordings.list`, `recordings.collect.plan`, `recordings.collect.apply` |
 | `drive reidentify` | `drive.reidentify.plan`, `drive.reidentify.apply` |
 | `drive rename` | `drive.rename.plan`, `drive.rename.apply` |
-| `drive restore` | `drive.restore.plan`, `drive.restore.apply`, `playlist.restore.plan`, `playlist.restore.apply` |
+| `drive restore` | `playlist.restore.plan`, `playlist.restore.apply` |
 | `drive retire` | `drive.retire` |
 | `drive role` | `drive.role` |
 | `drive space` | `drive.space` |

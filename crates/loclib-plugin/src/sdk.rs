@@ -218,7 +218,7 @@ struct Served {
 /// closes, then cancels the hooks still running and returns once they have answered and the
 /// events sent are handled. Until the host's `hello` every request is refused (and every
 /// notification dropped); `describe` answers `manifest` (the plugin's
-/// `locallibrary-plugin.toml`), which must parse.
+/// `locallibrary-plugin.json`), which must parse.
 ///
 /// Cancelling is cooperative: a hook that never checks its `ctx()` runs to its end. A host should
 /// give a cancelled hook a while to answer and then kill the plugin.

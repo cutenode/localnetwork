@@ -27,5 +27,5 @@
       "description": "This query parameter's value (`?access_token=<token>`), for a service that takes it only\nthere (Mixcloud)."
     }
   ],
-  "description": "Where an account type's access token goes in a `net/fetch` request: `token = { scheme =\n\"OAuth\" }` or `token = { query = \"access_token\" }`. The request names the account there, and\nonly there."
+  "description": "Where an account type's access token goes in a `net/fetch` request: `\"token\": { \"scheme\":\n\"OAuth\" }` or `\"token\": { \"query\": \"access_token\" }`. The request names the account there, and\nonly there."
 }
