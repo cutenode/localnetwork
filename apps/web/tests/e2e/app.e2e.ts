@@ -481,10 +481,10 @@ test.describe('public pages', () => {
 				expect(page.property('og:image:alt'), `${app} ${path}`).toBeTruthy();
 
 				const card = await request.get(new URL(page.property('og:image') ?? '').pathname, { headers });
-				const png = await card.body();
-				const { width, height, type } = imageSize(png);
 				expect(card.status(), `${app} ${path}`).toBe(200);
 				expect(card.headers()['content-type'], `${app} ${path}`).toBe('image/png');
+				const png = await card.body();
+				const { width, height, type } = imageSize(png);
 				expect(type, `${app} ${path}`).toBe('png');
 				expect([declared, { width: declared.width / 2, height: declared.height / 2 }]).toContainEqual({
 					width,
