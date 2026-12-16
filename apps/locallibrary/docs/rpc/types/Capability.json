@@ -26,11 +26,15 @@
         "events:drives",
         "events:jobs",
         "events:plans",
+        "events:collection",
         "fs:read"
       ]
     },
     {
       "pattern": "^net:(\\*\\.)?[A-Za-z0-9.-]+$"
+    },
+    {
+      "pattern": "^exec:[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}$"
     },
     {
       "pattern": "^atmosphere:write:[a-z][a-z0-9.-]*\\.[A-Za-z][A-Za-z0-9]*$"
