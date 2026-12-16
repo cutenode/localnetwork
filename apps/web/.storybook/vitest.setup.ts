@@ -19,6 +19,17 @@ declare module 'vitest' {
 	}
 }
 
+// A full collection as each test file starts. Every file loads in a fresh frame of its project's one page, and every
+// module the frame revalidates (a 304) leaves Chromium a shared-memory buffer that only a V8 collection frees
+// (crbug.com/530892387). A project that went through many files without one, like the TUI projects' files that skip
+// every story, reached Chromium's 32 GiB cap per process, and the page lost its sockets mid-run
+// (VITEST_BROWSER_CONNECTION_CLOSED, LOC-1552). Vitest's own collection between files waits for low disk that never
+// comes (https://github.com/vitest-dev/vitest/issues/12024). The browser exposes `gc` (`--js-flags=--expose-gc`,
+// .storybook/screens-browser.ts and vite.config.ts); without it the page would die again, so the file fails instead.
+if (!globalThis.gc) throw new Error("The stories' browser has no gc(): launch it with --js-flags=--expose-gc");
+
+globalThis.gc();
+
 // Every story sees the same moment, set before a story's module reads the clock, so "tomorrow" and a date a week out
 // draw the same each run and in each screenshot. Date.now() stands still; timers still run.
 vi.setSystemTime(new Date('2026-11-20T12:00:00Z'));

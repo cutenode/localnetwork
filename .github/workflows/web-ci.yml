@@ -118,9 +118,8 @@ jobs:
       # `pnpm screenshots:pull` reads.
       - if: github.event_name != 'pull_request' || !inputs.integration
         run: pnpm test:storybook
-      # Through `vitest:stories`, as every story run goes, so Chromium is collected after each file (vite.config.ts).
       - if: github.event_name == 'pull_request' && inputs.integration
-        run: pnpm vitest:stories run --project storybook-phone --project storybook-tui-phone
+        run: pnpm exec vitest run --project storybook-phone --project storybook-tui-phone
       - if: failure()
         uses: ./.github/actions/story-screenshots
         with:

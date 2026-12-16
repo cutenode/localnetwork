@@ -233,7 +233,6 @@ The network is temporary; Ctrl-C stops it, and restarting resets everything (and
 | `pnpm test:build`                   | Production build, checked for sourcemaps and measured for the client bundle budgets                                                                     |
 | `pnpm storybook`                    | The design system in Storybook, at localhost:6006                                                                                                       |
 | `pnpm test:storybook`               | Every story at both widths; fails on a WCAG 2.2 AA violation, a console error, a phone page that scrolls sideways or, with Docker, a changed screenshot |
-| `pnpm vitest:stories <args>`        | Vitest with Chromium garbage collected after every file, as `test:storybook` and `test:coverage` run (`vite.config.ts` says why)                        |
 | `pnpm screenshots:pull <run id>`    | Puts the screenshots a `web-screenshots.yml` run drew in place and commits them (`--no-commit` to leave them)                                           |
 | `pnpm fixtures:captures`            | Encodes the tools' captures for the stories in a Linux container (with Docker), after adding or changing one                                            |
 | `pnpm build-storybook`              | Static Storybook in `storybook-static/`                                                                                                                 |
@@ -540,7 +539,7 @@ How the website reaches production on Railway. HappyView and the root's PDS run 
 
 ```mermaid
 flowchart LR
-  Build["main, once checks pass:<br/>Railway builds apps/web/Dockerfile"] --> Service["Service localnetwork<br/>one replica"]
+  Build["production, which CI fast-forwards<br/>to main once checks pass:<br/>Railway builds apps/web/Dockerfile"] --> Service["Service localnetwork<br/>one replica"]
   Config[".railway/railway.ts"] -- "railway config apply" --> Service
   Site["localnetwork.computer"] --> Service
   ToolHost["locallibrary.localnetwork<br/>.computer"] --> Service

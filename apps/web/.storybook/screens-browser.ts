@@ -47,6 +47,8 @@ export const PINNED =
  *  too: on the GPU a page taller than 8192 px started over from its top there. The test run sends them with each
  *  launch (vite.config.ts), and the server takes them since it runs with `--unsafe`. */
 export const SCREENS_BROWSER_ARGS = [
+	// `gc()` for the stories' setup file (vitest.setup.ts), which needs it to keep a long run's page alive.
+	'--js-flags=--expose-gc',
 	'--use-angle=swiftshader',
 	'--enable-unsafe-swiftshader',
 	'--force-device-scale-factor=1',
