@@ -5,7 +5,7 @@ import SiteCard from '#lib/og/cards/SiteCard.svelte';
 import { SERVED } from '#lib/og/style.ts';
 import { HappyViewError } from '#lib/server/happyview/client.ts';
 import { silentLogger } from '#lib/server/logger.ts';
-import { chartsCard, LIST_CARDS } from '#lib/server/og/list-cards.ts';
+import { chartsCard, LIST_CARDS, showsCard } from '#lib/server/og/list-cards.ts';
 import { cardPaths } from '#lib/server/og/paths.ts';
 import { renderCard } from '#lib/server/og/render.ts';
 import { cards } from '#lib/server/og/serve.ts';
@@ -21,13 +21,31 @@ const CHARTS: Charts = {
 	places: []
 };
 
-/** The directory, as the list pages read it, answering from CHARTS, two DJs in Berlin, and one show. */
+const SHOW = showOf('a', djLink('did:plc:neon', 'neon.test', 'Neon Tide'));
+
+/** A party's event listed tomorrow, which lists show only while spacePages is on. */
+const EVENT = {
+	uri: 'at://did:plc:root/computer.localnetwork.event/3lfe',
+	space: 'at:space/party',
+	rkey: '3lfe',
+	record: { name: 'Members Only', startsAt: '2026-11-08T23:00:00+01:00' },
+	venue: { name: 'Tresor', skey: '3lfv', geo: null, address: {} },
+	standing: { confirmed: true }
+};
+
+/**
+ * The directory and the app, as the list pages read them, answering from CHARTS, two DJs in Berlin, SHOW and EVENT, with
+ * the flags of someone signed out.
+ */
 const directory = {
+	flags: { evaluate: async (_did: string | null) => flagsOff },
+	events: { listed: async () => [EVENT] },
+	parties: { bySpace: async () => ({ skey: '3lfp', basics: { name: 'Night Shift' } }) },
 	supports: { charts: async () => CHARTS, search: async () => CHARTS.artists },
 	performers: {
 		stats: async () => ({ total: 2, cityCount: 1, cities: [{ city: 'Berlin', country: 'DE', count: 2 }] })
 	},
-	shows: { upcoming: async () => ({ items: [showOf('a', djLink('did:plc:neon', 'neon.test', 'Neon Tide'))] }) }
+	shows: { upcoming: async () => ({ items: [SHOW] }) }
 };
 
 /** A directory that's down. */
@@ -36,6 +54,7 @@ const offline = () => {
 };
 
 const down: typeof directory = {
+	...directory,
 	supports: { charts: offline, search: offline },
 	performers: { stats: offline },
 	shows: { upcoming: offline }
@@ -61,6 +80,19 @@ describe("a list page's card", () => {
 
 		expect(new Uint8Array(await drawn.arrayBuffer())).toEqual(await renderCard(ListCard, chartsCard(CHARTS)));
 		expect(await get('charts', down)).toMatchObject({ status: 200 });
+	});
+
+	it('lists what the Shows page shows someone signed out, even for a viewer with more flags on', async () => {
+		const flagged = await get('shows', directory, { spacePages: true });
+
+		expect(new Uint8Array(await flagged.arrayBuffer())).toEqual(await renderCard(ListCard, showsCard([SHOW])));
+
+		// The event is there for anyone once spacePages is on for everyone.
+		cards.cache.clear();
+		const everyone = { ...directory, flags: { evaluate: async () => ({ ...flagsOff, spacePages: true }) } };
+		const listed = await get('shows', everyone);
+
+		expect(new Uint8Array(await listed.arrayBuffer())).not.toEqual(await renderCard(ListCard, showsCard([SHOW])));
 	});
 
 	it('asks a crawler to come back in a minute while the directory is down, and keeps nothing', async () => {
