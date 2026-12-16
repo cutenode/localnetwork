@@ -153,6 +153,8 @@ describe('performers', () => {
 			alt: 'Neon Tide, a DJ from Berlin'
 		});
 		expect(performerImage({ ...dj, basics: { name: 'Neon Tide' } })?.alt).toBe('Neon Tide, a DJ');
+		// A kind in words is set in lower case, after an when it starts with a vowel.
+		expect(performerImage({ ...dj, kind: 'Electronic duo' })?.alt).toBe('Neon Tide, an electronic duo from Berlin');
 
 		const tracklist = { $type: 'blob' as const, ref: { $link: 'bafyreport' }, mimeType: 'application/json', size: 1 };
 
