@@ -1,0 +1,38 @@
+{
+  "type": "object",
+  "properties": {
+    "mounted": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/FleetDrive"
+      }
+    },
+    "offline": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/KnownDrive"
+      },
+      "description": "Registered drives that aren't mounted (with `all`)."
+    },
+    "duplicates": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Duplicate"
+      },
+      "description": "Mounted drives sharing one identity (copies of each other)."
+    },
+    "libraries": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/FleetLibrary"
+      },
+      "description": "The libraries of the mounted drives (with `all`, of every registered drive too), by name:\neach with its clones. Drives of no library in the store are in none."
+    }
+  },
+  "required": [
+    "mounted",
+    "offline",
+    "duplicates",
+    "libraries"
+  ]
+}

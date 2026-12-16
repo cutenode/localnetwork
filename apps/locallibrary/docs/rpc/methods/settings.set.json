@@ -1,0 +1,12 @@
+{
+  "name": "settings.set",
+  "kind": "immediate",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/SetSettings"
+  },
+  "result": {
+    "$ref": "#/$defs/SettingsProfile"
+  }
+}

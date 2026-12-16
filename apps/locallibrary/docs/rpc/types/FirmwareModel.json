@@ -1,0 +1,37 @@
+{
+  "type": "object",
+  "properties": {
+    "model": {
+      "type": "string"
+    },
+    "prefix": {
+      "type": "string",
+      "description": "The update file's name starts with this (any case) and ends in `.UPD`."
+    },
+    "filesystems": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/FsKind"
+      }
+    },
+    "single_file": {
+      "type": "boolean",
+      "description": "Only one update file may be on the drive."
+    },
+    "port": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Which socket to use, where the guide says."
+    }
+  },
+  "required": [
+    "model",
+    "prefix",
+    "filesystems",
+    "single_file",
+    "port"
+  ],
+  "description": "A device's update rules."
+}

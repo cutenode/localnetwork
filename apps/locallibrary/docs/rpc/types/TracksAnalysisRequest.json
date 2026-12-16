@@ -1,0 +1,35 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "drive",
+    "ids"
+  ],
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "combined": {
+      "type": "boolean",
+      "description": "The whole library, as exports have it: on a drive with both databases, with the tracks,\nplaylists and history only OneLibrary holds added. Those tracks' ids have the top bit set\n(2^31 and up); edits refuse them.",
+      "default": false
+    },
+    "ids": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "format": "uint32",
+        "minimum": 0
+      },
+      "description": "At most 100 ([`MAX_ANALYSES`])."
+    },
+    "waveform": {
+      "$ref": "#/$defs/WaveformChoice",
+      "description": "`none` (the default) or `preview`: scrolling waveforms, megabytes each, come one track at\na time from `track.analysis`."
+    },
+    "encoding": {
+      "$ref": "#/$defs/WaveformEncoding"
+    }
+  },
+  "description": "[`AnalysisRequest`] for several tracks, without waveforms unless asked."
+}

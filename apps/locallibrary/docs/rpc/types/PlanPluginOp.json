@@ -1,0 +1,29 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "plugin": {
+      "type": "string"
+    },
+    "operation": {
+      "type": "string"
+    },
+    "params": {
+      "description": "As the operation's `params` schema says (`plugins.describe`).",
+      "default": null
+    },
+    "context": {
+      "$ref": "#/$defs/PluginContext"
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "plugin",
+    "operation",
+    "context"
+  ]
+}

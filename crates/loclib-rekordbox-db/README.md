@@ -15,8 +15,8 @@ own collection.
 Both are SQLite encrypted with SQLCipher 4
 ([loclib-sqlcipher](https://crates.io/crates/loclib-sqlcipher)) under passphrases every rekordbox
 installation shares, and both read into [loclib-model](https://crates.io/crates/loclib-model)'s
-`Library`. A drive's older `export.pdb` isn't read here: locallibrary-core reads it through a
-vendored fork of rekordbox-pdb that isn't published, which would keep this crate off crates.io too.
+`Library`. A drive's older `export.pdb` isn't read here:
+[loclib-pdb](https://crates.io/crates/loclib-pdb), a fork of rekordbox-pdb, reads and writes it.
 
 ```rust
 use loclib_rekordbox_db::onelibrary::OneLibrary;

@@ -1,0 +1,21 @@
+{
+  "name": "plugins.import.plan",
+  "kind": "plan",
+  "pair": "plugins.import.apply",
+  "operation": "plugins.import",
+  "long_running": true,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/PlanPluginImport"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/PluginImport"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

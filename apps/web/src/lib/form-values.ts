@@ -1,7 +1,6 @@
-import type { FeeFormRow, Mix, ProfileFormValues, ProfileLink } from './types';
+import type { FeeFormRow } from './types';
 
-// The profile and page forms' fields, read back from their FormData. Shared by the server, which echoes a failed
-// submit back into the form, and the browser, which keeps an unsent form as a draft.
+// The profile and page forms' repeated fields, read back from their FormData.
 
 /** Each value of a repeated field, as text: a file input reads as empty. */
 export const strings = (form: FormData, field: string) =>
@@ -16,80 +15,4 @@ export function feeRows(form: FormData): FeeFormRow[] {
 		label: labels[row] ?? '',
 		tier: tiers[row] ?? ''
 	}));
-}
-
-/** Raw submitted values (minus files), echoed back into the form on errors and kept in drafts. */
-export function formValues(form: FormData) {
-	const values: ProfileFormValues = {};
-
-	for (const [key, value] of form.entries()) {
-		if (value instanceof File) continue;
-
-		if (key === 'formats' || key === 'setTypes') (values[key] ??= []).push(value);
-		else if (
-			[
-				'linkKind',
-				'linkUrl',
-				'linkLabel',
-				'mixTitle',
-				'mixUrl',
-				'mixDuration',
-				'mixYear',
-				'mixTracklistCid',
-				'mixSet',
-				'feeLabel',
-				'feeTier',
-				'bookCity',
-				'bookRegion',
-				'bookCountry'
-			].includes(key)
-		)
-			continue;
-		else values[key] = value;
-	}
-
-	const linkKinds = strings(form, 'linkKind');
-	const linkLabels = strings(form, 'linkLabel');
-	values.links = strings(form, 'linkUrl')
-		.map((url, index) => {
-			const link: ProfileLink = { kind: linkKinds[index] || 'other', url };
-
-			if (linkLabels[index]) link.label = linkLabels[index];
-
-			return link;
-		})
-		.filter((link) => link.url);
-	const mixTitles = strings(form, 'mixTitle');
-	const mixDurations = strings(form, 'mixDuration');
-	const mixYears = strings(form, 'mixYear');
-	const mixTracklists = strings(form, 'mixTracklistCid');
-	const mixSets = strings(form, 'mixSet');
-	values.mixes = strings(form, 'mixUrl')
-		.map((url, index) => {
-			const mix: Mix = { title: mixTitles[index] ?? '', url };
-			const [setUri, setCid] = (mixSets[index] ?? '').split(' ');
-
-			if (mixDurations[index]) mix.durationMinutes = Number(mixDurations[index]);
-
-			if (mixYears[index]) mix.year = Number(mixYears[index]);
-
-			// Keep showing a tracklist the mix already had; a newly chosen file has to be chosen again.
-			if (mixTracklists[index])
-				mix.tracklist = { $type: 'blob', ref: { $link: mixTracklists[index] }, mimeType: 'application/json', size: 0 };
-
-			if (setUri && setCid) mix.set = { uri: setUri, cid: setCid };
-
-			return mix;
-		})
-		.filter((mix) => mix.url);
-	values.fees = feeRows(form);
-	const [bookRegions, bookCountries] = [strings(form, 'bookRegion'), strings(form, 'bookCountry')];
-	values.cities = strings(form, 'bookCity').map((city, row) => ({
-		city,
-		region: bookRegions[row] ?? '',
-		country: bookCountries[row] ?? ''
-	}));
-	values.international = form.get('international') === 'on';
-
-	return values;
 }

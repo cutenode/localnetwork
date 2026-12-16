@@ -4,6 +4,7 @@ import type { Place } from '#lib/places.ts';
 import type { VenueDataset } from '#lib/venues.ts';
 import { type Db, nowIso, parseJson } from './db';
 import type { Logger } from './logger';
+import type { CityPoints } from './services/city-points';
 
 type Provider = 'open-meteo' | 'nominatim' | 'none';
 
@@ -45,7 +46,15 @@ const nominatimResponse = z.array(
  */
 export class Geocoder {
 	constructor(
-		private readonly deps: { db: Db; logger: Logger; provider: Provider; userAgent: string; fetch?: typeof fetch }
+		private readonly deps: {
+			db: Db;
+			logger: Logger;
+			provider: Provider;
+			userAgent: string;
+			fetch?: typeof fetch;
+			/** Where the cities a search finds get their public points (CityPoints). */
+			points?: Pick<CityPoints, 'record'>;
+		}
 	) {}
 
 	get enabled(): boolean {
@@ -89,6 +98,10 @@ export class Geocoder {
 			.values({ query: key, results: json, createdAt: nowIso() })
 			.onConflict((oc) => oc.column('query').doUpdateSet({ results: json, createdAt: nowIso() }))
 			.execute();
+
+		// Only GeoNames points are published: Nominatim's licence for that hasn't been checked. Not waited for, so the
+		// search answers at once; record() logs its own failures.
+		if (this.dataset === 'geonames') void this.deps.points?.record(results);
 
 		return results;
 	}

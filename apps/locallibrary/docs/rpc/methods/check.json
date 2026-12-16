@@ -1,0 +1,12 @@
+{
+  "name": "check",
+  "kind": "read",
+  "long_running": true,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/CheckRequest"
+  },
+  "result": {
+    "$ref": "#/$defs/CheckReport"
+  }
+}

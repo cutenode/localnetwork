@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "properties": {
+    "start": {
+      "type": "number",
+      "format": "double",
+      "description": "Seconds into the mix."
+    },
+    "trackStart": {
+      "type": "number",
+      "format": "double",
+      "description": "Seconds into the track at `start`."
+    },
+    "tempo": {
+      "type": "number",
+      "format": "double",
+      "description": "Playback speed: 1.03 is +3%."
+    }
+  },
+  "required": [
+    "start",
+    "trackStart",
+    "tempo"
+  ],
+  "description": "A stretch of a play at one speed, from `start` until the next line's (see\n[`crate::mix::PlayLine`])."
+}

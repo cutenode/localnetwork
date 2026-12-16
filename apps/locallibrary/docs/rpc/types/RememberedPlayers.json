@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "properties": {
+    "default": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "For drives of a library without models of its own."
+    },
+    "libraries": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/LibraryPlayers"
+      }
+    }
+  },
+  "required": [
+    "default",
+    "libraries"
+  ],
+  "description": "The player models `check` uses when none are given."
+}

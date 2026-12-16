@@ -47,6 +47,7 @@ schemars = ["dep:schemars", "loclib-equipment/schemars"]
 # JSON readers and PowerShell runner, and stand-ins for the system's disk tools. For
 # dev-dependencies only: with it on, `Disk::problem` and Linux's listing let through the disk
 # image `TEST_IMAGE` names.
+# Unstable public API: it changes with the tests that use it, outside semver.
 test-util = ["dep:hegeltest", "dep:tempfile"]
 
 [target."cfg(windows)".dependencies]

@@ -1,0 +1,12 @@
+{
+  "name": "accounts.sign_in.cancel",
+  "kind": "immediate",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/CancelSignIn"
+  },
+  "result": {
+    "$ref": "#/$defs/Cancelled"
+  }
+}

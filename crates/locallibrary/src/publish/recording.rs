@@ -351,9 +351,9 @@ fn ffmpeg(audio: &Audio, kbps: u32, chapters: &[Chapter], to: &Path, ctx: &Ctx<'
 /// The recording record for an uploaded file (`blob`, as the data server answered it) that plays
 /// for `duration_secs`.
 pub fn record(blob: Value, duration_secs: u64, now: DateTime<Utc>) -> Value {
-    let mut r = json!({ "$type": lexicon::RECORDING, "audio": blob, "createdAt": crate::profile::timestamp(now) });
+    let mut r = json!({ "$type": lexicon::RECORDING, "audioBlob": blob, "createdAt": crate::profile::timestamp(now) });
     if duration_secs >= 1 {
-        r["durationSeconds"] = duration_secs.into();
+        r["duration"] = duration_secs.into();
     }
     r
 }

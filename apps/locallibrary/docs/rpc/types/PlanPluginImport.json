@@ -1,0 +1,36 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "plugin": {
+      "type": "string"
+    },
+    "importer": {
+      "type": "string",
+      "description": "The importer's format."
+    },
+    "file": {
+      "type": "string",
+      "description": "The file to read (absolute), on this computer."
+    },
+    "drive": {
+      "type": "string",
+      "description": "The library or drive whose tracks it's about."
+    },
+    "options": {
+      "description": "As the importer's `options` schema says (`plugins.describe`).",
+      "default": null
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "plugin",
+    "importer",
+    "file",
+    "drive"
+  ]
+}

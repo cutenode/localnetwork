@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "properties": {
+    "path": {
+      "type": "string",
+      "description": "Absolute, below the export's `output`."
+    },
+    "what": {
+      "type": "string",
+      "description": "What it holds, in a few words (`Traktor collection`)."
+    },
+    "bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "description": "Its size, as far as it's known before it's written.",
+      "default": 0
+    }
+  },
+  "required": [
+    "path",
+    "bytes"
+  ],
+  "description": "A file an export writes."
+}

@@ -7,8 +7,7 @@ const PROFILE_KEY = 'self';
 
 /**
  * The URI that names a performer: a DJ's profile, an act's listing in the root's repo (keyed by its space's key, so it
- * names the act whether it's listed or not), an unclaimed DJ's record in the root's repo, or a project in the root's
- * repo.
+ * names the act whether it's listed or not), or an unclaimed DJ's record in the root's repo.
  */
 export function performerUri(rootDid: string, ref: PerformerRef): string {
 	switch (ref.kind) {
@@ -18,15 +17,10 @@ export function performerUri(rootDid: string, ref: PerformerRef): string {
 			return `at://${rootDid}/${COLLECTION.listing}/${ref.skey}`;
 		case 'unclaimed':
 			return `at://${rootDid}/${COLLECTION.performerUnclaimed}/${ref.rkey}`;
-		case 'project':
-			return `at://${rootDid}/${COLLECTION.project}/${ref.rkey}`;
 	}
 }
 
-/**
- * The performer `uri` names, or null when it names none. Acts, unclaimed DJs and projects only count in the root's
- * repo.
- */
+/** The performer `uri` names, or null when it names none. Acts and unclaimed DJs only count in the root's repo. */
 export function parsePerformerUri(rootDid: string, uri: string): PerformerRef | null {
 	const parsed = parsePublicRecordUri(uri);
 
@@ -39,7 +33,5 @@ export function parsePerformerUri(rootDid: string, uri: string): PerformerRef | 
 
 	if (parsed.collection === COLLECTION.listing) return { kind: 'act', skey: parsed.rkey };
 
-	if (parsed.collection === COLLECTION.performerUnclaimed) return { kind: 'unclaimed', rkey: parsed.rkey };
-
-	return parsed.collection === COLLECTION.project ? { kind: 'project', rkey: parsed.rkey } : null;
+	return parsed.collection === COLLECTION.performerUnclaimed ? { kind: 'unclaimed', rkey: parsed.rkey } : null;
 }

@@ -31,13 +31,13 @@ The player's five views and what crosses from one to another. `1` to `5` switch 
 ```mermaid
 flowchart TD
     library["Library<br/>sources (rekordbox's collection, drives),<br/>Browse (all tracks, playlists, categories),<br/>tracks, details, queue"]
-    prepare["Prepare<br/>the jobs that get a drive ready"]
+    prepare["Prepare<br/>a checklist that gets a drive ready, and fixes"]
     drives["Drives<br/>libraries, drives, snapshots, what players recorded"]
     recordings["Recordings<br/>recorded sets and their tracks"]
     publish["localnetwork<br/>the DJ profile's sections that can be published,<br/>Atmosphere account"]
     drives -->|"enter opens a drive, or a<br/>list players recorded"| library
     drives -.->|"enter on a snapshot: a playlist back<br/>onto the open drive, staying here"| library
-    prepare -.->|"enter: a job on the open<br/>drive, staying here"| library
+    prepare -.->|"enter: a step on the open<br/>drive, staying here"| library
     recordings -->|"show in library (in e) goes to a track"| library
     library -->|"go to the playing track (in :),<br/>playing a recording"| recordings
     library -->|"mark playlists to pack"| drives
@@ -72,23 +72,29 @@ Source: [`src/tui/first_run.rs`](../../src/tui/first_run.rs), [`src/tui/app/back
 
 ## Prepare view
 
-The jobs that get a drive ready for a set, one row each, on the drive open in the library. Each runs as the palette runs it.
+A checklist for the drive open in the library: Tonight's steps in the order they're run, then Fix's. Each row is a step of one table (`prepare::STEPS`), says where it stands, and runs as the palette runs it. The Drives view's `e` menu offers the same steps by the same letters.
 
 ```mermaid
 flowchart TD
-    rows["A row per job: check, set prep, sync, pack, pull,<br/>restore, replay, smart playlists, export, eject, refresh"]
-    rows --> off["One that can't run now is dimmed and says why:<br/>no drive open, or another job to wait for"]
-    rows -->|"enter, or the same in e"| run["The job"]
-    run -->|"check, set prep, the smart playlists' rules"| report["Report: the results"]
-    run -->|"pull, sync, replay,<br/>smart apply, eject"| plan["A plan, in the background"]
-    run -->|"pack, restore, smart new"| ask["Pick or Prompt: what, or where"]
+    steps["prepare::STEPS: act, label, letter, group"]
+    steps --> tonight["Tonight: drives, players, save,<br/>sync, pack, check, eject"]
+    steps --> fix["Fix: bring back a playlist,<br/>replay edits, fill the smart playlists, undo"]
+    steps -->|"the same letters"| menus["e here and in Drives"]
+    read["What the player has read: the drives' status,<br/>the latest snapshot, the last check this run"] --> state["Each row's state"]
+    tonight --> state
+    tonight --> off["One that can't run now is dimmed and says why:<br/>not here yet, no drive open, or another job to wait for"]
+    fix --> off
+    tonight -->|"enter, or its letter in e"| run["The step's job"]
+    fix -->|"enter, or its letter in e"| run
+    menus --> run
+    run -->|"check"| report["Report: the results, kept as the check's state"]
+    run -->|"save, sync, replay,<br/>smart apply, undo, eject"| plan["A plan, in the background"]
+    run -->|"pack, bring back"| ask["Pick or Prompt: what, or where"]
     ask --> plan
-    run -->|"export"| file["Prompt: a file on this computer"]
-    run -->|"refresh"| again["The drive read again"]
     plan --> confirm["Confirm: y applies, esc stops"]
 ```
 
-Source: [`src/tui/prepare.rs`](../../src/tui/prepare.rs), [`src/tui/keymap.rs`](../../src/tui/keymap.rs), [`src/tui/palette.rs`](../../src/tui/palette.rs), [`src/tui/drives.rs`](../../src/tui/drives.rs), [`src/tui/mytags.rs`](../../src/tui/mytags.rs), [`src/tui/edits.rs`](../../src/tui/edits.rs), [`src/tui/app/input.rs`](../../src/tui/app/input.rs)
+Source: [`src/tui/prepare.rs`](../../src/tui/prepare.rs), [`src/tui/prepare/state.rs`](../../src/tui/prepare/state.rs), [`src/tui/keymap.rs`](../../src/tui/keymap.rs), [`src/tui/palette.rs`](../../src/tui/palette.rs), [`src/tui/drives.rs`](../../src/tui/drives.rs), [`src/tui/edits.rs`](../../src/tui/edits.rs), [`src/tui/app/input.rs`](../../src/tui/app/input.rs)
 
 ## Panes and dialogs
 
@@ -96,7 +102,7 @@ Where keys go in the Library view, and what takes them first, in the order it's 
 
 ```mermaid
 flowchart TD
-    first["Taken first, in order: the Keys screen, help ?, messages (in :),<br/>the outputs (in :), a dialog, the search box,<br/>picking a playlist"] --> panes["Panes, tab to move: drive list,<br/>Browse (esc in it goes back a level), tracks, queue, details"]
+    first["Taken first, in order: the Keys screen, help ?, messages (in :),<br/>the outputs (in :), a dialog, the search box,<br/>picking a playlist"] --> panes["Panes, tab to move: drive list,<br/>Browse, tracks (esc in either goes back a level<br/>in Browse; it never quits), queue, details"]
     panes -->|"e, or the right mouse<br/>button but on the drive list"| menu["Menu"]
     panes -->|":"| pick["Pick: the palette"]
     panes -->|"&"| jobs["Jobs: what's running"]
@@ -133,7 +139,7 @@ Source: [`src/tui/jobs.rs`](../../src/tui/jobs.rs), [`src/tui/app/input.rs`](../
 
 ## Deck layout
 
-The Library view's two layouts. In the Deck layout the deck has the screen, as on a CDJ: the digits play hot cues (in Browse over it too; an empty pad sets one, `del` and a pad deletes one) and `enter` plays the pick of what mixes in next. Other views keep the deck strip under them.
+The Library view's two layouts. In the Deck layout the deck has the screen, as on a CDJ: the digits play hot cues (in Browse over it too; an empty pad sets one, shift and a pad, or `del` then a pad, deletes one) and `enter` plays the pick of what mixes in next. Other views keep the deck strip under them.
 
 ```mermaid
 stateDiagram-v2
@@ -145,7 +151,7 @@ stateDiagram-v2
     Panes --> Deck: f
     Deck --> Panes: f or esc
     Deck --> Browse: b, or nothing to open at the first read
-    Browse --> Deck: a track played from the list, or esc
+    Browse --> Deck: a track played from the list,<br/>or esc at the top of Browse
     Browse --> Panes: f
 ```
 
@@ -161,6 +167,7 @@ flowchart TD
     workers["Worker threads: one per job"] -->|"Msg"| channel["Channel, read each tick"]
     opener["Track opener thread:<br/>one file at a time"] -->|"Opened, TrackInfo"| channel
     plugins["Threads reading each plugin"] -->|"Notice, Suggested"| channel
+    loader["Plugin loader thread, at start:<br/>then the services turned on"] -->|"PluginsLoaded"| channel
     stderr["stderr capture thread"] -->|"Log"| channel
     channel --> loop
     loop -->|"spawn"| workers
@@ -188,6 +195,7 @@ sequenceDiagram
     L-->>U: Library, tracks shown at once
     U->>B: Check files, index, sets, replay offer (not for the collection)
     U->>B: My Tags and analyzer fields, when shown
+    Note over U,B: Plugins loaded after the drive opened:<br/>its analyzer fields read then (PluginsLoaded)
     B-->>U: Missing: tracks with no audio file
     B-->>U: Indexed: sort ranks, Browse's groups (counted in its menu)
     B-->>U: Sets: the store's sets
@@ -275,7 +283,7 @@ flowchart TD
     library -->|enter| open["Opens its lead clone in the Library view"]
     library -->|e| clones["Sync its clones, check them for a set, eject them"]
     drive -->|enter| browse["Browses the drive"]
-    drive -->|e| work["Pull, check, check all the library's drives, sync, pack,<br/>restore, replay, undo, eject, and what plugins offer for a drive"]
+    drive -->|e| work["Prepare's steps by their letters: players, save, sync, pack,<br/>check, eject, bring back, replay, fill the smart playlists, undo,<br/>then what plugins offer for a drive"]
     none -->|e| select["Says to select one of the drives"]
 ```
 
@@ -369,7 +377,7 @@ flowchart TD
     beat -->|"paused, quantize on"| landBeat["On a beat"]
     beat -->|"quantize off"| asked["So many beats from the playhead"]
     pads -->|"a hot cue saved as a loop"| looping["A loop playing"]
-    pads -->|"empty: set there, or del then a pad: deleted"| saved["Drawn at once; written to the drive, or to<br/>rekordbox's collection's master.db (kept to<br/>write later while rekordbox runs); u takes it back"]
+    pads -->|"empty: set there; shift and a pad,<br/>or del then a pad: deleted"| saved["Drawn at once; written to the drive, or to<br/>rekordbox's collection's master.db (kept to<br/>write later while rekordbox runs); u takes it back"]
     loopKey["l"] -->|"the loop the playhead is in, else 4 beats from<br/>the nearest bar (from the playhead, quantize off)"| looping
     active["Playback reaching a loop<br/>rekordbox marked active"] --> looping
     looping -->|"loop halve or double (in :)"| looping
@@ -409,6 +417,8 @@ stateDiagram-v2
     state "Waiting for the browser" as Waiting
     state "Signing out" as SigningOut
     state "Signed in" as In
+    state "Session ending or ended" as Ending
+    state "Signing in again" as Again
     state "Signed out" as Out
     [*] --> Out
     [*] --> In: an account saved
@@ -416,11 +426,18 @@ stateDiagram-v2
     Out --> Typing: sign in, from the empty library or the palette
     Typing --> Out: esc
     Typing --> Starting: enter
+    In --> Ending: two days left, or past its end
+    Ending --> Again: sign in/out, as the same account by its DID, keeping its scopes
+    Ending --> SigningOut: sign out of @handle, in e or the palette, then yes
+    Again --> Again: sign in/out copies the link
+    Again --> In: the browser came back
+    Again --> Ending: esc, a cancel in the jobs list, or it failed
     Starting --> Waiting: the browser was sent
     Starting --> Out: esc, a cancel in the jobs list, or it failed
+    Waiting --> Waiting: sign in/out copies the link
     Waiting --> In: the browser came back
     Waiting --> Out: esc, a cancel in the jobs list, or it failed
-    In --> SigningOut: sign in/out twice within a few seconds
+    In --> SigningOut: sign in/out, then yes
     SigningOut --> Out: done
     SigningOut --> In: it failed
 ```
@@ -494,7 +511,8 @@ flowchart TD
     prefs --> export["settings export"]
     key["A key changed, on the Keys screen<br/>or by an import"] --> keybinds["keybinds.json, beside tui.json, at once;<br/>never over one that can't be read"]
     keybinds --> export
-    keybinds -->|"signed in, 2 s after the last change"| record["The account's keybinds record"]
+    keybinds -->|"signed in, 2 s after the last change,<br/>unless taken down"| record["The account's keybinds record"]
+    record -->|"take down your published keys"| off["keybinds.unpublished beside it,<br/>until publish your keys"]
 ```
 
 Source: [`src/tui/state.rs`](../../src/tui/state.rs), [`src/tui/app/saved.rs`](../../src/tui/app/saved.rs), [`src/tui/first_run.rs`](../../src/tui/first_run.rs), [`crates/locallibrary/src/store.rs`](../../../../crates/locallibrary/src/store.rs), [`crates/locallibrary/src/settings/transfer.rs`](../../../../crates/locallibrary/src/settings/transfer.rs), [`src/tui/keybinds.rs`](../../src/tui/keybinds.rs), [`crates/locallibrary/src/keybinds.rs`](../../../../crates/locallibrary/src/keybinds.rs)

@@ -1,4 +1,4 @@
-// How many accounts follow a project or a profile, and the asking account's follows of it, if any. An account that wrote
+// How many accounts follow a profile or a listing, and the asking account's follows of it, if any. An account that wrote
 // two follows of one subject counts once, and unfollowing deletes both.
 import type { Output, Params } from 'happyview:lexicons/computer.localnetwork.directory.getFollowStatus';
 import db from 'happyview.db';

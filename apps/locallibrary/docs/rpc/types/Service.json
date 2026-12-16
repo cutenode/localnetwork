@@ -1,0 +1,18 @@
+{
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "What requests name it by, and its setting (`services.<name>`): lowercase letters, digits, `-`\nand `_`, starting with a letter, 64 characters at most, and no other service's."
+    },
+    "title": {
+      "type": "string",
+      "description": "What hosts show it as."
+    }
+  },
+  "required": [
+    "name",
+    "title"
+  ],
+  "description": "Started with `service/start` by a host that stays open (the player, the sidecar, the `watch`\nagent), once the user has turned it on (its plugin's setting `services.<name>`), never by a\ncommand run once."
+}

@@ -9,8 +9,20 @@ export type VenueOption = { space: string; skey: string; name: string; locality?
 /** A venue someone is in, and their role there (owner or booker). */
 export type VenueRole = { name: string; locality: string | null; role: string };
 
-/** The body `/api/venues` answers a search with. */
-export type VenuesResponse = { venues: VenueOption[] };
+/**
+ * An OpenStreetMap place the venue picker offers, by its element in short form (`N123`). Picking one makes it a venue,
+ * filled from OSM.
+ */
+export type OsmPlaceOption = { osm: string; name: string; street?: string; locality?: string; country: string };
+
+/** A venue with no OpenStreetMap place yet, and the places staff's search found that may be it. */
+export type VenuePlaces = { space: string; name: string; locality?: string; country: string; places: OsmPlaceOption[] };
+
+/**
+ * The body `/api/venues` answers a search with: Local Network's venues, then OpenStreetMap places near the city asked
+ * about that aren't venues yet.
+ */
+export type VenuesResponse = { venues: VenueOption[]; places: OsmPlaceOption[] };
 
 /** The body `/api/venues` answers an add with: the venue added, or the one that was already there. */
 export type AddVenueResponse = { venue: VenueOption } | { error: string };

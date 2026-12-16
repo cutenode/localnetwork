@@ -21,7 +21,7 @@ export function showDate(date: string, time = '20:00'): string {
 
 /**
  * The venue's city from the inquiry form's place picker, when it has one. Its coordinates come only with a city picked
- * from the search, so the show can be announced from the booking later without asking again.
+ * from the search.
  */
 function parseLocation(form: FormData): Location | undefined {
 	const city = limit('City', optionalText(form, 'city', 1000), 100);

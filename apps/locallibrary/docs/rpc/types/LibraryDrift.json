@@ -1,0 +1,48 @@
+{
+  "type": "object",
+  "properties": {
+    "only_in_device_library": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TrackRef"
+      },
+      "description": "Tracks only `export.pdb` lists: OneLibrary players don't see them."
+    },
+    "only_in_onelibrary": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TrackRef"
+      },
+      "description": "Tracks only OneLibrary lists: older players don't see them."
+    },
+    "changed_tracks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TrackChange"
+      },
+      "description": "Tracks in both (same file) whose details differ."
+    },
+    "playlists": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Playlists (and folders, ending in `/`) in only one database, or with different contents."
+    },
+    "error": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "OneLibrary couldn't be read, so nothing could be compared."
+    }
+  },
+  "required": [
+    "only_in_device_library",
+    "only_in_onelibrary",
+    "changed_tracks",
+    "playlists",
+    "error"
+  ],
+  "description": "Differences between a drive's two databases. rekordbox exports the same collection to both,\nbut they can drift apart (rekordbox applies some edits to only one of them), and then players\nthat read OneLibrary (CDJ-3000X, OPUS-QUAD...) show a different library from the others."
+}

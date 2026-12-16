@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import type { ActorSuggestion } from '#lib/actors.ts';
 	import { phone } from '#lib/testing/viewports.ts';
 	import HandleInput from './HandleInput.svelte';

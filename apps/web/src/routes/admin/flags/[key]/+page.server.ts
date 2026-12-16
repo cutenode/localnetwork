@@ -1,11 +1,11 @@
 import { error } from '@sveltejs/kit';
 import { UserError } from '#lib/server/core.ts';
-import { flagInput, requireGrant, writePreview } from '#lib/server/forms/flags.ts';
+import { flagInput, requirePermission, writePreview } from '#lib/server/forms/flags.ts';
 import { act } from '#lib/server/http.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url, params }) => {
-	await requireGrant(locals, url, 'flags');
+	await requirePermission(locals, url, 'flags');
 	const flag = await locals.app.flags.flag(params.key);
 
 	if (!flag) error(404, 'There is no flag with that key');
@@ -15,7 +15,7 @@ export const load: PageServerLoad = async ({ locals, url, params }) => {
 
 export const actions: Actions = {
 	save: async ({ locals, url, params, request }) => {
-		const viewer = await requireGrant(locals, url, 'flags');
+		const viewer = await requirePermission(locals, url, 'flags');
 		const form = await request.formData();
 
 		return act(async () => {
@@ -25,7 +25,7 @@ export const actions: Actions = {
 		});
 	},
 	preview: async ({ locals, url, params, request, cookies }) => {
-		const viewer = await requireGrant(locals, url, 'flags');
+		const viewer = await requirePermission(locals, url, 'flags');
 		const state = (await request.formData()).get('state');
 
 		return act(async () => {

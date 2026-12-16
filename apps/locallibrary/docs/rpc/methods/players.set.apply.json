@@ -1,0 +1,21 @@
+{
+  "name": "players.set.apply",
+  "kind": "apply",
+  "pair": "players.set.plan",
+  "operation": "players.set",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/SetPlayers"
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/RememberedPlayers"
+  }
+}

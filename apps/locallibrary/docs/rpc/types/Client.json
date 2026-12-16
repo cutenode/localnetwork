@@ -1,0 +1,35 @@
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "loopback"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "description": "The `http://localhost` development client: nothing to host, but servers show it as a\nlocal app and ask for approval at every sign-in."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "hosted"
+        },
+        "client_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "client_id"
+      ],
+      "description": "A client metadata document at this HTTPS URL (see [`client_metadata`])."
+    }
+  ],
+  "description": "How locallibrary introduces itself to the account's server."
+}

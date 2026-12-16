@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "plugin": {
+      "type": "string"
+    },
+    "command": {
+      "type": "string"
+    },
+    "params": {
+      "description": "As the command's `params` schema says (`plugins.describe`).",
+      "default": null
+    },
+    "context": {
+      "$ref": "#/$defs/PluginContext"
+    }
+  },
+  "required": [
+    "plugin",
+    "command"
+  ]
+}

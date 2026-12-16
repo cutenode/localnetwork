@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "client_id": {
+      "type": "string",
+      "description": "Where the document will be hosted (an https:// URL; default: locallibrary's own,\n[`atmosphere::CLIENT_ID`]).",
+      "default": "https://locallibrary.localnetwork.computer/oauth-client-metadata.json"
+    },
+    "scopes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Scopes to allow besides `atproto` and the publish scopes, which every document allows.",
+      "default": []
+    }
+  }
+}

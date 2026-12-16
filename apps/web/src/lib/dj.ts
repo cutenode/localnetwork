@@ -12,7 +12,7 @@ export type DjProfile = LexiconRead<z.infer<typeof djProfileSchema>, localnetwor
 
 export type DjSet = LexiconRead<z.infer<typeof djSetSchema>, localnetwork.dj.set.Main> & { uri: string };
 
-/** One account's records: what a project page and its press kit show for each of its DJs. */
+/** One account's records: what a DJ's page and press kits show. */
 export type DjActivity = { did: string; handle: string | null; profile: DjProfile | null; sets: DjSet[] };
 
 /** What Overview's locallibrary card says about the viewer's own records. */

@@ -1,0 +1,15 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "rate",
+      "description": "The drive's sustained rate: the bytes take longest."
+    },
+    {
+      "type": "string",
+      "const": "files",
+      "description": "Making files and folders takes longest."
+    }
+  ],
+  "description": "Which of a write's costs is the bigger."
+}

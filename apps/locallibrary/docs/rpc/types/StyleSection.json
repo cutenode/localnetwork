@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "properties": {
+    "source": {
+      "type": "string",
+      "description": "`settings profile` (the store's) or the drive the files were read from."
+    },
+    "values": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/StyleValue"
+      }
+    }
+  },
+  "required": [
+    "source",
+    "values"
+  ]
+}

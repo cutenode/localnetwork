@@ -255,9 +255,17 @@ describe('the commands', () => {
 		});
 	});
 
-	it('ratchet writes the raised floors', () => {
+	it('ratchet writes the raised floors, and names each', () => {
 		floors({ 'crates/a': all(50) });
-		expect(run(['ratchet', 'coverage.json'])).toEqual({ lines: ['wrote tools/coverage/floors.json'], ok: true });
+		expect(run(['ratchet', 'coverage.json'])).toEqual({
+			lines: [
+				'crates/a: lines 50% to 89.8%',
+				'crates/a: functions 50% to 89.8%',
+				'crates/a: regions 50% to 89.8%',
+				'wrote tools/coverage/floors.json'
+			],
+			ok: true
+		});
 		expect(JSON.parse(readFileSync('tools/coverage/floors.json', 'utf8'))).toEqual({
 			$schema: './floors.schema.json',
 			floors: { 'crates/a': all(89.8) }
@@ -266,10 +274,32 @@ describe('the commands', () => {
 
 	it("ratchet of one crate's report leaves the other floors as they were", () => {
 		floors({ 'crates/a': { lines: 50, functions: 95, regions: 50 }, 'crates/b': all(70) });
-		run(['ratchet', 'coverage.json']);
+		expect(run(['ratchet', 'coverage.json']).lines).toEqual([
+			'crates/a: lines 50% to 89.8%',
+			'crates/a: regions 50% to 89.8%',
+			'wrote tools/coverage/floors.json'
+		]);
 		expect(JSON.parse(readFileSync('tools/coverage/floors.json', 'utf8'))).toEqual({
 			$schema: './floors.schema.json',
 			floors: { 'crates/a': { lines: 89.8, functions: 95, regions: 89.8 }, 'crates/b': all(70) }
+		});
+	});
+
+	it('ratchet names the floors it adds for a new crate', () => {
+		floors({});
+		expect(run(['ratchet', 'coverage.json']).lines).toEqual([
+			'crates/a: lines no floor to 89.8%',
+			'crates/a: functions no floor to 89.8%',
+			'crates/a: regions no floor to 89.8%',
+			'wrote tools/coverage/floors.json'
+		]);
+	});
+
+	it('ratchet says when it raised nothing', () => {
+		floors({ 'crates/a': all(95) });
+		expect(run(['ratchet', 'coverage.json'])).toEqual({
+			lines: ['no floor raised', 'wrote tools/coverage/floors.json'],
+			ok: true
 		});
 	});
 

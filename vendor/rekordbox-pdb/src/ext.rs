@@ -54,14 +54,18 @@ const TAG_TRACK_ROW: usize = 16;
 /// id in `category_id` and a large 32-bit id.
 #[derive(Clone, Debug)]
 pub struct Tag {
+    /// The category's or tag's id.
     pub id: u32,
+    /// The name.
     pub name: String,
     /// The category a tag belongs to; 0 for a category.
     pub category_id: u32,
     /// Zero-based display position: within its category for a tag, among the categories for a
     /// category.
     pub position: u32,
+    /// Whether it's a category.
     pub is_category: bool,
+    /// The row's index shift: 0x20 times its slot on the page.
     pub index_shift: u16,
 }
 
@@ -89,6 +93,7 @@ impl Tag {
 pub struct TagTrack {
     /// The track's id in `export.pdb`.
     pub track_id: u32,
+    /// The [`Tag`] id.
     pub tag_id: u32,
 }
 
@@ -103,7 +108,9 @@ impl TagTrack {
 
 /// A parsed `exportExt.pdb` file.
 pub struct ExtDatabase {
+    /// Page size, in bytes.
     pub page_size: u32,
+    /// The header's table directory.
     pub tables: Vec<Table>,
     /// Categories and tags, in file order.
     pub tags: Vec<Tag>,
@@ -113,10 +120,12 @@ pub struct ExtDatabase {
 }
 
 impl ExtDatabase {
+    /// Reads the `exportExt.pdb` at `path`.
     pub fn from_file<P: AsRef<Path>>(path: P) -> Result<ExtDatabase> {
         ExtDatabase::from_bytes(std::fs::read(path)?)
     }
 
+    /// Reads an `exportExt.pdb` from its bytes.
     pub fn from_bytes(data: Vec<u8>) -> Result<ExtDatabase> {
         let (page_size, num_tables) = read_header(&data)?;
         let mut tables = Vec::with_capacity(num_tables);
@@ -263,10 +272,12 @@ pub struct ExtEditor {
 }
 
 impl ExtEditor {
+    /// An editor of the `exportExt.pdb` at `path`.
     pub fn from_file<P: AsRef<Path>>(path: P) -> Result<ExtEditor> {
         ExtEditor::from_bytes(std::fs::read(path)?)
     }
 
+    /// An editor of an `exportExt.pdb`'s bytes.
     pub fn from_bytes(data: Vec<u8>) -> Result<ExtEditor> {
         let db = ExtDatabase::from_bytes(data.clone())?;
         let locs = db.row_locations(ExtTableType::Tags);
@@ -553,6 +564,7 @@ impl ExtEditor {
         Ok(self.editor.to_bytes())
     }
 
+    /// Writes the edited file to `path`.
     pub fn save<P: AsRef<Path>>(&mut self, path: P) -> Result<()> {
         let bytes = self.to_bytes()?;
         std::fs::write(path, bytes)?;

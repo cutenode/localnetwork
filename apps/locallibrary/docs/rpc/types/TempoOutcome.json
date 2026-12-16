@@ -1,0 +1,40 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "correct",
+      "description": "The annotated tempo."
+    },
+    {
+      "type": "string",
+      "const": "double",
+      "description": "The estimate is double the annotated tempo."
+    },
+    {
+      "type": "string",
+      "const": "half",
+      "description": "The estimate is half the annotated tempo."
+    },
+    {
+      "type": "string",
+      "const": "triple",
+      "description": "The estimate is three times the annotated tempo."
+    },
+    {
+      "type": "string",
+      "const": "third",
+      "description": "The estimate is a third of the annotated tempo."
+    },
+    {
+      "type": "string",
+      "const": "other",
+      "description": "Any other tempo."
+    },
+    {
+      "type": "string",
+      "const": "missing",
+      "description": "The analyzer gave no tempo."
+    }
+  ],
+  "description": "A tempo estimate against the annotation, within [`TOLERANCE`] (4%) of the annotation times the\nfactor (Gouyon et al. 2006). Accuracy1 counts [`TempoOutcome::Correct`]; Accuracy2 also counts\nthe double, half, triple and third tempos."
+}

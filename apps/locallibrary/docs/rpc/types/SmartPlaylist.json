@@ -1,0 +1,40 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "path": {
+      "type": "string",
+      "description": "Where the playlist goes on a drive, e.g. `Smart/Peak time`."
+    },
+    "filter": {
+      "type": "string",
+      "description": "See [`crate::query`]."
+    },
+    "sort": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "limit": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint",
+      "minimum": 0
+    },
+    "drives": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "description": "The libraries it's limited to, by a library's id or one of its drives' (any clone of that\ndrive's library takes it, as clones are kept identical); every drive when empty."
+    }
+  },
+  "required": [
+    "path",
+    "filter"
+  ]
+}

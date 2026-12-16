@@ -1,0 +1,15 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "one_library",
+      "description": "`exportLibrary.db`, from `export.pdb`."
+    },
+    {
+      "type": "string",
+      "const": "device_library",
+      "description": "`export.pdb`, from `exportLibrary.db`."
+    }
+  ],
+  "description": "Which database to build."
+}

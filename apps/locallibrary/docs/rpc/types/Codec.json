@@ -1,0 +1,35 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "mp3",
+      "description": "MP3."
+    },
+    {
+      "type": "string",
+      "const": "aac",
+      "description": "AAC."
+    },
+    {
+      "type": "string",
+      "const": "wav",
+      "description": "WAV."
+    },
+    {
+      "type": "string",
+      "const": "aiff",
+      "description": "AIFF."
+    },
+    {
+      "type": "string",
+      "const": "flac",
+      "description": "FLAC."
+    },
+    {
+      "type": "string",
+      "const": "alac",
+      "description": "Apple Lossless."
+    }
+  ],
+  "description": "An audio format players list."
+}

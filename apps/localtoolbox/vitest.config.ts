@@ -50,6 +50,10 @@ const CLASSIC_GLOBALS = {
 };
 
 export default defineConfig({
+	// The tests' own config, for every file they load. The spoken-output helper they share with the web app
+	// (apps/web/src/lib/testing/spoken.ts) would otherwise compile against apps/web's tsconfig, which extends what
+	// SvelteKit generates on install, and CI installs without scripts.
+	tsconfig: resolve(here, 'tsconfig.node.json'),
 	oxc: { exclude: [PAGE_SCRIPTS] },
 	plugins: [
 		{

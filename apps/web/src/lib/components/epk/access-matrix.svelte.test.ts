@@ -1,10 +1,13 @@
 import { page, userEvent } from 'vitest/browser';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { ACCESS_PRESETS } from '#lib/epk.ts';
+import { loadFonts } from '#lib/testing/fonts.ts';
 import AccessMatrix from './AccessMatrix.svelte';
 // The rules per group show through CSS alone, so a pick made before the page hydrates still opens them.
 import '../../../routes/layout.css';
+
+beforeEach(loadFonts);
 
 describe('AccessMatrix', () => {
 	it('offers the common presets, and the rules per group only for your own mix', async () => {

@@ -1,0 +1,33 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "level": {
+      "$ref": "#/$defs/Level"
+    },
+    "kind": {
+      "type": "string",
+      "description": "`truncated`, `unreadable`, `undecodable` or `length_differs` (see [`probe::AudioProblem`])."
+    },
+    "message": {
+      "type": "string",
+      "description": "The `audio` item's message."
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/AudioFinding"
+      }
+    }
+  },
+  "required": [
+    "drive",
+    "level",
+    "kind",
+    "message",
+    "files"
+  ],
+  "description": "Audio files with one kind of problem."
+}

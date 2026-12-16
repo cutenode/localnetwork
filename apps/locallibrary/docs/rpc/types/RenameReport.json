@@ -1,0 +1,28 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "old_name": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "label": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The volume label, when it was changed too."
+    }
+  },
+  "required": [
+    "id",
+    "old_name",
+    "name",
+    "label"
+  ]
+}

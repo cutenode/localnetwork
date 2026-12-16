@@ -110,3 +110,5 @@ so they can be offered upstream.
     without parsing the whole database again.
 27. `file_type_code` (22) moved to loclib-model's `audio`, which keeps rekordbox's one table of
     format codes for OneLibrary too; the editor takes it from there.
+28. The package is `loclib-pdb` (0.1.0), so it can go to crates.io, where `rekordbox-pdb` is
+    upstream's. The library keeps upstream's name, `rekordbox_pdb`.

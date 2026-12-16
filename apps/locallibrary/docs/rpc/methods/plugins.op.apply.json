@@ -1,0 +1,21 @@
+{
+  "name": "plugins.op.apply",
+  "kind": "apply",
+  "pair": "plugins.op.plan",
+  "operation": "plugins.op",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/PlanPluginOp"
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/EditReport"
+  }
+}

@@ -1,5 +1,5 @@
-// Records the index lacks, read straight from their account's own PDS, so DJ stats, a calendar event or the bug report
-// space HappyView hasn't heard of yet still answers, without a backfill. Bluesky profiles aren't among them: the store
+// Records the index lacks, read straight from their account's own PDS, so DJ stats, a calendar event, the bug report
+// space or a plyr.fm track HappyView hasn't heard of yet still answers, without a backfill. Bluesky profiles aren't among them: the store
 // holds every one, and the profile script keeps each as written. The read goes to the PDS with HTTP, never through
 // HappyView's own com.atproto.repo.getRecord, which would index (and keep) everything it reads. Nothing read here is
 // written back, and no record script runs on it: the app reads only the fields it uses. Any failure (a
@@ -11,11 +11,15 @@ import type { recordView } from 'happyview:lexicons/computer.localnetwork.direct
 import { isFetchable } from './fetchable';
 import { type Fields, isArray, isObject, isString } from './records';
 
-/** The collections a read goes through to the PDS for. The queries are public, so they mustn't fetch whatever anyone names. */
+/**
+ * The collections a read goes through to the PDS for. The queries are public, so they mustn't fetch whatever anyone
+ * names. `fm.plyr.track` is the plyr.fm track a set or mix plays, which nothing here indexes.
+ */
 const READ_THROUGH = new Set([
 	'community.lexicon.calendar.event',
 	'app.userinput.space',
-	'computer.localnetwork.dj.profile'
+	'computer.localnetwork.dj.profile',
+	'fm.plyr.track'
 ]);
 
 /** `value` escaped for a URL's query string: everything but letters, digits and -._~ as %XX bytes. */

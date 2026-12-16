@@ -73,6 +73,7 @@ mod reports;
 mod rpc;
 #[cfg(debug_assertions)]
 mod rpc_plugins;
+mod scripting;
 mod sets;
 mod settings_file;
 mod support;
