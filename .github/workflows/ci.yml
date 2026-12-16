@@ -194,6 +194,7 @@ jobs:
               - '.github/actions/budget-base/**'
               # What tools/budgets imports from the rest of tools/.
               - 'tools/{ci-filters,outcome}.ts'
+              - 'tools/pr-meta/{pr-meta,commands,cli}.ts'
               - 'benchmarks/budgets/**'
               # tools/budgets/cli.ts runs on it, as the coverage job's tools do.
               - '.node-version'
@@ -242,6 +243,7 @@ jobs:
               - '.github/actions/apt-packages/**'
               - 'tools/budgets/**'
               - 'tools/{ci-filters,outcome}.ts'
+              - 'tools/pr-meta/{pr-meta,commands,cli}.ts'
               - '.node-version'
               - '.github/workflows/locallibrary-ci.yml'
               - '!fuzz/**'
@@ -331,6 +333,7 @@ jobs:
               - 'tools/{ci-filters,outcome}.ts'
               - 'tools/budgets/*.ts'
               - '!tools/budgets/*.test.ts'
+              - 'tools/pr-meta/{pr-meta,commands,cli}.ts'
               - 'benchmarks/budgets/web.json'
               # scripts/fuzz.ts builds its table with it.
               - 'tools/fuzz/compare.ts'

@@ -2,7 +2,8 @@
 // each README and the pages in its docs/diagrams/. A diagram's truth is the reader's to check against
 // its sources, so each one has to name them. lychee checks that they and the index's headings are
 // there, as it does for every link in the Markdown. mermaid.test.ts parses the blocks. A pull request that changes a source but
-// not its diagram says why the diagram still holds, which `drift` checks on each one in CI:
+// not its diagram says why the diagram still holds, in a Diagrams checked row of its body's table
+// (tools/pr-meta), which `drift` checks on each one in CI:
 //
 //   node tools/readmes/cli.ts drift <base-ref> [<body-file>]
 //
@@ -13,6 +14,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { posix, resolve } from 'node:path';
 import GithubSlugger, { slug } from 'github-slugger';
 import type { Outcome } from '../outcome.ts';
+import { checkedDiagrams } from '../pr-meta/pr-meta.ts';
 
 // GitHub draws a page's diagrams in a light theme and a dark one, so a set colour breaks one of them.
 const STYLED = /^\s*(?:style|classDef|linkStyle)\s|%%\{/m;
@@ -81,20 +83,19 @@ export function diagramsIn(file: string, markdown: string): Diagram[] {
 
 /**
  * The diagrams a pull request that changes the files in `changed` leaves unchecked, each as a line to
- * print: one of its sources changed, its own file didn't, and the pull request's `body` has no line
- * `diagrams-checked: <file>#<heading>: <why>` for it, or `diagrams-checked: <file>: <why>` for its file.
+ * print: one of its sources changed, its own file didn't, and the table in the pull request's `body` has
+ * no Diagrams checked row `<file>#<heading>: <why>` for it, or `<file>: <why>` for its file.
  * Saved story screenshots (`__screenshots__/`) sit beside the code but aren't what a diagram describes, so they never count.
  */
 export function unchecked(diagrams: Diagram[], changed: string[], body: string): string[] {
-	const lines = body.split(/\r?\n/).map((line) => line.trim());
-	const isNamed = (name: string) => lines.some((line) => line.startsWith(`diagrams-checked: ${name}: `));
-	// By heading, which is what a body line names: diagrams under the same one share a line.
+	const named = new Set(checkedDiagrams(body).map(({ name }) => name));
+	// By heading, which is what a row names: diagrams under the same one share a row.
 	const touched = new Map<string, Set<string>>();
 	const code = changed.filter((path) => !path.split('/').includes('__screenshots__'));
 
 	for (const { file, heading, sources } of diagrams) {
 		const name = `${file}#${heading}`;
-		const checked = changed.includes(file) || isNamed(file) || isNamed(name);
+		const checked = changed.includes(file) || named.has(file) || named.has(name);
 
 		for (const source of sources) {
 			const isChanged = code.some((path) => path === source || path.startsWith(`${source}/`));
@@ -106,7 +107,7 @@ export function unchecked(diagrams: Diagram[], changed: string[], body: string):
 	return [...touched].map(([name, sources]) => {
 		const file = name.split('#')[0];
 
-		return `${name}: ${[...sources].join(', ')} changed: update the diagram, or add a line \`diagrams-checked: ${name}: <why>\` (or \`diagrams-checked: ${file}: <why>\` for every diagram in the file) to the pull request's body`;
+		return `${name}: ${[...sources].join(', ')} changed: update the diagram, or add the row \`| Diagrams checked | ${name}: <why> |\` (or \`| Diagrams checked | ${file}: <why> |\` for every diagram in the file) to the table in the pull request's body`;
 	});
 }
 

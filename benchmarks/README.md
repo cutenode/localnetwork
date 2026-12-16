@@ -67,11 +67,12 @@ counts as 1, so a new crate takes `Budget-Raise: deps/locallibrary +1: <why>`.
 Widening an allowance or dropping a metric takes a trailer naming it too (`+0` will do), which the
 `budgets` job checks with `tools/budgets/cli.ts raises`.
 
-A `Budget-Raise: <metric> +<amount>: <why>` line in the pull request's body counts the same as a
-trailer, with no end date: the budget jobs and the merge queue read the body from the API when they
-run. So after a budget-only failure, add the line the failure names to the body and use "Re-run
-failed jobs", which reruns only the budget jobs, with no push. A trailer keeps the raise in the
-history, and a body line keeps it only in the pull request.
+A Budget raise row in the table at the end of the pull request's body (`| Budget raise | <metric>
++<amount>: <why> |`, [CONTRIBUTING](../.github/CONTRIBUTING.md#issues-and-planning)) counts the same
+as a trailer: the budget jobs and the merge queue read the body from the API when they run. So after
+a budget-only failure, add a row with what the failure names and use "Re-run failed jobs", which
+reruns only the budget jobs, with no push. A trailer keeps the raise in the history, and a row keeps
+it only in the pull request.
 
 A pull request's run doesn't measure what an earlier run of it already measured, so an empty
 `Budget-Raise` commit or a rerun after a body edit takes minutes, not a release build. The `budgets`
@@ -89,9 +90,6 @@ The key leaves out the runner's CPU, since a fresh run lands on any runner and i
 on another anyway. So a rerun on the same inputs gets the same numbers back, not a new draw. To
 measure again, delete the entry the run's notice names with `gh cache delete <key>`. The website's
 sizes aren't reused: they come from the build `pnpm test:build` checks either way.
-
-Until 2026-11-30, a `budget-raise: <metric>: <why>` line with no amount still allows any growth, for
-pull requests opened before trailers. From 2026-12-01 only the form with an amount counts.
 
 To run the check yourself, download a run's measurements and its base's:
 
