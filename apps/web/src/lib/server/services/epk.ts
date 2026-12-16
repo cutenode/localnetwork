@@ -196,7 +196,7 @@ export class EpkService {
 		let stored: StoredRecord | null | undefined;
 
 		try {
-			stored = await this.core.readSpaceRecord?.({
+			stored = await this.core.spaceReader?.get({
 				space: epk.space,
 				repo: epk.did,
 				collection: COLLECTION.epkContent,

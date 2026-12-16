@@ -190,8 +190,11 @@ describe('EpkService', () => {
 	it('reads the private part as none when the space host serves it too deep to read', async () => {
 		const epk = await f.publish(DJ);
 		// What the real reader throws for a record nested deeper than 32 levels.
-		f.t.core.readSpaceRecord = async () => {
-			throw new RecordValidationError(COLLECTION.epkContent, TOO_DEEP);
+		f.t.core.spaceReader = {
+			...f.t.core.spaceReader!,
+			get: async () => {
+				throw new RecordValidationError(COLLECTION.epkContent, TOO_DEEP);
+			}
 		};
 
 		expect(await f.t.epks.content(epk)).toBeNull();
@@ -200,8 +203,11 @@ describe('EpkService', () => {
 	it('passes on a failure to read the private part, rather than taking it for missing', async () => {
 		const epk = await f.publish(DJ);
 		const down = new Error('space host unreachable');
-		f.t.core.readSpaceRecord = async () => {
-			throw down;
+		f.t.core.spaceReader = {
+			...f.t.core.spaceReader!,
+			get: async () => {
+				throw down;
+			}
 		};
 
 		await expect(f.t.epks.content(epk)).rejects.toBe(down);

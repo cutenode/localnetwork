@@ -68,19 +68,20 @@ Source: [`src/lib/server/atproto/credentials.ts`](../../src/lib/server/atproto/c
 
 ## Reads outside the sync
 
-What the app reads from a space directly, without going through the local copy.
+What the app reads from a space directly, without going through the local copy. The space reader stores nothing it reads, and a host that's down, refuses, or fails a MAC check fails the read with `SpaceUnavailableError`, never an empty list. No page lists through it yet.
 
 ```mermaid
 flowchart LR
   Reads["Direct space reads"]
-  Reads -- "a press kit's private part" --> R1["getRecord with the root's space<br/>credential, checked against its MAC"]
+  Reads -- "a press kit's private part" --> R1["Space reader: getRecord with the root's<br/>space credential, checked against its MAC"]
+  Reads -- "a collection's records" --> R6["Space reader: listWriters, then each<br/>writer's getRepo, checked as the syncer checks it.<br/>Writers whose account is down are left out"]
   Reads -- "private and draft photos" --> R2["getBlob with the root's<br/>space credential"]
   Reads -- "the root's own records: grants,<br/>people, opening records" --> R3["Root session: listSpaceRecords,<br/>getSpaceRecord"]
   Reads -- "who's in a space" --> R4["Root session: listMembers"]
   Reads -- "planners" --> R5["The person's OAuth session"]
 ```
 
-Source: [`src/lib/server/app.ts`](../../src/lib/server/app.ts), [`src/lib/server/atproto/credentials.ts`](../../src/lib/server/atproto/credentials.ts), [`src/lib/server/services/epk.ts`](../../src/lib/server/services/epk.ts), [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts), [`src/lib/server/services/manager-spaces.ts`](../../src/lib/server/services/manager-spaces.ts), [`src/lib/server/services/planner.ts`](../../src/lib/server/services/planner.ts)
+Source: [`src/lib/server/app.ts`](../../src/lib/server/app.ts), [`src/lib/server/atproto/credentials.ts`](../../src/lib/server/atproto/credentials.ts), [`src/lib/server/sync/space-reader.ts`](../../src/lib/server/sync/space-reader.ts), [`src/lib/server/sync/repo-archive.ts`](../../src/lib/server/sync/repo-archive.ts), [`src/lib/server/services/epk.ts`](../../src/lib/server/services/epk.ts), [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts), [`src/lib/server/services/manager-spaces.ts`](../../src/lib/server/services/manager-spaces.ts), [`src/lib/server/services/planner.ts`](../../src/lib/server/services/planner.ts)
 
 ## Space sync pass
 
