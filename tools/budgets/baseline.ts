@@ -2,10 +2,13 @@
 // run of that commit (a merge queue group's or a push's), or of the nearest commit before it on main's first-parent line that ci.yml's
 // paths filter for the job says is the same, since each group's head becomes main. Loaded only for
 // this command, as it needs the root's dependencies, which the jobs that only check don't install.
+// With <measured-by>, the commit whose scripts measure the head, a base whose scripts count another
+// way has no numbers to compare with, so the job measures it with that commit's (LOC-1530).
 //
-//   node tools/budgets/cli.ts baseline <sha> <filter> <artifact> <dir>
+//   node tools/budgets/cli.ts baseline <sha> <filter> <artifact> <dir> [<measured-by>]
 //       downloads <artifact> into <dir>; prints `found=true` and `from=<commit>`, or `found=false`
-import { execFileSync, spawn } from 'node:child_process';
+//       (and `counted=differently` when <measured-by>'s scripts aren't <sha>'s)
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
 import { filterPaths, selected } from '../ci-filters.ts';
@@ -104,14 +107,29 @@ async function baseline(sha: string, filter: string, artifact: string, dir: stri
 	return { lines: ['found=false'], ok: true };
 }
 
-/** Runs `baseline <sha> <filter> <artifact> <dir>`. */
+// The scripts that count what the budget jobs measure: a change to them moves every count (the
+// getrandom library cachegrind.sh preloads cost --version 28,816 instructions, LOC-1530).
+const COUNTING = ['tools/budgets/*.sh', '.github/actions/release-budgets'];
+
+/** Whether `sha` and `by` have the same counting scripts. */
+function countsAlike(sha: string, by: string): boolean {
+	const { status } = spawnSync('git', ['diff', '--quiet', sha, by, '--', ...COUNTING]);
+
+	if (status !== 0 && status !== 1) throw new Error(`git diff ${sha} ${by} exited with ${String(status)}`);
+
+	return status === 0;
+}
+
+/** Runs `baseline <sha> <filter> <artifact> <dir> [<measured-by>]`. */
 export async function run([command, ...args]: string[]): Promise<Outcome> {
-	if (command !== 'baseline' || args.length !== 4) {
-		return { lines: ['usage: cli.ts baseline <sha> <filter> <artifact> <dir>'], ok: false };
+	if (command !== 'baseline' || args.length < 4 || args.length > 5) {
+		return { lines: ['usage: cli.ts baseline <sha> <filter> <artifact> <dir> [<measured-by>]'], ok: false };
 	}
 
 	// SAFETY: the length is checked just above.
-	const [sha, filter, artifact, dir] = args as [string, string, string, string];
+	const [sha, filter, artifact, dir, by] = args as [string, string, string, string, string | undefined];
+
+	if (by !== undefined && !countsAlike(sha, by)) return { lines: ['found=false', 'counted=differently'], ok: true };
 
 	return baseline(sha, filter, artifact, dir);
 }

@@ -86,7 +86,7 @@ describe('run', () => {
 		'prints its usage for %j',
 		(args) => {
 			expect(run(args)).toEqual({
-				lines: ['usage: cli.ts raises <body-file>... | cli.ts move [--apply] | cli.ts issue'],
+				lines: ['usage: cli.ts raises <body-file>... | cli.ts move [--apply] | cli.ts issue | cli.ts enrich'],
 				ok: false
 			});
 		}
