@@ -1067,7 +1067,7 @@ describe('Local Network on a real atproto spaces network', () => {
 		// The root's credential reads the space's records and one record, checked against the MACs the PDS sends.
 		const { records } = await net.user('lee').client.listSpaceRecords({ space, repo: lee.did });
 		const [inquiry] = records;
-		const reader = net.app.core.spaceReader!;
+		const reader = net.app.core.spaceReader;
 
 		await expect(
 			reader.get({ space, repo: lee.did, collection: inquiry.collection, rkey: inquiry.rkey })

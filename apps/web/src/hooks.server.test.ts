@@ -716,6 +716,7 @@ it("tells the visitor a space is gone or can't be read right now, without loggin
 
 	expect(shown(new SpaceUnavailableError(space, new Error('fetch failed')))).toEqual({
 		status: 503,
+		title: "Can't load this page",
 		message: "This space can't be read right now. Try again in a few minutes.",
 		requestId: 'req-3'
 	});

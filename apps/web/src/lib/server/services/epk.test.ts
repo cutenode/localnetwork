@@ -191,7 +191,7 @@ describe('EpkService', () => {
 		const epk = await f.publish(DJ);
 		// What the real reader throws for a record nested deeper than 32 levels.
 		f.t.core.spaceReader = {
-			...f.t.core.spaceReader!,
+			...f.t.core.spaceReader,
 			get: async () => {
 				throw new RecordValidationError(COLLECTION.epkContent, TOO_DEEP);
 			}
@@ -204,7 +204,7 @@ describe('EpkService', () => {
 		const epk = await f.publish(DJ);
 		const down = new Error('space host unreachable');
 		f.t.core.spaceReader = {
-			...f.t.core.spaceReader!,
+			...f.t.core.spaceReader,
 			get: async () => {
 				throw down;
 			}

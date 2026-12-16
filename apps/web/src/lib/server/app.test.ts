@@ -285,7 +285,7 @@ describe('createApp', () => {
 		const app = await start();
 		const space = app.spaces.staff;
 		const host = await FakeSpaceHost.create(space);
-		const reader = app.core.spaceReader!;
+		const reader = app.core.spaceReader;
 		await host.put(NEON, NOTE, 'a', { $type: NOTE, text: 'hi' });
 		net.kemKeys.set(NEON, host.kemKey(NEON)!);
 

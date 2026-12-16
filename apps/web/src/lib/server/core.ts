@@ -29,7 +29,7 @@ export type Core = {
 	/** Downloads a blob referenced from a space record, using the root's space credential. */
 	fetchSpaceBlob?: (space: string, repoDid: string, cid: string) => Promise<{ bytes: Uint8Array; mimeType: string }>;
 	/** Reads records from a space the root account is a member of, straight from the space, using its credential. */
-	spaceReader?: Pick<SpaceReader, 'list' | 'get'>;
+	spaceReader: Pick<SpaceReader, 'list' | 'get'>;
 	/** Downloads a blob from an account's public repo (at most `maxBytes`). */
 	fetchBlob?: (did: string, cid: string, maxBytes: number) => Promise<{ bytes: Uint8Array; mimeType: string }>;
 };
