@@ -216,9 +216,11 @@ fn dev_given() -> Result<Vec<Vec<PathBuf>>> {
     Ok(given)
 }
 
-/// A plugin locallibrary ships: its manifest, which its build checked.
+/// A plugin locallibrary ships: its manifest, which its build checked. Read on every run, so
+/// without [`Manifest::parse`]'s note of where each key was (a string for every key, kept only to
+/// say where one was wrong or unknown): build.rs refused any that was.
 fn shipped_manifest(json: &str) -> Manifest {
-    Manifest::parse(json).expect("build.rs checked it")
+    serde_json::from_str(json).expect("build.rs checked it")
 }
 
 /// Each plugin given for this run: its manifest file, the manifest, and the program to start it
