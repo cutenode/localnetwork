@@ -137,11 +137,11 @@ export const charts: ListCardProps = {
 	empty: 'Nothing played in that time yet.'
 };
 
-/** The charts' rows with a name in each script the cards draw, and the one before it as its note. */
+/** The charts' rows with a name in each script the cards draw, and the next one as its note. */
 export const rowsInScripts: ListCardProps['rows'] = charts.rows.map((row, i) => ({
 	...row,
 	name: Object.values(scripts)[i],
-	note: Object.values(scripts).at(i - 1) ?? null
+	note: Object.values(scripts)[i + 1]
 }));
 
 /** The Shows page as its card shows it: its next nights. */

@@ -161,6 +161,7 @@ const CARDS: Fixture[] = [
 	['the charts', 'list', () => layoutCard(ListCard, charts)],
 	['the next shows', 'list', () => layoutCard(ListCard, shows)],
 	['the cities with the most DJs', 'list', () => layoutCard(ListCard, djs)],
+	['a list with nothing in it yet', 'list', () => layoutCard(ListCard, { ...shows, rows: [] })],
 	[
 		'a list with long names and places',
 		'list',
