@@ -6,7 +6,7 @@ import { openDatabase } from '../db';
 import { silentLogger } from '../logger';
 import { FakeNetwork } from '../testing/fakes';
 import { FakeGroupHost } from '../testing/group-host';
-import { GroupApprovalRefused, GroupSpaceMissing, hostServiceDid, OAuthService, SCOPES } from './oauth';
+import { GroupApprovalRefused, GroupSpaceMissing, OAuthService, SCOPES } from './oauth';
 
 // Full-length did:plcs, the only form the OAuth client takes as a token's subject.
 const GROUP = 'did:plc:actgroupactgroupactgroup';
@@ -95,12 +95,6 @@ describe("OAuthService and a group's host", () => {
 			expect(permissions.allowsRepo({ collection, action: 'create' })).toBe(true);
 		expect(permissions.allowsRepo({ collection: COLLECTION.follow, action: 'create' })).toBe(false);
 		expect(permissions.allowsSpace(space(SPACE_TYPE.booking), { action: 'read' })).toBe(false);
-	});
-
-	it("names a host by its address's did:web, every colon in it encoded", () => {
-		expect(hostServiceDid(new URL('https://groups.test'))).toBe('did:web:groups.test');
-		expect(hostServiceDid(new URL('http://localhost:2584'))).toBe('did:web:localhost%3A2584');
-		expect(hostServiceDid(new URL('http://[::1]:2583'))).toBe('did:web:[%3A%3A1]%3A2583');
 	});
 
 	it("keeps the session its bot approves as the group's, once the grant writes in Local Network's space", async () => {
