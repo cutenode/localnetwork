@@ -245,7 +245,7 @@ flowchart TD
     pick["undo picks the last change's<br/>backup the drive still holds"] --> changed{"Drive changed since, or audio<br/>gone that no backup left out?"}
     changed -->|"yes, no --force"| refused["Refused"]
     changed -->|"no, or --force"| plan["Plan: files, playlists, history lists<br/>dropped, journal entries taken off,<br/>tracks coming back without audio"]
-    plan --> redo["Once confirmed, back up what it<br/>replaces: putting that back is the redo"]
+    plan --> redo["Once confirmed, back up what it<br/>replaces: putting that back is the redo,<br/>and the undo prints its id"]
     redo --> write["Put the backup back through<br/>the one write routine"]
     write --> journal["Put the backup's journal back"]
     journal --> clones["Copy onto the library's other clones"]
