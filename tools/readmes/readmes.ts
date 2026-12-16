@@ -82,40 +82,66 @@ export function diagramsIn(file: string, markdown: string): Diagram[] {
 }
 
 /**
- * The diagrams a pull request that changes the files in `changed` leaves unchecked, each as a line to
- * print: one of its sources changed, its own file didn't, and the table in the pull request's `body` has
- * no Diagrams checked row `<file>#<heading>: <why>` for it, or `<file>: <why>` for its file.
- * Saved story screenshots (`__screenshots__/`) sit beside the code but aren't what a diagram describes, so they never count.
+ * A diagram, by `<file>#<heading>`, that one of its sources changed in: `updated` when its own file
+ * changed too, `checked` when the table in the pull request's body has a Diagrams checked row for it
+ * (or for its file), and `to check` otherwise.
  */
-export function unchecked(diagrams: Diagram[], changed: string[], body: string): string[] {
+export type Touched = { name: string; sources: string[]; state: 'updated' | 'checked' | 'to check' };
+
+/**
+ * The diagrams a pull request that changes the files in `changed` reaches, by heading, which is what
+ * a row names: diagrams under the same one share it. Saved story screenshots (`__screenshots__/`)
+ * sit beside the code but aren't what a diagram describes, so they never count.
+ */
+export function touched(diagrams: Diagram[], changed: string[], body: string): Touched[] {
 	const named = new Set(checkedDiagrams(body).map(({ name }) => name));
-	// By heading, which is what a row names: diagrams under the same one share a row.
-	const touched = new Map<string, Set<string>>();
+	const found = new Map<string, Touched>();
 	const code = changed.filter((path) => !path.split('/').includes('__screenshots__'));
 
 	for (const { file, heading, sources } of diagrams) {
 		const name = `${file}#${heading}`;
-		const checked = changed.includes(file) || named.has(file) || named.has(name);
+		const isNamed = named.has(file) || named.has(name);
+		const state = changed.includes(file) ? 'updated' : isNamed ? 'checked' : 'to check';
 
 		for (const source of sources) {
 			const isChanged = code.some((path) => path === source || path.startsWith(`${source}/`));
+			const entry = found.get(name) ?? { name, sources: [], state };
 
-			if (isChanged && !checked) touched.set(name, (touched.get(name) ?? new Set()).add(source));
+			if (isChanged && !entry.sources.includes(source))
+				found.set(name, { ...entry, sources: [...entry.sources, source] });
 		}
 	}
 
-	return [...touched].map(([name, sources]) => {
+	return [...found.values()];
+}
+
+/**
+ * The diagrams a pull request that changes the files in `changed` leaves unchecked, each as a line to
+ * print: one of its sources changed, its own file didn't, and the table in the pull request's `body` has
+ * no Diagrams checked row `<file>#<heading>: <why>` for it, or `<file>: <why>` for its file.
+ */
+export const unchecked = (diagrams: Diagram[], changed: string[], body: string): string[] =>
+	touched(diagrams, changed, body).flatMap(({ name, sources, state }) => {
 		const file = name.split('#')[0];
 
-		return `${name}: ${[...sources].join(', ')} changed: update the diagram, or add the row \`| Diagrams checked | ${name}: <why> |\` (or \`| Diagrams checked | ${file}: <why> |\` for every diagram in the file) to the table in the pull request's body`;
+		return state !== 'to check'
+			? []
+			: [
+					`${name}: ${sources.join(', ')} changed: update the diagram, or add the row \`| Diagrams checked | ${name}: <why> |\` (or \`| Diagrams checked | ${file}: <why> |\` for every diagram in the file) to the table in the pull request's body`
+				];
 	});
+
+/** Every app's diagrams, from the files in the working tree. */
+export function appDiagrams(): Diagram[] {
+	const apps = readdirSync('apps', { withFileTypes: true }).filter((entry) => entry.isDirectory());
+	const files = apps.flatMap(({ name }) => diagramFiles(`apps/${name}`).map((file) => `apps/${name}/${file}`));
+
+	return files.flatMap((file) => diagramsIn(file, readFileSync(file, 'utf8')));
 }
 
 /** `unchecked` for every app's diagrams, the changes since `base`, and the body in `bodyFile`, if any. */
 function drift(base: string, bodyFile?: string): string[] {
-	const apps = readdirSync('apps', { withFileTypes: true }).filter((entry) => entry.isDirectory());
-	const files = apps.flatMap(({ name }) => diagramFiles(`apps/${name}`).map((file) => `apps/${name}/${file}`));
-	const diagrams = files.flatMap((file) => diagramsIn(file, readFileSync(file, 'utf8')));
+	const diagrams = appDiagrams();
 	// Without renames, so a source moved away counts as changed under the path a diagram names.
 	const diff = execFileSync('git', ['diff', '--name-only', '--no-renames', '--merge-base', base], { encoding: 'utf8' });
 	const body = bodyFile === undefined ? '' : readFileSync(bodyFile, 'utf8');
