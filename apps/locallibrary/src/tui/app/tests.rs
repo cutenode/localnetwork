@@ -1085,11 +1085,16 @@ fn errors_stay_until_esc_and_every_message_is_kept() {
     let long = format!("{} end", "word ".repeat(30));
     app.toast(long, Level::Info);
     press(&mut app, "/");
+    let toast = app.toast.take();
+    let quiet = super::super::ui::screen(&mut app, 60, 20);
+    app.toast = toast;
     let s = super::super::ui::screen(&mut app, 60, 20);
     let rows: Vec<&str> = s.lines().collect();
     assert!(rows[19].starts_with("  SEARCH  / "), "{s}");
     assert!(rows[17].contains("end") && rows[15].contains("word"), "{s}");
-    assert!(rows[14].starts_with('●'), "the strip stays whole: {s}");
+    // The strip stays whole, three rows up: the rows it had are the message's.
+    let quiet: Vec<&str> = quiet.lines().collect();
+    assert_eq!(rows[12..15], quiet[15..18], "{s}");
 }
 
 #[test]
