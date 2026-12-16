@@ -912,8 +912,8 @@ describe('EventService', () => {
 			expect(await t.events.reconcileCalendarCopies()).toBe(1);
 			expect(await listed(venue.space)).toEqual([uri]);
 
-			// The root's other calendar events: one without a start, one linking no event of its own, one whose night is
-			// long over, and one at no venue naming an event that isn't there.
+			// The root's other calendar events: one without a start, one linking no party, one whose night is long over,
+			// and one at no venue naming an event that isn't there.
 			const page = (key: string) => [
 				{ uri: `${PUBLIC_URL}/party/${parseSpaceUri(party)!.skey}/${key}/x`, name: 'Local Network' }
 			];
@@ -922,7 +922,7 @@ describe('EventService', () => {
 
 			for (const [key, record] of [
 				['3c1', { ...unstarted, uris: page('3c1') }],
-				['3c2', copy],
+				['3c2', { ...copy, uris: [] }],
 				['3c3', { ...copy, startsAt: '2026-11-01T23:00:00+01:00', uris: page('3c3') }],
 				['3c4', { ...copy, locations: [], uris: page('3c4') }]
 			] satisfies [string, JsonRecord][])

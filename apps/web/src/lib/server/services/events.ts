@@ -827,7 +827,6 @@ export class EventService {
 		const copy = copyLinks.safeParse(value).data;
 
 		if (!copy || Date.parse(copy.startsAt) < since) return null;
-		const rkey = rkeyOf(uri);
 
 		// Each link to one of this site's `/<kind>/<key>/...` pages, as the parts of its path after the kind.
 		const pages = (kind: 'party' | 'venue', links: { uri?: string }[]) => {
@@ -836,13 +835,13 @@ export class EventService {
 			return links.flatMap(({ uri: link }) => (link?.startsWith(prefix) ? [link.slice(prefix.length).split('/')] : []));
 		};
 
-		const party = pages('party', copy.uris).find(([, key]) => key === rkey)?.[0];
+		const party = pages('party', copy.uris)[0]?.[0];
 		const at = pages('venue', copy.locations)[0]?.[0];
 
 		if (!party || (venue && at !== parseSpaceUri(venue)?.skey)) return null;
 		const { rootDid } = this.core;
 
-		return spaceRecordUri(sharedSpace(rootDid, 'party', party), rootDid, COLLECTION.event, rkey);
+		return spaceRecordUri(sharedSpace(rootDid, 'party', party), rootDid, COLLECTION.event, rkeyOf(uri));
 	}
 
 	/** The event with its venue and how the venue shows it, which `approvals` says whether the venue confirmed. */
