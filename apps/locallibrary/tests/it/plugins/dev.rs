@@ -469,7 +469,7 @@ fn a_folder_a_plugin_may_upload_from_is_said_where_its_chosen() {
     assert!(r.out.contains(said), "{}", r.out);
     let r = run_given(&env, &uploads, &["--json", "plugin", "list"]);
     let listed: Value = serde_json::from_str(&r.out).unwrap();
-    let echo = listed.as_array().unwrap().iter().find(|p| p["id"] == "echo").unwrap();
+    let echo = listed["result"].as_array().unwrap().iter().find(|p| p["id"] == "echo").unwrap();
     assert_eq!(echo["uploads_from"], json!(["folder"]), "{echo}");
     let folder = env.outside("kept");
     std::fs::create_dir_all(&folder).unwrap();
