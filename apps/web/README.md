@@ -460,7 +460,7 @@ src/lib/server/services/        Performers, requests, staff, bookings, planner, 
 src/lib/server/sync/            Space syncer and record projections
 src/lib/server/token-exchange/  The token exchange for locallibrary plugins, and the services it signs in to
 src/lib/server/tools/           The tools' own hosts, and their guides rendered to HTML
-src/lib/tools/                  The tools: one entry per tool, with its guides bundled from apps/<tool>/
+src/lib/tools/                  The tools: one entry per tool, with its guides bundled from apps/<tool>/, and clips/, the link-preview clips tools/clips makes from the TUI captures
 src/lib/tui/                    locallibrary's terminal widgets as stories, drawn in xterm.js from the bytes in captures/
 src/lib/server/meta.ts          What each public page tells link previews and search engines, returned by its load as `meta`
 src/lib/server/meta-records.ts  The records behind a public page, written into its head as at-tags (`at:canonical`, `at:alternate`, `at:author`)

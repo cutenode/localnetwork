@@ -12,6 +12,9 @@ export type PageImage = {
 	height?: number;
 };
 
+/** A clip a link preview plays (an MP4 encoded as `CLIP_ENCODE` says). */
+export type PageVideo = { url: string; width: number; height: number };
+
 /**
  * What a public page tells link previews and search engines about itself. Its server load returns one and the root
  * layout writes it into the head, so it's in the HTML crawlers read: they run no JavaScript, so nothing streamed or
@@ -25,8 +28,11 @@ export type PageMeta = {
 	description: string;
 	/** The page's canonical address, absolute. */
 	url: string;
-	type: 'website' | 'profile' | 'music.song' | 'music.playlist';
+	/** `video.other` with a `video`, which Discord needs to play it. */
+	type: 'website' | 'profile' | 'music.song' | 'music.playlist' | 'video.other';
 	image?: PageImage;
+	/** A short muted MP4 link previews can play, at an absolute URL, with `image` as its poster. */
+	video?: PageVideo;
 	/** Keeps search engines from listing a page only its managers and staff can see. */
 	noindex?: boolean;
 };

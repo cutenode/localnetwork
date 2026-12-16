@@ -1,6 +1,7 @@
 import { type DjSet, setName, setPlace } from '#lib/dj.ts';
 import { formatShowDate, placeLabel, pluralize, profileHref, setHref } from '#lib/format.ts';
 import { type PageImage, type PageMeta, SITE_NAME } from '#lib/meta.ts';
+import { CLIP_ENCODE } from '#lib/og/clip-encode.ts';
 import { CARD } from '#lib/og/style.ts';
 import { addressOf } from '#lib/places.ts';
 import { bareMbid } from '#lib/supports.ts';
@@ -15,12 +16,15 @@ import { type JsonLdBuilder, jsonLdFor } from './structured-data';
 /** About as much of a description as link previews show; longer ones are cut at a word. */
 const DESCRIPTION_LENGTH = 200;
 
-type MetaInput = Omit<PageMeta, 'url' | 'type' | 'image'> & {
+type MetaInput = Omit<PageMeta, 'url' | 'type' | 'image' | 'video'> & {
 	/** The page's canonical path. */
 	path: string;
+	/** `video.other` when there's a video, `website` when not. */
 	type?: PageMeta['type'];
 	/** A picture on this site, by its path. The site's card when left out. */
 	image?: Omit<PageImage, 'url'> & { path: string };
+	/** A clip on this site, by its path, encoded as `CLIP_ENCODE` says. */
+	video?: string;
 };
 
 /** One of the cards the site draws for link previews (routes/og). */
@@ -37,14 +41,17 @@ const absolute = ({ path, ...picture }: NonNullable<MetaInput['image']>, base: s
 /** A page's metadata, its addresses made absolute against the site's public URL so every page names the same host. */
 export function pageMeta(
 	publicUrl: string,
-	{ path, type = 'website', image = SITE_CARD, description, ...rest }: MetaInput
+	{ path, video, type = video ? 'video.other' : 'website', image = SITE_CARD, description, ...rest }: MetaInput
 ): PageMeta {
 	return {
 		...rest,
 		type,
 		description: clip(description),
 		url: new URL(path, publicUrl).href,
-		image: absolute(image, publicUrl)
+		image: absolute(image, publicUrl),
+		...(video && {
+			video: { url: new URL(video, publicUrl).href, width: CLIP_ENCODE.width, height: CLIP_ENCODE.height }
+		})
 	};
 }
 
