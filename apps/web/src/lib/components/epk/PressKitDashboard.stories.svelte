@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { ACCESS_PRESETS, type EpkConflictView, type EpkDashboard, type EpkDraftView, type EpkView, epkFormDefaults, kitLinks } from '#lib/epk.ts';
 	import { phone } from '#lib/testing/viewports.ts';
 	import DraftStatus from './DraftStatus.svelte';
@@ -74,7 +74,7 @@
 		email: 'bookings@neon-tide.test'
 	};
 
-	const editor = { values, photoBase: null, editHref: '/dashboard/profile' };
+	const editor = { values, photoBase: null, editHref: '/@me?edit' };
 
 	const behind = {
 		...editor,

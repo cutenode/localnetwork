@@ -242,6 +242,9 @@ const BACKFILL = z.object({
 /** A Jetstream commit as HappyView sees it. `record` is null for a delete. */
 export type RecordEvent = { did: string; collection: string; rkey: string; cid: string; record: JsonRecord | null };
 
+/** A record stored as it is, without running its record script. */
+export type SeededRecord = RecordEvent & { record: JsonRecord };
+
 /**
  * An in-process HappyView for unit tests. Everything under test is the real scripts: the HappyView project's
  * TypeScript (happyview/) and the dashboard's record scripts, run in Node so coverage counts them. This stands in for
@@ -351,7 +354,7 @@ export class FakeHappyView {
 	 * Stores records as they are, without running their record script, for tests that need records the script would keep
 	 * unchanged, many of them or often.
 	 */
-	seed(records: { did: string; collection: string; rkey: string; cid: string; record: JsonRecord }[]): Promise<void> {
+	seed(records: SeededRecord[]): Promise<void> {
 		return this.store(records);
 	}
 

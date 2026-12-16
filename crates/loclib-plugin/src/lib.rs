@@ -19,6 +19,7 @@ mod publishing;
 mod reads;
 mod sdk;
 #[cfg(any(test, feature = "test-util"))]
+#[cfg_attr(docsrs, doc(cfg(feature = "test-util")))]
 pub mod test_util;
 mod view;
 mod wait;

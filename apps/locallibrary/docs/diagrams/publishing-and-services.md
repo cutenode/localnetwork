@@ -182,6 +182,7 @@ flowchart LR
     watch["watch --install"] --> login["launchctl, systemctl"]
     writes["Drive writes on macOS, from a terminal"] --> job["launchctl, and sh and cat<br/>to write the copy jobs run"]
     open["Opening a page or file"] --> opener["open, rundll32, xdg-open"]
+    copy["Copying a sign-in link"] --> clip["pbcopy, clip, wl-copy, xclip"]
     pager["Long lists"] --> less["sh running $PAGER, else less"]
 ```
 

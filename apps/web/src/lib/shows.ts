@@ -61,8 +61,11 @@ export function showHours(show: Pick<ShowEvent, 'startsAt' | 'endsAt'>): string 
 
 export const isCancelled = (show: Pick<ShowEvent, 'status'>) => show.status === EVENT_STATUS.cancelled;
 
-/** The announce form filled in from a booking's show details, whose date is the venue's clock stored as UTC. */
-export function bookingValues(show: ShowDetails): ShowFormValues {
+/**
+ * The announce form filled in from a booking's show details, whose date is the venue's clock stored as UTC, and
+ * `point`, the coordinates of the show's city (`CityPoints`), when it has one.
+ */
+export function bookingValues(show: ShowDetails, point: { latE6: number; lngE6: number } | null): ShowFormValues {
 	const place = show.location;
 
 	return {
@@ -74,8 +77,8 @@ export function bookingValues(show: ShowDetails): ShowFormValues {
 		city: place?.city ?? '',
 		region: place?.region ?? '',
 		country: place?.country ?? '',
-		latE6: place?.latE6?.toString() ?? '',
-		lngE6: place?.lngE6?.toString() ?? ''
+		latE6: point?.latE6.toString() ?? '',
+		lngE6: point?.lngE6.toString() ?? ''
 	};
 }
 

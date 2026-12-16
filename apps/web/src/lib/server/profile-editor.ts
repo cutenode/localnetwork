@@ -1,4 +1,5 @@
 import type { EditRole, EditSubject } from '#lib/components/edit/types.ts';
+import type { FindDjsStanding } from '#lib/find-djs.ts';
 import { COLLECTION } from '#lib/nsid.ts';
 import type { AccountView, ProfileView, Viewer } from '#lib/types.ts';
 import { grantsAll, grantsProfile, SCOPES } from './atproto/oauth';
@@ -16,13 +17,20 @@ export type ProfileEditMode = {
 	version: string;
 	/** Their sign-in can't write their profile, which the bar says before they start rather than on Save. */
 	signedOut: boolean;
+	/** The profile has the DJ section, which Find DJs lists, so the edit bar's menu says where they stand there. */
+	listable: boolean;
+	/**
+	 * That standing, loaded with the page only while a DJ edits it, where it also shows without scripts. Otherwise null,
+	 * and the menu asks `/api/find-djs` once it opens, so nobody else's view of the page reads it.
+	 */
+	findDjs: FindDjsStanding | null;
 	editor: Awaited<ReturnType<typeof editorFields>> | null;
 };
 
 /**
  * What a profile page's load adds for the person it's about, who edits it in place: edit mode's context, whether it
- * opened at `?edit` (openEditor), and the fields' values while it did. Profiles live in the person's own repo and are
- * written with their sign-in, so nobody else gets an editor, staff included.
+ * opened at `?edit` (openEditor), and the fields' values and a DJ's Find DJs standing while it did. Profiles live in
+ * the person's own repo and are written with their sign-in, so nobody else gets an editor, staff included.
  */
 export async function profileEditMode(
 	locals: App.Locals,
@@ -45,12 +53,42 @@ export async function profileEditMode(
 		app.accounts.get(viewer.did)
 	]);
 
+	const listable = profile?.record.performer !== undefined;
+
+	const [standing, editor] = editing
+		? await Promise.all([
+				listable ? findDjs(app, viewer) : null,
+				editorFields(app, viewer, profile, signIn?.grantedScope)
+			])
+		: [null, null];
+
 	return {
 		...context,
 		editing,
 		version: profile?.cid ?? '',
 		signedOut: !grantsProfile(signIn?.grantedScope, viewer.did, app.rootDid),
-		editor: editing ? await editorFields(app, viewer, profile, signIn?.grantedScope) : null
+		listable,
+		findDjs: standing,
+		editor
+	};
+}
+
+/** Whether staff list `viewer` in Find DJs, or are looking at their request to be. */
+export async function findDjs(app: App.Locals['app'], viewer: Viewer): Promise<FindDjsStanding> {
+	const [listing, [request]] = await Promise.all([
+		app.djListings.get(viewer.did),
+		app.requests.list({
+			kind: 'list',
+			requester: viewer.did,
+			subject: performerUri(app.core.rootDid, { kind: 'dj', did: viewer.did }),
+			status: 'open',
+			limit: 1
+		})
+	]);
+
+	return {
+		listedAt: listing?.createdAt ?? null,
+		request: request ? { repoDid: request.repoDid, rkey: request.rkey, status: request.status } : null
 	};
 }
 
@@ -61,18 +99,7 @@ async function editorFields(
 	profile: ProfileView | null,
 	grantedScope: string | null | undefined
 ) {
-	const [listing, [listRequest], bluesky] = await Promise.all([
-		app.djListings.get(viewer.did),
-		app.requests.list({
-			kind: 'list',
-			requester: viewer.did,
-			subject: performerUri(app.core.rootDid, { kind: 'dj', did: viewer.did }),
-			status: 'open',
-			limit: 1
-		}),
-		app.profiles.blueskyPrefill(viewer.did)
-	]);
-
+	const bluesky = await app.profiles.blueskyPrefill(viewer.did);
 	// What their profile page shows (see personName).
 	const pronouns = bluesky?.pronouns ?? profile?.record.basics.pronouns ?? '';
 	// The form changes the pronouns on their Bluesky profile once they allow it, and can't make them one.
@@ -86,11 +113,6 @@ async function editorFields(
 		pronouns,
 		pronounsEdit,
 		sectionsOn: sectionsOf(profile?.record),
-		// Whether staff list them in Find DJs, or are looking at their request to be.
-		listing: listing ? { listedAt: listing.createdAt } : null,
-		listRequest: listRequest
-			? { repoDid: listRequest.repoDid, rkey: listRequest.rkey, status: listRequest.status }
-			: null,
 		geocoder: app.geocoder.enabled,
 		// Streamed, so the page shows while HappyView reads their sets.
 		sets: app.sets.published([viewer.did])

@@ -660,12 +660,12 @@ fn the_drives_view_pulls_checks_and_ejects() {
     press(&mut app, "3");
     assert_eq!(app.view, View::Drives);
 
-    // e lists what can be done; pull is the first.
+    // e lists what can be done, in Prepare's order; s saves.
     press(&mut app, "e");
     let Some(Modal::Pick(p)) = &app.modal else { panic!("no menu") };
     assert!(p.title.starts_with("Drive · "));
-    assert!(p.items[0].label.starts_with("save a snapshot"));
-    press(&mut app, "\n");
+    assert!(p.items.iter().any(|i| i.label.starts_with("save a snapshot") && i.detail == "s"));
+    press(&mut app, "s");
     let (op, summary) = confirming(&mut app);
     assert_eq!(op, "pull");
     assert!(summary.contains("starting the library"), "{summary}");
@@ -1994,7 +1994,7 @@ fn the_drive_menu_acts_on_its_own_drive() {
     app.drive_state.select(Some(0));
     press(&mut app, "3e");
     app.drive_state.select(Some(1));
-    press(&mut app, "\n");
+    press(&mut app, "s");
     let (op, _) = confirming(&mut app);
     let Some(Modal::Confirm(c)) = &app.modal else { panic!() };
     assert_eq!((op.as_str(), c.root.as_path()), ("pull", root.as_path()));
@@ -2005,7 +2005,7 @@ fn the_drive_menu_acts_on_its_own_drive() {
     app.drive_state.select(Some(0));
     press(&mut app, "e");
     app.handle_msg(Msg::Drives(vec![b]));
-    press(&mut app, "\n");
+    press(&mut app, "s");
     assert!(app.job.is_none() && app.modal.is_none());
     assert_eq!(last_message(&app), "DEMO isn't plugged in any more");
 }
@@ -2027,7 +2027,7 @@ fn the_drive_menu_and_u_know_their_drive_by_identity() {
     app.drive_state.select(Some(0));
     press(&mut app, "3e");
     app.handle_msg(Msg::Drives(vec![stranger.clone()]));
-    press(&mut app, "\n");
+    press(&mut app, "s");
     assert!(app.job.is_none() && app.modal.is_none());
     assert_eq!(last_message(&app), "DEMO isn't plugged in any more");
 
@@ -2035,7 +2035,7 @@ fn the_drive_menu_and_u_know_their_drive_by_identity() {
     app.handle_msg(Msg::Drives(vec![ours.clone()]));
     press(&mut app, "e");
     app.handle_msg(Msg::Drives(vec![elsewhere.clone()]));
-    press(&mut app, "\n");
+    press(&mut app, "s");
     let (op, _) = confirming(&mut app);
     let Some(Modal::Confirm(c)) = &app.modal else { panic!() };
     assert_eq!((op.as_str(), c.root.as_path()), ("pull", moved.as_path()));

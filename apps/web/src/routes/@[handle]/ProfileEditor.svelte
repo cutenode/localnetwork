@@ -1,6 +1,6 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
-	import { enhance } from '$app/forms';
+	import type { ComponentProps, Snippet } from 'svelte';
+	import { enhance as enhanceForm } from '$app/forms';
 	import PlacePicker from '#lib/components/PlacePicker.svelte';
 	import EditMode from '#lib/components/edit/EditMode.svelte';
 	import InlineText from '#lib/components/edit/InlineText.svelte';
@@ -10,6 +10,7 @@
 	import LinkFields from '#lib/components/form/LinkFields.svelte';
 	import PerformerFields from '#lib/components/form/PerformerFields.svelte';
 	import PromoterFields from '#lib/components/form/PromoterFields.svelte';
+	import { fetchFindDjs, type FindDjsStanding } from '#lib/find-djs.ts';
 	import { requestHref } from '#lib/requests.ts';
 	import type { ProfileEditMode } from '#lib/server/profile-editor.ts';
 	import type { ProfileFormValues } from '#lib/types.ts';
@@ -18,15 +19,20 @@
 	 * A profile page in edit mode, for the person it's about: the page as everyone sees it (`page`, drawn as a signed-out
 	 * visitor sees it while they view it as one), and with `editing` the same layout with each part as its field, every
 	 * one the profile record holds. The sections a profile has on are boxes here, and the fields of one show while its
-	 * box is ticked. Asking to be listed in Find DJs and allowing the form to change Bluesky pronouns are forms of their
-	 * own, outside the page's form, which their controls reach with `form=`.
+	 * box is ticked. A DJ's standing in Find DJs, and their request to be listed there, sit in the edit bar's menu.
+	 * Editing, the page's load brings that standing; viewing, the menu asks for it when it opens. The menu needs
+	 * scripts, so without them the editor shows it in the side column, where `#menu` links land. That request and
+	 * allowing the form to change Bluesky pronouns are forms of their own, outside the page's form, which their controls
+	 * reach with `form=`, and which post without scripts.
 	 */
 	let {
 		edit,
 		name,
 		avatarUrl,
 		form,
-		page
+		page,
+		enhance,
+		fetchStanding = fetchFindDjs
 	}: {
 		edit: Partial<ProfileEditMode>;
 		name: string;
@@ -34,6 +40,10 @@
 		/** The page's action data: a save, or a request to be listed, refused. */
 		form?: Partial<EditRefusal> | null;
 		page: Snippet<[visitor: boolean]>;
+		/** How the page's form is sent: SvelteKit's, unless a story answers for the server. */
+		enhance?: ComponentProps<typeof EditMode>['enhance'];
+		/** Where a DJ's standing comes from while they view the page: `/api/find-djs`, unless a story answers for it. */
+		fetchStanding?: () => Promise<FindDjsStanding>;
 	} = $props();
 
 	const editor = $derived(edit.editor);
@@ -51,10 +61,56 @@
 
 	const listingError = $derived(form && !form.values ? form.error : undefined);
 
+	let fetched: Promise<FindDjsStanding> | undefined;
+
+	/** The standing editing loaded, else the one asked for the first time the menu showed it, asked again after a failure. */
+	const standing = () =>
+		edit.findDjs ??
+		(fetched ??= fetchStanding().catch((cause: unknown) => {
+			fetched = undefined;
+			throw cause;
+		}));
+
 	const labels = { name: 'Name', bio: 'Bio', pronouns: 'Pronouns', city: 'City', region: 'Region', country: 'Country', tagline: 'Tagline', genres: 'Sound' };
 </script>
 
-<EditMode subject={edit.subject} can={edit.can} role={edit.role} editing={edit.editing} version={edit.version ?? ''} signedOut={edit.signedOut} {name} status="listed" {labels} form={refusal}>
+{#snippet findDjsRows(row: Snippet<[title: string, body: Snippet]>, known: FindDjsStanding)}
+	{#if known.listedAt}
+		{#snippet listed()}<span class="text-fg">Listed</span>{/snippet}
+		{@render row('Find DJs', listed)}
+	{:else if known.request}
+		{@const request = known.request}
+		{#snippet asked()}<a class="link" href={requestHref(request)}>See your request</a>{/snippet}
+		{@render row('Find DJs', asked)}
+	{:else}
+		{#snippet unlisted()}<span class="text-muted">Not listed</span>{/snippet}
+		{@render row('Find DJs', unlisted)}
+		<div class="flex flex-col gap-2 pb-1.5">
+			<label class="label" for="listing-message">Note to staff <span class="font-normal text-fg-subtle">(optional)</span></label>
+			<textarea id="listing-message" class="input py-2" name="message" maxlength="2000" rows="2" form="listing-request"></textarea>
+			{#if listingError}<p class="text-small text-critical">{listingError}</p>{/if}
+			<button class="btn-secondary btn-sm self-start" form="listing-request">Ask to be listed</button>
+		</div>
+	{/if}
+{/snippet}
+
+{#snippet findDjs(row: Snippet<[title: string, body: Snippet]>)}
+	{#await standing()}
+		{#snippet checking()}<span class="text-muted">Checking</span>{/snippet}
+		{@render row('Find DJs', checking)}
+	{:then known}
+		{@render findDjsRows(row, known)}
+	{:catch}
+		{#snippet failed()}<span class="text-muted">Couldn't check. Reopen to try again</span>{/snippet}
+		{@render row('Find DJs', failed)}
+	{/await}
+{/snippet}
+
+{#snippet plainRow(title: string, body: Snippet)}
+	<p class="flex items-center justify-between gap-4 text-small"><span class="text-label text-muted">{title}</span>{@render body()}</p>
+{/snippet}
+
+<EditMode subject={edit.subject} can={edit.can} role={edit.role} editing={edit.editing} version={edit.version ?? ''} signedOut={edit.signedOut} {name} status="listed" {labels} form={refusal} menu={edit.listable ? findDjs : undefined} {enhance}>
 	{#snippet children(view)}
 		{#if view.editing && editor}
 			<div class="border-b border-line">
@@ -117,23 +173,14 @@
 				</div>
 
 				<aside class="flex min-w-0 flex-col gap-6">
-					{#if editor.sectionsOn.performer}
-						<section id="listing" aria-labelledby="listing-title" class="card flex flex-col gap-3 p-5">
-							<h2 id="listing-title" class="section-title">Find DJs</h2>
-							{#if editor.listing}
-								<p class="text-small text-muted">Staff list you in Find DJs, so promoters searching there find you.</p>
-							{:else if editor.listRequest}
-								<p class="text-small text-muted">You asked to be listed. <a class="link" href={requestHref(editor.listRequest)}>See your review request</a></p>
-							{:else}
-								<p class="text-small text-muted">Ask staff to list you, so promoters searching Find DJs find you. They look at your profile as it is when they review.</p>
-								<div>
-									<label class="label" for="listing-message">Note to staff <span class="font-normal text-fg-subtle">(optional)</span></label>
-									<textarea id="listing-message" class="input py-2.5" name="message" maxlength="2000" form="listing-request"></textarea>
-								</div>
-								{#if listingError}<p class="text-small text-critical">{listingError}</p>{/if}
-								<button class="btn-secondary self-start" form="listing-request">Ask to be listed</button>
-							{/if}
-						</section>
+					{#if edit.findDjs}
+						<!-- The bar's menu needs scripts, so without them Find DJs is here, and a link to `#menu` lands on it. -->
+						<noscript>
+							<section id="menu" aria-labelledby="find-djs" class="card flex flex-col gap-3 p-5">
+								<h2 id="find-djs" class="section-title">Find DJs</h2>
+								{@render findDjsRows(plainRow, edit.findDjs)}
+							</section>
+						</noscript>
 					{/if}
 					<section aria-labelledby="where" class="card flex flex-col gap-3 p-5">
 						<h2 id="where" class="section-title">Where</h2>
@@ -151,8 +198,6 @@
 	{/snippet}
 </EditMode>
 
-{#if editor}
-	<!-- Outside the page's form, which can't hold another; their controls above join them with `form=`. -->
-	<form id="allow-pronouns" method="POST" action="?/allowPronouns" hidden></form>
-	<form id="listing-request" method="POST" action="?/requestListing" hidden use:enhance></form>
-{/if}
+<!-- Outside the page's form, which can't hold another; their controls above join them with `form=`. -->
+{#if editor}<form id="allow-pronouns" method="POST" action="?/allowPronouns" hidden></form>{/if}
+{#if edit.listable}<form id="listing-request" method="POST" action="?/requestListing" hidden use:enhanceForm></form>{/if}

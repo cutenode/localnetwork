@@ -14,6 +14,7 @@ mod strip;
 
 pub(super) use chrome::*;
 use deck::{draw_deck, end_style};
+pub(super) use drives::standing;
 use drives::*;
 pub(super) use footer::Footer;
 pub(super) use header::Header;
@@ -67,7 +68,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     a.columns.clear();
     (a.drives, a.playlists, a.tracks, a.details, a.matches, a.crate_panel, a.crate_rows, a.menu, a.overview, a.zoom) =
         Default::default();
-    (a.drive_list, a.drive_side, a.history, a.played, a.prepare, a.steps) = Default::default();
+    (a.drive_list, a.drive_side, a.history, a.played, a.prepare, a.steps, a.focus) = Default::default();
     if shell.density == Density::DeckOnly {
         draw_strip(f, app, shell.strip);
         draw_too_small(f, shell.body);
@@ -108,6 +109,11 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     app.areas.hints.extend(footer.hint_areas(shell.footer));
     f.render_widget(&footer, shell.footer);
     let message = footer.room(shell.status());
+    // The cursor goes on the row with focus, or on the view's tab where the view doesn't say which
+    // row that is; not under what's over the view, which has the focus then.
+    let covered = app.modal.is_some() || app.deck.outputs.is_some() || app.keys.is_some() || app.help || app.show_log;
+    let tab = app.areas.tabs.iter().find(|(v, _)| *v == app.view).map(|(_, r)| r.as_position());
+    app.areas.focus = if covered { None } else { app.areas.focus.or(tab) };
     match &app.modal {
         Some(Modal::Menu(_)) => draw_menu(f, app, over),
         Some(Modal::Confirm(_)) => draw_confirm(f, app, over),

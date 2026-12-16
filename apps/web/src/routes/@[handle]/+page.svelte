@@ -69,6 +69,9 @@
 	<div class="container-page mt-6">
 		{#if form.reauth && data.viewer}<SignInAgain did={data.viewer.did} next={page.url.pathname} error={form.error} />{:else}<FormMessage {form} />{/if}
 	</div>
+{:else if data.role && !visitor && page.url.searchParams.get('saved') === 'promoting'}
+	<!-- The save that turned promoting on added a part of the dashboard (savePage's `?saved=`). -->
+	<div class="container-page mt-6"><p class="notice notice-info">Your dashboard has a Promoter section now, starting with <a class="link" href="/dashboard/promoter">Book DJs</a>.</p></div>
 {/if}
 
 <!-- At a glance comes first in the page, so a phone shows it before the tabs; a wide screen puts it atop the side column. -->

@@ -1,8 +1,8 @@
 [package]
 name = "locallibrary"
 description = "Command line interface for locallibrary"
-# Released with dist (archives, installers, Homebrew), not to crates.io: locallibrary-core, the
-# plugins and the vendored rekordbox-pdb it's built from aren't published.
+# Released with dist (archives, installers, Homebrew), not to crates.io: locallibrary-core and the
+# plugins it's built from aren't published.
 publish = false
 version.workspace = true
 edition.workspace = true
@@ -180,7 +180,7 @@ loclib-memcmp = { path = "../../crates/loclib-memcmp" }
 tempfile.workspace = true
 hegeltest.workspace = true
 assert_cmd = "2"
-rekordbox-pdb.workspace = true
+loclib-pdb.workspace = true
 image.workspace = true
 # Builds rekordbox-shaped collection databases (`master.db`) for `collection`'s tests.
 rusqlite.workspace = true

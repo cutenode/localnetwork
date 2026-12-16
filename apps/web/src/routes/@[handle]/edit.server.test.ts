@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { BSKY_PROFILE } from '#lib/nsid.ts';
 import type { ResolvedIdentity } from '#lib/server/atproto/identity.ts';
 import { SCOPES } from '#lib/server/atproto/oauth.ts';
@@ -9,6 +9,7 @@ import { FakeOAuth } from '#lib/server/testing/fake-oauth.ts';
 import { createTestServices, ROOT } from '#lib/server/testing/core.ts';
 import type { Viewer } from '#lib/types.ts';
 import { callRoute, loadRoute } from '#lib/testing/route-event.ts';
+import { GET as findDjsStanding } from '../api/find-djs/+server.ts';
 import { GET } from '../dashboard/profile/+server.ts';
 import type { PageServerData } from './$types';
 import { actions, load } from './+page.server.ts';
@@ -189,10 +190,9 @@ it('starts someone without a profile from their Bluesky one, and asks a session 
 		editor: {
 			values: { name: 'Neon on Bluesky', bio: 'Berlin techno' },
 			sectionsOn: { performer: false, promoter: false },
-			listing: null,
-			listRequest: null,
 			geocoder: false
-		}
+		},
+		findDjs: null
 	});
 	expect(await data.editor?.sets).toEqual([]);
 });
@@ -227,10 +227,9 @@ it('fills the form in from a saved profile, with the request to be listed that i
 		signedOut: false,
 		editor: {
 			values: { name: 'Neon', bio: 'Rolling techno', genres: 'techno' },
-			sectionsOn: { performer: true, promoter: false },
-			listing: null,
-			listRequest: { rkey: request.rkey, status: 'pending' }
-		}
+			sectionsOn: { performer: true, promoter: false }
+		},
+		findDjs: { listedAt: null, request: { rkey: request.rkey, status: 'pending' } }
 	});
 });
 
@@ -326,11 +325,70 @@ it("keeps the form's values and the Bluesky profile when the pronouns are too lo
 	});
 });
 
-it('says when staff list the account in Find DJs', async () => {
+it('reads where a DJ stands with Find DJs only while they edit, and never for a plain view or a visitor', async () => {
 	await savedProfile();
 	const listed = await t.djListings.list(await t.viewer(ADMIN), DJ);
+	const listings = vi.spyOn(t.djListings, 'get');
+	const requests = vi.spyOn(t.requests, 'list');
 
-	expect((await loaded(DJ)).listing).toEqual({ listedAt: listed.createdAt });
+	/** DJ's page at `search` as `viewer`, and how often its load read a listing and a request to be listed. */
+	const reads = async (search: string, viewer: string | null) => {
+		listings.mockClear();
+		requests.mockClear();
+		const data = await opened(DJ, search, viewer);
+		const listRequests = requests.mock.calls.filter(([query]) => query?.kind === 'list').length;
+
+		return { data, listings: listings.mock.calls.length, listRequests };
+	};
+
+	// Every view reads the listing once, for Send inquiry (loadProfilePage); editing reads Find DJs on top.
+	expect(await reads('?edit', DJ)).toMatchObject({
+		data: { listable: true, findDjs: { listedAt: listed.createdAt, request: null } },
+		listings: 2,
+		listRequests: 1
+	});
+	expect(await reads('', DJ)).toMatchObject({ data: { listable: true, findDjs: null }, listings: 1, listRequests: 0 });
+
+	for (const viewer of [ADMIN, null]) {
+		const visit = await reads('', viewer);
+		expect(visit).toMatchObject({ listings: 1, listRequests: 0 });
+		expect(visit.data).not.toHaveProperty('findDjs');
+	}
+
+	const { cid } = (await t.profiles.get(DJ))!;
+	await t.profiles.save(await t.viewer(DJ), { basics: { name: 'Neon' }, avatar: 'keep', swap: cid });
+	expect(await reads('?edit', DJ)).toMatchObject({ data: { listable: false, findDjs: null }, listRequests: 0 });
+});
+
+it("answers the menu's ask for a DJ's own standing with Find DJs, and only for someone signed in", async () => {
+	const profile = await savedProfile();
+
+	const request = await t.requests.submit({
+		actor: await t.viewer(DJ),
+		kind: 'list',
+		listing: { subject: profile.uri, cid: profile.cid }
+	});
+
+	const response = await callRoute(findDjsStanding, { app: app(), viewer: await signedInAs(DJ), url: '/api/find-djs' });
+
+	expect(response.headers.get('cache-control')).toBe('private, no-store');
+	expect(await response.json()).toEqual({
+		listedAt: null,
+		request: { repoDid: request.repoDid, rkey: request.rkey, status: 'pending' }
+	});
+	await expect(callRoute(findDjsStanding, { app: app(), url: '/api/find-djs' })).rejects.toMatchObject({ status: 401 });
+});
+
+it('says a save that turned promoting on added a part of the dashboard, and only that save', async () => {
+	const form = { name: 'Neon', section: 'promoter' };
+
+	await expect(post('save', form)).rejects.toMatchObject({ status: 303, location: '/@neon.test?saved=promoting' });
+
+	const { cid } = (await t.profiles.get(DJ))!;
+	await expect(post('save', { ...form, bio: 'Rolling techno', cid })).rejects.toMatchObject({
+		status: 303,
+		location: '/@neon.test'
+	});
 });
 
 it('saves a new profile, then changes it from the version the form opened on', async () => {

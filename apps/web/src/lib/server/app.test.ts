@@ -36,6 +36,7 @@ const RECORD_SCRIPTS = [
 	COLLECTION.listing,
 	COLLECTION.performerFormerly,
 	COLLECTION.performerUnclaimed,
+	COLLECTION.city,
 	'app.userinput.space',
 	'app.bsky.graph.follow',
 	COLLECTION.follow

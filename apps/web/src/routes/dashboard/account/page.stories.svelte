@@ -1,20 +1,23 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import type { ComponentProps } from 'svelte';
 	import AccountNav from '#lib/components/AccountNav.svelte';
 	import { accountLayout, auditEntry } from '#lib/testing/account.ts';
 	import { request } from '#lib/testing/requests.ts';
-	import type { HeldRecordView } from '#lib/types.ts';
+	import type { HeldRecordView, WebSessionView } from '#lib/types.ts';
 	import { phone } from '#lib/testing/viewports.ts';
 	import Activity from './activity/+page.svelte';
 	import Data from './data/+page.svelte';
 	import Landing from './+page.svelte';
 	import Requests from './requests/+page.svelte';
+	import { page } from '$app/state';
 
 	/** The Account area: a landing list, then a page each for activity, what's held, and review requests. */
 	const { Story } = defineMeta({
 		title: 'Patterns/Account',
-		parameters: { sveltekit_experimental: { state: { page: { url: new URL('https://localnetwork.computer/dashboard/account') } } } }
+		beforeEach() {
+			page.url = new URL('https://localnetwork.computer/dashboard/account');
+		}
 	});
 
 	const loading = new Promise<never>(() => {});
@@ -50,7 +53,11 @@
 
 	const activity = (value: ComponentProps<typeof Activity>['data']['activity']) => ({ ...accountLayout, activity: value });
 
-	const data = (records: ComponentProps<typeof Data>['data']['records']) => ({ ...accountLayout, records });
+	const session = (browser: string | null, hours: number, current = false): WebSessionView => ({ browser, signedInAt: hoursAgo(hours), expiresAt: hoursAgo(hours - 30 * 24), current });
+
+	const sessions = [session('Firefox 133, macOS', 2, true), session('Safari 26, iOS', 200), session(null, 600)];
+
+	const data = (records: ComponentProps<typeof Data>['data']['records']) => ({ ...accountLayout, records, sessions });
 
 	const list = (value: ComponentProps<typeof Requests>['data']['requests']) => ({ ...accountLayout, requests: value });
 </script>

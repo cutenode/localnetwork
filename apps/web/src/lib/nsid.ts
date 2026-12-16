@@ -62,6 +62,8 @@ export const COLLECTION = {
 	performerFormerly: `${NS}.performer.formerly`,
 	/** A DJ a lineup names who has no profile here yet, in the root's public repo. */
 	performerUnclaimed: `${NS}.performer.unclaimed`,
+	/** A city's point for nearby search, keyed by the city, in the root's public repo. */
+	city: `${NS}.city`,
 	/** A real place events happen, written by the root at the key `self` in the venue's space. */
 	venue: `${NS}.venue`,
 	/** Someone a venue doesn't take events, relationships or inquiries from, written by the root into its own public repo. */

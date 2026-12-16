@@ -38,6 +38,7 @@ import { BookingPerformers } from './services/booking-performers';
 import { BookingDetailsService } from './services/booking-details';
 import { BookingService } from './services/bookings';
 import { BugReportService } from './services/bug-reports';
+import { CityPoints } from './services/city-points';
 import { DjService } from './services/dj';
 import { DjListings } from './services/dj-listings';
 import { performerListingSource } from './services/performer-index';
@@ -362,6 +363,7 @@ export async function createApp(options: CreateAppOptions) {
 	const venues = new VenueService(core, sharedSpaces, limits.write, osmPlaces);
 	const venuePlaces = new VenuePlaceSuggestions(core, venues, osmPlaces);
 	const venueRules = new VenueRules(core);
+	const points = new CityPoints(core, indexedRepo);
 
 	const events = new EventService(
 		core,
@@ -371,6 +373,7 @@ export async function createApp(options: CreateAppOptions) {
 		performerRegistry,
 		parties,
 		profiles,
+		points,
 		config.publicUrl
 	);
 
@@ -426,7 +429,8 @@ export async function createApp(options: CreateAppOptions) {
 		db,
 		logger: logger.child({ component: 'geocode' }),
 		provider: config.geocoder,
-		userAgent
+		userAgent,
+		points
 	});
 
 	const backups = config.backup
@@ -539,6 +543,7 @@ export async function createApp(options: CreateAppOptions) {
 		bugReports,
 		sessions,
 		geocoder,
+		points,
 		osmPlaces,
 		actorSearch,
 		limits,

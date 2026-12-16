@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import Card from './Card.svelte';
 	import Monogram from './Monogram.svelte';
 
@@ -7,11 +7,8 @@
 		title: 'Primitives/Card',
 		component: Card,
 		tags: ['autodocs'],
-		argTypes: {
-			tone: { control: 'inline-radio', options: ['card', 'outline', 'well'] },
-			padding: { control: 'inline-radio', options: ['none', 'sm', 'md', 'lg'] },
-			radius: { control: 'inline-radio', options: ['lg', 'xl', '2xl'] }
-		},
+		// The generated control lists the paddings out of order.
+		argTypes: { padding: { control: 'inline-radio', options: ['none', 'sm', 'md', 'lg'] } },
 		args: { tone: 'card', padding: 'lg', radius: '2xl' }
 	});
 </script>

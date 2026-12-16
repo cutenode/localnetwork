@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { parseSpaceUri } from '#lib/server/atproto/spaces.ts';
 import type { VenueView } from '#lib/server/services/venues.ts';
 import { createTestServices } from '#lib/server/testing/core.ts';
+import { BERLIN, givePoint } from '#lib/server/testing/performers.ts';
 import { callRoute, loadRoute } from '#lib/testing/route-event.ts';
 import type { Flags } from '#lib/types.ts';
 import { actions, load } from './+page.server.ts';
@@ -51,8 +52,9 @@ beforeEach(async () => {
 	vi.useFakeTimers({ toFake: ['Date'] });
 	vi.setSystemTime(new Date('2026-11-13T12:00:00Z'));
 	t = await createTestServices({ admins: [ADMIN] });
+	await givePoint(t, BERLIN);
 	party = await t.parties.start(await t.viewer(HOST), {
-		basics: { name: 'Night Shift', location: { city: 'Berlin', country: 'DE', latE6: 52_520_000, lngE6: 13_405_000 } },
+		basics: { name: 'Night Shift', location: BERLIN },
 		avatar: 'keep',
 		publish: true
 	});

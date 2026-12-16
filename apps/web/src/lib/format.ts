@@ -41,6 +41,17 @@ export function profileHref(account: AccountView): string {
 }
 
 /**
+ * Where `url` goes when it's `/@me`, the viewer's own profile, which the server redirects to: their profile with the
+ * query and `#field` kept. The app's own navigation drops the hash when it follows a redirect, so it goes here
+ * instead (`/@me?edit#bio` from onboarding). Null for any other address, or with nobody signed in.
+ */
+export function ownProfileUrl(url: URL, viewer: AccountView | null): string | null {
+	if (url.pathname !== '/@me' || !viewer) return null;
+
+	return `${profileHref(viewer)}${url.search}${url.hash}`;
+}
+
+/**
  * A set's page, from the set's at:// URI: under its DJ's handle when it's known, else their DID, which the page sends
  * on to the handle.
  */

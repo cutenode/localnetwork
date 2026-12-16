@@ -74,7 +74,7 @@ it('sends the DJ to their profile form for mixes, and anyone else who manages th
 
 	expect(await open(DJ, epk.rkey, '?edit')).toMatchObject({
 		editor: { title: 'Clubs' },
-		mixesHref: '/dashboard/profile'
+		mixesHref: '/@me?edit'
 	});
 	expect(await open(CODJ, epk.rkey, '?edit')).toMatchObject({ editor: { title: 'Clubs' }, mixesHref: '/@dj.test' });
 });

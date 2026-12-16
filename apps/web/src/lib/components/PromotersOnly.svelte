@@ -6,5 +6,5 @@
 </script>
 
 <EmptyState {title} body="Turn on I put on shows in your profile, then come back.">
-	<a class="btn-primary" href="/dashboard/profile#section-promoter">Edit your profile</a>
+	<a class="btn-primary" href="/@me?edit#section-promoter">Edit your profile</a>
 </EmptyState>
