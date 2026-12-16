@@ -3,7 +3,7 @@
 	import { expect, within } from 'storybook/test';
 	import { light } from '#lib/testing/light.ts';
 	import { PAGE_META } from '#lib/testing/page-meta.ts';
-	import ShareOnBluesky from './ShareOnBluesky.svelte';
+	import ShareOnBluesky from './ShareOnBluesky.page-only.svelte';
 
 	/** Share on Bluesky, on public event, party, venue, profile, set and mix pages (LOC-1294). */
 	const { Story } = defineMeta({

@@ -462,7 +462,7 @@ src/lib/server/token-exchange/  The token exchange for locallibrary plugins, and
 src/lib/server/tools/           The tools' own hosts, and their guides rendered to HTML
 src/lib/tools/                  The tools: one entry per tool, with its guides bundled from apps/<tool>/
 src/lib/tui/                    locallibrary's terminal widgets as stories, drawn in xterm.js from the bytes in captures/
-src/lib/bluesky-share.ts        Share on Bluesky: which pages get it (their `meta` isn't `noindex`) and the compose intent link it opens
+src/lib/bluesky-share.page-only.ts  Share on Bluesky: which pages get it (their `meta` isn't `noindex`) and the compose intent link it opens
 src/lib/server/meta.ts          What each public page tells link previews and search engines, returned by its load as `meta`
 src/lib/server/meta-records.ts  The records behind a public page, written into its head as at-tags (`at:canonical`, `at:alternate`, `at:author`)
 src/lib/server/structured-data.ts  The schema.org structured data (JSON-LD) a performer, profile, mix or artist page adds to its `meta`

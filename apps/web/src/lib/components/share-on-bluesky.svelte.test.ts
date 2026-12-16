@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { PAGE_META } from '#lib/testing/page-meta.ts';
 import { shareLink } from '#lib/testing/share.ts';
-import ShareOnBluesky from './ShareOnBluesky.svelte';
+import ShareOnBluesky from './ShareOnBluesky.page-only.svelte';
 
 const meta = { ...PAGE_META, title: 'Winter Opening', url: 'https://localnetwork.test/party/3lz/3mw/winter-opening' };
 

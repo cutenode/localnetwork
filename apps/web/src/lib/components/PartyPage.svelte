@@ -12,7 +12,7 @@
 	import { webHref } from '#lib/web-url.ts';
 	import Avatar from './Avatar.svelte';
 	import PlacePicker from './PlacePicker.svelte';
-	import ShareOnBluesky from './ShareOnBluesky.svelte';
+	import ShareOnBluesky from './ShareOnBluesky.page-only.svelte';
 	import AddSlot from './edit/AddSlot.svelte';
 	import EditMode from './edit/EditMode.svelte';
 	import InlineText from './edit/InlineText.svelte';

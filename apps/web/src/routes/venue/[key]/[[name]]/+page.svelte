@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Map as MapIcon, MapPin } from '@lucide/svelte';
 	import DatasetCredit from '#lib/components/DatasetCredit.svelte';
-	import ShareOnBluesky from '#lib/components/ShareOnBluesky.svelte';
+	import ShareOnBluesky from '#lib/components/ShareOnBluesky.page-only.svelte';
 	import Cover from '#lib/cover/Cover.svelte';
 	import { defaultCover } from '#lib/cover/render.ts';
 	import { asShowDate, nightLabel } from '#lib/format.ts';

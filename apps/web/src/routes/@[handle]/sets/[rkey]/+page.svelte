@@ -2,7 +2,7 @@
 	import { ExternalLink } from '@lucide/svelte';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import DjSets from '#lib/components/DjSets.svelte';
-	import ShareOnBluesky from '#lib/components/ShareOnBluesky.svelte';
+	import ShareOnBluesky from '#lib/components/ShareOnBluesky.page-only.svelte';
 	import { setName, setPlace } from '#lib/dj.ts';
 	import { formatShowDate, profileHref } from '#lib/format.ts';
 	import { webHref } from '#lib/web-url.ts';

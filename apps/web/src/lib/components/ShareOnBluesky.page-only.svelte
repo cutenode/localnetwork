@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { siBluesky } from 'simple-icons';
 	import type { ClassValue } from 'svelte/elements';
-	import { composeIntentUrl, isShareable, shareText } from '#lib/bluesky-share.ts';
+	import { composeIntentUrl, isShareable, shareText } from '#lib/bluesky-share.page-only.ts';
 	import type { PageMeta } from '#lib/meta.ts';
 	import Button from '#lib/ui/Button.svelte';
 

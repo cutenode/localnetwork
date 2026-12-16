@@ -8,7 +8,7 @@
 	import ManageLink from '#lib/components/ManageLink.svelte';
 	import PerformerFacts, { performerFacts } from '#lib/components/PerformerFacts.svelte';
 	import ProfileTabs from '#lib/components/ProfileTabs.svelte';
-	import ShareOnBluesky from '#lib/components/ShareOnBluesky.svelte';
+	import ShareOnBluesky from '#lib/components/ShareOnBluesky.page-only.svelte';
 	import SignInAgain from '#lib/components/SignInAgain.svelte';
 	import { accountLabel, placeLabel, profileHref } from '#lib/format.ts';
 	import { LINK_KINDS, labelFor } from '#lib/taxonomy/options.ts';

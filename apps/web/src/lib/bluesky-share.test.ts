@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { composeIntentUrl, isShareable, shareText } from './bluesky-share.ts';
+import { composeIntentUrl, isShareable, shareText } from './bluesky-share.page-only.ts';
 import { PAGE_META } from './testing/page-meta.ts';
 
 const url = 'https://localnetwork.test/party/3lzparty/3mwinter/winter-opening';

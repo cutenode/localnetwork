@@ -13,7 +13,7 @@
 	import { webHref } from '#lib/web-url.ts';
 	import FormMessage from './FormMessage.svelte';
 	import RsvpButtons from './RsvpButtons.svelte';
-	import ShareOnBluesky from './ShareOnBluesky.svelte';
+	import ShareOnBluesky from './ShareOnBluesky.page-only.svelte';
 	import VenuePicker from './VenuePicker.svelte';
 	import EditMode from './edit/EditMode.svelte';
 	import InlineText from './edit/InlineText.svelte';

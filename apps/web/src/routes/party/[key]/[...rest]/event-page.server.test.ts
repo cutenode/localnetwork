@@ -1,6 +1,6 @@
 import { XRPCError } from '@atproto/api';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { composeIntentUrl, isShareable, shareText } from '#lib/bluesky-share.ts';
+import { composeIntentUrl, isShareable, shareText } from '#lib/bluesky-share.page-only.ts';
 import { CALENDAR_RSVP, COLLECTION } from '#lib/nsid.ts';
 import { parseSpaceRecordUri, parseSpaceUri } from '#lib/server/atproto/spaces.ts';
 import { performerUri } from '#lib/server/performer-uri.ts';
