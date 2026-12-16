@@ -35,7 +35,7 @@
 </script>
 
 {#if bands.low.length}
-	<div style="display: flex; width: {WIDTH}px; height: {height}px; margin-top: auto;">
+	<div style={`display: flex; width: ${WIDTH}px; height: ${height}px; margin-top: auto;`}>
 		<Waveform {bands} palette={colors.bands} width={WIDTH} {height} />
 	</div>
 {/if}
