@@ -5,7 +5,7 @@ import type { ArtistSupports, Charts, DjSetView, SupportedArtist, SupportedTrack
 const FERRULE = { name: 'Ferrule', mbid: '2a8e4f60-1c3b-4d7e-9a05-6b1f0c2d3e41' };
 
 const nightBus: SupportedTrack = {
-	id: 'mbid:6f1c2d84-3b9e-4c1a-9d57-0e2b8a4f7c31',
+	key: 'mbid:6f1c2d84-3b9e-4c1a-9d57-0e2b8a4f7c31',
 	title: 'Night Bus',
 	artist: 'Ferrule',
 	artists: [FERRULE],
@@ -15,7 +15,7 @@ const nightBus: SupportedTrack = {
 };
 
 const lowTide: SupportedTrack = {
-	id: 'mbid:0e7a4c19-6d3f-4b82-a1c5-93f2b8e60d17',
+	key: 'mbid:0e7a4c19-6d3f-4b82-a1c5-93f2b8e60d17',
 	title: 'Low Tide (Dub)',
 	artist: 'Ferrule, Ava Lind',
 	artists: [FERRULE, { name: 'Ava Lind' }],
@@ -24,7 +24,7 @@ const lowTide: SupportedTrack = {
 };
 
 const halogen: SupportedTrack = {
-	id: 'isrc:NLA112600087',
+	key: 'isrc:NLA112600087',
 	title: 'Halogen',
 	artist: 'Two Rooms',
 	artists: [{ name: 'Two Rooms' }],
@@ -104,19 +104,8 @@ export const artistSupports: ArtistSupports = {
 		}
 	],
 	djs: {
-		'did:plc:neon': {
-			did: 'did:plc:neon',
-			handle: 'neon.test',
-			projects: [
-				{ slug: 'neon-tide', name: 'Neon Tide' },
-				{ slug: 'saffron-social', name: 'Saffron Social' }
-			]
-		},
-		'did:plc:pirate': {
-			did: 'did:plc:pirate',
-			handle: 'pirate.test',
-			projects: [{ slug: 'pirate-signal', name: 'Pirate Signal' }]
-		},
-		'did:plc:harbour': { did: 'did:plc:harbour', handle: null, projects: [] }
+		'did:plc:neon': { did: 'did:plc:neon', handle: 'neon.test' },
+		'did:plc:pirate': { did: 'did:plc:pirate', handle: 'pirate.test' },
+		'did:plc:harbour': { did: 'did:plc:harbour', handle: null }
 	}
 };

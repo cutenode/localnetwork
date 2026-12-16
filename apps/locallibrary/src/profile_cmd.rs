@@ -122,9 +122,8 @@ enum ProfileCommand {
         #[command(flatten)]
         view: ViewArgs,
     },
-    /// What a public profile would show, as JSON
-    #[command(alias = "doc")]
-    Document {
+    /// What a public profile would show, as JSON (printed, or written with -o)
+    Export {
         #[command(flatten)]
         source: SourceArgs,
         /// Write it to a file
@@ -140,6 +139,15 @@ enum ProfileCommand {
         #[command(flatten)]
         source: SourceArgs,
         /// Show what would be published without publishing
+        #[arg(long)]
+        dry_run: bool,
+        #[command(flatten)]
+        browser: crate::browser::BrowserArgs,
+    },
+    /// Take down the profile you published
+    #[cfg(feature = "account")]
+    Unpublish {
+        /// Show what would be taken down without taking it down
         #[arg(long)]
         dry_run: bool,
         #[command(flatten)]
@@ -235,7 +243,7 @@ pub fn run(args: ProfileArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
             let v = api::profile(store.as_ref(), &source.request(), ctx)?;
             out.emit_paged(&v, |v| render(v, &view));
         }
-        ProfileCommand::Document { source, output, replace } => {
+        ProfileCommand::Export { source, output, replace } => {
             let store = crate::diff_cmd::existing_store(store_path)?;
             let doc = api::profile_document(store.as_ref(), &source.request(), ctx)?;
             match output {
@@ -253,6 +261,10 @@ pub fn run(args: ProfileArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
         #[cfg(feature = "account")]
         ProfileCommand::Publish { source, dry_run, browser } => {
             return crate::publish_cmd::profile_publish(store_path, &source.request(), dry_run, browser, out, ctx);
+        }
+        #[cfg(feature = "account")]
+        ProfileCommand::Unpublish { dry_run, browser } => {
+            return crate::publish_cmd::profile_unpublish(store_path, dry_run, browser, out, ctx);
         }
         ProfileCommand::Sections => {
             let on = crate::diff_cmd::read_or_empty(store_path, ProfilePrefs::load)?.published();
@@ -537,7 +549,7 @@ fn render(v: &ProfileView, view: &ViewArgs) {
     }
     say!();
     crate::output::hint(
-        "`locallibrary profile document` shows exactly what a public profile would show · `profile sections` lists what each reveals",
+        "`locallibrary profile export` shows exactly what a public profile would show · `profile sections` lists what each reveals",
     );
 }
 

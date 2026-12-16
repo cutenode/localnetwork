@@ -1,0 +1,49 @@
+{
+	"$schema": "../../crates/loclib-plugin/manifest.schema.json",
+	"id": "youtube",
+	"name": "YouTube",
+	"version": "0.1.0",
+	"protocol": "^0.3",
+	"capabilities": [
+		{
+			"capability": "net:www.googleapis.com",
+			"reason": "It sends a set's video, title and tracklist to YouTube's upload API."
+		}
+	],
+	"contributes": {
+		"destinations": [
+			{
+				"name": "video",
+				"title": "A video on YouTube",
+				"kind": "set"
+			}
+		],
+		"settings": [
+			{
+				"key": "privacy",
+				"title": "Who can watch a set's video",
+				"type": "enum",
+				"choices": [
+					"private",
+					"unlisted",
+					"public"
+				],
+				"default": "unlisted"
+			},
+			{
+				"key": "picture",
+				"title": "Picture shown in a set's video (else a black frame)",
+				"type": "file"
+			}
+		]
+	},
+	"accounts": [
+		{
+			"type": "google",
+			"scopes": [
+				"youtube-upload"
+			],
+			"reason": "It uploads each set you publish to YouTube as a video on your channel."
+		}
+	]
+}

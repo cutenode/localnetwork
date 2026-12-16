@@ -1,10 +1,10 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { clock, colors } from '#lib/mix/report.ts';
 	import { sampleReport } from '#lib/mix/sample.ts';
 	import { locallibrary } from '#lib/tools/locallibrary.ts';
 	import { localtoolbox } from '#lib/tools/localtoolbox.ts';
-	import type { ShowRecord } from '#lib/types.ts';
+	import type { ShowEvent, ShowRecord } from '#lib/types.ts';
 	import Button from './Button.svelte';
 	import Card from './Card.svelte';
 	import { onColour } from './contrast.ts';
@@ -61,35 +61,39 @@
 
 	const phrases = [2, 3, 4, 2, 3, 4, 2, 3, 4, 2].map((grow, i) => ({ grow, color: [colors.phrases.intro, colors.phrases.up, colors.phrases.chorus, colors.phrases.down][i % 4] }));
 
-	const project = (rkey: string) => `at://did:plc:root/computer.localnetwork.project/${rkey}`;
+	/** A DJ's performer URI, their profile, by the name their handle is made from. */
+	const dj = (name: string) => `at://did:plc:${name.replace(/-/g, '')}/computer.localnetwork.profile/self`;
 
 	const event = (rkey: string) => ({ uri: `at://did:plc:neon/community.lexicon.calendar.event/${rkey}`, cid: 'bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm' });
 
-	/** Upcoming shows as their computer.localnetwork.show records, with the name each project's card shows. */
-	const shows: { name: string; slug: string; record: ShowRecord }[] = [
+	/** Upcoming shows: each computer.localnetwork.show record, the calendar event it points at, and the name each DJ's card shows. */
+	const shows: { name: string; slug: string; record: ShowRecord; event: ShowEvent }[] = [
 		{
 			name: 'Neon Tide',
 			slug: 'neon-tide',
-			record: { project: project('neon-tide'), event: event('3m2tidal'), name: 'Tidal Hours', startsAt: '2026-10-16T23:00:00+02:00', endsAt: '2026-10-17T06:00:00+02:00', venue: 'Halle Nord', location: { city: 'Berlin', region: 'Berlin', country: 'DE', latE6: 52536000, lngE6: 13370000 }, tickets: 'https://tickets.example/tidal-hours', createdAt: '2026-10-01T12:00:00Z' }
+			record: { performer: dj('neon-tide'), event: event('3m2tidal'), createdAt: '2026-10-01T12:00:00Z' },
+			event: { name: 'Tidal Hours', startsAt: '2026-10-16T23:00:00+02:00', endsAt: '2026-10-17T06:00:00+02:00', venue: 'Halle Nord', location: { city: 'Berlin', region: 'Berlin', country: 'DE', latE6: 52536000, lngE6: 13370000 }, tickets: 'https://tickets.example/tidal-hours' }
 		},
 		{
 			name: 'Saffron Social',
 			slug: 'saffron-social',
-			record: { project: project('saffron-social'), event: event('3m2roof'), name: 'Saffron Social on the roof', startsAt: '2026-10-17T15:00:00+02:00', endsAt: '2026-10-17T22:00:00+02:00', venue: 'Klunkerkranich', location: { city: 'Berlin', region: 'Berlin', country: 'DE', latE6: 52481300, lngE6: 13432200 }, createdAt: '2026-10-02T12:00:00Z' }
+			record: { performer: dj('saffron-social'), event: event('3m2roof'), createdAt: '2026-10-02T12:00:00Z' },
+			event: { name: 'Saffron Social on the roof', startsAt: '2026-10-17T15:00:00+02:00', endsAt: '2026-10-17T22:00:00+02:00', venue: 'Klunkerkranich', location: { city: 'Berlin', region: 'Berlin', country: 'DE', latE6: 52481300, lngE6: 13432200 } }
 		},
 		{
 			name: 'Lowkey Lagos',
 			slug: 'lowkey-lagos',
-			record: { project: project('lowkey-lagos'), event: event('3m2arches'), name: 'Lowkey Lagos presents', startsAt: '2026-10-17T22:00:00+01:00', endsAt: '2026-10-18T04:00:00+01:00', venue: 'Arches Yard', location: { city: 'London', country: 'GB' }, createdAt: '2026-10-03T12:00:00Z' }
+			record: { performer: dj('lowkey-lagos'), event: event('3m2arches'), createdAt: '2026-10-03T12:00:00Z' },
+			event: { name: 'Lowkey Lagos presents', startsAt: '2026-10-17T22:00:00+01:00', endsAt: '2026-10-18T04:00:00+01:00', venue: 'Arches Yard', location: { city: 'London', country: 'GB' } }
 		}
 	];
 
 	/** The venue's clock: a show's times carry its UTC offset, so their first characters read as local time. */
-	const hours = (record: ShowRecord) => (record.endsAt ? `${record.startsAt.slice(11, 16)} to ${record.endsAt.slice(11, 16)}` : `${record.startsAt.slice(11, 16)} till late`);
+	const hours = (night: ShowEvent) => (night.endsAt ? `${night.startsAt.slice(11, 16)} to ${night.endsAt.slice(11, 16)}` : `${night.startsAt.slice(11, 16)} till late`);
 
 	const record = JSON.stringify(shows[0].record, null, 2);
 
-	/** The matcher's factors and weights, in the order the match page lists them (matchProjects.ts). */
+	/** The matcher's factors and weights, in the order the match page lists them (matchPerformers.ts). */
 	const factors = [
 		['sound', 40],
 		['distance', 25],
@@ -134,10 +138,10 @@
 	</div>
 {/snippet}
 
-<!-- A product shot under the hero: a project page with its latest mix. The live hero has the search form instead. -->
+<!-- A product shot under the hero: a DJ's profile with their latest mix. The live hero has the search form instead. -->
 <Story name="Hero preview" asChild>
 	<Section labelledby="preview-title">
-		<h2 id="preview-title" class="sr-only">A project page</h2>
+		<h2 id="preview-title" class="sr-only">A DJ's profile</h2>
 		<div class="flex flex-wrap">
 			<div class="flex min-w-0 flex-[1_1_20rem] flex-col gap-4 border-line p-5 sm:border-r sm:p-7">
 				<div class="flex items-center gap-3.5"><Monogram name="Neon Tide" size="xl" /><div><p class="text-heading">Neon Tide</p><p class="text-small text-muted">Solo DJ · Berlin, DE · since 2014</p></div></div>
@@ -148,7 +152,7 @@
 					<dt class="text-fg-subtle">Rooms</dt><dd class="font-mono text-label">150–1,500 cap</dd>
 					<dt class="text-fg-subtle">Next</dt><dd>Tidal Hours, Fri 16 Oct, Halle Nord</dd>
 				</dl>
-				<div class="mt-auto flex gap-2 max-sm:hidden"><Button size="sm" href="/dashboard/bookings/new?project=neon-tide">Send inquiry</Button><Button size="sm" variant="secondary">Save</Button></div>
+				<div class="mt-auto flex gap-2 max-sm:hidden"><Button size="sm" href="/dashboard/bookings/new?performer={encodeURIComponent(dj('neon-tide'))}">Send inquiry</Button><Button size="sm" variant="secondary">Save</Button></div>
 			</div>
 			<div class="flex min-w-0 flex-[2_1_30rem] flex-col gap-3.5 border-line p-5 max-sm:border-t sm:p-7">
 				<div class="flex flex-wrap items-baseline justify-between gap-2"><span class="font-semibold">{mix.mix.title}</span><span class="font-mono text-caption text-fg-subtle">{mix.plays.length} tracks · {clock(duration)} · 124–128 BPM</span></div>
@@ -159,7 +163,7 @@
 	</Section>
 </Story>
 
-<!-- A mix report on the homepage: waveform, tracklist, key moves and tempo. Mixes show on project pages today, but the homepage has no mix section. -->
+<!-- A mix report on the homepage: waveform, tracklist, key moves and tempo. Mixes show on profiles today, but the homepage has no mix section. -->
 <Story name="Mixes" asChild>
 	<Section tone="sunken" labelledby="mixes-title">
 		<div class="flex flex-col gap-8 sm:gap-12">
@@ -211,7 +215,7 @@
 	</Section>
 </Story>
 
-<!-- Upcoming shows on the homepage, from computer.localnetwork.show records. They're listed at /shows today, but not on the homepage. -->
+<!-- Upcoming shows on the homepage, from computer.localnetwork.show records and their calendar events. They're listed at /shows today, but not on the homepage. -->
 <Story name="Shows" asChild>
 	<Section labelledby="shows-title">
 		<div class="flex flex-wrap gap-8 sm:gap-14">
@@ -226,18 +230,18 @@
 					<a href="/shows" class="text-small font-semibold text-accent no-underline">All shows →</a>
 				</div>
 				<ol class="flex flex-col gap-2.5">
-					{#each shows as show (show.record.name)}
+					{#each shows as show (show.event.name)}
 						<Card as="li" padding="sm" class="flex items-start gap-x-4 sm:flex-wrap sm:items-center sm:gap-x-5 sm:gap-y-3">
-							<DateBlock date={show.record.startsAt.slice(0, 10)} />
+							<DateBlock date={show.event.startsAt.slice(0, 10)} />
 							<div class="flex min-w-0 flex-[1_1_14rem] flex-col gap-2">
 								<div>
-									<p class="text-lede font-semibold">{show.record.name}</p>
-									<p class="text-small text-muted">{show.record.venue}, {show.record.location.city} · {hours(show.record)}</p>
+									<p class="text-lede font-semibold">{show.event.name}</p>
+									<p class="text-small text-muted">{show.event.venue}, {show.event.location.city} · {hours(show.event)}</p>
 								</div>
-								<p class="flex items-center gap-2.5 text-small"><Monogram name={show.name} size="sm" /><a href="/projects/{show.slug}" class="no-underline">{show.name}</a></p>
-								<a href="/dashboard/bookings/new?project={show.slug}" class="text-small font-semibold text-accent no-underline sm:hidden">Book {show.name} →</a>
+								<p class="flex items-center gap-2.5 text-small"><Monogram name={show.name} size="sm" /><a href="/@{show.slug}.test" class="no-underline">{show.name}</a></p>
+								<a href="/dashboard/bookings/new?performer={encodeURIComponent(show.record.performer)}" class="text-small font-semibold text-accent no-underline sm:hidden">Book {show.name} →</a>
 							</div>
-							<Button size="sm" variant="secondary" href="/dashboard/bookings/new?project={show.slug}" class="ml-auto max-sm:hidden">Book {show.name}</Button>
+							<Button size="sm" variant="secondary" href="/dashboard/bookings/new?performer={encodeURIComponent(show.record.performer)}" class="ml-auto max-sm:hidden">Book {show.name}</Button>
 						</Card>
 					{/each}
 				</ol>
@@ -264,7 +268,7 @@
 				<ol class="flex min-w-0 flex-[2_1_34rem] flex-col gap-3">
 					{#each matches as match (match.name)}
 						<Card as="li" padding="md" radius="2xl" class="flex flex-wrap items-center gap-x-7 gap-y-3 max-sm:p-4">
-							<div class="flex min-w-0 flex-[1_1_14rem] items-center gap-3"><Monogram name={match.name} /><div><a href="/projects/{match.slug}" class="text-emphasis no-underline">{match.name}</a><p class="text-label text-muted">{match.why}</p></div></div>
+							<div class="flex min-w-0 flex-[1_1_14rem] items-center gap-3"><Monogram name={match.name} /><div><a href="/@{match.slug}.test" class="text-emphasis no-underline">{match.name}</a><p class="text-label text-muted">{match.why}</p></div></div>
 							<p class="flex w-full items-center gap-2.5 font-mono text-caption text-fg-subtle sm:hidden"><span class="h-1.5 flex-1 overflow-hidden rounded-full bg-line"><span class="block h-full bg-track-aqua" style:width="{fit(match.bars)}%"></span></span>{fit(match.bars)} fit</p>
 							<dl class="grid min-w-0 flex-[1_1_17rem] grid-cols-[3.75rem_minmax(0,1fr)_3.75rem_minmax(0,1fr)] items-center gap-x-2.5 gap-y-1.5 font-mono text-caption text-fg-subtle max-sm:hidden">
 								{#each factors as [factor], i (factor)}<dt>{factor}</dt><dd class="h-1.5 overflow-hidden rounded-full bg-line"><span class="sr-only">{match.bars[i]} of 100</span><span aria-hidden="true" class="block h-full bg-track-aqua" style:width="{match.bars[i]}%"></span></dd>{/each}

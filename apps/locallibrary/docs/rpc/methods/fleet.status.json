@@ -1,0 +1,12 @@
+{
+  "name": "fleet.status",
+  "kind": "read",
+  "long_running": true,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/FleetRequest"
+  },
+  "result": {
+    "$ref": "#/$defs/FleetStatus"
+  }
+}

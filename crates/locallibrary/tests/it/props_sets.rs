@@ -111,12 +111,15 @@ const DATES: &[(&str, Option<Ymd>)] = &[
     ("3 Oct", None),
     ("2026-02-30", None),
 ];
-/// Who a set was played with, as given, and who that is (`None`: no one, a blank).
-const PARTNERS: &[(&str, Option<(&str, bool)>)] = &[
-    ("Someone", Some(("Someone", false))),
-    (" did:plc:abc ", Some(("did:plc:abc", true))),
+/// A partner's name and any DID.
+type Who = (&'static str, Option<&'static str>);
+/// Who a set was played with, as given, and who that is, their name and any DID (`None`: no one,
+/// a blank).
+const PARTNERS: &[(&str, Option<Who>)] = &[
+    ("Someone", Some(("Someone", None))),
+    (" Sam = did:plc:abc ", Some(("Sam", Some("did:plc:abc")))),
     (" ", None),
-    ("B2B", Some(("B2B", false))),
+    ("B2B", Some(("B2B", None))),
 ];
 
 /// Details for a set, and what each should do to it (`None`: left out).
@@ -176,7 +179,7 @@ fn details(tc: &TestCase) -> Details {
         with: with.map(|w| {
             w.iter()
                 .filter_map(|(_, p)| *p)
-                .map(|(name, did)| Partner { name: name.into(), did: did.then(|| name.into()) })
+                .map(|(name, did)| Partner { name: name.into(), did: did.map(String::from) })
                 .collect()
         }),
     }
@@ -521,7 +524,8 @@ impl SetsMachine {
         assert_eq!(neither.unwrap_err().code(), "invalid");
     }
 
-    /// Listings show the sets the filter keeps, newest first; a day that isn't one is refused.
+    /// Listings show the sets the filter keeps, newest first; a day that isn't one is refused, with
+    /// no store too (where every other listing is empty).
     #[rule(weight = 2)]
     fn list(&mut self, tc: TestCase) {
         let venue = tc.draw(gs::sampled_from(vec![None, Some("warehouse"), Some("THE ware"), Some("nts")]));
@@ -541,14 +545,17 @@ impl SetsMachine {
             since: since.map(|(text, _)| text.into()),
             until: until.map(|(text, _)| text.into()),
         };
-        let got = api::sets_list(&self.desk.store, &req);
+        let got = api::sets_list(Some(&self.desk.store), &req);
+        let without = api::sets_list(None, &req);
         let (Some(since), Some(until)) = (
             since.map_or(Some(None), |(_, d)| d.map(|d| Some(d.0))),
             until.map_or(Some(None), |(_, d)| d.map(|d| Some(d.1))),
         ) else {
             assert_eq!(got.unwrap_err().code(), "invalid");
+            assert_eq!(without.unwrap_err().code(), "invalid", "no store");
             return;
         };
+        assert_eq!(without.unwrap(), [], "no store");
         let has = |field: &Option<String>, wanted: Option<&str>, whole: bool| {
             wanted.is_none_or(|w| {
                 let (f, w) = (field.as_deref().unwrap_or_default().to_lowercase(), w.to_lowercase());
@@ -564,7 +571,7 @@ impl SetsMachine {
     }
 
     /// A track is found at every place it has in the sets, newest set first; a blank query is
-    /// refused.
+    /// refused, with no store too (where every other query finds nothing).
     #[rule(weight = 2)]
     fn plays(&mut self, tc: TestCase) {
         let query = tc.draw(gs::sampled_from(vec![
@@ -577,12 +584,16 @@ impl SetsMachine {
             " ",
             "nothing",
         ]));
-        let got = api::track_plays(&self.desk.store, &TrackPlaysQuery { track: query.into() });
+        let req = TrackPlaysQuery { track: query.into() };
+        let got = api::track_plays(Some(&self.desk.store), &req);
+        let without = api::track_plays(None, &req);
         let needle = query.trim().to_lowercase();
         if needle.is_empty() {
             assert_eq!(got.unwrap_err().code(), "invalid");
+            assert_eq!(without.unwrap_err().code(), "invalid", "no store");
             return;
         }
+        assert_eq!(without.unwrap(), [], "no store");
         let want: Vec<(String, usize, String)> = newest_first(&self.sets)
             .into_iter()
             .flat_map(|s| {

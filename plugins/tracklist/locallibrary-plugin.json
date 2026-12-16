@@ -1,0 +1,115 @@
+{
+	"$schema": "../../crates/loclib-plugin/manifest.schema.json",
+	"id": "tracklist",
+	"name": "Tracklists and rekordbox XML",
+	"version": "0.1.0",
+	"protocol": "^0.3",
+	"capabilities": [
+		{
+			"capability": "library:read",
+			"reason": "It reads the playlists it fills and writes out."
+		},
+		{
+			"capability": "library:plan",
+			"reason": "It plans playlists from a tracklist or rekordbox XML, which you confirm."
+		},
+		{
+			"capability": "library:delete",
+			"reason": "Replacing a playlist's entries with a shorter list leaves it with fewer."
+		},
+		{
+			"capability": "fs:read",
+			"reason": "The library source's audio files are in folders you choose."
+		}
+	],
+	"contributes": {
+		"operations": [
+			{
+				"name": "import",
+				"title": "Make a playlist from a tracklist: M3U, CSV (Spotify, TIDAL, Beatport... exports), rekordbox text or XML, or \"Artist - Title\" lines",
+				"cli": "playlist import",
+				"where": [
+					"playlist",
+					"drive"
+				],
+				"params": {
+					"type": "object",
+					"required": [
+						"file",
+						"into"
+					],
+					"additionalProperties": false,
+					"properties": {
+						"file": {
+							"type": "string",
+							"minLength": 1,
+							"x-path": true,
+							"x-cli": {
+								"positional": true
+							},
+							"description": "The tracklist: M3U, CSV (Spotify, TIDAL, Beatport... exports), rekordbox text or XML, or \"Artist - Title\" lines"
+						},
+						"into": {
+							"type": "string",
+							"minLength": 1,
+							"x-from": "selection.playlist",
+							"description": "The playlist's path, letter case included (made there if missing)"
+						},
+						"playlist": {
+							"type": "string",
+							"x-cli": {
+								"flag": "from"
+							},
+							"description": "For rekordbox XML: which of its playlists, by path (the whole collection otherwise)"
+						},
+						"append": {
+							"type": "boolean",
+							"description": "Add to the playlist instead of replacing its contents"
+						}
+					},
+					"patternProperties": {
+						"^[1-9][0-9]*$": {
+							"type": [
+								"integer",
+								"null"
+							],
+							"minimum": 0
+						}
+					}
+				}
+			}
+		],
+		"importers": [
+			{
+				"format": "rekordbox-xml",
+				"title": "rekordbox XML: keys, tempos, hot cues, memory cues and loops",
+				"extension": "xml",
+				"provides": [
+					"fields",
+					"cues"
+				]
+			}
+		],
+		"sources": [
+			{
+				"name": "rekordbox-xml",
+				"title": "rekordbox XML collection",
+				"options": {
+					"type": "object",
+					"required": [
+						"file"
+					],
+					"additionalProperties": false,
+					"properties": {
+						"file": {
+							"type": "string",
+							"minLength": 1,
+							"x-path": true,
+							"description": "The rekordbox XML file (in rekordbox, File > Export Collection in xml format)"
+						}
+					}
+				}
+			}
+		]
+	}
+}

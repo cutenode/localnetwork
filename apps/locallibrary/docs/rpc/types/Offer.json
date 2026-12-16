@@ -1,0 +1,37 @@
+{
+  "type": "object",
+  "properties": {
+    "track": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "name": {
+      "type": "string",
+      "description": "The track, as it's named (`Artist - Title`)."
+    },
+    "candidates": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Found"
+      },
+      "description": "Best first."
+    },
+    "picked": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint",
+      "minimum": 0,
+      "description": "The one picked for the user, by its place in `candidates`: the only one scoring the\n`providers.auto_pick` setting or more."
+    }
+  },
+  "required": [
+    "track",
+    "name",
+    "candidates",
+    "picked"
+  ],
+  "description": "What was found for a track."
+}

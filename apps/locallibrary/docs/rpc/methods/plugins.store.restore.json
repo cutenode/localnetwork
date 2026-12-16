@@ -1,0 +1,12 @@
+{
+  "name": "plugins.store.restore",
+  "kind": "immediate",
+  "long_running": true,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/RestoreFrom"
+  },
+  "result": {
+    "$ref": "#/$defs/FetchReport"
+  }
+}

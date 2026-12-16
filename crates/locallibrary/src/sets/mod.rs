@@ -45,6 +45,7 @@ pub const SETS_FILE: &str = "sets.json";
 
 /// A performance: what the DJ played, where and when.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Set {
     /// A TID ([`new_id`]): the record key when it's published, and how commands name it (any
     /// unique prefix of 4 or more characters).
@@ -171,6 +172,7 @@ pub const LINK_LIMIT: usize = 10;
 
 /// Somewhere people can listen to a set.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SetLink {
     /// `https://...`
     pub uri: String,
@@ -242,6 +244,7 @@ fn unnamed_note(positions: &[usize], why: &str) -> Option<String> {
 
 /// Someone the DJ played with.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Partner {
     pub name: String,
     /// Their Atmosphere account, when known.
@@ -252,6 +255,7 @@ pub struct Partner {
 /// A recording of a set.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "SetRecording")]
+#[serde(deny_unknown_fields)]
 pub struct Recording {
     pub path: PathBuf,
     /// The mix report kept in the store for it (`mix.reports.get`).
@@ -274,6 +278,7 @@ pub enum EntryOrigin {
 /// One track of a set, kept as it was when it went in, so the set outlives library changes and
 /// reads without the drive.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SetEntry {
     pub title: String,
     pub artist: String,
@@ -322,6 +327,7 @@ pub struct SetEntry {
 /// recording, `MUSICBRAINZ_ALBUMID` the release, `MUSICBRAINZ_ARTISTID` each credited artist. An
 /// analyzer answers them as the roles `recording`, `release` and `artists`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct MusicBrainzIds {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recording: Option<Uuid>,
@@ -592,6 +598,7 @@ impl Window {
 
 /// A play log imported from another tool, with real play times.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ImportedSession {
     /// Like a history list's fingerprint: the same log imported twice is one session.
     pub id: String,
@@ -606,6 +613,7 @@ pub struct ImportedSession {
 
 /// One play in an imported log.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct TimedPlay {
     pub entry: SetEntry,
     pub started: DateTime<Utc>,
@@ -618,6 +626,7 @@ pub struct TimedPlay {
 
 /// The store's `sets.json`: the DJ's sets and what they said about sessions.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SetBook {
     /// Newest first.
     #[serde(default)]
@@ -720,7 +729,7 @@ pub fn new_id(date: NaiveDate) -> Result<String> {
 
 /// An AT Protocol TID: 53 bits of microseconds since 1970 and a 10-bit clock id, in
 /// base32-sortable.
-fn tid(micros: u64, clock: u32) -> String {
+pub(crate) fn tid(micros: u64, clock: u32) -> String {
     const ALPHABET: &[u8; 32] = b"234567abcdefghijklmnopqrstuvwxyz";
     let v = ((micros & ((1 << 53) - 1)) << 10) | u64::from(clock & 0x3ff);
     (0..13).rev().map(|i| ALPHABET[((v >> (i * 5)) & 31) as usize] as char).collect()

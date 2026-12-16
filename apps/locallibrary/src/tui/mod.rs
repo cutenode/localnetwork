@@ -44,19 +44,25 @@ mod tonight;
 mod transitions;
 mod ui;
 
-use std::io::{IsTerminal, Write, stdout};
+use std::io::{IsTerminal, Stdout, Write, stdout};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::time::Duration;
 
 use anyhow::Result;
-use ratatui::crossterm::event::{self, DisableMouseCapture, EnableMouseCapture, Event, KeyEventKind};
+use ratatui::backend::CrosstermBackend;
+use ratatui::crossterm::event::{
+    self, DisableMouseCapture, EnableMouseCapture, Event, KeyEventKind, KeyboardEnhancementFlags,
+    PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
+};
 use ratatui::crossterm::execute;
 use ratatui::crossterm::terminal::{
     BeginSynchronizedUpdate, EndSynchronizedUpdate, EnterAlternateScreen, enable_raw_mode,
+    supports_keyboard_enhancement,
 };
 
 use self::app::App;
+use self::keymap::Modifiers;
 
 /// Run the player. `store_root` is the store's directory, where the player also remembers what
 /// it was showing (see `state.rs`).
@@ -87,14 +93,15 @@ pub fn run(store_root: PathBuf, drive: Option<String>) -> Result<()> {
     // (Not `ratatui::init`, whose panic hook would put the screen back for a worker's panic.)
     enable_raw_mode()?;
     execute!(stdout(), EnterAlternateScreen)?;
-    let mut terminal = ratatui::Terminal::new(ratatui::backend::CrosstermBackend::new(stdout()))?;
+    enhance_keys(on_terminal);
+    let mut terminal = ratatui::Terminal::new(CrosstermBackend::new(FrameWriter::new(stdout())))?;
     // What's written to stderr (alsa-lib's, with no sound card) would draw over the screen too.
     let log = app.plugin_log();
     stderr::capture(move |line| log("stderr", line));
     let _ = execute!(stdout(), EnableMouseCapture);
     SIGNAL.store(RUNNING, Ordering::Relaxed);
     let result = event_loop(&mut terminal, &mut app);
-    let _ = execute!(stdout(), DisableMouseCapture);
+    put_back_input();
     ratatui::restore();
     stderr::restore();
     crate::plugins::log_to(None);
@@ -110,6 +117,27 @@ pub fn run(store_root: PathBuf, drive: Option<String>) -> Result<()> {
     result
 }
 
+/// Keyboard enhancement is on, so it's turned off as the player ends or crashes.
+static ENHANCED: AtomicBool = AtomicBool::new(false);
+
+/// Where the terminal can tell more keys apart (kitty's keyboard protocol), ask it to: then cmd
+/// comes through on macOS, and mod is cmd. The modifiers are held as they then work.
+fn enhance_keys(on_terminal: bool) {
+    let flags = PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES);
+    let enhanced = on_terminal && supports_keyboard_enhancement().unwrap_or(false) && execute!(stdout(), flags).is_ok();
+    ENHANCED.store(enhanced, Ordering::Relaxed);
+    let mac = cfg!(target_os = "macos");
+    keymap::effective::hold(Modifiers { mac, cmd: mac && enhanced, option: false });
+}
+
+/// The mouse and the keyboard back as the terminal had them before the player.
+fn put_back_input() {
+    let _ = execute!(stdout(), DisableMouseCapture);
+    if ENHANCED.swap(false, Ordering::Relaxed) {
+        let _ = execute!(stdout(), PopKeyboardEnhancementFlags);
+    }
+}
+
 /// A panic on the UI thread ends the player: the screen is put back before the message prints.
 /// One on a worker leaves the screen to the UI, which keeps running and says what went wrong
 /// (see `app::caught`). Installed before any worker starts, so the quiet hook the library sets
@@ -119,7 +147,7 @@ fn on_panic() {
     let hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         if std::thread::current().id() == ui {
-            let _ = execute!(stdout(), DisableMouseCapture);
+            put_back_input();
             ratatui::restore();
             stderr::restore();
             hook(info);
@@ -158,12 +186,70 @@ where
     B::Error: Send + Sync + 'static,
 {
     execute!(terminal.backend_mut(), BeginSynchronizedUpdate)?;
-    terminal.draw(|f| ui::draw(f, app))?;
+    draw_frame(terminal, app)?;
     execute!(terminal.backend_mut(), EndSynchronizedUpdate)?;
     Ok(())
 }
 
-fn event_loop(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> Result<()> {
+/// Where the player's frames are written: from a synchronized update's start to its end, flushes
+/// wait, and then the whole frame goes out in one write. Terminal doesn't wait for the end: it
+/// showed each of a frame's flushes as it came, with the cursor at the end of the frame's last
+/// change before the move to the row with focus, and VoiceOver read that change out (the footer's
+/// new hints, after the first key) in place of the row.
+struct FrameWriter<W> {
+    out: W,
+    frame: Vec<u8>,
+    held: bool,
+}
+
+/// `BeginSynchronizedUpdate` and `EndSynchronizedUpdate`, as crossterm writes them: each in one go.
+const FRAME_START: &[u8] = b"\x1b[?2026h";
+const FRAME_END: &[u8] = b"\x1b[?2026l";
+
+impl<W: Write> FrameWriter<W> {
+    const fn new(out: W) -> Self {
+        Self { out, frame: Vec::new(), held: false }
+    }
+}
+
+impl<W: Write> Write for FrameWriter<W> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.held |= bytes == FRAME_START;
+        if !self.held {
+            return self.out.write(bytes);
+        }
+        self.frame.extend_from_slice(bytes);
+        if bytes == FRAME_END {
+            self.held = false;
+            let sent = self.out.write_all(&self.frame);
+            // Kept for the next frame, so a frame doesn't allocate it again.
+            self.frame.clear();
+            sent?;
+        }
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        if self.held { Ok(()) } else { self.out.flush() }
+    }
+}
+
+/// A frame, then the terminal's cursor (still hidden) at the start of the row with focus. A
+/// screen reader (VoiceOver in Terminal) reads the line the cursor is on, and left where the
+/// frame's last change was, that was the status row's count and free space, never the row.
+fn draw_frame<B>(terminal: &mut ratatui::Terminal<B>, app: &mut App) -> Result<()>
+where
+    B: ratatui::backend::Backend,
+    B::Error: Send + Sync + 'static,
+{
+    terminal.draw(|f| ui::draw(f, app))?;
+    if let Some(at) = app.areas.focus {
+        terminal.set_cursor_position(at)?;
+    }
+    Ok(())
+}
+
+fn event_loop(terminal: &mut ratatui::Terminal<CrosstermBackend<FrameWriter<Stdout>>>, app: &mut App) -> Result<()> {
     while !app.quit {
         on_signal(app);
         app.tick();

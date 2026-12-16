@@ -4,6 +4,7 @@
 	import FormMessage from '#lib/components/FormMessage.svelte';
 	import StatusPill from '#lib/components/StatusPill.svelte';
 	import { accountLabel, formatDate, profileHref, timeAgo } from '#lib/format.ts';
+	import { reviewHref } from '#lib/requests.ts';
 	import Card from '#lib/ui/Card.svelte';
 	import SectionHeader from '#lib/ui/SectionHeader.svelte';
 	import type { PageProps } from './$types';
@@ -36,7 +37,7 @@
 		<ul class="divide-y divide-line">
 			{#each data.requests as request (request.uri)}
 				<li class="flex items-center justify-between gap-3 px-5 py-3.5">
-					<a class="text-fg no-underline hover:underline" href="/admin/requests/{request.rkey}">Asked {timeAgo(request.createdAt)}</a>
+					<a class="text-fg no-underline hover:underline" href={reviewHref(request)}>Asked {timeAgo(request.createdAt)}</a>
 					<StatusPill status={request.status} />
 				</li>
 			{:else}

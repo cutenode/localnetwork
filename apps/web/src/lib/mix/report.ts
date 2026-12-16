@@ -1,6 +1,6 @@
 /**
  * Mix reports: what a DJ's recorded set plays, when, and how, as exported by locallibrary
- * (`locallibrary mix <set> --export set.mix.json`), and the helpers that show one. schema.ts
+ * (`locallibrary mix export <set> -o set.mix.json`), and the helpers that show one. schema.ts
  * validates the file.
  *
  * Format `locallibrary.mix-report`, versions 1 and 2. Version 2 dropped `library` (the drive's name
@@ -15,6 +15,12 @@ import terms from '../../../../../packages/tokens/mix.json' with { type: 'json' 
 
 /** Colours that mean the same here as in locallibrary's player and HTML report. */
 export { colors };
+
+/**
+ * The waveform bands as the page's theme has them: `colors.bands` is Dark's, whose white highs vanish on a light page
+ * and on paper, so a page fills from the theme's variables. A link-preview card has no variables, so it takes `colors`.
+ */
+export const bandFills = { low: 'var(--color-band-low)', mid: 'var(--color-band-mid)', high: 'var(--color-band-high)' };
 
 /** How long two tracks are heard together, in seconds, before the transition is a blend, as locallibrary and published sets have it. */
 export const BLEND_SECS = terms.blendSecs;
@@ -263,9 +269,9 @@ export function bandColor(hex: string): string {
 	const n = Number.parseInt(hex.slice(1), 16);
 	const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 
-	if (Math.min(r, g, b) >= 160) return colors.bands.high;
+	if (Math.min(r, g, b) >= 160) return bandFills.high;
 
-	return b > r ? colors.bands.low : colors.bands.mid;
+	return b > r ? bandFills.low : bandFills.mid;
 }
 
 export type PhraseRole = keyof typeof colors.phrases;

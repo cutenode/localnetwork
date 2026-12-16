@@ -8,8 +8,10 @@
 //! exactly that record, and only over what the plan read: if someone published in its place
 //! since, it fails with `stale_plan`. The `*_apply` functions plan again and write in one go. A
 //! plan needs no sign-in, so a record can be looked at before signing in. Everything published
-//! is public. Every plan and write is refused until a feature flag turns publishing on
-//! ([`publish::available`], and [`recording::available`] for uploads).
+//! is public. Every write is refused until a feature flag turns publishing on
+//! ([`publish::available`], and [`recording::available`] for uploads); until then a record's plan
+//! is a preview, which says so and asks no server anything ([`publish::to_ask`]), and an upload's
+//! plan is refused too.
 
 use std::path::{Path, PathBuf};
 
@@ -35,7 +37,7 @@ use crate::profile::{PREFS_FILE, ProfilePrefs};
 use crate::progress::Ctx;
 use crate::publish;
 use crate::publish::recording::{self, Audio, Encoding};
-pub use crate::publish::{PublishPlan, Published, PublishedSettings, SettingsImportPlan};
+pub use crate::publish::{PublishPlan, Published, PublishedSettings, SettingsImportPlan, UnpublishPlan, Unpublished};
 use crate::sets::chapters::Chapter;
 use crate::sets::export::shown_name;
 use crate::sets::{MusicBrainzIds, SETS_FILE, Set, SetBook, SetEntry, Unnamed, build, chapters, events};
@@ -47,8 +49,12 @@ use crate::{Error, Result, paths};
 /// publishes it).
 pub type PlannedPublish = Planned<PublishPlan, PathBuf>;
 
-/// Wrap a record's plan: `what` names it in the summary ("your My Settings").
-fn planned(operation: &'static str, what: &str, root: &Path, plan: PublishPlan) -> PlannedPublish {
+/// Wrap a record's plan: `what` names it in the summary ("your My Settings"). While publishing
+/// isn't available, a note says it's only a preview.
+fn planned(operation: &'static str, what: &str, root: &Path, mut plan: PublishPlan) -> PlannedPublish {
+    if publish::available(root).is_err() {
+        plan.notes.push("publishing isn't available yet, so this is only a preview".into());
+    }
     let mut lines = Vec::new();
     let mut warnings = Vec::new();
     match (&plan.account, &plan.uri) {
@@ -91,7 +97,6 @@ impl Operation for PublishPlan {
 
 /// The settings profile's base values, as they'd be published (per-drive overrides stay here).
 pub fn settings_publish_plan(store_root: &Path) -> Result<PlannedPublish> {
-    publish::available(store_root)?;
     let base = match Store::open(store_root) {
         Ok(store) => store.settings_profile()?.base,
         Err(_) => Default::default(),
@@ -225,7 +230,6 @@ pub fn settings_import_published_apply(store_root: &Path, req: &ImportPublishedS
 /// The profile document (built as [`super::profile_document`] builds it, so only the sections
 /// the DJ included) as it would be published.
 pub fn profile_publish_plan(store_root: &Path, req: &ProfileRequest, ctx: &Ctx<'_>) -> Result<PlannedPublish> {
-    publish::available(store_root)?;
     let store = Store::open(store_root).ok();
     let doc = super::profile_document(store.as_ref(), req, ctx)?;
     let plan = publish::plan(store_root, lexicon::PROFILE, "self", publish::profile_record(&doc))?;
@@ -268,9 +272,7 @@ fn to_publish<'b>(store: &Store, book: &'b SetBook, req: &SetPublishRequest) -> 
 /// (unidentified where the set, the request or the profile says not to name them), keyed by the
 /// set's id. Planned signed out, it can only be looked at.
 pub fn set_publish_plan(store_root: &Path, req: &SetPublishRequest) -> Result<PlannedPublish> {
-    // No store, no set: said before asking about the flag.
     let store = Store::open(store_root)?;
-    publish::available(store_root)?;
     let book = SetBook::load(&store)?;
     let (set, unnamed) = to_publish(&store, &book, req)?;
     let mut notes = unnamed.notes;
@@ -291,14 +293,15 @@ pub fn set_publish_plan(store_root: &Path, req: &SetPublishRequest) -> Result<Pl
     }
 
     let account = atmosphere::status(store_root)?;
-    let current = match &account {
+    let asked = publish::to_ask(store_root, &account);
+    let current = match asked {
         Some(info) => {
             notes.extend(directory::request_index(store_root, info)?);
             directory::get_record(&info.did, lexicon::SET, &set.id)?
         }
         None => None,
     };
-    if let (Some(info), None) = (&account, &set.event) {
+    if let (Some(info), None) = (asked, &set.event) {
         notes.extend(event_suggestions(set, info));
     }
     let mut plan = publish::plan_over(account, lexicon::SET, &set.id, record, current)?;
@@ -543,9 +546,16 @@ pub fn set_published_uris(store_root: &Path, id: &str) -> Result<Vec<String>> {
 }
 
 /// Delete what's published for the set `id` on the signed-in account: its record, then its
-/// recording's, so the set's record never points at a recording that's gone.
+/// recording's, so the set's record never points at a recording that's gone. A session that may
+/// delete them asks the account's data server to, whatever the directory has (it may not have read
+/// them yet): one that isn't there stays so. One that may not can only go by the directory.
 pub(crate) fn set_unpublish(store_root: &Path, id: &str) -> Result<()> {
-    let Some((info, published)) = published_for_set(store_root, id)? else { return Ok(()) };
+    let Some(info) = atmosphere::status(store_root)? else { return Ok(()) };
+    let both = [lexicon::SET, lexicon::RECORDING];
+    let published = match both.iter().all(|c| atmosphere::may_delete(&info, c)) {
+        true => both.to_vec(),
+        false => published_for_set(store_root, id)?.map(|(_, published)| published).unwrap_or_default(),
+    };
     for collection in published {
         repo::delete_record(store_root, &info.did, collection, id)?;
     }
@@ -668,6 +678,11 @@ pub fn set_lookup(
     }
     Ok(out)
 }
+
+mod lists;
+pub use lists::*;
+mod takedown;
+pub use takedown::*;
 
 #[cfg(test)]
 mod tests;

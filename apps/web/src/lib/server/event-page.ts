@@ -11,7 +11,7 @@ import { spaceRecordUri } from './atproto/spaces';
 import { openEditor, pageContext, savePage } from './edit-mode';
 import { eventValues, parseEventForm, zoneChoice } from './forms/event';
 import { unlessOffline } from './happyview/offline';
-import { act, cacheBriefly, requireViewer, text } from './http';
+import { act, cacheBriefly, keptSearch, requireViewer, text } from './http';
 import { pageMeta } from './meta';
 import type { FoundParty } from './party-page';
 import { parsePerformerUri } from './performer-uri';
@@ -57,9 +57,9 @@ const eventCan = (can: Capability[]): Capability[] => [
 ];
 
 /**
- * Someone on the lineup by what names them: a DJ by their handle and profile, an act by its name and page link, and a
- * DJ not on the site yet by their name and page. An unclaimed DJ someone has claimed reads as the DJ who claimed it, so
- * the next save names their profile.
+ * Someone on the lineup by what names them: a DJ by their handle and profile (no link once their account isn't active,
+ * since its profile only says so), an act by its name and page link, and a DJ not on the site yet by their name and
+ * page. An unclaimed DJ someone has claimed reads as the DJ who claimed it, so the next save names their profile.
  */
 async function lineupEntry(app: Locals['app'], credit: EventCredit): Promise<LineupEntry> {
 	const named = parsePerformerUri(app.core.rootDid, credit.performer);
@@ -71,9 +71,10 @@ async function lineupEntry(app: Locals['app'], credit: EventCredit): Promise<Lin
 	};
 
 	if (ref?.kind === 'dj') {
-		const account = await app.accounts.view(ref.did);
+		const [account, status] = await Promise.all([app.accounts.view(ref.did), app.core.accountStatuses.status(ref.did)]);
+		const href = status === 'active' ? profileHref(account) : null;
 
-		return { name: accountLabel(account), href: profileHref(account), value: account.handle ?? account.did, ...times };
+		return { name: accountLabel(account), href, value: account.handle ?? account.did, ...times };
 	}
 
 	const unclaimed = ref?.kind === 'unclaimed' ? await app.unclaimedDjs.byRkey(ref.rkey) : null;
@@ -99,7 +100,7 @@ async function lineupEntry(app: Locals['app'], credit: EventCredit): Promise<Lin
 /** The event as its page draws it, without its link token. */
 async function eventView(
 	app: Locals['app'],
-	{ record, venue, standing, neverConfirmed }: EventView
+	{ rkey, record, venue, standing, neverConfirmed }: EventView
 ): Promise<EventPageView> {
 	const { name, description, startsAt, endsAt, tickets, status } = record;
 
@@ -110,6 +111,7 @@ async function eventView(
 		endsAt,
 		tickets,
 		status,
+		rkey,
 		audience: record.audience === 'public' ? 'public' : 'private',
 		venue: venue && venueOption(venue),
 		timeZone: (venue ? venueZone(venue) : record.timeZone) ?? null,
@@ -135,7 +137,7 @@ export async function eventPage(
 	const { record } = shown;
 	const path = eventPagePath(party.skey, shown.rkey, record.name);
 
-	if (url.pathname !== path) redirect(308, `${path}${url.search}`);
+	if (url.pathname !== path) redirect(308, `${path}${keptSearch(url)}`);
 	const isPrivate = record.audience !== 'public';
 	const context = pageContext(locals, 'event', shown.uri, eventCan(can));
 	const status: PageStatus = !record.publishedAt ? 'draft' : isPrivate ? 'private' : 'listed';

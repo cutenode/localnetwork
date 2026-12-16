@@ -1,10 +1,9 @@
-import { type EpkRecord, type EpkView, pressKitPath } from '#lib/epk.ts';
 import { type DjSet, setName, setPlace } from '#lib/dj.ts';
-import { formatShowDate, kindLabel, placeLabel, pluralize, profileHref, setHref } from '#lib/format.ts';
+import { formatShowDate, placeLabel, pluralize, profileHref, setHref } from '#lib/format.ts';
 import { type PageImage, type PageMeta, SITE_NAME } from '#lib/meta.ts';
 import { CARD } from '#lib/og/style.ts';
 import { bareMbid } from '#lib/supports.ts';
-import type { AccountView, ProfileView, ProjectView } from '#lib/types.ts';
+import type { AccountView, PerformerTeam, ProfileView } from '#lib/types.ts';
 import { type PageRecords, recordTags } from './meta-records';
 import { isDrawable } from './og/drawable';
 import { cardPaths } from './og/paths';
@@ -27,13 +26,6 @@ type MetaInput = Omit<PageMeta, 'url' | 'type' | 'image'> & {
 const card = (path: string, alt: string) => ({ path, alt, ...CARD });
 
 const SITE_CARD = card(cardPaths.site, `${SITE_NAME}: find local DJs for your show`);
-
-/**
- * One of a project's cards, while it's active. Otherwise the site's: crawlers ask signed out, and a card follows its
- * page, which only managers and staff can open then. A name the card's fonts can't draw gets the site's too.
- */
-const projectCard = (project: ProjectView, path: string, alt: string) =>
-	project.status === 'active' && isDrawable(project.profile.name) ? card(path, alt) : undefined;
 
 /** `image`, its address made absolute against `base`. */
 const absolute = ({ path, ...picture }: NonNullable<MetaInput['image']>, base: string): PageImage => ({
@@ -70,76 +62,6 @@ function clip(text: string): string {
 	const space = cut.lastIndexOf(' ');
 
 	return `${(space > 0 ? cut.slice(0, space) : cut).replace(/[\s,.;:]+$/, '')}…`;
-}
-
-/** A performer's one-line summary: their tagline, or what and where they are. */
-const summary = (profile: ProjectView['profile']) =>
-	profile.tagline ?? `${kindLabel(profile.kind)} from ${placeLabel(profile)}`;
-
-/** What a project's card says of it: "Neon Tide, a solo DJ from Berlin". */
-function projectAlt({ name, kind, location }: ProjectView['profile']): string {
-	const label = kindLabel(kind).split(' / ')[0];
-	const noun = label.charAt(0).toLowerCase() + label.slice(1);
-
-	return `${name}, ${/^[aeiou]/i.test(noun) ? 'an' : 'a'} ${noun} from ${location.city}`;
-}
-
-/**
- * What every page of a performer's shares: it's about them, it shows their card, and while they aren't active only
- * their managers and staff can open it, so search engines are told to skip it.
- */
-const performerPage = (project: ProjectView) => ({
-	type: 'profile' as const,
-	image: projectCard(project, cardPaths.project(project), projectAlt(project.profile)),
-	noindex: project.status !== 'active'
-});
-
-/** A performer's page. Pages of performers who aren't active only open for their managers and staff. */
-export const performerMeta = (publicUrl: string, project: ProjectView): PageMeta =>
-	pageMeta(publicUrl, {
-		title: project.profile.name,
-		description: summary(project.profile),
-		path: `/projects/${project.slug}`,
-		...performerPage(project)
-	});
-
-/** A performer's press kits, listed. */
-export const pressKitsMeta = (publicUrl: string, project: ProjectView): PageMeta =>
-	pageMeta(publicUrl, {
-		title: `${project.profile.name} press kit`,
-		description: `Press kit for ${project.profile.name}: ${summary(project.profile)}`,
-		path: `/projects/${project.slug}/press-kits`,
-		...performerPage(project)
-	});
-
-/** What a press kit's metadata reads, all of it from the kit's public part. */
-type PressKitSummary = Pick<EpkView, 'rkey' | 'cid'> & {
-	record: Pick<EpkRecord, 'title' | 'headline'> & { photos?: { image: { ref: { $link: string } }; alt: string }[] };
-};
-
-/** One press kit. Its card shows the first press photo, which is in the public part, or it's the performer's card. */
-export function pressKitMeta(
-	publicUrl: string,
-	project: ProjectView,
-	{ rkey, cid, record }: PressKitSummary
-): PageMeta {
-	const path = pressKitPath(project.slug, rkey);
-	const photo = record.photos?.[0];
-	const page = performerPage(project);
-
-	return pageMeta(publicUrl, {
-		title: `${project.profile.name}: ${record.title}`,
-		description: `${project.profile.name}'s press kit: ${record.headline ?? summary(project.profile)}`,
-		path,
-		...page,
-		image: photo
-			? projectCard(
-					project,
-					cardPaths.pressKit(project.slug, { rkey, cid }),
-					`${[project.profile.name, record.headline].filter(Boolean).join(', ')}, over their press photo${photo.alt ? `: ${photo.alt}` : ''}`
-				)
-			: page.image
-	});
 }
 
 /** Someone's own picture, for a page without a card of its own. */
@@ -186,6 +108,67 @@ export function profileMeta(
 	});
 }
 
+/**
+ * A performer's press kit, under their page. Its card shows its first press photo, which is in the public part, or the
+ * performer's card without one; without a card, their picture. `editing` is its editor, or a new one's, which only the
+ * people who manage it open, so search engines leave it out.
+ */
+export function pressKitMeta(
+	publicUrl: string,
+	team: Pick<PerformerTeam, 'name' | 'avatarUrl'>,
+	kit: {
+		path: string;
+		title: string;
+		headline?: string;
+		editing?: boolean;
+		/** The published press kit, for its card: its key, its version and its public part's first photo. */
+		published?: { rkey: string; cid: string; photo?: { alt: string } };
+	},
+	shown?: ShownPerformer | null
+): PageMeta {
+	const { published } = kit;
+	const photo = published?.photo;
+
+	const image =
+		shown && published && photo
+			? performerCard(
+					shown,
+					cardPaths.pressKit(published),
+					`${[shown.name, kit.headline].filter(Boolean).join(', ')}, over their press photo${photo.alt ? `: ${photo.alt}` : ''}`
+				)
+			: shown && performerCard(shown, cardPaths.performer(shown.ref, shown.cid), performerAlt(shown));
+
+	return pageMeta(publicUrl, {
+		title: kit.editing ? `Editing ${kit.title}` : `${team.name}: ${kit.title}`,
+		description: `${team.name}'s press kit${kit.headline ? `: ${kit.headline}` : ''}`,
+		path: kit.path,
+		type: 'profile',
+		image: image ?? pictureOf(team.name, team.avatarUrl),
+		noindex: !!kit.editing
+	});
+}
+
+/** A mix's tracklist page, the `n`th mix on its performer's page at `href`, with the mix's card. */
+export const mixMeta = (
+	publicUrl: string,
+	shown: ShownPerformer,
+	href: string,
+	mix: { title: string },
+	n: number,
+	tracks: number
+): PageMeta =>
+	pageMeta(publicUrl, {
+		title: `${mix.title} by ${shown.name}`,
+		description: `The tracklist of ${mix.title} by ${shown.name}: ${pluralize(tracks, 'track')}, when each plays, and how they were mixed.`,
+		path: `${href}/mixes/${n}`,
+		type: 'music.song',
+		image: performerCard(
+			shown,
+			cardPaths.mix(shown.ref, n, shown.cid),
+			`${mix.title} by ${shown.name}, ${pluralize(tracks, 'track')}, with the mix's waveform`
+		)
+	});
+
 /** A DJ's set, at its page under their address, with their picture when they have one. */
 export function setMeta(
 	publicUrl: string,
@@ -223,27 +206,6 @@ export function artistMeta(publicUrl: string, name: string | null, path: string,
 		noindex: !credited
 	});
 }
-
-/** A mix's tracklist page, the nth mix on its performer's page. */
-export const mixMeta = (
-	publicUrl: string,
-	project: ProjectView,
-	mix: { title: string },
-	n: number,
-	tracks: number
-): PageMeta =>
-	pageMeta(publicUrl, {
-		title: `${mix.title} by ${project.profile.name}`,
-		description: `The tracklist of ${mix.title} by ${project.profile.name}: ${pluralize(tracks, 'track')}, when each plays, and how they were mixed.`,
-		path: `/projects/${project.slug}/mixes/${n}`,
-		...performerPage(project),
-		image: projectCard(
-			project,
-			cardPaths.projectMix(project, n),
-			`${mix.title} by ${project.profile.name}, ${pluralize(tracks, 'track')}, with the mix's waveform`
-		),
-		type: 'music.song'
-	});
 
 /**
  * `meta`, with what only a page search engines may list carries set aside for the server hook to write into its head:

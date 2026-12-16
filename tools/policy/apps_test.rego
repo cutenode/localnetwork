@@ -104,7 +104,11 @@ test_atstore_tests_left_to_ci if {
 }
 
 # ci.yml with a filter for apps/site/, and its pre-push job.
-site_filter := "site:\n  - 'apps/site/**'\n  - 'tools/**/*.ts'\n  - '.github/workflows/site-ci.yml'\n  - '.github/actions/size/**'\n  - 'tools/coverage/patch.json'\n  - 'tools/budgets/*.ts'\n  - 'benchmarks/budgets/site.json'\n  - '!**/*.md'\n"
+site_filter := concat("", [
+	"site:\n  - 'apps/site/**'\n  - 'tools/**/*.ts'\n  - '.github/workflows/site-ci.yml'\n  - '.github/actions/size/**'\n",
+	"  - 'tools/coverage/patch.json'\n  - 'tools/budgets/*.ts'\n  - 'tools/{ci-filters,outcome}.ts'\n",
+	"  - 'benchmarks/budgets/site.json'\n  - '!**/*.md'\n",
+])
 
 site_push := object.union(fixtures.file("lefthook.yml"), {"pre-push": {"jobs": [
 	{"name": "check site", "glob": ["apps/site/**", "tools/*.ts"], "run": "cd apps/site/ && pnpm check && pnpm test"},
@@ -114,6 +118,17 @@ site_push := object.union(fixtures.file("lefthook.yml"), {"pre-push": {"jobs": [
 test_pre_push_glob_has_the_filter if {
 	repo := fixtures.with_file(".github/workflows/ci.yml", fixtures.workflow("pull_request", "CI passed", site_filter))
 	count(apps.deny) == 0 with input as with_hooks(repo, site_push)
+}
+
+# The budget jobs read tools/pr-meta for the raises in a body, and no pre-push job does.
+test_pre_push_glob_skips_what_only_the_budgets_read if {
+	filter := "site:\n  - 'apps/site/**'\n  - 'tools/pr-meta/{pr-meta,commands,cli}.ts'\n"
+	push := object.union(fixtures.file("lefthook.yml"), {"pre-push": {"jobs": [
+		{"name": "check site", "glob": ["apps/site/**"], "run": "cd apps/site/ && pnpm check && pnpm test"},
+		{"root": "packages/kit/", "run": "pnpm check"}, {"root": "packages/kit/", "run": "pnpm test"},
+	]}})
+	repo := fixtures.with_file(".github/workflows/ci.yml", fixtures.workflow("pull_request", "CI passed", filter))
+	count(apps.deny) == 0 with input as with_hooks(repo, push)
 }
 
 test_pre_push_glob_misses_a_path if {

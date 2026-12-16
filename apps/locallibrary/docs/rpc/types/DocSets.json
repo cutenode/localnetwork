@@ -1,0 +1,50 @@
+{
+  "type": "object",
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "count"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "atLeast": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "atLeast"
+      ]
+    }
+  ],
+  "description": "A count: exact, or (rounded) a round number it's at least.",
+  "properties": {
+    "since": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "int32",
+      "description": "Year of the oldest set."
+    },
+    "medianTracks": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "medianTracks"
+  ]
+}

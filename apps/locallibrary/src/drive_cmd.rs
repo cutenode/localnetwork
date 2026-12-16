@@ -1,5 +1,5 @@
 //! Drive management: the drives you own, their health and space, what players show, firmware,
-//! formatting, backups, and setting drives up and ejecting them.
+//! formatting, bringing a playlist back, and setting drives up and ejecting them.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -14,6 +14,7 @@ use locallibrary::compare::Relation;
 use locallibrary::fleet::{DriveLog, KnownDrive, Role, Standing};
 use locallibrary::format::{self, FormatOptions, FormatPlan};
 use locallibrary::local_time;
+use locallibrary::printable::printable;
 use locallibrary::progress::Ctx;
 use locallibrary::recordings::{CollectOptions, Tracklist};
 use locallibrary::scrub::ScrubReport;
@@ -128,7 +129,7 @@ writes the values rekordbox has for the drive.")]
         #[arg(long)]
         name: Option<String>,
         /// rekordbox's background colour code, 0 (none) to 8
-        #[arg(long, alias = "color")]
+        #[arg(long = "color", alias = "colour")]
         colour: Option<i64>,
         /// Show what would change without changing anything
         #[arg(long)]
@@ -168,13 +169,11 @@ writes the values rekordbox has for the drive.")]
     Recordings(RecordingsArgs),
     /// Put a player or mixer firmware update file on a drive, checked against the model's rules
     Firmware(FirmwareArgs),
-    /// The backups locallibrary made on a drive before changing it
-    Backups(DriveArg),
-    /// Put back one of a drive's backups (`undo` puts back the latest), or bring back one playlist
-    /// or folder from a snapshot or a backup (--playlist)
-    #[command(after_long_help = "Examples:\n  locallibrary drive restore REKORDBOX --backup 20261004T165600.123Z\n  \
-locallibrary drive restore Home --playlist \"Sets/2026/Friday\"\n  \
-locallibrary drive restore Home --playlist \"Sets/2026\" --snapshot 3f9a2c --dry-run")]
+    /// Bring back one playlist or folder from a snapshot, or from before a change (`undo` takes a
+    /// whole change back)
+    #[command(after_long_help = "Examples:\n  locallibrary drive restore Home --playlist \"Sets/2026/Friday\"\n  \
+locallibrary drive restore Home --playlist \"Sets/2026\" --from 3f9a2c --dry-run    from a snapshot\n  \
+locallibrary drive restore --playlist Friday --from 20261004T165600.123Z         from before a change")]
     Restore(RestoreArgs),
 }
 
@@ -182,7 +181,7 @@ locallibrary drive restore Home --playlist \"Sets/2026\" --snapshot 3f9a2c --dry
 #[derive(Subcommand)]
 pub enum TopCommand {
     /// The drives you own: list, info, adopt, rename, roles, logbook, health, space, formatting,
-    /// backups
+    /// playlists brought back
     Drive(DriveArgs),
     /// Unmount drives and power them off so they can be pulled out safely
     #[command(after_long_help = "Examples:\n  locallibrary eject    # the mounted drives of your library\n  \
@@ -382,24 +381,17 @@ pub struct FirmwareArgs {
 /// `drive restore`.
 #[derive(Args)]
 pub struct RestoreArgs {
-    #[arg(help = DRIVE_HELP)]
-    drive: String,
-    /// Backup id [default: the most recent] (with --playlist: take the playlist from this backup)
-    #[arg(long)]
-    backup: Option<String>,
-    /// Restore even if the drive changed since, or the backup references audio that is no longer
-    /// on the drive
-    #[arg(long, conflicts_with = "playlist")]
-    force: bool,
-    /// Only this playlist or folder (path like Folder/Name), as an ordinary playlist edit;
+    #[arg(help = crate::ONE_DRIVE_HELP)]
+    drive: Option<String>,
+    /// The playlist or folder (path like Folder/Name), brought back as an ordinary playlist edit;
     /// tracks no longer on the drive are left out
     #[arg(long, value_name = "PLAYLIST")]
-    playlist: Option<String>,
-    /// With --playlist: the snapshot to take it from (id prefix or label) [default: the newest that has it]
-    #[arg(long, requires = "playlist", conflicts_with = "backup")]
-    snapshot: Option<String>,
-    /// Show what restoring would change (files, playlists and tracks, recorded edits) without
-    /// restoring
+    playlist: String,
+    /// Where to take it from: a change's id (`undo --list`: the drive as it was before it), or a
+    /// snapshot's id prefix or label [default: the newest snapshot that has it]
+    #[arg(long, value_name = "ID")]
+    from: Option<String>,
+    /// Show what restoring would change (playlists and tracks) without restoring
     #[arg(long)]
     dry_run: bool,
 }
@@ -423,7 +415,8 @@ pub struct ProvisionArgs {
     /// newest drive) [default: write the library's latest snapshot]
     #[arg(long, value_name = "DRIVE")]
     like: Option<String>,
-    /// The library to write [default: --like's, else the only library in the store]
+    /// The library to write [default: --like's, else the one library plugged in, else the only one
+    /// in the store]
     #[arg(long, short)]
     library: Option<String>,
     /// A name for the drive [default: its volume name]
@@ -451,7 +444,7 @@ pub struct ProvisionArgs {
     #[arg(long)]
     player_name: Option<String>,
     /// Background colour code players show with the name, 0 (none) to 8
-    #[arg(long, alias = "player-color")]
+    #[arg(long = "player-color", alias = "player-colour")]
     player_colour: Option<i64>,
     /// Don't write the settings profile
     #[arg(long)]
@@ -502,7 +495,6 @@ pub fn drive(args: DriveArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
         DriveCommand::Tidy(a) => return tidy(a, out, ctx),
         DriveCommand::Recordings(a) => return recordings(a, store_path, out, ctx),
         DriveCommand::Firmware(a) => return firmware(a, out, ctx),
-        DriveCommand::Backups(a) => return backups(a.drive, out),
         DriveCommand::Restore(a) => return restore(a, store_path, out, ctx),
         DriveCommand::Rename { drive, name, label, dry_run } => {
             let plan = api::drive_rename_plan(&api::RenameDrive { drive, name, label })?;
@@ -517,7 +509,7 @@ pub fn drive(args: DriveArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
             }
             let r = plan.apply(store().ok().as_ref(), ctx)?;
             return Ok(out.applied(&plan, &r, Outcome::Applied, || {
-                ok(format!("{} is now {}", r.old_name, r.name));
+                ok(format!("{} is now {}", printable(&r.old_name), printable(&r.name)));
                 if let Some(l) = &r.label {
                     ok(format!("volume label: {l}"));
                 }
@@ -838,25 +830,6 @@ fn confirm_erase(out: &Output, plan: &FormatPlan, erase: Option<&str>) -> Option
     out.confirm_typed(&prompt, name, erase)
 }
 
-fn backups(drive: Option<String>, out: Output) -> Result<ExitCode> {
-    let reads = each_drive::read_each_drive(drive, |drive| api::list_backups(&api::DriveRef { drive }))?;
-    let outcome = reads.emit_headed(out, |l| {
-        if l.is_empty() {
-            say!("no backups");
-        }
-        for b in l {
-            say!(
-                "{}  {}  {}  {}",
-                b.id,
-                local_time(b.created, "%Y-%m-%d %H:%M"),
-                b.reason,
-                output::dim(backup_files(b))
-            );
-        }
-    });
-    Ok(outcome.exit())
-}
-
 /// What a backup holds, in a few words: `12 file(s), 4 audio` (audio may be a track's only copy),
 /// and how many files its change deleted that it can't put back.
 pub fn backup_files(b: &locallibrary::backup::BackupInfo) -> String {
@@ -871,14 +844,10 @@ pub fn backup_files(b: &locallibrary::backup::BackupInfo) -> String {
 }
 
 fn restore(a: RestoreArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
-    let RestoreArgs { drive, backup, force, playlist, snapshot, dry_run } = a;
-    match playlist {
-        Some(playlist) => {
-            let req = api::PlaylistRestoreRequest { drive, playlist, snapshot, backup };
-            crate::restore_cmd::playlist(req, store_path, dry_run, out, ctx)
-        }
-        None => crate::restore_cmd::undo(api::UndoRequest { drive: Some(drive), backup, force }, dry_run, out, ctx),
-    }
+    let RestoreArgs { drive, playlist, from, dry_run } = a;
+    let drive = crate::jobs_cmd::drive_or_default(drive, store_path, "restore a playlist on")?;
+    let req = api::PlaylistRestoreRequest { drive, playlist, from };
+    crate::restore_cmd::playlist(req, store_path, dry_run, out, ctx)
 }
 
 fn eject(a: EjectArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
@@ -926,7 +895,7 @@ fn verify(a: VerifyArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_
     }
     // Without --repair it's a check: the report and its outcome. With --repair, the check is the
     // plan and the repair its report.
-    let found = if report.is_clean() { Outcome::Applied } else { Outcome::Problems };
+    let found = Outcome::checked(!report.is_clean());
     if report.is_clean() || !repair {
         return Ok(out.report(&report, found, |_| {}));
     }
@@ -1359,7 +1328,7 @@ pub fn fleet_status(s: &api::FleetStatus) {
     }
     let away = s.libraries.iter().flat_map(|l| &l.offline).chain(loose_away.iter().copied());
     let name_w = (s.mounted.iter().map(|d| drive_name(&d.status.drive).chars().count()))
-        .chain(away.clone().map(|k| k.name.chars().count()))
+        .chain(away.clone().map(|k| printable(&k.name).chars().count()))
         .max()
         .unwrap_or(0);
     let role_w = (s.mounted.iter().map(|d| d.role)).chain(away.map(|k| k.role)).flatten().map(|r| r.name().len()).max();
@@ -1390,7 +1359,7 @@ pub fn fleet_status(s: &api::FleetStatus) {
         if k.log.retired.is_some() {
             state.push_str(&dim(" · retired").to_string());
         }
-        clone(&k.name, k.role, &state);
+        clone(&printable(&k.name), k.role, &state);
     };
     let mounted = |root: &PathBuf| s.mounted.iter().find(|d| d.status.drive.root == *root);
     for lib in &s.libraries {
@@ -1406,7 +1375,7 @@ pub fn fleet_status(s: &api::FleetStatus) {
             (Some(_), true) => style("changes not saved").yellow().to_string(),
             (Some(h), false) => format!("saved ({})", h.short_id),
         });
-        say!("{}  {}", style(&lib.name).bold(), about.join(" · "));
+        say!("{}  {}", style(printable(&lib.name)).bold(), about.join(" · "));
         lib.mounted.iter().filter_map(mounted).for_each(plugged_in);
         lib.offline.iter().for_each(unplugged);
     }
@@ -1431,7 +1400,7 @@ pub fn fleet_status(s: &api::FleetStatus) {
 }
 
 fn drive_name(d: &locallibrary::DeviceInfo) -> String {
-    d.name.clone().unwrap_or_else(|| d.volume_name.clone())
+    printable(d.name.as_ref().unwrap_or(&d.volume_name)).into_owned()
 }
 
 /// What else to know of a mounted drive: write protection, space, an export over recorded edits,

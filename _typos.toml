@@ -31,10 +31,14 @@ extend-ignore-re = [
     '''[A-Za-z]+(\\u\{[0-9A-Fa-f]+\}|\\u[0-9A-Fa-f]{4}|\\x[89A-Fa-f][0-9A-Fa-f]|%[C-Fc-f][0-9A-Fa-f])''',
     # Heading slugs drop the apostrophe (#saving-drives-as-theyre-plugged-in)
     '''(#|id=")[0-9a-z]+(-[0-9a-z]+)+''',
+    # A slug that drops non-ASCII letters (Café Ölü is caf-l)
+    '''"caf-l"''',
     # Ordinal fractions (255ths, `1/to`ths)
     '''[0-9`]ths\b''',
     # Overmono's song title
     '''\bSo U Kno\b''',
+    # CIDs, like the pins in lexicons/network.json: base32 hashes that can spell a word by chance
+    '''\bbaf[a-z2-7]{50,}\b''',
     # Spotify IDs and the test key's base64url coordinates
     '''spotify:[a-z]+:[0-9A-Za-z]{22}''',
     '''"[xyd]": "[0-9A-Za-z_-]{43}"''',

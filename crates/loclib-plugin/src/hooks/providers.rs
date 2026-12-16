@@ -97,6 +97,7 @@ pub struct Candidate {
 
 /// The tags a metadata provider has for a track: each it doesn't have left out.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct TrackMetadata {
     /// The track's title.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -177,7 +178,7 @@ impl ProviderKind {
     }
 }
 
-/// `[[contributes.providers]]`: names and titles, and reading the tracks it's given.
+/// `contributes.providers`: names and titles, and reading the tracks it's given.
 pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
     let (at, c) = ("contributes.providers", &m.contributes);
     unique_names(at, "name", c.providers.iter().map(|x| x.name.as_str()).enumerate())?;

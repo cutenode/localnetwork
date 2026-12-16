@@ -27,7 +27,7 @@ const opened = async (did: string) =>
 const ask = async (title: string) =>
 	f.t.bookings.start({
 		actor: await f.t.viewer(PROMOTER),
-		projectUri: f.project.uri,
+		performerUri: f.team.uri,
 		show: { title },
 		message: 'Free?'
 	});
@@ -47,11 +47,11 @@ it('lists the inquiries the account sent, not the ones sent to it, up to four', 
 
 it('streams the planned shows, with how many there are', async () => {
 	const promoter = await f.t.viewer(PROMOTER);
-	await f.t.planner.saveShow(promoter, { details: { title: 'Rooftop Rave' }, lineup: [{ project: f.project.uri }] });
+	await f.t.planner.saveShow(promoter, { details: { title: 'Rooftop Rave' }, lineup: [{ performer: f.team.uri }] });
 
 	expect(await (await opened(PROMOTER)).planner).toMatchObject({
 		available: true,
-		shows: [{ details: { title: 'Rooftop Rave' }, lineup: [{ project: f.project.uri }] }],
+		shows: [{ details: { title: 'Rooftop Rave' }, lineup: [{ performer: f.team.uri }] }],
 		total: 1
 	});
 });

@@ -69,7 +69,7 @@ flowchart LR
     rekordboxbackup["rekordbox-backup"] --> rbadds["Commands collection backup, backups, verify<br/>Service schedule: a backup every few days"]
 ```
 
-Source: [`plugins/sound/locallibrary-plugin.toml`](../../../../plugins/sound/locallibrary-plugin.toml), [`plugins/musicbrainz/locallibrary-plugin.toml`](../../../../plugins/musicbrainz/locallibrary-plugin.toml), [`plugins/coverart/locallibrary-plugin.toml`](../../../../plugins/coverart/locallibrary-plugin.toml), [`plugins/discogs/locallibrary-plugin.toml`](../../../../plugins/discogs/locallibrary-plugin.toml), [`plugins/demos/locallibrary-plugin.toml`](../../../../plugins/demos/locallibrary-plugin.toml), [`plugins/tracklist/locallibrary-plugin.toml`](../../../../plugins/tracklist/locallibrary-plugin.toml), [`plugins/interop/locallibrary-plugin.toml`](../../../../plugins/interop/locallibrary-plugin.toml), [`plugins/rekordbox-backup/locallibrary-plugin.toml`](../../../../plugins/rekordbox-backup/locallibrary-plugin.toml)
+Source: [`plugins/sound/locallibrary-plugin.json`](../../../../plugins/sound/locallibrary-plugin.json), [`plugins/musicbrainz/locallibrary-plugin.json`](../../../../plugins/musicbrainz/locallibrary-plugin.json), [`plugins/coverart/locallibrary-plugin.json`](../../../../plugins/coverart/locallibrary-plugin.json), [`plugins/discogs/locallibrary-plugin.json`](../../../../plugins/discogs/locallibrary-plugin.json), [`plugins/demos/locallibrary-plugin.json`](../../../../plugins/demos/locallibrary-plugin.json), [`plugins/tracklist/locallibrary-plugin.json`](../../../../plugins/tracklist/locallibrary-plugin.json), [`plugins/interop/locallibrary-plugin.json`](../../../../plugins/interop/locallibrary-plugin.json), [`plugins/rekordbox-backup/locallibrary-plugin.json`](../../../../plugins/rekordbox-backup/locallibrary-plugin.json)
 
 ## Built-in plugins that publish a set
 
@@ -85,7 +85,7 @@ flowchart LR
     youtube --> ffmpeg["FFmpeg on this computer"]
 ```
 
-Source: [`plugins/plyr/locallibrary-plugin.toml`](../../../../plugins/plyr/locallibrary-plugin.toml), [`plugins/archive/locallibrary-plugin.toml`](../../../../plugins/archive/locallibrary-plugin.toml), [`plugins/mixcloud/locallibrary-plugin.toml`](../../../../plugins/mixcloud/locallibrary-plugin.toml), [`plugins/soundcloud/locallibrary-plugin.toml`](../../../../plugins/soundcloud/locallibrary-plugin.toml), [`plugins/youtube/locallibrary-plugin.toml`](../../../../plugins/youtube/locallibrary-plugin.toml), [`plugins/accounts`](../../../../plugins/accounts)
+Source: [`plugins/plyr/locallibrary-plugin.json`](../../../../plugins/plyr/locallibrary-plugin.json), [`plugins/archive/locallibrary-plugin.json`](../../../../plugins/archive/locallibrary-plugin.json), [`plugins/mixcloud/locallibrary-plugin.json`](../../../../plugins/mixcloud/locallibrary-plugin.json), [`plugins/soundcloud/locallibrary-plugin.json`](../../../../plugins/soundcloud/locallibrary-plugin.json), [`plugins/youtube/locallibrary-plugin.json`](../../../../plugins/youtube/locallibrary-plugin.json), [`plugins/accounts`](../../../../plugins/accounts)
 
 ## Loading plugins
 
@@ -215,7 +215,7 @@ flowchart TD
     host -->|no| denied["Refused"]
     account -->|no| denied
     account -->|yes| fill["Fill in the token, keys or secret settings,<br/>refreshing a token about to expire"]
-    fill --> send["Wait its turn under the [[net]] limit,<br/>send as locallibrary/VERSION"]
+    fill --> send["Wait its turn under its net limit,<br/>send as locallibrary/VERSION"]
     send -->|"401, token refused"| again["Refresh it, once"]
     again --> send
     send -->|"a redirect, 5 at most"| follow["Checked again. The token stops at<br/>another server, or where no scope covers"]
@@ -229,7 +229,7 @@ Source: [`crates/locallibrary/src/plugin/net.rs`](../../../../crates/locallibrar
 
 ## How plugins change a library
 
-Plugins never write to a drive. What each kind of hook answers becomes a plan the host makes.
+Plugins never write to a drive or to rekordbox's collection. What each kind of hook answers becomes a plan the host makes.
 
 ```mermaid
 flowchart TD
@@ -243,6 +243,7 @@ flowchart TD
     guards --> confirm["Confirmed like any change"]
     guards -->|"a blocking guard found something"| blocked["Not applied"]
     confirm --> write["The one write routine:<br/>backed up, journaled"]
+    analyzer -->|"analyze collection --apply key,bpm"| collection["Confirmed, then written into rekordbox's master.db<br/>over a backup, with rekordbox closed"]
 ```
 
 Source: [`crates/locallibrary/src/plugin/operations.rs`](../../../../crates/locallibrary/src/plugin/operations.rs), [`crates/locallibrary/src/plugin/providers.rs`](../../../../crates/locallibrary/src/plugin/providers.rs), [`crates/locallibrary/src/plugin/imports.rs`](../../../../crates/locallibrary/src/plugin/imports.rs), [`crates/locallibrary/src/plugin/analyzers.rs`](../../../../crates/locallibrary/src/plugin/analyzers.rs), [`crates/locallibrary/src/plugin/apply.rs`](../../../../crates/locallibrary/src/plugin/apply.rs), [`crates/locallibrary/src/plugin/sources.rs`](../../../../crates/locallibrary/src/plugin/sources.rs), [`crates/locallibrary/src/plugin/exports.rs`](../../../../crates/locallibrary/src/plugin/exports.rs)
@@ -263,12 +264,15 @@ Source: [`crates/locallibrary/src/plugin/sources.rs`](../../../../crates/localli
 
 ## Running an analyzer
 
-`track/analyze` over a drive's tracks or rekordbox's collection's, or for `analysis bench` over audio files too. Each audio file is handed to the plugin read only.
+`track/analyze` over a drive's tracks or rekordbox's collection's, or for `analysis bench` over audio files too. Each audio file is handed to the plugin read only. The player's palette, or a drive's `e` menu, picks which tracks.
 
 ```mermaid
 flowchart TD
     tracks["analyze: the drive's tracks"] --> each{"Each track"}
     collection["analyze collection: the collection's tracks,<br/>audio where master.db says.<br/>No drive given, library reads refused"] --> each
+    palette["The player's palette<br/>or a drive's e menu"] -->|"the playing, selected<br/>or marked tracks"| tracks
+    palette -->|"all unanalyzed: those with<br/>no key or no BPM"| tracks
+    palette -->|"reanalyze all: every one, again"| again["Over what was kept"] --> ask
     each -->|"its audio isn't there"| failed["A warning, counted as failed"]
     each -->|"fields kept for this file<br/>and analyzer version"| kept["Left as it is"]
     each -->|"otherwise"| ask["track/analyze, a few at a time"]
@@ -277,9 +281,10 @@ flowchart TD
     ask -->|"a field it didn't declare"| failed
     bench["analysis bench: the analyzers chosen<br/>for key and bpm, on a drive's tracks or files"] --> measure["track/analyze afresh, a few at a time.<br/>Files on no drive: library reads refused"]
     measure --> scored["Scored against the dataset, nothing kept"]
+    fields -->|"a track with no key or BPM"| shown["The player's Key and BPM columns,<br/>after a ~, and the playing track's key"]
 ```
 
-Source: [`crates/locallibrary/src/plugin/analyzers.rs`](../../../../crates/locallibrary/src/plugin/analyzers.rs), [`crates/locallibrary/src/fields.rs`](../../../../crates/locallibrary/src/fields.rs), [`src/plugin_cmd/analyze.rs`](../../src/plugin_cmd/analyze.rs), [`crates/locallibrary/src/sound/bench.rs`](../../../../crates/locallibrary/src/sound/bench.rs)
+Source: [`crates/locallibrary/src/plugin/analyzers.rs`](../../../../crates/locallibrary/src/plugin/analyzers.rs), [`crates/locallibrary/src/fields.rs`](../../../../crates/locallibrary/src/fields.rs), [`src/plugin_cmd/analyze.rs`](../../src/plugin_cmd/analyze.rs), [`crates/locallibrary/src/sound/bench.rs`](../../../../crates/locallibrary/src/sound/bench.rs), [`src/tui/plugins/analyzers.rs`](../../src/tui/plugins/analyzers.rs)
 
 ## Running checks and guards
 

@@ -130,7 +130,7 @@ impl Edit {
 /// A My Tag edit as the drive's journal records it (see [`crate::edit::journal`]): tracks by
 /// their audio files (device paths), so a replay on a later export, where ids differ, finds them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(tag = "action", rename_all = "snake_case")]
+#[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub enum TagChange {
     Add { tag: String, tracks: Vec<String> },
     Remove { tag: String, tracks: Vec<String> },

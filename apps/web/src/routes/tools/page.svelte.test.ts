@@ -1,17 +1,20 @@
 import { page, userEvent } from 'vitest/browser';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import ToolsPage from './+page.svelte';
 import ToolPage from './[tool]/+page.svelte';
 import GuidePage from './[tool]/docs/[page]/+page.svelte';
 import HotCues, { LETTERS } from '#lib/components/tools/HotCues.svelte';
-import { hotkeyTarget, setHotkeysEnabled } from '#lib/hotkeys.svelte.ts';
+import { hotkeyTarget } from '#lib/hotkeys.svelte.ts';
+import { loadFonts } from '#lib/testing/fonts.ts';
 import { PAGE_META } from '#lib/testing/page-meta.ts';
 import { capture, cues, track } from '#lib/testing/tools.ts';
 import { demoTrack, tools } from '#lib/tools/index.ts';
-import type { Cue } from '#lib/tools/types.ts';
+import type { Cue, InstallGuide, VisitorOs } from '#lib/tools/types.ts';
 // Which row holds the tabs, and which capture is showing, is down to the site's classes.
 import '../layout.css';
+
+beforeEach(loadFonts);
 
 const layout = { viewer: null, pendingRequests: 0, meta: PAGE_META };
 
@@ -89,25 +92,18 @@ describe('/tools', () => {
 		await expect.element(deck.getByRole('tab', { name: 'A Sync' })).toHaveAttribute('aria-selected', 'true');
 	});
 
-	it('picks a cue by its number with nothing focused, and leaves the keys alone while typing or with shortcuts off', async () => {
+	it('picks a cue by its number only while focus is in its widget, and leaves digits typed elsewhere alone', async () => {
 		await renderTools();
 		const deck = page.getByRole('region', { name: 'localthing' });
 
+		// Nothing focused: the digit isn't the widget's.
 		await userEvent.keyboard('3');
-		await expect.element(deck.getByRole('tab', { name: 'C Check' })).toHaveAttribute('aria-selected', 'true');
-		await expect.element(deck.getByText('Checks drives before a set.')).toBeVisible();
-		// Past the last cue: nothing moves.
-		await userEvent.keyboard('9');
-		await expect.element(deck.getByRole('tab', { name: 'C Check' })).toHaveAttribute('aria-selected', 'true');
+		await expect.element(deck.getByRole('tab', { name: 'A Sync' })).toHaveAttribute('aria-selected', 'true');
 
-		setHotkeysEnabled(false);
-
-		try {
-			await userEvent.keyboard('1');
-			await expect.element(deck.getByRole('tab', { name: 'C Check' })).toHaveAttribute('aria-selected', 'true');
-		} finally {
-			setHotkeysEnabled(true);
-		}
+		// In the other tool's menu.
+		page.getByRole('region', { name: 'localother' }).getByRole('tab').first().element().focus();
+		await userEvent.keyboard('2');
+		await expect.element(deck.getByRole('tab', { name: 'A Sync' })).toHaveAttribute('aria-selected', 'true');
 
 		const field = document.createElement('input');
 
@@ -116,11 +112,19 @@ describe('/tools', () => {
 		try {
 			field.focus();
 			await userEvent.keyboard('2');
-			await expect.element(deck.getByRole('tab', { name: 'C Check' })).toHaveAttribute('aria-selected', 'true');
+			await expect.element(deck.getByRole('tab', { name: 'A Sync' })).toHaveAttribute('aria-selected', 'true');
 			expect(field.value).toBe('2');
 		} finally {
 			field.remove();
 		}
+
+		deck.getByRole('tabpanel').element().focus();
+		await userEvent.keyboard('3');
+		await expect.element(deck.getByRole('tab', { name: 'C Check' })).toHaveAttribute('aria-selected', 'true');
+		await expect.element(deck.getByText('Checks drives before a set.')).toBeVisible();
+		// Past the last cue: nothing moves.
+		await userEvent.keyboard('9');
+		await expect.element(deck.getByRole('tab', { name: 'C Check' })).toHaveAttribute('aria-selected', 'true');
 	});
 
 	it("shows a SoundCloud tool as its own menu, in the menu's order, with its marks apart", async () => {
@@ -158,8 +162,16 @@ describe('/tools', () => {
 const toolData = ({
 	id = 'localthing',
 	list = cues,
-	analysis = track
-}: { id?: string; list?: [Cue, ...Cue[]]; analysis?: Partial<typeof track> } = {}) => ({
+	analysis = track,
+	ready,
+	os
+}: {
+	id?: string;
+	list?: [Cue, ...Cue[]];
+	analysis?: Partial<typeof track>;
+	ready?: InstallGuide;
+	os?: VisitorOs;
+} = {}) => ({
 	...layout,
 	tool: {
 		id,
@@ -169,10 +181,14 @@ const toolData = ({
 		summary: 'It does the thing well.',
 		cues: list,
 		install: {
-			note: "There's no download yet.",
-			steps: [{ text: 'Build it.', command: 'cargo install localthing' }, { text: 'Open it.' }]
+			ready,
+			source: {
+				note: "There's no download yet.",
+				steps: [{ text: 'Build it.', command: 'cargo install localthing' }, { text: 'Open it.' }]
+			}
 		}
 	},
+	os,
 	track: { ...track, ...analysis },
 	look: 'rekordbox' as const,
 	others: [{ id: 'otherthing', name: 'otherthing', tagline: 'Does another thing.' }],
@@ -194,6 +210,8 @@ const tab = (name: string) => page.getByRole('tab', { name });
 
 afterEach(async () => {
 	document.documentElement.style.fontSize = '';
+	vi.restoreAllMocks();
+	vi.useRealTimers();
 	await page.viewport(414, 896);
 });
 
@@ -433,6 +451,164 @@ describe('/tools/[tool]', () => {
 			.element(nav.getByRole('link', { name: 'Installing localthing', includeHidden: true }))
 			.toHaveAttribute('href', '/tools/localthing/docs/install');
 	});
+
+	it('leads with the ready-made way, then building from source', async () => {
+		const ready = {
+			note: 'Version 1.0.0.',
+			steps: [
+				{
+					text: 'Get it from the store.',
+					link: { href: 'https://store.test/localthing', label: 'localthing in the store' }
+				}
+			]
+		};
+
+		await render(ToolPage, { params: { tool: 'localthing' }, form, data: toolData({ ready }) });
+		const install = page.getByRole('region', { name: 'Install' });
+		await expect.element(install.getByText('Version 1.0.0.')).toBeInTheDocument();
+		await expect
+			.element(install.getByRole('link', { name: 'localthing in the store' }))
+			.toHaveAttribute('href', 'https://store.test/localthing');
+		await expect.element(install.getByRole('heading', { name: 'Or build it from source' })).toBeInTheDocument();
+		await expect.element(install.getByText('cargo install localthing')).toBeInTheDocument();
+
+		const steps = install
+			.getByRole('listitem')
+			.elements()
+			.map((item) => item.textContent);
+
+		expect(steps[0]).toContain('Get it from the store.');
+		expect(steps[1]).toContain('Build it.');
+	});
+
+	it('has no source heading while building from source is the only way', async () => {
+		await renderTool();
+		await expect.element(page.getByRole('heading', { name: 'Or build it from source' })).not.toBeInTheDocument();
+	});
+});
+
+describe('/tools/[tool] with a command for each kind of computer', () => {
+	const ready: InstallGuide = {
+		note: 'Linux and Windows are experimental.',
+		more: { href: '/tools/localthing/docs/install#platforms', label: 'What that means' },
+		steps: [
+			{
+				text: 'Run the command for your computer in a terminal.',
+				choices: [
+					{
+						label: 'macOS and Linux',
+						for: ['macos', 'linux'],
+						command: 'curl -LsSf https://get.test/localthing.sh | sh',
+						where: 'It goes in ~/.local/bin.'
+					},
+					{
+						label: 'Homebrew',
+						command: 'brew install test/tap/localthing',
+						where: "It goes in Homebrew's own folder."
+					},
+					{
+						label: 'Windows',
+						for: ['windows'],
+						command: 'powershell -c "irm https://get.test/localthing.ps1 | iex"',
+						where: 'It goes in %USERPROFILE%\\.local\\bin.'
+					}
+				],
+				more: { href: '/tools/localthing/docs/install#updating', label: 'Updating and uninstalling' }
+			},
+			{ text: 'Set it up.', command: 'localthing setup' }
+		]
+	};
+
+	const renderReady = (os?: VisitorOs) =>
+		render(ToolPage, { params: { tool: 'localthing' }, form, data: toolData({ ready, os }) });
+
+	const install = page.getByRole('region', { name: 'Install' });
+
+	const command = install.getByRole('region', { name: 'Step 1 command', exact: true });
+
+	it.each([
+		[undefined, 'macOS and Linux'],
+		['macos', 'macOS and Linux'],
+		['linux', 'macOS and Linux'],
+		['windows', 'Windows']
+	] as const)('starts on the command for the system the browser runs on (%s: %s)', async (os, label) => {
+		await renderReady(os);
+		await expect.element(install.getByRole('radio', { name: label })).toBeChecked();
+		await expect
+			.element(command)
+			.toHaveTextContent(ready.steps[0].choices!.find((choice) => choice.label === label)!.command);
+	});
+
+	it.each(ready.steps[0].choices!.map((choice) => [choice.label, choice]))(
+		'copies the %s command alone, and says where it goes',
+		async (label, choice) => {
+			const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+
+			await renderReady();
+			await install.getByText(label, { exact: true }).click();
+			await expect.element(command).toHaveTextContent(choice.command);
+			await install.getByRole('button', { name: 'Copy' }).click();
+			await expect.element(install.getByRole('button', { name: 'Copied' })).toBeInTheDocument();
+			expect(copy.mock.calls).toEqual([[choice.command]]);
+			await expect.element(install.getByRole('listitem').first()).toMatchTextContent(choice.where);
+			await expect
+				.element(install.getByRole('link', { name: 'Updating and uninstalling' }))
+				.toHaveAttribute('href', '/tools/localthing/docs/install#updating');
+		}
+	);
+
+	it('stops saying Copied when the next copy is refused', async () => {
+		vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValueOnce().mockRejectedValueOnce(new Error('denied'));
+		// Held, so only the refusal can take Copied away.
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+		await renderReady();
+		await install.getByRole('button', { name: 'Copy' }).click();
+		await install.getByRole('button', { name: 'Copied' }).click();
+		await expect.element(install.getByRole('button', { name: 'Copy' })).toBeInTheDocument();
+	});
+
+	it('moves between the commands with the arrow keys, and takes the next command after', async () => {
+		await renderReady();
+		await install.getByText('macOS and Linux', { exact: true }).click();
+		await userEvent.keyboard('{ArrowRight}');
+		await expect.element(install.getByRole('radio', { name: 'Homebrew' })).toBeChecked();
+		await expect.element(command).toHaveTextContent('brew install test/tap/localthing');
+		await expect
+			.element(install.getByRole('region', { name: 'Step 2 command', exact: true }))
+			.toHaveTextContent('localthing setup');
+	});
+
+	it('links what experimental means, and the version by the install button', async () => {
+		const data = toolData({ ready });
+
+		await render(ToolPage, {
+			params: { tool: 'localthing' },
+			form,
+			data: {
+				...data,
+				tool: {
+					...data.tool,
+					release: { href: '/tools/localthing/docs/changelog#100', label: 'Version 1.0.0' },
+					status: 'Free, with installers.'
+				}
+			}
+		});
+		await expect
+			.element(install.getByRole('link', { name: 'What that means' }))
+			.toHaveAttribute('href', '/tools/localthing/docs/install#platforms');
+		await expect
+			.element(page.getByRole('link', { name: 'Version 1.0.0' }))
+			.toHaveAttribute('href', '/tools/localthing/docs/changelog#100');
+		await expect.element(page.getByText('Version 1.0.0. Free, with installers.')).toBeVisible();
+	});
+
+	it('fits a 375 pixel wide phone without scrolling sideways, on its longest command', async () => {
+		await page.viewport(375, 812);
+		await renderReady('windows');
+		await expect.element(command).toBeVisible();
+		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(375);
+	});
 });
 
 describe('every tool', () => {
@@ -602,9 +778,10 @@ describe('/tools/[tool] header', () => {
 					tagline: 'Does a thing.',
 					summary: 'It does the thing well.',
 					cues,
-					install: { steps: [{ text: 'Build it.' }] },
+					install: { source: { steps: [{ text: 'Build it.' }] } },
 					status: 'Free. No download yet.'
 				},
+				os: undefined,
 				track,
 				look: 'rekordbox',
 				others: [],

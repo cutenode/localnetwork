@@ -2,6 +2,7 @@
 	import { ArrowLeft, Mail, MessagesSquare, Plus, Trash2 } from '@lucide/svelte';
 	import FormMessage from '#lib/components/FormMessage.svelte';
 	import GenreInput from '#lib/components/GenreInput.svelte';
+	import { withDetail } from '#lib/format.ts';
 	import { formFields } from '#lib/form-fields.svelte.ts';
 	import { FEE_TIERS, SET_TYPES } from '#lib/taxonomy/options.ts';
 	import Card from '#lib/ui/Card.svelte';
@@ -9,7 +10,7 @@
 	import Monogram from '#lib/ui/Monogram.svelte';
 	import type { PageProps } from './$types';
 
-	type Slot = { project: string; slot?: string; status?: string };
+	type Slot = { performer: string; slot?: string; status?: string };
 
 	let { data, form }: PageProps = $props();
 
@@ -44,10 +45,10 @@
 		{ value: 'confirmed', label: 'Confirmed' }
 	];
 
-	// Unset until it mounts, so it starts from a project picked before the page hydrated.
+	// Unset until it mounts, so it starts from a performer picked before the page hydrated.
 	let adding = $state<string>();
 
-	const addable = $derived(data.saves.filter((save) => !lineup.some((slot) => slot.project === save.project)));
+	const addable = $derived(data.saves.filter((save) => !lineup.some((slot) => slot.performer === save.performer)));
 </script>
 
 <svelte:head><title>{details?.title ?? 'New show'} · Planner</title></svelte:head>
@@ -79,17 +80,20 @@
 			<h2 class="text-emphasis">Lineup</h2>
 			{#if lineup.length}
 				<ol class="flex flex-col gap-2">
-					{#each lineup as slot, index (slot.project)}
-						{@const performer = performers[slot.project]}
+					{#each lineup as slot, index (slot.performer)}
+						{@const performer = performers[slot.performer]}
 						{@const name = performer?.name ?? 'No longer listed'}
 						<!-- A saved show's details go into an inquiry to anyone on it who can be contacted. -->
 						{@const inquire = data.show && performer?.inquiry ? `/dashboard/bookings/new?${performer.inquiry}&show=${data.show.rkey}` : null}
-						{@const booking = data.bookings[slot.project]}
+						{@const booking = data.bookings[slot.performer]}
 						<li class="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-well p-2.5 sm:grid sm:grid-cols-[minmax(0,1fr)_9rem_10rem_auto]">
-							<input type="hidden" name="slotProject" value={slot.project} />
+							<input type="hidden" name="slotPerformer" value={slot.performer} />
 							<div class="flex min-w-0 basis-[calc(100%-7rem)] items-center gap-2.5">
 								<Monogram {name} size="sm" />
-								{#if performer}<a class="truncate text-fg no-underline hover:text-accent" href={performer.href}>{name}</a>{:else}<span class="truncate text-muted">{name}</span>{/if}
+								<div class="flex min-w-0 flex-col">
+									{#if performer}<a class="truncate text-fg no-underline hover:text-accent" href={performer.href}>{name}</a>{:else}<span class="truncate text-muted">{name}</span>{/if}
+									{#if performer?.detail}<span class="truncate text-caption text-muted">{performer.detail}</span>{/if}
+								</div>
 							</div>
 							<div class="ml-auto flex sm:order-last">
 								{#if booking}<a class="btn-ghost px-2.5" href="/dashboard/bookings/{booking}" aria-label="Booking with {name}" title="Booking"><MessagesSquare class="size-4" /></a>
@@ -110,9 +114,10 @@
 				<div class="flex gap-2">
 					<select class="input min-w-0 flex-1" bind:value={adding} aria-label="Add a saved DJ">
 						<option value="">Add a saved DJ…</option>
-						{#each addable as save (save.rkey)}<option value={save.project}>{performers[save.project]?.name ?? save.project}</option>{/each}
+						<!-- An option holds one line of text, so a performer's detail follows their name there. -->
+						{#each addable as save (save.rkey)}{@const performer = performers[save.performer]}<option value={save.performer}>{performer ? withDetail(performer.name, performer.detail) : save.performer}</option>{/each}
 					</select>
-					<button type="button" class="btn-secondary" disabled={!adding} onclick={() => { if (adding) lineup.push({ project: adding, status: 'considering' }); adding = ''; }}><Plus class="size-4" />Add</button>
+					<button type="button" class="btn-secondary" disabled={!adding} onclick={() => { if (adding) lineup.push({ performer: adding, status: 'considering' }); adding = ''; }}><Plus class="size-4" />Add</button>
 				</div>
 			{/if}
 		</Card>

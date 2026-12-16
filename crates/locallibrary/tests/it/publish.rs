@@ -7,6 +7,7 @@
 
 mod recordings;
 mod signing_in;
+mod takedown;
 
 use crate::common;
 use crate::mock_pds;
@@ -19,6 +20,7 @@ use locallibrary::Track;
 use locallibrary::api::{self, ImportPublishedSettings, ProfileRequest, SetPublishRequest, SetRef, SetSettings};
 use locallibrary::atmosphere;
 use locallibrary::atmosphere::lexicon::{self, PROFILE, RECORDING, SET, SETTINGS};
+use locallibrary::edit::Edit;
 use locallibrary::error::Reason;
 use locallibrary::flags::keys;
 use locallibrary::mix::{Transition, report};
@@ -406,10 +408,10 @@ fn publish_set(set: &str) -> SetPublishRequest {
     SetPublishRequest { set: set.into(), hide: vec![] }
 }
 
-/// With the website saying publishing is off (or saying nothing), every plan, every write and
-/// importing published settings say it isn't available yet, naming the flag, and nothing reaches
-/// the data server or the directory. With it on, it publishes; uploading a recording also waits
-/// on its own flag.
+/// With the website saying publishing is off (or saying nothing), every write, an upload's plan and
+/// importing published settings say it isn't available yet, naming the flag, and nothing is written
+/// to the data server. A record's plan is a preview that says so, and asks the directory and the
+/// data server nothing. With it on, it publishes; uploading a recording also waits on its own flag.
 #[test]
 fn publishing_waits_on_its_flag() {
     let pds = network_with_flags_off();
@@ -424,23 +426,44 @@ fn publishing_waits_on_its_flag() {
         e.to_string()
     };
     let publishing = "publishing to an Atmosphere account isn't available yet";
-    let profile = ProfileRequest::default();
+    // A drive to build the profile from: planning comes before the refusal.
+    let drive = common::bigger_drive(dir.path(), "Main");
+    let profile = ProfileRequest { drives: vec![drive.display().to_string()], ..Default::default() };
     let upload = api::SetUploadRequest { set: set.id.clone(), max_bytes: None, hide: vec![] };
     let import = ImportPublishedSettings { from: Some(DID.into()), replace: false };
+    let lib = common::library(&drive);
+    let list = lib.playlists.iter().find(|p| !p.is_folder).expect("a playlist");
+    let playlist = api::PlaylistPublishRequest {
+        library: common::path(&drive).into(),
+        playlist: lib.playlist_path(list.id),
+        picks: true,
+    };
+    // The flag's own answer is all that's asked.
+    assert!(!locallibrary::flags::check(&root, keys::ATMOSPHERE_PUBLISHING));
+    let flag_asked = pds.requests().len();
+    for plan in [
+        api::settings_publish_plan(&root),
+        api::set_publish_plan(&root, &publish_set(&set.id)),
+        api::playlist_publish_plan(&root, &playlist),
+    ] {
+        let plan = plan.unwrap();
+        assert!(plan.plan.notes.iter().any(|n| n.contains("only a preview")), "{:?}", plan.plan.notes);
+    }
     let refused = [
-        api::settings_publish_plan(&root).map(drop),
         api::settings_publish_apply(&root).map(drop),
-        api::profile_publish_plan(&root, &profile, &Ctx::silent()).map(drop),
-        api::set_publish_plan(&root, &publish_set(&set.id)).map(drop),
+        api::profile_publish_apply(&root, &profile, &Ctx::silent()).map(drop),
         api::set_publish_apply(&root, &publish_set(&set.id)).map(drop),
         api::set_upload_plan(&root, &upload).map(drop),
         api::settings_import_published_plan(&root, &import).map(drop),
+        api::playlist_publish_apply(&root, &playlist).map(drop),
     ];
     for r in refused {
         assert_eq!(off(r.unwrap_err(), keys::ATMOSPHERE_PUBLISHING), publishing);
     }
     let asked: Vec<String> = pds.requests().into_iter().map(|r| r.path).collect();
-    assert!(asked.iter().all(|p| p.ends_with("flags.getFlags")), "{asked:?}");
+    let writes = ["putRecord", "createRecord", "deleteRecord", "applyWrites", "uploadBlob"];
+    assert!(!asked.iter().any(|p| writes.iter().any(|w| p.ends_with(w))), "{asked:?}");
+    assert_eq!(asked.len(), flag_asked, "nothing asked after the flag: {asked:?}");
 
     // On: a plan made now publishes, but uploads wait on their own flag.
     locallibrary::testing::flags_answered(&root, &[keys::ATMOSPHERE_PUBLISHING]);
@@ -604,7 +627,8 @@ fn a_set_and_the_profile_go_where_they_should() {
 /// Deleting a published set deletes its record and its recording's from the account too, in
 /// DPoP-bound `deleteRecord`s of whatever version is there, the set's first (so it never points at
 /// a recording that's gone), before the set: when the session may not delete them or the server
-/// refuses, the set stays. A set that isn't published, or deleted signed out, sends nothing.
+/// refuses, the set stays. They go whatever the directory has read. A set deleted signed out sends
+/// nothing.
 #[test]
 fn deleting_a_published_set_deletes_its_record_and_recording() {
     let pds = network();
@@ -648,6 +672,7 @@ fn deleting_a_published_set_deletes_its_record_and_recording() {
     pds.set_writes(Writes::RefuseToken);
     let err = api::set_delete(&store, &by_id(id)).unwrap_err();
     assert_eq!(err.reason(), Some(Reason::SessionEnded), "{err}");
+    assert!(err.to_string().ends_with("; sign in again, allowing publishing"), "{err}");
     assert!(on_account(SET) && on_account(RECORDING) && left(&root).contains(&id.to_string()));
 
     pds.set_writes(Writes::Accept);
@@ -667,16 +692,40 @@ fn deleting_a_published_set_deletes_its_record_and_recording() {
     assert_eq!(deleted, [body(SET), body(RECORDING)], "whatever version is there, the set's first");
     assert!(api::set_published_uris(&root, id).unwrap().is_empty());
 
-    // Never published: deleted here alone.
-    let before = pds.requests().len();
+    // Never published: the server has none, so nothing on it changes.
     api::set_delete(&store, &by_id("3m2zzzzzzzz22")).unwrap();
-    assert!(pds.requests()[before..].iter().all(|r| r.path != format!("/xrpc/{DELETE}")));
+    assert!(left(&root).is_empty());
 
     // A recording published without the set's record: it goes too.
     save_set(&root, id, &[]);
-    pds.put(DID, RECORDING, id, recording);
+    pds.put(DID, RECORDING, id, recording.clone());
     api::set_delete(&store, &by_id(id)).unwrap();
     assert!(!on_account(RECORDING) && left(&root).is_empty());
+
+    // Both published, and the directory hasn't read them, or can't be reached: they go.
+    for reachable in [true, false] {
+        save_set(&root, id, &[]);
+        for (c, record) in [(SET, json!({ "$type": SET })), (RECORDING, recording.clone())] {
+            pds.put_unindexed(DID, c, id, record);
+        }
+        pds.set_firehose(false);
+        if !reachable {
+            locallibrary::testing::directory_on_this_thread(Some("http://127.0.0.1:9".into()));
+        }
+        api::set_delete(&store, &by_id(id)).unwrap();
+        assert!(!on_account(SET) && !on_account(RECORDING) && left(&root).is_empty(), "{reachable}");
+    }
+    locallibrary::testing::directory_on_this_thread(Some(pds.url.clone()));
+    pds.set_firehose(true);
+
+    // A session that may not publish: a set the directory doesn't have is deleted here, with no
+    // error and nothing sent.
+    sign_in(&root, &pds.url, "atproto", LATER, Some("refresh-3"));
+    save_set(&root, id, &[]);
+    let before = pds.calls(DELETE).len();
+    api::set_delete(&store, &by_id(id)).unwrap();
+    assert!(pds.calls(DELETE).len() == before && left(&root).is_empty());
+    sign_in(&root, &pds.url, PUBLISHING, LATER, Some("refresh-4"));
 
     // Signed out, nothing is asked: the set goes, and a record published from it stays.
     save_set(&root, id, &[]);
@@ -937,6 +986,92 @@ fn someone_elses_settings_the_directory_doesnt_have_arent_found() {
     assert!(pds.calls(REQUEST_INDEX).is_empty() && pds.calls(PDS_GET).is_empty());
 }
 
+/// A prep listen goes to teal.fm as one play once plays are on and it's long enough, keyed by when
+/// it started: the same listen again writes nothing. Off, without the scope, or for a track the
+/// profile hides or nothing identifies, nothing goes.
+#[test]
+fn a_listen_goes_to_teal_once_when_plays_are_on() {
+    use locallibrary::atmosphere::teal;
+    let pds = network();
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("store");
+    sign_in(&root, &pds.url, PUBLISHING, LATER, Some("refresh-1"));
+    let mut track = SetEntry::added("Bicep - Glue");
+    (track.duration_secs, track.isrc) = (300, "GBAHT1700123".into());
+    let started = "2026-10-03T22:15:00Z".parse().unwrap();
+    let listen = |secs| api::TealListen { track: track.clone(), started, listened_secs: secs };
+    assert_eq!(api::teal_listened(&root, &listen(300)).unwrap(), None, "off until turned on");
+    let on = api::teal_plays_set(&root, &api::TealPlaysRequest { on: true }).unwrap();
+    assert_eq!(on.missing_scope.as_deref(), Some(teal::PLAY_SCOPE), "the session can't write plays yet");
+
+    sign_in(&root, &pds.url, &format!("{PUBLISHING} {}", teal::PLAY_SCOPE), LATER, Some("refresh-1"));
+    assert_eq!(api::teal_plays_set(&root, &api::TealPlaysRequest { on: true }).unwrap().missing_scope, None);
+    assert_eq!(api::teal_listened(&root, &listen(149)).unwrap(), None, "auditioning doesn't count");
+    let unidentified = api::TealListen { track: SetEntry { isrc: String::new(), ..track.clone() }, ..listen(300) };
+    assert_eq!(api::teal_listened(&root, &unidentified).unwrap(), None, "no ISRC or recording ID");
+    let store = Store::open_or_init(&root).unwrap();
+    let hide = PrefsUpdate { hide_artist: vec!["Bicep".into()], ..Default::default() };
+    api::profile_prefs_update(&store, &hide).unwrap();
+    assert_eq!(api::teal_listened(&root, &listen(300)).unwrap(), None, "the profile hides it");
+    api::profile_prefs_update(&store, &PrefsUpdate { reset: true, ..Default::default() }).unwrap();
+    assert!(pds.record(DID, teal::PLAY, &teal::play_key(started)).is_none(), "nothing written for them");
+    let written = api::teal_listened(&root, &listen(150)).unwrap().expect("a play");
+    let key = teal::play_key(started);
+    assert_eq!(written.uri, format!("at://{DID}/{}/{key}", teal::PLAY));
+    let (play, cid) = pds.record(DID, teal::PLAY, &key).unwrap();
+    assert_eq!(play["trackName"], "Glue");
+    // Refused for anything else, it says so and nothing's written.
+    pds.set_writes(Writes::RefuseRecord);
+    let refused = api::TealListen { started: "2026-10-03T23:00:00Z".parse().unwrap(), ..listen(300) };
+    assert!(api::teal_listened(&root, &refused).is_err());
+    assert!(pds.record(DID, teal::PLAY, &teal::play_key(refused.started)).is_none());
+    pds.set_writes(Writes::Accept);
+    // Refused by the server, as there's one there already: the play stays as it was.
+    assert_eq!(api::teal_listened(&root, &listen(300)).unwrap(), None, "the same listen again");
+    assert_eq!(pds.record(DID, teal::PLAY, &key).unwrap().1, cid);
+    api::teal_plays_set(&root, &api::TealPlaysRequest { on: false }).unwrap();
+    assert_eq!(api::teal_listened(&root, &api::TealListen { started: Utc::now(), ..listen(300) }).unwrap(), None);
+}
+
+/// While what the profile hides can't be read, no play is written: not with the store damaged, a
+/// newer version's or gone, nor with the profile's choices damaged. Whole again, they hide it.
+#[test]
+fn a_listen_isnt_written_while_what_the_profile_hides_cant_be_read() {
+    use locallibrary::atmosphere::teal;
+    let pds = network();
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("store");
+    sign_in(&root, &pds.url, &format!("{PUBLISHING} {}", teal::PLAY_SCOPE), LATER, Some("refresh-1"));
+    let store = Store::open_or_init(&root).unwrap();
+    let hide = PrefsUpdate { hide_artist: vec!["Bicep".into()], ..Default::default() };
+    api::profile_prefs_update(&store, &hide).unwrap();
+    api::teal_plays_set(&root, &api::TealPlaysRequest { on: true }).unwrap();
+    let mut track = SetEntry::added("Bicep - Glue");
+    (track.duration_secs, track.isrc) = (300, "GBAHT1700123".into());
+    let listen = api::TealListen { track, started: "2026-10-03T22:15:00Z".parse().unwrap(), listened_secs: 300 };
+
+    let files = [root.join("store.json"), root.join(locallibrary::profile::PREFS_FILE)];
+    let whole = files.each_ref().map(|f| std::fs::read(f).unwrap());
+    let mut newer: Value = serde_json::from_slice(&whole[0]).unwrap();
+    newer["format"] = json!(9999);
+    let cases = [
+        (0, Some(b"{ not json".to_vec())),
+        (0, Some(newer.to_string().into_bytes())),
+        (0, None),
+        (1, Some(b"{ not json".to_vec())),
+    ];
+    for (file, broken) in cases {
+        match &broken {
+            Some(bytes) => std::fs::write(&files[file], bytes).unwrap(),
+            None => std::fs::remove_file(&files[file]).unwrap(),
+        }
+        assert!(api::teal_listened(&root, &listen).is_err(), "{:?}: {broken:?}", files[file]);
+        std::fs::write(&files[file], &whole[file]).unwrap();
+    }
+    assert_eq!(api::teal_listened(&root, &listen).unwrap(), None, "hidden");
+    assert!(pds.record(DID, teal::PLAY, &teal::play_key(listen.started)).is_none());
+}
+
 /// A plan for a set with no event, signed in, suggests the shows on its day (or the day before)
 /// as the directory has them: the DJ's own, however many they announced, and those another
 /// manager of their project announced for it, never one claiming a project its author doesn't
@@ -1012,4 +1147,177 @@ fn a_set_plan_suggests_the_shows_on_its_day_and_publishes_the_one_linked() {
     assert!(!plan.notes.iter().any(|n| n.starts_with("played at")), "linked: {:?}", plan.notes);
     assert!(api::set_publish_apply(&root, &publish_set("3m2abcdefgh22")).unwrap().written);
     assert_eq!(pds.record(DID, SET, &set.id).unwrap().0["event"], event("partner"));
+}
+
+/// A playlist goes out as its record under a key from its path, or as the DJ's Picks; sharing it
+/// again replaces the same record, and a folder or a playlist the drive hasn't got is refused.
+#[test]
+fn a_playlist_is_shared_or_published_as_picks() {
+    let pds = network();
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("store");
+    let scopes = format!(
+        "{PUBLISHING} repo:computer.localnetwork.dj.picks?action=create&action=update \
+         repo:computer.localnetwork.dj.playlist?action=create&action=update"
+    );
+    sign_in(&root, &pds.url, &scopes, LATER, Some("refresh-1"));
+    let drive = common::bigger_drive(dir.path(), "Main");
+    // In a folder, so its key is its path's, not its name's.
+    let name = common::library(&drive).playlists.iter().find(|p| !p.is_folder).expect("a playlist").name.clone();
+    common::apply(
+        &drive,
+        &[
+            Edit::CreatePlaylist { path: "Shared".into(), folder: true },
+            Edit::MovePlaylist { playlist: name, into: Some("Shared".into()), position: None },
+        ],
+    );
+    let lib = common::library(&drive);
+    let list = lib.playlists.iter().find(|p| !p.is_folder && !p.track_ids.is_empty()).expect("a playlist");
+    let path = lib.playlist_path(list.id);
+    assert!(path.starts_with("Shared/"), "{path}");
+    let req =
+        |picks| api::PlaylistPublishRequest { library: common::path(&drive).into(), playlist: path.clone(), picks };
+
+    let plan = api::playlist_publish_plan(&root, &req(false)).unwrap();
+    let key = publish::lists::playlist_key(&root, &path).unwrap();
+    assert_eq!(plan.uri, Some(format!("at://{DID}/{}/{key}", lexicon::PLAYLIST)));
+    assert_eq!(plan.record["tracks"].as_array().unwrap().len(), list.track_ids.len());
+    assert!(api::playlist_publish_apply(&root, &req(false)).unwrap().written);
+    let (shared, _) = pds.record(DID, lexicon::PLAYLIST, &key).unwrap();
+    assert_eq!(shared["name"], list.name.as_str());
+    assert!(!api::playlist_publish_apply(&root, &req(false)).unwrap().written, "as published: nothing to write");
+
+    let picks = api::playlist_publish_apply(&root, &req(true)).unwrap();
+    assert_eq!(picks.uri, format!("at://{DID}/{}/self", lexicon::PICKS));
+    let (record, _) = pds.record(DID, lexicon::PICKS, "self").unwrap();
+    assert_eq!(record["tracks"].as_array().unwrap().len(), list.track_ids.len());
+
+    let missing = api::PlaylistPublishRequest { playlist: "Nowhere/Nothing".into(), ..req(false) };
+    assert_eq!(api::playlist_publish_plan(&root, &missing).unwrap_err().code(), "not_found");
+    if let Some(folder) = lib.playlists.iter().find(|p| p.is_folder) {
+        let folder = api::PlaylistPublishRequest { playlist: lib.playlist_path(folder.id), ..req(false) };
+        assert!(api::playlist_publish_plan(&root, &folder).unwrap_err().to_string().contains("is a folder"));
+    }
+}
+
+/// A shared playlist and the Picks come down again: the playlist by its path in the library, or,
+/// once it's renamed there, by the at:// URI it was published at. Signed out nothing can be, a
+/// session that may not delete them deletes nothing, and the data server says when it had none.
+#[test]
+fn a_shared_playlist_or_the_picks_are_taken_down() {
+    let pds = network();
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("store");
+    let drive = common::bigger_drive(dir.path(), "Main");
+    let lib = common::library(&drive);
+    let list = lib.playlists.iter().find(|p| !p.is_folder && !p.track_ids.is_empty()).expect("a playlist");
+    let path = lib.playlist_path(list.id);
+    let shared = |playlist: &str| api::PlaylistUnpublishRequest {
+        drive: Some(common::path(&drive)),
+        playlist: Some(playlist.into()),
+        picks: false,
+    };
+    let picks = api::PlaylistUnpublishRequest { picks: true, ..Default::default() };
+
+    let never = api::playlist_unpublish_plan(&root, &shared(&path)).unwrap_err();
+    assert_eq!(never.code(), "not_found", "never shared from here: {never}");
+    assert!(never.to_string().contains("at:// URI"), "{never}");
+    let by_uri = api::PlaylistUnpublishRequest {
+        playlist: Some(format!("at://{DID}/{}/0123456789abcdef", lexicon::PLAYLIST)),
+        ..Default::default()
+    };
+    let signed_out = api::playlist_unpublish_plan(&root, &by_uri).unwrap();
+    assert!(signed_out.account.is_none() && signed_out.uri.is_none());
+    assert_eq!(api::playlist_unpublish_apply(&root, &picks).unwrap_err().code(), "account");
+
+    let writes = format!(
+        "{PUBLISHING} repo:computer.localnetwork.dj.picks?action=create&action=update \
+         repo:computer.localnetwork.dj.playlist?action=create&action=update"
+    );
+    sign_in(&root, &pds.url, &writes, LATER, Some("refresh-1"));
+    let publish = |picks| {
+        let req = api::PlaylistPublishRequest { library: common::path(&drive).into(), playlist: path.clone(), picks };
+        api::playlist_publish_apply(&root, &req).unwrap()
+    };
+    let uri = publish(false).uri;
+    publish(true);
+    let key = publish::lists::kept_key(&root, &path).unwrap().unwrap();
+    let plan = api::playlist_unpublish_plan(&root, &shared(&path)).unwrap();
+    assert_eq!(plan.uri.as_deref(), Some(uri.as_str()));
+    assert_eq!(plan.missing_scope, Some(format!("repo:{}?action=delete", lexicon::PLAYLIST)));
+    let err = api::playlist_unpublish_apply(&root, &shared(&path)).unwrap_err();
+    assert_eq!(err.reason(), Some(Reason::MissingScope), "{err}");
+    assert!(pds.record(DID, lexicon::PLAYLIST, &key).is_some(), "nothing deleted without the scope");
+
+    let deletes = format!("{PUBLISHING} repo:computer.localnetwork.dj.picks repo:computer.localnetwork.dj.playlist");
+    sign_in(&root, &pds.url, &deletes, LATER, Some("refresh-1"));
+    let taken = api::playlist_unpublish_apply(&root, &shared(&path)).unwrap();
+    assert_eq!((taken.uri.as_str(), taken.deleted), (uri.as_str(), true));
+    assert!(pds.record(DID, lexicon::PLAYLIST, &key).is_none());
+    let again = api::playlist_unpublish_plan(&root, &shared(&path)).unwrap();
+    assert!(again.current.is_none() && again.missing_scope.is_none());
+    assert!(!api::playlist_unpublish_apply(&root, &shared(&path)).unwrap().deleted, "nothing left to take down");
+
+    // Renamed since it was shared: no key is kept for its new path, so its at:// URI finds it.
+    publish(false);
+    common::apply(&drive, &[Edit::RenamePlaylist { playlist: path.clone(), name: "Renamed".into() }]);
+    let renamed = common::library(&drive).playlist_path(list.id);
+    assert_eq!(api::playlist_unpublish_apply(&root, &shared(&renamed)).unwrap_err().code(), "not_found");
+    assert!(pds.record(DID, lexicon::PLAYLIST, &key).is_some());
+    // Another account's, with the same key: refused, naming both, and this account's stays.
+    let theirs = uri.replace(DID, "did:plc:someoneelse");
+    let req = api::PlaylistUnpublishRequest { playlist: Some(theirs), ..Default::default() };
+    let asked = pds.requests().len();
+    for refused in
+        [api::playlist_unpublish_plan(&root, &req).map(drop), api::playlist_unpublish_apply(&root, &req).map(drop)]
+    {
+        let e = refused.unwrap_err();
+        assert_eq!(e.code(), "invalid", "{e}");
+        assert!(e.to_string().contains("did:plc:someoneelse") && e.to_string().contains(DID), "{e}");
+    }
+    assert_eq!(pds.requests().len(), asked, "nothing asked");
+    // Its own, by the account's handle.
+    let mut file = atmosphere::store::AccountFile::load(&root).unwrap();
+    file.account.as_mut().unwrap().info.handle = Some("dj.example.com".into());
+    file.save(&root).unwrap();
+    let by_handle = uri.replace(DID, "dj.example.com");
+    let req = api::PlaylistUnpublishRequest { playlist: Some(by_handle), ..Default::default() };
+    assert_eq!(api::playlist_unpublish_plan(&root, &req).unwrap().uri.as_ref(), Some(&uri));
+    assert!(pds.record(DID, lexicon::PLAYLIST, &key).is_some());
+    let by_uri = api::PlaylistUnpublishRequest { playlist: Some(uri.clone()), ..Default::default() };
+    assert!(api::playlist_unpublish_apply(&root, &by_uri).unwrap().deleted);
+    assert!(pds.record(DID, lexicon::PLAYLIST, &key).is_none());
+
+    // Publishing turned off since: what's public still comes down.
+    locallibrary::testing::flags_answered(&root, &[]);
+    assert!(api::playlist_unpublish_plan(&root, &picks).unwrap().current.is_some());
+    assert!(api::playlist_unpublish_apply(&root, &picks).unwrap().deleted);
+    assert!(pds.record(DID, lexicon::PICKS, "self").is_none());
+
+    // One the directory hasn't read, or can't be asked about, is on the DJ's own server: the plan
+    // doesn't say there's nothing, and it comes down.
+    for reachable in [true, false] {
+        pds.put_unindexed(DID, lexicon::PICKS, "self", json!({ "$type": lexicon::PICKS }));
+        if !reachable {
+            locallibrary::testing::directory_on_this_thread(Some("http://127.0.0.1:9".into()));
+        }
+        let plan = api::playlist_unpublish_plan(&root, &picks).unwrap();
+        assert!(plan.current.is_none() && !plan.noop, "{:?}", plan.summary);
+        let said = if reachable { "directory doesn't have" } else { "directory couldn't be asked about (" };
+        assert!(plan.summary[0].starts_with("take down your Picks as "), "{:?}", plan.summary);
+        assert!(plan.summary[0].contains(said) && plan.unasked.is_none() == reachable, "{:?}", plan.summary);
+        assert!(plan.apply(None, &Ctx::silent()).unwrap().deleted, "{reachable}");
+        assert!(pds.record(DID, lexicon::PICKS, "self").is_none());
+    }
+
+    let refused = [
+        api::PlaylistUnpublishRequest { picks: true, ..shared(&path) },
+        api::PlaylistUnpublishRequest { playlist: Some(uri.replace("dj.playlist", "dj.set")), ..Default::default() },
+        api::PlaylistUnpublishRequest { drive: Some("Main".into()), playlist: Some(uri.clone()), picks: false },
+        api::PlaylistUnpublishRequest { playlist: Some(path.clone()), ..Default::default() },
+        api::PlaylistUnpublishRequest::default(),
+    ];
+    for req in refused {
+        assert_eq!(api::playlist_unpublish_plan(&root, &req).unwrap_err().code(), "invalid", "{req:?}");
+    }
 }

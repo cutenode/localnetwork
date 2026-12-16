@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IdentityResolver } from '../atproto/identity';
 import { silentLogger } from '../logger';
+import { ZoneChangeError } from '../services/events';
 import { unclaimedDjUri } from '../services/unclaimed-djs';
 import { createTestServices, ROOT } from '../testing/core';
-import { parseEventForm } from './event';
+import { eventValues, parseEventForm, zoneChoice } from './event';
 
 const UNCLAIMED = 'https://localnetwork.test/dj/abcdefghijklm';
 
@@ -57,5 +58,49 @@ describe('parseEventForm', () => {
 		]);
 
 		await expect(parseEventForm(app(), form)).rejects.toThrow('index unreachable');
+	});
+});
+
+describe('eventValues', () => {
+	it('leaves out what a draft has not filled in, and reads an audience it does not know as private', () => {
+		const at = '2026-11-01T10:00:00.000Z';
+
+		const draft = {
+			name: 'Untitled',
+			status: 'scheduled',
+			audience: 'friends',
+			createdBy: ROOT,
+			createdAt: at,
+			updatedAt: at
+		};
+
+		expect(eventValues(draft)).toEqual({
+			name: 'Untitled',
+			description: '',
+			date: '',
+			start: '',
+			end: '',
+			timeZone: '',
+			tickets: '',
+			audience: 'private'
+		});
+	});
+});
+
+describe('zoneChoice', () => {
+	const choice = (instant: string) =>
+		zoneChoice(
+			new ZoneChangeError('Europe/Berlin', 'America/New_York', { clock: '2026-12-05T23:00:00-05:00', instant }),
+			false
+		).question;
+
+	it('says nothing of the day when the same moment falls on the same day', () => {
+		expect(choice('2026-12-05T17:00:00-05:00')).toBe(
+			'The times move to America/New_York. Keep 23:00 on its clock (23:00 New York), or keep the same moment (17:00 New York)?'
+		);
+	});
+
+	it('says when the same moment falls the day before', () => {
+		expect(choice('2026-12-04T22:00:00-05:00')).toContain('(22:00 New York the day before)');
 	});
 });

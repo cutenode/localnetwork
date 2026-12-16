@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Place } from '#lib/places.ts';
 import { type Db, openDatabase } from './db';
 import { Geocoder } from './geocode';
 import { silentLogger } from './logger';
@@ -27,7 +28,19 @@ describe('Geocoder', () => {
 			})
 		);
 
-		const geocoder = new Geocoder({ db, logger: silentLogger, provider: 'open-meteo', userAgent: 'test', fetch });
+		// The cities each search found that got points, by name.
+		const pointed: string[][] = [];
+		const points = { record: async (found: Place[]) => void pointed.push(found.map((place) => place.city)) };
+
+		const geocoder = new Geocoder({
+			db,
+			logger: silentLogger,
+			provider: 'open-meteo',
+			userAgent: 'test',
+			fetch,
+			points
+		});
+
 		const places = await geocoder.search('  Berlin ');
 		expect(places).toEqual([
 			{
@@ -41,9 +54,17 @@ describe('Geocoder', () => {
 		]);
 		await geocoder.search('berlin');
 		expect(fetch).toHaveBeenCalledTimes(1);
+		// Only a search that reached Open-Meteo hands its cities on for points.
+		expect(pointed).toEqual([['Berlin']]);
+
+		// Open-Meteo's places are GeoNames'.
+		expect(geocoder.dataset).toBe('geonames');
 	});
 
-	it('supports Nominatim with a user agent', async () => {
+	it("supports Nominatim with a user agent, and says its places are OpenStreetMap's", async () => {
+		const pointed: Place[][] = [];
+		const points = { record: async (found: Place[]) => void pointed.push(found) };
+
 		const fetch = vi.fn<typeof globalThis.fetch>(async (_url, init) => {
 			expect(new Headers(init?.headers).get('user-agent')).toBe('LocalNetwork test');
 
@@ -62,17 +83,22 @@ describe('Geocoder', () => {
 			logger: silentLogger,
 			provider: 'nominatim',
 			userAgent: 'LocalNetwork test',
-			fetch
+			fetch,
+			points
 		});
 
 		expect(await geocoder.search('Leeds')).toEqual([
 			{ label: 'Leeds, England, UK', city: 'Leeds', region: 'England', country: 'GB', latE6: 53800000, lngE6: -1550000 }
 		]);
+		expect(geocoder.dataset).toBe('osm');
+		// OpenStreetMap's places get no points until its licence for that is checked.
+		expect(pointed).toEqual([]);
 	});
 
 	it('returns nothing when disabled, for short queries, or on upstream errors', async () => {
 		const off = new Geocoder({ db, logger: silentLogger, provider: 'none', userAgent: 'x' });
 		expect(off.enabled).toBe(false);
+		expect(off.dataset).toBeUndefined();
 		expect(await off.search('Berlin')).toEqual([]);
 
 		const failing = new Geocoder({

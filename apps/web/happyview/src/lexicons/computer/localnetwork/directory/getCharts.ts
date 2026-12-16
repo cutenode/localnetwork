@@ -41,8 +41,10 @@ export default async function handle(input: Params, ctx: QueryCtx): Promise<Outp
 		args.push(before);
 	}
 
+	// pg_c_utf8 (Postgres 17's builtin collation, so no ICU) lowers letters in every script, where "C" lowers A to Z only.
 	if (city && country) {
-		where += ' AND lower(city COLLATE "C") = lower((?::text) COLLATE "C") AND country = upper((?::text) COLLATE "C")';
+		where +=
+			' AND lower(city COLLATE pg_c_utf8) = lower((?::text) COLLATE pg_c_utf8) AND country = upper((?::text) COLLATE "C")';
 		args.push(city, country);
 	}
 
@@ -53,8 +55,8 @@ export default async function handle(input: Params, ctx: QueryCtx): Promise<Outp
 	const { rows, djs } = await queryPlays<Row>(
 		root,
 		`, played AS (SELECT * FROM plays WHERE 1 = 1${where})` +
-			`, charted AS (SELECT trackId, count(DISTINCT act) AS supports, max(date COLLATE "C") AS last FROM played` +
-			` GROUP BY trackId HAVING count(DISTINCT act) >= ${MIN_DJS_TO_CHART})` +
+			`, charted AS (SELECT trackId, count(DISTINCT did) AS supports, max(date COLLATE "C") AS last FROM played` +
+			` GROUP BY trackId HAVING count(DISTINCT did) >= ${MIN_DJS_TO_CHART})` +
 			`, topTracks AS (SELECT * FROM charted ORDER BY supports DESC, last DESC, trackId COLLATE "C" LIMIT ?)` +
 			// The track as its latest play names it.
 			`, latestTracks AS (SELECT DISTINCT ON (trackId) trackId, track FROM plays` +
@@ -82,8 +84,8 @@ export default async function handle(input: Params, ctx: QueryCtx): Promise<Outp
 						` FROM happyview_records WHERE collection = ? AND did IN (${marks(djs.length)})` +
 						` AND record::jsonb -> 'namedTracks' -> 0 IS NOT NULL) AS s` +
 						` WHERE city IS NOT NULL AND country IS NOT NULL` +
-						` GROUP BY lower(city COLLATE "C"), country` +
-						` ORDER BY count DESC, lower(city COLLATE "C"), country COLLATE "C" LIMIT 100`,
+						` GROUP BY lower(city COLLATE pg_c_utf8), country` +
+						` ORDER BY count DESC, lower(city COLLATE pg_c_utf8), country COLLATE "C" LIMIT 100`,
 					[SET, ...djs]
 				);
 

@@ -293,6 +293,7 @@ pub fn set_hot_cue(app: &mut App, slot: u8) {
     let save = CueSave {
         root: now.root.clone(),
         file: now.track.file_path.clone(),
+        id: now.track.id,
         op: CueOp::Set(set),
         what: hot_cue_name(slot),
         undo: Undo::Added(cue),
@@ -335,6 +336,16 @@ pub fn delete_cues(app: &mut App) {
     app.deck.deleting = cues_writable(app);
 }
 
+/// Shift and a pad: delete its hot cue, in one key.
+pub fn delete_pad(app: &mut App, slot: u8) {
+    app.deck.deleting = false;
+    if app.now.is_none() {
+        app.toast("nothing playing", Level::Info);
+    } else if cues_writable(app) {
+        delete_hot_cue(app, slot);
+    }
+}
+
 /// Delete hot cue `slot`: off the deck at once, off the drive (or the collection) in the background.
 pub fn delete_hot_cue(app: &mut App, slot: u8) {
     let Some(now) = app.now.as_mut() else { return };
@@ -346,6 +357,7 @@ pub fn delete_hot_cue(app: &mut App, slot: u8) {
     let save = CueSave {
         root: now.root.clone(),
         file: now.track.file_path.clone(),
+        id: now.track.id,
         op: CueOp::Delete { cue: CueRef::Hot(HotCue(slot)) },
         what: format!("{} deleted", hot_cue_name(slot)),
         undo: Undo::Removed(cue),

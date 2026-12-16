@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { phone } from '#lib/testing/viewports.ts';
 	import type { DjSetView, ProfileFormValues } from '#lib/types.ts';
 	import PerformerFields from './PerformerFields.svelte';
@@ -24,8 +24,8 @@
 		capacityMax: 1500,
 		activeSince: 2016,
 		fees: [
-			{ label: 'Club nights', tier: 'established', currency: 'EUR', minAmount: '600', maxAmount: '1500' },
-			{ label: 'Festivals', tier: 'headliner', currency: 'EUR', minAmount: '2000', maxAmount: '' }
+			{ label: 'Club nights', tier: 'established' },
+			{ label: 'Festivals', tier: 'headliner' }
 		],
 		mixes: [
 			{

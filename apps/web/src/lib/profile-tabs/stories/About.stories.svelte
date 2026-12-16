@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { phone } from '#lib/testing/viewports.ts';
 	import About from '../About.svelte';
 	import { neon, profile } from './fixtures.ts';
@@ -7,7 +7,7 @@
 	/** The About tab's panel on its own; Patterns/Profile tabs draws it among the others. */
 	const { Story } = defineMeta({ title: 'Profile tabs/About', component: About, tags: ['autodocs'] });
 
-	const data = { profile: neon, sets: undefined, dj: [], playsIn: [] };
+	const data = { profile: neon, sets: undefined, dj: [] };
 
 	const lookingFor = {
 		...data,

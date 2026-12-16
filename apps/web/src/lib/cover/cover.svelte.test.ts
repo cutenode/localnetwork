@@ -1,8 +1,11 @@
 import { cdp } from 'vitest/browser';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { render } from 'vitest-browser-svelte';
+import { loadFonts } from '#lib/testing/fonts.ts';
 import Cover from './Cover.svelte';
 import { COVER_STYLES, coverStill, defaultCover, drawCover, seedFor, type CoverSpec } from './render.ts';
+
+beforeEach(loadFonts);
 
 /** `spec` drawn at 300 by 200, as its pixels. */
 function pixels(spec: CoverSpec) {
@@ -28,9 +31,7 @@ const frames = (n: number) =>
 	});
 
 describe('drawCover', () => {
-	it.each(COVER_STYLES)('draws %s the same twice from the same seed, and differently from another', async (style) => {
-		await document.fonts.ready;
-
+	it.each(COVER_STYLES)('draws %s the same twice from the same seed, and differently from another', (style) => {
 		expect(pixels({ style, seed: 42 })).toEqual(pixels({ style, seed: 42 }));
 		expect(pixels({ style, seed: 42 })).not.toEqual(pixels({ style, seed: 43 }));
 	});
@@ -77,6 +78,23 @@ describe('Cover', () => {
 		expect(canvas).toHaveAttribute('aria-hidden', 'true');
 		expect(canvas).toHaveClass('aspect-square');
 		expect(read(canvas).some((v, i) => i % 4 !== 3 && v > 0)).toBe(true);
+	});
+
+	it("draws the Text style in whatever face the theme's --font-mono names", async () => {
+		onTestFinished(() => {
+			document.documentElement.style.removeProperty('--font-mono');
+		});
+
+		const inFace = async (family: string) => {
+			document.documentElement.style.setProperty('--font-mono', family);
+			const { container } = await render(Cover, { cover: { style: 'text', seed: 11 }, class: 'w-80' });
+			await frames(2);
+
+			return read(container.querySelector('canvas')!);
+		};
+
+		expect(await inFace('serif')).not.toEqual(await inFace('monospace'));
+		expect(await inFace('monospace')).toEqual(await inFace('monospace'));
 	});
 
 	it('holds still under the pointer when `still` is set', async () => {
@@ -155,6 +173,19 @@ describe('Cover in motion', () => {
 		await frames(10);
 
 		expect(read(canvas)).toEqual(marked);
+	});
+
+	it('eases back to rest when the pointer leaves after it has settled', async () => {
+		const { canvas, rest, point } = await spectrum();
+		point();
+		// Settled under the pointer, as above, so no frame is pending when it leaves.
+		await frames(90);
+		expect(read(canvas)).not.toEqual(rest);
+
+		canvas.dispatchEvent(new PointerEvent('pointerleave'));
+		await frames(60);
+
+		expect(read(canvas)).toEqual(rest);
 	});
 
 	it('holds still under the pointer with reduced motion', async () => {

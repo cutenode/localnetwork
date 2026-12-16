@@ -91,7 +91,7 @@ const post = async (action: keyof typeof actions, did: string, form: Record<stri
 
 it("shows a venue's owners its approval mode and blocks, by name", async () => {
 	expect(await opened(OWNER)).toEqual({
-		venue: { name: 'Tresor', approval: 'open' },
+		venue: { name: 'Tresor', address: { country: 'DE', locality: 'Berlin' }, approval: 'open' },
 		can: { edit: true, block: true },
 		blocks: []
 	});
@@ -144,6 +144,48 @@ it('switches the approval mode', async () => {
 		status: 400,
 		data: { error: 'Choose how events show' }
 	});
+});
+
+it("edits the name and address by hand, which stops crediting OpenStreetMap for the address, and keeps a refused edit's values", async () => {
+	const picked = await t.venues.add(await t.viewer(ADMIN), {
+		name: 'Kater Blau',
+		address: { country: 'DE', locality: 'Berlin', street: 'Holzmarktstr. 25' },
+		sources: { address: 'osm', geo: 'osm' }
+	});
+
+	const edit = {
+		venueName: 'Kater Blau',
+		street: 'Holzmarktstraße 25',
+		locality: 'Berlin',
+		region: '',
+		postalCode: '10243',
+		country: 'de'
+	};
+
+	const postTo = async (form: Record<string, string>, did = ADMIN) =>
+		callRoute(actions.place, {
+			app: app(),
+			viewer: await t.viewer(did),
+			url: `/dashboard/venues/${picked.skey}/settings?/place`,
+			params: { key: picked.skey },
+			flags: on,
+			form
+		});
+
+	expect(await postTo(edit)).toEqual({ success: 'Saved.' });
+	expect(await t.venues.bySpace(picked.space)).toMatchObject({
+		name: 'Kater Blau',
+		address: { country: 'DE', locality: 'Berlin', street: 'Holzmarktstraße 25', postalCode: '10243' }
+	});
+	const { address, sources } = (await t.venues.bySpace(picked.space))!;
+	expect(address).not.toHaveProperty('region');
+	expect(sources).toEqual({ geo: 'osm' });
+
+	expect(await postTo({ ...edit, country: 'Germany' })).toMatchObject({
+		status: 400,
+		data: { error: 'Enter the country as its two-letter code, like DE', values: { ...edit, country: 'Germany' } }
+	});
+	await expect(postTo(edit, BOOKER)).rejects.toMatchObject({ status: 403 });
 });
 
 it('says who it could not find, keeping what was typed, and takes a block away', async () => {

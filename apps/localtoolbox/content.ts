@@ -13,7 +13,7 @@
 //     hydration, and its API answers as page-data.ts hands them over). It
 //     asks SoundCloud for nothing, and keeps nothing beyond the tab;
 //   - "Markers": paints an overlay on the cover art of tracks the user has
-//     downloaded, and a "nodl" pill on tracks known to have no download link.
+//     downloaded, and a "no link" pill on tracks known to have no download link.
 //     These are purely visual DOM additions;
 //   - "The queue button": a button on cover art that puts that track in the
 //     session queue, or takes it back out, and stays up to say so on a track
@@ -1150,7 +1150,7 @@
 	//
 	// Tracks the user has downloaded get a translucent overlay on their cover
 	// art with a "downloaded" pill in its bottom-right corner; tracks the page
-	// has loaded that offer no download link at all get a dark "nodl" pill
+	// has loaded that offer no download link at all get a dark "no link" pill
 	// there (styles in content.css). One pill per
 	// track: downloaded wins, being the end of the story. Being in the session
 	// queue gets no pill: the queue button below says that itself, in the
@@ -1165,7 +1165,8 @@
 	// downloaded-store.ts) and the queue in its session storage (see
 	// src/lib/queue.svelte.ts), both out of the page's reach. The overlay
 	// element is the only thing markers add to the page, and it is inert
-	// (pointer-events: none); the queue button below is what takes a click. A
+	// (pointer-events: none) but for its pill, which takes the pointer only to
+	// show its title; the queue button below is what takes a click. A
 	// MutationObserver re-applies markers as SoundCloud renders rows lazily or
 	// navigates in-app, and lookups do so as answers arrive.
 
@@ -1343,23 +1344,32 @@
 		return '';
 	};
 
-	const makeMarker = (kind: 'downloaded' | 'nodl', variant: 'small' | 'large') => {
+	// What each mark says: the word on large art, and on 32 px thumbnails a
+	// sign standing in for it. `meaning` is the mark in full. It goes in the
+	// pill's title wherever the pill shows less, which is also the name a
+	// screen reader gives a sign (an `img` is never named by its text, which
+	// would be read out as "check mark"). A word that says it all has no title,
+	// so it is not read out twice.
+	const MARKS = {
+		downloaded: { word: 'downloaded', sign: '✓', meaning: 'downloaded' },
+		nodl: { word: 'no link', sign: '⊘', meaning: 'no download link' }
+	};
+
+	const makeMarker = (kind: keyof typeof MARKS, variant: 'small' | 'large') => {
 		const overlay = document.createElement('div');
 		overlay.className = `${MARK_CLASS} ${MARK_CLASS}--${kind} ${MARK_CLASS}--${variant}`;
 		overlay.dataset.kind = kind;
 		const pill = document.createElement('span');
 		pill.className = `${MARK_CLASS}__pill`;
+		const { word, sign, meaning } = MARKS[kind];
 
-		if (kind === 'nodl') pill.textContent = 'nodl';
-		else if (variant === 'large') pill.textContent = 'downloaded';
+		if (variant === 'large') pill.textContent = word;
 		else {
-			// A 32 px thumbnail has no room for the word: "downloaded" becomes the
-			// check it means, and keeps the word for a screen reader, which would
-			// otherwise read out "check mark".
-			pill.textContent = '✓';
+			pill.textContent = sign;
 			pill.setAttribute('role', 'img');
-			pill.setAttribute('aria-label', 'downloaded');
 		}
+
+		if (pill.textContent !== meaning) pill.title = meaning;
 
 		overlay.append(pill);
 
@@ -1615,9 +1625,68 @@
 		if (relevant) requestMarkers();
 	};
 
+	// A storage change: the queue, the marks, the settings or the first-run hold.
+	const onStorageChange = (changes: Record<string, chrome.storage.StorageChange>, area: chrome.storage.AreaName) => {
+		// The queue is in its own area, and is all that area has to say here.
+		if (area === 'session') {
+			if (changes[QUEUE_KEY]) {
+				// Chrome tells a page about this area only once it may read it,
+				// so a change is the door opening (the popup, opened after this
+				// page loaded) even where the first read found it shut.
+				queueReachable = true;
+				const items = changes[QUEUE_KEY].newValue;
+				queued = queuedFrom(isQueue(items) ? items : []);
+				applyMarkers();
+			}
+
+			return;
+		}
+
+		if (area !== 'local') return;
+
+		if (changes[TbxDownloaded.KEY]) {
+			const marks = changes[TbxDownloaded.KEY].newValue;
+			downloaded = TbxDownloaded.isMarks(marks) ? marks : {};
+		}
+
+		if (changes[SETTINGS_KEY]) {
+			// SAFETY: chrome.storage keeps what JSON can hold, and a value it
+			// hands back is one it kept.
+			settings = settingsOf(changes[SETTINGS_KEY].newValue as Json | undefined);
+			// A settings change is a fresh ask: the Likes page is put into its
+			// List view again if it is showing the grid, whichever way the
+			// setting was left before this.
+			listViewAsked = false;
+		}
+
+		if (changes[NOTICE_PENDING]) noticePending = changes[NOTICE_PENDING].newValue === true;
+
+		if (changes[TbxDownloaded.KEY] || changes[SETTINGS_KEY] || changes[NOTICE_PENDING]) {
+			applyMarkers();
+		}
+	};
+
 	const startMarkers = async () => {
+		// Listening starts before the reads, and what it hears meanwhile waits
+		// for them: read first, a write that lands while they are out would be
+		// lost until the same key changed again. The one that matters is the
+		// worker setting noticePending on install while this page loads.
+		// src/lib/follow.ts does the same for the popup's stores.
+		let heard: Parameters<typeof onStorageChange>[] | null = [];
+
+		const listener = (...change: Parameters<typeof onStorageChange>) => {
+			if (heard) heard.push(change);
+			else onStorageChange(...change);
+		};
+
+		chrome.storage.onChanged.addListener(listener);
+
 		try {
 			[downloaded, queued] = await Promise.all([TbxDownloaded.load(), loadQueue(), loadSettings()]);
+		} catch (e) {
+			// Storage that can't be read is not followed either.
+			chrome.storage.onChanged.removeListener(listener);
+			throw e;
 		} finally {
 			// What the page was served with and what it has loaded since. Learning
 			// any of it repaints the markers, which is why it waits for the
@@ -1632,45 +1701,9 @@
 			childList: true,
 			subtree: true
 		});
-		chrome.storage.onChanged.addListener((changes, area) => {
-			// The queue is in its own area, and is all that area has to say here.
-			if (area === 'session') {
-				if (changes[QUEUE_KEY]) {
-					// Chrome tells a page about this area only once it may read it,
-					// so a change is the door opening (the popup, opened after this
-					// page loaded) even where the first read found it shut.
-					queueReachable = true;
-					const items = changes[QUEUE_KEY].newValue;
-					queued = queuedFrom(isQueue(items) ? items : []);
-					applyMarkers();
-				}
 
-				return;
-			}
-
-			if (area !== 'local') return;
-
-			if (changes[TbxDownloaded.KEY]) {
-				const marks = changes[TbxDownloaded.KEY].newValue;
-				downloaded = TbxDownloaded.isMarks(marks) ? marks : {};
-			}
-
-			if (changes[SETTINGS_KEY]) {
-				// SAFETY: chrome.storage keeps what JSON can hold, and a value it
-				// hands back is one it kept.
-				settings = settingsOf(changes[SETTINGS_KEY].newValue as Json | undefined);
-				// A settings change is a fresh ask: the Likes page is put into its
-				// List view again if it is showing the grid, whichever way the
-				// setting was left before this.
-				listViewAsked = false;
-			}
-
-			if (changes[NOTICE_PENDING]) noticePending = changes[NOTICE_PENDING].newValue === true;
-
-			if (changes[TbxDownloaded.KEY] || changes[SETTINGS_KEY] || changes[NOTICE_PENDING]) {
-				applyMarkers();
-			}
-		});
+		for (const change of heard) onStorageChange(...change);
+		heard = null;
 	};
 
 	// ---- Noticing SoundCloud's own download buttons ---------------------------
@@ -2100,18 +2133,33 @@
 		return region;
 	};
 
+	// A follow made on the person's own Spotify is the one outcome nothing else
+	// on screen would show, so the region shows it too, for a while. In fixed
+	// words: SoundCloud's page can read anything put on it, and a walk's own
+	// messages can quote the email address.
+	const FOLLOWED = 'followed the artist on Spotify';
+
+	const SHOWN_CLASS = `${STATUS_CLASS}--shown`;
+
+	const SHOWN_MS = 6000;
+
+	let shownTimer: ReturnType<typeof setTimeout> | undefined;
+
 	// A gate link, handed to the background worker (background.ts) instead of
 	// opened. Walked and saved, the track is marked the way the Downloader marks
 	// it; anything else and the worker has opened the gate in a tab, so the
 	// track is queued as any opened link is (a gate done on its page marks it
 	// once its file lands). `aria-busy` is the button
 	// saying it heard, and keeps a second click from walking it twice. The
-	// status region says how it ended, which nothing on the page shows.
+	// status region says how it ended, which nothing else on the page shows,
+	// but for a Spotify follow, which it shows as well.
 	const saveGate = async (button: HTMLElement, url: string, permalink: string, fields: Partial<RowFields>) => {
 		if (button.getAttribute('aria-busy') === 'true') return;
 		button.setAttribute('aria-busy', 'true');
 		const status = statusRegion();
 		status.textContent = '';
+		status.classList.remove(SHOWN_CLASS);
+		clearTimeout(shownTimer);
 		let outcome = 'opened the gate';
 
 		try {
@@ -2126,6 +2174,12 @@
 				outcome = 'saved';
 
 				if (answer.mark) mark(permalink);
+			}
+
+			if (answer?.followed) {
+				outcome = `${outcome}, ${FOLLOWED}`;
+				status.classList.add(SHOWN_CLASS);
+				shownTimer = setTimeout(() => status.classList.remove(SHOWN_CLASS), SHOWN_MS);
 			}
 		} catch (_e) {
 			// No worker to ask: the extension was reloaded under this page. The

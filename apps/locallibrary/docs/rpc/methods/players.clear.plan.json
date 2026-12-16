@@ -1,0 +1,21 @@
+{
+  "name": "players.clear.plan",
+  "kind": "plan",
+  "pair": "players.clear.apply",
+  "operation": "players.clear",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/ClearPlayers"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/PlayersPlan"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

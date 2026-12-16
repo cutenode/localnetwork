@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { artistSupports } from '#lib/components/supports/fixtures.ts';
 	import { phone } from '#lib/testing/viewports.ts';
 	import Mixes from '../Mixes.svelte';
@@ -18,7 +18,7 @@
 		]
 	});
 
-	const data = { profile: neon, sets: undefined, dj: [], playsIn: [] };
+	const data = { profile: neon, sets: undefined, dj: [] };
 </script>
 
 <Story name="Mixes" args={{ data }} />

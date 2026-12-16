@@ -12,12 +12,13 @@
 	import { accountLabel, placeLabel, profileHref } from '#lib/format.ts';
 	import { LINK_KINDS, labelFor } from '#lib/taxonomy/options.ts';
 	import Tag from '#lib/ui/Tag.svelte';
+	import type { Viewer } from '#lib/types.ts';
 	import { webHref } from '#lib/web-url.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
-	// An account without a profile record still has this page, with only its name and what it plays in.
+	// An account without a profile record still has this page, with only its name.
 	const basics = $derived(data.profile?.record.basics);
 
 	const performer = $derived(data.profile?.record.performer);
@@ -26,13 +27,19 @@
 
 	const place = $derived(basics?.location && placeLabel({ location: basics.location }));
 
-	// A listed DJ takes inquiries from anyone but themself, as an act does from anyone but its managers.
-	const inquire = $derived(data.bookable && data.viewer?.did !== data.account.did);
+	// What a promoter books on, which leads the page on a phone and tops the side column on a wide screen.
+	const glance = $derived(performer && performerFacts(performer).length ? performer : null);
+
+	// A listed DJ takes inquiries from anyone but themself.
+	const inquires = (viewer: Viewer | null) => data.bookable && viewer?.did !== data.account.did;
 
 	// `#follow` lets sign-in say it's to follow them, and brings them back to the button.
-	const followLogin = $derived(data.viewer ? undefined : `/login?next=${encodeURIComponent(`${profileHref(data.account)}#follow`)}`);
+	const followLogin = (viewer: Viewer | null) => (viewer ? undefined : `/login?next=${encodeURIComponent(`${profileHref(data.account)}#follow`)}`);
 </script>
 
+{#snippet profilePage(visitor: boolean)}
+{@const viewer = visitor ? null : data.viewer}
+{@const inquire = inquires(viewer)}
 <div class="border-b border-line">
 	<div class="container-page flex flex-col gap-6 py-10 sm:py-14">
 		<div class="flex flex-col gap-5 sm:flex-row sm:items-end">
@@ -54,30 +61,35 @@
 				{#each performer.genres as genre, index (index)}<li><Tag href="/djs?genres={encodeURIComponent(genre)}">{genre}</Tag></li>{/each}
 			</ul>
 		{/if}
-		<div id="follow" class="flex flex-wrap gap-2 empty:hidden">{#if inquire && !data.viewer}<a href="/login?next={encodeURIComponent(profileHref(data.account))}" class="btn-primary"><CalendarPlus class="size-4" />Sign in to book</a>{:else if inquire}<a href="/dashboard/bookings/new?dj={data.account.did}" class="btn-primary"><CalendarPlus class="size-4" />Send inquiry</a>{/if}{#if data.follow}{#await data.follow}<FollowButton follow={undefined} loginHref={followLogin} />{:then follow}<FollowButton {follow} loginHref={followLogin} />{/await}{/if}{#if data.viewer && data.saved !== null}<form method="POST" action={data.saved ? '?/unsave' : '?/save'} use:enhance><button class="btn-secondary">{#if data.saved}<BookmarkCheck class="size-4" />Saved{:else}<Bookmark class="size-4" />Save{/if}</button></form>{/if}<ManageLink viewer={data.viewer} profile={data.account} /></div>
+		<div id="follow" class="flex flex-wrap gap-2 empty:hidden">{#if inquire && !viewer}<a href="/login?next={encodeURIComponent(profileHref(data.account))}" class="btn-primary"><CalendarPlus class="size-4" />Sign in to book</a>{:else if inquire}<a href="/dashboard/bookings/new?performer={encodeURIComponent(data.profile?.uri ?? "")}" class="btn-primary"><CalendarPlus class="size-4" />Send inquiry</a>{/if}{#if visitor && data.profile}<FollowButton follow={null} loginHref={followLogin(null)} />{:else if data.follow}{#await data.follow}<FollowButton follow={undefined} loginHref={followLogin(viewer)} />{:then follow}<FollowButton {follow} loginHref={followLogin(viewer)} />{/await}{/if}{#if viewer && data.saved !== null}<form method="POST" action={data.saved ? '?/unplan' : '?/plan'} use:enhance><button class="btn-secondary">{#if data.saved}<BookmarkCheck class="size-4" />Saved{:else}<Bookmark class="size-4" />Save{/if}</button></form>{/if}{#if !data.role}<ManageLink {viewer} profile={data.account} />{/if}</div>
 	</div>
 </div>
 
-{#if form?.error}
+{#if form?.error && !form.values}
 	<div class="container-page mt-6">
 		{#if form.reauth && data.viewer}<SignInAgain did={data.viewer.did} next={page.url.pathname} error={form.error} />{:else}<FormMessage {form} />{/if}
 	</div>
+{:else if data.role && !visitor && page.url.searchParams.get('saved') === 'promoting'}
+	<!-- The save that turned promoting on added a part of the dashboard (savePage's `?saved=`). -->
+	<div class="container-page mt-6"><p class="notice notice-info">Your dashboard has a Promoter section now, starting with <a class="link" href="/dashboard/promoter">Book DJs</a>.</p></div>
 {/if}
 
-<div class="container-page flex flex-wrap gap-x-10 gap-y-8 py-10">
-	<div class="flex min-w-0 flex-[999_1_34rem] flex-col">
+<!-- At a glance comes first in the page, so a phone shows it before the tabs; a wide screen puts it atop the side column. -->
+<div class="container-page grid gap-x-10 gap-y-8 py-10 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)] lg:grid-rows-[auto_1fr]">
+	{#if glance}
+		<section aria-labelledby="glance" class="card flex min-w-0 flex-col gap-4 self-start p-5 lg:col-start-2 lg:row-start-1">
+			<h2 id="glance" class="section-title">At a glance</h2>
+			<PerformerFacts performer={glance} />
+		</section>
+	{/if}
+
+	<div class="flex min-w-0 flex-col lg:col-start-1 lg:row-span-2 lg:row-start-1">
 		{#key data.account.did}
-			<ProfileTabs profile={data.profile} sets={data.sets} dj={data.dj} playsIn={data.playsIn} requested={page.url.searchParams.get('tab')} />
+			<ProfileTabs profile={data.profile} href={profileHref(data.account)} sets={data.sets} dj={data.dj} pressKits={data.pressKits} shows={data.shows} requested={page.url.searchParams.get('tab')} />
 		{/key}
 	</div>
 
-	<aside class="flex min-w-0 flex-[1_1_18rem] flex-col gap-6">
-		{#if performer && performerFacts(performer).length}
-			<section aria-labelledby="glance" class="card flex flex-col gap-4 p-5">
-				<h2 id="glance" class="section-title">At a glance</h2>
-				<PerformerFacts {performer} />
-			</section>
-		{/if}
+	<aside class={['flex min-w-0 flex-col gap-6 empty:hidden lg:col-start-2', glance ? 'lg:row-start-2' : 'lg:row-span-2 lg:row-start-1']}>
 		{#if promoter?.cities?.length}
 			<section aria-labelledby="books-in" class="card flex flex-col gap-3 p-5 text-small">
 				<h2 id="books-in" class="section-title">Books shows in</h2>
@@ -104,3 +116,10 @@
 		{/if}
 	</aside>
 </div>
+{/snippet}
+
+{#if data.Editor}
+	<data.Editor edit={data} name={data.name} avatarUrl={data.profile?.avatarUrl ?? null} {form} page={profilePage} />
+{:else}
+	{@render profilePage(false)}
+{/if}

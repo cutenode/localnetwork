@@ -142,6 +142,9 @@ pub enum Reason {
     /// doesn't record what its change left, so that can't be told (`fields.changed` empty):
     /// putting it back would take that back too. Force it.
     ChangedSince,
+    /// Backups made since the one to go back to are gone, so what their changes touched can't be
+    /// put back as it was: force it to put back what's kept.
+    BackupsGone,
     /// The drive already has its own identity: re-identify it to replace it.
     HasIdentity,
     /// Another mounted drive holds that identity.
@@ -182,6 +185,9 @@ pub enum Reason {
     NoStore,
     /// A parameter it needs is missing (`fields.param`).
     MissingParam,
+    /// Text it was given can't be read (a filter, a sort order, a plugin given as
+    /// MANIFEST:PROGRAM): fix it and ask again.
+    Syntax,
     /// The drive has no OneLibrary database (`exportLibrary.db`): convert to add one.
     NoOneLibrary,
     /// The drive has no rekordbox export.
@@ -450,8 +456,7 @@ impl From<loclib_rekordbox_db::Error> for Error {
             E::Parse { path, message } => Error::Parse { path, message },
             E::WrongKey(_) => Error::invalid(e.to_string())
                 .because(Reason::WrongKey)
-                .with("env", loclib_rekordbox_db::masterdb::KEY_ENV)
-                .action(Action::retry(serde_json::json!({ "key": null }), "Give the key")),
+                .with("env", loclib_rekordbox_db::masterdb::KEY_ENV),
             E::Changing(_) => Error::Conflict(e.to_string()),
             E::OneLibrary(message) => Error::OneLibrary(message),
             E::NotFound(message) => Error::NotFound(message),

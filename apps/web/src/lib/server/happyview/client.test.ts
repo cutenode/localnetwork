@@ -22,43 +22,52 @@ function serving(body: JsonValue, status = 200) {
 
 describe('HappyViewClient', () => {
 	it('sends params the way XRPC does, with arrays as repeated keys', async () => {
-		const happyView = serving({ projects: [], total: 0 });
+		const happyView = serving({ matches: [] });
 		const client = new HappyViewClient({ url: URL_BASE, fetch: happyView.fetch });
 
-		await client.query('searchProjects', {
-			q: 'deep house',
+		await client.query('matchPerformers', {
 			latE6: 52_520_000,
 			genres: ['deep house', 'techno'],
-			kinds: [],
-			includeInactive: true,
-			country: undefined
+			formats: [],
+			includeOutOfRange: true,
+			setType: undefined
 		});
 
 		// HappyView percent-decodes without reading `+` as a space.
 		expect(happyView.requests[0].url).toBe(
-			`${URL_BASE}/xrpc/computer.localnetwork.directory.searchProjects?q=deep%20house&latE6=52520000&genres=deep%20house&genres=techno&includeInactive=true`
+			`${URL_BASE}/xrpc/computer.localnetwork.directory.matchPerformers?latE6=52520000&genres=deep%20house&genres=techno&includeOutOfRange=true`
 		);
 	});
 
 	it('refuses params its lexicon does not allow, before asking', async () => {
-		const happyView = serving({ projects: [], total: 0 });
+		const happyView = serving({ performers: [], total: 0 });
 		const client = new HappyViewClient({ url: URL_BASE, fetch: happyView.fetch });
 
-		await expect(client.query('searchProjects', { limit: 500 })).rejects.toThrow(/limit/);
-		await expect(client.query('getProjects', { uris: ['not a uri'] })).rejects.toThrow(/uris/);
+		await expect(client.query('searchPerformers', { limit: 500 })).rejects.toThrow(/limit/);
+		await expect(client.query('getShows', { uris: ['not a uri'] })).rejects.toThrow(/uris/);
 		expect(happyView.requests).toEqual([]);
 	});
 
 	it('rejects answers that do not match the lexicon', async () => {
 		const client = (body: JsonValue) => new HappyViewClient({ url: URL_BASE, fetch: serving(body).fetch });
 
-		await expect(client({ projects: 'none' }).query('getProjects', { uris: [] })).rejects.toThrow(/projects/);
-		await expect(client({ total: 1 }).query('searchProjects')).rejects.toThrow(/projects/);
+		await expect(client({ shows: 'none' }).query('getShows', { uris: [] })).rejects.toThrow(/shows/);
+		await expect(client({ total: 1 }).query('searchPerformers')).rejects.toThrow(/performers/);
 		await expect(
-			client({ project: { uri: 'at://did:plc:root/computer.localnetwork.project/1', cid: 'nope', record: {} } }).query(
-				'getProject',
-				{ slug: 'x' }
-			)
+			client({
+				performers: [
+					{
+						profile: {
+							uri: 'at://did:plc:dj/computer.localnetwork.profile/self',
+							cid: 'nope',
+							record: {},
+							listing: 'at://did:plc:root/computer.localnetwork.listing.profile/did:plc:dj',
+							genres: []
+						}
+					}
+				],
+				total: 1
+			}).query('searchPerformers')
 		).rejects.toThrow(/cid/);
 	});
 
@@ -83,6 +92,17 @@ describe('HappyViewClient', () => {
 
 		await expect(client.query('getStats')).rejects.toEqual(
 			new HappyViewError(503, 'HappyView /xrpc/computer.localnetwork.directory.getStats: fetch failed', {
+				name: 'getStats',
+				params: []
+			})
+		);
+	});
+
+	it('reports a fetch that fails with something other than an Error by what it threw', async () => {
+		const client = new HappyViewClient({ url: URL_BASE, fetch: () => Promise.reject('connection reset') });
+
+		await expect(client.query('getStats')).rejects.toEqual(
+			new HappyViewError(503, 'HappyView /xrpc/computer.localnetwork.directory.getStats: connection reset', {
 				name: 'getStats',
 				params: []
 			})
@@ -115,10 +135,10 @@ describe('HappyViewClient', () => {
 		const client = { key: 'hvc_key', secret: 'hvs_secret' };
 		const happyViewClient = new HappyViewClient({ url: URL_BASE, apiKey: 'hv_admin', client, fetch: happyView.fetch });
 
-		await happyViewClient.query('getProjects', { uris: [] }).catch(() => undefined);
+		await happyViewClient.query('getShows', { uris: [] }).catch(() => undefined);
 		await happyViewClient.scripts();
 		await new HappyViewClient({ url: URL_BASE, fetch: happyView.fetch })
-			.query('getProjects', { uris: [] })
+			.query('getShows', { uris: [] })
 			.catch(() => undefined);
 
 		const sent = happyView.requests.map((request) => ({
@@ -130,13 +150,13 @@ describe('HappyViewClient', () => {
 
 		expect(sent).toEqual([
 			{
-				path: '/xrpc/computer.localnetwork.directory.getProjects',
+				path: '/xrpc/computer.localnetwork.directory.getShows',
 				key: 'hvc_key',
 				secret: 'hvs_secret',
 				authorization: null
 			},
 			{ path: '/admin/scripts', key: null, secret: null, authorization: 'Bearer hv_admin' },
-			{ path: '/xrpc/computer.localnetwork.directory.getProjects', key: null, secret: null, authorization: null }
+			{ path: '/xrpc/computer.localnetwork.directory.getShows', key: null, secret: null, authorization: null }
 		]);
 	});
 
@@ -279,14 +299,14 @@ describe("HappyViewClient's health reads", () => {
 			window: '24h',
 			scripts: [
 				script('xrpc.query:computer.localnetwork.probe.sql', 17, { ok: 17 }, 71.577),
-				script('record:computer.localnetwork.project', 40, { ok: 36, trap: 2, error: 1, timeout: 1 }, 12.5)
+				script('record:computer.localnetwork.listing', 40, { ok: 36, trap: 2, error: 1, timeout: 1 }, 12.5)
 			]
 		});
 
 		expect(await client.scriptMetrics('24h')).toEqual({
 			enabled: true,
 			scripts: [
-				{ trigger: 'record:computer.localnetwork.project', runs: 40, failures: 4, p95Ms: 12.5 },
+				{ trigger: 'record:computer.localnetwork.listing', runs: 40, failures: 4, p95Ms: 12.5 },
 				{ trigger: 'xrpc.query:computer.localnetwork.probe.sql', runs: 17, failures: 0, p95Ms: 71.577 }
 			]
 		});

@@ -1,0 +1,37 @@
+{
+  "type": "object",
+  "properties": {
+    "audio": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "analysis": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "artwork": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "database": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "other": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "audio",
+    "analysis",
+    "artwork",
+    "database",
+    "other"
+  ]
+}

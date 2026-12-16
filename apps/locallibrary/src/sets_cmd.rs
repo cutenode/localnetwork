@@ -11,6 +11,7 @@ use clap::{Args, Subcommand, ValueEnum};
 use console::style;
 use locallibrary::api::{self, SetFields, SetFormat};
 use locallibrary::progress::Ctx;
+use locallibrary::sets::edit::looks_like_handle;
 use locallibrary::sets::query::Appearance;
 use locallibrary::sets::{EntryOrigin, Session, Set, SetEntry, describe};
 use loclib_plugin::{ExportFrom, ExportSource};
@@ -81,8 +82,8 @@ enum SetsCommand {
         /// Write it to this file [default: print it]
         #[arg(long, short)]
         output: Option<PathBuf>,
-        /// For m3u8: the drive the tracks are on [default: the only mounted rekordbox drive]; for a
-        /// plugin's format, one to give it
+        /// For m3u8: the drive the tracks are on [default: the only mounted rekordbox drive, or the
+        /// newest drive of the one library plugged in]; for a plugin's format, one to give it
         #[arg(long)]
         drive: Option<String>,
         /// Replace the file if it's there already
@@ -105,8 +106,8 @@ enum SetsCommand {
     Playlist {
         #[arg(value_name = "SET")]
         set: String,
-        #[arg(help = crate::LIBRARY_HELP)]
-        drive: String,
+        #[arg(help = crate::ONE_LIBRARY_HELP)]
+        drive: Option<String>,
         /// The playlist [default: Sets/<date> <title or venue>]
         #[arg(long, value_name = "PATH")]
         name: Option<String>,
@@ -227,9 +228,10 @@ struct FieldArgs {
     /// The event it was part of: the at:// URI of its record
     #[arg(long, value_name = "AT-URI")]
     event: Option<String>,
-    /// Who you played with: a name, or did:... for their Atmosphere account (repeatable;
-    /// replaces the list, "" clears it)
-    #[arg(long = "with", value_name = "NAME")]
+    /// Who you played back to back with, published with the set where anyone can read it
+    /// before they confirm: a name, or NAME=did:... to ask their Atmosphere account to confirm the
+    /// credit (repeatable; replaces the list, "" clears it)
+    #[arg(long = "with", value_name = "NAME", value_parser = partner)]
     with: Vec<String>,
     /// Where people can listen to it: https://... (repeatable, up to 10; replaces the list, the
     /// links publishing kept included, "" clears it)
@@ -242,6 +244,11 @@ struct FieldArgs {
 
 impl FieldArgs {
     fn fields(self) -> SetFields {
+        for name in self.with.iter().map(|w| w.trim()).filter(|w| looks_like_handle(w)) {
+            crate::output::diag(format!(
+                "{name} is kept as a name, so they won't be asked to confirm the credit: give Name=did:... instead"
+            ));
+        }
         SetFields {
             title: self.title,
             date: self.date,
@@ -268,7 +275,8 @@ struct SourceArgs {
     #[arg(long, value_name = "ID")]
     report: Option<String>,
     /// The drive whose library a recording is matched against and inserted tracks are looked up
-    /// in [default: the only mounted rekordbox drive]
+    /// in [default: the only mounted rekordbox drive, or the newest drive of the one library
+    /// plugged in]
     #[arg(long)]
     drive: Option<String>,
 }
@@ -316,6 +324,11 @@ struct EditArgs {
 /// Tracklist positions: `3`, `1-2`, `1-2,30`.
 #[derive(Clone)]
 struct Positions(Vec<usize>);
+
+/// A `--with`, checked as the set takes it ([`locallibrary::sets::edit::partner`]).
+fn partner(s: &str) -> std::result::Result<String, String> {
+    locallibrary::sets::edit::partner(s).map(|_| s.to_string()).map_err(|e| e.to_string())
+}
 
 fn positions(s: &str) -> std::result::Result<Positions, String> {
     let bad = || format!("{s:?} isn't a list of positions: give them like 3, 1-2 or 1-2,30");
@@ -408,7 +421,7 @@ pub fn run(args: SetsArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<
     match args.command.unwrap_or(SetsCommand::List(args.list)) {
         SetsCommand::List(a) => {
             let req = api::SetsQuery { venue: a.venue, kind: a.kind, since: a.since, until: a.until };
-            let sets = crate::diff_cmd::read_or_empty(store_path, |s| api::sets_list(s, &req))?;
+            let sets = api::sets_list(crate::diff_cmd::existing_store(store_path)?.as_ref(), &req)?;
             out.emit_paged(&sets, |l| list(l));
         }
         SetsCommand::Show { set, venue } => {
@@ -448,10 +461,11 @@ pub fn run(args: SetsArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<
             let s = api::set_get(&store, &api::SetRef { set: Some(set), venue: None })?;
             let what = format!("delete the set {} (its sessions and recording stay)", describe(&s));
             #[cfg(feature = "account")]
-            let what = match api::set_published_uris(store.root(), &s.id)?.as_slice() {
-                [] => what,
-                [uri] => format!("{what}, and its record on your Atmosphere account ({uri})"),
-                uris => format!("{what}, and its records on your Atmosphere account ({})", uris.join(", ")),
+            let what = match api::set_published_uris(store.root(), &s.id).as_deref() {
+                Ok([]) => what,
+                Ok([uri]) => format!("{what}, and its record on your Atmosphere account ({uri})"),
+                Ok(uris) => format!("{what}, and its records on your Atmosphere account ({})", uris.join(", ")),
+                Err(e) => format!("{what}, and any records of it on your Atmosphere account, not looked up ({e})"),
             };
             let id = api::SetRef { set: Some(s.id.clone()), venue: None };
             return out.one_step(
@@ -512,10 +526,11 @@ pub fn run(args: SetsArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<
         }
         SetsCommand::Played { query } => {
             let req = api::TrackPlaysQuery { track: query.clone() };
-            let found = crate::diff_cmd::read_or_empty(store_path, |s| api::track_plays(s, &req))?;
+            let found = api::track_plays(crate::diff_cmd::existing_store(store_path)?.as_ref(), &req)?;
             out.emit_paged(&found, |a| played(&query, a));
         }
         SetsCommand::Playlist { set, drive, name, dry_run } => {
+            let drive = crate::jobs_cmd::drive_or_default(drive, store_path, "make the playlist on")?;
             let req = api::SetPlaylist { set, drive: drive.clone(), name };
             let plan = api::set_playlist_plan(&crate::diff_cmd::store_to_read(store_path)?, &req, ctx)?;
             return crate::edit_cmd::confirm_and_apply(&drive, plan, dry_run, out, ctx);

@@ -162,7 +162,7 @@ fn says_what_a_collection_write_came_to() {
     let undone = serde_json::json!({ "dropped": false, "write": { "written": 1, "waiting": 0 } });
     assert_eq!(
         applied("collection.undo", undone).0,
-        "undone in rekordbox's collection: the cues as they were, written as a new change"
+        "undone in rekordbox's collection: as it was, written as a new change"
     );
     let wrote = serde_json::json!({ "collection": { "written": 1, "waiting": 0 } });
     assert_eq!(applied("cues", wrote).0, format!("wrote 1 cue edit to rekordbox's collection{UNDO_HINT}"));
@@ -239,9 +239,10 @@ fn prop_the_status_line_and_the_toast_say_what_a_write_came_to(tc: hegel::TestCa
     // A write or an undo: the toast.
     let write = serde_json::to_value(&w).unwrap();
     let dropped = tc.draw(gs::booleans());
-    let (operation, report) = match tc.draw(gs::integers::<u8>().max_value(2)) {
+    let (operation, report) = match tc.draw(gs::integers::<u8>().max_value(3)) {
         0 => ("cues", serde_json::json!({ "collection": write })),
         1 => ("collection.apply", write),
+        2 => ("collection.values", write),
         _ => ("collection.undo", serde_json::json!({ "dropped": dropped, "write": write })),
     };
     let result = Ok(Box::new(Applied { operation: operation.into(), report }));
@@ -251,6 +252,9 @@ fn prop_the_status_line_and_the_toast_say_what_a_write_came_to(tc: hegel::TestCa
     assert_eq!(said.contains("undo: track 0: left"), !w.warnings.is_empty(), "{said}");
     let more = w.warnings.len().saturating_sub(1);
     assert_eq!(said.contains(&format!("(and {more} more)")), more > 0, "{said}");
+    // Keys and BPMs written say on how many tracks.
+    let values = format!("wrote the keys and BPMs of {} to rekordbox's collection", plural(w.tracks, "track"));
+    assert_eq!(said.contains(&values), operation == "collection.values" && w.written > 0, "{said}");
     assert_eq!(app.collection_writes.waiting, w.waiting);
 }
 
@@ -263,7 +267,7 @@ fn playing(app: &mut App) {
         root: collection_root(),
         analysis: locallibrary::anlz::TrackAnalysis { beats: grid(100, 120.0, 400), ..Default::default() },
         waves: Default::default(),
-        from_plugins: None,
+        filled: Default::default(),
         art: None,
         duration: std::time::Duration::from_secs(200),
         phrases: Vec::new(),
@@ -295,41 +299,35 @@ fn rekordbox_settings(dir: &Path, log: Option<&str>) {
 }
 
 /// A pad on a collection track sets its hot cue as `cues set collection` does: drawn at once,
-/// then written to `master.db` with rekordbox and its agent closed, or kept in the store while
-/// either runs (whether rekordbox runs here isn't up to the test); either way kept as the
-/// collection's cues, for the track played again, and `u` takes it back from the collection.
+/// then written to `master.db`, with rekordbox and its agent closed (as this test says they are,
+/// whatever runs here), and kept as the collection's cues, for the track played again. `del` and
+/// the pad delete it from both, and `u` takes it back from the collection.
 #[test]
 fn a_pad_sets_a_hot_cue_on_the_collection() {
     let (mut app, dir, db) = opened_with(Vec::new());
     let log = "[261126T012209.793-0600] I/main\n  rekordboxAgent/3.1.4 (darwin_arm64; 27.0.0)\n\
                [261126T012213.828-0600] I/sync mode: null => standalone\n";
     rekordbox_settings(dir.path(), Some(log));
-    let before = std::fs::read(&db).unwrap();
+    loclib_rekordbox_db::masterdb::files::test_running(Default::default());
     playing(&mut app);
     let on_deck = |app: &App| app.now.as_ref().unwrap().analysis.cues.iter().any(|c| c.hot_cue == Some(7));
     press(&mut app, "8");
     assert!(on_deck(&app), "drawn at once");
     wait(&mut app, |a| a.job.is_none() && a.cue_saving.is_none() && a.cue_saves.is_empty());
-    let said = last_message(&app).to_string();
-    assert!(!said.contains(crate::tui::edits::COLLECTION_READ_ONLY), "{said}");
+    assert_eq!(last_message(&app), format!("hot cue H{UNDO_HINT}"));
     let store = Store::open_or_init(&app.store_root).unwrap();
-    let waiting = collection_write::staged(&store, &db).unwrap().len();
-    if said == format!("hot cue H: waiting for rekordbox and its agent to quit{UNDO_HINT}") {
-        assert!(on_deck(&app) && kept(&app) && waiting == 1, "{said}");
-        assert_eq!(std::fs::read(&db).unwrap(), before, "kept to write later");
-    } else {
-        assert_eq!(said, format!("hot cue H{UNDO_HINT}"));
-        assert!(on_deck(&app) && kept(&app) && waiting == 0, "{said}");
-        assert!(at_1_1_s(&db), "written to master.db");
+    assert!(collection_write::staged(&store, &db).unwrap().is_empty(), "nothing kept to write later");
+    assert!(on_deck(&app) && kept(&app));
+    assert!(at_1_1_s(&db), "written to master.db");
 
-        // del, then the pad: off the deck, and off master.db.
-        crate::tui::app::testing::key(&mut app, ratatui::crossterm::event::KeyCode::Delete);
-        press(&mut app, "8");
-        assert!(!on_deck(&app));
-        wait(&mut app, |a| a.job.is_none() && a.cue_saving.is_none() && a.cue_saves.is_empty());
-        assert_eq!(last_message(&app), format!("hot cue H deleted{UNDO_HINT}"));
-        assert!(!at_1_1_s(&db) && !kept(&app), "deleted from master.db");
-    }
+    // del, then the pad: off the deck, and off master.db.
+    crate::tui::app::testing::key(&mut app, ratatui::crossterm::event::KeyCode::Delete);
+    press(&mut app, "8");
+    assert!(!on_deck(&app));
+    wait(&mut app, |a| a.job.is_none() && a.cue_saving.is_none() && a.cue_saves.is_empty());
+    assert_eq!(last_message(&app), format!("hot cue H deleted{UNDO_HINT}"));
+    assert!(!at_1_1_s(&db) && !kept(&app), "deleted from master.db");
+
     let undo = app.undo_drive().unwrap();
     assert_eq!(undo, collection_root());
     app.undo_on(undo);
@@ -364,17 +362,37 @@ fn a_pad_on_the_collection_waits_while_rekordbox_runs() {
     assert_eq!(app.undo_drive(), Some(collection_root()));
 }
 
-/// A pad's hot cue written once another track plays leaves the collection's cues as they were:
-/// the deck playing now isn't that track's.
+/// A pad's hot cue written once another track plays is kept in the collection's cues for the
+/// track it was set on, by its id, and the track playing now keeps its own.
 #[test]
-fn a_pad_written_after_the_track_changed_keeps_no_cues() {
+fn a_pad_written_after_the_track_changed_keeps_its_cue_on_its_track() {
     let (mut app, _dir, _db) = opened_with(Vec::new());
     playing(&mut app);
     press(&mut app, "8");
-    app.now.as_mut().unwrap().track.file_path = "/Contents/other.mp3".into();
+    let l = app.loaded.as_ref().unwrap();
+    let other = l.library.tracks.iter().find(|t| t.id != TRACK).cloned().unwrap();
+    let other_had = l.collection_cues.as_ref().unwrap().get(&other.id).cloned();
+    let now = app.now.as_mut().unwrap();
+    (now.track, now.analysis.cues) = (other.clone(), Vec::new());
     written(&mut app, CollectionWrite { written: 1, tracks: 1, ..Default::default() });
     assert_eq!(last_message(&app), format!("hot cue H{UNDO_HINT}"));
-    assert!(!kept(&app));
+    assert!(kept(&app));
+    let l = app.loaded.as_ref().unwrap();
+    assert_eq!(l.collection_cues.as_ref().unwrap().get(&other.id).cloned(), other_had);
+}
+
+/// A pad's hot cue that a read of the collection since has already is kept once.
+#[test]
+fn a_pad_written_after_a_read_that_has_it_keeps_it_once() {
+    let (mut app, _dir, _db) = opened_with(Vec::new());
+    playing(&mut app);
+    press(&mut app, "8");
+    let set = app.now.as_ref().unwrap().analysis.cues.iter().find(|c| c.hot_cue == Some(7)).cloned().unwrap();
+    let all = app.loaded.as_mut().unwrap().collection_cues.as_mut().unwrap();
+    std::sync::Arc::make_mut(all).entry(TRACK).or_default().push(set.clone());
+    written(&mut app, CollectionWrite { written: 1, tracks: 1, ..Default::default() });
+    let cues = &app.loaded.as_ref().unwrap().collection_cues.as_ref().unwrap()[&TRACK];
+    assert_eq!(cues.iter().filter(|c| c.hot_cue == Some(7)).collect::<Vec<_>>(), [&set]);
 }
 
 /// Whether [`TRACK`] has a cue at 1.1 s in the collection at `db`.

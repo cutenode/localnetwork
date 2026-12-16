@@ -1,0 +1,15 @@
+{
+  "type": "object",
+  "properties": {
+    "library": {
+      "type": "string"
+    },
+    "snapshot": {
+      "$ref": "#/$defs/SnapshotInfo"
+    }
+  },
+  "required": [
+    "library",
+    "snapshot"
+  ]
+}

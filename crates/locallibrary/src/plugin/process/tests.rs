@@ -66,6 +66,15 @@ fn prop_a_plugins_log_keeps_only_what_prints(tc: TestCase) {
     assert_eq!(printable(&line), expected, "{line:?}");
 }
 
+/// Text with nothing to leave out comes back as it is, uncopied: a table prints thousands of
+/// cells through it.
+#[hegel::test(test_cases = 300)]
+fn prop_plain_text_prints_uncopied(tc: TestCase) {
+    let line: String = tc.draw(gs::text().alphabet("ab 1-é日😹\u{301}~").max_size(30));
+    assert!(matches!(printable(&line), std::borrow::Cow::Borrowed(s) if s == line), "{line:?}");
+    assert!(matches!(printable_lines(&line), std::borrow::Cow::Borrowed(s) if s == line), "{line:?}");
+}
+
 /// A JSON value a plugin might answer, its strings and keys drawn as [`stderr_line`]s, nested
 /// `depth` deep at most, and that value with only what of each prints.
 #[hegel::test_helper]
@@ -224,20 +233,20 @@ impl Reads for NoReads {
 #[test]
 fn an_account_plugin_is_never_started() {
     let manifest = Manifest::parse(
-        r#"
-        id = "example-account"
-        name = "Example Account"
-        version = "0.1.0"
-        protocol = "^0.2"
-
-        [[contributes.account_types]]
-        type = "example"
-        title = "Example"
-        authorize_url = "https://auth.example/authorize"
-        token_url = "https://auth.example/token"
-        client_id = "demo"
-        whoami = { url = "https://api.example/me", subject = "/id", name = "/name" }
-        "#,
+        r#"{
+            "id": "example-account",
+            "name": "Example Account",
+            "version": "0.1.0",
+            "protocol": "^0.3",
+            "contributes": { "account_types": [{
+                "type": "example",
+                "title": "Example",
+                "authorize_url": "https://auth.example/authorize",
+                "token_url": "https://auth.example/token",
+                "client_id": "demo",
+                "whoami": { "url": "https://api.example/me", "subject": "/id", "name": "/name" }
+            }] }
+        }"#,
     )
     .unwrap();
     manifest.validate(false).unwrap();
@@ -258,25 +267,25 @@ fn an_account_plugin_is_never_started() {
 #[test]
 fn an_account_types_text_is_taken_in_printable() {
     let manifest = Manifest::parse(
-        r#"
-        id = "example-account"
-        name = "Example Account"
-        version = "0.1.0"
-        protocol = "^0.2"
-
-        [[contributes.account_types]]
-        type = "example"
-        title = "\u001b[31mExample\u001b[0m"
-        authorize_url = "https://auth.example/authorize"
-        token_url = "https://auth.example/token"
-        client_id = "demo"
-        whoami = { url = "https://api.example/me", subject = "/id", name = "/name" }
-
-        [contributes.account_types.scopes.upload]
-        title = "upload\u001b]0;owned\u0007 sets\n"
-        asks = ["upload"]
-        requests = [{ method = "POST", url = "https://api.example/upload" }]
-        "#,
+        r#"{
+            "id": "example-account",
+            "name": "Example Account",
+            "version": "0.1.0",
+            "protocol": "^0.3",
+            "contributes": { "account_types": [{
+                "type": "example",
+                "title": "\u001b[31mExample\u001b[0m",
+                "authorize_url": "https://auth.example/authorize",
+                "token_url": "https://auth.example/token",
+                "client_id": "demo",
+                "whoami": { "url": "https://api.example/me", "subject": "/id", "name": "/name" },
+                "scopes": { "upload": {
+                    "title": "upload\u001b]0;owned\u0007 sets\n",
+                    "asks": ["upload"],
+                    "requests": [{ "method": "POST", "url": "https://api.example/upload" }]
+                } }
+            }] }
+        }"#,
     )
     .unwrap();
     let printed = printable_manifest(manifest).unwrap();
@@ -290,22 +299,20 @@ fn an_account_types_text_is_taken_in_printable() {
 #[hegel::test(test_cases = 20)]
 fn prop_an_account_plugin_is_never_started_and_a_bare_host_has_none(tc: TestCase) {
     let name: String = tc.draw(gs::from_regex("[A-Z][a-z]{1,8}").fullmatch(true));
-    let manifest = Manifest::parse(&format!(
-        r#"
-        id = "example-account"
-        name = "{name}"
-        version = "0.1.0"
-        protocol = "^0.2"
-
-        [[contributes.account_types]]
-        type = "example"
-        title = "Example"
-        authorize_url = "https://auth.example/authorize"
-        token_url = "https://auth.example/token"
-        client_id = "demo"
-        "#
-    ))
-    .unwrap();
+    let manifest = serde_json::json!({
+        "id": "example-account",
+        "name": name,
+        "version": "0.1.0",
+        "protocol": "^0.3",
+        "contributes": { "account_types": [{
+            "type": "example",
+            "title": "Example",
+            "authorize_url": "https://auth.example/authorize",
+            "token_url": "https://auth.example/token",
+            "client_id": "demo",
+        }] },
+    });
+    let manifest = Manifest::parse(&manifest.to_string()).unwrap();
     let host = Arc::new(Host::new(Arc::new(NoReads), Options::default()));
     assert!(host.account_plugin("example-account").is_none());
     assert!(host.providing("example").is_empty());

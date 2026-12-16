@@ -1,16 +1,16 @@
 # The website diagrams: Press kits
 
-Drafts, grants, views and deletes. The rest are listed in the [README](../../README.md#diagrams).
+Drafts, grants, views and deletes. A press kit belongs to a DJ, whose press kit managers are the DJ and the people in their space with presskits.manage. The rest are listed in the [README](../../README.md#diagrams).
 
 - [Press kit drafts and publishing](#press-kit-drafts-and-publishing)
 - [Press kit access rules](#press-kit-access-rules)
 - [Press kit grant lifecycle](#press-kit-grant-lifecycle)
-- [Press kit views and receipts](#press-kit-views-and-receipts)
+- [Opening a press kit](#opening-a-press-kit)
 - [Deleting a press kit](#deleting-a-press-kit)
 
 ## Press kit drafts and publishing
 
-How managers change a press kit. Drafts stay in the backstage until one is published.
+How a performer's press kit managers change a press kit. Drafts stay in the performer's backstage, keyed like its space, until one is published.
 
 ```mermaid
 sequenceDiagram
@@ -35,7 +35,7 @@ sequenceDiagram
   end
 ```
 
-Source: [`src/lib/server/services/epk-drafts.ts`](../../src/lib/server/services/epk-drafts.ts), [`src/lib/server/services/epk-fields.ts`](../../src/lib/server/services/epk-fields.ts), [`src/routes/dashboard/projects/[slug]/press-kits/[rkey]/+page.server.ts`](../../src/routes/dashboard/projects/[slug]/press-kits/[rkey]/+page.server.ts)
+Source: [`src/lib/server/services/epk-drafts.ts`](../../src/lib/server/services/epk-drafts.ts), [`src/lib/server/services/epk-fields.ts`](../../src/lib/server/services/epk-fields.ts)
 
 ## Press kit access rules
 
@@ -43,12 +43,12 @@ What happens when someone asks to see a press kit's private part. They get the m
 
 ```mermaid
 flowchart TD
-  Ask["/dashboard/access/[slug]/[rkey]"]
+  Ask["Asking to see a press kit"]
   Ask -- "manager or granted" --> See["They see it already"]
   Ask --> Audiences["Audiences: bookedWith, following,<br/>promoters, anyone"]
   Audiences -- "most open rule: none" --> Closed["Not taking requests"]
   Audiences -- "review" --> Pending["epk.request in the performer's<br/>request space, waits for a manager"]
-  Audiences -- "auto" --> Auto["epk.request, then a grant at once"]
+  Audiences -- "auto" --> Auto["epk.request, then a grant at once<br/>"]
   Pending -- "manager approves" --> Grant["Root adds them to the press kit's space<br/>and writes epk.grant to the request space"]
   Pending -- "manager declines" --> Declined["Root writes epk.decision, declined,<br/>to the request space; they can't ask again"]
   Auto --> Grant
@@ -56,7 +56,7 @@ flowchart TD
   Invite["A manager invites them"] --> Grant
 ```
 
-Source: [`src/lib/epk.ts`](../../src/lib/epk.ts), [`src/lib/server/services/epk.ts`](../../src/lib/server/services/epk.ts), [`src/routes/dashboard/access/[slug]/[rkey]/+page.server.ts`](../../src/routes/dashboard/access/[slug]/[rkey]/+page.server.ts), [`src/routes/dashboard/projects/[slug]/press-kits/[rkey]/access/+page.server.ts`](../../src/routes/dashboard/projects/[slug]/press-kits/[rkey]/access/+page.server.ts)
+Source: [`src/lib/epk.ts`](../../src/lib/epk.ts), [`src/lib/server/services/epk.ts`](../../src/lib/server/services/epk.ts)
 
 ## Press kit grant lifecycle
 
@@ -78,26 +78,20 @@ stateDiagram-v2
 
 Source: [`src/lib/server/services/epk.ts`](../../src/lib/server/services/epk.ts), [`src/lib/server/db/schema.ts`](../../src/lib/server/db/schema.ts), [`src/lib/epk.ts`](../../src/lib/epk.ts)
 
-## Press kit views and receipts
+## Opening a press kit
 
-What opening a press kit reads, and the receipt it leaves. A manager's own view leaves no receipt.
+What opening a press kit reads, for whoever manages it, someone let in, and anyone else.
 
 ```mermaid
 flowchart TD
-  Open["/projects/[slug]/press-kits/[rkey]"] --> Public["Public record from HappyView"]
+  Open["Opening a press kit"] --> Public["Public record from HappyView"]
   Public --> State{"accessState"}
   State -- "manager" --> Content["Private part, read with the<br/>root's space credential"]
-  State -- "granted" --> Receipt{"Viewed in the<br/>last 30 minutes?"}
+  State -- "granted" --> Content
   State -- "anyone else" --> Teaser["Public part, and how to ask"]
-  Receipt -- "no" --> Audit["Audit epk.view: root as actor,<br/>HMAC of the viewer's DID under a salt"]
-  Audit --> Row["epk_view: the DID and the salt"]
-  Row --> Content
-  Receipt -- "yes" --> Content
-  Row --> Managers["Managers see it at<br/>/dashboard/projects/[slug]/press-kits"]
-  Row --> Expire["Deleted by a manager, or<br/>after EPK_VIEW_RETENTION_DAYS"]
 ```
 
-Source: [`src/routes/projects/[slug]/press-kits/[rkey]/+page.server.ts`](../../src/routes/projects/[slug]/press-kits/[rkey]/+page.server.ts), [`src/lib/server/services/epk-views.ts`](../../src/lib/server/services/epk-views.ts), [`src/lib/server/services/epk.ts`](../../src/lib/server/services/epk.ts)
+Source: [`src/lib/server/press-kit-pages.ts`](../../src/lib/server/press-kit-pages.ts), [`src/lib/server/services/epk.ts`](../../src/lib/server/services/epk.ts)
 
 ## Deleting a press kit
 
@@ -105,7 +99,7 @@ Any of the performer's managers can delete a press kit the root holds. The space
 
 ```mermaid
 flowchart TD
-  Ask["Delete in the press kit's editor"] --> Check["A manager of the performer"]
+  Ask["Delete in the press kit's editor"] --> Check["A press kit manager<br/>of the performer"]
   Check --> Space["Root deletes the press kit's space,<br/>which puts everyone out of it"]
   Space --> Records["Root deletes the requests it wrote<br/>for people, its decisions and grant records"]
   Records --> Public["Root deletes the epk record"]
@@ -114,4 +108,4 @@ flowchart TD
   Index --> Audit["Audit epk.delete"]
 ```
 
-Source: [`src/lib/server/services/epk.ts`](../../src/lib/server/services/epk.ts), [`src/routes/dashboard/projects/[slug]/press-kits/[rkey]/+page.server.ts`](../../src/routes/dashboard/projects/[slug]/press-kits/[rkey]/+page.server.ts)
+Source: [`src/lib/server/services/epk.ts`](../../src/lib/server/services/epk.ts)

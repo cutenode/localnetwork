@@ -23,7 +23,7 @@ fn a_store_is_served_and_fetched_on_the_local_network() {
     assert!(out.contains("would copy 1 snapshot(s)") && out.contains("Home: new here"), "{out}");
     let out = studio.ok(&["store", "fetch", code, "--local"]);
     assert!(out.contains("copied 1 snapshot(s)") && out.contains("Home: new here"), "{out}");
-    assert!(studio.ok(&["library", "ls"]).contains("Home  1 snapshot(s)"));
+    assert!(studio.ok(&["export", "ls"]).contains("Home  1 snapshot(s)"));
     let out = studio.ok(&["store", "fetch", code, "--local", "--library", "home"]);
     assert!(out.contains("Home: up to date"), "{out}");
 

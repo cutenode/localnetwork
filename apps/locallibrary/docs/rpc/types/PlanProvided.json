@@ -1,0 +1,44 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "kind": {
+      "$ref": "#/$defs/ProviderKind"
+    },
+    "drive": {
+      "type": "string",
+      "description": "The library or drive whose tracks they're for."
+    },
+    "picks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Pick"
+      },
+      "description": "The candidates chosen, each for its track, as they were found."
+    },
+    "images": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "The images they're of, by id, as they were found: the answer's `images`, or those picked.",
+      "default": {}
+    },
+    "replace": {
+      "type": "boolean",
+      "description": "Also over what the tracks have: otherwise a track with cover art keeps it, and a tag it\nhas is kept.",
+      "default": false
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "kind",
+    "drive",
+    "picks"
+  ],
+  "description": "The edits to make of what was found."
+}

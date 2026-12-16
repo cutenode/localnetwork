@@ -1,0 +1,32 @@
+{
+  "type": "object",
+  "properties": {
+    "track": {
+      "$ref": "#/$defs/TrackRef"
+    },
+    "problem": {
+      "$ref": "#/$defs/DoctorProblem"
+    },
+    "path": {
+      "type": "string",
+      "description": "The file concerned, as a drive key."
+    },
+    "detail": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "database": {
+      "type": "string",
+      "description": "The database listing the track: `device_library` (`export.pdb`) or `onelibrary`."
+    }
+  },
+  "required": [
+    "track",
+    "problem",
+    "path",
+    "detail",
+    "database"
+  ]
+}

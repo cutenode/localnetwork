@@ -1,19 +1,20 @@
 <script lang="ts">
 	import './layout.css';
 	import { onMount } from 'svelte';
-	import { afterNavigate, goto } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import favicon from '#lib/assets/favicon.svg';
 	import { clearSignedOutDrafts } from '#lib/signed-out-drafts.ts';
 	import FlagPreviewBanner from '#lib/components/FlagPreviewBanner.svelte';
 	import SocialMeta from '#lib/components/SocialMeta.svelte';
 	import { type NavLink, siteNav } from '#lib/nav.ts';
+	import { ownProfileUrl } from '#lib/format.ts';
 	import ModeSwitch from '#lib/ui/ModeSwitch.svelte';
 	import Mark from '#lib/ui/Mark.svelte';
 	import SiteHeader from '#lib/ui/SiteHeader.svelte';
 	import { hotkeys, hotkeyTarget, loadHotkeyPreference, setHotkeysEnabled } from '#lib/hotkeys.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { applyColorScheme, SCHEME_COLORS, type ColorScheme } from '#lib/color-scheme.ts';
+	import { applyColorScheme, SCHEME_COLORS, sweepIn, type ColorScheme } from '#lib/color-scheme.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children, data }: LayoutProps = $props();
@@ -41,34 +42,24 @@
 
 	const schemeLabels = $derived({ auto: m.mode_auto(), dark: m.mode_dark(), light: m.mode_light(), green: m.mode_green() });
 
-	/**
-	 * Switches the page, sweeping the new mode across it in a circle from the switch. Without view transitions, or
-	 * under reduced motion, it just switches.
-	 */
-	async function pickScheme(next: ColorScheme, from: { x: number; y: number }) {
-		const apply = () => {
+	// Switches the page, swept in from the swatch on a pointer pick.
+	const pickScheme = (next: ColorScheme, from?: { x: number; y: number }) =>
+		sweepIn(() => {
 			picked = next;
 			applyColorScheme(next);
-		};
-
-		if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return apply();
-
-		const radius = Math.hypot(Math.max(from.x, innerWidth - from.x), Math.max(from.y, innerHeight - from.y));
-
-		// A skipped transition still applies the mode; it only loses the sweep.
-		await document
-			.startViewTransition(apply)
-			.ready.then(() =>
-				document.documentElement.animate(
-					{ clipPath: [`circle(0px at ${from.x}px ${from.y}px)`, `circle(${radius}px at ${from.x}px ${from.y}px)`] },
-					{ duration: 550, easing: 'cubic-bezier(0.65, 0, 0.35, 1)', pseudoElement: '::view-transition-new(root)' }
-				)
-			)
-			.catch(() => undefined);
-	}
+		}, from);
 
 	afterNavigate(() => {
 		menuOpen = false;
+	});
+
+	// Straight to the viewer's own profile from a link to `/@me`, keeping its `#field`, which the redirect would drop.
+	beforeNavigate(({ to, type, willUnload, cancel }) => {
+		const own = to && !willUnload && (type === 'link' || type === 'goto') ? ownProfileUrl(to.url, data.viewer) : null;
+
+		if (!own) return;
+		cancel();
+		void goto(own);
 	});
 
 	// The header's keys, plus a few for pages it doesn't link to. Signed out, the dashboard's go through sign-in.
@@ -81,8 +72,6 @@
 		k: '/for/promoters',
 		i: '/for',
 		b: '/dashboard/bookings',
-		n: '/dashboard/projects/new',
-		c: '/djs?unclaimed=on',
 		...Object.fromEntries([...nav.links, ...nav.actions, ...(nav.account?.links ?? [])].map((link) => [link.key.toLowerCase(), link.href]))
 	});
 

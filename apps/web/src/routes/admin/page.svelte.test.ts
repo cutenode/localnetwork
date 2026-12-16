@@ -1,9 +1,12 @@
 import { page } from 'vitest/browser';
-import { expect, it } from 'vitest';
+import { beforeEach, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
+import { loadFonts } from '#lib/testing/fonts.ts';
 import { ada } from '#lib/testing/requests.ts';
 import '../layout.css';
 import Page from './+page.svelte';
+
+beforeEach(loadFonts);
 
 const entry = (seq: number, summary: string) => ({
 	id: `e${seq}`,
@@ -42,10 +45,10 @@ it('gives each latest activity link a target at least 24px tall', async () => {
 		params: {},
 		data: {
 			viewer: ada,
-			grants: [],
+			permissions: [],
 			pendingRequests: 0,
 			requests: { pending: 0, approved: 0, rejected: 0, changes_requested: 0, withdrawn: 0 },
-			projects: { total: 0, active: 0, unclaimed: 0, cityCount: 0, genres: [], cities: [] },
+			directory: { total: 0, djs: 0, cityCount: 0, genres: [], cities: [] },
 			audit: { total: 2, pending: 0, failed: 0, unsupported: 0 },
 			recent: [entry(2, 'Updated Neon Tide'), entry(1, 'Hid Glow')],
 			syncErrors: 0,

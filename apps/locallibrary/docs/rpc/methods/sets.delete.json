@@ -1,0 +1,36 @@
+{
+  "name": "sets.delete",
+  "kind": "immediate",
+  "long_running": false,
+  "destructive": true,
+  "params": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "set": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "The set: `last`, an id prefix of 4 or more, a title, or a day.",
+        "default": null
+      },
+      "venue": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Without `set`: the latest set at the venue whose name contains this (ignoring case).",
+        "default": null
+      },
+      "overwrite_archive": {
+        "type": "boolean",
+        "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+        "default": false
+      }
+    }
+  },
+  "result": {
+    "$ref": "#/$defs/Set"
+  }
+}

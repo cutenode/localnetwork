@@ -48,6 +48,9 @@ pub(super) fn fixture() -> Fixture {
 
 /// The fixture drive at `root` and its store (`store` in `dir`), shown in the player.
 pub(super) fn shown(dir: tempfile::TempDir, root: PathBuf) -> Fixture {
+    // No analyzer's keys and BPMs: once another job has loaded the plugins, the library would read
+    // them, and whether that lands before the sets do would change the Key column's width.
+    locallibrary::testing::roles_on_this_thread(Some(Default::default()));
     let lib = Device::open_export(&root).unwrap().library().unwrap();
     let store_root = dir.path().join("store");
     let store = Store::open(&store_root).unwrap();
@@ -435,12 +438,9 @@ fn plugins_fields() {
 fn plugins_field_hints() {
     let Fixture { _dir, mut app, root } = fixture();
     super::app::testing::echo_plugin(_dir.path());
-    let file = _dir.path().join("echo.toml");
-    let hinted = std::fs::read_to_string(&file).unwrap().replace(
-        "fields = { bytes = \"integer\" }",
-        "fields = { bytes = \"integer\" }\ndisplay.bytes = { unit = \"B\", width = 12 }",
-    );
-    std::fs::write(&file, hinted).unwrap();
+    super::app::testing::edit_echo(_dir.path(), |m| {
+        m["contributes"]["analyzers"][0]["display"] = serde_json::json!({ "bytes": { "unit": "B", "width": 12 } });
+    });
     let lib = app.loaded.as_ref().unwrap().library.clone();
     std::fs::write(root.join(lib.tracks[1].file_path.trim_start_matches('/')), "x".repeat(4000)).unwrap();
     let store = Store::open(&app.store_root).unwrap();

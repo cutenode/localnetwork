@@ -12,8 +12,8 @@ use std::io::{Read, Write};
 
 use loclib_plugin::{Hooks, Host, PublishSet, Published, RpcError};
 
-/// `locallibrary-plugin.toml`, which locallibrary compiles in and holds the plugin to.
-pub const MANIFEST: &str = include_str!("../locallibrary-plugin.toml");
+/// `locallibrary-plugin.json`, which locallibrary compiles in and holds the plugin to.
+pub const MANIFEST: &str = include_str!("../locallibrary-plugin.json");
 
 /// What the set's link is, as its record names it.
 const NAME: &str = "plyr.fm";

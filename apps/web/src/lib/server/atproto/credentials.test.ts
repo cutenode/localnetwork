@@ -139,6 +139,26 @@ describe('SpaceCredentialManager', () => {
 		expect(host.identity.refreshed).toEqual([DJ]);
 	});
 
+	it("logs why a MAC didn't verify, without the repo or the record it was read from", async () => {
+		const notes: unknown[] = [];
+
+		const reading = new SpaceCredentialManager({
+			source: async () => ({ getDelegationToken: async () => 'delegation-token' }),
+			identity: host.identity,
+			logger: { ...silentLogger, info: (message, fields) => notes.push({ message, ...fields }) }
+		});
+
+		await host.put(DJ, NOTE, 'a', { $type: NOTE, text: 'hi' });
+		host.forgeMacs = true;
+
+		await expect(reading.readRecord({ space: SPACE, repo: DJ, collection: NOTE, rkey: 'a' })).rejects.toThrow(
+			'MAC does not match'
+		);
+		expect(notes).toEqual([
+			{ message: 'space MAC did not verify; retrying with a refreshed KEM key', reason: 'MAC does not match' }
+		]);
+	});
+
 	it('mints one credential for requests that need it at once, and only for a space URI', async () => {
 		await Promise.all([credentials.get(SPACE), credentials.get(SPACE)]);
 		expect(host.issued).toHaveLength(1);
@@ -205,6 +225,21 @@ describe('SpaceCredentialManager', () => {
 		host.overrides.set('com.atproto.space.getRecord', () => Response.json({ uri: 'at://x' }));
 		await expect(credentials.readRecord({ space: SPACE, repo: DJ, collection: NOTE, rkey: 'a' })).rejects.toMatchObject(
 			invalid('com.atproto.space.getRecord')
+		);
+
+		// A well-formed record, but another one than was asked for.
+		const other = {
+			uri: `${SPACE}/${DJ}/${NOTE}/b`,
+			cid: 'bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm',
+			value: { $type: NOTE, text: 'hi' }
+		};
+
+		host.overrides.set('com.atproto.space.getRecord', () => Response.json(other));
+		await expect(credentials.readRecord({ space: SPACE, repo: DJ, collection: NOTE, rkey: 'a' })).rejects.toMatchObject(
+			{
+				...invalid('com.atproto.space.getRecord'),
+				message: expect.stringContaining('record is not the one requested')
+			}
 		);
 
 		// A credential whose header part is base64url `null`, which the token parser reads a field of.

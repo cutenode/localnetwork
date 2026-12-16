@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "track": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "candidate": {
+      "$ref": "#/$defs/Found"
+    }
+  },
+  "required": [
+    "track",
+    "candidate"
+  ],
+  "description": "A candidate chosen for a track."
+}

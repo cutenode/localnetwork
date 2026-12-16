@@ -3,7 +3,7 @@ import { AtUri } from '@atproto/syntax';
 import PQueue from 'p-queue';
 import { CALENDAR_EVENT, COLLECTION } from '#lib/nsid.ts';
 import type { DirectoryOutputs, HappyViewClient } from '../../src/lib/server/happyview/client.ts';
-import { refreshTargets } from '../../src/lib/server/happyview/refresh.ts';
+import { FOLLOWS, type RefreshTarget, refreshTargets } from '../../src/lib/server/happyview/refresh.ts';
 import { syncHappyView } from '../../src/lib/server/happyview/sync.ts';
 
 type Name = keyof DirectoryOutputs;
@@ -11,7 +11,7 @@ type Name = keyof DirectoryOutputs;
 type Params = NonNullable<Parameters<HappyViewClient['query']>[1]>;
 
 /** The queries that answer a page at a time, with a `cursor` for the next. */
-type Paged = 'searchProjects' | 'searchPerformers' | 'listShows' | 'listRecords';
+type Paged = 'searchPerformers' | 'listShows' | 'listRecords';
 
 /** One directory query to ask both instances. */
 export type ParityCase = { name: Name; params: Params };
@@ -51,32 +51,36 @@ async function walk<K extends Paged>(client: HappyViewClient, name: K, params: P
 	return { cases, answers };
 }
 
-/** Every project `client` knows, in any status, and the accounts that manage them. */
-async function projects(client: HappyViewClient) {
-	const walked = await walk(client, 'searchProjects', { includeInactive: true, sort: 'name', limit: 60 });
-	const found = walked.answers.flatMap((page) => page.projects);
-	// SAFETY: the project lexicon requires `managers`, an array of DIDs, and the directory only serves valid records.
-	const managers = unique(found.flatMap((project) => project.record.managers as string[]));
+/** The DJs the root lists, by DID (each DJ listing's key), whether or not `client` has their profiles yet. */
+async function listedDjs(client: HappyViewClient, rootDid: string): Promise<string[]> {
+	const { answers } = await walk(client, 'listRecords', {
+		actor: rootDid,
+		collection: COLLECTION.listingProfile,
+		limit: 100
+	});
 
-	return { ...walked, uris: found.map((project) => project.uri), managers };
+	return answers.flatMap((page) => page.records.map((record) => new AtUri(record.uri).rkey));
+}
+
+/** Every DJ `client` lists, by performer URI (their profile's) and by DID, whose records the directory keeps. */
+async function performers(client: HappyViewClient) {
+	const walked = await walk(client, 'searchPerformers', { sort: 'name', limit: 60 });
+	const uris = walked.answers.flatMap((page) => page.performers.map((performer) => performer.profile.uri));
+	const djs = unique(uris.map((uri) => new AtUri(uri).host));
+
+	return { ...walked, uris, djs };
 }
 
 /**
  * The queries to compare: every computer.localnetwork.directory.* query but listProofs, which answers with a PDS's
- * records rather than the instance's, asked about the root and about the projects, DJs, shows, sets, artists, records
- * and the root's calendar events `old` knows (each page of the paged ones), and each record collection in
- * `collections` for every one of those accounts.
+ * records rather than the instance's, asked about the root and about the listed DJs, shows, sets, artists, records and
+ * the root's calendar events `old` knows (each page of the paged ones), and each record collection in `collections` for
+ * the root and every one of those DJs.
  */
 export async function parityCases(old: HappyViewClient, rootDid: string, collections: string[]): Promise<ParityCase[]> {
-	const found = await projects(old);
-	const performers = await walk(old, 'searchPerformers', { sort: 'name', limit: 60 });
+	const found = await performers(old);
 	const shows = await walk(old, 'listShows', { limit: 100 });
-
-	const djs = performers.answers.flatMap((page) =>
-		page.performers.flatMap((performer) => ('profile' in performer ? [new AtUri(performer.profile.uri).host] : []))
-	);
-
-	const accounts = unique([rootDid, ...found.managers, ...djs]);
+	const accounts = unique([rootDid, ...found.djs]);
 	const actorChunks = chunks(accounts, ACTORS);
 	const sets = await Promise.all(actorChunks.map((actors) => old.query('listSets', { actors, limit: 100 })));
 	const { artists } = await old.query('searchArtists', { limit: 50 });
@@ -99,19 +103,16 @@ export async function parityCases(old: HappyViewClient, rootDid: string, collect
 
 	return [
 		{ name: 'getStats', params: {} },
-		{ name: 'searchProjects', params: {} },
-		{ name: 'matchProjects', params: { includeOutOfRange: true, limit: 50 } },
+		{ name: 'searchPerformers', params: {} },
+		{ name: 'matchPerformers', params: { includeOutOfRange: true, limit: 50 } },
 		{ name: 'getCharts', params: { limit: 100 } },
 		{ name: 'searchArtists', params: { limit: 50 } },
 		...found.cases,
-		...performers.cases,
 		...shows.cases,
 		...found.uris.flatMap((uri): ParityCase[] => [
-			{ name: 'getProject', params: { uri, counts: true } },
 			{ name: 'getFollowStatus', params: { subject: uri } },
-			{ name: 'listShows', params: { project: uri, limit: 100 } }
+			{ name: 'listShows', params: { performers: [uri], limit: 100 } }
 		]),
-		...chunks(found.uris, URIS).map((uris): ParityCase => ({ name: 'getProjects', params: { uris } })),
 		...actorChunks.map((actors): ParityCase => ({ name: 'listSets', params: { actors, limit: 100 } })),
 		...chunks(setUris, URIS).map((uris): ParityCase => ({ name: 'getSets', params: { uris } })),
 		...chunks(showUris, URIS).map((uris): ParityCase => ({ name: 'getShows', params: { uris } })),
@@ -154,45 +155,45 @@ export async function compare(cases: ParityCase[], old: HappyViewClient, next: H
 }
 
 /**
- * Brings `next` in step with this app the way it does on boot: re-reads the root's projects (syncHappyView), then re-reads what refreshTargets lists and every manager's shows, a collection
- * per job (per 500 accounts), and waits up to `waitMs` for each job. The managers stand in for the follow readers too:
- * a manager whose press kits don't read follows has their follows dropped by the follow script. Returns how many jobs
- * ended in each status, with a collection HappyView turned away counted once, as its error.
+ * Brings `next` in step with this app the way it does on boot: re-reads the root's repo (syncHappyView), then re-reads
+ * what refreshTargets lists and every listed DJ's shows, a collection per job (per 500 accounts), and waits up to
+ * `waitMs` for each job. FOLLOWS go once the rest have finished, since their scripts keep a follow only when what it
+ * rests on is kept. The DJs come from the root's DJ listings, since `next` has none of their profiles before those
+ * re-reads, and they stand in for the Bluesky follow readers too: a DJ whose press kits don't read follows has their
+ * follows dropped by the follow script. Returns how many jobs ended in each status, with a collection HappyView turned
+ * away counted once, as its error.
  */
 export async function syncLikeTheApp(
 	next: HappyViewClient,
 	options: { rootDid: string; userinputSpace?: string; waitMs: number }
 ): Promise<Record<string, number>> {
 	await syncHappyView(next, options.rootDid);
-	const { managers } = await projects(next);
-	const fromManagers = async () => managers;
+	const djs = await listedDjs(next, options.rootDid);
+	const listed = async () => djs;
 
-	const targets = [
-		...refreshTargets(options.rootDid, {
-			managers: fromManagers,
-			followReaders: fromManagers,
-			userinputSpace: options.userinputSpace
-		}),
-		{ collection: COLLECTION.show, accounts: fromManagers }
+	const targets: RefreshTarget[] = [
+		...refreshTargets(options.rootDid, { djs: listed, followReaders: listed, userinputSpace: options.userinputSpace }),
+		{ collection: COLLECTION.show, accounts: listed }
 	];
 
 	const queue = new PQueue({ concurrency: CONCURRENCY });
 
-	const statuses = await Promise.all(
-		targets.map(({ collection, accounts }) =>
-			queue.add(async () => {
-				try {
-					const jobs = await next.backfill(collection, await accounts());
+	const reread = ({ collection, accounts }: RefreshTarget) =>
+		queue.add(async () => {
+			try {
+				const jobs = await next.backfill(collection, await accounts?.());
 
-					return await Promise.all(
-						jobs.map(async (job) => (await next.awaitBackfill(job, options.waitMs)) ?? 'unknown')
-					);
-				} catch (error) {
-					return [`error: ${error instanceof Error ? error.message : String(error)}`];
-				}
-			})
-		)
-	);
+				return await Promise.all(jobs.map(async (job) => (await next.awaitBackfill(job, options.waitMs)) ?? 'unknown'));
+			} catch (error) {
+				return [`error: ${error instanceof Error ? error.message : String(error)}`];
+			}
+		});
+
+	const isFollows = ({ collection }: RefreshTarget) => FOLLOWS.has(collection);
+	const rest = targets.values().filter((target) => !isFollows(target));
+	const statuses = await Promise.all(rest.map(reread));
+
+	statuses.push(...(await Promise.all(targets.values().filter(isFollows).map(reread))));
 
 	return Object.fromEntries([...Map.groupBy(statuses.flat(), String)].map(([status, all]) => [status, all.length]));
 }

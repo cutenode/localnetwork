@@ -123,7 +123,7 @@ fn a_set_is_built_from_a_kept_report() {
         fields: SetFields {
             title: Some("Friday".into()),
             venue: Some("The Warehouse".into()),
-            with: Some(vec!["Someone".into(), "did:plc:abc".into()]),
+            with: Some(vec!["Someone".into(), "Sam=did:plc:abc".into()]),
             ..Default::default()
         },
         report: Some(id.clone()),
@@ -140,7 +140,7 @@ fn a_set_is_built_from_a_kept_report() {
     assert_eq!((rec.path.as_path(), rec.report.as_deref()), (Path::new("/mixes/Friday/set.wav"), Some(id.as_str())));
     assert_eq!(set.with[1].did.as_deref(), Some("did:plc:abc"));
     assert_eq!(made.notes, [format!("2. {}: a tentative match (30%), check it", t[1].display_name())]);
-    assert_eq!(api::sets_list(&s.store, &SetsQuery::default()).unwrap(), [made.set], "kept in the store");
+    assert_eq!(api::sets_list(Some(&s.store), &SetsQuery::default()).unwrap(), [made.set], "kept in the store");
 
     // Typed in from nothing, it's dated today unless told.
     let made = api::set_new(&s.store, &NewSet::default(), &Ctx::silent()).unwrap();
@@ -157,7 +157,7 @@ fn a_set_is_built_from_a_kept_report() {
     assert!(api::set_new(&s.store, &both, &Ctx::silent()).is_err());
     let missing = NewSet { report: Some("nope".into()), ..Default::default() };
     assert_eq!(api::set_new(&s.store, &missing, &Ctx::silent()).unwrap_err().code(), "not_found");
-    assert_eq!(api::sets_list(&s.store, &SetsQuery::default()).unwrap().len(), 3, "refused sets aren't kept");
+    assert_eq!(api::sets_list(Some(&s.store), &SetsQuery::default()).unwrap().len(), 3, "refused sets aren't kept");
 }
 
 /// Tag `track`'s file on the drive at `root` with MusicBrainz IDs, as Picard would (its release's
@@ -328,7 +328,7 @@ fn a_set_is_edited_in_one_go_or_not_at_all() {
 #[test]
 fn sets_are_listed_found_and_deleted() {
     let s = setup();
-    assert!(api::sets_list(&s.store, &SetsQuery::default()).unwrap().is_empty(), "no sets.json is no sets");
+    assert!(api::sets_list(Some(&s.store), &SetsQuery::default()).unwrap().is_empty(), "no sets.json is no sets");
     let at = |title: &str, date: &str, venue: &str, kind: &str| {
         let f = SetFields { venue: Some(venue.into()), kind: Some(kind.into()), ..fields(title, date) };
         new(&s, NewSet { fields: f, ..Default::default() })
@@ -337,14 +337,14 @@ fn sets_are_listed_found_and_deleted() {
     at("Friday", "2026-10-03", "Warehouse Project", "club");
     at("Show", "2026-10-02", "NTS", "radio");
     let titles = |q: SetsQuery| -> Vec<String> {
-        api::sets_list(&s.store, &q).unwrap().into_iter().map(|s| s.title.unwrap()).collect()
+        api::sets_list(Some(&s.store), &q).unwrap().into_iter().map(|s| s.title.unwrap()).collect()
     };
     assert_eq!(titles(SetsQuery::default()), ["Friday", "Show", "Warm-up"], "newest first");
     assert_eq!(titles(SetsQuery { venue: Some("warehouse".into()), ..Default::default() }), ["Friday", "Warm-up"]);
     assert_eq!(titles(SetsQuery { kind: Some("Radio".into()), ..Default::default() }), ["Show"]);
     assert_eq!(titles(SetsQuery { since: Some("2026-10".into()), ..Default::default() }), ["Friday", "Show"]);
     assert_eq!(titles(SetsQuery { until: Some("2026-09".into()), ..Default::default() }), ["Warm-up"]);
-    assert!(api::sets_list(&s.store, &SetsQuery { since: Some("soon".into()), ..Default::default() }).is_err());
+    assert!(api::sets_list(Some(&s.store), &SetsQuery { since: Some("soon".into()), ..Default::default() }).is_err());
 
     let get = |set: Option<&str>, venue: Option<&str>| {
         api::set_get(&s.store, &SetRef { set: set.map(String::from), venue: venue.map(String::from) })
@@ -420,7 +420,7 @@ fn a_track_is_found_in_the_sets_it_was_played_in() {
     };
     insert(&a, &[&t[0].file_path, &t[1].file_path]);
     insert(&b, &["Someone - Dubplate", &t[1].file_path]);
-    let plays = |q: &str| api::track_plays(&s.store, &TrackPlaysQuery { track: q.into() });
+    let plays = |q: &str| api::track_plays(Some(&s.store), &TrackPlaysQuery { track: q.into() });
     let found: Vec<(String, usize)> =
         plays(&t[1].title).unwrap().into_iter().map(|a| (a.title.unwrap(), a.position)).collect();
     assert_eq!(found, [("B".to_string(), 2), ("A".to_string(), 2)]);

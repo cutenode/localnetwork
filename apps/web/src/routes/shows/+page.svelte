@@ -11,6 +11,9 @@
 
 	const viewer = $derived(data.viewer);
 
+	// Following near a place sorts by distance (+page.server.ts), so the nights aren't in order.
+	const nearest = $derived(data.following && !!place);
+
 	// The first tab lists every show until a city is picked, so it's only "near" once one is.
 	const tabs = $derived([
 		{ label: place ? `Near ${place.place}` : 'All shows', href: '/shows', following: false },
@@ -57,7 +60,7 @@
 {/snippet}
 
 <div class="container-page flex flex-col gap-8 py-10 sm:gap-10 sm:py-14">
-	<SectionHeader level={1} eyebrow="Shows" title="Upcoming shows" align="split" lede="Where DJs on Local Network play next, near you or from the DJs you follow." />
+	<SectionHeader level={1} title="Upcoming shows" />
 
 	<div class="grid items-start gap-6 lg:grid-cols-[18rem_minmax(0,1fr)] lg:gap-10">
 		<!-- Folded above the shows on a phone, always open beside them on a wide screen. -->
@@ -92,9 +95,9 @@
 			</nav>
 			<h2 id="results-title" class="text-body font-semibold">{heading}</h2>
 			{#await data.shows}
-				<ShowList shows={undefined} rows={3} {empty} />
+				<ShowList shows={undefined} rows={3} {nearest} {empty} />
 			{:then result}
-				<ShowList shows={result?.items ?? null} {empty} retryHref={here} children={action} />
+				<ShowList shows={result?.items ?? null} {nearest} {empty} retryHref={here} children={action} />
 				{#if result?.cursor}<a class="btn-secondary self-start" href={later(result.cursor)}>Later shows</a>{/if}
 			{/await}
 		</section>

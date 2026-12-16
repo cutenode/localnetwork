@@ -68,11 +68,21 @@ fn an_operations_edits_need_their_capabilities() {
     );
 
     // Granted, the plan is destructive, as its edits are.
-    let f = Fixture::new(|dir| vec![spec(dir, &granting(&["library:delete"]), &[])], Options::default());
+    let f = Fixture::new(|dir| vec![spec(dir, &with_capabilities(&["library:delete"]), &[])], Options::default());
     f.plan(json!({ "name": "Doomed" })).unwrap().apply(None, &Ctx::silent()).unwrap();
     let planned = f.plan(json!({ "name": "x", "edits": [delete] })).unwrap();
     assert!(planned.destructive());
     assert_eq!((planned.summary[0].as_str(), planned.warnings()), ("as given", &["given".to_string()][..]));
+}
+
+/// A key an edit doesn't have, in an operation's answer, fails the plan naming the plugin and the
+/// key, rather than the edit being planned without it.
+#[test]
+fn an_operations_edit_with_a_key_it_doesnt_have_is_refused() {
+    let f = Fixture::echo();
+    let edit = json!({ "op": "create_playlist", "path": "x", "foldr": true });
+    let e = f.plan(json!({ "name": "x", "edits": [edit] })).map_err(failure).unwrap_err();
+    assert!(e.starts_with("the Echo plugin failed: its edit 0 isn't one: unknown field `foldr`"), "{e}");
 }
 
 #[test]
@@ -269,11 +279,9 @@ fn an_analyzers_fields_must_be_of_their_types() {
 /// The echo plugin, with an analyzer (`order`) declaring `b` before `a`, which the test plugin
 /// answers the other way round.
 fn ordered() -> Fixture {
-    let manifest = ECHO.replace(
-        "fields = { bytes = \"integer\" }\n",
-        "fields = { bytes = \"integer\" }\n\n[[contributes.analyzers]]\nname = \"order\"\ntitle = \"Order\"\n\
-         version = \"7\"\nfields = { b = \"integer\", a = \"integer\" }\n",
-    );
+    let order =
+        json!({ "name": "order", "title": "Order", "version": "7", "fields": { "b": "integer", "a": "integer" } });
+    let manifest = text(&crate::manifests::push(echo(), "/contributes/analyzers", order));
     Fixture::new(|dir| vec![spec(dir, &manifest, &[])], Options::default())
 }
 
@@ -542,8 +550,8 @@ fn prop_an_operation_that_cant_be_planned_fails_saying_why_case(tc: &hegel::Test
         | Planning::ImageGiven
         | Planning::WaveGiven
         | Planning::Image
-        | Planning::Wave => granting(&["artwork:plan", "analysis:plan"]),
-        Planning::AsksAgain | Planning::Asks | Planning::AsksUnable => ECHO.replace(", required = [\"name\"] }", " }"),
+        | Planning::Wave => with_capabilities(&["artwork:plan", "analysis:plan"]),
+        Planning::AsksAgain | Planning::Asks | Planning::AsksUnable => crate::manifests::echo_name_optional(),
         _ => ECHO.to_string(),
     };
     let mut args = vec!["--partials"];

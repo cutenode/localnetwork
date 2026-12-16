@@ -1,0 +1,15 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "method": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "One method; default every method.",
+      "default": null
+    }
+  },
+  "description": "`rpc.describe`."
+}

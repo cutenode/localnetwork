@@ -1,8 +1,9 @@
 // What can be checked about the apps' Mermaid diagrams without drawing them: the Diagrams section of
 // each README and the pages in its docs/diagrams/. A diagram's truth is the reader's to check against
-// its sources, so each one has to name them and they have to be there: moving a file a diagram
-// describes fails here. mermaid.test.ts parses the blocks. A pull request that changes a source but
-// not its diagram says why the diagram still holds, which `drift` checks on each one in CI:
+// its sources, so each one has to name them. lychee checks that they and the index's headings are
+// there, as it does for every link in the Markdown. mermaid.test.ts parses the blocks. A pull request that changes a source but
+// not its diagram says why the diagram still holds, in a Diagrams checked row of its body's table
+// (tools/pr-meta), which `drift` checks on each one in CI:
 //
 //   node tools/readmes/cli.ts drift <base-ref> [<body-file>]
 //
@@ -11,14 +12,9 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { posix, resolve } from 'node:path';
-
-/** GitHub's anchor for a heading: lower-cased, punctuation dropped, spaces to dashes. */
-export const anchor = (heading: string) =>
-	heading
-		.toLowerCase()
-		.replace(/[^\w\s-]/g, '')
-		.trim()
-		.replace(/\s+/g, '-');
+import GithubSlugger, { slug } from 'github-slugger';
+import type { Outcome } from '../outcome.ts';
+import { checkedDiagrams } from '../pr-meta/pr-meta.ts';
 
 // GitHub draws a page's diagrams in a light theme and a dark one, so a set colour breaks one of them.
 const STYLED = /^\s*(?:style|classDef|linkStyle)\s|%%\{/m;
@@ -39,25 +35,18 @@ export const diagramFiles = (folder: string) => {
 export const mermaidBlocks = (markdown: string) =>
 	[...markdown.matchAll(/^```mermaid\n([\s\S]*?)^```$/gm)].map((match) => match[1]);
 
-/**
- * What's wrong with a README's Diagrams section, or with a page that's all diagrams. `exists` says
- * whether a path relative to the file is there.
- */
-export function diagramProblems(markdown: string, exists: (path: string) => boolean): string[] {
+/** What's wrong with a README's Diagrams section, or with a page that's all diagrams. */
+export function diagramProblems(markdown: string): string[] {
 	const section = /^## Diagrams\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(markdown)?.[1] ?? markdown;
-	const headings = new Set([...markdown.matchAll(/^#{1,6} (.+)$/gm)].map((match) => anchor(match[1])));
-	const titles = [...section.matchAll(/^#{2,3} (.+)$/gm)].map((match) => anchor(match[1]));
+	const titles = [...section.matchAll(/^#{2,3} (.+)$/gm)].map((match) => slug(match[1]));
 	const targets = [...section.matchAll(/\]\(([^)]+)\)/g)].map((match) => match[1]);
 	const indexed = targets.flatMap((target) => (target.startsWith('#') ? [target.slice(1)] : []));
-	const files = targets.filter((target) => !/^(?:#|https?:)/.test(target));
 	const blocks = [...section.matchAll(/```mermaid\n([\s\S]*?)```\n+(.*)/g)];
 	const charts = mermaidBlocks(markdown).length;
 
 	return [
 		...(charts > MOST_ON_A_PAGE ? [`${charts} diagrams on a page: GitHub draws about ${MOST_ON_A_PAGE}`] : []),
-		...indexed.flatMap((target) => (headings.has(target) ? [] : [`#${target}: no such heading`])),
 		...titles.flatMap((title) => (indexed.includes(title) ? [] : [`${title}: not in the index`])),
-		...files.flatMap((file) => (exists(file.split('#')[0]) ? [] : [`${file}: no such file`])),
 		...blocks.flatMap(([, body, next]) => (next.startsWith('Source: ') ? [] : [`no Source: after ${body}`])),
 		...blocks.flatMap(([, body]) => (STYLED.test(body) ? [`sets a colour: ${body}`] : []))
 	];
@@ -69,11 +58,13 @@ export type Diagram = { file: string; heading: string; sources: string[] };
 /** The diagrams in `markdown`, the file at `file`, with every path from the repository's root. */
 export function diagramsIn(file: string, markdown: string): Diagram[] {
 	const found: Diagram[] = [];
+	// One for the file, so a repeated heading gets GitHub's `-1`.
+	const slugger = new GithubSlugger();
 	let heading = '';
 
 	for (const [, title, next] of markdown.matchAll(/^#{1,6} (.+)$|^```mermaid\n[\s\S]*?^```\n+(.*)/gm)) {
 		if (title !== undefined) {
-			heading = anchor(title);
+			heading = slugger.slug(title);
 			continue;
 		}
 
@@ -91,39 +82,66 @@ export function diagramsIn(file: string, markdown: string): Diagram[] {
 }
 
 /**
- * The diagrams a pull request that changes the files in `changed` leaves unchecked, each as a line to
- * print: one of its sources changed, its own file didn't, and the pull request's `body` has no line
- * `diagrams-checked: <file>#<heading>: <why>` for it, or `diagrams-checked: <file>: <why>` for its file.
+ * A diagram, by `<file>#<heading>`, that one of its sources changed in: `updated` when its own file
+ * changed too, `checked` when the table in the pull request's body has a Diagrams checked row for it
+ * (or for its file), and `to check` otherwise.
  */
-export function unchecked(diagrams: Diagram[], changed: string[], body: string): string[] {
-	const lines = body.split(/\r?\n/).map((line) => line.trim());
-	const isNamed = (name: string) => lines.some((line) => line.startsWith(`diagrams-checked: ${name}: `));
-	// By heading, which is what a body line names: diagrams under the same one share a line.
-	const touched = new Map<string, Set<string>>();
+export type Touched = { name: string; sources: string[]; state: 'updated' | 'checked' | 'to check' };
+
+/**
+ * The diagrams a pull request that changes the files in `changed` reaches, by heading, which is what
+ * a row names: diagrams under the same one share it. Saved story screenshots (`__screenshots__/`)
+ * sit beside the code but aren't what a diagram describes, so they never count.
+ */
+export function touched(diagrams: Diagram[], changed: string[], body: string): Touched[] {
+	const named = new Set(checkedDiagrams(body).map(({ name }) => name));
+	const found = new Map<string, Touched>();
+	const code = changed.filter((path) => !path.split('/').includes('__screenshots__'));
 
 	for (const { file, heading, sources } of diagrams) {
 		const name = `${file}#${heading}`;
-		const checked = changed.includes(file) || isNamed(file) || isNamed(name);
+		const isNamed = named.has(file) || named.has(name);
+		const state = changed.includes(file) ? 'updated' : isNamed ? 'checked' : 'to check';
 
 		for (const source of sources) {
-			const isChanged = changed.some((path) => path === source || path.startsWith(`${source}/`));
+			const isChanged = code.some((path) => path === source || path.startsWith(`${source}/`));
+			const entry = found.get(name) ?? { name, sources: [], state };
 
-			if (isChanged && !checked) touched.set(name, (touched.get(name) ?? new Set()).add(source));
+			if (isChanged && !entry.sources.includes(source))
+				found.set(name, { ...entry, sources: [...entry.sources, source] });
 		}
 	}
 
-	return [...touched].map(([name, sources]) => {
+	return [...found.values()];
+}
+
+/**
+ * The diagrams a pull request that changes the files in `changed` leaves unchecked, each as a line to
+ * print: one of its sources changed, its own file didn't, and the table in the pull request's `body` has
+ * no Diagrams checked row `<file>#<heading>: <why>` for it, or `<file>: <why>` for its file.
+ */
+export const unchecked = (diagrams: Diagram[], changed: string[], body: string): string[] =>
+	touched(diagrams, changed, body).flatMap(({ name, sources, state }) => {
 		const file = name.split('#')[0];
 
-		return `${name}: ${[...sources].join(', ')} changed: update the diagram, or add a line \`diagrams-checked: ${name}: <why>\` (or \`diagrams-checked: ${file}: <why>\` for every diagram in the file) to the pull request's body`;
+		return state !== 'to check'
+			? []
+			: [
+					`${name}: ${sources.join(', ')} changed: update the diagram, or add the row \`| Diagrams checked | ${name}: <why> |\` (or \`| Diagrams checked | ${file}: <why> |\` for every diagram in the file) to the table in the pull request's body`
+				];
 	});
+
+/** Every app's diagrams, from the files in the working tree. */
+export function appDiagrams(): Diagram[] {
+	const apps = readdirSync('apps', { withFileTypes: true }).filter((entry) => entry.isDirectory());
+	const files = apps.flatMap(({ name }) => diagramFiles(`apps/${name}`).map((file) => `apps/${name}/${file}`));
+
+	return files.flatMap((file) => diagramsIn(file, readFileSync(file, 'utf8')));
 }
 
 /** `unchecked` for every app's diagrams, the changes since `base`, and the body in `bodyFile`, if any. */
 function drift(base: string, bodyFile?: string): string[] {
-	const apps = readdirSync('apps', { withFileTypes: true }).filter((entry) => entry.isDirectory());
-	const files = apps.flatMap(({ name }) => diagramFiles(`apps/${name}`).map((file) => `apps/${name}/${file}`));
-	const diagrams = files.flatMap((file) => diagramsIn(file, readFileSync(file, 'utf8')));
+	const diagrams = appDiagrams();
 	// Without renames, so a source moved away counts as changed under the path a diagram names.
 	const diff = execFileSync('git', ['diff', '--name-only', '--no-renames', '--merge-base', base], { encoding: 'utf8' });
 	const body = bodyFile === undefined ? '' : readFileSync(bodyFile, 'utf8');
@@ -132,7 +150,7 @@ function drift(base: string, bodyFile?: string): string[] {
 }
 
 /** Runs a command and gives the lines to print and whether it passed. */
-export function run([command, base, bodyFile, ...extra]: string[]) {
+export function run([command, base, bodyFile, ...extra]: string[]): Outcome {
 	if (command !== 'drift' || base === undefined || extra.length > 0) {
 		return { lines: ['usage: cli.ts drift <base-ref> [<body-file>]'], ok: false };
 	}

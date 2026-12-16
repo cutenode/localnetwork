@@ -75,6 +75,7 @@ pub struct PackOptions {
 
 /// Which players a packed drive's copies are for, and how they're made.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Transcode {
     /// Player models (see `players models`); none: the ones remembered for the source's library.
     #[serde(default)]
@@ -90,6 +91,7 @@ pub struct Transcode {
 
 /// What a target was packed with, kept on the target.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct PackRecord {
     pub source: Option<Uuid>,
     pub source_name: String,
@@ -497,7 +499,7 @@ pub fn apply(
     (report.deleted, report.deleted_bytes) = library_write::delete(target, &plan.written, ctx)?;
 
     if let Some(id) = &report.backup {
-        backup::seal(target, id)?;
+        backup::seal(target, id, &[])?;
     }
     let library = target.library()?;
     let scanned = target.scan_fingerprinted(Some(&library), ctx)?;

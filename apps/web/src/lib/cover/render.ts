@@ -44,14 +44,17 @@ const PAIRS = [
 /** Each seed's ground: near black, tinted. */
 const GROUND = ['#14061f', '#1a0608', '#170c02', '#05140a', '#03121a', '#060a24', '#10061e'];
 
-/** The light ink for the parts of a cover drawn in a text color (the waveform's core, the beat grid, quiet characters). */
-const INK = '#f5f7fb';
+/**
+ * The light ink for the parts of a cover drawn in a text color (the waveform's core, the beat grid, quiet characters),
+ * which text set on a cover uses too, since a cover is dark in every mode.
+ */
+export const INK = '#f5f7fb';
 
 /** The mark over each bar's first beat on the waveform's grid, as locallibrary draws it. */
 const DOWNBEAT = '#f0509a';
 
-/** The Text style's face: the site's mono, as theme.css's `--font-mono` names it. */
-export const MONO = "'JetBrains Mono Variable', ui-monospace, monospace";
+/** The Text style's face: the site's mono, read from the theme's `--font-mono` when it draws, so it can't drift from it. */
+export const mono = () => getComputedStyle(document.documentElement).getPropertyValue('--font-mono');
 
 /** A seeded generator: the same seed gives the same run of numbers, 0 to 1. */
 export function rng(seed: number) {
@@ -260,7 +263,7 @@ function text(g: CanvasRenderingContext2D, w: number, h: number, look: Look) {
 	const ramp = '.,:;-=+*%#@';
 	const r = rng(look.seed * 5 + 1);
 
-	g.font = `500 ${fs}px ${MONO}`;
+	g.font = `500 ${fs}px ${mono()}`;
 	g.textBaseline = 'top';
 
 	for (let y = 0; y < rows; y++) {
@@ -406,11 +409,14 @@ export function drawCover(
 	const [c1, c2, c3] = palette(spec.seed, spec.colors);
 	g.globalAlpha = 1;
 	g.globalCompositeOperation = 'source-over';
-	g.fillStyle = GROUND[spec.seed % GROUND.length];
+	g.fillStyle = groundOf(spec);
 	g.fillRect(0, 0, w, h);
 	g.imageSmoothingEnabled = false;
 	DRAW[spec.style](g, w, h, { seed: spec.seed, c1, c2, c3, ptr });
 }
+
+/** The ground a cover is drawn on, which anything set on it fades into. */
+export const groundOf = (spec: CoverSpec) => GROUND[spec.seed % GROUND.length];
 
 /** The two shapes a cover is saved in: 1:1 for a thumbnail, 3:2 for a header. */
 export const STILL_RATIOS = { thumbnail: [1, 1], header: [3, 2] } as const;

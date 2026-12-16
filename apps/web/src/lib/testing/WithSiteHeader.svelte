@@ -5,7 +5,8 @@
 
 	/**
 	 * A story's page under the site header, signed in, as the layout draws it, so a panel that sticks below the header
-	 * sits where it does in the app (LOC-1406).
+	 * sits where it does in the app (LOC-1406). The page goes in `main` as it does there, where a page's own `header`
+	 * isn't a second banner (LOC-1433).
 	 */
 	let { children }: { children: Snippet } = $props();
 
@@ -13,4 +14,4 @@
 </script>
 
 <SiteHeader {...nav} />
-{@render children()}
+<main id="main">{@render children()}</main>

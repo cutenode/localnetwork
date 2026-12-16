@@ -56,9 +56,14 @@ pub struct Running {
 }
 
 /// Whether rekordbox and its agent are running now; `None` when the processes can't all be listed
-/// (the list doesn't even hold this one).
+/// (the list doesn't even hold this one). What a test said instead, once one has (`test_running`,
+/// tests only).
 pub fn running_now() -> Option<Running> {
     use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
+    #[cfg(any(test, feature = "test-util"))]
+    if let Some(running) = TEST_RUNNING.get() {
+        return Some(*running);
+    }
     let mut system = System::new();
     system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
     system.process(sysinfo::get_current_pid().ok()?)?;
@@ -68,6 +73,18 @@ pub fn running_now() -> Option<Running> {
         out.agent |= is_agent(p.name());
     }
     Some(out)
+}
+
+#[cfg(any(test, feature = "test-util"))]
+static TEST_RUNNING: std::sync::OnceLock<Running> = std::sync::OnceLock::new();
+
+/// Has [`running_now`] answer `running` from now on in this process, whatever runs here, for a
+/// test of a write that's made on another thread (tests only: nextest runs each test in a process
+/// of its own). Once a process.
+#[cfg(any(test, feature = "test-util"))]
+#[doc(hidden)]
+pub fn test_running(running: Running) {
+    TEST_RUNNING.set(running).expect("running_now is faked once a process");
 }
 
 /// rekordbox's version on this computer, as [`status`] finds it.

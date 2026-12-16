@@ -68,8 +68,8 @@ fn doctor_reports_and_removes_orphans_only_with_yes() {
     assert_eq!(v["report"]["files_deleted"], 1);
     assert!(!orphan.exists());
 
-    // Undo: restore --dry-run shows what comes back, without restoring.
-    let v = env.json(&["drive", "restore", path(&a), "--dry-run"]);
+    // Undo: --dry-run shows what comes back, without restoring.
+    let v = env.json(&["undo", path(&a), "--dry-run"]);
     assert_eq!(v["plan"]["backup"]["reason"], "before removing orphaned files", "{v}");
     assert!(v["plan"]["diff"]["added_tracks"].as_array().unwrap().is_empty());
     let files = v["plan"]["files"].as_array().unwrap();
@@ -83,7 +83,7 @@ fn doctor_reports_and_removes_orphans_only_with_yes() {
     // The undo backed up what it replaced first (putting that back redoes it); nothing is left
     // to undo.
     let v = env.json(&["undo", "--list", path(&a)]);
-    let backups = v["drives"][0]["backups"].as_array().unwrap();
+    let backups = v["changes"].as_array().unwrap();
     assert_eq!(backups.len(), 2, "{v}");
     assert_eq!(backups[0]["undoes"], backups[1]["id"], "{v}");
     assert!(backups.iter().all(|b| b["next"] == false), "{v}");
@@ -100,13 +100,11 @@ fn history_stats_export_and_diff() {
     let v = env.json(&["plays", "lists", path(&a), "history 001"]);
     assert_eq!(v["tracks"].as_array().unwrap().len(), 2);
     let out = env.root.join("set.txt");
-    env.json(&["plays", "lists", path(&a), "HISTORY 001", "-o", path(&out)]);
+    env.json(&["plays", "export", path(&a), "HISTORY 001", "-o", path(&out)]);
     assert_eq!(
         std::fs::read_to_string(&out).unwrap(),
         "01. Loopmasters - Demo Track 1\n02. Loopmasters - Demo Track 2\n"
     );
-    let (v, ok) = env.run(&["plays", "lists", path(&a), "-o", path(&out)]);
-    assert!(!ok && v["error"]["message"].as_str().unwrap().contains("name the history list"));
 
     // The store keeps the list once rekordbox has deleted it from the drive.
     env.json(&["pull", path(&a)]);
@@ -119,17 +117,26 @@ fn history_stats_export_and_diff() {
     assert_eq!(v["archive"]["lists"][0]["name"], "HISTORY 001");
     assert_eq!(v["archive"]["lists"][0]["first_seen"]["drive"], "A");
     let m3u = env.root.join("old.m3u8");
-    env.json(&["plays", "lists", path(&a), "--all", "HISTORY 001", "-o", path(&m3u), "--paths", "drive"]);
+    env.json(&["plays", "export", path(&a), "HISTORY 001", "--all", "-o", path(&m3u), "--paths", "drive"]);
     assert!(std::fs::read_to_string(&m3u).unwrap().contains("\n/Contents/Loopmasters/UnknownAlbum/Demo Track 1.mp3\n"));
 
     let v = env.json(&["plays", "stats", path(&a)]);
     assert_eq!(v["tracks"], 2);
     assert_eq!(v["history_lists"], 0);
+    // With none named, the stats are of the drive every command takes: the only one mounted.
+    let volumes = env.root.join("volumes");
+    let mounted = dj_drive(&volumes, "Mounted");
+    let stats = |args: &[&str]| {
+        let out = crate::locallibrary(&env.root.join("store"), &[&volumes]).arg("--json").args(args).output().unwrap();
+        serde_json::from_slice::<Value>(&out.stdout).unwrap()
+    };
+    assert_eq!(stats(&["plays", "stats"]), stats(&["plays", "stats", path(&mounted)]));
+    assert_eq!(stats(&["plays", "stats"])["tracks"], 2);
 
-    let v = env.json(&["export", path(&a), "Set", "-o", path(&env.root.join("set.csv"))]);
+    let v = env.json(&["playlist", "export", path(&a), "Set", "-o", path(&env.root.join("set.csv"))]);
     assert_eq!(v["report"]["format"], "csv");
     assert_eq!(v["report"]["files"][0]["tracks"], 2);
-    let v = env.json(&["export", path(&a), "-o", path(&env.root.join("x.m3u8")), "--paths", "absolute"]);
+    let v = env.json(&["library", "export", path(&a), "-o", path(&env.root.join("x.m3u8")), "--paths", "absolute"]);
     assert_eq!(v["report"]["files"][0]["tracks"], 2);
 
     // B drops a track from the playlist.
@@ -143,7 +150,7 @@ fn history_stats_export_and_diff() {
     let v = env.json(&["diff", path(&a), path(&b)]);
     assert_eq!(v["changed_playlists"][0]["path"], "Set");
     assert_eq!(v["changed_playlists"][0]["removed"][0]["position"], 1);
-    let snapshot = env.json(&["library", "log"])["libraries"]["A"][0]["short_id"].as_str().unwrap().to_string();
+    let snapshot = env.json(&["export", "log"])["libraries"]["A"][0]["short_id"].as_str().unwrap().to_string();
     let v = env.json(&["diff", &format!("snapshot:{snapshot}"), path(&b), "--playlist", "Set"]);
     assert_eq!(v["changed_playlists"][0]["removed"].as_array().unwrap().len(), 1);
 }
@@ -212,7 +219,9 @@ fn remembered_players() {
         "{said}"
     );
     let models = env.json(&["players", "models"]);
-    assert!(models.as_array().unwrap().iter().any(|m| m["name"] == "OMNIS-DUO" && m["exfat"]["value"] == "yes"));
+    assert!(
+        models["result"].as_array().unwrap().iter().any(|m| m["name"] == "OMNIS-DUO" && m["exfat"]["value"] == "yes")
+    );
     assert_eq!(env.json(&["players", "models", "cdj-3000"])["exfat"]["value"]["firmware"], "1.20");
 }
 
@@ -252,9 +261,9 @@ fn rpc_lists_the_new_methods() {
         "doctor",
         "doctor.orphans.apply",
         "plays.archive",
-        "export",
+        "library.export",
         "diff",
-        "drive.restore.plan",
+        "undo.plan",
         "check",
         "players.set.plan",
         "players.clear.plan",
@@ -294,9 +303,9 @@ fn mix_keeps_its_fingerprints_in_a_store_it_makes() {
     std::fs::create_dir_all(set.parent().unwrap()).unwrap();
     std::fs::write(&set, tone(5)).unwrap();
     let out = env.root.join("out");
-    let (v, ok) = env.run(&["mix", path(&set), "--drive", path(&a), "--export", &format!("{}/", out.display())]);
+    let (v, ok) = env.run(&["mix", "export", path(&set), "--drive", path(&a), "-o", &format!("{}/", out.display())]);
     assert!(ok, "{v}");
-    assert_eq!(v[0]["library"]["failed"].as_array().unwrap().len(), 2, "the placeholders don't decode: {v}");
+    assert_eq!(v["result"][0]["library"]["failed"].as_array().unwrap().len(), 2, "the placeholders don't decode: {v}");
     assert!(env.root.join("store/store.json").is_file());
     assert!(env.run(&["status"]).1, "the store works after mix");
 
@@ -309,8 +318,9 @@ fn mix_keeps_its_fingerprints_in_a_store_it_makes() {
 
     // Identified again into the same folder: the file there is replaced only with --replace.
     std::fs::write(&written[0], "mine").unwrap();
-    let again =
-        |more: &[&str]| env.run(&[&["mix", path(&set), "--drive", path(&a), "--export", path(&out)], more].concat());
+    let again = |more: &[&str]| {
+        env.run(&[&["mix", "export", path(&set), "--drive", path(&a), "-o", path(&out)], more].concat())
+    };
     let (v, ok) = again(&[]);
     assert_eq!((ok, &v["error"]["kind"]), (false, &"conflict".into()), "{v}");
     assert_eq!(std::fs::read_to_string(&written[0]).unwrap(), "mine");

@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "properties": {
+    "host": {
+      "type": "string",
+      "description": "One of the plugin's `net:` capabilities as it's written, without `net:` (`musicbrainz.org`,\n`*.archive.org`). Each host is limited once."
+    },
+    "per_second": {
+      "type": "number",
+      "format": "double",
+      "description": "How many `net/fetch` requests a second the host sends there at most: at least 1/3600 (one\nan hour)."
+    },
+    "reason": {
+      "type": "string",
+      "description": "Why this limit: whose rule it is."
+    }
+  },
+  "required": [
+    "host",
+    "per_second",
+    "reason"
+  ],
+  "description": "`net`: at most `per_second` `net/fetch` requests a second to `host`, one of the plugin's `net:`\ncapabilities as it's written (`musicbrainz.org`, `*.archive.org`), however many hooks are under\nway: the limit the server asks its clients to keep."
+}

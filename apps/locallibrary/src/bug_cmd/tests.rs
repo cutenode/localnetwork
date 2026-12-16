@@ -139,14 +139,16 @@ fn how_it_was_installed_is_told_by_where_the_binary_is() {
     std::fs::write(at("cargo/.crates2.json"), listing.to_string()).unwrap();
     assert_eq!(install_method(&at("cargo/bin/locallibrary")), Some(CARGO_INSTALL));
     assert_eq!(install_method(&at("cargo/bin/locallibrary.exe")), Some(CARGO_INSTALL));
-    assert_eq!(install_method(&at(".cargo/bin/locallibrary")), Some(INSTALLER));
+    assert_eq!(install_method(&at(".local/bin/locallibrary")), Some(INSTALLER));
     let others = json!({ "installs": { "ripgrep 14.1.1 (registry+https://github.com/rust-lang/crates.io-index)": { "bins": ["rg"] } } });
-    std::fs::create_dir_all(at(".cargo/bin")).unwrap();
-    std::fs::write(at(".cargo/.crates2.json"), others.to_string()).unwrap();
-    assert_eq!(install_method(&at(".cargo/bin/locallibrary")), Some(INSTALLER));
-    // Anywhere else (an unpacked release archive, a build): it can't tell.
+    std::fs::create_dir_all(at(".local/bin")).unwrap();
+    std::fs::write(at(".local/.crates2.json"), others.to_string()).unwrap();
+    assert_eq!(install_method(&at(".local/bin/locallibrary")), Some(INSTALLER));
+    // Anywhere else (an unpacked release archive, a build, cargo's folder without its listing): it
+    // can't tell.
     for elsewhere in [
         "Downloads/locallibrary-aarch64-apple-darwin/locallibrary",
+        ".cargo/bin/locallibrary",
         "src/target/debug/locallibrary",
         "usr/local/bin/locallibrary",
     ] {
@@ -283,14 +285,14 @@ fn prop_any_system_is_named_with_its_version_and_processor(tc: TestCase) {
 }
 
 /// Wherever the binary is: in Homebrew's Cellar it's Homebrew's; in a `bin` folder whose
-/// `.crates2.json` lists it (by its name, or without `.exe`) `cargo install`'s; in `.cargo/bin`
+/// `.crates2.json` lists it (by its name, or without `.exe`) `cargo install`'s; in `.local/bin`
 /// otherwise the installer script's; anywhere else, or beside a listing that isn't one, it can't
 /// tell.
 #[hegel::test(test_cases = 60)]
 fn prop_where_the_binary_is_tells_how_it_was_installed(tc: TestCase) {
     let dir = tempfile::tempdir().unwrap();
     let cellar = tc.draw(gs::weighted_booleans(0.2));
-    let root_name = tc.draw(gs::sampled_from(vec![".cargo", "cargo", "opt"]));
+    let root_name = tc.draw(gs::sampled_from(vec![".local", ".cargo", "opt"]));
     let bin_name = tc.draw(gs::sampled_from(vec!["bin", "bin", "debug"]));
     let exe_name = tc.draw(gs::sampled_from(vec!["locallibrary", "locallibrary.exe", "other"]));
     let listing = tc.draw(gs::sampled_from(vec!["none", "ours", "others", "broken"]));
@@ -315,8 +317,8 @@ fn prop_where_the_binary_is_tells_how_it_was_installed(tc: TestCase) {
         _ if cellar => Some(HOMEBREW),
         _ if bin_name != "bin" => None,
         _ if listed => Some(CARGO_INSTALL),
-        _ if root_name == ".cargo" => Some(INSTALLER),
-        // Unless the tests run with that folder as $CARGO_HOME, which a temporary one never is.
+        _ if root_name == ".local" => Some(INSTALLER),
+        // Unless the tests run with that folder as $XDG_BIN_HOME, which a temporary one never is.
         _ => None,
     };
     assert_eq!(install_method(&exe), wanted, "{}", exe.display());

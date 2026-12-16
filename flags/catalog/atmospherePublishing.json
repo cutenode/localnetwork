@@ -1,7 +1,7 @@
 {
 	"$schema": "../flag.schema.json",
 	"key": "atmospherePublishing",
-	"description": "locallibrary publishing sets, the profile, My Settings and the player's keys to the signed-in Atmosphere account, and importing what was published. Off, it says publishing isn't available yet. Turn it on once publishing works against a real data server.",
+	"description": "locallibrary publishing sets, the profile, My Settings and the player's keys to the signed-in Atmosphere account, and importing what was published. Off, it says publishing isn't available yet; taking down what's published still works. Turn it on once publishing works against a real data server.",
 	"type": "release",
 	"removeBy": "2027-03-01"
 }

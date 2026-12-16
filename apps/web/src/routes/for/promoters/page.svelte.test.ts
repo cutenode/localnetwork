@@ -1,13 +1,17 @@
 import { page } from 'vitest/browser';
 import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import { NEON_TIDE, PAT } from '#lib/testing/link-matrix.ts';
+import { PAT } from '#lib/testing/link-matrix.ts';
+import { listedDemoDj } from '#lib/testing/listed-performers.ts';
 import { PAGE_META } from '#lib/testing/page-meta.ts';
 import type { Viewer } from '#lib/types.ts';
 import type { PageData } from './$types';
 import Page from './+page.svelte';
 
-const found = { example: NEON_TIDE, djs: 12, cities: 10, unclaimed: 7 };
+/** Pirate Signal, the seed's first DJ. */
+const pirate = listedDemoDj(0);
+
+const found = { example: pirate, djs: 12, cities: 10 };
 
 const shortlist = {
 	genre: 'techno',
@@ -15,7 +19,7 @@ const shortlist = {
 	href: '/match?go=1&genres=techno',
 	results: [
 		{
-			candidate: NEON_TIDE,
+			candidate: pirate,
 			score: 88,
 			breakdown: { genre: 100, distance: 100, budget: 50, capacity: 50, setType: 50, format: 50 },
 			reasons: ['Plays techno', 'Local'],
@@ -55,21 +59,21 @@ describe('/for/promoters', () => {
 		await show();
 
 		const find = region('Search the way you book.');
-		await expect.element(find.getByRole('link', { name: /^Neon Tide/ })).toHaveAttribute('href', '/projects/neon-tide');
+		await expect.element(find.getByRole('link', { name: /^Pirate Signal/ })).toHaveAttribute('href', '/@pirate.test');
 		await expect.element(find.getByText(/12 DJs in 10 cities so far/)).toBeVisible();
 
 		const match = region('Describe the night. Get a shortlist with reasons.');
 		await expect
-			.element(match.getByRole('list', { name: 'Shortlist' }).getByRole('link', { name: 'Neon Tide' }))
-			.toHaveAttribute('href', '/projects/neon-tide');
+			.element(match.getByRole('list', { name: 'Shortlist' }).getByRole('link', { name: 'Pirate Signal' }))
+			.toHaveAttribute('href', '/@pirate.test');
 		await expect.element(match.getByText('Plays techno')).toBeVisible();
 		await expect.element(match.getByText("The matcher's answer right now for techno near Berlin, DE.")).toBeVisible();
 		await expect
 			.element(match.getByRole('link', { name: 'Match a show' }))
 			.toHaveAttribute('href', '/match?go=1&genres=techno');
 		await expect
-			.element(page.getByRole('link', { name: "See Neon Tide's press kits" }))
-			.toHaveAttribute('href', '/projects/neon-tide/press-kits');
+			.element(page.getByRole('link', { name: "See Pirate Signal's page" }))
+			.toHaveAttribute('href', '/@pirate.test');
 	});
 
 	it('marks the screens filled with made-up data as examples', async () => {
@@ -85,14 +89,14 @@ describe('/for/promoters', () => {
 
 		await expect
 			.element(region('Put on shows? Turn on promoting.').getByRole('link', { name: 'Sign in' }))
-			.toHaveAttribute('href', '/login?next=%2Fdashboard%2Fprofile%23section-promoter');
+			.toHaveAttribute('href', '/login?next=%2F%40me%3Fedit%23section-promoter');
 	});
 
 	it('takes someone signed in straight to the promoter section, or to their planner once it is on', async () => {
 		const { rerender } = await show({}, PAT);
 		await expect
 			.element(page.getByRole('link', { name: 'Turn on promoting' }))
-			.toHaveAttribute('href', '/dashboard/profile#section-promoter');
+			.toHaveAttribute('href', '/@me?edit#section-promoter');
 
 		await rerender({
 			data: {
@@ -135,7 +139,7 @@ describe('/for/promoters', () => {
 				meta: PAGE_META,
 				geocoder: false,
 				...live,
-				directory: Promise.resolve({ example: null, djs: 0, cities: 0, unclaimed: 0 }),
+				directory: Promise.resolve({ example: null, djs: 0, cities: 0 }),
 				shortlist: Promise.resolve({ genre: null, place: null, href: '/match', results: [] })
 			}
 		});

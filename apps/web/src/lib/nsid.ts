@@ -5,8 +5,6 @@
 export const NS = 'computer.localnetwork' as const;
 
 export const COLLECTION = {
-	project: `${NS}.project`,
-	projectDetails: `${NS}.project.details`,
 	auditEntry: `${NS}.audit.entry`,
 	request: `${NS}.moderation.request`,
 	decision: `${NS}.moderation.decision`,
@@ -33,12 +31,12 @@ export const COLLECTION = {
 	epk: `${NS}.epk`,
 	epkContent: `${NS}.epk.content`,
 	epkRequest: `${NS}.epk.request`,
-	/** The root's record of a manager's answer to a press kit request, in the project's request space. */
+	/** The root's record of a manager's answer to a press kit request, in the performer's request space. */
 	epkDecision: `${NS}.epk.decision`,
 	epkGrant: `${NS}.epk.grant`,
-	/** A manager's unpublished changes to a press kit, in their repo in the project's backstage. */
+	/** Someone's unpublished changes to a press kit, in their repo in the performer's backstage. */
 	epkDraft: `${NS}.epk.draft`,
-	/** A show a manager announced, in their own repo beside its calendar event. */
+	/** A show a DJ announced, in their own repo beside its calendar event. */
 	show: `${NS}.show`,
 	follow: `${NS}.follow`,
 	/** Someone in a performer's, party's or venue's space, with their role and capabilities. */
@@ -60,8 +58,12 @@ export const COLLECTION = {
 	attribution: `${NS}.attribution`,
 	/** A performer's private booking details, written by the root into its booking details space. */
 	performerDetails: `${NS}.performer.details`,
+	/** Where an old `/projects/<slug>` page went, keyed by that slug, in the root's public repo. */
+	performerFormerly: `${NS}.performer.formerly`,
 	/** A DJ a lineup names who has no profile here yet, in the root's public repo. */
 	performerUnclaimed: `${NS}.performer.unclaimed`,
+	/** A city's point for nearby search, keyed by the city, in the root's public repo. */
+	city: `${NS}.city`,
 	/** A real place events happen, written by the root at the key `self` in the venue's space. */
 	venue: `${NS}.venue`,
 	/** Someone a venue doesn't take events, relationships or inquiries from, written by the root into its own public repo. */
@@ -96,15 +98,12 @@ export const BSKY_FOLLOW = 'app.bsky.graph.follow' as const;
 export const KEYTRACE_CLAIM = 'dev.keytrace.claim' as const;
 
 /**
- * Queries served by the directory, the HappyView AppView that indexes published projects, their managers' DJ records,
- * press kits and shows, follows, and RSVPs to party events.
+ * Queries served by the directory, the HappyView AppView that indexes listed DJs, their DJ records, press kits and
+ * shows, follows, and RSVPs to party events.
  */
 export const DIRECTORY = {
-	searchProjects: `${NS}.directory.searchProjects`,
 	searchPerformers: `${NS}.directory.searchPerformers`,
-	matchProjects: `${NS}.directory.matchProjects`,
-	getProject: `${NS}.directory.getProject`,
-	getProjects: `${NS}.directory.getProjects`,
+	matchPerformers: `${NS}.directory.matchPerformers`,
 	getStats: `${NS}.directory.getStats`,
 	getSets: `${NS}.directory.getSets`,
 	listSets: `${NS}.directory.listSets`,
@@ -133,7 +132,6 @@ export const SPACE_TYPE = {
 	audit: `${NS}.space.audit`,
 	moderation: `${NS}.space.moderation`,
 	staff: `${NS}.space.staff`,
-	industry: `${NS}.space.industry`,
 	booking: `${NS}.space.booking`,
 	planner: `${NS}.space.planner`,
 	epk: `${NS}.space.epk`,

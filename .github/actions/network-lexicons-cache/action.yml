@@ -1,0 +1,22 @@
+name: Network lexicons cache
+description: >-
+  The other authorities' lexicons (lexicons/network/) from the Actions cache, keyed on their pins in
+  lexicons/network.json, so a lexicon host that's down can't fail a job while the pins stay the same. On a miss, the
+  job's own install fills the folder, and the cache saves it only once the job passes, which keeps a partial
+  lexicons/network out of it. web-install and network-lexicons both restore through this.
+
+outputs:
+  hit:
+    description: '"true" when the cache had the lexicons these pins name.'
+    value: ${{ steps.cache.outputs.cache-hit }}
+
+runs:
+  using: composite
+  steps:
+    # No restore-keys: lex install keeps a file already on disk, so another set of pins' copy would fail its check
+    # instead of being fetched again.
+    - id: cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: lexicons/network
+        key: network-lexicons-${{ hashFiles('lexicons/network.json') }}

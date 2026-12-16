@@ -17,25 +17,32 @@ use super::*;
 /// The echo manifest with `keep`, a headless command about the collection planned first and
 /// running long, and `slow`, one running long that isn't planned first.
 fn planning_manifest(manifest: &str) -> String {
-    format!(
-        "{manifest}
-[[contributes.commands]]
-name = \"keep\"
-title = \"Keep a copy\"
-mode = \"headless\"
-where = [\"collection\"]
-plan = true
-long_running = true
-params = {{ type = \"object\" }}
+    let keep = json!({
+        "name": "keep",
+        "title": "Keep a copy",
+        "mode": "headless",
+        "where": ["collection"],
+        "plan": true,
+        "long_running": true,
+        "params": { "type": "object" },
+    });
+    let slow = json!({
+        "name": "slow",
+        "title": "Take a while",
+        "mode": "headless",
+        "long_running": true,
+        "params": { "type": "object" },
+    });
+    let m = crate::manifests::adding(manifest, "/contributes/commands", keep);
+    crate::manifests::adding(&m, "/contributes/commands", slow)
+}
 
-[[contributes.commands]]
-name = \"slow\"
-title = \"Take a while\"
-mode = \"headless\"
-long_running = true
-params = {{ type = \"object\" }}
-"
-    )
+/// [`planning_manifest`] of the echo manifest, its command `name` offered `where` instead.
+fn planning_where(name: &str, offered: Value) -> String {
+    crate::manifests::edited(&planning_manifest(ECHO), |m| {
+        let commands = m["contributes"]["commands"].as_array_mut().unwrap();
+        commands.iter_mut().find(|c| c["name"] == name).unwrap()["where"] = offered;
+    })
 }
 
 impl Fixture {
@@ -114,10 +121,7 @@ fn a_plan_outliving_its_plugin_is_stale() {
 /// run, its context has none. One offered on a drive too keeps it.
 #[test]
 fn a_command_about_the_collection_alone_runs_on_no_drive() {
-    let manifest = planning_manifest(ECHO).replace(
-        "name = \"slow\"\ntitle = \"Take a while\"\nmode = \"headless\"\n",
-        "name = \"slow\"\ntitle = \"Take a while\"\nmode = \"headless\"\nwhere = [\"collection\"]\n",
-    );
+    let manifest = planning_where("slow", json!(["collection"]));
     assert_ne!(manifest, planning_manifest(ECHO));
     let f = Fixture::new(|dir| vec![spec(dir, &manifest, &[])], Options::default());
     let planned = f.plugins.plan_command("echo", "keep", json!({}), f.context(), None, &Ctx::silent());
@@ -183,7 +187,7 @@ fn a_plan_that_fails_or_isnt_one_is_refused() {
 /// feature, and files whose sizes add up to more than a size can be.
 #[test]
 fn planning_what_cant_be_planned_is_refused() {
-    let on_a_drive = planning_manifest(ECHO).replace("where = [\"collection\"]\nplan", "where = [\"drive\"]\nplan");
+    let on_a_drive = planning_where("keep", json!(["drive"]));
     assert_ne!(on_a_drive, planning_manifest(ECHO));
     let f = Fixture::new(|dir| vec![spec(dir, &on_a_drive, &["--without", "choose"])], Options::default());
     let plan = |command: &str, params: Value, drive: &str| {
@@ -211,7 +215,7 @@ fn planning_what_cant_be_planned_is_refused() {
 /// once confirmed.
 #[test]
 fn a_planned_command_on_a_drive_runs_on_it() {
-    let on_a_drive = planning_manifest(ECHO).replace("where = [\"collection\"]\nplan", "where = [\"drive\"]\nplan");
+    let on_a_drive = planning_where("keep", json!(["drive"]));
     let f = Fixture::new(|dir| vec![spec(dir, &on_a_drive, &[])], Options::default());
     let out = f.file("copy.txt");
     let planned = f.plugins.plan_command("echo", "keep", writing(&[&out]), f.context(), Some(&f.store), &Ctx::silent());

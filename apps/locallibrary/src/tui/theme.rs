@@ -267,7 +267,8 @@ pub fn flat() -> bool {
 }
 
 /// LOCALLIBRARY_REDUCED_MOTION: redraw only as often as when nothing moves, and leave out
-/// motion that's only decoration (the spinning record, the pulsing logo, cue flashes).
+/// motion that's only decoration (the spinning record, the pulsing logo, cue flashes, the
+/// spinner beside work under way).
 pub fn reduced_motion() -> bool {
     #[cfg(test)]
     if TEST_REDUCED_MOTION.with(std::cell::Cell::get) {
@@ -343,7 +344,7 @@ pub fn ink_on(paper: [u8; 3]) -> [u8; 3] {
     better_ink(current().ink, current().text, paper)
 }
 
-/// The player's themes: the default, then each plugin's (`[[contributes.themes]]`), by
+/// The player's themes: the default, then each plugin's (`contributes.themes`), by
 /// `<plugin>.<name>`. Read from the plugins' manifests once, when first drawn: data, never a
 /// plugin's process.
 pub struct Named {

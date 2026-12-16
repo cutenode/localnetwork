@@ -13,11 +13,13 @@ use crate::support::{Env, Rpc, echo_plugin, path};
 /// The echo manifest with a check `found` and a guard `guard` besides its own, each answering as
 /// its `findings` setting says.
 fn checking() -> String {
-    let more = "[[contributes.checks]]\nname = \"found\"\ntitle = \"Found\"\n\n\
-                [[contributes.checks]]\nname = \"guard\"\ntitle = \"Guard\"\nwhen = [\"apply\"]\n\n\
-                [[contributes.settings]]\nkey = \"findings\"\ntitle = \"Findings\"\ntype = \"string\"\n\n\
-                [[contributes.settings]]";
-    echo_plugin().replacen("[[contributes.settings]]", more, 1)
+    crate::manifests::edited(&echo_plugin(), |m| {
+        let checks = m["contributes"]["checks"].as_array_mut().unwrap();
+        checks.push(json!({ "name": "found", "title": "Found" }));
+        checks.push(json!({ "name": "guard", "title": "Guard", "when": ["apply"] }));
+        let findings = json!({ "key": "findings", "title": "Findings", "type": "string" });
+        m["contributes"]["settings"].as_array_mut().unwrap().insert(0, findings);
+    })
 }
 
 /// An [`Env`] with [`checking`]'s plugin, and the demo drive USB.
@@ -477,13 +479,13 @@ fn a_blocking_guard_stops_an_import() {
     env.ok(&["--yes", "plugin", "checks", "echo.edits", "--on"]);
     env.ok(&["--yes", "plugin", "checks", "echo.guard", "--blocking"]);
     find(&env, json!({ "findings": [{ "level": "warning", "message": "not tonight" }] }));
-    let r = env.run(&["--yes", "import", path(&list), "USB"]);
+    let r = env.run(&["--yes", "library", "import", path(&list), "USB"]);
     let said = format!("{}{}", r.out, r.err);
     assert_eq!(r.code, 1, "{said}");
     assert!(r.err.contains("echo.guard found something about these changes"), "{said}");
     let counted = "Count a plan's edits: echo.import.lines makes ";
     assert!(said.contains("Guard: not tonight") && said.contains(counted), "{said}");
-    let again = env.ok(&["import", path(&list), "USB", "--dry-run"]);
+    let again = env.ok(&["library", "import", path(&list), "USB", "--dry-run"]);
     assert!(again.contains("add My Tag Genre/Echo to 1 track(s)"), "not imported: {again}");
 }
 

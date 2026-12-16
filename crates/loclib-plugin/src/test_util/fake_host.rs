@@ -76,7 +76,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 impl FakeHost {
     /// Serves a plugin with `serve` (the `serve(input, output)` a plugin crate exports), greets it
     /// with every feature this crate knows, and checks that `describe` answers `manifest` (its
-    /// `locallibrary-plugin.toml`). Panics when it doesn't, as locallibrary refuses it.
+    /// `locallibrary-plugin.json`). Panics when it doesn't, as locallibrary refuses it.
     pub fn start(manifest: &str, serve: impl FnOnce(PipeReader, PipeWriter) + Send + 'static) -> FakeHost {
         let manifest = Manifest::parse(manifest).expect("the plugin's manifest parses");
         let (plugin_in, to_plugin) = std::io::pipe().expect("a pipe to the plugin");

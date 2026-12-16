@@ -13,7 +13,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import type { Outcome } from '../coverage/coverage.ts';
+import type { Outcome } from '../outcome.ts';
 
 interface Post {
 	user: { login: string };

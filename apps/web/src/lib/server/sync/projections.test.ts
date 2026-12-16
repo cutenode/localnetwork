@@ -39,7 +39,6 @@ describe('createProjections', () => {
 		project = createProjections({
 			core: t.core,
 			audit: t.audit,
-			projects: t.projects,
 			requests: t.requests,
 			staff: t.staff,
 			flags: t.flags,
@@ -110,16 +109,33 @@ describe('createProjections', () => {
 		}
 
 		expect(await t.flags.evaluate(null)).toEqual({ ...flagsOff, parityCanary: true });
+
+		for (const [collection, rkey] of [
+			[COLLECTION.staffFlag, 'parityCanary'],
+			[COLLECTION.staffGroup, '3lzy2ji4nms2z']
+		]) {
+			await project({
+				kind: 'delete',
+				space: t.spaces.staff,
+				repoDid: ROOT,
+				collection,
+				rkey,
+				uri: `${t.spaces.staff}/${ROOT}/${collection}/${rkey}`
+			});
+		}
+
+		expect(await t.flags.evaluate(null)).toEqual(flagsOff);
+		expect(await t.flags.groups()).toEqual([]);
 	});
 
 	it('indexes valid records and enforces authority rules', async () => {
 		const now = new Date().toISOString();
 		await upsert(t.spaces.moderation, ALICE, COLLECTION.request, 'r1', {
-			kind: 'create',
-			profile: { name: 'A', kind: 'solo', genres: ['x'], location: { city: 'c', country: 'DE' } },
+			kind: 'list',
+			listing: { subject: `at://${ALICE}/${COLLECTION.profile}/self` },
 			createdAt: now
 		});
-		expect((await t.requests.byRkey('r1'))?.status).toBe('pending');
+		expect((await t.requests.byKey(ALICE, 'r1'))?.status).toBe('pending');
 
 		// Decisions and roles from anyone but the root are ignored.
 		const decision = {
@@ -131,13 +147,13 @@ describe('createProjections', () => {
 		};
 
 		await upsert(t.spaces.moderation, ALICE, COLLECTION.decision, 'd1', decision);
-		expect((await t.requests.byRkey('r1'))?.status).toBe('pending');
+		expect((await t.requests.byKey(ALICE, 'r1'))?.status).toBe('pending');
 		await upsert(t.spaces.moderation, ROOT, COLLECTION.decision, 'd2', {
 			...decision,
 			outcome: 'rejected',
 			reason: 'no'
 		});
-		expect((await t.requests.byRkey('r1'))?.status).toBe('rejected');
+		expect((await t.requests.byKey(ALICE, 'r1'))?.status).toBe('rejected');
 
 		await upsert(t.spaces.staff, ALICE, COLLECTION.staffRole, ALICE, {
 			subject: ALICE,
@@ -162,20 +178,11 @@ describe('createProjections', () => {
 			uri: `${t.spaces.staff}/${ROOT}/${COLLECTION.staffRole}/${ALICE}`
 		});
 		expect(await t.staff.roles(ALICE)).toEqual([]);
-
-		await upsert(t.spaces.industry, ROOT, COLLECTION.projectDetails, 'p1', {
-			project: 'at://did:plc:root/computer.localnetwork.project/p1',
-			details: { bookingEmail: 'x@y.test' },
-			updatedAt: now
-		});
-		expect(await t.projects.details('at://did:plc:root/computer.localnetwork.project/p1')).toEqual({
-			bookingEmail: 'x@y.test'
-		});
 	});
 
 	it('ignores invalid records and booking records from non-participants', async () => {
-		await upsert(t.spaces.moderation, ALICE, COLLECTION.request, 'bad', { kind: 'create' });
-		expect(await t.requests.byRkey('bad')).toBeNull();
+		await upsert(t.spaces.moderation, ALICE, COLLECTION.request, 'bad', { kind: 'list' });
+		expect(await t.requests.byKey(ALICE, 'bad')).toBeNull();
 		await upsert(bookingSpace(ROOT, 'b1'), ALICE, COLLECTION.bookingMessage, 'm1', {
 			text: 'spam',
 			createdAt: new Date().toISOString()
@@ -186,7 +193,7 @@ describe('createProjections', () => {
 	it('ignores request kinds and staff roles the lexicons allow but the app does not know', async () => {
 		const now = new Date().toISOString();
 		await upsert(t.spaces.moderation, ALICE, COLLECTION.request, 'odd', { kind: 'merge', createdAt: now });
-		expect(await t.requests.byRkey('odd')).toBeNull();
+		expect(await t.requests.byKey(ALICE, 'odd')).toBeNull();
 		await upsert(t.spaces.staff, ROOT, COLLECTION.staffRole, ALICE, {
 			subject: ALICE,
 			role: 'owner',
@@ -213,8 +220,8 @@ describe('createProjections', () => {
 	it('marks requests withdrawn when their record disappears and audit copies failed when deleted', async () => {
 		const now = new Date().toISOString();
 		await upsert(t.spaces.moderation, ALICE, COLLECTION.request, 'r2', {
-			kind: 'create',
-			profile: { name: 'A', kind: 'solo', genres: ['x'], location: { city: 'c', country: 'DE' } },
+			kind: 'list',
+			listing: { subject: `at://${ALICE}/${COLLECTION.profile}/self` },
 			createdAt: now
 		});
 		await project({
@@ -225,7 +232,7 @@ describe('createProjections', () => {
 			rkey: 'r2',
 			uri: `${t.spaces.moderation}/${ALICE}/${COLLECTION.request}/r2`
 		});
-		expect((await t.requests.byRkey('r2'))?.status).toBe('withdrawn');
+		expect((await t.requests.byKey(ALICE, 'r2'))?.status).toBe('withdrawn');
 
 		const entry = await t.audit.record({ actor: ALICE, action: 'auth.login', summary: 'in' }, { awaitDelivery: true });
 		const stored = await t.audit.get(entry.id);
@@ -248,10 +255,10 @@ describe('createProjections', () => {
 		expect(await t.db.selectFrom('epkGrant').selectAll().execute()).toEqual([]);
 	});
 
-	it("counts a press kit grant in its project's request space for the press kit it names", async () => {
+	it("counts a press kit grant in its performer's request space for the press kit it names", async () => {
 		const f = await pressKitServices();
 		const epk = await f.publish(DJ);
-		const space = epkRequestSpace(ROOT, f.project.rkey);
+		const space = epkRequestSpace(ROOT, f.team.key!);
 		const rkey = grantKey(epk.rkey, BOB);
 		const uri = `${space}/${ROOT}/${COLLECTION.epkGrant}/${rkey}`;
 		const sync = createProjections(f.t);
@@ -289,7 +296,7 @@ describe('createProjections', () => {
 		beforeEach(async () => {
 			f = await pressKitServices();
 			kit = f.kit(await f.publish(DJ));
-			space = epkRequestSpace(ROOT, f.project.rkey);
+			space = epkRequestSpace(ROOT, f.team.key!);
 			sync = createProjections(f.t);
 		});
 		afterEach(async () => {
@@ -379,7 +386,7 @@ describe('createProjections', () => {
 				const byUri = (list: typeof before.answers) => list.toSorted((a, b) => a.uri.localeCompare(b.uri));
 
 				expect(byUri(await answers())).toEqual(byUri(before.answers));
-				expect(await f.t.epks.waiting(f.project)).toEqual([]);
+				expect(await f.t.epks.waiting(f.team)).toEqual([]);
 				await expect(f.t.epks.request(await f.t.viewer(STRANGER), kit, {})).rejects.toThrow(/didn't share/);
 				await expect(f.t.epks.request(await f.t.viewer(NO_SPACES), kit, {})).rejects.toThrow(/didn't share/);
 			}
@@ -424,13 +431,83 @@ describe('createProjections', () => {
 		});
 	});
 
+	it("leaves a press kit's records for later until its performer is indexed", async () => {
+		const f = await pressKitServices();
+		const epk = await f.publish(DJ);
+		const space = epkRequestSpace(ROOT, f.team.key!);
+		const sync = createProjections(f.t);
+		const performers = await f.t.db.selectFrom('performer').selectAll().execute();
+		const createdAt = new Date().toISOString();
+
+		const record = (collection: string, rkey: string, value: JsonObject) => ({
+			kind: 'upsert' as const,
+			space,
+			repoDid: ROOT,
+			collection,
+			rkey,
+			uri: `${space}/${ROOT}/${collection}/${rkey}`,
+			cid: 'bafyreiabc',
+			value: { $type: collection, epk: epk.uri, createdAt, ...value }
+		});
+
+		const records = [
+			record(COLLECTION.epkGrant, grantKey(epk.rkey, BOB), { subject: BOB, via: 'invited' }),
+			record(COLLECTION.epkRequest, '3req', { onBehalfOf: ALICE })
+		];
+
+		try {
+			await f.t.db.deleteFrom('performer').execute();
+
+			for (const change of records) await expect(sync(change)).rejects.toThrow("isn't indexed yet");
+
+			await f.t.db.insertInto('performer').values(performers).execute();
+
+			for (const change of records) await sync(change);
+
+			expect(await f.t.db.selectFrom('epkGrant').select('subjectDid').execute()).toEqual([{ subjectDid: BOB }]);
+			expect((await f.t.epks.requests(epk)).map((request) => request.requester.did)).toEqual([ALICE]);
+		} finally {
+			await f.t.audit.idle();
+			await f.t.db.destroy();
+		}
+	});
+
+	it("takes back a press kit request when it's deleted", async () => {
+		const f = await pressKitServices();
+		const epk = await f.publish(DJ);
+		const space = epkRequestSpace(ROOT, f.team.key!);
+		const uri = `${space}/${BOB}/${COLLECTION.epkRequest}/3req`;
+		const sync = createProjections(f.t);
+		const value = { $type: COLLECTION.epkRequest, epk: epk.uri, createdAt: new Date().toISOString() };
+
+		try {
+			await sync({
+				kind: 'upsert',
+				space,
+				repoDid: BOB,
+				collection: COLLECTION.epkRequest,
+				rkey: '3req',
+				uri,
+				cid: 'c',
+				value
+			});
+			expect((await f.t.epks.requests(epk)).map((request) => request.requester.did)).toEqual([BOB]);
+
+			await sync({ kind: 'delete', space, repoDid: BOB, collection: COLLECTION.epkRequest, rkey: '3req', uri });
+			expect(await f.t.epks.requests(epk)).toEqual([]);
+		} finally {
+			await f.t.audit.idle();
+			await f.t.db.destroy();
+		}
+	});
+
 	it("indexes press kit drafts only from a backstage under the root, and drops them when they're deleted", async () => {
-		const space = backstageSpace(ROOT, '3proj');
+		const space = backstageSpace(ROOT, '3perf');
 		const now = new Date().toISOString();
 		const draft = { changes: { title: 'Clubs 2027' }, createdAt: now, updatedAt: now };
 		const drafts = () => t.db.selectFrom('epkDraft').select(['authorDid', 'epkRkey']).execute();
 
-		await upsert(backstageSpace(ALICE, '3proj'), ALICE, COLLECTION.epkDraft, '3kit', draft);
+		await upsert(backstageSpace(ALICE, '3perf'), ALICE, COLLECTION.epkDraft, '3kit', draft);
 		expect(await drafts()).toEqual([]);
 
 		await upsert(space, ALICE, COLLECTION.epkDraft, '3kit', draft);
@@ -533,26 +610,13 @@ describe('createProjections', () => {
 
 	it('ignores records of these collections outside the spaces they belong in', async () => {
 		const now = new Date().toISOString();
-		const p1 = 'at://did:plc:root/computer.localnetwork.project/p1';
 
 		await upsert(t.spaces.staff, ROOT, COLLECTION.request, 'r1', {
-			kind: 'create',
-			profile: { name: 'A', kind: 'solo', genres: ['x'], location: { city: 'c', country: 'DE' } },
+			kind: 'list',
+			listing: { subject: `at://${ALICE}/${COLLECTION.profile}/self` },
 			createdAt: now
 		});
-		expect(await t.requests.byRkey('r1')).toBeNull();
-
-		await upsert(t.spaces.moderation, ROOT, COLLECTION.projectDetails, 'p1', {
-			project: p1,
-			details: { bookingEmail: 'x@y.test' },
-			updatedAt: now
-		});
-		await upsert(t.spaces.industry, ALICE, COLLECTION.projectDetails, 'p1', {
-			project: p1,
-			details: { bookingEmail: 'x@y.test' },
-			updatedAt: now
-		});
-		expect(await t.projects.details(p1)).toBeNull();
+		expect(await t.requests.byKey(ROOT, 'r1')).toBeNull();
 
 		await upsert(t.spaces.staff, ROOT, COLLECTION.bookingMessage, 'm1', { text: 'hi', createdAt: now });
 		await upsert(bookingSpace(ALICE, 'b1'), ALICE, COLLECTION.bookingMessage, 'm2', { text: 'hi', createdAt: now });
@@ -913,7 +977,6 @@ describe('createProjections', () => {
 			t.spaces.staff,
 			t.spaces.moderation,
 			t.spaces.audit,
-			t.spaces.industry,
 			bookingSpace(ROOT, '3gig'),
 			backstageSpace(ROOT, '3proj'),
 			epkSpace(ALICE, '3kit'),
@@ -925,7 +988,7 @@ describe('createProjections', () => {
 
 		/**
 		 * Records validateRecord refuses. Not broken at `subject`, which `keyedBy` would mend. Most go where the root's
-		 * records land as they are (a request, an audit copy, project details, a booking event), so a record that got past
+		 * records land as they are (a request, an audit copy, a booking event), so a record that got past
 		 * validation would show in the tables.
 		 */
 		const refused = (space: string) => {
@@ -937,7 +1000,6 @@ describe('createProjections', () => {
 			return fc.oneof(
 				changes(t.spaces.moderation, [ROOT, ALICE], [COLLECTION.request], content, false),
 				changes(t.spaces.audit, [ROOT, ALICE], [COLLECTION.auditEntry], content, false),
-				changes(t.spaces.industry, [ROOT], [COLLECTION.projectDetails], content, false),
 				changes(bookingSpace(ROOT, '3gig'), [ROOT], BOOKING, content, false),
 				changes(space, [ROOT, ALICE, BOB], COLLECTIONS, content, false)
 			);
@@ -994,7 +1056,6 @@ describe('createProjections', () => {
 			const notTheirs = fc.oneof(
 				changes(t.spaces.moderation, [ALICE, BOB], [COLLECTION.decision], content, false),
 				changes(t.spaces.staff, [ALICE, BOB], staff, content, true),
-				changes(t.spaces.industry, [ALICE, BOB], [COLLECTION.projectDetails], content, false),
 				// A press kit's space is its authority's to grant in, and no other kind of space holds grants.
 				changes(epkSpace(ALICE, '3kit'), [ROOT, BOB], [COLLECTION.epkGrant], content, false),
 				changes(backstageSpace(ROOT, '3proj'), [ROOT], [COLLECTION.epkGrant], content, false),
@@ -1026,7 +1087,7 @@ describe('createProjections', () => {
 			await f.t.epks.request(await f.t.viewer(STRANGER), kit, {});
 			const [request] = await f.t.epks.requests(kit.epk);
 			const sync = createProjections(f.t);
-			const space = epkRequestSpace(ROOT, f.project.rkey);
+			const space = epkRequestSpace(ROOT, f.team.key!);
 			const rows = () => f.t.db.selectFrom('epkRequest').selectAll().execute();
 			const before = await rows();
 
@@ -1050,7 +1111,7 @@ describe('createProjections', () => {
 			);
 		}, 60_000);
 
-		it("never lists a draft by someone who doesn't manage the project, whatever it holds", async () => {
+		it("never lists a draft by someone who doesn't manage the performer's press kits, whatever it holds", async () => {
 			const f = await pressKitServices();
 			onTestFinished(async () => {
 				await f.t.audit.idle();
@@ -1058,11 +1119,11 @@ describe('createProjections', () => {
 			});
 			const epk = await f.publish(DJ);
 			const sync = createProjections(f.t);
-			const space = backstageSpace(ROOT, f.project.rkey);
+			const space = backstageSpace(ROOT, f.team.key!);
 
 			// Drafts of press kits that aren't published, which most of these are, list apart from the kits.
 			const listed = async () => {
-				const { kits, drafts } = await f.t.epks.dashboard(f.project);
+				const { kits, drafts } = await f.t.epks.dashboard(f.team);
 
 				return [...kits.flatMap((kit) => kit.drafts), ...drafts];
 			};

@@ -2748,6 +2748,7 @@ dependencies = [
  "loclib-mixid",
  "loclib-model",
  "loclib-mysettings",
+ "loclib-pdb",
  "loclib-plugin",
  "loclib-progress",
  "loclib-rekordbox-db",
@@ -2758,13 +2759,13 @@ dependencies = [
  "oauth2",
  "percent-encoding",
  "rayon",
- "rekordbox-pdb",
  "reqwest",
  "rusqlite",
  "rustc-hash",
  "same-file",
  "schemars",
  "serde",
+ "serde_ipld_dagcbor",
  "serde_json",
  "sha2 0.10.9",
  "strsim",
@@ -2810,10 +2811,10 @@ dependencies = [
  "loclib-interop",
  "loclib-mixid",
  "loclib-mysettings",
+ "loclib-pdb",
  "loclib-progress",
  "loclib-rekordbox-db",
  "loclib-tracklist",
- "rekordbox-pdb",
  "rusqlite",
  "serde_json",
  "tempfile",
@@ -2993,6 +2994,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "loclib-pdb"
+version = "0.1.0"
+dependencies = [
+ "loclib-model",
+]
+
+[[package]]
 name = "loclib-plugin"
 version = "0.1.0"
 dependencies = [
@@ -3009,7 +3017,6 @@ dependencies = [
  "serde_json",
  "serde_path_to_error",
  "thiserror 2.0.21",
- "toml",
  "url",
 ]
 
@@ -4255,13 +4262,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
-name = "rekordbox-pdb"
-version = "0.1.0+locallibrary.1"
-dependencies = [
- "loclib-model",
-]
-
-[[package]]
 name = "reqwest"
 version = "0.12.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4750,15 +4750,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.6",
-]
-
-[[package]]
-name = "serde_spanned"
-version = "1.1.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4e7523beb55eece201a2356bee0bbca0d1ab466c14c07703b2e0ee6d42cb0c2c"
-dependencies = [
- "serde_core",
 ]
 
 [[package]]
@@ -5378,21 +5369,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "toml"
-version = "1.1.8+spec-1.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "20489e00e4d8741d6be680764cc12e270655e375a20d1011e844a9c3379e678d"
-dependencies = [
- "indexmap",
- "serde_core",
- "serde_spanned",
- "toml_datetime",
- "toml_parser",
- "toml_writer",
- "winnow",
-]
-
-[[package]]
 name = "toml_datetime"
 version = "1.1.2+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5421,12 +5397,6 @@ checksum = "baa693a8032d7e1cada7d0041e96126df243179ff061456783ac7f12bda4744c"
 dependencies = [
  "winnow",
 ]
-
-[[package]]
-name = "toml_writer"
-version = "1.1.3+spec-1.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "06bdbd8cfc056b8d2e2e85f29b56a3bdbecb527cef81eb39e3e7b98af4652770"
 
 [[package]]
 name = "tower"

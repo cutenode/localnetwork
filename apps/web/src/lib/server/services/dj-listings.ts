@@ -1,8 +1,8 @@
-import { AtUri } from '@atproto/syntax';
 import { z } from 'zod';
 import { COLLECTION } from '#lib/nsid.ts';
 import type { Viewer } from '#lib/types.ts';
 import { validateRecord } from '../atproto/lexicons';
+import type { RecordRef, RepoClient } from '../atproto/repo-client';
 import { type Core, ForbiddenError, UserError } from '../core';
 import { nowIso } from '../db';
 import type { IndexedRepo } from '../happyview/indexed';
@@ -12,6 +12,21 @@ const listingRecord = z.object({ subject: z.string(), request: z.string().option
 
 /** That staff list a DJ: the root's `computer.localnetwork.listing.profile` for them. */
 export type DjListing = { uri: string; cid: string; request?: string; createdAt: string };
+
+/**
+ * Writes the root's listing of `did` in Find DJs (`root` is the root's client), from the request at `request` when there
+ * was one. Staff's {@link DjListings.list} writes it, and so does the one-off move onto performers.
+ */
+export async function putDjListing(
+	root: RepoClient,
+	did: string,
+	request?: string
+): Promise<RecordRef & { createdAt: string }> {
+	const createdAt = nowIso();
+	const record = validateRecord(COLLECTION.listingProfile, { subject: did, ...(request && { request }), createdAt });
+
+	return { ...(await root.putRecord({ collection: COLLECTION.listingProfile, rkey: did, record })), createdAt };
+}
 
 /**
  * Which DJs staff list in Find DJs. A listing is a `computer.localnetwork.listing.profile` record the root writes to
@@ -34,11 +49,15 @@ export class DjListings {
 		return { uri: found.uri, cid: found.cid, request: parsed.data.request, createdAt: parsed.data.createdAt };
 	}
 
-	/** The DIDs of every DJ staff list. Throws when the directory can't answer. */
-	async listed(): Promise<string[]> {
+	/** The DIDs of every DJ staff list, as the directory has them. */
+	async dids(): Promise<string[]> {
 		const records = await this.repos.listAll(this.core.rootDid, COLLECTION.listingProfile, { strict: true });
 
-		return records.map((record) => new AtUri(record.uri).rkey);
+		return records.flatMap(({ uri, value }) => {
+			const parsed = listingRecord.safeParse(value);
+
+			return parsed.success && uri.endsWith(`/${parsed.data.subject}`) ? [parsed.data.subject] : [];
+		});
 	}
 
 	/**
@@ -47,10 +66,7 @@ export class DjListings {
 	 */
 	async list(actor: Viewer, did: string, request?: string): Promise<DjListing> {
 		if (!actor.isStaff) throw new ForbiddenError('Only staff can list DJs');
-		const createdAt = nowIso();
-		const record = validateRecord(COLLECTION.listingProfile, { subject: did, ...(request && { request }), createdAt });
-		const root = await this.core.root();
-		const ref = await root.putRecord({ collection: COLLECTION.listingProfile, rkey: did, record });
+		const { createdAt, ...ref } = await putDjListing(await this.core.root(), did, request);
 
 		await Promise.all([
 			this.repos.awaitWrite(this.core.rootDid, COLLECTION.listingProfile, did, ref.cid),

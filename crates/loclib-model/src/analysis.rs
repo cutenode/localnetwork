@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 /// One beat of a track's beat grid.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
 pub struct Beat {
     /// Position in the bar, 1-4.
     pub beat_number: u16,
@@ -215,6 +216,7 @@ impl PhraseKind {
 /// A stretch of beats of one kind in a track's song structure.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
 pub struct Phrase {
     /// What kind of phrase it is.
     pub kind: PhraseKind,
@@ -229,6 +231,7 @@ pub struct Phrase {
 /// rekordbox's phrase analysis (`PSSI`, in `.EXT`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
 pub struct SongStructure {
     /// The track's mood, which names its phrases.
     pub mood: Mood,

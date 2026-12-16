@@ -299,15 +299,24 @@ pub(crate) fn contact_edit(name: &str) -> crate::edit::Edit {
     crate::edit::Edit::CreatePlaylist { path: name.into(), folder: false }
 }
 
+/// Whether `contact` can go on a drive: something, on one line.
+pub fn check_contact(contact: &str) -> Result<()> {
+    if contact.trim().is_empty() {
+        return Err(Error::invalid("give an email address, phone number or name to contact"));
+    }
+    if contact.contains(char::is_control) {
+        return Err(Error::invalid("the contact can't hold a line break or other control characters"));
+    }
+    Ok(())
+}
+
 /// Put the owner's contact where a finder will see it: a text file in the drive's root and, with
 /// `playlist`, a top-level playlist named after it (the first thing on the player's browse
 /// screen). The playlist is an ordinary edit, recorded so `edits replay` restores it after
 /// rekordbox's next export.
 pub fn set_contact(device: &mut Device, contact: &str, playlist: bool, ctx: &Ctx<'_>) -> Result<ContactReport> {
     let contact = contact.trim();
-    if contact.is_empty() || contact.chars().any(char::is_control) {
-        return Err(Error::invalid("give an email address, phone number or name to contact"));
-    }
+    check_contact(contact)?;
     let text = format!(
         "This USB drive belongs to a DJ. If you found it, please get in touch:\r\n\r\n    {contact}\r\n\r\nThank you!\r\n"
     );

@@ -17,7 +17,7 @@
 
 	/**
 	 * A mix report as a page: the header, then the timeline, tracklist, key moves and tempo, which
-	 * share the selected track. `project` replaces the export's artist name (a link back to the
+	 * share the selected track. `performer` replaces the export's artist name (a link back to the
 	 * profile), `listen` is the mix's link, and `details` adds lines under the summary, like the set
 	 * it was recorded at. `source` is where the recording plays, which the server picks from the
 	 * linked set's recording and the link; without it, the link plays where it can. While it plays,
@@ -26,7 +26,7 @@
 	let {
 		report,
 		title,
-		project,
+		performer,
 		listen,
 		actions,
 		details,
@@ -34,7 +34,7 @@
 	}: {
 		report: MixReport;
 		title?: string;
-		project?: Snippet;
+		performer?: Snippet;
 		listen?: string;
 		actions?: Snippet;
 		details?: Snippet;
@@ -47,10 +47,8 @@
 
 	const keys = $derived(keyPath(report));
 
-	// The link comes from the project's record, or the requester's on a request, so only a web address shows.
+	// The link comes from the performer's record, which anyone can write, so only a web address shows.
 	const link = $derived(webHref(listen));
-
-	const platform = $derived(link ? mixPlatform(link) : null);
 
 	/** What the link alone plays, when the server didn't say. */
 	const fromLink = $derived(preferred(linkSources(link ? [{ uri: link }] : [])));
@@ -91,13 +89,14 @@
 	});
 </script>
 
-<article class="flex flex-col gap-6 sm:gap-8">
+<!-- Browsers leave background fills off paper unless asked, and the lanes, phrases, cue pads and pills are color. -->
+<article class="flex flex-col gap-6 sm:gap-8 [print-color-adjust:exact]">
 	<header class="flex flex-wrap items-end justify-between gap-x-10 gap-y-5">
 		<div class="flex min-w-0 flex-[1_1_30rem] items-end gap-5">
 			{#if report.mix.cover}<img src={report.mix.cover} alt="" class="size-24 shrink-0 rounded-xl bg-well object-cover sm:size-32" />{/if}
 			<div class="flex min-w-0 flex-col gap-3">
-				{#if project}
-					{@render project()}
+				{#if performer}
+					{@render performer()}
 				{:else if report.mix.artist}
 					<p class="flex items-center gap-2.5 font-semibold"><Monogram name={report.mix.artist} size="sm" />{report.mix.artist}</p>
 				{/if}
@@ -119,7 +118,7 @@
 				<!-- Shown while the server looks, and kept unless it finds nothing to play. -->
 				{#await playable}{@render play()}{:then found}{#if found}{@render play()}{/if}{/await}
 				{#if link}
-					<Button variant={fromLink || source ? 'secondary' : 'primary'} href={link} rel="noopener noreferrer nofollow" target="_blank">{fromLink ? 'Open' : 'Listen'} on {platform}<ExternalLink class="size-4" /></Button>
+					<Button variant={fromLink || source ? 'secondary' : 'primary'} href={link} rel="noopener noreferrer nofollow" target="_blank">{fromLink ? 'Open' : 'Listen'} on {mixPlatform(link)}<ExternalLink class="size-4" /></Button>
 				{/if}
 				{@render actions?.()}
 			</div>

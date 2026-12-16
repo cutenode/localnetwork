@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "properties": {
+    "after": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "Recorded after this, when known."
+    },
+    "before": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "Recorded before this, when known."
+    },
+    "exact": {
+      "type": "boolean",
+      "description": "The times come from the log itself (an imported log): when the first track started and\nthe last one stopped."
+    }
+  },
+  "required": [
+    "after",
+    "before",
+    "exact"
+  ],
+  "description": "When a session was recorded, as far as anyone can tell. Players have no clock, so for a\nhistory list it's a window: after locallibrary last saw the drive without the list, before it\nfirst saw it with it."
+}

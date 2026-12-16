@@ -23,16 +23,18 @@
 //
 // A raise is a commit's `Budget-Raise: <area>/<metric> +<amount>: <why>` trailer, which <raises-file>
 // holds as `git log --format='%(trailers:key=Budget-Raise)'` prints it: in a commit, review covers it
-// and the merge queue can read it. The pull request body's `budget-raise: <metric>: <why>` line, which
-// allows any growth, is still read until 2026-11-30, for pull requests opened before trailers.
+// and the merge queue can read it. A Budget raise row in the pull request body's table counts the same:
+// .github/actions/budget-base adds the body's raises to <raises-file> as trailers (tools/pr-meta).
 //
 // <dir>/<area>.json holds `{ "<metric>": <number or list of names> }`, and each area's file says which
 // job measures it, so a new area adds a file and nothing else. See benchmarks/README.md.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { Outcome } from '../outcome.ts';
+import { type Raise, lineRaises } from '../pr-meta/pr-meta.ts';
 
-export type Metric = { allowance: number; unit: string; measures: string };
+export type Metric = { allowance: number; noise?: number; unit: string; measures: string };
 
 export type Budget = { $schema: string; job: string; metrics: Record<string, Metric> };
 
@@ -51,6 +53,8 @@ export type Row = {
 	/** The names a list gained over its base. */
 	added: string[];
 	allowance: number;
+	/** What the metric counts, from its budget file. */
+	measures: string;
 };
 
 const BUDGETS = 'benchmarks/budgets';
@@ -83,10 +87,10 @@ export function grownBy(base: Value, head: Value): number {
 
 /** Each metric of `budget`, compared: a metric missing from `base` (a new one, or no base at all) has no growth. */
 export function compared(area: string, budget: Budget, base: Measured | undefined, head: Measured): Row[] {
-	return Object.entries(budget.metrics).map(([name, { allowance, unit }]) => {
+	return Object.entries(budget.metrics).map(([name, { allowance, unit, measures }]) => {
 		const metric = `${area}/${name}`;
 		const [before, after] = [base?.[name], head[name]];
-		const row: Row = { metric, unit, base: before, head: after, added: [], allowance };
+		const row: Row = { metric, unit, base: before, head: after, added: [], allowance, measures };
 
 		if (before === undefined || after === undefined) return row;
 
@@ -94,10 +98,14 @@ export function compared(area: string, budget: Budget, base: Measured | undefine
 	});
 }
 
-/** What fails in `rows`: growth past each allowance times `entries`, plus what `raised` declares for the metric. */
+/**
+ * What fails in `rows`: growth past each allowance times `entries`, plus what `raised` declares for the
+ * metric. Each line ends with what the metric measures, so a reader of the run's summary needn't open
+ * its budget file.
+ */
 export function problems(rows: Row[], entries: number, raised: Map<string, number>): string[] {
-	return rows.flatMap(({ metric, unit, head, growth, added, allowance }) => {
-		if (head === undefined) return [`${metric}: not measured`];
+	return rows.flatMap(({ metric, unit, head, growth, added, allowance, measures }) => {
+		if (head === undefined) return [`${metric}: not measured. Measures: ${measures}`];
 
 		const room = allowance * entries + (raised.get(metric) ?? 0);
 
@@ -106,31 +114,16 @@ export function problems(rows: Row[], entries: number, raised: Map<string, numbe
 		const trailer = `Budget-Raise: ${metric} +${suggested(metric, growth - room)}: <why>`;
 
 		return [
-			`${metric}: ${what}, ${growth - room} over what's allowed: if it's meant, add a commit with the trailer \`${trailer}\``
+			`${metric}: ${what}, ${growth - room} over what's allowed: if it's meant, add a commit with the trailer \`${trailer}\` in its last paragraph. Measures: ${measures}`
 		];
 	});
 }
 
-// Until this date, a pull request body's `budget-raise:` line still allows any growth.
-const BODY_LINES_UNTIL = '2026-11-30';
-
-/**
- * How much each metric may grow on top of its allowance: the sum of its `Budget-Raise:` trailers in
- * `text`, or any amount for a `budget-raise:` body line until BODY_LINES_UNTIL.
- */
-export function declared(text: string, today = new Date().toISOString().slice(0, 10)): Map<string, number> {
+/** How much each metric may grow on top of its allowance: the sum of its `raises`. */
+export function declared(raises: Raise[]): Map<string, number> {
 	const raised = new Map<string, number>();
-	const lines = text.split(/\r?\n/).map((line) => line.trim());
 
-	for (const line of lines) {
-		// git prints a trailer's key as the commit spelled it.
-		const trailer = /^budget-raise: (\S+) \+(\d+): \S/i.exec(line);
-		const body = today <= BODY_LINES_UNTIL ? /^budget-raise: (\S+): \S/.exec(line) : null;
-
-		if (trailer?.[1] !== undefined) raised.set(trailer[1], (raised.get(trailer[1]) ?? 0) + Number(trailer[2]));
-
-		if (body?.[1] !== undefined) raised.set(body[1], Infinity);
-	}
+	for (const { metric, amount } of raises) raised.set(metric, (raised.get(metric) ?? 0) + amount);
 
 	return raised;
 }
@@ -198,7 +191,7 @@ function check(
 	raisesFile: string | undefined,
 	entries: number
 ): Outcome {
-	const raised = raisesFile === undefined ? new Map<string, number>() : declared(readFileSync(raisesFile, 'utf8'));
+	const raised = declared(raisesFile === undefined ? [] : lineRaises(readFileSync(raisesFile, 'utf8')));
 	const rows: Row[] = [];
 	const found: string[] = [];
 
@@ -266,13 +259,13 @@ function raises(base: string, raisesFile: string): Outcome {
 			return loosened(file.replace(/\.json$/, ''), before, after);
 		});
 
-	const covered = declared(readFileSync(raisesFile, 'utf8'));
+	const covered = declared(lineRaises(readFileSync(raisesFile, 'utf8')));
 
 	const found = widened
 		.filter((metric) => !covered.has(metric))
 		.map(
 			(metric) =>
-				`${metric}: loosened: if it's meant, add a commit with the trailer \`Budget-Raise: ${metric} +0: <why>\``
+				`${metric}: loosened: if it's meant, add a commit with the trailer \`Budget-Raise: ${metric} +0: <why>\` in its last paragraph`
 		);
 
 	return { lines: found, ok: found.length === 0 };
@@ -305,9 +298,6 @@ function current(base: string, branch: string, repo: string, number: string): Ou
 		};
 	}
 }
-
-/** What a command prints, and whether it passed. */
-export type Outcome = { lines: string[]; ok: boolean };
 
 /** Runs a command and gives the lines to print and whether it passed. */
 export function run([command, ...args]: string[]): Outcome {

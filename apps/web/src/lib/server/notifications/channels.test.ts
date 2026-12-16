@@ -298,4 +298,22 @@ describe('NotificationChannels', () => {
 		expect(await channels.unsubscribe(token)).toBe(false);
 		expect(await channels.hasToken(token)).toBe(false);
 	});
+
+	it('leaves email off when it was turned off while a sign-in read the address', async () => {
+		await signIn(confirmed('neon@example.test'), { optIn: true });
+
+		const outcome = await channels.onSignIn({
+			did: neon,
+			scope: withEmail,
+			optIn: false,
+			session: async () => {
+				await channels.disable(neon, 'email');
+
+				return confirmed('neon@example.test');
+			}
+		});
+
+		expect(outcome).toBe('read');
+		expect(await email()).toBeUndefined();
+	});
 });

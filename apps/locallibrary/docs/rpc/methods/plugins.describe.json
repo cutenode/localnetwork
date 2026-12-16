@@ -1,0 +1,12 @@
+{
+  "name": "plugins.describe",
+  "kind": "read",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/PluginRef"
+  },
+  "result": {
+    "$ref": "#/$defs/Described"
+  }
+}

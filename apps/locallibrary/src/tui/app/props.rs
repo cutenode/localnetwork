@@ -286,7 +286,7 @@ fn prop_the_help_and_the_log_scroll_and_close(tc: TestCase) {
     assert_eq!(app.log.front().map(|(m, ..)| m.clone()), Some(format!("message {}", total - LOG)));
 }
 
-/// Quitting (the palette's quit, ctrl-c, ctrl-q, or the terminal going) quits at once with nothing
+/// Quitting (the palette's quit, ctrl-c twice, ctrl-q, or the terminal going) quits at once with nothing
 /// under way, stops a plan (which only reads), but waits for a write to finish, saying so once; esc
 /// then stays. Once the write is done, the player quits. Asked by a key or the palette with a job
 /// under way, it asks first, and that's answered yes here.
@@ -315,6 +315,8 @@ fn prop_quitting_waits_for_a_write_and_only_a_write(tc: TestCase) {
                 asked(&mut app);
             }
             1 => {
+                app.on_key(key_of(KeyCode::Char('c'), true));
+                assert!(!app.quit && app.modal.is_none(), "one ctrl-c only arms");
                 app.on_key(key_of(KeyCode::Char('c'), true));
                 asked(&mut app);
             }
@@ -838,9 +840,18 @@ fn prop_the_queue_plays_on_through_what_goes_wrong(tc: TestCase) {
     // Whether `out` is the playing output's (an output opened again plays to nowhere).
     let mut fed = true;
     let kinds = turns(&tc, 16);
+    // Each step acts on the tracks opened before it, and holds the track opener as it acts, so a
+    // track it starts is still opening and nothing opened lands at its end: never on whichever
+    // the threads got to first. Steps 7, 9 and 14 wait for tracks to open, and 15 holds the
+    // opener itself.
+    let opener = app.opener_idle();
     for step in 0..tc.draw(gs::integers::<usize>().min_value(16).max_value(40)) {
+        let kind = kinds[step % kinds.len()];
+        opens_done(&mut app);
+        // Where the queue is once those opened: one that won't open has moved it on already.
         let (len, pos) = (app.queue.len(), app.queue.pos);
-        match kinds[step % kinds.len()] {
+        let _held = (![7, 9, 14, 15].contains(&kind)).then(|| opener.lock().unwrap());
+        match kind {
             15 => {
                 // Holding n while a track is being opened: only the last one asked for is opened.
                 if !app.playing_queue() {
@@ -1255,6 +1266,8 @@ fn prop_the_queue_plays_on_through_what_goes_wrong(tc: TestCase) {
                 app.view = View::Library;
             }
         }
+        // (An output the step asked for opens before the tick, not as its thread gets there.)
+        output_first(&mut app);
         app.tick();
         let q = &app.queue;
         let mut order = q.order.clone();
@@ -1275,6 +1288,37 @@ fn prop_the_queue_plays_on_through_what_goes_wrong(tc: TestCase) {
         let (w, h) = (tc.draw(gs::integers::<u16>().min_value(1).max_value(200)), 40);
         assert_eq!(super::super::ui::screen(&mut app, w, h).lines().count(), h as usize);
     }
+}
+
+/// With no output open, a track plays once both it and an output are open, whichever opens
+/// first (a slow drive, or a slow Bluetooth or AirPlay device): from where it was sent to while
+/// they opened, paused or not as space last said.
+#[hegel::test(test_cases = 10)]
+fn prop_a_track_plays_whichever_of_it_and_its_output_opens_first(tc: TestCase) {
+    use std::sync::{Condvar, Mutex};
+    static GATE: Gate = (Mutex::new(false), Condvar::new());
+    let (_dir, mut app, _out) = playing_wavs(&[8000, 8000]);
+    opened(&mut app);
+    app.stop();
+    app.audio = None;
+    *GATE.0.lock().unwrap() = false;
+    app.outputs =
+        super::super::audio::Outputs { open: |name| open_when_let(&GATE, name), ..super::super::audio::tests::OUTPUTS };
+    let (library, root) = (app.queue.library.clone(), app.queue.root.clone());
+    app.play_tracks(library, vec![0, 1], root, tc.draw(gs::integers::<usize>().max_value(1)));
+    let at = Duration::from_millis(tc.draw(gs::integers::<u64>().max_value(200)));
+    app.seek_to(at);
+    let paused = tc.draw(gs::booleans());
+    if paused {
+        press(&mut app, " ");
+    }
+    if tc.draw(gs::booleans()) {
+        // The track's file first: it waits for the output.
+        wait(&mut app, |a| a.waiting_file.is_some());
+    }
+    let_open(&GATE);
+    opened(&mut app);
+    assert_eq!((app.position(), app.is_playing()), (at, !paused));
 }
 
 /// What esc puts away, in the order it does.
@@ -1775,7 +1819,8 @@ fn prop_a_click_does_what_it_points_at(tc: TestCase) {
             }
             10 => {
                 // Picking a playlist, a click on the tracks picks nothing.
-                app.track_state.select(Some(0));
+                // (The first track selected, when there is one: an empty list has none to select.)
+                app.track_state.select((!app.visible.is_empty()).then_some(0));
                 let target = app.target().unwrap();
                 app.picking = Some(Pick { target, focus: Focus::Tracks, sidebar: None });
                 app.focus = Focus::Playlists;
@@ -1785,7 +1830,7 @@ fn prop_a_click_does_what_it_points_at(tc: TestCase) {
             }
             11 => {
                 // Below the menu's rows (or its picker's), a click inside it leaves it open.
-                app.track_state.select(Some(0));
+                app.track_state.select((!app.visible.is_empty()).then_some(0));
                 app.open_menu(None);
                 if tc.draw(gs::booleans()) {
                     let Some(Modal::Menu(m)) = &mut app.modal else { panic!("no menu") };
@@ -2283,12 +2328,23 @@ fn prop_an_analyzers_column_shows_sorts_filters_and_is_kept(tc: TestCase) {
             None => std::fs::remove_file(file).unwrap(),
         }
     }
+    // Opening the drive can start a read of what analyzers worked out: it's in before going on.
+    wait(&mut app, |a| !matches!(a.loaded.as_ref().unwrap().fields, Fields::Reading));
     let column_first = tc.draw(gs::booleans());
     if column_first {
         press(&mut app, ":show the echo.bytes column\n");
+        wait(&mut app, |a| matches!(a.loaded.as_ref().unwrap().fields, Fields::Read(_)));
     }
-    press(&mut app, ":analyze the tracks: file\n");
-    wait(&mut app, |a| a.job.is_none());
+    press(&mut app, ":reanalyze all tracks: file\n");
+    // Not `wait`: its ticks could take in the read the analysis starts as it ends, on a busy
+    // machine before the filter below is typed. That read is held until the test wants it.
+    handle_only(&mut app, |a| a.job.is_some(), |_| true);
+    let read = loop {
+        match app.rx.recv_timeout(Duration::from_secs(60)).expect("what analyzers worked out, read") {
+            msg @ Msg::Fields(..) => break msg,
+            msg => app.handle_msg(msg),
+        }
+    };
     let analyzed = sizes.iter().flatten().count();
     let failed = sizes.len() - analyzed;
     let mut said = format!("file size: {analyzed} track{} analyzed, 0 already", if analyzed == 1 { "" } else { "s" });
@@ -2296,13 +2352,15 @@ fn prop_an_analyzers_column_shows_sorts_filters_and_is_kept(tc: TestCase) {
         said.push_str(&format!(", {failed} failed (! says why)"));
     }
     assert_eq!(last_message(&app), said);
-    if !column_first {
+    if column_first {
+        app.handle_msg(read);
+    } else {
         // Filtered by it before what's worked out is read: nothing matches until it's in, then
         // what does.
         press(&mut app, "/echo.bytes:>0");
         assert_eq!(app.filter_note.as_deref(), Some("reading what analyzers worked out…"));
         assert!(app.visible.is_empty());
-        wait(&mut app, |a| matches!(a.loaded.as_ref().unwrap().fields, Fields::Read(_)));
+        app.handle_msg(read);
         let mut shown = app.visible.clone();
         shown.sort();
         let over: Vec<usize> = (0..sizes.len()).filter(|&i| sizes[i].is_some_and(|n| n > 0)).collect();
@@ -2363,6 +2421,84 @@ fn prop_an_analyzers_column_shows_sorts_filters_and_is_kept(tc: TestCase) {
     press(&mut app, ":hide the echo.bytes column\n");
     app.save_state();
     assert!(app.field_columns.is_empty() && state::load(&app.store_root).unwrap().field_columns.is_empty());
+}
+
+/// Start the plugins as the player does, handling what the background sends until it hears
+/// they've loaded.
+fn hear_plugins_loaded(app: &mut App) {
+    app.start_plugins();
+    loop {
+        match app.rx.recv_timeout(Duration::from_secs(60)).expect("the plugins loaded") {
+            Msg::PluginsLoaded => break app.handle_msg(Msg::PluginsLoaded),
+            msg => app.handle_msg(msg),
+        }
+    }
+}
+
+/// A drive's tracks without a key or BPM show the key and BPM an analyzer worked out, with a `~`,
+/// however the drive's opening and the plugins' loading fall (LOC-1426): the player hears they've
+/// loaded before the drive opens, or after it opened knowing no analyzer's roles (as before they
+/// load), with a plugin's field shown as a column (read as it opened) or not. Hearing it again
+/// changes nothing. Tracks with a key and a BPM of their own show theirs.
+#[hegel::test(test_cases = 8)]
+fn prop_an_analyzers_key_and_bpm_show_however_the_plugins_load(tc: TestCase) {
+    plugins_once_with(heard);
+    let drive = plugged();
+    let device = Device::open(&drive.0).unwrap();
+    let (root, lib) = (device.root().to_path_buf(), device.library().unwrap());
+    // What `heard` works out of each track's file, kept in the store before the player starts.
+    let heard: Vec<(&str, f64)> = (lib.tracks.iter())
+        .map(|_| (tc.draw(gs::sampled_from(&["11B", "4A", "8A"][..])), tc.draw(gs::sampled_from(&[93.5, 128.0][..]))))
+        .collect();
+    for (t, (tone, tempo)) in lib.tracks.iter().zip(&heard) {
+        let said = serde_json::json!({ "tone": tone, "tempo": tempo }).to_string();
+        std::fs::write(root.join(t.file_path.trim_start_matches('/')), said).unwrap();
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let plugins = crate::plugins::host().unwrap();
+    plugins.analyze("echo", "heard", &root.display().to_string(), None, &store, &Ctx::silent()).unwrap();
+    // Read from it, not the first analyzer installed with a key and BPM.
+    for role in [locallibrary::fields::Role::Key, locallibrary::fields::Role::Bpm] {
+        locallibrary::fields::roles::choose(&store, role, Some("echo.heard")).unwrap();
+    }
+
+    let mut app = App::blank(store.root().to_path_buf(), None);
+    app.last_volume_poll = just_now();
+    let (loaded_first, column) = (tc.draw(gs::booleans()), tc.draw(gs::booleans()));
+    if column {
+        app.field_columns.push(FieldName::new("echo.tone"));
+    }
+    if loaded_first {
+        hear_plugins_loaded(&mut app);
+    }
+    locallibrary::testing::roles_on_this_thread((!loaded_first).then(Default::default));
+    app.install(root, Loaded::prepare(device, lib.clone()));
+    locallibrary::testing::roles_on_this_thread(None);
+    if !loaded_first {
+        // Only a column reads what analyzers worked out before the plugins load.
+        assert_eq!(matches!(app.loaded.as_ref().unwrap().fields, Fields::Unread), !column);
+        hear_plugins_loaded(&mut app);
+    }
+    wait(&mut app, |a| matches!(a.loaded.as_ref().unwrap().fields, Fields::Read(_)));
+    if tc.draw(gs::booleans()) {
+        hear_plugins_loaded(&mut app);
+        assert!(matches!(app.loaded.as_ref().unwrap().fields, Fields::Read(_)), "read again");
+    }
+
+    let own: Vec<bool> = lib.tracks.iter().map(|_| tc.draw(gs::booleans())).collect();
+    let l = app.loaded.as_mut().unwrap();
+    for (t, _) in Arc::make_mut(&mut l.library).tracks.iter_mut().zip(&own).filter(|(_, own)| !**own) {
+        (t.key, t.bpm) = (String::new(), 0.0);
+    }
+    let s = super::super::ui::screen(&mut app, 120, 30);
+    for ((t, own), (tone, tempo)) in lib.tracks.iter().zip(&own).zip(&heard) {
+        let row = s.lines().find(|l| l.contains(t.title.as_str())).unwrap_or_else(|| panic!("no {:?}:\n{s}", t.title));
+        match own {
+            true => assert!(!row.contains('~'), "its own key and BPM: {row}"),
+            false => assert!(row.contains(&format!("~{tone}")) && row.contains(&format!("~{tempo:.1}")), "{row}"),
+        }
+    }
 }
 
 /// Plugins' fields of each kind, as an analyzer declares them.

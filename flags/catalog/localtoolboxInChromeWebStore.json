@@ -1,0 +1,7 @@
+{
+	"$schema": "../flag.schema.json",
+	"key": "localtoolboxInChromeWebStore",
+	"description": "/tools/localtoolbox leads with its Chrome Web Store link, ahead of building from source. Turn it on once the store has approved the listing.",
+	"type": "release",
+	"removeBy": "2027-03-01"
+}

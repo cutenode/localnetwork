@@ -19,7 +19,7 @@ How the bytes on a drive become the library every command works with. A `combine
 
 ```mermaid
 flowchart TD
-    pdb["export.pdb"] --> reader["rekordbox-pdb"]
+    pdb["export.pdb"] --> reader["loclib-pdb"]
     one["exportLibrary.db and its WAL"] --> decrypt["Decrypt, replay the WAL's<br/>committed transactions"]
     reader --> library["Library model:<br/>tracks, playlists, history lists"]
     decrypt -->|"no export.pdb, or combined"| library
@@ -73,7 +73,7 @@ Source: [`crates/locallibrary/src/api/publish.rs`](../../../../crates/locallibra
 
 ## rekordbox's collection
 
-How `collection` reads `master.db` without touching it, `collection export` makes a library from it, and cue edits (from `cues ... collection`, `collection repair` and `collection undo`, or the player) go through the one write path (`masterdb::write`) over a fresh backup kept in the store, waiting there while rekordbox or its agent runs. The same write path changes a track's analysis files beside it (`collection_analysis`, which nothing calls yet).
+How `collection` reads `master.db` without touching it, `collection export` makes a library from it, and cue edits (from `cues ... collection`, `collection repair` and `collection undo`, or the player) go through the one write path (`masterdb::write`) over a fresh backup kept in the store, waiting there while rekordbox or its agent runs. An analyzer's keys and BPMs (`analyze collection --apply key,bpm`, or the player) take the same path there and then, never waiting. The same write path changes a track's analysis files beside it (`collection_analysis`, which nothing calls yet).
 
 ```mermaid
 flowchart TD
@@ -88,11 +88,13 @@ flowchart TD
     export --> write["Copy what differs, build both databases,<br/>swap them in"]
     write --> target["A drive, or a folder laid out like one"]
     target -->|"pull"| store[("Store")]
-    store -->|"library push"| drive["Any drive"]
+    store -->|"export push"| drive["Any drive"]
     cue["A cue edit, planned on master.db's cues<br/>and those waiting"] --> staged[("Store: staged.json")]
     staged -.->|"shown as if written"| player
     staged -->|"rekordbox or its agent running:<br/>waits, the player tries every 5 s"| staged
     staged -->|"both closed: every waiting edit,<br/>in order, as one write"| backup
+    values["An analyzer's keys and BPMs,<br/>planned on master.db's"] -->|"rekordbox or its agent running: refused"| values
+    values -->|"both closed: a track changed since is held back,<br/>a key master.db can't spell left out"| backup
     master -.->|"rekordbox and its agent closed, no unsaved WAL"| backup["Backed up into the store's<br/>collection/backups (latest 10), read back whole"]
     backup --> synced{"Cloud Library Sync<br/>on, or might be?"}
     synced -->|"yes: refused, nothing written"| master
@@ -101,11 +103,12 @@ flowchart TD
     swap --> master
     swap --> written[("Store: written.json,<br/>what each write replaced")]
     written -->|"undo: put back as a new change,<br/>a track changed since is left"| cue
+    written -->|"undo of keys and BPMs:<br/>put back as a new change"| backup
     edit -.->|"an analysis edit (collection_analysis)"| anlz["Each analysis file replaced is backed up beside the backup,<br/>its new bytes put beside it, its contentFile row given its MD5"]
     anlz -->|"after master.db, if the old files haven't changed<br/>(listed beside master.db until they're in:<br/>the next write finishes any left)"| share["The track's ANLZ files in rekordbox's share folder"]
 ```
 
-Source: [`crates/loclib-rekordbox-db/src/masterdb.rs`](../../../../crates/loclib-rekordbox-db/src/masterdb.rs), [`crates/loclib-rekordbox-db/src/masterdb/write.rs`](../../../../crates/loclib-rekordbox-db/src/masterdb/write.rs), [`crates/loclib-rekordbox-db/src/masterdb/write/share.rs`](../../../../crates/loclib-rekordbox-db/src/masterdb/write/share.rs), [`crates/locallibrary/src/collection_analysis.rs`](../../../../crates/locallibrary/src/collection_analysis.rs), [`crates/locallibrary/src/collection_export.rs`](../../../../crates/locallibrary/src/collection_export.rs), [`crates/locallibrary/src/library_write.rs`](../../../../crates/locallibrary/src/library_write.rs), [`crates/locallibrary/src/collection_write.rs`](../../../../crates/locallibrary/src/collection_write.rs), [`crates/locallibrary/src/cue_edit/collection.rs`](../../../../crates/locallibrary/src/cue_edit/collection.rs), [`src/collection_cmd.rs`](../../src/collection_cmd.rs), [`src/tui/app/drives.rs`](../../src/tui/app/drives.rs), [`src/tui/app/collection_writes.rs`](../../src/tui/app/collection_writes.rs)
+Source: [`crates/loclib-rekordbox-db/src/masterdb.rs`](../../../../crates/loclib-rekordbox-db/src/masterdb.rs), [`crates/loclib-rekordbox-db/src/masterdb/write.rs`](../../../../crates/loclib-rekordbox-db/src/masterdb/write.rs), [`crates/loclib-rekordbox-db/src/masterdb/write/share.rs`](../../../../crates/loclib-rekordbox-db/src/masterdb/write/share.rs), [`crates/locallibrary/src/collection_analysis.rs`](../../../../crates/locallibrary/src/collection_analysis.rs), [`crates/locallibrary/src/collection_export.rs`](../../../../crates/locallibrary/src/collection_export.rs), [`crates/locallibrary/src/library_write.rs`](../../../../crates/locallibrary/src/library_write.rs), [`crates/locallibrary/src/collection_write.rs`](../../../../crates/locallibrary/src/collection_write.rs), [`crates/locallibrary/src/collection_write/values.rs`](../../../../crates/locallibrary/src/collection_write/values.rs), [`crates/locallibrary/src/cue_edit/collection.rs`](../../../../crates/locallibrary/src/cue_edit/collection.rs), [`src/collection_cmd.rs`](../../src/collection_cmd.rs), [`src/tui/app/drives.rs`](../../src/tui/app/drives.rs), [`src/tui/app/collection_writes.rs`](../../src/tui/app/collection_writes.rs)
 
 ## Exporting a collection
 
@@ -173,7 +176,7 @@ flowchart TD
     index --> match
     match --> report["Mix report: plays, transitions,<br/>tempo, keys, a 3-band waveform"]
     report --> html["--html, --open: the interactive page"]
-    report --> data["--export: JSON for Local Network,<br/>or a plugin's format"]
+    report --> data["mix export: JSON for Local Network,<br/>or a plugin's format"]
     report -.->|"--format, --open, sets new --recording,<br/>a save in the player or sidecar"| kept["Kept in the store's reports/"]
     report --> set["sets new, from the recording"]
 ```
@@ -199,7 +202,7 @@ flowchart TD
     owned --> report
     report -->|"only the publishable sections:<br/>sets, energy, genres, artists, era, library, players"| document["Profile document: rounded unless<br/>precision is exact, no paths, list<br/>names or exact dates"]
     prefs[("profile.json<br/>include, hide artist, alias, precision")] --> document
-    document -->|"profile document -o"| file["A file"]
+    document -->|"profile export -o"| file["A file"]
     document -->|"profile publish"| account["computer.localnetwork.dj.profile"]
 ```
 
@@ -211,14 +214,15 @@ The commands that write files for other software.
 
 ```mermaid
 flowchart LR
-    export["export"] --> own["M3U8, CSV, text"]
+    export["library export,<br/>playlist export"] --> own["M3U8, CSV, text"]
     export --> format["A plugin's format"]
-    xml["xml"] --> rekordbox["interop plugin:<br/>rekordbox XML"]
-    mix["mix --export --format"] --> format
+    export -->|"--format rekordbox"| rekordbox["interop plugin:<br/>rekordbox XML"]
+    mix["mix export --format"] --> format
     sets["sets export"] --> format
     format --> traktor["interop plugin: Traktor, Serato, Engine DJ,<br/>and rekordbox for a drive's library"]
     plays["plays export"] --> own
+    plays --> format
     sets --> setformats["Text, Mixcloud, CUE, YouTube, 1001Tracklists,<br/>Podcasting 2.0, CSV, M3U8"]
 ```
 
-Source: [`src/export_cmd.rs`](../../src/export_cmd.rs), [`crates/locallibrary/src/export.rs`](../../../../crates/locallibrary/src/export.rs), [`crates/locallibrary/src/plugin/exports.rs`](../../../../crates/locallibrary/src/plugin/exports.rs), [`plugins/interop/locallibrary-plugin.toml`](../../../../plugins/interop/locallibrary-plugin.toml), [`crates/locallibrary/src/sets/export.rs`](../../../../crates/locallibrary/src/sets/export.rs)
+Source: [`src/export_cmd.rs`](../../src/export_cmd.rs), [`crates/locallibrary/src/export.rs`](../../../../crates/locallibrary/src/export.rs), [`crates/locallibrary/src/plugin/exports.rs`](../../../../crates/locallibrary/src/plugin/exports.rs), [`plugins/interop/locallibrary-plugin.json`](../../../../plugins/interop/locallibrary-plugin.json), [`crates/locallibrary/src/sets/export.rs`](../../../../crates/locallibrary/src/sets/export.rs)

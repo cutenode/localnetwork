@@ -1,0 +1,13 @@
+{
+  "anyOf": [
+    {
+      "type": "string",
+      "description": "Its heading alone: its cells are text."
+    },
+    {
+      "$ref": "#/$defs/TypedColumn",
+      "description": "Its heading and what its cells are (feature `views`)."
+    }
+  ],
+  "description": "A table's column: its heading alone (text), or (feature `views`) a heading and what its cells\nare."
+}

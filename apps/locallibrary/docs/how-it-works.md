@@ -3,7 +3,7 @@
 ```text
 rekordbox ──Export──▶ USB A ──locallibrary sync──▶ USB B, USB C ...
                         │
-                    locallibrary pull              locallibrary library push ──▶ any drive, any snapshot
+                    locallibrary pull              locallibrary export push ──▶ any drive, any snapshot
                         ▼
                  store (history, deduplicated)
 ```
@@ -218,7 +218,7 @@ apps/locallibrary/          `locallibrary` (clap), the JSON-RPC sidecar (rpc.rs;
                             ratatui + rodio, drawing with loclib-waveform, the `tui` and `playback` features;
                             account_off.rs and the `playback`-less audio.rs stand in for what a build leaves
                             out)
-apps/locallibrary/docs/rpc/ the sidecar's contract: schema.json and locallibrary.d.ts (`rpc --emit-schema`)
+apps/locallibrary/docs/rpc/ the sidecar's contract, a file per method and type (`rpc --emit-schema` writes it whole)
 ```
 
 - **Fingerprint.** A drive's library state is identified by hashing every library file's path and
@@ -235,6 +235,11 @@ apps/locallibrary/docs/rpc/ the sidecar's contract: schema.json and locallibrary
   other state the two share" means B is behind, and "both moved on from a shared state" means
   they diverged. (A drive edited back to what it was holds a state other drives' histories have
   from before; that doesn't put it behind them.)
+- **Keys it doesn't know.** A key locallibrary doesn't know in the store's files or a drive's
+  records under `.locallibrary/` (the edit journal, a pack's, an export's, backups) is refused,
+  naming the key and the file, rather than dropped. `state.json` is the exception: a drive goes
+  between computers, so an older locallibrary reads a newer one's (an operation it has no name for
+  is `other`). Caches (file hashes, feature flags) leave out what they don't know too.
 - **Libraries and clones.** The drives holding one library are its clones (the library a drive
   holds is in its `.locallibrary/state.json` and the store's registry). A command given a
   library's name works on its lead clone: the newest of its clones plugged in, as `sync` finds it
@@ -261,7 +266,7 @@ apps/locallibrary/docs/rpc/ the sidecar's contract: schema.json and locallibrary
   `.locallibrary/`), except by the commands that exist for it and list what they touch: `drive tidy`
   (OS clutter), `drive firmware` (an update file in the root), `drive contact` (`IF FOUND.txt`) and
   `drive recordings --delete`. Your other files on the drive are left alone, even where a library
-  keeps audio outside `Contents/`: `sync` and `library push` refuse rather than overwrite a file
+  keeps audio outside `Contents/`: `sync` and `export push` refuse rather than overwrite a file
   there that the target's own library doesn't use, and `merge` puts the track beside it. Sync
   ignores OS clutter (`._*`, `.DS_Store`, `.Spotlight-V100`...).
 - **Per-drive files stay put.** rekordbox's device identity (`PIONEER/DeviceLibBackup/`),
@@ -316,8 +321,8 @@ apps/locallibrary/docs/rpc/ the sidecar's contract: schema.json and locallibrary
   (`include`, `pin`, `hide`...; `profile reset`, which forgets them all, asks), `account login`
   and `account logout`; `sets new`, `sets edit`, `sets suggest --dismiss` and `plays import`,
   which only change the store's own records; `watch --pull` and `--sync-group`, which you opt
-  into; and `export`, `xml`, `art get`, `plays export`, `sets export -o`, `profile document -o`
-  and `mix --html`/`--export`, which write new files on this computer, never replacing one that's
+  into; and `library export`, `playlist export`, `art export`, `plays export`, `sets export -o`, `profile export -o`,
+  `mix export` and `mix --html`, which write new files on this computer, never replacing one that's
   there without `--replace` (the player asks first; `mix --open` alone refreshes the store's own
   copy of a report). Then it makes the change it showed and
   no other: the plan remembers the state of every drive and file it touches, and if anything changed
@@ -329,7 +334,7 @@ apps/locallibrary/docs/rpc/ the sidecar's contract: schema.json and locallibrary
   result there, and says it did. A drive that had no `.locallibrary/` loses it again if you say no.
   A dry run never does any of this (see [Speed](drives.md#speed) and
   [the decision](adr/0004-a-plan-may-time-its-drive.md)).
-- **No silent overwrites.** `library push` refuses to overwrite a drive holding a library state the
+- **No silent overwrites.** `export push` refuses to overwrite a drive holding a library state the
   store has never seen (pull it first, or `--force`), `sync` refuses when it can't tell which side
   is newer (without lineage, holding more tracks isn't enough on its own, and a side with fewer
   tracks is never taken for the newer one), `undo` refuses to put a backup back over a drive that
@@ -341,7 +346,11 @@ apps/locallibrary/docs/rpc/ the sidecar's contract: schema.json and locallibrary
 - **Undo** for every change made to a drive in place (playlist and track edits, My Tags, cues,
   merge, clean, convert, artwork, settings, the player name, the contact file, orphan removal) and
   packs: `locallibrary undo` puts back the backup of the last change the drive still holds, and run
-  again, the one before (`drive restore --backup ID` puts back any). Backups include every file a
+  again, the one before. `undo ID` goes back to before any: each file that change or a later one
+  touched (settings, cues, artwork, removed audio) comes from the backup nearest the change. It's
+  refused when a copy it needs is missing or damaged, and when a backup made since is gone (pruned
+  or unreadable). `--force` goes past a gone one: what the backups left hold goes back, what only it
+  held stays as it is, and the plan warns so. Backups include every file a
   change overwrote or deleted (artwork images, analysis files, settings files, removed tracks'
   files), with their modification times; a `clean`'s hold only the databases, as rekordbox's next
   export puts the demo samples back, so undoing one brings those tracks back without their files
@@ -355,9 +364,9 @@ apps/locallibrary/docs/rpc/ the sidecar's contract: schema.json and locallibrary
   doesn't make them again; `undo --list` shows what can be undone. Putting a backup back goes
   through the same write routine as every change, and backs up what it replaces first: putting that
   backup back redoes the undo. Each drive keeps the newest 10 backups of each kind, counting those
-  holding removed tracks' audio (`drive backups` says which) and those undos took apart, so small
+  holding removed tracks' audio (`undo --list` says which) and those undos took apart, so small
   edits don't prune the only copy of a deleted track. Art `art embed` put in files on this computer
-  comes back out with `art unembed`. Repairs (`drive verify --repair`,
+  comes back out with `art unembed` (or `undo ID`, with the id `undo --list` gives it). Repairs (`drive verify --repair`,
   `drive fsck --repair`), `drive tidy`'s deletions, firmware files and collected recordings aren't
   backed up.
 - **One write routine.** Every change to a drive in place (but `drive tidy`'s deletions) locks it,
@@ -391,6 +400,9 @@ apps/locallibrary/docs/rpc/ the sidecar's contract: schema.json and locallibrary
   (crate-digger, rekordcrate, pyrekordbox) and as rekordbox writes them in the fixtures, but
   haven't been loaded on every player model. Players don't use `export.pdb`'s index pages as far
   as is known; locallibrary doesn't maintain them, like rekordbox-pdb before it.
+- A `pack` or a collection export doesn't note the files it writes under a name an older backup
+  holds (a removed track's, say), so `undo ID` back past one of them takes such a file for
+  something else's change and is refused there unless `--force`.
 - Deleted rows' space in `export.pdb` isn't reused (rekordbox doesn't compact pages either), so a
   database grows a little with every rename or text edit until the next export.
 - Merged tracks bring their My Tags into both databases, from whichever of the source's

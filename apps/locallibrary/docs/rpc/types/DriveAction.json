@@ -1,0 +1,14 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "drive": {
+      "type": "string",
+      "description": "The drive, by id or name."
+    }
+  },
+  "required": [
+    "drive"
+  ],
+  "description": "`pull`'s and `sync`'s params."
+}

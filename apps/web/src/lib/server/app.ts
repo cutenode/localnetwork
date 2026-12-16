@@ -17,11 +17,12 @@ import { type Config, getConfig } from './config';
 import type { Core } from './core';
 import { type Db, nowIso, openDatabase } from './db';
 import { Geocoder } from './geocode';
+import { OsmPlaces } from './osm-places';
 import { Backfills } from './happyview/backfills';
 import { HappyViewClient } from './happyview/client';
 import { recordScriptVersions } from './happyview/deployed';
 import { INDEX_WAIT_MS, IndexedRepo } from './happyview/indexed';
-import { MANAGER_COLLECTIONS, refreshForScript, refreshTargets } from './happyview/refresh';
+import { DJ_COLLECTIONS, refreshForScript, refreshTargets } from './happyview/refresh';
 import { syncHappyView } from './happyview/sync';
 import { provenLinks } from './keytrace/proofs';
 import { createLogger, type Logger } from './logger';
@@ -34,29 +35,31 @@ import { PlyrClient } from './plyr';
 import { RateLimiter } from './rate-limit';
 import { AccountService } from './services/accounts';
 import { BookingPerformers } from './services/booking-performers';
+import { BookingDetailsService } from './services/booking-details';
 import { BookingService } from './services/bookings';
 import { BugReportService } from './services/bug-reports';
+import { CityPoints } from './services/city-points';
 import { DjService } from './services/dj';
 import { DjListings } from './services/dj-listings';
 import { performerListingSource } from './services/performer-index';
 import { partyListingSource } from './services/party-index';
 import { PartyService } from './services/parties';
 import { venueListingSource } from './services/venue-index';
+import { VenuePlaceSuggestions } from './services/venue-place-suggestions';
 import { VenueService } from './services/venues';
 import { UnclaimedDjs } from './services/unclaimed-djs';
 import { VenueRules } from './services/venue-rules';
 import { EventService } from './services/events';
+import { ManagerSpaces } from './services/manager-spaces';
 import { PerformerService } from './services/performer-registry';
+import { PerformerTeams } from './services/performer-teams';
 import { PerformerSearch } from './services/performers';
 import { ProfileService } from './services/profiles';
 import { RsvpService } from './services/rsvps';
 import { EpkService } from './services/epk';
-import { EpkViews } from './services/epk-views';
 import { FollowService } from './services/follows';
 import { HeldRecords } from './services/held-records';
 import { PlannerService } from './services/planner';
-import { ProjectAdmin } from './services/project-admin';
-import { ProjectService } from './services/projects';
 import { RecordingService } from './services/recordings';
 import { RequestService } from './services/requests';
 import { SetService } from './services/sets';
@@ -195,10 +198,10 @@ export async function createApp(options: CreateAppOptions) {
 	 */
 	const rereadReinstated = async (did: string) => {
 		const done = await Promise.all(
-			MANAGER_COLLECTIONS.map((collection) => backfills.backfill(collection, [did]).catch(() => false))
+			DJ_COLLECTIONS.map((collection) => backfills.backfill(collection, [did]).catch(() => false))
 		);
 
-		const unread = MANAGER_COLLECTIONS.filter((_, index) => !done[index]);
+		const unread = DJ_COLLECTIONS.filter((_, index) => !done[index]);
 
 		if (unread.length) logger.warn("a reinstated account's records may not all be back", { did, collections: unread });
 	};
@@ -206,7 +209,7 @@ export async function createApp(options: CreateAppOptions) {
 	// Services built after `core` list the directory's accounts, and only from their methods.
 	const accountStatuses = new AccountStatuses({
 		lookup: repoStatusLookup(identity),
-		accounts: async () => [...(await projects.managers()), ...(await djListings.listed())],
+		accounts: () => performerRegistry.people(),
 		logger: logger.child({ component: 'account-status' }),
 		reinstated: (did) => void rereadReinstated(did)
 	});
@@ -276,44 +279,62 @@ export async function createApp(options: CreateAppOptions) {
 	const backfills = new Backfills(happyView, logger.child({ component: 'backfills' }), flags);
 	const plyr = new PlyrClient(logger.child({ component: 'plyr' }));
 	const sets = new SetService(core, happyView, backfills);
-	const projects = new ProjectService(core, happyView, INDEX_WAIT_MS, sets, plyr, flags);
-	const projectAdmin = new ProjectAdmin(core, projects);
 	const tracklists = new TracklistService(core);
 	const indexedRepo = new IndexedRepo(happyView, logger.child({ component: 'indexed-repo' }), INDEX_WAIT_MS, flags);
 	const dj = new DjService(indexedRepo, logger.child({ component: 'dj' }));
 	const profiles = new ProfileService(core, indexedRepo, sets, plyr);
 	const planner = new PlannerService(core, profiles);
 	const djListings = new DjListings(core, indexedRepo);
-	const bookings = new BookingService(core, new BookingPerformers(core, projects, profiles, djListings), profiles);
-	const performers = new PerformerSearch(core, happyView, projects, profiles);
+	const performers = new PerformerSearch(core, happyView, profiles);
+	const supports = new SupportService(happyView, core, logger.child({ component: 'supports' }));
+	const follows = new FollowService(core, happyView, INDEX_WAIT_MS, flags);
+
+	const listings = new ListingWriter(
+		core,
+		flags,
+		{
+			performer: performerListingSource(db),
+			venue: venueListingSource(db),
+			party: partyListingSource(db),
+			...options.listingSources
+		},
+		indexedRepo
+	);
+
+	// A performer's press kit spaces and booking threads follow the people in its space, so a change to them reaches
+	// those spaces too.
+	const sharedSpaces: SharedSpaces = new SharedSpaces(core, listings, profiles, (live): Promise<void> =>
+		teams.syncSpaces(live)
+	);
+
+	const performerRegistry = new PerformerService(core, sharedSpaces, profiles, djListings);
+
+	const teams = new PerformerTeams(
+		core,
+		performerRegistry,
+		sharedSpaces,
+		profiles,
+		new ManagerSpaces(core, indexedRepo)
+	);
+
+	const bookings = new BookingService(
+		core,
+		new BookingPerformers(core, performerRegistry, profiles, djListings),
+		profiles
+	);
 
 	const recordings = new RecordingService(
 		indexedRepo,
 		plyr,
-		async (did) =>
-			(await accountStatuses.status(did)) === 'active' &&
-			(await projects.managedBy(did)).some((project) => project.status === 'active'),
+		async (did) => (await accountStatuses.status(did)) === 'active' && (await performerRegistry.isPerformer(did)),
 		logger.child({ component: 'recordings' })
 	);
 
-	const supports = new SupportService(happyView, core, logger.child({ component: 'supports' }));
+	const epks = new EpkService(core, teams, indexedRepo, (identifier) => identity.resolveIdentifier(identifier));
 
-	const epks = new EpkService(core, projects, indexedRepo, (identifier) => identity.resolveIdentifier(identifier));
-
-	const epkViews = new EpkViews(core, epks, config.epkViewRetentionDays);
-	const shows = new ShowService(core, projects, happyView, indexedRepo, INDEX_WAIT_MS, flags);
-	const follows = new FollowService(core, happyView, INDEX_WAIT_MS, flags);
-	const verifications = new VerificationService(core, indexedRepo, projects, identity);
-
-	const listings = new ListingWriter(core, flags, {
-		performer: performerListingSource(db),
-		venue: venueListingSource(db),
-		party: partyListingSource(db),
-		...options.listingSources
-	});
-
-	const sharedSpaces = new SharedSpaces(core, listings, profiles);
-	const performerRegistry = new PerformerService(core, sharedSpaces, projects);
+	const shows = new ShowService(core, performerRegistry, happyView, indexedRepo, INDEX_WAIT_MS, flags);
+	const bookingDetails = new BookingDetailsService(core, performerRegistry);
+	const verifications = new VerificationService(core, indexedRepo, performerRegistry, identity);
 
 	const limits = {
 		login: new RateLimiter(10, 10 / 60),
@@ -329,8 +350,20 @@ export async function createApp(options: CreateAppOptions) {
 
 	const spaceJoins = new SpaceJoins(core, sharedSpaces, limits.write);
 	const parties = new PartyService(core, sharedSpaces);
-	const venues = new VenueService(core, sharedSpaces, limits.write);
+	// How this server names itself to the services it asks, with the project's address as the contact.
+	const userAgent = `localnetwork/${pkg.version} (+https://localnetwork.computer)`;
+
+	const osmPlaces = new OsmPlaces({
+		db,
+		logger: logger.child({ component: 'osm-places' }),
+		...config.osmPlaces,
+		userAgent
+	});
+
+	const venues = new VenueService(core, sharedSpaces, limits.write, osmPlaces);
+	const venuePlaces = new VenuePlaceSuggestions(core, venues, osmPlaces);
 	const venueRules = new VenueRules(core);
+	const points = new CityPoints(core, indexedRepo);
 
 	const events = new EventService(
 		core,
@@ -340,6 +373,7 @@ export async function createApp(options: CreateAppOptions) {
 		performerRegistry,
 		parties,
 		profiles,
+		points,
 		config.publicUrl
 	);
 
@@ -353,8 +387,9 @@ export async function createApp(options: CreateAppOptions) {
 		limits.write
 	);
 
-	const requests = new RequestService(core, projects, profiles, djListings, venues, sharedSpaces, unclaimedDjs);
-	const heldRecords = new HeldRecords(core, requests, projects, limits.write);
+	const requests = new RequestService(core, profiles, djListings, venues, sharedSpaces, unclaimedDjs);
+
+	const heldRecords = new HeldRecords(core, requests, performerRegistry, limits.write);
 
 	const bugReports = new BugReportService({
 		space: config.userinputSpace,
@@ -373,7 +408,6 @@ export async function createApp(options: CreateAppOptions) {
 		onChange: createProjections({
 			core,
 			audit,
-			projects,
 			requests,
 			staff,
 			flags,
@@ -391,14 +425,12 @@ export async function createApp(options: CreateAppOptions) {
 
 	const sessions = new WebSessions(db, config.sessionDays);
 
-	// How this server names itself to the services it asks, with the project's address as the contact.
-	const userAgent = `localnetwork/${pkg.version} (+https://localnetwork.computer)`;
-
 	const geocoder = new Geocoder({
 		db,
 		logger: logger.child({ component: 'geocode' }),
 		provider: config.geocoder,
-		userAgent
+		userAgent,
+		points
 	});
 
 	const backups = config.backup
@@ -467,6 +499,7 @@ export async function createApp(options: CreateAppOptions) {
 		credentials,
 		syncer,
 		happyView,
+		indexedRepo,
 		backfills,
 		audit,
 		accounts,
@@ -476,21 +509,21 @@ export async function createApp(options: CreateAppOptions) {
 		outbox,
 		/** Bluesky DMs from the root, or null when this site doesn't send them. */
 		dm,
-		projects,
 		sets,
 		requests,
 		staff,
 		flags,
 		bookings,
 		planner,
-		projectAdmin,
 		tracklists,
 		dj,
 		profiles,
 		djListings,
 		performers,
 		performerRegistry,
+		teams,
 		venues,
+		venuePlaces,
 		venueRules,
 		events,
 		unclaimedDjs,
@@ -499,8 +532,8 @@ export async function createApp(options: CreateAppOptions) {
 		recordings,
 		supports,
 		epks,
-		epkViews,
 		shows,
+		bookingDetails,
 		follows,
 		verifications,
 		sharedSpaces,
@@ -510,6 +543,8 @@ export async function createApp(options: CreateAppOptions) {
 		bugReports,
 		sessions,
 		geocoder,
+		points,
+		osmPlaces,
 		actorSearch,
 		limits,
 
@@ -543,9 +578,9 @@ export async function createApp(options: CreateAppOptions) {
 		},
 
 		/**
-		 * Asks HappyView to re-read the root's projects, then each manager's shows and (once per record script version) the
-		 * older records the site reads from other repos, when there's an API key. A failure is logged and kept for the
-		 * System page rather than thrown: the rest of the app works without the directory.
+		 * Asks HappyView to re-read the root's public records, then each performer's shows and (once per record script
+		 * version) the older records the site reads from other repos, when there's an API key. A failure is logged and kept
+		 * for the System page rather than thrown: the rest of the app works without the directory.
 		 */
 		async syncDirectory() {
 			if (!config.happyView.apiKey) return;
@@ -557,7 +592,7 @@ export async function createApp(options: CreateAppOptions) {
 				// In the background: the shows Jetstream missed don't hold the app up.
 				void logger.job('reindex-shows', async () => {
 					try {
-						if (!(await paused('pauseBackfills', 'reindex-shows'))) await shows.reindexManagers();
+						if (!(await paused('pauseBackfills', 'reindex-shows'))) await shows.reindexPerformers();
 					} catch (error) {
 						logger.warn('could not re-read shows', { err: error });
 					}
@@ -589,7 +624,7 @@ export async function createApp(options: CreateAppOptions) {
 			}
 
 			const refreshes = refreshTargets(rootDid, {
-				managers: () => projects.managers(),
+				djs: () => performerRegistry.people(),
 				followReaders: () => epks.followReaders(),
 				userinputSpace: config.userinputSpace
 			});
@@ -618,7 +653,6 @@ export async function createApp(options: CreateAppOptions) {
 
 			for (const space of watched) await syncer.watch(space);
 			await reconcile('staff-spaces', () => staff.reconcileMembership());
-			await reconcile('manager-spaces', () => projects.reconcileManagerSpaces());
 			await reconcile('shared-spaces', () => sharedSpaces.reconcile());
 			bootstrapped = true;
 			await syncer.syncAll();
@@ -635,7 +669,7 @@ export async function createApp(options: CreateAppOptions) {
 		start() {
 			every(config.syncPollIntervalMs, () => (bootstrapped ? syncer.syncAll() : app.bootstrap()), 'sync');
 			every(15_000, () => audit.processPending(), 'audit-retry');
-			// Retries a failed directory sync, so a HappyView that was down at boot still re-reads the root's projects,
+			// Retries a failed directory sync, so a HappyView that was down at boot still re-reads the root's records,
 			// and the older records until HappyView has re-read them all for the record scripts it serves.
 			every(
 				config.syncPollIntervalMs,
@@ -654,9 +688,6 @@ export async function createApp(options: CreateAppOptions) {
 				'oauth-state-cleanup'
 			);
 			// The rounds through calendar-copies fix drift in the root's repo, and pauseReconcilers skips them.
-			// Finishes manager syncs that failed or raced a new thread. Costs one listRecords of the root's projects and
-			// one listMembers per booking thread, all on the root's own PDS, and writes only where something drifted.
-			every(60 * 60_000, () => reconcile('manager-spaces', () => projects.reconcileManagerSpaces()), 'manager-spaces');
 			// Finishes failed removals from the staff spaces, sooner than the rest because of what those spaces hold. Costs one
 			// listSpaceRecords and four listMembers on the root's own PDS, and writes only where something drifted.
 			every(5 * 60_000, () => reconcile('staff-spaces', () => staff.reconcileMembership()), 'staff-spaces');
@@ -675,7 +706,6 @@ export async function createApp(options: CreateAppOptions) {
 			// Indexes the root's venue blocks and drops ones that are gone: one listRecords of the root's own repo. It writes
 			// nothing there, so pauseReconcilers leaves it running.
 			every(60 * 60_000, () => venues.reconcileBlocks(), 'venue-blocks');
-			every(60 * 60_000, () => epkViews.expire(), 'epk-view-expiry');
 			every(60 * 60_000, () => Promise.all([notifications.prune(), outbox.prune()]), 'inbox-retention');
 			every(15_000, () => outbox.processDue(), 'notification-delivery');
 			void logger.job('notification-recovery', () =>

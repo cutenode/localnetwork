@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { expect, within } from 'storybook/test';
 	import { light } from '#lib/testing/light.ts';
 	import { phone } from '#lib/testing/viewports.ts';
@@ -34,7 +34,6 @@
 	const playLinks = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
 		const plays = within(canvasElement.querySelector<HTMLElement>('[aria-label="Plays of Night Bus"]')!);
 
-		await expect(plays.getByRole('link', { name: 'Pirate Signal' })).toHaveAttribute('href', '/projects/pirate-signal');
 		await expect(plays.getByRole('link', { name: '@pirate.test' })).toHaveAttribute('href', '/@pirate.test');
 		await expect(plays.getByRole('link', { name: 'Corsica Studios, London' })).toHaveAttribute('href', '/@pirate.test/sets/3kset2');
 	};

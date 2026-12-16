@@ -554,8 +554,26 @@ describe('stylesheets', () => {
 		expect(rule).toMatch(/box-shadow:\s*0 0 0 5px #111111/);
 	});
 
-	// The status region is for a screen reader alone: on the page it would be
-	// stray words under SoundCloud's footer.
+	// A thumbnail's queue button shows a 12 px sign. Its target is the 24 px
+	// WCAG 2.5.8 asks for, drawn around the sign without growing it.
+	it('gives the small queue button a 24 px target around its sign', () => {
+		const css = read('content.css').replace(/\/\*[\s\S]*?\*\//g, '');
+		const rule = css.match(/\.tbx-queue\.tbx-queue--small::before \{([^}]*)\}/)?.[1] ?? '';
+
+		expect(rule).toMatch(/content: '';/);
+		expect(rule).toMatch(/position: absolute;/);
+		expect(rule).toMatch(/width: 24px;/);
+		expect(rule).toMatch(/height: 24px;/);
+		// Centered on the sign.
+		expect(rule).toMatch(/top: 50%;/);
+		expect(rule).toMatch(/left: 50%;/);
+		expect(rule).toMatch(/margin: -12px 0 0 -12px;/);
+		// It takes the button's pointer-events, so a hidden button's target takes no click.
+		expect(rule).not.toMatch(/pointer-events/);
+	});
+
+	// The status region is for a screen reader alone, but for a Spotify follow:
+	// on the page it would be stray words under SoundCloud's footer.
 	it('hides the gate walk’s status region from sight only', () => {
 		const css = read('content.css').replace(/\/\*[\s\S]*?\*\//g, '');
 		const rule = css.match(/\.tbx-status\.tbx-status \{([^}]*)\}/)?.[1] ?? '';
@@ -619,11 +637,37 @@ describe('stylesheets', () => {
 		expect(read('src/lib/theme.svelte.ts')).toContain("classList.toggle('light'");
 	});
 
+	// A popup opened in a tab would otherwise hug the left edge of a wide window.
+	it('centers the popup in a window wider than it', () => {
+		expect(appCss).toMatch(/body \{\s*@apply mx-auto my-0 /);
+	});
+
 	// The shared tokens reset every font and set no mono, so without app.css's own
 	// --font-mono, font-mono would quietly stop being generated (LOC-1225).
 	it('keeps JetBrains Mono for numbers, labels and records', () => {
 		expect(read('../../packages/tokens/theme.css')).toContain('--font-*: initial;');
 		expect(appCss).toMatch(/@theme \{\s*--font-mono: 'JetBrains Mono Variable'/);
+	});
+
+	// The shared tokens reset every radius and name only sizes, so a bare
+	// `rounded` (or `rounded-t`) has no --radius to read and draws square
+	// corners (LOC-850).
+	it('rounds corners only with the named radius sizes', () => {
+		const tokens = read('../../packages/tokens/theme.css');
+
+		expect(tokens).toContain('--radius-*: initial;');
+		expect(tokens).not.toMatch(/--radius:/);
+
+		const sources = readdirSync(resolve(ROOT, 'src'), { recursive: true, encoding: 'utf8' }).filter((file) =>
+			/\.(svelte|ts)$/.test(file)
+		);
+
+		const bare = sources.filter((file) =>
+			/(?<![\w-])rounded(?:-(?:[tblrse]|[tb][lr]|[se][se]))?(?![\w-])/.test(read(`src/${file}`))
+		);
+
+		expect(sources.length).toBeGreaterThan(0);
+		expect(bare).toEqual([]);
 	});
 });
 

@@ -28,11 +28,17 @@ mod sources;
 /// The echo manifest as these tests register it ([`echo_plugin`]): its `echo` command at
 /// `locallibrary say` taking flags, and its operation at `locallibrary playlist fresh`.
 fn echo() -> String {
-    let params = r#"params = { type = "object", properties = { name = { type = "string" }, times = { type = "integer" }, loud = { type = "boolean" }, file = { type = "string", x-path = true } } }
-cli = "say""#;
-    echo_plugin()
-        .replacen("params = { type = \"object\" }", params, 1)
-        .replace("title = \"Make a playlist\"", "title = \"Make a playlist\"\ncli = \"playlist fresh\"")
+    let params = serde_json::json!({ "type": "object", "properties": {
+        "name": { "type": "string" },
+        "times": { "type": "integer" },
+        "loud": { "type": "boolean" },
+        "file": { "type": "string", "x-path": true },
+    } });
+    crate::manifests::edited(&echo_plugin(), |m| {
+        m["contributes"]["commands"][0]["params"] = params;
+        m["contributes"]["commands"][0]["cli"] = "say".into();
+        m["contributes"]["operations"][0]["cli"] = "playlist fresh".into();
+    })
 }
 
 /// The repository's `plugins/`.
@@ -111,8 +117,8 @@ fn env() -> Env {
 /// An [`Env`] with the echo plugin and a secret setting of its, `token`.
 fn with_a_secret() -> Env {
     let mut env = Env::new();
-    let secret = "\n[[contributes.settings]]\nkey = \"token\"\ntitle = \"Token\"\ntype = \"secret\"\n";
-    env.plugins(&[&format!("{}{secret}", echo())]);
+    let token = serde_json::json!({ "key": "token", "title": "Token", "type": "secret" });
+    env.plugins(&[&crate::manifests::adding(&echo(), "/contributes/settings", token)]);
     env
 }
 
@@ -328,7 +334,7 @@ fn a_plugin_serves_on_stdout_alone() {
 /// `plugin settings` shows, sets (asking first) and resets its settings.
 #[test]
 fn plugins_are_listed_and_their_settings_kept() {
-    let ids = |listed: &Value| listed.as_array().unwrap().iter().map(|p| p["id"].clone()).collect::<Vec<_>>();
+    let ids = |listed: &Value| listed["result"].as_array().unwrap().iter().map(|p| p["id"].clone()).collect::<Vec<_>>();
     assert_eq!(ids(&Env::new().json(&["plugin", "list"])), *SHIPPED);
     let env = env();
     let list = env.ok(&["plugin"]);
@@ -338,7 +344,7 @@ fn plugins_are_listed_and_their_settings_kept() {
     assert!(list.contains(adds), "{list}");
     let listed = env.json(&["plugin", "list"]);
     assert_eq!(ids(&listed), [&SHIPPED[..], &["echo"]].concat());
-    let echo = &listed[SHIPPED.len()];
+    let echo = &listed["result"][SHIPPED.len()];
     assert_eq!(echo["running"], json!(false));
     assert_eq!(echo["capabilities"][1]["capability"], "library:plan");
 
@@ -368,7 +374,7 @@ fn plugins_are_listed_and_their_settings_kept() {
     let none = json!({});
     assert_eq!(
         settings(&env),
-        json!({ "plugin": "echo", "settings": { "greeting": "hello" }, "secrets": none, "schema": 1 })
+        json!({ "plugin": "echo", "settings": { "greeting": "hello" }, "secrets": none, "schema": 2 })
     );
     assert!(env.ok(&["-y", "plugin", "settings", "echo", "greeting", "hi"]).contains("greeting is hi"));
     assert_eq!(settings(&env)["settings"]["greeting"], "hi");
@@ -388,7 +394,7 @@ fn commands_run_with_flags_from_their_schemas() {
     let said = env.json(&["say", "--name", "x", "--times", "2", "--loud", "--file", "list.txt"]);
     // Where the command ran.
     let file = std::env::current_dir().unwrap().join("list.txt");
-    assert_eq!(said, json!({ "name": "x", "times": 2, "loud": true, "file": path(&file), "schema": 1 }));
+    assert_eq!(said, json!({ "name": "x", "times": 2, "loud": true, "file": path(&file), "schema": 2 }));
     // A headless answer is printed without `--json` too.
     assert_eq!(env.ok(&["say", "--name", "x"]), "{\n  \"name\": \"x\"\n}\n");
     assert_eq!(env.json(&["echo", "echo", "--params", r#"{"times": 1}"#, "--times", "3"])["times"], 3);
@@ -449,7 +455,14 @@ fn plugins_formats_ask_before_overwriting() {
     let env = env();
     let out = env.outside("out.m3u");
     let export = |more: &[&'static str]| {
-        let mut args = vec!["export".to_string(), "USB".into(), "--format".into(), "echo-m3u".into(), "-o".into()];
+        let mut args = vec![
+            "library".to_string(),
+            "export".into(),
+            "USB".into(),
+            "--format".into(),
+            "echo-m3u".into(),
+            "-o".into(),
+        ];
         args.push(path(&out).into());
         args.extend(more.iter().map(|m| m.to_string()));
         args
@@ -467,7 +480,7 @@ fn plugins_formats_ask_before_overwriting() {
     env.ok(&strs(&export(&["--replace"])));
     assert!(std::fs::read_to_string(&out).unwrap().starts_with("#EXTM3U"));
     assert!(
-        env.fails(1, &["export", "USB", "-o", path(&out), "--option", "a=b"])
+        env.fails(1, &["library", "export", "USB", "-o", path(&out), "--option", "a=b"])
             .contains("--option is for plugins' formats")
     );
     assert!(env.fails(1, &strs(&export(&["--split"]))).contains("are for locallibrary's own formats"));
@@ -478,7 +491,7 @@ fn plugins_formats_ask_before_overwriting() {
 fn plugins_formats_make_the_folders_they_write_into() {
     let env = env();
     let out = env.outside("new/dir/list.m3u");
-    env.ok(&["--yes", "export", "USB", "--format", "echo-m3u", "-o", path(&out)]);
+    env.ok(&["--yes", "library", "export", "USB", "--format", "echo-m3u", "-o", path(&out)]);
     assert!(std::fs::read_to_string(&out).unwrap().starts_with("#EXTM3U"));
 }
 
@@ -491,19 +504,22 @@ fn analyzers_fill_in_track_details() {
     assert!(env.ok(&["analyze", "USB", "--analyzer", "size"]).contains("size (echo): 2 tracks analyzed, 0 already"));
     assert!(env.ok(&["analyze", "USB", "--plugin", "echo"]).contains("0 tracks analyzed, 2 already"));
     let shown = env.json(&["track", "USB", "--track", "1"]);
-    let audio = env.volumes.join("USB").join(shown[0]["track"]["file_path"].as_str().unwrap().trim_start_matches('/'));
+    let audio = env
+        .volumes
+        .join("USB")
+        .join(shown["result"][0]["track"]["file_path"].as_str().unwrap().trim_start_matches('/'));
     let bytes = std::fs::metadata(audio).unwrap().len();
-    assert_eq!(shown[0]["fields"], json!({ "echo": { "size": { "bytes": bytes } } }));
+    assert_eq!(shown["result"][0]["fields"], json!({ "echo": { "size": { "bytes": bytes } } }));
     assert!(env.ok(&["track", "USB", "--track", "1"]).contains(&format!("echo.bytes  {bytes}\n")));
     assert!(env.fails(2, &["analyze", "USB", "--analyzer", "tempo"]).contains("no plugin has an analyzer \"tempo\""));
     // Without the plugin, nothing it worked out is shown.
     let mut without = env;
     without.plugins(&[]);
-    assert!(without.json(&["track", "USB", "--track", "1"])[0].get("fields").is_none());
+    assert!(without.json(&["track", "USB", "--track", "1"])["result"][0].get("fields").is_none());
 }
 
 /// `analyze collection` runs the analyzers on rekordbox's collection on this computer, from its
-/// tracks' audio files where they are; `--apply` doesn't write it yet.
+/// tracks' audio files where they are; `--apply` writes only keys and BPMs to it yet.
 #[test]
 fn analyze_takes_rekordboxs_collection() {
     use loclib_rekordbox_db::masterdb::DEFAULT_KEY;
@@ -528,9 +544,14 @@ fn analyze_takes_rekordboxs_collection() {
     assert_eq!(code, Some(5), "{out}{err}");
     assert!(out.contains("size (echo): 1 track analyzed, 0 already, 2 failed"), "{out}{err}");
     assert!(err.contains("isn't on this computer"), "{err}");
-    let (code, _, err) = run(&["analyze", "collection", "--analyzer", "size", "--apply", "bpm"]);
+    // `--json` names it as the source, not a drive.
+    let (_, out, err) = run(&["--json", "analyze", "collection", "--analyzer", "size"]);
+    let said: serde_json::Value = serde_json::from_str(&out).unwrap_or_else(|e| panic!("{e}: {out}{err}"));
+    assert_eq!(said["report"]["source"], "collection", "{said}");
+    assert!(said["report"].get("drive").is_none(), "{said}");
+    let (code, _, err) = run(&["analyze", "collection", "--analyzer", "size", "--apply", "phrases"]);
     assert_eq!(code, Some(2), "{err}");
-    assert!(err.contains("rekordbox's collection is analysed, not written yet"), "{err}");
+    assert!(err.contains("its beat grids, phrases and waveforms aren't written yet"), "{err}");
 }
 
 /// `tracks` filters and sorts by what analyzers worked out (`echo.bytes:>2000`, `-echo.bytes`),
@@ -561,10 +582,10 @@ fn tracks_are_filtered_and_sorted_by_what_analyzers_worked_out() {
     assert_eq!(ids(&env.json(&["tracks", "USB", "-f", "echo.bytes:>0"])), [second]);
     assert_eq!(ids(&env.json(&["tracks", "USB", "--sort", "-echo.bytes"])), [second, first]);
     assert_eq!(ids(&env.json(&["tracks", "USB", "--sort", "echo.bytes"])), [second, first]);
-    let err = env.fails(1, &["tracks", "USB", "-f", "echo.byte:1"]);
+    let err = env.fails(2, &["tracks", "USB", "-f", "echo.byte:1"]);
     assert!(err.contains("there's no field \"echo.byte\" (did you mean echo.bytes?)"), "{err}");
-    assert!(env.fails(1, &["tracks", "USB", "-f", "echo.bytes:many"]).contains("it's a number"));
-    assert!(env.fails(1, &["tracks", "USB", "--sort", "echo.byte"]).contains("did you mean echo.bytes?"));
+    assert!(env.fails(2, &["tracks", "USB", "-f", "echo.bytes:many"]).contains("it's a number"));
+    assert!(env.fails(2, &["tracks", "USB", "--sort", "echo.byte"]).contains("did you mean echo.bytes?"));
 
     // The sidecar's `tracks.query` the same.
     let mut s = Rpc::start(env.command());
@@ -592,7 +613,7 @@ fn the_sound_plugin_measures_tracks() {
     let columns = manifest.contributes.analyzers[0].fields.iter().filter(|(_, t)| !t.is_structured());
     let declared: Vec<&String> = columns.map(|(name, _)| name).collect();
     let shown = env.json(&["track", "USB", "--track", "1"]);
-    let fields = shown[0]["fields"]["sound"]["tempo-key-loudness"].as_object().unwrap();
+    let fields = shown["result"][0]["fields"]["sound"]["tempo-key-loudness"].as_object().unwrap();
     assert_eq!(fields.keys().collect::<Vec<_>>(), declared, "{fields:?}");
     let text = env.ok(&["track", "USB", "--track", "1"]);
     for name in declared {
@@ -716,7 +737,7 @@ fn prop_check_and_doctor_name_the_tracks_whose_artwork_is_gone(tc: hegel::TestCa
 #[test]
 fn a_plugin_that_clashes_is_left_out() {
     let mut env = Env::new();
-    env.plugins(&[&echo(), &echo().replace("id = \"echo\"", "id = \"events\"")]);
+    env.plugins(&[&echo(), &echo().replace("\"id\": \"echo\"", "\"id\": \"events\"")]);
     let why = "the events plugin's id is the sidecar's events.* methods' too: its plans would be named like them";
     let r = env.run(&["status"]);
     assert_eq!(r.code, 0, "{}", r.err);
@@ -724,7 +745,7 @@ fn a_plugin_that_clashes_is_left_out() {
     assert_eq!(env.ok(&["say", "--name", "x"]), "{\n  \"name\": \"x\"\n}\n");
     assert!(env.fails(2, &["events", "echo"]).contains("unrecognized subcommand 'events'"));
     let listed = env.json(&["plugin", "list"]);
-    let ids: Vec<&Value> = listed.as_array().unwrap().iter().map(|p| &p["id"]).collect();
+    let ids: Vec<&Value> = listed["result"].as_array().unwrap().iter().map(|p| &p["id"]).collect();
     assert_eq!(ids, [&SHIPPED[..], &["echo"]].concat());
     let listed = Rpc::start(env.command()).call(1, "plugins.list", Value::Null)["result"].clone();
     let left_out: Vec<(Value, Value)> =

@@ -16,9 +16,10 @@ use super::app::{App, Level, UNDO_HINT, collection_root};
 /// A change to a track's hot cues, waiting to be written or being written.
 #[derive(Debug, Clone)]
 pub struct CueSave {
-    /// The drive, and the track by its audio file there.
+    /// The drive, and the track by its audio file there and by its id.
     pub root: PathBuf,
     pub file: String,
+    pub id: u32,
     pub op: CueOp,
     /// `hot cue B`
     pub what: String,
@@ -94,15 +95,16 @@ impl App {
         self.next_cue_save();
     }
 
-    /// The deck's cues for the track `save` was on, kept as the open collection's for it.
+    /// `save`'s change kept in the open collection's cues for its track, by its id, whatever plays
+    /// now. A set takes the place of the slot's cue, which a read of the collection since may have.
     fn keep_collection_cues(&mut self, save: &CueSave) {
-        let Some(now) = self.now.as_ref().filter(|n| n.root == save.root && n.track.file_path == save.file) else {
-            return;
-        };
-        let (id, cues) = (now.track.id, now.analysis.cues.clone());
         let open = self.loaded.as_mut().filter(|l| l.is_collection());
-        if let Some(all) = open.and_then(|l| l.collection_cues.as_mut()) {
-            std::sync::Arc::make_mut(all).insert(id, cues);
+        let Some(all) = open.and_then(|l| l.collection_cues.as_mut()) else { return };
+        let cues = std::sync::Arc::make_mut(all).entry(save.id).or_default();
+        let (Undo::Added(c) | Undo::Removed(c)) = &save.undo;
+        cues.retain(|x| x.hot_cue != c.hot_cue);
+        if let Undo::Added(c) = &save.undo {
+            cues.push(c.clone());
         }
     }
 

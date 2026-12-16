@@ -1,14 +1,17 @@
 import { createRawSnippet } from 'svelte';
 import { page, userEvent } from 'vitest/browser';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import type { MixReport as Report } from '#lib/mix/report.ts';
 import { riddenReport, sampleReport } from '#lib/mix/sample.ts';
+import { loadFonts } from '#lib/testing/fonts.ts';
 import KeyWheel from './KeyWheel.svelte';
 import MixReport from './MixReport.svelte';
 import MixTimeline from './MixTimeline.svelte';
 import MixTracklist from './MixTracklist.svelte';
 import TempoChart from './TempoChart.svelte';
+
+beforeEach(loadFonts);
 
 // These tests draw without the site's stylesheet, so the viewport's size changes nothing here and they keep the default.
 // Resizing it around each test was two more browser round trips a test, each with only the 30 s hook timeout behind it.
@@ -43,11 +46,11 @@ describe('MixReport', () => {
 		await expect.element(page.getByRole('link', { name: /^(Listen|Open) on/ })).not.toBeInTheDocument();
 	});
 
-	it('puts the project in place of the artist the export names, with its own actions', async () => {
-		const project = createRawSnippet(() => ({ render: () => '<a href="/@neon.test">Neon Tide</a>' }));
+	it('puts the performer in place of the artist the export names, with its own actions', async () => {
+		const performer = createRawSnippet(() => ({ render: () => '<a href="/@neon.test">Neon Tide</a>' }));
 		const actions = createRawSnippet(() => ({ render: () => '<a href="/edit">Edit</a>' }));
 
-		await render(MixReport, { report: sampleReport, title: 'Tidal Hours', project, actions });
+		await render(MixReport, { report: sampleReport, title: 'Tidal Hours', performer, actions });
 
 		await expect.element(page.getByRole('link', { name: 'Neon Tide' })).toBeInTheDocument();
 		await expect.element(page.getByText('Sample DJ')).not.toBeInTheDocument();

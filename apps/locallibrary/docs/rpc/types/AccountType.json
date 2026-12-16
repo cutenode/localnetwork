@@ -1,0 +1,138 @@
+{
+  "type": "object",
+  "properties": {
+    "type": {
+      "type": "string",
+      "description": "The account type it provides (`google`), which other account plugins may provide too."
+    },
+    "title": {
+      "type": "string",
+      "description": "The service as the user sees it named (`Google`), when signing in and in messages about it."
+    },
+    "kind": {
+      "$ref": "#/$defs/SignIn",
+      "description": "How it's signed in to: in the browser unless it says."
+    },
+    "authorize_url": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The service's authorization endpoint, where the browser signs in (https)."
+    },
+    "token_url": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Its token endpoint, where the host trades the browser's code for tokens and refreshes\nthem (https). An account type signed in to in the browser has this or `token_exchange`."
+    },
+    "token_exchange": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Local Network's token exchange for its service, in `token_url`'s place: only in an\naccount plugin locallibrary ships, since it signs people in as Local Network."
+    },
+    "client_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Its client at the service: a public one, without a secret, or Local Network's, whose\nsecret the token exchange holds."
+    },
+    "revoke_url": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Where its tokens are revoked at signing out (RFC 7009), when the service has one (https)."
+    },
+    "token": {
+      "$ref": "#/$defs/TokenPlace",
+      "description": "Where its access token goes in a request: `Authorization: Bearer <token>` unless it says."
+    },
+    "redirect_port": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint16",
+      "minimum": 0,
+      "maximum": 65535,
+      "description": "The port on 127.0.0.1 the browser comes back to, for a service that compares the redirect\nURI with the one its client was registered with. Any free port otherwise."
+    },
+    "always": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The service's scopes every sign-in asks for, as the service names them (`openid`)."
+    },
+    "whoami": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Whoami"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Where the host asks the service who signed in. One signed in to with keys may leave it\nout: the user names the account then."
+    },
+    "one_account": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "The authorize params that sign in again as one account the host knows (`login_hint =\n\"{subject}\"`): their values may name it only as [`SUBJECT_PLACEHOLDER`]."
+    },
+    "another_account": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "The authorize params that sign in to another account than those the browser has\n(`\"prompt\": \"select_account\"`)."
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "The authorize params every sign-in sends besides (`\"access_type\": \"offline\"`), none of\n`one_account`'s or `another_account`'s."
+    },
+    "keys": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/Key"
+      },
+      "description": "The keys the user enters, by name (`access`), which the service gave them."
+    },
+    "keys_url": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Where the user gets them (https)."
+    },
+    "authorization": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The `Authorization` header's value they make in a request (`LOW {access}:{secret}`), each\nkey named in braces."
+    },
+    "scopes": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/Scope"
+      },
+      "description": "What a plugin may be given access to, by name (`youtube-upload`)."
+    }
+  },
+  "required": [
+    "type",
+    "title"
+  ],
+  "description": "`contributes.account_types`: an account type, signed in to in the browser, or by entering\nkeys (`\"kind\": \"keys\"`). Its OAuth fields are an account type's signed in to in the browser,\nand only its; `keys`, `keys_url` and `authorization` are one's signed in to with keys, and only\nits."
+}

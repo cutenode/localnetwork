@@ -16,11 +16,9 @@ use super::*;
 /// The echo manifest with the analyzer `heard` answering a beat grid, phrases, a waveform and a
 /// tempo: what the test writes in each audio file.
 fn structured() -> String {
-    ECHO.replace(
-        "fields = { bytes = \"integer\" }\n",
-        "fields = { bytes = \"integer\" }\n\n[[contributes.analyzers]]\nname = \"heard\"\ntitle = \"Heard\"\n\
-         version = \"1\"\nfields = { grid = \"beats\", phrases = \"phrases\", wave = \"waveform\", tempo = \"number\" }\n",
-    )
+    let fields = json!({ "grid": "beats", "phrases": "phrases", "wave": "waveform", "tempo": "number" });
+    let heard = json!({ "name": "heard", "title": "Heard", "version": "1", "fields": fields });
+    text(&crate::manifests::push(echo(), "/contributes/analyzers", heard))
 }
 
 fn heard() -> Analyzer {
@@ -203,10 +201,11 @@ fn only_what_the_analyzer_works_out_is_written() {
 /// [`structured`] with a second analyzer after `heard`, `also`, working out a beat grid and a
 /// waveform of its own.
 fn competing() -> String {
-    structured().replace(
-        "tempo = \"number\" }\n",
-        "tempo = \"number\" }\n\n[[contributes.analyzers]]\nname = \"also\"\ntitle = \"Also\"\nversion = \"1\"\n\
-         fields = { also_grid = \"beats\", also_wave = \"waveform\" }\n",
+    let fields = json!({ "also_grid": "beats", "also_wave": "waveform" });
+    crate::manifests::adding(
+        &structured(),
+        "/contributes/analyzers",
+        json!({ "name": "also", "title": "Also", "version": "1", "fields": fields }),
     )
 }
 
@@ -385,7 +384,7 @@ fn an_operations_analysis_edit_takes_analysis_plan() {
     let wave = json!({ "op": "set_analysis", "track": file, "waveform": { "blob": "wave.bands" } });
     let e = failure(plan(&without, wave.clone()).unwrap_err());
     assert!(e.contains("its edit 0 needs the analysis:plan capability, which it doesn't have"), "{e}");
-    let with = Fixture::new(|dir| vec![spec(dir, &granting(&["analysis:plan"]), &[])], Options::default());
+    let with = Fixture::new(|dir| vec![spec(dir, &with_capabilities(&["analysis:plan"]), &[])], Options::default());
     // Read from the file into the plan: the edit gives the waveform staged.
     let planned = plan(&with, wave).unwrap();
     let Edit::SetAnalysis { analysis, .. } = &planned.plan.recorded[0] else { panic!("{:?}", planned.plan.recorded) };
@@ -400,14 +399,14 @@ fn an_operations_analysis_edit_takes_analysis_plan() {
 }
 
 /// What a track's drive lacks is drawn from what analyzers kept, each part from the first with
-/// it, and said: a grid where it has none, phrases where it has none on the grid they count,
-/// waveforms where it has none. What the drive has stays.
+/// it: a grid where it has none, phrases where it has none on the grid they count,
+/// waveforms where it has none. What the drive has stays, and it says what it put in.
 #[hegel::test(test_cases = 100)]
 fn prop_what_the_drive_lacks_is_drawn_from_the_overlay(tc: hegel::TestCase) {
     use hegel::generators as gs;
     use locallibrary::anlz::TrackAnalysis;
     use locallibrary::fields::Overlay;
-    use locallibrary::fields::overlay::Shown;
+    use locallibrary::fields::overlay::{Filled, Shown};
     let has = |tc: &hegel::TestCase| tc.draw(gs::booleans());
     let drive_grid = grid(32, 10);
     let drive = TrackAnalysis {
@@ -432,7 +431,7 @@ fn prop_what_the_drive_lacks_is_drawn_from_the_overlay(tc: hegel::TestCase) {
         overlay: overlay.clone(),
     };
     let mut filled = drive.clone();
-    let said = shown.clone().fill(&mut filled);
+    let said = shown.fill(&mut filled);
 
     let grid_in = drive.beats.is_empty() && overlay.beats.is_some();
     assert_eq!(filled.beats, if grid_in { own_grid.clone() } else { drive.beats.clone() });
@@ -448,21 +447,10 @@ fn prop_what_the_drive_lacks_is_drawn_from_the_overlay(tc: hegel::TestCase) {
         filled.detail.as_ref().map(|d| (d.columns.len(), d.columns_per_sec)),
         wave_in.then_some((300, Some(150.0)))
     );
-    let parts: Vec<&str> = [(grid_in, "grid"), (phrases_in, "phrases"), (wave_in, "waveform")]
-        .into_iter()
-        .filter_map(|(on, part)| on.then_some(part))
-        .collect();
-    let listed = match parts.as_slice() {
-        [] => String::new(),
-        [one] => one.to_string(),
-        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
-    };
-    match said {
-        None => assert!(parts.is_empty()),
-        Some(said) => {
-            assert!(said.starts_with(&format!("{listed} from echo.")) && said.ends_with(", not on the drive"), "{said}")
-        }
-    }
+    let waves = overlay.waveform.is_some();
+    let put_in =
+        Filled { grid: grid_in, preview: waves && drive.preview.is_none(), detail: waves && drive.detail.is_none() };
+    assert_eq!(said, put_in, "it says what it put in");
 }
 
 /// Any grid and waveform an analyzer answers are kept as given (the waveform put at 150 columns a
@@ -991,8 +979,9 @@ fn prop_an_analyzer_run_fails_a_track_or_the_run_saying_why_case(tc: &hegel::Tes
     use hegel::generators as gs;
     let f = Fixture::new(
         |dir| {
-            let order = "\n[[contributes.analyzers]]\nname = \"order\"\ntitle = \"Order\"\nversion = \"1\"\nfields = { a = \"integer\", b = \"integer\" }\n";
-            let mut s = spec(dir, &format!("{}{order}", structured()), &["--partials"]);
+            let order = json!({ "name": "order", "title": "Order", "version": "1", "fields": { "a": "integer", "b": "integer" } });
+            let manifest = crate::manifests::adding(&structured(), "/contributes/analyzers", order);
+            let mut s = spec(dir, &manifest, &["--partials"]);
             if meets == Meets::Unstarted {
                 s.launch.program = dir.join("no-such-program");
             }
@@ -1027,7 +1016,7 @@ fn prop_an_analyzer_run_fails_a_track_or_the_run_saying_why_case(tc: &hegel::Tes
     let ran = match meets {
         Meets::Again => {
             f.plugins.analyze("echo", analyzer, drive, Some(&ids), &f.store, &Ctx::silent()).unwrap();
-            f.plugins.analyze_again("echo", analyzer, drive, &ids, &f.store, &Ctx::silent())
+            f.plugins.analyze_again("echo", analyzer, drive, Some(&ids), &f.store, &Ctx::silent())
         }
         _ => f.plugins.analyze("echo", analyzer, drive, Some(&ids), &f.store, &Ctx::silent()),
     };

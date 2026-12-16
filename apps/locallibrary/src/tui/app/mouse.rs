@@ -56,6 +56,8 @@ pub struct Areas {
     pub hints: Vec<(Rect, Act)>,
     /// The loop chip under player mode's waveforms: a click ends the loop.
     pub loop_chip: Rect,
+    /// Where the row with focus starts, for the terminal's cursor (see `tui::draw_frame`).
+    pub focus: Option<Position>,
 }
 
 /// A drag along the zoomed waveform: where it started, and the seconds a column stands for.

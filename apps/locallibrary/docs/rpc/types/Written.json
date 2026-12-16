@@ -1,0 +1,16 @@
+{
+  "type": "object",
+  "properties": {
+    "uri": {
+      "type": "string"
+    },
+    "cid": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "uri",
+    "cid"
+  ],
+  "description": "A record written: where, and its content hash."
+}

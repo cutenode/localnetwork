@@ -4,7 +4,7 @@
 	"defs": {
 		"main": {
 			"type": "space",
-			"description": "A project's private work in progress, like press kit drafts. Owned by the Local Network root account, one space per project, keyed by the project record's key. Its members are exactly the project's current managers, who can all read and write.",
+			"description": "A performer's private work in progress, like press kit drafts. Owned by the Local Network root account, one space per performer, keyed by the performer space's key. Its members are exactly the performer's current press kit managers, who can all read and write.",
 			"key": "tid",
 			"title": "Local Network backstage",
 			"collections": ["computer.localnetwork.epk.draft"]

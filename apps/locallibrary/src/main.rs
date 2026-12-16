@@ -46,6 +46,7 @@ mod tags_cmd;
 mod tui;
 mod upgrade_cmd;
 mod watch_cmd;
+mod whole_cmd;
 
 use indexmap::IndexMap;
 #[cfg(feature = "tui")]
@@ -87,6 +88,10 @@ rekordbox drive]";
 /// [`jobs_cmd::drive_or_default`]).
 pub const ONE_DRIVE_HELP: &str = "The drive: its mount path, name or id prefix [default: the only mounted \
 rekordbox drive, or the newest drive of the one library plugged in]";
+
+/// [`ONE_DRIVE_HELP`] for an argument that also takes a library's name (so completion offers them).
+pub const ONE_LIBRARY_HELP: &str = "A library's name, or a drive's mount path, name or id prefix [default: the \
+only mounted rekordbox drive, or the newest drive of the one library plugged in]";
 
 /// Where the global flags show in every command's help.
 const GLOBAL: &str = "Global options";
@@ -137,18 +142,22 @@ const AFTER_LONG_HELP: &str = concat!(
 Exit status: 0 done (or nothing to do, or a dry run), 1 error, 2 usage, 3 not applied (declined, or no \
 terminal to ask on and no --yes), 4 problems found (doctor, check, verify, fsck, store verify, plugin try), 5 some of \
 several failed (drives, files), 130 cancelled (Ctrl-C). With --json, results that plan or check say which \
-as \"outcome\", and errors as {\"error\": {kind, message}, \"outcome\"}. Every command that writes prints \
-{schema, plan, report, applied, outcome}."
+as \"outcome\" (a clean check: nothing_to_do), and errors as {\"error\": {kind, reason, fields, actions, message}, \
+\"outcome\"}. Every document has \"schema\"; a list is under \"result\". A read given no drive prints \
+{drive, root, result, error} for each one mounted, even one. Every command that writes prints {schema, plan, \
+report, applied, outcome}."
 );
 
 #[derive(Parser)]
 // bin_name: usage says `locallibrary` like the hints and completions do, not argv[0]'s
 // `locallibrary.exe` on Windows.
-#[command(name = "locallibrary", bin_name = "locallibrary", version, about = "Store, sync, compare, merge and configure rekordbox USB libraries", long_about = None)]
+#[command(name = "locallibrary", bin_name = "locallibrary", version = VERSION, about = "Store, sync, compare, merge and configure rekordbox USB libraries", long_about = None)]
 #[command(after_help = AFTER_HELP, after_long_help = AFTER_LONG_HELP)]
 pub struct Cli {
     /// Store location [default: $LOCALLIBRARY_STORE or the platform data directory]
-    #[arg(long, global = true, env = "LOCALLIBRARY_STORE", value_name = "DIR", help_heading = GLOBAL)]
+    // $LOCALLIBRARY_STORE is read in main, not through clap's `env`, which puts `--store` in every
+    // usage line as if it were required.
+    #[arg(long, global = true, value_name = "DIR", help_heading = GLOBAL)]
     store: Option<PathBuf>,
     /// Machine-readable JSON output (never prompts)
     #[arg(long, global = true, help_heading = GLOBAL)]
@@ -164,7 +173,7 @@ pub struct Cli {
     overwrite_archive: bool,
     /// When to colour the output (NO_COLOR also turns it off). Before the command: `track set
     /// --color` is a track's colour
-    #[arg(long, value_enum, value_name = "WHEN", default_value_t = output::ColorWhen::Auto, help_heading = GLOBAL)]
+    #[arg(long, alias = "colour", value_enum, value_name = "WHEN", default_value_t = output::ColorWhen::Auto, help_heading = GLOBAL)]
     color: output::ColorWhen,
     /// Plain ASCII symbols (v x * -> ...) instead of ✓ ✗ ★ →; the default when the locale isn't UTF-8
     #[arg(long, global = true, help_heading = GLOBAL)]
@@ -243,7 +252,7 @@ locallibrary pull /Volumes/NEW --library Home    # into an existing library")]
         /// Note for this snapshot
         #[arg(long, short)]
         message: Option<String>,
-        /// Name the snapshot, e.g. "before NYE": shown in `library log`, usable as its id, and kept by
+        /// Name the snapshot, e.g. "before NYE": shown in `export log`, usable as its id, and kept by
         /// `store prune`
         #[arg(long)]
         label: Option<String>,
@@ -262,17 +271,25 @@ locallibrary pull /Volumes/NEW --library Home    # into an existing library")]
     /// First run: start your library from your drives, import My Settings, remember your players
     #[command(after_help = jobs_cmd::SETUP_HELP)]
     Setup(jobs_cmd::SetupArgs),
-    /// Take back the last change locallibrary made to a library or drive (again: the one before it)
+    /// Take back the last change locallibrary made to a library or drive (again: the one before
+    /// it), or go back to before any change it kept
     #[command(after_help = UNDO_HELP, after_long_help = UNDO_LONG_HELP)]
     Undo {
-        /// A library's name, or a drive's mount path, name or id prefix [default: the only mounted
-        /// drive with something to undo]
+        /// A change's id from --list (back to before it, taking back the changes since), or a
+        /// library's name or a drive's mount path, name or id prefix (its last change) [default:
+        /// the only mounted drive with something to undo]
+        #[arg(value_name = "ID|DRIVE")]
         drive: Option<String>,
-        /// What can be undone, on every mounted drive (or this one), newest first
+        /// With an ID: the drive it's on, when it isn't found by itself or another holds it too (a
+        /// copy of the drive)
+        #[arg(long = "drive", value_name = "DRIVE", requires = "drive", conflicts_with = "list", add = completion::DriveOnly)]
+        on: Option<String>,
+        /// Every change kept, newest first, each with its id: the mounted drives' (or this one's),
+        /// and art embedded on this computer
         #[arg(long)]
         list: bool,
-        /// Put it back even if the drive changed since, or the backup references audio that is no
-        /// longer on the drive
+        /// Put it back even if the drive changed since, a backup made since is gone, or the backup
+        /// references audio that is no longer on the drive
         #[arg(long)]
         force: bool,
         /// Show what would be put back without changing anything
@@ -301,7 +318,12 @@ locallibrary pull /Volumes/NEW --library Home    # into an existing library")]
     #[command(flatten)]
     DriveManagement(drive_cmd::TopCommand),
     /// The libraries in the store: list them, their snapshot history, write one to a drive, prune it
+    #[command(name = "export")]
     Library(library_cmd::LibraryArgs),
+    /// Your whole library written out (M3U8, CSV, other DJ software's formats) and another
+    /// program's file read in
+    #[command(name = "library")]
+    Whole(whole_cmd::WholeArgs),
     /// What players recorded: sessions (history lists), play counts, writing a session out,
     /// importing one from Beat Link Trigger
     Plays(plays_cmd::PlaysArgs),
@@ -392,8 +414,8 @@ locallibrary pack Home /Volumes/TONIGHT --playlist Friday --transcode --players 
     },
     /// Build OneLibrary (CDJ-3000X, OPUS-QUAD, XDJ-AZ...) from export.pdb, or the reverse
     Convert {
-        #[arg(help = LIBRARY_HELP)]
-        drive: String,
+        #[arg(help = ONE_LIBRARY_HELP)]
+        drive: Option<String>,
         /// Database to build
         #[arg(long, value_enum)]
         to: ConvertArg,
@@ -434,12 +456,6 @@ locallibrary pack Home /Volumes/TONIGHT --playlist Friday --transcode --players 
     },
     /// Save drives into the store as they're plugged in (history lists rekordbox would delete), and keep their group in sync
     Watch(watch_cmd::WatchArgs),
-    /// Write a playlist, folder, history list or the whole library as M3U8, CSV or text, or in a plugin's format (other DJ software's)
-    Export(export_cmd::ExportArgs),
-    /// Read another program's file with a plugin: keys, BPMs, cues and My Tags added to a drive's tracks, plays kept as sessions
-    Import(plugin_cmd::ImportArgs),
-    /// Export a drive's library as rekordbox XML (import it into rekordbox to recover a library)
-    Xml(export_cmd::XmlArgs),
     /// Shell completion: the script to load in bash, zsh, fish, elvish or PowerShell
     Completions(completion::CompletionsArgs),
     /// Man pages for every command
@@ -489,6 +505,7 @@ impl Command {
                 | Command::Track(_)
                 | Command::DriveManagement(_)
                 | Command::Library(_)
+                | Command::Whole(_)
                 | Command::Tags(_)
                 | Command::Cues(_)
                 | Command::Art(_)
@@ -539,20 +556,22 @@ merge, clean, convert, artwork, settings, the player name, the contact file, orp
 backed up: repairs (`drive verify --repair`, `drive fsck --repair`), `drive tidy`'s deletions, firmware files \
 and collected recordings. The plan shows the files and databases that change, how the playlists and tracks change, and \
 the recorded edits that come off the journal (so `edits replay` doesn't make them again). A drive that changed \
-since (a rekordbox export, a sync, history players recorded) is refused unless --force. Older backups: \
-`locallibrary drive restore --backup ID`. Art embedded in files on this computer: `locallibrary art unembed`.";
+since (a rekordbox export, a sync, history players recorded) is refused unless --force. `undo --list` lists \
+every change kept, art embedded in files on this computer included; `undo ID` goes back to before one.";
 
 const UNDO_LONG_HELP: &str = "Backed up first, so they can be undone: playlist, track, My Tag and cue edits, \
 merge, clean, convert, artwork, settings, the player name, the contact file, orphan removal and pack. Not \
 backed up: repairs (`drive verify --repair`, `drive fsck --repair`), `drive tidy`'s deletions, firmware files \
 and collected recordings. The plan shows the files and databases that change, how the playlists and tracks change, and \
 the recorded edits that come off the journal (so `edits replay` doesn't make them again). A drive that changed \
-since (a rekordbox export, a sync, history players recorded) is refused unless --force. Older backups: \
-`locallibrary drive restore --backup ID`. Art embedded in files on this computer: `locallibrary art unembed`.
+since (a rekordbox export, a sync, history players recorded) is refused unless --force. `undo --list` lists \
+every change kept, art embedded in files on this computer included; `undo ID` goes back to before one.
 
 Examples:
-  locallibrary undo Home --dry-run    what taking back the last change would change
-  locallibrary undo --list            what can be undone on every mounted drive";
+  locallibrary undo Home --dry-run                       what taking back the last change would change
+  locallibrary undo --list                               every change kept, newest first, with its id
+  locallibrary undo 20261004T165600.123Z --dry-run       back to before that change, and what else goes
+  locallibrary undo 20261004T165600.123Z --drive /mnt/usb    the same, on that drive";
 
 /// The filter syntax, shown after the help of every command that takes `--filter`; `playlist`,
 /// `track` and `smart` show it after the group's help. A macro, so `concat!` can add to it.
@@ -581,7 +600,7 @@ Examples:
 
 const PROFILE_HELP: &str = "Built from your sets (`locallibrary sets`; until you declare one, the sessions players
 record stand in), each track's rekordbox analysis and tags, and My Settings. The report stays on this computer;
-`profile document` is the part a public profile would show: rounded, without paths, list names or dates, and
+`profile export` is the part a public profile would show: rounded, without paths, list names or dates, and
 naming tracks only when you include `signature`. Choose what it shows with include/exclude, pin, hide, alias,
 headline and precision.
 
@@ -590,7 +609,7 @@ headline and precision.
   locallibrary profile -s tempo,mixing      just those sections
   locallibrary profile include signature    name your most-played tracks
   locallibrary profile hide \"ID - ID\" --exact
-  locallibrary profile document -o profile.json";
+  locallibrary profile export -o profile.json";
 
 const FILTER_HELP: &str = filter_help!();
 
@@ -677,7 +696,7 @@ enum StoreCommand {
         #[arg(value_name = "on|off", value_parser = store_cmd::parse_switch)]
         on: Option<bool>,
     },
-    /// Label a snapshot ("before NYE"): shown in `library log`, usable as its id, kept by `store prune`
+    /// Label a snapshot ("before NYE"): shown in `export log`, usable as its id, kept by `store prune`
     Label {
         /// Snapshot id (prefix) or another label
         snapshot: String,
@@ -876,6 +895,15 @@ enum SettingsCommand {
         #[command(flatten)]
         browser: browser::BrowserArgs,
     },
+    /// Take down the My Settings you published
+    #[cfg(feature = "account")]
+    Unpublish {
+        /// Show what would be taken down without taking it down
+        #[arg(long)]
+        dry_run: bool,
+        #[command(flatten)]
+        browser: browser::BrowserArgs,
+    },
 }
 
 /// `art`: with a drive and no subcommand, its tracks without artwork.
@@ -898,10 +926,10 @@ enum ArtCommand {
         drive: Option<String>,
     },
     /// Set artwork for tracks in a library (image file, or an audio file with embedded art)
-    #[command(after_help = FILTER_HELP)]
+    #[command(after_help = FILTER_HELP, allow_missing_positional = true)]
     Set {
-        #[arg(help = LIBRARY_HELP)]
-        drive: String,
+        #[arg(help = ONE_LIBRARY_HELP)]
+        drive: Option<String>,
         /// An image, or an audio file whose embedded art to use
         image: PathBuf,
         #[command(flatten)]
@@ -920,8 +948,8 @@ enum ArtCommand {
         dry_run: bool,
     },
     /// Embed artwork into audio files in your computer's collection (then "Reload Tag" in rekordbox)
-    #[command(after_help = "A copy of each file as it was is kept in the store first: `art unembed` puts \
-them back (the last 5 embeds are kept).")]
+    #[command(after_help = "A copy of each file as it was is kept in the store first: `art unembed` (or `undo \
+ID`) puts them back (the last 5 embeds are kept).")]
     Embed {
         /// The image to embed
         image: PathBuf,
@@ -932,14 +960,11 @@ them back (the last 5 embeds are kept).")]
         #[arg(long)]
         dry_run: bool,
     },
-    /// Put back the files `art embed` changed, as they were (the latest embed, or --backup)
+    /// Put back the files `art embed` changed, as they were (the latest embed, or --from)
     Unembed {
-        /// Which embed (see --list)
-        #[arg(long)]
-        backup: Option<String>,
-        /// The embeds that can be taken back
-        #[arg(long, conflicts_with = "backup")]
-        list: bool,
+        /// Which embed, by its id (`undo --list` lists them)
+        #[arg(long, value_name = "ID")]
+        from: Option<String>,
         /// Show what would be put back without changing anything
         #[arg(long)]
         dry_run: bool,
@@ -951,10 +976,11 @@ providers`' auto-pick or more is chosen for you; the others are asked about (or 
         filter_help!()
     ))]
     Fetch(plugin_cmd::FetchArgs),
-    /// Save a track's artwork from a drive to a file
-    Get {
-        #[arg(help = LIBRARY_HELP)]
-        drive: String,
+    /// Write a track's artwork from a drive to a file
+    #[command(allow_missing_positional = true)]
+    Export {
+        #[arg(help = ONE_LIBRARY_HELP)]
+        drive: Option<String>,
         /// The track's id
         track: u32,
         /// The file to write
@@ -1002,6 +1028,18 @@ impl SelectArgs {
             paths: self.paths.clone(),
             history: self.history.clone(),
         }
+    }
+
+    /// [`SelectArgs::selector`] of a command that needs some tracks: none given is a usage error
+    /// naming the flags.
+    fn required(&self) -> anyhow::Result<TrackSelector> {
+        let s = self.selector();
+        if s.is_empty() {
+            return Err(jobs_cmd::usage(
+                "say which tracks: --track, --query, --filter, --playlist, --album, --path or --history",
+            ));
+        }
+        Ok(s)
     }
 }
 
@@ -1082,18 +1120,19 @@ fn main() -> ExitCode {
     if let Err(e) = plugins::dev_loaded() {
         return failed(&anyhow::Error::from(e), json_asked());
     }
-    let mut cmd = help::for_this_run();
-    let mut matches = match cmd.try_get_matches_from_mut(std::env::args_os()) {
+    let (cmd, matches) = help::for_this_run();
+    let mut matches = match matches {
         Ok(m) => m,
         Err(e) => return usage_error(help::tidy_suggestions(e, &cmd)),
     };
     // Dropping it takes as long as a tenth of building it, for nothing: the process is ending.
     std::mem::forget(cmd);
     let contributed = plugin_cmd::take(&mut matches);
-    let cli = match Cli::from_arg_matches(&matches) {
+    let mut cli = match Cli::from_arg_matches(&matches) {
         Ok(cli) => cli,
         Err(e) => return usage_error(e),
     };
+    cli.store = cli.store.or_else(|| std::env::var_os("LOCALLIBRARY_STORE").map(PathBuf::from));
     let out = Output { json: cli.json, quiet: cli.quiet, yes: cli.yes, pager: !cli.no_pager };
     output::configure(cli.json, cli.quiet, cli.ascii, cli.color);
     // Piped into `head`, stop quietly rather than fail writing (the player and the sidecar
@@ -1118,12 +1157,19 @@ fn main() -> ExitCode {
             output::diag(format!("the {} plugin is left out: {why}", m.id));
         }
         for m in plugins::dev() {
-            let capabilities: Vec<String> = m.capabilities.iter().map(ToString::to_string).collect();
-            let with = match capabilities.is_empty() {
-                true => "no capabilities".to_string(),
-                false => format!("capabilities {}", capabilities.join(", ")),
-            };
+            let asks_nothing = m.capabilities.is_empty() && m.accounts.is_empty();
+            let with = if asks_nothing { "no capabilities" } else { "these capabilities:" };
             output::diag(format!("the {} plugin isn't one locallibrary ships: it runs as you, with {with}", m.id));
+            for need in m.capabilities.needs() {
+                output::diag(format!("  {} ({})", need.capability, need.reason));
+            }
+            // Each with its reason, as `plugin check` shows them.
+            for need in &m.accounts {
+                output::diag(format!("  {} accounts: {} ({})", need.name, need.scopes.join(", "), need.reason));
+            }
+            for limit in &m.net {
+                output::diag(format!("  at most {} ({})", plugins::rate(limit), limit.reason));
+            }
         }
     }
     #[cfg(target_os = "macos")]
@@ -1134,7 +1180,7 @@ fn main() -> ExitCode {
     }
     let code = run(cli, out, contributed);
     // Plugins started for the command stop with it.
-    if let Ok(plugins) = plugins::host() {
+    if let Some(plugins) = plugins::checked() {
         plugins.shutdown();
     }
     pager::finish();
@@ -1190,28 +1236,41 @@ fn answered_directly() -> bool {
     }
 }
 
+/// The version, with the commit it was built from when that's known (see build.rs).
+const VERSION: &str = env!("LOCALLIBRARY_VERSION");
+
 /// What `--version` prints, as clap words it.
 fn version_line() -> String {
-    format!("locallibrary {}\n", env!("CARGO_PKG_VERSION"))
+    format!("locallibrary {VERSION}\n")
+}
+
+/// What `--json --version` prints: the version, the commit (`null` when it isn't known), the
+/// shapes `--json` prints (`schema`) and the sidecar's `protocol`.
+fn version_json() -> serde_json::Value {
+    let commit = Some(env!("LOCALLIBRARY_COMMIT")).filter(|c| !c.is_empty());
+    output::with_schema(serde_json::json!({
+        "version": env!("CARGO_PKG_VERSION"),
+        "commit": commit,
+        "protocol": rpc::PROTOCOL,
+    }))
 }
 
 /// An error under `--json`: `kind` as the sidecar's `error.data.kind`, with what the error is
 /// about and what would resolve it, as the sidecar's `error.data`.
 fn print_error(kind: &str, detail: locallibrary::error::Detail, message: &str) {
-    let error = serde_json::json!({
-        "kind": kind,
-        "reason": detail.reason,
-        "fields": detail.fields,
-        "actions": detail.actions,
-        "message": message,
-    });
+    let error = output::error_json(kind, detail, message);
     let outcome = if kind == "cancelled" { "cancelled" } else { "error" };
     output::print_json(serde_json::json!({ "error": error, "outcome": outcome }));
 }
 
 /// A command line that can't be read: clap's message and exit status 2, or under `--json` the
-/// error as every other one prints (kind `usage`). Help and `--version` go out as they are.
+/// error as every other one prints (kind `usage`). Help goes out as it is, and `--version` too
+/// but under `--json`.
 fn usage_error(e: clap::Error) -> ExitCode {
+    if e.kind() == clap::error::ErrorKind::DisplayVersion && json_asked() {
+        output::print_json(version_json());
+        return ExitCode::SUCCESS;
+    }
     if !e.use_stderr() || !json_asked() {
         e.exit();
     }
@@ -1220,7 +1279,8 @@ fn usage_error(e: clap::Error) -> ExitCode {
 }
 
 /// What kind of error, as the sidecar names them (`not_found`, `conflict`, `stale_plan`...): a
-/// library error's own kind (`usage` when it's which drive or library is meant), `io` for a file
+/// library error's own kind (`usage` when it's which drive or library is meant, or text that
+/// can't be read), `io` for a file
 /// this command read or wrote, else `invalid` (the command line asked for something that can't
 /// be done).
 fn error_kind(e: &anyhow::Error) -> &'static str {
@@ -1228,12 +1288,11 @@ fn error_kind(e: &anyhow::Error) -> &'static str {
         return "usage";
     }
     if let Some(e) = e.chain().find_map(|c| c.downcast_ref::<locallibrary::Error>()) {
-        // Which drive or library was meant is for the command line to say.
-        let choose = matches!(
-            e.reason(),
-            Some(locallibrary::error::Reason::ChooseDrive | locallibrary::error::Reason::ChooseLibrary)
-        );
-        return if choose { "usage" } else { e.code() };
+        // Which drive or library was meant, and text that can't be read (a filter, a sort order),
+        // are the command line's to fix.
+        use locallibrary::error::Reason;
+        let usage = matches!(e.reason(), Some(Reason::ChooseDrive | Reason::ChooseLibrary | Reason::Syntax));
+        return if usage { "usage" } else { e.code() };
     }
     if e.chain().any(|c| c.is::<std::io::Error>()) { "io" } else { "invalid" }
 }
@@ -1342,7 +1401,8 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
                 api::tracks_query_with(api::LibraryCache::none(), &req, Some(fields.source()))
             })?;
             out.page();
-            // Several drives' TSV or CSV is one listing, for the program reading it.
+            // Every mounted drive's TSV or CSV (even one's) is one listing with a drive column, for the
+            // program reading it.
             if let (each_drive::Reads::Each(each), render::TableFormat::Tsv | render::TableFormat::Csv, false) =
                 (&reads, a.format, out.json)
             {
@@ -1351,10 +1411,10 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
             }
             return Ok(reads.emit_headed(out, |p| render::tracks(p, &a.columns, a.format)).exit());
         }
-        Command::Playlist(a) => return edit_cmd::playlist(a, out, &ctx),
+        Command::Playlist(a) => return edit_cmd::playlist(a, &cli.store, out, &ctx),
         Command::Track(a) => return edit_cmd::track(a, &cli.store, out, &ctx),
         Command::Smart(a) => return edit_cmd::smart(a, &cli.store, out, &ctx),
-        Command::Edits(a) => return edit_cmd::edits(a, out, &ctx),
+        Command::Edits(a) => return edit_cmd::edits(a, &cli.store, out, &ctx),
         Command::Pack {
             source,
             target,
@@ -1441,6 +1501,7 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
                 ConvertArg::Onelibrary => locallibrary::convert::Target::OneLibrary,
                 ConvertArg::DeviceLibrary => locallibrary::convert::Target::DeviceLibrary,
             };
+            let drive = jobs_cmd::drive_or_default(drive, &cli.store, "convert")?;
             let req = api::ConvertRequest { drive, options: locallibrary::convert::ConvertOptions { to, replace } };
             let plan = api::convert_plan(&req, &ctx)?;
             if plan.noop {
@@ -1456,7 +1517,7 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
             let report = plan.apply(None, &ctx)?;
             return Ok(out.applied(&plan, &report, Outcome::Applied, || render::convert_report(&report, &req.drive)));
         }
-        Command::Tags(args) => return tags_cmd::run(args, out, &ctx),
+        Command::Tags(args) => return tags_cmd::run(args, &cli.store, out, &ctx),
         Command::Pull { drive, library, new_library, message, label, force } => match drive {
             Some(drive) if !matches!(api::library_clones(&drive), Ok(Some(_))) => {
                 let req = api::PullRequest { drive, library, new_library, message, label, force };
@@ -1476,6 +1537,7 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
             }
         },
         Command::Library(a) => return library_cmd::run(a, &cli.store, out, &ctx),
+        Command::Whole(a) => return whole_cmd::run(a, &cli.store, out, &ctx),
         Command::Store { command } => {
             // Reads about the store, and changes to what it holds already, never make one.
             let existing = || diff_cmd::store_to_read(&cli.store);
@@ -1558,7 +1620,7 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
                 StoreCommand::Verify => {
                     let r = existing()?.verify(&ctx)?;
                     let bad = !r.corrupt.is_empty() || !r.missing.is_empty() || !r.damaged_snapshots.is_empty();
-                    let outcome = if bad { Outcome::Problems } else { Outcome::Applied };
+                    let outcome = Outcome::checked(bad);
                     return Ok(out.report(&r, outcome, |r| {
                         if !bad {
                             output::ok(format!("{} objects verified", r.checked));
@@ -1579,23 +1641,21 @@ fn run(cli: Cli, out: Output, contributed: Option<plugin_cmd::Contributed>) -> R
         }
         Command::Settings(a) => return settings(a, &cli.store, out, &ctx),
         Command::Art(a) => return art(a, &cli.store, out, &ctx),
-        Command::Cues(args) => return cues_cmd::run(args, out, &ctx),
+        Command::Cues(args) => return cues_cmd::run(args, &cli.store, out, &ctx),
         Command::Undo { drive, list: true, .. } => {
-            let store = diff_cmd::existing_store(&cli.store)?;
+            // One drive's list holds no art, so it needs no store.
+            let store = drive.is_none().then(|| restore_cmd::readable_store(&cli.store)).flatten();
             let list = api::undo_list(store.as_ref(), &api::UndoListRequest { drive })?;
             out.emit(&list, restore_cmd::undo_list);
         }
-        Command::Undo { drive, list: false, force, dry_run } => {
-            return restore_cmd::undo(api::UndoRequest { drive, backup: None, force }, dry_run, out, &ctx);
+        Command::Undo { drive, on, list: false, force, dry_run } => {
+            return restore_cmd::undo_given(drive, on, force, dry_run, &cli.store, out, &ctx);
         }
-        Command::Xml(args) => return export_cmd::xml(args, &cli.store, out, &ctx),
         Command::Doctor(args) => return doctor_cmd::run(args, &cli.store, out, &ctx),
         Command::Plays(a) => return plays_cmd::run(a, &cli.store, out, &ctx),
         Command::Sets(a) => return sets_cmd::run(a, &cli.store, out, &ctx),
         Command::Login(args) => return account_cmd::run(args, &cli.store, out, &ctx),
         Command::Profile(args) => return profile_cmd::run(args, &cli.store, out, &ctx),
-        Command::Export(args) => return export_cmd::run(args, &cli.store, out, &ctx),
-        Command::Import(args) => return plugin_cmd::import(args, &cli.store, out, &ctx),
         Command::Diff(args) => return diff_cmd::run(args, &cli.store, out, &ctx),
         Command::Collection(args) => return collection_cmd::run(args, &cli.store, out, &ctx),
         Command::Check(args) => return check_cmd::run(args, &cli.store, out, &ctx),
@@ -1927,6 +1987,10 @@ fn settings(args: SettingsArgs, store_path: &Option<PathBuf>, out: Output, ctx: 
             return publish_cmd::settings_publish(store_path, dry_run, browser, out, ctx);
         }
         #[cfg(feature = "account")]
+        SettingsCommand::Unpublish { dry_run, browser } => {
+            return publish_cmd::settings_unpublish(store_path, dry_run, browser, out, ctx);
+        }
+        #[cfg(feature = "account")]
         SettingsCommand::Import { from_handle, from_account, replace, dry_run, .. }
             if from_account || from_handle.is_some() =>
         {
@@ -2020,7 +2084,8 @@ fn art(args: ArtArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) 
             return Ok(outcome.exit());
         }
         ArtCommand::Set { drive, image, select, dry_run } => {
-            let req = api::SetArtwork { drive, image, tracks: select.selector() };
+            let drive = jobs_cmd::drive_or_default(drive, store_path, "set artwork on")?;
+            let req = api::SetArtwork { drive, image, tracks: select.required()? };
             return edit_cmd::confirm_and_apply(&req.drive, api::artwork_set_plan(&req, ctx)?, dry_run, out, ctx);
         }
         ArtCommand::Auto { drive, dry_run } => {
@@ -2093,45 +2158,15 @@ fn art(args: ArtArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>) 
                 }
                 output::ok(format!("embedded into {} file(s)", r.embedded.len()));
                 if let Some(b) = &r.backup {
-                    crate::output::hint(format!("`locallibrary art unembed --backup {b}` puts them back"));
+                    crate::output::hint(format!("`locallibrary undo {b}` puts them back"));
                 }
             }));
         }
-        ArtCommand::Unembed { backup, list: true, .. } => {
-            let _ = backup;
-            let list = diff_cmd::read_or_empty(store_path, locallibrary::artwork::embed_backups)?;
-            out.emit(&list, |l| {
-                if l.is_empty() {
-                    say!("nothing to take back");
-                }
-                for b in l {
-                    say!("{}  {} file(s)  {}", b.id, b.files.len(), output::dim(b.image.display()));
-                }
-            });
+        ArtCommand::Unembed { from, dry_run } => {
+            return restore_cmd::unembed(api::UnembedRequest { backup: from }, store_path, dry_run, out, ctx);
         }
-        ArtCommand::Unembed { backup, list: false, dry_run } => {
-            let store = diff_cmd::store_to_read(store_path)?;
-            let plan = api::artwork_unembed_plan(&store, &api::UnembedRequest { backup })?;
-            if !out.json {
-                output::summary(&plan.summary, &plan.warnings);
-            }
-            if plan.noop {
-                return Ok(out.not_applied(&plan, Outcome::NothingToDo));
-            }
-            if let Some(o) = out.decide(dry_run, "Put them back?") {
-                return Ok(out.not_applied(&plan, o));
-            }
-            let r = plan.apply(Some(&store), ctx)?;
-            let outcome = if r.skipped.is_empty() { Outcome::Applied } else { Outcome::Partial };
-            return Ok(out.applied(&plan, &r, outcome, || {
-                for s in &r.skipped {
-                    output::warn(format!("{}: {}", s.path, s.reason));
-                }
-                output::ok(format!("put back {} file(s)", r.restored.len()));
-            }));
-        }
-        ArtCommand::Get { drive, track, output: path, replace } => {
-            let d = api::resolve_drive(&drive)?;
+        ArtCommand::Export { drive, track, output: path, replace } => {
+            let d = api::resolve_drive(&jobs_cmd::drive_or_default(drive, store_path, "export artwork from")?)?;
             let lib = d.library()?;
             let bytes =
                 locallibrary::artwork::read_from_drive(&d, &lib, track)?.context("that track has no artwork")?;

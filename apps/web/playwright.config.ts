@@ -36,7 +36,7 @@ export default defineConfig({
 	],
 	webServer: {
 		command: 'tsx scripts/dev-network.ts --app',
-		// Ready once HappyView has the demo records, which it reads after the app boots. Before that a page would show
+		// Ready once HappyView has the demo records and the app answers. Before that a page would show
 		// them missing, and the app and the browser each keep that answer for a minute (LOC-1372).
 		wait: { stdout: /HappyView has the demo DJ records/ },
 		timeout: 180_000,
@@ -52,6 +52,7 @@ export default defineConfig({
 			DEV_DB_PATH: 'data/e2e.db',
 			DEV_ENV_FILE: '',
 			GEOCODER: 'none',
+			PHOTON_URL: 'none',
 			ACTOR_SEARCH: 'none',
 			// The bug report tests post to the stand-in userinput.app space, which is rolled out behind this flag.
 			FLAG_OVERRIDES: 'userinputReports=on',

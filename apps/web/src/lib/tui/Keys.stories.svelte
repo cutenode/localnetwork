@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { drawn } from './play.ts';
 	import TuiStory from './TuiStory.svelte';
 
@@ -66,3 +66,7 @@
 <Story name="An unreadable keybinds.json, 80 wide" args={{ id: 'keys/file-unreadable-narrow' }} play={drawn("keybinds.json can't be read")} />
 
 <Story name="An unreadable keybinds.json, 160 wide" args={{ id: 'keys/file-unreadable-wide' }} play={drawn("keybinds.json can't be read")} />
+
+<Story name="A Mac terminal without cmd or option, 80 wide" args={{ id: 'keys/mac-terminal-narrow' }} play={drawn('mod is ctrl')} />
+
+<Story name="A Mac terminal without cmd or option, 160 wide" args={{ id: 'keys/mac-terminal-wide' }} play={drawn('mod is ctrl')} />

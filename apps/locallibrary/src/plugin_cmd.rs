@@ -2,7 +2,7 @@
 //! analyzer each field role is read from, which checks run and when a provider's candidate is chosen for the user,
 //! and whether a plugin it doesn't ship would run (`plugin try`);
 //! `analyze`, running their analyzers on a drive's tracks; `art fetch` and `track fetch`, what
-//! their providers find; `import`, what their importers read; their panels under `track show`'s
+//! their providers find; `library import`, what their importers read; their panels under `track show`'s
 //! details; and the commands and operations they add to the command line (`locallibrary <plugin>
 //! <name>`, or the place a manifest gives one, `playlist import`), whose flags come from their
 //! params' JSON Schemas.
@@ -166,7 +166,7 @@ Examples:
 Writing one: https://github.com/cutenode/localnetwork/blob/main/apps/locallibrary/docs/plugins.md#writing-one"
     )]
     Try {
-        /// The plugin's manifest (locallibrary-plugin.toml)
+        /// The plugin's manifest (locallibrary-plugin.json)
         manifest: PathBuf,
         /// The program to run it with, as --dev-plugin takes it (an account plugin has none)
         program: Option<OsString>,

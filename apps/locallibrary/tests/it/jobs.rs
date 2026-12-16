@@ -90,7 +90,7 @@ fn refresh_puts_back_what_rekordbox_exported_over() {
     assert!(err.contains("`locallibrary setup`"), "{err}");
     let (v, code) = env.json(&["pull"]);
     assert_eq!(code, 0, "{v}");
-    assert_eq!((&v["schema"], &v["plan"], &v["outcome"]), (&json!(1), &json!(null), &json!("applied")), "{v}");
+    assert_eq!((&v["schema"], &v["plan"], &v["outcome"]), (&json!(2), &json!(null), &json!("applied")), "{v}");
     assert!(v["report"]["steps"][0]["done"][0].as_str().unwrap().starts_with("saved Main in a new library"), "{v}");
     let (_, err, _) = env.run(&["drive", "ls"]);
     assert!(!err.contains("setup"), "{err}");
@@ -170,11 +170,10 @@ fn refresh_puts_back_what_rekordbox_exported_over() {
 }
 
 /// The commands that, given no drive, read every mounted one.
-const READS: [&[&str]; 11] = [
+const READS: [&[&str]; 10] = [
     &["drive", "info"],
     &["tracks"],
     &["playlist", "ls"],
-    &["drive", "backups"],
     &["doctor"],
     &["drive", "space"],
     &["settings", "show"],
@@ -195,7 +194,7 @@ fn a_read_given_no_drive_reads_every_mounted_drive() {
     for args in READS {
         let (v, code) = env.json(args);
         assert!(code == 0 || code == 4, "{args:?}: {code}\n{v}");
-        let reads = v.as_array().unwrap_or_else(|| panic!("{args:?}: {v}"));
+        let reads = v["result"].as_array().unwrap_or_else(|| panic!("{args:?}: {v}"));
         let drives: Vec<(&Value, &Value)> = reads.iter().map(|r| (&r["drive"], &r["root"])).collect();
         let roots = [&a, &b].map(|d| json!(dunce_canonicalize(d)));
         assert_eq!(drives, [(&json!("A"), &roots[0]), (&json!("B"), &roots[1])], "{args:?}");
@@ -227,8 +226,8 @@ fn a_read_given_no_drive_reads_every_mounted_drive() {
     assert!(out.contains("A  ") && out.contains("track(s)") && !out.contains("B  "), "{out}");
     let (v, code) = env.json(&["playlist", "ls"]);
     assert_eq!(code, 5, "{v}");
-    assert!(v[0]["error"].is_null() && v[0]["result"].is_array(), "{v}");
-    assert!(v[1]["result"].is_null() && v[1]["error"]["kind"].is_string(), "{v}");
+    assert!(v["result"][0]["error"].is_null() && v["result"][0]["result"].is_array(), "{v}");
+    assert!(v["result"][1]["result"].is_null() && v["result"][1]["error"]["kind"].is_string(), "{v}");
 }
 
 #[test]
@@ -251,7 +250,7 @@ fn art_auto_given_no_drive_fills_in_every_mounted_drive() {
     assert_eq!(code, 0, "{out}\n{err}");
     assert_eq!(out.matches("artwork set on 2 track(s)").count(), 2, "{out}");
     let (v, _) = env.json(&["art", "missing"]);
-    assert!(v.as_array().unwrap().iter().all(|r| r["result"] == json!([])), "{v}");
+    assert!(v["result"].as_array().unwrap().iter().all(|r| r["result"] == json!([])), "{v}");
 }
 
 #[test]
@@ -262,15 +261,15 @@ fn which_drive_a_command_means() {
     // Two drives, neither in a library: a read takes both (see
     // `a_read_given_no_drive_reads_every_mounted_drive`), a write says which.
     let xml = env.root.join("rekordbox.xml");
-    let (_, err, code) = env.run(&["xml", "-o", path(&xml)]);
+    let (_, err, code) = env.run(&["library", "export", "--format", "rekordbox", "-o", path(&xml)]);
     assert_eq!(code, 2, "{err}");
     assert!(err.contains("say which drive to export"), "{err}");
     for d in [&a, &b] {
         assert!(err.contains(&dunce_canonicalize(d).display().to_string()), "{err}");
     }
-    let (v, code) = env.json(&["xml", "-o", path(&xml)]);
+    let (v, code) = env.json(&["library", "export", "--format", "rekordbox", "-o", path(&xml)]);
     assert_eq!((code, &v["error"]["kind"], &v["outcome"]), (2, &json!("usage"), &json!("error")), "{v}");
-    assert_eq!(v["schema"], json!(1), "{v}");
+    assert_eq!(v["schema"], json!(2), "{v}");
     let (v, code) = env.json(&["drive", "info", "A"]);
     assert_eq!((code, &v["volume_name"]), (0, &json!("A")));
     let (_, err, code) = env.run(&["pull"]);
@@ -445,10 +444,11 @@ fn setup_names_drives_and_starts_the_library() {
     }
     assert!(out.contains("You're set up"), "{out}");
     assert!(out.contains("locallibrary refresh"), "{out}");
-    let (libs, _) = env.json(&["library", "ls"]);
-    assert_eq!(libs[0]["name"], "Home", "{libs}");
+    let (libs, _) = env.json(&["export", "ls"]);
+    assert_eq!(libs["result"][0]["name"], "Home", "{libs}");
     let (drives, _) = env.json(&["drive", "ls", "--known"]);
-    let role = |name: &str| drives.as_array().unwrap().iter().find(|d| d["name"] == name).map(|d| d["role"].clone());
+    let role =
+        |name: &str| drives["result"].as_array().unwrap().iter().find(|d| d["name"] == name).map(|d| d["role"].clone());
     assert_eq!(role("Main"), Some(json!("primary")), "{drives}");
     assert_eq!(role("Backup"), Some(json!("set")), "{drives}");
     let (players, _) = env.json(&["players"]);
@@ -578,8 +578,8 @@ fn setup_takes_the_drives_named_and_joins_their_library() {
     assert!(out.contains("the library it's in already"), "{out}");
     assert!(out.contains("left out FRIEND, a drive of library \"Theirs\""), "{out}");
     let libraries = || {
-        let (libs, _) = env.json(&["library", "ls"]);
-        libs.as_array().unwrap().iter().map(|l| (l["name"].clone(), l["drives"].clone())).collect::<Vec<_>>()
+        let (libs, _) = env.json(&["export", "ls"]);
+        libs["result"].as_array().unwrap().iter().map(|l| (l["name"].clone(), l["drives"].clone())).collect::<Vec<_>>()
     };
     let both = vec![(json!("Home"), json!(["REKORDBOX"])), (json!("Theirs"), json!(["FRIEND"]))];
     assert_eq!(libraries(), both);
@@ -596,7 +596,8 @@ fn setup_takes_the_drives_named_and_joins_their_library() {
     let (out, err, code) = env.run(&["--yes", "setup", path(&zed), "REKORDBOX", "--library", "Mine", "--no-settings"]);
     assert_eq!(code, 0, "{out}\n{err}");
     let (drives, _) = env.json(&["drive", "ls", "--known"]);
-    let role = |name: &str| drives.as_array().unwrap().iter().find(|d| d["name"] == name).map(|d| d["role"].clone());
+    let role =
+        |name: &str| drives["result"].as_array().unwrap().iter().find(|d| d["name"] == name).map(|d| d["role"].clone());
     assert_eq!((role("ZED"), role("REKORDBOX")), (Some(json!("primary")), Some(json!("backup"))), "{drives}");
 }
 
