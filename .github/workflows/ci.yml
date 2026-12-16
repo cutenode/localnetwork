@@ -17,7 +17,7 @@ name: CI
 # policies, spelling and links, on the commit that goes on main; its pull requests passed the rest on Linux. A push to main runs only what main's runs keep for pull requests to use: the
 # web app's and localtoolbox's coverage and sizes to compare with, the Rust and Docker caches when
 # what they're keyed on changed, and CodeQL's analysis, plus HappyView's deploy when what it sends changed,
-# then deletes the caches those replaced.
+# then deletes the caches those replaced and fast-forwards the production branch Railway deploys.
 # Its commit is the merge queue group's, which already passed.
 on:
   push:
@@ -1356,3 +1356,42 @@ jobs:
         run: |
           echo "::error title=Draft::Nothing ran because the pull request was a draft. Marking it ready for review starts a new run; if none started, use \"Re-run all jobs\" (re-running failed jobs alone reuses the draft's result)."
           exit 1
+
+  # On a push to main that passed, after HappyView's deploy in the web job, fast-forwards the
+  # production branch to it, and Railway deploys that branch (.railway/railway.ts). Railway's "wait
+  # for CI" waits on every check suite on a commit, scheduled runs' too, so a failed weekly run on
+  # main's head used to skip the deploy (LOC-1502). "CI passed" is skipped when nothing failed, and a
+  # run a newer push cancelled moves nothing, whatever "CI passed" ended as. Only the
+  # production-branch environment's deploy key can move the branch, and that environment takes jobs
+  # from main only (tools/production-branch.sh sets both up).
+  production:
+    needs: [changes, passed]
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.passed.result == 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: production-branch
+    permissions:
+      contents: read
+    steps:
+      # The deploy key stays configured for the push below.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ssh-key: ${{ secrets.PRODUCTION_DEPLOY_KEY }}
+          persist-credentials: true
+          sparse-checkout: .railway
+      # tools/policy/production-job.test.ts runs this step against stand-ins for gh and git.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          state=$(gh api "repos/$GH_REPO/compare/production...$SHA" --jq .status)
+          case $state in
+            ahead) git push origin "$SHA:refs/heads/production" ;;
+            # A rerun of an older run: production already has this commit.
+            identical | behind) echo "::notice::production already contains $SHA" ;;
+            *)
+              echo "::error::production has commits main doesn't ($state), so it can't fast-forward to $SHA"
+              exit 1
+              ;;
+          esac
