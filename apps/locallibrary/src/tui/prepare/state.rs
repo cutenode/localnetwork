@@ -9,6 +9,7 @@ use ratatui::text::Span;
 use super::super::app::App;
 use super::super::icons;
 use super::super::theme::{self, dim, faint, fg, text};
+use super::super::tonight::{Lane, Syncing};
 use super::super::ui::{shown_time, standing};
 
 pub fn none(_: &App, _: &Path) -> Vec<Span<'static>> {
@@ -24,7 +25,7 @@ fn unread(app: &App) -> Option<Vec<Span<'static>>> {
     }
 }
 
-/// The drives the steps act on: the open one and its library's others plugged in.
+/// The drives going tonight, which Check and Eject take (see `tui::tonight`).
 pub fn drives(app: &App, root: &Path) -> Vec<Span<'static>> {
     let names: Vec<String> = app.group_of(root).iter().map(|r| app.drive_label(r)).collect();
     vec![Span::styled(names.join(", "), text())]
@@ -50,12 +51,18 @@ pub fn save(app: &App, root: &Path) -> Vec<Span<'static>> {
     out
 }
 
-/// Whether the library's drives plugged in hold the same.
+/// Where a sync stands (planned while away, or failed), else whether the library's drives plugged
+/// in hold the same.
 pub fn sync(app: &App, root: &Path) -> Vec<Span<'static>> {
+    match app.syncing {
+        Syncing::Ready(_) => return vec![Span::styled("plan ready", text())],
+        Syncing::Failed => return marked(icons::CROSS.get(), "failed", theme::current().critical),
+        _ => {}
+    }
     if let Some(unread) = unread(app) {
         return unread;
     }
-    if app.group_of(root).len() < 2 {
+    if app.tonight(root).iter().filter(|t| t.lane == Lane::Clone).count() < 2 {
         return vec![Span::styled(format!("only {} plugged in", app.drive_label(root)), faint())];
     }
     let id = app.drives.iter().find(|d| d.root == root).and_then(|d| app.library_id(d));
@@ -89,9 +96,9 @@ pub fn check(app: &App, root: &Path) -> Vec<Span<'static>> {
     out
 }
 
-/// Whether the drives Eject takes (the open one and its library's others plugged in) are ready to
-/// go, as `locallibrary prep` ejects only after a check that passed: a check of every one of them,
-/// with no problems, against the player models. It still ejects either way, after asking.
+/// Whether the drives Eject takes (tonight's) are ready to go, as `locallibrary prep` ejects only
+/// after a check that passed: a check of every one of them, with no problems, against the player
+/// models. It still ejects either way, after asking.
 pub fn eject(app: &App, root: &Path) -> Vec<Span<'static>> {
     let group = app.group_of(root);
     let checked = app.checked.as_ref().filter(|c| group.iter().all(|g| c.drives.contains(g)));

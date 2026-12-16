@@ -41,9 +41,9 @@ export async function sampleNight(example: PerformerResult, points: Pick<CityPoi
 
 	if (!genre) return null;
 
-	const point = basics.location && (await points.pointOf(basics.location));
+	const point = await points.pointOf(basics.location);
 	const location = point ? { lat: point.latE6 / 1e6, lng: point.lngE6 / 1e6 } : undefined;
-	const place = basics.location ? placeLabel({ location: basics.location }) : '';
+	const place = placeLabel(basics.location);
 	const criteria: MatchCriteria = { genres: [genre], location, radiusKm: 50 };
 
 	// The same search on /match, so the full shortlist is a click away.

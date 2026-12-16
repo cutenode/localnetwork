@@ -80,6 +80,11 @@ test_passed_misses_a_job if {
 	".github/workflows/site-ci.yml: the passed job should need \"verify\"" in workflows.deny with input as with_ci(broken)
 }
 
+test_job_after_passed if {
+	after := json.patch(ci, [{"op": "add", "path": "/jobs/deploy", "value": {"needs": ["changes", "passed"]}}])
+	not ".github/workflows/site-ci.yml: the passed job should need \"deploy\"" in workflows.deny with input as with_ci(after)
+}
+
 test_report_and_semver_stay_outside_passed if {
 	extra := json.patch(ci, [
 		{"op": "add", "path": "/jobs/report", "value": {"needs": ["changes"], "runs-on": "ubuntu-latest"}},

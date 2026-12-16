@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { isValidLatLng, toE6 } from '#lib/geo.ts';
 import { COLLECTION } from '#lib/nsid.ts';
-import type { Place } from '#lib/places.ts';
+import { addressOf, type Place } from '#lib/places.ts';
+import type { RecordLocation } from '#lib/types.ts';
 import { isValidRecord, validateRecord } from '../atproto/lexicons';
 import { xrpcErrorName } from '../atproto/repo-client';
 import type { Core } from '../core';
@@ -30,7 +31,7 @@ export function cityKey({ locality, region, country }: CityAddress): string {
 	return createHash('sha256').update(parts.join('\n')).digest('hex').slice(0, 32);
 }
 
-const addressOf = ({ city, region, country }: Pick<Place, 'city' | 'region' | 'country'>): CityAddress => ({
+const placeAddress = ({ city, region, country }: Pick<Place, 'city' | 'region' | 'country'>): CityAddress => ({
 	locality: city,
 	...(region && { region }),
 	country
@@ -41,7 +42,7 @@ const addressOf = ({ city, region, country }: Pick<Place, 'city' | 'region' | 'c
  * neither gets one.
  */
 function unambiguous(places: Place[]): Place[] {
-	const keys = places.map((place) => cityKey(addressOf(place)));
+	const keys = places.map((place) => cityKey(placeAddress(place)));
 
 	return places.filter((place, index) => place.region || keys.indexOf(keys[index]) === keys.lastIndexOf(keys[index]));
 }
@@ -58,11 +59,16 @@ export class CityPoints {
 	) {}
 
 	/**
-	 * The point of the city `place` names, matched on its exact name, region and country (ASCII case aside), as the
-	 * directory measures distances. Null when no search has found that city yet.
+	 * The point of the city a record's `location` names, matched on its exact locality, region and country (ASCII case
+	 * aside), as the directory measures distances. Null when it isn't an address with a locality, or no search has
+	 * found that city yet.
 	 */
-	async pointOf(place: Pick<Place, 'city' | 'region' | 'country'>): Promise<CityPoint | null> {
-		const found = await this.repos.getRecord(this.core.rootDid, COLLECTION.city, cityKey(addressOf(place)));
+	async pointOf(location: RecordLocation | undefined): Promise<CityPoint | null> {
+		const address = addressOf(location);
+
+		if (!address?.locality) return null;
+		const key = cityKey({ ...address, locality: address.locality });
+		const found = await this.repos.getRecord(this.core.rootDid, COLLECTION.city, key);
 
 		if (!found || !isValidRecord<PointRecord>(COLLECTION.city, found.value)) return null;
 		const [lat, lng] = [Number(found.value.geo.latitude), Number(found.value.geo.longitude)];
@@ -85,7 +91,7 @@ export class CityPoints {
 			let written = 0;
 
 			for (const place of found) {
-				const address = addressOf(place);
+				const address = placeAddress(place);
 
 				const record = validateRecord(COLLECTION.city, {
 					address,

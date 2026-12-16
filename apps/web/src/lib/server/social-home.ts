@@ -2,6 +2,7 @@ import type { Cookies } from '@sveltejs/kit';
 import { chartFilters } from '#lib/supports.ts';
 import type { HomeArea } from '#lib/home-events.ts';
 import { performerSummary } from '#lib/performers.ts';
+import { addressOf } from '#lib/places.ts';
 import type { ShowView, SupportedTrack, Viewer } from '#lib/types.ts';
 import type { App } from './app';
 import { unlessOffline } from './happyview/offline';
@@ -30,13 +31,12 @@ export const networkShows = ({ app, log }: Locals, did: string) =>
 async function homeCity({ app, log }: Locals, did: string): Promise<ShowsPlace | null> {
 	try {
 		const location = (await app.profiles.get(did))?.record.basics.location;
-
-		if (!location) return null;
 		const point = await app.points.pointOf(location);
+		const city = addressOf(location)?.locality;
 
-		if (!point) return null;
+		if (!point || !city) return null;
 
-		return { place: location.city, lat: point.latE6 / 1e6, lng: point.lngE6 / 1e6, radiusKm: HOME_RADIUS_KM };
+		return { place: city, lat: point.latE6 / 1e6, lng: point.lngE6 / 1e6, radiusKm: HOME_RADIUS_KM };
 	} catch (error) {
 		log.warn("couldn't read the viewer's home city", { err: error });
 

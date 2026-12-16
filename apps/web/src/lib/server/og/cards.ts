@@ -2,6 +2,7 @@ import pTimeout from 'p-timeout';
 import sharp from 'sharp';
 import type { PerformerCardProps } from '#lib/og/cards/PerformerCard.svelte';
 import { ink, SCALE } from '#lib/og/style.ts';
+import { addressOf } from '#lib/places.ts';
 import type { Core } from '../core';
 import { AVATAR_MAX_BYTES, AVATAR_TYPES } from '../images';
 import type { Logger } from '../logger';
@@ -99,7 +100,7 @@ export const performerCard = (
 ): PerformerCardProps => ({
 	name,
 	kind,
-	city: basics.location?.city ?? '',
+	city: addressOf(basics.location)?.locality ?? '',
 	genres: (performer.genres ?? []).slice(0, 4),
 	avatar
 });

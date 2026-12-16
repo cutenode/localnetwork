@@ -1,4 +1,5 @@
 <script module lang="ts">
+	import { ADDRESS } from '#lib/places.ts';
 	import { defineMeta } from '@storybook/sveltekit';
 	import { collect, type OnboardingData, STEPS } from '#lib/onboarding/checklist.ts';
 	import { flagsOff } from '#lib/testing/flags.ts';
@@ -26,7 +27,7 @@
 				name: 'Pat',
 				bio: 'Warehouse techno, Berlin.',
 				avatar: { $type: 'blob', ref: { $link: 'bafy' }, mimeType: 'image/png', size: 1 },
-				location: { city: 'Berlin', country: 'DE' },
+				location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' },
 				links: [{ kind: 'website', url: 'https://pat.test' }]
 			},
 			performer: {},

@@ -2,6 +2,7 @@ import { type DjSet, setName, setPlace } from '#lib/dj.ts';
 import { formatShowDate, placeLabel, pluralize, profileHref, setHref } from '#lib/format.ts';
 import { type PageImage, type PageMeta, SITE_NAME } from '#lib/meta.ts';
 import { SERVED } from '#lib/og/style.ts';
+import { addressOf } from '#lib/places.ts';
 import { bareMbid } from '#lib/supports.ts';
 import type { AccountView, PerformerTeam, ProfileView } from '#lib/types.ts';
 import { type PageRecords, recordTags } from './meta-records';
@@ -72,7 +73,7 @@ const pictureOf = (name: string, avatarUrl: string | null) =>
 function performerAlt({ name, kind, basics }: ShownPerformer): string {
 	// An initialism (DJ) keeps its capitals.
 	const noun = /^[A-Z]{2}/.test(kind) ? kind : kind.charAt(0).toLowerCase() + kind.slice(1);
-	const city = basics.location?.city;
+	const city = addressOf(basics.location)?.locality;
 
 	return `${name}, ${/^[aeiou]/i.test(noun) ? 'an' : 'a'} ${noun}${city ? ` from ${city}` : ''}`;
 }
@@ -96,8 +97,7 @@ export function profileMeta(
 	profile: ProfileView | null,
 	name: string
 ): PageMeta {
-	const location = profile?.record.basics.location;
-	const place = location && placeLabel({ location });
+	const place = placeLabel(profile?.record.basics.location);
 
 	return pageMeta(publicUrl, {
 		title: name,

@@ -3,9 +3,10 @@ import { TID } from '@atproto/common-web';
 import type { Selectable } from 'kysely';
 import { writerLangs } from '#lib/locale.ts';
 import { CALENDAR_EVENT, COLLECTION } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 import { EVENT_STATUS } from '#lib/shows.ts';
 import { eventPagePath, spacePagePath } from '#lib/space-paths.ts';
-import type { EventCredit, EventRecord, Location, Viewer } from '#lib/types.ts';
+import type { EventCredit, EventRecord, RecordLocation, Viewer } from '#lib/types.ts';
 import { isWebUrl } from '#lib/web-url.ts';
 import { isValidRecord, validateRecord } from '../atproto/lexicons';
 import { recordCid } from '../atproto/repo-client';
@@ -35,7 +36,7 @@ import {
 	zoneOf
 } from '../venue-time';
 import { authorOf, recordAttribution } from './attributions';
-import { ADDRESS, type CalendarEvent, calendarEvent, GEO, TICKETS } from './calendar-event';
+import { type CalendarEvent, calendarEvent, GEO, TICKETS } from './calendar-event';
 import type { CityPoints } from './city-points';
 import { savedChanges } from './diff';
 import type { PartyService } from './parties';
@@ -683,8 +684,8 @@ export class EventService {
 	}
 
 	/** The time zone of the city `location` names, from the city's point, or null when it has none. */
-	private async locationZone(location: Location | undefined): Promise<string | null> {
-		const point = location && (await this.points.pointOf(location));
+	private async locationZone(location: RecordLocation | undefined): Promise<string | null> {
+		const point = await this.points.pointOf(location);
 
 		return point ? zoneOf(point) : null;
 	}

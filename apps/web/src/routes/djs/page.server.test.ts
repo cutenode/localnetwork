@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import type { Place } from '#lib/places.ts';
+import { ADDRESS, type Place } from '#lib/places.ts';
 import { HappyViewClient } from '#lib/server/happyview/client.ts';
 import { RateLimiter } from '#lib/server/rate-limit.ts';
 import { PerformerSearch } from '#lib/server/services/performers.ts';
@@ -25,7 +25,7 @@ beforeEach(async () => {
 	await listedDj(t, ADMIN, NEON, { name: 'Neon Tide', handle: 'neon.test' });
 	await listedDj(t, ADMIN, KILN, {
 		name: 'Kiln',
-		location: { city: 'Lisbon', country: 'PT', latE6: 38_722_000, lngE6: -9_139_000 },
+		location: { $type: ADDRESS, locality: 'Lisbon', country: 'PT' },
 		performer: { genres: ['house'] }
 	});
 });
