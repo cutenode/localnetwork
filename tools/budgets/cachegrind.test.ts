@@ -30,18 +30,39 @@ describe.runIf(hasValgrind)('cachegrind.sh', () => {
 		expect(counted('', '/usr/bin/env')).toMatch(/^\d+$/);
 		expect(counted('x'.repeat(10), '/usr/bin/env')).toBe(counted('', '/usr/bin/env'));
 	});
-	it('counts the same on every run of a program that reads getrandom', () => {
-		const dir = mkdtempSync(join(tmpdir(), 'cachegrind-'));
-		const program = join(dir, 'random');
 
-		// As many steps as two bytes of getrandom say: two runs on real random bytes would agree once in 65,536.
+	// A program that takes two bytes of getrandom with `flags`, prints them to stderr and runs as many
+	// steps as they say: two runs on real random bytes would agree once in 65,536.
+	const randomProgram = (dir: string, flags: string) => {
+		const program = join(dir, flags);
+
 		execFileSync('cc', ['-O0', '-o', program, '-x', 'c', '-'], {
-			input:
-				'#include <sys/random.h>\nint main(void) { unsigned short n; volatile unsigned s = 0; getrandom(&n, sizeof n, 0); for (unsigned i = 0; i < n; i++) s += i; return 0; }\n'
+			input: `#include <stdio.h>\n#include <sys/random.h>\nint main(void) { unsigned short n; volatile unsigned s = 0; getrandom(&n, sizeof n, ${flags}); fprintf(stderr, "drew %u\\n", n); for (unsigned i = 0; i < n; i++) s += i; return 0; }\n`
 		});
 
+		return program;
+	};
+
+	it("counts the same on every run of a program seeded as std's hash tables are", () => {
+		const dir = mkdtempSync(join(tmpdir(), 'cachegrind-'));
+
 		try {
+			const program = randomProgram(dir, 'GRND_INSECURE');
+
 			expect(counted('', program)).toBe(counted('', program));
+		} finally {
+			rmSync(dir, { recursive: true });
+		}
+	});
+	it('still gives real random bytes to any other request', () => {
+		const dir = mkdtempSync(join(tmpdir(), 'cachegrind-'));
+		const drew = (program: string) => /drew (\d+)/.exec(spawnSync(script, [program], { encoding: 'utf8' }).stderr)?.[1];
+
+		try {
+			const program = randomProgram(dir, '0');
+
+			expect(drew(program)).toMatch(/^\d+$/);
+			expect(drew(program)).not.toBe(drew(program));
 		} finally {
 			rmSync(dir, { recursive: true });
 		}

@@ -10,13 +10,15 @@
 # CALLGRIND_OUT keeps callgrind's profile in that file, for frame-instructions.sh to keep runs that differ.
 #
 # The command runs the same way every time, so one binary counts the same on every run (LOC-1530):
-# getrandom fills every request with the same bytes, as std seeds each hash table from it and the
+# getrandom gives the same bytes to std's hash table seeds, which ask with GRND_INSECURE, as the
 # tables probe by the seed; rayon runs one worker and glibc's malloc one arena; and valgrind hands
 # its lock to threads in turn rather than to whichever the kernel woke first. Each of them changed
 # how the heap was laid out or how far a lookup probed from one run to the next. Runs of the CLI's
 # commands moved by up to 209,128 instructions without these and by up to 2,025 with them, what's
-# left being when a thread that exited is joined. The library sits in a folder of its own, whose name is as long
-# every time, as the environment's size moves the count.
+# left being when a thread that exited is joined. Any other getrandom request, for a uuid or a key,
+# still gets real bytes: with the same bytes for all of them every uuid is the same, and code that
+# draws until it gets a value it accepts never stops. The library sits in a folder of its own, whose
+# name is as long every time, as the environment's size moves the count.
 #   cachegrind.sh [--toggle-collect=<function>] [<name>=<value>...] <command> [<arg>...]
 set -euo pipefail
 tool=(--tool=cachegrind --cache-sim=no --cachegrind-out-file=/dev/null)
@@ -29,9 +31,11 @@ dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 cc -shared -fPIC -O2 -o "$dir/getrandom.so" -x c - <<'EOF'
 #include <string.h>
-#include <sys/types.h>
+#include <sys/random.h>
+#include <sys/syscall.h>
+#include <unistd.h>
 ssize_t getrandom(void *buf, size_t len, unsigned flags) {
-  (void)flags;
+  if (!(flags & GRND_INSECURE)) return syscall(SYS_getrandom, buf, len, flags);
   memset(buf, 7, len);
   return (ssize_t)len;
 }
