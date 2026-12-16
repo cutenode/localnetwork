@@ -1081,14 +1081,20 @@ fn errors_stay_until_esc_and_every_message_is_kept() {
     assert!(app.show_log, "x leaves it open");
     press(&mut app, "\n");
     assert!(!app.show_log, "enter closes it");
-    // A long message wraps, and shows above the deck.
+    // A long message wraps, in rows of its own between the deck and the status row.
     let long = format!("{} end", "word ".repeat(30));
     app.toast(long, Level::Info);
     press(&mut app, "/");
+    let toast = app.toast.take();
+    let quiet = super::super::ui::screen(&mut app, 60, 20);
+    app.toast = toast;
     let s = super::super::ui::screen(&mut app, 60, 20);
     let rows: Vec<&str> = s.lines().collect();
     assert!(rows[19].starts_with("  SEARCH  / "), "{s}");
-    assert!(rows[14].contains("end") && rows[13].contains("word"), "{s}");
+    assert!(rows[17].contains("end") && rows[15].contains("word"), "{s}");
+    // The strip stays whole, three rows up: the rows it had are the message's.
+    let quiet: Vec<&str> = quiet.lines().collect();
+    assert_eq!(rows[12..15], quiet[15..18], "{s}");
 }
 
 #[test]
