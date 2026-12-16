@@ -24,10 +24,16 @@ defaults:
 
 # Pinned the same way as web-ci.yml.
 jobs:
+  # One job per story project: a full redraw of all four in one job took 28 to 30 minutes on Storybook 11 (LOC-1564).
   screenshots:
-    name: Draw the story screenshots
+    name: Draw the ${{ matrix.project }} screenshots
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      matrix:
+        project: [storybook, storybook-phone, storybook-tui, storybook-tui-phone]
+    env:
+      PROJECT: ${{ matrix.project }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,16 +49,42 @@ jobs:
       - run: find src -type d -name __screenshots__ -prune -exec rm -rf {} +
       # Twice: with no saved screenshot, Vitest draws one from two shots taken at once, which can catch the page
       # mid-paint. The second pass, with a saved one to start from, takes them one at a time and saves the settled one.
-      - run: pnpm test:storybook --update
-      - run: pnpm test:storybook --update
-      # One file, so the folders keep their paths under apps/web whichever of them there are. Without Docker the
-      # stories run but nothing is drawn, and pulling that would delete every screenshot.
+      - run: pnpm exec vitest run --project "$PROJECT" --update
+      - run: pnpm exec vitest run --project "$PROJECT" --update
+      # Without Docker the stories run but nothing is drawn, and pulling that would delete every screenshot.
       - run: |
-          if [ -z "$(find src -path '*/__screenshots__/*.png' -print -quit)" ]; then
-            echo "::error::No screenshots were drawn; the pinned browser didn't start (.storybook/screens-browser.ts)"
+          if [ -z "$(find src -path "*/__screenshots__/*-$PROJECT.png" -print -quit)" ]; then
+            echo "::error::No $PROJECT screenshots were drawn; the pinned browser didn't start (.storybook/screens-browser.ts)"
             exit 1
           fi
           find src -type d -name __screenshots__ -prune -print0 | tar --null -cf "$RUNNER_TEMP/screenshots.tar" -T -
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: story-screenshots-${{ matrix.project }}
+          path: ${{ runner.temp }}/screenshots.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  # The projects' screenshots as the one file `pnpm screenshots:pull` reads, so the folders keep their paths under
+  # apps/web whichever of them there are. Each project names its own files, so none overwrites another's.
+  merge:
+    name: Merge the story screenshots
+    needs: screenshots
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Nothing is checked out here, so not apps/web.
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: story-screenshots-*
+          path: ${{ runner.temp }}/projects
+      - run: |
+          mkdir "$RUNNER_TEMP/drawn"
+          for tar in "$RUNNER_TEMP"/projects/*/screenshots.tar; do tar -xf "$tar" -C "$RUNNER_TEMP/drawn"; done
+          tar -cf "$RUNNER_TEMP/screenshots.tar" -C "$RUNNER_TEMP/drawn" .
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: story-screenshots

@@ -111,6 +111,13 @@ export async function createTestServices(
 		freshMs: 0
 	});
 
+	/** The root reads a space only once it's a member, as the space host checks its credential. */
+	const assertRootReads = (space: string) => {
+		const member = parseSpaceUri(space)?.authority === ROOT || net.spaces.get(space)?.members.get(ROOT)?.read;
+
+		if (!member) throw new Error(`the root is not a member of ${space}`);
+	};
+
 	const core: Core = {
 		db,
 		logger: silentLogger,
@@ -131,14 +138,21 @@ export async function createTestServices(
 
 			return blob;
 		},
-		// The root reads a space only once it's a member, as the space host checks its credential.
-		readSpaceRecord: async ({ space, repo, collection, rkey }) => {
-			const found = net.spaces.get(space);
-			const member = parseSpaceUri(space)?.authority === ROOT || found?.members.get(ROOT)?.read;
+		spaceReader: {
+			list: async ({ space, collection }) => {
+				assertRootReads(space);
 
-			if (!member) throw new Error(`the root is not a member of ${space}`);
+				return net.spaceRecords
+					.entries()
+					.filter(([key]) => key.startsWith(`${space}|`) && key.split('|')[2] === collection)
+					.map(([key, record]) => ({ ...record, repo: key.split('|')[1] }))
+					.toArray();
+			},
+			get: async ({ space, repo, collection, rkey }) => {
+				assertRootReads(space);
 
-			return net.spaceRecords.get(`${space}|${repo}|${collection}|${rkey}`) ?? null;
+				return net.spaceRecords.get(`${space}|${repo}|${collection}|${rkey}`) ?? null;
+			}
 		},
 		fetchBlob: async (_did, cid) => {
 			const blob = net.blobs.get(cid);

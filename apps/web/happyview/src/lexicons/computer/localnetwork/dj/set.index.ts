@@ -2,8 +2,8 @@
 // with what the site shows of them and each named track's credits.
 //
 // Jetstream sends every account's sets, and all of them are kept, since anyone can come to be listed; the queries read
-// only the directory's DJs' sets. What's kept is what the site shows: when and where the set was played, who with,
-// where to listen (its links, and the record its recording plays from), and its tracklist as written (tempo, keys and
+// only the directory's DJs' sets. What's kept is what the site shows: when and where the set was played, who with and
+// who as, where to listen (its links, and the record its recording plays from), and its tracklist as written (tempo, keys and
 // transitions included), plus each named track's title, artists, IDs and start, with the key the support queries group
 // a track by when it has no IDs. Its address, sources and createdAt are kept as written too, since locallibrary reads
 // its own sets back through getRecords before replacing them, and keeps a set's first createdAt. HappyView keeps the
@@ -330,6 +330,7 @@ function view(value: Fields, uri: string): Kept | null {
 		trackCount: tracks.length,
 		tracks,
 		playedWith: asWritten(value.playedWith),
+		playedAs: asWritten(value.playedAs),
 		links: asWritten(value.links),
 		recording: isObject(value.recording) ? value.recording : undefined,
 		sources: asWritten(value.sources),

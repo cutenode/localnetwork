@@ -48,6 +48,12 @@
 						"description": "Who the DJ played with, back to back.",
 						"items": { "type": "ref", "ref": "computer.localnetwork.dj.defs#partner" }
 					},
+					"playedAs": {
+						"type": "array",
+						"maxLength": 20,
+						"description": "Who it was played as, when the DJ played it back to back with DJs on Local Network: each partner's computer.localnetwork.profile. Without it, the DJ played it under their own name. A partner is only credited once they confirm it. Never an act: a set played as an act is in the act's own repo. Partners not on Local Network go in playedWith.",
+						"items": { "type": "string", "format": "at-uri" }
+					},
 					"links": {
 						"type": "array",
 						"maxLength": 10,

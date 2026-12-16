@@ -78,6 +78,7 @@ flowchart LR
   Responses -- "a DJ's mix page: 5 minutes" --> Brief
   Responses -- "/media, recordings, most /og cards" --> Year["public, a year, immutable,<br/>the one kind without Vary: Cookie"]
   Responses -- "/og artist cards, /og/site.png" --> Hour["public, an hour and a day"]
+  Responses -- "/og cards drawn without a picture<br/>that didn't load" --> Partial["public, 10 minutes"]
   Responses -- "public press kit photos" --> Day["public, a day, immutable"]
   Responses -- "private and draft photos" --> Private["private, an hour"]
   Responses -- "/api/actors, /api/places" --> Api["private, 5 minutes"]
@@ -102,13 +103,17 @@ flowchart LR
   Thrown -- "bad record in an action" --> Invalid["fail(400)"]
   Thrown -- "HTTP error or redirect" --> Kit["SvelteKit answers it"]
   Thrown -- "HappyViewError" --> Directory["503: the directory<br/>isn't answering"]
+  Thrown -- "SpaceUnavailableError" --> Space["503: the space<br/>can't be read right now"]
+  Thrown -- "SpaceNotFoundError" --> Gone["404: the space's authority<br/>says it's gone"]
   Thrown -- "anything else" --> Ours["500, logged with<br/>its request id"]
   Directory --> Page["Error page"]
+  Space --> Page
+  Gone --> Page
   Ours --> Page
   Listing["HappyView down on a<br/>page that lists records"] -- "unlessOffline" --> Offline["The page says<br/>it's offline"]
 ```
 
-Source: [`src/hooks.server.ts`](../../src/hooks.server.ts), [`src/lib/server/http.ts`](../../src/lib/server/http.ts), [`src/lib/server/core.ts`](../../src/lib/server/core.ts), [`src/lib/server/happyview/offline.ts`](../../src/lib/server/happyview/offline.ts)
+Source: [`src/hooks.server.ts`](../../src/hooks.server.ts), [`src/lib/server/http.ts`](../../src/lib/server/http.ts), [`src/lib/server/core.ts`](../../src/lib/server/core.ts), [`src/lib/server/sync/space-reader.ts`](../../src/lib/server/sync/space-reader.ts), [`src/lib/server/happyview/offline.ts`](../../src/lib/server/happyview/offline.ts)
 
 ## Rate limits
 
