@@ -68,6 +68,8 @@ describe("ffmpeg's arguments", () => {
 		expect(after('-pix_fmt')).toBe('yuv420p');
 		expect(after('-r')).toBe('24');
 		expect(after('-movflags')).toBe('+faststart');
+		// No bigger than iMessage takes, whatever the frames.
+		expect(after('-fs')).toBe('10000000');
 		expect(after('-t')).toBe('7.5');
 		expect(args).toContain('-an');
 		expect(args.at(-1)).toBe('o.mp4');
@@ -124,6 +126,50 @@ describe('the clip store', () => {
 
 		await clips.warm('/og/a.mp4', async () => clip());
 		expect(await clips.stored('/og/a.mp4')).toBe(true);
+	});
+
+	it('kills an ffmpeg that takes past its time', async () => {
+		const warn = vi.fn<Logger['warn']>();
+		const bin = join(dir, 'hangs');
+		await writeFile(bin, '#!/bin/sh\nexec sleep 30\n');
+		await chmod(bin, 0o755);
+
+		const clips = createClipStore({
+			dir: join(dir, 'store'),
+			budget: 1000,
+			logger: { ...silentLogger, warn },
+			ffmpeg: bin,
+			timeout: 50
+		});
+
+		const started = performance.now();
+
+		await clips.warm('/og/a.mp4', async () => clip());
+
+		expect(performance.now() - started).toBeLessThan(5000);
+		expect(warn).toHaveBeenCalledWith('could not make a clip', {
+			err: expect.objectContaining({ killed: true, signal: 'SIGKILL' })
+		});
+	});
+
+	it.each<[string, Clip['frames']]>([
+		['more frames than any clip has', clip(65).frames.map((frame) => ({ ...frame, secs: 0.1 }))],
+		['longer than any clip runs', clip(3).frames.map((frame) => ({ ...frame, secs: 3 }))],
+		['a frame with no time', [{ png: new Uint8Array(), secs: Number.NaN }]],
+		['a frame before its start', [{ png: new Uint8Array(), secs: -1 }, ...clip(1).frames]]
+	])('refuses %s without running ffmpeg', async (_name, frames) => {
+		const warn = vi.fn<Logger['warn']>();
+		const ffmpeg = await standIn();
+
+		await store(ffmpeg.ffmpeg, { logger: { ...silentLogger, warn } }).warm('/og/a.mp4', async () => ({
+			...clip(),
+			frames
+		}));
+
+		expect(warn).toHaveBeenCalledWith('could not make a clip', {
+			err: expect.objectContaining({ message: expect.stringContaining('is past its limits') })
+		});
+		expect(await ffmpeg.runs()).toEqual([]);
 	});
 
 	it('drops the least recently used clips past its budget, from the volume too', async () => {
