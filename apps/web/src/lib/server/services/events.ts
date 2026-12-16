@@ -1,4 +1,3 @@
-import { timingSafeEqual } from 'node:crypto';
 import { TID } from '@atproto/common-web';
 import type { Selectable } from 'kysely';
 import { writerLangs } from '#lib/locale.ts';
@@ -18,7 +17,7 @@ import {
 	sharedSpaceKind,
 	spaceRecordUri
 } from '../atproto/spaces';
-import { newToken } from '../auth/session';
+import { newToken, sameToken } from '../auth/session';
 import { editedLangs } from '../langs';
 import { parsePerformerUri } from '../performer-uri';
 import { type Core, NotFoundError, UserError } from '../core';
@@ -225,14 +224,6 @@ export function calendarCopy(event: EventView, publicUrl: string): CalendarEvent
 		],
 		createdAt: record.publishedAt
 	});
-}
-
-/** Whether `token` is the one a private event's link carries, compared in constant time. */
-function sameToken(stored: string | undefined, token: string | null | undefined): boolean {
-	if (!stored || !token) return false;
-	const [a, b] = [Buffer.from(stored), Buffer.from(token)];
-
-	return a.length === b.length && timingSafeEqual(a, b);
 }
 
 /**
