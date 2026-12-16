@@ -40,6 +40,19 @@ const PLAYHEAD = 4;
 /** About 1.5 MB a clip: iMessage takes 10 MB for a preview's video and picture together. */
 const BITRATE = ['-b:v', '1500k', '-maxrate', '2000k', '-bufsize', '3000k'];
 
+/**
+ * The most a clip may run, in seconds, have frames and weigh, in bytes, whatever its frames say: they come from a DJ's
+ * own report. A mix's runs 7 s in at most 38 frames (mix-clip.ts), and iMessage takes 10 MB for a preview.
+ */
+const MAX_SECS = 8;
+
+const MAX_FRAMES = 64;
+
+const MAX_BYTES = 10_000_000;
+
+/** How long ffmpeg may take before it's killed, in milliseconds: an encode takes about half a second. */
+const ENCODE_MS = 60_000;
+
 /** Clips kept on the volume before the least recently used go: about 1,300 of them. */
 export const CLIP_BYTES = 2 * 1024 ** 3;
 
@@ -87,6 +100,8 @@ export function ffmpegArgs({ frames, sweep: { x, y, width, height } }: Clip, lis
 		'-an',
 		'-t',
 		String(secs),
+		'-fs',
+		String(MAX_BYTES),
 		'-y',
 		out
 	];
@@ -116,12 +131,15 @@ export function createClipStore({
 	dir,
 	budget,
 	logger,
-	ffmpeg = 'ffmpeg'
+	ffmpeg = 'ffmpeg',
+	timeout = ENCODE_MS
 }: {
 	dir: string;
 	budget: number;
 	logger: Logger;
 	ffmpeg?: string;
+	/** How long ffmpeg may take, in milliseconds. */
+	timeout?: number;
 }) {
 	const tmp = join(dir, 'tmp');
 
@@ -159,12 +177,22 @@ export function createClipStore({
 
 	/** Encodes `clip` into the store as `name`, in a folder of its own that goes when it's done. */
 	async function encode(clip: Clip, name: string) {
+		const secs = clip.frames.reduce((sum, frame) => sum + frame.secs, 0);
+
+		if (!(clip.frames.length <= MAX_FRAMES && secs <= MAX_SECS && clip.frames.every((frame) => frame.secs >= 0))) {
+			throw new Error(`a clip of ${clip.frames.length} frames over ${secs} s is past its limits`);
+		}
+
 		const work = await mkdtemp(join(tmp, 'clip-'));
 
 		try {
 			await Promise.all(clip.frames.map(({ png }, i) => writeFile(join(work, `${i}.png`), png)));
 			await writeFile(join(work, 'frames.txt'), frameList(clip.frames));
-			await promisify(execFile)(ffmpeg, ffmpegArgs(clip, 'frames.txt', 'clip.mp4'), { cwd: work });
+			await promisify(execFile)(ffmpeg, ffmpegArgs(clip, 'frames.txt', 'clip.mp4'), {
+				cwd: work,
+				timeout,
+				killSignal: 'SIGKILL'
+			});
 			const { size } = await stat(join(work, 'clip.mp4'));
 			await rename(join(work, 'clip.mp4'), join(dir, name));
 			files.set(name, size);
