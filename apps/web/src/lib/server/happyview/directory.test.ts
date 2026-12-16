@@ -368,6 +368,7 @@ describe('set record script', () => {
 			},
 			// These are read through getRecords, never from a setView, so setViews leave them out.
 			sources: [{ kind: 'history' }],
+			playedAs: ['at://did:plc:partner/computer.localnetwork.profile/self'],
 			recording: { uri: 'at://did:plc:dj/fm.plyr.track/one', cid: 'bafyreie5737gdxlw' }
 		});
 
@@ -429,6 +430,7 @@ describe('set record script', () => {
 		const set = await publishSet(hv, 'did:plc:dj', {
 			tracks,
 			playedWith: [{ name: 'Two Rooms' }],
+			playedAs: ['at://did:plc:partner/computer.localnetwork.profile/self'],
 			links: [{ uri: 'https://mixes.test/one', name: 'Mixcloud' }],
 			recording: { uri: 'at://did:plc:dj/fm.plyr.track/one', cid: 'bafyreie5737gdxlw' },
 			event: 'at://did:plc:dj/community.lexicon.calendar.event/one',
@@ -443,6 +445,7 @@ describe('set record script', () => {
 			value: expect.objectContaining({
 				tracks,
 				playedWith: [{ name: 'Two Rooms' }],
+				playedAs: ['at://did:plc:partner/computer.localnetwork.profile/self'],
 				links: [{ uri: 'https://mixes.test/one', name: 'Mixcloud' }],
 				recording: { uri: 'at://did:plc:dj/fm.plyr.track/one', cid: 'bafyreie5737gdxlw' },
 				event: 'at://did:plc:dj/community.lexicon.calendar.event/one',
