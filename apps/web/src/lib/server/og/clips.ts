@@ -59,6 +59,9 @@ const WAITING = 16;
 /** How long a clip that failed is left before it's tried again, in milliseconds, as a partial card is kept. */
 const RETRY_MS = 10 * 60_000;
 
+/** How many failed clips are remembered to wait out RETRY_MS. */
+const FAILED_KEPT = 1000;
+
 /** Clips kept on the volume before the least recently used go: about 1,300 of them. */
 export const CLIP_BYTES = 2 * 1024 ** 3;
 
@@ -182,8 +185,8 @@ export function createClipStore({
 	const queue = new PQueue({ concurrency: 1 });
 	/** The clips on their way, by name. */
 	const warming = new Map<string, Promise<void>>();
-	/** When each clip last failed, by name. */
-	const failed = new Map<string, number>();
+	/** When each clip last failed, by name, for the FAILED_KEPT that failed last: a flood of missing clips can't grow it. */
+	const failed = new LRUCache<string, number>({ max: FAILED_KEPT });
 
 	/** Encodes `clip` into the store as `name`, in a folder of its own that goes when it's done. */
 	async function encode(clip: Clip, name: string) {
