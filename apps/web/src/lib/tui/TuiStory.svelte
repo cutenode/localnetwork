@@ -19,7 +19,7 @@
 			<!-- Wider than a phone, so it scrolls. The border shows where the terminal ends when its page colour is
 			     the same as Storybook's. Square: a rounded corner's antialiased edge isn't drawn the same way twice in
 			     the page CI screenshots, which an exact screenshot comparison catches. -->
-			<ScrollRegion label={captions[palette]} class="w-fit max-w-full border border-line p-2" style="background: {shown.page.bg}">
+			<ScrollRegion label={captions[palette]} class="w-fit max-w-full border border-line p-2" style={`background: ${shown.page.bg}`}>
 				{#if shown.moves}
 					<Cast cast={shown.bytes} />
 				{:else}

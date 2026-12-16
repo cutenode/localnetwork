@@ -11,13 +11,13 @@
 </script>
 
 {#snippet title()}
-	<div style="{clamp(2)} margin-top: auto; {TITLE} font-size: 76px; line-height: 1.02;">Neon Tide</div>
-	<div style="{clamp(1)} margin-top: 14px; font-size: 34px; color: {ink.fgSoft};">Solo DJ · Berlin</div>
+	<div style={`${clamp(2)} margin-top: auto; ${TITLE} font-size: 76px; line-height: 1.02;`}>Neon Tide</div>
+	<div style={`${clamp(1)} margin-top: 14px; font-size: 34px; color: ${ink.fgSoft};`}>Solo DJ · Berlin</div>
 {/snippet}
 
 {#snippet background()}
-	<img src={photo} alt="" width={CARD.width} height={CARD.height} style="position: absolute; top: 0; left: 0; width: {CARD.width}px; height: {CARD.height}px; object-fit: cover;" />
-	<div style="display: flex; position: absolute; top: 0; left: 0; width: {CARD.width}px; height: {CARD.height}px; background-image: linear-gradient(to bottom, rgba(9, 9, 11, 0.1) 0%, rgba(9, 9, 11, 0.55) 45%, rgba(9, 9, 11, 0.94) 100%);"></div>
+	<img src={photo} alt="" width={CARD.width} height={CARD.height} style={`position: absolute; top: 0; left: 0; width: ${CARD.width}px; height: ${CARD.height}px; object-fit: cover;`} />
+	<div style={`display: flex; position: absolute; top: 0; left: 0; width: ${CARD.width}px; height: ${CARD.height}px; background-image: linear-gradient(to bottom, rgba(9, 9, 11, 0.1) 0%, rgba(9, 9, 11, 0.55) 45%, rgba(9, 9, 11, 0.94) 100%);`}></div>
 {/snippet}
 
 <Story name="Frame" asChild>
