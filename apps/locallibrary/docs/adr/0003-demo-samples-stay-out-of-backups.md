@@ -8,7 +8,8 @@ backup holds only the databases, and undoing it brings the tracks and their play
 without their files. The next export brings the files back, or another `clean` removes the tracks.
 
 `delete_unbacked` is its own edit, so the journal carries it and `edits replay` behaves as `clean`
-does. Only plugins locallibrary ships can ask for it (`library:delete-unbacked`), and `edit.plan`
+does. A plugin asks for it with `library:delete-unbacked` (only plugins locallibrary ships could,
+until ADR 0011), and `edit.plan`
 refuses it, since it deletes what no backup can bring back and a capability means little if the
 sidecar goes around it. A plan that deletes anything else as well backs up everything it deletes.
 Undo says which tracks come back without audio instead of refusing, because the refusal's `--force`

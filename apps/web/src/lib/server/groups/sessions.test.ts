@@ -5,6 +5,7 @@ import { ForbiddenError } from '../core';
 import { silentLogger } from '../logger';
 import { createTestServices, ROOT } from '../testing/core';
 import { FakeGroupHost } from '../testing/group-host';
+import { SpaceNotFoundError } from '../sync/space-reader';
 import { type GroupClient, GroupDisconnectedError, GroupSessions } from './sessions';
 
 const GROUP = 'did:plc:actgroup';
@@ -186,6 +187,30 @@ describe('GroupSessions', () => {
 		expect(t.net.listed(GROUP, COLLECTION.show)).toHaveLength(1);
 	});
 
+	it('notices a session that ends while reading what a member can do, before or inside the space read', async () => {
+		await connect();
+		restore = async (group) => {
+			const client = t.net.client(group);
+			client.getDelegationToken = async () => {
+				throw new TokenRevokedError(group);
+			};
+
+			return client;
+		};
+
+		await expect(groups.capabilities(GROUP, ADA)).rejects.toThrow(GroupDisconnectedError);
+		expect(await groups.connection(GROUP)).toBe('disconnected');
+
+		restore = async (group) => t.net.client(group);
+		await connect(BO);
+		restore = async (group) => {
+			throw new TokenRevokedError(group);
+		};
+
+		await expect(sessions().capabilities(GROUP, ADA)).rejects.toThrow(GroupDisconnectedError);
+		expect(await entries('group.disconnect')).toHaveLength(2);
+	});
+
 	it('notices a session that ends during a write', async () => {
 		await connect();
 		restore = async (group) => {
@@ -222,7 +247,7 @@ describe('GroupSessions', () => {
 		const party = await host.space(GROUP, SPACE_TYPE.party);
 
 		party.credentialError = 'SpaceNotFound';
-		await expect(groups.capabilities(GROUP, BO)).rejects.toThrow('SpaceNotFound');
+		await expect(groups.capabilities(GROUP, BO)).rejects.toThrow(SpaceNotFoundError);
 
 		party.credentialError = null;
 		expect(await groups.capabilities(GROUP, BO)).toEqual([]);

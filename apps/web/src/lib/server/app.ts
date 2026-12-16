@@ -75,6 +75,7 @@ import { VerificationService } from './services/verifications';
 import { SpaceSyncer } from './sync/engine';
 import { GroupSessions } from './groups/sessions';
 import { createProjections } from './sync/projections';
+import { SpaceReader } from './sync/space-reader';
 
 export type App = Awaited<ReturnType<typeof createApp>>;
 
@@ -256,7 +257,7 @@ export async function createApp(options: CreateAppOptions) {
 
 			return { bytes, mimeType: response.headers.get('content-type') ?? 'application/octet-stream' };
 		},
-		readSpaceRecord: (input) => credentials.readRecord(input),
+		spaceReader: new SpaceReader({ credentials, identity, logger: logger.child({ component: 'space-reader' }) }),
 		fetchBlob: async (did, cid, maxBytes) => {
 			// Blobs come from the account's PDS until HappyView serves them.
 			// ast-grep-ignore: no-direct-pds-read

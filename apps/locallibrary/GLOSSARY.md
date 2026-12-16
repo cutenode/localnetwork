@@ -82,6 +82,11 @@ _Avoid_: extension, add-on, integration
 A plugin that ships with locallibrary. Its publisher is Local Network.
 _Avoid_: first-party, bundled, core plugin
 
+**Third-party plugin**:
+A plugin locallibrary doesn't ship, which you name on each run and which runs as you. It follows
+the same rules as a built-in plugin.
+_Avoid_: dev plugin, external plugin, unofficial plugin
+
 **Capability**:
 What a plugin's manifest asks of locallibrary, such as reaching a server or hearing an event, with
 the reason it gives. Copying sign-in tokens is a capability of its own. An account's scopes are a

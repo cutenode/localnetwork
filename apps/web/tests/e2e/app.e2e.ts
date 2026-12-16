@@ -1,10 +1,37 @@
 import type { BrowserContext, Locator, Page, Route } from '@playwright/test';
 import headline from '../../src/lib/headline.json' with { type: 'json' };
 import { z } from 'zod';
+import { imageSize } from 'image-size';
 import { APP_PORT, PDS_PORT } from '../ports.ts';
 import { signIn } from '../sign-in.ts';
 import { expectAccessible } from './axe.ts';
 import { expect, test } from './test.ts';
+
+/**
+ * The link-preview fetchers of the apps a card is shared in, as each names itself, and the most bytes each takes for the
+ * picture: X's 5 MB for a large card, Facebook's 8 MB, a Bluesky thumbnail's 1,000,000 (app.bsky.embed.external), and
+ * WhatsApp's 600 KB, past which it shows none. iMessage publishes no limit, so it's held to WhatsApp's.
+ */
+const UNFURLERS = [
+	{ app: 'X', userAgent: 'Twitterbot/1.0', maxBytes: 5_000_000 },
+	{
+		app: 'Facebook',
+		userAgent: 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)',
+		maxBytes: 8_000_000
+	},
+	{
+		app: 'Bluesky',
+		userAgent: 'Mozilla/5.0 (compatible; Bluesky Cardyb/1.1; +mailto:support@bsky.app)',
+		maxBytes: 1_000_000
+	},
+	{ app: 'WhatsApp', userAgent: 'WhatsApp/2.23.20.0 A', maxBytes: 600_000 },
+	{
+		app: 'iMessage',
+		userAgent:
+			'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_11_1) AppleWebKit/601.2.4 (KHTML, like Gecko) Version/9.0.1 Safari/601.2.4 facebookexternalhit/1.1 Facebot Twitterbot/1.0',
+		maxBytes: 600_000
+	}
+];
 
 const PDS = `http://localhost:${PDS_PORT}`;
 
@@ -373,8 +400,8 @@ test.describe('public pages', () => {
 
 	test("link previews get every public page's title and address without running scripts", async ({ request }) => {
 		// What an unfurler reads: the HTML as served, before any script runs.
-		const head = async (path: string) => {
-			const response = await request.get(path);
+		const head = async (path: string, headers: Record<string, string> = {}) => {
+			const response = await request.get(path, { headers });
 			expect(response.status(), path).toBe(200);
 			const html = (await response.text()).split('</head>')[0];
 
@@ -421,13 +448,38 @@ test.describe('public pages', () => {
 			expect(page.robots, path).toBeUndefined();
 		}
 
-		// A DJ's picture is their card, drawn on the server, which crawlers fetch as a PNG.
+		// A DJ's picture is their card, drawn on the server, which each app's previews fetch as a PNG: as large as the tags
+		// say (or half that, a card too heavy at full size), within the app's byte limit.
 		const dj = await head('/@neon.test');
-		const card = await request.get(new URL(dj.property('og:image') ?? '').pathname);
-		expect(card.status()).toBe(200);
-		expect(card.headers()['content-type']).toBe('image/png');
-		expect(dj.property('og:image:width')).toBe('1200');
 		expect(dj.property('twitter:card')).toBe('summary_large_image');
+
+		for (const { app, userAgent, maxBytes } of UNFURLERS) {
+			const headers = { 'user-agent': userAgent };
+
+			for (const path of ['/@neon.test', kit, '/']) {
+				const page = await head(path, headers);
+
+				const declared = {
+					width: Number(page.property('og:image:width')),
+					height: Number(page.property('og:image:height'))
+				};
+
+				expect(declared, `${app} ${path}`).toEqual({ width: 2400, height: 1260 });
+				expect(page.property('og:image:alt'), `${app} ${path}`).toBeTruthy();
+
+				const card = await request.get(new URL(page.property('og:image') ?? '').pathname, { headers });
+				const png = await card.body();
+				const { width, height, type } = imageSize(png);
+				expect(card.status(), `${app} ${path}`).toBe(200);
+				expect(card.headers()['content-type'], `${app} ${path}`).toBe('image/png');
+				expect(type, `${app} ${path}`).toBe('png');
+				expect([declared, { width: declared.width / 2, height: declared.height / 2 }]).toContainEqual({
+					width,
+					height
+				});
+				expect(png.byteLength, `${app} ${path}`).toBeLessThanOrEqual(maxBytes);
+			}
+		}
 
 		// Search engines read who a DJ's page is about from its structured data, in the HTML as served.
 		expect(dj.jsonLd).toHaveLength(1);

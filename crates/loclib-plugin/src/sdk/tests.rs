@@ -473,7 +473,7 @@ fn a_source_answers_its_library_a_page_at_a_time() {
         ask_first(m, "fs:read");
         contribute(m, "sources", json!({ "name": "files", "title": "Files" }));
     });
-    assert_eq!(Manifest::parse(&manifest).unwrap().validate(false).map_err(|e| e.to_string()), Ok(()));
+    assert_eq!(Manifest::parse(&manifest).unwrap().validate().map_err(|e| e.to_string()), Ok(()));
     let read = |req: ReadLibrary, _: &Host| {
         let page: usize = req.cursor.as_deref().map_or(Ok(0), str::parse).map_err(|_| RpcError::invalid_params("x"))?;
         let track = SourceTrack { path: req.roots[0].join(format!("{page}.mp3")), ..SourceTrack::default() };

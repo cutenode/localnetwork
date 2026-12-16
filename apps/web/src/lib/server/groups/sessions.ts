@@ -12,6 +12,7 @@ import { ForbiddenError, UserError } from '../core';
 import { type Db, nowIso } from '../db';
 import type { Logger } from '../logger';
 import { actorRole } from '../services/requests';
+import { SpaceReader, SpaceUnavailableError } from '../sync/space-reader';
 
 /** A group's shared session: writes to its repo and spaces, and the delegation tokens its space reads trade in. */
 export type GroupClient = RepoClient & Pick<RootRepoClient, 'getDelegationToken'>;
@@ -42,7 +43,7 @@ type RoleCapabilities = { capabilities: string[] };
  */
 export class GroupSessions {
 	/** Each group's space reads, by group DID, minting credentials with its session's delegation tokens. */
-	private readonly readers = new Map<string, SpaceCredentialManager>();
+	private readonly readers = new Map<string, SpaceReader>();
 
 	constructor(
 		private readonly deps: {
@@ -158,14 +159,15 @@ export class GroupSessions {
 		const space = spaceUri(group, type, 'self');
 
 		try {
-			const record = await this.ending(group, () =>
-				this.reader(group).readRecord({ space, repo: group, collection, rkey })
-			);
+			const record = await this.ending(group, () => this.reader(group).get({ space, repo: group, collection, rkey }));
 
 			return record?.value ?? null;
 		} catch (error) {
-			// A space the group has written nothing to yet has no repo of the group's in it.
-			if (error instanceof XrpcResponseError && error.error === 'RepoNotFound') return null;
+			// A space the group has written nothing to yet has no repo of the group's in it. The space reader wraps what a
+			// host answered in a SpaceUnavailableError.
+			const cause = error instanceof SpaceUnavailableError ? error.cause : error;
+
+			if (cause instanceof XrpcResponseError && cause.error === 'RepoNotFound') return null;
 			throw error;
 		}
 	}
@@ -208,22 +210,25 @@ export class GroupSessions {
 		try {
 			return await call();
 		} catch (error) {
-			if (!isExpectedSessionError(error)) throw error;
-			await this.end(group, error);
+			const cause = error instanceof SpaceUnavailableError ? error.cause : error;
+
+			// The session's own client already noticed the end, under a space read that wraps it.
+			if (cause instanceof GroupDisconnectedError) throw cause;
+
+			if (!isExpectedSessionError(cause)) throw error;
+			await this.end(group, cause);
 			throw new GroupDisconnectedError();
 		}
 	}
 
-	private reader(group: string): SpaceCredentialManager {
+	private reader(group: string): SpaceReader {
 		const existing = this.readers.get(group);
 
 		if (existing) return existing;
 
-		const created = new SpaceCredentialManager({
-			source: async () => this.client(group),
-			identity: this.deps.identity,
-			logger: this.deps.logger
-		});
+		const { identity, logger } = this.deps;
+		const credentials = new SpaceCredentialManager({ source: async () => this.client(group), identity, logger });
+		const created = new SpaceReader({ credentials, identity, logger });
 
 		this.readers.set(group, created);
 
