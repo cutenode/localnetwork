@@ -1,14 +1,15 @@
 import { MIX_REPORT_MAX_BYTES } from '#lib/mix/report.ts';
 import { parseMixReportText } from '#lib/mix/schema.ts';
 import { COLLECTION } from '#lib/nsid.ts';
+import { ADDRESS, addressOf, placeValues } from '#lib/places.ts';
 import { normalizeGenres } from '#lib/taxonomy/genres.ts';
 import { FEE_TIERS, FORMATS, isOneOf, LINK_KINDS, SET_TYPES } from '#lib/taxonomy/options.ts';
 import { feeRows, strings } from '#lib/form-values.ts';
 import type {
+	Address,
 	BasicsSection,
 	BlobRefJson,
 	Fee,
-	Location,
 	Mix,
 	PerformerSection,
 	ProfileFormValues,
@@ -68,11 +69,24 @@ function setRef(value: string, row: number): StrongRef | undefined {
 	return { uri, cid };
 }
 
+/** A city as a record names it: an address with no street. */
+export const cityAddress = (
+	locality: string,
+	region: string | undefined,
+	country: string
+): Address & { locality: string } => ({
+	$type: ADDRESS,
+	locality,
+	...(region && { region }),
+	country
+});
+
 /**
  * Where someone is, from the place picker's fields, left out when every field is empty unless `required`. `missing`
- * is the error for a place without a city.
+ * is the error for a place without a city. The coordinates the picker posts aren't kept: distances come from the
+ * root's city points (services/city-points.ts).
  */
-export function parseLocation(form: FormData, required: boolean, missing: string): Location | undefined {
+export function parseLocation(form: FormData, required: boolean, missing: string): Address | undefined {
 	const city = limit('City', text(form, 'city', 1000), 100);
 	const country = text(form, 'country', 8).toUpperCase();
 	const region = limit('Region', optionalText(form, 'region', 1000), 100);
@@ -83,18 +97,8 @@ export function parseLocation(form: FormData, required: boolean, missing: string
 
 	if (!/^[A-Z]{2}$/.test(country))
 		throw new FieldError('Use a two-letter country code (like US, GB, or DE)', 'country');
-	const latE6 = optionalInt(form, 'latE6', -90_000_000, 90_000_000);
-	const lngE6 = optionalInt(form, 'lngE6', -180_000_000, 180_000_000);
-	const location: Location = { city, country };
 
-	if (region) location.region = region;
-
-	if (latE6 !== undefined && lngE6 !== undefined) {
-		location.latE6 = latE6;
-		location.lngE6 = lngE6;
-	}
-
-	return location;
+	return cityAddress(city, region, country);
 }
 
 /**
@@ -259,7 +263,7 @@ export function parsePromoter(form: FormData): PromoterSection {
 	);
 
 	const rows = Array.from({ length: Math.max(cities.length, regions.length, countries.length) }).flatMap(
-		(_, row): Location[] => {
+		(_, row): ReturnType<typeof cityAddress>[] => {
 			const city = limit('City', cities[row] ?? '', 100);
 			const country = (countries[row] ?? '').toUpperCase();
 			const region = limit('Region', regions[row] || undefined, 100);
@@ -271,14 +275,14 @@ export function parsePromoter(form: FormData): PromoterSection {
 			if (!/^[A-Z]{2}$/.test(country))
 				throw new FieldError(`Use a two-letter country code for ${city} (like US, GB, or DE)`, 'bookCountry', row);
 
-			return [region ? { city, region, country } : { city, country }];
+			return [cityAddress(city, region, country)];
 		}
 	);
 
 	const seen = new Set<string>();
 
 	const unique = rows.filter((place) => {
-		const key = `${place.city.toLowerCase()}|${place.country}`;
+		const key = `${place.locality.toLowerCase()}|${place.country}`;
 
 		return !seen.has(key) && seen.add(key);
 	});
@@ -411,17 +415,6 @@ export function sniffImage(bytes: Uint8Array, mimeType: string): boolean {
 	return false;
 }
 
-/** A place as the place picker's fields. */
-function locationValues(location: Location | undefined) {
-	return {
-		city: location?.city,
-		region: location?.region,
-		country: location?.country,
-		latE6: location?.latE6,
-		lngE6: location?.lngE6
-	} satisfies ProfileFormValues;
-}
-
 /** The basics as the profile form's values. */
 export function basicsToValues(basics: Omit<BasicsSection, 'avatar'>) {
 	return {
@@ -429,7 +422,7 @@ export function basicsToValues(basics: Omit<BasicsSection, 'avatar'>) {
 		bio: basics.bio,
 		pronouns: basics.pronouns,
 		links: basics.links ?? [],
-		...locationValues(basics.location)
+		...placeValues(basics.location)
 	} satisfies ProfileFormValues;
 }
 
@@ -455,13 +448,13 @@ export function performerToValues(performer: PerformerSection) {
 	} satisfies ProfileFormValues;
 }
 
-/** A promoter section as PromoterFields' city rows. */
+/** A promoter section as PromoterFields' city rows: its addresses, since the form can't show another kind of place. */
 export function promoterToValues(promoter: PromoterSection) {
 	return {
-		cities: (promoter.cities ?? []).map((place) => ({
-			city: place.city,
-			region: place.region ?? '',
-			country: place.country
-		}))
+		cities: (promoter.cities ?? [])
+			.map(addressOf)
+			.flatMap((place) =>
+				place ? [{ city: place.locality ?? '', region: place.region ?? '', country: place.country }] : []
+			)
 	} satisfies ProfileFormValues;
 }

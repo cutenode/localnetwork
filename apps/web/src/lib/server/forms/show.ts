@@ -1,8 +1,9 @@
 import { normalizeGenres } from '#lib/taxonomy/genres.ts';
 import { FEE_TIERS, isOneOf, SET_TYPES } from '#lib/taxonomy/options.ts';
-import type { Location, ShowDetails } from '#lib/types.ts';
+import type { Address, ShowDetails } from '#lib/types.ts';
 import { FieldError, UserError } from '../core';
 import { limit, optionalCurrency, optionalInt, optionalText, text } from '../http';
+import { cityAddress } from './sections';
 
 /**
  * A show's date and set time as the wall-clock time the promoter entered. Nothing records the
@@ -20,10 +21,10 @@ export function showDate(date: string, time = '20:00'): string {
 }
 
 /**
- * The venue's city from the inquiry form's place picker, when it has one. Its coordinates come only with a city picked
- * from the search.
+ * The venue's city from the inquiry form's place picker, when it has one. The coordinates the picker posts aren't
+ * kept: a booking's point comes from the root's city points (services/city-points.ts).
  */
-function parseLocation(form: FormData): Location | undefined {
+function parseLocation(form: FormData): Address | undefined {
 	const city = limit('City', optionalText(form, 'city', 1000), 100);
 
 	if (!city) return undefined;
@@ -31,19 +32,8 @@ function parseLocation(form: FormData): Location | undefined {
 
 	if (!/^[A-Z]{2}$/.test(country))
 		throw new FieldError('Use a two-letter country code for the venue (like US, GB, or DE)', 'country');
-	const location: Location = { city, country };
-	const region = limit('Region', optionalText(form, 'region', 1000), 100);
-	const latE6 = optionalInt(form, 'latE6', -90_000_000, 90_000_000);
-	const lngE6 = optionalInt(form, 'lngE6', -180_000_000, 180_000_000);
 
-	if (region) location.region = region;
-
-	if (latE6 !== undefined && lngE6 !== undefined) {
-		location.latE6 = latE6;
-		location.lngE6 = lngE6;
-	}
-
-	return location;
+	return cityAddress(city, limit('Region', optionalText(form, 'region', 1000), 100), country);
 }
 
 /** Parses the inquiry and planner show forms. Each posts only the fields it has. */

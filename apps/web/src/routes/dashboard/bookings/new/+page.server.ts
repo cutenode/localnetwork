@@ -58,7 +58,7 @@ async function recipient(locals: App.Locals, viewer: Viewer, url: URL) {
 		uri,
 		name,
 		avatarUrl: profile.avatarUrl,
-		place: location ? placeLabel({ location }) : null,
+		place: placeLabel(location) || null,
 		href: profileHref(account),
 		performer
 	};

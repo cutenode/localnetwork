@@ -7,6 +7,7 @@ import type { BlobRef } from '@atproto/lex-data';
 import type { BookingRole } from './bookings.page-only.ts';
 import type { Capability, SpaceKind } from './capabilities.ts';
 import type { localnetwork } from './lexicons/computer.ts';
+import type { ADDRESS } from './places.ts';
 
 export type BlobRefJson = { $type: 'blob'; ref: { $link: string }; mimeType: string; size: number };
 
@@ -42,6 +43,24 @@ type FitValue<Read, Lexicon> = Read extends undefined
  */
 export type LexiconRead<Read extends Fit<Read, Lexicon>, Lexicon> = Read;
 
+/** A `community.lexicon.location.address` (ADDRESS in #lib/nsid.ts): only the country is required. */
+export type Address = {
+	$type: typeof ADDRESS;
+	country: string;
+	locality?: string;
+	region?: string;
+	street?: string;
+	postalCode?: string;
+	name?: string;
+};
+
+/**
+ * Where a record says it is: an open union whose one member this app knows is an address (addressOf in
+ * #lib/places.ts). Another app may write another kind, which this app doesn't show.
+ */
+export type RecordLocation = Address | { $type: string };
+
+/** A city as views show it, with its coordinates when they're known: a show's calendar event, a venue's city. */
 export type Location = {
 	city: string;
 	region?: string;
@@ -148,7 +167,7 @@ export type BasicsSection = {
 	avatar?: BlobRefJson;
 	bio?: string;
 	pronouns?: string;
-	location?: Location;
+	location?: RecordLocation;
 	links?: ProfileLink[];
 };
 
@@ -156,7 +175,7 @@ export type BasicsSection = {
 export type PerformerSection = Partial<PerformerFields>;
 
 /** Where a promoter books (`#promoter`). */
-export type PromoterSection = { cities?: Location[] };
+export type PromoterSection = { cities?: RecordLocation[] };
 
 /** A person's profile (`computer.localnetwork.profile`). A section is on when it's present, even empty. */
 export type ProfileRecord = LexiconRead<
@@ -255,8 +274,7 @@ export type VenueSources = { name?: string; address?: string; geo?: string };
 /** A real place events happen (`computer.localnetwork.venue`), as the root wrote it into the venue's space. */
 export type VenueRecord = {
 	name: string;
-	/** `community.lexicon.location.address`: only the country is required. */
-	address: { country: string; locality?: string; region?: string; street?: string; postalCode?: string; name?: string };
+	address: Omit<Address, '$type'>;
 	/** `community.lexicon.location.geo`, its coordinates as decimal strings. */
 	geo?: { latitude: string; longitude: string; name?: string };
 	/** `community.lexicon.location.fsq`. */
@@ -606,7 +624,7 @@ export type ShowDetails = {
 	title: string;
 	date?: string;
 	venue?: string;
-	location?: Location;
+	location?: RecordLocation;
 	capacity?: number;
 	budget?: { amount: number; currency: string };
 	budgetTier?: string;

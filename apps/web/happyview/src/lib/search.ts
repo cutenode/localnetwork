@@ -15,7 +15,8 @@ export type Performer = {
 	genres: string[];
 	formats?: string[];
 	setTypes?: string[];
-	location?: { city?: string; region?: string; country?: string; latE6?: number; lngE6?: number };
+	/** Its address (community.lexicon.location.address), when its location is one. */
+	location?: { locality?: string; region?: string; country?: string };
 };
 
 /** What a search takes from its params to filter, sort and page by. */
@@ -57,7 +58,7 @@ export function relevance(performer: Performer, needles: readonly string[]): num
 	const tagline = words(performer.tagline ?? '');
 	const about = words(`${performer.bio ?? ''} ${performer.lookingFor ?? ''} ${list(performer.highlights).join(' ')}`);
 	const genres = words(list(performer.genres).join(' '));
-	const place = words(`${location.city ?? ''} ${location.region ?? ''} ${location.country ?? ''}`);
+	const place = words(`${location.locality ?? ''} ${location.region ?? ''} ${location.country ?? ''}`);
 	let total = 0;
 
 	for (const needle of needles) {

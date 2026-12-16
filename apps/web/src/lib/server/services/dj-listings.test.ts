@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { COLLECTION } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 import type { PerformerSection } from '#lib/types.ts';
 import { recordCid } from '../atproto/repo-client';
 import { ForbiddenError } from '../core';
@@ -28,7 +29,7 @@ describe('asking staff to list a DJ in Find DJs', () => {
 		const current = await t.profiles.get(DJ);
 
 		await t.profiles.save(await t.viewer(DJ), {
-			basics: { name: 'Neon', location: { city: 'Berlin', country: 'DE', latE6: 52_520_000, lngE6: 13_405_000 } },
+			basics: { name: 'Neon', location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' } },
 			performer,
 			avatar: 'keep',
 			swap: current?.cid ?? null

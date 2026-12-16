@@ -76,7 +76,7 @@
 						<p class="text-emphasis text-fg">{profile.basics.name}</p>
 						{#if profile.performer?.tagline}<p class="text-fg-soft">{profile.performer.tagline}</p>{/if}
 						<p class="text-muted">
-							{[profile.performer?.genres?.join(', '), profile.basics.location && placeLabel({ location: profile.basics.location })].filter(Boolean).join(' · ') || 'No genres or place yet'}
+							{[profile.performer?.genres?.join(', '), placeLabel(profile.basics.location)].filter(Boolean).join(' · ') || 'No genres or place yet'}
 						</p>
 						{#if !profile.performer}<p class="text-warning">The DJ section is off now, so they can't be listed.</p>{/if}
 						<a class="link self-start" href={profileHref(request.requester)} target="_blank">Open their profile</a>

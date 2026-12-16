@@ -9,6 +9,7 @@
 	import { performerSummary } from '#lib/performers.ts';
 	import { listedDemoPerformers } from '#lib/testing/listed-performers.ts';
 	import { showOf } from '#lib/testing/shows.ts';
+	import { addressOf } from '#lib/places.ts';
 	import type { FollowState, PerformerLink, ShowView, SupportedTrack, Viewer } from '#lib/types.ts';
 	import { flagsOff } from '#lib/testing/flags.ts';
 	import { green } from '#lib/testing/light.ts';
@@ -45,9 +46,9 @@
 	}
 
 	const places = performers.flatMap(({ dj }) => {
-		const { location } = dj.profile.record.basics;
+		const city = addressOf(dj.profile.record.basics.location);
 
-		return location ? [{ city: location.city, country: location.country }] : [];
+		return city?.locality ? [{ city: city.locality, country: city.country }] : [];
 	});
 
 	const cities = tally(places, (place) => `${place.city},${place.country}`).map(({ key, count }) => ({ ...key, count }));

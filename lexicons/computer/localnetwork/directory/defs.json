@@ -24,7 +24,7 @@
 				"distanceM": {
 					"type": "integer",
 					"minimum": 0,
-					"description": "Meters from the searched location, when the search had one and the profile has coordinates."
+					"description": "Meters from the searched location, when the search had one and the root has a point for the profile's city."
 				}
 			}
 		},
