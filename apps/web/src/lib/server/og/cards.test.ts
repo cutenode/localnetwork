@@ -1,7 +1,9 @@
 import sharp from 'sharp';
+import { render } from 'svelte/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PHOTO_TYPES } from '../images';
 import { silentLogger } from '../logger';
+import CardWaveform from '#lib/og/cards/CardWaveform.svelte';
 import { EVENT_STATUS } from '#lib/shows.ts';
 import type { ShowView } from '#lib/types.ts';
 import { cardImage, inTime, nextGig, performerCard, WAIT_MS } from './cards';
@@ -143,5 +145,36 @@ describe("a DJ's next gig", () => {
 		});
 		expect(nextGig([show({ status: EVENT_STATUS.cancelled })])).toBeNull();
 		expect(nextGig([])).toBeNull();
+	});
+});
+
+describe("a card's waveform", () => {
+	/** The columns CardWaveform draws for a waveform `columns` wide, each band's value `at` each column. */
+	const drawn = (columns: number, at: (column: number) => number) => {
+		const band = Array.from({ length: columns }, (_, column) => at(column));
+		const { body } = render(CardWaveform, { props: { waveform: { low: band, mid: band, high: band }, height: 88 } });
+
+		return { width: Number(/viewBox="0 0 (\d+) /.exec(body)?.[1]), body };
+	};
+
+	it('draws a waveform narrower than the card a column each, as it is', () => {
+		const { width, body } = drawn(10, (column) => column * 20);
+
+		expect(width).toBe(10);
+		// The ninth column at 180 of 255, a bar it would lose to a louder neighbor in a resampled one.
+		expect(body).toContain('M8 ');
+	});
+
+	it('takes the loudest of each pair of a wider one, so a lone peak survives', () => {
+		const quiet = drawn(1056, () => 0).body;
+		const { width, body } = drawn(1056, (column) => (column === 801 ? 255 : 0));
+
+		expect(width).toBe(528);
+		expect(quiet).not.toContain('M400 ');
+		expect(body).toContain('M400 ');
+	});
+
+	it('draws nothing without columns', () => {
+		expect(drawn(0, () => 0).body).not.toContain('<svg');
 	});
 });
