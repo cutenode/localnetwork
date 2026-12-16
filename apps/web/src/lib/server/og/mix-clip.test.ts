@@ -87,6 +87,16 @@ describe("a mix clip's timeline", () => {
 		);
 	});
 
+	it('takes a frame only for a change a sixth of a second after the last, showing the later line', () => {
+		// 120 plays of 14.5 s each are 0.05 s apart in the clip.
+		const plays = Array.from({ length: 120 }, (_, i) => play(i * 14.5, { title: `Track ${i}` }));
+		const timeline = clipTimeline(report(plays));
+
+		expect(timeline.length).toBeLessThanOrEqual(6 * 6 + 2);
+		expect(timeline.slice(0, -2).every(({ secs }) => secs >= 1 / 6 - 1e-9)).toBe(true);
+		expect(timeline.at(-2)?.line).toContain('Track 119');
+	});
+
 	it('drops a change at or past the end, and shows one before the start from it', () => {
 		const plays = [
 			play(-50, { title: 'Early' }),
@@ -115,15 +125,6 @@ describe('a mix clip', () => {
 		expect(clip.frames[3].png).toEqual(
 			await renderCard(MixCard, { ...card, line: nowPlaying(sampleReport)[4].line }, CARD.width)
 		);
-	});
-
-	it('draws a frame of its own only for a change a sixth of a second after the last', async () => {
-		// 120 plays of 14.5 s each are 0.05 s apart in the clip.
-		const plays = Array.from({ length: 120 }, (_, i) => play(i * 14.5, { title: `Track ${i}` }));
-		const clip = await drawMixClip(card, report(plays));
-
-		expect(clip.frames.length).toBeLessThanOrEqual(6 * 6 + 1);
-		expect(clip.frames.reduce((sum, { secs }) => sum + secs, 0)).toBeCloseTo(7);
 	});
 
 	it('is only the card, over the sweep too, when nothing was found in the mix', async () => {
