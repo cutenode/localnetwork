@@ -7,6 +7,7 @@ import {
 	artistMeta,
 	eventMeta,
 	listed,
+	listImage,
 	mixMeta,
 	pageMeta,
 	partyMeta,
@@ -375,6 +376,20 @@ describe('artists', () => {
 
 	it('keeps an artist no set credits out of search, since anything typed into the address names it', () => {
 		expect(artistMeta(SITE, 'cheap pills here', '/artists/name/cheap%20pills%20here', false).noindex).toBe(true);
+	});
+});
+
+it('gives each list page its own card, which says what it lists', () => {
+	expect(
+		pageMeta(SITE, { title: 'Charts', description: 'Most played.', path: '/charts', image: listImage('charts') })
+	).toMatchObject({
+		image: card('/og/list/charts.png', 'The tracks Local Network DJs played most in the last 30 days')
+	});
+	expect(listImage('shows')).toEqual({
+		path: '/og/list/shows.png',
+		alt: 'The next shows on Local Network',
+		width: 2400,
+		height: 1260
 	});
 });
 

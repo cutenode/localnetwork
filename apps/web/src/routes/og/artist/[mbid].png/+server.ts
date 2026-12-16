@@ -3,7 +3,7 @@ import ArtistCard from '#lib/og/cards/ArtistCard.svelte';
 import { unlessOffline } from '#lib/server/happyview/offline.ts';
 import { cardPaths } from '#lib/server/og/paths.ts';
 import { renderCard } from '#lib/server/og/render.ts';
-import { cards, HOUR, HOURLY, sendToSiteCard } from '#lib/server/og/serve.ts';
+import { cards, directoryOffline, HOUR, HOURLY, sendToSiteCard } from '#lib/server/og/serve.ts';
 import { bareMbid } from '#lib/supports.ts';
 import type { RequestHandler } from './$types';
 
@@ -25,12 +25,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	if (locals.flags.pauseOgCards) return sendToSiteCard(log, path);
 	const supports = await unlessOffline(log, () => app.supports.artist({ mbid }));
 
-	if (!supports) {
-		return new Response("The DJ directory isn't answering right now.", {
-			status: 503,
-			headers: { 'retry-after': '60', 'cache-control': 'no-store' }
-		});
-	}
+	if (!supports) return directoryOffline();
 
 	const { artist, tracks } = supports;
 

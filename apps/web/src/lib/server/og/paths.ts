@@ -3,6 +3,7 @@ import type { EventCardProps } from '#lib/og/cards/EventCard.svelte';
 import type { SetCardProps } from '#lib/og/cards/SetCard.svelte';
 import type { SpaceCardProps } from '#lib/og/cards/SpaceCard.svelte';
 import type { PerformerTeam } from '#lib/types.ts';
+import type { ListPage } from './list-cards';
 
 /** Where a DJ's cards live: by their DID. */
 const performerBase = (ref: PerformerTeam['ref']) => `/og/dj/${ref.did}`;
@@ -41,5 +42,7 @@ export const cardPaths = {
 	/** An event's, under its party's key as its page is, named by a hash of what it shows (event-card.ts). */
 	event: (key: string, rkey: string, version: string) => `/og/party/${key}/${rkey}/${version}.png`,
 	artist: (mbid: string) => `/og/artist/${mbid}.png`,
+	/** A list page's (list-cards.ts), drawn hourly from what it lists then. */
+	list: (page: ListPage) => `/og/list/${page}.png`,
 	site: '/og/site.png'
 };
