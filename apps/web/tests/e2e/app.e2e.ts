@@ -3,6 +3,7 @@ import headline from '../../src/lib/headline.json' with { type: 'json' };
 import { z } from 'zod';
 import { imageSize } from 'image-size';
 import { APP_PORT, PDS_PORT } from '../ports.ts';
+import { PUBLIC_PAGES, type PublicPage } from './public-pages.ts';
 import { signIn } from '../sign-in.ts';
 import { expectAccessible } from './axe.ts';
 import { expect, test } from './test.ts';
@@ -448,15 +449,27 @@ test.describe('public pages', () => {
 			expect(page.robots, path).toBeUndefined();
 		}
 
-		// A DJ's picture is their card, drawn on the server, which each app's previews fetch as a PNG: as large as the tags
-		// say (or half that, a card too heavy at full size), within the app's byte limit.
+		// Every public page the seed has names a card, drawn on the server, which each app's previews fetch as a PNG: as
+		// large as the tags say (or half that, a card too heavy at full size), within the app's byte limit.
 		const dj = await head('/@neon.test');
 		expect(dj.property('twitter:card')).toBe('summary_large_image');
+
+		const pages = await Promise.all(
+			Object.values<PublicPage>(PUBLIC_PAGES).map(async (page) => {
+				if ('skip' in page) return [];
+
+				if ('path' in page) return [page.path];
+				const linked = (await (await request.get(page.linkedFrom)).text()).match(page.link)?.[0];
+				expect(linked, `${page.linkedFrom} links to ${page.link}`).toBeDefined();
+
+				return linked ? [linked] : [];
+			})
+		);
 
 		for (const { app, userAgent, maxBytes } of UNFURLERS) {
 			const headers = { 'user-agent': userAgent };
 
-			for (const path of ['/@neon.test', kit, '/']) {
+			for (const path of pages.flat()) {
 				const page = await head(path, headers);
 
 				const declared = {

@@ -1,9 +1,25 @@
 import SiteCard from '#lib/og/cards/SiteCard.svelte';
+import { inTime } from '#lib/server/og/cards.ts';
 import { cardPaths } from '#lib/server/og/paths.ts';
 import { renderCard } from '#lib/server/og/render.ts';
-import { cards, DAILY } from '#lib/server/og/serve.ts';
+import { cards, DAILY, DAY } from '#lib/server/og/serve.ts';
 import type { RequestHandler } from './$types';
 
-/** The link-preview card of the site's own pages. It changes only with a release, so it's kept for a day. */
-export const GET: RequestHandler = ({ locals }) =>
-	cards.respond(locals.log, cardPaths.site, () => renderCard(SiteCard, {}), { cacheControl: DAILY });
+/**
+ * The link-preview card of the site's own pages, with how many DJs are listed. That moves slowly, so it's kept for a
+ * day; without the directory it's drawn without them, and kept 10 minutes (inTime).
+ */
+export const GET: RequestHandler = ({ locals }) => {
+	const { app, log } = locals;
+
+	return cards.respond(
+		log,
+		cardPaths.site,
+		async (drawing) => {
+			const stats = await inTime(() => app.performers.stats(), drawing, log);
+
+			return renderCard(SiteCard, { listed: stats && { djs: stats.total, cities: stats.cityCount } });
+		},
+		{ cacheControl: DAILY, ttl: DAY * 1000 }
+	);
+};

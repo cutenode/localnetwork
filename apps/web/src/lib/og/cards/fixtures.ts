@@ -1,7 +1,9 @@
 import { sampleReport } from '#lib/mix/sample.ts';
 import type { EventCardProps } from './EventCard.svelte';
+import type { ListCardProps } from './ListCard.svelte';
 import type { PerformerCardProps } from './PerformerCard.svelte';
 import type { SetCardProps } from './SetCard.svelte';
+import type { SiteCardProps } from './SiteCard.svelte';
 import type { SpaceCardProps } from './SpaceCard.svelte';
 
 /**
@@ -107,3 +109,72 @@ export const event: EventCardProps = {
 		{ name: 'Selector Sam', avatar: null }
 	]
 };
+
+/** The charts as their card shows them: the most played tracks, each with its plays as a bar. */
+export const charts: ListCardProps = {
+	title: 'Charts',
+	summary: 'The tracks Local Network DJs played most in the last 30 days',
+	lead: 'rank',
+	rows: [
+		{ lead: '1', name: 'Night Bus', note: 'Ferrule', detail: '14 plays', share: 1 },
+		{
+			lead: '2',
+			name: 'Low Tide (Dub) with a remix credit too long for one line',
+			note: 'Mira Okonkwo',
+			detail: '9 plays',
+			share: 9 / 14
+		},
+		{
+			lead: '3',
+			name: 'Signal Path',
+			note: 'Kiln, Ferrule and a collective of selectors',
+			detail: '6 plays',
+			share: 6 / 14
+		},
+		{ lead: '4', name: 'Undertow', note: null, detail: '3 plays', share: 3 / 14 },
+		{ lead: '5', name: 'Glass Floor', note: 'Ava Lind', detail: '1 play', share: 1 / 14 }
+	],
+	empty: 'Nothing played in that time yet.'
+};
+
+/** The charts' rows with a name in each script the cards draw, and the one before it as its note. */
+export const rowsInScripts: ListCardProps['rows'] = charts.rows.map((row, i) => ({
+	...row,
+	name: Object.values(scripts)[i],
+	note: Object.values(scripts).at(i - 1) ?? null
+}));
+
+/** The Shows page as its card shows it: its next nights. */
+export const shows: ListCardProps = {
+	title: 'Shows',
+	summary: 'Upcoming shows by DJs on Local Network',
+	lead: 'night',
+	rows: [
+		{ lead: 'Sat 14 Nov', name: 'Tidal Hours: Winter', note: 'Halle Nord, Berlin', detail: null, share: null },
+		{
+			lead: 'Fri 20 Nov',
+			name: 'Low End Theory with a name too long for one line of the card',
+			note: 'Tresor, Berlin',
+			detail: null,
+			share: null
+		},
+		{ lead: 'Wed 9 Dec', name: 'Neon Tide at Café Oto', note: 'London', detail: null, share: null }
+	],
+	empty: 'No shows announced yet.'
+};
+
+/** Find DJs as its card shows it: the cities with the most DJs. */
+export const djs: ListCardProps = {
+	title: 'Find DJs',
+	summary: '128 DJs in 14 cities, by sound, place, fee and slot',
+	lead: null,
+	rows: [
+		{ lead: '1', name: 'Berlin', note: 'DE', detail: '42 DJs', share: 1 },
+		{ lead: '2', name: 'London', note: 'GB', detail: '31 DJs', share: 31 / 42 },
+		{ lead: '3', name: 'Montréal', note: 'CA', detail: '12 DJs', share: 12 / 42 }
+	],
+	empty: 'No DJs listed yet.'
+};
+
+/** How many DJs the site's card says are listed. */
+export const listed: SiteCardProps['listed'] = { djs: 128, cities: 14 };
