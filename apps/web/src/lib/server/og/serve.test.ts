@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { silentLogger } from '../logger';
 import type { Png } from './render';
-import { createCardServer, sendToSiteCard } from './serve';
+import { createCardServer, type Drawing, sendToSiteCard } from './serve';
 
 /** A card of `bytes` bytes. */
 const png = (bytes: number): Png => new Uint8Array(bytes);
@@ -74,6 +74,30 @@ describe('the card server', () => {
 		expect((await waiting).status).toBe(200);
 		// With room again, the turned-away card is drawn.
 		expect((await server.respond(silentLogger, '/turned-away', async () => png(10))).status).toBe(200);
+	});
+
+	it('keeps a card drawn without a picture for ten minutes, here and by whoever fetched it', async () => {
+		const server = createCardServer({ budget: 1000, concurrency: 2, waiting: 4 });
+		let drawings = 0;
+
+		const draw = async (drawing: Drawing) => {
+			drawings += 1;
+			drawing.partial = true;
+
+			return png(10);
+		};
+
+		const partial = await server.respond(silentLogger, '/partial', draw);
+
+		expect(partial.headers.get('cache-control')).toBe('public, max-age=600');
+		expect(server.kept('/partial')?.headers.get('cache-control')).toBe('public, max-age=600');
+		await server.respond(silentLogger, '/partial', draw);
+		expect(drawings).toBe(1);
+		expect(server.cache.getRemainingTTL('/partial')).toBeGreaterThan(590_000);
+		expect(server.cache.getRemainingTTL('/partial')).toBeLessThanOrEqual(600_000);
+
+		await server.respond(silentLogger, '/whole', async () => png(10));
+		expect(server.cache.getRemainingTTL('/whole')).toBe(Infinity);
 	});
 
 	it("sends a paused card to the site's card, not kept, so the card comes back once drawing does", () => {

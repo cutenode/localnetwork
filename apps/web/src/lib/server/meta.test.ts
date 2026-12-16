@@ -7,7 +7,7 @@ import type { ShownPerformer } from './shown-performer';
 const SITE = 'https://localnetwork.test';
 
 /** One of the site's cards, at `path`. */
-const card = (path: string, alt: string) => ({ url: `${SITE}${path}`, alt, width: 1200, height: 630 });
+const card = (path: string, alt: string) => ({ url: `${SITE}${path}`, alt, width: 2400, height: 1260 });
 
 const SITE_CARD = card('/og/site.png', 'Local Network: find local DJs for your show');
 

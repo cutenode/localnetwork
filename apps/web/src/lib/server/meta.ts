@@ -1,7 +1,7 @@
 import { type DjSet, setName, setPlace } from '#lib/dj.ts';
 import { formatShowDate, placeLabel, pluralize, profileHref, setHref } from '#lib/format.ts';
 import { type PageImage, type PageMeta, SITE_NAME } from '#lib/meta.ts';
-import { CARD } from '#lib/og/style.ts';
+import { SERVED } from '#lib/og/style.ts';
 import { bareMbid } from '#lib/supports.ts';
 import type { AccountView, PerformerTeam, ProfileView } from '#lib/types.ts';
 import { type PageRecords, recordTags } from './meta-records';
@@ -23,7 +23,7 @@ type MetaInput = Omit<PageMeta, 'url' | 'type' | 'image'> & {
 };
 
 /** One of the cards the site draws for link previews (routes/og). */
-const card = (path: string, alt: string) => ({ path, alt, ...CARD });
+const card = (path: string, alt: string) => ({ path, alt, ...SERVED });
 
 const SITE_CARD = card(cardPaths.site, `${SITE_NAME}: find local DJs for your show`);
 
