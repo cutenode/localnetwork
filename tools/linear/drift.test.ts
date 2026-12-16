@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import picomatch from 'picomatch';
 import { describe, expect, it } from 'vitest';
 import { BOT, DOCUMENT, GIT_AUTOMATION, LABELS, SHARED_LOOK, TEMPLATES, VIEWS } from './config.ts';
-import { MAGIC_WORDS } from './issues.ts';
+import { MAGIC_WORDS } from '../pr-meta/pr-meta.ts';
 import { repoLabels } from './labels.ts';
 
 const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');

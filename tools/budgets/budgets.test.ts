@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { lineRaises } from '../pr-meta/pr-meta.ts';
 import { type Budget, type Measured, compared, declared, loosened, problems, run, spread, table } from './budgets.ts';
 
 const budget = (allowance = 10): Budget => ({
@@ -117,23 +118,12 @@ describe('declared', () => {
 		const log =
 			'Budget-Raise: size/binary +100: a decoder\n\nbudget-raise: size/binary +20: its tables\r\nBudget-Raise: deps/cli +1: rustls\n';
 
-		expect(declared(log, '2026-12-01')).toEqual(
+		expect(declared(lineRaises(log))).toEqual(
 			new Map([
 				['size/binary', 120],
 				['deps/cli', 1]
 			])
 		);
-	});
-	it('takes no trailer without an amount or a reason', () => {
-		expect(
-			declared('Budget-Raise: size/binary: a decoder\nBudget-Raise: size/binary +5:\nBudget-Raise: size/binary 5: x\n')
-		).toEqual(none);
-	});
-	it('lets a body line allow any growth, until the date', () => {
-		const body = 'Text.\n\n budget-raise: size/binary: the new decoder needs it\r\nbudget-raise: size/other:\n';
-
-		expect(declared(body, '2026-11-30')).toEqual(new Map([['size/binary', Infinity]]));
-		expect(declared(body, '2026-12-01')).toEqual(none);
 	});
 });
 

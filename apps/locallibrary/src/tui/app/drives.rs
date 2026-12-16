@@ -123,6 +123,7 @@ impl App {
             return;
         }
         self.status_loading = true;
+        self.prepare_states.forget();
         let root = self.store_root.clone();
         // Saving a snapshot is in the drive's actions menu.
         let menu = keymap::key_name(&[Scope::Drives, Scope::Global], Act::DriveActions)

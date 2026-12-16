@@ -5,7 +5,11 @@ import type { createTestServices } from './core';
 type Services = Awaited<ReturnType<typeof createTestServices>>;
 
 /** Berlin, with its coordinates, where the test performers are. */
-export const BERLIN: Location = { city: 'Berlin', country: 'DE', latE6: 52_520_000, lngE6: 13_405_000 };
+export const BERLIN = { city: 'Berlin', country: 'DE', latE6: 52_520_000, lngE6: 13_405_000 } satisfies Location;
+
+/** Gives the city `place` names a point at its coordinates, as the city search does when someone picks it. */
+export const givePoint = (t: Services, place: Location & { latE6: number; lngE6: number }) =>
+	t.points.record([{ label: place.city, ...place }]);
 
 /**
  * `did` as a DJ Find DJs lists: signed in under `handle`, with a profile named `name` in `location` (Berlin unless
