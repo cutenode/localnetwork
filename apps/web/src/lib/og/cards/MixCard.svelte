@@ -1,28 +1,36 @@
 <script module lang="ts">
+	import { pluralize } from '#lib/format.ts';
+	import { clock } from '#lib/mix/report.ts';
 	import type { CardBands } from './CardWaveform.svelte';
 
-	/** What a mix's card shows. `cover` is a data URL the server made, or null for the performer's monogram. */
+	/**
+	 * What a mix's card shows. `cover` is a data URL the server made, or null for the performer's monogram. `line` is the
+	 * one under the performer: mixLine on the card, what's playing in its clip (server/og/mix-clip.ts).
+	 */
 	export type MixCardProps = {
 		title: string;
 		performer: string;
-		durationSecs: number;
-		tracks: number;
+		line: string;
 		cover: string | null;
 		waveform: CardBands;
 	};
+
+	/** The card's line: how long the mix runs and how many tracks it plays. */
+	export const mixLine = (durationSecs: number, tracks: number) => `${clock(durationSecs)} · ${pluralize(tracks, 'track')}`;
+
+	/** How tall the waveform is drawn, which the clip's playhead sweeps. */
+	export const MIX_WAVEFORM_HEIGHT = 112;
 </script>
 
 <script lang="ts">
-	import { clock } from '#lib/mix/report.ts';
-	import { pluralize } from '#lib/format.ts';
 	import { titleSize } from '../fit.ts';
 	import { CARD, clamp, GUTTER, ink, MONO, TITLE } from '../style.ts';
 	import Artwork from './Artwork.svelte';
 	import CardFrame from './CardFrame.svelte';
 	import CardWaveform from './CardWaveform.svelte';
 
-	/** A mix's link preview: its cover, title and performer, how long it runs and how many tracks, and its waveform. */
-	let { title, performer, durationSecs, tracks, cover, waveform }: MixCardProps = $props();
+	/** A mix's link preview: its cover, title and performer, its line, and its waveform. */
+	let { title, performer, line, cover, waveform }: MixCardProps = $props();
 
 	const COVER = 300;
 
@@ -37,8 +45,8 @@
 		<div style={`display: flex; flex-direction: column; flex-grow: 1; flex-shrink: 1; min-width: 0; margin-left: ${GAP}px;`}>
 			<div style={`${clamp(2)} ${TITLE} font-size: ${size}px; line-height: 1.02;`}>{title}</div>
 			<div style={`${clamp(1)} margin-top: 14px; font-size: 34px; color: ${ink.fgSoft};`}>{performer}</div>
-			<div style={`display: flex; margin-top: 22px; font-family: ${MONO}; font-size: 26px; color: ${ink.fgMuted};`}>{clock(durationSecs)} · {pluralize(tracks, 'track')}</div>
+			<div style={`display: flex; margin-top: 22px; font-family: ${MONO}; font-size: 26px; color: ${ink.fgMuted};`}>{line}</div>
 		</div>
 	</div>
-	<CardWaveform {waveform} height={112} />
+	<CardWaveform {waveform} height={MIX_WAVEFORM_HEIGHT} />
 </CardFrame>
