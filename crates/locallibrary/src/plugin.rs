@@ -208,22 +208,37 @@ impl PluginSpec {
         PluginSpec { manifest, launch, built_in: true }
     }
 
-    /// A plugin locallibrary doesn't ship, from its parsed manifest, checked by a third party's
-    /// rules in every build.
+    /// A plugin locallibrary doesn't ship, from its parsed manifest, checked in every build.
     pub fn third_party(manifest: Manifest, launch: Launch) -> Result<PluginSpec> {
         check_third_party(&manifest)?;
         Ok(PluginSpec { manifest, launch, built_in: false })
     }
 }
 
-/// [`Manifest::validate`] for a plugin locallibrary doesn't ship (see [`PluginSpec::third_party`]).
+/// [`Manifest::validate`] for a plugin locallibrary doesn't ship (see [`PluginSpec::third_party`]),
+/// which may not name Local Network's token exchange (see [`token_exchange_refused`]).
 fn check_third_party(m: &Manifest) -> Result<()> {
-    m.validate(false).map_err(|e| manifest_error(m, e))
+    m.validate().map_err(|e| manifest_error(m, e))?;
+    token_exchange_refused(m).map_or(Ok(()), Err)
 }
 
-/// Each rule `m`, a plugin locallibrary doesn't ship, breaks (see [`Manifest::problems`]).
+/// Each rule `m`, a plugin locallibrary doesn't ship, breaks (see [`Manifest::problems`]), Local
+/// Network's token exchange included.
 pub fn third_party_problems(m: &Manifest) -> Vec<String> {
-    m.problems(false).into_iter().map(|e| manifest_error(m, e).to_string()).collect()
+    let problems = m.problems().into_iter().map(|e| manifest_error(m, e));
+    problems.chain(token_exchange_refused(m)).map(|e| e.to_string()).collect()
+}
+
+/// Why `m`, a plugin locallibrary doesn't ship, can't name Local Network's token exchange: it signs
+/// people in as Local Network, so until plugins install from a reviewed registry (ADR 0008), only
+/// plugins locallibrary ships use it.
+fn token_exchange_refused(m: &Manifest) -> Option<Error> {
+    let i = m.contributes.account_types.iter().position(|x| x.token_exchange.is_some())?;
+    Some(Error::invalid(format!(
+        "the {} plugin's manifest: contributes.account_types[{i}].token_exchange: only plugins locallibrary ships \
+         use Local Network's token exchange, until plugins install from a reviewed registry",
+        m.id
+    )))
 }
 
 /// `e`, about `m`'s manifest.
