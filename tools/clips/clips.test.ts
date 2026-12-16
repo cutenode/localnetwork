@@ -136,12 +136,15 @@ describe.skipIf(!has('agg') || !has('ffmpeg'))('making the clips', () => {
 	it('gives the same bytes again for the same capture, and new ones once the capture changes', () => {
 		scratch = mkdtempSync(join(tmpdir(), 'clips-test-'));
 
-		const first = make(verse);
-		const again = make(verse);
-		// The section after the intro in blue instead of amber.
-		const changed = make(verse.replaceAll('232;168;60', '60;168;232'));
+		// Two frames a tenth of a second apart, so each clip is a few frames: encoding the real capture's 6.4 s three
+		// times takes most of the test timeout under a busy lane.
+		const short = [verse.split('\n')[0], cast([0, 'o', 'Intro'], [0.1, 'o', ' Verse'])].join('\n');
 
-		expect(first.stamps).toEqual({ locallibrary: stampOf(verse) });
+		const first = make(short);
+		const again = make(short);
+		const changed = make(short.replace(' Verse', ' Outro'));
+
+		expect(first.stamps).toEqual({ locallibrary: stampOf(short) });
 		expect(again.mp4.equals(first.mp4)).toBe(true);
 		expect(changed.mp4.equals(first.mp4)).toBe(false);
 		expect(changed.stamps.locallibrary).not.toBe(first.stamps.locallibrary);
