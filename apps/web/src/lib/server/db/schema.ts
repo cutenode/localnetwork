@@ -40,8 +40,6 @@ export interface Database {
 	venueBlock: VenueBlockTable;
 	unclaimedDj: UnclaimedDjTable;
 	party: PartyTable;
-	venueApproval: VenueApprovalTable;
-	event: EventTable;
 	spaceInvite: SpaceInviteTable;
 	spaceInviteLink: SpaceInviteLinkTable;
 	spaceJoinRequest: SpaceJoinRequestTable;
@@ -91,8 +89,6 @@ export const TABLE_SOURCE = {
 	venue: 'rebuilt',
 	venueBlock: 'rebuilt',
 	party: 'rebuilt',
-	venueApproval: 'rebuilt',
-	event: 'rebuilt',
 	spaceInvite: 'rebuilt',
 	spaceInviteLink: 'rebuilt',
 	spaceJoinRequest: 'rebuilt',
@@ -434,7 +430,7 @@ export interface PerformerTable {
 	kind: 'act' | 'dj';
 	/** A DJ's; null for an act. */
 	did: string | null;
-	/** The record, as JSON, without a private event's link token. */
+	/** The whole record, as JSON. */
 	record: string;
 	/** Its `formerly`: the URIs that named it before it moved, as a JSON array. */
 	formerly: string;
@@ -459,7 +455,7 @@ export interface VenueTable {
 	locality: string | null;
 	/** Its country code, from its address. */
 	country: string;
-	/** The record, as JSON, without a private event's link token. */
+	/** The whole record, as JSON. */
 	record: string;
 	cid: string;
 	updatedAt: string;
@@ -491,34 +487,6 @@ export interface UnclaimedDjTable {
 	updatedAt: string;
 }
 
-/** A venue's approval of an event, from the root's approval record in the venue's space. */
-export interface VenueApprovalTable {
-	spaceUri: string;
-	rkey: string;
-	eventUri: string;
-	approvedBy: string;
-	createdAt: string;
-}
-
-/** A party's event, from the root's event record in the party's space. */
-export interface EventTable {
-	uri: string;
-	/** The party's space. */
-	spaceUri: string;
-	rkey: string;
-	/** Null only on a draft, like startsAt. */
-	venueSpace: string | null;
-	startsAt: string | null;
-	status: string;
-	audience: string;
-	/** Null while it's a draft. */
-	publishedAt: string | null;
-	/** The record, as JSON, without a private event's link token. */
-	record: string;
-	cid: string;
-	updatedAt: string;
-}
-
 /** A party, from the root's party record in its space. */
 export interface PartyTable {
 	spaceUri: string;
@@ -526,7 +494,7 @@ export interface PartyTable {
 	name: string;
 	/** Null while it's a draft. */
 	publishedAt: string | null;
-	/** The record, as JSON, without a private event's link token. */
+	/** The whole record, as JSON. */
 	record: string;
 	cid: string;
 	updatedAt: string;
