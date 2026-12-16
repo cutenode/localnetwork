@@ -155,8 +155,9 @@ export function createClipStore({
 	const files = new LRUCache<string, number>({
 		maxSize: budget,
 		sizeCalculation: (bytes) => bytes,
-		dispose: (bytes, name, reason) => {
-			if (reason !== 'evict') return;
+		// A clip is never set twice or deleted, so only the least recently used ones are disposed of.
+		noDisposeOnSet: true,
+		dispose: (bytes, name) => {
 			logger.info('dropped the least recently used clip', { clip: { name, bytes } });
 			void unlink(join(dir, name)).catch((cause: unknown) => logger.warn('could not delete a clip', { err: cause }));
 		}
