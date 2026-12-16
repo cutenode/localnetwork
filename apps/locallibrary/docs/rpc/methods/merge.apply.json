@@ -1,0 +1,21 @@
+{
+  "name": "merge.apply",
+  "kind": "apply",
+  "pair": "merge.plan",
+  "operation": "merge",
+  "long_running": true,
+  "destructive": false,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/MergeRequest"
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/MergeReport"
+  }
+}

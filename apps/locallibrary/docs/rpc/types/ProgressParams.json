@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RequestId"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The request it's about."
+    },
+    "event": {
+      "$ref": "#/$defs/ProgressEvent"
+    }
+  },
+  "required": [
+    "id",
+    "event"
+  ],
+  "description": "A `progress` notification's parameters."
+}

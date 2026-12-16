@@ -1,0 +1,32 @@
+{
+  "type": "object",
+  "properties": {
+    "key": {
+      "type": "string"
+    },
+    "expected": {
+      "type": "string"
+    },
+    "actual": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SettingValue"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "overridden": {
+      "type": "boolean",
+      "description": "Whether the expectation comes from a per-drive override."
+    }
+  },
+  "required": [
+    "key",
+    "expected",
+    "actual",
+    "overridden"
+  ],
+  "description": "How a drive's current settings deviate from what the profile wants."
+}

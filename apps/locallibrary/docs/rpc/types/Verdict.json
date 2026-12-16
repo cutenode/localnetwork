@@ -1,0 +1,25 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "enum": [
+        "no_players"
+      ]
+    },
+    {
+      "type": "string",
+      "const": "all_players",
+      "description": "Every rekordbox player."
+    },
+    {
+      "type": "string",
+      "const": "some_players",
+      "description": "Newer players only."
+    },
+    {
+      "type": "string",
+      "const": "unknown",
+      "description": "Untested layouts players may or may not read."
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "name": "drive.library",
+  "kind": "read",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/LibraryRequest"
+  },
+  "result": {
+    "$ref": "#/$defs/LibraryPage"
+  }
+}

@@ -89,7 +89,12 @@ fn a_plugin_given_for_the_run_answers_its_commands() {
     assert!(r.err.contains("  at most 2 requests a second to www.googleapis.com (Google's limit.)"), "{}", r.err);
 
     let r = run_given(&env, &manifest, &["--json", "plugin", "list"]);
-    assert_eq!(ids(&serde_json::from_str(&r.out).unwrap()), [&SHIPPED[..], &["echo"]].concat(), "{}", r.err);
+    assert_eq!(
+        ids(&serde_json::from_str::<Value>(&r.out).unwrap()["result"]),
+        [&SHIPPED[..], &["echo"]].concat(),
+        "{}",
+        r.err
+    );
     let mut sidecar = env.command();
     sidecar.env("LOCALLIBRARY_DEV_PLUGINS", given(&manifest)).env("LOCALLIBRARY_TEST_SERVE", &manifest);
     let mut rpc = Rpc::start(sidecar);
@@ -148,7 +153,7 @@ fn a_plugin_given_for_the_run_that_cant_run_fails_the_run() {
     let file = written(&env, "plugin.json", &echo_plugin());
     let r = run(&env, &file, &["--json".as_ref(), "--dev-plugin".as_ref(), file.as_os_str(), "status".as_ref()]);
     let error: Value = serde_json::from_str(&r.out).unwrap();
-    assert_eq!((r.code, &error["error"]["kind"]), (1, &json!("invalid")), "{error}");
+    assert_eq!((r.code, &error["error"]["kind"]), (2, &json!("usage")), "{error}");
     let separator = if cfg!(windows) { ';' } else { ':' };
     let why = format!(
         "the echo plugin in {} runs a program: give it after the manifest, as MANIFEST{separator}PROGRAM",
@@ -184,7 +189,11 @@ fn plugin_check_says_whether_a_plugin_would_run() {
     assert!(r.out.contains("It plans a playlist, which you confirm."), "{}", r.out);
     let r = check(&manifest, &manifest, true);
     let checked: Value = serde_json::from_str(&r.out).unwrap();
-    assert_eq!((r.code, &checked["problems"], &checked["outcome"]), (0, &json!([]), &json!("applied")), "{checked}");
+    assert_eq!(
+        (r.code, &checked["problems"], &checked["outcome"]),
+        (0, &json!([]), &json!("nothing_to_do")),
+        "{checked}"
+    );
     assert!(checked["features"].as_array().unwrap().contains(&json!("commands")), "{checked}");
     // Each capability with what it lets the plugin do and the reason its manifest gives.
     let first = json!({
@@ -287,7 +296,10 @@ fn an_account_plugin_needs_no_program() {
         let r =
             run(&env, &echo, &["--json".as_ref(), "--dev-plugin".as_ref(), given, "plugin".as_ref(), "list".as_ref()]);
         assert_eq!(r.code, 0, "{}", r.err);
-        let ids = ids(&serde_json::from_str(&r.out).unwrap()).into_iter().map(String::from).collect::<Vec<_>>();
+        let ids = ids(&serde_json::from_str::<Value>(&r.out).unwrap()["result"])
+            .into_iter()
+            .map(String::from)
+            .collect::<Vec<_>>();
         assert!(listed.iter().all(|id| ids.iter().any(|i| i == id)), "{}", r.out);
     }
 
@@ -382,7 +394,7 @@ fn plugin_check_lists_keys_the_manifest_has_that_locallibrary_doesnt_know() {
     let json: Vec<&OsStr> = [OsStr::new("--json")].into_iter().chain(args).collect();
     let r = run(&env, &manifest, &json);
     let checked: Value = serde_json::from_str(&r.out).unwrap();
-    assert_eq!((r.code, &checked["outcome"]), (0, &json!("applied")), "{checked}");
+    assert_eq!((r.code, &checked["outcome"]), (0, &json!("nothing_to_do")), "{checked}");
     let mut unknown: Vec<&str> = checked["unknown"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
     unknown.sort_unstable();
     assert_eq!(unknown, ["contributes.comands", "contributes.commands[0].titel"], "{checked}");
@@ -457,7 +469,7 @@ fn a_folder_a_plugin_may_upload_from_is_said_where_its_chosen() {
     assert!(r.out.contains(said), "{}", r.out);
     let r = run_given(&env, &uploads, &["--json", "plugin", "list"]);
     let listed: Value = serde_json::from_str(&r.out).unwrap();
-    let echo = listed.as_array().unwrap().iter().find(|p| p["id"] == "echo").unwrap();
+    let echo = listed["result"].as_array().unwrap().iter().find(|p| p["id"] == "echo").unwrap();
     assert_eq!(echo["uploads_from"], json!(["folder"]), "{echo}");
     let folder = env.outside("kept");
     std::fs::create_dir_all(&folder).unwrap();

@@ -1,0 +1,41 @@
+{
+  "type": "object",
+  "properties": {
+    "path": {
+      "type": "string"
+    },
+    "before": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "after": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "added": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "removed": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "reordered": {
+      "type": "boolean",
+      "description": "Same tracks, different order."
+    }
+  },
+  "required": [
+    "path",
+    "before",
+    "after",
+    "added",
+    "removed",
+    "reordered"
+  ],
+  "description": "A playlist whose contents change."
+}

@@ -28,6 +28,7 @@
           - "apps/web/src/lib/server/services/supports.*"
           - "apps/web/src/lib/taxonomy/**"
           - "apps/web/src/lib/server/geocode.*"
+          - "apps/web/src/lib/server/services/city-points.*"
           - "apps/web/src/lib/server/happyview/directory.*"
           - "apps/web/src/lib/components/GenreInput.svelte"
           - "apps/web/src/lib/components/NearInput.svelte"

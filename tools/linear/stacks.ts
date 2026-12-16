@@ -2,7 +2,7 @@
 // based on another open pull request's branch, with the one at its root), its layers in order, the
 // issues they name, the areas their labels and changed files touch, and how many are approved.
 import { LABELS, REPOSITORY, SHARED_LOOK } from './config.ts';
-import { namedIssues } from './issues.ts';
+import { namedIssues } from '../pr-meta/pr-meta.ts';
 import type { Label } from './labels.ts';
 
 export const PULLS_QUERY = `query($owner: String!, $name: String!, $cursor: String) {
@@ -10,7 +10,7 @@ export const PULLS_QUERY = `query($owner: String!, $name: String!, $cursor: Stri
 		pullRequests(states: OPEN, first: 100, after: $cursor, orderBy: { field: CREATED_AT, direction: ASC }) {
 			pageInfo { hasNextPage endCursor }
 			nodes {
-				number title url isDraft body baseRefName headRefName reviewDecision
+				id number title url isDraft body baseRefName headRefName headRefOid reviewDecision
 				headRepository { nameWithOwner }
 				author { login }
 				labels(first: 50) { nodes { name } }
@@ -22,6 +22,7 @@ export const PULLS_QUERY = `query($owner: String!, $name: String!, $cursor: Stri
 
 /** An open pull request, as PULLS_QUERY returns it. */
 export interface Pull {
+	id: string;
 	number: number;
 	title: string;
 	url: string;
@@ -29,6 +30,7 @@ export interface Pull {
 	body: string | null;
 	baseRefName: string;
 	headRefName: string;
+	headRefOid: string;
 	/** Null when a fork's repository was deleted. */
 	headRepository: { nameWithOwner: string } | null;
 	reviewDecision: string | null;

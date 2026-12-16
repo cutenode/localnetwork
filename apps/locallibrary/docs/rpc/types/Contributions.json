@@ -1,0 +1,152 @@
+{
+  "type": "object",
+  "properties": {
+    "account_types": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/AccountType"
+      },
+      "description": "The account types it provides: how to sign in to a service, and what each of its scopes\nlets a plugin do there. A plugin that provides one is an account plugin, which adds nothing\nelse.",
+      "default": []
+    },
+    "commands": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Command"
+      },
+      "description": "The commands it adds, run with `command/run`: each answers any JSON, or a view to draw.",
+      "default": []
+    },
+    "destinations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Destination"
+      },
+      "description": "Where it keeps things for the user somewhere else: copies of the store (`store`), or sets\nit publishes (`set`).",
+      "default": []
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Listener"
+      },
+      "description": "What it's told of as it happens (`event/notify`).",
+      "default": []
+    },
+    "operations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Operation"
+      },
+      "description": "The changes it plans as edits (`op/plan`), which the host confirms and applies.",
+      "default": []
+    },
+    "panels": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Panel"
+      },
+      "description": "What it shows under a track's details (`panel/render`).",
+      "default": []
+    },
+    "analyzers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Analyzer"
+      },
+      "description": "The values it works out for each track from its audio (`track/analyze`), which the host\nkeeps as columns.",
+      "default": []
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Check"
+      },
+      "description": "What it finds on a drive (`check/run`), and says about a plan before it's applied\n(`plan/check`).",
+      "default": []
+    },
+    "exporters": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Exporter"
+      },
+      "description": "The formats of other programs it writes a drive's library, a set or a mix in, on this\ncomputer (`export/write`).",
+      "default": []
+    },
+    "importers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Importer"
+      },
+      "description": "The files of other programs it reads what they kept about tracks, and the plays they\nlogged, from (`import/read`).",
+      "default": []
+    },
+    "providers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Provider"
+      },
+      "description": "What it finds for tracks, such as cover art or tags (`provide/candidates`), for the user to\nchoose from.",
+      "default": []
+    },
+    "schedules": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Schedule"
+      },
+      "description": "Its commands this computer's scheduler runs every few hours, once the user turns each on.",
+      "default": []
+    },
+    "services": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Service"
+      },
+      "description": "What it keeps running while a host is open (`service/start`), once the user turns it on.",
+      "default": []
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/LibrarySource"
+      },
+      "description": "The libraries it reads from somewhere on this computer (`library/read`), which the host\nbuilds a drive from.",
+      "default": []
+    },
+    "themes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Theme"
+      },
+      "description": "Its themes: colours for hosts to draw in.",
+      "default": []
+    },
+    "settings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Setting"
+      },
+      "description": "Its settings, which the host stores and shows, and gives its hooks in `context.settings`\n(all but secrets).",
+      "default": []
+    }
+  },
+  "required": [
+    "account_types",
+    "commands",
+    "destinations",
+    "events",
+    "operations",
+    "panels",
+    "analyzers",
+    "checks",
+    "exporters",
+    "importers",
+    "providers",
+    "schedules",
+    "services",
+    "sources",
+    "themes",
+    "settings"
+  ],
+  "description": "What a plugin adds to locallibrary (`contributes`): its hooks, by family, and its settings.\nHosts draw each one their own way. Each is empty unless the manifest says."
+}

@@ -1,0 +1,28 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "destination": {
+      "type": "string",
+      "description": "`<plugin>:<destination>`: one of a plugin's store destinations."
+    },
+    "force": {
+      "type": "boolean",
+      "description": "Copy over a copy that has snapshots the store doesn't, or that's another store's.",
+      "default": false
+    },
+    "dry_run": {
+      "type": "boolean",
+      "description": "Say what would be copied, and copy nothing.",
+      "default": false
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "destination"
+  ]
+}

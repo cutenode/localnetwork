@@ -1,0 +1,12 @@
+{
+  "name": "plugins.store.repair",
+  "kind": "immediate",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/RepairFrom"
+  },
+  "result": {
+    "$ref": "#/$defs/RepairReport"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "history.delete.apply",
+  "kind": "apply",
+  "pair": "history.delete.plan",
+  "operation": "history.delete",
+  "long_running": false,
+  "destructive": true,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/DeleteHistoryRequest"
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/EditReport"
+  }
+}

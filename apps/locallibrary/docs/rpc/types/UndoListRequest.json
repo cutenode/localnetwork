@@ -1,0 +1,14 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "drive": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Only this drive's changes [default: every mounted drive's, and art embedded on this\ncomputer].",
+      "default": null
+    }
+  }
+}

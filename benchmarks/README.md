@@ -16,7 +16,7 @@ it merges into, so main's own growth never turns it red and it never edits these
 | `tui` | allocations and bytes of a frame of the player, for the Library view, the Deck layout, the Drives view and the Prepare view | `apps/locallibrary/src/tui/frames/tests.rs`, in the same job | the same |
 | `deps` | the names of the packages linked into the default CLI on Linux, whatever their version | `cargo tree`, in `.github/actions/release-budgets` | weekly, by hand, merge queue groups, and pull requests that change a manifest, the lockfile, the Rust that ships or how it's measured |
 | `size-x86_64-unknown-linux-gnu` | release binary and archive | `.github/actions/release-budgets` | the same |
-| `cli` | instructions of everyday commands on the 3,886-track fixture, less a run of `/bin/true` on the same runner: the loader and libc starting, which counts differently on different runners' CPUs. Each runs with only the environment it needs (`tools/budgets/cachegrind.sh`), since the environment's size moves the count by thousands, and with plugins' checks off, which `check` and `doctor` would otherwise hand the whole library to | the same | the same |
+| `cli` | instructions of everyday commands on the 3,886-track fixture, less a run of `/bin/true` on the same runner: the loader and libc starting, which counts differently on different runners' CPUs. Each runs with only the environment it needs (`tools/budgets/cachegrind.sh`), since the environment's size moves the count by thousands, with fixed random bytes, one rayon worker, one malloc arena and threads run in turn, since hash seeds and the order threads allocate in moved it by up to 209,128 between runs (LOC-1530), and with plugins' checks off, which `check` and `doctor` would otherwise hand the whole library to | the same | the same |
 | `tui-instructions` | instructions of a frame of the player's draw, for the same views, counted inside the frame test's `frame` alone, so not setting the player up or the audio before each frame. Its blocks come from an allocator of the test's own and its byte compares from a `memcmp` of its own on Linux, so the heap the setup left doesn't move the count, and each view is counted twice and fails when the two differ, uploading the two runs' callgrind profiles as the `frame-profiles` artifact | the same, running the `tui` test, as a second job beside the dist build's (`job: release-frames`) | the same |
 | `tui-debug-instructions` | instructions of a frame of the player for the same views in the debug profile, which catch a regression and aren't what a user's frame costs. Counted as `tui-instructions` is | `tools/budgets/frame-instructions.sh`, on the `unit` test binary of the archive the `budgets` job runs | every pull request that runs the Linux jobs, and merge queue groups |
 | `web` | the website's JavaScript every page loads, the largest page's own on top of it, and all its CSS, uncompressed | `apps/web/scripts/bundle-sizes.ts`, after `pnpm test:build` in the `verify` job of `web-ci.yml` | pull requests and merge queue groups that change the website, and pushes to main |
@@ -35,7 +35,9 @@ on main that changed none of what the job measures (`tools/budgets/baseline.ts`,
 `ci.yml`'s paths filter for the job and lists the job's artifacts once). Merge queue groups measure
 what the `budgets` job does and run `release-budgets`, and a group's head becomes main, so a commit
 has its numbers when it lands. The artifacts keep the repository's default retention. When no run
-measured the base, the job measures it too and says so in a notice.
+measured the base, the job measures it too and says so in a notice. It does the same when the
+commit it judges counts with other scripts than the base did (`tools/budgets/*.sh` or the release
+action), so a change to how counts are made moves the base and the head alike and needs no raise.
 
 A pull request's merge commit has to sit on a base with its branch's current `tools/budgets/`
 (`tools/budgets/cli.ts current`), or the job fails before measuring: GitHub's merge commit can be
@@ -48,7 +50,9 @@ allowance, so two that each passed alone can't land over together, and one that 
 one ahead shrank still passes. The website's sizes are held the same way.
 
 Growing a metric past its allowance on purpose takes a `Budget-Raise` trailer on one of the pull
-request's commits, saying by how much in the metric's unit and why. A commit of its own does it:
+request's commits, saying by how much in the metric's unit and why. Git reads trailers only from a
+message's last paragraph, so a blank line between `Budget-Raise` and a `Co-Authored-By` after it
+hides the raise. A commit of its own does it:
 
 ```bash
 git commit --allow-empty -m 'chore(budgets): make room for the Opus decoder' \
@@ -65,11 +69,12 @@ counts as 1, so a new crate takes `Budget-Raise: deps/locallibrary +1: <why>`.
 Widening an allowance or dropping a metric takes a trailer naming it too (`+0` will do), which the
 `budgets` job checks with `tools/budgets/cli.ts raises`.
 
-A `Budget-Raise: <metric> +<amount>: <why>` line in the pull request's body counts the same as a
-trailer, with no end date: the budget jobs and the merge queue read the body from the API when they
-run. So after a budget-only failure, add the line the failure names to the body and use "Re-run
-failed jobs", which reruns only the budget jobs, with no push. A trailer keeps the raise in the
-history, and a body line keeps it only in the pull request.
+A Budget raise row in the table at the end of the pull request's body (`| Budget raise | <metric>
++<amount>: <why> |`, [CONTRIBUTING](../.github/CONTRIBUTING.md#issues-and-planning)) counts the same
+as a trailer: the budget jobs and the merge queue read the body from the API when they run. So after
+a budget-only failure, add a row with what the failure names and use "Re-run failed jobs", which
+reruns only the budget jobs, with no push. A trailer keeps the raise in the history, and a row keeps
+it only in the pull request.
 
 A pull request's run doesn't measure what an earlier run of it already measured, so an empty
 `Budget-Raise` commit or a rerun after a body edit takes minutes, not a release build. The `budgets`
@@ -83,13 +88,17 @@ Judging always runs fresh: the base's numbers, the trailers, the body and the al
 measures as before. Merge queue groups and pushes to main always measure, since main's numbers come
 from them, and only pull requests save to the cache, so a pull request reads only its own.
 
+A base the job measures itself, when no run did, is saved the same way, under a key of its own
+inputs and of the measuring commit's `tools/budgets/`, `.github/actions/` and workflow. Before
+`tools/budgets/cachegrind.sh` fixed what moves a count between runs, measuring the base again on a
+rerun against a head the cache kept moved the growth by 19,077 instructions with nothing changed
+(LOC-1530), and an exact `Budget-Raise` failed again. A count can still move by about 2,000, far
+under any allowance but enough to break an exact raise.
+
 The key leaves out the runner's CPU, since a fresh run lands on any runner and its base was measured
 on another anyway. So a rerun on the same inputs gets the same numbers back, not a new draw. To
 measure again, delete the entry the run's notice names with `gh cache delete <key>`. The website's
 sizes aren't reused: they come from the build `pnpm test:build` checks either way.
-
-Until 2026-11-30, a `budget-raise: <metric>: <why>` line with no amount still allows any growth, for
-pull requests opened before trailers. From 2026-12-01 only the form with an amount counts.
 
 To run the check yourself, download a run's measurements and its base's:
 

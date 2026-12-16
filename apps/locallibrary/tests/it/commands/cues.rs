@@ -39,7 +39,7 @@ fn cues_are_set_renamed_recoloured_and_deleted() {
     // Copied onto track 2, then taken off track 1 one at a time and then all at once.
     let out = env.ok(&["--yes", "cues", "copy", d, "--from", "1", "--to", "2"]);
     assert!(out.contains("updated the cues of 1 track(s)"), "{out}");
-    assert_eq!(env.json(&["cues", "list", d, "--track", "2"])[0]["cues"].as_array().unwrap().len(), 2);
+    assert_eq!(env.json(&["cues", "list", d, "--track", "2"])["result"][0]["cues"].as_array().unwrap().len(), 2);
     let out = env.ok(&["--yes", "cues", "rm", d, "--track", "1", "--hot", "B"]);
     assert!(out.contains("- B  1:02.500"), "{out}");
     env.ok(&["--yes", "cues", "rm", d, "--query", "Demo Track 1", "--all"]);
@@ -64,7 +64,7 @@ fn a_track_without_an_ext_is_warned_about() {
 #[test]
 fn a_cue_command_needs_a_drive_and_a_time_it_can_read() {
     let env = Env::ascii();
-    let err = env.fails(1, &["cues"]);
+    let err = env.fails(2, &["cues"]);
     assert!(err.contains("give a library or drive and a track"), "{err}");
     let err = env.fails(2, &["cues", "set", "Demo", "--track", "1", "--hot", "A", "--at", "1:75"]);
     assert!(err.contains("not a time: \"1:75\""), "{err}");

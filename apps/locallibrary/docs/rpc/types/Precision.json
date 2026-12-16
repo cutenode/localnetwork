@@ -1,0 +1,15 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "enum": [
+        "exact"
+      ]
+    },
+    {
+      "type": "string",
+      "const": "rounded",
+      "description": "Counts as \"at least\" round numbers, shares to 5%, BPM to whole numbers."
+    }
+  ]
+}

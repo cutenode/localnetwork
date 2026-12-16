@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { connect } from 'node:net';
 import { fileURLToPath } from 'node:url';
-import { parseCLI, type TestProject } from 'vitest/node';
+import type { TestProject } from 'vitest/node';
 
 /**
  * The browser the stories are drawn and screenshotted in: Playwright's own Linux image, the same
@@ -25,27 +25,19 @@ export const SCREENS_BROWSER_PORT = 53_000 + (Number.parseInt(checkout.slice(0, 
 
 export const SCREENS_BROWSER = process.env.SCREENS_BROWSER ?? `ws://127.0.0.1:${SCREENS_BROWSER_PORT}/`;
 
-// The coverage run (`pnpm test:coverage`) draws the stories for their play tests and the phone width check, and
-// leaves comparing them to `pnpm test:storybook`, so CI compares each story once and that job starts no container.
-// The browser is picked as the config loads, before Vitest has a resolved config to ask, so this reads the command
-// line with Vitest's own parser, which takes `--coverage`, `--coverage.enabled` and `--no-coverage` as Vitest does.
-const COVERAGE =
-	parseCLI(['vitest', ...process.argv.slice(2)], { allowUnknownOptions: true }).options.coverage?.enabled === true;
-
-/** Whether there's a pinned browser to draw in, outside the coverage run: one given, or Docker to run one. Without it
+/** Whether there's a pinned browser to draw in: one given, or Docker to run one. Without it
  *  the stories run in this machine's Chromium and their screenshots aren't compared, since its pixels aren't CI's. */
 export const PINNED =
-	!COVERAGE &&
-	(Boolean(process.env.SCREENS_BROWSER) ||
-		(() => {
-			try {
-				execFileSync('docker', ['version'], { stdio: 'ignore', timeout: 10_000 });
+	Boolean(process.env.SCREENS_BROWSER) ||
+	(() => {
+		try {
+			execFileSync('docker', ['version'], { stdio: 'ignore', timeout: 10_000 });
 
-				return true;
-			} catch {
-				return false;
-			}
-		})());
+			return true;
+		} catch {
+			return false;
+		}
+	})();
 
 /** The Chromium flags that keep a screenshot the same from run to run: software WebGL (xterm draws
  *  with it), one device pixel per CSS pixel, no font hinting, sRGB and no audio clock. The page is drawn on the
@@ -55,6 +47,8 @@ export const PINNED =
  *  too: on the GPU a page taller than 8192 px started over from its top there. The test run sends them with each
  *  launch (vite.config.ts), and the server takes them since it runs with `--unsafe`. */
 export const SCREENS_BROWSER_ARGS = [
+	// `gc()` for the stories' setup file (vitest.setup.ts), which needs it to keep a long run's page alive.
+	'--js-flags=--expose-gc',
 	'--use-angle=swiftshader',
 	'--enable-unsafe-swiftshader',
 	'--force-device-scale-factor=1',
@@ -72,11 +66,15 @@ export const SCREENS_BROWSER_ARGS = [
  *  stories' browser gave it, so caches machines already filled stay in use. `pnpm fixtures:captures` uses it too. */
 export const NPM_CACHE = 'locallibrary-tui-browser-npm';
 
+/** The build CI's runners (amd64) use, also on an arm64 Mac (emulated), so the saved screenshots are drawn by the
+ *  Chromium that checks them. */
+export const BROWSER_PLATFORM = 'linux/amd64';
+
 /** The label that says which process started the container: it alone removes it. */
 const OWNER = 'localnetwork.screens-browser.owner';
 
 /** The image of the Playwright the tests use: its server and its client must be the same version. */
-const image = () => {
+export const browserImage = () => {
 	// SAFETY: it's playwright's own package.json, and every package.json has a version.
 	const { version } = createRequire(import.meta.url)('playwright/package.json') as { version: string };
 
@@ -141,16 +139,12 @@ export default async function setup(project: TestProject) {
 		const first = project.vitest.projects.find(({ config }) => config.globalSetup.includes(here));
 
 		if (first?.name.replace(/ \(.*\)$/, '') === project.name)
-			console.warn(
-				COVERAGE
-					? "Stories: the coverage run doesn't compare their screenshots; `pnpm test:storybook` does"
-					: "Stories: Docker isn't running, so their play tests run here and their screenshots aren't compared"
-			);
+			console.warn("Stories: Docker isn't running, so their play tests run here and their screenshots aren't compared");
 
 		return;
 	}
 
-	const { version, image: from } = image();
+	const { version, image: from } = browserImage();
 	const running = owner();
 	// Another story project's setup in this run, or another run in this checkout, started it: use it, and leave it
 	// to them to remove. One whose run was killed before it could clean up is replaced.
@@ -169,10 +163,8 @@ export default async function setup(project: TestProject) {
 				NAME,
 				'--label',
 				`${OWNER}=${process.pid}`,
-				// The build CI's runners (amd64) use, also on an arm64 Mac (emulated), so the saved screenshots are drawn
-				// by the Chromium that checks them.
 				'--platform',
-				'linux/amd64',
+				BROWSER_PLATFORM,
 				'--init',
 				'--volume',
 				`${NPM_CACHE}:/root/.npm/_cacache`,
@@ -196,7 +188,8 @@ export default async function setup(project: TestProject) {
 			],
 			{ stdio: ['ignore', 'ignore', 'inherit'] }
 		);
-	// The image is pulled once; the server then takes a few seconds to start.
+	// The image is pulled once (CI pulls it before the tests, `pnpm screens-browser:pull`); the server then takes a few
+	// seconds to start.
 	const started = Date.now();
 
 	while (!(listening() && (await reachable()))) {

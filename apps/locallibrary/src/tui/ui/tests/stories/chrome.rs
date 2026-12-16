@@ -6,7 +6,7 @@ use std::cell::RefCell;
 use std::time::Instant;
 
 use ratatui::Frame;
-use ratatui::crossterm::event::KeyCode;
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::Story;
 use crate::tui::app::testing::job;
@@ -90,13 +90,13 @@ const FOOTER: [State; 9] = [
 ];
 
 /// The footer's states that tell the time, put in each as it's drawn so the seconds and the
-/// spinner read the same every run: one esc with nothing open, and a job, then one too far in to
+/// spinner read the same every run: one ctrl-c, and a job, then one too far in to
 /// stop.
 const AS_DRAWN: [State; 3] = [
     ("quit", |app| {
-        // Any other key starts over, then one esc.
+        // Any other key starts over, then one ctrl-c.
         app.on_key(KeyCode::Char('j').into());
-        app.on_key(KeyCode::Esc.into());
+        app.on_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
     }),
     ("job", |app| (app.started, app.job) = (Instant::now(), Some(job(true, false)))),
     ("job-committed", |app| (app.started, app.job) = (Instant::now(), Some(job(true, true)))),

@@ -1,0 +1,43 @@
+{
+  "type": "object",
+  "properties": {
+    "sessions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Their ids, newest first."
+    },
+    "window": {
+      "$ref": "#/$defs/Window",
+      "description": "When it was played: the imported logs' times when there are some, else the time every\nsession's window shares."
+    },
+    "tracks": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Different tracks the sessions logged."
+    },
+    "score": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0,
+      "description": "How much it looks like a set, 0 to 100: up to 40 for its tracks, 20 for a drive taken to\nsets, 30 for a recording that has its tracks, 10 for several drives."
+    },
+    "reasons": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The evidence, in words."
+    }
+  },
+  "required": [
+    "sessions",
+    "window",
+    "tracks",
+    "score",
+    "reasons"
+  ],
+  "description": "Sessions that look like one set."
+}

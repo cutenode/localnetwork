@@ -105,13 +105,11 @@ function scorePerformer(show: Show, performer: Listed): Scored {
 	let inRange = true;
 
 	if (show.near) {
-		const { latE6, lngE6 } = performer.basics.location ?? {};
-
-		if (latE6 == null || lngE6 == null) {
+		if (!performer.point) {
 			distance = 0.3;
 			warnings.push({ code: 'locationUnknown' });
 		} else {
-			km = distanceKm(show.near, latE6, lngE6);
+			km = distanceKm(show.near, performer.point.latE6, performer.point.lngE6);
 
 			if (km <= show.radius) {
 				distance = 1 - 0.4 * (km / show.radius);

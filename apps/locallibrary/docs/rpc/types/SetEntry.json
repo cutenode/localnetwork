@@ -1,0 +1,91 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "title": {
+      "type": "string"
+    },
+    "artist": {
+      "type": "string"
+    },
+    "mix_name": {
+      "type": "string",
+      "description": "What tells this version apart from others of the same title (`Extended Mix`), as the\nlibrary's mix name has it."
+    },
+    "album": {
+      "type": "string"
+    },
+    "label": {
+      "type": "string"
+    },
+    "genre": {
+      "type": "string"
+    },
+    "isrc": {
+      "type": "string"
+    },
+    "key": {
+      "type": "string",
+      "description": "As the library has it (note name, Camelot or Open Key)."
+    },
+    "bpm": {
+      "type": "number",
+      "format": "double",
+      "description": "0 when unknown.",
+      "default": 0.0
+    },
+    "year": {
+      "type": "integer",
+      "format": "uint16",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 0
+    },
+    "duration_secs": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0,
+      "default": 0
+    },
+    "file": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The audio file's path in the library (`/Contents/...`), to find the track again."
+    },
+    "start_seconds": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint32",
+      "minimum": 0,
+      "description": "Seconds from the start of the set (from a recording or a timed log)."
+    },
+    "musicbrainz": {
+      "$ref": "#/$defs/MusicBrainzIds",
+      "description": "MusicBrainz IDs from the audio file's tags, else from what the analyzers chosen for their\nroles worked out for it, read from a mounted drive when the set is made, edited or published."
+    },
+    "unnamed": {
+      "type": "boolean",
+      "description": "Published without naming it: only its place in the set."
+    },
+    "origin": {
+      "$ref": "#/$defs/EntryOrigin"
+    },
+    "session": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The session that logged it."
+    }
+  },
+  "required": [
+    "title",
+    "artist",
+    "origin"
+  ],
+  "description": "One track of a set, kept as it was when it went in, so the set outlives library changes and\nreads without the drive."
+}

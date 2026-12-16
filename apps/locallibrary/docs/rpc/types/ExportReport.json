@@ -1,0 +1,18 @@
+{
+  "type": "object",
+  "properties": {
+    "format": {
+      "$ref": "#/$defs/ExportFormat"
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ExportedFile"
+      }
+    }
+  },
+  "required": [
+    "format",
+    "files"
+  ]
+}

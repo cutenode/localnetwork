@@ -6,7 +6,7 @@
 //
 //   node tools/audit/cli.ts
 import { spawnSync } from 'node:child_process';
-import type { Outcome } from '../coverage/coverage.ts';
+import type { Outcome } from '../outcome.ts';
 
 /**
  * The web app's devDependencies that ship. Not @atproto/lex, which the generated lexicon types import: the packages its
@@ -56,7 +56,7 @@ export function run(args: string[], env = process.env): Outcome {
 	if (args.length > 0) return { lines: ['usage: cli.ts'], ok: false };
 
 	// pnpm audit fails whenever any package has an advisory, the dev tooling's included, so the report decides.
-	const { stdout, stderr } = spawnSync('pnpm', ['audit', '--json'], { encoding: 'utf8', env });
+	const { stdout, stderr } = spawnSync('pnpm', ['audit', '--json'], { encoding: 'utf8', env, maxBuffer: 1 << 28 });
 	let report: Partial<Report>;
 
 	try {

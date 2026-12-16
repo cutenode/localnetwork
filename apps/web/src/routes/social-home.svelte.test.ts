@@ -32,15 +32,18 @@ const near = (performer: PerformerLink, mix?: string): NearPerformer => ({
 	mix: mix ? { title: mix, href: performer.href } : null
 });
 
-const show = (n: number, performer: PerformerLink, event: string, name: string): ShowView => ({
-	...showOf(String(n), performer, {
-		event: { uri: `at://did:plc:neon/community.lexicon.calendar.event/${event}`, cid: 'e' },
-		name,
-		startsAt: '2026-11-13T23:00:00+01:00',
-		endsAt: undefined
-	}),
-	uri: `at://did:plc:neon/computer.localnetwork.show/${n}`
-});
+const show = (n: number, performer: PerformerLink, event: string, name: string): ShowView => {
+	const listed = showOf(String(n), performer, { name, startsAt: '2026-11-13T23:00:00+01:00', endsAt: undefined });
+
+	return {
+		...listed,
+		uri: `at://did:plc:neon/computer.localnetwork.show/${n}`,
+		record: {
+			...listed.record,
+			event: { uri: `at://did:plc:neon/community.lexicon.calendar.event/${event}`, cid: 'e' }
+		}
+	};
+};
 
 /** Tidal Hours with two performers on its lineup, and Low Light with one. */
 const tidal = [show(1, neon, 'tidal', 'Tidal Hours'), show(2, halflight, 'tidal', 'Tidal Hours')];
@@ -55,7 +58,7 @@ const area: HomeArea = {
 	djs: [{ ...near(neon, 'Tidal Hours 004'), follow: { followers: 12, following: false } }, near(halflight, 'Low Light')]
 };
 
-const tracks: SupportedTrack[] = [{ id: '1', title: 'Night Bus', artist: 'Ferrule', artists: [], supports: 9 }];
+const tracks: SupportedTrack[] = [{ key: '1', title: 'Night Bus', artist: 'Ferrule', artists: [], supports: 9 }];
 
 const fan: Viewer = {
 	did: 'did:plc:fan',
@@ -171,19 +174,19 @@ describe('/ with the social home', () => {
 		await expect.element(page.getByText('Follow DJs and acts to see their shows here')).toBeVisible();
 		await expect
 			.element(page.getByRole('link', { name: 'Set your home city' }))
-			.toHaveAttribute('href', '/dashboard/profile');
+			.toHaveAttribute('href', '/@me?edit#where');
 	});
 
 	it('marks cancelled and moved events, and leaves out mixes for acts without one', async () => {
 		const cancelled = {
 			...low,
 			uri: 'cancelled',
-			record: { ...low.record, status: 'community.lexicon.calendar.event#cancelled' }
+			event: { ...low.event, status: 'community.lexicon.calendar.event#cancelled' }
 		};
 
 		const moved = {
 			...tidal[0],
-			record: { ...tidal[0].record, status: 'community.lexicon.calendar.event#rescheduled' }
+			event: { ...tidal[0].event, status: 'community.lexicon.calendar.event#rescheduled' }
 		};
 
 		const silent = djLink('did:plc:silent', 'silent.test', 'Silent Act');

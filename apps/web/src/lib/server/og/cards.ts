@@ -1,8 +1,7 @@
 import sharp from 'sharp';
-import { kindLabel } from '#lib/format.ts';
 import type { PerformerCardProps } from '#lib/og/cards/PerformerCard.svelte';
 import { ink } from '#lib/og/style.ts';
-import type { ProjectView } from '#lib/types.ts';
+import { addressOf } from '#lib/places.ts';
 import type { Core } from '../core';
 import { AVATAR_MAX_BYTES, AVATAR_TYPES } from '../images';
 import type { Logger } from '../logger';
@@ -70,19 +69,6 @@ export async function performerAvatar(
 	return cardImage(blob.bytes, { width: size, height: size, accept: AVATAR_TYPES }, log);
 }
 
-/** A project's avatar, which the root's repo holds, as performerAvatar draws it. */
-export const projectAvatar = (core: Core, project: ProjectView, size: number, log: Logger) =>
-	performerAvatar(core, { repo: core.rootDid, basics: project.profile }, size, log);
-
-/** What a project's card shows of it, with `avatar` as its picture. */
-export const projectCard = ({ profile }: ProjectView, avatar: string | null): PerformerCardProps => ({
-	name: profile.name,
-	kind: kindLabel(profile.kind),
-	city: profile.location.city,
-	genres: profile.genres.slice(0, 4),
-	avatar
-});
-
 /** What a performer's card shows of them, with `avatar` as its picture. */
 export const performerCard = (
 	{ name, kind, basics, performer }: ShownPerformer,
@@ -90,7 +76,7 @@ export const performerCard = (
 ): PerformerCardProps => ({
 	name,
 	kind,
-	city: basics.location?.city ?? '',
+	city: addressOf(basics.location)?.locality ?? '',
 	genres: (performer.genres ?? []).slice(0, 4),
 	avatar
 });

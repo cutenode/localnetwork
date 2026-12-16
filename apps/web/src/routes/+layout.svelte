@@ -1,13 +1,14 @@
 <script lang="ts">
 	import './layout.css';
 	import { onMount } from 'svelte';
-	import { afterNavigate, goto } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import favicon from '#lib/assets/favicon.svg';
 	import { clearSignedOutDrafts } from '#lib/signed-out-drafts.ts';
 	import FlagPreviewBanner from '#lib/components/FlagPreviewBanner.svelte';
 	import SocialMeta from '#lib/components/SocialMeta.svelte';
 	import { type NavLink, siteNav } from '#lib/nav.ts';
+	import { ownProfileUrl } from '#lib/format.ts';
 	import ModeSwitch from '#lib/ui/ModeSwitch.svelte';
 	import Mark from '#lib/ui/Mark.svelte';
 	import SiteHeader from '#lib/ui/SiteHeader.svelte';
@@ -52,6 +53,15 @@
 		menuOpen = false;
 	});
 
+	// Straight to the viewer's own profile from a link to `/@me`, keeping its `#field`, which the redirect would drop.
+	beforeNavigate(({ to, type, willUnload, cancel }) => {
+		const own = to && !willUnload && (type === 'link' || type === 'goto') ? ownProfileUrl(to.url, data.viewer) : null;
+
+		if (!own) return;
+		cancel();
+		void goto(own);
+	});
+
 	// The header's keys, plus a few for pages it doesn't link to. Signed out, the dashboard's go through sign-in.
 	const shortcuts = $derived<Record<string, string>>({
 		h: '/',
@@ -62,7 +72,6 @@
 		k: '/for/promoters',
 		i: '/for',
 		b: '/dashboard/bookings',
-		n: '/dashboard/projects/new',
 		...Object.fromEntries([...nav.links, ...nav.actions, ...(nav.account?.links ?? [])].map((link) => [link.key.toLowerCase(), link.href]))
 	});
 

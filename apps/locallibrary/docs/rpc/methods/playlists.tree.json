@@ -1,0 +1,12 @@
+{
+  "name": "playlists.tree",
+  "kind": "read",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/LibraryRef"
+  },
+  "result": {
+    "$ref": "#/$defs/PlaylistTree"
+  }
+}

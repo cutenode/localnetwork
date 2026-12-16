@@ -3,10 +3,11 @@
 // and Linear's answers to SETUP_QUERY and EVENT_QUERY the same day (comments cut to the issues
 // they name).
 import { readFileSync } from 'node:fs';
+import type { Issues, PullDetail } from '../pr-meta/enrich.ts';
 import type { Snapshot } from './event.ts';
 import { type Fetch, GITHUB, type Json, LINEAR, client } from './graphql.ts';
 import type { Workspace } from './setup.ts';
-import type { Pulls } from './stacks.ts';
+import type { Pull, Pulls } from './stacks.ts';
 
 // Each fixture is the data its query returned, recorded as it came.
 const text = (name: string) => readFileSync(new URL(`fixtures/${name}.json`, import.meta.url), 'utf8');
@@ -17,6 +18,25 @@ export const recordedEvent = (): Snapshot => JSON.parse(text('event'));
 
 export const recordedSetup = (): Workspace => JSON.parse(text('setup'));
 
+/** An open pull request from this repository's `head` into `base`, with `extra` on top. */
+export const fakePull = (number: number, base: string, head: string, extra: Partial<Pull> = {}): Pull => ({
+	id: `PR_${number}`,
+	number,
+	title: `PR ${number}`,
+	url: `https://github.com/cutenode/localnetwork/pull/${number}`,
+	isDraft: false,
+	body: null,
+	baseRefName: base,
+	headRefName: head,
+	headRefOid: `${number}`.padStart(40, '0'),
+	reviewDecision: null,
+	headRepository: { nameWithOwner: 'cutenode/localnetwork' },
+	author: { login: 'botandbang' },
+	labels: { nodes: [] },
+	files: { nodes: [] },
+	...extra
+});
+
 /** A request a stand-in got: its query, variables and Authorization header. */
 export interface Sent {
 	url: string;
@@ -25,8 +45,11 @@ export interface Sent {
 	authorization: string;
 }
 
-/** What a stand-in answers a query with. */
-export type Answer = Pulls | Snapshot | Workspace | Json;
+/** The data a stand-in answers one query with. */
+type Data = Pulls | Snapshot | Workspace | Issues | PullDetail | { [key: string]: Json };
+
+/** What a stand-in answers a query with. GraphQL data is an object, so a list is one answer per request, in turn. */
+export type Answer = Data | Data[];
 
 /** Answers each request with the first of `answers` whose key is in its query, as GraphQL data. */
 export const world = (answers: { [key: string]: Answer }) => {
@@ -45,7 +68,11 @@ export const world = (answers: { [key: string]: Answer }) => {
 
 		if (key === undefined) return Response.json({ errors: [{ message: 'no answer' }] }, { status: 400 });
 
-		return Response.json({ data: answers[key] });
+		const answer = answers[key];
+
+		const asked = sent.filter((each) => each.query.includes(key)).length;
+
+		return Response.json({ data: Array.isArray(answer) ? answer[asked - 1] : answer });
 	};
 
 	return {

@@ -1,0 +1,12 @@
+{
+  "name": "mix.export",
+  "kind": "immediate",
+  "long_running": true,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/ExportMix"
+  },
+  "result": {
+    "$ref": "#/$defs/MixExport"
+  }
+}

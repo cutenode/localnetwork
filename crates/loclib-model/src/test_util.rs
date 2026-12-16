@@ -113,7 +113,18 @@ pub fn library(tracks: u32, playlists: u32) -> Library {
 /// drift apart (a field missing from the list doesn't compile).
 macro_rules! track_generator {
     ($($field:ident: $ty:ty),+ $(,)?) => {
-        hegel::derive_generator!(TrackGenerator for Track { $($field: $ty),+ });
+        mod generated {
+            // An allow, not an expect: rustc doesn't check docs in test builds, where an expect
+            // would go unfulfilled.
+            #![allow(missing_docs, reason = "hegel::derive_generator! writes no docs")]
+            use super::*;
+            hegel::derive_generator!(TrackGenerator for Track { $($field: $ty),+ });
+        }
+
+        /// Hegel's generator of [`Track`]s, with a builder method per field that sets its
+        /// generator (`.title(gen)`); `TrackGenerator::new()` draws every field from Hegel's
+        /// defaults.
+        pub use generated::TrackGenerator;
 
         /// Tracks that are `base` but for the fields a test sets with [`TrackGenerator`]'s
         /// builder methods (`.title(gen)`), so each test draws only the fields it's about, from

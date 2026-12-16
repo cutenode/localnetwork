@@ -1,0 +1,36 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "kind": {
+      "$ref": "#/$defs/ProviderKind"
+    },
+    "drive": {
+      "type": "string",
+      "description": "The library or drive whose tracks to find it for."
+    },
+    "tracks": {
+      "$ref": "#/$defs/TrackSelector",
+      "description": "Which tracks [default: every one].",
+      "default": {}
+    },
+    "from": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Only this plugin's providers, or this provider: `<plugin>` or `<plugin>.<provider>`.",
+      "default": null
+    },
+    "replace": {
+      "type": "boolean",
+      "description": "Also for tracks with what's found already, to replace it: otherwise only for tracks without\ncover art, or without one of the tags a provider finds.",
+      "default": false
+    }
+  },
+  "required": [
+    "kind",
+    "drive"
+  ],
+  "description": "What to find, and for which tracks."
+}

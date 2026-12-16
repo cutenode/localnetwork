@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'internal.test';
-import { deliver, property, ROOT } from '../../../../lib/record-testing';
+import { deliver, LONGEST_DID, property, ROOT } from '../../../../lib/record-testing';
 
 const LISTING_PROFILE = 'computer.localnetwork.listing.profile';
 
@@ -43,6 +43,18 @@ describe('listing.profile record script', () => {
 
 		// Assert
 		expect(kept).toBeNull();
+	});
+
+	it('should keep the longest listing its lexicon allows within the instruction limit', async () => {
+		// Arrange: the key is the DJ's DID, and a record key is at most 512 characters.
+		const subject = `did:plc:${'a'.repeat(504)}`;
+		const request = `at://${LONGEST_DID}/computer.localnetwork.moderation.request/3krequest`;
+
+		// Act
+		const { kept } = await deliver(LISTING_PROFILE, ROOT, subject, { subject, request, createdAt });
+
+		// Assert
+		expect(kept).toEqual({ $type: LISTING_PROFILE, subject, request, createdAt });
 	});
 
 	it('should never fail, and keep every record it lets in as written', async () => {

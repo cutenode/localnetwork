@@ -36,6 +36,7 @@ url = "2.5"
 
 [features]
 # `test_util`: a fake host to test a plugin against over the protocol.
+# Unstable public API: it changes with the tests that use it, outside semver.
 test-util = ["dep:tempfile"]
 
 [dev-dependencies]

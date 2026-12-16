@@ -1,0 +1,43 @@
+{
+  "type": "object",
+  "properties": {
+    "set": {
+      "type": "string"
+    },
+    "url": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Where it can be heard, which is the set's link now; none when the plugin didn't say."
+    },
+    "name": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "What the link is (`plyr.fm`), when the plugin named it."
+    },
+    "record": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StrongRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The Atmosphere record holding the recording, when the plugin keeps it as one."
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "set"
+  ],
+  "description": "What publishing a set did."
+}

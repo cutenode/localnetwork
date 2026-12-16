@@ -1,0 +1,12 @@
+{
+  "name": "settings.unset",
+  "kind": "immediate",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/UnsetSettings"
+  },
+  "result": {
+    "$ref": "#/$defs/SettingsProfile"
+  }
+}

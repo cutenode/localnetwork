@@ -1,0 +1,21 @@
+{
+  "name": "plugins.publish.plan",
+  "kind": "plan",
+  "pair": "plugins.publish.apply",
+  "operation": "plugins.publish",
+  "long_running": true,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/PublishSetAt"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/SetPublish"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

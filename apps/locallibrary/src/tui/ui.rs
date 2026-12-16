@@ -14,6 +14,7 @@ mod strip;
 
 pub(super) use chrome::*;
 use deck::{draw_deck, end_style};
+pub(super) use drives::standing;
 use drives::*;
 pub(super) use footer::Footer;
 pub(super) use header::Header;
@@ -24,7 +25,7 @@ pub(super) use player::*;
 pub(super) use shell::Density;
 use shell::{Shell, draw_too_small};
 pub(super) use strip::DeckWaves;
-use strip::{draw_overview, draw_strip, keep_waves};
+use strip::{after_mark, draw_overview, draw_strip, keep_waves, mark};
 
 use ratatui::Frame;
 
@@ -55,7 +56,16 @@ use {
 };
 
 pub fn draw(f: &mut Frame, app: &mut App) {
+    // Messages too long for the status row take rows of their own, so they cover nothing: the
+    // footer says how much of the status row they'd have, and that decides.
     let shell = Shell::of(f.area());
+    let footer = Footer::of(app, shell.footer.width);
+    let message = footer.room(shell.status());
+    let toasts = match shell.density == Density::DeckOnly || app.help || app.show_log {
+        true => Toasts::None,
+        false => toasts(app, shell.footer.width, message),
+    };
+    let shell = shell.with_messages(toasts.rows());
     // Panes register where they are as they're drawn; hidden ones mustn't catch clicks.
     let a = &mut app.areas;
     a.density = shell.density;
@@ -67,7 +77,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     a.columns.clear();
     (a.drives, a.playlists, a.tracks, a.details, a.matches, a.crate_panel, a.crate_rows, a.menu, a.overview, a.zoom) =
         Default::default();
-    (a.drive_list, a.drive_side, a.history, a.played, a.prepare, a.steps) = Default::default();
+    (a.drive_list, a.drive_side, a.history, a.played, a.prepare, a.steps, a.focus) = Default::default();
     if shell.density == Density::DeckOnly {
         draw_strip(f, app, shell.strip);
         draw_too_small(f, shell.body);
@@ -104,10 +114,13 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         }
         false => over,
     };
-    let footer = Footer::of(app, shell.footer.width);
     app.areas.hints.extend(footer.hint_areas(shell.footer));
     f.render_widget(&footer, shell.footer);
-    let message = footer.room(shell.status());
+    // The cursor goes on the row with focus, or on the view's tab where the view doesn't say which
+    // row that is; not under what's over the view, which has the focus then.
+    let covered = app.modal.is_some() || app.deck.outputs.is_some() || app.keys.is_some() || app.help || app.show_log;
+    let tab = app.areas.tabs.iter().find(|(v, _)| *v == app.view).map(|(_, r)| r.as_position());
+    app.areas.focus = if covered { None } else { app.areas.focus.or(tab) };
     match &app.modal {
         Some(Modal::Menu(_)) => draw_menu(f, app, over),
         Some(Modal::Confirm(_)) => draw_confirm(f, app, over),
@@ -128,8 +141,8 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         draw_help(f, app, over);
     } else if app.show_log {
         draw_log(f, app, over);
-    } else if shell.density != Density::DeckOnly {
-        draw_toasts(f, app, over, message);
+    } else {
+        draw_toasts(f, toasts, message, shell.messages);
     }
     app.transitions.follow(shown(app), shell.body.union(shell.strip));
     // The overview's where this frame drew it, the deck's or the strip's: none, none washed.

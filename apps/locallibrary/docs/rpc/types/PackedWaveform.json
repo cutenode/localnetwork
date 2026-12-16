@@ -1,0 +1,48 @@
+{
+  "type": "object",
+  "properties": {
+    "encoding": {
+      "type": "string",
+      "description": "Always `base64`; a [`Waveform`] has none."
+    },
+    "style": {
+      "$ref": "#/$defs/WaveformStyle"
+    },
+    "columns_per_sec": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double"
+    },
+    "columns": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "How many columns."
+    },
+    "back": {
+      "$ref": "#/$defs/PackedLayer"
+    },
+    "front": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PackedLayer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "`None` when no column has a front layer (scrolling waveforms and blue ones)."
+    }
+  },
+  "required": [
+    "encoding",
+    "style",
+    "columns_per_sec",
+    "columns",
+    "back",
+    "front"
+  ],
+  "description": "A [`Waveform`] packed for sending: each layer's heights and colours as bytes in base64."
+}

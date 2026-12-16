@@ -1,0 +1,20 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "info",
+      "description": "Worth knowing, nothing to fix (what was checked and found fine, too)."
+    },
+    {
+      "type": "string",
+      "const": "warning",
+      "description": "Worth a look: it may be a problem, or a problem for some players."
+    },
+    {
+      "type": "string",
+      "const": "problem",
+      "description": "Something to fix before it's used."
+    }
+  ],
+  "description": "How much a finding matters, least first."
+}

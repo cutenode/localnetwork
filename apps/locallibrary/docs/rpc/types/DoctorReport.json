@@ -1,0 +1,148 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "root": {
+      "type": "string"
+    },
+    "tracks": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "duplicates": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/$defs/DuplicateGroup"
+      },
+      "description": "Each section is `None` when it wasn't run (see [`DoctorOptions::only`])."
+    },
+    "missing": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/$defs/BrokenTrack"
+      }
+    },
+    "orphans": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/$defs/OrphanFile"
+      },
+      "description": "`None` also when OneLibrary can't be read (then what it references is unknown)."
+    },
+    "unfiled": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/$defs/TrackRef"
+      },
+      "description": "Tracks in no playlist."
+    },
+    "drift": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LibraryDrift"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "How `export.pdb` and OneLibrary differ (`None` also on a drive with only one of them)."
+    },
+    "large_files": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/$defs/LargeFile"
+      }
+    },
+    "audio": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AudioReport"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Audio files cut short or that don't decode (with [`DoctorOptions::audio`])."
+    },
+    "analysis": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AnalysisReport"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "What an analysis of the audio says about stored tempos, keys and levels (with\n[`DoctorOptions::analyze`]). Opinions to look into, not problems."
+    },
+    "compatibility": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Compatibility"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "How players get on with the drive's disk, when it is a mounted volume's root."
+    },
+    "file_system": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The volume's file system as the OS names it."
+    },
+    "checks": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/$defs/CheckItem"
+      },
+      "description": "What plugins' checks found, each named `<plugin>.<check>`."
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "drive",
+    "root",
+    "tracks",
+    "duplicates",
+    "missing",
+    "orphans",
+    "unfiled",
+    "drift",
+    "large_files",
+    "audio",
+    "analysis",
+    "compatibility",
+    "file_system",
+    "checks",
+    "warnings"
+  ]
+}

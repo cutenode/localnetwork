@@ -1,0 +1,18 @@
+{
+  "type": "object",
+  "properties": {
+    "uri": {
+      "type": "string",
+      "description": "Its at:// URI."
+    },
+    "cid": {
+      "type": "string",
+      "description": "Its CID."
+    }
+  },
+  "required": [
+    "uri",
+    "cid"
+  ],
+  "description": "An Atmosphere record and the version of it meant, as `com.atproto.repo.strongRef` has them."
+}

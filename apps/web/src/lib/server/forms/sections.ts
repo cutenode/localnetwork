@@ -1,22 +1,20 @@
 import { MIX_REPORT_MAX_BYTES } from '#lib/mix/report.ts';
 import { parseMixReportText } from '#lib/mix/schema.ts';
 import { COLLECTION } from '#lib/nsid.ts';
+import { ADDRESS, addressOf, placeValues } from '#lib/places.ts';
 import { normalizeGenres } from '#lib/taxonomy/genres.ts';
-import { FEE_TIERS, FORMATS, isOneOf, LINK_KINDS, PROJECT_KINDS, SET_TYPES } from '#lib/taxonomy/options.ts';
-import { feeLevels } from '#lib/format.ts';
+import { FEE_TIERS, FORMATS, isOneOf, LINK_KINDS, SET_TYPES } from '#lib/taxonomy/options.ts';
 import { feeRows, strings } from '#lib/form-values.ts';
 import type {
+	Address,
 	BasicsSection,
 	BlobRefJson,
 	Fee,
-	Location,
 	Mix,
 	PerformerSection,
 	ProfileFormValues,
 	ProfileLink,
 	PromoterSection,
-	ProjectDetails,
-	ProjectProfile,
 	StrongRef
 } from '#lib/types.ts';
 import { parsePublicRecordUri } from '../atproto/spaces';
@@ -58,7 +56,8 @@ function linkRows(form: FormData, field: string, label: string): Map<string, num
 
 /**
  * A mix's set picker value: the set's URI and the CID of the version picked, space-separated (see
- * PerformerFields.svelte), or nothing. Whether the set exists and whose it is gets checked when root publishes.
+ * PerformerFields.svelte), or nothing. Whether the set exists and whose it is gets checked when it's saved
+ * (SetService.assertLinkable).
  */
 function setRef(value: string, row: number): StrongRef | undefined {
 	if (!value) return undefined;
@@ -70,11 +69,24 @@ function setRef(value: string, row: number): StrongRef | undefined {
 	return { uri, cid };
 }
 
+/** A city as a record names it: an address with no street. */
+export const cityAddress = (
+	locality: string,
+	region: string | undefined,
+	country: string
+): Address & { locality: string } => ({
+	$type: ADDRESS,
+	locality,
+	...(region && { region }),
+	country
+});
+
 /**
- * Where someone is, from the place picker's fields: required for a project, optional on a profile (left out when
- * every field is empty). `missing` is the error for a place without a city.
+ * Where someone is, from the place picker's fields, left out when every field is empty unless `required`. `missing`
+ * is the error for a place without a city. The coordinates the picker posts aren't kept: distances come from the
+ * root's city points (services/city-points.ts).
  */
-export function parseLocation(form: FormData, required: boolean, missing: string): Location | undefined {
+export function parseLocation(form: FormData, required: boolean, missing: string): Address | undefined {
 	const city = limit('City', text(form, 'city', 1000), 100);
 	const country = text(form, 'country', 8).toUpperCase();
 	const region = limit('Region', optionalText(form, 'region', 1000), 100);
@@ -85,24 +97,14 @@ export function parseLocation(form: FormData, required: boolean, missing: string
 
 	if (!/^[A-Z]{2}$/.test(country))
 		throw new FieldError('Use a two-letter country code (like US, GB, or DE)', 'country');
-	const latE6 = optionalInt(form, 'latE6', -90_000_000, 90_000_000);
-	const lngE6 = optionalInt(form, 'lngE6', -180_000_000, 180_000_000);
-	const location: Location = { city, country };
 
-	if (region) location.region = region;
-
-	if (latE6 !== undefined && lngE6 !== undefined) {
-		location.latE6 = latE6;
-		location.lngE6 = lngE6;
-	}
-
-	return location;
+	return cityAddress(city, region, country);
 }
 
 /**
- * The basics every profile and project has (`computer.localnetwork.section.defs#basics`), from BasicsFields: name,
+ * The basics every profile and page has (`computer.localnetwork.section.defs#basics`), from a profile or page form: name,
  * pronouns, bio and links. The place and the avatar are parsed on their own (parseLocation, parseAvatar), since
- * projects and profiles treat them differently. `unnamed` is the error for a missing name.
+ * pages treat them differently. `unnamed` is the error for a missing name.
  */
 export function parseBasics(form: FormData, unnamed: string): Omit<BasicsSection, 'location' | 'avatar'> {
 	const name = limit('Name', text(form, 'name', 640), 64);
@@ -135,7 +137,7 @@ export function parseBasics(form: FormData, unnamed: string): Omit<BasicsSection
 
 /**
  * What promoters need to book a performer (`computer.localnetwork.section.defs#performer`), from PerformerFields, with
- * friendly errors. Every field is optional; a project also needs genres, which parseProfile checks.
+ * friendly errors. Every field is optional.
  */
 export function parsePerformer(form: FormData): PerformerSection {
 	const genres = normalizeGenres(all(form, 'genres', 40).flatMap((value) => value.split(',')));
@@ -261,7 +263,7 @@ export function parsePromoter(form: FormData): PromoterSection {
 	);
 
 	const rows = Array.from({ length: Math.max(cities.length, regions.length, countries.length) }).flatMap(
-		(_, row): Location[] => {
+		(_, row): ReturnType<typeof cityAddress>[] => {
 			const city = limit('City', cities[row] ?? '', 100);
 			const country = (countries[row] ?? '').toUpperCase();
 			const region = limit('Region', regions[row] || undefined, 100);
@@ -273,14 +275,14 @@ export function parsePromoter(form: FormData): PromoterSection {
 			if (!/^[A-Z]{2}$/.test(country))
 				throw new FieldError(`Use a two-letter country code for ${city} (like US, GB, or DE)`, 'bookCountry', row);
 
-			return [region ? { city, region, country } : { city, country }];
+			return [cityAddress(city, region, country)];
 		}
 	);
 
 	const seen = new Set<string>();
 
 	const unique = rows.filter((place) => {
-		const key = `${place.city.toLowerCase()}|${place.country}`;
+		const key = `${place.locality.toLowerCase()}|${place.country}`;
 
 		return !seen.has(key) && seen.add(key);
 	});
@@ -288,46 +290,6 @@ export function parsePromoter(form: FormData): PromoterSection {
 	if (unique.length > 12) throw new UserError('Add up to 12 cities');
 
 	return unique.length ? { cities: unique } : {};
-}
-
-/** Parses the shared project form into a lexicon-shaped profile, with friendly errors. */
-export function parseProfile(form: FormData): ProjectProfile {
-	const { name, ...basics } = parseBasics(form, 'Give the project a name');
-	const kind = text(form, 'kind', 32) || 'solo';
-
-	if (!isOneOf(PROJECT_KINDS, kind)) throw new UserError('Pick what kind of project this is');
-	const { genres = [], ...performer } = parsePerformer(form);
-
-	if (genres.length === 0) throw new FieldError('Add at least one genre', 'genres');
-	const location = parseLocation(form, true, 'Add the city the project is based in')!;
-
-	return { name, kind, genres, location, ...basics, ...performer };
-}
-
-export function parseDetails(form: FormData): ProjectDetails {
-	const details: ProjectDetails = {};
-	const email = optionalText(form, 'bookingEmail', 320);
-
-	if (email) {
-		if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
-			throw new FieldError('That booking email does not look right', 'bookingEmail');
-		details.bookingEmail = email;
-	}
-
-	const phone = optionalText(form, 'bookingPhone', 64);
-
-	if (phone) details.bookingPhone = phone;
-	const rateNotes = limit('Rate notes', optionalText(form, 'rateNotes', 10_000), 1000);
-
-	if (rateNotes) details.rateNotes = rateNotes;
-	const techRider = limit('Tech rider', optionalText(form, 'techRider', 20_000), 2000);
-
-	if (techRider) details.techRider = techRider;
-	const hospitality = limit('Hospitality', optionalText(form, 'hospitality', 10_000), 1000);
-
-	if (hospitality) details.hospitality = hospitality;
-
-	return details;
 }
 
 export async function parseAvatar(form: FormData): Promise<{ bytes: Uint8Array; mimeType: string } | undefined> {
@@ -381,7 +343,7 @@ export async function withTracklists<T extends { mixes?: Mix[] }>(
 	const rows = linkRows(form, 'mixUrl', 'A mix link');
 	const cids = strings(form, 'mixTracklistCid');
 	const files = form.getAll('mixTracklist');
-	// A file on a row parseProfile dropped would otherwise vanish without a word.
+	// A file on a row parsePerformer dropped would otherwise vanish without a word.
 	const titles = strings(form, 'mixTitle');
 
 	for (const [row, raw] of strings(form, 'mixUrl').entries()) {
@@ -407,7 +369,7 @@ export async function withTracklists<T extends { mixes?: Mix[] }>(
 	const tracklists: (Upload | undefined)[] = [];
 
 	for (const [index, mix] of mixes.entries()) {
-		// The form row parseProfile took this mix from; its file and tracklist inputs share that row.
+		// The form row parsePerformer took this mix from; its file and tracklist inputs share that row.
 		const row = rows.get(mix.url);
 
 		if (row === undefined) continue;
@@ -453,30 +415,19 @@ export function sniffImage(bytes: Uint8Array, mimeType: string): boolean {
 	return false;
 }
 
-/** A place as the place picker's fields. */
-function locationValues(location: Location | undefined) {
-	return {
-		city: location?.city,
-		region: location?.region,
-		country: location?.country,
-		latE6: location?.latE6,
-		lngE6: location?.lngE6
-	} satisfies ProfileFormValues;
-}
-
-/** The basics as BasicsFields' values. */
+/** The basics as the profile form's values. */
 export function basicsToValues(basics: Omit<BasicsSection, 'avatar'>) {
 	return {
 		name: basics.name,
 		bio: basics.bio,
 		pronouns: basics.pronouns,
 		links: basics.links ?? [],
-		...locationValues(basics.location)
+		...placeValues(basics.location)
 	} satisfies ProfileFormValues;
 }
 
-/** A performer section (or a project's profile, which has its fields) as PerformerFields' values. */
-export function performerToValues(performer: PerformerSection & Pick<ProjectProfile, 'fee'>) {
+/** A performer section as PerformerFields' values. */
+export function performerToValues(performer: PerformerSection) {
 	return {
 		tagline: performer.tagline,
 		genres: (performer.genres ?? []).join(', '),
@@ -490,32 +441,20 @@ export function performerToValues(performer: PerformerSection & Pick<ProjectProf
 		activeSince: performer.activeSince,
 		capacityMin: performer.capacity?.min,
 		capacityMax: performer.capacity?.max,
-		fees: feeLevels(performer).map((fee) => ({ label: fee.label ?? '', tier: fee.tier })),
+		fees: (performer.fees ?? []).map((fee) => ({ label: fee.label ?? '', tier: fee.tier })),
 		mixes: performer.mixes ?? [],
 		highlights: (performer.highlights ?? []).join('\n'),
 		lookingFor: performer.lookingFor
 	} satisfies ProfileFormValues;
 }
 
-/** A promoter section as PromoterFields' city rows. */
+/** A promoter section as PromoterFields' city rows: its addresses, since the form can't show another kind of place. */
 export function promoterToValues(promoter: PromoterSection) {
 	return {
-		cities: (promoter.cities ?? []).map((place) => ({
-			city: place.city,
-			region: place.region ?? '',
-			country: place.country
-		}))
-	} satisfies ProfileFormValues;
-}
-
-/** Turns a profile back into flat form values, for re-rendering forms. */
-export function profileToValues(profile: ProjectProfile | undefined, details?: ProjectDetails | null) {
-	if (!profile) return { ...details } satisfies ProfileFormValues;
-
-	return {
-		...basicsToValues(profile),
-		kind: profile.kind,
-		...performerToValues(profile),
-		...details
+		cities: (promoter.cities ?? [])
+			.map(addressOf)
+			.flatMap((place) =>
+				place ? [{ city: place.locality ?? '', region: place.region ?? '', country: place.country }] : []
+			)
 	} satisfies ProfileFormValues;
 }
