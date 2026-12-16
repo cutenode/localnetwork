@@ -99,6 +99,7 @@ describe('dj.set record script', () => {
 		const written = {
 			tracks,
 			playedWith: [{ name: 'Two Rooms' }],
+			playedAs: ['at://did:plc:partner/computer.localnetwork.profile/self'],
 			links: [{ uri: 'https://mixes.test/one', name: 'Mixcloud' }],
 			recording: { uri: 'at://did:plc:dj/fm.plyr.track/one', cid: 'bafyreie5737gdxlw' },
 			event: 'at://did:plc:dj/community.lexicon.calendar.event/one',
@@ -588,6 +589,7 @@ describe('dj.set record script', () => {
 					venue: 'Tresor',
 					location: address('Berlin'),
 					playedWith: [{ name: 'Two Rooms' }],
+					playedAs: ['at://did:plc:partner/computer.localnetwork.profile/self'],
 					links: [{ uri: 'https://mixes.test/one', name: 'Mixcloud' }],
 					recording: { uri: 'at://did:plc:dj/fm.plyr.track/one', cid: 'bafyreie5737gdxlw' },
 					event: 'at://did:plc:dj/community.lexicon.calendar.event/one',
@@ -614,6 +616,7 @@ describe('dj.set record script', () => {
 							trackCount: 'integer',
 							tracks: 'array',
 							playedWith: 'array',
+							playedAs: 'array',
 							links: 'array',
 							recording: 'object',
 							sources: 'array',
