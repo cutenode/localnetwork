@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { phone } from '#lib/testing/viewports.ts';
 	import type { HeldRecordView } from '#lib/types.ts';
 	import HeldRecordList from './HeldRecordList.svelte';

@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import type { ComponentProps } from 'svelte';
 	import AccountNav from '#lib/components/AccountNav.svelte';
 	import { accountLayout, auditEntry } from '#lib/testing/account.ts';
@@ -10,11 +10,14 @@
 	import Data from './data/+page.svelte';
 	import Landing from './+page.svelte';
 	import Requests from './requests/+page.svelte';
+	import { page } from '$app/state';
 
 	/** The Account area: a landing list, then a page each for activity, what's held, and review requests. */
 	const { Story } = defineMeta({
 		title: 'Patterns/Account',
-		parameters: { sveltekit_experimental: { state: { page: { url: new URL('https://localnetwork.computer/dashboard/account') } } } }
+		beforeEach() {
+			page.url = new URL('https://localnetwork.computer/dashboard/account');
+		}
 	});
 
 	const loading = new Promise<never>(() => {});

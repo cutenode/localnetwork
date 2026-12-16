@@ -1,4 +1,5 @@
 import type { Preview } from '@storybook/sveltekit';
+import { formAction } from '@storybook/sveltekit/forms.mock';
 import { themes } from 'storybook/theming';
 import { VIEWPORTS } from '../src/lib/testing/viewports.ts';
 import './preview.css';
@@ -17,6 +18,11 @@ const preview: Preview = {
 				runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] }
 			}
 		}
+	},
+	// Nothing answers a story's submit, so a submitted form stays pending, as it would while the server works. A story
+	// that needs an answer sets one in its own beforeEach.
+	beforeEach() {
+		formAction.mockImplementation(() => new Promise(() => {}));
 	}
 };
 
