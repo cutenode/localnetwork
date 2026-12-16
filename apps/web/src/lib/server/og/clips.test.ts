@@ -91,7 +91,10 @@ describe('the clip store', () => {
 		const draw = vi.fn<() => Promise<Clip>>(async () => clip(2));
 
 		expect(await clips.stored('/og/a.mp4')).toBe(false);
-		await Promise.all([clips.warm('/og/a.mp4', draw), clips.warm('/og/a.mp4', draw)]);
+		const first = clips.warm('/og/a.mp4', draw);
+		// Asked again while it's on its way, it's the same one.
+		expect(clips.warm('/og/a.mp4', draw)).toBe(first);
+		await first;
 		await clips.warm('/og/a.mp4', draw);
 
 		expect(draw).toHaveBeenCalledTimes(1);
@@ -106,7 +109,8 @@ describe('the clip store', () => {
 		expect(await readdir(join(dir, 'store', 'tmp'))).toEqual([]);
 	});
 
-	it('logs a clip that fails and keeps nothing, so the next request tries again', async () => {
+	it('logs a clip that fails and keeps nothing, and tries it again ten minutes on', async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
 		const warn = vi.fn<Logger['warn']>();
 		const logger = { ...silentLogger, warn };
 		const failing = await standIn({ fails: true });
@@ -124,8 +128,42 @@ describe('the clip store', () => {
 		expect(warn).toHaveBeenLastCalledWith('could not make a clip', { err: new Error('no picture') });
 		expect(await readdir(join(dir, 'store'))).toEqual(['tmp']);
 
-		await clips.warm('/og/a.mp4', async () => clip());
+		const draw = vi.fn<() => Promise<Clip>>(async () => clip());
+		vi.advanceTimersByTime(9 * 60_000);
+		await clips.warm('/og/a.mp4', draw);
+		expect(draw).not.toHaveBeenCalled();
+
+		vi.advanceTimersByTime(60_000);
+		await clips.warm('/og/a.mp4', draw);
 		expect(await clips.stored('/og/a.mp4')).toBe(true);
+		vi.useRealTimers();
+	});
+
+	it('turns a clip away, and says so, while 16 are waiting their turn', async () => {
+		const info = vi.fn<Logger['info']>();
+		const clips = store((await standIn()).ffmpeg, { logger: { ...silentLogger, info } });
+		const { promise: drawn, resolve: draw } = Promise.withResolvers<void>();
+
+		const held = async () => {
+			await drawn;
+
+			return clip();
+		};
+
+		const warmed = [clips.warm('/og/0.mp4', held)];
+		// The first is being made, so the next 16 wait.
+		await vi.waitFor(() => expect(info).toHaveBeenCalledWith('encoding a clip'));
+
+		for (let i = 1; i <= 17; i++) warmed.push(clips.warm(`/og/${i}.mp4`, held));
+		draw();
+		await Promise.all(warmed);
+
+		expect(info).toHaveBeenCalledWith('turned away a clip: too many waiting to be made', {
+			clip: { path: '/og/17.mp4' },
+			waiting: 16
+		});
+		expect(await clips.stored('/og/16.mp4')).toBe(true);
+		expect(await clips.stored('/og/17.mp4')).toBe(false);
 	});
 
 	it('kills an ffmpeg that takes past its time', async () => {
