@@ -14,6 +14,7 @@ import { ForbiddenError, UserError } from '../core';
 import { type Db, nowIso } from '../db';
 import type { Logger } from '../logger';
 import { actorRole } from '../services/requests';
+import { SpaceReader, SpaceUnavailableError } from '../sync/space-reader';
 
 /** A group's shared session: writes to its repo and spaces, and the delegation tokens its space reads trade in. */
 export type GroupClient = RepoClient & Pick<RootRepoClient, 'getDelegationToken'>;
@@ -64,8 +65,11 @@ const OPS_PAGE = 500;
  * the session turns off what needs it.
  */
 export class GroupSessions {
-	/** Each group's space reads, by group DID, minting credentials with its session's delegation tokens. */
-	private readonly readers = new Map<string, SpaceCredentialManager>();
+	/**
+	 * Each group's space reads, by group DID: credentials minted with its session's delegation tokens, which register the
+	 * spaces read for their notices, and the reader that checks records with them.
+	 */
+	private readonly readers = new Map<string, { credentials: SpaceCredentialManager; records: SpaceReader }>();
 
 	constructor(
 		private readonly deps: {
@@ -211,12 +215,15 @@ export class GroupSessions {
 	/** A record in one of `group`'s spaces, read through its session and checked against its MAC; null if none. */
 	async readRecord(group: string, input: { space: string; repo: string; collection: string; rkey: string }) {
 		try {
-			const record = await this.ending(group, () => this.reader(group).readRecord(input));
+			const record = await this.ending(group, () => this.reader(group).records.get(input));
 
 			return record?.value ?? null;
 		} catch (error) {
-			// A space the writer has written nothing to yet has no repo of theirs in it.
-			if (error instanceof XrpcResponseError && error.error === 'RepoNotFound') return null;
+			// A space the writer has written nothing to yet has no repo of theirs in it. The space reader wraps what a host
+			// answered in a SpaceUnavailableError.
+			const cause = error instanceof SpaceUnavailableError ? error.cause : error;
+
+			if (cause instanceof XrpcResponseError && cause.error === 'RepoNotFound') return null;
 			throw error;
 		}
 	}
@@ -227,7 +234,7 @@ export class GroupSessions {
 	 */
 	async changes(group: string, input: { space: string; repo: string; since?: string }) {
 		const { space, repo, since } = input;
-		const reader = this.reader(group);
+		const reader = this.reader(group).credentials;
 		const nsid = 'com.atproto.space.listRepoOps';
 
 		const page = await this.ending(group, () =>
@@ -253,9 +260,9 @@ export class GroupSessions {
 
 	/** Asks `group`'s host for a fresh credential for `space`, which registers for its notices again. */
 	async renew(group: string, space: string): Promise<void> {
-		const reader = this.reader(group);
-		reader.invalidate(space);
-		await this.ending(group, () => reader.get(space));
+		const { credentials } = this.reader(group);
+		credentials.invalidate(space);
+		await this.ending(group, () => credentials.get(space));
 	}
 
 	/** Marks `group`'s session ended, so its pages say Local Network is disconnected. */
@@ -296,23 +303,26 @@ export class GroupSessions {
 		try {
 			return await call();
 		} catch (error) {
-			if (!isExpectedSessionError(error)) throw error;
-			await this.end(group, error);
+			const cause = error instanceof SpaceUnavailableError ? error.cause : error;
+
+			// The session's own client already noticed the end, under a space read that wraps it.
+			if (cause instanceof GroupDisconnectedError) throw cause;
+
+			if (!isExpectedSessionError(cause)) throw error;
+			await this.end(group, cause);
 			throw new GroupDisconnectedError();
 		}
 	}
 
-	private reader(group: string): SpaceCredentialManager {
+	private reader(group: string) {
 		const existing = this.readers.get(group);
 
 		if (existing) return existing;
 
-		const created = new SpaceCredentialManager({
-			source: async () => this.client(group),
-			identity: this.deps.identity,
-			logger: this.deps.logger,
-			notify: this.deps.notify
-		});
+		const { identity, logger, notify } = this.deps;
+		const source = async () => this.client(group);
+		const credentials = new SpaceCredentialManager({ source, identity, logger, notify });
+		const created = { credentials, records: new SpaceReader({ credentials, identity, logger }) };
 
 		this.readers.set(group, created);
 

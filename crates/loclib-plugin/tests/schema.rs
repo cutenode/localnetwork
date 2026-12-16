@@ -73,7 +73,7 @@ fn the_schema_takes_manifests_as_written() {
             "widgets": [{ "name": "w" }],
         },
     }));
-    Manifest::parse(&newer.to_string()).unwrap().validate(false).unwrap();
+    Manifest::parse(&newer.to_string()).unwrap().validate().unwrap();
     assert_eq!(problems(&newer), Vec::<String>::new());
     let net = with(json!({ "capabilities": asking(&["net:example.com", "net:*.archive.org"]) }));
     assert_eq!(problems(&net), Vec::<String>::new());

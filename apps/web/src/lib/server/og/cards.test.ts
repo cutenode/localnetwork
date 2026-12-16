@@ -1,8 +1,9 @@
 import sharp from 'sharp';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PHOTO_TYPES } from '../images';
 import { silentLogger } from '../logger';
-import { cardImage, performerCard } from './cards';
+import { cardImage, performerCard, PICTURE_WAIT_MS, storedPicture } from './cards';
+import type { Drawing } from './serve';
 
 const size = { width: 120, height: 63, accept: PHOTO_TYPES };
 
@@ -10,14 +11,31 @@ const picture = (width: number, height: number) =>
 	sharp({ create: { width, height, channels: 3, background: '#3987e5' } });
 
 describe("a card's picture", () => {
-	it('is a JPEG data URL at the size the card draws it, whatever type it was', async () => {
+	it('is a JPEG data URL at twice the size the card lays it out, whatever type it was', async () => {
 		const webp = await picture(400, 300).webp().toBuffer();
 		const drawn = await cardImage(webp, size, silentLogger);
 
 		expect(drawn).toMatch(/^data:image\/jpeg;base64,/);
 		const { width, height } = await sharp(Buffer.from(drawn!.split(',')[1], 'base64')).metadata();
 
-		expect({ width, height }).toEqual({ width: 120, height: 63 });
+		expect({ width, height }).toEqual({ width: 240, height: 126 });
+	});
+
+	it('keeps what draws the eye when it crops, not the middle', async () => {
+		// A gray photo with a bright, colorful subject at its right edge, cropped to a square.
+		const subject = await sharp({ create: { width: 100, height: 100, channels: 3, background: '#e8b090' } })
+			.png()
+			.toBuffer();
+
+		const wide = await picture(400, 100)
+			.composite([{ input: subject, left: 300, top: 0 }])
+			.png()
+			.toBuffer();
+
+		const drawn = await cardImage(wide, { width: 50, height: 50, accept: PHOTO_TYPES }, silentLogger);
+		const { dominant } = await sharp(Buffer.from(drawn!.split(',')[1], 'base64')).stats();
+
+		expect(dominant.r).toBeGreaterThan(200);
 	});
 
 	it("is left out when it's a type the lexicon doesn't accept, whatever it was stored as", async () => {
@@ -33,6 +51,42 @@ describe("a card's picture", () => {
 
 		expect(await cardImage(huge, size, silentLogger)).toBeNull();
 		expect(await cardImage(await picture(6000, 6000).png().toBuffer(), size, silentLogger)).not.toBeNull();
+	});
+});
+
+describe('a stored picture', () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it('is what loaded, and leaves the drawing whole', async () => {
+		const drawing: Drawing = { partial: false };
+
+		expect(await storedPicture(async () => 'picture', drawing, silentLogger)).toBe('picture');
+		expect(drawing.partial).toBe(false);
+	});
+
+	it("is left out when it doesn't load, and the drawing is partial", async () => {
+		const drawing: Drawing = { partial: false };
+
+		const failing = async () => {
+			throw new Error('getBlob: HTTP 502');
+		};
+
+		expect(await storedPicture(failing, drawing, silentLogger)).toBeNull();
+		expect(drawing.partial).toBe(true);
+	});
+
+	it('is left out once it takes longer than a card waits, and the drawing is partial', async () => {
+		vi.useFakeTimers();
+		const drawing: Drawing = { partial: false };
+		const loaded = storedPicture(() => new Promise<string>(() => {}), drawing, silentLogger);
+
+		await vi.advanceTimersByTimeAsync(PICTURE_WAIT_MS - 1);
+		expect(drawing.partial).toBe(false);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(await loaded).toBeNull();
+		expect(drawing.partial).toBe(true);
 	});
 });
 

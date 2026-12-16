@@ -50,9 +50,10 @@ const TEST_LOCALE = 'en-US';
 const TEST_TIME_ZONE = 'UTC';
 
 // A media element's clock follows the audio output, and on a Mac that has stopped, a recording sitting at 0:00 while
-// its player says it's playing. Without audio output, Chromium keeps the time itself.
+// its player says it's playing. Without audio output, Chromium keeps the time itself. `gc()` is for the stories'
+// setup file, as in the pinned browser (.storybook/screens-browser.ts).
 const browserTests = (contextOptions: BrowserContextOptions = { locale: TEST_LOCALE, timezoneId: TEST_TIME_ZONE }) =>
-	playwright({ launchOptions: { args: ['--disable-audio-output'] }, contextOptions });
+	playwright({ launchOptions: { args: ['--disable-audio-output', '--js-flags=--expose-gc'] }, contextOptions });
 
 // The page each story's frame sits in. Vitest shrinks a frame that doesn't fit its page, and a screenshot of a shrunk
 // frame isn't the story at its size, so the page fits the largest viewport a story can pick, and the 1200×900 Storybook
@@ -167,8 +168,15 @@ const serverProject = (test: NonNullable<TestProjectInlineConfiguration['test']>
 // Server tests whose work is all CPU, so they run out of time when the other projects' workers and browsers share the
 // machine: the HappyView record scripts' properties took at most 1.1 s each alone, and up to 3.5 s, some past the 5 s
 // timeout, in the full coverage run (LOC-1156). So did the HappyView parity comparisons, about 0.2 s each alone, 2 s in
-// CI's coverage run and over 5 s on a busy Mac (LOC-1528). They run in a project of their own once the others are done.
-const ALONE = ['src/lib/server/happyview/record-scripts.test.ts', 'scripts/lib/happyview-parity.test.ts'];
+// CI's coverage run and over 5 s on a busy Mac (LOC-1528). So did drawing link-preview cards, in resvg's wasm and sharp:
+// a press kit's card over a photo took 0.75 s alone and 5.75 s in CI's coverage run (LOC-1541). They run in a project
+// of their own once the others are done.
+const ALONE = [
+	'src/lib/server/happyview/record-scripts.test.ts',
+	'scripts/lib/happyview-parity.test.ts',
+	'src/lib/server/og/*.test.ts',
+	'src/routes/og/**/*.test.ts'
+];
 
 // The most a module in the client build's shared group (below) may weigh, and our modules, which
 // the group takes with Lucide's icons.
