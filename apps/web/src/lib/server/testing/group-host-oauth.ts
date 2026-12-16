@@ -30,6 +30,8 @@ export class FakeGroupAuthorization {
 	readonly revoked: string[] = [];
 	/** Who approved each grant, by access token. */
 	readonly approvedBy = new Map<string, string>();
+	/** An answer approveAuthorization gives in place of its own, as a broken host could. */
+	answersApproval: (() => Response) | null = null;
 	/** The scope of every request pushed, in order. */
 	readonly asked: string[] = [];
 	/** A group it names in every token, and grants for, in place of the one approved, as a hostile host could. */
@@ -140,6 +142,7 @@ export class FakeGroupAuthorization {
 	}
 
 	private async approveByServiceAuth(request: Request): Promise<Response> {
+		if (this.answersApproval) return this.answersApproval();
 		const bearer = request.headers.get('authorization')?.replace(/^Bearer /, '') ?? '';
 		const payload = serviceCaller(bearer);
 		const body = approval.safeParse(await request.json());

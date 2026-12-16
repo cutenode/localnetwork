@@ -254,6 +254,11 @@ describe('createApp', () => {
 			GroupDisconnectedError
 		);
 		expect(await app.groups.connection(NEON)).toBe('disconnected');
+
+		// Linking it again starts Local Network's own sign-in as the group, which can't find a host for it here.
+		await expect(app.groups.link({ group: NEON, kind: 'performer', actor: staff })).rejects.toThrow(
+			'Failed to resolve OAuth server metadata'
+		);
 	});
 
 	it("fetches a space's blob from the repo's PDS with a space credential", async () => {

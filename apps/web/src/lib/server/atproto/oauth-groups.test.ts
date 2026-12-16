@@ -126,6 +126,17 @@ describe("OAuthService and a group's host", () => {
 		);
 	});
 
+	it('says what a host that answers an approval with no redirect said, or its status when it said nothing', async () => {
+		const { host, approve } = await service();
+		await host.space(GROUP, SPACE_TYPE.performer);
+
+		host.authorization.answersApproval = () => Response.json({ error: 'Busy', message: 'try later' }, { status: 503 });
+		await expect(approve()).rejects.toMatchObject(new GroupApprovalRefused('Busy', 'try later'));
+
+		host.authorization.answersApproval = () => new Response('bad gateway', { status: 502 });
+		await expect(approve()).rejects.toMatchObject(new GroupApprovalRefused('HTTP 502', 'no redirect'));
+	});
+
 	it("keeps no session a host answers for another group, and leaves that group's own alone", async () => {
 		const { oauth, host, approve } = await service();
 		await host.space(OTHER, SPACE_TYPE.performer);
