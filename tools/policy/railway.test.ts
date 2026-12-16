@@ -16,6 +16,15 @@ describe('the Railway project', () => {
 		);
 	});
 
+	// Waiting on check suites waits on scheduled runs on the commit too, which skipped deploys (LOC-1502).
+	it('deploys the production branch CI fast-forwards, without waiting on check suites', async () => {
+		expect(await website()).toEqual(
+			expect.objectContaining({
+				source: { type: 'github', repo: 'cutenode/localnetwork', branch: 'production', checkSuites: false }
+			})
+		);
+	});
+
 	// HappyView only answers the host its own `PUBLIC_URL` names, so locallibrary can't read another
 	// one than the website's. Checked here rather than in the Rust tests, so an edit to the project
 	// runs no Rust job (LOC-1463).

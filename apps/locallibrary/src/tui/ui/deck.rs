@@ -2,6 +2,7 @@
 //! The tempo and key are the track playing's: the player has one deck, so it's the master, and
 //! what the library says of tempo and key is against it.
 
+use locallibrary::fields::overlay::Filled;
 use loclib_waveform::Zoom;
 use ratatui::Frame;
 use ratatui::layout::{Alignment, Constraint, Layout, Margin, Rect};
@@ -135,6 +136,9 @@ pub(super) fn draw_deck(f: &mut Frame, app: &mut App, area: Rect) {
         Constraint::Length(rows.readout),
     ])
     .areas(area);
+    // A column left of both waveforms, so they line up, where either has an analyzer's `~` beside it.
+    let marked = app.now.as_ref().is_some_and(|n| n.drawn_filled(mode) != Filled::default());
+    let [zoom, overview] = [zoom, overview].map(|r| after_mark(r, marked));
     app.areas.deck_head = head;
     draw_head(f, app, head);
     draw_zoom(f, app, zoom, rows.zoom_cues);
@@ -466,6 +470,15 @@ fn draw_zoom(f: &mut Frame, app: &mut App, area: Rect, cue_rows: u16) {
             let bar_numbers = true;
             let zoom = Zoom { wave, position_secs, visible_secs, beats, cues, cue_rows, bar_numbers, palette };
             app.waves.zoom.draw(&zoom, area, f.buffer_mut());
+            // The grid beside the ruler under the cues, and the waveform beside its middle row.
+            let (filled, ruler) = (now.drawn_filled(mode), area.y + cue_rows);
+            if filled.grid {
+                mark(f.buffer_mut(), area, ruler);
+            }
+            let rows = area.bottom().saturating_sub(ruler + 1);
+            if filled.detail && rows > 0 {
+                mark(f.buffer_mut(), area, ruler + 1 + (rows - 1) / 2);
+            }
             app.areas.zoom = area;
         }
         None => {

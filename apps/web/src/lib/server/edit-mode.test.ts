@@ -180,6 +180,18 @@ describe('openEditor and savePage', () => {
 			expect(basics(space)).toEqual({ name: 'Crew Two' });
 		});
 
+		it('goes back to the page with what the save said about itself, which no later save repeats', async () => {
+			const latest = async () => ({ version: 'b', values: {} });
+			const said = (url: string) => ({ ...event, url: new URL(url, event.url) });
+
+			await expect(
+				savePage(said('/act/crew?tab=about&edit&/save'), form({}), async () => 'promoting', latest)
+			).rejects.toMatchObject({ status: 303, location: '/act/crew?tab=about&saved=promoting' });
+			await expect(
+				savePage(said('/act/crew?saved=promoting&edit&/save'), form({}), async () => {}, latest)
+			).rejects.toMatchObject({ status: 303, location: '/act/crew' });
+		});
+
 		it('names the refused field, asks to sign in again, and lets anything unexpected through', async () => {
 			const latest = async () => ({ version: 'b', values: {} });
 

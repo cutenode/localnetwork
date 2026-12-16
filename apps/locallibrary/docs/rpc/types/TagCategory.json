@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "What it's called."
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TagEntry"
+      },
+      "description": "Its tags, in rekordbox's order."
+    }
+  },
+  "required": [
+    "name",
+    "tags"
+  ],
+  "description": "A My Tag category (`Genre`, `Situation`) and its tags."
+}

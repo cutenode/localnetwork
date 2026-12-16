@@ -23,9 +23,10 @@
 - name: "web: directory"
   color: "a5cfbd"
   description: Directory search, the show matcher, genres and places
-- name: "web: projects"
+- name: "web: performers"
+  from_name: "web: projects"
   color: "a5cfbd"
-  description: Project profiles, claims, and the DJ stats and sets on them
+  description: DJ profiles, claims, and the stats and sets on them
 - name: "web: mixes"
   color: "a5cfbd"
   description: Mixes, their tracklists and mix reports

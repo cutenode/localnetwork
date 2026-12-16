@@ -1,0 +1,12 @@
+{
+  "name": "plugins.provide",
+  "kind": "read",
+  "long_running": true,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/Provide"
+  },
+  "result": {
+    "$ref": "#/$defs/Provided"
+  }
+}

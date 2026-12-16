@@ -4,28 +4,19 @@ import { PlyrClient } from './plyr';
 
 const URI = 'at://did:plc:dj/fm.plyr.track/3mylmqbui5222';
 
-/** What plyr.fm's /tracks/by-uri and /tracks/<id> answer, cut down to what the client reads plus a few it ignores. */
-type Extra = Partial<{
-	gated: boolean;
-	support_gate: { type: string };
-	visibility: string;
-	image_url: string | null;
-	atproto_record_uri: string | null;
-	atproto_record_cid: string | null;
-}>;
+const CID = 'bafyreihrc5vnkuv5mfz3szvu4bfrtucsxvpu5ms7thsuyfwexmx5gpoyzm';
 
-const track = (extra: Extra = {}) => ({
-	id: 1567,
-	title: 'Tidal Hours',
-	artist: 'neon.test',
-	artist_did: 'did:plc:dj',
-	file_id: 'd37d0f0af4c6b364',
-	file_type: 'mp3',
-	image_url: 'https://images.plyr.fm/images/abc.jpg',
-	support_gate: null,
-	gated: false,
-	visibility: 'public',
-	play_count: 5,
+/**
+ * What plyr.fm's /tracks/by-uri and /tracks/<id> answer (both redirect to fm.plyr.unspecced.getTrack), cut down to what
+ * the client reads plus a few it ignores.
+ */
+const track = (extra: Partial<{ legacy_id: number | null; record: { uri: string; cid: string } | null }> = {}) => ({
+	object: 'track',
+	id: 'trk_dj.3mylmqbui5222',
+	legacy_id: 1567,
+	record: { uri: URI, cid: CID, collection: 'fm.plyr.track', rkey: '3mylmqbui5222' },
+	metadata: { title: 'Tidal Hours', artist_name: 'neon.test' },
+	access: { visibility: 'public', gate: null, space_uri: null, download_policy: 'open' },
 	...extra
 });
 
@@ -38,7 +29,7 @@ function plyr(routes: Record<string, () => Response>) {
 		const path = url.pathname + url.search;
 		asked.push(path);
 
-		return routes[path]?.() ?? new Response('{"detail":"not found"}', { status: 404 });
+		return routes[path]?.() ?? Response.json({ error: 'NotFound' }, { status: 404 });
 	};
 
 	return { asked, fetch };
@@ -46,85 +37,55 @@ function plyr(routes: Record<string, () => Response>) {
 
 const byUri = `/tracks/by-uri?uri=${encodeURIComponent(URI)}`;
 
-const audioUrl = '/audio/d37d0f0af4c6b364/url';
-
 describe('PlyrClient', () => {
-	it("finds a public track and its file on plyr's CDN", async () => {
-		const { fetch } = plyr({
-			[byUri]: () => Response.json(track()),
-			[audioUrl]: () => Response.json({ url: 'https://audio.plyr.fm/audio/d37d0f0af4c6b364.mp3', file_id: 'x' })
-		});
+	it("finds a track's ID by its record, and none for one uploaded after plyr's records", async () => {
+		const { fetch } = plyr({ [byUri]: () => Response.json(track()) });
 
-		expect(await new PlyrClient(silentLogger, fetch).track(URI)).toEqual({
-			id: 1567,
-			title: 'Tidal Hours',
-			artist: 'neon.test',
-			artwork: 'https://images.plyr.fm/images/abc.jpg',
-			audio: 'https://audio.plyr.fm/audio/d37d0f0af4c6b364.mp3'
-		});
+		expect(await new PlyrClient(silentLogger, fetch).id(URI)).toBe(1567);
+
+		const { fetch: newer } = plyr({ [byUri]: () => Response.json(track({ legacy_id: null })) });
+
+		expect(await new PlyrClient(silentLogger, newer).id(URI)).toBeNull();
 	});
 
-	it("has no audio for a gated or private track, and doesn't ask for it", async () => {
-		for (const extra of [{ gated: true }, { support_gate: { type: 'copyright' } }, { visibility: 'private' }]) {
-			const { fetch, asked } = plyr({ [byUri]: () => Response.json(track({ ...extra, image_url: null })) });
-			const found = await new PlyrClient(silentLogger, fetch).track(URI);
+	it('reads a track plyr.fm keeps from view as having no ID', async () => {
+		for (const status of [401, 402]) {
+			const { fetch } = plyr({ [byUri]: () => new Response('{}', { status }) });
 
-			expect(found).toEqual({
-				id: 1567,
-				title: 'Tidal Hours',
-				artist: 'neon.test',
-				artwork: undefined,
-				audio: undefined
-			});
-			expect(asked).toEqual([byUri]);
+			expect(await new PlyrClient(silentLogger, fetch).id(URI)).toBeNull();
 		}
 	});
 
-	it("takes no audio from anywhere but plyr's CDN, or when the lookup fails", async () => {
-		for (const answer of [
-			() => Response.json({ url: 'https://pds.example/blobs/x.mp3' }),
-			() => Response.json({ url: 'https://audio.plyr.fm.example/audio/x.mp3' }),
-			() => new Response('down', { status: 503 })
-		]) {
-			const { fetch } = plyr({ [byUri]: () => Response.json(track()), [audioUrl]: answer });
-
-			expect((await new PlyrClient(silentLogger, fetch).track(URI))?.audio).toBeUndefined();
-		}
-	});
-
-	it("reads a track plyr.fm doesn't have as null, and reuses answers for a few minutes", async () => {
+	it("reads a track plyr.fm doesn't have as no ID, and reuses answers for a few minutes", async () => {
 		let now = 0;
 		const { fetch, asked } = plyr({});
 		const client = new PlyrClient(silentLogger, fetch, () => now);
 
-		expect(await client.track(URI)).toBeNull();
-		expect(await client.track(URI)).toBeNull();
+		expect(await client.id(URI)).toBeNull();
+		expect(await client.id(URI)).toBeNull();
 		expect(asked).toHaveLength(1);
 
 		now += 5 * 60_000;
-		await client.track(URI);
+		await client.id(URI);
 		expect(asked).toHaveLength(2);
 	});
 
 	it("doesn't keep a failure, so the next play asks again", async () => {
-		const { fetch, asked } = plyr({ [byUri]: () => new Response('down', { status: 500 }) });
-		const client = new PlyrClient(silentLogger, fetch);
+		for (const answer of [() => new Response('down', { status: 500 }), () => Response.json({ legacy_id: 'x' })]) {
+			const { fetch, asked } = plyr({ [byUri]: answer });
+			const client = new PlyrClient(silentLogger, fetch);
 
-		expect(await client.track(URI)).toBeNull();
-		expect(await client.track(URI)).toBeNull();
-		expect(asked).toEqual([byUri, byUri]);
+			expect(await client.id(URI)).toBeNull();
+			expect(await client.id(URI)).toBeNull();
+			expect(asked).toEqual([byUri, byUri]);
+		}
 	});
 
 	it("finds a track's record by its ID, and none it hasn't written or can't name", async () => {
-		const CID = 'bafyreihrc5vnkuv5mfz3szvu4bfrtucsxvpu5ms7thsuyfwexmx5gpoyzm';
-
-		const named = (uri: string | null, cid: string | null) => () =>
-			Response.json(track({ atproto_record_uri: uri, atproto_record_cid: cid }));
-
 		const { fetch, asked } = plyr({
-			'/tracks/1567': named(URI, CID),
-			'/tracks/1': named(URI, null),
-			'/tracks/2': named(null, CID),
+			'/tracks/1567': () => Response.json(track()),
+			'/tracks/1': () => Response.json(track({ record: null })),
+			'/tracks/2': () => Response.json({ legacy_id: 2 }),
 			'/tracks/3': () => new Response('down', { status: 500 })
 		});
 
@@ -140,11 +101,11 @@ describe('PlyrClient', () => {
 		const { fetch, asked } = plyr({});
 		const client = new PlyrClient(silentLogger, fetch);
 
-		for (let i = 0; i <= 200; i++) await client.track(`at://did:plc:dj/fm.plyr.track/${i}`);
-		await client.track('at://did:plc:dj/fm.plyr.track/200');
+		for (let i = 0; i <= 200; i++) await client.id(`at://did:plc:dj/fm.plyr.track/${i}`);
+		await client.id('at://did:plc:dj/fm.plyr.track/200');
 		expect(asked).toHaveLength(201);
 
-		await client.track('at://did:plc:dj/fm.plyr.track/0');
+		await client.id('at://did:plc:dj/fm.plyr.track/0');
 		expect(asked).toHaveLength(202);
 	});
 });

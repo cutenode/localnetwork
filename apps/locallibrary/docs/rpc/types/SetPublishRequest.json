@@ -1,0 +1,28 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "set": {
+      "type": "string",
+      "description": "The set: its id (or a prefix of 4 or more characters), title or day, or `last`."
+    },
+    "hide": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "format": "uint",
+        "minimum": 0
+      },
+      "description": "Positions (from 1) of tracks to publish without naming them. Tracks the set marks unnamed\nand tracks the profile hides (`profile hide`) are never named either.",
+      "default": []
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "set"
+  ]
+}

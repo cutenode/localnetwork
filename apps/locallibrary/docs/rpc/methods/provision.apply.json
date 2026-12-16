@@ -1,0 +1,21 @@
+{
+  "name": "provision.apply",
+  "kind": "apply",
+  "pair": "provision.plan",
+  "operation": "provision",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/ProvisionApply"
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/ProvisionReport"
+  }
+}

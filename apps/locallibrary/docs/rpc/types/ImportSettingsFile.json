@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "file": {
+      "type": "string",
+      "description": "A file `settings.export` wrote (`locallibrary settings export`)."
+    },
+    "replace": {
+      "type": "boolean",
+      "description": "Where one of the file's values differs from the one here, take the file's (for a list of\nnames, the file's whole list). Default: keep the one here.",
+      "default": false
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "file"
+  ]
+}

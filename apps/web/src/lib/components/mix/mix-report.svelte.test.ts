@@ -1,14 +1,17 @@
 import { createRawSnippet } from 'svelte';
 import { page, userEvent } from 'vitest/browser';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import type { MixReport as Report } from '#lib/mix/report.ts';
 import { riddenReport, sampleReport } from '#lib/mix/sample.ts';
+import { loadFonts } from '#lib/testing/fonts.ts';
 import KeyWheel from './KeyWheel.svelte';
 import MixReport from './MixReport.svelte';
 import MixTimeline from './MixTimeline.svelte';
 import MixTracklist from './MixTracklist.svelte';
 import TempoChart from './TempoChart.svelte';
+
+beforeEach(loadFonts);
 
 // These tests draw without the site's stylesheet, so the viewport's size changes nothing here and they keep the default.
 // Resizing it around each test was two more browser round trips a test, each with only the 30 s hook timeout behind it.

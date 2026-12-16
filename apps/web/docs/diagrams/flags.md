@@ -79,7 +79,7 @@ Source: [`src/routes/xrpc/computer.localnetwork.flags.getFlags/+server.ts`](../.
 
 ## Changing flags
 
-What `/admin/flags` writes. Admins hold both grants; a moderator holds what an admin gives them on `/admin/staff`. Each write is audited, and saving a flag or a group unchanged writes nothing. A save writes an ops flag's `signedOut` as its `everyone`, and a release flag's as off while it's below every account.
+What `/admin/flags` writes. Admins hold both permissions; a moderator holds what an admin gives them on `/admin/staff`. Each write is audited, and saving a flag or a group unchanged writes nothing. A save writes an ops flag's `signedOut` as its `everyone`, and a release flag's as off while it's below every account.
 
 ```mermaid
 flowchart TD
@@ -101,7 +101,7 @@ Source: [`src/routes/admin/flags/+page.server.ts`](../../src/routes/admin/flags/
 
 ## Flag tables
 
-The local index of the staff space's flag records, and the grants on staff roles. None of the lines are foreign keys: groups and accounts sit in JSON arrays.
+The local index of the staff space's flag records, and the permissions on staff roles. None of the lines are foreign keys: groups and accounts sit in JSON arrays.
 
 ```mermaid
 erDiagram
@@ -109,7 +109,7 @@ erDiagram
   staff_role {
     text did PK
     text role
-    text grants
+    text permissions
   }
   feature_flag {
     text key PK

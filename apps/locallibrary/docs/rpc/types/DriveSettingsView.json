@@ -1,0 +1,30 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "current": {
+      "$ref": "#/$defs/SettingsSnapshot"
+    },
+    "drift": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Drift"
+      }
+    }
+  },
+  "required": [
+    "drive",
+    "id",
+    "current",
+    "drift"
+  ]
+}

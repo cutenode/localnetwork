@@ -4,8 +4,9 @@
 //
 //   locallibrary --json tracks DRIVE | node make-mix.mjs DRIVE [MIX.wav]
 
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { json } from 'node:stream/consumers';
 
 const RATE = 22050;
 
@@ -24,7 +25,8 @@ if (!drive) {
 	process.exit(2);
 }
 
-const { tracks } = JSON.parse(readFileSync(0, 'utf8'));
+// Not `readFileSync(0, 'utf8')`, which can overflow the heap reading a pipe (tools/imports/cli.ts).
+const { tracks } = await json(process.stdin);
 
 /** A deterministic, noise-like signal with structure (decaying two-partial notes). */
 function synth(secs, seed) {

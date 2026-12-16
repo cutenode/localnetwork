@@ -20,9 +20,10 @@ what's playing, its waveform, tempo, key, time left, hot cues and loop. Dialogs 
 (`e`) is the same in every view, each action with its letter, and `/` filters it. The Library view
 has two layouts, and `f` switches between them: the track table with the strip, and player mode,
 where the deck takes the screen. From any other tab `f` opens player mode too, and closing it (`f`
-or `esc`) goes back there. The footer's hints are buttons: click one to do what it says. With
-nothing left to close, `esc` says a second quits, and `esc` again does (`ctrl-c` and `ctrl-q` quit
-too).
+or `esc`) goes back there. The footer's hints are buttons: click one to do what it says. `esc`
+never quits, so it's safe to press as often as you like: in the track list it goes back a level in
+the sidebar (`Browse › Artist` from an artist's tracks) and puts you there. `ctrl-c` says a second
+quits, and `ctrl-c` again does; `ctrl-q` quits at once.
 
 With rekordbox on this computer, the library opens rekordbox's collection (below) unless a drive
 was open at the last quit and is plugged in. A drive holding a copy of the whole collection (from
@@ -60,8 +61,8 @@ needs.
   month added, My Tag, the sets in the store (newest first, each with its tracks on this drive in
   the order played, and a count of the rest), the history lists players recorded, and problems.
   `enter` on one lists what's in it in the sidebar (a folder of playlists the same, a folder at a
-  time), and its title says where it is (`Browse › Artist`). `esc` in the sidebar goes back a
-  step, and "browse the drive" in the palette, or a click on the sidebar's title, goes straight
+  time), and its title says where it is (`Browse › Artist`). `esc` in the sidebar or the track list goes back
+  a step, and "browse the drive" in the palette, or a click on the sidebar's title, goes straight
   back to the menu. In an artist's tracks, the artist's name is lit where each credits them. A
   track is under each artist it
   credits and each remixer (its Remixer, else its title's "(… Remix)", Edit, Bootleg, Flip or
@@ -166,14 +167,20 @@ needs.
   by path too, which the plugin can read only while it runs on it). What plugins log goes to the
   messages. See
   [Plugins](plugins.md).
-- **Analyzers**: "analyze the tracks: …" in the palette (or a drive's `e` menu) runs a plugin's
-  analyzer over the drive's tracks in the background, those not analysed already. "show the
+- **Analyzers**: "analyze the playing track: …" in the palette runs a plugin's analyzer on the
+  playing track in the background; in the library it's the marked tracks or the selected one
+  ("analyze 3 marked tracks: …"), and a drive's `e` menu has it too, for tracks on that drive. "analyze all unanalyzed tracks: …" (in the palette or a drive's `e`
+  menu) runs it over the tracks rekordbox hasn't analysed (no key or no BPM), those it analysed
+  already left as they are, and "reanalyze all tracks: …" over every one, again. A track with no key or BPM shows the analyzer's in those columns after a `~` (`~8A`, `~124.0`: it
+  isn't on the drive), and as its key when it plays. On the deck and the strip, a grid or waveform an
+  analyzer worked out for a track whose drive has none has a dim `~` to its left too. "show the
   sound.bpm column" adds a column of what it worked out (remembered for the next run; `-` where
   it found nothing to show; shown as its analyzer says, in bytes or as a meter, say), sorted by a click on its header like any column, and the search box
   filters by it: `sound.bpm:>120`. Sorted by it, a playlist is sorted on the drive by it too
   (`s` in the actions menu). "write keys and BPMs to the tracks: …" writes what an
   analyzer heard to the tracks (a form asks which, and whether over what they have), confirmed
-  like any edit.
+  like any edit; with rekordbox's collection open, into its `master.db`, as `analyze collection
+  --apply` does.
 - **Checks**: a drive's check (in its `e` menu) shows what plugins' checks found too, and a fix
   one gives is in the palette until the next check ("fix on DRIVE: …"), planned and confirmed
   like any plugin's operation. What a guard says about changes is among the warnings when they're
@@ -299,8 +306,9 @@ needs.
 - **Setting hot cues**: an empty pad sets its hot cue where the playhead is, on the nearest beat
   with quantize on, as a CDJ does. It's drawn at once and written to the drive's analysis files
   and OneLibrary in the background (pads pressed in quick succession are written in turn); `u`
-  takes it back. In player mode `del` and then a pad deletes that hot cue: the hot cues turn
-  red until a pad is pressed (`del` again or esc deletes none). In `:`, "set a hot cue here"
+  takes it back. In player mode shift and a pad (`!` … `*` on a US keyboard) deletes that hot
+  cue in one key. `del` and then a pad does too: the hot cues turn red until a pad is pressed
+  (`del` again or esc deletes none). In `:`, "set a hot cue here"
   sets one on the first empty pad and "delete a hot cue" waits for its pad in any view. On
   rekordbox's collection a pad's hot cue is a cue edit of `master.db`, written at once with
   rekordbox and its agent closed, else kept to write later (the status line says it's waiting);
@@ -345,21 +353,39 @@ needs.
   [rule](editing.md#rule-based-playlists) from the search box's filter and the list's sort (saved in
   the store, then shown filling its playlist on the open drive), "smart apply" fills every rule on
   the drive, and "smart" lists them.
-- **Prepare** (`2`): the jobs that get a drive ready for a set, each with what it does. `enter`
-  runs the one selected, on the drive open in the library, the same as in the palette: check it,
-  check every drive of its library together, sync, pack, save a snapshot, fill the rule-based
-  playlists, read it again.
+- **Prepare** (`2`): a checklist for the drive open in the library, each step with where it stands
+  and what it does. **Tonight** gets it ready for a set, in the order you'd run it: the drives going
+  tonight, the players, save, sync, pack (optional), check, eject. **Fix** puts a drive right: bring
+  back a playlist, replay edits, fill the rule-based playlists, undo. `tab` goes to the next group.
+  `enter` runs the step selected, as the palette does, and `e` lists them by their letters, the same
+  as the Drives view's `e`. Players opens the player models picker. Drives lists every drive plugged
+  in, each in its lane: the library's clones are synced, a drive with the set role is the set
+  drive, and an archive, a retired or packed drive, another library's and one the store doesn't
+  know are only checked, each saying why. The open drive and its clones are marked to begin with,
+  and `space` marks another or takes one off. Check and eject take every drive marked, saved or
+  not, and sync the clones marked, the newest copied onto the rest. A step run before the drives'
+  status is read waits for it; a sync then plans and asks, and planned once you've left the view it
+  waits on its row as "plan ready" until you run sync again. A sync that can't tell which drive is
+  newest says "failed" on its row. The state comes
+  from what the player has read: how the drive stands against the store and its latest snapshot,
+  whether its library's drives are identical, and the last check this run. Eject says ready only
+  after a check of all of those drives found no problems and knew the player models. A write to one
+  of them after the check (a sync, a pack, an edit) makes the check say "changed since the check",
+  and eject asks for another. Under 100 columns what a step does goes under it. The rule-based
+  playlists' rules, a rule-based playlist from the search and exporting a list are in the palette
+  (`:`), as the pane's frame says.
 - **Drives** (`3`): each library with its drives under it (how many are plugged in, whether they're
   identical and saved), then the drives of no library. On a library, `enter` opens its newest drive
-  in the library view, and `e` syncs (`g`), checks (`a`) or ejects (`d`) its drives plugged in; the
+  in the library view, and `e` syncs (`y`), checks (`c`) or ejects (`e`) its drives plugged in; the
   pane beside it lists its drives, those not plugged in too. On a drive: identity, library summary,
   space, store status, role, logbook (writes, clean ejects, the last verify and file-system check,
   problems), copies, My Settings files and interrupted operations, and the work: `e` lists what can
-  be done to the selected drive, each planned in the background (with progress in the status line;
+  be done to the selected drive, Prepare's steps by the same letters, each planned in the background (with progress in the status line;
   `esc` stops it) and confirmed like an edit. **Pull** saves it in the store. **Check** runs the
-  checklist of `locallibrary check` against the player models remembered for it, and **set prep**
-  checks it with the other mounted drives of its library, with the results in a panel. **Sync**
-  copies the newest drive of its group over the others plugged in, or says why none is newest.
+  checklist of `locallibrary check` against the player models remembered for it, with the other
+  drives going tonight (Prepare's drives step), and shows the results in a panel. **Sync**
+  copies the newest of its library's clones going tonight over the others, or says why none is
+  newest.
   **Pack** puts the marked playlists (`m` in the sidebar), the playlist shown or the queue (saved as
   a playlist first) from the drive open in the library onto it, for a set. **Restore** brings back a
   playlist or folder from a snapshot picked from its library's. **Replay** makes recorded edits
@@ -376,7 +402,12 @@ needs.
   reveal. The actions menu (`e`) and the palette put a section in the public document or take it
   out, show the document and write it, hide an artist and round the numbers. The bar at the top
   shows your [Atmosphere account](account.md): `l` in the actions menu signs in (type your handle,
-  approve in the browser), and signed in, signs out after asking.
+  approve in the browser), and signed in, signs out after asking. While the browser is waited on, it
+  copies the sign-in link to paste into just one browser. Where no clipboard program takes it, the
+  link goes to the terminal's clipboard, and a panel says how to sign in from a terminal instead.
+  In the session's last two days, or once it has ended, it signs in again as the same account,
+  keeping what the session may do, and "sign out of @handle" (`n` in the actions menu, or `:`) signs
+  out.
 - **Export**: in the palette, "export" writes the playlist, set, history list or all tracks shown as
   M3U8, CSV or text, asking where first. A plugin's format ("export for traktor…", or "export for
   rekordbox…" for rekordbox XML, in a drive's `e` menu too) asks where and for the format's options in a form, then shows what it would write (each
@@ -434,7 +465,8 @@ With [`NO_COLOR`](https://no-color.org) set, the player draws no colours and ask
 nothing: the selection is in reverse video, the focused pane has a heavy border, keys that mix are
 marked `⇄` and underlined, track colours show as their numbers (1 pink to 8 purple) and cover art
 is left out. `LOCALLIBRARY_REDUCED_MOTION=1` redraws only a few times a second and stops the
-spinning record, the pulsing logo, the cue flashes and the fades.
+spinning record, the pulsing logo, the cue flashes and the fades, and work under way is marked
+`⟳` instead of a spinner.
 
 Cover art is drawn in half blocks, in as many colours as the terminal has. The player remembers the drive, list, view, sort, volume, visualiser,
 panels and columns, colours and icons, shuffle, repeat, quantize, single play, auto cue and fill, the output,
@@ -497,13 +529,19 @@ Signed in to your [Atmosphere account](account.md), the player publishes your ke
 `computer.localnetwork.locallibrary.keybinds` record a couple of seconds after the last change (a
 session from before the player published keys is told to sign in again). While publishing to an
 account isn't available yet, they stay on this computer, and the Keys screen says why. Signing in
-on another computer loads them. When that computer has keys of its own that differ, it lists each
-action that differs (`yours → theirs`) with every row marked instead: `space` unmarks one, and
+on another computer loads them, once publishing is available. When that computer has keys of its
+own that differ, it lists each action that differs (`yours → theirs`) with every row marked
+instead: `space` unmarks one, and
 `enter` takes the marked ones after asking. "import someone's keys…" in the palette shows the same
 list for anyone's keys, by handle or DID, read through Local Network's directory, and `from` keeps
 whose they were.
 "keys for an AZERTY keyboard" shows it for the views and hot cues on `& é " ' ( - è _`, which leaves
 the jobs without a key. Signed out, your keys stay on this computer.
+
+"take down your published keys…" in the palette says what's published and asks, then deletes the
+record from your account, with publishing off too. After that the player stops publishing your
+keys, here and when you sign in again, until "publish your keys" in the palette publishes them.
+The sidecar has `keys.unpublish` to match.
 
 [//]: # (The key tables are generated from the keymap: see src/tui/docs/tests.rs.)
 
@@ -562,8 +600,10 @@ Prepare:
 
 | Keys | |
 | --- | --- |
-| `enter` | run the job selected, on the drive open in the library |
-| `e` | the same jobs, each with its letter |
+| `enter` | run the step selected, on the drive open in the library: Tonight's top to bottom gets it ready for a set, Fix puts it right |
+| `e` | the same steps, each with its letter |
+| `tab` | the next group of steps, Tonight then Fix (shift-tab: back) |
+| `:` | smart playlists' rules, a smart playlist from the search and exporting a list are in the commands |
 
 ## Keys in Drives
 
@@ -572,7 +612,7 @@ Drives:
 | Keys | |
 | --- | --- |
 | `enter` | open the drive in the library (a library: its newest clone) |
-| `e` | what can be done to the selected drive: save a snapshot, check, sync, pack, bring back a playlist, replay edits, undo, eject, plugins' commands; to a library's clones: sync, check, eject (each shows its plan and asks first) |
+| `e` | what can be done to the selected drive, as Prepare lists it: player models, save a snapshot, sync, pack, check, eject, bring back a playlist, replay edits, fill the smart playlists, undo, plugins' commands; to a library's clones: sync, check, eject (each shows its plan and asks first) |
 
 Snapshots:
 
@@ -628,7 +668,7 @@ By name, in :
 | `:` | put the section in the document, or take it out |
 | `:` | show the document a public profile would get |
 | `:` | write the document as JSON in the store folder |
-| `:` | sign in with your Atmosphere account (the one for Bluesky and other AT Protocol apps; alpha); signed in, sign out (asks first) |
+| `:` | sign in with your Atmosphere account (the one for Bluesky and other AT Protocol apps; alpha); signed in, sign out or in again; while the browser is waited on, copy the sign-in link |
 
 ## Keys everywhere
 
@@ -650,6 +690,7 @@ Deck:
 | --- | --- |
 | `del` | in player mode: the next pad pressed deletes its hot cue (the hot cues turn red; del again or esc doesn't) |
 | `1 … 8` | in player mode (browsing over it too), or with the pads on: hot cue A … H (jumps there and plays; an empty pad sets it where the playhead is) |
+| `shift 1 … 8` | in player mode (browsing over it too), or with the pads on: delete hot cue A … H, shift and its pad (the keys a US keyboard types) |
 | `,  .` | beat jump: one beat back / forward |
 | `l` | loop: the saved loop the playhead is in, else 4 beats from the nearest bar; again to exit |
 |  | A hot cue saved as a loop plays the loop. Seeking out of a loop leaves it. |
@@ -670,7 +711,7 @@ Moving about:
 | `pgup  pgdn` | a page up / down |
 | `home  end` | the first / last row |
 | `tab` | next pane (shift-tab: back) |
-| `esc` | back one step: go back a level in the sidebar, leave player mode, stop a change before it writes, hide an error, clear the search, close the details or the queue, then clear the marks (twice); with nothing left, twice quits |
+| `esc` | back one step: go back a level in the sidebar (from the track list too), leave player mode, stop a change before it writes, hide an error, clear the search, close the details or the queue, then clear the marks (twice); it never quits |
 
 The player:
 
@@ -686,7 +727,7 @@ The player:
 | `?` | this help: type to narrow it, enter runs the row selected |
 |  | with no hints the footer still says ? help; "no ? help with no hints" in : turns that off too |
 | `&` | jobs: what's running, with a cancel for each that can still stop |
-| `ctrl-c` | quit, also esc twice with nothing open, or ctrl-q (a write to the drive finishes first) |
+| `ctrl-c` | quit: ctrl-c twice, or ctrl-q (a write to the drive finishes first) |
 
 Changing the drive:
 
@@ -728,7 +769,7 @@ By name, in :
 | `:` | zoom the detail waveform out / in |
 | `:` | messages: everything the status line said since starting |
 | `:` | change any key, or give an action one: pick it and press the new key |
-| `:` | back to the sidebar's menu: all tracks, the playlists, and the drive by artist, album, genre, key and the rest (esc in the sidebar goes back a step; clicking its title goes back here) |
+| `:` | back to the sidebar's menu: all tracks, the playlists, and the drive by artist, album, genre, key and the rest (esc goes back a step, from the sidebar or the track list; clicking its title goes back here) |
 
 [//]: # (End of the key tables.)
 

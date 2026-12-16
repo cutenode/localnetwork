@@ -36,7 +36,7 @@ it('downloads the whole log as JSON Lines, oldest first, named for the day', asy
 
 	const entries = lines.map((line) => JSON.parse(line));
 
-	expect(entries.map((entry) => entry.seq)).toEqual([1, 2, 3, 4, 5, 6]);
+	expect(entries.map((entry) => entry.seq)).toEqual([1, 2, 3, 4, 5]);
 	expect(entries.at(-1)).toMatchObject({ action: 'role.grant', subject: MOD, summary: `Made ${MOD} a moderator` });
 });
 
@@ -45,9 +45,9 @@ it('streams a log longer than one batch in full', async () => {
 		await t.audit.record({
 			actor: ADMIN,
 			actorRole: 'admin',
-			action: 'project.status',
-			subject: `at://did:plc:root/computer.localnetwork.project/${n}`,
-			summary: `Hid project ${n}`
+			action: 'listing.unlist',
+			subject: `did:plc:dj${n}`,
+			summary: `Took DJ ${n} out of the directory`
 		});
 
 	const response = await callRoute(GET, { app: t, viewer: await t.viewer(MOD), url: '/admin/audit/export' });
@@ -57,8 +57,8 @@ it('streams a log longer than one batch in full', async () => {
 		.split('\n')
 		.map((line) => JSON.parse(line).seq);
 
-	expect(seqs).toHaveLength(506);
-	expect(seqs.at(-1)).toBe(506);
+	expect(seqs).toHaveLength(505);
+	expect(seqs.at(-1)).toBe(505);
 });
 
 it('sends someone signed out to sign in', async () => {

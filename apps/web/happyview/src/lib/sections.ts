@@ -1,16 +1,9 @@
 // Checks for the sections (computer.localnetwork.section.defs) the directory reads of a profile.
+import { isPlace } from './places';
 import { type Fields, isFee, isInteger, isList, isObject, isString, isStrings, optional } from './records';
 
-const isLocation = (value: Json | undefined) =>
-	isObject(value) &&
-	isString(value.city) &&
-	isString(value.country) &&
-	optional(isString, value.region) &&
-	optional(isInteger, value.latE6) &&
-	optional(isInteger, value.lngE6);
-
-/** As promoter cities are checked: each a location. */
-export const isLocations = isList(isLocation);
+/** As promoter cities are checked: each a place (an address within its bounds, or another kind kept as written). */
+export const isPlaces = isList(isPlace);
 
 const isLink = (value: Json | undefined) =>
 	isObject(value) && isString(value.kind) && isString(value.url) && optional(isString, value.label);
@@ -26,13 +19,16 @@ const hasIntegers =
 	(value: Json | undefined) =>
 		isObject(value) && fields.every((field) => optional(isInteger, value[field]));
 
-/** Why the directory can't read a basics section, or undefined when every field it reads has the type it expects. */
+/**
+ * Why the directory can't read a basics section, or undefined when every field it reads has the type it expects and
+ * its place fits its lexicon.
+ */
 export function basicsProblem(basics: Json | undefined): string | undefined {
 	if (!(isObject(basics) && isString(basics.name))) return 'no basics.name';
 
 	if (!(optional(isString, basics.bio) && optional(isString, basics.pronouns))) return 'bad bio or pronouns';
 
-	if (!optional(isLocation, basics.location)) return 'bad location';
+	if (!optional(isPlace, basics.location)) return 'bad location';
 
 	if (!optional(isList(isLink), basics.links)) return 'bad links';
 

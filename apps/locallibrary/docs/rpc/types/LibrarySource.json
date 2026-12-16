@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "What requests name it by: lowercase letters, digits, `-` and `_`, starting with a letter, 64\ncharacters at most, and no other source's."
+    },
+    "title": {
+      "type": "string",
+      "description": "What hosts show it as."
+    },
+    "options": {
+      "description": "A JSON Schema for its options (an object)."
+    }
+  },
+  "required": [
+    "name",
+    "title"
+  ],
+  "description": "Read with `library/read`, a page at a time, for the host to build a drive from. It's given the\nfolders the user chooses for it, which takes `fs:read`."
+}

@@ -1,0 +1,83 @@
+{
+  "type": "object",
+  "properties": {
+    "hot_cue": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint8",
+      "minimum": 0,
+      "maximum": 255,
+      "description": "`None` for memory cues; `Some(0)` = hot cue A, `Some(1)` = B, ..."
+    },
+    "start_ms": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0,
+      "description": "Where it is (where a loop starts), in milliseconds from the start of the track."
+    },
+    "end_ms": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint32",
+      "minimum": 0,
+      "description": "End of the loop, for loops."
+    },
+    "comment": {
+      "type": "string",
+      "description": "Its comment, empty when it has none. Only the extended list has it."
+    },
+    "color": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "integer",
+        "format": "uint8",
+        "minimum": 0,
+        "maximum": 255
+      },
+      "minItems": 3,
+      "maxItems": 3,
+      "description": "Its colour as the file stores it, 8-bit RGB: `None` when the file stores none (or black).\nOnly the extended list has it."
+    },
+    "color_id": {
+      "type": "integer",
+      "format": "uint8",
+      "minimum": 0,
+      "maximum": 255,
+      "description": "A memory cue's or loop's colour: a row of rekordbox's colour table (1 pink ... 8 purple,\nas [`crate::model::TrackColor`]), 0 for none. Only the extended list has it."
+    },
+    "loop_beats": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LoopBeats"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A loop's length in beats as rekordbox stored it, numerator and denominator (4/1, 1/2),\nwhen it was set on the grid. Only the extended list has it."
+    },
+    "active_loop": {
+      "type": "boolean",
+      "description": "A loop that plays round by itself once playback reaches it (rekordbox's active loop). Only\nthe basic list has it.",
+      "default": false
+    }
+  },
+  "required": [
+    "hot_cue",
+    "start_ms",
+    "end_ms",
+    "comment",
+    "color",
+    "color_id",
+    "loop_beats",
+    "active_loop"
+  ],
+  "description": "A cue point: a hot cue, a memory cue or a loop."
+}

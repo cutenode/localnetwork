@@ -1,0 +1,35 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "onelibrary": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DbIdentity"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "From OneLibrary (`None`: the drive has no readable OneLibrary database)."
+    },
+    "rekordbox": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RekordboxDevice"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "rekordbox's own record, if rekordbox set the drive up."
+    }
+  },
+  "required": [
+    "drive",
+    "onelibrary",
+    "rekordbox"
+  ]
+}

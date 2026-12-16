@@ -1,0 +1,16 @@
+{
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "share": {
+      "type": "number",
+      "format": "double"
+    }
+  },
+  "required": [
+    "name",
+    "share"
+  ]
+}

@@ -3,8 +3,8 @@ name: HappyView deploy
 # Production's HappyView: scripts/happyview-deploy.ts uploads the dashboard's record scripts, has `hpy happyview deploy`
 # send the project and install the plugins happyview.lock pins, then checks what HappyView serves, our lexicons'
 # publishing, and that the queries read the root's data. web-ci.yml calls it on a push to main that changed what the
-# deploy sends (ci.yml's web_deploy paths), as part of main's checks, so the scripts are live before Railway ships the
-# app that reads them. After the key is set or rotated, run it from main on its own:
+# deploy sends (ci.yml's web_deploy paths), as part of main's checks, so the scripts are live before ci.yml's production
+# job moves the branch Railway ships the app that reads them from. After the key is set or rotated, run it from main on its own:
 # `gh workflow run happyview-deploy.yml -R cutenode/localnetwork --ref main`. A rerun of an older run doesn't pick up a
 # new key (LOC-1351).
 on:

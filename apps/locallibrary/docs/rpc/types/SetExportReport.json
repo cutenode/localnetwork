@@ -1,0 +1,39 @@
+{
+  "type": "object",
+  "properties": {
+    "format": {
+      "$ref": "#/$defs/SetFormat"
+    },
+    "text": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The document, when it wasn't written to a file."
+    },
+    "path": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "tracks": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Tracks written."
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Rules of the format the set breaks, and tracks left out."
+    }
+  },
+  "required": [
+    "format",
+    "tracks",
+    "warnings"
+  ]
+}

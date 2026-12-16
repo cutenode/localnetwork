@@ -2,8 +2,10 @@
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import { HELD_GROUPS } from '#lib/components/HeldRecordList.svelte';
 	import LinkRows from '#lib/components/LinkRows.svelte';
+	import { formatDate } from '#lib/format.ts';
 	import type { HeldRecordView } from '#lib/types.ts';
 	import Button from '#lib/ui/Button.svelte';
+	import Tag from '#lib/ui/Tag.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -42,6 +44,27 @@
 				<Button variant="secondary" size="sm" href="/dashboard/account/data" data-sveltekit-reload>Try again</Button>
 			</EmptyState>
 		{/await}
+	</section>
+	<section aria-labelledby="kept" class="flex flex-col gap-3">
+		<div class="flex flex-col gap-1">
+			<h2 id="kept" class="text-emphasis">Kept on our server</h2>
+			<p class="text-small text-muted">Each browser you're signed in on, so it stays signed in.</p>
+		</div>
+		<ul class="card divide-y divide-line overflow-hidden" aria-label="Signed-in browsers">
+			{#each data.sessions as session, index (index)}
+				<li class="flex items-center justify-between gap-3 px-4 py-3 sm:px-5 sm:py-3.5">
+					<div class="flex min-w-0 flex-col gap-0.5">
+						<p class="text-small font-medium text-fg">{session.browser ?? 'Unknown browser'}</p>
+						<p class="text-label text-muted">Signed in {formatDate(session.signedInAt)} · kept until {formatDate(session.expiresAt)}</p>
+					</div>
+					{#if session.current}<Tag variant="quiet">This browser</Tag>{/if}
+				</li>
+			{/each}
+		</ul>
+		<form method="POST" action="/logout?everywhere" class="flex items-center justify-between gap-3 px-4 sm:px-5" onsubmit={(event) => { if (!confirm('Sign out of every browser, this one too?')) event.preventDefault(); }}>
+			<p class="min-w-0 text-small text-muted">Lost a device? This signs out all of them, this one too.</p>
+			<Button type="submit" variant="secondary" size="sm" class="shrink-0">Sign out everywhere</Button>
+		</form>
 	</section>
 	<section aria-labelledby="can-do" class="flex flex-col gap-3">
 		<h2 id="can-do" class="text-emphasis">What you can do</h2>

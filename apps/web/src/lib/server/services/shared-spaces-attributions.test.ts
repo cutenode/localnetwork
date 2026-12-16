@@ -3,8 +3,7 @@ import { COLLECTION } from '#lib/nsid.ts';
 import { spaceRecordUri } from '../atproto/spaces';
 import { attributionsIn } from '../testing/attributions';
 import { createTestServices, ROOT } from '../testing/core';
-
-const BERLIN = { city: 'Berlin', country: 'DE', latE6: 52_520_000, lngE6: 13_405_000 };
+import { BERLIN } from '../testing/performers';
 
 const ADMIN = 'did:plc:admin';
 
@@ -223,9 +222,15 @@ describe('SharedSpaces attributions', () => {
 		]);
 	});
 
-	it("writes none for a performer's space, which isn't an identity", async () => {
-		await t.turnOn(CY, 'performer');
-		const space = await t.sharedSpaces.create(await t.viewer(CY), 'performer');
+	it("writes none for a DJ's own space, which isn't an identity", async () => {
+		await t.profiles.save(await t.viewer(CY), {
+			basics: { name: 'Cy', location: BERLIN },
+			performer: { genres: ['techno'] },
+			takesInquiries: true,
+			avatar: 'keep',
+			swap: null
+		});
+		const space = await t.sharedSpaces.createDj(await t.viewer(CY), CY);
 		await t.sharedSpaces.addPerson(await t.viewer(ADMIN), space, { did: ADA, role: 'manager' });
 
 		expect(await entries(space)).toEqual([]);

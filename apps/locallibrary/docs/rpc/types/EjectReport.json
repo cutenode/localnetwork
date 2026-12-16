@@ -1,0 +1,28 @@
+{
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "root": {
+      "type": "string"
+    },
+    "commands": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "What was run."
+    },
+    "powered_off": {
+      "type": "boolean",
+      "description": "Whether the disk was also powered off (otherwise only unmounted)."
+    }
+  },
+  "required": [
+    "name",
+    "root",
+    "commands",
+    "powered_off"
+  ]
+}

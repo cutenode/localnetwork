@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { expect, userEvent, within } from 'storybook/test';
 	import { desktop, phone } from '#lib/testing/viewports.ts';
 	import EditBarFrame from './EditBarFrame.svelte';
@@ -120,6 +120,8 @@
 <Story name="Menu while editing a draft" args={{ phase: 'edit', status: 'draft', dirty: true, menu: true }} globals={desktop} />
 
 <Story name="Menu while editing a draft, phone, light" args={{ phase: 'edit', status: 'draft', dirty: true, menu: true }} globals={phone} beforeEach={light} play={press('Discard')} />
+
+<Story name="Menu while editing a draft, nothing changed, phone, light" args={{ phase: 'edit', status: 'draft', dirty: false, menu: true }} globals={phone} beforeEach={light} play={press('Done')} />
 
 <Story name="Staff, view" args={{ role: 'staff', status: 'unlisted', menu: true }} globals={desktop} />
 

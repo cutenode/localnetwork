@@ -1,0 +1,96 @@
+{
+  "type": "object",
+  "required": [
+    "mix",
+    "drive",
+    "library",
+    "plays",
+    "transitions",
+    "unidentified",
+    "coverage",
+    "waveform",
+    "tempo_range",
+    "analysed_at",
+    "elapsed_secs",
+    "audio"
+  ],
+  "properties": {
+    "mix": {
+      "$ref": "#/$defs/MixInfo"
+    },
+    "drive": {
+      "type": "string"
+    },
+    "drive_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid",
+      "description": "The drive's identity, to find it again by (absent for a drive locallibrary never adopted)."
+    },
+    "library": {
+      "$ref": "#/$defs/IndexReport"
+    },
+    "plays": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Play"
+      }
+    },
+    "transitions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Transition"
+      }
+    },
+    "unidentified": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Span"
+      }
+    },
+    "coverage": {
+      "type": "number",
+      "format": "double",
+      "description": "Fraction of the mix where a track was identified."
+    },
+    "waveform": {
+      "$ref": "#/$defs/MixWaveform"
+    },
+    "tempo_range": {
+      "type": "number",
+      "format": "double"
+    },
+    "analysed_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "elapsed_secs": {
+      "type": "number",
+      "format": "double"
+    },
+    "audio": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Audio a browser can play for the mix: the recording, or for an Audacity project an export\nnext to it (the file is there; `null` when there's none)."
+    },
+    "extras": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PlayExtras"
+      },
+      "description": "Each play's overview waveform, hot cues and phrases from the drive, in the order of\n`plays` (asked for with `extras`; empty when the drive isn't mounted)."
+    },
+    "saved": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The id the report is kept under in the store's reports (`mix.reports.get`), when saved."
+    }
+  },
+  "description": "A mix's report with what a front end needs to show it and follow along."
+}

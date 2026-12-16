@@ -1,0 +1,37 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "description": "Which `master.db` to read, and how.",
+  "properties": {
+    "db": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Default: `$LOCALLIBRARY_MASTERDB`, else rekordbox's own (see [`masterdb::default_path`]).",
+      "default": null
+    },
+    "key": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "SQLCipher passphrase. Default: `$LOCALLIBRARY_MASTERDB_KEY`, else the one every rekordbox\n6/7 installation uses.",
+      "default": null
+    },
+    "drive": {
+      "type": "string"
+    },
+    "playlist": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Only this playlist, or the playlists in this folder (and no track-level changes).",
+      "default": null
+    }
+  },
+  "required": [
+    "drive"
+  ]
+}

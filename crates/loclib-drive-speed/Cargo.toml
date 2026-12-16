@@ -34,6 +34,7 @@ thiserror.workspace = true
 schemars = ["dep:schemars"]
 # `test_util`: ready-made results and work, and Hegel generators of them, for tests in this crate
 # and the ones built on it.
+# Unstable public API: it changes with the tests that use it, outside semver.
 test-util = ["dep:hegeltest"]
 
 [lints]

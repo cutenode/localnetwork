@@ -1,0 +1,48 @@
+{
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string"
+    },
+    "artist": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "genre": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "date": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "recorder": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The player that recorded it, when the file says."
+    },
+    "durationSecs": {
+      "type": "number",
+      "format": "double"
+    },
+    "cover": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The cover given for the recording (`mix --cover`) or embedded in it: a JPEG `data:` URL,\n320 px square."
+    }
+  },
+  "required": [
+    "title",
+    "durationSecs"
+  ]
+}

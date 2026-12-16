@@ -17,7 +17,7 @@
 						"type": "integer",
 						"minimum": -90000000,
 						"maximum": 90000000,
-						"description": "Latitude in millionths of a degree, like a location's latE6."
+						"description": "Latitude in millionths of a degree."
 					},
 					"lngE6": {
 						"type": "integer",

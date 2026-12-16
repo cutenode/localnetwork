@@ -1,0 +1,30 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "root": {
+      "type": "string"
+    },
+    "id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid",
+      "description": "Its identity, if it has one already."
+    },
+    "name": {
+      "type": "string",
+      "description": "The name it will have."
+    }
+  },
+  "required": [
+    "drive",
+    "root",
+    "id",
+    "name"
+  ],
+  "description": "What adopting a drive would do: give it an identity (`.locallibrary/state.json`), or a name."
+}

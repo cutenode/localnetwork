@@ -1,0 +1,88 @@
+{
+  "type": "object",
+  "properties": {
+    "source": {
+      "type": "string",
+      "description": "Source drive name, or `snapshot <id>`."
+    },
+    "target_name": {
+      "type": "string"
+    },
+    "target": {
+      "type": "string"
+    },
+    "copies": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PlannedCopy"
+      }
+    },
+    "deletes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PlannedDelete"
+      }
+    },
+    "unchanged": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "copy_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "delete_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "copies_by_class": {
+      "$ref": "#/$defs/ClassCounts"
+    },
+    "deletes_by_class": {
+      "$ref": "#/$defs/ClassCounts"
+    },
+    "free_space": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0
+    },
+    "cluster_size": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "description": "Allocation unit of the target filesystem, used to estimate space."
+    },
+    "fits": {
+      "type": "boolean",
+      "description": "Whether the copies fit in the free space (deletes happen last)."
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "source",
+    "target_name",
+    "target",
+    "copies",
+    "deletes",
+    "unchanged",
+    "copy_bytes",
+    "delete_bytes",
+    "copies_by_class",
+    "deletes_by_class",
+    "free_space",
+    "cluster_size",
+    "fits",
+    "warnings"
+  ]
+}

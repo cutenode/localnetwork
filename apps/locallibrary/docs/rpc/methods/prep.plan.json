@@ -1,0 +1,21 @@
+{
+  "name": "prep.plan",
+  "kind": "plan",
+  "pair": "prep.apply",
+  "operation": "set",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/SetJobRequest"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/JobPlan"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}
