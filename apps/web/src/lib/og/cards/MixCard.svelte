@@ -34,10 +34,10 @@
 <CardFrame>
 	<div style="display: flex; align-items: center;">
 		<Artwork src={cover} name={performer} size={COVER} />
-		<div style="display: flex; flex-direction: column; flex-grow: 1; flex-shrink: 1; min-width: 0; margin-left: {GAP}px;">
-			<div style="{clamp(2)} {TITLE} font-size: {size}px; line-height: 1.02;">{title}</div>
-			<div style="{clamp(1)} margin-top: 14px; font-size: 34px; color: {ink.fgSoft};">{performer}</div>
-			<div style="display: flex; margin-top: 22px; font-family: {MONO}; font-size: 26px; color: {ink.fgMuted};">{clock(durationSecs)} · {pluralize(tracks, 'track')}</div>
+		<div style={`display: flex; flex-direction: column; flex-grow: 1; flex-shrink: 1; min-width: 0; margin-left: ${GAP}px;`}>
+			<div style={`${clamp(2)} ${TITLE} font-size: ${size}px; line-height: 1.02;`}>{title}</div>
+			<div style={`${clamp(1)} margin-top: 14px; font-size: 34px; color: ${ink.fgSoft};`}>{performer}</div>
+			<div style={`display: flex; margin-top: 22px; font-family: ${MONO}; font-size: 26px; color: ${ink.fgMuted};`}>{clock(durationSecs)} · {pluralize(tracks, 'track')}</div>
 		</div>
 	</div>
 	<CardWaveform {waveform} height={112} />
