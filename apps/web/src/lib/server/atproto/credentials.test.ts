@@ -10,13 +10,11 @@ import { FakeSpaceHost } from '../testing/space-host';
 import { SpaceCredentialManager, XrpcResponseError } from './credentials';
 import { IdentityResolver } from './identity';
 import { RecordValidationError } from './lexicons';
-import { writtenAs, bookingSpace } from './spaces';
+import { bookingSpace } from './spaces';
 
 const SPACE = bookingSpace('did:plc:root', 'gig');
 
 const DJ = 'did:plc:dj';
-
-const NOTE = 'computer.localnetwork.test.note';
 
 const listWriters = { nsid: 'com.atproto.space.listWriters', params: { space: SPACE }, audience: 'did:plc:root' };
 
@@ -100,65 +98,6 @@ describe('SpaceCredentialManager', () => {
 		expect(host.issued).toHaveLength(2);
 	});
 
-	it('reads a record checked against its MAC, and null for one that is not there', async () => {
-		await host.put(DJ, NOTE, 'a', { $type: NOTE, text: 'hi' });
-		const record = { space: SPACE, repo: DJ, collection: NOTE };
-
-		await expect(credentials.readRecord({ ...record, rkey: 'a' })).resolves.toMatchObject({
-			uri: `${SPACE}/${DJ}/${NOTE}/a`,
-			value: { $type: NOTE, text: 'hi' }
-		});
-		await expect(credentials.readRecord({ ...record, rkey: 'b' })).resolves.toBeNull();
-	});
-
-	it("reads a record from the alpha with its space URIs as they're written now", async () => {
-		await host.put(DJ, NOTE, 'a', { $type: NOTE, about: writtenAs(SPACE)[1] });
-
-		await expect(
-			credentials.readRecord({ space: SPACE, repo: DJ, collection: NOTE, rkey: 'a' })
-		).resolves.toMatchObject({ value: { $type: NOTE, about: SPACE } });
-	});
-
-	it('refuses a record nested deeper than 32 levels as invalid', async () => {
-		// The record is the first level, so 32 nested arrays in a field make 33.
-		const extra = JSON.parse(`${'['.repeat(32)}0${']'.repeat(32)}`);
-		await host.put(DJ, NOTE, 'a', { $type: NOTE, extra });
-
-		await expect(credentials.readRecord({ space: SPACE, repo: DJ, collection: NOTE, rkey: 'a' })).rejects.toThrow(
-			new RecordValidationError(NOTE, 'nested deeper than 32 levels')
-		);
-	});
-
-	it('refuses a record whose MAC does not verify, after once refreshing the KEM key', async () => {
-		await host.put(DJ, NOTE, 'a', { $type: NOTE, text: 'hi' });
-		host.forgeMacs = true;
-
-		await expect(credentials.readRecord({ space: SPACE, repo: DJ, collection: NOTE, rkey: 'a' })).rejects.toThrow(
-			'MAC does not match'
-		);
-		expect(host.identity.refreshed).toEqual([DJ]);
-	});
-
-	it("logs why a MAC didn't verify, without the repo or the record it was read from", async () => {
-		const notes: unknown[] = [];
-
-		const reading = new SpaceCredentialManager({
-			source: async () => ({ getDelegationToken: async () => 'delegation-token' }),
-			identity: host.identity,
-			logger: { ...silentLogger, info: (message, fields) => notes.push({ message, ...fields }) }
-		});
-
-		await host.put(DJ, NOTE, 'a', { $type: NOTE, text: 'hi' });
-		host.forgeMacs = true;
-
-		await expect(reading.readRecord({ space: SPACE, repo: DJ, collection: NOTE, rkey: 'a' })).rejects.toThrow(
-			'MAC does not match'
-		);
-		expect(notes).toEqual([
-			{ message: 'space MAC did not verify; retrying with a refreshed KEM key', reason: 'MAC does not match' }
-		]);
-	});
-
 	it('mints one credential for requests that need it at once, and only for a space URI', async () => {
 		await Promise.all([credentials.get(SPACE), credentials.get(SPACE)]);
 		expect(host.issued).toHaveLength(1);
@@ -209,38 +148,11 @@ describe('SpaceCredentialManager', () => {
 		const listWritersCall = () =>
 			credentials.query({ space: SPACE, service: host.url, ...listWriters, schema: z.unknown() });
 
-		await host.put(DJ, NOTE, 'a', { $type: NOTE, text: 'hi' });
-
 		// Deeper than lex JSON's recursion goes, and a key it refuses.
 		for (const body of [`${'['.repeat(20_000)}${']'.repeat(20_000)}`, '{"__proto__":{}}', 'not json']) {
 			host.overrides.set(listWriters.nsid, () => new Response(body));
 			await expect(listWritersCall()).rejects.toMatchObject(invalid(listWriters.nsid));
 		}
-
-		host.overrides.set('com.atproto.space.getRecord', () => new Response('not json'));
-		await expect(credentials.readRecord({ space: SPACE, repo: DJ, collection: NOTE, rkey: 'a' })).rejects.toMatchObject(
-			invalid('com.atproto.space.getRecord')
-		);
-
-		host.overrides.set('com.atproto.space.getRecord', () => Response.json({ uri: 'at://x' }));
-		await expect(credentials.readRecord({ space: SPACE, repo: DJ, collection: NOTE, rkey: 'a' })).rejects.toMatchObject(
-			invalid('com.atproto.space.getRecord')
-		);
-
-		// A well-formed record, but another one than was asked for.
-		const other = {
-			uri: `${SPACE}/${DJ}/${NOTE}/b`,
-			cid: 'bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm',
-			value: { $type: NOTE, text: 'hi' }
-		};
-
-		host.overrides.set('com.atproto.space.getRecord', () => Response.json(other));
-		await expect(credentials.readRecord({ space: SPACE, repo: DJ, collection: NOTE, rkey: 'a' })).rejects.toMatchObject(
-			{
-				...invalid('com.atproto.space.getRecord'),
-				message: expect.stringContaining('record is not the one requested')
-			}
-		);
 
 		// A credential whose header part is base64url `null`, which the token parser reads a field of.
 		credentials.invalidate(SPACE);
@@ -326,7 +238,6 @@ describe('SpaceCredentialManager, given any answer from a space host', () => {
 
 	beforeAll(async () => {
 		host = await FakeSpaceHost.create(SPACE);
-		await host.put(DJ, NOTE, 'a', { $type: NOTE, text: 'hi' });
 	});
 
 	beforeEach(() => {
@@ -439,29 +350,6 @@ describe('SpaceCredentialManager, given any answer from a space host', () => {
 
 					const result = await settle(credentials.get(SPACE));
 					const kept = 'error' in result ? result.error instanceof XrpcResponseError : result.value.usable;
-
-					expect(kept, shown(result)).toBe(true);
-				}
-			),
-			{ numRuns: 50 }
-		);
-	});
-
-	it("reads a record, or rejects with the client's own errors, for any getRecord answer", async () => {
-		await fc.assert(
-			fc.asyncProperty(
-				answer,
-				remoteObject({
-					uri: fc.string(),
-					cid: fc.string(),
-					value: fc.oneof(fc.jsonValue(), fc.dictionary(fc.string(), fc.jsonValue()))
-				}),
-				async (how, text) => {
-					host.overrides.set('com.atproto.space.getRecord', () => respond(how, text));
-
-					const result = await settle(credentials.readRecord({ space: SPACE, repo: DJ, collection: NOTE, rkey: 'a' }));
-					// Without a MAC from the host, no answer here is a record.
-					const kept = 'error' in result ? isClientError(result.error) : result.value === null;
 
 					expect(kept, shown(result)).toBe(true);
 				}

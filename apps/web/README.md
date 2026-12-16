@@ -100,7 +100,7 @@ Source: [`src/lib/server/services/own-repo.ts`](src/lib/server/services/own-repo
 
 ### Where reads come from
 
-Most space records come back through the app's own sync, and public records through HappyView. The app reads a press kit's private part and planners straight from their space, and a few public reads go straight to a PDS (see [Directory](#directory)).
+Most space records come back through the app's own sync, and public records through HappyView. The app reads a press kit's private part and planners straight from their space, the first through the space reader, which can also list a collection across a space's writers without storing anything. A few public reads go straight to a PDS (see [Directory](#directory)).
 
 ```mermaid
 flowchart TD
@@ -121,7 +121,7 @@ flowchart TD
   App -- "directory queries<br/>and record reads" --> HV
 ```
 
-Source: [`src/lib/server/sync/engine.ts`](src/lib/server/sync/engine.ts), [`src/lib/server/atproto/credentials.ts`](src/lib/server/atproto/credentials.ts), [`src/lib/server/happyview/client.ts`](src/lib/server/happyview/client.ts), [`src/routes/xrpc/com.atproto.space.notifySpaceUpdate/+server.ts`](src/routes/xrpc/com.atproto.space.notifySpaceUpdate/+server.ts)
+Source: [`src/lib/server/sync/engine.ts`](src/lib/server/sync/engine.ts), [`src/lib/server/sync/space-reader.ts`](src/lib/server/sync/space-reader.ts), [`src/lib/server/atproto/credentials.ts`](src/lib/server/atproto/credentials.ts), [`src/lib/server/happyview/client.ts`](src/lib/server/happyview/client.ts), [`src/routes/xrpc/com.atproto.space.notifySpaceUpdate/+server.ts`](src/routes/xrpc/com.atproto.space.notifySpaceUpdate/+server.ts)
 
 ### The audit log
 
