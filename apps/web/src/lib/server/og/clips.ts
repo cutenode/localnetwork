@@ -53,6 +53,12 @@ const MAX_BYTES = 10_000_000;
 /** How long ffmpeg may take before it's killed, in milliseconds: an encode takes about half a second. */
 const ENCODE_MS = 60_000;
 
+/** Clips that may wait their turn to be made; past that, a page view asks for none. */
+const WAITING = 16;
+
+/** How long a clip that failed is left before it's tried again, in milliseconds, as a partial card is kept. */
+const RETRY_MS = 10 * 60_000;
+
 /** Clips kept on the volume before the least recently used go: about 1,300 of them. */
 export const CLIP_BYTES = 2 * 1024 ** 3;
 
@@ -174,6 +180,10 @@ export function createClipStore({
 		})());
 
 	const queue = new PQueue({ concurrency: 1 });
+	/** The clips on their way, by name. */
+	const warming = new Map<string, Promise<void>>();
+	/** When each clip last failed, by name. */
+	const failed = new Map<string, number>();
 
 	/** Encodes `clip` into the store as `name`, in a folder of its own that goes when it's done. */
 	async function encode(clip: Clip, name: string) {
@@ -221,35 +231,56 @@ export function createClipStore({
 		},
 
 		/**
-		 * Makes the clip at `path` from what `draw` gives, unless it's here by its turn: it waits behind the others, so
-		 * asking again while it's on its way makes it once. A failure is logged and left for the next request to try again.
+		 * Makes the clip at `path` from what `draw` gives, unless it's here by its turn. Asking again while it's on its way
+		 * gets the same one. Past WAITING clips waiting their turn, and within RETRY_MS of its last failure, it isn't asked
+		 * for at all: page views ask for a missing clip, and a crawler can bring many.
 		 */
 		warm(path: string, draw: (log: Logger) => Promise<Clip>): Promise<void> {
 			const name = fileName(path);
+			const pending = warming.get(name);
 
-			return queue.add(() =>
-				logger.job(
-					'og-clip',
-					async () => {
-						await load();
+			if (pending) return pending;
+			const failedAt = failed.get(name);
 
-						if (files.has(name)) return;
-						const started = performance.now();
-						logger.info('encoding a clip');
+			if (failedAt !== undefined && Date.now() - failedAt < RETRY_MS) return Promise.resolve();
 
-						try {
-							const clip = await draw(logger);
-							const bytes = await encode(clip, name);
-							logger.set({
-								clip: { ms: Math.round(performance.now() - started), bytes, frames: clip.frames.length }
-							});
-						} catch (cause) {
-							logger.warn('could not make a clip', { err: cause });
-						}
-					},
-					{ clip: { path } }
+			if (queue.size >= WAITING) {
+				logger.info('turned away a clip: too many waiting to be made', { clip: { path }, waiting: queue.size });
+
+				return Promise.resolve();
+			}
+
+			const made = queue
+				.add(() =>
+					logger.job(
+						'og-clip',
+						async () => {
+							await load();
+
+							if (files.has(name)) return;
+							const started = performance.now();
+							logger.info('encoding a clip');
+
+							try {
+								const clip = await draw(logger);
+								const bytes = await encode(clip, name);
+								failed.delete(name);
+								logger.set({
+									clip: { ms: Math.round(performance.now() - started), bytes, frames: clip.frames.length }
+								});
+							} catch (cause) {
+								failed.set(name, Date.now());
+								logger.warn('could not make a clip', { err: cause });
+							}
+						},
+						{ clip: { path } }
+					)
 				)
-			);
+				.finally(() => warming.delete(name));
+
+			warming.set(name, made);
+
+			return made;
 		},
 
 		/** Resolves once every clip asked for is made. */
