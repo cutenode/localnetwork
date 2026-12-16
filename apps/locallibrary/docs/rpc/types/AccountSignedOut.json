@@ -21,7 +21,7 @@
       "items": {
         "type": "string"
       },
-      "description": "What the service granted, as it names them."
+      "description": "What the service gave, as it names them."
     },
     "expires": {
       "type": [
