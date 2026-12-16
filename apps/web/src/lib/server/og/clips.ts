@@ -156,7 +156,6 @@ export function createClipStore({
 		})());
 
 	const queue = new PQueue({ concurrency: 1 });
-	const warming = new Set<string>();
 
 	/** Encodes `clip` into the store as `name`, in a folder of its own that goes when it's done. */
 	async function encode(clip: Clip, name: string) {
@@ -194,40 +193,35 @@ export function createClipStore({
 		},
 
 		/**
-		 * Makes the clip at `path` from what `draw` gives, unless it's here or on its way. It waits its turn behind the
-		 * others, and a failure is logged and left for the next request to try again.
+		 * Makes the clip at `path` from what `draw` gives, unless it's here by its turn: it waits behind the others, so
+		 * asking again while it's on its way makes it once. A failure is logged and left for the next request to try again.
 		 */
 		warm(path: string, draw: (log: Logger) => Promise<Clip>): Promise<void> {
 			const name = fileName(path);
 
-			if (warming.has(name)) return Promise.resolve();
-			warming.add(name);
+			return queue.add(() =>
+				logger.job(
+					'og-clip',
+					async () => {
+						await load();
 
-			return queue
-				.add(() =>
-					logger.job(
-						'og-clip',
-						async () => {
-							await load();
+						if (files.has(name)) return;
+						const started = performance.now();
+						logger.info('encoding a clip');
 
-							if (files.has(name)) return;
-							const started = performance.now();
-							logger.info('encoding a clip');
-
-							try {
-								const clip = await draw(logger);
-								const bytes = await encode(clip, name);
-								logger.set({
-									clip: { ms: Math.round(performance.now() - started), bytes, frames: clip.frames.length }
-								});
-							} catch (cause) {
-								logger.warn('could not make a clip', { err: cause });
-							}
-						},
-						{ clip: { path } }
-					)
+						try {
+							const clip = await draw(logger);
+							const bytes = await encode(clip, name);
+							logger.set({
+								clip: { ms: Math.round(performance.now() - started), bytes, frames: clip.frames.length }
+							});
+						} catch (cause) {
+							logger.warn('could not make a clip', { err: cause });
+						}
+					},
+					{ clip: { path } }
 				)
-				.finally(() => warming.delete(name));
+			);
 		},
 
 		/** Resolves once every clip asked for is made. */
