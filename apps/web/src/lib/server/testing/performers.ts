@@ -1,15 +1,20 @@
+import { ADDRESS } from '#lib/places.ts';
 import { performerUri } from '#lib/server/performer-uri.ts';
-import type { Location, PerformerSection } from '#lib/types.ts';
+import type { Address, PerformerSection, RecordLocation } from '#lib/types.ts';
+import type { CityPoint } from '../services/city-points';
 import type { createTestServices } from './core';
 
 type Services = Awaited<ReturnType<typeof createTestServices>>;
 
-/** Berlin, with its coordinates, where the test performers are. */
-export const BERLIN = { city: 'Berlin', country: 'DE', latE6: 52_520_000, lngE6: 13_405_000 } satisfies Location;
+/** Berlin, where the test performers are, as a profile names it. */
+export const BERLIN = { $type: ADDRESS, locality: 'Berlin', country: 'DE' } satisfies Address;
 
-/** Gives the city `place` names a point at its coordinates, as the city search does when someone picks it. */
-export const givePoint = (t: Services, place: Location & { latE6: number; lngE6: number }) =>
-	t.points.record([{ label: place.city, ...place }]);
+/** Berlin's coordinates. */
+export const BERLIN_POINT: CityPoint = { latE6: 52_520_000, lngE6: 13_405_000 };
+
+/** Gives the city `address` names a point (Berlin's unless given), as the city search does when someone picks it. */
+export const givePoint = (t: Services, address: Address & { locality: string }, point = BERLIN_POINT) =>
+	t.points.record([{ label: address.locality, city: address.locality, ...address, ...point }]);
 
 /**
  * `did` as a DJ Find DJs lists: signed in under `handle`, with a profile named `name` in `location` (Berlin unless
@@ -23,7 +28,7 @@ export async function listedDj(
 	options: {
 		name: string;
 		handle?: string;
-		location?: Location;
+		location?: RecordLocation;
 		performer?: PerformerSection;
 		takesInquiries?: boolean;
 	}

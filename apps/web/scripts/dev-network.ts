@@ -24,10 +24,12 @@ import { BSKY_PROFILE, CALENDAR_EVENT, COLLECTION, EPK_CONTENT_KEY, SPACE_TYPE }
 import { sampleReport } from '../src/lib/mix/sample.ts';
 import { HappyViewClient } from '../src/lib/server/happyview/client.ts';
 import { performerUri } from '../src/lib/server/performer-uri.ts';
+import { cityKey } from '../src/lib/server/services/city-points.ts';
 import { eventRecord, showRecord } from '../src/lib/server/services/shows.ts';
 import { startGroupHost } from './lib/group-host.ts';
 import { checkDocker, startHappyView } from './lib/happyview.ts';
 import {
+	DEMO_CITY_POINTS,
 	DEMO_DJ_PROFILE,
 	DEMO_DJ_PROFILES,
 	DEMO_PROFILE,
@@ -234,6 +236,20 @@ async function main() {
 		});
 
 	await list(DEMO_LISTED_DJ.handle);
+
+	// The root's points for the demo profiles' cities, as the city search writes them, which distance search reads.
+	for (const { city, point } of DEMO_CITY_POINTS)
+		await rootAgent.com.atproto.repo.putRecord({
+			repo: root.did,
+			collection: COLLECTION.city,
+			rkey: cityKey(city),
+			record: validateRecord(COLLECTION.city, {
+				address: city,
+				geo: { latitude: String(point.latE6 / 1e6), longitude: String(point.lngE6 / 1e6) },
+				source: 'geonames',
+				createdAt: profiled
+			})
+		});
 
 	// The other DJs' profiles, each listed too.
 	for (const { handle, profile } of DEMO_DJ_PROFILES) {

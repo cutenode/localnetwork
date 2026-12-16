@@ -1,10 +1,10 @@
 name: Deploy status
 
-# Railway reports each production deploy of a commit on main as a commit status, and skips one when
-# any of the commit's check suites failed (checkSuites in .railway/railway.ts), even one that isn't
-# CI's. A skip used to go unseen until someone noticed production was behind. A skipped or failed
+# Railway reports each production deploy as a commit status. It deploys the production branch, which
+# CI fast-forwards to main (ci.yml's production job), so every commit it reports on is main's. A skip
+# or failure used to go unseen until someone noticed production was behind. A skipped or failed
 # deploy opens an issue, or comments on the one still open, and the next deploy that succeeds closes
-# it. GitHub only runs status workflows from the default branch, which is the one Railway deploys.
+# it. GitHub only runs status workflows from the default branch.
 # Railway can also leave a deploy pending for good (LOC-1491), so an hourly run reports one still
 # pending after half an hour, once, unless a newer commit's deploy has reported since.
 on:

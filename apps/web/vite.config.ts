@@ -50,9 +50,10 @@ const TEST_LOCALE = 'en-US';
 const TEST_TIME_ZONE = 'UTC';
 
 // A media element's clock follows the audio output, and on a Mac that has stopped, a recording sitting at 0:00 while
-// its player says it's playing. Without audio output, Chromium keeps the time itself.
+// its player says it's playing. Without audio output, Chromium keeps the time itself. `gc()` is for the stories'
+// setup file, as in the pinned browser (.storybook/screens-browser.ts).
 const browserTests = (contextOptions: BrowserContextOptions = { locale: TEST_LOCALE, timezoneId: TEST_TIME_ZONE }) =>
-	playwright({ launchOptions: { args: ['--disable-audio-output'] }, contextOptions });
+	playwright({ launchOptions: { args: ['--disable-audio-output', '--js-flags=--expose-gc'] }, contextOptions });
 
 // The page each story's frame sits in. Vitest shrinks a frame that doesn't fit its page, and a screenshot of a shrunk
 // frame isn't the story at its size, so the page fits the largest viewport a story can pick, and the 1200×900 Storybook

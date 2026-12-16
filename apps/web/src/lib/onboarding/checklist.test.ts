@@ -4,6 +4,7 @@ import type { FlagKey } from '#lib/flags/keys.generated.ts';
 import { flagsOff } from '#lib/testing/flags.ts';
 import type { Flags, ProfileRecord } from '#lib/types.ts';
 import { checklist, collect, type OnboardingData, type StepDefinition, STEPS } from './checklist';
+import { ADDRESS } from '#lib/places.ts';
 
 const FLAG = 'parityCanary' satisfies FlagKey;
 
@@ -142,7 +143,7 @@ it('is done for a listed DJ who filled everything in and takes inquiries', () =>
 			avatar: { $type: 'blob', ref: { $link: 'bafy' }, mimeType: 'image/png', size: 1 },
 			bio: 'Warehouse techno.',
 			links: [{ kind: 'website', url: 'https://neon.test' }],
-			location: { city: 'Berlin', country: 'DE' }
+			location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' }
 		},
 		{ performer: {}, takesInquiries: true }
 	);
@@ -156,7 +157,7 @@ it('is done for a promoter who filled everything in, without asking them to be l
 			avatar: { $type: 'blob', ref: { $link: 'bafy' }, mimeType: 'image/png', size: 1 },
 			bio: 'Parties since 2019.',
 			links: [{ kind: 'website', url: 'https://saffron.test' }],
-			location: { city: 'Berlin', country: 'DE' }
+			location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' }
 		},
 		{ promoter: {} }
 	);

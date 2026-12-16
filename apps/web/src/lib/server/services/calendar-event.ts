@@ -1,8 +1,6 @@
 import { isPlainObject } from '@atproto/lex-data';
 import type { JsonObject } from '@atproto/lex-json';
 
-export const ADDRESS = 'community.lexicon.location.address';
-
 export const GEO = 'community.lexicon.location.geo';
 
 /** The name this app gives a night's ticket link, which tells it apart from links other apps add to the same event. */

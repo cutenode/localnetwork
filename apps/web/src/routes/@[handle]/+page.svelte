@@ -25,7 +25,10 @@
 
 	const promoter = $derived(data.profile?.record.promoter);
 
-	const place = $derived(basics?.location && placeLabel({ location: basics.location }));
+	const place = $derived(placeLabel(basics?.location));
+
+	// The cities a promoter books in that this app can name: another app's kind of place has no label.
+	const cities = $derived(promoter?.cities?.map(placeLabel).filter(Boolean) ?? []);
 
 	// What a promoter books on, which leads the page on a phone and tops the side column on a wide screen.
 	const glance = $derived(performer && performerFacts(performer).length ? performer : null);
@@ -90,11 +93,11 @@
 	</div>
 
 	<aside class={['flex min-w-0 flex-col gap-6 empty:hidden lg:col-start-2', glance ? 'lg:row-start-2' : 'lg:row-span-2 lg:row-start-1']}>
-		{#if promoter?.cities?.length}
+		{#if cities.length}
 			<section aria-labelledby="books-in" class="card flex flex-col gap-3 p-5 text-small">
 				<h2 id="books-in" class="section-title">Books shows in</h2>
 				<ul class="flex flex-col gap-1.5">
-					{#each promoter.cities as city, index (index)}<li>{placeLabel({ location: city })}</li>{/each}
+					{#each cities as city, index (index)}<li>{city}</li>{/each}
 				</ul>
 			</section>
 		{/if}

@@ -1,6 +1,7 @@
 import { languageOf } from './locale.ts';
 import { FEE_TIERS, labelFor, PERFORMER_KINDS } from './taxonomy/options';
-import type { AccountView, DjSetView, Location, Fee, RequestKind, RequestView } from './types';
+import { addressOf } from './places.ts';
+import type { AccountView, DjSetView, Fee, RecordLocation, RequestKind, RequestView } from './types';
 
 export function shortDid(did: string): string {
 	if (did.length <= 24) return did;
@@ -151,11 +152,12 @@ export function kindLabel(kind: string): string {
 	return labelFor(PERFORMER_KINDS, kind);
 }
 
-export function placeLabel(place: { location: Location }): string {
-	const { city, region, country } = place.location;
+/** A record's place as a line of text, or '' when it has none this app can show (another app's kind of location). */
+export function placeLabel(location: RecordLocation | undefined): string {
+	const { locality, region, country } = addressOf(location) ?? {};
 
 	// A city that's its own region (Berlin, Berlin) is named once.
-	return [city, region === city ? undefined : region, country].filter(Boolean).join(', ');
+	return [locality, region === locality ? undefined : region, country].filter(Boolean).join(', ');
 }
 
 export function initials(name: string): string {

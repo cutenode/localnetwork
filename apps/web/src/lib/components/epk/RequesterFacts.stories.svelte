@@ -1,4 +1,5 @@
 <script module lang="ts">
+	import { ADDRESS } from '#lib/places.ts';
 	import { defineMeta } from '@storybook/sveltekit';
 	import type { RequesterAbout } from '#lib/epk.ts';
 	import { phone } from '#lib/testing/viewports.ts';
@@ -10,7 +11,7 @@
 
 	const promoter: RequesterAbout = {
 		...nobody,
-		promoter: { cities: [{ city: 'Brooklyn', region: 'New York', country: 'US' }, { city: 'Philadelphia', country: 'US' }] }
+		promoter: { cities: [{ $type: ADDRESS, locality: 'Brooklyn', region: 'New York', country: 'US' }, { $type: ADDRESS, locality: 'Philadelphia', country: 'US' }] }
 	};
 
 	const venueOwner: RequesterAbout = {

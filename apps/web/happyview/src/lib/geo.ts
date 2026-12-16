@@ -48,17 +48,6 @@ function boundingBox(center: Point, radiusKm: number) {
 	};
 }
 
-/**
- * `column`'s JSON number at `path` (a Postgres path, like 'location,latE6'), or NULL when it's anything else. A JSON
- * value's type is told by the first character of its text, since HappyView's raw SQL may only call the functions on its
- * allowlist, and jsonb_typeof isn't one.
- */
-export function jsonNumber(column: string, path: string): string {
-	const value = `${column}::jsonb #> '{${path}}'`;
-
-	return `(CASE WHEN strpos('-0123456789', left((${value})::text, 1)) > 0 THEN (${value})::numeric END)`;
-}
-
 /** A decimal degree as a JSON string, short enough that its E6 integer fits, with no ? either. */
 const DEGREE = '^"-{0,1}[0-9]{1,3}([.][0-9]{1,15}){0,1}"$';
 
