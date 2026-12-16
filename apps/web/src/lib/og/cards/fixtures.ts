@@ -1,5 +1,6 @@
 import { sampleReport } from '#lib/mix/sample.ts';
 import type { PerformerCardProps } from './PerformerCard.svelte';
+import type { SetCardProps } from './SetCard.svelte';
 
 /**
  * A made-up picture, `width`×`height`, in place of the JPEG the server makes from a stored one. In flat colors: a
@@ -19,7 +20,7 @@ export const performer: PerformerCardProps = {
 	name: 'Neon Tide',
 	kind: 'Solo DJ',
 	city: 'Berlin',
-	genres: ['techno', 'electro', 'ambient', 'dub techno'],
+	tags: ['techno', 'electro', 'ambient', 'dub techno'],
 	avatar
 };
 
@@ -40,3 +41,21 @@ export const scripts = {
 export const rightToLeftName = 'نيون تايد';
 
 export const { waveform } = sampleReport;
+
+/** A DJ's next gig, as their card writes it. */
+export const nextGig = { night: 'Sat 14 Nov', place: 'Tidal Hours · Halle Nord, Berlin' };
+
+/** A set as its card shows it. */
+export const set: SetCardProps = {
+	title: 'Closing at Halle Nord',
+	dj: 'Neon Tide',
+	avatar,
+	night: 'Sat 12 Sept 2026',
+	place: 'Halle Nord, Berlin',
+	count: 31,
+	tracks: [
+		{ n: 1, title: 'Night Bus', artist: 'Ferrule' },
+		{ n: 2, title: 'Low Tide (Dub) with a remix credit too long for one line of the card', artist: 'Mira Okonkwo' },
+		{ n: 4, title: 'Signal Path', artist: 'Kiln, Ferrule and a collective of selectors' }
+	]
+};

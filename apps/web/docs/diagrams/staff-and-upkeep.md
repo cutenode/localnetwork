@@ -214,11 +214,11 @@ flowchart TD
   Meta -- "a profile's picture" --> Avatar["/media/[did]/[cid]"]
   Meta -- "other pages" --> Card["/og/... PNG"]
   Meta -- "pauseOgCards on" --> Site["/og/site.png"]
-  Card -- "a DJ's, their mix's or press kit's,<br/>the DJ's account not active" --> Hidden["404, or 410 once<br/>the account was deleted"]
+  Card -- "a DJ's, their mix's, set's or press kit's,<br/>the DJ's account not active" --> Hidden["404, or 410 once<br/>the account was deleted"]
   Card --> Cached{"Kept in memory?"}
   Cached -- "yes" --> Png["Served"]
   Cached -- "no" --> Draw["Drawn from a Svelte card at 2400×1260<br/>(1200×630 when too heavy), then kept,<br/>or 503 when too many are waiting"]
-  Draw -- "a picture on it doesn't load in 3 s" --> Partial["Drawn without it,<br/>kept 10 minutes"]
+  Draw -- "a picture, tracklist or next gig<br/>doesn't load in 3 s" --> Partial["Drawn without it,<br/>kept 10 minutes"]
   Partial --> Png
   Cached -- "no, pauseOgCards on" --> Site
   Site --> Png

@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { flagsOff } from '#lib/testing/flags.ts';
 import type { BasicsSection, PerformerSection, ProfileView } from '#lib/types.ts';
-import { artistMeta, listed, mixMeta, pageMeta, performerImage, pressKitMeta, profileMeta } from './meta';
+import {
+	artistMeta,
+	listed,
+	mixMeta,
+	pageMeta,
+	performerImage,
+	pressKitMeta,
+	profileMeta,
+	unclaimedDjMeta
+} from './meta';
 import type { ShownPerformer } from './shown-performer';
 
 const SITE = 'https://localnetwork.test';
@@ -132,6 +141,17 @@ describe('performers', () => {
 			alt: 'Neon Tide, a DJ from Berlin'
 		});
 		expect(performerImage({ ...dj, basics: { name: 'Neon Tide' } })?.alt).toBe('Neon Tide, a DJ');
+
+		const tracklist = { $type: 'blob' as const, ref: { $link: 'bafyreport' }, mimeType: 'application/json', size: 1 };
+
+		const mixes = [
+			{ title: 'Plain', url: 'https://mixes.test/plain' },
+			{ title: 'Late Room', url: 'https://mixes.test/late', tracklist }
+		];
+
+		expect(performerImage({ ...dj, performer: { mixes } })?.alt).toBe(
+			'Neon Tide, a DJ from Berlin, with the waveform of their latest mix'
+		);
 	});
 
 	it("gives a name the cards' fonts can't draw no card, rather than one with no name on it", () => {
@@ -193,6 +213,31 @@ describe('performers', () => {
 				"Late Room by Neon Tide, 31 tracks, with the mix's waveform"
 			)
 		});
+	});
+});
+
+describe('unclaimed DJs', () => {
+	const ada = {
+		rkey: '3kada',
+		cid: 'bafyada',
+		name: 'DJ Ada',
+		links: [{ kind: 'soundcloud', url: 'https://soundcloud.com/ada' }]
+	};
+
+	it('shows their card, saying where to find them when there are links, and keeps them out of search', () => {
+		expect(unclaimedDjMeta(SITE, ada, '/dj/3kada/dj-ada')).toMatchObject({
+			title: 'DJ Ada',
+			url: 'https://localnetwork.test/dj/3kada/dj-ada',
+			image: card(
+				'/og/unclaimed-dj/3kada/bafyada.png',
+				'DJ Ada, a DJ not on Local Network yet, and where to find them'
+			),
+			noindex: true
+		});
+		expect(unclaimedDjMeta(SITE, { ...ada, links: [] }, '/dj/3kada/dj-ada').image?.alt).toBe(
+			'DJ Ada, a DJ not on Local Network yet'
+		);
+		expect(unclaimedDjMeta(SITE, { ...ada, name: 'نيون' }, '/dj/3kada').image).toEqual(SITE_CARD);
 	});
 });
 

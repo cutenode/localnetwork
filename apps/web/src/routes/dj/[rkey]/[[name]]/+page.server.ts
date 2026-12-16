@@ -1,7 +1,7 @@
 import { error, redirect } from '@sveltejs/kit';
 import { profileHref } from '#lib/format.ts';
 import { cacheBriefly, keptSearch, requireFlag } from '#lib/server/http.ts';
-import { pageMeta } from '#lib/server/meta.ts';
+import { unclaimedDjMeta } from '#lib/server/meta.ts';
 import { unclaimedDjClaimPath, unclaimedDjPath } from '#lib/space-paths.ts';
 import type { PageServerLoad } from './$types';
 
@@ -30,12 +30,6 @@ export const load: PageServerLoad = async (event) => {
 	return {
 		dj: { name: dj.name, links: dj.links },
 		claimHref: viewer ? claim : `/login?next=${encodeURIComponent(claim)}`,
-		meta: pageMeta(app.config.publicUrl, {
-			title: dj.name,
-			description: `${dj.name} plays on lineups on Local Network, and hasn't claimed this page yet.`,
-			path,
-			// Nobody has said who this is yet, so search engines wait for their profile.
-			noindex: true
-		})
+		meta: unclaimedDjMeta(app.config.publicUrl, dj, path)
 	};
 };

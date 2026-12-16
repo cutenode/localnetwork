@@ -7,6 +7,11 @@ import type { Png } from './render';
 /** Card URLs that name a record's version: the card at one never changes. */
 export const IMMUTABLE = 'public, max-age=31536000, immutable';
 
+/** How long a card that can change at the same address is kept, in seconds: an artist's counts, a DJ's next gig. */
+export const HOUR = 3600;
+
+export const HOURLY = `public, max-age=${HOUR}`;
+
 /**
  * How long a card drawn without a picture that didn't load is kept, in seconds, here and by whoever fetched it, before
  * it's drawn again with the picture.

@@ -169,7 +169,7 @@ describe('sets', () => {
 	};
 
 	const playlist = (fields: Partial<typeof set> = {}) => {
-		const page = setMeta(SITE, account, { name: 'Mira', avatarUrl: null }, { ...set, ...fields });
+		const page = setMeta(SITE, account, { name: 'Mira', profile: null }, { ...set, ...fields });
 
 		return { page, jsonLd: jsonLdFor(page, setPlaylist({ ...set, ...fields }, { name: 'Mira', path: '/@mira.test' })) };
 	};
@@ -223,12 +223,47 @@ describe('sets', () => {
 		expect(playlist({ tracks: [{ unidentified: true }] }).jsonLd).not.toHaveProperty('track');
 	});
 
-	it("previews with the DJ's picture when they have one, else the site's card", () => {
-		expect(setMeta(SITE, account, { name: 'Mira', avatarUrl: '/media/did:plc:mira/bafyface' }, set).image).toEqual({
+	it("previews with the set's card, at a version that changes with the DJ's picture as well as the set", () => {
+		const face = (link: string): ProfileView => ({
+			did: account.did,
+			uri: 'at://did:plc:mira/computer.localnetwork.profile/self',
+			cid: 'c',
+			avatarUrl: `/media/did:plc:mira/${link}`,
+			record: {
+				basics: { name: 'Mira', avatar: { $type: 'blob', ref: { $link: link }, mimeType: 'image/jpeg', size: 1 } },
+				createdAt: '2026-01-01T00:00:00Z',
+				updatedAt: '2026-01-01T00:00:00Z'
+			}
+		});
+
+		const image = (profile: ProfileView | null, fields: Partial<typeof set> = {}) =>
+			setMeta(SITE, account, { name: 'Mira', profile }, { ...set, ...fields }).image;
+
+		expect(image(null)).toEqual({
+			url: expect.stringMatching(
+				/^https:\/\/localnetwork\.test\/og\/dj\/did:plc:mira\/sets\/3kset\/[0-9a-f]{24}\.png$/
+			),
+			alt: 'Closing by Mira, who played 4 tracks at Halle Nord, Berlin, with the first tracks',
+			width: 2400,
+			height: 1260
+		});
+		const versions = [image(null), image(face('bafyface')), image(face('bafynew')), image(null, { title: 'Opening' })];
+
+		expect(new Set(versions.map((picture) => picture?.url)).size).toBe(4);
+	});
+
+	it("previews a title the card's fonts can't draw with the DJ's picture, else the site's card", () => {
+		const picture = { ...set, title: 'نيون' };
+		const profile = { avatarUrl: '/media/did:plc:mira/bafyface', record: { basics: { name: 'Mira' } } };
+
+		// SAFETY: setMeta reads only the profile's picture and its avatar's blob.
+		expect(setMeta(SITE, account, { name: 'Mira', profile: profile as ProfileView }, picture).image).toEqual({
 			url: 'https://localnetwork.test/media/did:plc:mira/bafyface',
 			alt: "Mira's picture"
 		});
-		expect(playlist().page.image).toMatchObject({ url: 'https://localnetwork.test/og/site.png' });
+		expect(setMeta(SITE, account, { name: 'Mira', profile: null }, picture).image).toMatchObject({
+			url: 'https://localnetwork.test/og/site.png'
+		});
 	});
 });
 
