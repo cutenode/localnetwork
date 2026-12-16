@@ -35,9 +35,10 @@ type Membership = { roles: string[] };
 type RoleCapabilities = { capabilities: string[] };
 
 /**
- * Local Network's shared session with each group (ADR 0022). A member signs in as the group once, and every member's
- * writes then go through that session: the host checks only its own vocabulary against whoever approved it, so each
- * write first asks the writer's capabilities here. A group that ends the session turns off what needs it.
+ * Local Network's shared session with each group (ADR 0022). Local Network's own account approves the grant as the
+ * group's `bot` member, and every member's and staff's writes then go through that one session: the host checks only
+ * its own vocabulary against the bot's roles, so each write first asks the writer's capabilities here. A group that ends
+ * the session turns off what needs it.
  */
 export class GroupSessions {
 	/** Each group's space reads, by group DID, minting credentials with its session's delegation tokens. */
@@ -60,47 +61,23 @@ export class GroupSessions {
 	) {}
 
 	/**
-	 * Refuses `actor` signing in as `group` when that would replace the session it holds, unless they manage its people
-	 * or are staff, and refuses changing its kind to anyone but staff. A member's session is bound by their own roles,
-	 * so a narrower one swapped in would quietly take features away from everyone. Anyone the host lets sign in as the
-	 * group may connect one that has no session, or one the group ended. It's asked before the sign-in starts, and again
-	 * by the group session store just before the callback's write replaces the session (OAuthService.groupCallback).
+	 * Keeps the session `group` granted Local Network, replacing any before it, with `actor` as who linked it. A group's
+	 * kind is the kind of Local Network's space under it, so only staff change it once it's set.
 	 */
-	async assertMayConnect(actor: Viewer, group: string, kind: SpaceKind): Promise<void> {
-		const row = await this.row(group);
-
-		if (!row || row.endedAt || actor.isStaff) return;
-
-		let held: Capability[];
-
-		try {
-			held = await this.capabilities(group, actor.did);
-		} catch (error) {
-			// Finding the session ended on the way leaves nothing to replace.
-			if (error instanceof GroupDisconnectedError) return;
-			throw error;
-		}
-
-		if (row.kind !== kind) throw new ForbiddenError(`Only staff can make this group a ${kind}`);
-
-		if (!held.includes('people.manage')) {
-			throw new ForbiddenError("Only someone who manages this group's people can sign in as it again");
-		}
-	}
-
-	/** Keeps the session a member's sign-in as `group` granted, replacing any before it. */
 	async connect(input: { group: string; kind: SpaceKind; actor: Viewer; scope: string }): Promise<void> {
 		const { group, kind, actor, scope } = input;
+		const held = await this.row(group);
+
+		if (held && held.kind !== kind && !actor.isStaff) {
+			throw new ForbiddenError(`Only staff can make this ${held.kind} a ${kind}`);
+		}
+
 		const now = nowIso();
 
 		await this.deps.db
 			.insertInto('groupSession')
-			.values({ did: group, kind, approvedBy: actor.did, grantedScope: scope, createdAt: now, updatedAt: now })
-			.onConflict((oc) =>
-				oc
-					.column('did')
-					.doUpdateSet({ kind, approvedBy: actor.did, grantedScope: scope, updatedAt: now, endedAt: null })
-			)
+			.values({ did: group, kind, grantedScope: scope, createdAt: now, updatedAt: now })
+			.onConflict((oc) => oc.column('did').doUpdateSet({ kind, grantedScope: scope, updatedAt: now, endedAt: null }))
 			.execute();
 		this.readers.delete(group);
 
@@ -110,7 +87,7 @@ export class GroupSessions {
 			action: 'group.connect',
 			subject: group,
 			subjectKind: 'group',
-			summary: 'Signed in as the group for Local Network',
+			summary: 'Linked the group to Local Network',
 			details: { kind, scope }
 		});
 	}
@@ -137,7 +114,11 @@ export class GroupSessions {
 		const client = await this.client(group);
 		const allowed = actor.isStaff || (await this.capabilities(group, actor.did)).includes(capability);
 
-		if (!allowed) throw new ForbiddenError();
+		if (!allowed) {
+			this.deps.logger.info('refused a group write without its capability', { group, actor: actor.did, capability });
+			throw new ForbiddenError();
+		}
+
 		const result = await this.ending(group, () => write(client));
 
 		await this.deps.audit.record({

@@ -1,7 +1,0 @@
-{
-	"$schema": "../flag.schema.json",
-	"key": "atmosphereGroups",
-	"description": "Acts, parties and venues as Atmosphere groups: members signing in as a group, which keeps Local Network's shared session with it. Off, signing in as a group answers 404.",
-	"type": "release",
-	"removeBy": "2027-03-01"
-}

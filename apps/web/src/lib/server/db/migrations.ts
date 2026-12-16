@@ -679,7 +679,6 @@ export const migrations = {
 						space_uri TEXT NOT NULL,
 						rkey TEXT NOT NULL,
 						event_uri TEXT NOT NULL,
-						approved_by TEXT NOT NULL,
 						created_at TEXT NOT NULL,
 						PRIMARY KEY (space_uri, rkey)
 					)`
@@ -845,7 +844,6 @@ export const migrations = {
 					`CREATE TABLE group_session (
 						did TEXT PRIMARY KEY,
 						kind TEXT NOT NULL,
-						approved_by TEXT NOT NULL,
 						granted_scope TEXT NOT NULL,
 						created_at TEXT NOT NULL,
 						updated_at TEXT NOT NULL,

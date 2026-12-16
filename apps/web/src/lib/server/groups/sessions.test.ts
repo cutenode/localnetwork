@@ -86,7 +86,7 @@ const entries = async (action: string) => {
 };
 
 describe('GroupSessions', () => {
-	it("keeps the session a member's sign-in as the group granted, and logs who approved it", async () => {
+	it('keeps the session a group granted, and logs who linked it', async () => {
 		expect(await groups.connection(GROUP)).toBe('none');
 
 		await connect();
@@ -119,25 +119,20 @@ describe('GroupSessions', () => {
 		expect(await groups.capabilities(GROUP, ADA)).toEqual([]);
 	});
 
-	it("lets only staff or someone who manages its people replace a group's session, and only staff change its kind", async () => {
-		const [ada, bo, admin] = await Promise.all([t.viewer(ADA), t.viewer(BO), t.viewer(ADMIN)]);
-
-		// With no session, or one the group ended, anyone the host lets sign in as the group may.
-		await expect(groups.assertMayConnect(bo, GROUP, 'party')).resolves.toBeUndefined();
+	it("lets only staff change a group's kind once it's linked", async () => {
 		await connect();
 
-		await expect(groups.assertMayConnect(bo, GROUP, 'performer')).rejects.toThrow(ForbiddenError);
-		await expect(groups.assertMayConnect(ada, GROUP, 'party')).rejects.toThrow(ForbiddenError);
-		await expect(groups.assertMayConnect(ada, GROUP, 'performer')).resolves.toBeUndefined();
-		await expect(groups.assertMayConnect(admin, GROUP, 'party')).resolves.toBeUndefined();
+		const party = async (by: string) =>
+			groups.connect({ group: GROUP, kind: 'party', actor: await t.viewer(by), scope: 'atproto' });
 
-		// A server that just started finds the group ended the session while checking, and lets anyone connect.
-		restore = async (group) => {
-			throw new TokenRevokedError(group);
-		};
+		await expect(party(ADA)).rejects.toThrow(ForbiddenError);
+		await connect(BO);
+		expect(await groups.capabilities(GROUP, ADA)).toContain('people.manage');
 
-		await expect(sessions().assertMayConnect(bo, GROUP, 'party')).resolves.toBeUndefined();
-		expect(await groups.connection(GROUP)).toBe('disconnected');
+		await party(ADMIN);
+		// Local Network's party space under the group has no role sets yet, so its members can do nothing there.
+		await host.space(GROUP, SPACE_TYPE.party);
+		expect(await groups.capabilities(GROUP, BO)).toEqual([]);
 	});
 
 	it('writes for a member who holds the capability, and refuses one who does not', async () => {
@@ -170,7 +165,7 @@ describe('GroupSessions', () => {
 		await expect(groups.capabilities(GROUP, ADA)).rejects.toThrow(GroupDisconnectedError);
 	});
 
-	it('shows a session the group ended as disconnected, and refuses writes until someone signs in again', async () => {
+	it('shows a session the group ended as disconnected, and refuses writes until it grants one again', async () => {
 		await connect();
 		restore = async (group) => {
 			throw new TokenRevokedError(group);

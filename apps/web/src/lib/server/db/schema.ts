@@ -67,7 +67,7 @@ export const TABLE_SOURCE = {
 	webSession: 'server-only',
 	oauthState: 'server-only',
 	oauthSession: 'server-only',
-	/** Which groups granted Local Network a session, and who approved it. The OAuth session beside it can't come back. */
+	/** Which groups granted Local Network a session. The OAuth session beside it can't come back. */
 	groupSession: 'server-only',
 	request: 'rebuilt',
 	staffRole: 'rebuilt',
@@ -169,15 +169,13 @@ export interface OAuthStoreTable {
 }
 
 /**
- * A group's shared session with Local Network (ADR 0022), whose OAuth session sits in oauth_session under the group's
- * DID. A group that ends it keeps its row, with `endedAt`, so its pages can say Local Network is disconnected.
+ * A group's shared session with Local Network (ADR 0022), whose OAuth session sits in oauth_session under `group:` and the
+ * group's DID. A group that ends it keeps its row, with `endedAt`, so its pages can say Local Network is disconnected.
  */
 export interface GroupSessionTable {
 	did: string;
 	/** Local Network's space under the group is this kind's. */
 	kind: SpaceKind;
-	/** The member who approved the grant, whose roles bound what the session may do. */
-	approvedBy: string;
 	grantedScope: string;
 	createdAt: string;
 	updatedAt: string;

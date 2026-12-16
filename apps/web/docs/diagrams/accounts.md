@@ -3,7 +3,6 @@
 OAuth, scopes, sessions, token exchange, roles and capabilities. The rest are listed in the [README](../../README.md#diagrams).
 
 - [Sign-in sequence](#sign-in-sequence)
-- [Signing in as a group](#signing-in-as-a-group)
 - [Scope fallback](#scope-fallback)
 - [Optional scope opt-in](#optional-scope-opt-in)
 - [Who writes a record](#who-writes-a-record)
@@ -46,40 +45,6 @@ sequenceDiagram
 ```
 
 Source: [`src/routes/login/+page.server.ts`](../../src/routes/login/+page.server.ts), [`src/routes/oauth/callback/+server.ts`](../../src/routes/oauth/callback/+server.ts), [`src/lib/server/atproto/oauth.ts`](../../src/lib/server/atproto/oauth.ts), [`src/lib/server/auth/session.ts`](../../src/lib/server/auth/session.ts)
-
-## Signing in as a group
-
-A member signs in as an act, party or venue so Local Network keeps a shared session with it ([ADR 0022](../../../../docs/adr/0022-acts-parties-and-venues-are-atmosphere-groups.md)). The group's host is the authorization server, and the member stays signed in as themselves. Behind the `atmosphereGroups` flag.
-
-```mermaid
-sequenceDiagram
-  participant B as Browser
-  participant A as App
-  participant H as Group's host
-  participant D as SQLite
-  B->>A: POST /dashboard/groups/connect with the group and its kind
-  A->>H: Held session? Read the member's capabilities through it
-  alt Held, and they're not staff or don't manage its people
-    A-->>B: 303 back with group=forbidden
-  else
-    A->>D: Save OAuth state with the group and who started it
-    A-->>B: 303 to the host
-    B->>H: Sign in through their own PDS, consent
-    H-->>B: Redirect to /oauth/callback
-    B->>A: GET /oauth/callback
-    alt Finished by someone else, or a session for another group
-      A-->>B: 303 back with group=failed, nothing kept
-    else Approved
-      A->>H: Trade the code for the group's tokens
-      A->>H: Ask the held-session check again, just before saving
-      A->>D: Save them apart from people's sessions, and the group_session row
-      A->>D: Audit group.connect
-      A-->>B: 303 back with group=connected
-    end
-  end
-```
-
-Source: [`src/routes/dashboard/groups/connect/+server.ts`](../../src/routes/dashboard/groups/connect/+server.ts), [`src/routes/oauth/callback/+server.ts`](../../src/routes/oauth/callback/+server.ts), [`src/lib/server/atproto/oauth.ts`](../../src/lib/server/atproto/oauth.ts), [`src/lib/server/groups/sessions.ts`](../../src/lib/server/groups/sessions.ts)
 
 ## Scope fallback
 

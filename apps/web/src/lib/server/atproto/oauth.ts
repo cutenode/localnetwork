@@ -1,4 +1,3 @@
-import { AsyncLocalStorage } from 'node:async_hooks';
 import { Agent } from '@atproto/api';
 import {
 	buildAtprotoLoopbackClientMetadata,
@@ -18,8 +17,7 @@ import {
 	RepoPermission,
 	SpacePermission
 } from '@atproto/oauth-scopes';
-import { SPACE_KINDS } from '#lib/capabilities.ts';
-import { ATGRP, COLLECTION, PERMISSIONS, SPACE_TYPE } from '#lib/nsid.ts';
+import { COLLECTION, PERMISSIONS, SPACE_TYPE } from '#lib/nsid.ts';
 import type { Config } from '../config';
 import { type Db, nowIso } from '../db';
 import type { AccountRow } from '../db/schema';
@@ -74,22 +72,6 @@ const stepUp = (rootDid: string) =>
 		.map(String);
 
 /**
- * What Local Network's shared session with a group asks for (ADR 0022): reading the group's meta and members spaces,
- * keeping Local Network's own space under the group (any kind's, created and its policy set by the session), and
- * writing the group's public records. A space's `self` authority is the group, since the session is the group's. The
- * host grants no more than the approving member's roles hold.
- */
-const GROUP = [
-	`space:${ATGRP.meta}?skey=self&action=read`,
-	`space:${ATGRP.members}?skey=self&action=read`,
-	...SPACE_KINDS.map((kind) => `space:${SPACE_TYPE[kind]}?skey=self&collection=*&manage=create&manage=update`),
-	...[COLLECTION.show, COLLECTION.epk].map(
-		(collection) => `repo:${collection}?action=create&action=update&action=delete`
-	),
-	CALENDAR_EVENTS
-].join(' ');
-
-/**
  * Granular OAuth scopes. Local Network's permission set (lexicons/computer/localnetwork/permissions.json)
  * grants write access to the user's own repos in the audit, moderation, booking, backstage and performer
  * spaces, a personal planner space under the user's own DID, and the records it writes to the user's
@@ -115,8 +97,6 @@ export const SCOPES = {
 	bskyProfile: 'repo:app.bsky.actor.profile?action=update',
 	/** Reading the account's email address, asked for when someone turns on email notifications. */
 	email: 'account:email',
-	/** A group's shared session, asked of the group's host when a member signs in as the group. */
-	group: `atproto ${GROUP}`,
 	/** The same, from a PDS that knows only the scopes from before granular permissions. */
 	emailLegacy: 'transition:email'
 };
@@ -311,37 +291,6 @@ function sqliteStore<T>(db: Db, table: 'oauthState' | 'oauthSession', prefix = '
 }
 
 /**
- * The group a sign-in as a group is finishing for, which is the only session that sign-in may store, and the check
- * that may still refuse storing it.
- */
-const finishing = new AsyncLocalStorage<{ group: string; mayStore: () => Promise<void> }>();
-
-/**
- * Where groups' shared sessions live, apart from people's own: a member's own sign-in or sign-out never reaches a
- * group's session, and a group's never signs anyone in. A sign-in as a group stores only the group it was started for,
- * so one that comes back as another group can't replace that group's session, and only once `mayStore` still allows it
- * right before the write. The client revokes what it got when the write fails.
- */
-function groupSessionStore(db: Db) {
-	const store = sqliteStore<NodeSavedSession>(db, 'oauthSession', 'group:');
-
-	return {
-		...store,
-		async set(key: string, value: NodeSavedSession): Promise<void> {
-			const expected = finishing.getStore();
-
-			if (expected) {
-				if (expected.group !== key) throw new Error(`Signed in as ${key}, not ${expected.group}`);
-				// Outside the context, so the check's own reads through the session it would replace store as usual.
-				await finishing.exit(expected.mayStore);
-			}
-
-			await store.set(key, value);
-		}
-	};
-}
-
-/**
  * How long a request from the OAuth client may take, its body included. The client sets no limit on session requests,
  * and the guarded fetch has none of its own. 30 seconds is what the app gives a space read from a PDS
  * (SpaceCredentialManager's `send`), and covers the largest blob a session uploads, a 5 MB press kit photo
@@ -351,9 +300,11 @@ const REQUEST_TIMEOUT_MS = 30_000;
 
 export class OAuthService {
 	readonly client: NodeOAuthClient;
-	/** Groups' shared sessions (ADR 0022), kept apart from people's own (groupSessionStore). */
+	/**
+	 * Groups' shared sessions (ADR 0022), stored apart from people's own under a `group:` prefix, so a member's own sign-in
+	 * or sign-out never reaches a group's session, and a group's never signs anyone in.
+	 */
 	readonly groups: NodeOAuthClient;
-	private readonly states: ReturnType<typeof sqliteStore<NodeSavedState>>;
 	readonly scopes = SCOPES;
 
 	constructor(
@@ -402,9 +353,14 @@ export class OAuthService {
 			stateStore: sqliteStore<NodeSavedState>(deps.db, 'oauthState')
 		};
 
-		this.client = new NodeOAuthClient({ ...options, sessionStore: sqliteStore(deps.db, 'oauthSession') });
-		this.groups = new NodeOAuthClient({ ...options, sessionStore: groupSessionStore(deps.db) });
-		this.states = options.stateStore;
+		this.client = new NodeOAuthClient({
+			...options,
+			sessionStore: sqliteStore<NodeSavedSession>(deps.db, 'oauthSession')
+		});
+		this.groups = new NodeOAuthClient({
+			...options,
+			sessionStore: sqliteStore<NodeSavedSession>(deps.db, 'oauthSession', 'group:')
+		});
 	}
 
 	get metadata() {
@@ -458,33 +414,6 @@ export class OAuthService {
 				scope = next;
 			}
 		}
-	}
-
-	/**
-	 * Starts a member's sign-in as `group`, a DID, for the group's shared session. The group's host is its authorization
-	 * server: it signs the member in through their own PDS and grants what their roles allow, so there are no tiers to
-	 * fall back through.
-	 */
-	async authorizeGroup(group: string, state: string): Promise<URL> {
-		return this.groups.authorize(group, { scope: SCOPES.group, state });
-	}
-
-	/** The app state an authorization started with, read before finishing it, so the app knows whose it is. */
-	async startedWith(params: URLSearchParams): Promise<string | undefined> {
-		const key = params.get('state');
-
-		return key ? (await this.states.get(key))?.appState : undefined;
-	}
-
-	/**
-	 * Finishes a sign-in as `group`, keeping its session apart from people's own. One for another group fails, and so
-	 * does one `mayStore` refuses just before it replaces the session held.
-	 */
-	async groupCallback(params: URLSearchParams, group: string, mayStore: () => Promise<void>) {
-		const { session, state } = await finishing.run({ group, mayStore }, () => this.groups.callback(params));
-		const info = await session.getTokenInfo(false);
-
-		return { did: session.did, state, scope: info.scope };
 	}
 
 	/** `group`'s shared session as a client. Throws what restoring throws, as it does once the group ends the session. */

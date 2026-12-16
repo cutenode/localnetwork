@@ -35,27 +35,6 @@ export const CAN: { text: string; covers: string[] }[] = [
 	{ text: 'See your email address, only if you turn on email', covers: ['account:email', 'transition:email'] }
 ];
 
-/**
- * What a member signing in as an act, party or venue lets Local Network do for the group, the same way, for where they
- * sign in as one. The group's host asks for these on its own consent screen, kept to what the member's roles allow.
- * Only the test that every scope is explained reads it until the group pages show it. @internal
- */
-export const CAN_AS_GROUP: { text: string; covers: string[] }[] = [
-	{ text: "See the group's profile, members and roles", covers: ['org.atgrp.meta', 'org.atgrp.members'] },
-	{
-		text: "Keep the group's pages, people and drafts on Local Network",
-		covers: [
-			'computer.localnetwork.space.performer',
-			'computer.localnetwork.space.party',
-			'computer.localnetwork.space.venue'
-		]
-	},
-	{
-		text: "Post the group's shows, press kits and events",
-		covers: ['computer.localnetwork.show', 'computer.localnetwork.epk', 'community.lexicon.calendar.event']
-	}
-];
-
 /** What it never gets: none of the scopes reach the account itself, or other apps' records beyond the lines above. */
 export const CANNOT = [
 	'See your password',

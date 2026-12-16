@@ -2,10 +2,10 @@ import { generateKeyPairSync, type JsonWebKey } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { type AddressInfo, createServer as createNetServer, type Socket } from 'node:net';
-import { JoseKey, TokenRefreshError } from '@atproto/oauth-client-node';
+import { JoseKey } from '@atproto/oauth-client-node';
 import { IncludeScope, ScopePermissions, ScopePermissionsTransition, SpacePermission } from '@atproto/oauth-scopes';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ATGRP, CALENDAR_EVENT, CALENDAR_RSVP, COLLECTION, PERMISSIONS, SPACE_TYPE } from '#lib/nsid.ts';
+import { CALENDAR_EVENT, CALENDAR_RSVP, COLLECTION, PERMISSIONS, SPACE_TYPE } from '#lib/nsid.ts';
 import { loadConfig } from '../config';
 import { nowIso, openDatabase } from '../db';
 import { silentLogger } from '../logger';
@@ -350,36 +350,6 @@ describe('OAuth scopes', () => {
 		expect(heldOptionalScopes(`atproto ${SCOPES.emailLegacy}`, user)).toEqual([SCOPES.emailLegacy]);
 	});
 
-	it("asks a group's host to read its meta and members, keep Local Network's space and write its public records", () => {
-		const group = 'did:plc:actgroup' as const;
-
-		// The host grants scopes with `self` resolved to the group, whose session this is.
-		const permissions = new ScopePermissions(
-			SCOPES.group
-				.split(' ')
-				.map((scope) => SpacePermission.fromString(scope)?.withResolvedAuthority(group).toString() ?? scope)
-		);
-
-		const space = (spaceType: `${string}.${string}.${string}`, authority: `did:${string}:${string}` = group) =>
-			({ spaceType, authority, skey: 'self' }) as const;
-
-		for (const type of [ATGRP.meta, ATGRP.members]) {
-			expect(permissions.allowsSpace(space(type), { action: 'read' })).toBe(true);
-			expect(permissions.allowsSpace(space(type), { action: 'create', collection: ATGRP.membership })).toBe(false);
-		}
-
-		for (const type of [SPACE_TYPE.performer, SPACE_TYPE.party, SPACE_TYPE.venue]) {
-			expect(permissions.allowsSpace(space(type), { action: 'create', collection: COLLECTION.role })).toBe(true);
-			expect(permissions.allowsSpace(space(type), { manage: 'create' })).toBe(true);
-			expect(permissions.allowsSpace(space(type, 'did:plc:root'), { action: 'read' })).toBe(false);
-		}
-
-		for (const collection of [COLLECTION.show, COLLECTION.epk, CALENDAR_EVENT])
-			expect(permissions.allowsRepo({ collection, action: 'create' })).toBe(true);
-		expect(permissions.allowsRepo({ collection: COLLECTION.follow, action: 'create' })).toBe(false);
-		expect(permissions.allowsSpace(space(SPACE_TYPE.booking), { action: 'read' })).toBe(false);
-	});
-
 	it('builds loopback metadata for local development and web metadata otherwise', () => {
 		expect(isLoopback('http://127.0.0.1:5173')).toBe(true);
 		expect(isLoopback('https://localnetwork.computer')).toBe(false);
@@ -474,15 +444,6 @@ describe('OAuthService.authorize', () => {
 
 		return { oauth, asked };
 	};
-
-	it("signs a member in as a group with the group's scopes, through the groups' own client", async () => {
-		const { oauth, asked } = await service(() => false);
-		const started = vi.spyOn(oauth.groups, 'authorize').mockResolvedValue(page);
-
-		expect(await oauth.authorizeGroup('did:plc:actgroup', '{}')).toBe(page);
-		expect(started).toHaveBeenCalledWith('did:plc:actgroup', { scope: SCOPES.group, state: '{}' });
-		expect(asked).toEqual([]);
-	});
 
 	it('falls back through the tiers on a first sign-in, and gives up on anything but a scope error', async () => {
 		const { oauth, asked } = await service((scope) => scope.includes('include:'));
@@ -780,9 +741,6 @@ describe('OAuthService sessions', () => {
 
 	const declined = new URLSearchParams({ state: 'started', iss: issuer, error: 'access_denied' });
 
-	/** A replacement check that lets the session be stored. */
-	const allowed = async () => {};
-
 	it('finishes a sign-in into a session it restores, writes with, and revokes', async () => {
 		const { oauth, revoked } = await service();
 
@@ -804,37 +762,13 @@ describe('OAuthService sessions', () => {
 		const { oauth, revoked } = await service();
 		const params = new URLSearchParams({ state: 'started', iss: issuer, code: 'code' });
 
-		expect(await oauth.startedWith(params)).toBe(appState);
-		expect(await oauth.groupCallback(params, did, allowed)).toEqual({ did, state: appState, scope: SCOPES.full });
+		const { session } = await oauth.groups.callback(params);
+		expect(session.did).toBe(did);
 		expect(await oauth.restore(did)).toBeNull();
 		await oauth.revoke(did);
 
 		expect(revoked).toEqual([]);
 		expect((await oauth.groupClient(did)).did).toBe(did);
-	});
-
-	it('stores no session from a sign-in as a group that came back as another account, and revokes it', async () => {
-		const { oauth, revoked } = await service();
-		const params = new URLSearchParams({ state: 'started', iss: issuer, code: 'code' });
-
-		await expect(oauth.groupCallback(params, 'did:plc:ewvi7nxzyoun6zhxrhs64oia', allowed)).rejects.toThrow(
-			`Failed to store session for ${did}`
-		);
-		await expect(oauth.groupClient(did)).rejects.toThrow(TokenRefreshError);
-		expect(revoked).toContain('refresh');
-	});
-
-	it("stores no group session the check refuses right before it's written, and revokes it", async () => {
-		const { oauth, revoked } = await service();
-		const params = new URLSearchParams({ state: 'started', iss: issuer, code: 'code' });
-
-		const refused = oauth.groupCallback(params, did, async () => {
-			throw new Error('they no longer manage its people');
-		});
-
-		await expect(refused).rejects.toThrow(`Failed to store session for ${did}`);
-		await expect(oauth.groupClient(did)).rejects.toThrow(TokenRefreshError);
-		expect(revoked).toContain('refresh');
 	});
 
 	it('signs out without throwing when revoking fails, as it does for a DID the client refuses', async () => {
