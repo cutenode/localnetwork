@@ -103,19 +103,33 @@ impl Plugins {
         self.analyzing(plugin, analyzer, On::Collection(collection), tracks, false, store, ctx)
     }
 
-    /// [`Plugins::analyze`] on the tracks with ids `tracks`, over what it kept for them: for
-    /// values worked out from what the library said of a track then, which it has changed since
-    /// (its audio file, which they're kept by, unchanged).
+    /// [`Plugins::analyze`] on the tracks with ids `tracks` (or every one), over what it kept for
+    /// them: for values worked out from what the library said of a track then, which it has
+    /// changed since (its audio file, which they're kept by, unchanged), or to start afresh.
     pub fn analyze_again(
         &self,
         plugin: &str,
         analyzer: &str,
         drive: &str,
-        tracks: &[u32],
+        tracks: Option<&[u32]>,
         store: &Store,
         ctx: &Ctx<'_>,
     ) -> Result<Analyzed> {
-        self.analyzing(plugin, analyzer, On::Drive(drive), Some(tracks), true, store, ctx)
+        self.analyzing(plugin, analyzer, On::Drive(drive), tracks, true, store, ctx)
+    }
+
+    /// [`Plugins::analyze_collection`], over what it kept for the tracks, as
+    /// [`Plugins::analyze_again`] is.
+    pub fn analyze_collection_again(
+        &self,
+        plugin: &str,
+        analyzer: &str,
+        collection: &CollectionRef,
+        tracks: Option<&[u32]>,
+        store: &Store,
+        ctx: &Ctx<'_>,
+    ) -> Result<Analyzed> {
+        self.analyzing(plugin, analyzer, On::Collection(collection), tracks, true, store, ctx)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -145,7 +159,7 @@ impl Plugins {
             // Its files are full paths on this computer, which its root reads as they are.
             On::Collection(c) => {
                 let library = api::open_collection(c)?.library_from_root(&CloudFolders::this_computer());
-                (Device::open(Path::new("/"))?, library, Some(slot.plugin.hand_loose()))
+                (Device::open(Path::new("/"))?, library, Some(slot.plugin.hand_loose(true)))
             }
         };
         let selected = match tracks {
@@ -239,7 +253,7 @@ impl Plugins {
                     let name = f.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
                     Ok(Track { id: 0, file_path: name, audio_path: f.clone(), analyze_path: None })
                 };
-                (files.iter().map(loose).collect(), Some(slot.plugin.hand_loose()))
+                (files.iter().map(loose).collect(), Some(slot.plugin.hand_loose(false)))
             }
         };
         let todo: Vec<Track> = handed.iter().flatten().cloned().collect();

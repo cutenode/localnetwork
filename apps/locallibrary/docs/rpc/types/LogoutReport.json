@@ -1,0 +1,32 @@
+{
+  "type": "object",
+  "properties": {
+    "account": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AccountInfo"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The account that was signed in (`None`: nobody was)."
+    },
+    "revoked": {
+      "type": "boolean",
+      "description": "Whether the server revoked the session's tokens. When it couldn't be reached (or offers\nno revocation), the session is still removed from this computer and ends on its own."
+    },
+    "left_behind": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Why some of the session's secrets are still on this computer (the keychain didn't\nanswer); signing out again tries again. `None`: they're gone."
+    }
+  },
+  "required": [
+    "account",
+    "revoked",
+    "left_behind"
+  ]
+}

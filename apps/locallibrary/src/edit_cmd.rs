@@ -588,16 +588,6 @@ pub enum EditsCommand {
     },
 }
 
-fn selector(select: &SelectArgs) -> Result<TrackSelector> {
-    let s = select.selector();
-    if s.is_empty() {
-        return Err(crate::jobs_cmd::usage(
-            "say which tracks: --track, --query, --filter, --playlist, --album, --path or --history",
-        ));
-    }
-    Ok(s)
-}
-
 /// Plan, show, confirm and apply edits on a drive.
 pub fn run_edits(drive: String, edits: Vec<Edit>, dry_run: bool, out: Output, ctx: &Ctx<'_>) -> Result<ExitCode> {
     let req = EditRequest { drive, edits, options: EditOptions::default() };
@@ -789,7 +779,7 @@ pub fn playlist(args: PlaylistArgs, store: &Option<PathBuf>, out: Output, ctx: &
             (drive, vec![Edit::DeletePlaylist { playlist, with_tracks }], dry)
         }
         PlaylistCommand::Add { drive, playlist, select, position, sort, allow_repeats, dry } => {
-            let tracks = selector(&select)?;
+            let tracks = select.required()?;
             (drive, vec![Edit::AddTracks { playlist, tracks, position, sort, allow_repeats }], dry)
         }
         PlaylistCommand::Remove { drive, playlist, select, positions, dry } => {
@@ -846,11 +836,11 @@ pub fn track(args: TrackArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
     let pick = |drive| crate::jobs_cmd::drive_or_default(drive, store_path, "edit");
     let (drive, edits, dry) = match command {
         TrackCommand::Set { drive, select, fields, dry } => {
-            let tracks = selector(&select)?;
+            let tracks = select.required()?;
             (drive, vec![Edit::EditTracks { tracks, fields: fields.fields() }], dry)
         }
         TrackCommand::Rm { drive, select, keep_files, dry } => {
-            (drive, vec![Edit::DeleteTracks { tracks: selector(&select)?, keep_files }], dry)
+            (drive, vec![Edit::DeleteTracks { tracks: select.required()?, keep_files }], dry)
         }
         TrackCommand::Replace { drive, duplicate, keep, keep_duplicate, dry } => {
             let one = |id| TrackSelector { ids: vec![id], ..Default::default() };
@@ -870,7 +860,7 @@ pub fn track(args: TrackArgs, store_path: &Option<PathBuf>, out: Output, ctx: &C
         }
         TrackCommand::Show { drive, select } => {
             // Which tracks first: a bare `track` asks for them before for a drive.
-            let tracks = selector(&select)?;
+            let tracks = select.required()?;
             let drive = pick(drive)?;
             let req = api::TrackDetailsRequest { library: drive.clone().into(), tracks };
             let list = api::track_details(&req)?;

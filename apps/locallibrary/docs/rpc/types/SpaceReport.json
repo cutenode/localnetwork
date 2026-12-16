@@ -1,0 +1,81 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "root": {
+      "type": "string"
+    },
+    "total": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0
+    },
+    "free": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0
+    },
+    "cluster_size": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "categories": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SpaceCategory"
+      },
+      "description": "Largest first."
+    },
+    "loose_audio": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/LooseFile"
+      },
+      "description": "Largest first, at most 50."
+    },
+    "unreadable": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Files that couldn't be measured (no permission)."
+    },
+    "forecast": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Forecast"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "fits": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DriveFit"
+      },
+      "description": "Whether this drive's library fits on the other drives of its library."
+    }
+  },
+  "required": [
+    "drive",
+    "root",
+    "total",
+    "free",
+    "cluster_size",
+    "categories",
+    "loose_audio",
+    "unreadable",
+    "forecast",
+    "fits"
+  ]
+}

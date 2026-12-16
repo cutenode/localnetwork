@@ -1,0 +1,21 @@
+{
+  "name": "drive.contact.apply",
+  "kind": "apply",
+  "pair": "drive.contact.plan",
+  "operation": "drive.contact",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/SetContact"
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/ContactReport"
+  }
+}

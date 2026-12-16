@@ -1,15 +1,19 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { listedEvent } from '#lib/testing/listed-events.ts';
 	import { PAGE_META } from '#lib/testing/page-meta.ts';
 	import { phone } from '#lib/testing/viewports.ts';
 	import Layout from '../+layout.svelte';
 	import ShowsPage from './+page.svelte';
+	import { page } from '$app/state';
 
 	/** The live Shows page in the real layout: its title with the description under it, over the shows near Berlin. */
 	const { Story } = defineMeta({
 		title: 'Pages/Shows',
-		parameters: { layout: 'fullscreen', sveltekit_experimental: { state: { page: { url: new URL('https://localnetwork.computer/shows') } } } }
+		parameters: { layout: 'fullscreen' },
+		beforeEach() {
+			page.url = new URL('https://localnetwork.computer/shows');
+		}
 	});
 
 	const layout = { viewer: null, pendingRequests: 0, meta: PAGE_META };

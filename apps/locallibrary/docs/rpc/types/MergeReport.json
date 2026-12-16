@@ -1,0 +1,80 @@
+{
+  "type": "object",
+  "properties": {
+    "tracks_added": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "tracks_matched": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "playlists_created": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "playlist_entries_added": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "artwork_added": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "history_playlists_added": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "hot_cue_bank_lists_added": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "tagged_tracks": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "New tracks given My Tags (in either database)."
+    },
+    "copied_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "backup": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "fingerprint": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Hash"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "tracks_added",
+    "tracks_matched",
+    "playlists_created",
+    "playlist_entries_added",
+    "artwork_added",
+    "history_playlists_added",
+    "hot_cue_bank_lists_added",
+    "tagged_tracks",
+    "copied_bytes",
+    "backup",
+    "fingerprint"
+  ]
+}

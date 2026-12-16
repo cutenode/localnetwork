@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { posted, renderInForm } from '#lib/testing/forms.ts';
 import type { DjSetView } from '#lib/types.ts';
-import BasicsFields from './form/BasicsFields.svelte';
 import PerformerFields from './form/PerformerFields.svelte';
 import PromoterFields from './form/PromoterFields.svelte';
 
@@ -18,65 +17,6 @@ const picker = () => page.getByRole('combobox', { name: 'Set (optional):' });
 
 const options = () =>
 	[...document.querySelectorAll<HTMLOptionElement>('select[name=mixSet] option')].map((option) => option.text);
-
-describe('BasicsFields', () => {
-	it('posts what was entered', async () => {
-		const { form } = await renderInForm(BasicsFields, {
-			description: 'Who you are.',
-			avatarUrl: '/avatar.png',
-			geocoder: false
-		});
-
-		await page.getByLabelText('Name', { exact: true }).fill('Neon Tide');
-		await page.getByLabelText('Pronouns (optional)').fill('they/them');
-		await page.getByLabelText('Bio').fill('Rolling techno from Leipzig.');
-		await page.getByRole('combobox', { name: 'Link type' }).selectOptions('Bandcamp');
-		await page.getByRole('textbox', { name: 'Link URL' }).fill('https://neon.bandcamp.test');
-		await page.getByRole('checkbox', { name: 'Remove the current image' }).click();
-		await page.getByRole('checkbox', { name: 'Remove the current image' }).click();
-
-		expect(posted(form, 'name', 'pronouns', 'bio', 'linkKind', 'linkUrl', 'removeAvatar')).toEqual({
-			name: ['Neon Tide'],
-			pronouns: ['they/them'],
-			bio: ['Rolling techno from Leipzig.'],
-			linkKind: ['bandcamp'],
-			linkUrl: ['https://neon.bandcamp.test'],
-			removeAvatar: []
-		});
-	});
-
-	it("shows a person's pronouns from Bluesky without a field, and posts none", async () => {
-		const { form } = await renderInForm(BasicsFields, {
-			description: 'Who you are.',
-			geocoder: false,
-			pronouns: 'she/her',
-			values: { pronouns: 'they/them' }
-		});
-
-		await expect.element(page.getByText('she/her')).toBeInTheDocument();
-		await expect.element(page.getByText('Change them in your Bluesky profile.')).toBeInTheDocument();
-		await expect.element(page.getByLabelText(/Pronouns/)).not.toBeInTheDocument();
-		expect(posted(form, 'pronouns')).toEqual({ pronouns: [] });
-	});
-
-	// This and the mixes' and cities' tests start ten rows long and click the last two in. A click waits on the page's frames,
-	// and eleven of them took most of a test's 15 seconds on a busy machine.
-	it('adds links up to twelve', async () => {
-		const links = Array.from({ length: 10 }, (_, i) => ({ kind: 'soundcloud', url: `https://soundcloud.test/${i}` }));
-
-		const { form } = await renderInForm(BasicsFields, {
-			values: { links },
-			description: 'Who you are.',
-			geocoder: false
-		});
-
-		for (let rows = 10; rows < 12; rows++) await page.getByRole('button', { name: 'Add link' }).click();
-
-		expect(page.getByRole('textbox', { name: 'Link URL' }).elements()).toHaveLength(12);
-		await expect.element(page.getByRole('button', { name: 'Add link' })).not.toBeInTheDocument();
-		expect(posted(form, 'linkKind').linkKind).toEqual([...Array(10).fill('soundcloud'), 'website', 'website']);
-	});
-});
 
 describe('PerformerFields', () => {
 	it('starts with one empty fee and one empty mix', async () => {
@@ -124,6 +64,9 @@ describe('PerformerFields', () => {
 				'activeSince',
 				'feeTier',
 				'feeLabel',
+				'feeCurrency',
+				'feeMin',
+				'feeMax',
 				'mixTitle',
 				'mixUrl',
 				'highlights',
@@ -143,6 +86,10 @@ describe('PerformerFields', () => {
 			activeSince: ['2016'],
 			feeTier: ['emerging'],
 			feeLabel: ['Club nights'],
+			// Amounts are private, so the public fields have none.
+			feeCurrency: [],
+			feeMin: [],
+			feeMax: [],
 			mixTitle: ['Tidal Hours'],
 			mixUrl: ['https://mixes.test/tidal'],
 			highlights: ['Resident at Distillery'],
@@ -168,7 +115,7 @@ describe('PerformerFields', () => {
 
 	it('keeps each fee with its own tier as fees come and go', async () => {
 		const { form } = await renderInForm(PerformerFields, {
-			values: { fees: [{ label: 'Club nights', tier: 'emerging' }] }
+			values: { fees: [{ label: 'Club nights', tier: 'emerging', currency: '', minAmount: '', maxAmount: '' }] }
 		});
 
 		await page.getByRole('button', { name: 'Add fee' }).click();

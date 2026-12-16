@@ -19,8 +19,9 @@ export const installShown = ({ install, status }: Tool, isOn: (flag: FlagKey) =>
 	const ready = install.ready && isOn(install.ready.flag) ? install.ready : undefined;
 
 	return {
-		install: { ready: ready && { note: ready.note, steps: ready.steps }, source: install.source },
-		status: ready?.status ?? status
+		install: { ready: ready && { note: ready.note, more: ready.more, steps: ready.steps }, source: install.source },
+		status: ready?.status ?? status,
+		release: ready?.release
 	};
 };
 

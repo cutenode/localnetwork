@@ -1,0 +1,61 @@
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string",
+          "const": "store"
+        }
+      },
+      "required": [
+        "from"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "type": "string",
+          "const": "drive"
+        },
+        "name": {
+          "type": "string"
+        },
+        "root": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "name",
+        "root"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "type": "string",
+          "const": "destination"
+        },
+        "plugin": {
+          "type": "string"
+        },
+        "destination": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "plugin",
+        "destination"
+      ],
+      "description": "The copy of the store at a plugin's destination, from which it's fetched into the store."
+    }
+  ],
+  "description": "Where a damaged or missing file can be rewritten from."
+}

@@ -8,6 +8,7 @@ import { ForbiddenError, NotFoundError, UserError } from '../core';
 import { performerUri } from '../performer-uri';
 import { attributionsIn } from '../testing/attributions';
 import { createTestServices, PUBLIC_URL, ROOT } from '../testing/core';
+import { givePoint } from '../testing/performers';
 import { calendarCopy, type EventInput, ZoneChangeError } from './events';
 import { STALE_PAGE } from './shared-spaces';
 import type { VenueView } from './venues';
@@ -256,24 +257,26 @@ describe('EventService', () => {
 				timeZone: 'UTC'
 			});
 
-			const berlin = await partyIn(BERLIN);
+			await givePoint(t, BERLIN);
+			await givePoint(t, NEW_YORK);
+			const berlin = await partyIn({ city: 'Berlin', country: 'DE' });
 			const inBerlin = await t.events.create(host, berlin, { ...bare, ...night });
 			expect(
 				t.net.spaceRecords.get(`${berlin}|${ROOT}|${COLLECTION.event}|${inBerlin.split('/').at(-1)}`)?.value
 			).toMatchObject({ startsAt: '2026-12-05T23:00:00+01:00', timeZone: 'Europe/Berlin' });
 
-			// A city typed without coordinates gives no zone, so the creator's profile does.
+			// A city with no point gives no zone, whatever coordinates the party keeps, so the creator's profile's does.
 			await t.net.client(HOST).putRecord({
 				collection: COLLECTION.profile,
 				rkey: 'self',
 				record: {
 					$type: COLLECTION.profile,
-					basics: { name: 'Host', location: NEW_YORK },
+					basics: { name: 'Host', location: { city: 'New York', country: 'US' } },
 					createdAt: '2026-10-30T00:00:00.000Z',
 					updatedAt: '2026-10-30T00:00:00.000Z'
 				}
 			});
-			const typed = await partyIn({ city: 'Berlin', country: 'DE' });
+			const typed = await partyIn({ ...BERLIN, city: 'Leipzig' });
 			const inNewYork = await t.events.create(host, typed, { ...bare, ...night });
 			expect(
 				t.net.spaceRecords.get(`${typed}|${ROOT}|${COLLECTION.event}|${inNewYork.split('/').at(-1)}`)?.value

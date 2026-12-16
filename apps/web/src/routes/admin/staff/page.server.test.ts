@@ -63,18 +63,18 @@ it('sets what a moderator can manage', async () => {
 	const viewer = await t.viewer(ADMIN);
 	await t.staff.grant(viewer, MOD, 'moderator');
 
-	const result = await callRoute(actions.grants, {
+	const result = await callRoute(actions.permissions, {
 		app: app(),
 		viewer,
 		url: '/admin/staff',
-		form: { did: MOD, grants: ['flagGroups', 'made-up'] }
+		form: { did: MOD, permissions: ['flagGroups', 'made-up'] }
 	});
 
-	expect(result).toEqual({ success: 'Grants saved' });
-	expect(await t.staff.grants(MOD)).toEqual(['flagGroups']);
+	expect(result).toEqual({ success: 'Permissions saved' });
+	expect(await t.staff.permissions(MOD)).toEqual(['flagGroups']);
 });
 
-it('grants a role by handle, and removes it again', async () => {
+it('permissions a role by handle, and removes it again', async () => {
 	const viewer = await t.viewer(ADMIN);
 
 	const granted = await callRoute(actions.grant, {
@@ -107,7 +107,7 @@ it("shows who a removal that didn't reach the private spaces left there", async 
 
 	const data = await loadRoute<PageServerData>(load, { app: app(), viewer, url: '/admin/staff' });
 
-	expect(await data.strays).toEqual([{ did: MOD, handle: null, spaces: ['audit', 'moderation', 'staff', 'industry'] }]);
+	expect(await data.strays).toEqual([{ did: MOD, handle: null, spaces: ['audit', 'moderation', 'staff'] }]);
 });
 
 it('refuses a role that is neither admin nor moderator', async () => {

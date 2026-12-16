@@ -1,0 +1,20 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "grid",
+      "description": "The beat grid (a `beats` field)."
+    },
+    {
+      "type": "string",
+      "const": "phrases",
+      "description": "The phrases (a `phrases` field)."
+    },
+    {
+      "type": "string",
+      "const": "waveform",
+      "description": "The waveform (a `waveform` field)."
+    }
+  ],
+  "description": "A part of a track's analysis an analyzer can work out."
+}

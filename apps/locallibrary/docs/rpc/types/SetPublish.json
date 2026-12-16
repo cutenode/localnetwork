@@ -1,0 +1,46 @@
+{
+  "type": "object",
+  "properties": {
+    "plugin": {
+      "type": "string"
+    },
+    "destination": {
+      "type": "string"
+    },
+    "set": {
+      "type": "string",
+      "description": "The set, by id."
+    },
+    "recording": {
+      "type": "string",
+      "description": "Its recording, on this computer, which goes too."
+    },
+    "tracks": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "url": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Where it would be, when the dry run said."
+    },
+    "replaces": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The link this destination published the set at before, which publishing replaces."
+    }
+  },
+  "required": [
+    "plugin",
+    "destination",
+    "set",
+    "recording",
+    "tracks"
+  ],
+  "description": "A set a plugin will publish, as its dry run said."
+}

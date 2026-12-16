@@ -1,0 +1,89 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "root": {
+      "type": "string"
+    },
+    "snapshot": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Hash"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The snapshot of exactly this state, when there is one."
+    },
+    "files": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "verified": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Files compared with a reference and found intact."
+    },
+    "unverified": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Files read without error but with no reference (changed since locallibrary last saw\nthem, or never seen)."
+    },
+    "damaged": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/FileProblemOutput"
+      }
+    },
+    "unreadable": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/FileProblemOutput"
+      }
+    },
+    "missing": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/FileProblemOutput"
+      }
+    },
+    "tracks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TrackRef"
+      },
+      "description": "Tracks whose audio, analysis or artwork is affected."
+    },
+    "playlists": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "drive",
+    "root",
+    "snapshot",
+    "files",
+    "bytes",
+    "verified",
+    "unverified",
+    "damaged",
+    "unreadable",
+    "missing",
+    "tracks",
+    "playlists"
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "properties": {
+    "key": {
+      "type": "string"
+    },
+    "label": {
+      "type": "string"
+    },
+    "value": {
+      "type": "string"
+    },
+    "value_label": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "key",
+    "label",
+    "value",
+    "value_label"
+  ]
+}

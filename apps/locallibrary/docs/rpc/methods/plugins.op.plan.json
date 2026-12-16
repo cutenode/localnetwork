@@ -1,0 +1,14 @@
+{
+  "name": "plugins.op.plan",
+  "kind": "plan",
+  "pair": "plugins.op.apply",
+  "operation": "plugins.op",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/PlanPluginOp"
+  },
+  "result": {
+    "$ref": "#/$defs/OpPlanned"
+  }
+}

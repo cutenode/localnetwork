@@ -5,7 +5,6 @@ import type { BlobJson } from '#lib/server/atproto/repo-client.ts';
 import { silentLogger } from '#lib/server/logger.ts';
 import { ROOT } from '#lib/server/testing/core.ts';
 import { DJ, pressKitServices } from '#lib/server/testing/press-kits.ts';
-import { GET as requestAvatar } from './dashboard/account/requests/[did]/[rkey]/avatar/+server.ts';
 import { GET as media } from './media/[did]/[cid]/+server.ts';
 
 const PDS = 'https://pds.test';
@@ -103,7 +102,7 @@ describe('routes serving stored images', () => {
 	/** Each route, given a blob of some type to serve, and the query string to ask for it with. */
 	const routes: [string, (bytes: Uint8Array, mimeType: string, query: string) => Promise<Outcome>][] = [
 		[
-			'a project avatar',
+			"a party's picture, which the root holds",
 			async (bytes, mimeType, query) => {
 				const { ref } = await f.t.net.client(ROOT).uploadBlob(bytes, mimeType);
 
@@ -117,24 +116,6 @@ describe('routes serving stored images', () => {
 				await profileWith(avatar);
 
 				return djMedia(avatar.ref.$link, query);
-			}
-		],
-		[
-			"a requested project's avatar",
-			async (bytes, mimeType, query) => {
-				const request = await f.t.requests.submit({
-					actor: await f.t.viewer(DJ),
-					kind: 'create',
-					profile: { name: 'Glow', kind: 'solo', genres: ['house'], location: { city: 'Berlin', country: 'DE' } },
-					avatar: { bytes, mimeType }
-				});
-
-				return get(
-					requestAvatar,
-					`/dashboard/account/requests/${request.repoDid}/${request.rkey}/avatar${query}`,
-					{ did: request.repoDid, rkey: request.rkey },
-					DJ
-				);
 			}
 		]
 	];

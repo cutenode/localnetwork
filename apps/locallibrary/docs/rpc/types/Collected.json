@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "properties": {
+    "recording": {
+      "type": "string"
+    },
+    "copied_to": {
+      "type": "string"
+    },
+    "tracklist": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "deleted": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "recording",
+    "copied_to",
+    "tracklist",
+    "deleted"
+  ]
+}

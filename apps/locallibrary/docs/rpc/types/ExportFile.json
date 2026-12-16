@@ -1,0 +1,29 @@
+{
+  "type": "object",
+  "properties": {
+    "path": {
+      "type": "string",
+      "description": "Absolute, below the export's `output`."
+    },
+    "what": {
+      "type": "string",
+      "description": "What it holds, in a few words (`Traktor collection`)."
+    },
+    "bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "description": "Its size, as far as it's known before it's written.",
+      "default": 0
+    },
+    "exists": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "path",
+    "bytes",
+    "exists"
+  ],
+  "description": "A file an export (or a planned command) writes, as the plugin says, and whether it's there\nalready (and so overwritten)."
+}

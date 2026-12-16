@@ -30,6 +30,6 @@ export async function djOwner(
 		},
 		dj: app.dj.fresh([account]) ?? app.dj.activity([account]),
 		inquiryHref: takesInquiries(listing, profile) && !isThem ? inquiryHref(team.uri) : null,
-		mixesHref: isThem ? '/dashboard/profile' : team.href
+		mixesHref: isThem ? '/@me?edit' : team.href
 	};
 }

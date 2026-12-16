@@ -1,0 +1,39 @@
+{
+  "type": "object",
+  "properties": {
+    "track": {
+      "$ref": "#/$defs/TrackRef"
+    },
+    "file": {
+      "type": "string",
+      "description": "The lossless file found, on this computer."
+    },
+    "to": {
+      "type": "string",
+      "description": "Where it goes on the drive (a key): beside the track's file."
+    },
+    "size": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "shift_ms": {
+      "type": "integer",
+      "format": "int32",
+      "description": "How much later its cues and beat grid fall in the new file (ms; earlier when negative)."
+    },
+    "on_drive": {
+      "type": "boolean",
+      "description": "The file is on the drive already (left by an upgrade since undone): it isn't copied."
+    }
+  },
+  "required": [
+    "track",
+    "file",
+    "to",
+    "size",
+    "shift_ms",
+    "on_drive"
+  ],
+  "description": "A track pointed at a lossless file of its recording."
+}

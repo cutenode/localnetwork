@@ -1,6 +1,10 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
-	import { expect, within } from 'storybook/test';
+	import { defineMeta } from '@storybook/sveltekit';
+	import type { ActionResult } from '$app/forms';
+	import { expect, userEvent, waitFor, within } from 'storybook/test';
+	import { draftKey } from '#lib/form-draft.page-only.svelte.ts';
+	import { fakeEnhance } from '#lib/testing/fake-enhance.ts';
+	import type { FindDjsStanding } from '#lib/find-djs.ts';
 	import { NEON, neonProfile } from '#lib/testing/profiles.ts';
 	import { PAGE_META } from '#lib/testing/page-meta.ts';
 	import { djLink, showOf } from '#lib/testing/shows.ts';
@@ -8,11 +12,16 @@
 	import { phone } from '#lib/testing/viewports.ts';
 	import Layout from '../+layout.svelte';
 	import Page from './+page.svelte';
+	import ProfileEditor from './ProfileEditor.svelte';
+	import { page as pageState } from '$app/state';
 
 	/** A person's profile, with its Follow button in each state a visitor can find it in, and Send inquiry on a listed DJ's. */
 	const { Story } = defineMeta({
 		title: 'Patterns/Profile page',
-		parameters: { layout: 'fullscreen', sveltekit_experimental: { state: { page: { url: new URL('https://localnetwork.computer/@neon.test') } } } }
+		parameters: { layout: 'fullscreen' },
+		beforeEach() {
+			pageState.url = new URL('https://localnetwork.computer/@neon.test');
+		}
 	});
 
 	const fan: Viewer = { did: 'did:plc:fan', handle: 'fan.test', roles: [], isAdmin: false, isStaff: false, spacesCapable: true };
@@ -43,7 +52,61 @@
 		pressKits: Promise.resolve([CLUBS_KIT]),
 		shows: Promise.resolve([showOf('3kshow', djLink(NEON, 'neon.test', 'Neon Tide'))]),
 		follow,
-		saved
+		saved,
+		Editor: null
+	});
+
+	/** Where Neon stands with Find DJs: listed. */
+	const LISTED: FindDjsStanding = { listedAt: '2026-10-30T00:00:00Z', request: null };
+
+	/** Neon's own page, listed in Find DJs, with the editor open when `editing`. */
+	const owned = (editing: boolean) => ({
+		...data(owner, undefined, true),
+		subject: { kind: 'profile' as const, uri: profile.uri },
+		can: ['page.edit'] satisfies ['page.edit'],
+		role: 'owner' as const,
+		editing,
+		version: profile.cid,
+		signedOut: false,
+		listable: true,
+		// Only editing loads it with the page; viewing, the menu asks for it.
+		findDjs: editing ? LISTED : null,
+		editor: editing
+			? {
+					values: { name: 'Neon Tide', tagline: 'Four hours of rolling techno', genres: 'techno, electro', city: 'Berlin', country: 'DE' },
+					pronouns: 'they/them',
+					pronounsEdit: 'allow' as const,
+					sectionsOn: { performer: true, promoter: false },
+					geocoder: false,
+					sets: Promise.resolve([])
+				}
+			: null,
+		Editor: ProfileEditor
+	});
+
+	/** Neon editing, with a server that gives `answer` to a save, or no answer yet without one. */
+	const answering = (answer?: ActionResult) => ({
+		...owned(true),
+		Editor: ((internals, props) => ProfileEditor(internals, { ...props, enhance: fakeEnhance(() => answer) })) satisfies typeof ProfileEditor
+	});
+
+	/** Changes Neon's bio and presses Save, once the editor is ready (Save waits for a change). */
+	const saveBio = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+		const canvas = within(canvasElement);
+		const save = canvas.getByRole('button', { name: 'Save' });
+		await waitFor(() => expect(save).toBeDisabled());
+		await userEvent.type(canvas.getByRole('textbox', { name: 'Bio' }), 'Rolling techno, mostly records');
+		await userEvent.click(save);
+	};
+
+	/** What saving typed into the editor keeps in this browser, gone after the story so the next starts clean. */
+	const dropDraft = () => () => localStorage.removeItem(draftKey(owner, `edit:${profile.uri}`)!);
+
+	/** Neon's own page while asking to be listed in Find DJs: on, but not listed or asked yet, as the menu hears when it opens. */
+	const unlisted = () => ({
+		...owned(false),
+		bookable: false,
+		Editor: ((internals, props) => ProfileEditor(internals, { ...props, fetchStanding: async () => ({ listedAt: null, request: null }) })) satisfies typeof ProfileEditor
 	});
 
 	/** Neon's one published press kit, as the Press kits tab lists it. */
@@ -74,7 +137,7 @@
 	};
 </script>
 
-{#snippet page(pageData: ReturnType<typeof data>, form: { error: string; values: undefined; reauth: boolean } | null = null)}
+{#snippet page(pageData: ReturnType<typeof data> | ReturnType<typeof owned>, form: { error: string; values?: Record<string, string>; reauth: boolean } | null = null)}
 	<Layout data={{ viewer: pageData.viewer, pendingRequests: 0 }} params={{}}>
 		<Page data={pageData} params={{ handle: 'neon.test' }} {form} />
 	</Layout>
@@ -172,13 +235,96 @@
 	asChild
 	play={async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
-		await expect(canvas.getByRole('link', { name: 'Manage' })).toBeVisible();
+		await expect(canvas.getByRole('link', { name: 'Edit' })).toHaveAttribute('href', '/@neon.test?edit');
+		await expect(canvas.queryByRole('link', { name: 'Manage' })).toBeNull();
 		await expect(canvas.queryByRole('button', { name: /^Follow/ })).toBeNull();
 		await expect(canvas.queryByRole('link', { name: 'Send inquiry' })).toBeNull();
 	}}
 >
-	{@render page(data(owner, undefined, true))}
+	{@render page(owned(false))}
 </Story>
+
+<Story
+	name="Editing your profile"
+	asChild
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		await expect(canvas.getByRole('textbox', { name: 'Name (required)' })).toHaveValue('Neon Tide');
+		await expect(canvas.getByRole('checkbox', { name: 'I play out as a DJ' })).toBeChecked();
+	}}
+>
+	{@render page(owned(true))}
+</Story>
+
+<Story name="Editing your profile on a phone" asChild globals={phone}>{@render page(owned(true))}</Story>
+
+<Story
+	name="Saving your profile"
+	asChild
+	beforeEach={dropDraft}
+	play={async (context) => {
+		await saveBio(context);
+		await expect(await within(context.canvasElement).findByText('Keep this page open for a moment')).toBeVisible();
+	}}
+>
+	{@render page(answering())}
+</Story>
+
+<Story
+	name="Someone else saved your profile"
+	asChild
+	beforeEach={dropDraft}
+	play={async (context) => {
+		await saveBio(context);
+		const canvas = within(context.canvasElement);
+		await expect(await canvas.findByText('Someone else saved')).toBeVisible();
+		await expect(canvas.getByRole('radio', { name: /^Yours/ })).toBeChecked();
+	}}
+>
+	{@render page(
+		answering({
+			type: 'failure',
+			status: 409,
+			location: '/@neon.test?edit',
+			data: {
+				error: 'Your profile changed since you opened it. Reload to see the latest, then save again.',
+				values: { name: 'Neon Tide', bio: 'Rolling techno, mostly records' },
+				reauth: false,
+				conflict: { version: 'bafyreinewer', values: { name: 'Neon Tide', bio: 'Berlin techno, four hours at a time' } }
+			}
+		})
+	)}
+</Story>
+
+<Story
+	name="Asking to be listed in Find DJs"
+	asChild
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		await userEvent.click(canvas.getByRole('button', { name: 'More for this page' }));
+		await expect(await canvas.findByRole('button', { name: 'Ask to be listed' })).toBeVisible();
+	}}
+>
+	{@render page(unlisted())}
+</Story>
+
+<Story
+	name="Saved, with a Promoter section now"
+	asChild
+	beforeEach={() => {
+		pageState.url = new URL('https://localnetwork.computer/@neon.test?saved=promoting');
+	}}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		await expect(canvas.getByRole('link', { name: 'Book DJs' })).toHaveAttribute('href', '/dashboard/promoter');
+	}}
+>
+	{@render page(owned(false))}
+</Story>
+
+<Story name="Your profile didn't save" asChild>{@render page(owned(true), { error: 'Add your name', values: { name: '', bio: 'Rolling techno' }, reauth: false })}</Story>
+
+<Story name="Sign in again to edit your profile" asChild>{@render page({ ...owned(false), signedOut: true })}</Story>
 
 <Story name="Follow failed" asChild>{@render page(data(fan, followState(12)), { error: "Following isn't available right now. Try again in a minute.", values: undefined, reauth: false })}</Story>
 

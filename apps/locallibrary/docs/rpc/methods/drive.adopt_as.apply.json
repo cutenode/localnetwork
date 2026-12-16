@@ -1,0 +1,21 @@
+{
+  "name": "drive.adopt_as.apply",
+  "kind": "apply",
+  "pair": "drive.adopt_as.plan",
+  "operation": "drive.adopt_as",
+  "long_running": false,
+  "destructive": true,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/AdoptAs"
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/DeviceInfo"
+  }
+}

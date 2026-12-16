@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "properties": {
+    "account": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AccountInfo"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The signed-in account (`None`: not signed in)."
+    },
+    "last_handle": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The handle last signed in with, to offer next time."
+    }
+  },
+  "required": [
+    "account",
+    "last_handle"
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "name": "firmware.remove.apply",
+  "kind": "apply",
+  "pair": "firmware.remove.plan",
+  "operation": "firmware.remove",
+  "long_running": false,
+  "destructive": true,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "type": "object",
+        "properties": {
+          "drive": {
+            "type": "string"
+          },
+          "overwrite_archive": {
+            "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "drive"
+        ]
+      }
+    ]
+  },
+  "result": {
+    "type": "array",
+    "items": {
+      "type": "string"
+    }
+  }
+}

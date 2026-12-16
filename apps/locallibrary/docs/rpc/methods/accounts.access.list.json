@@ -1,0 +1,15 @@
+{
+  "name": "accounts.access.list",
+  "kind": "read",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/ListAccesses"
+  },
+  "result": {
+    "type": "array",
+    "items": {
+      "$ref": "#/$defs/Access"
+    }
+  }
+}

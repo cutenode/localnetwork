@@ -1,0 +1,162 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string"
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/CapabilityInfo"
+      }
+    },
+    "accounts": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The account types it asks for (`accounts`)."
+    },
+    "account_types": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "What it adds: its account types by type, its commands, destinations, operations, panels,\nanalyzers, checks, providers, services, library sources and themes by name, the events it\nlistens for, its export and import formats and its settings' keys."
+    },
+    "commands": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "destinations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "operations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "panels": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "analyzers": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "exporters": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "importers": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "providers": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "services": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "themes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "settings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "running": {
+      "type": "boolean",
+      "description": "It's running now: plugins start when they're first used, and stop once they're idle."
+    },
+    "left_out": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Why it's left out, if it is: what it clashes with. Then nothing it adds can be used. Only\nthe sidecar lists these: the command line says why as it starts."
+    },
+    "held_back": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Why its flags hold it back, as the flags cache last knew (never asked for this): it's\nchecked when a command first reaches it."
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "version",
+    "capabilities",
+    "accounts",
+    "account_types",
+    "commands",
+    "destinations",
+    "events",
+    "operations",
+    "panels",
+    "analyzers",
+    "checks",
+    "exporters",
+    "importers",
+    "providers",
+    "services",
+    "sources",
+    "themes",
+    "settings",
+    "running",
+    "left_out",
+    "held_back"
+  ],
+  "description": "A plugin, as `plugin list` and the sidecar's `plugins.list` show it."
+}

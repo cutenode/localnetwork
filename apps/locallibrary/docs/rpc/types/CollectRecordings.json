@@ -1,0 +1,39 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "to": {
+      "type": "string",
+      "description": "Folder to copy into; a subfolder named after the drive is created."
+    },
+    "only": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Only these recordings (paths as [`list`] gives them) [default: all].",
+      "default": []
+    },
+    "tracklist": {
+      "$ref": "#/$defs/Tracklist",
+      "default": "none"
+    },
+    "delete": {
+      "type": "boolean",
+      "description": "Delete each recording from the drive once its copy is verified.",
+      "default": false
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "drive",
+    "to"
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "drive_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "drive_name": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "drive_id",
+    "drive_name"
+  ]
+}

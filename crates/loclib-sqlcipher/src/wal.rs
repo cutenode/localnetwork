@@ -97,5 +97,5 @@ pub fn committed(wal: &[u8], page_size: usize) -> Result<Option<Committed<'_>>> 
 /// Building WALs for tests, in this crate and those built on it (the `test-util` feature). Not
 /// part of the stable API.
 #[cfg(any(test, feature = "test-util"))]
-#[doc(hidden)]
+#[cfg_attr(docsrs, doc(cfg(feature = "test-util")))]
 pub mod tests;

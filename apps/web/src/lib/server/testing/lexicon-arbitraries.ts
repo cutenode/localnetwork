@@ -144,6 +144,7 @@ const FORMATS = new Map<string, { valid: fc.Arbitrary<string>; check: (value: st
 	['cid', { valid: cid, check: isCid }],
 	['datetime', { valid: datetime, check: isDatetimeStringLenient }],
 	['language', { valid: language, check: isValidLanguage }],
+	['record-key', { valid: anyKey, check: isValidRecordKey }],
 	['uri', { valid: fc.oneof(fc.webUrl(), atUri, did).filter(isValidUri), check: isValidUri }]
 ]);
 
@@ -329,8 +330,13 @@ function brokenValue(def: ValueDef, depth: number): fc.Arbitrary<Broken> {
 			return here([fc.constantFrom('x', 1, true)]);
 		case 'array':
 			return brokenArray(def, depth);
-		case 'object':
-			return fc.oneof(fc.constant({ value: 'x', path: '' }), brokenObject(def, depth + 1));
+		case 'object': {
+			const notObject = fc.constant({ value: 'x', path: '' });
+			const broken = brokenObject(def, depth + 1);
+
+			return broken ? fc.oneof(notObject, broken) : notObject;
+		}
+
 		case 'ref':
 			return brokenValue(defOf(def.ref), depth);
 		case 'union':
@@ -377,17 +383,21 @@ function brokenUnion(def: LexRefUnion, depth: number): fc.Arbitrary<Broken> {
 		here([fc.constant('x')]),
 		// A union member has to say which it is.
 		validUnion(def, depth).map(({ $type: _, ...untyped }) => ({ value: untyped, path: '/$type' })),
-		fc.constantFrom(...def.refs).chain((ref) =>
-			brokenObject(asObject(defOf(ref), ref), depth + 1).map(({ value, path }) => ({
-				value: { ...value, $type: typeOf(ref) },
-				path
-			}))
-		)
+		fc.constantFrom(...def.refs).chain((ref): fc.Arbitrary<Broken> => {
+			const broken = brokenObject(asObject(defOf(ref), ref), depth + 1);
+			const typed = broken?.map(({ value, path }) => ({ value: { ...value, $type: typeOf(ref) }, path }));
+
+			// A member with nothing to break is broken by not being an object.
+			return typed ?? fc.constant({ value: 'x', path: '' });
+		})
 	);
 }
 
-/** An object of `def` with one thing wrong: a required property without a default missing, or one property broken. */
-function brokenObject(def: LexObject, depth: number): fc.Arbitrary<BrokenObject> {
+/**
+ * An object of `def` with one thing wrong: a required property without a default missing, or one property broken. None
+ * when every object is one of `def`'s, as with no properties and nothing required (org.atgrp.declaration).
+ */
+function brokenObject(def: LexObject, depth: number): fc.Arbitrary<BrokenObject> | undefined {
 	const droppable = (def.required ?? []).filter((key) => !hasDefault(def, key));
 
 	const options = Object.entries(def.properties).map(([key, property]) =>
@@ -405,15 +415,21 @@ function brokenObject(def: LexObject, depth: number): fc.Arbitrary<BrokenObject>
 			})
 		);
 
-	return fc.oneof(...options);
+	return options.length ? fc.oneof(...options) : undefined;
 }
+
+const brokenRecord = (collection: string) => brokenObject(asObject(defOf(collection), collection), 1);
+
+/** Whether `collection` has nearly valid records: not when every object is a valid one (org.atgrp.declaration). */
+export const breakable = (collection: string) => brokenRecord(collection) !== undefined;
 
 /** Records of `collection` with exactly one thing `validateRecord` refuses, and the path to it. */
 export function nearlyValidRecord(collection: string): fc.Arbitrary<{ record: JsonObject; path: string }> {
-	return brokenObject(asObject(defOf(collection), collection), 1).map(({ value, path }) => ({
-		record: { ...value, $type: collection },
-		path
-	}));
+	const broken = brokenRecord(collection);
+
+	if (!broken) throw new Error(`every object is a valid ${collection} record, so none is nearly valid`);
+
+	return broken.map(({ value, path }) => ({ record: { ...value, $type: collection }, path }));
 }
 
 /** Arbitrary JSON a repo can hold: like `fc.jsonValue`, but with no fractions, which atproto data has no place for. */
@@ -431,9 +447,11 @@ const { data } = fc.letrec<{ data: JsonValue }>((tie) => ({
 
 /** Anything a repo could hold under `collection`: a valid record, a nearly valid one, or arbitrary data. */
 export function anyRecord(collection: string): fc.Arbitrary<JsonObject> {
+	const nearlyValid = breakable(collection) ? [nearlyValidRecord(collection).map(({ record }) => record)] : [];
+
 	return fc.oneof(
 		validRecord(collection),
-		nearlyValidRecord(collection).map(({ record }) => record),
+		...nearlyValid,
 		fc.dictionary(dataKey(fc.string()), data).map((record) => ({ ...record, $type: collection }))
 	);
 }

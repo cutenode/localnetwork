@@ -1,0 +1,39 @@
+{
+  "type": "string",
+  "anyOf": [
+    {
+      "enum": [
+        "library:read",
+        "analysis:read",
+        "artwork:read",
+        "drive:info",
+        "health:read",
+        "store:read",
+        "settings:read",
+        "plays:read",
+        "sets:read",
+        "account:status",
+        "collection:read",
+        "collection:files",
+        "collection:sign-in",
+        "library:plan",
+        "library:delete",
+        "library:delete-without-undo-copy",
+        "tags:plan",
+        "cues:plan",
+        "artwork:plan",
+        "analysis:plan",
+        "events:drives",
+        "events:jobs",
+        "events:plans",
+        "fs:read"
+      ]
+    },
+    {
+      "pattern": "^net:(\\*\\.)?[A-Za-z0-9.-]+$"
+    },
+    {
+      "pattern": "^atmosphere:write:[a-z][a-z0-9.-]*\\.[A-Za-z][A-Za-z0-9]*$"
+    }
+  ]
+}

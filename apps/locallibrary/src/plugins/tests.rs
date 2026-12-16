@@ -87,9 +87,10 @@ fn the_manifests_locallibrary_ships_are_valid() {
         assert!(problems.is_empty(), "the {id} plugin's manifest doesn't fit manifest.schema.json: {problems:?}");
         let at = |dir: std::path::PathBuf| dir.join("locallibrary-plugin.json");
         let file = [at(plugins.join(id)), at(plugins.join("accounts").join(id))].into_iter().find(|f| f.is_file());
-        assert_eq!(*json, std::fs::read_to_string(file.unwrap()).unwrap(), "the {id} plugin's manifest");
-        m.validate().unwrap_or_else(|e| panic!("the {} plugin's manifest: {e}", m.id));
-        assert!(m.unknown().is_empty(), "the {id} plugin's manifest: {:?}", m.unknown());
+        let file = file.unwrap();
+        assert_eq!(*json, std::fs::read_to_string(&file).unwrap(), "the {id} plugin's manifest");
+        // What a run reads is what the build checked.
+        assert_eq!(checked::checked(&file), Ok(m), "the {id} plugin's manifest");
     }
 }
 
@@ -779,7 +780,9 @@ fn prop_a_plugin_locallibrary_doesnt_ship_needs_an_id_of_its_own(tc: hegel::Test
             "the {id} plugin is one locallibrary ships: another can't take its id, or its settings and access to your accounts"
         )),
         (false, true) => None,
-        (false, false) if id == "plugin" => Some(format!("the {id} plugin's id is a locallibrary command already")),
+        (false, false) if matches!(id.as_str(), "plugin" | "status") => {
+            Some(format!("the {id} plugin's id is a locallibrary command already"))
+        }
         (false, false) => Some(format!(
             "the {id} plugin's id is the sidecar's {id}.* methods' too: its plans would be named like them"
         )),

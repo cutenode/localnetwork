@@ -7,7 +7,7 @@ use hegel::TestCase;
 use hegel::generators as gs;
 use serde_json::{Value, json};
 
-use crate::props_rpc::{at, contract, excluded, params_for, run_batch, violation};
+use crate::props_rpc::{at, contract, excluded, method, params_for, run_batch, violation};
 use crate::support::Env;
 
 /// The methods random calls may make, control methods left out (the server answers those), and
@@ -171,5 +171,43 @@ fn prop_unreadable_store_files_are_never_written_over(tc: TestCase) {
     answered(&fx, &requests);
     for name in &broken {
         assert_eq!(std::fs::read(fx.store.join(name)).unwrap(), b"{ not json", "{name} was written over");
+    }
+}
+
+/// The reads of what the store keeps that answer its empty value when there's no store, rather
+/// than make one.
+const STORE_READS: [&str; 10] = [
+    "store.copies",
+    "library.list",
+    "smart.list",
+    "settings.profile",
+    "settings.export",
+    "players.show",
+    "profile.prefs",
+    "sets.list",
+    "sets.played",
+    "drives.known",
+];
+
+/// With no store yet, the reads of what it keeps answer what they do once there's an empty one (in
+/// their contract's shapes, never with a panic), refusing the same params, and none of them makes
+/// it. Every run calls each, as only some orders of the other properties' calls get to one before
+/// the store is there.
+#[hegel::test(test_cases = 3)]
+fn prop_with_no_store_reads_answer_as_an_empty_one_does(tc: TestCase) {
+    let fx = Env::new();
+    let requests: Vec<(&Value, Value)> = STORE_READS
+        .iter()
+        .map(|name| {
+            let m = method(name).unwrap_or_else(|| panic!("the contract has no {name}"));
+            (m, params_for(&tc, &fx, m).0)
+        })
+        .collect();
+    let without = answered(&fx, &requests);
+    assert!(!fx.store.exists(), "a read made the store");
+    locallibrary::Store::open_or_init(&fx.store).unwrap();
+    let empty = answered(&fx, &requests);
+    for (((m, params), a), b) in requests.iter().zip(&without).zip(&empty) {
+        assert_eq!(a, b, "{} {params}: no store, then an empty one", m["name"]);
     }
 }

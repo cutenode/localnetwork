@@ -15,13 +15,13 @@ const [out = '/out'] = process.argv.slice(2);
 const imports = JSON.parse(await readFile(`${out}/imports.json`, 'utf8')) as string[];
 
 // enhanced-img's imagetools, which turns an `?enhanced` import into a picture. Its other plugin, for `<enhanced:img>`
-// markup, needs Svelte's and isn't used here.
+// markup, needs Svelte's and isn't used here. Its types say it returns a promise, though it returns the list.
 const server = await createServer({
 	configFile: false,
 	logLevel: 'warn',
 	appType: 'custom',
 	server: { middlewareMode: true, ws: false },
-	plugins: enhancedImages().filter(({ name }) => name === 'imagetools')
+	plugins: (await enhancedImages()).filter(({ name }) => name === 'imagetools')
 });
 
 const pictures: Record<string, Picture> = {};
