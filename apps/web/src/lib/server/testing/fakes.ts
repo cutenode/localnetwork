@@ -287,6 +287,13 @@ export class FakeRootClient implements RootRepoClient {
 		return 'fake-delegation-token';
 	}
 
+	/** An unsigned service token naming this account, `aud` and `lxm`, as a fake host reads one. */
+	async getServiceAuth(aud: string, lxm: string): Promise<string> {
+		const part = (value: Record<string, string>) => Buffer.from(JSON.stringify(value)).toString('base64url');
+
+		return `${part({ alg: 'none' })}.${part({ iss: this.did, aud, lxm })}.`;
+	}
+
 	async listRecords(collection: string): Promise<StoredRecord[]> {
 		const prefix = `${this.did}|${collection}|`;
 

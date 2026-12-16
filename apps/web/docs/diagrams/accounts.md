@@ -3,6 +3,7 @@
 OAuth, scopes, sessions, token exchange, roles and capabilities. The rest are listed in the [README](../../README.md#diagrams).
 
 - [Sign-in sequence](#sign-in-sequence)
+- [Linking a group](#linking-a-group)
 - [Scope fallback](#scope-fallback)
 - [Optional scope opt-in](#optional-scope-opt-in)
 - [Who writes a record](#who-writes-a-record)
@@ -45,6 +46,53 @@ sequenceDiagram
 ```
 
 Source: [`src/routes/login/+page.server.ts`](../../src/routes/login/+page.server.ts), [`src/routes/oauth/callback/+server.ts`](../../src/routes/oauth/callback/+server.ts), [`src/lib/server/atproto/oauth.ts`](../../src/lib/server/atproto/oauth.ts), [`src/lib/server/auth/session.ts`](../../src/lib/server/auth/session.ts)
+
+## Linking a group
+
+A member links an act, party or venue so Local Network keeps a shared session with it ([ADR 0022](../../../../docs/adr/0022-acts-parties-and-venues-are-atmosphere-groups.md#local-networks-session)). Their own sign-in as the group only proves they're in it. Local Network's bot, a member the group admitted, approves the session the site keeps. Behind the `atmosphereGroups` flag.
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant A as App
+  participant H as Group's host
+  participant R as Root's PDS
+  participant D as SQLite
+  B->>A: POST /dashboard/groups/connect with the group and its kind
+  A->>D: Save OAuth state with the group and who started it
+  A-->>B: 303 to the host
+  B->>H: Sign in through their own PDS, approve as a member
+  H-->>B: Redirect to /oauth/callback
+  B->>A: GET /oauth/callback
+  alt Finished by someone else, or as another group
+    A-->>B: 303 back with group=failed
+  else
+    A->>H: Trade the code, then sign the member's session out
+    alt Another kind than the group has, and they're not staff
+      A-->>B: 303 back with group=forbidden
+    else
+      A->>H: Start Local Network's own sign-in as the group
+      A->>R: Service auth for approveAuthorization
+      A->>H: approveAuthorization as the bot
+      alt The group hasn't admitted the bot
+        H-->>A: Forbidden
+        A-->>B: 303 back with group=not-admitted
+      else
+        A->>H: Trade the code for the group's tokens
+        alt The grant has no writes in Local Network's space
+          A->>H: Revoke them
+          A-->>B: 303 back with group=no-space
+        else
+          A->>D: Save them apart from people's sessions, and the group_session row
+          A->>D: Audit group.connect
+          A-->>B: 303 back with group=connected
+        end
+      end
+    end
+  end
+```
+
+Source: [`src/routes/dashboard/groups/connect/+server.ts`](../../src/routes/dashboard/groups/connect/+server.ts), [`src/routes/oauth/callback/+server.ts`](../../src/routes/oauth/callback/+server.ts), [`src/lib/server/atproto/oauth.ts`](../../src/lib/server/atproto/oauth.ts), [`src/lib/server/groups/sessions.ts`](../../src/lib/server/groups/sessions.ts)
 
 ## Scope fallback
 

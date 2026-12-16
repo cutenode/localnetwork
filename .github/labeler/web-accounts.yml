@@ -11,6 +11,7 @@
           - "apps/web/src/routes/login/**"
           - "apps/web/src/routes/logout/**"
           - "apps/web/src/routes/oauth/**"
+          - "apps/web/src/routes/dashboard/groups/**"
           - "apps/web/src/routes/oauth-client-metadata.json/**"
           - "apps/web/src/routes/dashboard/+layout.*"
           - "apps/web/src/routes/dashboard/+page.*"
