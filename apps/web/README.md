@@ -72,7 +72,7 @@ Space policies (every space is a `com.atproto.memberspace.policy` with `publicRe
 
 ### Where writes go
 
-The app writes with each person's OAuth session or the root's session, and locallibrary writes to the DJ's own repo.
+The app writes with each person's OAuth session, the root's session, or a group's shared session, and locallibrary writes to the DJ's own repo.
 
 ```mermaid
 flowchart LR
@@ -88,15 +88,19 @@ flowchart LR
     PUB[("Public repo: performers,<br/>press kits, listings,<br/>verifications, party events' calendar copies")]
     RS["Root's space repos"]
   end
+  subgraph GroupHost["Group host"]
+    GR["Group's public repo and<br/>Local Network's space under it"]
+  end
   App -- "OAuth: createRecord,<br/>putRecord in spaces" --> UR
   App -- "OAuth: reads and writes" --> PL
   App -- "OAuth: repo writes" --> UP
   App -- "root session: putRecord" --> PUB
   App -- "root session: spaces" --> RS
+  App -- "group's shared session,<br/>once the writer holds the capability" --> GR
   Tool -- "its own session" --> DJ
 ```
 
-Source: [`src/lib/server/services/own-repo.ts`](src/lib/server/services/own-repo.ts), [`src/lib/server/atproto/repo-client.ts`](src/lib/server/atproto/repo-client.ts), [`src/lib/server/services/planner.ts`](src/lib/server/services/planner.ts)
+Source: [`src/lib/server/services/own-repo.ts`](src/lib/server/services/own-repo.ts), [`src/lib/server/atproto/repo-client.ts`](src/lib/server/atproto/repo-client.ts), [`src/lib/server/services/planner.ts`](src/lib/server/services/planner.ts), [`src/lib/server/groups/sessions.ts`](src/lib/server/groups/sessions.ts)
 
 ### Where reads come from
 
