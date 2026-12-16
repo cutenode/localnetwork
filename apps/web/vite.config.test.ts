@@ -1,5 +1,8 @@
+import { globSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { it } from 'vitest';
 import type { TestProjectInlineConfiguration } from 'vitest/config';
+import { createVitest } from 'vitest/node';
 import config from './vite.config.ts';
 
 // The test's own `expect`: the config calls Storybook's plugin, whose presets (from Storybook 11) load
@@ -16,3 +19,44 @@ it("bundles every browser test project's dependencies from a fresh scan of its t
 		browserProjects.filter((project) => !project.optimizeDeps?.force).map((project) => project.test?.name)
 	).toEqual([]);
 });
+
+// A stories file a project collects but runs no story of still costs that run a frame and its imports (LOC-1581), so
+// each file is collected only by the projects its tags pick: the two TUI projects for one tagged `tui`, the other two
+// for the rest. Vitest finds the files as a run would, without starting a browser, after loading the config for some
+// seconds (hence `large`).
+it(
+	'collects each stories file only in the story projects that run its stories',
+	{ tags: ['large'] },
+	async ({ expect }) => {
+		const vitest = await createVitest('test', { project: ['storybook*'], watch: false });
+
+		try {
+			const collected = new Map<string, string[]>();
+
+			for (const { moduleId, project } of await vitest.globTestSpecifications()) {
+				const file = relative(import.meta.dirname, moduleId);
+
+				collected.set(file, [...(collected.get(file) ?? []), project.name.replace(/ \(.*\)$/, '')].sort());
+			}
+
+			// Files only: each stories file's saved screenshots sit in a folder named like it.
+			const files = globSync('src/**/*.stories.svelte', { cwd: import.meta.dirname, withFileTypes: true })
+				.filter((entry) => entry.isFile())
+				.map((entry) => relative(import.meta.dirname, join(entry.parentPath, entry.name)));
+
+			const expected = new Map(
+				files.map((file) => [
+					file,
+					/tags:\s*\[[^\]]*'tui'/.test(readFileSync(join(import.meta.dirname, file), 'utf8'))
+						? ['storybook-tui', 'storybook-tui-phone']
+						: ['storybook', 'storybook-phone']
+				])
+			);
+
+			expect(expected.size).toBeGreaterThan(0);
+			expect(Object.fromEntries(collected)).toEqual(Object.fromEntries(expected));
+		} finally {
+			await vitest.close();
+		}
+	}
+);
