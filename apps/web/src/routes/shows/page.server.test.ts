@@ -2,8 +2,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import type { StrongRef } from '#lib/types.ts';
 import { HappyViewClient } from '#lib/server/happyview/client.ts';
 import { ShowService } from '#lib/server/services/shows.ts';
-import { djServices } from '#lib/server/testing/performers.ts';
-import { ADMIN, DJ, FRIEND } from '#lib/server/testing/press-kits.ts';
+import { ADMIN, DJ, FRIEND, pressKitServices } from '#lib/server/testing/press-kits.ts';
 import { loadRoute, routeEvent } from '#lib/testing/route-event.ts';
 import type { PageServerData } from './$types';
 import { load } from './+page.server.ts';
@@ -13,7 +12,7 @@ const YEAR = new Date().getUTCFullYear() + 1;
 
 const BERLIN = 'place=Berlin&lat=52.52&lng=13.405';
 
-let f: Awaited<ReturnType<typeof djServices>>;
+let f: Awaited<ReturnType<typeof pressKitServices>>;
 
 /** Neon Tide's show in Berlin. */
 let berlin: StrongRef;
@@ -22,7 +21,7 @@ let berlin: StrongRef;
 let hamburg: StrongRef;
 
 beforeEach(async () => {
-	f = await djServices({ admin: ADMIN, dj: DJ, capable: [ADMIN, DJ, FRIEND] });
+	f = await pressKitServices();
 	const dj = await f.t.viewer(DJ);
 
 	berlin = await f.t.shows.save(dj, f.team.uri, {

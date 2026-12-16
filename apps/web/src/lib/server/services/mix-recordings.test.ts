@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { COLLECTION } from '#lib/nsid.ts';
-import type { Mix, PerformerSection, ProjectProfile, ProjectView } from '#lib/types.ts';
+import type { Mix, PerformerSection } from '#lib/types.ts';
 import { silentLogger } from '../logger';
 import { PlyrClient } from '../plyr';
-import { createTestServices, ROOT } from '../testing/core';
+import { createTestServices } from '../testing/core';
 import { withRecordings } from './mix-recordings';
-import { ProjectService } from './projects';
 
 const ADMIN = 'did:plc:admin';
 
@@ -27,9 +26,9 @@ const SOUNDCLOUD = 'https://soundcloud.com/neon/tidal-hours';
 
 const down = () => new Response('down', { status: 500 });
 
-/** plyr.fm's answer for a track that names `record` as its own. */
-const named = (record: { uri: string | null; cid: string | null }) => () =>
-	Response.json({ id: 1567, title: 'Tidal Hours', atproto_record_uri: record.uri, atproto_record_cid: record.cid });
+/** plyr.fm's answer for a track that names `record` as its own (fm.plyr.unspecced.getTrack, which /tracks/<id> redirects to). */
+const named = (record: { uri: string; cid: string } | null) => () =>
+	Response.json({ id: 'trk_dj.3plyr', legacy_id: 1567, record, metadata: { title: 'Tidal Hours' } });
 
 /** A plyr.fm answering each track ID from `first`, or as `answer` sets, and 404ing any other, counting what it's asked. */
 function plyr(first: Record<string, () => Response>) {
@@ -64,7 +63,7 @@ describe('withRecordings', () => {
 			track(STRANGER),
 			{ uri: `at://${DJ}/app.bsky.feed.post/3plyr`, cid: CID },
 			{ uri: track(DJ).uri, cid: 'not a cid' },
-			{ uri: track(DJ).uri, cid: null }
+			null
 		].map(named)) {
 			const { client } = plyr({ 1567: record });
 
@@ -161,45 +160,5 @@ describe('saving a plyr.fm mix', () => {
 			mix(plyrLink(2024)),
 			mix(plyrLink(3000))
 		]);
-	});
-});
-
-describe('publishing a plyr.fm mix on a project', () => {
-	let t: Awaited<ReturnType<typeof createTestServices>>;
-	let project: ProjectView;
-
-	const profile = (mixes: Mix[]): ProjectProfile => ({
-		name: 'Neon Tide',
-		kind: 'solo',
-		genres: ['house'],
-		location: { city: 'Berlin', country: 'DE' },
-		mixes
-	});
-
-	beforeEach(async () => {
-		t = await createTestServices({ admins: [ADMIN] });
-		project = await t.projectAdmin.create({ actor: await t.viewer(ADMIN), profile: profile([]), managers: [DJ] });
-	});
-	afterEach(async () => {
-		await t.audit.idle();
-		await t.db.destroy();
-	});
-
-	it("writes the track's record into the project's record", async () => {
-		const projects = new ProjectService(t.core, t.directory, 0, undefined, plyr({ 1567: named(track(DJ)) }).client);
-
-		const { project: published, changes } = await projects.publish({
-			existing: project,
-			profile: profile([mix(PLYR)]),
-			managers: [DJ],
-			status: 'active',
-			createdBy: ADMIN
-		});
-
-		expect(published.profile.mixes).toEqual([mix(PLYR, { recording: track(DJ) })]);
-		expect(t.net.records.get(`${ROOT}|${COLLECTION.project}|${project.rkey}`)?.value).toMatchObject({
-			profile: { mixes: [{ url: PLYR, recording: track(DJ) }] }
-		});
-		expect(changes.map((change) => change.field)).toContain('profile.mixes[0].recording');
 	});
 });

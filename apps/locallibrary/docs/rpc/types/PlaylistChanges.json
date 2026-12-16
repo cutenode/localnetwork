@@ -1,0 +1,37 @@
+{
+  "type": "object",
+  "properties": {
+    "path": {
+      "type": "string",
+      "description": "The playlist's path, as people read it (`Shows/Friday`)."
+    },
+    "added": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DiffEntry"
+      },
+      "description": "Entries only on the right, at their (1-based) position there."
+    },
+    "removed": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DiffEntry"
+      },
+      "description": "Entries only on the left, at their position there."
+    },
+    "moved": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/MoveOutput"
+      },
+      "description": "Entries on both sides that changed place relative to the others."
+    }
+  },
+  "required": [
+    "path",
+    "added",
+    "removed",
+    "moved"
+  ],
+  "description": "How the entries of one playlist on both sides differ."
+}

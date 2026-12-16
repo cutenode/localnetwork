@@ -1,0 +1,30 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "destination": {
+      "type": "string"
+    },
+    "libraries": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Libraries to bring back, by name or id. Empty: all of them.",
+      "default": []
+    },
+    "dry_run": {
+      "type": "boolean",
+      "description": "Say what would be fetched, and fetch nothing.",
+      "default": false
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "destination"
+  ]
+}

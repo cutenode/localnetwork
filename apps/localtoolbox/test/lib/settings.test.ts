@@ -7,7 +7,7 @@
 // this is the store on its own.
 import { describe, it, expect, vi } from 'vitest';
 import { flush } from '../helpers/flush.ts';
-import { createChrome, type ChromeMock } from '../helpers/chrome.ts';
+import { createChrome, holdNextRead, type ChromeMock } from '../helpers/chrome.ts';
 
 declare const chrome: ChromeMock;
 
@@ -93,9 +93,25 @@ describe('the settings', () => {
 		const { settings, DEFAULTS } = await import('../../src/lib/settings.svelte.ts');
 		await settings.start();
 		expect(settings.replaceDownloadButtons).toBe(DEFAULTS.replaceDownloadButtons);
-		// Nothing was read, so nothing is followed either.
-		expect(chrome.storage.onChanged.addListener).not.toHaveBeenCalled();
 		expect(chrome.storage.local.set).not.toHaveBeenCalled();
+		// Nothing was read, so nothing is followed either.
+		chrome.testEmitStorageChange({ settings: { newValue: { replaceDownloadButtons: false } } });
+		expect(settings.replaceDownloadButtons).toBe(DEFAULTS.replaceDownloadButtons);
+	});
+
+	// Another window's settings sheet saving while the first read is out.
+	it('keep a change saved while they were still reading', async () => {
+		vi.resetModules();
+		globalThis.chrome = createChrome();
+		const { reached, release } = holdNextRead(chrome);
+		const { settings } = await import('../../src/lib/settings.svelte.ts');
+		const started = settings.start();
+		await reached;
+		await chrome.storage.local.set({ settings: { replaceDownloadButtons: false } });
+		await flush();
+		release();
+		await started;
+		expect(settings.replaceDownloadButtons).toBe(false);
 	});
 
 	it('keep showing the new value when the write is refused', async () => {

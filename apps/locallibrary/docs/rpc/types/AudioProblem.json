@@ -1,0 +1,85 @@
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "unreadable"
+        },
+        "error": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "error"
+      ],
+      "description": "It doesn't open as audio, or there's no decoder for it."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "truncated"
+        },
+        "ends_secs": {
+          "type": "number",
+          "format": "double"
+        },
+        "expected_secs": {
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "kind",
+        "ends_secs",
+        "expected_secs"
+      ],
+      "description": "Its audio stops before the length the database (or its own header) gives: a copy cut\nshort, most likely."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "undecodable"
+        },
+        "error": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "error"
+      ],
+      "description": "Its last seconds don't decode."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "length_differs"
+        },
+        "file_secs": {
+          "type": "number",
+          "format": "double"
+        },
+        "expected_secs": {
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "kind",
+        "file_secs",
+        "expected_secs"
+      ],
+      "description": "Its header gives a different length from the database's (a replaced file?)."
+    }
+  ],
+  "description": "What's wrong with an audio file."
+}

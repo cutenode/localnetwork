@@ -1,0 +1,45 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "path": {
+      "type": "string"
+    },
+    "filter": {
+      "type": "string"
+    },
+    "sort": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "limit": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint",
+      "minimum": 0,
+      "default": null
+    },
+    "drives": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Only for these libraries, or the libraries of these drives (names, ids or mount paths);\nevery drive when empty.",
+      "default": []
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "path",
+    "filter"
+  ]
+}

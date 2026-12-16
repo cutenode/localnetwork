@@ -81,4 +81,27 @@ describe('WebSessions', () => {
 		expect(await sessions.resolve(second)).toBeNull();
 		expect(await sessions.resolve(bobs)).toBe(BOB);
 	});
+
+	it("lists an account's live sessions newest first, naming each browser and marking the one asking", async () => {
+		vi.setSystemTime(new Date('2026-12-01T10:00:00Z'));
+		await sessions.create(ALICE, 'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0');
+		vi.setSystemTime(new Date('2026-12-02T10:00:00Z'));
+		const asking = await sessions.create(ALICE, 'curl/8.1.2');
+		await sessions.create(BOB, null);
+
+		expect(await sessions.list(ALICE, asking)).toEqual([
+			{ browser: null, signedInAt: '2026-12-02T10:00:00.000Z', expiresAt: '2027-01-01T10:00:00.000Z', current: true },
+			{
+				browser: 'Firefox 133, Linux',
+				signedInAt: '2026-12-01T10:00:00.000Z',
+				expiresAt: '2026-12-31T10:00:00.000Z',
+				current: false
+			}
+		]);
+
+		vi.setSystemTime(new Date('2026-12-31T10:00:00Z'));
+		expect((await sessions.list(ALICE, undefined)).map((session) => session.signedInAt)).toEqual([
+			'2026-12-02T10:00:00.000Z'
+		]);
+	});
 });

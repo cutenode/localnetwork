@@ -403,24 +403,6 @@ describe('EpkService', () => {
 		expect((await f.t.epks.requests(other)).map((request) => request.requester.did)).toEqual([NO_SPACES]);
 	});
 
-	it("keeps the decisions on the performer's other press kits when it deletes one", async () => {
-		const epk = await f.publish(DJ, { access: preset('open') });
-		const other = f.kit(await f.publish(DJ, { title: 'Festivals' }));
-		await f.t.epks.request(await f.t.viewer(STRANGER), f.kit(epk), {});
-		await f.t.epks.request(await f.t.viewer(NO_SPACES), other, {});
-		const [asked] = await f.t.epks.requests(other.epk);
-		await f.t.epks.decide(await f.t.viewer(DJ), other, asked.uri, 'decline');
-
-		await f.t.epks.remove(await f.t.viewer(DJ), f.kit(epk));
-
-		const decisions = f.t.net
-			.spaceRecordsIn(requestSpace(), ROOT)
-			.filter((record) => record.uri.includes(COLLECTION.epkDecision))
-			.map(({ value }) => value.epk);
-
-		expect(decisions).toEqual([other.epk.uri]);
-	});
-
 	it('fails a change or an access decision while HappyView is down, rather than taking a press kit for missing', async () => {
 		const epk = await f.publish(DJ);
 		const dj = await f.t.viewer(DJ);

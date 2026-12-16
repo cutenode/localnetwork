@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "properties": {
+    "medianYear": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "int32"
+    },
+    "recent": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double"
+    }
+  }
+}

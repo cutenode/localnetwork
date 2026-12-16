@@ -5,7 +5,7 @@ export default {
 	order: 10,
 	title: 'Make your profile',
 	gets: 'Your own page, the one people follow and book.',
-	href: '/dashboard/profile',
+	href: '/@me?edit',
 	done: ({ profile }) => profile !== null,
 	Form: ProfileSetupForm
 } satisfies StepDefinition;

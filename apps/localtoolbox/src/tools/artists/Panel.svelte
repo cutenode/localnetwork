@@ -51,6 +51,7 @@
   import { queryOf, searchable, searchUrl } from '$lib/search-sites.ts';
   import { searchSites } from '$lib/search-sites.svelte.ts';
   import { addStatus, count, pageSource, readPage } from '$lib/soundcloud.ts';
+  import { UNSAVED } from '$lib/stored.ts';
   import { toasts } from '$lib/toast.svelte.ts';
   import { remembered } from '$lib/view.svelte.ts';
   import { listed } from '../manager/listed.svelte.ts';
@@ -262,6 +263,12 @@
     adding = false;
     const extra = refusal(tally);
 
+    if (!tally.saved) {
+      note = { tone: 'bad', text: UNSAVED };
+
+      return;
+    }
+
     if (extra) note = { tone: 'info', text: `${said(tally, from)}. ${extra}` };
     else toasts.ok(said(tally, from));
 
@@ -329,8 +336,8 @@
   const openLink = (url: string) => openTab(url, { background: background.value });
 
   async function onRemoveRow(entry: ArtistEntry) {
-    await artists.removeMany([entry.permalink]);
-    toasts.ok(`took ${nameOf(entry)} off the list`);
+    if (await artists.removeMany([entry.permalink])) toasts.ok(`took ${nameOf(entry)} off the list`);
+    else toasts.bad(UNSAVED);
   }
 
   async function onCopyList() {

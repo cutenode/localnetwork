@@ -1,0 +1,12 @@
+{
+  "name": "tracks.analysis",
+  "kind": "read",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/TracksAnalysisRequest"
+  },
+  "result": {
+    "$ref": "#/$defs/TracksAnalysis"
+  }
+}

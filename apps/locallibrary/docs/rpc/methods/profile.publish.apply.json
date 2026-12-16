@@ -1,0 +1,96 @@
+{
+  "name": "profile.publish.apply",
+  "kind": "apply",
+  "pair": "profile.publish.plan",
+  "operation": "profile.publish",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "type": "object",
+        "properties": {
+          "drives": {
+            "description": "Drives to read. Default: the mounted rekordbox drives in the store's registry, so a drive\nsomeone else plugged in doesn't count as the DJ's; every mounted rekordbox drive when the\nregistry is empty.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "no_store": {
+            "description": "Leave the store out (its sets, archived history lists and libraries).",
+            "type": "boolean",
+            "default": false
+          },
+          "libraries": {
+            "description": "Only these store libraries (names or ids). Default: the libraries the named drives are\nlinked to, or every library.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "since": {
+            "description": "Only sets played from this day: `2026`, `2026-09` or `2026-09-30`. Without declared sets,\nsessions first archived from it.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "until": {
+            "description": "Only sets played up to this day (same forms).",
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "min_set_tracks": {
+            "description": "Without declared sets: sessions with fewer tracks don't count (default 5).",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint",
+            "minimum": 0,
+            "default": null
+          },
+          "top": {
+            "description": "Entries in ranked lists (default 10).",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint",
+            "minimum": 0,
+            "default": null
+          },
+          "no_analysis": {
+            "description": "Skip analysis files: no phrase mood or cue statistics, but much faster.",
+            "type": "boolean",
+            "default": false
+          },
+          "no_collection": {
+            "description": "Leave out rekordbox's collection on this computer (`master.db`). It's read only when no\ndrive or library is named: then it's the collection the profile describes, as rekordbox\nshows it now, rather than the copies on drives and in the store.",
+            "type": "boolean",
+            "default": false
+          },
+          "overwrite_archive": {
+            "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "additionalProperties": false
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/Published"
+  }
+}

@@ -231,7 +231,7 @@ pub fn playing_in(lib: Library, analysis: TrackAnalysis) -> (App, TempDir) {
         root,
         analysis,
         waves: Default::default(),
-        from_plugins: None,
+        filled: Default::default(),
         art: None,
         duration: Duration::from_secs(300),
         phrases: Vec::new(),
@@ -377,6 +377,11 @@ pub fn key(app: &mut App, code: KeyCode) {
     app.on_key(KeyEvent::new(code, KeyModifiers::NONE));
 }
 
+/// ctrl-c, as a terminal in raw mode sends it.
+pub fn ctrl_c(app: &mut App) {
+    app.on_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
+}
+
 pub const LEFT: MouseEventKind = MouseEventKind::Down(MouseButton::Left);
 
 pub fn mouse(app: &mut App, kind: MouseEventKind, (column, row): (u16, u16)) {
@@ -475,7 +480,7 @@ pub fn output_opened(app: &mut App) {
 }
 
 /// Handle the background's `wanted` messages while `pending`, leaving the rest for later.
-fn handle_only(app: &mut App, pending: impl Fn(&App) -> bool, wanted: impl Fn(&Msg) -> bool) {
+pub fn handle_only(app: &mut App, pending: impl Fn(&App) -> bool, wanted: impl Fn(&Msg) -> bool) {
     let (t, mut later) = (Instant::now(), Vec::new());
     while pending(app) && t.elapsed() < Duration::from_secs(60) {
         match app.rx.recv_timeout(Duration::from_millis(5)) {
@@ -679,6 +684,16 @@ impl locallibrary::op::AnyPlanned for Plan {
 /// greeting.
 const ECHO: &str = include_str!("../../../../../crates/loclib-plugin/examples/echo/locallibrary-plugin.json");
 
+/// Adds the test plugin's `heard` analyzer to the echo plugin's manifest: it works out a key
+/// (`tone`) and a BPM (`tempo`) from what a track's file says in JSON.
+pub fn heard(manifest: &mut Value) {
+    let heard = json!({
+        "name": "heard", "title": "Heard", "version": "1",
+        "fields": { "tone": "string", "tempo": "number" }, "roles": { "key": "tone", "bpm": "tempo" },
+    });
+    manifest["contributes"]["analyzers"].as_array_mut().unwrap().push(heard);
+}
+
 /// The plugins with the echo plugin among them, for this test: its manifest written in `dir` and
 /// named by `LOCALLIBRARY_TEST_PLUGINS`, which the host reads once, as it's first used. Call it
 /// before anything opens the palette or a menu.
@@ -880,4 +895,12 @@ pub fn signed_in() -> locallibrary::api::AccountInfo {
         "storage": "file"
     }))
     .unwrap()
+}
+
+/// Publishing to an account on in `app`'s store, as the website said when last asked, so flag
+/// checks ask nothing.
+#[cfg(feature = "account")]
+pub fn publishing_on(app: &App) {
+    locallibrary::Store::open_or_init(&app.store_root).unwrap();
+    locallibrary::testing::flags_answered(&app.store_root, &[locallibrary::flags::keys::ATMOSPHERE_PUBLISHING]);
 }

@@ -1,0 +1,15 @@
+{
+  "type": "object",
+  "properties": {
+    "snapshot": {
+      "$ref": "#/$defs/SnapshotInfo"
+    },
+    "plan": {
+      "$ref": "#/$defs/SyncPlan"
+    }
+  },
+  "required": [
+    "snapshot",
+    "plan"
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "mood": {
+      "$ref": "#/$defs/Mood",
+      "description": "The track's mood, which names its phrases."
+    },
+    "phrases": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Phrase"
+      },
+      "description": "The phrases, in order in rekordbox's files. A plugin's may come in any order."
+    }
+  },
+  "required": [
+    "mood",
+    "phrases"
+  ],
+  "description": "rekordbox's phrase analysis (`PSSI`, in `.EXT`)."
+}

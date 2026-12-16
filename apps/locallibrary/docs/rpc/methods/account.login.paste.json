@@ -1,0 +1,12 @@
+{
+  "name": "account.login.paste",
+  "kind": "immediate",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/AccountLoginPaste"
+  },
+  "result": {
+    "$ref": "#/$defs/AccountInfo"
+  }
+}

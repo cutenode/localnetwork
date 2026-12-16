@@ -1,0 +1,21 @@
+{
+  "type": "string",
+  "enum": [
+    "summary",
+    "sets",
+    "tempo",
+    "arc",
+    "mixing",
+    "keys",
+    "energy",
+    "genres",
+    "labels",
+    "artists",
+    "era",
+    "signature",
+    "prep",
+    "library",
+    "players",
+    "style"
+  ]
+}

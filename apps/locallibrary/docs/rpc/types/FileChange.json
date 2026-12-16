@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "properties": {
+    "path": {
+      "type": "string",
+      "description": "The file, as a drive key."
+    },
+    "change": {
+      "type": "string",
+      "description": "`put back` (it's gone), `replaced` (it differs) or `removed` (it wasn't there before the\nchange)."
+    },
+    "bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "path",
+    "change",
+    "bytes"
+  ],
+  "description": "A file undoing changes."
+}

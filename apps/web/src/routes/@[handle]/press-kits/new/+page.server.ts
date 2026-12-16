@@ -6,7 +6,7 @@ export const load: PageServerLoad = async (event) => {
 	const { account, team } = await djTeam(event);
 	const isThem = event.locals.viewer?.did === account.did;
 
-	return newKitPage(event.locals, event.url, { team, mixesHref: isThem ? '/dashboard/profile' : team.href });
+	return newKitPage(event.locals, event.url, { team, mixesHref: isThem ? '/@me?edit' : team.href });
 };
 
 export const actions: Actions = newKitActions(managingFor(async (event: RequestEvent) => (await djTeam(event)).team));

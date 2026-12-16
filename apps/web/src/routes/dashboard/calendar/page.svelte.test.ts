@@ -32,7 +32,6 @@ const base: PageProps['data'] = {
 	pendingRequests: 0,
 	unread: 0,
 	sections: Promise.resolve({ performer: true, promoter: false }),
-	projects: Promise.resolve([]),
 	waiting: 0,
 	needs: [],
 	access: Promise.resolve([]),
@@ -80,7 +79,7 @@ it('offers a promoter a show to plan and DJs to find', async () => {
 	await expect
 		.element(page.getByRole('link', { name: 'Plan a show' }))
 		.toHaveAttribute('href', '/dashboard/planner/shows/new');
-	await expect.element(page.getByRole('link', { name: 'Find DJs' })).toHaveAttribute('href', '/projects');
+	await expect.element(page.getByRole('link', { name: 'Find DJs' })).toHaveAttribute('href', '/djs');
 	await expect.element(page.getByRole('link', { name: 'Announce a show' })).not.toBeInTheDocument();
 });
 

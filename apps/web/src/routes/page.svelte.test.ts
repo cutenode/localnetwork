@@ -42,7 +42,7 @@ const tidal: ShowView = showOf('1', djLink('did:plc:neon', 'neon.test', 'Neon Ti
 	tickets: undefined
 });
 
-const tracks: SupportedTrack[] = [{ id: '1', title: 'Night Bus', artist: 'Ferrule', artists: [], supports: 9 }];
+const tracks: SupportedTrack[] = [{ key: '1', title: 'Night Bus', artist: 'Ferrule', artists: [], supports: 9 }];
 
 const show = (data: PageData) => render(Page, { params: {}, form: null, data });
 
@@ -61,6 +61,13 @@ describe('/', () => {
 			.element(page.getByRole('link', { name: 'Berlin, DE 2' }))
 			.toHaveAttribute('href', '/djs?q=Berlin&country=DE');
 		await expect.element(page.getByRole('link', { name: /localthing/ })).toHaveAttribute('href', '/tools/localthing');
+	});
+
+	it('labels each section with who it is for', async () => {
+		await show({ ...base, ...directory });
+
+		for (const label of ['DJ profiles', 'Browse', 'For promoters', 'Tools for DJs'])
+			await expect.element(page.getByText(label, { exact: true })).toBeVisible();
 	});
 
 	it('lists the next shows and the most played tracks', async () => {

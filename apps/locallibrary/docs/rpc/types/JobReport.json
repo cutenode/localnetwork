@@ -1,0 +1,43 @@
+{
+  "type": "object",
+  "properties": {
+    "steps": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/StepReport"
+      },
+      "description": "The steps that ran, in order (a step that failed part of the way is here with what it did)."
+    },
+    "stopped": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StepError"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The step that failed, which stopped the job. The steps before it stay done."
+    },
+    "problems": {
+      "type": "boolean",
+      "description": "The check found problems, so the job stopped before ejecting the drives."
+    },
+    "check": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CheckReport"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The check's report, when it ran."
+    }
+  },
+  "required": [
+    "steps",
+    "problems"
+  ],
+  "description": "What applying a job's plan did."
+}

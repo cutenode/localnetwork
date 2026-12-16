@@ -1,0 +1,12 @@
+{
+  "name": "drive.role",
+  "kind": "immediate",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/SetRole"
+  },
+  "result": {
+    "$ref": "#/$defs/DriveRecord"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "root": {
+      "type": "string"
+    },
+    "from": {
+      "type": "string"
+    },
+    "to": {
+      "type": "string"
+    },
+    "label": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The volume label it gets, with `label`."
+    }
+  },
+  "required": [
+    "drive",
+    "root",
+    "from",
+    "to",
+    "label"
+  ],
+  "description": "What renaming a drive would do."
+}

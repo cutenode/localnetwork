@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "cancel": {
+      "type": "boolean",
+      "description": "Cancel running requests instead of waiting for them.",
+      "default": false
+    }
+  },
+  "description": "`shutdown`."
+}

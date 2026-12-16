@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "properties": {
+    "scopes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The type's scopes, by name."
+    },
+    "reason": {
+      "type": "string",
+      "description": "What they're for, shown when the user is asked for them."
+    }
+  },
+  "required": [
+    "scopes",
+    "reason"
+  ],
+  "description": "`\"optional\": [{ \"scopes\": [\"read\"], \"reason\": \"...\" }]`: scopes a plugin can do without, and what\nthey're for."
+}

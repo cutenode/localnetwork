@@ -1,0 +1,20 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "fat32",
+      "description": "FAT32, which every player reads, written by [`fat32`] where the system's tools can't."
+    },
+    {
+      "type": "string",
+      "const": "exfat",
+      "description": "exFAT, for files of 4 GB and more."
+    },
+    {
+      "type": "string",
+      "const": "hfsplus",
+      "description": "HFS+ (Mac OS Extended), not journaled."
+    }
+  ],
+  "description": "File systems a drive can be formatted with."
+}

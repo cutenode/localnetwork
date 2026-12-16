@@ -21,13 +21,13 @@ const isBlob = (value: Json | undefined) =>
 export default async function handle(input: Event): Promise<Decision> {
 	return skipOnError(input.uri, () => {
 		if (input.action === 'delete') return true;
-		const { audio, durationSeconds: seconds, createdAt } = recordOf(input);
+		const { audioBlob, duration, createdAt } = recordOf(input);
 
-		if (!isBlob(audio)) return skip(input.uri, 'no audio blob');
+		if (!isBlob(audioBlob)) return skip(input.uri, 'no audio blob');
 
 		return {
-			audio,
-			durationSeconds: isInteger(seconds) && seconds > 0 ? seconds : undefined,
+			audioBlob,
+			duration: isInteger(duration) && duration > 0 ? duration : undefined,
 			createdAt: text(createdAt)
 		};
 	});

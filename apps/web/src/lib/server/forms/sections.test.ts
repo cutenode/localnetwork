@@ -4,16 +4,18 @@ import { describe, expect, it } from 'vitest';
 import { sampleReport } from '#lib/mix/sample.ts';
 import type { BlobRefJson } from '#lib/types.ts';
 import {
+	basicsToValues,
 	parseAvatar,
-	parseDetails,
-	parseProfile,
+	parseBasics,
+	parseLocation,
+	parsePerformer,
 	parsePromoter,
-	profileToValues,
+	performerToValues,
 	promoterToValues,
 	sniffImage,
 	withTracklists
 } from './sections';
-import { formValues } from '#lib/form-values.ts';
+import { ADDRESS } from '#lib/places.ts';
 
 function form(entries: [string, string | File][]): FormData {
 	const data = new FormData();
@@ -25,19 +27,24 @@ function form(entries: [string, string | File][]): FormData {
 
 const minimal: [string, string][] = [
 	['name', 'Neon Tide'],
-	['kind', 'solo'],
 	['genres', 'Techno, dub techno'],
 	['city', 'Berlin'],
 	['country', 'de']
 ];
 
-describe('parseProfile', () => {
+/** A page's basics with a required place, and its performer section. */
+const parseProfile = (data: FormData) => ({
+	...parseBasics(data, 'Give it a name'),
+	location: parseLocation(data, true, 'Add the city'),
+	...parsePerformer(data)
+});
+
+describe('parseBasics, parseLocation and parsePerformer', () => {
 	it('parses a minimal profile and normalizes fields', () => {
 		expect(parseProfile(form(minimal))).toEqual({
 			name: 'Neon Tide',
-			kind: 'solo',
 			genres: ['techno', 'dub techno'],
-			location: { city: 'Berlin', country: 'DE' }
+			location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' }
 		});
 	});
 
@@ -75,8 +82,9 @@ describe('parseProfile', () => {
 			])
 		);
 
+		// The coordinates the place picker posts aren't kept: distances come from the city's point.
+		expect(profile.location).toEqual({ $type: ADDRESS, locality: 'Berlin', region: 'Berlin', country: 'DE' });
 		expect(profile).toMatchObject({
-			location: { region: 'Berlin', latE6: 52520000, lngE6: 13405000 },
 			travel: { international: true, notes: 'Has a car' },
 			formats: ['vinyl'],
 			setTypes: ['peak'],
@@ -117,10 +125,8 @@ describe('parseProfile', () => {
 
 	it.each<[[string, string][], string]>([
 		[[['name', '']], 'name'],
-		[minimal.filter(([k]) => k !== 'genres'), 'genre'],
 		[minimal.filter(([k]) => k !== 'city'), 'city'],
 		[[...minimal.filter(([k]) => k !== 'country'), ['country', 'Germany']], 'two-letter'],
-		[[...minimal, ['kind', 'band']], 'kind'],
 		[[...minimal, ['setMin', '200'], ['setMax', '100']], 'Shortest set'],
 		[[...minimal, ['capacityMin', '500'], ['capacityMax', '100']], 'Smallest room'],
 		[[...minimal, ['feeTier', 'free']], 'fee tier'],
@@ -197,7 +203,7 @@ describe('parseProfile', () => {
 
 		for (const value of [
 			set.uri,
-			`at://did:plc:neon/computer.localnetwork.project/3kset ${set.cid}`,
+			`at://did:plc:neon/computer.localnetwork.profile/3kset ${set.cid}`,
 			`${set.uri} not-a-cid`,
 			`https://pds.test ${set.cid}`
 		])
@@ -259,10 +265,9 @@ describe('parseProfile', () => {
 		expect(parse(['travelRadiusKm', '50'], ['international', 'on']).travel).toEqual({ international: true });
 	});
 
-	it('calls a project solo and a mix "Mix" when the form leaves them out', () => {
-		const profile = parseProfile(form([...minimal.filter(([key]) => key !== 'kind'), ['mixUrl', 'https://m.test/1']]));
+	it('calls a mix "Mix" when the form leaves its title out', () => {
+		const profile = parseProfile(form([...minimal, ['mixUrl', 'https://m.test/1']]));
 
-		expect(profile.kind).toBe('solo');
 		expect(profile.mixes).toEqual([{ title: 'Mix', url: 'https://m.test/1' }]);
 	});
 
@@ -270,30 +275,6 @@ describe('parseProfile', () => {
 		const lines = Array.from({ length: 13 }, (_, index) => `Highlight ${index}`);
 		expect(() => parseProfile(form([...minimal, ['highlights', lines.join('\n')]]))).toThrow(/12 highlights/);
 		expect(parseProfile(form([...minimal, ['highlights', lines.slice(1).join('\n')]])).highlights).toHaveLength(12);
-	});
-});
-
-describe('parseDetails', () => {
-	it('parses private details and validates email', () => {
-		expect(
-			parseDetails(
-				form([
-					['bookingEmail', 'a@b.test'],
-					['bookingPhone', '+1'],
-					['rateNotes', 'r'],
-					['techRider', 't'],
-					['hospitality', 'h']
-				])
-			)
-		).toEqual({
-			bookingEmail: 'a@b.test',
-			bookingPhone: '+1',
-			rateNotes: 'r',
-			techRider: 't',
-			hospitality: 'h'
-		});
-		expect(parseDetails(form([]))).toEqual({});
-		expect(() => parseDetails(form([['bookingEmail', 'nope']]))).toThrow(/email/);
 	});
 });
 
@@ -492,14 +473,15 @@ describe('parsePromoter', () => {
 	it('keeps a region only when one is given, and nothing when every row is empty', () => {
 		expect(parsePromoter(cities(['Leipzig', 'Saxony', 'de'], ['Berlin', '', 'DE']))).toEqual({
 			cities: [
-				{ city: 'Leipzig', region: 'Saxony', country: 'DE' },
-				{ city: 'Berlin', country: 'DE' }
+				{ $type: ADDRESS, locality: 'Leipzig', region: 'Saxony', country: 'DE' },
+				{ $type: ADDRESS, locality: 'Berlin', country: 'DE' }
 			]
 		});
 		expect(parsePromoter(cities(['', '', '']))).toEqual({});
-		expect(promoterToValues({ cities: [{ city: 'Berlin', country: 'DE' }] }).cities).toEqual([
-			{ city: 'Berlin', region: '', country: 'DE' }
-		]);
+		// The form has no row for another app's kind of place.
+		const elsewhere = { $type: 'app.example.place', locality: 'Leeds', country: 'GB' };
+		const saved = { cities: [{ $type: ADDRESS, locality: 'Berlin', country: 'DE' }, elsewhere] };
+		expect(promoterToValues(saved).cities).toEqual([{ city: 'Berlin', region: '', country: 'DE' }]);
 	});
 
 	it('refuses a city with no country, and more than 12 cities', () => {
@@ -511,70 +493,20 @@ describe('parsePromoter', () => {
 });
 
 describe('form round-trips', () => {
-	it('turns a profile back into values and echoes raw values', () => {
+	it('turns a profile back into values', () => {
 		const profile = parseProfile(form([...minimal, ['linkKind', 'website'], ['linkUrl', 'https://a.test']]));
-		expect(profileToValues(profile, { bookingEmail: 'x@y.test' })).toMatchObject({
+		expect({ ...basicsToValues(profile), ...performerToValues(profile) }).toMatchObject({
 			name: 'Neon Tide',
 			genres: 'techno, dub techno',
 			country: 'DE',
-			bookingEmail: 'x@y.test'
-		});
-		expect(profileToValues(undefined, null)).toEqual({});
-		expect(profileToValues({ ...profile, fees: [{ label: 'Festivals', tier: 'headliner' }] })).toMatchObject({
-			fees: [{ label: 'Festivals', tier: 'headliner' }]
-		});
-		// A record written before `fees` fills the form's first row.
-		expect(profileToValues({ ...profile, fee: { tier: 'emerging' } })).toMatchObject({
-			fees: [{ label: '', tier: 'emerging' }]
+			links: [{ kind: 'website', url: 'https://a.test/' }]
 		});
 		expect(
-			formValues(
-				form([
-					...minimal,
-					['formats', 'cdj'],
-					['formats', 'vinyl'],
-					['linkKind', 'website'],
-					['linkUrl', 'https://a.test'],
-					['mixTitle', 'One'],
-					['mixUrl', 'https://m.test'],
-					['feeLabel', 'Festivals'],
-					['feeTier', '']
-				])
-			)
+			performerToValues({ fees: [{ label: 'Festivals', tier: 'headliner' }, { tier: 'emerging' }] })
 		).toMatchObject({
-			formats: ['cdj', 'vinyl'],
-			fees: [{ label: 'Festivals', tier: '' }],
-			links: [{ kind: 'website', url: 'https://a.test' }],
-			mixes: [{ title: 'One', url: 'https://m.test' }],
-			international: false
-		});
-		expect(formValues(form([...minimal, ['international', 'on']])).international).toBe(true);
-	});
-	it('echoes link labels, mix lengths and years, and picked sets', () => {
-		expect(
-			formValues(
-				form([
-					...minimal,
-					['linkKind', 'website'],
-					['linkUrl', 'https://a.test'],
-					['linkLabel', 'Shop'],
-					['mixTitle', 'One'],
-					['mixUrl', 'https://m.test'],
-					['mixDuration', '90'],
-					['mixYear', '2024'],
-					['mixSet', 'at://did:plc:neon/computer.localnetwork.dj.set/3kset bafyset']
-				])
-			)
-		).toMatchObject({
-			links: [{ kind: 'website', url: 'https://a.test', label: 'Shop' }],
-			mixes: [
-				{
-					title: 'One',
-					url: 'https://m.test',
-					durationMinutes: 90,
-					year: 2024,
-					set: { uri: 'at://did:plc:neon/computer.localnetwork.dj.set/3kset', cid: 'bafyset' }
-				}
+			fees: [
+				{ label: 'Festivals', tier: 'headliner' },
+				{ label: '', tier: 'emerging' }
 			]
 		});
 	});

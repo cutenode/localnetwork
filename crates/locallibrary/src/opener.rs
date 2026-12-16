@@ -1,4 +1,5 @@
-//! Handing a web page to the default browser, or a file to the app the system opens it with.
+//! Handing a web page to the default browser, or a file to the app the system opens it with, and
+//! putting a web address on the clipboard.
 //!
 //! Only public `https:` addresses and files that exist are handed over, as a single argument and
 //! never through a shell, so nothing else can be started this way: no other URL scheme's handler,
@@ -62,6 +63,43 @@ pub fn open_file(path: &Path) -> Result<()> {
         return Err(Error::NotFound(format!("{} to open", path.display())));
     }
     launch(path.as_os_str())
+}
+
+/// Put `url`, a public `https:` address, on the clipboard: for when the browser opened it out of
+/// sight, or a different browser is wanted.
+pub fn copy_url(url: &str) -> Result<()> {
+    let url = web_address(url)?;
+    #[cfg(target_os = "macos")]
+    let (program, args): (&str, &[&str]) = ("pbcopy", &[]);
+    #[cfg(windows)]
+    let (program, args): (&str, &[&str]) = ("clip", &[]);
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let (program, args): (&str, &[&str]) = if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+        ("wl-copy", &[])
+    } else {
+        ("xclip", &["-selection", "clipboard"])
+    };
+    let mut cmd = Command::new(program);
+    cmd.args(args);
+    #[cfg(debug_assertions)]
+    if NEVER.load(Ordering::Relaxed) || std::env::var_os(NO_OPEN).is_some() {
+        return Err(Error::External { command: program.into(), message: format!("not run: {NO_OPEN} is set") });
+    }
+    pipe(cmd, &url)
+}
+
+/// Run `cmd` with `text` as its input, quietly.
+fn pipe(mut cmd: Command, text: &str) -> Result<()> {
+    use std::io::Write;
+    let program = cmd.get_program().to_string_lossy().into_owned();
+    let failed = |message: String| Error::External { command: program.clone(), message };
+    let child = cmd.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+    let mut child = child.map_err(|e| failed(e.to_string()))?;
+    // Written, then closed, so the program sees the end of it.
+    let wrote = child.stdin.take().map(|mut input| input.write_all(text.as_bytes()));
+    let status = child.wait().map_err(|e| failed(e.to_string()))?;
+    wrote.transpose().map_err(|e| failed(e.to_string()))?;
+    status.success().then_some(()).ok_or_else(|| failed(status.to_string()))
 }
 
 fn launch(target: &OsStr) -> Result<()> {

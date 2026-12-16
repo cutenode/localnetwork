@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "tracks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Its entries' audio files (device paths), in order."
+    }
+  },
+  "required": [
+    "name",
+    "tracks"
+  ],
+  "description": "A history list as the journal names it."
+}
