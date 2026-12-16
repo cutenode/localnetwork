@@ -1,11 +1,14 @@
+import { defaultCover, groundOf } from '#lib/cover/render.ts';
 import type { EventPageView } from '#lib/events.ts';
 import { asShowDate, nightLabel } from '#lib/format.ts';
-import { FACE_SIZE, FACES } from '#lib/og/cards/EventCard.svelte';
+import { type EventCardProps, FACE_SIZE, FACES } from '#lib/og/cards/EventCard.svelte';
+import { CARD } from '#lib/og/style.ts';
 import { isCancelled } from '#lib/shows.ts';
 import type { EventCredit } from '#lib/types.ts';
 import type { Logger } from '../logger';
 import { parsePerformerUri } from '../performer-uri';
-import { performerAvatar } from './cards';
+import type { EventView } from '../services/events';
+import { coverImage, performerAvatar } from './cards';
 import { versionOf } from './paths';
 import type { Drawing } from './serve';
 
@@ -64,16 +67,26 @@ async function lineupPicture(
 }
 
 /**
- * The pictures of the first few on the lineup the card names, in its order: `credits` are the event's, and `lineup`
- * what its page made of each, which says who has left.
+ * Everything an event's card draws: what eventCard gives (`card`), its cover, and the pictures of the first few on its
+ * lineup, in its order. `lineup` is what its page made of each of the event's credits, which says who has left.
  */
-export function lineupPictures(
+export async function eventCardProps(
 	app: Services,
-	{ credits, lineup }: { credits: EventCredit[]; lineup: EventPageView['lineup'] },
+	{ rkey, record }: Pick<EventView, 'rkey' | 'record'>,
+	{ card, lineup }: { card: NonNullable<ReturnType<typeof eventCard>>['props']; lineup: EventPageView['lineup'] },
 	drawing: Drawing,
 	log: Logger
-): Promise<(string | null)[]> {
-	const named = credits.filter((_, i) => lineup[i]?.value);
+): Promise<EventCardProps> {
+	const named = (record.lineup ?? []).filter((_, i) => lineup[i]?.value);
 
-	return Promise.all(named.slice(0, FACES).map((credit) => lineupPicture(app, credit, drawing, log)));
+	const [cover, pictures] = await Promise.all([
+		coverImage(rkey, CARD.width, CARD.height),
+		Promise.all(named.slice(0, FACES).map((credit) => lineupPicture(app, credit, drawing, log)))
+	]);
+
+	return {
+		...card,
+		cover: { src: cover, ground: groundOf(defaultCover(rkey)) },
+		lineup: card.lineup.map((name, i) => ({ name, avatar: pictures[i] ?? null }))
+	};
 }

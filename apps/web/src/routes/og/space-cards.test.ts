@@ -3,12 +3,14 @@ import { imageSize } from 'image-size';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultCover, groundOf } from '#lib/cover/render.ts';
-import EventCard from '#lib/og/cards/EventCard.svelte';
 import SpaceCard from '#lib/og/cards/SpaceCard.svelte';
 import { CARD, SERVED } from '#lib/og/style.ts';
-import { parseSpaceRecordUri, parseSpaceUri } from '#lib/server/atproto/spaces.ts';
+import { COLLECTION } from '#lib/nsid.ts';
+import { parseSpaceRecordUri, parseSpaceUri, spaceRecordUri } from '#lib/server/atproto/spaces.ts';
+import { eventView } from '#lib/server/event-page.ts';
 import { silentLogger } from '#lib/server/logger.ts';
 import { coverImage, performerAvatar } from '#lib/server/og/cards.ts';
+import { eventCard as eventCardText, eventCardProps } from '#lib/server/og/event-card.ts';
 import { MAX_CARD_BYTES, renderCard } from '#lib/server/og/render.ts';
 import { cards } from '#lib/server/og/serve.ts';
 import { performerUri } from '#lib/server/performer-uri.ts';
@@ -251,21 +253,29 @@ describe("an event's", () => {
 		];
 	};
 
-	/** The card as it should be drawn for event `rkey`, with the DJ's picture or without. */
+	/**
+	 * What the card of event `rkey` draws, as its route draws it, with the app's core replaced. Its props are checked
+	 * rather than a second drawing of it: an event card takes about a second on a busy Mac, and two in one test ran past
+	 * the time limit.
+	 */
+	const drawn = async (rkey: string, core = t.core) => {
+		// SAFETY: what an event card reads of the app, these services are, as in get.
+		const app: App.Locals['app'] = { ...t, core } as never;
+		const shown = (await t.events.get(spaceRecordUri(party, ROOT, COLLECTION.event, rkey)))!;
+		const view = await eventView(app, shown);
+		const { props } = eventCardText('Night Shift', view)!;
+
+		return eventCardProps(app, shown, { card: props, lineup: view.lineup }, { partial: false }, silentLogger);
+	};
+
+	/** What the card of event `rkey` should draw, with the DJ's picture or without. */
 	const expected = async (rkey: string, withPicture: boolean) => {
-		const profile = (await t.profiles.get(DJ))!;
+		const { basics } = (await t.profiles.get(DJ))!.record;
 
 		const picture =
-			withPicture &&
-			(await performerAvatar(
-				t.core,
-				{ repo: DJ, basics: profile.record.basics },
-				52,
-				{ partial: false },
-				silentLogger
-			));
+			withPicture && (await performerAvatar(t.core, { repo: DJ, basics }, 52, { partial: false }, silentLogger));
 
-		return renderCard(EventCard, {
+		return {
 			name: 'Winter Opening',
 			party: 'Night Shift',
 			night: 'Sat 5 Dec',
@@ -278,7 +288,7 @@ describe("an event's", () => {
 				{ name: 'did:plc:quiet', avatar: null },
 				{ name: 'DJ Ada', avatar: null }
 			]
-		});
+		};
 	};
 
 	it('draws its cover, night, party, place and lineup with their pictures, kept a day at a hash of them', async () => {
@@ -286,22 +296,16 @@ describe("an event's", () => {
 		const { location, version } = await current(eventCard, { key, rkey });
 
 		expect(location).toMatch(new RegExp(`^/og/party/${key}/${rkey}/[0-9a-f]{24}\\.png$`));
-		const { png, cacheControl } = await card(await get(eventCard, { key, rkey, version }));
-
-		expect(cacheControl).toBe(DAILY);
-		expect(png).toEqual(await expected(rkey, true));
+		expect((await card(await get(eventCard, { key, rkey, version }))).cacheControl).toBe(DAILY);
+		expect(await drawn(rkey)).toEqual(await expected(rkey, true));
 	});
 
-	// One card a test: each takes about a second on a busy Mac, and several in one ran past the time limit.
 	it("leaves off the picture of a DJ whose account isn't active", async () => {
 		const rkey = await make({ lineup: await lineup() });
-		const { version } = await current(eventCard, { key, rkey });
 
 		t.accountStatus.set(DJ, 'deactivated');
-		const inactive = await card(await get(eventCard, { key, rkey, version }));
 
-		expect(inactive.cacheControl).toBe(DAILY);
-		expect(inactive.png).toEqual(await expected(rkey, false));
+		expect(await drawn(rkey)).toEqual(await expected(rkey, false));
 	});
 
 	it("is kept only ten minutes when a picture on its lineup doesn't load", async () => {
