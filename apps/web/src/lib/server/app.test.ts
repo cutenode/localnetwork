@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { COLLECTION, DIRECTORY, VERIFICATION } from '#lib/nsid.ts';
 import { type App, createApp } from './app';
 import { rootSpacePolicies } from './bootstrap';
+import { GroupDisconnectedError } from './groups/sessions';
 import { loadConfig } from './config';
 import { nowIso } from './db';
 import { DJ_COLLECTIONS } from './happyview/refresh';
@@ -240,6 +241,19 @@ describe('createApp', () => {
 		const app = await start();
 
 		expect(await app.core.userClient(NEON)).toBeNull();
+	});
+
+	it("reads a linked group's shared session from the groups' OAuth client, and finds none stored ended", async () => {
+		const app = await start();
+		const staff = { did: ROOT, handle: null, roles: [], isAdmin: true, isStaff: true, spacesCapable: true };
+		await app.groups.connect({ group: NEON, kind: 'performer', actor: staff, scope: 'atproto' });
+
+		const event = { action: 'show.save', subject: NEON, subjectKind: 'show', summary: 'Announced a show' } as const;
+
+		await expect(app.groups.write(staff, NEON, 'shows.manage', event, async () => null)).rejects.toThrow(
+			GroupDisconnectedError
+		);
+		expect(await app.groups.connection(NEON)).toBe('disconnected');
 	});
 
 	it("fetches a space's blob from the repo's PDS with a space credential", async () => {

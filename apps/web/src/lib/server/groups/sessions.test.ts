@@ -226,6 +226,33 @@ describe('GroupSessions', () => {
 		expect(await groups.connection(GROUP)).toBe('disconnected');
 	});
 
+	it('logs a session two writes found ended at once only once', async () => {
+		await connect();
+		restore = async (group) => {
+			throw new TokenRevokedError(group);
+		};
+
+		const both = await Promise.allSettled([announce(ADA), announce(BO)]);
+
+		expect(both.map((settled) => settled.status)).toEqual(['rejected', 'rejected']);
+		expect(await entries('group.disconnect')).toHaveLength(1);
+	});
+
+	it('reads no capabilities from a space the group has written nothing to, and passes on any other refusal', async () => {
+		await connect();
+		await host.setMember(GROUP, BO, ['member']);
+		await host.space(GROUP, SPACE_TYPE.party);
+		await groups.connect({ group: GROUP, kind: 'party', actor: await t.viewer(ADMIN), scope: 'atproto' });
+
+		const party = await host.space(GROUP, SPACE_TYPE.party);
+
+		party.credentialError = 'SpaceNotFound';
+		await expect(groups.capabilities(GROUP, BO)).rejects.toThrow('SpaceNotFound');
+
+		party.credentialError = null;
+		expect(await groups.capabilities(GROUP, BO)).toEqual([]);
+	});
+
 	it("keeps the session when the group's host is only unreachable", async () => {
 		await connect();
 		restore = async () => {
