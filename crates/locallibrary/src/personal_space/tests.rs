@@ -603,6 +603,7 @@ fn library_with_snapshot(vault: &Vault, pdb: &str, message: &str) -> (Uuid, crat
             summary: Default::default(),
             lineage: vec![],
             files: vec![entry],
+            min_reader: crate::vault::MANIFEST_READER,
         })
         .unwrap();
     vault.set_head(library, snapshot.id).unwrap();

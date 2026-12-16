@@ -9,6 +9,8 @@
 //!                         older objects stay as they were until a view links them)
 //!   snapshots/<id>.json   one manifest per snapshot: every file's path/size/mtime/hash, the
 //!                         parent snapshot(s), export summary and drive lineage
+//!   snapshots.idx         each snapshot's details without its file list, rebuilt as snapshots
+//!                         are read (see index)
 //!   exports.json        named exports and their head snapshot
 //!   labels.json           names given to snapshots (`pull --label`)
 //!   pruned.json           what's left of snapshots `vault prune` removed (their parents), so
@@ -54,6 +56,11 @@ use crate::tree::FileEntry;
 use crate::{Error, Result};
 
 pub const VAULT_FORMAT: u32 = 1;
+
+/// The newest manifest format this version reads. A manifest says the oldest reader it needs in
+/// its `min_reader`, and one that needs a newer reader is refused (see "Changing what the vault
+/// keeps" in apps/locallibrary/CONTRIBUTING.md).
+pub const MANIFEST_READER: u32 = 1;
 
 /// What the player remembers between runs, in the vault once there is one.
 pub const PLAYER_FILE: &str = "tui.json";
@@ -172,10 +179,12 @@ pub struct Snapshot {
     pub lineage: Vec<LineageEntry>,
     /// Every library file, all hashed.
     pub files: Vec<FileEntry>,
+    /// The oldest manifest reader ([`MANIFEST_READER`]) that can read it. Not part of its id.
+    pub min_reader: u32,
 }
 
 /// Snapshot without its file list, for listings.
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct SnapshotInfo {
     pub id: Hash,
     pub short_id: String,
@@ -222,6 +231,7 @@ impl Snapshot {
             fingerprint: self.fingerprint,
             summary: self.summary.clone(),
             files: self.files.iter().map(|f| FileSize { size: f.size }).collect(),
+            min_reader: self.min_reader,
         }
         .info()
     }
@@ -264,11 +274,19 @@ struct SnapshotHead {
     fingerprint: Hash,
     summary: LibrarySummary,
     files: Vec<FileSize>,
+    min_reader: u32,
 }
 
 #[derive(Deserialize)]
 struct FileSize {
     size: u64,
+}
+
+/// A manifest's `min_reader` alone, read when the manifest won't read as this version knows it:
+/// one a newer version wrote is then refused as that, not by the first key this one doesn't know.
+#[derive(Deserialize)]
+struct MinReader {
+    min_reader: u32,
 }
 
 impl SnapshotHead {
@@ -341,6 +359,7 @@ pub struct VerifyReport {
 #[derive(Debug, Clone)]
 pub struct Vault {
     root: PathBuf,
+    index: index::Index,
 }
 
 /// A vault in a temporary folder, which is removed on drop (see [`Vault::temporary`]).
@@ -466,7 +485,7 @@ impl Vault {
                 meta.format
             )));
         }
-        Ok(Vault { root })
+        Ok(Vault { root, index: Default::default() })
     }
 
     pub fn root(&self) -> &Path {
@@ -681,26 +700,51 @@ impl Vault {
             }
         }
         snap.id = snap.compute_id();
-        self.writing(|| fsutil::write_json_atomic(&self.snapshot_path(&snap.id), &snap))?;
+        let p = self.snapshot_path(&snap.id);
+        self.writing(|| fsutil::write_json_atomic(&p, &snap))?;
+        self.index.add(&self.root, index::Stamp::of(&fs::metadata(&p).at(&p)?), &snap.info());
         Ok(snap)
     }
 
     pub fn load_snapshot(&self, id: &Hash) -> Result<Snapshot> {
-        let p = self.snapshot_path(id);
-        if !p.is_file() {
-            return Err(Error::NotFound(format!("snapshot {}", id.short())));
-        }
-        fsutil::read_json(&p)
+        self.read_manifest(id, |s: &Snapshot| s.min_reader).map(|(s, _)| s)
     }
 
-    /// A snapshot's [`SnapshotInfo`] (without its labels), read without keeping its file list:
-    /// for walks over many snapshots, whose manifests list every file of an export.
+    /// A snapshot's [`SnapshotInfo`] (without its labels), from `snapshots.idx` when it has it,
+    /// else from its manifest without keeping the file list (and then added to the index): for
+    /// walks over many snapshots, whose manifests list every file of an export.
     pub fn load_info(&self, id: &Hash) -> Result<SnapshotInfo> {
-        let p = self.snapshot_path(id);
-        if !p.is_file() {
-            return Err(Error::NotFound(format!("snapshot {}", id.short())));
+        if let Ok(m) = fs::metadata(self.snapshot_path(id))
+            && let Some(info) = self.index.get(&self.root, id, index::Stamp::of(&m))
+        {
+            return Ok(info);
         }
-        Ok(fsutil::read_json::<SnapshotHead>(&p)?.info())
+        let (head, stamp) = self.read_manifest(id, |h: &SnapshotHead| h.min_reader)?;
+        let info = head.info();
+        self.index.add(&self.root, stamp, &info);
+        Ok(info)
+    }
+
+    /// Snapshot `id`'s manifest, read as `T`, and which write of it was read (taken before the
+    /// read, so a write in between makes the next lookup miss). One that needs a newer reader than
+    /// this version ([`MANIFEST_READER`]) is refused with a message to update, whether or not it
+    /// reads as `T`.
+    fn read_manifest<T: serde::de::DeserializeOwned>(
+        &self,
+        id: &Hash,
+        min_reader: impl Fn(&T) -> u32,
+    ) -> Result<(T, index::Stamp)> {
+        let p = self.snapshot_path(id);
+        let stamp = match fs::metadata(&p) {
+            Ok(m) if m.is_file() => index::Stamp::of(&m),
+            _ => return Err(Error::NotFound(format!("snapshot {}", id.short()))),
+        };
+        let bytes = fsutil::read(&p).at(&p)?;
+        let read = serde_json::from_slice::<T>(&bytes).map_err(|e| Error::parse(&p, e));
+        match too_new(id, &bytes, &read, min_reader) {
+            Some(why) => Err(Error::invalid(why)),
+            None => read.map(|t| (t, stamp)),
+        }
     }
 
     /// Resolve a snapshot label (any case), or a full or abbreviated (>= 4 hex chars) id.
@@ -853,7 +897,7 @@ impl Vault {
                 return Ok(true);
             }
             if seen.insert(id) {
-                match self.load_snapshot(&id) {
+                match self.load_info(&id) {
                     Ok(s) => queue.extend(s.parents),
                     Err(_) => queue.extend(pruned.get(&id).into_iter().flat_map(|p| p.parents.iter().copied())),
                 }
@@ -885,7 +929,7 @@ impl Vault {
                 )
                 .with("snapshot", id));
             }
-            let s = self.load_snapshot(id)?;
+            let s = self.load_info(id)?;
             let p = PrunedSnapshot {
                 export_id: s.export_id,
                 parents: s.parents,
@@ -901,6 +945,7 @@ impl Vault {
         for p in doomed {
             fs::remove_file(&p).at(&p)?;
         }
+        self.index.clear(&self.root);
         Ok(())
     }
 
@@ -1058,6 +1103,9 @@ impl Vault {
             let p = self.snapshot_path(id);
             fs::remove_file(&p).at(&p)?;
         }
+        if !g.snapshots.is_empty() {
+            self.index.clear(&self.root);
+        }
         for (h, _) in &g.objects {
             let p = self.object_path(h);
             fs::remove_file(&p).at(&p)?;
@@ -1164,6 +1212,27 @@ impl Vault {
     }
 }
 
+/// Why this version can't read snapshot `id`'s manifest `bytes`, read as `read`: it needs a newer
+/// manifest reader than [`MANIFEST_READER`]. One that didn't read is probed for its `min_reader`
+/// alone, so that it's refused as newer rather than by a key this version doesn't know.
+pub(crate) fn too_new<T, E>(
+    id: &Hash,
+    bytes: &[u8],
+    read: &std::result::Result<T, E>,
+    min_reader: impl Fn(&T) -> u32,
+) -> Option<String> {
+    let needs = match read {
+        Ok(t) => min_reader(t),
+        Err(_) => serde_json::from_slice::<MinReader>(bytes).map_or(0, |m| m.min_reader),
+    };
+    (needs > MANIFEST_READER).then(|| {
+        format!(
+            "snapshot {} needs manifest reader {needs}, newer than this version of locallibrary reads ({MANIFEST_READER}): update locallibrary",
+            id.short()
+        )
+    })
+}
+
 /// A label that's on another snapshot already: it has to come off first.
 pub(crate) fn label_taken(l: &SnapshotLabel) -> Error {
     Error::conflict(
@@ -1179,6 +1248,7 @@ pub(crate) fn label_taken(l: &SnapshotLabel) -> Error {
     ))
 }
 
+mod index;
 pub mod prefs;
 
 #[cfg(test)]

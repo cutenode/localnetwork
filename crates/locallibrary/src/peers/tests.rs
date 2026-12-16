@@ -98,6 +98,7 @@ fn there(dir: &std::path::Path) -> (Vault, [Hash; 2]) {
             summary: crate::model::LibrarySummary::default(),
             lineage: Vec::new(),
             files,
+            min_reader: crate::vault::MANIFEST_READER,
         };
         vault.save_snapshot(snap).unwrap().id
     };
