@@ -642,6 +642,19 @@ it("keeps an event never confirmed to its party's people, marked, and a past con
 	});
 });
 
+it("previews a listed event with its card, and one never confirmed with the site's, out of search", async () => {
+	const listed = await make();
+	const never = await make({ date: '2026-11-01' });
+
+	expect((await opened(null, `/party/${key}/${listed}/winter-opening`)).meta.image.url).toMatch(
+		new RegExp(`^https://localnetwork\\.test/og/party/${key}/${listed}/[0-9a-f]{24}\\.png$`)
+	);
+	expect((await opened(DOOR, `/party/${key}/${never}/winter-opening`)).meta).toMatchObject({
+		image: { url: 'https://localnetwork.test/og/site.png' },
+		noindex: true
+	});
+});
+
 describe("the party's upcoming events", () => {
 	it('lists a draft without a venue yet to its people as at no venue', async () => {
 		const rkey = await make({ venue: undefined, timeZone: 'Europe/Berlin', publish: false });

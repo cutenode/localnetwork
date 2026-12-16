@@ -15,8 +15,8 @@ import type { RequestHandler } from './$types';
 
 /**
  * An event's link-preview card, behind `spacePages` like its page: its cover, night, party, place and lineup with their
- * pictures, at the version a hash of what it shows but the pictures names (event-card.ts). Only a published public
- * event of a published party has one: a private one opens only with its link. The lineup's pictures change apart from
+ * pictures, at the version a hash of what it shows but the pictures names (event-card.ts). Only an event of a published
+ * party that anyone may open has one: published, public, and not left unconfirmed by its venue. The lineup's pictures change apart from
  * it, so it's drawn again daily. An old version is sent on to the current card.
  */
 export const GET: RequestHandler = async ({ params, locals }) => {
@@ -25,9 +25,13 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	const party = await app.parties.bySkey(params.key);
 
 	if (!party?.publishedAt) error(404, 'Not found');
-	const shown = await app.events.get(spaceRecordUri(party.space, app.core.rootDid, COLLECTION.event, params.rkey));
+	const uri = spaceRecordUri(party.space, app.core.rootDid, COLLECTION.event, params.rkey);
 
-	if (!shown?.record.publishedAt || shown.record.audience !== 'public') error(404, 'Not found');
+	// Opened as its page opens it without a link, so a draft, one its venue never confirmed and one that isn't public
+	// (whose link carries a token) have none.
+	const shown = await app.events.open(uri, null);
+
+	if (!shown) error(404, 'Not found');
 	const view = await eventView(app, shown);
 	const card = eventCard(party.basics.name, view);
 

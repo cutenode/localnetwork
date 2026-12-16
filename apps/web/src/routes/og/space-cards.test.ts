@@ -314,6 +314,15 @@ describe("an event's", () => {
 			(await get(eventCard, { key, rkey: await make(), version: 'old' }, { flags: { spacePages: false } })).status
 		).toBe(404);
 	});
+
+	it('is a 404, as its page is, once its night is over without the venue confirming it', async () => {
+		const rkey = await make();
+		const { version } = await current(eventCard, { key, rkey });
+
+		vi.setSystemTime(new Date('2026-12-07T12:00:00Z'));
+
+		expect(await get(eventCard, { key, rkey, version })).toMatchObject({ status: 404 });
+	});
 });
 
 it("sends a venue's, a party's and an event's card to the site's while pauseOgCards is on", async () => {

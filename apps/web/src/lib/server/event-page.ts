@@ -148,7 +148,7 @@ export async function eventPage(
 	else cacheBriefly(event, 60, context.can ?? []);
 
 	const view = await eventView(locals.app, shown);
-	const isListed = !isPrivate && !!record.publishedAt;
+	const isListed = !isPrivate && !!record.publishedAt && !shown.neverConfirmed;
 	const meta = eventMeta(locals.app.config.publicUrl, party, view, { path, isListed });
 
 	const editing = await openEditor(locals, url, context, record.name);

@@ -329,8 +329,8 @@ export function partyMeta(
 }
 
 /**
- * An event's page at `path`, with its card (its cover, night, place and lineup) while it's listed: published and
- * public. A draft or a private event, which only some see, has neither a card nor a place in search.
+ * An event's page at `path`, with its card (its cover, night, place and lineup) while it's listed: published, public
+ * and not left unconfirmed by its venue. Any other, which only some see, has neither a card nor a place in search.
  */
 export function eventMeta(
 	publicUrl: string,
