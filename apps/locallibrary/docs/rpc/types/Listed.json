@@ -124,6 +124,13 @@
         "null"
       ],
       "description": "Why it's left out, if it is: what it clashes with. Then nothing it adds can be used. Only\nthe sidecar lists these: the command line says why as it starts."
+    },
+    "held_back": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Why its flags hold it back, as the flags cache last knew (never asked for this): it's\nchecked when a command first reaches it."
     }
   },
   "required": [
@@ -148,7 +155,8 @@
     "themes",
     "settings",
     "running",
-    "left_out"
+    "left_out",
+    "held_back"
   ],
   "description": "A plugin, as `plugin list` and the sidecar's `plugins.list` show it."
 }

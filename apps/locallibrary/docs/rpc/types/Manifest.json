@@ -24,6 +24,20 @@
       "type": "string",
       "description": "The protocol versions it speaks, as a semver requirement (`^0.3`)."
     },
+    "flag": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "A feature flag it needs on, by its key in the repository's `flags/catalog/`\n(`youtubeDestination`): while it's off for whoever is signed in, the host leaves the plugin\nout and says why."
+    },
+    "kill_switch": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "A kill switch, by its key there (`pauseMusicbrainzLookups`): while it's on, the host leaves\nthe plugin out."
+    },
     "capabilities": {
       "$ref": "#/$defs/Capabilities",
       "description": "What it may call back for, each with why (see [`Capability`]).",
