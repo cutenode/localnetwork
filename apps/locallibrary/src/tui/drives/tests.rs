@@ -132,8 +132,9 @@ fn syncing_needs_the_groups_drives() {
     assert!(app.toast.as_ref().is_some_and(|t| t.1 == Level::Error), "{:?}", app.toast);
 }
 
-/// Packing asks what goes on (the marked playlists, the crate, or what went on last time),
-/// then onto which drive; the crate is saved as a playlist first, named by the DJ.
+/// Packing asks what goes on (the marked playlists or the crate; a drive never packed has no
+/// last time to offer), then onto which drive; the crate is saved as a playlist first, named by
+/// the DJ.
 #[test]
 fn packing_asks_what_goes_on_and_where() {
     let (mut app, _dir, root) = demo_app();
@@ -144,14 +145,7 @@ fn packing_asks_what_goes_on_and_where() {
     app.pack(None);
     let Some(Modal::Pick(p)) = &app.modal else { panic!("no picker") };
     let labels: Vec<&str> = p.items.iter().map(|i| i.label.as_str()).collect();
-    assert_eq!(
-        labels,
-        [
-            "the marked playlists: Sets/Friday",
-            "the queue's 1 track (saved as a playlist first)",
-            "what the drive was packed with last time",
-        ]
-    );
+    assert_eq!(labels, ["the marked playlists: Sets/Friday", "the queue's 1 track (saved as a playlist first)"]);
     app.modal = None;
 
     app.pack_what(root.clone(), None, PackWhat::Again);
@@ -614,7 +608,8 @@ fn exports_the_list_shown(
 }
 
 /// Packing offers what there is to pack (the marked playlists, else the playlist shown or picked
-/// in the tree; the crate's tracks from this drive; what went on last time), then asks onto which
+/// in the tree; with none marked, playlists to pick, of which the demo drive has none; the
+/// crate's tracks from this drive), then asks onto which
 /// drive (not this one, and only when one's plugged in) unless it was picked; the crate is saved
 /// as a playlist first, named. A drive's other commands need a drive, a playlist to bring back
 /// is guessed from the one shown, rekordbox XML (the interop plugin's) takes the marked
@@ -654,18 +649,26 @@ fn prop_packing_and_the_drives_commands_offer_what_there_is(tc: hegel::TestCase)
     } else if let Some(id) = shown {
         want.push(format!("the playlist {}", lib.playlist_path(id)));
     }
+    if marks.is_empty() {
+        want.push("pick playlists…".into());
+    }
     let n = crated.min(lib.tracks.len());
     if n > 0 {
         want.push(format!("the queue's {n} track{} (saved as a playlist first)", if n == 1 { "" } else { "s" }));
     }
-    want.push("what the drive was packed with last time".into());
     assert_eq!(labels, want);
     // Picked: onto which drive, when there's another (there's none plugged in here).
     let i = tc.draw(gs::integers::<usize>().max_value(labels.len() - 1));
     let Some(Modal::Pick(p)) = &mut app.modal else { unreachable!() };
     p.state.select(Some(i));
     key(&mut app, ratatui::crossterm::event::KeyCode::Enter);
-    assert_eq!(last_message(&app), "plug in the drive to pack onto");
+    // The demo drive has no playlists to pick.
+    let said = if labels[i] == "pick playlists…" {
+        "DEMO has no playlists to pack"
+    } else {
+        "plug in the drive to pack onto"
+    };
+    assert_eq!(last_message(&app), said);
     // Onto a drive picked: the crate saved first, named; the rest planned.
     let other = root.with_file_name("OTHER");
     if labels[i].starts_with("the queue's") {
@@ -786,9 +789,9 @@ fn prop_a_check_says_which_players_it_was_for(tc: hegel::TestCase) {
 }
 
 /// Packing from a drive with marked playlists offers them first (and not the playlist shown),
-/// with what went on last time; onto the drive it's from, or none, it asks which drive (none
-/// plugged in here), and onto another it plans packing there, saying why it can't when that
-/// drive isn't one.
+/// and with none marked, ends with playlists to pick; onto the drive it's from, or none, it asks
+/// which drive (none plugged in here), and onto another it plans packing there, saying why it
+/// can't when that drive isn't one.
 #[hegel::test(test_cases = 30)]
 fn prop_packing_the_marked_playlists_goes_onto_another_drive(tc: hegel::TestCase) {
     use super::super::app::testing::key;
@@ -805,14 +808,14 @@ fn prop_packing_the_marked_playlists_goes_onto_another_drive(tc: hegel::TestCase
     let labels: Vec<String> = p.items.iter().map(|i| i.label.clone()).collect();
     if marks.is_empty() {
         assert!(!labels.iter().any(|l| l.starts_with("the marked")), "{labels:?}");
+        assert_eq!(labels.last().map(String::as_str), Some("pick playlists…"));
     } else {
-        assert_eq!(
-            labels,
-            [format!("the marked playlists: {}", marks.join(", ")), "what the drive was packed with last time".into()]
-        );
+        assert_eq!(labels, [format!("the marked playlists: {}", marks.join(", "))]);
     }
-    assert_eq!(labels.last().map(String::as_str), Some("what the drive was packed with last time"));
     key(&mut app, ratatui::crossterm::event::KeyCode::Enter);
+    if labels[0] == "pick playlists…" {
+        key(&mut app, ratatui::crossterm::event::KeyCode::Enter);
+    }
     if onto.as_ref() != Some(&other) {
         return assert_eq!(last_message(&app), "plug in the drive to pack onto");
     }

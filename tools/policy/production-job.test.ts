@@ -1,3 +1,7 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { type Step, load, runSteps, standIns } from './run-steps.ts';
 
@@ -103,7 +107,10 @@ describe("ci.yml's production job", () => {
 	it('fast-forwards production to the pushed commit, never forcing', () => {
 		move('ahead');
 
-		expect(bin.calls()).toEqual([['push', 'origin', `${SHA}:refs/heads/production`]]);
+		expect(bin.calls()).toEqual([
+			['fetch', '--no-tags', '--unshallow', 'origin', 'production'],
+			['push', 'origin', `${SHA}:refs/heads/production`]
+		]);
 	});
 
 	it.each(['identical', 'behind'])('leaves production alone when it already has the commit (%s)', (compare) => {
@@ -115,5 +122,73 @@ describe("ci.yml's production job", () => {
 	it("fails when production has commits main doesn't", () => {
 		expect(() => move('diverged')).toThrow(/Command failed/);
 		expect(bin.calls()).toEqual([]);
+	});
+});
+
+// The stand-in git above can't see what real git refuses: run 49747892580's push was rejected ("fetch first")
+// because the checkout had main's tip alone, not production's commit (LOC-1554).
+describe("ci.yml's production job, with real git", () => {
+	const scratch = mkdtempSync(join(tmpdir(), 'production-job-'));
+	const remote = join(scratch, 'remote.git');
+	const clone = join(scratch, 'clone');
+
+	const git = (cwd: string, ...args: string[]) =>
+		execFileSync('git', ['-c', 'commit.gpgsign=false', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
+			cwd,
+			encoding: 'utf8'
+		}).trim();
+
+	const ahead = standIns({ gh: '#!/usr/bin/env node\nprocess.stdout.write("ahead\\n");\n' });
+
+	afterAll(() => {
+		ahead.remove();
+		rmSync(scratch, { recursive: true, force: true });
+	});
+
+	it('fast-forwards production from the shallow checkout the job gets', () => {
+		// A remote whose production is two commits behind main.
+		const work = join(scratch, 'work');
+
+		mkdirSync(join(work, '.railway'), { recursive: true });
+		git(work, 'init', '--quiet', '--initial-branch', 'main');
+
+		for (const n of ['1', '2', '3']) {
+			writeFileSync(join(work, '.railway/railway.ts'), n);
+			git(work, 'add', '--all');
+			git(work, 'commit', '--quiet', '--message', n);
+		}
+
+		git(work, 'branch', 'production', 'HEAD~2');
+		git(scratch, 'clone', '--quiet', '--bare', work, remote);
+		// GitHub serves partial clones; a local remote only when asked.
+		git(remote, 'config', 'uploadpack.allowFilter', 'true');
+
+		const sha = git(work, 'rev-parse', 'main');
+
+		// The checkout, as actions/checkout ran it in that run: main's tip alone, without its files.
+		expect(job.steps[0].with?.['fetch-depth']).toBeUndefined();
+		git(scratch, 'init', '--quiet', clone);
+		git(clone, 'remote', 'add', 'origin', `file://${remote}`);
+		git(clone, 'config', '--local', 'gc.auto', '0');
+		git(
+			clone,
+			'fetch',
+			'--quiet',
+			'--no-tags',
+			'--filter=blob:none',
+			'--depth=1',
+			'origin',
+			`+${sha}:refs/remotes/origin/main`
+		);
+		git(clone, 'sparse-checkout', 'set', String(job.steps[0].with?.['sparse-checkout']));
+		git(clone, 'checkout', '--quiet', '--force', '-B', 'main', 'refs/remotes/origin/main');
+
+		runSteps(
+			job.steps,
+			{ ...process.env, ...ahead.env, GIT_DIR: join(clone, '.git') },
+			{ 'github.token': 'token', 'github.repository': 'cutenode/localnetwork', 'github.sha': sha }
+		);
+
+		expect(git(remote, 'rev-parse', 'production')).toBe(sha);
 	});
 });

@@ -341,7 +341,7 @@ fn kind(e: &RpcError) -> (&str, &str) {
 #[test]
 fn the_manifest_is_a_built_in_set_destination_on_plyr() {
     let manifest = Manifest::parse(MANIFEST).unwrap();
-    manifest.validate(true).unwrap();
+    manifest.validate().unwrap();
     assert_eq!(manifest.capabilities, [Capability::Net("api.plyr.fm".into())]);
     let [destination] = &manifest.contributes.destinations[..] else { panic!("{manifest:?}") };
     assert_eq!((manifest.id.as_str(), destination.name.as_str()), ("plyr", "track"));

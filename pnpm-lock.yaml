@@ -518,6 +518,9 @@ importers:
       p-queue:
         specifier: ^9.3.3
         version: 9.3.5
+      p-timeout:
+        specifier: ^7.0.2
+        version: 7.0.2
       satori:
         specifier: ^0.33.5
         version: 0.33.5
