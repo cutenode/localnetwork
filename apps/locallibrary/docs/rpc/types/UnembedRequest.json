@@ -7,7 +7,7 @@
         "string",
         "null"
       ],
-      "description": "Which embed to take back [default: the latest].",
+      "description": "Which embed to take back, by its id or a unique prefix of it [default: the latest].",
       "default": null
     },
     "overwrite_archive": {

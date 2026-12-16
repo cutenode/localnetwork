@@ -4,7 +4,7 @@
 //! module per command or group; their `--json` output is tested in the modules beside this folder.
 
 mod analysis;
-mod art;
+pub(crate) mod art;
 mod cues;
 mod edit;
 mod jobs;

@@ -442,7 +442,8 @@ the seek index rekordbox stored for VBR MP3s. For your computer's collection, `a
 will rewrite and asks first, and keeps a copy of each file as it was in the store
 (`embed-backups/`, the last 5 embeds, counted in `store info`): `art unembed` puts them back,
 each one only if it hasn't changed since (`undo --list` shows the embeds kept, `--from ID` picks
-one). `art set` is an edit like the others: it shows its plan and asks first, the drive is backed
+one, by its id or a unique prefix of it). A file a later embed rewrote is left, naming that embed
+to take back first. `art set` is an edit like the others: it shows its plan and asks first, the drive is backed
 up before it's written, and it's recorded with the picture kept on the drive
 (`.locallibrary/artwork/`, the 240×240 JPEG, named by its hash), so `edits replay` sets it again
 after rekordbox exports. `art auto` given

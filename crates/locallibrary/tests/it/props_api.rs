@@ -696,7 +696,7 @@ impl UndoMachine {
                 api::undo_apply(&named, &Ctx::silent()).unwrap()
             }
         };
-        assert_eq!(put_back.id, id, "the backup the plan named");
+        assert_eq!(put_back.backup.id, id, "the backup the plan named");
         assert_eq!(library(&self.root), expected, "undo put back the library before the change");
         match force {
             true => {

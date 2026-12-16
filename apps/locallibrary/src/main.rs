@@ -275,9 +275,9 @@ locallibrary pull /Volumes/NEW --library Home    # into an existing library")]
     /// it), or go back to before any change it kept
     #[command(after_help = UNDO_HELP, after_long_help = UNDO_LONG_HELP)]
     Undo {
-        /// A change's id from --list (back to before it, taking back the changes since), or a
-        /// library's name or a drive's mount path, name or id prefix (its last change) [default:
-        /// the only mounted drive with something to undo]
+        /// A change's id from --list, or as much of it as no other shares (back to before it,
+        /// taking back the changes since), or a library's name or a drive's mount path, name or id
+        /// prefix (its last change) [default: the only mounted drive with something to undo]
         #[arg(value_name = "ID|DRIVE")]
         drive: Option<String>,
         /// With an ID: the drive it's on, when it isn't found by itself or another holds it too (a
@@ -962,7 +962,7 @@ ID`) puts them back (the last 5 embeds are kept).")]
     },
     /// Put back the files `art embed` changed, as they were (the latest embed, or --from)
     Unembed {
-        /// Which embed, by its id (`undo --list` lists them)
+        /// Which embed, by its id or a unique prefix of it (`undo --list` lists them)
         #[arg(long, value_name = "ID")]
         from: Option<String>,
         /// Show what would be put back without changing anything
@@ -1288,10 +1288,13 @@ fn error_kind(e: &anyhow::Error) -> &'static str {
         return "usage";
     }
     if let Some(e) = e.chain().find_map(|c| c.downcast_ref::<locallibrary::Error>()) {
-        // Which drive or library was meant, and text that can't be read (a filter, a sort order),
+        // Which drive, change or library was meant, and text that can't be read (a filter, a sort order),
         // are the command line's to fix.
         use locallibrary::error::Reason;
-        let usage = matches!(e.reason(), Some(Reason::ChooseDrive | Reason::ChooseLibrary | Reason::Syntax));
+        let usage = matches!(
+            e.reason(),
+            Some(Reason::ChooseDrive | Reason::ChooseChange | Reason::ChooseLibrary | Reason::Syntax)
+        );
         return if usage { "usage" } else { e.code() };
     }
     if e.chain().any(|c| c.is::<std::io::Error>()) { "io" } else { "invalid" }

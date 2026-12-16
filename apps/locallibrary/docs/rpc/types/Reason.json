@@ -147,6 +147,11 @@
     },
     {
       "type": "string",
+      "const": "choose_change",
+      "description": "Several kept changes start with the id given: give more of it (`fields.changes`)."
+    },
+    {
+      "type": "string",
       "const": "unknown_library",
       "description": "No library has that name (`fields.library`): start one, or name another."
     },

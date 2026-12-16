@@ -81,8 +81,8 @@ fn source_kind(s: &RestoreSource) -> &'static str {
     }
 }
 
-/// `undo [ID|DRIVE]`: a change by its id (a drive's, or art embedded on this computer), else a
-/// drive's or library's last change. `on`: the drive the change is looked for on. Only an id on
+/// `undo [ID|DRIVE]`: a change by its id or a unique prefix of it (a drive's, or art embedded on
+/// this computer), else a drive's or library's last change. `on`: the drive the change is looked for on. Only an id on
 /// no drive needs the store: one that can't be read is in no drive's way.
 pub fn undo_given(
     given: Option<String>,
@@ -101,11 +101,15 @@ pub fn undo_given(
     }
     let (embeds, warnings) =
         readable_store(store).as_ref().map(locallibrary::artwork::readable_embeds).unwrap_or_default();
-    if embeds.iter().any(|e| e.id == id) {
-        if force {
-            bail!("--force is for a drive's change: art put back leaves files changed since as they are");
+    match api::change_named(&embeds, &id)? {
+        Some(c) if !c.art => {
+            return undo(api::UndoRequest { drive: None, backup: Some(c.id), force }, dry_run, out, ctx);
         }
-        return unembed(api::UnembedRequest { backup: Some(id) }, store, dry_run, out, ctx);
+        Some(_) if force => {
+            bail!("--force is for a drive's change: art put back leaves files changed since as they are")
+        }
+        Some(c) => return unembed(api::UnembedRequest { backup: Some(c.id) }, store, dry_run, out, ctx),
+        None => {}
     }
     warnings.iter().for_each(warn);
     undo(api::UndoRequest { drive: Some(id), backup: None, force }, dry_run, out, ctx)
@@ -167,7 +171,16 @@ pub fn undo(req: api::UndoRequest, dry_run: bool, out: Output, ctx: &Ctx<'_>) ->
         return Ok(out.not_applied(&plan, o));
     }
     let b = plan.apply(None, ctx)?;
-    Ok(out.applied(&plan, &b, Outcome::Applied, || output::ok(format!("put back backup {} ({})", b.id, b.reason))))
+    Ok(out.applied(&plan, &b, Outcome::Applied, || {
+        output::ok(format!("put back backup {} ({})", b.backup.id, b.backup.reason));
+        // The drive named again: one at a path of its own isn't found by the id alone.
+        let root = plan.root.display().to_string();
+        let on = if req.drive.is_some() { vec!["--drive", root.as_str()] } else { Vec::new() };
+        if let Some(redo) = &b.redo {
+            let args: Vec<&str> = ["undo", redo.as_str()].into_iter().chain(on).collect();
+            output::hint(format!("{} redoes this", locallibrary::command_line::locallibrary(&args)));
+        }
+    }))
 }
 
 fn render_undo(p: &api::UndoPlan) {
@@ -232,10 +245,16 @@ pub fn undo_list(l: &api::UndoList) {
     }
     for c in &l.changes {
         let (created, what, about) = match c {
-            api::KeptChange::Drive { drive, backup, journal, next, .. } => {
+            api::KeptChange::Drive { drive, backup, journal, next, force, .. } => {
                 let next = if *next { " <- undo" } else { "" };
                 let edits = if *journal > 0 { format!(", {journal} recorded edit(s)") } else { String::new() };
-                let about = format!("{drive}: {}{edits}{next}", crate::drive_cmd::backup_files(backup));
+                let mut about = format!("{drive}: {}{edits}{next}", crate::drive_cmd::backup_files(backup));
+                if let Some(of) = &backup.undoes {
+                    about.push_str(&format!(" <- redoes the undo of {of}"));
+                }
+                if let Some(why) = force {
+                    about.push_str(&format!(" (needs --force: {why})"));
+                }
                 (backup.created, backup.reason.clone(), about)
             }
             api::KeptChange::Art(e) => {

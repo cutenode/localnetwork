@@ -32,8 +32,8 @@ pub struct UndoRequest {
     /// backups].
     #[serde(default)]
     pub drive: Option<String>,
-    /// Go back to before this change, by its id in [`undo_list`], taking back every later one on
-    /// its drive too [default: the last change].
+    /// Go back to before this change, by its id in [`undo_list`] or a unique prefix of it, taking
+    /// back every later one on its drive too [default: the last change].
     #[serde(default)]
     pub backup: Option<String>,
     /// Put it back even if the drive changed since its change, a backup made since is gone, or its
@@ -132,9 +132,14 @@ fn same_file(from: &std::path::Path, recorded: Option<Hash>, now: &std::path::Pa
 /// What undoing would change: putting back the backup [`backup::choose`] picks, or going back to
 /// before `backup`'s change.
 pub fn undo_plan(req: &UndoRequest) -> Result<Planned<UndoPlan, bool>> {
-    let d = undo_drive(req.drive.as_deref(), req.backup.as_deref())?;
-    let whole = req.backup.is_some();
-    let back = backup::back(&d, req.backup.as_deref(), whole, req.force)?;
+    let id = req
+        .backup
+        .as_deref()
+        .map(|given| super::change_ids::drive_change_id(req.drive.as_deref(), given))
+        .transpose()?;
+    let d = undo_drive(req.drive.as_deref(), id.as_deref())?;
+    let whole = id.is_some();
+    let back = backup::back(&d, id.as_deref(), whole, req.force)?;
     let missing_audio = backup::missing_audio(&d, &back)?;
     let unbacked_audio = backup::unbacked_audio(&d, &back)?;
     let backup::Back { info, later, files: kept, removed, gone } = back;
@@ -255,16 +260,27 @@ pub fn undo_plan(req: &UndoRequest) -> Result<Planned<UndoPlan, bool>> {
 impl Operation for UndoPlan {
     /// Forced (see [`UndoRequest::force`]).
     type Request = bool;
-    type Report = BackupInfo;
+    type Report = Undone;
 
-    fn apply(planned: &Planned<Self, bool>, _: Option<&Store>, ctx: &Ctx<'_>) -> Result<BackupInfo> {
+    fn apply(planned: &Planned<Self, bool>, _: Option<&Store>, ctx: &Ctx<'_>) -> Result<Undone> {
         let id = Some(planned.plan.backup.id.as_str());
-        backup::put_back(&mut planned.drive(0)?, id, planned.plan.whole, *planned.request(), ctx)
+        let (backup, redo) = backup::put_back(&mut planned.drive(0)?, id, planned.plan.whole, *planned.request(), ctx)?;
+        Ok(Undone { backup, redo })
     }
 }
 
+/// What an undo did.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct Undone {
+    /// The backup put back.
+    #[serde(flatten)]
+    pub backup: BackupInfo,
+    /// The id `undo ID` takes to redo it: the backup it took first of what it replaced.
+    pub redo: Option<String>,
+}
+
 /// Plan and undo in one go, for callers that don't confirm (see [`undo_plan`]).
-pub fn undo_apply(req: &UndoRequest, ctx: &Ctx<'_>) -> Result<BackupInfo> {
+pub fn undo_apply(req: &UndoRequest, ctx: &Ctx<'_>) -> Result<Undone> {
     undo_plan(req)?.apply(None, ctx)
 }
 
@@ -300,6 +316,9 @@ pub enum KeptChange {
         journal: usize,
         /// It's the one `undo` takes back.
         next: bool,
+        /// Why `undo ID` on it needs `--force`, in a few words, if it does.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        force: Option<&'static str>,
     },
     /// Art embedded in audio files on this computer, with the files as they were kept in the
     /// store.
@@ -326,13 +345,15 @@ pub fn undo_list(store: Option<&Store>, req: &UndoListRequest) -> Result<UndoLis
         // A drive's own order is its count of changes, as the computers it's been at have their
         // own clocks: each goes no higher than the one after it.
         let mut at = chrono::DateTime::<chrono::Utc>::MAX_UTC;
-        for backup in backup::list(&d)? {
+        let backups = backup::list(&d)?;
+        let forced = backup::needs_force(&d, &backups)?;
+        for (backup, force) in backups.into_iter().zip(forced) {
             at = at.min(backup.created);
             let journal = journal::taken_off(&d, &backup).map(|j| j.len()).unwrap_or(0);
             let next = next.as_deref() == Some(backup.id.as_str());
             let drive = d.name();
             let root = d.root().into();
-            changes.push((at, KeptChange::Drive { drive, root, backup: Box::new(backup), journal, next }));
+            changes.push((at, KeptChange::Drive { drive, root, backup: Box::new(backup), journal, next, force }));
         }
     }
     let (embeds, warnings) = match (req.drive.is_none(), store) {

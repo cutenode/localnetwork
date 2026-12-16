@@ -100,7 +100,7 @@ fn taking_art_back_out_skips_the_files_gone_since() {
 }
 
 /// A tenth of a second of silence, as a WAV file.
-fn silent_wav() -> Vec<u8> {
+pub(crate) fn silent_wav() -> Vec<u8> {
     let samples = [0u8; 8820];
     let mut wav = b"RIFF".to_vec();
     wav.extend((36 + samples.len() as u32).to_le_bytes());

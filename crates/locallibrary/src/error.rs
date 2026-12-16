@@ -179,6 +179,8 @@ pub enum Reason {
     ChooseLibrary,
     /// Several drives could be meant: name one (`fields.drives`).
     ChooseDrive,
+    /// Several kept changes start with the id given: give more of it (`fields.changes`).
+    ChooseChange,
     /// No library has that name (`fields.library`): start one, or name another.
     UnknownLibrary,
     /// It needs the store, and there's none (or it isn't given).

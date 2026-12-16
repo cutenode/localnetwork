@@ -75,7 +75,7 @@ fn drives_are_listed_and_their_backups_put_back() {
     assert_eq!(changes.len(), 1);
     let id = changes[0].id().to_string();
     let req = api::UndoRequest { drive: Some("Main".into()), backup: Some(id.clone()), force: false };
-    assert_eq!(api::undo_apply(&req, &Ctx::silent()).unwrap().id, id);
+    assert_eq!(api::undo_apply(&req, &Ctx::silent()).unwrap().backup.id, id);
     let playlists = Device::open(&main).unwrap().library().unwrap().playlists;
     assert!(playlists.iter().all(|p| p.name != "Friday"), "the playlist went with the backup");
 }
