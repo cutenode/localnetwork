@@ -23,7 +23,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	if (kept) return kept;
 
 	if (flags.pauseOgCards) return sendToSiteCard(log, path);
-	const props = await unlessOffline(log, () => LIST_CARDS[page].props(app, flags));
+	const props = await unlessOffline(log, () => LIST_CARDS[page].props(app));
 
 	if (!props) return directoryOffline();
 

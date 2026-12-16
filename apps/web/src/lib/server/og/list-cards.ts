@@ -97,7 +97,7 @@ type Services = App.Locals['app'];
 
 /**
  * The list pages with a card, by the name in its address: each page's alt text, and what its card shows, read the way
- * the page reads it with no filter picked.
+ * the page reads it for someone signed out with no filter picked, since one card is kept for everyone.
  */
 export const LIST_CARDS = {
 	charts: {
@@ -115,13 +115,14 @@ export const LIST_CARDS = {
 	},
 	shows: {
 		alt: 'The next shows on Local Network',
-		props: async (app: Services, { spacePages }: Pick<App.Locals['flags'], 'spacePages'>) =>
-			showsCard((await upcomingListings(app, { events: spacePages })).items)
+		// One card for everyone, so it lists what the page shows someone signed out, whoever asked for it first.
+		props: async (app: Services) => {
+			const { spacePages } = await app.flags.evaluate(null);
+
+			return showsCard((await upcomingListings(app, { events: spacePages })).items);
+		}
 	}
-} satisfies Record<
-	string,
-	{ alt: string; props: (app: Services, flags: App.Locals['flags']) => Promise<ListCardProps> }
->;
+} satisfies Record<string, { alt: string; props: (app: Services) => Promise<ListCardProps> }>;
 
 export type ListPage = keyof typeof LIST_CARDS;
 
