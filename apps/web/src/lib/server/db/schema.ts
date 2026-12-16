@@ -434,7 +434,7 @@ export interface PerformerTable {
 	kind: 'act' | 'dj';
 	/** A DJ's; null for an act. */
 	did: string | null;
-	/** The whole record, as JSON. */
+	/** The record, as JSON, without a private event's link token. */
 	record: string;
 	/** Its `formerly`: the URIs that named it before it moved, as a JSON array. */
 	formerly: string;
@@ -459,7 +459,7 @@ export interface VenueTable {
 	locality: string | null;
 	/** Its country code, from its address. */
 	country: string;
-	/** The whole record, as JSON. */
+	/** The record, as JSON, without a private event's link token. */
 	record: string;
 	cid: string;
 	updatedAt: string;
@@ -513,7 +513,7 @@ export interface EventTable {
 	audience: string;
 	/** Null while it's a draft. */
 	publishedAt: string | null;
-	/** The whole record, as JSON. */
+	/** The record, as JSON, without a private event's link token. */
 	record: string;
 	cid: string;
 	updatedAt: string;
@@ -526,7 +526,7 @@ export interface PartyTable {
 	name: string;
 	/** Null while it's a draft. */
 	publishedAt: string | null;
-	/** The whole record, as JSON. */
+	/** The record, as JSON, without a private event's link token. */
 	record: string;
 	cid: string;
 	updatedAt: string;

@@ -43,6 +43,8 @@ export class FakeNetwork {
 	/** Which repos hold each blob, by CID: a PDS refuses a record whose blobs the writer never uploaded. */
 	readonly blobHolders = new Map<string, Set<string>>();
 	failures = new Map<string, { count: number; error: XRPCError }>();
+	/** Spaces whose host is down, so the space reader can't read them. */
+	readonly spacesDown = new Set<string>();
 	/** Called after every public-repo write, the way HappyView's Jetstream consumer hears of it. */
 	onRecord: (event: RecordEvent) => Promise<void> = async () => {};
 

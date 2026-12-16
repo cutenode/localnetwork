@@ -257,11 +257,11 @@ it('names its lineup by handle and act, with set times on the venue clock', asyn
 	// An act that has since left the site, as another app could have written it.
 	const { record } = (await t.events.get(uriOf(rkey)))!;
 	const gone = { performer: performerUri(ROOT, { kind: 'act', skey: '3gone' }) };
-	await t.sharedSpaces.index({
+	await t.net.client(ROOT).putSpaceRecord({
 		space: party,
 		collection: COLLECTION.event,
 		rkey,
-		value: { ...record, lineup: [...(record.lineup ?? []), gone] }
+		record: { ...record, lineup: [...(record.lineup ?? []), gone] }
 	});
 
 	expect((await opened(null, `/party/${key}/${rkey}/winter-opening`)).event?.lineup).toEqual([
@@ -642,6 +642,21 @@ it("keeps an event never confirmed to its party's people, marked, and a past con
 	});
 });
 
+it("says the event can't be read while its party's space is down, and shows it again once it's back", async () => {
+	const rkey = await make();
+	const path = `/party/${key}/${rkey}/winter-opening`;
+	t.net.spacesDown.add(party);
+
+	await expect(opened(STRANGER, path)).rejects.toMatchObject({
+		space: party,
+		status: 503,
+		message: "This space can't be read right now. Try again in a few minutes."
+	});
+
+	t.net.spacesDown.delete(party);
+	expect((await opened(STRANGER, path)).event).toMatchObject({ name: 'Winter Opening' });
+});
+
 describe("the party's upcoming events", () => {
 	it('lists a draft without a venue yet to its people as at no venue', async () => {
 		const rkey = await make({ venue: undefined, timeZone: 'Europe/Berlin', publish: false });
@@ -658,11 +673,11 @@ describe('an event another app wrote', () => {
 		const { record } = (await t.events.get(uriOf(rkey)))!;
 		const { venue: _venue, timeZone: _timeZone, ...bare } = record;
 		const gone = { performer: performerUri(ROOT, { kind: 'unclaimed', rkey: 'abcdefghijklm' }) };
-		await t.sharedSpaces.index({
+		await t.net.client(ROOT).putSpaceRecord({
 			space: party,
 			collection: COLLECTION.event,
 			rkey,
-			value: { ...bare, lineup: [gone] }
+			record: { ...bare, lineup: [gone] }
 		});
 
 		const { event } = await opened(HOST, `/party/${key}/${rkey}/winter-opening`);
