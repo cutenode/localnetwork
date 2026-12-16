@@ -311,6 +311,13 @@ describe("an event's", () => {
 		expect((await card(await get(eventCard, { key, rkey, version }, { core: noBlobs() }))).cacheControl).toBe(PARTIAL);
 	});
 
+	it('draws an event with nobody on its lineup yet', async () => {
+		const rkey = await make();
+		const { version } = await current(eventCard, { key, rkey });
+
+		expect((await card(await get(eventCard, { key, rkey, version }))).cacheControl).toBe(DAILY);
+	});
+
 	it("is a 404 for a private event, a draft, one that isn't there, and while spacePages is off", async () => {
 		const answers = async (flags: Partial<Flags> = {}) =>
 			Promise.all(
