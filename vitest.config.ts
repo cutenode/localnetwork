@@ -1,5 +1,5 @@
 // Tests for the repository's own tooling in tools/, run from the root with `pnpm test:tools`.
-import { coverageConfigDefaults, defineConfig } from 'vitest/config';
+import { defineConfig } from 'vitest/config';
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 
@@ -26,8 +26,6 @@ export default defineConfig({
 		coverage: {
 			provider: 'v8',
 			reporter: ['text', 'json-summary', 'lcov'],
-			// An app's files a tool imports (tools/clips reads the web app's clip encoding) are measured by that app's own run.
-			exclude: [...coverageConfigDefaults.exclude, 'apps/**'],
 			thresholds: {
 				'!tools/oxlint/**': { perFile: true, statements: 100, branches: 100, functions: 100, lines: 100 },
 				// The vendored anti-slop rules unwrap parentheses Oxlint's parser never keeps and guard AST

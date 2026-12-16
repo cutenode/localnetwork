@@ -1,7 +1,7 @@
 import { type DjSet, setName, setPlace } from '#lib/dj.ts';
 import { formatShowDate, placeLabel, pluralize, profileHref, setHref } from '#lib/format.ts';
 import { type PageImage, type PageMeta, SITE_NAME } from '#lib/meta.ts';
-import { CLIP_ENCODE } from '#lib/og/clip-encode.ts';
+import CLIP_ENCODE from '#lib/og/clip-encode.json' with { type: 'json' };
 import { CARD } from '#lib/og/style.ts';
 import { addressOf } from '#lib/places.ts';
 import { bareMbid } from '#lib/supports.ts';
@@ -23,7 +23,7 @@ type MetaInput = Omit<PageMeta, 'url' | 'type' | 'image' | 'video'> & {
 	type?: PageMeta['type'];
 	/** A picture on this site, by its path. The site's card when left out. */
 	image?: Omit<PageImage, 'url'> & { path: string };
-	/** A clip on this site, by its path, encoded as `CLIP_ENCODE` says. */
+	/** A clip on this site, by its path, encoded as `og/clip-encode.json` says. */
 	video?: string;
 };
 

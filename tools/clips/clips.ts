@@ -3,7 +3,10 @@
 // neither tool is in CI or the web image, and stamps.json says what each was made from, so a test finds a clip that a
 // changed capture or encoding left behind. `node tools/clips/cli.ts` (tools/regen/tool-clips.sh) makes them again.
 import { createHash } from 'node:crypto';
-import { CLIP_ENCODE } from '../../apps/web/src/lib/og/clip-encode.ts';
+// How every share clip is encoded, so they all play wherever link previews play video: H.264 High in yuv420p with the
+// index first (`+faststart`, so a player starts before the end arrives), no audio track, at the cards' size, 24 fps,
+// about 1.5 Mbps. JSON, so a tool can read it without the web app's generated tsconfig.
+import CLIP_ENCODE from '../../apps/web/src/lib/og/clip-encode.json' with { type: 'json' };
 
 export const CLIPS_DIR = 'apps/web/src/lib/tools/clips';
 

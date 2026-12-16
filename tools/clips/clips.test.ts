@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { CLIP_ENCODE } from '../../apps/web/src/lib/og/clip-encode.ts';
+import CLIP_ENCODE from '../../apps/web/src/lib/og/clip-encode.json' with { type: 'json' };
 import { aggArgs, CLIPS, CLIPS_DIR, castOf, ffmpegArgs, STAMPS, stampOf } from './clips.ts';
 
 const ROOT = join(import.meta.dirname, '../..');

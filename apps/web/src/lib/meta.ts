@@ -12,7 +12,7 @@ export type PageImage = {
 	height?: number;
 };
 
-/** A clip a link preview plays (an MP4 encoded as `CLIP_ENCODE` says). */
+/** A clip a link preview plays (an MP4 encoded as `og/clip-encode.json` says). */
 export type PageVideo = { url: string; width: number; height: number };
 
 /**
