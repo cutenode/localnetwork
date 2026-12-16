@@ -426,7 +426,7 @@ fn messages_stay_off_the_deck() {
 
     app.toast("word ".repeat(30), Level::Info);
     let buf = drawn(&mut app, 80, 24);
-    let kept = Shell::with_messages(area, 2);
+    let kept = Shell::of(area).with_messages(2);
     assert_eq!((kept.messages.height, kept.footer, kept.body.height), (2, shell.footer, shell.body.height - 2));
     let text = text_of(&buf, kept.messages).join("\n");
     assert!(text.contains("word word"), "{text}");

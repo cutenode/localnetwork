@@ -65,7 +65,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         true => Toasts::None,
         false => toasts(app, shell.footer.width, message),
     };
-    let shell = Shell::with_messages(f.area(), toasts.rows());
+    let shell = shell.with_messages(toasts.rows());
     // Panes register where they are as they're drawn; hidden ones mustn't catch clicks.
     let a = &mut app.areas;
     a.density = shell.density;
