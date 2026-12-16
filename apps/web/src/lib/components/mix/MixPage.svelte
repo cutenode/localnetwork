@@ -32,10 +32,11 @@
 	} = $props();
 </script>
 
+{#snippet share()}<ShareOnBluesky {meta} />{/snippet}
+
 <div class="container-page flex flex-col gap-6 py-10 sm:py-14">
 	<!-- Only a page it can share gets the actions, so a mix with nothing to play or open has no empty row. -->
 	<MixReport {report} title={mix.title} listen={mix.url} {source} actions={isShareable(meta) ? share : undefined}>
-		{#snippet share()}<ShareOnBluesky {meta} />{/snippet}
 		{#snippet details()}
 			{#if mix.set && sets}<LinkedSet linked={mix.set} {sets} />{/if}
 		{/snippet}

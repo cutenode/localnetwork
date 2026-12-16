@@ -162,7 +162,7 @@ it("makes only web addresses clickable, since people write their profiles' links
 });
 
 it('shares the profile on Bluesky, in the row with Follow', async () => {
-	await open(view());
+	await open(view({}));
 
 	await expect.element(shareLink()).toBeVisible();
 	expect(sharedPost()).toBe(`${PAGE_META.title}\n${PAGE_META.url}`);
