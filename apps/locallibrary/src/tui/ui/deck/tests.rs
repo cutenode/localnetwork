@@ -972,3 +972,30 @@ fn a_long_message_covers_none_of_the_deck() {
     assert_eq!(theirs, vec![h as usize - 4, h as usize - 3], "{s}");
     assert!(rows[h as usize - 3].contains("end"), "{s}");
 }
+
+/// Where the deck has only just room for its tall head and panels (34 rows), the rows a long
+/// message takes drop it a tier while the message shows: at 120x40 it stays tall, at 120x37 the
+/// head goes to three rows and "mixes into" goes, coming back with the message gone. Either way the
+/// deck above the message is drawn as a deck of that height is, so no message row covers a row of it.
+#[test]
+fn a_long_message_takes_its_rows_from_the_deck() {
+    let (mut app, _dir) = on_deck();
+    app.deck_layout = true;
+    let said = format!("{} end", "word ".repeat(30));
+    for (h, tall) in [(40, true), (37, false)] {
+        app.toast(said.clone(), crate::tui::app::Level::Error);
+        let s = screen(&mut app, 120, h);
+        let head = app.areas.deck_head.height;
+        let rows: Vec<&str> = s.lines().collect();
+        let theirs: Vec<usize> = (0..rows.len()).filter(|&i| rows[i].contains("word")).collect();
+        let at = h as usize - 2 - theirs.len();
+        assert_eq!(theirs, (at..h as usize - 2).collect::<Vec<_>>(), "{h}: just above the footer\n{s}");
+        assert_eq!(theirs.len(), 2, "{h}\n{s}");
+        assert_eq!((head, s.contains("mixes into")), if tall { (8, true) } else { (3, false) }, "{h}\n{s}");
+        app.toast = None;
+        let small = screen(&mut app, 120, h - theirs.len() as u16);
+        assert_eq!(rows[1..at], small.lines().collect::<Vec<_>>()[1..at], "{h}: the deck's rows\n{s}\n{small}");
+        let quiet = screen(&mut app, 120, h);
+        assert_eq!((app.areas.deck_head.height, quiet.contains("mixes into")), (8, true), "{h}\n{quiet}");
+    }
+}
