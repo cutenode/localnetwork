@@ -1,5 +1,6 @@
 import { XRPCError } from '@atproto/api';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { composeIntentUrl, isShareable, shareText } from '#lib/bluesky-share.ts';
 import { CALENDAR_RSVP, COLLECTION } from '#lib/nsid.ts';
 import { parseSpaceRecordUri, parseSpaceUri } from '#lib/server/atproto/spaces.ts';
 import { performerUri } from '#lib/server/performer-uri.ts';
@@ -206,6 +207,27 @@ it('opens a private event only from its link, uncached, and hands its people the
 	expect(await opened(HOST, path)).toMatchObject({ link: `https://localnetwork.test${path}?t=${linkToken}` });
 	// Door staff open it as its people do, but don't run its events, so they aren't handed the link to pass on.
 	expect(await opened(DOOR, path)).toMatchObject({ status: 'private', link: null });
+});
+
+it("shares only the event's own address, never a token the visit carried", async () => {
+	const shared = ({ meta }: { meta: PageServerData['meta'] }) =>
+		new URL(composeIntentUrl(shareText(meta))).searchParams.get('text');
+
+	const hidden = await make({ audience: 'private' });
+	const { linkToken } = (await t.events.get(uriOf(hidden)))!.record;
+	const path = `/party/${key}/${hidden}/winter-opening`;
+	const opener = await opened(null, `${path}?t=${linkToken}`);
+
+	// A private event isn't shareable at all; even if it were, the post would name the page without its token.
+	expect(isShareable(opener.meta)).toBe(false);
+	expect(shared({ meta: { ...opener.meta, noindex: false } })).toBe(`Winter Opening\nhttps://localnetwork.test${path}`);
+	expect(shared(await opened(HOST, `${path}?t=${linkToken}`))).not.toContain(linkToken);
+
+	const open = await make();
+	const visit = await opened(null, `/party/${key}/${open}/winter-opening?t=stray`);
+
+	expect(isShareable(visit.meta)).toBe(true);
+	expect(shared(visit)).toBe(`Winter Opening\nhttps://localnetwork.test/party/${key}/${open}/winter-opening`);
 });
 
 it("keeps a draft to the party's people and staff, and opens its editor for those who run its events", async () => {

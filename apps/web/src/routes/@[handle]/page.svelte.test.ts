@@ -6,6 +6,7 @@ import { NEON, neonPlaying, neonProfile as view } from '#lib/testing/profiles.ts
 import type { FollowState, ProfileView, Viewer } from '#lib/types.ts';
 import Page from './+page.svelte';
 import { PAGE_META } from '#lib/testing/page-meta.ts';
+import { sharedPost, shareLink } from '#lib/testing/share.ts';
 import { ADDRESS } from '#lib/places.ts';
 
 const withMixes = view({
@@ -158,6 +159,14 @@ it("makes only web addresses clickable, since people write their profiles' links
 	await expect.element(page.getByRole('link', { name: 'Bandcamp' })).toHaveAttribute('href', 'https://neon.example/');
 	await expect.element(page.getByText('Trap')).toBeInTheDocument();
 	expect(document.querySelectorAll('a[href^="javascript:"]')).toHaveLength(0);
+});
+
+it('shares the profile on Bluesky, in the row with Follow', async () => {
+	await open(view());
+
+	await expect.element(shareLink()).toBeVisible();
+	expect(sharedPost()).toBe(`${PAGE_META.title}\n${PAGE_META.url}`);
+	expect(document.getElementById('follow')?.contains(shareLink().element())).toBe(true);
 });
 
 it("gives an account without a profile its name and a line saying it hasn't set one up", async () => {

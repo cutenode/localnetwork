@@ -7,11 +7,13 @@
 	import Cover from '#lib/cover/Cover.svelte';
 	import { defaultCover, groundOf, INK } from '#lib/cover/render.ts';
 	import { asShowDate, nightLabel } from '#lib/format.ts';
+	import type { PageMeta } from '#lib/meta.ts';
 	import { EVENT_STATUS, showHours, venueClock, venueDay } from '#lib/shows.ts';
 	import { spacePagePath } from '#lib/space-paths.ts';
 	import { webHref } from '#lib/web-url.ts';
 	import FormMessage from './FormMessage.svelte';
 	import RsvpButtons from './RsvpButtons.svelte';
+	import ShareOnBluesky from './ShareOnBluesky.svelte';
 	import VenuePicker from './VenuePicker.svelte';
 	import EditMode from './edit/EditMode.svelte';
 	import InlineText from './edit/InlineText.svelte';
@@ -24,13 +26,15 @@
 	 * save that would move them onto another clock comes back asking whether to keep them as entered or at the same
 	 * moments (`view.choice`). An event being made has no `event` yet and draws every field empty. Its people with
 	 * events.manage also get, outside edit mode, a private event's `link` to share or reset, and a way to cancel it. While
-	 * it takes answers (`rsvp`), everyone gets Going and Interested beside its tickets.
+	 * it takes answers (`rsvp`), everyone gets Going and Interested beside its tickets. A public one's `meta` gives it Share
+	 * on Bluesky.
 	 */
 	let {
 		event = null,
 		party,
 		link = null,
 		rsvp = null,
+		meta,
 		timeZone = 'UTC',
 		timeZones = [],
 		...edit
@@ -42,6 +46,8 @@
 		link?: string | null;
 		/** Its Going and Interested, while it takes answers. */
 		rsvp?: RsvpState | null;
+		/** The page's metadata, which Share on Bluesky posts; an event being made has none. */
+		meta?: PageMeta;
 		/** The time zone an event being made starts on, until it has a venue. */
 		timeZone?: string;
 		/** The time zones a draft without a venue can be on, sent while editing. */
@@ -161,13 +167,14 @@
 								{#each [event.venue && (event.venue.locality ?? event.venue.country), event.startsAt && showHours({ startsAt: event.startsAt, endsAt: event.endsAt }), event.startsAt && !event.venue && clock].filter(Boolean) as part, index (index)}{#if index}{', '}{/if}<span>{part}</span>{/each}
 							</p>
 						</div>
-						{#snippet tickets()}
+						{#snippet actions()}
 							{#if event?.tickets && !isCancelled}<a class="btn-primary self-start sm:self-auto" href={webHref(event.tickets)} rel="noopener noreferrer nofollow" target="_blank">Tickets<ExternalLink aria-hidden="true" class="size-4" /></a>{/if}
+							<ShareOnBluesky {meta} class="self-start sm:self-auto" />
 						{/snippet}
 						{#if rsvp}
-							<RsvpButtons {rsvp} loginHref={viewer ? undefined : `/login?next=${encodeURIComponent(`${path}#rsvp`)}`} did={viewer?.did} next={path} refused={answered} enhance={send}>{@render tickets()}</RsvpButtons>
+							<RsvpButtons {rsvp} loginHref={viewer ? undefined : `/login?next=${encodeURIComponent(`${path}#rsvp`)}`} did={viewer?.did} next={path} refused={answered} enhance={send}>{@render actions()}</RsvpButtons>
 						{:else}
-							{@render tickets()}
+							{@render actions()}
 						{/if}
 					</div>
 				{/if}
