@@ -56,9 +56,9 @@ fn replaced(req: &PublishSet) -> Option<String> {
 /// for `duration_secs`.
 pub(crate) fn record(blob: Value, duration_secs: u64, now: DateTime<Utc>) -> Value {
     let created = now.to_rfc3339_opts(SecondsFormat::Millis, true);
-    let mut r = json!({ "$type": RECORDING, "audio": blob, "createdAt": created });
+    let mut r = json!({ "$type": RECORDING, "audioBlob": blob, "createdAt": created });
     if duration_secs >= 1 {
-        r["durationSeconds"] = duration_secs.into();
+        r["duration"] = duration_secs.into();
     }
     r
 }

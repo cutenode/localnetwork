@@ -704,7 +704,7 @@ fn prop_a_recordings_file_is_a_blob_the_lexicon_takes(tc: hegel::TestCase) {
         "link" => blob["ref"]["$link"] = "not a cid".into(),
         _ => {}
     }
-    let record = serde_json::json!({ "$type": RECORDING, "audio": blob, "createdAt": "2026-10-04T09:30:00.000Z" });
+    let record = serde_json::json!({ "$type": RECORDING, "audioBlob": blob, "createdAt": "2026-10-04T09:30:00.000Z" });
     let err = validate(RECORDING, &record).err().map(|e| e.to_string());
     let want = if !broken.is_empty() || mime.is_empty() {
         Some("isn't a blob")
