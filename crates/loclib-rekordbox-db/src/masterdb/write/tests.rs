@@ -619,7 +619,7 @@ fn cloud_library_sync_in_the_database_refuses() {
         ("agent count", agent("(ID, int_1, text_1) VALUES ('djmdSongTagList', 2, '[]')")),
         ("agent text 0", agent("(ID, str_1, text_1) VALUES ('djmdSongTagList', 0, '[]')")),
         ("agent no value", agent("(ID) VALUES ('djmdSongTagList')")),
-        ("last count", "INSERT INTO agentRegistry (registry_id, int_1) VALUES ('lastUpdateCount', 7)"),
+        ("last count", "INSERT INTO agentRegistry (registry_id, int_1) VALUES ('lastUpdateCount', 7)".to_string()),
         (
             "last synced",
             "INSERT INTO agentRegistry (registry_id, str_1) VALUES ('lastSyncTime', '2026-11-01')".to_string(),
