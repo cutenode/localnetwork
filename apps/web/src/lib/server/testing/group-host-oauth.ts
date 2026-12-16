@@ -1,5 +1,6 @@
 import { SpacePermission } from '@atproto/oauth-scopes';
 import { z } from 'zod';
+import { hostServiceDid } from '../atproto/oauth';
 
 /** What the authorization server reads of the host it runs on. */
 export interface GroupDirectory {
@@ -44,7 +45,7 @@ export class FakeGroupAuthorization {
 
 	/** The host's service DID, which group-host takes from its address. */
 	get serviceDid(): string {
-		return `did:web:${new URL(this.host.url).host.replace(':', '%3A')}`;
+		return hostServiceDid(new URL(this.host.url));
 	}
 
 	/** Approves the pending `requestUri` for `group` as `member`, as the console does: where the browser goes next. */
