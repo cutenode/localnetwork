@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseShow, showDate } from './show';
+import { ADDRESS } from '#lib/places.ts';
 
 function form(entries: Record<string, string>): FormData {
 	const data = new FormData();
@@ -63,7 +64,7 @@ describe('parseShow', () => {
 		expect(parseShow(form({ title: 'Night', date: '2026-12-12' })).date).toBe('2026-12-12T20:00:00.000Z');
 	});
 
-	it("keeps the venue's city, with coordinates only when a place was picked", () => {
+	it("keeps the venue's city as an address, and none of the coordinates the picker posts", () => {
 		const place = {
 			title: 'Night',
 			city: 'Berlin',
@@ -74,13 +75,16 @@ describe('parseShow', () => {
 		};
 
 		expect(parseShow(form(place)).location).toEqual({
-			city: 'Berlin',
+			$type: ADDRESS,
+			locality: 'Berlin',
 			region: 'Berlin',
-			country: 'DE',
-			latE6: 52_520_000,
-			lngE6: 13_405_000
+			country: 'DE'
 		});
-		expect(parseShow(form({ ...place, region: '', latE6: '' })).location).toEqual({ city: 'Berlin', country: 'DE' });
+		expect(parseShow(form({ ...place, region: '' })).location).toEqual({
+			$type: ADDRESS,
+			locality: 'Berlin',
+			country: 'DE'
+		});
 		expect(parseShow(form({ title: 'Night', city: '', country: 'DE' })).location).toBeUndefined();
 		expect(() => parseShow(form({ title: 'Night', city: 'Berlin', country: 'Germany' }))).toThrow(/two-letter/);
 	});

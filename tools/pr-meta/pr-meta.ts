@@ -19,7 +19,7 @@
 // turns into rows.
 
 /** Linear's closing and non-closing magic words (https://linear.app/docs/github#magic-words). */
-export const MAGIC_WORDS = [
+const MAGIC_WORDS = [
 	'close',
 	'closes',
 	'closed',
@@ -209,7 +209,7 @@ const issueLine = new RegExp(`^(?:(?:${words})\\s+(?:loc-\\d+|#\\d+)[.,;]?\\s*)+
 const issueRef = new RegExp(`(${words})\\s+(loc-\\d+|#\\d+)`, 'giu');
 
 /** `name`'s link to its file on main, so a reader can open the diagram from the table. */
-const linked = (name: string) => `[\`${name}\`](https://github.com/cutenode/localnetwork/blob/main/${name})`;
+export const linked = (name: string) => `[\`${name}\`](https://github.com/cutenode/localnetwork/blob/main/${name})`;
 
 /** The rows a loose line becomes: none for a line that isn't one, or doesn't parse. */
 function rowsOf(line: string): Row[] {

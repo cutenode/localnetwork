@@ -1,12 +1,13 @@
 name: PR issue
 
 # Fails a pull request that doesn't say which issue it's for, so the work is linked to it
-# (.github/CONTRIBUTING.md, "Issues and planning"). It passes on a `bnb/loc-123-...` branch, on
-# one of Linear's magic words before `LOC-123` in the description (`Fixes LOC-123`, `Part of
-# LOC-123`), or when GitHub links the pull request to an issue it closes (`Fixes #123`), which it
-# does only for a pull request into the default branch. It reads only the event and GitHub's API,
-# never the code, so it has no files to filter and no changes job, and it runs again on each edit,
-# which is why it isn't in ci.yml. The ruleset requires its passed check, so it runs on merge queue
+# (.github/CONTRIBUTING.md, "Issues and planning"). It passes on a branch named with `loc-123`
+# (`bnb/loc-123-...`), on one of Linear's magic words before `LOC-123` in the description
+# (`Fixes LOC-123`, `Part of LOC-123`), both read by tools/pr-meta as Linear reads them, or when
+# GitHub links the pull request to an issue it closes (`Fixes #123`), which it does only for a pull
+# request into the default branch. It runs main's tools/pr-meta, never the pull request's code, so
+# it has no files to filter and no changes job, and it runs again on each edit, which is why it
+# isn't in ci.yml. Its finished runs also start the table's enrichment (pr-meta.yml). The ruleset requires its passed check, so it runs on merge queue
 # groups too, where it passes at once: each pull request in a group passed.
 on:
   pull_request:
@@ -30,11 +31,23 @@ jobs:
     if: github.event_name == 'pull_request' && github.event.pull_request.user.type != 'Bot'
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # To read which issues GitHub says the pull request closes.
     permissions:
+      contents: read
+      # To read which issues GitHub says the pull request closes.
       pull-requests: read
       issues: read
     steps:
+      # Only tools/pr-meta and the files above it, from the default branch.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: tools/pr-meta
+          persist-credentials: false
+      # No cache and no install: the tool needs only Node.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
       - env:
           BODY: ${{ github.event.pull_request.body }}
           BRANCH: ${{ github.event.pull_request.head.ref }}
@@ -48,17 +61,7 @@ jobs:
               }
             }
         run: |
-          shopt -s nocasematch
-          # The template's hints are HTML comments, and their example references would count.
-          body=$(perl -0pe 's/<!--.*?-->//gs' <<< "$BODY")
-          # Linear's magic words, so this passes what Linear's GitHub integration links
-          # (https://linear.app/docs/github#magic-words): its closing words, and its non-closing
-          # ones, which link without closing. Its relation words ("related to") don't count.
-          words='close|closes|closed|closing|fix|fixes|fixed|fixing|resolve|resolves|resolved|resolving'
-          words+='|complete|completes|completed|completing|implement|implements|implemented|implementing'
-          words+='|linear issue|ref|refs|references|part of|contributes to|toward|towards'
-          linear="(^|[^[:alnum:]_])($words)[[:space:]]+loc-[0-9]+"
-          if [[ $BRANCH =~ ^bnb/loc-[0-9]+- || $body =~ $linear ]]; then
+          if node tools/pr-meta/cli.ts issue; then
             exit 0
           fi
           # A GitHub issue: GitHub's own reading of its closing keywords (Fixes #123), which only

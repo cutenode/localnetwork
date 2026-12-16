@@ -1,14 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CALENDAR_EVENT, COLLECTION } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 import { EVENT_STATUS } from '#lib/shows.ts';
-import type { Viewer } from '#lib/types.ts';
+import type { Address, Viewer } from '#lib/types.ts';
 import { validateRecord } from '../atproto/lexicons';
 import { parseSpaceUri } from '../atproto/spaces';
 import { ForbiddenError, NotFoundError, UserError } from '../core';
 import { performerUri } from '../performer-uri';
 import { attributionsIn } from '../testing/attributions';
 import { createTestServices, PUBLIC_URL, ROOT } from '../testing/core';
-import { givePoint } from '../testing/performers';
+import { BERLIN, givePoint } from '../testing/performers';
 import { calendarCopy, type EventInput, ZoneChangeError } from './events';
 import { STALE_PAGE } from './shared-spaces';
 import type { VenueView } from './venues';
@@ -239,14 +240,12 @@ describe('EventService', () => {
 	});
 
 	describe('time zones', () => {
-		const BERLIN = { city: 'Berlin', country: 'DE', latE6: 52_520_000, lngE6: 13_405_000 };
-
-		const NEW_YORK = { city: 'New York', country: 'US', latE6: 40_712_800, lngE6: -74_006_000 };
+		const NEW_YORK = { $type: ADDRESS, locality: 'New York', country: 'US' } satisfies Address;
 
 		const night = { date: '2026-12-05', start: '23:00', end: '06:00' };
 
 		/** A published party, with `location` as its area. */
-		const partyIn = (location: { city: string; country: string; latE6?: number; lngE6?: number }) =>
+		const partyIn = (location: Address) =>
 			t.parties.start(host, { basics: { name: 'Elsewhere', location }, avatar: 'keep', publish: true });
 
 		it("keeps a venue-less draft's times on its party's area, else its creator's, else UTC", async () => {
@@ -258,25 +257,25 @@ describe('EventService', () => {
 			});
 
 			await givePoint(t, BERLIN);
-			await givePoint(t, NEW_YORK);
-			const berlin = await partyIn({ city: 'Berlin', country: 'DE' });
+			await givePoint(t, NEW_YORK, { latE6: 40_712_800, lngE6: -74_006_000 });
+			const berlin = await partyIn(BERLIN);
 			const inBerlin = await t.events.create(host, berlin, { ...bare, ...night });
 			expect(
 				t.net.spaceRecords.get(`${berlin}|${ROOT}|${COLLECTION.event}|${inBerlin.split('/').at(-1)}`)?.value
 			).toMatchObject({ startsAt: '2026-12-05T23:00:00+01:00', timeZone: 'Europe/Berlin' });
 
-			// A city with no point gives no zone, whatever coordinates the party keeps, so the creator's profile's does.
+			// A city with no point gives no zone, so the creator's profile's does.
 			await t.net.client(HOST).putRecord({
 				collection: COLLECTION.profile,
 				rkey: 'self',
 				record: {
 					$type: COLLECTION.profile,
-					basics: { name: 'Host', location: { city: 'New York', country: 'US' } },
+					basics: { name: 'Host', location: NEW_YORK },
 					createdAt: '2026-10-30T00:00:00.000Z',
 					updatedAt: '2026-10-30T00:00:00.000Z'
 				}
 			});
-			const typed = await partyIn({ ...BERLIN, city: 'Leipzig' });
+			const typed = await partyIn({ ...BERLIN, locality: 'Leipzig' });
 			const inNewYork = await t.events.create(host, typed, { ...bare, ...night });
 			expect(
 				t.net.spaceRecords.get(`${typed}|${ROOT}|${COLLECTION.event}|${inNewYork.split('/').at(-1)}`)?.value

@@ -9,6 +9,7 @@
 	import StatusPill from '#lib/components/StatusPill.svelte';
 	import { type BookingAction, bookingActions, bookingGroup, datePassed, isBookedSide } from '#lib/bookings.page-only.ts';
 	import { accountLabel, formatDateTime, formatShowDate, nightLabel } from '#lib/format.ts';
+	import { addressOf } from '#lib/places.ts';
 	import { resolved } from '#lib/resolved.svelte.ts';
 	import { BOOKING_STATUSES, FEE_TIERS, labelFor, SET_TYPES } from '#lib/taxonomy/options.ts';
 	import Card from '#lib/ui/Card.svelte';
@@ -35,7 +36,7 @@
 	const details = $derived(
 		[
 			['Date', show?.date ? formatShowDate(show.date, true) : null],
-			['Venue', [show?.venue, show?.location?.city].filter(Boolean).join(', ')],
+			['Venue', [show?.venue, addressOf(show?.location)?.locality].filter(Boolean).join(', ')],
 			['Capacity', show?.capacity?.toLocaleString('en')],
 			['Budget', budget],
 			['Set', set]

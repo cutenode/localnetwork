@@ -3,6 +3,7 @@ import sharp from 'sharp';
 import { asShowDate, nightLabel } from '#lib/format.ts';
 import type { PerformerCardProps } from '#lib/og/cards/PerformerCard.svelte';
 import { ink, SCALE } from '#lib/og/style.ts';
+import { addressOf } from '#lib/places.ts';
 import { isCancelled } from '#lib/shows.ts';
 import { LINK_KINDS, labelFor } from '#lib/taxonomy/options.ts';
 import type { ShowView } from '#lib/types.ts';
@@ -105,7 +106,7 @@ export const performerCard = (
 ): PerformerCardProps => ({
 	name,
 	kind,
-	city: basics.location?.city ?? '',
+	city: addressOf(basics.location)?.locality ?? '',
 	tags: (performer.genres ?? []).slice(0, 4),
 	avatar
 });

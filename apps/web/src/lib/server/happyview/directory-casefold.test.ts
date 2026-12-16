@@ -29,7 +29,7 @@ async function ingest(hv: FakeHappyView, did: string, collection: string, rkey: 
 /** Delivers `did`'s profile as a DJ named `name` in `city`, and the root's listing of it. */
 async function listDj(hv: FakeHappyView, did: string, name: string, city = 'Berlin', country = 'DE') {
 	await ingest(hv, did, COLLECTION.profile, 'self', {
-		basics: { name, location: { city, country } },
+		basics: { name, location: { $type: 'community.lexicon.location.address', locality: city, country } },
 		performer: {},
 		createdAt: '2026-01-01T00:00:00.000Z',
 		updatedAt: '2026-01-01T00:00:00.000Z'

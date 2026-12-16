@@ -16,7 +16,7 @@ async function confirmedBooking(locals: App.Locals, viewer: Viewer, skey: string
 	const show = booking.events.find((event) => event.kind === 'inquiry' && event.show)?.show;
 
 	if (!show) return null;
-	const point = show.location ? await locals.app.points.pointOf(show.location) : null;
+	const point = await locals.app.points.pointOf(show.location);
 
 	return { performer: booking.thread.performer, values: bookingValues(show, point) };
 }

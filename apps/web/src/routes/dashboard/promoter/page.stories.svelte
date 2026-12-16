@@ -1,13 +1,16 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { phone } from '#lib/testing/viewports.ts';
 	import { INQUIRIES, promoterPage } from './fixtures.ts';
 	import Page from './+page.svelte';
+	import { page } from '$app/state';
 
 	/** Book DJs, the Promoter section's page: search, the matcher, the inquiries the viewer sent and their planned shows. */
 	const { Story } = defineMeta({
 		title: 'Patterns/Dashboard Book DJs',
-		parameters: { sveltekit_experimental: { state: { page: { url: new URL('https://localnetwork.computer/dashboard/promoter') } } } }
+		beforeEach() {
+			page.url = new URL('https://localnetwork.computer/dashboard/promoter');
+		}
 	});
 
 	const loading = new Promise<never>(() => {});

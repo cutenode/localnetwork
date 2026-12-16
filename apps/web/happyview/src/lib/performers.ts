@@ -8,7 +8,8 @@ import type {
 	performer as PerformerSection
 } from 'happyview:lexicons/computer.localnetwork.section.defs';
 import { DJ_LISTING, DJ_PROFILE, list, marks, PROFILE, query, type SqlValue } from './directory';
-import { degreeE6, jsonNumber } from './geo';
+import { degreeE6 } from './geo';
+import { ADDRESS, address } from './places';
 import { isObject, isString } from './records';
 import type { Performer } from './search';
 
@@ -21,7 +22,7 @@ export type Listed = {
 	section: PerformerSection;
 	/** Its performer section's genres, or for a DJ whose section names none, the ones they play most. */
 	genres: string[];
-	/** Where it is, for distances (performerPlace), when that's known. */
+	/** Where its city is, for distances (performerPlace), when the root has a point for it. */
 	point?: { latE6: number; lngE6: number };
 };
 
@@ -36,31 +37,25 @@ const placeText = (alias: string, path: string) =>
 	`upper(coalesce(${alias}.record::jsonb #>> '{${path}}', '') COLLATE "C")`;
 
 /**
- * The root's point (aliased c) for the city of the profile p: the same city, region and country, ASCII case aside, as
- * CityPoints keys it. So a profile with no region only gets a point with none, even when one region has a city of that
- * name: one rule wherever a point is looked up, and a city picked from the search always carries its region. With
- * two such points there's no knowing which, so it has none. Its placeholders are the root's DID and the city collection.
+ * The root's point (aliased c) for the city of the profile p, when its location is an address: the same city (locality),
+ * region and country, ASCII case aside, as CityPoints keys it. So a profile with no region only gets a point with none,
+ * even when one region has a city of that name: one rule wherever a point is looked up, and a city picked from the
+ * search always carries its region. With two such points there's no knowing which, so it has none. Its placeholders are the root's DID and the city collection.
  */
 const CITY_POINT =
 	` LEFT JOIN LATERAL (SELECT CASE WHEN count(*) = 1 THEN min(c.record) END AS record` +
 	` FROM happyview_records AS c WHERE c.did = ? AND c.collection = ?` +
-	` AND ${placeText('c', 'address,locality')} = ${placeText('p', 'basics,location,city')}` +
+	` AND p.record::jsonb #>> '{basics,location,$type}' = '${ADDRESS}'` +
+	` AND ${placeText('c', 'address,locality')} = ${placeText('p', 'basics,location,locality')}` +
 	` AND ${placeText('c', 'address,country')} = ${placeText('p', 'basics,location,country')}` +
 	` AND ${placeText('c', 'address,region')} = ${placeText('p', 'basics,location,region')}) AS c ON true`;
 
 /**
- * SQL for a listed performer's place as E6 integers, NULL when it has none: the coordinates in its profile when it has
- * both, else the root's point for its city. A function, since a script's top level can't call what it imports.
+ * SQL for a listed performer's place as E6 integers, NULL when it has none: the root's point for its city. A function,
+ * since a script's top level can't call what it imports.
  */
 export function performerPlace() {
-	const lat = jsonNumber('p.record', 'basics,location,latE6');
-	const lng = jsonNumber('p.record', 'basics,location,lngE6');
-	const inProfile = `${lat} IS NOT NULL AND ${lng} IS NOT NULL`;
-
-	const either = (own: string, city: string) =>
-		`round(CASE WHEN ${inProfile} THEN ${own} ELSE ${degreeE6('c.record', city)} END)::bigint`;
-
-	return { latE6: either(lat, 'geo,latitude'), lngE6: either(lng, 'geo,longitude') };
+	return { latE6: degreeE6('c.record', 'geo,latitude'), lngE6: degreeE6('c.record', 'geo,longitude') };
 }
 
 /**
@@ -162,7 +157,8 @@ export function searched(found: Listed): Performer {
 		genres: found.genres,
 		formats: section.formats,
 		setTypes: section.setTypes,
-		location: basics.location
+		// SAFETY: a record is JSON.
+		location: address(basics.location as Json | undefined)
 	};
 }
 

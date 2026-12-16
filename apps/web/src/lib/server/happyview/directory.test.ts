@@ -1,10 +1,12 @@
 import { cidForLex } from '@atproto/lex-cbor';
-import { type JsonObject, jsonToLex } from '@atproto/lex-json';
+import { type JsonObject, type JsonValue, jsonToLex } from '@atproto/lex-json';
 import { parseLexiconDoc } from '@atproto/lexicon';
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { BSKY_PROFILE, CALENDAR_EVENT, CALENDAR_RSVP, COLLECTION, DIRECTORY } from '#lib/nsid.ts';
 import type { DjSetView, StrongRef } from '#lib/types.ts';
 import { lexicons } from '../atproto/lexicons';
+import { cityKey } from '../services/city-points';
 import { FakeHappyView } from '../testing/happyview';
 import {
 	BERLIN,
@@ -29,6 +31,41 @@ const POTSDAM = { latE6: 52_390_600, lngE6: 13_064_500 };
 const MUNICH = { latE6: 48_135_100, lngE6: 11_582_000 };
 
 const HAMBURG = { latE6: 53_551_000, lngE6: 9_993_000 };
+
+const ADDRESS = 'community.lexicon.location.address';
+
+/** A place as these tests give one: a city, maybe its region, and its country, and maybe its point's coordinates. */
+const testPlace = z.strictObject({
+	city: z.string(),
+	region: z.string().optional(),
+	country: z.string(),
+	latE6: z.number().optional(),
+	lngE6: z.number().optional()
+});
+
+const BERLIN_PLACE = { city: 'Berlin', country: 'DE', ...BERLIN };
+
+/**
+ * `place` as a profile names it, a community address, after delivering the root's point for its city at its coordinates
+ * when it has them, keyed as CityPoints keys one. Anything else is given back as it is.
+ */
+async function located(hv: FakeHappyView, place: JsonValue | undefined): Promise<JsonValue | undefined> {
+	const parsed = testPlace.safeParse(place);
+
+	if (!parsed.success) return place;
+	const { city: locality, region, country, latE6, lngE6 } = parsed.data;
+	const where = { locality, ...(region !== undefined && { region }), country };
+
+	if (latE6 !== undefined && lngE6 !== undefined)
+		await ingest(hv, ROOT, COLLECTION.city, cityKey(where), {
+			address: where,
+			geo: { latitude: String(latE6 / 1e6), longitude: String(lngE6 / 1e6) },
+			source: 'geonames',
+			createdAt: '2026-01-01T00:00:00.000Z'
+		});
+
+	return { $type: ADDRESS, ...where };
+}
 
 /** A performer the directory found, a listed DJ, with the fields of their profile the tests read typed. */
 type Found = {
@@ -101,7 +138,7 @@ type ListingOptions = { people?: string[]; did?: string; rkey?: string; record?:
 async function listListing(hv: FakeHappyView, kind: string, name: string, options: ListingOptions = {}) {
 	listings += 1;
 	const { rkey = `3a${String(listings).padStart(11, '0')}`, did = ROOT, people = [], record = {} } = options;
-	const location = { city: 'Berlin', country: 'DE', ...BERLIN };
+	const location = await located(hv, BERLIN_PLACE);
 
 	return (
 		await ingest(hv, did, COLLECTION.listing, rkey, {
@@ -129,7 +166,11 @@ async function listDj(
 	basics?: JsonObject,
 	listedAt?: string
 ) {
-	await ingest(hv, did, COLLECTION.profile, 'self', profileRecord(name, sections, basics));
+	// Berlin, at Berlin's point, unless basics names a place.
+	const location = await located(hv, basics && 'location' in basics ? basics.location : BERLIN_PLACE);
+	const placed: JsonObject = { ...basics, location };
+
+	await ingest(hv, did, COLLECTION.profile, 'self', profileRecord(name, sections, placed));
 	listings += 1;
 	const createdAt = listedAt ?? new Date(Date.UTC(2026, 0, 1) + listings * 60_000).toISOString();
 
@@ -1436,7 +1477,7 @@ describe('profile and listing record scripts', () => {
 				fees: [{ tier: 'emerging' }],
 				mixes: [{ title: 'Boiler', url: 'https://mixes.test/boiler' }]
 			},
-			promoter: { cities: [{ city: 'Leipzig', country: 'DE' }] }
+			promoter: { cities: [{ $type: ADDRESS, locality: 'Leipzig', country: 'DE' }] }
 		});
 
 		const valid = await add('did:plc:ada', both);
@@ -1832,14 +1873,14 @@ describe('city points', () => {
 		return hv;
 	}
 
-	it("measures a DJ without coordinates from the root's point for their city", async () => {
+	it("measures a DJ from the root's point for their city", async () => {
 		const hv = await directory();
 		// ASCII case aside, the same city, region and country.
 		await listPerformer(hv, { name: 'Potsdam', location: { city: 'potsdam', region: 'BRANDENBURG', country: 'de' } });
-		// A profile's own coordinates come first.
+		// Coordinates in a profile aren't read: only the city's point is.
 		await listPerformer(hv, {
 			name: 'Own',
-			location: { city: 'Potsdam', region: 'Brandenburg', country: 'DE', ...BERLIN }
+			location: { $type: ADDRESS, locality: 'Potsdam', region: 'Brandenburg', country: 'DE', ...BERLIN }
 		});
 		await listPerformer(hv, { name: 'Other Region', location: { city: 'Potsdam', region: 'Bavaria', country: 'DE' } });
 		await listPerformer(hv, { name: 'Neustadt Hesse', location: { city: 'Neustadt', region: 'Hesse', country: 'DE' } });
@@ -1850,7 +1891,7 @@ describe('city points', () => {
 
 		expect(near.performers.map((found) => [nameOf(found), distanceOf(found)])).toEqual([
 			['Neustadt Hesse', 504_416],
-			['Own', 0],
+			['Own', 27_191],
 			['Potsdam', 27_191],
 			['Teltow', 27_191]
 		]);
@@ -2104,11 +2145,11 @@ describe('matchPerformers', () => {
 		// 30 km and 500 m east of Berlin's centre.
 		await listPerformer(hv, {
 			name: 'East',
-			location: { city: 'Berlin', country: 'DE', ...BERLIN, lngE6: BERLIN.lngE6 + 440_000 }
+			location: { city: 'Köpenick', country: 'DE', ...BERLIN, lngE6: BERLIN.lngE6 + 440_000 }
 		});
 		await listPerformer(hv, {
 			name: 'Close',
-			location: { city: 'Berlin', country: 'DE', ...BERLIN, lngE6: BERLIN.lngE6 + 7_400 }
+			location: { city: 'Mitte', country: 'DE', ...BERLIN, lngE6: BERLIN.lngE6 + 7_400 }
 		});
 
 		const names = async (input: JsonObject) => {
@@ -2141,7 +2182,7 @@ describe('matchPerformers', () => {
 		] as const)
 			await listPerformer(town, {
 				name,
-				location: { city: 'Berlin', country: 'DE', ...BERLIN, latE6: BERLIN.latE6 + metres * 9 }
+				location: { city: `Berlin ${metres}`, country: 'DE', ...BERLIN, latE6: BERLIN.latE6 + metres * 9 }
 			});
 
 		const near = await query<Matches>(town, 'matchPerformers', { ...BERLIN, radiusKm: 50 });

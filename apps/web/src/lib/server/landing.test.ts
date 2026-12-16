@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import type { PerformerSection, ProfileRecord } from '#lib/types.ts';
+import { ADDRESS, addressOf } from '#lib/places.ts';
+import type { PerformerSection, ProfileRecord, RecordLocation } from '#lib/types.ts';
 import { listedDemoDj } from '#lib/testing/listed-performers.ts';
 import { directorySample, sampleNight } from './landing.ts';
 
@@ -11,10 +12,13 @@ const djWith = (changes: Partial<ProfileRecord>) => {
 	return { ...dj, dj: { ...dj.dj, profile: { ...profile, record: { ...profile.record, ...changes } } } };
 };
 
-/** City points with one for London (GeoNames', not the seed profile's own coordinates), as CityPoints reads them. */
+/** City points with one for London (GeoNames', not the seed's), as CityPoints reads them. */
 const points = {
-	pointOf: async ({ city, country }: { city: string; country: string }) =>
-		city === 'London' && country === 'GB' ? { latE6: 51_508_530, lngE6: -125_740 } : null
+	pointOf: async (location: RecordLocation | undefined) => {
+		const city = addressOf(location);
+
+		return city?.locality === 'London' && city.country === 'GB' ? { latE6: 51_508_530, lngE6: -125_740 } : null;
+	}
 };
 
 it('asks the matcher about nothing for a listing without a genre', async () => {
@@ -47,7 +51,7 @@ it('asks about a main sound anywhere for a listing with no place, or a city with
 	};
 
 	expect(await sampleNight(djWith({ basics }), points)).toEqual(anywhere);
-	const leeds = djWith({ basics: { ...basics, location: { city: 'Leeds', country: 'GB' } } });
+	const leeds = djWith({ basics: { ...basics, location: { $type: ADDRESS, locality: 'Leeds', country: 'GB' } } });
 
 	expect(await sampleNight(leeds, points)).toEqual(anywhere);
 });

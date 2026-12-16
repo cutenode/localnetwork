@@ -25,30 +25,27 @@
 <text x="0" y="50" fill="#5cd6ff">│</text>
 <text x="9" y="50" fill="#ff5ca0" font-weight="bold">▍</text>
 <text x="18 27 36 45 54 63 72 81" y="50" fill="#9494a8" font-weight="bold">Tonight:</text>
-<text x="99 108 117 126 135 144" y="50" fill="#78788e" font-weight="bold">drives</text>
+<text x="99 108 117 126 135 144" y="50" fill="#e2e2ec" font-weight="bold">drives</text>
 <text x="207 216 225 234" y="50" fill="#e2e2ec" font-weight="bold">DEMO</text>
 <text x="396" y="50" fill="#78788e" font-weight="bold">·</text>
-<text x="414 423 432 441 450" y="50" fill="#78788e" font-weight="bold">can't</text>
-<text x="468 477 486 495" y="50" fill="#78788e" font-weight="bold">pick</text>
-<text x="513 522 531 540" y="50" fill="#78788e" font-weight="bold">them</text>
-<text x="558 567 576 585" y="50" fill="#78788e" font-weight="bold">here</text>
-<text x="603 612 621" y="50" fill="#78788e" font-weight="bold">yet</text>
-<text x="639" y="50" fill="#78788e" font-weight="bold">·</text>
-<text x="657 666 675" y="50" fill="#78788e" font-weight="bold">the</text>
-<text x="693 702 711 720" y="50" fill="#78788e" font-weight="bold">open</text>
-<text x="738 747 756 765 774" y="50" fill="#78788e" font-weight="bold">drive</text>
-<text x="792 801 810" y="50" fill="#78788e" font-weight="bold">and</text>
-<text x="828 837 846" y="50" fill="#78788e" font-weight="bold">its</text>
-<text x="864 873 882 891 900 909 918 927 936" y="50" fill="#78788e" font-weight="bold">library's</text>
-<text x="954 963 972 981 990 999" y="50" fill="#78788e" font-weight="bold">others</text>
-<text x="1017 1026 1035 1044 1053 1062 1071" y="50" fill="#78788e" font-weight="bold">plugged</text>
-<text x="1089 1098 1107" y="50" fill="#78788e" font-weight="bold">in,</text>
-<text x="1125 1134 1143 1152 1161" y="50" fill="#78788e" font-weight="bold">which</text>
-<text x="1179 1188 1197" y="50" fill="#78788e" font-weight="bold">the</text>
-<text x="1215 1224 1233 1242 1251" y="50" fill="#78788e" font-weight="bold">steps</text>
-<text x="1269 1278 1287 1296 1305" y="50" fill="#78788e" font-weight="bold">below</text>
-<text x="1323 1332 1341" y="50" fill="#78788e" font-weight="bold">act</text>
-<text x="1359 1368" y="50" fill="#78788e" font-weight="bold">on</text>
+<text x="414 423 432 441 450" y="50" fill="#9494a8" font-weight="bold">which</text>
+<text x="468 477 486 495 504 513" y="50" fill="#9494a8" font-weight="bold">drives</text>
+<text x="531 540" y="50" fill="#9494a8" font-weight="bold">go</text>
+<text x="558 567 576 585 594 603 612 621" y="50" fill="#9494a8" font-weight="bold">tonight,</text>
+<text x="639 648 657 666" y="50" fill="#9494a8" font-weight="bold">each</text>
+<text x="684 693" y="50" fill="#9494a8" font-weight="bold">in</text>
+<text x="711 720 729" y="50" fill="#9494a8" font-weight="bold">its</text>
+<text x="747 756 765 774 783" y="50" fill="#9494a8" font-weight="bold">lane:</text>
+<text x="801 810 819" y="50" fill="#9494a8" font-weight="bold">the</text>
+<text x="837 846 855 864" y="50" fill="#9494a8" font-weight="bold">open</text>
+<text x="882 891 900" y="50" fill="#9494a8" font-weight="bold">one</text>
+<text x="918 927 936" y="50" fill="#9494a8" font-weight="bold">and</text>
+<text x="954 963 972" y="50" fill="#9494a8" font-weight="bold">its</text>
+<text x="990 999 1008 1017 1026 1035 1044 1053 1062" y="50" fill="#9494a8" font-weight="bold">library's</text>
+<text x="1080 1089 1098 1107 1116 1125" y="50" fill="#9494a8" font-weight="bold">clones</text>
+<text x="1143 1152" y="50" fill="#9494a8" font-weight="bold">to</text>
+<text x="1170 1179 1188 1197 1206" y="50" fill="#9494a8" font-weight="bold">begin</text>
+<text x="1224 1233 1242 1251" y="50" fill="#9494a8" font-weight="bold">with</text>
 <text x="1431" y="50" fill="#5cd6ff">│</text>
 <text x="0" y="68" fill="#5cd6ff">│</text>
 <text x="99 108 117 126 135 144 153" y="68" fill="#e2e2ec">players</text>

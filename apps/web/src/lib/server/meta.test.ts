@@ -12,6 +12,7 @@ import {
 	unclaimedDjMeta
 } from './meta';
 import type { ShownPerformer } from './shown-performer';
+import { ADDRESS } from '#lib/places.ts';
 
 const SITE = 'https://localnetwork.test';
 
@@ -33,7 +34,7 @@ const dj: ShownPerformer = {
 	repo: 'did:plc:neon',
 	name: 'Neon Tide',
 	kind: 'DJ',
-	basics: { name: 'Neon Tide', location: { city: 'Berlin', country: 'DE' } },
+	basics: { name: 'Neon Tide', location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' } },
 	performer: { genres: ['techno'] },
 	avatarUrl: '/media/did:plc:neon/bafyavatar'
 };
@@ -101,13 +102,18 @@ describe('profiles', () => {
 			'Rolling techno'
 		);
 		expect(
-			profileMeta(SITE, account, view({ basics: { location: { city: 'Berlin', country: 'DE' } } }), 'Neon').description
+			profileMeta(
+				SITE,
+				account,
+				view({ basics: { location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' } } }),
+				'Neon'
+			).description
 		).toBe('Neon, Berlin, DE');
 	});
 
 	it("shows a DJ's card, named for the version of their profile, in place of their picture", () => {
 		const dj = view(
-			{ basics: { location: { city: 'Berlin', country: 'DE' } }, performer: {} },
+			{ basics: { location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' } }, performer: {} },
 			'/media/did:plc:neon/b'
 		);
 

@@ -8,6 +8,7 @@ import {
 	showFormDefaults,
 	showHours
 } from './shows';
+import { ADDRESS } from '#lib/places.ts';
 
 describe('showHours', () => {
 	it("reads the venue's clock off the times, whatever the offset", () => {
@@ -28,8 +29,7 @@ describe('isCancelled', () => {
 
 describe('bookingValues', () => {
 	it("fills the announce form from a booking's show, whose date is the venue's clock stored as UTC", () => {
-		// The show's own coordinates are passed over for its city's point.
-		const location = { city: 'Berlin', region: 'Berlin', country: 'DE', latE6: 1, lngE6: 1 };
+		const location = { $type: ADDRESS, locality: 'Berlin', region: 'Berlin', country: 'DE' };
 		const point = { latE6: 52_520_000, lngE6: 13_405_000 };
 
 		expect(
@@ -52,6 +52,9 @@ describe('bookingValues', () => {
 			latE6: '',
 			lngE6: ''
 		});
+		// Another app's kind of place leaves the city to fill in.
+		const elsewhere = { $type: 'app.example.place', locality: 'Leeds', country: 'GB' };
+		expect(bookingValues({ title: 'Elsewhere', location: elsewhere }, null)).toMatchObject({ city: '', country: '' });
 	});
 });
 

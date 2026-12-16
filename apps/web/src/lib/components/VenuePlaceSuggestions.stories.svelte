@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { phone } from '#lib/testing/viewports.ts';
 	import type { VenuePlaces } from '#lib/venues.ts';
 	import VenuePlaceSuggestions from './VenuePlaceSuggestions.svelte';

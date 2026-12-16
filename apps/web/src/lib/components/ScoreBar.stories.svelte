@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import ScoreBar from './ScoreBar.svelte';
 
 	const { Story } = defineMeta({ title: 'Primitives/Score bar', component: ScoreBar, tags: ['autodocs'], args: { score: 72 } });
