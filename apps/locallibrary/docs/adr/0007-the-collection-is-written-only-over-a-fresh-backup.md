@@ -13,11 +13,12 @@ than only on a drive exported from it. These rules hold for every write:
 - **Not while Cloud Library Sync is on.** A write is refused, with a message saying why, while
   the collection is synced: what a synced write has to move so it reaches the cloud and isn't
   overwritten by the cloud's copy hasn't been measured. Sync counts as on if any row has a `usn`,
-  any row has `rb_local_synced` set, `agentRegistry` has a `lastUpdateCount` row or a
-  `lastSyncTime` holding a time, or the agent's log doesn't say its last run is standalone (or
-  was last written well before `master.db`). When it can't tell, it takes sync as on.
-  (`cloudAgentRegistry` having rows doesn't count: agent 3.3.0 writes one without sync.) This
-  holds until a synced write has been measured on a test account's library, not a person's own.
+  any row has `rb_local_synced` set, `cloudAgentRegistry` has a row other than the one agent
+  3.3.0 writes without sync (`djmdSongTagList`, holding `[]` and otherwise only NULL or 0),
+  `agentRegistry` has a `lastUpdateCount` row or a `lastSyncTime` holding a time, or the agent's
+  log doesn't say its last run is standalone (or was last written well before `master.db`). When
+  it can't tell, it takes sync as on. This holds until a synced write has been measured on a test
+  account's library, not a person's own.
 - **Only over a fresh backup.** No edit is written until a backup of `master.db` and its WAL has
   been made of the database exactly as it is at that moment, and read back: decrypted, opened and
   checked whole. A backup made before rekordbox last changed the database isn't fresh, however
@@ -115,3 +116,8 @@ cues on one track, with a watcher on rekordbox, its agent and `master.db`'s file
 - Sync was never on for that library (`usn` empty on all 15,814 rows, and the agent's log says
   `sync mode: standalone` throughout), so a synced write wasn't seen. That is what's still open,
   and why a write is refused while sync is on.
+- Recorded 2026-12-16 (LOC-1550): in another library sync was never on (rekordbox 7, exact
+  version not recorded, agent 3.3.0, its log saying `sync mode: standalone => standalone`),
+  `cloudAgentRegistry` held one row: `djmdSongTagList`, with `[]` for its value, `usn` NULL and
+  `rb_local_synced` 0. So that row alone doesn't count as sync. Which value column holds the `[]`
+  wasn't recorded, so the `[]` may be in any of them.
