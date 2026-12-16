@@ -109,6 +109,20 @@ describe('the clip store', () => {
 		expect(await readdir(join(dir, 'store', 'tmp'))).toEqual([]);
 	});
 
+	it('remembers only the last 1,000 clips that failed', async () => {
+		const clips = store((await standIn()).ffmpeg);
+		const fail = async () => Promise.reject(new Error('no picture'));
+
+		for (let i = 0; i <= 1000; i++) await clips.warm(`/og/${i}.mp4`, fail);
+
+		// The first was forgotten, so it's tried again at once; the last is still waiting out its ten minutes.
+		const draw = vi.fn<() => Promise<Clip>>(async () => clip());
+		await clips.warm('/og/1000.mp4', draw);
+		expect(draw).not.toHaveBeenCalled();
+		await clips.warm('/og/0.mp4', draw);
+		expect(draw).toHaveBeenCalledOnce();
+	});
+
 	it('logs a clip that fails and keeps nothing, and tries it again ten minutes on', async () => {
 		vi.useFakeTimers({ toFake: ['Date'] });
 		const warn = vi.fn<Logger['warn']>();
