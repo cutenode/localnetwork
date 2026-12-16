@@ -367,7 +367,7 @@ impl App {
         let skipped =
             [Act::Activate, Act::PaneActions, Act::MixForget, Act::MixPlay, Act::MixTrack(true), Act::MixTrack(false)];
         let own = mine().filter(|b| !b.name.is_empty() && !skipped.contains(&b.act)).map(|b| b.act);
-        let mut acts: Vec<Act> = if scope == Scope::Prepare { prepare::jobs().to_vec() } else { own.collect() };
+        let mut acts: Vec<Act> = if scope == Scope::Prepare { prepare::jobs().collect() } else { own.collect() };
         // Near a session's end, sign in/out signs in again: signing out goes beside it.
         let sign_out = self.profile.account.sign_out_too();
         if let Some(at) = acts.iter().position(|a| *a == Act::ProfileAccount).filter(|_| sign_out.is_some()) {
