@@ -1,3 +1,4 @@
+import { dirname, join } from 'node:path';
 import type { SpaceKind } from '#lib/capabilities.ts';
 import type { NotificationChannel, Viewer } from '#lib/types.ts';
 import pkg from '../../../package.json' with { type: 'json' };
@@ -31,6 +32,7 @@ import { confirmationSender, emailChannel, LogEmailSender, ResendEmailSender } f
 import { Notifier } from './notifications/notifier';
 import { dmChannel, LogDmSender, RootDmSender } from './notifications/dm';
 import { type ChannelSender, Outbox } from './notifications/outbox';
+import { CLIP_BYTES, createClipStore } from './og/clips';
 import { PlyrClient } from './plyr';
 import { RateLimiter } from './rate-limit';
 import { AccountService } from './services/accounts';
@@ -280,6 +282,14 @@ export async function createApp(options: CreateAppOptions) {
 	const plyr = new PlyrClient(logger.child({ component: 'plyr' }));
 	const sets = new SetService(core, happyView, backfills);
 	const tracklists = new TracklistService(core);
+	// Next to the database, on the volume.
+
+	const clips = createClipStore({
+		dir: join(dirname(config.databasePath), 'og-clips'),
+		budget: CLIP_BYTES,
+		logger: logger.child({ component: 'og-clips' })
+	});
+
 	const indexedRepo = new IndexedRepo(happyView, logger.child({ component: 'indexed-repo' }), INDEX_WAIT_MS, flags);
 	const dj = new DjService(indexedRepo, logger.child({ component: 'dj' }));
 	const profiles = new ProfileService(core, indexedRepo, sets, plyr);
@@ -516,6 +526,7 @@ export async function createApp(options: CreateAppOptions) {
 		bookings,
 		planner,
 		tracklists,
+		clips,
 		dj,
 		profiles,
 		djListings,

@@ -1,19 +1,11 @@
 import { error, type RequestEvent } from '@sveltejs/kit';
-import type { Mix } from '#lib/types.ts';
 import { UserError } from './core';
 import { cacheBriefly } from './http';
 import { listed, mixMeta } from './meta';
 import { byDid } from './meta-records';
-import { performerPage, type ShownPerformer } from './shown-performer';
+import { storedMixClip } from './og/performer-cards';
+import { nthMix, performerPage, type ShownPerformer } from './shown-performer';
 import { mixRecording } from './structured-data';
-
-/** The mix an address's `param` counts to among `mixes`, from 1, with its position; undefined for none. */
-export function nthMix(mixes: Mix[] | undefined, param: string): { mix: Mix; n: number } | undefined {
-	const n = Number(param);
-	const mix = Number.isInteger(n) && n >= 1 ? mixes?.[n - 1] : undefined;
-
-	return mix && { mix, n };
-}
 
 /**
  * A mix's tracklist page (a locallibrary mix report), the `param`th mix of the performer whose page is `href`, found as
@@ -36,6 +28,8 @@ export async function loadMixPage(
 
 	try {
 		const report = await app.tracklists.published(found.mix.tracklist, shown.repo);
+		// Its link-preview clip, made in the background the first time it's missing.
+		await storedMixClip(locals, shown, found, report);
 
 		// The layout's data is in the page, and a signed-in visitor's viewer and flags are theirs alone. The people who can
 		// change the performer's page, and staff, get it uncached.

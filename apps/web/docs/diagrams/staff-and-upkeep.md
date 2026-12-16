@@ -223,6 +223,9 @@ flowchart TD
   Cached -- "no, pauseOgCards on" --> Site
   Site --> Png
   Draw --> Png
+  Load -- "a mix's page, its clip not made,<br/>pauseOgClips off" --> Warm["Clip made in the background, one at a time:<br/>a frame per track change, then ffmpeg"]
+  Warm --> Clip["/og/... mp4 on the volume, 2 GB,<br/>least recently used out first"]
+  Clip -- "whole or a range" --> Mp4["Served, kept a year"]
 ```
 
-Source: [`src/lib/server/meta.ts`](../../src/lib/server/meta.ts), [`src/lib/server/meta-records.ts`](../../src/lib/server/meta-records.ts), [`src/lib/server/structured-data.ts`](../../src/lib/server/structured-data.ts), [`src/lib/server/crawler-head.ts`](../../src/lib/server/crawler-head.ts), [`src/lib/server/og/serve.ts`](../../src/lib/server/og/serve.ts), [`src/hooks.server.ts`](../../src/hooks.server.ts)
+Source: [`src/lib/server/meta.ts`](../../src/lib/server/meta.ts), [`src/lib/server/meta-records.ts`](../../src/lib/server/meta-records.ts), [`src/lib/server/structured-data.ts`](../../src/lib/server/structured-data.ts), [`src/lib/server/crawler-head.ts`](../../src/lib/server/crawler-head.ts), [`src/lib/server/og/serve.ts`](../../src/lib/server/og/serve.ts), [`src/lib/server/og/clips.ts`](../../src/lib/server/og/clips.ts), [`src/lib/server/og/mix-clip.ts`](../../src/lib/server/og/mix-clip.ts), [`src/hooks.server.ts`](../../src/hooks.server.ts)

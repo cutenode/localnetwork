@@ -1,0 +1,213 @@
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { isHttpError } from '@sveltejs/kit';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { type Logger, silentLogger } from '../logger';
+import { type Clip, clipResponse, createClipStore, ffmpegArgs, frameList } from './clips';
+
+let dir: string;
+
+beforeEach(async () => {
+	dir = await mkdtemp(join(tmpdir(), 'og-clips-'));
+});
+
+afterEach(async () => {
+	await rm(dir, { recursive: true, force: true });
+});
+
+/** A clip of `count` frames of one byte, each shown a second, over a sweep across the top. */
+const clip = (count = 2): Clip => ({
+	frames: Array.from({ length: count }, (_, i) => ({ png: new Uint8Array([i]), secs: 1 })),
+	sweep: { x: 72, y: 402, width: 1056, height: 112 }
+});
+
+/**
+ * A stand-in for ffmpeg, which CI's runners don't have: it notes each run's arguments and its frames' list, and writes
+ * `bytes` to the file it's told to, or fails with `fails`.
+ */
+async function standIn({ bytes = 'mp4 bytes', fails = false } = {}) {
+	const bin = join(dir, 'bin');
+	const runs = join(bin, 'runs');
+	await mkdir(bin, { recursive: true });
+
+	const script = fails
+		? '#!/bin/sh\necho "no encoder" >&2\nexit 1\n'
+		: `#!/bin/sh\nfor last; do :; done\necho "$*" >> '${runs}'\ncat frames.txt >> '${runs}'\nprintf '${bytes}' > "$last"\n`;
+
+	await writeFile(join(bin, 'ffmpeg'), script);
+	await chmod(join(bin, 'ffmpeg'), 0o755);
+
+	return {
+		ffmpeg: join(bin, 'ffmpeg'),
+		/** The arguments of each run. */
+		runs: async () =>
+			(await readFile(runs, 'utf8').catch(() => '')).split('\n').filter((line) => line.startsWith('-nostdin')),
+		/** Everything noted, frames' lists too. */
+		notes: () => readFile(runs, 'utf8')
+	};
+}
+
+/** A store in `dir/store` with `budget` bytes, encoding with `ffmpeg`, noting to `logger`. */
+const store = (ffmpeg: string, { budget = 1000, logger = silentLogger }: { budget?: number; logger?: Logger } = {}) =>
+	createClipStore({ dir: join(dir, 'store'), budget, logger, ffmpeg });
+
+describe("ffmpeg's arguments", () => {
+	it('encode H.264 High in yuv420p at 24 fps with its index first and no sound, as long as the frames run', () => {
+		const args = ffmpegArgs(
+			{ ...clip(3), frames: clip(3).frames.map((frame) => ({ ...frame, secs: 2.5 })) },
+			'f.txt',
+			'o.mp4'
+		);
+
+		const after = (flag: string) => args[args.indexOf(flag) + 1];
+
+		expect(after('-i')).toBe('f.txt');
+		expect(after('-c:v')).toBe('libx264');
+		expect(after('-profile:v')).toBe('high');
+		expect(after('-pix_fmt')).toBe('yuv420p');
+		expect(after('-r')).toBe('24');
+		expect(after('-movflags')).toBe('+faststart');
+		expect(after('-t')).toBe('7.5');
+		expect(args).toContain('-an');
+		expect(args.at(-1)).toBe('o.mp4');
+		// The dimmed box and the playhead start at the sweep's left edge and cross it in six seconds.
+		expect(after('-filter_complex')).toContain("overlay=x='72+1056*min(t/6,1)':y=402");
+	});
+
+	it("list each frame for its time, and the last one twice so its time isn't dropped", () => {
+		expect(frameList([...clip(2).frames, { png: new Uint8Array(), secs: 0.5 }])).toBe(
+			'ffconcat version 1.0\nfile 0.png\nduration 1\nfile 1.png\nduration 1\nfile 2.png\nduration 0.5\nfile 2.png\n'
+		);
+	});
+});
+
+describe('the clip store', () => {
+	it('makes a clip in the background from its frames, once however often it is asked for, and then has it', async () => {
+		const ffmpeg = await standIn();
+		const clips = store(ffmpeg.ffmpeg);
+		const draw = vi.fn<() => Promise<Clip>>(async () => clip(2));
+
+		expect(await clips.stored('/og/a.mp4')).toBe(false);
+		await Promise.all([clips.warm('/og/a.mp4', draw), clips.warm('/og/a.mp4', draw)]);
+		await clips.warm('/og/a.mp4', draw);
+
+		expect(draw).toHaveBeenCalledTimes(1);
+		expect(await ffmpeg.runs()).toHaveLength(1);
+		expect(await ffmpeg.notes()).toContain('file 0.png\nduration 1\nfile 1.png\nduration 1\nfile 1.png');
+		expect(await clips.stored('/og/a.mp4')).toBe(true);
+		const stored = await clips.file('/og/a.mp4');
+		expect(stored?.size).toBe(9);
+		expect(await readFile(stored!.file, 'utf8')).toBe('mp4 bytes');
+		expect(await clips.file('/og/b.mp4')).toBeNull();
+		// Only the clip is left: each encode's folder goes when it's done.
+		expect(await readdir(join(dir, 'store', 'tmp'))).toEqual([]);
+	});
+
+	it('logs a clip that fails and keeps nothing, so the next request tries again', async () => {
+		const warn = vi.fn<Logger['warn']>();
+		const logger = { ...silentLogger, warn };
+		const failing = await standIn({ fails: true });
+
+		await store(failing.ffmpeg, { logger }).warm('/og/a.mp4', async () => clip());
+
+		expect(warn).toHaveBeenCalledWith('could not make a clip', {
+			err: expect.objectContaining({ stderr: 'no encoder\n' })
+		});
+		const clips = store((await standIn()).ffmpeg, { logger });
+		expect(await clips.stored('/og/a.mp4')).toBe(false);
+		await clips.warm('/og/a.mp4', async () => {
+			throw new Error('no picture');
+		});
+		expect(warn).toHaveBeenLastCalledWith('could not make a clip', { err: new Error('no picture') });
+		expect(await readdir(join(dir, 'store'))).toEqual(['tmp']);
+
+		await clips.warm('/og/a.mp4', async () => clip());
+		expect(await clips.stored('/og/a.mp4')).toBe(true);
+	});
+
+	it('drops the least recently used clips past its budget, from the volume too', async () => {
+		const info = vi.fn<Logger['info']>();
+		const clips = store((await standIn()).ffmpeg, { budget: 20, logger: { ...silentLogger, info } });
+
+		await clips.warm('/og/a.mp4', async () => clip());
+		await clips.warm('/og/b.mp4', async () => clip());
+		// Serving a makes b the least recently used.
+		await clips.file('/og/a.mp4');
+		await clips.warm('/og/c.mp4', async () => clip());
+		await vi.waitFor(async () => expect(await readdir(join(dir, 'store'))).toHaveLength(3));
+
+		expect(await clips.stored('/og/a.mp4')).toBe(true);
+		expect(await clips.stored('/og/b.mp4')).toBe(false);
+		expect(await clips.stored('/og/c.mp4')).toBe(true);
+		expect(info).toHaveBeenCalledWith('dropped the least recently used clip', {
+			clip: { name: expect.stringMatching(/^[0-9a-f]{32}\.mp4$/), bytes: 9 }
+		});
+	});
+
+	it('finds the clips on the volume when it starts, oldest used first, and drops one left half made', async () => {
+		const { ffmpeg } = await standIn();
+		const first = store(ffmpeg);
+		await first.warm('/og/old.mp4', async () => clip());
+		await first.warm('/og/new.mp4', async () => clip());
+		const old = (await first.file('/og/old.mp4'))!.file;
+		await utimes(old, new Date('2026-01-01'), new Date('2026-01-01'));
+		await writeFile(join(dir, 'store', 'tmp', 'half.mp4'), 'half');
+
+		const restarted = store(ffmpeg, { budget: 20 });
+		expect(await restarted.stored('/og/old.mp4')).toBe(true);
+		await restarted.warm('/og/third.mp4', async () => clip());
+
+		expect(await restarted.stored('/og/old.mp4')).toBe(false);
+		expect(await restarted.stored('/og/new.mp4')).toBe(true);
+		expect(await readdir(join(dir, 'store', 'tmp'))).toEqual([]);
+	});
+});
+
+describe('a clip as a response', () => {
+	const stored = async () => {
+		await writeFile(join(dir, 'clip.mp4'), '0123456789');
+
+		return { file: join(dir, 'clip.mp4'), size: 10 };
+	};
+
+	it('is the whole file, kept for good and named by its version', async () => {
+		const response = clipResponse(await stored(), null, 'v1');
+
+		expect(response.status).toBe(200);
+		expect(Object.fromEntries(response.headers)).toEqual({
+			'accept-ranges': 'bytes',
+			'cache-control': 'public, max-age=31536000, immutable',
+			'content-length': '10',
+			'content-type': 'video/mp4',
+			etag: '"v1"',
+			'x-content-type-options': 'nosniff'
+		});
+		expect(await response.text()).toBe('0123456789');
+	});
+
+	it('is the range a player asks for, or a 416 past the end', async () => {
+		const part = clipResponse(await stored(), 'bytes=2-5', 'v1');
+
+		expect(part.status).toBe(206);
+		expect(part.headers.get('content-range')).toBe('bytes 2-5/10');
+		expect(part.headers.get('content-length')).toBe('4');
+		expect(await part.text()).toBe('2345');
+
+		const past = clipResponse(await stored(), 'bytes=10-', 'v1');
+		expect(past.status).toBe(416);
+		expect(past.headers.get('content-range')).toBe('bytes */10');
+	});
+
+	it("is a 404 when there's no clip", () => {
+		let thrown: unknown;
+
+		try {
+			clipResponse(null, null, 'v1');
+		} catch (cause) {
+			thrown = cause;
+		}
+
+		expect(isHttpError(thrown) && thrown.status).toBe(404);
+	});
+});

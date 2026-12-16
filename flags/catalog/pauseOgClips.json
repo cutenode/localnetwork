@@ -1,0 +1,7 @@
+{
+	"$schema": "../flag.schema.json",
+	"key": "pauseOgClips",
+	"description": "Stops making link-preview clips for mixes: pages leave out their og:video tags, and no new clip is encoded. Clips already made are still served. Turn it on for everyone: crawlers are signed out.",
+	"type": "ops",
+	"showsOn": ["mix"]
+}
