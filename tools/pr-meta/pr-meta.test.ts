@@ -53,6 +53,12 @@ describe('namedIssues', () => {
 		expect(namedIssues('<!-- Fixes LOC-1 --> Fixes LOC-2 <!-- Fixes LOC-3', 'feature')).toEqual(['LOC-2']);
 	});
 
+	it('ends a comment where GitHub does: at --!>, and at once for an empty one', () => {
+		const body = '<!-- Fixes LOC-1 --!> Fixes LOC-2 <!--> Fixes LOC-3 <!---> Fixes LOC-4';
+
+		expect(namedIssues(body, 'feature')).toEqual(['LOC-2', 'LOC-3', 'LOC-4']);
+	});
+
 	it('skips a branch where the identifier runs into more digits or letters', () => {
 		expect(namedIssues('', 'bnb/aloc-12-x')).toEqual([]);
 	});
@@ -169,6 +175,22 @@ describe('lineRaises', () => {
 
 		expect(lineRaises(text)).toEqual([]);
 	});
+
+	it('reads the lines after a hint that ends at --!>, and after an empty one', () => {
+		const text = [
+			'<!--',
+			'Budget-Raise: a/b +1: a hint',
+			'--!>',
+			'Budget-Raise: a/b +2: after it',
+			'<!-->',
+			'Budget-Raise: a/b +3: after an empty one'
+		].join('\n');
+
+		expect(lineRaises(text)).toEqual([
+			{ metric: 'a/b', amount: 2, why: 'after it' },
+			{ metric: 'a/b', amount: 3, why: 'after an empty one' }
+		]);
+	});
 });
 
 describe('bodyRaises', () => {
@@ -277,7 +299,7 @@ const name = fc.stringMatching(/^[a-z0-9_-]+(?:\/[a-zA-Z0-9_.-]+)*(?:#[a-z0-9-]+
 const why = fc
 	.string({ unit: fc.constantFrom('a', ' ', '|', '\\', '`', '[x](y)', ':', '#', 'é', '<', '>', '-', '!') })
 	.map((text) => text.trim())
-	.filter((text) => text !== '' && !text.includes('<!--') && !text.includes('-->'));
+	.filter((text) => text !== '' && !/<!--|--!?>/.test(text));
 
 const metric = fc.stringMatching(/^[a-z0-9-]+\/[a-z0-9_.-]+$/);
 
@@ -313,7 +335,7 @@ describe('the table and the loose lines', () => {
 	});
 
 	it('round-trip any row through the table, unknown ones too', () => {
-		const text = fc.string().filter((value) => !/[\r\n]|<!--|-->/.test(value) && value.trim() === value);
+		const text = fc.string().filter((value) => !/[\r\n]|<!--|--!?>/.test(value) && value.trim() === value);
 
 		fc.assert(
 			fc.property(fc.array(fc.record({ field: text.filter((f) => f !== ''), value: text })), (rows) => {
@@ -328,7 +350,8 @@ describe('the table and the loose lines', () => {
 			name.map((n) => `Fixes LOC-${n.length}`),
 			fc.constant(''),
 			fc.constant('<!-- a hint'),
-			fc.constant('-->')
+			fc.constant('-->'),
+			fc.constant('--!>')
 		);
 
 		fc.assert(

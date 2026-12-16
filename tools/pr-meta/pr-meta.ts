@@ -70,9 +70,21 @@ const SUMMARY = '<details><summary>Checks and links</summary>';
 
 const words = MAGIC_WORDS.map((word) => word.replace(' ', '\\s+')).join('|');
 
+// Where an HTML comment ends, as GitHub shows a body: at `-->` or `--!>`, and `<!-->` and `<!--->`
+// are whole, empty comments.
+const EMPTY_COMMENT = '<!---?>';
+
+const COMMENT_END = '--!?>';
+
 // The template's hints are HTML comments, and their example references would count, so a comment
 // (up to its end, or the end of the text) is matched first and named nothing.
-const inBody = new RegExp(`<!--[\\s\\S]*?(?:-->|$)|(?:^|[^\\p{L}\\p{N}_])(?:${words})\\s+(loc-\\d+)`, 'giu');
+const inBody = new RegExp(
+	`${EMPTY_COMMENT}|<!--[\\s\\S]*?(?:${COMMENT_END}|$)|(?:^|[^\\p{L}\\p{N}_])(?:${words})\\s+(loc-\\d+)`,
+	'giu'
+);
+
+// A comment's start or end, or an empty comment, which ends any comment it's in.
+const commentMark = new RegExp(`${EMPTY_COMMENT}|<!--|${COMMENT_END}`, 'g');
 
 const inBranch = /(?:^|[^a-z0-9])(loc-\d+)(?![0-9])/gi;
 
@@ -182,7 +194,7 @@ function scanned(text: string): { line: string; read: boolean }[] {
 
 		inBlock &&= trimmed !== CLOSE;
 
-		for (const [mark] of line.matchAll(/<!--|-->/g)) inComment = mark === '<!--';
+		for (const [mark] of line.matchAll(commentMark)) inComment = mark === '<!--';
 
 		return { line, read };
 	});
