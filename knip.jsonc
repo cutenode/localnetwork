@@ -66,13 +66,18 @@
 				"!src/lib/components/edit/EditBarFrame.svelte!",
 				"!src/lib/components/edit/EditPageHarness.svelte!"
 			],
-			// src/lib/server/og/render.ts resolves their font files by path at runtime, and project.inlang/settings.json
+			// src/lib/server/og/fonts.ts resolves their font files by path at runtime, and project.inlang/settings.json
 			// loads the message format plugin by path. The pattern is the modules HappyView gives the project's scripts
 			// (happyview/): its built-in ones, the libraries happyview.lock pins, and the types `hpy happyview types`
 			// declares.
 			"ignoreDependencies": [
-				"@fontsource/instrument-sans",
 				"@fontsource/jetbrains-mono",
+				"@fontsource/noto-sans",
+				"@fontsource/noto-sans-jp",
+				"@fontsource/noto-sans-kr",
+				"@fontsource/noto-sans-sc",
+				"@fontsource/noto-sans-tc",
+				"@fontsource/onest",
 				"@inlang/plugin-message-format",
 				"^(internal\\.|happyview(\\.|$))"
 			],

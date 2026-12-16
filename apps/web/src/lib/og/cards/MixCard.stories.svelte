@@ -20,7 +20,7 @@
 </Story>
 
 <Story name="Long title, one track" asChild>
-	<CardPreview><MixCard {...mix} title="Live from the basement of a warehouse at the far end of the harbour, part two" performer={longName} durationSecs={600} tracks={1} /></CardPreview>
+	<CardPreview><MixCard {...mix} title="Live from the basement of a warehouse at the far end of the harbor, part two" performer={longName} durationSecs={600} tracks={1} /></CardPreview>
 </Story>
 
 <Story name="On a phone" asChild globals={phone}>

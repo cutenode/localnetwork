@@ -107,10 +107,10 @@ describe('profiles', () => {
 		);
 		// A name the cards' fonts can't draw keeps their picture.
 		expect(
-			profileMeta(SITE, account, { ...dj, record: { ...dj.record, basics: { name: 'ネオン' } } }, 'ネオン').image
+			profileMeta(SITE, account, { ...dj, record: { ...dj.record, basics: { name: 'نيون' } } }, 'نيون').image
 		).toEqual({
 			url: 'https://localnetwork.test/media/did:plc:neon/b',
-			alt: "ネオン's picture"
+			alt: "نيون's picture"
 		});
 	});
 
@@ -124,7 +124,7 @@ describe('profiles', () => {
 });
 
 describe('performers', () => {
-	const picture = { path: '/media/did:plc:neon/bafyavatar', alt: "ネオン's picture" };
+	const picture = { path: '/media/did:plc:neon/bafyavatar', alt: "نيون's picture" };
 
 	it('says what the performer is on their card, and where only when they have a place', () => {
 		expect(performerImage(dj)).toMatchObject({
@@ -137,12 +137,16 @@ describe('performers', () => {
 	it("gives a name the cards' fonts can't draw no card, rather than one with no name on it", () => {
 		const named = (name: string): ShownPerformer => ({ ...dj, name });
 
-		expect(performerImage(named('ネオン'))).toEqual(picture);
-		expect(mixMeta(SITE, named('🌊🌊'), PATH, { title: 'Late Room' }, 1, 3).image).toEqual(SITE_CARD);
-		expect(artistMeta(SITE, 'ネオン', '/artists/2a8e4f60-1c3b-4d7e-9a05-6b1f0c2d3e41', true).image).toEqual(SITE_CARD);
-		// Some drawable letters are enough: the rest is left out of the card.
-		expect(performerImage(named('Neon 🌊 Tide'))?.path).toMatch(/\/og\/dj\//);
-		expect(performerImage(named('Ñandú'))?.path).toMatch(/\/og\/dj\//);
+		// A right-to-left script, which Satori would set left to right (LOC-1549).
+		expect(performerImage(named('نيون'))).toEqual(picture);
+		expect(mixMeta(SITE, named('נאון'), PATH, { title: 'Late Room' }, 1, 3).image).toEqual(SITE_CARD);
+		expect(artistMeta(SITE, 'نيون', '/artists/2a8e4f60-1c3b-4d7e-9a05-6b1f0c2d3e41', true).image).toEqual(SITE_CARD);
+		// Some drawable letters or emoji are enough: the rest is left out of the card.
+		expect(performerImage(named('Neon نيون'))?.path).toMatch(/\/og\/dj\//);
+
+		for (const name of ['ネオン', 'Ñandú', 'Неон', 'Νέον', '네온', '🌊🌊']) {
+			expect(performerImage(named(name))?.path).toMatch(/\/og\/dj\//);
+		}
 	});
 
 	it("shows a press kit's card with its first press photo, or the performer's card", () => {

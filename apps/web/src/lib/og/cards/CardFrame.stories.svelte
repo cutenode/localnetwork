@@ -1,7 +1,7 @@
 <script module lang="ts">
 	import { defineMeta } from '@storybook/addon-svelte-csf';
 	import { phone } from '#lib/testing/viewports.ts';
-	import { CARD, clamp, ink } from '../style.ts';
+	import { CARD, clamp, ink, TITLE } from '../style.ts';
 	import CardFrame from './CardFrame.svelte';
 	import CardPreview from './CardPreview.svelte';
 	import { photo } from './fixtures.ts';
@@ -11,7 +11,7 @@
 </script>
 
 {#snippet title()}
-	<div style="{clamp(2)} margin-top: auto; font-size: 76px; font-weight: 600; line-height: 1.05; letter-spacing: -0.03em;">Neon Tide</div>
+	<div style="{clamp(2)} margin-top: auto; {TITLE} font-size: 76px; line-height: 1.02;">Neon Tide</div>
 	<div style="{clamp(1)} margin-top: 14px; font-size: 34px; color: {ink.fgSoft};">Solo DJ · Berlin</div>
 {/snippet}
 
