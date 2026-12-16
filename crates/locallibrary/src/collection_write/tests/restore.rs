@@ -9,7 +9,7 @@ use crate::error::Reason;
 #[test]
 fn a_write_is_taken_back_whole_and_can_be_put_back() {
     let lib = Lib::new(&writable());
-    let before = std::fs::read(&lib.db).unwrap();
+    let (before, cues) = (std::fs::read(&lib.db).unwrap(), lib.cues());
     lib.set(2, 3000);
     let after = std::fs::read(&lib.db).unwrap();
 
@@ -20,7 +20,7 @@ fn a_write_is_taken_back_whole_and_can_be_put_back() {
 
     let report = plan.apply(Some(&lib.store), &Ctx::silent()).unwrap();
     assert_eq!(std::fs::read(&lib.db).unwrap(), before);
-    assert!(lib.cues().is_empty());
+    assert_eq!(lib.cues(), cues);
     assert!(api::collection_undo_plan(&lib.store, &lib.reference()).unwrap().noop, "nothing left to undo");
 
     let redo = api::collection_restore_plan(&lib.store, &lib.reference(), Some(&report.redo)).unwrap();
@@ -57,7 +57,7 @@ fn a_backup_goes_by_a_unique_prefix_of_its_id() {
     assert_eq!(e.reason(), Some(Reason::ChooseChange), "{e}");
     assert!(e.to_string().contains(&ids[0]) && e.to_string().contains(&ids[1]), "{e}");
     let older = api::collection_restore_plan(&lib.store, &r, Some(&ids[1][..=n])).unwrap();
-    assert_eq!((older.id.as_str(), older.writes.len()), (ids[1].as_str(), 2));
+    assert_eq!((older.plan.id.as_str(), older.writes.len()), (ids[1].as_str(), 2));
     let e = api::collection_restore_plan(&lib.store, &r, Some("1999")).unwrap_err();
     assert!(e.to_string().contains("backup 1999 of rekordbox's collection"), "{e}");
 }

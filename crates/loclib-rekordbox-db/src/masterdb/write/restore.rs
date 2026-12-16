@@ -41,9 +41,6 @@ pub fn restore(target: &Target, from: &Path) -> Result<Restored> {
         crate::masterdb::refuse_unnamed(&target.master_db, &crate::masterdb::own_collections());
     }
     let master = target.master_db.as_path();
-    if !from.is_file() {
-        return Err(Error::NotFound(format!("the backup {}", from.display())));
-    }
     closed(target)?;
     alone(master)?;
     replaced_in_one_step(master, filesystem(master).at(master)?)?;
@@ -107,9 +104,8 @@ pub fn restore(target: &Target, from: &Path) -> Result<Restored> {
 
 /// Copy `from` to `to` (its folders made), flushed.
 fn copy(from: &Path, to: &Path) -> Result<()> {
-    if let Some(dir) = to.parent() {
-        std::fs::create_dir_all(dir).at(dir)?;
-    }
+    let dir = to.parent().unwrap_or(to);
+    std::fs::create_dir_all(dir).at(dir)?;
     std::fs::copy(from, to).at(to)?;
     std::fs::File::open(to).and_then(|f| f.sync_all()).at(to)
 }
@@ -124,7 +120,7 @@ fn files_under(dir: &Path) -> Result<Vec<String>> {
             let e = e.at(&at)?;
             let name = e.file_name().to_string_lossy().into_owned();
             let key = if key.is_empty() { name } else { format!("{key}/{name}") };
-            match e.file_type().at(&e.path())?.is_dir() {
+            match e.file_type().at(e.path())?.is_dir() {
                 true => walk.push((e.path(), key)),
                 false => out.push(key),
             }

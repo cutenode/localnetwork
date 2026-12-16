@@ -100,12 +100,10 @@ pub fn restore_plan(store: &Store, db: &Path, key: &str, id: Option<&str>) -> Re
     let taken_back = written(store, db)?.into_iter().rev().filter(|w| w.backup >= backup && !w.undone);
     let writes: Vec<String> = taken_back.map(|w| w.what).collect();
     let files = walk_count(&PathBuf::from(format!("{}.share", backup.display())));
-    let mut summary = vec![format!("put back rekordbox's collection as backup {id} holds it")];
+    let mut summary =
+        vec![format!("put back rekordbox's collection as backup {id} holds it, and {files} analysis file(s)")];
     if !writes.is_empty() {
         summary.push(format!("takes back {} write(s) made here: {}", writes.len(), writes.join(", ")));
-    }
-    if files > 0 {
-        summary.push(format!("and {files} analysis file(s)"));
     }
     let warning = "whatever rekordbox changed in the collection since goes too, and its change counter goes back: \
                    Cloud Library Sync would take the collection as older";

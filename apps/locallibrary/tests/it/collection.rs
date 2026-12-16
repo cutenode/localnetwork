@@ -355,7 +355,9 @@ fn restore_plans_putting_a_writes_backup_back() {
     let before = std::fs::read(&db).unwrap();
     let (ok, out, err) = on_collection(&env, &db, &["collection", "restore"]);
     assert!(!ok, "{out}{err}");
-    let dir = err.split(" in ").nth(1).and_then(|s| s.split(" (a write made here keeps one)").next()).unwrap();
+    let said = line(&err, "(a write made here keeps one)");
+    let dir =
+        said.split(" collection in ").nth(1).and_then(|s| s.split(" (a write made here keeps one)").next()).unwrap();
     std::fs::create_dir_all(dir).unwrap();
     std::fs::copy(&db, Path::new(dir).join("master.2026-12-16T133109.772Z.db")).unwrap();
 

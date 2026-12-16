@@ -8,7 +8,7 @@ use super::*;
 #[test]
 fn a_write_is_put_back_byte_for_byte() {
     let (lib, dir) = analysed_lib();
-    let (before, files) = (lib.bytes(), files_in(&dir));
+    let (before, files, cues) = (lib.bytes(), files_in(&dir), lib.cues(84935471));
     let written = write(&lib.target, |e| {
         e.set_cues(TRACK, &[hot(0, 1)])?;
         e.replace_analysis_file(TRACK, "EXT", b"new ext")
@@ -20,7 +20,7 @@ fn a_write_is_put_back_byte_for_byte() {
     let restored = restore(&lib.target, &backup).unwrap();
     assert_eq!((lib.bytes(), files_in(&dir)), (before, files), "as before the write");
     assert_eq!(restored.files, [dir.join("ANLZ0000.EXT")]);
-    assert_eq!(lib.cues(84935471), Vec::<Cue>::new());
+    assert_eq!(lib.cues(84935471), cues);
 
     restore(&lib.target, &restored.backup).unwrap();
     assert_eq!((lib.bytes(), files_in(&dir)), (after, files_after), "the write again");
@@ -63,4 +63,33 @@ fn a_partly_written_write_is_taken_back_whole() {
     restore(&lib.target, &backup).unwrap();
     assert_eq!((lib.bytes(), files_in(&dir)), (before, files));
     assert!(!beside(&lib.target.master_db, "locallibrary-pending").exists());
+}
+
+/// An analysis file the write replaced and that's gone since comes back too.
+#[test]
+fn a_file_gone_since_comes_back() {
+    let (lib, dir) = analysed_lib();
+    let files = files_in(&dir);
+    let backup = write(&lib.target, |e| e.replace_analysis_file(TRACK, "EXT", b"new ext")).unwrap().backup.unwrap();
+    std::fs::remove_file(dir.join("ANLZ0000.EXT")).unwrap();
+    restore(&lib.target, &backup).unwrap();
+    assert_eq!(files_in(&dir), files);
+}
+
+/// rekordbox starting as the backup goes in: it's put back, and the restore says rekordbox may have
+/// the collection open, naming the backup taken first.
+#[test]
+fn rekordbox_starting_during_a_restore_is_told() {
+    static SEEN: AtomicUsize = AtomicUsize::new(0);
+    fn starts_after_two_looks() -> Option<Running> {
+        Some(Running { rekordbox: SEEN.fetch_add(1, Ordering::SeqCst) > 1, agent: false })
+    }
+    let (mut lib, _dir) = analysed_lib();
+    let before = lib.bytes();
+    let backup = write(&lib.target, |e| e.replace_analysis_file(TRACK, "EXT", b"new ext")).unwrap().backup.unwrap();
+    lib.target.running = starts_after_two_looks;
+    let e = restore(&lib.target, &backup).unwrap_err();
+    let Error::OpenedDuringSwap(taken) = &e else { panic!("{e}") };
+    assert!(taken.is_file() && *taken != backup, "{e}");
+    assert_eq!(lib.bytes(), before);
 }
