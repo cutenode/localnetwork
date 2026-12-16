@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import type { PerformerSummary } from '#lib/performers.ts';
 	import { phone } from '#lib/testing/viewports.ts';
 	import PerformerCard from './PerformerCard.svelte';

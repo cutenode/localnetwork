@@ -46,7 +46,7 @@ export function partyCard({ basics }: Pick<PartyView, 'basics'>, events: EventSu
 	const props = {
 		name: basics.name,
 		kind: 'Party',
-		place: basics.location ? placeLabel({ location: basics.location }) : '',
+		place: placeLabel(basics.location),
 		nights: nights(visible.map((event) => ({ ...event, with: event.venue })))
 	} satisfies Omit<SpaceCardProps, 'picture'>;
 

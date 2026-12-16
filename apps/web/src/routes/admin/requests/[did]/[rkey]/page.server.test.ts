@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { COLLECTION } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 import { performerUri } from '#lib/server/performer-uri.ts';
 import { HappyViewClient } from '#lib/server/happyview/client.ts';
 import { IndexedRepo } from '#lib/server/happyview/indexed.ts';
@@ -86,7 +87,7 @@ async function saveDjProfile(name: string) {
 	const current = await t.profiles.get(DJ);
 
 	await t.profiles.save(await t.viewer(DJ), {
-		basics: { name, location: { city: 'Berlin', country: 'DE' } },
+		basics: { name, location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' } },
 		performer: { genres: ['techno'] },
 		avatar: 'keep',
 		swap: current?.cid ?? null

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { EventSummary, ListedEvent } from '#lib/events.ts';
+import { ADDRESS } from '#lib/places.ts';
 import { EVENT_STATUS } from '#lib/shows.ts';
 import { partyCard, venueCard } from './space-cards';
 
@@ -70,7 +71,10 @@ describe("a venue's card", () => {
 });
 
 describe("a party's card", () => {
-	const basics = { name: 'Night Shift', location: { city: 'Berlin', region: 'Berlin', country: 'DE' } };
+	const basics = {
+		name: 'Night Shift',
+		location: { $type: ADDRESS, locality: 'Berlin', region: 'Berlin', country: 'DE' }
+	};
 
 	it("lists only the nights anyone may see, with where each is, whoever's page listed them", () => {
 		const { props } = partyCard({ basics }, [

@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { accountLayout } from '#lib/testing/account.ts';
 	import { phone } from '#lib/testing/viewports.ts';
 	import type { ChannelView, DmAvailability } from '#lib/types.ts';

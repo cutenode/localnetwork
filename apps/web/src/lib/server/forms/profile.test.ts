@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseProfileForm, profileFormValues, sectionsOf } from './profile';
+import { ADDRESS } from '#lib/places.ts';
 
 function form(entries: [string, string][]): FormData {
 	const data = new FormData();
@@ -45,8 +46,27 @@ describe('parseProfileForm', () => {
 				links: [{ kind: 'soundcloud', url: 'https://soundcloud.com/neon' }]
 			},
 			avatar: 'keep',
-			promoter: { cities: [{ city: 'Leipzig', country: 'DE' }] }
+			promoter: { cities: [{ $type: ADDRESS, locality: 'Leipzig', country: 'DE' }] }
 		});
+	});
+
+	it('stores none of the coordinates the form posts, for the home city or a city booked in', async () => {
+		const posted: [string, string][] = [
+			...basics,
+			...promoter,
+			['section', 'promoter'],
+			['city', 'Berlin'],
+			['country', 'de'],
+			['latE6', '52520000'],
+			['lngE6', '13405000'],
+			['bookLatE6', '51340000'],
+			['bookLngE6', '12370000']
+		];
+
+		const input = await parseProfileForm(form(posted), undefined);
+
+		expect(input.basics.location).toEqual({ $type: ADDRESS, locality: 'Berlin', country: 'DE' });
+		expect(input.promoter).toEqual({ cities: [{ $type: ADDRESS, locality: 'Leipzig', country: 'DE' }] });
 	});
 
 	it("keeps the pronouns the profile had, since they're set on Bluesky, whatever the form posts", async () => {
@@ -62,7 +82,7 @@ describe('parseProfileForm', () => {
 			undefined
 		);
 
-		expect(input.basics.location).toEqual({ city: 'Berlin', country: 'DE' });
+		expect(input.basics.location).toEqual({ $type: ADDRESS, locality: 'Berlin', country: 'DE' });
 		expect(input.performer).toEqual({
 			tagline: 'Hypnotic techno',
 			genres: ['techno'],
@@ -140,7 +160,7 @@ describe('parseProfileForm', () => {
 		);
 
 		expect(input.avatar).toBe('remove');
-		expect(input.promoter).toEqual({ cities: [{ city: 'Leipzig', country: 'DE' }] });
+		expect(input.promoter).toEqual({ cities: [{ $type: ADDRESS, locality: 'Leipzig', country: 'DE' }] });
 	});
 
 	it('takes a new avatar over removing the old one', async () => {
@@ -162,9 +182,9 @@ describe('parseProfileForm', () => {
 describe('profileFormValues and sectionsOf', () => {
 	it('fill the form back in from a saved profile, and say which sections are on', () => {
 		const record = {
-			basics: { name: 'Neon', location: { city: 'Berlin', country: 'DE' } },
+			basics: { name: 'Neon', location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' } },
 			performer: { genres: ['techno', 'dub techno'], highlights: ['Tresor', 'Panorama Bar'] },
-			promoter: { cities: [{ city: 'Leipzig', region: 'Saxony', country: 'DE' }] },
+			promoter: { cities: [{ $type: ADDRESS, locality: 'Leipzig', region: 'Saxony', country: 'DE' }] },
 			createdAt: '2026-10-30T00:00:00.000Z',
 			updatedAt: '2026-10-30T00:00:00.000Z'
 		};

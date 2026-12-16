@@ -208,6 +208,7 @@ loclib-rekordbox-db = { workspace = true, features = ["test-util"] }
 workspace = true
 
 [build-dependencies]
+loclib-plugin.workspace = true
 # docs/rpc's files by path, for the release build's contract (src/rpc/contract/docs.rs).
 indexmap.workspace = true
 serde_json.workspace = true

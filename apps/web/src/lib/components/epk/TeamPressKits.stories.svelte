@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import type { EpkDashboard } from '#lib/epk.ts';
 	import { light } from '#lib/testing/light.ts';
 	import { neonKit, PROMOTER, waitingOn } from '#lib/testing/press-kits.ts';

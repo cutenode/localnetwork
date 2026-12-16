@@ -1,7 +1,7 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { expect, userEvent, within } from 'storybook/test';
-	import { enhanced } from '#lib/testing/submits.ts';
+	import { posted } from '#lib/testing/submits.ts';
 	import { phone } from '#lib/testing/viewports.ts';
 	import type { ChannelView, NotificationTopic } from '#lib/types.ts';
 	import ChannelTopics, { type ChannelColumn } from './ChannelTopics.svelte';
@@ -34,10 +34,6 @@
 		const box = within(canvasElement).getByRole('checkbox', { name: 'Guests by Email' });
 
 		await userEvent.click(box);
-		await expect(enhanced).toHaveBeenCalledOnce();
-
-		const form = box instanceof HTMLInputElement ? box.form : null;
-
-		await expect(new FormData(form ?? undefined).getAll('topic')).toEqual(['bookings', 'guests', 'events']);
+		await expect(await posted('topic')).toEqual({ topic: ['bookings', 'guests', 'events'] });
 	}}
 />

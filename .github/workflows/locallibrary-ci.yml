@@ -471,18 +471,44 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: node tools/budgets/cli.ts baseline "$(git rev-parse HEAD^1)" locallibrary_budgets budgets target/budgets-base >> "$GITHUB_OUTPUT"
+        run: node tools/budgets/cli.ts baseline "$(git rev-parse HEAD^1)" locallibrary_budgets budgets target/budgets-base HEAD >> "$GITHUB_OUTPUT"
+      # A base this job measures is saved as the head is, so a rerun judges the same numbers, as in
+      # release-budgets (LOC-1530).
+      - if: github.event_name == 'pull_request' && steps.baseline.outputs.found != 'true'
+        id: base-key
+        run: node tools/budgets/cli.ts key HEAD^1 budgets-base "$RUNNER_TEMP/runner.txt" HEAD >> "$GITHUB_OUTPUT"
+      - if: github.event_name == 'pull_request' && steps.baseline.outputs.found != 'true'
+        id: measured-base
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/budgets-base
+          key: ${{ steps.base-key.outputs.key }}
+      - if: steps.measured-base.outputs.cache-hit == 'true'
+        env:
+          KEY: ${{ steps.base-key.outputs.key }}
+        run: echo "::notice title=Base measurement reused::An earlier run of this pull request measured its base on the same inputs ($KEY). To measure again, delete it with gh cache delete $KEY and rerun."
       # In this checkout, as a byte count includes the length of the paths it reads, with this
       # commit's scripts.
-      - if: github.event_name == 'pull_request' && steps.baseline.outputs.found != 'true'
+      - if: github.event_name == 'pull_request' && steps.baseline.outputs.found != 'true' && steps.measured-base.outputs.cache-hit != 'true'
+        env:
+          COUNTED: ${{ steps.baseline.outputs.counted }}
         run: |
-          echo "::notice::No run measured $(git rev-parse --short HEAD^1) or a commit before it that changed none of what this measures, so this job measures it too"
+          if [ "$COUNTED" = differently ]; then
+            echo "::notice::This commit's scripts count differently from $(git rev-parse --short HEAD^1)'s, so this job measures it with them"
+          else
+            echo "::notice::No run measured $(git rev-parse --short HEAD^1) or a commit before it that changed none of what this measures, so this job measures it too"
+          fi
           cp tools/budgets/*.sh "$RUNNER_TEMP/"
           head=$(git rev-parse HEAD)
           git checkout -q --detach HEAD^1
           cargo llvm-cov nextest-archive --continuous-mode --workspace --locked --archive-file "$RUNNER_TEMP/base.tar.zst"
           "$RUNNER_TEMP/measure-archive.sh" "$RUNNER_TEMP/base.tar.zst" "$PWD/target/budgets-base"
           git checkout -q --detach "$head"
+      - if: github.event_name == 'pull_request' && steps.baseline.outputs.found != 'true' && steps.measured-base.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/budgets-base
+          key: ${{ steps.base-key.outputs.key }}
       - if: github.event_name == 'pull_request'
         uses: ./.github/actions/budget-base
       # `shell: bash` adds pipefail, so tee doesn't hide a failed check.
@@ -508,7 +534,8 @@ jobs:
   # together over main's tip as its run started. The base's numbers come from the run that measured
   # that commit, or of the nearest one before it that changed nothing these measure: a group's head
   # becomes main, so the queue's runs measure main. Only when no run did is the base built here too.
-  # A pull request's run on inputs an earlier run of it measured judges those numbers without a build.
+  # A pull request's run on inputs an earlier run of it measured, its own or a base it measured,
+  # judges those numbers without a build.
   # Changes to tests alone are caught by locallibrary-bench.yml's weekly run of the same.
   # Its two release builds, dist's for the CLI and the release profile's for the frame test, run as
   # two jobs side by side, each with its own areas (benchmarks/budgets/, `job`) and artifact.
@@ -615,16 +642,40 @@ jobs:
           GH_REPO: ${{ github.repository }}
           BASE: ${{ steps.base.outputs.sha }}
           ARTIFACT: ${{ matrix.artifact }}
-        run: node tools/budgets/cli.ts baseline "$BASE" locallibrary_release "$ARTIFACT" target/budgets-base >> "$GITHUB_OUTPUT"
-      - if: steps.baseline.outputs.found != 'true'
+        run: node tools/budgets/cli.ts baseline "$BASE" locallibrary_release "$ARTIFACT" target/budgets-base HEAD >> "$GITHUB_OUTPUT"
+      # A base this job measures is saved as the head is, so a rerun judges the same numbers: a count
+      # still moves by about 2,000 instructions between runs, which an exact Budget-Raise can't take
+      # (LOC-1530). Its key covers this commit's tooling too, which measures it.
+      - if: github.event_name == 'pull_request' && steps.baseline.outputs.found != 'true'
+        id: base-key
         env:
           BASE: ${{ steps.base.outputs.sha }}
+          ARTIFACT: ${{ matrix.artifact }}
+        run: node tools/budgets/cli.ts key "$BASE" "$ARTIFACT-base" "$RUNNER_TEMP/runner.txt" HEAD >> "$GITHUB_OUTPUT"
+      - if: github.event_name == 'pull_request' && steps.baseline.outputs.found != 'true'
+        id: measured-base
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/budgets-base
+          key: ${{ steps.base-key.outputs.key }}
+      - if: steps.measured-base.outputs.cache-hit == 'true'
+        env:
+          KEY: ${{ steps.base-key.outputs.key }}
+        run: echo "::notice title=Base measurement reused::An earlier run of this pull request measured its base on the same inputs ($KEY). To measure again, delete it with gh cache delete $KEY and rerun."
+      - if: steps.baseline.outputs.found != 'true' && steps.measured-base.outputs.cache-hit != 'true'
+        env:
+          BASE: ${{ steps.base.outputs.sha }}
+          COUNTED: ${{ steps.baseline.outputs.counted }}
         run: |
-          echo "::notice::No run measured ${BASE:0:9} or a commit before it that changed none of what this measures, so this job measures it too"
+          if [ "$COUNTED" = differently ]; then
+            echo "::notice::This commit's scripts count differently from ${BASE:0:9}'s, so this job measures it with them"
+          else
+            echo "::notice::No run measured ${BASE:0:9} or a commit before it that changed none of what this measures, so this job measures it too"
+          fi
           git worktree add "$RUNNER_TEMP/base" "$BASE"
       # Counted once: a base from before LOC-1187 counts its frames differently from run to run, and
       # only the head is held to counting the same twice.
-      - if: steps.baseline.outputs.found != 'true'
+      - if: steps.baseline.outputs.found != 'true' && steps.measured-base.outputs.cache-hit != 'true'
         uses: ./.github/actions/release-budgets
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/target
@@ -633,6 +684,11 @@ jobs:
           root: ${{ runner.temp }}/base
           out: ${{ github.workspace }}/target/budgets-base
           part: ${{ matrix.part }}
+      - if: github.event_name == 'pull_request' && steps.baseline.outputs.found != 'true' && steps.measured-base.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/budgets-base
+          key: ${{ steps.base-key.outputs.key }}
       # `shell: bash` adds pipefail, so tee doesn't hide a failed check.
       - shell: bash
         env:

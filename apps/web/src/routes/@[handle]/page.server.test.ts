@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { COLLECTION } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 import type { ResolvedIdentity } from '#lib/server/atproto/identity.ts';
 import { silentLogger } from '#lib/server/logger.ts';
 import { RateLimiter } from '#lib/server/rate-limit.ts';
@@ -28,7 +29,7 @@ beforeEach(async () => {
 		rkey: 'self',
 		record: {
 			$type: COLLECTION.profile,
-			basics: { name: 'Mara Lind', location: { city: 'Leipzig', country: 'DE' } },
+			basics: { name: 'Mara Lind', location: { $type: ADDRESS, locality: 'Leipzig', country: 'DE' } },
 			createdAt: '2026-10-30T00:00:00.000Z',
 			updatedAt: '2026-10-30T00:00:00.000Z'
 		}
@@ -98,7 +99,7 @@ it("shows a DJ's card and describes them as a performer, and anyone else as a pe
 		rkey: 'self',
 		record: {
 			$type: COLLECTION.profile,
-			basics: { name: 'Mara Lind', location: { city: 'Leipzig', country: 'DE' } },
+			basics: { name: 'Mara Lind', location: { $type: ADDRESS, locality: 'Leipzig', country: 'DE' } },
 			performer: { genres: ['techno'] },
 			createdAt: '2026-10-30T00:00:00.000Z',
 			updatedAt: '2026-10-31T00:00:00.000Z'
@@ -129,7 +130,7 @@ it("streams the sets a profile's mixes link, and asks for none when no mix links
 		rkey: 'self',
 		record: {
 			$type: COLLECTION.profile,
-			basics: { name: 'Mara Lind', location: { city: 'Leipzig', country: 'DE' } },
+			basics: { name: 'Mara Lind', location: { $type: ADDRESS, locality: 'Leipzig', country: 'DE' } },
 			performer: {
 				mixes: [
 					{ title: 'Warehouse', url: 'https://mixes.test/warehouse', set },
@@ -310,7 +311,7 @@ async function maraDjs() {
 		rkey: 'self',
 		record: {
 			$type: COLLECTION.profile,
-			basics: { name: 'Mara Lind', location: { city: 'Leipzig', country: 'DE' } },
+			basics: { name: 'Mara Lind', location: { $type: ADDRESS, locality: 'Leipzig', country: 'DE' } },
 			performer: { genres: ['electro'] },
 			createdAt: '2026-10-30T00:00:00.000Z',
 			updatedAt: '2026-10-31T00:00:00.000Z'

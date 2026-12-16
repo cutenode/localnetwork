@@ -43,7 +43,12 @@ export const load: PageServerLoad = async (event) => {
 		editing: await openEditor(locals, url, context, name),
 		version: party.cid,
 		status,
-		party: { basics: party.basics, avatarUrl: party.avatarUrl },
+		// Its city's point, which the place picker says people nearby find it by.
+		party: {
+			basics: party.basics,
+			avatarUrl: party.avatarUrl,
+			point: await locals.app.points.pointOf(party.basics.location)
+		},
 		events,
 		newEventHref: can.includes('events.manage') ? `/party/${party.skey}/new` : null,
 		people: people

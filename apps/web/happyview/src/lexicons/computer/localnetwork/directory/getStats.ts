@@ -7,6 +7,7 @@ import { compareBytes } from '../../../../lib/checks';
 import { listedDjs } from '../../../../lib/directory';
 import { rootDid } from '../../../../lib/env';
 import { listedProfiles } from '../../../../lib/performers';
+import { address } from '../../../../lib/places';
 
 /** Most common first, then by name in any case and script, then byte by byte. */
 const byCount =
@@ -22,7 +23,8 @@ export default async function handle(input: Params, ctx: QueryCtx): Promise<Outp
 
 	for (const performer of djs) {
 		for (const genre of new Set(performer.genres)) genres.set(genre, (genres.get(genre) ?? 0) + 1);
-		const { city, country } = performer.basics.location ?? {};
+		// SAFETY: a record is JSON.
+		const { locality: city, country } = address(performer.basics.location as Json | undefined) ?? {};
 
 		if (!city || !country) continue;
 		// Cities are told apart as written, and countries in any case.

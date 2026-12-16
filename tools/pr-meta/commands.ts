@@ -10,6 +10,10 @@
 //   node tools/pr-meta/cli.ts issue
 //       prints the LOC issues the pull request with the body in BODY and the branch in BRANCH names,
 //       and fails when it names none (.github/workflows/pr-issue.yml)
+//   node tools/pr-meta/cli.ts enrich
+//       writes the rows a workflow keeps in the table of the open pull requests whose head is the
+//       commit of the workflow_run event in GITHUB_EVENT_PATH (enrich.ts, .github/workflows/pr-meta.yml),
+//       with GITHUB_TOKEN, and LINEAR_API_KEY for the Linear rows
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import type { Outcome } from '../outcome.ts';
@@ -57,5 +61,8 @@ export function run([command, ...args]: string[]): Outcome {
 		return move(args[0] === '--apply');
 	}
 
-	return { lines: ['usage: cli.ts raises <body-file>... | cli.ts move [--apply] | cli.ts issue'], ok: false };
+	return {
+		lines: ['usage: cli.ts raises <body-file>... | cli.ts move [--apply] | cli.ts issue | cli.ts enrich'],
+		ok: false
+	};
 }

@@ -1,10 +1,11 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { expect, within } from 'storybook/test';
 	import { light } from '#lib/testing/light.ts';
 	import { NEON_CONTENT, NEON_KIT_PERFORMER, NEON_KITS, neonKit } from '#lib/testing/press-kits.ts';
 	import { desktop, phone } from '#lib/testing/viewports.ts';
 	import PressKitPage from './PressKitPage.svelte';
+	import { page } from '$app/state';
 
 	/**
 	 * A DJ's press kit: the public part with the card for asking, and the whole of it for someone let in. Each at 1280px
@@ -13,7 +14,10 @@
 	const { Story } = defineMeta({
 		title: 'Press kits/Page',
 		component: PressKitPage,
-		parameters: { layout: 'fullscreen', sveltekit_experimental: { state: { page: { url: new URL('https://localnetwork.computer/@neon.test/press-kits/3kclubs') } } } }
+		parameters: { layout: 'fullscreen' },
+		beforeEach() {
+			page.url = new URL('https://localnetwork.computer/@neon.test/press-kits/3kclubs');
+		}
 	});
 
 	const base = {
