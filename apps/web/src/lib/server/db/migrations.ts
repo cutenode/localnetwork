@@ -679,6 +679,7 @@ export const migrations = {
 						space_uri TEXT NOT NULL,
 						rkey TEXT NOT NULL,
 						event_uri TEXT NOT NULL,
+						approved_by TEXT NOT NULL,
 						created_at TEXT NOT NULL,
 						PRIMARY KEY (space_uri, rkey)
 					)`
@@ -837,7 +838,7 @@ export const migrations = {
 		}
 	},
 	// Groups that granted Local Network a shared session (ADR 0022).
-	'032_group_session': {
+	'034_group_session': {
 		async up(db) {
 			await sql
 				.raw(
