@@ -43,7 +43,9 @@
 				// by folder.
 				"happyview/dashboard/*.ts!",
 				// What scripts/capture-fixtures.ts runs in its container, by path.
-				"scripts/lib/capture-encode.ts"
+				"scripts/lib/capture-encode.ts",
+				// The Docker image's build runs it, which knip doesn't read.
+				"scripts/og-fonts.ts"
 			],
 			"project": [
 				"**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts,mdx,svelte,css}!",

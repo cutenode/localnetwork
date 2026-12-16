@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
-import { cjkFonts, ranges } from './fonts';
+import { baseFonts, cardFiles, cjkFonts, ranges } from './fonts';
 
 it('reads a unicode-range as inclusive ranges', () => {
 	expect(ranges('U+0000-00FF, U+0131,U+1EA0-1EF9')).toEqual([
@@ -30,5 +32,40 @@ describe('cjkFonts', () => {
 	it('leaves a character none of the families has to Satori', async () => {
 		// The first of CJK Extension A, which Fontsource's files leave out.
 		expect(await cjkFonts('㐀')).toEqual([]);
+	});
+});
+
+describe('cardFiles', () => {
+	const resolve = createRequire(import.meta.url).resolve;
+
+	it('names installed files, each once', async () => {
+		const files = await cardFiles();
+
+		expect(new Set(files).size).toBe(files.length);
+		expect(() => files.map((file) => resolve(file))).not.toThrow();
+	});
+
+	it('names the file of every font a card is drawn with, and what picks the fonts', async () => {
+		const files = await cardFiles();
+		const fonts = (pattern: RegExp) => files.filter((file) => pattern.test(file)).length;
+		const cjk = /noto-sans-(jp|kr|sc|tc)\/files\//;
+
+		expect(fonts(/\.woff2?$/) - fonts(cjk)).toBe((await baseFonts()).length);
+
+		// Each numbered file Fontsource splits a CJK family into, at the words' weight and the titles'.
+		const chunks = files
+			.filter((file) => file.endsWith('/unicode.json') && cjk.test(file.replace('unicode.json', 'files/')))
+			.flatMap((file) => Object.keys(JSON.parse(readFileSync(resolve(file), 'utf8'))))
+			.filter((subset) => /^\[\d+\]$/.test(subset));
+
+		expect(chunks.length).toBeGreaterThan(400);
+		expect(fonts(cjk)).toBe(chunks.length * 2);
+		expect(files).toEqual(
+			expect.arrayContaining([
+				'@fontsource-variable/archivo/unicode.json',
+				'@iconify-json/noto/chars.json',
+				'@iconify-json/noto/icons.json'
+			])
+		);
 	});
 });

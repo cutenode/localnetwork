@@ -36,6 +36,10 @@ RUN pnpm --filter localnetwork build
 # Its own step, so a failure's log is its own; the build stage's layers never ship.
 # hadolint ignore=DL3059
 RUN pnpm --filter localnetwork deploy --prod --ignore-scripts /prod
+# The link-preview cards read about 48 MiB of their font packages' 305 (the four Noto CJK packages are 269 of that), so
+# only those files ship. src/lib/server/og/fonts.ts lists them, and a missing one fails the build here.
+# hadolint ignore=DL3059
+RUN node apps/web/scripts/og-fonts.ts /prod
 
 FROM base AS runtime
 # Forms carry photos (press kit photos up to 5 MB each) and tracklists; adapter-node allows 512 KB by default.
