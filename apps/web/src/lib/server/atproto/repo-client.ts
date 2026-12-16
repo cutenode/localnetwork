@@ -103,6 +103,8 @@ export interface RootRepoClient extends RepoClient {
 	/** Replaces the whole policy. A policy of another type drops the old one's member list. */
 	updateSpace(input: { space: string; policy: MemberSpacePolicy }): Promise<void>;
 	getDelegationToken(space: string): Promise<string>;
+	/** A short-lived inter-service token from the root's PDS for calling `lxm` at the service `aud`. */
+	getServiceAuth(aud: string, lxm: string): Promise<string>;
 	/** Spaces the root holds a repo in (used to rediscover booking spaces). */
 	listSpaces(spaceType: string): Promise<string[]>;
 	/** Every record in one collection of the root's own public repo. Unlike a public read, a PDS that's down throws. */
@@ -356,6 +358,12 @@ export class AgentRootClient extends AgentRepoClient implements RootRepoClient {
 
 	async getDelegationToken(space: string) {
 		const { data } = await this.agent.com.atproto.space.getDelegationToken({ space });
+
+		return data.token;
+	}
+
+	async getServiceAuth(aud: string, lxm: string) {
+		const { data } = await this.agent.com.atproto.server.getServiceAuth({ aud, lxm });
 
 		return data.token;
 	}

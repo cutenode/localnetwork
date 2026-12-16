@@ -58,8 +58,23 @@ export class GroupSessions {
 			 * the group ended it, or that there's none to restore.
 			 */
 			client: (group: string) => Promise<GroupClient>;
+			/**
+			 * Has Local Network's bot approve its own sign-in as `group` and keeps the session (OAuthService.approveAsBot):
+			 * the scope granted.
+			 */
+			approve: (group: string, kind: SpaceKind) => Promise<string>;
 		}
 	) {}
+
+	/**
+	 * Links `group` to Local Network for `actor`, a member the host just signed in as it: Local Network's bot approves
+	 * its own grant, and the session it gets is the group's shared one. Refused before anything is approved when only
+	 * staff may change the group's kind.
+	 */
+	async link(input: { group: string; kind: SpaceKind; actor: Viewer }): Promise<void> {
+		await this.assertKind(input);
+		await this.connect({ ...input, scope: await this.deps.approve(input.group, input.kind) });
+	}
 
 	/**
 	 * Keeps the session `group` granted Local Network, replacing any before it, with `actor` as who linked it. A group's
@@ -67,12 +82,7 @@ export class GroupSessions {
 	 */
 	async connect(input: { group: string; kind: SpaceKind; actor: Viewer; scope: string }): Promise<void> {
 		const { group, kind, actor, scope } = input;
-		const held = await this.row(group);
-
-		if (held && held.kind !== kind && !actor.isStaff) {
-			throw new ForbiddenError(`Only staff can make this ${held.kind} a ${kind}`);
-		}
-
+		await this.assertKind(input);
 		const now = nowIso();
 
 		await this.deps.db
@@ -91,6 +101,14 @@ export class GroupSessions {
 			summary: 'Linked the group to Local Network',
 			details: { kind, scope }
 		});
+	}
+
+	private async assertKind({ group, kind, actor }: { group: string; kind: SpaceKind; actor: Viewer }): Promise<void> {
+		const held = await this.row(group);
+
+		if (held && held.kind !== kind && !actor.isStaff) {
+			throw new ForbiddenError(`Only staff can make this ${held.kind} a ${kind}`);
+		}
 	}
 
 	async connection(group: string): Promise<GroupConnection> {
