@@ -13,7 +13,7 @@
     "capabilities": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/Granted"
+        "$ref": "#/$defs/CapabilityInfo"
       }
     },
     "accounts": {

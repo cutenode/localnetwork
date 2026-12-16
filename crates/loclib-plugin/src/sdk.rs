@@ -149,7 +149,7 @@ impl Host {
 
     /// Calls a core read method (`tracks.query`, `drive.info`...) with the params and result the
     /// locallibrary RPC sidecar has for it. The host refuses what the manifest's capabilities
-    /// don't grant. Once the host cancels the hook, this fails with `cancelled` (a call under way
+    /// don't allow. Once the host cancels the hook, this fails with `cancelled` (a call under way
     /// is cancelled too).
     pub fn call<P: Serialize, R: DeserializeOwned>(&self, method: &str, params: &P) -> Result<R, RpcError> {
         // An event's answers no request, which could be cancelled.
@@ -168,7 +168,7 @@ impl Host {
     }
 
     /// `net/fetch`: the host makes an HTTP request for the hook, to a server the manifest's
-    /// `net:` capabilities grant (see [`Fetch`]).
+    /// `net:` capabilities allow (see [`Fetch`]).
     pub fn fetch(&self, req: &Fetch) -> Result<Fetched, RpcError> {
         self.call(method::NET_FETCH, req)
     }
@@ -181,7 +181,7 @@ impl Host {
     }
 
     /// `atmosphere/put_record`: writes a record in the Atmosphere account signed in to the host,
-    /// of a type the manifest's `atmosphere:write:` capabilities grant (see [`PutRecord`]): its
+    /// of a type the manifest's `atmosphere:write:` capabilities allow (see [`PutRecord`]): its
     /// at:// URI and CID. The host asks the user first: this waits for them.
     pub fn put_record(&self, req: &PutRecord) -> Result<StrongRef, RpcError> {
         self.call(method::ATMOSPHERE_PUT_RECORD, req)

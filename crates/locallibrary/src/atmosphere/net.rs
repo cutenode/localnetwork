@@ -107,14 +107,14 @@ impl HttpClient for Http {
     }
 }
 
-/// jacquard-oauth 0.12.2 panics on a token answer that grants a scope it can't parse
+/// jacquard-oauth 0.12.2 panics on a token answer that gives a scope it can't parse
 /// (`client.rs:344-346`); refusing such an answer here makes signing in fail instead.
 fn readable_scopes(body: &[u8]) -> Result<(), NetError> {
     let Ok(answer) = serde_json::from_slice::<serde_json::Value>(body) else { return Ok(()) };
     match answer["scope"].as_str() {
         Some(scope) if answer["access_token"].is_string() && Scopes::new(SmolStr::new(scope)).is_err() => {
             Err(NetError::Refused(format!(
-                "the server granted scopes this version of locallibrary can't read ({})",
+                "the server gave scopes this version of locallibrary can't read ({})",
                 one_line(scope)
             )))
         }

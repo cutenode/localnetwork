@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use locallibrary::atmosphere::bug_report::{SPACE, Space};
 use locallibrary::atmosphere::{FLAGS_SCOPE, KEYBINDS_SCOPE};
 
-use crate::mock_pds::{MockPds, Writes, granted};
+use crate::mock_pds::{MockPds, Writes, allowed};
 use crate::support::account::{DID, PUBLISHING, flag_catalog, flag_states, flags_shown, sign_in};
 use crate::support::{Env, path};
 
@@ -24,8 +24,8 @@ const REPORTING: &str = "repo:app.userinput.discussion?action=create";
 
 /// What a session that asked for `scopes` may do, as `account status` says it.
 fn allows(scopes: &[&str]) -> String {
-    let scopes = granted(scopes);
-    let publishing = granted(&PUBLISHING);
+    let scopes = allowed(scopes);
+    let publishing = allowed(&PUBLISHING);
     let publishes = scopes.iter().any(|s| s != "atproto" && s != KEYBINDS_SCOPE && publishing.contains(s));
     let keys = scopes.iter().any(|s| s == KEYBINDS_SCOPE);
     let reports = scopes.iter().any(|s| s == REPORTING);

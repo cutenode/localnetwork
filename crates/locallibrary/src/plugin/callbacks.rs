@@ -1,7 +1,7 @@
 //! What plugins read: requests named after the sidecar's read methods, answered by the app's
 //! (see [`Reads`]) once the host has checked them, but for the reads of rekordbox's files a backup
 //! needs, which the host answers itself (see [`super::collection`]). A plugin may call only the
-//! reads its capabilities grant, with only the params listed for each ([`READS`]), naming drives
+//! reads its capabilities allow, with only the params listed for each ([`READS`]), naming drives
 //! the host finds itself or gave its hooks under way (never by path) and files only in the
 //! request's scratch folder, in pages of a bounded size, a few calls at a time; what it gets back, errors
 //! too, says nothing of where things are on this computer (see [`answer_for_plugin`]), but where

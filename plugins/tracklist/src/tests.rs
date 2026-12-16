@@ -104,7 +104,7 @@ fn club() -> Library {
 }
 
 /// It plans and may shorten a playlist: replacing one's entries with a shorter list does. Its
-/// library source reads the folders it's granted.
+/// library source reads the folders it's given.
 #[test]
 fn the_manifest_is_a_built_in_one_that_reads_and_plans() {
     let manifest = Manifest::parse(MANIFEST).unwrap();

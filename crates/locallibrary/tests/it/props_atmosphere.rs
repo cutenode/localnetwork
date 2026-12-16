@@ -1,4 +1,4 @@
-//! Properties of the Atmosphere account: granted scopes and session expiry, the sign-in
+//! Properties of the Atmosphere account: the scopes given and session expiry, the sign-in
 //! redirect's query, the client metadata document, the session split between `atmosphere.json`
 //! and its secrets, and signing in, checking and signing out against the pretend data server
 //! (`support/mock_pds.rs`). Sessions are kept in files, never the keychain, and nothing leaves
@@ -31,7 +31,7 @@ fn one_line(s: &str) -> String {
     s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect()
 }
 
-/// An account signed in as `did`, granted `scopes`, due to sign in again by `sign_in_again_by`.
+/// An account signed in as `did`, given `scopes`, due to sign in again by `sign_in_again_by`.
 fn info(did: &str, handle: Option<String>, scopes: Vec<String>, sign_in_again_by: DateTime<Utc>) -> AccountInfo {
     AccountInfo {
         did: did.into(),
@@ -54,19 +54,19 @@ fn info(did: &str, handle: Option<String>, scopes: Vec<String>, sign_in_again_by
 /// Record types a scope can name: locallibrary's, and someone else's.
 const COLLECTIONS: [&str; 4] = [SETTINGS, PROFILE, SET, "app.example.thing"];
 
-/// One granted scope, and what it lets a session do: `(collection or None for all, create,
+/// One scope given, and what it lets a session do: `(collection or None for all, create,
 /// update)`, `Some(None)` for `transition:generic`'s everything, and `None` when it can't be read.
 #[derive(Debug, Clone)]
-struct Granted {
+struct Given {
     scope: String,
-    grants: Option<Option<(Option<&'static str>, bool, bool)>>,
+    allows: Option<Option<(Option<&'static str>, bool, bool)>>,
 }
 
 #[hegel::test_helper]
-fn granted(tc: &TestCase) -> Granted {
+fn given(tc: &TestCase) -> Given {
     let c = tc.draw(gs::sampled_from(&COLLECTIONS));
     let kind = tc.draw(gs::integers::<u8>().max_value(12));
-    let (scope, grants) = match kind {
+    let (scope, allows) = match kind {
         0 => ("atproto".to_string(), Some(Some((None, false, false)))),
         1 => ("transition:generic".to_string(), Some(None)),
         2 => ("repo:*".to_string(), Some(Some((None, true, true)))),
@@ -78,58 +78,60 @@ fn granted(tc: &TestCase) -> Granted {
         8 => (format!("repo:{c}?action=create&action=update"), Some(Some((Some(c), true, true)))),
         9 => (format!("repo:{c}?action=*"), Some(Some((Some(c), true, true)))),
         10 => (format!("repo:{c}?action=update&action=delete"), Some(Some((Some(c), false, true)))),
-        // Servers grant a permission set's scopes in its place: its name grants nothing.
+        // Servers give a permission set's scopes in its place: its name gives nothing.
         11 => (format!("include:{PUBLISH_SET}"), Some(Some((None, false, false)))),
         _ => (format!("repo:{c}?action=publish"), None),
     };
-    Granted { scope, grants }
+    Given { scope, allows }
 }
 
-/// A session may write a record type when what it was granted lets it both create and replace
+/// A session may write a record type when what it was given lets it both create and replace
 /// records of it (or it holds `transition:generic`), and a list with a scope that can't be read
-/// grants nothing; otherwise `missing_scope` names exactly the scope to ask for.
+/// gives nothing; otherwise `missing_scope` names exactly the scope to ask for.
 #[hegel::test(test_cases = 400)]
 fn prop_missing_scope_agrees_with_what_was_granted(tc: TestCase) {
-    let list: Vec<Granted> = (0..tc.draw(gs::integers::<usize>().max_value(5))).map(|_| granted(&tc)).collect();
+    let list: Vec<Given> = (0..tc.draw(gs::integers::<usize>().max_value(5))).map(|_| given(&tc)).collect();
     let collection = tc.draw(gs::sampled_from(vec![SETTINGS, PROFILE, SET, "app.example.thing", "not an nsid"]));
     let scopes: Vec<String> = list.iter().map(|g| g.scope.clone()).collect();
-    let readable: Option<Vec<_>> = list.iter().map(|g| g.grants).collect();
-    let may_write = readable.is_some_and(|grants| {
+    let readable: Option<Vec<_>> = list.iter().map(|g| g.allows).collect();
+    let may_write = readable.is_some_and(|allows| {
         let is_nsid = collection != "not an nsid";
         let covers = |c: Option<&str>| c.is_none_or(|c| c == collection);
-        let create = grants.iter().any(|g| matches!(g, Some((c, true, _)) if covers(*c)));
-        let update = grants.iter().any(|g| matches!(g, Some((c, _, true)) if covers(*c)));
-        grants.iter().any(Option::is_none) || (is_nsid && create && update)
+        let create = allows.iter().any(|g| matches!(g, Some((c, true, _)) if covers(*c)));
+        let update = allows.iter().any(|g| matches!(g, Some((c, _, true)) if covers(*c)));
+        allows.iter().any(Option::is_none) || (is_nsid && create && update)
     });
     let account = info("did:plc:abc", None, scopes, Utc::now());
     let expected = (!may_write).then(|| format!("repo:{collection}?action=create&action=update"));
     assert_eq!(atmosphere::missing_scope(&account, collection), expected, "{:?}", account.scopes);
 }
 
-/// Publishing asks for `atproto`, the permission set, which a server grants as one scope per record
+/// Publishing asks for `atproto`, the permission set, which a server gives as one scope per record
 /// type for creating, replacing and deleting it and one for asking the directory to read them
-/// again, and uploading audio files; a session granted them may write and delete each of
+/// again, and uploading audio files; a session given them may write and delete each of
 /// locallibrary's record types and nothing else's, and upload audio and nothing else.
 #[hegel::test(test_cases = 50)]
 fn prop_the_publish_scopes_cover_exactly_locallibrarys_records(tc: TestCase) {
     let asked = ["atproto".to_string(), FLAGS_SCOPE.into(), format!("include:{PUBLISH_SET}"), UPLOAD_SCOPE.into()];
     assert_eq!(publish_scopes(), asked);
-    let granted = crate::mock_pds::granted(&publish_scopes());
+    let given = crate::mock_pds::allowed(&publish_scopes());
     let mut want: Vec<String> = PUBLISH_SCOPES.map(String::from).to_vec();
     // Servers write the `rpc` one (the last) with the audience jacquard leaves out.
     *want.last_mut().unwrap() += "?aud=*";
     want.extend(["atproto".into(), FLAGS_SCOPE.into(), UPLOAD_SCOPE.into()]);
-    assert_eq!(granted, want);
-    let order = tc.draw(gs::permutations(granted));
+    assert_eq!(given, want);
+    let order = tc.draw(gs::permutations(given));
     let account = info("did:plc:abc", None, order, Utc::now());
     for c in [SETTINGS, PROFILE, SET, RECORDING, KEYBINDS] {
         assert_eq!(atmosphere::missing_scope(&account, c), None, "{c}");
+        assert!(atmosphere::may_delete(&account, c), "{c}");
         assert!(atmosphere::may_delete(&account, c), "{c}");
     }
     // Audio files go up, and nothing else does.
     assert!(atmosphere::may_upload(&account, "audio/mp4") && atmosphere::may_upload(&account, "audio/mpeg"));
     assert!(!atmosphere::may_upload(&account, "video/mp4") && !atmosphere::may_upload(&account, "image/png"));
     assert!(atmosphere::missing_scope(&account, "app.example.thing").is_some());
+    assert!(!atmosphere::may_delete(&account, "app.example.thing"));
     assert!(!atmosphere::may_delete(&account, "app.example.thing"));
 }
 

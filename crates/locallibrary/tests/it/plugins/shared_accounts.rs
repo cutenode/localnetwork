@@ -451,14 +451,14 @@ fn an_integer_subject_is_kept_as_its_digits() {
     assert_eq!(m.listed().len(), 1);
 }
 
-/// What a sign-in asks the service for: what the type always asks, what the account was granted,
-/// and what the scopes asked for ask; a service that doesn't say what it granted granted that.
+/// What a sign-in asks the service for: what the type always asks, what the account was given,
+/// and what the scopes asked for ask; a service that doesn't say what it gave gave that.
 #[test]
 fn a_service_that_doesnt_say_what_it_granted_granted_what_was_asked() {
     let m = mock(3600);
     let (done, opened) = m.sign_in(who(json!("a"), None), None, &["read"]);
     assert_eq!(opened["scope"], "openid read");
-    assert_eq!(done.unwrap().account.scopes, ["read", "write"], "what the service said it granted");
+    assert_eq!(done.unwrap().account.scopes, ["read", "write"], "what the service said it allowed");
     m.state.lock().unwrap().unscoped = true;
     let (done, opened) = m.sign_in(who(json!("a"), None), Some("a"), &["write"]);
     assert_eq!(opened["scope"], "openid read write");
