@@ -121,6 +121,27 @@ impl App {
         clones
     }
 
+    /// The drive a pack copies from, with the drive at `open` open: the one Sync copied from this
+    /// run, while it's plugged in and one of that drive's clones, so a drive that was behind is
+    /// never packed from; else that drive.
+    pub(super) fn pack_source(&self, open: &Path) -> PathBuf {
+        let synced = self.synced_from.as_ref().and_then(|k| self.mounted(k));
+        let clone = |s: &PathBuf| self.tonight(open).iter().any(|t| t.root == *s && t.lane == Lane::Clone);
+        synced.filter(clone).unwrap_or_else(|| open.to_path_buf())
+    }
+
+    /// Whether a pack from `source` can go onto a drive: any but it, and never a clone Sync takes
+    /// tonight, which a sync would write over.
+    pub(super) fn packs_onto(&self, source: &Path) -> impl Fn(&PathBuf) -> bool + use<> {
+        let (synced, source) = (self.marked_clones(source), source.to_path_buf());
+        move |r| *r != source && !synced.contains(r)
+    }
+
+    /// The drives plugged in that a pack from `source` can go onto.
+    pub(super) fn pack_targets(&self, source: &Path) -> Vec<PathBuf> {
+        self.drives.iter().map(|d| d.root.clone()).filter(self.packs_onto(source)).collect()
+    }
+
     /// The lines a check's report gives the drives in `drives` that aren't clones: their lanes in a
     /// set from the drive at `first`.
     pub(super) fn lane_lines(&self, first: &Path, drives: &[PathBuf]) -> Vec<String> {
