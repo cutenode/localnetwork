@@ -254,6 +254,7 @@ export async function createTestServices(
 		parties,
 		profiles,
 		points,
+		indexedRepo,
 		PUBLIC_URL
 	);
 
