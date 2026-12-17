@@ -71,6 +71,11 @@ A file a change deleted without keeping it in its undo copy, because rekordbox's
 it back. Only demo samples' files are. Undoing the change brings the track back without the file.
 _Avoid_: unbacked file, skipped file, excluded file
 
+**Bring back**:
+To put one playlist or folder back on a drive as a snapshot, or the drive before a change, had
+it. It's an ordinary edit, undone like any. The command line's `drive restore --playlist` does it.
+_Avoid_: restore (giving plugins back their access), undo (that puts a whole undo copy back)
+
 ## Plugins
 
 **Plugin**:
