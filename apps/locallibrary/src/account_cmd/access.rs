@@ -110,7 +110,7 @@ fn list(plugins: &Plugins, plugin: &str, needs: &[AccountNeed], accesses: &[Acce
 /// `--yes`), whatever keeps it from using an account of a type it asks for (see [`Unready`]) is
 /// asked about once: which account it may use when it has no access (made its default, signing in
 /// to another when that's chosen), signing in again when the account is signed out, won't stay
-/// signed in or wasn't granted what it needs, and giving it the scopes its access lacks. Nothing's
+/// signed in or wasn't given what it needs, and giving it the scopes its access lacks. Nothing's
 /// asked elsewhere: the destination is refused, saying how to resolve it. Then each account it
 /// uses that signs itself out within `WARN_DAYS` is warned about, and signing in again offered
 /// in a terminal (see [`signing_out_soon`]).

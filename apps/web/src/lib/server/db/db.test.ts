@@ -148,6 +148,40 @@ describe('database', () => {
 		]);
 	});
 
+	it("takes every private event's link token out of its row, keeping the rest", async () => {
+		db = await openDatabase(':memory:');
+		const record = { name: 'Winter Opening', audience: 'private', createdBy: 'did:plc:host' };
+
+		for (const [rkey, value] of [
+			['3e1', { ...record, linkToken: 'secret' }],
+			['3e2', { ...record, audience: 'public' }]
+		] as const)
+			await db
+				.insertInto('event')
+				.values({
+					uri: `ats://party/${rkey}`,
+					spaceUri: 'ats://party',
+					rkey,
+					venueSpace: null,
+					startsAt: null,
+					status: 'scheduled',
+					audience: value.audience,
+					publishedAt: null,
+					record: JSON.stringify(value),
+					cid: 'bafya',
+					updatedAt: 'now'
+				})
+				.execute();
+
+		await migrations['032_event_without_link_token'].up(db);
+
+		const rows = await db.selectFrom('event').select(['rkey', 'record']).orderBy('rkey').execute();
+		expect(rows.map(({ rkey, record: json }) => [rkey, JSON.parse(json)])).toEqual([
+			['3e1', record],
+			['3e2', { ...record, audience: 'public' }]
+		]);
+	});
+
 	it("drops the performer table's slug and keeps its rows", async () => {
 		db = await openDatabase(':memory:');
 		// Run on their own, as the migrator can't run them again once later migrations have.

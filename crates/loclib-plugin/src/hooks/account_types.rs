@@ -246,7 +246,7 @@ pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
         }
         shown(format!("{at}.title"), &scope.title)?;
         if keyed && !scope.asks.is_empty() {
-            let why = "asks the service for nothing: an account signed in to with keys was granted nothing there";
+            let why = "asks the service for nothing: an account signed in to with keys was given nothing there";
             return Err(invalid(format!("{at}.asks"), why));
         }
         service_scopes(&format!("{at}.asks"), &scope.asks)?;

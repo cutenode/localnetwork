@@ -465,7 +465,7 @@ fn hooks_run_only_for_what_the_manifest_declares() {
     s.stop();
 }
 
-/// A library source answers its library a page at a time, from the folders it's granted, and
+/// A library source answers its library a page at a time, from the folders it's given, and
 /// only for a source the manifest declares.
 #[test]
 fn a_source_answers_its_library_a_page_at_a_time() {
@@ -1207,7 +1207,7 @@ fn prop_cancelling_a_hook_reaches_it_and_its_callback(tc: TestCase) {
 
 /// For any of an account type's scopes, naming an access or not: echo's `ensure` asks the host
 /// which it may use (`accounts/ensure`, its request as the host gets it), and answers what the host
-/// does, which scopes are granted and which declined, or its error, as it is.
+/// does, which scopes are allowed and which declined, or its error, as it is.
 #[hegel::test(test_cases = 25)]
 fn prop_a_hook_asks_the_host_which_scopes_of_an_account_it_may_use(tc: TestCase) {
     let scopes: Vec<String> =
@@ -1224,8 +1224,8 @@ fn prop_a_hook_asks_the_host_which_scopes_of_an_account_it_may_use(tc: TestCase)
     let answer = match tc.draw(gs::booleans()) {
         true => Err(RpcError::failed("scope", "it may not")),
         false => {
-            let (granted, declined) = scopes.into_iter().partition(|_| tc.draw(gs::booleans()));
-            Ok(Ensured { granted, declined })
+            let (allowed, declined) = scopes.into_iter().partition(|_| tc.draw(gs::booleans()));
+            Ok(Ensured { allowed, declined })
         }
     };
     s.host.respond(&req.id, answer.clone().map(|a| serde_json::to_value(a).unwrap()));

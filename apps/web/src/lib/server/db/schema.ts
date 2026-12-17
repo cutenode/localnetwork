@@ -530,7 +530,7 @@ export interface EventTable {
 	audience: string;
 	/** Null while it's a draft. */
 	publishedAt: string | null;
-	/** The whole record, as JSON. */
+	/** The record, as JSON, without a private event's link token. */
 	record: string;
 	cid: string;
 	updatedAt: string;

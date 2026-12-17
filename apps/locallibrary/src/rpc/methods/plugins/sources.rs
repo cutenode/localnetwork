@@ -1,5 +1,5 @@
 //! `plugins.source.*`: a drive built from a plugin's library source, planned (what it reads from
-//! the folders granted, and what's copied and removed) and written.
+//! the folders chosen, and what's copied and removed) and written.
 
 use locallibrary::collection_export::{CollectionExportOptions, CollectionExportPlan};
 use locallibrary::op::Planned;

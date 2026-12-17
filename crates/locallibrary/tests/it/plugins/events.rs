@@ -13,7 +13,7 @@ use serde_json::json;
 
 use super::*;
 
-/// The echo plugin's manifest, listening for `on` (granted).
+/// The echo plugin's manifest, listening for `on` (its capabilities allowing it).
 pub(super) fn listening(on: &[&str]) -> String {
     let m = crate::manifests::also_asking(echo(), &["events:drives", "events:jobs", "events:plans"]);
     text(&crate::manifests::push(m, "/contributes/events", json!({ "on": on })))
