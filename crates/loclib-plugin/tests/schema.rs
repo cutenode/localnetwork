@@ -57,9 +57,9 @@ fn the_manifest_schema_beside_the_crate_is_current() {
 
 /// The schema takes manifests as their authors write them: the example (with its `$schema`), a
 /// newer plugin's with keys this locallibrary doesn't know (which `Manifest::parse` leaves out),
-/// flags, `net:` capabilities and an `atmosphere:write:` one with its Lexicon. It refuses a
-/// capability that isn't one, one without a reason, a record type given as a pattern, and a
-/// manifest without its id.
+/// flags, `net:` and `exec:` capabilities and an `atmosphere:write:` one with its Lexicon. It refuses
+/// a capability that isn't one, one without a reason, a program's name longer than
+/// `Manifest::validate` takes, a record type given as a pattern, and a manifest without its id.
 #[test]
 fn the_schema_takes_manifests_as_written() {
     let schema: Value = serde_json::from_str(&std::fs::read_to_string(path()).unwrap()).unwrap();
@@ -77,8 +77,13 @@ fn the_schema_takes_manifests_as_written() {
     assert_eq!(problems(&newer), Vec::<String>::new());
     let flagged = with(json!({ "flag": "youtubeDestination", "kill_switch": "pauseMusicbrainzLookups" }));
     assert_eq!(problems(&flagged), Vec::<String>::new());
-    let net = with(json!({ "capabilities": asking(&["net:example.com", "net:*.archive.org"]) }));
+    let net = with(json!({ "capabilities": asking(&["net:example.com", "net:*.archive.org", "exec:ffmpeg"]) }));
     assert_eq!(problems(&net), Vec::<String>::new());
+    for (length, takes) in [(64, true), (65, false)] {
+        let exec = with(json!({ "capabilities": asking(&[&format!("exec:{}", "f".repeat(length))]) }));
+        let valid = Manifest::parse(&exec.to_string()).is_ok_and(|m| m.validate().is_ok());
+        assert_eq!((valid, problems(&exec).is_empty()), (takes, takes), "a program's name {length} long");
+    }
     assert!(!problems(&with(json!({ "capabilities": asking(&["library:write"]) }))).is_empty());
     assert!(!problems(&with(json!({ "capabilities": ["library:read"] }))).is_empty());
     assert!(!problems(&with(json!({ "capabilities": [{ "capability": "library:read" }] }))).is_empty());

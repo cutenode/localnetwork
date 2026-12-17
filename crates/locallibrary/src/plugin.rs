@@ -106,9 +106,7 @@ pub use events::{
 pub use exports::{ExportFile, PluginExport};
 pub use imports::{PluginImport, PluginImported};
 pub use operations::OpPlanned;
-pub use providers::{
-    AUTO_PICK, Found, Offer, Pick, PlanProvided, Provide, Provided, auto_pick, plan_provided, set_auto_pick,
-};
+pub use providers::{Found, Offer, Pick, PlanProvided, Provide, Provided, auto_pick, plan_provided, set_auto_pick};
 pub(crate) use settings::{
     all_saved_settings, host_settings, host_settings_to_change, save_host_settings, save_settings, set_host_setting,
 };
