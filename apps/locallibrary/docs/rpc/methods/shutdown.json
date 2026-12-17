@@ -1,0 +1,12 @@
+{
+  "name": "shutdown",
+  "kind": "control",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/Shutdown"
+  },
+  "result": {
+    "type": "null"
+  }
+}

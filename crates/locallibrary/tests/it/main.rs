@@ -122,6 +122,7 @@ mod props_disk2_demos;
 mod props_disk2_device;
 mod props_disk2_upgrade;
 mod props_doctor;
+mod props_doctor_analysis;
 mod props_doctor_more;
 mod props_edit;
 mod props_edit_drift;

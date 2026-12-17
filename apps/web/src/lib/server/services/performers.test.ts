@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { COLLECTION } from '#lib/nsid.ts';
 import type { PerformerResult } from '#lib/types.ts';
 import { createTestServices } from '../testing/core';
-import { BERLIN, listedDj } from '../testing/performers';
+import { BERLIN, givePoint, listedDj } from '../testing/performers';
 
 const ADMIN = 'did:plc:admin';
 
@@ -19,6 +19,7 @@ describe('PerformerSearch', () => {
 
 	beforeEach(async () => {
 		t = await createTestServices({ admins: [ADMIN], capable: [ADMIN, DJ, LONG_NAME] });
+		await givePoint(t, BERLIN);
 		await listedDj(t, ADMIN, DJ, { name: 'Neon', handle: 'dj.test' });
 		await t.net.client(LONG_NAME).putRecord({
 			collection: COLLECTION.profile,

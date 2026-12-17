@@ -1,0 +1,12 @@
+{
+  "name": "profile.prefs.set",
+  "kind": "immediate",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/PrefsUpdate"
+  },
+  "result": {
+    "$ref": "#/$defs/ProfilePrefs"
+  }
+}

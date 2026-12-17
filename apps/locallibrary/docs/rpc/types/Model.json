@@ -1,0 +1,59 @@
+{
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "As AlphaTheta writes it: `CDJ-2000NXS2`, `OPUS-QUAD`."
+    },
+    "kind": {
+      "$ref": "#/$defs/Kind",
+      "description": "What sort of equipment it is."
+    },
+    "export_pdb": {
+      "$ref": "#/$defs/Spec_for_boolean",
+      "description": "Reads Device Library (`export.pdb`)."
+    },
+    "onelibrary": {
+      "$ref": "#/$defs/Spec_for_boolean",
+      "description": "Reads OneLibrary (`exportLibrary.db`, called Device Library Plus before October 2025)."
+    },
+    "exfat": {
+      "$ref": "#/$defs/Spec_for_Exfat",
+      "description": "Whether it reads exFAT drives."
+    },
+    "audio": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Audio"
+      },
+      "description": "The formats it plays. A format missing from the list doesn't play."
+    },
+    "audio_inferred": {
+      "type": "boolean",
+      "description": "The list of formats is itself inferred: a format missing from it probably doesn't play."
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "What else is worth knowing about it."
+    },
+    "source": {
+      "type": "string",
+      "description": "Where the values come from."
+    }
+  },
+  "required": [
+    "name",
+    "kind",
+    "export_pdb",
+    "onelibrary",
+    "exfat",
+    "audio",
+    "audio_inferred",
+    "notes",
+    "source"
+  ],
+  "description": "What one player, all-in-one system or mixer reads from a USB drive."
+}

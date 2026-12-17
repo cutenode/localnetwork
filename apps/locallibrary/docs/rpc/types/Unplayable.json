@@ -1,0 +1,25 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "format",
+      "description": "It doesn't play the format at all."
+    },
+    {
+      "type": "string",
+      "const": "sample_rate",
+      "description": "It plays the format, but not at the file's sample rate."
+    },
+    {
+      "type": "string",
+      "const": "bit_depth",
+      "description": "It plays the format, but not at the file's bit depth."
+    },
+    {
+      "type": "string",
+      "const": "sample_rate_and_bit_depth",
+      "description": "It plays the format, but neither at the file's sample rate nor at its bit depth."
+    }
+  ],
+  "description": "How a model gets on with a file."
+}

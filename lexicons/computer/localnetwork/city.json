@@ -1,0 +1,34 @@
+{
+	"lexicon": 1,
+	"id": "computer.localnetwork.city",
+	"defs": {
+		"main": {
+			"type": "record",
+			"key": "any",
+			"description": "A city's point, so the directory can measure distances to people who name the city without keeping coordinates of their own. One per city, written only by the Local Network root account into its public repo, the first time a city search finds the city. Its key comes from the address's country, region and city. Its address and geo come from the city search's dataset, as source says: GeoNames, under CC BY 4.0 (https://www.geonames.org).",
+			"record": {
+				"type": "object",
+				"required": ["address", "geo", "source", "createdAt"],
+				"properties": {
+					"address": {
+						"type": "ref",
+						"ref": "community.lexicon.location.address",
+						"description": "The city (locality), its region when the dataset names one, and its country."
+					},
+					"geo": {
+						"type": "ref",
+						"ref": "community.lexicon.location.geo",
+						"description": "The city's coordinates, as the dataset gives them."
+					},
+					"source": {
+						"type": "string",
+						"maxLength": 32,
+						"knownValues": ["geonames"],
+						"description": "The dataset address and geo came from: geonames is GeoNames, under CC BY 4.0."
+					},
+					"createdAt": { "type": "string", "format": "datetime" }
+				}
+			}
+		}
+	}
+}

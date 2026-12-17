@@ -1,0 +1,21 @@
+{
+  "name": "recordings.collect.apply",
+  "kind": "apply",
+  "pair": "recordings.collect.plan",
+  "operation": "recordings.collect",
+  "long_running": true,
+  "destructive": false,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/CollectRecordings"
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/CollectReport"
+  }
+}

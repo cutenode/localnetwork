@@ -1,0 +1,60 @@
+{
+  "type": "object",
+  "properties": {
+    "tracks_changed": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "collection": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CollectionWrite"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "For an edit of rekordbox's collection: whether it was written or is waiting."
+    },
+    "files_written": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "onelibrary": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CueRowChanges"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "backup": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "fingerprint": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Hash"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "tracks_changed",
+    "files_written",
+    "onelibrary",
+    "backup",
+    "fingerprint"
+  ]
+}

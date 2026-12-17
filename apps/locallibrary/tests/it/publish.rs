@@ -56,14 +56,20 @@ fn signing_in_again_without_allowing_publishing_publishes_nothing() {
 
 /// With the website saying publishing is off, publishing, uploading and importing published
 /// settings say it isn't available yet, under `--json` as `invalid` naming the flag, and write
-/// nothing.
+/// nothing. A dry run still shows the record, as a preview.
 #[test]
 fn publishing_says_it_isnt_available_yet_while_its_flag_is_off() {
     let pds = MockPds::start();
     let env = Env::new().with_directory(&pds.url);
     env.ok(&["--yes", "settings", "set", "quantize=off"]);
+    // A drive to build the profile from: planning comes before the refusal.
+    let drive = env.drive("A");
     sign_in(&env.store, &pds.url, &PUBLISHING, json!({}));
-    for args in [&["settings", "publish"][..], &["profile", "publish"], &["settings", "import", "--from-handle", DID]] {
+    for args in [
+        &["settings", "publish"][..],
+        &["profile", "publish", "--no-analysis"],
+        &["settings", "import", "--from-handle", DID],
+    ] {
         let r = env.run(&[&["--yes"][..], args].concat());
         assert_eq!(r.code, 1, "{args:?}: {}", r.err);
         assert!(r.err.contains("publishing to an Atmosphere account isn't available yet"), "{args:?}: {}", r.err);
@@ -72,6 +78,25 @@ fn publishing_says_it_isnt_available_yet_while_its_flag_is_off() {
     let v: Value = serde_json::from_str(&r.out).unwrap();
     assert_eq!((&v["error"]["kind"], &v["error"]["reason"]), (&json!("invalid"), &json!("unavailable")), "{v}");
     assert_eq!(v["error"]["fields"]["flag"], "atmospherePublishing", "{v}");
+    // A dry run shows the record all the same, saying it's only a preview: only publishing is refused.
+    // A preview asks the directory and the data server nothing.
+    env.ok(&["sets", "new", "--title", "Friday", "--date", "2026-10-03"]);
+    let asked = pds.requests().len();
+    for args in [
+        &["settings", "publish"][..],
+        &["profile", "publish", "--no-analysis"],
+        &["sets", "publish", "Friday"],
+        &["playlist", "publish", path(&drive), "Set"],
+    ] {
+        let r = env.run(&[args, &["--dry-run"]].concat());
+        assert_eq!(r.code, 0, "{args:?}: {}", r.err);
+        assert!(format!("{}{}", r.out, r.err).contains("only a preview"), "{args:?}: {}\n{}", r.out, r.err);
+        let v = env.json(&[args, &["--dry-run"]].concat());
+        assert_eq!(v["outcome"], "dry_run", "{args:?}: {v}");
+        assert!(v["plan"]["record"]["$type"].is_string(), "{args:?}: {v}");
+    }
+    let since: Vec<String> = pds.requests().into_iter().skip(asked).map(|r| r.path).collect();
+    assert!(since.is_empty(), "{since:?}");
     assert!(pds.calls("com.atproto.repo.putRecord").is_empty());
 }
 
@@ -280,9 +305,9 @@ fn sets_publish_to_atmosphere_from_the_command_line() {
             && ffmpeg.windows(2).any(|w| w == ["-map_chapters", "1"])
     );
     let (recorded, cid) = pds.record(DID, "computer.localnetwork.dj.recording", id).unwrap();
-    let blob = pds.blob(recorded["audio"]["ref"]["$link"].as_str().unwrap()).unwrap();
+    let blob = pds.blob(recorded["audioBlob"]["ref"]["$link"].as_str().unwrap()).unwrap();
     assert_eq!(blob, ("audio/mp4".to_string(), b"encoded audio".to_vec()));
-    assert_eq!(recorded["durationSeconds"], 2);
+    assert_eq!(recorded["duration"], 2);
     let (set_record, _) = pds.record(DID, "computer.localnetwork.dj.set", id).unwrap();
     assert_eq!(set_record["recording"], json!({ "uri": uri, "cid": cid }));
 
@@ -724,7 +749,7 @@ fn a_set_is_deleted_when_the_directory_cant_be_asked() {
     assert!(pds.record(DID, SET, &id).is_some(), "not confirmed: still there");
     env.ok(&["--yes", "sets", "delete", "Friday"]);
     assert!(pds.record(DID, SET, &id).is_none());
-    assert_eq!(env.json(&["sets"]).as_array().map(Vec::len), Some(0));
+    assert_eq!(env.json(&["sets"])["result"].as_array().map(Vec::len), Some(0));
 }
 
 #[test]
@@ -945,7 +970,7 @@ fn sign_in_publish_and_unpublish_end_to_end() {
     assert!(out.contains("deleted"), "{out}");
     assert!(pds.record(DID, SET, &id).is_none() && pds.indexed(DID, SET, &id).is_none());
     assert_eq!(pds.calls(DELETE).len(), 4, "its record and its recording's, each told to use the server's nonce once");
-    assert_eq!(env.json(&["sets"]).as_array().map(Vec::len), Some(0));
+    assert_eq!(env.json(&["sets"])["result"].as_array().map(Vec::len), Some(0));
     // The rest stays.
     assert!(pds.record(DID, SETTINGS, "self").is_some());
 
@@ -953,4 +978,70 @@ fn sign_in_publish_and_unpublish_end_to_end() {
     assert!(out.starts_with("✓ Signed out of @dj.example.com\n"), "{out}");
     assert!(env.ok(&["account"]).contains("`locallibrary account login dj.example.com` signs in"));
     assert_eq!(env.run(&["account", "status", "--check"]).code, 1);
+}
+
+/// `profile unpublish` and `settings unpublish`: a dry run shows what's published and deletes
+/// nothing; with --yes the record goes, with publishing off too.
+#[test]
+fn profile_and_settings_unpublish_from_the_command_line() {
+    const PROFILE: &str = "computer.localnetwork.dj.profile";
+    let pds = crate::support::account::publishing_server();
+    let env = Env::ascii().with_directory(&pds.url);
+    let club = env.club("Club");
+    play(&club, "HISTORY 001", &[1, 2, 3, 4, 5, 6]);
+    play(&club, "HISTORY 002", &[9, 10, 1, 2, 12, 7]);
+    env.ok(&["--yes", "settings", "set", "quantize=off"]);
+    sign_in(&env.store, &pds.url, &PUBLISHING, json!({}));
+    env.ok(&["--yes", "profile", "publish", path(&club)]);
+    env.ok(&["--yes", "settings", "publish"]);
+
+    let out = env.ok(&["profile", "unpublish", "--dry-run"]);
+    assert!(out.starts_with("Take down your profile, published as @dj.example.com\n"), "{out}");
+    assert!(out.contains("  Genres            "), "{out}");
+    let out = env.ok(&["settings", "unpublish", "--dry-run"]);
+    assert!(out.starts_with("Take down your My Settings, published as @dj.example.com\n"), "{out}");
+    assert!(out.contains("  Player\n    Quantize                           Off\n"), "{out}");
+    assert!(pds.calls(DELETE).is_empty(), "a dry run deletes nothing");
+
+    // Publishing turned off since: what's public still comes down.
+    pds.set_flags(&[], &[]);
+    env.ok(&["account", "flags", "--refresh"]);
+    let v = env.json(&["--yes", "profile", "unpublish"]);
+    assert_eq!((&v["outcome"], &v["report"]["deleted"]), (&json!("applied"), &json!(true)), "{v}");
+    assert!(pds.record(DID, PROFILE, "self").is_none());
+    let out = env.ok(&["--yes", "settings", "unpublish"]);
+    assert!(out.contains("took down your My Settings"), "{out}");
+    assert!(pds.record(DID, SETTINGS, "self").is_none());
+}
+
+/// The sidecar takes them down as the commands do: a plan applied by its id, or planned and
+/// applied in one go.
+#[test]
+fn rpc_unpublish_methods() {
+    const PROFILE: &str = "computer.localnetwork.dj.profile";
+    let pds = crate::support::account::publishing_server();
+    let env = Env::new().with_directory(&pds.url);
+    sign_in(&env.store, &pds.url, &PUBLISHING, json!({}));
+    pds.put(DID, SETTINGS, "self", json!({ "$type": SETTINGS }));
+    pds.put(DID, PROFILE, "self", json!({ "$type": PROFILE }));
+    let mut s = Rpc::start(env.command());
+    let plan = s.call(1, "settings.unpublish.plan", json!({}))["result"].clone();
+    assert_eq!((&plan["operation"], &plan["destructive"]), (&json!("settings.unpublish"), &json!(true)), "{plan}");
+    let summary = plan["summary"][0].as_str().unwrap();
+    assert!(summary.starts_with("take down your My Settings, published as @dj.example.com"), "{plan}");
+    let done = s.call(2, "settings.unpublish.apply", json!({ "plan_id": plan["plan_id"] }));
+    assert_eq!(done["result"]["deleted"], true, "{done}");
+    assert!(pds.record(DID, SETTINGS, "self").is_none());
+    let done = s.call(3, "profile.unpublish.apply", json!({}));
+    assert_eq!(done["result"]["deleted"], true, "{done}");
+    assert!(pds.record(DID, PROFILE, "self").is_none());
+    let plan = s.call(4, "profile.unpublish.plan", json!({}))["result"].clone();
+    assert_eq!(plan["current"], Value::Null, "gone: {plan}");
+    // The player's keys, which then stay off the account.
+    let keybinds = locallibrary::atmosphere::lexicon::KEYBINDS;
+    pds.put(DID, keybinds, "self", json!({ "$type": keybinds, "bindings": [] }));
+    let done = s.call(5, "keys.unpublish.apply", json!({}));
+    assert_eq!(done["result"]["deleted"], true, "{done}");
+    assert!(pds.record(DID, keybinds, "self").is_none());
+    assert!(locallibrary::keybinds::kept_off(&env.store));
 }

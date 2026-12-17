@@ -9,7 +9,7 @@ import type { Output, Params } from 'happyview:lexicons/computer.localnetwork.di
 import { type Condition, integer, listedDjs, text } from '../../../../lib/directory';
 import { rootDid } from '../../../../lib/env';
 import { distanceKm, meters, point, withinBox } from '../../../../lib/geo';
-import { type Listed, listedProfiles, searched, withDistance } from '../../../../lib/performers';
+import { type Listed, listedProfiles, performerPlace, searched, withDistance } from '../../../../lib/performers';
 import {
 	inFeeTiers,
 	type Item,
@@ -56,7 +56,11 @@ export default async function handle(input: Params, ctx: QueryCtx): Promise<Outp
 	const near = point(input.latE6, input.lngE6);
 	const radius = integer(input.radiusKm) ?? 50;
 
-	if (near) conditions.push(withinBox(near, radius, 'p.record', 'basics,location'));
+	if (near) {
+		const place = performerPlace();
+
+		conditions.push(withinBox(near, radius, place.latE6, place.lngE6));
+	}
 
 	const wanted = performerFilter(input);
 	const sort = searchSort(input, needles, near);
@@ -93,8 +97,8 @@ export default async function handle(input: Params, ctx: QueryCtx): Promise<Outp
 
 		if (!wanted(fields)) return undefined;
 
-		// The bounding box kept only performers with both coordinates.
-		const km = near && distanceKm(near, fields.location!.latE6!, fields.location!.lngE6!);
+		// The bounding box kept only performers with a point.
+		const km = near && distanceKm(near, performer.point!.latE6, performer.point!.lngE6);
 
 		const rank = km === undefined || km <= radius ? (needles.length === 0 ? 0 : relevance(fields, needles)) : undefined;
 

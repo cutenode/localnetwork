@@ -1,14 +1,18 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import type { BookingEventView, BookingShowLinks, BookingThreadView, PerformerLink, ShowDetails, Viewer } from '#lib/types.ts';
 	import WithSiteHeader from '#lib/testing/WithSiteHeader.svelte';
 	import { phone, tablet } from '#lib/testing/viewports.ts';
 	import Page from './+page.svelte';
+	import { page as pageState } from '$app/state';
 
 	/** A booking: the conversation, with the terms and the status moves beside it, or above it on smaller screens. */
 	const { Story } = defineMeta({
 		title: 'Patterns/Booking thread',
-		parameters: { layout: 'fullscreen', sveltekit_experimental: { state: { page: { url: new URL('https://localnetwork.computer/dashboard/bookings/3k1') } } } }
+		parameters: { layout: 'fullscreen' },
+		beforeEach() {
+			pageState.url = new URL('https://localnetwork.computer/dashboard/bookings/3k1');
+		}
 	});
 
 	const NEON = 'did:plc:neon';
@@ -66,7 +70,6 @@
 		waiting: 0,
 		needs: [],
 		access: Promise.resolve([]),
-		projects: Promise.resolve([]),
 		sections: Promise.resolve(null),
 		thread: thread(status),
 		performer: neonTide,

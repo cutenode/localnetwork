@@ -219,6 +219,8 @@ pub struct App {
     pub show_tags_column: bool,
     /// The track list's columns of plugins' fields (`sound.bpm`), in the order shown.
     pub field_columns: Vec<FieldName>,
+    /// The fields a track's key and BPM are shown from when it has none.
+    pub analyzed_roles: AnalyzedRoles,
     pub details: Option<Details>,
     pub details_state: ListState,
     /// The selected track's panels, plugins' (see `plugins::panels`).
@@ -235,6 +237,17 @@ pub struct App {
     pub picking: Option<Pick>,
     /// The fixes the last check gave (plugins' and locallibrary's own), offered in the palette.
     pub fixes: Vec<super::plugins::checks::Fixing>,
+    /// How the last check went (Prepare's Check and Eject steps say).
+    pub checked: Option<super::drives::Checked>,
+    /// What Prepare's steps say of where they stand, worked out when that changes.
+    pub prepare_states: super::prepare::States,
+    /// Tonight's drives as Prepare's Drives step marked them, by where they're mounted (see
+    /// `tui::tonight`).
+    pub tonight_marks: FxHashMap<PathBuf, bool>,
+    /// A step waiting for the drives' status, which says which drives are tonight's.
+    pub(super) held_step: Option<super::tonight::Held>,
+    /// Where Sync stands between being asked for and its confirm.
+    pub syncing: super::tonight::Syncing,
     /// The keys set in `keybinds.json`, as kept (see `tui::keybinds`).
     pub keybinds: locallibrary::keybinds::Keybinds,
     /// `keybinds.json` couldn't be read: the keys are as they came, and it's never saved over.
@@ -361,7 +374,7 @@ pub struct App {
     pub log_scroll: u16,
     /// When esc was pressed with marks to clear: a second esc soon after clears them.
     clear_marks_armed: Option<Instant>,
-    /// When esc was pressed with nothing left to close: a second esc soon after quits.
+    /// When ctrl-c was pressed: a second ctrl-c soon after quits.
     quit_armed: Option<Instant>,
     /// How much the footer says.
     pub hints: Hints,
@@ -509,6 +522,7 @@ impl App {
             show_ratings: false,
             show_tags_column: false,
             field_columns: Vec::new(),
+            analyzed_roles: AnalyzedRoles::default(),
             details: None,
             details_state: ListState::default(),
             panels: Default::default(),
@@ -519,6 +533,11 @@ impl App {
             waiting: VecDeque::new(),
             picking: None,
             fixes: Vec::new(),
+            checked: None,
+            prepare_states: Default::default(),
+            tonight_marks: Default::default(),
+            held_step: None,
+            syncing: Default::default(),
             keybinds: Default::default(),
             keybinds_unreadable: false,
             keys: None,

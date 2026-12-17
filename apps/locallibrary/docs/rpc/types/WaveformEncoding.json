@@ -1,0 +1,15 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "json",
+      "description": "Each column as an object: the original shape, large (4-5 MB for a scrolling waveform)."
+    },
+    {
+      "type": "string",
+      "const": "base64",
+      "description": "Packed bytes in base64 ([`PackedWaveform`]), a few bytes a column."
+    }
+  ],
+  "description": "How waveforms are sent."
+}

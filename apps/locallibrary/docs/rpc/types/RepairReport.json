@@ -1,0 +1,40 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "repaired": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "failed": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Failure"
+      },
+      "description": "Files that still differ after being rewritten: the flash itself is failing."
+    },
+    "skipped": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Skip"
+      },
+      "description": "Files that were fine by the time of the repair, or had no good copy."
+    }
+  },
+  "required": [
+    "drive",
+    "repaired",
+    "bytes",
+    "failed",
+    "skipped"
+  ]
+}

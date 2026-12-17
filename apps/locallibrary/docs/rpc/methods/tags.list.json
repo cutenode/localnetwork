@@ -1,0 +1,12 @@
+{
+  "name": "tags.list",
+  "kind": "read",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/DriveRef"
+  },
+  "result": {
+    "$ref": "#/$defs/MyTags"
+  }
+}

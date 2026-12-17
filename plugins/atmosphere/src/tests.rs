@@ -115,8 +115,8 @@ fn an_mp3_goes_up_as_it_is_and_its_record_is_written_under_the_sets_key() {
         (written.collection.as_str(), written.rkey.as_deref(), &written.swap),
         (RECORDING, Some("3m4n5o6p7q8r9"), &None)
     );
-    assert_eq!(written.record["audio"], blob("audio/mpeg", mp3(40).len() as u64));
-    assert_eq!(written.record["durationSeconds"], 1);
+    assert_eq!(written.record["audioBlob"], blob("audio/mpeg", mp3(40).len() as u64));
+    assert_eq!(written.record["duration"], 1);
     assert_eq!(written.record["$type"], RECORDING);
     let created = written.record["createdAt"].as_str().unwrap();
     assert!(DateTime::parse_from_rfc3339(created).is_ok() && created.ends_with('Z'), "{created}");
@@ -311,7 +311,7 @@ fn a_wav_goes_up_as_ffmpegs_aac() {
     assert!(!sent.exists(), "gone once it's sent");
     let metadata = std::fs::read_to_string(fake.dir().join("ffmpeg-metadata")).unwrap();
     assert!(metadata.contains("title=Bicep - Glue\n"), "{metadata}");
-    assert_eq!(seen.written[0].record["durationSeconds"], 2);
+    assert_eq!(seen.written[0].record["duration"], 2);
 }
 
 /// An M4A browsers play goes up as it is, with no chapters: only an MP3 or what ffmpeg encodes

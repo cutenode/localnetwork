@@ -76,6 +76,9 @@
 	/* The initials on the biggest Monogram, a project page's stand-in photo: monogram on a phone, monogram-lg above. */
 	--text-monogram: 1.75rem;
 	--text-monogram-lg: 2.5rem;
+	/* The day of the month heading a night in a list of shows, as the Style lab's Events screen sets it. */
+	--text-day: 2.2rem;
+	--text-day--line-height: 1;
 	--text-title: clamp(1.75rem, 3.4vw, 3rem);
 	--text-title--line-height: 1.02;
 	--text-title--letter-spacing: -0.03em;
@@ -107,6 +110,19 @@
 	/* The width of a page's content on a desktop, the Style lab's one centred column (Home's feed beside its rail), so a
 	   page title starts in the same place on every page (LOC-1299). container-page adds the gutter outside it. */
 	--container-page: 60.5rem;
+}
+
+/* Text set on a cover scales with the cover, not the screen: a share of its height, in container query units, so a wide
+   desktop cover isn't quieter than a phone's. The Style lab's 600px 3:2 cover has a 57px title and a 20px date tag, and
+   its 316px one 30px and 15px. A cover's box is an inline-size container (`@container`) and sets --cover-ratio, its
+   width over its height, when it isn't 3:2. Inline, so the ratio is read on the text itself: a variable on :root would
+   have taken the ratio there, where no cover sets one. */
+@theme inline {
+	--text-cover: clamp(1.2rem, calc(14.25cqi / (var(--cover-ratio, 1.5))), 3.8rem);
+	--text-cover--line-height: 1.2;
+	--text-cover--letter-spacing: -0.03em;
+	--text-cover--font-weight: 900;
+	--text-cover-tag: clamp(0.9375rem, calc(5.0625cqi / (var(--cover-ratio, 1.5))), 1.25rem);
 }
 
 /*
@@ -230,6 +246,10 @@
 	font-stretch: 125%;
 }
 @utility text-title {
+	font-family: var(--font-title);
+	font-stretch: 125%;
+}
+@utility text-cover {
 	font-family: var(--font-title);
 	font-stretch: 125%;
 }

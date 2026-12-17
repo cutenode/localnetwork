@@ -1,0 +1,20 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "aiff",
+      "description": "rekordbox and every player read its ID3 tags."
+    },
+    {
+      "type": "string",
+      "const": "wav",
+      "description": "WAV, with ID3 tags in an `id3 ` chunk."
+    },
+    {
+      "type": "string",
+      "const": "flac",
+      "description": "FLAC, with Vorbis comments and pictures."
+    }
+  ],
+  "description": "A lossless container a copy is written in."
+}

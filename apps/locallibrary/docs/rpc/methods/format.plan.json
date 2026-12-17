@@ -1,0 +1,21 @@
+{
+  "name": "format.plan",
+  "kind": "plan",
+  "pair": "format.apply",
+  "operation": "format",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/FormatRequest"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/FormatPlan"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

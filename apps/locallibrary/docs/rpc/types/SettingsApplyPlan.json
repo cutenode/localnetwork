@@ -1,0 +1,15 @@
+{
+  "type": "object",
+  "properties": {
+    "targets": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DriveSettingsPlan"
+      }
+    }
+  },
+  "required": [
+    "targets"
+  ],
+  "description": "What writing the profile would change on each drive."
+}

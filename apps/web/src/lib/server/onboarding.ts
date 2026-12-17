@@ -1,4 +1,5 @@
 import type { OnboardingData } from '#lib/onboarding/checklist.ts';
+import { performerUri } from '#lib/server/performer-uri.ts';
 import type { ProfileView, Viewer } from '#lib/types.ts';
 
 /**
@@ -19,7 +20,13 @@ export async function onboardingData(
 			return false;
 		});
 
-	const requested = app.requests.list({ kind: 'list', requester: viewer.did, status: 'open', limit: 1 });
+	const requested = app.requests.list({
+		kind: 'list',
+		requester: viewer.did,
+		subject: performerUri(app.core.rootDid, { kind: 'dj', did: viewer.did }),
+		status: 'open',
+		limit: 1
+	});
 
 	const [found, start, listing, follows] = await Promise.all([
 		profile,

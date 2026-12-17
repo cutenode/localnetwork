@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { COLLECTION } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 import type { PerformerSection } from '#lib/types.ts';
 import { recordCid } from '../atproto/repo-client';
 import { ForbiddenError } from '../core';
@@ -28,7 +29,7 @@ describe('asking staff to list a DJ in Find DJs', () => {
 		const current = await t.profiles.get(DJ);
 
 		await t.profiles.save(await t.viewer(DJ), {
-			basics: { name: 'Neon', location: { city: 'Berlin', country: 'DE', latE6: 52_520_000, lngE6: 13_405_000 } },
+			basics: { name: 'Neon', location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' } },
 			performer,
 			avatar: 'keep',
 			swap: current?.cid ?? null
@@ -129,7 +130,7 @@ describe('asking staff to list a DJ in Find DJs', () => {
 		await saveProfile({ genres: ['techno'] });
 
 		await expect(
-			t.requests.revise(await t.viewer(DJ), request.uri, { details: { rateNotes: 'Ask me' } })
+			t.requests.revise(await t.viewer(DJ), request.uri, { claim: { relationship: 'self', evidence: 'Me' } })
 		).rejects.toThrow('Edit your profile instead');
 		const resent = await t.requests.revise(await t.viewer(DJ), request.uri, { message: 'Added them' });
 		expect(resent).toMatchObject({ status: 'pending', record: { kind: 'list', message: 'Added them' } });

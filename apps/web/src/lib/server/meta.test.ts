@@ -1,18 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { flagsOff } from '#lib/testing/flags.ts';
-import type { BasicsSection, PerformerSection, ProfileView, ProjectView } from '#lib/types.ts';
-import {
-	artistMeta,
-	listed,
-	mixMeta,
-	pageMeta,
-	performerImage,
-	performerMeta,
-	pressKitMeta,
-	profileMeta,
-	projectMixMeta
-} from './meta';
+import type { BasicsSection, PerformerSection, ProfileView } from '#lib/types.ts';
+import { artistMeta, listed, mixMeta, pageMeta, performerImage, pressKitMeta, profileMeta } from './meta';
 import type { ShownPerformer } from './shown-performer';
+import { ADDRESS } from '#lib/places.ts';
 
 const SITE = 'https://localnetwork.test';
 
@@ -21,23 +12,10 @@ const card = (path: string, alt: string) => ({ url: `${SITE}${path}`, alt, width
 
 const SITE_CARD = card('/og/site.png', 'Local Network: find local DJs for your show');
 
-const project: ProjectView = {
-	uri: 'at://did:plc:root/computer.localnetwork.project/1',
-	rkey: '1',
-	cid: 'bafyproject',
-	slug: 'neon-tide',
-	profile: { name: 'Neon Tide', kind: 'solo', genres: ['techno'], location: { city: 'Berlin', country: 'DE' } },
-	managers: [],
-	status: 'active',
-	revision: 1,
-	createdBy: 'did:plc:a',
-	createdAt: '2026-01-01T00:00:00Z',
-	updatedAt: '2026-01-01T00:00:00Z',
-	avatarUrl: '/media/did:plc:root/bafyavatar'
-};
-
-/** A DJ's profile record. */
+/** A DJ's profile page, listed in search, and its profile record. */
 const PROFILE = 'at://did:plc:neon/computer.localnetwork.profile/self';
+
+const profilePage = () => profileMeta(SITE, { did: 'did:plc:neon', handle: 'neon.test' }, null, 'Neon Tide');
 
 /** Neon Tide, a DJ from Berlin, as their cards read them. */
 const dj: ShownPerformer = {
@@ -47,7 +25,7 @@ const dj: ShownPerformer = {
 	repo: 'did:plc:neon',
 	name: 'Neon Tide',
 	kind: 'DJ',
-	basics: { name: 'Neon Tide', location: { city: 'Berlin', country: 'DE' } },
+	basics: { name: 'Neon Tide', location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' } },
 	performer: { genres: ['techno'] },
 	avatarUrl: '/media/did:plc:neon/bafyavatar'
 };
@@ -89,43 +67,88 @@ describe('pageMeta', () => {
 	});
 });
 
-describe('performers', () => {
-	it('describes a performer by their tagline, or what and where they are, with their card', () => {
-		expect(performerMeta(SITE, project)).toEqual({
-			title: 'Neon Tide',
-			description: 'Solo DJ from Berlin, DE',
-			url: 'https://localnetwork.test/projects/neon-tide',
+describe('profiles', () => {
+	const account = { did: 'did:plc:neon', handle: 'neon.test' };
+
+	const view = (
+		record: { basics?: Partial<BasicsSection>; performer?: PerformerSection },
+		avatarUrl: string | null = null
+	): ProfileView => ({
+		did: account.did,
+		uri: PROFILE,
+		cid: 'bafyprofile',
+		record: { ...record, basics: { name: 'Neon', ...record.basics }, createdAt: '', updatedAt: '' },
+		avatarUrl
+	});
+
+	it("lives at the account's handle and says what the performer does, or where they are", () => {
+		expect(profileMeta(SITE, account, view({}, '/media/did:plc:neon/b'), 'Neon')).toEqual({
+			title: 'Neon',
+			description: 'Neon',
+			url: 'https://localnetwork.test/@neon.test',
 			type: 'profile',
-			image: card('/og/project/neon-tide/bafyproject.png', 'Neon Tide, a solo DJ from Berlin'),
-			noindex: false
+			image: { url: 'https://localnetwork.test/media/did:plc:neon/b', alt: "Neon's picture" }
 		});
-		// A kind's label names it in the card's description, with the article it takes.
-		expect(performerMeta(SITE, { ...project, profile: { ...project.profile, kind: 'duo' } }).image?.alt).toBe(
-			'Neon Tide, a duo from Berlin'
-		);
-		expect(performerMeta(SITE, { ...project, profile: { ...project.profile, kind: 'organ trio' } }).image?.alt).toBe(
-			'Neon Tide, an organ trio from Berlin'
+		expect(profileMeta(SITE, account, view({ performer: { tagline: 'Rolling techno' } }), 'Neon').description).toBe(
+			'Rolling techno'
 		);
 		expect(
-			performerMeta(SITE, { ...project, profile: { ...project.profile, tagline: 'Rolling techno' } }).description
-		).toBe('Rolling techno');
+			profileMeta(
+				SITE,
+				account,
+				view({ basics: { location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' } } }),
+				'Neon'
+			).description
+		).toBe('Neon, Berlin, DE');
 	});
 
-	it("keeps pages only their managers can see out of search, with the site's card instead of one that would 404", () => {
-		const hidden: ProjectView = { ...project, status: 'hidden' };
-		expect(performerMeta(SITE, hidden)).toMatchObject({ noindex: true, image: SITE_CARD });
-		expect(projectMixMeta(SITE, hidden, { title: 'Late Room' }, 1, 3).image).toEqual(SITE_CARD);
+	it("shows a DJ's card, named for the version of their profile, in place of their picture", () => {
+		const dj = view(
+			{ basics: { location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' } }, performer: {} },
+			'/media/did:plc:neon/b'
+		);
+
+		expect(profileMeta(SITE, account, dj, 'Neon').image).toEqual(
+			card('/og/dj/did:plc:neon/bafyprofile.png', 'Neon, a DJ from Berlin')
+		);
+		// A name the cards' fonts can't draw keeps their picture.
+		expect(
+			profileMeta(SITE, account, { ...dj, record: { ...dj.record, basics: { name: 'ネオン' } } }, 'ネオン').image
+		).toEqual({
+			url: 'https://localnetwork.test/media/did:plc:neon/b',
+			alt: "ネオン's picture"
+		});
 	});
 
-	it("gives a name the cards' fonts can't draw the site's card, rather than a card with no name on it", () => {
-		const named = (name: string): ProjectView => ({ ...project, profile: { ...project.profile, name } });
+	it("has only a name and the site's card for an account without a profile, at its DID when it has no handle", () => {
+		expect(profileMeta(SITE, { did: 'did:plc:neon', handle: null }, null, '@neon.bsky.social')).toMatchObject({
+			description: '@neon.bsky.social',
+			url: 'https://localnetwork.test/@did:plc:neon',
+			image: SITE_CARD
+		});
+	});
+});
 
-		expect(performerMeta(SITE, named('ネオンタイド')).image).toEqual(SITE_CARD);
-		expect(projectMixMeta(SITE, named('🌊🌊'), { title: 'Late Room' }, 1, 3).image).toEqual(SITE_CARD);
+describe('performers', () => {
+	const picture = { path: '/media/did:plc:neon/bafyavatar', alt: "ネオン's picture" };
+
+	it('says what the performer is on their card, and where only when they have a place', () => {
+		expect(performerImage(dj)).toMatchObject({
+			path: '/og/dj/did:plc:neon/bafyprofile.png',
+			alt: 'Neon Tide, a DJ from Berlin'
+		});
+		expect(performerImage({ ...dj, basics: { name: 'Neon Tide' } })?.alt).toBe('Neon Tide, a DJ');
+	});
+
+	it("gives a name the cards' fonts can't draw no card, rather than one with no name on it", () => {
+		const named = (name: string): ShownPerformer => ({ ...dj, name });
+
+		expect(performerImage(named('ネオン'))).toEqual(picture);
+		expect(mixMeta(SITE, named('🌊🌊'), PATH, { title: 'Late Room' }, 1, 3).image).toEqual(SITE_CARD);
 		expect(artistMeta(SITE, 'ネオン', '/artists/2a8e4f60-1c3b-4d7e-9a05-6b1f0c2d3e41', true).image).toEqual(SITE_CARD);
 		// Some drawable letters are enough: the rest is left out of the card.
-		expect(performerMeta(SITE, named('Neon 🌊 Tide')).image?.url).toMatch(/\/og\/project\//);
-		expect(performerMeta(SITE, named('Ñandú')).image?.url).toMatch(/\/og\/project\//);
+		expect(performerImage(named('Neon 🌊 Tide'))?.path).toMatch(/\/og\/dj\//);
+		expect(performerImage(named('Ñandú'))?.path).toMatch(/\/og\/dj\//);
 	});
 
 	it("shows a press kit's card with its first press photo, or the performer's card", () => {
@@ -162,37 +185,6 @@ describe('performers', () => {
 	});
 
 	it('names a mix by its performer and counts its tracks', () => {
-		expect(projectMixMeta(SITE, project, { title: 'Late Room' }, 2, 31)).toMatchObject({
-			title: 'Late Room by Neon Tide',
-			description: 'The tracklist of Late Room by Neon Tide: 31 tracks, when each plays, and how they were mixed.',
-			url: 'https://localnetwork.test/projects/neon-tide/mixes/2',
-			type: 'music.song',
-			image: card('/og/mix/neon-tide/2/bafyproject.png', "Late Room by Neon Tide, 31 tracks, with the mix's waveform")
-		});
-	});
-
-	it('says what a DJ is on their card, and where only when they have a place', () => {
-		expect(performerImage(dj)).toMatchObject({
-			path: '/og/dj/did:plc:neon/bafyprofile.png',
-			alt: 'Neon Tide, a DJ from Berlin'
-		});
-		expect(performerImage({ ...dj, basics: { name: 'Neon Tide' } })?.alt).toBe('Neon Tide, a DJ');
-	});
-
-	it("gives a DJ's name the cards' fonts can't draw their picture, rather than a card with no name on it", () => {
-		const named = (name: string): ShownPerformer => ({ ...dj, name });
-
-		expect(performerImage(named('ネオン'))).toEqual({
-			path: '/media/did:plc:neon/bafyavatar',
-			alt: "ネオン's picture"
-		});
-		expect(mixMeta(SITE, named('🌊🌊'), PATH, { title: 'Late Room' }, 1, 3).image).toEqual(SITE_CARD);
-		// Some drawable letters are enough: the rest is left out of the card.
-		expect(performerImage(named('Neon 🌊 Tide'))?.path).toMatch(/\/og\/dj\//);
-		expect(performerImage(named('Ñandú'))?.path).toMatch(/\/og\/dj\//);
-	});
-
-	it("names a DJ's mix by them and counts its tracks, under their page", () => {
 		expect(mixMeta(SITE, dj, PATH, { title: 'Late Room' }, 2, 31)).toEqual({
 			title: 'Late Room by Neon Tide',
 			description: 'The tracklist of Late Room by Neon Tide: 31 tracks, when each plays, and how they were mixed.',
@@ -202,63 +194,6 @@ describe('performers', () => {
 				'/og/dj/did:plc:neon/mixes/2/bafyprofile.png',
 				"Late Room by Neon Tide, 31 tracks, with the mix's waveform"
 			)
-		});
-	});
-});
-
-describe('profiles', () => {
-	const account = { did: 'did:plc:neon', handle: 'neon.test' };
-
-	const view = (
-		record: { basics?: Partial<BasicsSection>; performer?: PerformerSection },
-		avatarUrl: string | null = null
-	): ProfileView => ({
-		did: account.did,
-		uri: PROFILE,
-		cid: 'bafyprofile',
-		record: { ...record, basics: { name: 'Neon', ...record.basics }, createdAt: '', updatedAt: '' },
-		avatarUrl
-	});
-
-	it("lives at the account's handle and says what the performer does, or where they are", () => {
-		expect(profileMeta(SITE, account, view({}, '/media/did:plc:neon/b'), 'Neon')).toEqual({
-			title: 'Neon',
-			description: 'Neon',
-			url: 'https://localnetwork.test/@neon.test',
-			type: 'profile',
-			image: { url: 'https://localnetwork.test/media/did:plc:neon/b', alt: "Neon's picture" }
-		});
-		expect(profileMeta(SITE, account, view({ performer: { tagline: 'Rolling techno' } }), 'Neon').description).toBe(
-			'Rolling techno'
-		);
-		expect(
-			profileMeta(SITE, account, view({ basics: { location: { city: 'Berlin', country: 'DE' } } }), 'Neon').description
-		).toBe('Neon, Berlin, DE');
-	});
-
-	it("shows a DJ's card, named for the version of their profile, in place of their picture", () => {
-		const dj = view(
-			{ basics: { location: { city: 'Berlin', country: 'DE' } }, performer: {} },
-			'/media/did:plc:neon/b'
-		);
-
-		expect(profileMeta(SITE, account, dj, 'Neon').image).toEqual(
-			card('/og/dj/did:plc:neon/bafyprofile.png', 'Neon, a DJ from Berlin')
-		);
-		// A name the cards' fonts can't draw keeps their picture.
-		expect(
-			profileMeta(SITE, account, { ...dj, record: { ...dj.record, basics: { name: 'ネオン' } } }, 'ネオン').image
-		).toEqual({
-			url: 'https://localnetwork.test/media/did:plc:neon/b',
-			alt: "ネオン's picture"
-		});
-	});
-
-	it("has only a name and the site's card for an account without a profile, at its DID when it has no handle", () => {
-		expect(profileMeta(SITE, { did: 'did:plc:neon', handle: null }, null, '@neon.bsky.social')).toMatchObject({
-			description: '@neon.bsky.social',
-			url: 'https://localnetwork.test/@did:plc:neon',
-			image: SITE_CARD
 		});
 	});
 });
@@ -282,6 +217,8 @@ describe('artists', () => {
 		});
 		// An artist credited only by name has no card of their own.
 		expect(artistMeta(SITE, 'Ferrule', '/artists/name/Ferrule', true).image).toEqual(SITE_CARD);
+		// Nor does a page outside /artists/, even one whose address ends in an MBID.
+		expect(artistMeta(SITE, 'Ferrule', `/setlist/${mbid}`, true).image).toEqual(SITE_CARD);
 	});
 
 	it('keeps an artist no set credits out of search, since anything typed into the address names it', () => {
@@ -290,17 +227,17 @@ describe('artists', () => {
 });
 
 describe('listed', () => {
-	const records = { canonical: [project.uri], alternate: [], author: ['at://did:plc:dj'] };
+	const records = { canonical: [PROFILE], alternate: [], author: ['at://did:plc:dj'] };
 
 	const thing = () => ({ '@type': 'Thing', name: 'x' });
 
 	it("sets a listed page's at-tags and structured data aside for the head, and leaves its metadata as it was", async () => {
 		const locals: Pick<App.Locals, 'crawlerHead' | 'flags'> = { flags: flagsOff };
-		const meta = performerMeta(SITE, project);
+		const meta = profilePage();
 
 		expect(await listed(locals, meta, { records: () => records, jsonLd: thing })).toBe(meta);
 		expect(locals.crawlerHead).toBe(
-			`<meta name="at:canonical" content="${project.uri}" /><meta name="at:author" content="at://did:plc:dj" />` +
+			`<meta name="at:canonical" content="${PROFILE}" /><meta name="at:author" content="at://did:plc:dj" />` +
 				'<script type="application/ld+json">{"@context":"https://schema.org","@type":"Thing","name":"x"}</script>'
 		);
 
@@ -312,7 +249,7 @@ describe('listed', () => {
 
 	it('leaves a page kept out of search as it was, without even looking its records up', async () => {
 		const locals: Pick<App.Locals, 'crawlerHead' | 'flags'> = { flags: flagsOff };
-		const hidden = performerMeta(SITE, { ...project, status: 'hidden' });
+		const hidden = { ...profilePage(), noindex: true };
 
 		const lookUp = () => {
 			throw new Error('looked up');
@@ -338,11 +275,10 @@ describe('listed', () => {
 			'Neon'
 		);
 
-		expect((await listed({ flags: paused }, performerMeta(SITE, project), {})).image).toEqual(SITE_CARD);
-		expect(
-			(await listed({ flags: paused }, projectMixMeta(SITE, project, { title: 'Late Room' }, 1, 3), {})).image
-		).toEqual(SITE_CARD);
+		const drawn = mixMeta(SITE, dj, PATH, { title: 'Late Room' }, 1, 3);
+
+		expect((await listed({ flags: paused }, drawn, {})).image).toEqual(SITE_CARD);
 		expect(await listed({ flags: paused }, avatar, {})).toEqual(avatar);
-		expect((await listed({ flags: flagsOff }, performerMeta(SITE, project), {})).image?.url).toMatch(/\/og\/project\//);
+		expect((await listed({ flags: flagsOff }, drawn, {})).image?.url).toMatch(/\/og\/dj\//);
 	});
 });

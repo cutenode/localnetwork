@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "What it's called."
+    },
+    "track_ids": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "format": "uint32",
+        "minimum": 0
+      },
+      "description": "Its tracks' ids, in rekordbox's order."
+    }
+  },
+  "required": [
+    "name",
+    "track_ids"
+  ],
+  "description": "A My Tag and the tracks that have it."
+}

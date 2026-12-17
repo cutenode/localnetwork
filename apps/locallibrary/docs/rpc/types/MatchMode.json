@@ -1,0 +1,14 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "metadata",
+      "description": "Same path + size, or same artist/title/duration (default)."
+    },
+    {
+      "type": "string",
+      "const": "path",
+      "description": "Same path + size only."
+    }
+  ]
+}

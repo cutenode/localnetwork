@@ -1,0 +1,35 @@
+{
+  "name": "smart.write.apply",
+  "kind": "apply",
+  "pair": "smart.write.plan",
+  "operation": "smart.write",
+  "long_running": false,
+  "destructive": true,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "type": "object",
+        "properties": {
+          "drive": {
+            "type": "string"
+          },
+          "overwrite_archive": {
+            "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "drive"
+        ]
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/EditReport"
+  }
+}

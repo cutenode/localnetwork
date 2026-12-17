@@ -1,0 +1,47 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "art": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The track's cover art, a JPEG `data:` URL (the HTML report only; `art.get` and `art.path`\nhave it otherwise)."
+    },
+    "wave": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The track's overview waveform: up to 400 columns of four bytes (height 0-255, then red,\ngreen and blue), in base64."
+    },
+    "phrases": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PhraseSpan"
+      },
+      "description": "Its phrases, in seconds into the track."
+    },
+    "cues": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/CueMark"
+      },
+      "description": "Its hot cues, in seconds into the track."
+    },
+    "fields": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ShownField"
+      },
+      "description": "What analyzers worked out for it that a page shows (the HTML report's), in order."
+    }
+  },
+  "required": [
+    "wave",
+    "phrases",
+    "cues"
+  ],
+  "description": "What the drive adds to a play for following along: the track's overview waveform, hot cues\nand phrases (and, in the HTML report, its cover art), so a front end needn't ask for each\ntrack's analysis."
+}

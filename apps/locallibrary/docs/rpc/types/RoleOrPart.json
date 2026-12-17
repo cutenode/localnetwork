@@ -1,0 +1,11 @@
+{
+  "anyOf": [
+    {
+      "$ref": "#/$defs/FieldRole"
+    },
+    {
+      "$ref": "#/$defs/AnalysisPart"
+    }
+  ],
+  "description": "What an analyzer is chosen for: a role, or a part of a track's analysis. Their names never\nclash."
+}

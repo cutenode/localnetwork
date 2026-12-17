@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "properties": {
+    "high": {
+      "type": "number",
+      "format": "double"
+    },
+    "mid": {
+      "type": "number",
+      "format": "double"
+    },
+    "low": {
+      "type": "number",
+      "format": "double"
+    }
+  },
+  "required": [
+    "high",
+    "mid",
+    "low"
+  ]
+}

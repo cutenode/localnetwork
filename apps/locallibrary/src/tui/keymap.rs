@@ -328,6 +328,16 @@ impl From<Key> for K {
     }
 }
 
+/// The tracks an analyzer runs on: those picked (the playing one in the player, the marked ones
+/// or the selected one in the library), those on the drive it hasn't analysed, or every one on
+/// the drive, again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Over {
+    Picked,
+    New,
+    All,
+}
+
 /// What a key (or a command in the palette) does. Some take what they need from the key that
 /// was pressed (which digit, whether shift was held).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -369,6 +379,8 @@ pub enum Act {
     HotCue,
     /// `del` in player mode: the next pad pressed deletes its hot cue (pressed again, it doesn't).
     DeleteCues,
+    /// The hot cue of the shifted digit pressed (`!` for A on a US keyboard): delete it, in one key.
+    DeleteHotCue,
     /// Set a hot cue where the playhead is, on the first empty pad.
     SetHotCue,
     /// So many beats back (negative) or forward.
@@ -469,6 +481,10 @@ pub enum Act {
     ProfileWrite,
     ProfileRounding,
     ProfileAccount,
+    /// Sign out of the Atmosphere account in the last days of its session, or once it has ended,
+    /// when [`Act::ProfileAccount`] signs it in again (from the view's actions menu and the palette,
+    /// never a key of its own).
+    ProfileSignOut,
     // Mixes
     MixOpen,
     MixZoom,
@@ -494,8 +510,9 @@ pub enum Act {
     /// A plugin's command, by the plugin's id and its name (from the palette and the drive
     /// menu, never a key).
     Plugin(&'static str, &'static str),
-    /// Run a plugin's analyzer (the plugin's id, the analyzer's name) on the drive's tracks.
-    Analyze(&'static str, &'static str),
+    /// Run a plugin's analyzer (the plugin's id, the analyzer's name) on the tracks picked, the
+    /// drive's new ones or all of them.
+    Analyze(&'static str, &'static str, Over),
     /// Write the key and BPM a plugin's analyzer (the plugin's id, the analyzer's name) worked
     /// out to the drive's tracks.
     ApplyFields(&'static str, &'static str),
@@ -557,6 +574,10 @@ pub enum Act {
     KeysImport,
     /// Every key back to its default.
     KeysReset,
+    /// Take down the keys published to the account; they stay off it until published again.
+    KeysUnpublish,
+    /// Publish the keys to the account now, and again after each change.
+    KeysPublish,
     /// Keys made for a kind of keyboard (see `tui::keybinds::presets`).
     KeysPreset(Preset),
 }
@@ -687,8 +708,8 @@ use Scope as S;
 /// Sign in/out in the Profile view (in `e` there, or `:`): signing in to the Atmosphere account and out.
 #[cfg(feature = "account")]
 #[rustfmt::skip]
-const ACCOUNT_KEY: Binding = key(S::Profile, &[], "", A::ProfileAccount, "sign in to your Atmosphere account (or out)", "sign in with your Atmosphere account (the one for Bluesky and other AT Protocol apps; alpha); signed in, sign out (asks first)", G::Profile)
-    .label("sign in/out").words("log in, logout, bluesky");
+const ACCOUNT_KEY: Binding = key(S::Profile, &[], "", A::ProfileAccount, "sign in to your Atmosphere account (or out)", "sign in with your Atmosphere account (the one for Bluesky and other AT Protocol apps; alpha); signed in, sign out or in again; while the browser is waited on, copy the sign-in link", G::Profile)
+    .label("sign in/out").words("log in, logout, bluesky, copy link, sign-in link");
 
 /// Built without the account (the `account` feature), it only says so.
 #[cfg(not(feature = "account"))]
@@ -755,7 +776,7 @@ pub static KEYMAP: &[Binding] = &[
     note(S::Library, "", "in the box: ↑↓ and pgup pgdn move the list, enter keeps it, esc clears it, ctrl-u empties it, ctrl-w deletes a word, tab searches the whole drive or the list shown", G::Browsing),
     note(S::Library, "Browse", "the sidebar's menu: all tracks, the playlists, and by artist, album, genre, key, BPM, rating, colour, date added, My Tags, sets, history, problems; enter opens one, esc goes back", G::Browsing),
     key(S::Library, &[], "", A::OpenFolder, "open a folder holding an export", "open a folder holding a rekordbox export, by its path", G::Browsing).label("open…").words("open an export, load a folder"),
-    key(S::Global, &[], "", A::BrowseMenu, "browse the drive", "back to the sidebar's menu: all tracks, the playlists, and the drive by artist, album, genre, key and the rest (esc in the sidebar goes back a step; clicking its title goes back here)", G::Browsing).words("browse, menu, categories, artist, album, genre, playlists, back"),
+    key(S::Global, &[], "", A::BrowseMenu, "browse the drive", "back to the sidebar's menu: all tracks, the playlists, and the drive by artist, album, genre, key and the rest (esc goes back a step, from the sidebar or the track list; clicking its title goes back here)", G::Browsing).words("browse, menu, categories, artist, album, genre, playlists, back"),
     key(S::Library, &[], "", A::ResetPlayed, "forget what's been played", "bring back the tracks dimmed as played since starting", G::Browsing).words("unplayed, forget played"),
     key(S::Library, &[], "", A::WriteCollection, "write the cue edits waiting for rekordbox's collection", "write the cue edits waiting for rekordbox's collection, once rekordbox and its agent have quit, after showing every one", G::Changing).words("write to rekordbox, apply the waiting cue edits"),
     key(S::Library, &[], "", A::Sort, "sort by the next column", "sort by the next column / the other way (or click a header)", G::Browsing).label("sort").words("sort by, order"),
@@ -778,16 +799,20 @@ pub static KEYMAP: &[Binding] = &[
     // -----------------------------------------------------------------------------------------
     // The Prepare view
     // -----------------------------------------------------------------------------------------
-    note(S::Prepare, "enter", "run the job selected, on the drive open in the library", G::Prepare),
-    key(S::Prepare, &[K::Ch('e')], "e", A::PaneActions, "", "the same jobs, each with its letter", G::Prepare).label("actions"),
+    note(S::Prepare, "enter", "run the step selected, on the drive open in the library: Tonight's top to bottom gets it ready for a set, Fix puts it right", G::Prepare),
+    key(S::Prepare, &[K::Ch('e')], "e", A::PaneActions, "", "the same steps, each with its letter", G::Prepare).label("actions"),
+    note(S::Prepare, "tab", "the next group of steps, Tonight then Fix (shift-tab: back)", G::Prepare),
+    note(S::Prepare, ":", "smart playlists' rules, a smart playlist from the search and exporting a list are in the commands", G::Prepare),
     tip(S::Prepare, "", A::Activate, 9).label("run"),
     tip(S::Prepare, "", A::PaneActions, 8),
+    tip(S::Prepare, "", A::Undo, 6),
     tip(S::Prepare, "", A::Refresh, 3),
+    tip(S::Prepare, "", A::Jobs, 2).label("jobs"),
     // -----------------------------------------------------------------------------------------
     // The Drives view
     // -----------------------------------------------------------------------------------------
     note(S::Drives, "enter", "open the drive in the library (a library: its newest clone)", G::Drives),
-    key(S::Drives, &[K::Ch('e')], "e", A::DriveActions, "actions for the drive", "what can be done to the selected drive: save a snapshot, check, sync, pack, bring back a playlist, replay edits, undo, eject, plugins' commands; to a library's clones: sync, check, eject (each shows its plan and asks first)", G::Drives).label("actions"),
+    key(S::Drives, &[K::Ch('e')], "e", A::DriveActions, "actions for the drive", "what can be done to the selected drive, as Prepare lists it: player models, save a snapshot, sync, pack, check, eject, bring back a playlist, replay edits, fill the smart playlists, undo, plugins' commands; to a library's clones: sync, check, eject (each shows its plan and asks first)", G::Drives).label("actions"),
     tip(S::Drives, "", A::Activate, 9).label("browse"),
     tip(S::Drives, "", A::DriveActions, 8),
     tip(S::Drives, "", A::Undo, 6),
@@ -854,8 +879,10 @@ pub static KEYMAP: &[Binding] = &[
     key(S::Deck, &[K::Ch('w')], "w", A::NextBands, "the waveform's next colours", "in player mode: the waveform's colours, BLUE, RGB, 3Band, as the drive says", G::Visuals),
     key(S::Deck, &[K::Ch('b')], "b", A::Browse, "", "browse the library over player mode; loading a track or esc comes back", G::Visuals).label("browse").hint(6),
     tip(S::Deck, "", A::Escape, 5),
-    key(S::Deck, &[K::Code(C::Delete), K::Code(C::Backspace)], "del", A::DeleteCues, "delete a hot cue", "in player mode: the next pad pressed deletes its hot cue (the hot cues turn red; del again or esc doesn't)", G::Deck).label("delete cue").hint(4).words("hot cue, remove, clear"),
+    key(S::Deck, &[K::Code(C::Delete), K::Code(C::Backspace)], "del", A::DeleteCues, "delete a hot cue", "in player mode: the next pad pressed deletes its hot cue (the hot cues turn red; del again or esc doesn't)", G::Deck).label("delete cue").words("hot cue, remove, clear"),
+    tip(S::Deck, "⇧1-8", A::DeleteHotCue, 4),
     key(S::Pads, &[K::Digits('1', '8')], "1 … 8", A::HotCue, "", "in player mode (browsing over it too), or with the pads on: hot cue A … H (jumps there and plays; an empty pad sets it where the playhead is)", G::Deck).label("hot cue"),
+    key(S::Pads, &[K::Ch('!'), K::Ch('@'), K::Ch('#'), K::Ch('$'), K::Ch('%'), K::Ch('^'), K::Ch('&'), K::Ch('*')], "shift 1 … 8", A::DeleteHotCue, "", "in player mode (browsing over it too), or with the pads on: delete hot cue A … H, shift and its pad (the keys a US keyboard types)", G::Deck).label("delete cue"),
     tip(S::Pads, "1-8", A::HotCue, 9),
     // -----------------------------------------------------------------------------------------
     // Everywhere
@@ -904,7 +931,7 @@ pub static KEYMAP: &[Binding] = &[
     key(S::Global, &[K::Code(C::End)], "", A::End(1), "", "", G::Moving),
     key(S::Global, &[K::Code(C::Tab)], "tab", A::Focus(false), "", "next pane (shift-tab: back)", G::Moving).label("next pane"),
     key(S::Global, &[K::Code(C::BackTab)], "", A::Focus(true), "", "", G::Moving),
-    key(S::Global, &[K::Code(C::Esc)], "esc", A::Escape, "", "back one step: go back a level in the sidebar, leave player mode, stop a change before it writes, hide an error, clear the search, close the details or the queue, then clear the marks (twice); with nothing left, twice quits", G::Moving).label("close"),
+    key(S::Global, &[K::Code(C::Esc)], "esc", A::Escape, "", "back one step: go back a level in the sidebar (from the track list too), leave player mode, stop a change before it writes, hide an error, clear the search, close the details or the queue, then clear the marks (twice); it never quits", G::Moving).label("close"),
     key(S::Global, &[K::Code(C::F(5))], "f5", A::Refresh, "refresh: read the drive and the view again", "read again: the drive, the drives' status, the snapshots, the profile, the recordings", G::Player).label("refresh"),
     key(S::Global, &[K::Ch('q')], "q", A::QueueNext, "play next", "play the marked (or selected) tracks next, before the other picks (in player mode, the match picked)", G::Playback).label("play next"),
     key(S::Global, &[K::Ch('1')], "1", A::ShowView(View::Library), "go to Library", "Library (in player mode the digits are hot cues)", G::Player),
@@ -920,6 +947,8 @@ pub static KEYMAP: &[Binding] = &[
     key(S::Global, &[], "", A::Keys, "change the keys", "change any key, or give an action one: pick it and press the new key", G::Player).words("keybinds, shortcuts, hotkeys, remap, rebind"),
     key(S::Global, &[], "", A::KeysImport, "import someone's keys…", "use keys someone published, by their handle (shows what changes first)", G::Commands).words("keybinds, import keys, copy keys"),
     key(S::Global, &[], "", A::KeysReset, "all keys back to their defaults", "every key as it came (asks first)", G::Commands).words("reset keys, default keys"),
+    key(S::Global, &[], "", A::KeysUnpublish, "take down your published keys…", "delete the keys published to your account; changes stay on this computer until you publish them (asks first)", G::Commands).words("unpublish keys, keybinds, delete keys"),
+    key(S::Global, &[], "", A::KeysPublish, "publish your keys", "publish the keys set here to your account, and again after each change", G::Commands).words("keybinds, publish keys, sync keys"),
     key(S::Global, &[], "", A::KeysPreset(Preset::Azerty), "keys for an AZERTY keyboard", "the views and hot cues on & é \" ' ( - è _ (shows what changes first)", G::Commands).words("french keyboard, azerty"),
     // Commands with no key of their own, for the drive open in the library (the selected one in
     // the Drives view).
@@ -979,38 +1008,30 @@ pub static KEYMAP: &[Binding] = &[
         .words("backup, back up, NAS, cloud, offsite, mirror"),
     key(S::Global, &[], "bug", A::Copy("bug"), "report a bug (in a terminal)", "the command that reports a bug, with this version and system filled in", G::Commands)
         .words("problem, issue, crash, feedback"),
-    key(S::Global, &[K::Ctrl('c'), K::Ctrl('q')], "ctrl-c", A::Quit, "quit", "quit, also esc twice with nothing open, or ctrl-q (a write to the drive finishes first)", G::Player)
+    key(S::Global, &[K::Ctrl('c'), K::Ctrl('q')], "ctrl-c", A::Quit, "quit", "quit: ctrl-c twice, or ctrl-q (a write to the drive finishes first)", G::Player)
         .words("exit, close, leave"),
     // -----------------------------------------------------------------------------------------
     // The actions menu's letters (`e`): each runs its action when the menu offers it. A view's
-    // own key for an action is the same letter here.
+    // own key for an action is the same letter here. Prepare's and the Drives view's jobs take
+    // theirs from the Prepare view's steps (`prepare::STEPS`).
     // -----------------------------------------------------------------------------------------
     key(S::Actions, &[K::Ch('/')], "/", A::Search, "", "in the actions menu (e): each action's letter runs it, and / filters it by what's typed", G::Dialogs).label("filter").hint(3),
     key(S::Actions, &[K::Ch('e')], "", A::Escape, "", "", G::Dialogs),
     tip(S::Actions, "", A::Activate, 2).label("run"),
     tip(S::Actions, "esc", A::Escape, 1),
-    key(S::Actions, &[K::Ch('c')], "", A::Check, "", "", G::Dialogs),
-    key(S::Actions, &[K::Ch('a')], "", A::SetPrep, "", "", G::Dialogs),
-    key(S::Actions, &[K::Ch('g')], "", A::SyncGroup, "", "", G::Dialogs),
-    key(S::Actions, &[K::Ch('p')], "", A::Pack, "", "", G::Dialogs),
-    key(S::Actions, &[K::Ch('s')], "", A::Pull, "", "", G::Dialogs),
-    key(S::Actions, &[K::Ch('b')], "", A::RestorePlaylist, "", "", G::Dialogs),
-    key(S::Actions, &[K::Ch('y')], "", A::Replay, "", "", G::Dialogs),
-    key(S::Actions, &[K::Ch('u')], "", A::Undo, "", "", G::Dialogs),
-    key(S::Actions, &[K::Ch('d')], "", A::Eject, "", "", G::Dialogs),
-    key(S::Actions, &[K::Ch('r')], "", A::Refresh, "", "", G::Dialogs),
     key(S::Actions, &[K::Ch('m')], "", A::ProfileInclude, "", "", G::Dialogs),
     key(S::Actions, &[K::Ch('i')], "", A::ProfileDocument, "", "", G::Dialogs),
     key(S::Actions, &[K::Ch('h')], "", A::ProfileHideArtist, "", "", G::Dialogs),
     key(S::Actions, &[K::Ch('#')], "", A::ProfileRounding, "", "", G::Dialogs),
     key(S::Actions, &[K::Ch('w')], "", A::ProfileWrite, "", "", G::Dialogs),
     key(S::Actions, &[K::Ch('l')], "", A::ProfileAccount, "", "", G::Dialogs),
+    key(S::Actions, &[K::Ch('n')], "", A::ProfileSignOut, "", "", G::Dialogs),
     key(S::Actions, &[K::Ch('f')], "", A::MixOpen, "", "", G::Dialogs),
     key(S::Actions, &[K::Ch('z')], "", A::MixZoom, "", "", G::Dialogs),
     key(S::Actions, &[K::Ch('o')], "", A::MixGoTo, "", "", G::Dialogs),
     key(S::Actions, &[K::Ch('x')], "", A::MixExport, "", "", G::Dialogs),
     key(S::Actions, &[K::Ch('w')], "", A::MixReport, "", "", G::Dialogs),
-    key(S::SubMenu, &[K::Code(C::Left), K::Code(C::Backspace)], "", A::Escape, "", "", G::Dialogs),
+    key(S::SubMenu, &[K::Code(C::Left)], "", A::Escape, "", "", G::Dialogs),
     tip(S::SubMenu, "", A::Activate, 2).label("set"),
     tip(S::SubMenu, "esc", A::Escape, 1).label("back"),
     // -----------------------------------------------------------------------------------------
@@ -1233,12 +1254,25 @@ pub fn quits(key: &KeyEvent) -> bool {
 
 /// Which hot cue `key` plays: its place among the hot cues' keys.
 pub fn pad_of(key: &KeyEvent) -> Option<u8> {
-    let keys = effective::current().keys(Act::HotCue);
+    slot_of(Act::HotCue, key)
+}
+
+/// Which hot cue `key` deletes: its place among [`Act::DeleteHotCue`]'s keys.
+pub fn deleted_pad_of(key: &KeyEvent) -> Option<u8> {
+    slot_of(Act::DeleteHotCue, key)
+}
+
+fn slot_of(act: Act, key: &KeyEvent) -> Option<u8> {
+    let keys = effective::current().keys(act);
     keys.iter().position(|k| k.matches(key)).and_then(|i| u8::try_from(i).ok())
 }
 
-/// `act`'s letter in an actions menu as it came: its row among the menu's letters.
+/// `act`'s letter in an actions menu as it came: its step's (Prepare's and the Drives view's jobs),
+/// else its row among the menu's letters.
 fn default_letter(act: Act) -> String {
+    if let Some(c) = super::prepare::letter(act) {
+        return c.to_string();
+    }
     let row = KEYMAP.iter().find(|b| b.scope == Scope::Actions && b.act == act && !b.keys.is_empty());
     row.map_or(String::new(), |b| b.keys[0].name())
 }
@@ -1480,7 +1514,7 @@ fn in_help(b: &Binding) -> bool {
 /// Whether a hint runs what it does when clicked: what needs the key pressed (a digit) can't.
 pub fn clicks(act: Act) -> bool {
     // A pair (`shift ↑↓`, `n p`) would only do its first half.
-    !matches!(act, Act::None | Act::HotCue | Act::CrateMove(_) | Act::MixTrack(_))
+    !matches!(act, Act::None | Act::HotCue | Act::DeleteHotCue | Act::CrateMove(_) | Act::MixTrack(_))
 }
 
 /// Whether enter can run a help row: what needs the key itself, moves what the help covers, or is
@@ -1492,6 +1526,7 @@ pub fn runs(b: &Binding) -> bool {
             Act::None
                 | Act::Help
                 | Act::HotCue
+                | Act::DeleteHotCue
                 | Act::Move(_)
                 | Act::Page(_)
                 | Act::End(_)

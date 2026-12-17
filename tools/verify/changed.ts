@@ -4,8 +4,9 @@
 // duplicates when the lockfile changes, the commit messages, and the diagrams, which read the pull
 // request's body from <file> (without one, every diagram it would have to name fails).
 import { spawnSync } from 'node:child_process';
-import { selected } from '../budgets/baseline.ts';
-import { type Verdict, verify } from './run.ts';
+import { selected } from '../ci-filters.ts';
+import type { Outcome } from '../outcome.ts';
+import { verify } from './run.ts';
 import { DRIFT, SCRIPTS, type Scripts, paths } from './scripts.ts';
 
 type Changed = { files: string[] } | { problem: string };
@@ -18,7 +19,7 @@ export const picks = (files: string[], scripts: Scripts = SCRIPTS) =>
 		return file === undefined ? [] : [{ command, file }];
 	});
 
-const git = (cwd: string, ...args: string[]) => spawnSync('git', args, { cwd, encoding: 'utf8' });
+const git = (cwd: string, ...args: string[]) => spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 1 << 28 });
 
 /** What the branch changes from origin/main, and the working tree on top of it (new files too), from `cwd`, the root. */
 export const changedFiles = (cwd: string): Changed => {
@@ -39,7 +40,7 @@ export const changedFiles = (cwd: string): Changed => {
 };
 
 /** Runs the scripts the changed files call for, the drift check with `body` if given, and says which file picked each one. */
-export const verifyChanged = (changed: Changed, body?: string, scripts: Scripts = SCRIPTS): Verdict => {
+export const verifyChanged = (changed: Changed, body?: string, scripts: Scripts = SCRIPTS): Outcome => {
 	if ('problem' in changed) return { lines: [changed.problem], ok: false };
 
 	const picked = picks(changed.files, scripts);

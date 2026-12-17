@@ -18,8 +18,8 @@ locallibrary never sees your password. Give your handle, a DID, or your server
 one). Signing in asks to know who you are, and for tokens for two of Local Network's website's
 methods: one says which [feature flags](#feature-flags) are on for you, the other has its directory
 read your records again ([below](#where-records-are-read)). Signing in from the player also asks
-to publish the keys you set in it ([Your own keys](player.md#your-own-keys)),
-`repo:computer.localnetwork.locallibrary.keybinds?action=create&action=update`; otherwise
+to publish the keys you set in it ([Your own keys](player.md#your-own-keys)), and to take them down,
+`repo:computer.localnetwork.locallibrary.keybinds`; otherwise
 locallibrary can't post or change anything. [Publishing](#publishing) asks for more the first
 time, by signing in again: permission to create, replace and delete the eight record types it
 publishes (`sets delete` takes a set and its recording off the account), to upload audio
@@ -109,8 +109,8 @@ it wasn't confirmed (see `locallibrary --help`). The first time, it asks you to 
 allow publishing (`--paste`, `--no-browser` and `--timeout` work as for `account login`), then
 shows the plan again for the account you approved. Publishing again replaces the record.
 
-Publishing, importing published settings, teal.fm plays, the records a plugin writes and the
-plans of its set destinations wait on the `atmospherePublishing` [feature flag](#feature-flags):
+Publishing, importing published settings and keys, teal.fm plays, the records a plugin writes and
+the plans of its set destinations wait on the `atmospherePublishing` [feature flag](#feature-flags):
 while it's off for you, they say publishing isn't available yet. Taking down what you published
 never waits on it. Uploading a recording also needs `atmosphereRecordingUploads`.
 
@@ -130,7 +130,8 @@ so one renamed or deleted since, or shared from another computer, goes by the at
 published at (`playlist unpublish at://...`), which `playlist publish`
 printed, when it's on the account you're signed in to. Each shows what Local Network's directory
 has there and asks first; `--dry-run` stops there. Your own data server deletes it, whether or not
-the directory has it yet.
+the directory has it yet. `profile unpublish` and `settings unpublish` take down your profile and
+My Settings the same way.
 
 [ADR 0009](adr/0009-only-counts-and-chosen-lists-are-published.md) lists every record locallibrary
 publishes and what it may hold.

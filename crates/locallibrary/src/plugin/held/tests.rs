@@ -63,6 +63,23 @@ fn a_plugins_flags_are_asked_again_once_their_answer_is_due() {
     }
 }
 
+/// What would only fail later (a schedule turned on) asks the host by the plugin's id: refused while
+/// its flag is off, saying which, let through while it's on, and an id no plugin has isn't found.
+#[cfg(feature = "account")]
+#[test]
+fn the_host_says_by_id_whether_a_plugin_is_held_back() {
+    let key = keys::YOUTUBE_DESTINATION;
+    let (plugins, _dir, store) = host("flag", key);
+    answered(&store, key, false, Utc::now());
+    let refused = plugins.held_back("held", &store).unwrap_err().detail();
+    assert_eq!((refused.reason, refused.fields.get("flag")), (Some(Reason::Unavailable), Some(&json!(key))));
+    let (plugins, _dir, store) = host("flag", key);
+    answered(&store, key, true, Utc::now());
+    assert!(plugins.held_back("held", &store).is_ok());
+    let unknown = plugins.held_back("nobody", &store);
+    assert!(matches!(&unknown, Err(crate::Error::NotFound(what)) if what == "plugin \"nobody\""), "{unknown:?}");
+}
+
 /// Without a store every flag is off: a plugin naming a `flag` is left out, one naming only a kill
 /// switch isn't, and neither answer is kept, as there's no cache to say when it's due.
 #[test]

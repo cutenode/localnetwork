@@ -1,13 +1,14 @@
 //! The Drives view's work: what can be done to a drive from here, each planned in the background
 //! and confirmed in the same dialog as an edit (checking, which changes nothing, shows its
-//! results in a panel instead): save it in the store, check it (or its whole group) for the
-//! players it's going to, sync its group from the newest drive, pack a set onto it, bring back a
-//! playlist from a snapshot, replay the edits a rekordbox export went over, undo the last change,
-//! eject it. Every one of them is a library `*_plan` (or `check`) call: the player only asks
-//! which drive, playlists or snapshot.
+//! results in a panel instead): save it in the store, check it (or tonight's drives: see
+//! `tui::tonight`) for the players it's going to, sync tonight's clones from the newest, pack a set
+//! onto it, bring back a playlist from a snapshot, replay the edits a rekordbox export went over,
+//! undo the last change, eject it. Every one of them is a library `*_plan` (or `check`) call: the
+//! player only asks which drive, playlists or snapshot.
 
 use std::path::{Path, PathBuf};
 
+use chrono::{DateTime, Utc};
 use locallibrary::api::{
     self, CheckRequest, CollectionExportRequest, CollectionRef, DriveRef, EjectDrives, FleetDrive, PullRequest,
 };
@@ -23,7 +24,7 @@ use uuid::Uuid;
 use super::app::{App, Focus, Level, View, collection_root};
 use super::browse::{Category, NodeId};
 use super::edits::{Modal, Prompt, PromptFor};
-use super::keymap::{self, Act};
+use super::keymap::{self, Act, Over};
 use super::palette::{Item, Picker, Then};
 
 /// What happens once a confirmed change has been made: the next step of something that takes
@@ -48,6 +49,19 @@ pub enum PackWhat {
     Again,
 }
 
+/// How the last check went: the drives it checked, what it found, whether it knew the player
+/// models to check against (without them it only warns), and when.
+#[derive(Debug, Clone)]
+pub struct Checked {
+    pub drives: Vec<PathBuf>,
+    pub problems: usize,
+    pub warnings: usize,
+    pub players: bool,
+    /// A drive it checked was written to since, so what it found may no longer hold.
+    pub changed: bool,
+    pub at: DateTime<Utc>,
+}
+
 /// A panel of results (a check's), scrolled with the arrows and closed with any other key.
 pub struct Report {
     pub title: String,
@@ -70,9 +84,10 @@ pub enum Tone {
     Row,
 }
 
-/// The lines of a check's report: how it went, then each drive's items, problems and warnings
+/// The lines of a check's report: how it went, the player models and `lanes` (what the player
+/// says of the drives tonight that aren't clones), then each drive's items, problems and warnings
 /// first (a plugin's naming its fix), then the tracks the players won't load.
-pub fn check_lines(r: &CheckReport) -> Vec<(Tone, String)> {
+pub fn check_lines(r: &CheckReport, lanes: &[String]) -> Vec<(Tone, String)> {
     let mut out = Vec::new();
     let verdict = match (r.problems, r.warnings) {
         (0, 0) => (Tone::Ok, "Ready: no problems, no warnings.".to_string()),
@@ -90,6 +105,7 @@ pub fn check_lines(r: &CheckReport) -> Vec<(Tone, String)> {
         };
         out.push((Tone::Faint, format!("{}: {models}{from}", p.drive)));
     }
+    out.extend(lanes.iter().map(|l| (Tone::Faint, l.clone())));
     for drive in &r.drives {
         out.push((Tone::Text, String::new()));
         out.push((Tone::Heading, drive.clone()));
@@ -164,22 +180,6 @@ impl App {
             Some(Ok(list)) => list.iter().find(|f| f.status.drive.root == root),
             _ => None,
         }
-    }
-
-    /// The library the drive at `root` belongs to, by name, when the store has it.
-    fn library_of(&self, root: &Path) -> Option<String> {
-        self.fleet_drive(root).and_then(|f| f.status.library.clone())
-    }
-
-    /// The mounted drives of the library the drive at `root` belongs to (it first): its group.
-    fn group_of(&self, root: &Path) -> Vec<PathBuf> {
-        let mut out = vec![root.to_path_buf()];
-        if let (Some(lib), Some(Ok(list))) = (self.library_of(root), &self.status) {
-            let others =
-                list.iter().filter(|f| f.status.library.as_deref() == Some(&lib) && f.status.drive.root != root);
-            out.extend(others.map(|f| f.status.drive.root.clone()));
-        }
-        out
     }
 
     /// The Drives view's row of a library (or of the drives of none) when that's what's selected.
@@ -317,13 +317,16 @@ impl App {
                 _ => self.toast("select one of these drives", Level::Info),
             };
         }
-        if let Some(root) = self.acting_on() {
-            self.drive_act(act, root);
-        }
+        let Some(root) = self.acting_on() else { return };
+        self.drive_act(act, root);
     }
 
-    /// One of a drive's actions, on the drive at `root`.
+    /// One of a drive's actions, on the drive at `root`: Check and Eject in Prepare, and Sync, on
+    /// tonight's drives (see `tui::tonight`).
     pub(super) fn drive_act(&mut self, act: Act, root: PathBuf) {
+        if self.holds_for_status(act, &root) {
+            return;
+        }
         match act {
             Act::Pull => self.pull(root),
             Act::Check => self.check(vec![root]),
@@ -333,9 +336,13 @@ impl App {
             Act::RestorePlaylist => self.restore_playlist(root),
             Act::Replay => self.replay(root),
             Act::Undo => self.undo_on(root),
+            // Prepare's Eject goes with its Check: every drive going tonight.
+            Act::Eject if self.view == View::Prepare => self.eject_tonight(root),
             Act::Eject => self.eject(vec![root]),
             Act::Plugin(plugin, name) => self.plugin_act(plugin, name, Some(root), None),
-            Act::Analyze(plugin, analyzer) => self.analyze(plugin, analyzer, Some(root), None),
+            Act::Analyze(plugin, analyzer, over @ (Over::New | Over::All)) => {
+                self.analyze(plugin, analyzer, Some(root), None, over)
+            }
             Act::ApplyFields(plugin, analyzer) => self.apply_fields(plugin, analyzer, Some(root)),
             Act::Export(plugin, format, from) => self.plugin_export(plugin, format, from, Some(root)),
             Act::Import(plugin, format) => self.plugin_import(plugin, format, Some(root)),
@@ -357,24 +364,16 @@ impl App {
         let name = self.drive_label(&root);
         let export = self.drives.iter().find(|d| d.root == root).is_none_or(|d| d.has_export);
         let no_export = (!export).then(|| "no rekordbox export on it".to_string());
-        let offered = [
-            (Act::Pull, &no_export),
-            (Act::Check, &no_export),
-            (Act::SetPrep, &no_export),
-            (Act::SyncGroup, &no_export),
-            (Act::Pack, &None),
-            (Act::RestorePlaylist, &no_export),
-            (Act::Replay, &no_export),
-            (Act::Undo, &None),
-            (Act::Eject, &None),
-        ];
-        let letters = keymap::menu_letters(&offered.map(|(a, _)| a));
+        // Prepare's steps, by the same letters. Packing onto it, undoing and ejecting need no export.
+        let offered: Vec<Act> = super::prepare::jobs().collect();
+        let letters = keymap::menu_letters(&offered);
         // `u` undoes on the drive changed last this run, which may be another.
         let undoes_here = self.undo_drive().as_ref() == Some(&root);
         let items: Vec<(Act, Item)> = (offered.into_iter().zip(letters))
-            .map(|((act, why), letter)| {
+            .map(|(act, letter)| {
                 let letter = if act == Act::Undo && !undoes_here { String::new() } else { letter };
-                (act, Item { unavailable: why.clone(), ..Item::new(keymap::name(act), letter) })
+                let why = no_export.clone().filter(|_| !matches!(act, Act::Pack | Act::Undo | Act::Eject));
+                (act, Item { unavailable: why, ..Item::new(keymap::name(act), letter) })
             })
             .collect();
         let (acts, items): (Vec<Act>, Vec<Item>) =
@@ -395,66 +394,56 @@ impl App {
 
     /// Eject the drives (playback from them stops first), once the plan is confirmed.
     pub(super) fn eject(&mut self, roots: Vec<PathBuf>) {
-        let Some(first) = roots.first().cloned() else { return };
+        let Some(first) = roots.first().cloned() else {
+            return self.toast("no drives tonight: mark one in Prepare's drives step", Level::Info);
+        };
         let drives = roots.iter().map(|r| r.display().to_string()).collect();
         let store_root = self.store_root.clone();
         self.plan(first, move |_| Ok(Box::new(api::drive_eject_plan(Some(&store_root), &EjectDrives { drives })?)));
     }
 
-    /// Check the drives (several: the mounted drives of a library, as for a set) against the
-    /// player models remembered for them, in the background; the results show in a panel.
+    /// Check the drives (several: tonight's, as for a set) against the player models remembered
+    /// for them, in the background; the results show in a panel, with the lane of each drive
+    /// that isn't a clone. One unplugged by the time the check starts is said and left out.
     pub(super) fn check(&mut self, drives: Vec<PathBuf>) {
-        let Some(name) = drives.first().map(|r| self.drive_label(r)) else { return };
+        let Some(first) = drives.first() else {
+            return self.toast("no drives tonight: mark one in Prepare's drives step", Level::Info);
+        };
+        let name = self.drive_label(first);
         let label = match drives.len() {
             1 => format!("Checking {name}"),
             n => format!("Checking {name} and {} more", n - 1),
         };
         let store_root = self.store_root.clone();
-        let specs: Vec<String> = drives.iter().map(|d| d.display().to_string()).collect();
+        let mut lanes = self.lane_lines(first, &drives);
+        let names: Vec<String> = drives.iter().map(|d| self.drive_label(d)).collect();
         self.task(label, move |ctx| {
+            let (here, gone): (Vec<_>, Vec<_>) = drives.into_iter().zip(names).partition(|(d, _)| d.exists());
+            lanes.extend(gone.into_iter().map(|(_, name)| format!("{name}: unplugged, not checked")));
+            let (drives, _): (Vec<PathBuf>, Vec<String>) = here.into_iter().unzip();
+            if drives.is_empty() {
+                return Err(Error::NotFound("the drives to check: they were unplugged".into()));
+            }
             let store = Store::open(&store_root).ok();
+            let specs = drives.iter().map(|d| d.display().to_string()).collect();
             let req = CheckRequest { drives: specs, options: CheckOptions::default() };
             let report = api::check(store.as_ref(), &req, ctx)?;
-            let lines = check_lines(&report);
+            let lines = check_lines(&report, &lanes);
             let fixes = super::plugins::checks::fixes(&drives, &report);
             let title = if report.drives.len() == 1 {
                 format!("Check · {}", report.drives[0])
             } else {
                 format!("Check · {}", report.drives.join(", "))
             };
+            let players = report.players.iter().all(|p| !p.models.is_empty());
+            let (problems, warnings) = (report.problems, report.warnings);
+            let checked = Checked { drives, problems, warnings, players, changed: false, at: Utc::now() };
             Ok(Box::new(move |app: &mut App| {
                 app.fixes = fixes;
+                app.checked = Some(checked);
+                app.prepare_states.forget();
                 app.modal = Some(Modal::Report(Report { title, lines, scroll: 0 }));
             }))
-        });
-    }
-
-    /// Sync the drive's group (the mounted drives of its library) from the newest of them, once
-    /// the plan is confirmed. When none is newest, planning says why.
-    pub(super) fn sync_group(&mut self, root: PathBuf) {
-        let name = self.drive_label(&root);
-        let Some(library) = self.library_of(&root) else {
-            let msg = if self.status.is_none() {
-                "reading the drives' status: try again in a moment (the Drives view shows it)".to_string()
-            } else {
-                format!("{name} isn't in the store yet: save a snapshot of it first")
-            };
-            self.refresh_status();
-            self.toast(msg, Level::Info);
-            return;
-        };
-        if self.group_of(&root).len() < 2 {
-            self.toast(
-                format!("{name} is the only drive of {library} plugged in: plug in the others to sync them"),
-                Level::Info,
-            );
-            return;
-        }
-        let store_root = self.store_root.clone();
-        self.plan(root, move |ctx| {
-            let store = Store::open(&store_root)?;
-            let req = api::SyncSetRequest { library: Some(library), ..Default::default() };
-            Ok(Box::new(api::sync_set_plan(&store, &req, ctx)?))
         });
     }
 

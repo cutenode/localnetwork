@@ -15,7 +15,8 @@
 // A set whose credits spend SET_WORK keeps how many of its tracks went unread, as uncountedTracks, and logs a warning.
 import type { Event } from 'happyview:lexicons/computer.localnetwork.dj.set';
 import log from 'internal.logging';
-import { byteLength, compareBytes, musicBrainzId, normalizeName } from '../../../../lib/checks';
+import { compareBytes, musicBrainzId, normalizeName } from '../../../../lib/checks';
+import { address } from '../../../../lib/places';
 import { skipOnError } from '../../../../lib/record-scripts/skip';
 import {
 	type Decision,
@@ -28,8 +29,6 @@ import {
 	skip,
 	text
 } from '../../../../lib/records';
-
-const ADDRESS = 'community.lexicon.location.address';
 
 /**
  * Credits that name nobody: what taggers write for an unreleased or unknown track, and MusicBrainz's own Various Artists
@@ -289,24 +288,6 @@ function track(value: Json, budget: Budget): Kept | undefined {
 		// A newline can't survive normalizeName(), so it can't be part of either half.
 		key: `${line}\n${key}`
 	};
-}
-
-/**
- * `place` when it's an address the directory's views can show as written: every field it has a string, a country of 2
- * to 10 bytes, and a locality of at most 1000.
- */
-function address(place: Json | undefined): Json | undefined {
-	if (!isObject(place) || place.$type !== ADDRESS) return undefined;
-	const country = text(place.country, 10);
-
-	if (country === undefined || byteLength(country) < 2) return undefined;
-
-	if (place.locality !== undefined && text(place.locality, 1000) === undefined) return undefined;
-
-	for (const field of ['region', 'street', 'postalCode', 'name'])
-		if (place[field] !== undefined && text(place[field]) === undefined) return undefined;
-
-	return place;
 }
 
 /**
