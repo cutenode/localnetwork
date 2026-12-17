@@ -4,6 +4,7 @@
 	"name": "YouTube",
 	"version": "0.1.0",
 	"protocol": "^0.3",
+	"flag": "youtubeDestination",
 	"capabilities": [
 		{
 			"capability": "net:www.googleapis.com",

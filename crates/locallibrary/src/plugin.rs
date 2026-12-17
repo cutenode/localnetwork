@@ -53,6 +53,7 @@ mod commands;
 mod destinations;
 mod events;
 mod exports;
+mod held;
 mod imports;
 pub(crate) mod net;
 mod operations;
@@ -78,7 +79,7 @@ use crate::fields::Analyzer;
 use crate::fields::roles::{Offered, RoleField, RoleOrPart};
 use crate::keychain::Storage;
 use crate::model::{Library, Track};
-use crate::{Error, Result};
+use crate::{Error, Result, flags};
 
 pub use accounts::access::{Access, AccountId};
 pub use accounts::ensure::{AccessQuestion, AskAccess, EnteredKeys};
@@ -216,17 +217,19 @@ impl PluginSpec {
 }
 
 /// [`Manifest::validate`] for a plugin locallibrary doesn't ship (see [`PluginSpec::third_party`]),
-/// which may not name Local Network's token exchange (see [`token_exchange_refused`]).
+/// which may not name Local Network's token exchange (see [`token_exchange_refused`]), and names
+/// only `flag` and `kill_switch` flags this locallibrary knows (the build checks those of the
+/// plugins it ships).
 fn check_third_party(m: &Manifest) -> Result<()> {
     m.validate().map_err(|e| manifest_error(m, e))?;
-    token_exchange_refused(m).map_or(Ok(()), Err)
+    token_exchange_refused(m).or_else(|| unknown_flag(m)).map_or(Ok(()), Err)
 }
 
 /// Each rule `m`, a plugin locallibrary doesn't ship, breaks (see [`Manifest::problems`]), Local
-/// Network's token exchange included.
+/// Network's token exchange and unknown flags included.
 pub fn third_party_problems(m: &Manifest) -> Vec<String> {
     let problems = m.problems().into_iter().map(|e| manifest_error(m, e));
-    problems.chain(token_exchange_refused(m)).map(|e| e.to_string()).collect()
+    problems.chain(token_exchange_refused(m)).chain(unknown_flag(m)).map(|e| e.to_string()).collect()
 }
 
 /// Why `m`, a plugin locallibrary doesn't ship, can't name Local Network's token exchange: it signs
@@ -239,6 +242,15 @@ fn token_exchange_refused(m: &Manifest) -> Option<Error> {
          use Local Network's token exchange, until plugins install from a reviewed registry",
         m.id
     )))
+}
+
+/// The first of `m`'s `flag` and `kill_switch` that isn't a flag this locallibrary knows.
+fn unknown_flag(m: &Manifest) -> Option<Error> {
+    let keys = [("flag", &m.flag), ("kill_switch", &m.kill_switch)];
+    let (at, key) = keys
+        .into_iter()
+        .find_map(|(at, key)| Some((at, key.as_deref()?)).filter(|(_, k)| !flags::keys::ALL.contains(k)))?;
+    Some(Error::invalid(format!("the {} plugin's manifest: {at}: {key:?} isn't a flag locallibrary knows", m.id)))
 }
 
 /// `e`, about `m`'s manifest.
@@ -317,6 +329,10 @@ pub type Notices = Arc<dyn Fn(PluginNotice) + Send + Sync>;
 /// What the switch turning one of a plugin's services on is named with, among its settings:
 /// `services.<name>`.
 pub const SERVICES: &str = "services.";
+
+/// What the switch agreeing to one of a plugin's capabilities agreed to on its own is named with,
+/// among its settings: `capabilities.<name>` (see [`loclib_plugin::Capability::agreed_apart`]).
+pub const AGREED: &str = "capabilities.";
 
 impl Default for Options {
     fn default() -> Options {

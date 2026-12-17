@@ -42,7 +42,6 @@ removes nothing. It reads its settings when it starts.
 | --- | --- | --- |
 | `destination` | your Documents folder | The folder backups go in. It has to be there: a backup to a drive that isn't plugged in fails instead of filling the computer's disk. |
 | `music` | off | Copy the music into `rekordbox_bak/` too. A copy already there with the same size and time (to 2 seconds, as FAT keeps times) is kept, so a second backup copies only what changed. |
-| `credentials` | `keep` | `keep` leaves rekordbox's sign-in tokens in, as rekordbox does. `strip` leaves them out. |
 | `every_days` | 0 (off) | Days between scheduled backups. |
 | `keep` | 7 | How many of its own scheduled backups the schedule keeps (0 keeps all). |
 
@@ -56,11 +55,13 @@ library.
 
 A rekordbox backup holds your sign-in tokens: rekordbox's and Dropbox's in `rekordbox3.settings`
 as plain text, your AlphaTheta account in `activations.xml`, and the cloud agent's sign-in in
-`master.db`, whose key is public. With `credentials = "keep"` (the default, as rekordbox does) a
-restore stays signed in. On macOS the zip is written so only you can read it (mode 0600), but
-keep it private anyway: don't upload it anywhere public.
+`master.db`, whose key is public. By default the backup leaves them out, and after restoring it
+you sign in again. To keep them, as rekordbox's own backup does, agree to `collection:sign-in`
+with `locallibrary plugin settings rekordbox-backup capabilities.collection:sign-in true`. A restore
+then stays signed in. On macOS the zip is written so only you can read it (mode 0600), but keep
+it private anyway: don't upload it anywhere public.
 
-With `credentials = "strip"`, the host's copy of `master.db` leaves out the cloud agent's
+Without that agreement, the host's copy of `master.db` leaves out the cloud agent's
 sign-in. Every `VALUE` in `rekordbox3.settings` whose name has "token" in it goes, and every
 `rekordbox_account` element in `activations.xml`. Each is cut out where it is, with its line when
 it has one to itself, so every other byte of those files is as rekordbox wrote it. A settings file

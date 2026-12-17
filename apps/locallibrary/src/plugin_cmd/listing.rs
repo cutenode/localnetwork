@@ -35,8 +35,11 @@ pub(super) fn list(all: &[Listed]) {
             say!();
         }
         say!("{}  {} {}", style(&p.id).bold(), p.name, dim(&p.version));
-        for g in &p.capabilities {
-            say!("  {} {}  {}", dim("may"), g.means, dim(&g.reason));
+        if let Some(why) = &p.held_back {
+            say!("  {}", dim(why));
+        }
+        for c in &p.capabilities {
+            say!("  {} {}  {}", dim(c.may()), c.means, dim(&c.reason));
         }
         if !p.accounts.is_empty() {
             say!("  {} {} accounts", dim("asks for"), p.accounts.join(", "));
@@ -90,7 +93,12 @@ pub(super) fn info(d: &Described) {
             }
         }
     };
-    section("May:", d.capabilities.iter().map(|g| (g.means.clone(), g.reason.clone())).collect());
+    let may = |apart: bool| {
+        let each = d.capabilities.iter().filter(|c| c.agreed_apart == apart);
+        each.map(|c| (c.means.clone(), c.reason.clone())).collect()
+    };
+    section("May:", may(false));
+    section(&format!("May once you agree (locallibrary plugin settings {} capabilities.NAME true):", m.id), may(true));
     for t in &c.account_types {
         section("Account type:", vec![(t.name.clone(), t.title.clone())]);
         section("Scopes:", t.scopes.iter().map(|(name, s)| (name.clone(), s.title.clone())).collect());

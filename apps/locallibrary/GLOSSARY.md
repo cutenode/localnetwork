@@ -89,8 +89,8 @@ _Avoid_: dev plugin, external plugin, unofficial plugin
 
 **Capability**:
 What a plugin's manifest asks of locallibrary, such as reaching a server or hearing an event, with
-the reason it gives. Copying sign-in tokens is a capability of its own. An account's scopes are a
-separate thing, given through access.
+the reason it gives. Copying sign-in tokens and deleting without an undo copy are capabilities you
+agree to on their own. An account's scopes are a separate thing, given through access.
 _Avoid_: permission, feature, grant
 
 **Guard**:

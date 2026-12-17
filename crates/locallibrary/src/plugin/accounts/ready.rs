@@ -96,8 +96,10 @@ impl Plugin {
 
     /// Fails `account` when its accounts won't do for sending `bytes` of files in `store` (see
     /// [`Plugin::unready`]): of the first that won't, with the reason (`no_access`,
-    /// `not_signed_in`, `missing_scope`), its type, and what resolves it (see [`actions`]).
+    /// `not_signed_in`, `missing_scope`), its type, and what resolves it (see [`actions`]). A
+    /// plugin its flags hold back fails first, saying so: signing in wouldn't help.
     pub(crate) fn check_accounts(&self, store: &Store, bytes: u64) -> Result<()> {
+        self.held_back(Some(store))?;
         let Some(u) = self.unready(store, bytes)?.into_iter().next() else { return Ok(()) };
         let name = &self.manifest.name;
         let (reason, why, about) = match &u {

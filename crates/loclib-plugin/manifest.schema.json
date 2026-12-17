@@ -28,6 +28,20 @@
       "description": "The protocol versions it speaks, as a semver requirement (`^0.3`).",
       "type": "string"
     },
+    "flag": {
+      "description": "A feature flag it needs on, by its key in the repository's `flags/catalog/`\n(`youtubeDestination`): while it's off for whoever is signed in, the host leaves the plugin\nout and says why.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "kill_switch": {
+      "description": "A kill switch, by its key there (`pauseMusicbrainzLookups`): while it's on, the host leaves\nthe plugin out.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "capabilities": {
       "description": "What it may call back for, each with why (see [`Capability`]).",
       "$ref": "#/$defs/Capabilities",
@@ -123,9 +137,10 @@
             "account:status",
             "collection:read",
             "collection:files",
+            "collection:sign-in",
             "library:plan",
             "library:delete",
-            "library:delete-unbacked",
+            "library:delete-without-undo-copy",
             "tags:plan",
             "cues:plan",
             "artwork:plan",
