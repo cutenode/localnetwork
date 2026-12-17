@@ -1,6 +1,6 @@
 //! Feature `sources`: a library a plugin reads from somewhere on this computer (another DJ
 //! program's collection, a folder of tagged files), which the host builds a drive from: its
-//! tracks, each an audio file in a folder the user granted the plugin (`fs:read`), with their tags,
+//! tracks, each an audio file in a folder the user chose for the plugin (`fs:read`), with their tags,
 //! cues and beat grids, and its playlists.
 
 use std::path::PathBuf;
@@ -33,7 +33,7 @@ pub struct ReadLibrary {
     /// What the source's `options` schema describes.
     #[serde(default)]
     pub options: Value,
-    /// The folders the user granted the plugin for this read (`fs:read`), absolute: each track's
+    /// The folders the user chose for the plugin for this read (`fs:read`), absolute: each track's
     /// audio file is in one of them, or the host leaves the track out.
     pub roots: Vec<PathBuf>,
     /// The `next` of the page before; none for the first.
@@ -172,7 +172,7 @@ impl Hook for ReadLibrary {
 }
 
 /// Read with `library/read`, a page at a time, for the host to build a drive from. It's given the
-/// folders the user grants it, which takes `fs:read`.
+/// folders the user chooses for it, which takes `fs:read`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct LibrarySource {
     /// What requests name it by: lowercase letters, digits, `-` and `_`, starting with a letter, 64
@@ -185,7 +185,7 @@ pub struct LibrarySource {
     pub options: Option<Value>,
 }
 
-/// `[[contributes.sources]]`: names, titles and options, and reading the folders granted.
+/// `contributes.sources`: names, titles and options, and reading the folders chosen.
 pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
     let (at, c) = ("contributes.sources", &m.contributes);
     unique_names(at, "name", c.sources.iter().map(|x| x.name.as_str()).enumerate())?;
@@ -195,7 +195,7 @@ pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
     }
     if !c.sources.is_empty() && !m.capabilities.contains(&Capability::FsRead) {
         let message =
-            format!("reads files in the folders it's granted, which needs the {} capability", Capability::FsRead);
+            format!("reads files in the folders it's given, which needs the {} capability", Capability::FsRead);
         return Err(invalid(format!("{at}[0]"), message));
     }
     Ok(())

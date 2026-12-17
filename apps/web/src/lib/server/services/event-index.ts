@@ -1,17 +1,15 @@
 import type { JsonObject } from '@atproto/lex-json';
 import { COLLECTION } from '#lib/nsid.ts';
 import { EVENT_STATUS } from '#lib/shows.ts';
-import type { EventRecord } from '#lib/types.ts';
+import type { EventRecord, VenueApprovalRecord } from '#lib/types.ts';
 import { isValidRecord } from '../atproto/lexicons';
 import { recordCid } from '../atproto/repo-client';
 import type { Db } from '../db';
 
-/** A venue's approval record (`computer.localnetwork.venue.approval`). */
-type VenueApprovalRecord = { event: string; approvedBy: string; createdAt: string };
-
 /**
  * Indexes the root's event record, at `uri` in a party's space, or returns false when it isn't valid. Callers check
- * the root wrote it, in a party space under the root. `cid` is a synced record's, left out for one just written.
+ * the root wrote it, in a party space under the root. `cid` is a synced record's, left out for one just written. The
+ * row keeps the record without a private event's link token, which is only read from the space, to check a link.
  */
 export async function indexEvent(
 	db: Db,
@@ -22,6 +20,7 @@ export async function indexEvent(
 	cid?: string
 ): Promise<boolean> {
 	if (!isValidRecord<EventRecord>(COLLECTION.event, value)) return false;
+	const { linkToken: _linkToken, ...kept } = value;
 
 	const row = {
 		spaceUri: space,
@@ -32,7 +31,7 @@ export async function indexEvent(
 		status: value.status ?? EVENT_STATUS.scheduled,
 		audience: value.audience,
 		publishedAt: value.publishedAt ?? null,
-		record: JSON.stringify(value),
+		record: JSON.stringify(kept),
 		cid: cid ?? (await recordCid({ ...value, $type: COLLECTION.event })),
 		updatedAt: value.updatedAt
 	};

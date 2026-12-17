@@ -1,0 +1,51 @@
+name: Pull request artifact
+description: >-
+  Publishes an HTML page as a pull request artifact (https://docs.github.com/en/rest/pulls/artifacts), shown on the
+  pull request's Artifacts tab, tied to the commit the run tested. Publishing the same name again adds a version. A
+  pull request whose head has moved past that commit is skipped, so a page never claims a commit it didn't test, and
+  a publish that fails only warns, as the API is a preview. Needs `pull-requests: write`, and nothing else: the page
+  carries its images as data URIs.
+
+inputs:
+  pulls:
+    description: The pull requests' numbers, separated by spaces.
+    required: true
+  name:
+    description: The artifact's name, the same on every run so each run adds a version.
+    required: true
+  file:
+    description: The HTML page.
+    required: true
+  sha:
+    description: The commit the page describes.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        PULLS: ${{ inputs.pulls }}
+        NAME: ${{ inputs.name }}
+        FILE: ${{ inputs.file }}
+        SHA: ${{ inputs.sha }}
+      run: |
+        path=$(jq -rn --arg name "$NAME" '$name | @uri')
+        for pull in $PULLS; do
+          if ! head=$(gh api "repos/$GH_REPO/pulls/$pull" --jq .head.sha); then
+            echo "::warning::Couldn't read #$pull's head, so the $NAME page isn't published"
+            continue
+          fi
+          if [ "$head" != "$SHA" ]; then
+            echo "::notice::#$pull's head is $head now, past $SHA, so the $NAME page isn't published"
+            continue
+          fi
+          if gh api --method PUT -H 'X-GitHub-Api-Version: 2026-03-10' "repos/$GH_REPO/pulls/$pull/artifacts/$path" \
+            -f type=embedded_html -F "body=@$FILE" -f "commit_oid=$SHA" --silent; then
+            echo "Published $NAME on #$pull for $SHA"
+          else
+            echo "::warning::Couldn't publish $NAME on #$pull; the run's artifacts and summary have the same"
+          fi
+        done

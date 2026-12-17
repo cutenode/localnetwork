@@ -100,7 +100,7 @@ fn a_sets_format_writes_out_the_set_open() {
     assert!(out.is_file());
 }
 
-/// The echo plugin granted reading sets, with an importer of any file (`given`, answering it as
+/// The echo plugin asking to read sets, with an importer of any file (`given`, answering it as
 /// the test plugin reads JSON: in a file of its scratch folder with its `blob` option) and a set's
 /// format (`sheet`).
 fn given(m: &mut Value) {

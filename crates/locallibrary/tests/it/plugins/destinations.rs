@@ -767,12 +767,12 @@ enum Mistake {
 }
 
 /// For echo needing any of the mock type's `read` and `write`, an account signed in for it or not,
-/// the service granting any of what they ask, its tokens refreshed or lasting two hours, half an
+/// the service giving any of what they ask, its tokens refreshed or lasting two hours, half an
 /// hour or until they're revoked, and the account then signed out, its session ended, its tokens
 /// lost or echo's access lacking a scope it needs, or none of these: echo's store destination, and
 /// publishing a set with a recording small or a gigabyte big (which takes over two hours to send
 /// at the slowest), start only when echo has a default access to an account signed in, with every
-/// scope it needs, each granted what it asks, and staying signed in for an hour besides sending
+/// scope it needs, each given what it asks, and staying signed in for an hour besides sending
 /// the recording when it isn't refreshed; otherwise each fails as `account` (`no_access`, which
 /// losing the account leaves echo with, `not_signed_in`, `missing_scope`), offering to sign in
 /// again as the account while echo has access, and echo is never asked. Publishing checks again
@@ -782,7 +782,7 @@ enum Mistake {
 #[hegel::explicit_test_case(
     needs = vec!["read"],
     lasting = Lasting::TwoHours,
-    grants = vec!["read"],
+    gives = vec!["read"],
     given = true,
     mistake = Option::<Mistake>::None,
     publishing = true,
@@ -795,7 +795,7 @@ fn prop_a_destination_starts_only_when_its_accounts_will_last(tc: TestCase) {
     let m = mock_for(3600, "/userinfo", json!({}), &asking(&needs, &[]));
     let lasting =
         tc.draw(gs::sampled_from(vec![Lasting::Refreshed, Lasting::TwoHours, Lasting::HalfAnHour, Lasting::Ever]));
-    let grants: Vec<&str> = tc.draw(gs::sampled_from(some));
+    let gives: Vec<&str> = tc.draw(gs::sampled_from(some));
     {
         let mut s = m.state.lock().unwrap();
         s.refreshless = !matches!(lasting, Lasting::Refreshed);
@@ -805,7 +805,7 @@ fn prop_a_destination_starts_only_when_its_accounts_will_last(tc: TestCase) {
             Lasting::HalfAnHour => Some(1800),
             Lasting::Ever => None,
         };
-        s.grants = Some(grants.iter().map(|g| g.to_string()).collect());
+        s.gives = Some(gives.iter().map(|g| g.to_string()).collect());
     }
     let given = tc.draw(gs::booleans());
     m.sign_in_for(given.then_some("echo"), who(json!("a"), None), None, &[]).0.unwrap();
@@ -842,7 +842,7 @@ fn prop_a_destination_starts_only_when_its_accounts_will_last(tc: TestCase) {
     SetBook { sets: vec![s], ..SetBook::default() }.save(store).unwrap();
 
     let asks = |scope: &str| if scope == "write" { vec!["write", "read"] } else { vec!["read"] };
-    let granted = needs.iter().all(|n| asks(n).iter().all(|a| grants.contains(a)));
+    let given_all = needs.iter().all(|n| asks(n).iter().all(|a| gives.contains(a)));
     let lasts = match lasting {
         Lasting::Refreshed | Lasting::Ever => true,
         Lasting::TwoHours => !big,
@@ -853,7 +853,7 @@ fn prop_a_destination_starts_only_when_its_accounts_will_last(tc: TestCase) {
         Some(Mistake::SignedOut | Mistake::SessionEnded) => Some(Reason::NoAccess),
         Some(Mistake::Lost) => Some(Reason::NotSignedIn),
         Some(Mistake::Ungiven) => Some(Reason::MissingScope),
-        None if !granted => Some(Reason::MissingScope),
+        None if !given_all => Some(Reason::MissingScope),
         None if !lasts => Some(Reason::NotSignedIn),
         None => None,
     };
@@ -862,7 +862,7 @@ fn prop_a_destination_starts_only_when_its_accounts_will_last(tc: TestCase) {
         true => m.f.plugins.publish_plan("echo:nowhere", "last", &[], store, &Ctx::silent()).map(Some),
         false => m.f.plugins.store_destination("echo:folder", Some(store)).map(|_| None),
     };
-    let said = format!("{lasting:?} {mistake:?} given {given} needs {needs:?} grants {grants:?} big {big}");
+    let said = format!("{lasting:?} {mistake:?} given {given} needs {needs:?} gives {gives:?} big {big}");
     let Some(reason) = expected else {
         let Some(plan) = started.unwrap() else { return };
         assert_eq!(asked().lines().count(), 1, "{said}: the dry run");
@@ -882,11 +882,11 @@ fn prop_a_destination_starts_only_when_its_accounts_will_last(tc: TestCase) {
     assert_eq!((e.code(), e.reason()), ("account", Some(reason)), "{said}: {e}");
     assert!(asked().is_empty(), "{said}: echo was asked");
     // What resolves it for the account echo has access to comes first: giving its access what it
-    // lacks when the account was granted that, else signing in again as the account, which for one
+    // lacks when the account was given that, else signing in again as the account, which for one
     // signed out (or whose session ended) restores the access remembered of it.
     let actions = e.detail().actions;
     let first = actions.first().and_then(|a| Some((a.method.clone()?, a.params.get("account")?.clone())));
-    let givable = matches!(mistake, Some(Mistake::Ungiven)) && asks(needs[0]).iter().all(|a| grants.contains(a));
+    let givable = matches!(mistake, Some(Mistake::Ungiven)) && asks(needs[0]).iter().all(|a| gives.contains(a));
     let resolving = given.then(|| match givable {
         true => ("accounts.access.give".to_string(), json!({ "plugin": WITH, "subject": "a" })),
         false => ("accounts.sign_in.begin".to_string(), json!("a")),

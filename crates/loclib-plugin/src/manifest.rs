@@ -394,7 +394,7 @@ pub enum Capability {
     EventsJobs,
     /// Told of plans applied.
     EventsPlans,
-    /// Read files in the folders the user grants it for a read of its library sources: the host
+    /// Read files in the folders the user chooses for a read of its library sources: the host
     /// copies only audio files in them (links resolved), whatever the plugin says.
     FsRead,
     /// `net:<host>`: it talks to this server through the host (`net/fetch`), or with
@@ -470,11 +470,11 @@ impl Capability {
     /// Whether it's `net:` for `host` (as a URL has it, in lowercase): that host, or one below
     /// the domain of a `net:*.<domain>`.
     pub fn reaches(&self, host: &str) -> bool {
-        let Capability::Net(granted) = self else { return false };
-        let granted = granted.to_ascii_lowercase();
-        match granted.strip_prefix("*.") {
+        let Capability::Net(allowed) = self else { return false };
+        let allowed = allowed.to_ascii_lowercase();
+        match allowed.strip_prefix("*.") {
             Some(domain) => host.strip_suffix(domain).is_some_and(|below| below.ends_with('.') && below.len() > 1),
-            None => host == granted,
+            None => host == allowed,
         }
     }
 }
