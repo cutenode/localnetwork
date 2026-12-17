@@ -43,6 +43,7 @@
 		"@vitest/coverage-v8": "^5.0.5",
 		"ajv": "^8.20.0",
 		"ajv-formats": "^3.0.1",
+		"entities": "^8.1.0",
 		"fast-check": "4.10.2",
 		"github-slugger": "^2.0.0",
 		"jsdom": "^30.1.3",

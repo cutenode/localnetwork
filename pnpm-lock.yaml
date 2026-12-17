@@ -250,6 +250,9 @@ importers:
       ajv-formats:
         specifier: ^3.0.1
         version: 3.0.1(ajv@8.20.0)
+      entities:
+        specifier: ^8.1.0
+        version: 8.1.0
       fast-check:
         specifier: 4.10.2
         version: 4.10.2
