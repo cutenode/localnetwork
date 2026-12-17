@@ -409,16 +409,16 @@ enum PluginEdit {
     Nonsense,
 }
 
-/// For any edits a plugin's operation answers, with any capabilities granted, the host refuses
-/// the first edit it can't read, that its capabilities don't grant, or that gives an image
+/// For any edits a plugin's operation answers, with any capabilities allowed, the host refuses
+/// the first edit it can't read, that its capabilities don't allow, or that gives an image
 /// otherwise than as a file in its scratch folder, then a file it says it read that isn't one
 /// (or isn't named by an absolute path); plans the rest strictly as one edit plan, named for the
 /// plugin, with its summary and warnings; and refuses a destructive plan without
 /// `library:delete`. A plan let through applies.
 #[hegel::test(test_cases = 8)]
 fn prop_an_operations_edits_are_planned_as_its_grants_say(tc: TestCase) {
-    let grants: Vec<&str> = tc.draw(gs::subsequences(vec!["library:delete", "tags:plan", "cues:plan", "artwork:plan"]));
-    let granted = |c: &str| grants.contains(&c);
+    let held: Vec<&str> = tc.draw(gs::subsequences(vec!["library:delete", "tags:plan", "cues:plan", "artwork:plan"]));
+    let holds = |c: &str| held.contains(&c);
     let all = vec![
         PluginEdit::Create,
         PluginEdit::RenameNothing,
@@ -430,7 +430,7 @@ fn prop_an_operations_edits_are_planned_as_its_grants_say(tc: TestCase) {
         PluginEdit::ArtworkBlob,
         PluginEdit::Nonsense,
     ];
-    let f = Fixture::new(|dir| vec![spec(dir, &with_capabilities(&grants), &[])], Options::default());
+    let f = Fixture::new(|dir| vec![spec(dir, &with_capabilities(&held), &[])], Options::default());
     let plan = |params: Value| {
         f.plugins
             .plan_op("echo", "playlist", params, f.context(), Some(&f.store), &Ctx::silent())
@@ -442,13 +442,13 @@ fn prop_an_operations_edits_are_planned_as_its_grants_say(tc: TestCase) {
         if !playlists().contains(&"Doomed".to_string()) {
             plan(json!({ "name": "Doomed" })).unwrap().apply(None, &Ctx::silent()).unwrap();
         }
-        // Cues the drive can't take are left out once granted: what's under test is the grant,
+        // Cues the drive can't take are left out once allowed: what's under test is the capability,
         // not the edit.
         let edits: Vec<PluginEdit> = tc.draw(gs::vecs(gs::sampled_from(all.clone())).min_size(1).max_size(4));
         let edits: Vec<PluginEdit> = edits
             .into_iter()
             .filter(|e| match e {
-                PluginEdit::Cues => !granted("cues:plan"),
+                PluginEdit::Cues => !holds("cues:plan"),
                 _ => true,
             })
             .collect();
@@ -481,11 +481,9 @@ fn prop_an_operations_edits_are_planned_as_its_grants_say(tc: TestCase) {
         let needs = |c: &str, i: usize| Some(format!("its edit {i} needs the {c} capability, which it doesn't have"));
         let refused = edits.iter().enumerate().find_map(|(i, e)| match e {
             PluginEdit::Nonsense => Some(format!("its edit {i} isn't one: ")),
-            PluginEdit::Tag if !granted("tags:plan") => needs("tags:plan", i),
+            PluginEdit::Tag if !holds("tags:plan") => needs("tags:plan", i),
             PluginEdit::Cues => needs("cues:plan", i),
-            PluginEdit::ArtworkBytes | PluginEdit::ArtworkFile | PluginEdit::ArtworkBlob
-                if !granted("artwork:plan") =>
-            {
+            PluginEdit::ArtworkBytes | PluginEdit::ArtworkFile | PluginEdit::ArtworkBlob if !holds("artwork:plan") => {
                 needs("artwork:plan", i)
             }
             PluginEdit::ArtworkBytes | PluginEdit::ArtworkFile => Some(format!(
@@ -517,7 +515,7 @@ fn prop_an_operations_edits_are_planned_as_its_grants_say(tc: TestCase) {
                 assert!(said.starts_with(&format!("the Echo plugin failed: {refused}")), "{said}");
             }
             None if renames => assert_eq!(planned.unwrap_err().code(), "not_found", "every edit must apply"),
-            None if deleted && !granted("library:delete") => assert_eq!(
+            None if deleted && !holds("library:delete") => assert_eq!(
                 failure(planned.unwrap_err()),
                 "the Echo plugin failed: playlist removes from the library, which needs the library:delete capability"
             ),
@@ -836,8 +834,8 @@ struct Offered {
 }
 
 /// For any plugins offered, the host takes them all, in order, or refuses the first that can't
-/// be hosted: one locallibrary doesn't ship with a place of its own on the command line (a third
-/// party's manifest has none), one whose place another plugin has, or a second with one id. A
+/// be hosted: one whose place on the command line another plugin has (whether or not
+/// locallibrary ships either), or a second with one id. A
 /// secret setting is no reason to refuse one. Taken, each place finds its plugin's command or
 /// operation, and every analyzer's fields are named by plugin, in order.
 #[hegel::test(test_cases = 100)]
@@ -878,15 +876,6 @@ fn prop_a_host_takes_exactly_the_plugins_it_can_run(tc: TestCase) {
     let mut places: Vec<&str> = Vec::new();
     let mut ids: Vec<&str> = Vec::new();
     let refused = offered.iter().find_map(|o| {
-        let first = [("commands", o.command), ("operations", o.operation)].into_iter().find(|(_, p)| p.is_some());
-        if let (false, Some((at, _))) = (o.built_in, first) {
-            let name = if at == "commands" { "echo" } else { "playlist" };
-            return Some(format!(
-                "the {} plugin's manifest: contributes.{at}[0].cli: only plugins locallibrary ships get a command of \
-                 their own: leave cli out, and it runs as `locallibrary {} {name}`",
-                o.id, o.id
-            ));
-        }
         if let Some(place) = [o.command, o.operation].into_iter().flatten().find(|p| places.contains(p)) {
             return Some(format!("the {} plugin's command {place:?} is another plugin's too", o.id));
         }
@@ -1308,10 +1297,7 @@ fn prop_only_valid_plugins_are_hosted(tc: TestCase) {
     };
     let e = new(vec![placed("one"), placed("two")]).unwrap();
     assert_eq!(e.to_string(), format!("the two plugin's command \"{name}\" is another plugin's too"));
-    let e = new(vec![PluginSpec { built_in: false, ..placed("one") }]).unwrap();
-    let why = "contributes.commands[0].cli: only plugins locallibrary ships get a command of their own: leave cli \
-               out, and it runs as `locallibrary one echo`";
-    assert_eq!(e.to_string(), format!("the one plugin's manifest: {why}"));
+    assert!(new(vec![PluginSpec { built_in: false, ..placed("one") }]).is_none(), "any plugin has places");
     // Checked when it's built, a manifest locallibrary ships isn't checked again as it runs.
     let mut invalid = echo;
     invalid.manifest.name = " ".into();
@@ -1397,7 +1383,7 @@ fn prop_a_plugin_that_isnt_there_has_nothing(tc: TestCase) {
         plugin: nope.clone(),
         source: "folder".into(),
         options: Value::Null,
-        grants: Vec::new(),
+        folders: Vec::new(),
         drive: "USB".into(),
         export: Default::default(),
     };

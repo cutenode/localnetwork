@@ -54,11 +54,6 @@ fn with(rest: Value) -> Value {
     and(head(), rest)
 }
 
-/// The capabilities a third-party plugin may have (`net:` aside).
-fn third_party_capabilities() -> Vec<Capability> {
-    Capability::NAMED.into_iter().filter(|c| *c != Capability::LibraryDeleteUnbacked).collect()
-}
-
 /// [`with`], parsed.
 fn parsed(rest: Value) -> Manifest {
     Manifest::parse(&with(rest).to_string()).unwrap()
@@ -69,9 +64,9 @@ fn asking(names: &[&str]) -> Value {
     names.iter().map(|name| json!({ "capability": name, "reason": "R" })).collect()
 }
 
-/// What's wrong with [`head`] with `rest` put in, for a third-party plugin (`""`: nothing).
+/// What's wrong with [`head`] with `rest` put in (`""`: nothing).
 fn problem(rest: Value) -> String {
-    match Manifest::parse(&with(rest).to_string()).and_then(|m| m.validate(false)) {
+    match Manifest::parse(&with(rest).to_string()).and_then(|m| m.validate()) {
         Ok(()) => String::new(),
         Err(e) => e.to_string(),
     }
@@ -88,7 +83,7 @@ fn a_field_of(kind: FieldType) -> String {
 #[test]
 fn the_example_manifest_is_valid() {
     let m = Manifest::parse(ECHO).unwrap();
-    m.validate(false).unwrap();
+    m.validate().unwrap();
     assert_eq!(m.id, "echo");
     assert_eq!(m.capabilities, [Capability::LibraryRead, Capability::LibraryPlan]);
     assert_eq!(m.contributes.commands[1].mode, Mode::View);
@@ -122,7 +117,7 @@ fn schema_is_a_key_a_manifest_may_have() {
     let m = parsed(json!({ "$schema": "../../crates/loclib-plugin/manifest.schema.json" }));
     assert!(m.unknown().is_empty(), "{:?}", m.unknown());
     assert_eq!(m.schema.as_deref(), Some("../../crates/loclib-plugin/manifest.schema.json"));
-    m.validate(false).unwrap();
+    m.validate().unwrap();
 }
 
 /// Every capability, permission and limit says why: someone deciding whether to trust the plugin
@@ -143,27 +138,28 @@ fn every_capability_account_and_limit_says_why() {
     assert_eq!(m.capabilities, [Capability::LibraryRead]);
 }
 
+/// A capability locallibrary once kept for the plugins it ships is any plugin's to ask for, and
+/// the same mistakes are refused in any manifest: a third party's plugin is held to the same rules.
 #[hegel::test(test_cases = 8)]
-fn prop_only_built_in_plugins_delete_without_a_backup(tc: TestCase) {
-    let mut capabilities = tc.draw(gs::subsequences(third_party_capabilities()));
+fn prop_any_plugin_may_delete_without_a_backup(tc: TestCase) {
+    let mut capabilities = tc.draw(gs::subsequences(
+        Capability::NAMED.into_iter().filter(|c| *c != Capability::LibraryDeleteUnbacked).collect::<Vec<_>>(),
+    ));
     let at = tc.draw(gs::integers::<usize>().max_value(capabilities.len()));
     capabilities.insert(at, Capability::LibraryDeleteUnbacked);
     let names: Vec<String> = capabilities.iter().map(ToString::to_string).collect();
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let m = parsed(json!({ "capabilities": asking(&names) }));
-    m.validate(true).unwrap();
-    let e = m.validate(false).unwrap_err().to_string();
-    assert_eq!(e, format!("capabilities[{at}]: only plugins locallibrary ships delete without a backup"));
+    m.validate().unwrap();
+    assert!(m.capabilities.contains(&Capability::LibraryDeleteUnbacked));
 }
 
 #[test]
-fn only_built_in_plugins_add_cli_commands() {
+fn any_plugin_adds_cli_commands() {
     let m = parsed(json!({ "contributes": { "commands": [
         { "name": "import", "title": "Import", "mode": "headless", "cli": "clean" },
     ] } }));
-    m.validate(true).unwrap();
-    let e = m.validate(false).unwrap_err().to_string();
-    assert_eq!(e, cli_refused("contributes.commands[0].cli", "demo", "import"));
+    m.validate().unwrap();
 }
 
 /// A command for the command line.
@@ -173,25 +169,23 @@ fn command(name: &str, cli: &str) -> Value {
 
 #[test]
 fn cli_names_are_names_and_unique() {
-    let m = parsed(and(command("a", "go"), command("b", "go")));
-    assert_eq!(m.validate(true).unwrap_err().to_string(), "contributes.commands[1].cli: \"go\" is used twice");
-    let m = parsed(command("a", "Go"));
-    assert!(m.validate(true).unwrap_err().to_string().contains("\"Go\" isn't one or two names"));
+    assert_eq!(
+        problem(and(command("a", "go"), command("b", "go"))),
+        "contributes.commands[1].cli: \"go\" is used twice"
+    );
+    assert!(problem(command("a", "Go")).contains("\"Go\" isn't one or two names"));
     // Commands and operations share the command line.
     let operation = json!({ "contributes": { "operations": [{ "name": "a", "title": "T", "cli": "go" }] } });
-    let m = parsed(and(command("a", "go"), operation));
-    assert_eq!(m.validate(true).unwrap_err().to_string(), "contributes.operations[0].cli: \"go\" is used twice");
+    assert_eq!(problem(and(command("a", "go"), operation)), "contributes.operations[0].cli: \"go\" is used twice");
 }
 
 #[test]
-fn only_built_in_plugins_give_operations_a_cli_place() {
+fn any_plugin_gives_operations_a_cli_place() {
     let m = parsed(json!({ "contributes": { "operations": [
         { "name": "import", "title": "Import", "cli": "playlist import" },
     ] } }));
-    m.validate(true).unwrap();
+    m.validate().unwrap();
     assert_eq!(m.contributes.operations[0].cli.as_deref(), Some("playlist import"));
-    let e = m.validate(false).unwrap_err().to_string();
-    assert_eq!(e, cli_refused("contributes.operations[0].cli", "demo", "import"));
 }
 
 /// Each rule a manifest breaks is listed, in the order they're checked, and `validate` answers
@@ -199,27 +193,22 @@ fn only_built_in_plugins_give_operations_a_cli_place() {
 #[test]
 fn every_rule_a_manifest_breaks_is_listed() {
     let mut m = Manifest::parse(ECHO).unwrap();
+    m.name = " ".into();
     m.version = "one".into();
-    ask(&mut m.capabilities, Capability::LibraryDeleteUnbacked);
-    m.contributes.commands[0].cli = Some("say".into());
-    let problems: Vec<String> = m.problems(false).iter().map(ToString::to_string).collect();
+    m.protocol = "^9".into();
+    let problems: Vec<String> = m.problems().iter().map(ToString::to_string).collect();
     assert_eq!(problems.len(), 3, "{problems:?}");
-    assert!(problems[0].starts_with("version: "), "{problems:?}");
-    let unbacked = format!(
-        "capabilities[{}]: only plugins locallibrary ships delete without a backup",
-        m.capabilities.needs().len() - 1
-    );
-    assert_eq!(problems[1], unbacked);
-    let name = &m.contributes.commands[0].name;
-    assert_eq!(problems[2], cli_refused("contributes.commands[0].cli", &m.id, name));
-    assert_eq!(m.validate(false).unwrap_err().to_string(), problems[0]);
+    assert!(problems[0].starts_with("name: "), "{problems:?}");
+    assert!(problems[1].starts_with("version: "), "{problems:?}");
+    assert!(problems[2].starts_with("protocol: "), "{problems:?}");
+    assert_eq!(m.validate().unwrap_err().to_string(), problems[0]);
 }
 
-/// Any valid third-party manifest given some of these mistakes has each listed, in the order
-/// they're checked, and nothing else.
+/// Any valid manifest given some of these mistakes has each listed, in the order they're checked,
+/// and nothing else.
 #[hegel::test(test_cases = 60)]
 fn prop_every_mistake_a_manifest_has_is_listed(tc: TestCase) {
-    let mut m = manifest(&tc, false);
+    let mut m = manifest(&tc);
     let mut expected = Vec::new();
     if tc.draw(gs::booleans()) {
         m.name = " ".into();
@@ -233,11 +222,7 @@ fn prop_every_mistake_a_manifest_has_is_listed(tc: TestCase) {
         m.protocol = "^9".into();
         expected.push("protocol".into());
     }
-    if tc.draw(gs::booleans()) {
-        expected.push(format!("capabilities[{}]", m.capabilities.needs().len()));
-        ask(&mut m.capabilities, Capability::LibraryDeleteUnbacked);
-    }
-    let found: Vec<String> = (m.problems(false).into_iter())
+    let found: Vec<String> = (m.problems().into_iter())
         .map(|e| match e {
             ManifestError::Invalid { at, .. } => at,
             ManifestError::Parse(e) => panic!("{e}"),
@@ -245,20 +230,15 @@ fn prop_every_mistake_a_manifest_has_is_listed(tc: TestCase) {
         .collect();
     assert_eq!(found, expected);
     assert_eq!(
-        m.validate(false).err().map(|e| e.to_string().split(':').next().unwrap().to_string()),
+        m.validate().err().map(|e| e.to_string().split(':').next().unwrap().to_string()),
         expected.first().cloned()
     );
 }
 
 #[test]
 fn a_cli_place_is_one_or_two_names() {
-    let place = |cli: &str| {
-        let m = parsed(json!({ "contributes": { "operations": [{ "name": "o", "title": "O", "cli": cli }] } }));
-        match m.validate(true) {
-            Ok(()) => String::new(),
-            Err(e) => e.to_string(),
-        }
-    };
+    let place =
+        |cli: &str| problem(json!({ "contributes": { "operations": [{ "name": "o", "title": "O", "cli": cli }] } }));
     for fine in ["clean", "playlist import", "tags-2 set_all"] {
         assert_eq!(place(fine), "", "{fine}");
     }
@@ -399,7 +379,7 @@ fn ids_and_versions_are_checked() {
     let changed = |key: &str, value: &str| {
         let mut m = head();
         m[key] = value.into();
-        Manifest::parse(&m.to_string()).unwrap().validate(false).map_err(|e| e.to_string())
+        Manifest::parse(&m.to_string()).unwrap().validate().map_err(|e| e.to_string())
     };
     for (id, ok) in [("demo", true), ("demo-2_x", true), ("Demo", false), ("2demo", false), ("", false)] {
         assert_eq!(changed("id", id).is_ok(), ok, "{id:?}");
@@ -433,7 +413,10 @@ fn unknown_keys_are_left_out() {
         },
     }));
     assert_eq!(m.unknown(), ["homepage", "contributes.operations[0].destructive", "contributes.widgets"]);
-    assert_eq!((m.contributes.operations[0].name.as_str(), m.validate(false).is_ok()), ("o", true));
+    assert_eq!((m.contributes.operations[0].name.as_str(), m.validate().is_ok()), ("o", true));
+    // What was left out isn't part of what it says: a plugin describing itself without those
+    // keys describes this manifest.
+    assert_eq!(m, parsed(contributing("operations", json!({ "name": "o", "title": "O" }))));
     assert!(Manifest::parse(ECHO).unwrap().unknown().is_empty());
     // Plugins once had accounts of their own, which they now ask for by type: one still declaring
     // one is told where.
@@ -547,9 +530,9 @@ fn a_check_runs_with_the_check_and_is_on_unless_it_says() {
     assert!(when(json!(["later"])).contains("unknown variant `later`"));
 }
 
-/// A provider is given tracks' tags: it's granted reading them, whatever it finds.
+/// A provider is given tracks' tags: it may read them, whatever it finds.
 #[test]
-fn a_provider_is_granted_reading_tracks() {
+fn a_provider_may_read_tracks() {
     let provider = |capabilities: &[&str], kind: &str| {
         problem(and(
             json!({ "capabilities": asking(capabilities) }),
@@ -592,19 +575,19 @@ fn google() -> Manifest {
     parsed(contributing("account_types", google_type()))
 }
 
-/// What's wrong with [`google`] once `change` has been made to it, for a built-in plugin.
+/// What's wrong with [`google`] once `change` has been made to it.
 fn google_with(change: impl FnOnce(&mut Manifest)) -> String {
     let mut m = google();
     change(&mut m);
-    problem_with(&m, true)
+    problem_with(&m)
 }
 
-/// An account plugin provides one account type and nothing else, and uses Local Network's token
-/// exchange only when locallibrary ships it.
+/// An account plugin provides one account type and nothing else. Any account plugin may trade its
+/// codes at Local Network's token exchange, whose server refuses a type it doesn't list.
 #[test]
 fn an_account_plugin_provides_one_account_type_and_nothing_else() {
     let m = google();
-    m.validate(true).unwrap();
+    m.validate().unwrap();
     assert!(m.is_account_plugin());
     assert!(!Manifest::parse(ECHO).unwrap().is_account_plugin());
     let google = &m.contributes.account_types[0];
@@ -615,12 +598,6 @@ fn an_account_plugin_provides_one_account_type_and_nothing_else() {
     );
     assert_eq!(google.scopes["youtube-upload"].asks, ["https://www.googleapis.com/auth/youtube.upload"]);
     let at = "contributes.account_types[0]";
-    assert_eq!(
-        problem_with(&m, false),
-        format!(
-            "{at}.token_exchange: is only for account plugins locallibrary ships: it signs people in as Local Network"
-        )
-    );
     let own_client = google_with(|m| {
         let google = &mut m.contributes.account_types[0];
         (google.token_url, google.token_exchange) = (Some("https://oauth2.googleapis.com/token".into()), None);
@@ -743,7 +720,7 @@ fn an_account_type_says_where_its_token_goes_and_where_the_browser_comes_back() 
     let google = |rest: Value| {
         let m = Manifest::parse(&with(contributing("account_types", and(google_type(), rest))).to_string());
         m.and_then(|m| {
-            m.validate(true)?;
+            m.validate()?;
             let google = &m.contributes.account_types[0];
             Ok((google.token.clone(), google.redirect_port))
         })
@@ -796,12 +773,11 @@ fn archive() -> Manifest {
     parsed(contributing("account_types", archive_type()))
 }
 
-/// What's wrong with [`archive`] once `change` has been made to its account type, for a third-party
-/// plugin.
+/// What's wrong with [`archive`] once `change` has been made to its account type.
 fn archive_with(change: impl FnOnce(&mut AccountType)) -> String {
     let mut m = archive();
     change(&mut m.contributes.account_types[0]);
-    problem_with(&m, false)
+    problem_with(&m)
 }
 
 /// An account type signed in to with keys names them, where the user gets them and the
@@ -812,7 +788,7 @@ fn archive_with(change: impl FnOnce(&mut AccountType)) -> String {
 #[test]
 fn a_keys_account_type_names_its_keys_and_the_header_they_make() {
     let m = archive();
-    m.validate(false).unwrap();
+    m.validate().unwrap();
     assert!(m.is_account_plugin());
     let archive = &m.contributes.account_types[0];
     assert_eq!(archive.kind, SignIn::Keys);
@@ -837,6 +813,10 @@ fn a_keys_account_type_names_its_keys_and_the_header_they_make() {
     assert_eq!(archive_with(|x| x.client_id = Some("x".into())), format!("{at}.client_id: {browser}"));
     assert_eq!(archive_with(|x| x.token = TokenPlace::Scheme("OAuth".into())), format!("{at}.token: {browser}"));
     assert_eq!(archive_with(|x| x.token = TokenPlace::default()), "");
+    // Local Network's token exchange is any account plugin's, and never one signed in to with keys.
+    let exchange = "https://localnetwork.computer/api/token-exchange/archive";
+    let e = archive_with(|x| x.token_exchange = Some(exchange.into()));
+    assert_eq!(e, format!("{at}.token_exchange: {browser}"));
     let keyed = "is for an account type signed in to with keys (\"kind\": \"keys\")";
     let keys_url = google_with(|m| m.contributes.account_types[0].keys_url = Some("https://a.example/".into()));
     assert_eq!(keys_url, format!("{at}.keys_url: {keyed}"));
@@ -853,7 +833,7 @@ fn a_keys_account_type_names_its_keys_and_the_header_they_make() {
     query.as_object_mut().unwrap().remove("authorization");
     query["goes"] = json!([{ "query": "k", "value": "{access}" }]);
     let m = parsed(contributing("account_types", query));
-    assert_eq!(problem_with(&m, false), format!("{at}.authorization: is missing"));
+    assert_eq!(problem_with(&m), format!("{at}.authorization: is missing"));
     for (value, why) in [
         ("LOW {access}:{secret}\n", "isn't printable ASCII"),
         ("LOW {access}:{secret", "has a { or } that doesn't name a key"),
@@ -868,7 +848,7 @@ fn a_keys_account_type_names_its_keys_and_the_header_they_make() {
     let unused = archive_with(|x| x.authorization = Some("LOW {access}:{access}".into()));
     assert_eq!(unused, format!("{at}.keys.secret: goes nowhere: authorization doesn't name it"));
     let asks = archive_with(|x| x.scopes["upload"].asks.push("upload".into()));
-    let why = "asks the service for nothing: an account signed in to with keys was granted nothing there";
+    let why = "asks the service for nothing: an account signed in to with keys was given nothing there";
     assert_eq!(asks, format!("{at}.scopes.upload.asks: {why}"));
     let whoami = |url: &str| {
         let w = Whoami { url: url.into(), subject: "/id".into(), name: "/name".into() };
@@ -1029,9 +1009,9 @@ fn a_scope_covers_the_requests_it_names_and_no_others() {
     assert!(!covers("POST", "http://a.example/upload/x"));
 }
 
-/// A library source reads files in the folders the user grants it: it's granted that.
+/// A library source reads files in the folders the user chooses: it needs to be able to.
 #[test]
-fn a_source_is_granted_reading_folders() {
+fn a_source_may_read_folders() {
     let source = |capabilities: &[&str]| {
         problem(and(
             json!({ "capabilities": asking(capabilities) }),
@@ -1039,7 +1019,7 @@ fn a_source_is_granted_reading_folders() {
         ))
     };
     assert_eq!(source(&["fs:read"]), "");
-    let said = "contributes.sources[0]: reads files in the folders it's granted, which needs the fs:read capability";
+    let said = "contributes.sources[0]: reads files in the folders it's given, which needs the fs:read capability";
     assert_eq!(source(&["library:read"]), said);
     assert_eq!(source(&[]), said);
     assert_eq!("fs:read".parse::<Capability>().unwrap(), Capability::FsRead);
@@ -1144,9 +1124,9 @@ fn names_and_titles_arent_empty() {
 }
 
 /// `net:*.<domain>` reaches any host below the domain, and not the domain itself; any other
-/// grant only its own host.
+/// `net:` only its own host.
 #[test]
-fn a_net_grant_reaches_its_host_or_those_below_its_domain() {
+fn a_net_capability_reaches_its_host_or_those_below_its_domain() {
     let any = Capability::Net("*.archive.org".into());
     for (host, reached) in [
         ("ia800.us.archive.org", true),
@@ -1234,37 +1214,28 @@ fn an_atmosphere_write_names_one_record_type() {
     assert!(problem(json!({ "capabilities": asking(&["atmosphere:fm.plyr.track"]) })).contains("unknown capability"));
 }
 
-/// A plugin writes Local Network's records only when locallibrary ships it, with locallibrary's
-/// Lexicons; the AT Protocol's own, never; any other record type with its Lexicon in `lexicons`,
-/// whose main definition is a record.
+/// Any plugin writes Local Network's records, checked with locallibrary's Lexicons; the AT
+/// Protocol's own, never; any other record type with its Lexicon in `lexicons`, whose main
+/// definition is a record.
 #[test]
 fn an_atmosphere_write_is_of_a_record_type_with_a_lexicon() {
-    let writing = |nsid: &str, lexicons: Vec<Value>, built_in: bool| {
+    let writing = |nsid: &str, lexicons: Vec<Value>| {
         let write = format!("atmosphere:write:{nsid}");
         let capabilities = asking(&["library:read", write.as_str()]);
-        let m = parsed(json!({ "capabilities": capabilities, "lexicons": lexicons }));
-        m.validate(built_in).err().map(|e| e.to_string()).unwrap_or_default()
+        problem(json!({ "capabilities": capabilities, "lexicons": lexicons }))
     };
-    let own = "computer.localnetwork.dj.recording";
-    assert_eq!(writing(own, vec![], true), "");
-    assert_eq!(
-        writing(own, vec![], false),
-        "capabilities[1]: only plugins locallibrary ships write Local Network's records"
-    );
+    assert_eq!(writing("computer.localnetwork.dj.recording", vec![]), "");
     let schema = "com.atproto.lexicon.schema";
-    for built_in in [true, false] {
-        let e = writing(schema, vec![record_lexicon(schema)], built_in);
-        assert_eq!(e, "capabilities[1]: the AT Protocol's own records aren't a plugin's to write");
-    }
+    let e = writing(schema, vec![record_lexicon(schema)]);
+    assert_eq!(e, "capabilities[1]: the AT Protocol's own records aren't a plugin's to write");
     let track = "fm.plyr.track";
-    assert_eq!(writing(track, vec![record_lexicon(track)], false), "");
+    assert_eq!(writing(track, vec![record_lexicon(track)]), "");
     let lacks = "capabilities[1]: atmosphere:write:fm.plyr.track needs its record type's Lexicon in lexicons";
-    assert_eq!(writing(track, vec![], false), lacks);
-    assert_eq!(writing(track, vec![], true), lacks);
-    assert_eq!(writing(track, vec![record_lexicon("fm.plyr.album")], false), lacks);
+    assert_eq!(writing(track, vec![]), lacks);
+    assert_eq!(writing(track, vec![record_lexicon("fm.plyr.album")]), lacks);
     let mut not_a_record = record_lexicon(track);
     not_a_record["defs"]["main"]["type"] = "object".into();
-    assert_eq!(writing(track, vec![not_a_record], false), lacks);
+    assert_eq!(writing(track, vec![not_a_record]), lacks);
     let m = parsed(json!({ "lexicons": [record_lexicon(track)] }));
     assert_eq!(m.lexicon(track).unwrap()["defs"]["main"]["key"], "tid");
     assert!(m.lexicon("fm.plyr.album").is_none());
@@ -1325,7 +1296,7 @@ fn prop_an_atmosphere_write_names_an_nsid_and_nothing_else(tc: TestCase) {
 }
 
 #[test]
-fn a_capability_is_granted_once() {
+fn a_capability_is_asked_for_once() {
     let e = problem(json!({ "capabilities": asking(&["library:read", "net:a.org", "net:a.org"]) }));
     assert_eq!(e, "capabilities[2]: net:a.org is there twice");
     assert_eq!(problem(json!({ "capabilities": asking(&["library:read", "net:a.org", "net:b.org"]) })), "");
@@ -1503,7 +1474,7 @@ fn analyzers_give_fields_roles_of_their_type() {
         json!({ "bpm": "tempo", "key": "camelot", "clipped_runs": "runs" }),
     );
     let m = parsed(ok);
-    m.validate(true).unwrap();
+    m.validate().unwrap();
     let roles: Vec<(Role, &str)> = m.contributes.analyzers[0].roles.iter().map(|(r, f)| (*r, f.as_str())).collect();
     assert_eq!(roles, [(Role::Bpm, "tempo"), (Role::Key, "camelot"), (Role::ClippedRuns, "runs")]);
     let back: Manifest = serde_json::from_value(serde_json::to_value(&m).unwrap()).unwrap();
@@ -1523,7 +1494,7 @@ fn analyzers_give_fields_roles_of_their_type() {
         json!({ "song": "string", "album": "string", "mbids": "string[]", "code": "string", "names": "string[]" }),
         json!({ "recording": "song", "release": "album", "artists": "mbids", "isrc": "code", "credits": "names" }),
     );
-    parsed(ids).validate(true).unwrap();
+    parsed(ids).validate().unwrap();
     let e = problem(analyzer(json!({ "tempo": "number" }), json!({ "bpm": "speed" })));
     assert_eq!(e, "contributes.analyzers[0].roles.bpm: \"speed\" isn't its field");
     let e = problem(analyzer(json!({ "tempo": "number" }), json!({ "tempo": "tempo" })));
@@ -1538,7 +1509,7 @@ fn analyzers_give_fields_roles_of_their_type() {
 fn panels_are_shown_with_a_track() {
     let panel = |more: Value| problem(contributing("panels", and(json!({ "name": "about", "title": "About" }), more)));
     let m = parsed(contributing("panels", json!({ "name": "about", "title": "About" })));
-    m.validate(false).unwrap();
+    m.validate().unwrap();
     assert_eq!(m.contributes.panels[0].offered, Where::Track);
     let e = panel(json!({ "where": "drive" }));
     assert_eq!(e, "contributes.panels[0].where: a panel is shown with a track: \"where\": [\"track\"]");
@@ -1556,7 +1527,7 @@ fn a_theme_sets_colours_by_their_names() {
         "waveform": { "scope": ["#000000", "#ffffff"] },
     });
     let m = parsed(theme(tokens));
-    m.validate(false).unwrap();
+    m.validate().unwrap();
     let t = m.contributes.themes[0].theme().unwrap();
     assert_eq!((t.playhead, t.hot_cue, t.good, t.accent), ([255, 238, 221], [0, 255, 0], [1, 2, 3], [255, 136, 0]));
     assert_eq!(t.scope.to_vec(), [[0, 0, 0], [255, 255, 255]]);
@@ -1595,7 +1566,7 @@ fn an_analyzers_fields_say_how_they_are_shown() {
         "camelot": { "format": "key", "width": 4 },
     }));
     let m = parsed(ok);
-    m.validate(false).unwrap();
+    m.validate().unwrap();
     let d = &m.contributes.analyzers[0].display;
     assert_eq!(d["lufs"].show(&FieldValue::Number(-8.25)), "-8.2 LUFS");
     assert_eq!(d["camelot"].width, Some(4));
@@ -1679,8 +1650,8 @@ fn prop_hints_show_numbers_as_they_are(tc: TestCase) {
 // Properties: manifests drawn whole, then broken in one place each.
 
 /// What `validate` says about `m` (`""`: nothing).
-fn problem_with(m: &Manifest, built_in: bool) -> String {
-    m.validate(built_in).err().map(|e| e.to_string()).unwrap_or_default()
+fn problem_with(m: &Manifest) -> String {
+    m.validate().err().map(|e| e.to_string()).unwrap_or_default()
 }
 
 /// A name as drawn: at most 12 bytes, so the ones [`add`] makes (longer) never clash with it.
@@ -1904,7 +1875,7 @@ fn token_place(tc: &TestCase) -> TokenPlace {
     }
 }
 
-/// A host granted for the requests of the accounts a plugin asks for when no other is: longer than
+/// A host allowed for the requests of the accounts a plugin asks for when no other is: longer than
 /// any drawn.
 const ACCOUNT_HOST: &str = "account-host.example";
 
@@ -1966,13 +1937,12 @@ fn tokens(tc: &TestCase) -> Map<String, Value> {
     tokens
 }
 
-/// A manifest that keeps every rule: commands and operations with places on the command line
-/// only for a built-in plugin.
+/// A manifest that keeps every rule.
 #[hegel::test_helper]
-fn manifest(tc: &TestCase, built_in: bool) -> Manifest {
+fn manifest(tc: &TestCase) -> Manifest {
     let mut places = FxHashSet::default();
     let mut place = |tc: &TestCase| {
-        if !built_in || !tc.draw(gs::booleans()) {
+        if !tc.draw(gs::booleans()) {
             return None;
         }
         let cli = tc.draw(gs::from_regex("[a-z][a-z0-9_-]{0,7}( [a-z][a-z0-9_-]{0,7})?"));
@@ -2105,8 +2075,8 @@ fn manifest(tc: &TestCase, built_in: bool) -> Manifest {
         .collect();
     let panels = drawn_names(tc, 3).into_iter().map(|name| Panel { name, title: title(tc), offered: Where::Track });
     let themes = drawn_names(tc, 3).into_iter().map(|name| Theme { name, title: title(tc), tokens: tokens(tc) });
-    let mut capabilities = tc.draw(gs::subsequences(third_party_capabilities()));
-    // Granted reading the sets and mixes they write out.
+    let mut capabilities = tc.draw(gs::subsequences(Capability::NAMED.to_vec()));
+    // Allowed reading the sets and mixes they write out.
     let reads_sets = exporters.iter().flat_map(Exporter::sources).any(|s| *s != ExportFrom::Drive);
     if reads_sets && !capabilities.contains(&Capability::SetsRead) {
         capabilities.push(Capability::SetsRead);
@@ -2116,7 +2086,7 @@ fn manifest(tc: &TestCase, built_in: bool) -> Manifest {
         .into_iter()
         .map(|name| Provider { name, title: title(tc), kind: tc.draw(gs::sampled_from(kinds.clone())) })
         .collect();
-    // Granted reading what they're given.
+    // Allowed reading what they're given.
     if !providers.is_empty() && !capabilities.contains(&Capability::LibraryRead) {
         capabilities.push(Capability::LibraryRead);
     }
@@ -2124,11 +2094,11 @@ fn manifest(tc: &TestCase, built_in: bool) -> Manifest {
         .into_iter()
         .map(|name| LibrarySource { name, title: title(tc), options: maybe_schema(tc) })
         .collect();
-    // Granted reading the folders they're given.
+    // Allowed reading the folders they're given.
     if !sources.is_empty() && !capabilities.contains(&Capability::FsRead) {
         capabilities.push(Capability::FsRead);
     }
-    // Each event once, shared out among a few listeners, and granted.
+    // Each event once, shared out among a few listeners, and allowed.
     let heard = tc.draw(gs::permutations(EventName::ALL.to_vec()));
     let heard = &heard[..tc.draw(gs::integers::<usize>().max_value(heard.len()))];
     let mut events: Vec<Listener> = Vec::new();
@@ -2153,7 +2123,7 @@ fn manifest(tc: &TestCase, built_in: bool) -> Manifest {
             reason: title(tc),
         })
         .collect();
-    // Granted a server for the accounts' requests.
+    // Allowed a server for the accounts' requests.
     let needs: Vec<AccountNeed> = drawn_names(tc, 2).into_iter().map(|name| account_need(tc, name)).collect();
     if !needs.is_empty() && hosts.is_empty() {
         capabilities.push(Capability::Net(ACCOUNT_HOST.into()));
@@ -2203,47 +2173,22 @@ fn manifest(tc: &TestCase, built_in: bool) -> Manifest {
         },
         net,
         lexicons: Vec::new(),
-        unknown: Vec::new(),
+        unknown: LeftOut::default(),
     }
 }
 
-/// What a third-party plugin is told of the first place on the command line, in the order
-/// they're checked.
-fn first_cli(m: &Manifest) -> Option<String> {
-    let c = &m.contributes;
-    let commands = c.commands.iter().map(|x| (&x.name, x.cli.is_some())).enumerate().map(|(i, x)| ("commands", i, x));
-    let operations =
-        c.operations.iter().map(|x| (&x.name, x.cli.is_some())).enumerate().map(|(i, x)| ("operations", i, x));
-    let (kind, i, (name, _)) = commands.chain(operations).find(|(_, _, (_, has))| *has)?;
-    Some(cli_refused(&format!("contributes.{kind}[{i}].cli"), &m.id, name))
-}
-
-/// What a third-party plugin `id` is told of a place on the command line, `at`, for `name`.
-fn cli_refused(at: &str, id: &str, name: &str) -> String {
-    format!(
-        "{at}: only plugins locallibrary ships get a command of their own: leave cli out, and it runs as \
-         `locallibrary {id} {name}`"
-    )
-}
-
 /// Any manifest that keeps the rules validates, reads back as it was written from its JSON (what a
-/// plugin's author writes, and what `describe` sends), and fits the manifest's JSON Schema. One that
-/// gives commands or operations places on the command line is valid only for a built-in plugin.
+/// plugin's author writes, and what `describe` sends), and fits the manifest's JSON Schema.
 #[hegel::test(test_cases = 60)]
 fn prop_a_drawn_manifest_is_valid_and_reads_back_as_it_was_written(tc: TestCase) {
-    let built_in = tc.draw(gs::booleans());
-    let m = manifest(&tc, built_in);
-    assert_eq!(problem_with(&m, built_in), "");
+    let m = manifest(&tc);
+    assert_eq!(problem_with(&m), "");
     let json = serde_json::to_value(&m).unwrap();
     let text = serde_json::to_string_pretty(&json).unwrap();
     assert_eq!(Manifest::parse(&text).unwrap(), m, "{text}");
     assert_eq!(serde_json::from_value::<Manifest>(json.clone()).unwrap(), m);
     let schema = serde_json::to_value(schemars::schema_for!(Manifest)).unwrap();
     assert!(jsonschema::validator_for(&schema).unwrap().is_valid(&json), "{json}");
-    match first_cli(&m) {
-        None => assert_eq!(problem_with(&m, false), ""),
-        Some(refused) => assert_eq!(problem_with(&m, false), refused),
-    }
 }
 
 /// `c` added to `capabilities`, with a reason.
@@ -2307,7 +2252,7 @@ fn add(c: &mut Contributions, kind: &str, n: usize) {
         let name = format!("added-{kind}-{}", len(c, kind));
         let title = "Added".to_string();
         match kind {
-            // Granted a net: capability by the caller.
+            // Allowed a net: capability by the caller.
             "destinations" => c.destinations.push(Destination { name, title, kind: DestinationKind::Store }),
             "commands" => {
                 let offered = on_a_drive();
@@ -2340,11 +2285,11 @@ fn add(c: &mut Contributions, kind: &str, n: usize) {
                 let provides = vec![ImportKind::Fields];
                 c.importers.push(Importer { format: name, title, extension: None, options: None, provides });
             }
-            // Granted library:read by the caller.
+            // Allowed library:read by the caller.
             "providers" => c.providers.push(Provider { name, title, kind: ProviderKind::Metadata }),
             "panels" => c.panels.push(Panel { name, title, offered: Where::Track }),
             "services" => c.services.push(Service { name, title }),
-            // Granted fs:read by the caller.
+            // Allowed fs:read by the caller.
             "sources" => c.sources.push(LibrarySource { name, title, options: None }),
             "themes" => {
                 let tokens = Map::from_iter([("playhead".into(), Value::from("#ffffff"))]);
@@ -2439,7 +2384,6 @@ const MISTAKES: &[&str] = &[
     "protocol",
     "protocol range",
     "capability twice",
-    "cli",
     "capability reason",
     "cli place",
     "cli twice",
@@ -2466,9 +2410,9 @@ const MISTAKES: &[&str] = &[
     "net host",
     "net twice",
     "net rate",
-    "provider grant",
+    "provider capability",
     "check when",
-    "export grant",
+    "export capability",
     "import extension",
     "provides nothing",
     "provides twice",
@@ -2484,16 +2428,15 @@ const MISTAKES: &[&str] = &[
     "display unit",
     "no events",
     "event twice",
-    "event grant",
-    "source grant",
+    "event capability",
+    "source capability",
 ];
 
 /// A drawn manifest with `mistake` made in it is refused, as the first thing `validate` finds,
 /// saying where the mistake is and what's wrong with it.
 #[hegel::test_helper]
 fn refused_saying_where(tc: &TestCase, mistake: &str) {
-    let mut built_in = tc.draw(gs::booleans());
-    let mut m = manifest(tc, built_in);
+    let mut m = manifest(tc);
     let c = &mut m.contributes;
     // What `validate` says, and only `prefix` of it, when the rest is another crate's words.
     let (said, prefix) = match mistake {
@@ -2542,7 +2485,7 @@ fn refused_saying_where(tc: &TestCase, mistake: &str) {
             m.capabilities = needs.into_iter().collect();
             (format!("capabilities[{i}].reason: is empty"), false)
         }
-        "cli" | "cli place" | "cli twice" => {
+        "cli place" | "cli twice" => {
             let at_least = if mistake == "cli twice" { 2 } else { 1 };
             if c.commands.len() + c.operations.len() < at_least {
                 add(c, "commands", at_least);
@@ -2560,13 +2503,7 @@ fn refused_saying_where(tc: &TestCase, mistake: &str) {
                     .map(|(i, x)| (format!("contributes.operations[{i}].cli"), &mut x.cli)),
             );
             let i = index(tc, places.len());
-            // Only a built-in plugin's places are checked further.
-            built_in = true;
             match mistake {
-                "cli" => {
-                    places[i].1.get_or_insert_with(|| "added-place".into());
-                    return assert_eq!(problem_with(&m, false), first_cli(&m).unwrap());
-                }
                 "cli place" => {
                     let word = tc.draw(gs::from_regex("[a-z]{1,3}"));
                     let wrong = match tc.draw(gs::integers::<u8>().max_value(5)) {
@@ -2638,7 +2575,7 @@ fn refused_saying_where(tc: &TestCase, mistake: &str) {
                     ];
                     *slot = Some(tc.draw(gs::sampled_from(wrong)));
                     return assert_eq!(
-                        problem_with(&m, built_in),
+                        problem_with(&m),
                         format!("{at}: must be a JSON Schema for an object (\"type\": \"object\")")
                     );
                 }
@@ -2649,9 +2586,7 @@ fn refused_saying_where(tc: &TestCase, mistake: &str) {
                         json!({ "type": "object", "minProperties": -1 }),
                     ];
                     *slot = Some(tc.draw(gs::sampled_from(wrong)));
-                    return assert!(
-                        problem_with(&m, built_in).starts_with(&format!("{at}: isn't a valid JSON Schema: "))
-                    );
+                    return assert!(problem_with(&m).starts_with(&format!("{at}: isn't a valid JSON Schema: ")));
                 }
                 "param name" => {
                     let name = match tc.draw(gs::booleans()) {
@@ -2702,7 +2637,7 @@ fn refused_saying_where(tc: &TestCase, mistake: &str) {
                     s["properties"]["added_param_two"] = positional;
                     *slot = Some(s);
                     return assert_eq!(
-                        problem_with(&m, built_in),
+                        problem_with(&m),
                         format!("{at}.properties.added_param_two.x-cli: \"added_param_one\" is positional already")
                     );
                 }
@@ -2908,7 +2843,7 @@ fn refused_saying_where(tc: &TestCase, mistake: &str) {
                     // Longer than any drawn name, so none of its fields.
                     a.display.insert("added-display-field".into(), d);
                     return assert_eq!(
-                        problem_with(&m, built_in),
+                        problem_with(&m),
                         format!("{at}.added-display-field: \"added-display-field\" isn't its field")
                     );
                 }
@@ -2942,19 +2877,19 @@ fn refused_saying_where(tc: &TestCase, mistake: &str) {
             a.display.insert(field.clone(), d);
             (format!("{at}.{field}{said}"), false)
         }
-        "provider grant" => {
+        "provider capability" => {
             add(c, "providers", 1);
             unask(&mut m.capabilities, &Capability::LibraryRead);
             ("contributes.providers[0]: is given tracks' tags, which needs the library:read capability".into(), false)
         }
-        "source grant" => {
+        "source capability" => {
             add(c, "sources", 1);
             unask(&mut m.capabilities, &Capability::FsRead);
             let said =
-                "contributes.sources[0]: reads files in the folders it's granted, which needs the fs:read capability";
+                "contributes.sources[0]: reads files in the folders it's given, which needs the fs:read capability";
             (said.into(), false)
         }
-        "export grant" => {
+        "export capability" => {
             add(c, "exporters", 1);
             let i = index(tc, c.exporters.len());
             let read = tc.draw(gs::sampled_from(vec![ExportFrom::Set, ExportFrom::Mix]));
@@ -3014,7 +2949,7 @@ fn refused_saying_where(tc: &TestCase, mistake: &str) {
             c.events.push(Listener { on });
             (format!("{at}: {} is listened for twice", event.name()), false)
         }
-        "event grant" => {
+        "event capability" => {
             let event = tc.draw(gs::sampled_from(EventName::ALL.to_vec()));
             let needs = event.capability();
             // No other listener hears what it takes, so nothing else is refused first.
@@ -3061,7 +2996,7 @@ fn refused_saying_where(tc: &TestCase, mistake: &str) {
             }
         }
     };
-    let problem = problem_with(&m, built_in);
+    let problem = problem_with(&m);
     match prefix {
         true => assert!(problem.starts_with(&said), "{problem:?} doesn't start with {said:?}"),
         false => assert_eq!(problem, said),
@@ -3444,11 +3379,11 @@ fn whoami(tc: &TestCase) -> Whoami {
     Whoami { url: endpoint(tc), subject: pointer(tc), name: pointer(tc) }
 }
 
-/// An account type with endpoints it may have (Local Network's token exchange only when
-/// `built_in`), authorize params, pointers into who signed in and some scopes.
+/// An account type with endpoints it may have (its own token endpoint, or Local Network's token
+/// exchange), authorize params, pointers into who signed in and some scopes.
 #[hegel::test_helper]
-fn account_type(tc: &TestCase, built_in: bool) -> AccountType {
-    let exchanges = built_in && tc.draw(gs::booleans());
+fn account_type(tc: &TestCase) -> AccountType {
+    let exchanges = tc.draw(gs::booleans());
     let (one_account, another_account) = (authorize_params(tc, true, &[]), authorize_params(tc, false, &[]));
     let params = authorize_params(tc, false, &[&one_account, &another_account]);
     AccountType {
@@ -3476,7 +3411,7 @@ fn account_type(tc: &TestCase, built_in: bool) -> AccountType {
 
 /// An account plugin: an account type and nothing else.
 #[hegel::test_helper]
-fn account_plugin(tc: &TestCase, built_in: bool) -> Manifest {
+fn account_plugin(tc: &TestCase) -> Manifest {
     Manifest {
         schema: None,
         id: tc.draw(gs::from_regex(DRAWN_NAME)),
@@ -3485,41 +3420,33 @@ fn account_plugin(tc: &TestCase, built_in: bool) -> Manifest {
         protocol: protocol(),
         capabilities: Capabilities::default(),
         accounts: Vec::new(),
-        contributes: Contributions { account_types: vec![account_type(tc, built_in)], ..Contributions::default() },
+        contributes: Contributions { account_types: vec![account_type(tc)], ..Contributions::default() },
         net: Vec::new(),
         lexicons: Vec::new(),
-        unknown: Vec::new(),
+        unknown: LeftOut::default(),
     }
 }
 
-/// What a plugin locallibrary doesn't ship is told when its account type names the token exchange.
-const NOT_OURS: &str = "contributes.account_types[0].token_exchange: is only for account plugins locallibrary \
-                        ships: it signs people in as Local Network";
-
-/// Any account plugin that keeps the rules validates, reads back as it was written from its JSON,
-/// and fits the manifest's JSON Schema. One using Local Network's token exchange is valid only for
-/// a built-in plugin.
+/// Any account plugin that keeps the rules validates, its own token endpoint or Local Network's
+/// token exchange alike, reads back as it was written from its JSON, and fits the manifest's JSON
+/// Schema.
 #[hegel::test(test_cases = 100)]
 fn prop_a_drawn_account_plugin_is_valid_and_reads_back_as_it_was_written(tc: TestCase) {
-    let built_in = tc.draw(gs::booleans());
-    let m = account_plugin(&tc, built_in);
-    assert_eq!(problem_with(&m, built_in), "");
+    let m = account_plugin(&tc);
+    assert_eq!(problem_with(&m), "");
     assert!(m.is_account_plugin());
     let json = serde_json::to_value(&m).unwrap();
     assert_eq!(Manifest::parse(&json.to_string()).unwrap(), m, "{json}");
     assert_eq!(serde_json::from_value::<Manifest>(json.clone()).unwrap(), m);
     let schema = serde_json::to_value(schemars::schema_for!(Manifest)).unwrap();
     assert!(jsonschema::validator_for(&schema).unwrap().is_valid(&json), "{json}");
-    let exchanges = m.contributes.account_types[0].token_exchange.is_some();
-    assert_eq!(problem_with(&m, false), if exchanges { NOT_OURS } else { "" });
 }
 
 /// Any one thing wrong with an account plugin that's otherwise right is refused, saying where it
 /// is and what's wrong with it.
 #[hegel::test(test_cases = 500)]
 fn prop_each_kind_of_account_type_mistake_is_refused_saying_where(tc: TestCase) {
-    let mut built_in = tc.draw(gs::booleans());
-    let mut m = account_plugin(&tc, built_in);
+    let mut m = account_plugin(&tc);
     let mistakes = vec![
         "second",
         "beside",
@@ -3528,7 +3455,6 @@ fn prop_each_kind_of_account_type_mistake_is_refused_saying_where(tc: TestCase) 
         "client",
         "endpoint",
         "token endpoint",
-        "exchange",
         "token place",
         "port",
         "service scope",
@@ -3555,13 +3481,13 @@ fn prop_each_kind_of_account_type_mistake_is_refused_saying_where(tc: TestCase) 
     };
     let said = match mistake {
         "second" => {
-            let another = account_type(&tc, built_in);
+            let another = account_type(&tc);
             m.contributes.account_types.push(another);
             "contributes.account_types[1]: is a second account type: an account plugin provides one".into()
         }
         "beside" => {
             match tc.draw(gs::sampled_from(vec!["capability", "accounts", "net", "contribution"])) {
-                "capability" => ask(&mut m.capabilities, tc.draw(gs::sampled_from(third_party_capabilities()))),
+                "capability" => ask(&mut m.capabilities, tc.draw(gs::sampled_from(Capability::NAMED.to_vec()))),
                 "accounts" => m.accounts.push(account_need(&tc, tc.draw(gs::from_regex(DRAWN_NAME)))),
                 "net" => m.net.push(NetLimit { host: "a.example".into(), per_second: 1.0, reason: "R".into() }),
                 _ => add(&mut m.contributes, tc.draw(gs::sampled_from(CONTRIBUTIONS.to_vec())), 1),
@@ -3625,11 +3551,6 @@ fn prop_each_kind_of_account_type_mistake_is_refused_saying_where(tc: TestCase) 
                         format!("{at}.token_exchange: {wrong:?} isn't Local Network's token exchange ({rule})")
                     }
                 },
-                "exchange" => {
-                    built_in = false;
-                    (x.token_url, x.token_exchange) = (None, Some(exchange(&tc)));
-                    NOT_OURS.into()
-                }
                 "token place" => match tc.draw(gs::booleans()) {
                     true => {
                         let wrong = tc.draw(gs::sampled_from(vec!["", "Bearer token", "a=b", "(x)"]));
@@ -3816,7 +3737,7 @@ fn prop_each_kind_of_account_type_mistake_is_refused_saying_where(tc: TestCase) 
             }
         }
     };
-    assert_eq!(problem_with(&m, built_in), said);
+    assert_eq!(problem_with(&m), said);
 }
 
 /// Text the `Authorization` header's value of keys may have between the keys it names: printable
@@ -3873,15 +3794,15 @@ fn keys_account_type(tc: &TestCase) -> AccountType {
     }
 }
 
-/// Any account plugin signed in to with keys that keeps the rules validates, built in or not,
-/// reads back as it was written from its JSON, fits the manifest's JSON Schema, and goes in the
-/// `Authorization` header only, with the keys its value names; and any one thing wrong with it is
-/// refused, saying where it is and what's wrong with it.
+/// Any account plugin signed in to with keys that keeps the rules validates, reads back as it was
+/// written from its JSON, fits the manifest's JSON Schema, and goes in the `Authorization` header
+/// only, with the keys its value names; and any one thing wrong with it is refused, saying where it
+/// is and what's wrong with it.
 #[hegel::test(test_cases = 500)]
 fn prop_a_drawn_keys_account_type_is_valid_and_broken_in_one_place_is_refused_there(tc: TestCase) {
-    let mut m = account_plugin(&tc, false);
+    let mut m = account_plugin(&tc);
     m.contributes.account_types = vec![keys_account_type(&tc)];
-    assert_eq!((problem_with(&m, false), problem_with(&m, true)), (String::new(), String::new()));
+    assert_eq!(problem_with(&m), "");
     let json = serde_json::to_value(&m).unwrap();
     assert_eq!(Manifest::parse(&json.to_string()).unwrap(), m, "{json}");
     assert_eq!(serde_json::from_value::<Manifest>(json.clone()).unwrap(), m);
@@ -3980,7 +3901,7 @@ fn prop_a_drawn_keys_account_type_is_valid_and_broken_in_one_place_is_refused_th
             }
             let key = tc.draw(gs::sampled_from(x.scopes.keys().cloned().collect::<Vec<_>>()));
             x.scopes[&key].asks.push(tc.draw(gs::from_regex(SERVICE_SCOPE)));
-            let why = "asks the service for nothing: an account signed in to with keys was granted nothing there";
+            let why = "asks the service for nothing: an account signed in to with keys was given nothing there";
             format!("{at}.scopes.{key}.asks: {why}")
         }
         "whoami host" => {
@@ -4010,7 +3931,7 @@ fn prop_a_drawn_keys_account_type_is_valid_and_broken_in_one_place_is_refused_th
             }
         }
     };
-    assert_eq!(problem_with(&m, false), said);
+    assert_eq!(problem_with(&m), said);
 }
 
 /// A scope's request covers its method (in any case) to its address, or to any address starting
@@ -4079,8 +4000,8 @@ fn account_need(tc: &TestCase, name: String) -> AccountNeed {
     AccountNeed { name, scopes, reason: title(tc), optional }
 }
 
-/// A plugin asking for an account type or more, granted a server for their requests, and nothing
-/// else.
+/// A plugin asking for an account type or more, able to reach a server for their requests, and
+/// nothing else.
 #[hegel::test_helper]
 fn asking_plugin(tc: &TestCase) -> Manifest {
     let types = tc.draw(gs::vecs(gs::from_regex(DRAWN_NAME)).min_size(1).max_size(3).unique(true));
@@ -4096,7 +4017,7 @@ fn asking_plugin(tc: &TestCase) -> Manifest {
         contributes: Contributions::default(),
         net: Vec::new(),
         lexicons: Vec::new(),
-        unknown: Vec::new(),
+        unknown: LeftOut::default(),
     }
 }
 
@@ -4105,7 +4026,7 @@ fn asking_plugin(tc: &TestCase) -> Manifest {
 #[hegel::test(test_cases = 100)]
 fn prop_a_drawn_plugin_asking_for_accounts_is_valid_and_reads_back(tc: TestCase) {
     let m = asking_plugin(&tc);
-    assert_eq!(problem_with(&m, tc.draw(gs::booleans())), "");
+    assert_eq!(problem_with(&m), "");
     assert!(!m.is_account_plugin());
     assert!((hooks::accounts::FEATURE.contributed)(&m));
     let json = serde_json::to_value(&m).unwrap();
@@ -4191,12 +4112,12 @@ fn prop_each_kind_of_accounts_mistake_is_refused_saying_where(tc: TestCase) {
         }
         _ => {
             m.capabilities = Capabilities::default();
-            m.contributes.account_types.push(account_type(&tc, false));
+            m.contributes.account_types.push(account_type(&tc));
             let others = "no capabilities, accounts, net limits or other contributions";
             format!("contributes.account_types[0]: makes an account plugin, which has nothing else: {others}")
         }
     };
-    assert_eq!(problem_with(&m, false), said);
+    assert_eq!(problem_with(&m), said);
 }
 
 /// A request names an account by type as `{account:<type>}`, or one access to it as
@@ -4230,16 +4151,16 @@ fn prop_an_account_placeholder_names_a_type_and_maybe_an_access(tc: TestCase) {
 /// one of them is named what isn't a name, is named as another is, or has a blank title.
 #[hegel::test(test_cases = 10)]
 fn prop_every_kinds_names_and_titles_are_checked(tc: TestCase) {
-    let drawn = manifest(&tc, false);
+    let drawn = manifest(&tc);
     for kind in CONTRIBUTIONS {
         for mistake in ["name", "twice", "title"] {
             let mut m = drawn.clone();
-            let granted = match kind {
+            let asked_for = match kind {
                 "providers" => Some(Capability::LibraryRead),
                 "sources" => Some(Capability::FsRead),
                 _ => None,
             };
-            if let Some(g) = granted.filter(|g| !m.capabilities.contains(g)) {
+            if let Some(g) = asked_for.filter(|g| !m.capabilities.contains(g)) {
                 ask(&mut m.capabilities, g);
             }
             let c = &mut m.contributes;
@@ -4262,7 +4183,7 @@ fn prop_every_kinds_names_and_titles_are_checked(tc: TestCase) {
                     format!("contributes.{kind}[{i}].title: is empty")
                 }
             };
-            assert_eq!(problem_with(&m, false), said, "{kind} {mistake}");
+            assert_eq!(problem_with(&m), said, "{kind} {mistake}");
         }
     }
 }
@@ -4285,9 +4206,9 @@ fn unknown_key(tc: &TestCase) -> (String, Value) {
 /// ships).
 #[hegel::test(test_cases = 30)]
 fn prop_unknown_keys_are_left_out_saying_where_they_were(tc: TestCase) {
-    let mut drawn = manifest(&tc, false);
+    let mut drawn = manifest(&tc);
     add(&mut drawn.contributes, "commands", 1);
-    for m in [account_plugin(&tc, false), drawn] {
+    for m in [account_plugin(&tc), drawn] {
         let mut json = serde_json::to_value(&m).unwrap();
         let mut said = Vec::new();
         let places: [&[&str]; 4] = [
@@ -4323,8 +4244,8 @@ fn prop_unknown_keys_are_left_out_saying_where_they_were(tc: TestCase) {
         unknown.sort();
         said.sort();
         assert_eq!(unknown, said);
-        assert_eq!(Manifest { unknown: Vec::new(), ..read.clone() }, m);
-        assert_eq!(problem_with(&read, false), "");
+        assert_eq!(read, m);
+        assert_eq!(problem_with(&read), "");
     }
 }
 
@@ -4408,7 +4329,7 @@ fn selected(mut property: Value, from: Option<Value>) {
     assert_eq!(Selection::of(&property), expected, "{property}");
 }
 
-/// A `net:` grant reaches its own host, in any case, and `net:*.<domain>` any host below the
+/// A `net:` capability reaches its own host, in any case, and `net:*.<domain>` any host below the
 /// domain (not the domain itself); no other capability reaches a host, nor names one.
 #[hegel::test(test_cases = 100)]
 fn prop_a_net_grant_reaches_its_host_or_those_below_its_domain(tc: TestCase) {
@@ -4432,7 +4353,7 @@ fn prop_a_net_grant_reaches_its_host_or_those_below_its_domain(tc: TestCase) {
 /// first, or a contribution of the feature's kind; never for the SDK's other features.
 #[hegel::test(test_cases = 50)]
 fn prop_a_feature_is_contributed_exactly_when_the_manifest_has_its_contributions(tc: TestCase) {
-    let m = manifest(&tc, tc.draw(gs::booleans()));
+    let m = manifest(&tc);
     let c = &m.contributes;
     let structured = c.analyzers.iter().any(|a| a.fields.values().any(|t| t.is_structured()));
     for feature in crate::FEATURES {
@@ -4465,14 +4386,11 @@ fn prop_a_requests_host_is_its_urls(tc: TestCase) {
 /// closed twice, or around what isn't a name) is refused.
 #[hegel::test(test_cases = 50)]
 fn prop_an_endpoint_without_a_host_and_a_stray_brace_are_refused(tc: TestCase) {
-    let mut m = account_plugin(&tc, false);
+    let mut m = account_plugin(&tc);
     let who = tc.draw(gs::from_regex("[a-z]{1,6}").fullmatch(true));
     let url = tc.draw(gs::sampled_from(vec![format!("mailto:{who}@a.org"), format!("data:,{who}")]));
     m.contributes.account_types[0].authorize_url = Some(url.clone());
-    assert_eq!(
-        problem_with(&m, false),
-        format!("contributes.account_types[0].authorize_url: {}", not_plain_https(&url))
-    );
+    assert_eq!(problem_with(&m), format!("contributes.account_types[0].authorize_url: {}", not_plain_https(&url)));
     let x = keys_account_type(&tc);
     let key = x.keys.keys().next().unwrap().clone();
     let text = tc.draw(gs::from_regex("[a-z ]{0,4}").fullmatch(true));
@@ -4486,7 +4404,7 @@ fn prop_an_endpoint_without_a_host_and_a_stray_brace_are_refused(tc: TestCase) {
         m.contributes.account_types[0] = AccountType { authorization: Some(value.clone()), ..x.clone() };
         let said =
             format!("contributes.account_types[0].authorization: {value:?} has a {{ or }} that doesn't name a key");
-        assert_eq!(problem_with(&m, false), said);
+        assert_eq!(problem_with(&m), said);
     }
 }
 
@@ -4523,7 +4441,7 @@ fn prop_every_name_is_as_a_manifest_writes_it(tc: TestCase) {
             roles: IndexMap::new(),
             display: IndexMap::from_iter([(field.clone(), display)]),
         };
-        let mut m = manifest(&tc, false);
+        let mut m = manifest(&tc);
         m.contributes.analyzers = vec![analyzer];
         let format_name = serde_json::to_value(format).unwrap();
         let said = format!(
@@ -4531,7 +4449,7 @@ fn prop_every_name_is_as_a_manifest_writes_it(tc: TestCase) {
             a_field_of(kind),
             format_name.as_str().unwrap()
         );
-        assert_eq!(problem_with(&m, false), said);
+        assert_eq!(problem_with(&m), said);
     }
     let shown = FieldDisplay::default();
     let b = tc.draw(gs::booleans());
@@ -4631,10 +4549,10 @@ fn prop_a_setting_takes_values_of_its_type(tc: TestCase) {
 
 /// An account type signed in to in the browser puts its token where its `token` says, and is
 /// refused without where it signs in, its client or its whoami; only Local Network's own token
-/// exchange is one, for a built-in plugin.
+/// exchange is one, for any plugin.
 #[hegel::test(test_cases = 50)]
 fn prop_a_browser_account_type_says_where_its_token_goes_and_what_it_needs(tc: TestCase) {
-    let m = account_plugin(&tc, false);
+    let m = account_plugin(&tc);
     let x = &m.contributes.account_types[0];
     let place = x.place();
     let expected = match &x.token {
@@ -4651,36 +4569,36 @@ fn prop_a_browser_account_type_says_where_its_token_goes_and_what_it_needs(tc: T
             "client_id" => x.client_id = None,
             _ => x.whoami = None,
         }
-        assert_eq!(problem_with(&m, false), format!("{at}.{key}: is missing"));
+        assert_eq!(problem_with(&m), format!("{at}.{key}: is missing"));
     }
     let mut untitled = m.clone();
     let blank = Scope { title: tc.draw(gs::text().alphabet(" \t\n").max_size(3)), ..scope(&tc) };
     untitled.contributes.account_types[0].scopes.insert("added-scope".into(), blank);
-    assert_eq!(problem_with(&untitled, false), format!("{at}.scopes.added-scope.title: is empty"));
+    assert_eq!(problem_with(&untitled), format!("{at}.scopes.added-scope.title: is empty"));
     let service = tc.draw(gs::from_regex("[a-z0-9-]{1,12}").fullmatch(true));
     let mut ours = m.clone();
     let x = &mut ours.contributes.account_types[0];
     let elsewhere = format!("https://{}/api/token-exchange/{service}", tc.draw(gs::from_regex("[a-z]{1,8}\\.example")));
     (x.token_url, x.token_exchange) =
         (None, Some(format!("https://localnetwork.computer/api/token-exchange/{service}")));
-    assert_eq!(problem_with(&ours, true), "");
+    assert_eq!(problem_with(&ours), "");
     let mut both = ours.clone();
     both.contributes.account_types[0].token_url = Some(endpoint(&tc));
     let beside = format!("{at}.token_exchange: goes in token_url's place, not beside it");
-    assert_eq!(problem_with(&both, true), beside);
+    assert_eq!(problem_with(&both), beside);
     both.contributes.account_types[0].token_url = None;
     both.contributes.account_types[0].token_exchange = None;
-    assert_eq!(problem_with(&both, true), format!("{at}.token_url: is missing, and so is token_exchange"));
+    assert_eq!(problem_with(&both), format!("{at}.token_url: is missing, and so is token_exchange"));
     ours.contributes.account_types[0].token_exchange = Some(elsewhere.clone());
     let said = format!(
         "{at}.token_exchange: {elsewhere:?} isn't Local Network's token exchange \
          (https://localnetwork.computer/api/token-exchange/<service>)"
     );
-    assert_eq!(problem_with(&ours, true), said);
+    assert_eq!(problem_with(&ours), said);
     let unreachable =
         format!("http://{}/api/token-exchange/{service}", tc.draw(gs::from_regex("[a-z]{1,8}\\.example")));
     ours.contributes.account_types[0].token_exchange = Some(unreachable.clone());
-    assert_eq!(problem_with(&ours, true), said.replace(&format!("{elsewhere:?}"), &format!("{unreachable:?}")));
+    assert_eq!(problem_with(&ours), said.replace(&format!("{elsewhere:?}"), &format!("{unreachable:?}")));
     // A brace that isn't the subject's, in the params naming the account and in those that don't.
     let key = tc.draw(gs::sampled_from(AUTHORIZE_PARAMS.to_vec()));
     let stray = format!(
@@ -4701,7 +4619,7 @@ fn prop_a_browser_account_type_says_where_its_token_goes_and_what_it_needs(tc: T
             false => (&mut x.another_account, "another_account"),
         };
         *params = stray;
-        assert_eq!(problem_with(&m, false), format!("{at}.{named}.{key}: {why}"));
+        assert_eq!(problem_with(&m), format!("{at}.{named}.{key}: {why}"));
     }
 }
 
@@ -4749,7 +4667,7 @@ fn prop_roles_read_from_their_names_and_versions_are_checked(tc: TestCase) {
     let wrong = tc.draw(gs::text().max_size(8).filter(move |s: &String| !names.contains(&s.as_str())));
     let all: Vec<&str> = Role::ALL.iter().map(|r| r.name()).collect();
     assert_eq!(wrong.parse::<Role>(), Err(format!("{wrong:?} isn't a role: one of {}", all.join(", "))));
-    let mut m = manifest(&tc, false);
+    let mut m = manifest(&tc);
     add(&mut m.contributes, "analyzers", 1);
     let i = index(&tc, m.contributes.analyzers.len());
     let version =
@@ -4757,7 +4675,7 @@ fn prop_roles_read_from_their_names_and_versions_are_checked(tc: TestCase) {
     m.contributes.analyzers[i].version = version.clone();
     let said =
         format!("contributes.analyzers[{i}].version: {version:?} isn't a version: letters, digits, ., _, + and -");
-    assert_eq!(problem_with(&m, false), said);
+    assert_eq!(problem_with(&m), said);
 }
 
 /// Every contribution with params or options is refused saying where when its schema isn't for
@@ -4766,7 +4684,7 @@ fn prop_roles_read_from_their_names_and_versions_are_checked(tc: TestCase) {
 /// twice.
 #[hegel::test(test_cases = 10)]
 fn prop_every_schema_place_and_source_is_checked(tc: TestCase) {
-    let drawn = manifest(&tc, false);
+    let drawn = manifest(&tc);
     for kind in ["commands", "operations", "exporters", "importers", "sources"] {
         for mistake in ["not an object", "x-from", "flag", "positional", "hints"] {
             let mut m = drawn.clone();
@@ -4807,7 +4725,7 @@ fn prop_every_schema_place_and_source_is_checked(tc: TestCase) {
                     format!("{at}.properties.p.x-cli: only a string is positional")
                 }
             };
-            assert_eq!(problem_with(&m, false), said, "{kind} {mistake}");
+            assert_eq!(problem_with(&m), said, "{kind} {mistake}");
         }
     }
     for kind in ["commands", "operations"] {
@@ -4830,7 +4748,7 @@ fn prop_every_schema_place_and_source_is_checked(tc: TestCase) {
                     format!("{} is there twice", again.name())
                 }
             };
-            assert_eq!(problem_with(&m, false), format!("contributes.{kind}[{i}].where: {said}"));
+            assert_eq!(problem_with(&m), format!("contributes.{kind}[{i}].where: {said}"));
         }
     }
     let mut m = drawn.clone();
@@ -4838,9 +4756,9 @@ fn prop_every_schema_place_and_source_is_checked(tc: TestCase) {
     let i = index(&tc, m.contributes.exporters.len());
     let at = format!("contributes.exporters[{i}].source");
     m.contributes.exporters[i].source = ExportSources::Several(Vec::new());
-    assert_eq!(problem_with(&m, false), format!("{at}: an exporter writes out a drive, a set or a mix"));
+    assert_eq!(problem_with(&m), format!("{at}: an exporter writes out a drive, a set or a mix"));
     m.contributes.exporters[i].source = ExportSources::Several(vec![ExportFrom::Drive, ExportFrom::Drive]);
-    assert_eq!(problem_with(&m, false), format!("{at}: drive is listed twice"));
+    assert_eq!(problem_with(&m), format!("{at}: drive is listed twice"));
 }
 
 /// An operation's answer and an import's read back as they were sent, a question or a plan, a

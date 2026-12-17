@@ -16,8 +16,9 @@
 			// toolchain, which `lexicons:goat` runs goat with. agg, ffmpeg and ffprobe are the system's too, which tools/clips
 			// runs where they're installed.
 			"ignoreBinaries": ["fuzz", "playwright", "tsx", "valgrind", "cc", "dist", "go", "agg", "ffmpeg", "ffprobe"],
-			// tools/verify/steps.json and tools/regen/tool-clips.sh run them, which knip doesn't read.
-			"entry": ["tools/verify/release-cli.ts", "tools/clips/cli.ts"],
+			// tools/verify/steps.json runs the first, the pull-image action (.github/actions) the second and
+			// tools/regen/tool-clips.sh the third, and knip reads none of them.
+			"entry": ["tools/verify/release-cli.ts", "tools/docker/cli.ts", "tools/clips/cli.ts"],
 			// tools/policy/inputs.ts runs it from node_modules/.bin, which knip doesn't follow.
 			"ignoreDependencies": ["@lavamoat/harden"],
 			// The repo's own tooling: nothing here ships.

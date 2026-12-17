@@ -1,4 +1,4 @@
-//! Library sources (feature `sources`): a plugin reads a library from the folders it's granted, a
+//! Library sources (feature `sources`): a plugin reads a library from the folders it's given, a
 //! page at a time, and the host builds a drive from it as from rekordbox's collection, leaving out
 //! what isn't an audio file in those folders, and making analysis files for the tracks that bring
 //! cues, beat grids or waveforms.
@@ -13,7 +13,7 @@ use locallibrary::plugin::SourceExport;
 
 use super::*;
 
-/// The echo manifest granted `fs:read`, with the library source `folder` (any of the test plugin's
+/// The echo manifest with `fs:read`, with the library source `folder` (any of the test plugin's
 /// reads the files in its folders).
 fn sourcing() -> String {
     let options = json!({ "type": "object", "properties": {
@@ -52,25 +52,25 @@ impl Fixture {
         self._dir.path().join("stick")
     }
 
-    /// Building the stick from what the source reads in `grants`, with `options`.
-    fn request(&self, grants: &[&Path], options: Value) -> SourceExport {
+    /// Building the stick from what the source reads in `chosen`, with `options`.
+    fn request(&self, chosen: &[&Path], options: Value) -> SourceExport {
         SourceExport {
             plugin: "echo".into(),
             source: "folder".into(),
             options,
-            grants: grants.iter().map(|g| g.to_path_buf()).collect(),
+            folders: chosen.iter().map(|g| g.to_path_buf()).collect(),
             drive: self.stick().display().to_string(),
             export: CollectionExportOptions::default(),
         }
     }
 
-    /// Plans building the stick from what the source reads in `grants`, with `options`.
+    /// Plans building the stick from what the source reads in `chosen`, with `options`.
     fn build(
         &self,
-        grants: &[&Path],
+        chosen: &[&Path],
         options: Value,
     ) -> Result<Planned<CollectionExportPlan, CollectionExportOptions>> {
-        self.plugins.plan_source_export(&self.request(grants, options), Some(&self.store), &Ctx::silent())
+        self.plugins.plan_source_export(&self.request(chosen, options), Some(&self.store), &Ctx::silent())
     }
 }
 
@@ -141,7 +141,7 @@ fn a_source_builds_a_drive_from_the_audio_files_it_was_granted() {
     assert!(tracks.starts_with(&format!("{left_out} track(s) left out, e.g. ")), "{:?}", planned.warnings);
     let mut whys = vec!["fake.mp3: can't be read as audio", "notes.txt: isn't an audio file players play"];
     if cfg!(unix) {
-        whys.push("link.wav: isn't in a folder granted (its links resolved)");
+        whys.push("link.wav: isn't in a folder chosen (its links resolved)");
     }
     for why in whys {
         assert!(tracks.contains(why), "{why}: {tracks}");
@@ -232,14 +232,14 @@ fn what_a_track_brings_that_cant_be_written_is_left_out() {
     assert!(e.analyze_path.is_empty() && ea.preview.is_none(), "nothing left to write for it");
 }
 
-/// The folders granted are absolute folders off the drive written to, at least one; and a file
+/// The folders chosen are absolute folders off the drive written to, at least one; and a file
 /// that changed after the export was planned isn't copied.
 #[test]
 fn grants_are_checked_and_files_copied_as_they_were_checked() {
     let f = Fixture::sourcing();
     let music = f.folder("music");
     put(&music.join("a.wav"), &wav(1.0), None);
-    let refused = |grants: &[&Path]| f.build(grants, Value::Null).map(|_| ()).unwrap_err();
+    let refused = |chosen: &[&Path]| f.build(chosen, Value::Null).map(|_| ()).unwrap_err();
     assert_eq!(refused(&[]).code(), "invalid");
     assert_eq!(refused(&[Path::new("music")]).code(), "invalid");
     assert_eq!(refused(&[&f._dir.path().join("nowhere")]).code(), "not_found");
@@ -259,24 +259,24 @@ fn grants_are_checked_and_files_copied_as_they_were_checked() {
 /// What a drawn track's file is.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Placed {
-    /// A WAV file in the folder granted.
-    Granted,
+    /// A WAV file in the folder chosen.
+    Allowed,
     /// One outside it.
     Outside,
-    /// A link in the folder granted to one outside it.
+    /// A link in the folder chosen to one outside it.
     LinkedOut,
-    /// Text named as an MP3, in the folder granted.
+    /// Text named as an MP3, in the folder chosen.
     NotAudio,
 }
 
-/// For any tracks a source reads, the drive holds exactly the WAV files in the folder granted,
+/// For any tracks a source reads, the drive holds exactly the WAV files in the folder chosen,
 /// each with its title and the cues it was given (a hot cue per slot, A-H), read back from the
 /// analysis files made for it, its other cues and files left out with a warning.
 #[hegel::test(test_cases = 8)]
 fn prop_the_drive_holds_exactly_the_granted_audio_files_and_their_cues(tc: TestCase) {
     let f = Fixture::sourcing();
     let (music, outside) = (f.folder("music"), f.folder("outside"));
-    let mut places = vec![Placed::Granted, Placed::Outside, Placed::NotAudio];
+    let mut places = vec![Placed::Allowed, Placed::Outside, Placed::NotAudio];
     if cfg!(unix) {
         places.push(Placed::LinkedOut);
     }
@@ -288,7 +288,7 @@ fn prop_the_drive_holds_exactly_the_granted_audio_files_and_their_cues(tc: TestC
             slots.iter().enumerate().map(|(j, s)| json!({ "hot_cue": s, "start_ms": 100 * j as u32 })).collect();
         let told = json!({ "title": format!("t{i}"), "cues": cues });
         match placed {
-            Placed::Granted => {
+            Placed::Allowed => {
                 put(&music.join(format!("{i}.wav")), &wav(1.0), Some(told));
                 let mut seen = Vec::new();
                 let kept = slots.iter().enumerate().filter(|(_, s)| {
@@ -316,7 +316,7 @@ fn prop_the_drive_holds_exactly_the_granted_audio_files_and_their_cues(tc: TestC
         }
     }
     let planned = f.build(&[&music], json!({ "also": also })).unwrap();
-    let refused = drawn.iter().filter(|p| **p != Placed::Granted).count();
+    let refused = drawn.iter().filter(|p| **p != Placed::Allowed).count();
     let said = planned.warnings.iter().any(|w| w.starts_with(&format!("{refused} track(s) left out")));
     assert_eq!(said, refused > 0, "{:?}", planned.warnings);
     planned.apply(Some(&f.store), &Ctx::silent()).unwrap();
@@ -341,25 +341,25 @@ fn real(path: &Path) -> PathBuf {
 /// What a source gives for a drawn track, and why the host leaves it out (if it does).
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Given {
-    /// A WAV file in the folder granted: written.
+    /// A WAV file in the folder chosen: written.
     Audio,
-    /// A WAV file in the folder granted, given again by its path: the second is left out.
+    /// A WAV file in the folder chosen, given again by its path: the second is left out.
     Twice,
-    /// Text named as an MP3, in the folder granted.
+    /// Text named as an MP3, in the folder chosen.
     NotAudio,
-    /// A text file in the folder granted.
+    /// A text file in the folder chosen.
     Text,
-    /// An empty WAV file in the folder granted.
+    /// An empty WAV file in the folder chosen.
     Empty,
-    /// A WAV file on the drive written to, which is in the folder granted.
+    /// A WAV file on the drive written to, which is in the folder chosen.
     OnDrive,
-    /// A WAV file outside the folder granted, by its path.
+    /// A WAV file outside the folder chosen, by its path.
     Outside,
-    /// A path in the folder granted to nothing.
+    /// A path in the folder chosen to nothing.
     Gone,
     /// A relative path.
     Relative,
-    /// A link in the folder granted to a WAV file outside it.
+    /// A link in the folder chosen to a WAV file outside it.
     LinkedOut,
 }
 
@@ -373,7 +373,7 @@ impl Given {
             Given::Text => Some("isn't an audio file players play"),
             Given::Empty => Some("is empty"),
             Given::OnDrive => Some("is on the drive written to"),
-            Given::Outside | Given::LinkedOut => Some("isn't in a folder granted (its links resolved)"),
+            Given::Outside | Given::LinkedOut => Some("isn't in a folder chosen (its links resolved)"),
             Given::Gone => Some("isn't there"),
             Given::Relative => Some("isn't an absolute path"),
         }
@@ -381,7 +381,7 @@ impl Given {
 }
 
 /// For any tracks a source gives, in its folders or by their paths, the plan holds those whose
-/// file is a WAV file in the folder granted, off the drive written to, each once; one warning
+/// file is a WAV file in the folder chosen, off the drive written to, each once; one warning
 /// counts the rest, giving the first three as the source gave them, with why each is left out.
 #[hegel::test(test_cases = 12)]
 fn prop_every_track_left_out_is_counted_with_why(tc: TestCase) {
@@ -747,9 +747,9 @@ fn prop_files_are_copied_only_as_they_were_checked(tc: TestCase) {
     }
 }
 
-/// A folder a drawn export grants the source.
+/// A folder a drawn export gives the source.
 #[derive(Debug, Clone, Copy, PartialEq)]
-enum Grant {
+enum Chosen {
     /// The music folder, with one WAV file.
     Music,
     /// The music folder again, spelled another way.
@@ -766,7 +766,7 @@ enum Grant {
     OnDrive,
 }
 
-/// For any folders granted, the export is refused with none, at the first that's relative (as
+/// For any folders chosen, the export is refused with none, at the first that's relative (as
 /// invalid) or isn't a folder (as not found), or for one on the drive written to; otherwise the
 /// source reads each folder once, its links resolved, and the plan says which it read.
 #[hegel::test(test_cases = 20)]
@@ -776,38 +776,38 @@ fn prop_only_absolute_folders_off_the_drive_are_granted(tc: TestCase) {
     put(&music.join("a.wav"), &wav(1.0), None);
     put(&other.join("b.wav"), &wav(1.0), None);
     let kinds = vec![
-        Grant::Music,
-        Grant::MusicAgain,
-        Grant::Other,
-        Grant::Relative,
-        Grant::Nowhere,
-        Grant::File,
-        Grant::OnDrive,
+        Chosen::Music,
+        Chosen::MusicAgain,
+        Chosen::Other,
+        Chosen::Relative,
+        Chosen::Nowhere,
+        Chosen::File,
+        Chosen::OnDrive,
     ];
-    let drawn: Vec<Grant> = tc.draw(gs::vecs(gs::sampled_from(kinds)).max_size(4));
-    if drawn.contains(&Grant::OnDrive) {
+    let drawn: Vec<Chosen> = tc.draw(gs::vecs(gs::sampled_from(kinds)).max_size(4));
+    if drawn.contains(&Chosen::OnDrive) {
         std::fs::create_dir_all(f.stick().join("Contents")).unwrap();
     }
-    let grants: Vec<PathBuf> = drawn
+    let chosen: Vec<PathBuf> = drawn
         .iter()
         .map(|g| match g {
-            Grant::Music => music.clone(),
-            Grant::MusicAgain => music.join("."),
-            Grant::Other => other.clone(),
-            Grant::Relative => PathBuf::from("music"),
-            Grant::Nowhere => f._dir.path().join("nowhere"),
-            Grant::File => music.join("a.wav"),
-            Grant::OnDrive => f.stick().join("Contents"),
+            Chosen::Music => music.clone(),
+            Chosen::MusicAgain => music.join("."),
+            Chosen::Other => other.clone(),
+            Chosen::Relative => PathBuf::from("music"),
+            Chosen::Nowhere => f._dir.path().join("nowhere"),
+            Chosen::File => music.join("a.wav"),
+            Chosen::OnDrive => f.stick().join("Contents"),
         })
         .collect();
-    let given: Vec<&Path> = grants.iter().map(PathBuf::as_path).collect();
+    let given: Vec<&Path> = chosen.iter().map(PathBuf::as_path).collect();
     let got = f.build(&given, Value::Null);
-    let refused = drawn.iter().find(|g| matches!(g, Grant::Relative | Grant::Nowhere | Grant::File));
+    let refused = drawn.iter().find(|g| matches!(g, Chosen::Relative | Chosen::Nowhere | Chosen::File));
     let e = match (drawn.is_empty(), refused) {
-        (true, _) => Some(("invalid", "grant the plugin a folder")),
-        (_, Some(Grant::Relative)) => Some(("invalid", "must be an absolute path")),
+        (true, _) => Some(("invalid", "give the plugin a folder")),
+        (_, Some(Chosen::Relative)) => Some(("invalid", "must be an absolute path")),
         (_, Some(_)) => Some(("not_found", "the folder")),
-        _ if drawn.contains(&Grant::OnDrive) => Some(("invalid", "the drive written to: grant a folder elsewhere")),
+        _ if drawn.contains(&Chosen::OnDrive) => Some(("invalid", "the drive written to: choose a folder elsewhere")),
         _ => None,
     };
     if let Some((code, said)) = e {
@@ -817,7 +817,7 @@ fn prop_only_absolute_folders_off_the_drive_are_granted(tc: TestCase) {
     }
     let planned = got.unwrap();
     let mut read: Vec<PathBuf> = Vec::new();
-    for g in &grants {
+    for g in &chosen {
         let real = real(g);
         if !read.contains(&real) {
             read.push(real);
@@ -834,7 +834,7 @@ fn prop_only_absolute_folders_off_the_drive_are_granted(tc: TestCase) {
 /// why; what a page warns of is among the plan's warnings, named after the source; a silent
 /// track is one of no bitrate; two playlists in one folder are in the one folder; cancelled,
 /// nothing is read, as when cancelled while its files are checked; a folder on the drive written to
-/// isn't one to grant, and one granted twice is read once; and a file that isn't audio or is
+/// isn't one to choose, and one chosen twice is read once; and a file that isn't audio or is
 /// empty, a track's that another has too, or a hot cue in another's slot, or a waveform that
 /// would run over a day, is left out, saying why. Its parts of a view, sent as any request's may
 /// be, change nothing.
@@ -885,9 +885,9 @@ fn prop_a_source_is_read_as_it_answers_or_fails_saying_why_case(tc: &TestCase, c
         3 => req.options = json!({ "page_blob": "none.json" }),
         8 => {
             std::fs::create_dir_all(f.stick()).unwrap();
-            req.grants = vec![f.stick()];
+            req.folders = vec![f.stick()];
         }
-        9 => req.grants = vec![music.clone(), music.clone()],
+        9 => req.folders = vec![music.clone(), music.clone()],
         12 => req.options = json!({ "also": [music.join("a.wav")] }),
         4 => req.options = json!({ "page_blob": "bad.json" }),
         _ => {}
@@ -919,7 +919,7 @@ fn prop_a_source_is_read_as_it_answers_or_fails_saying_why_case(tc: &TestCase, c
             };
             assert!(planned.warnings.iter().any(|w| w.contains(why)), "{:?}", planned.warnings);
         }
-        8 => assert!(planned.unwrap_err().to_string().ends_with("the drive written to: grant a folder elsewhere")),
+        8 => assert!(planned.unwrap_err().to_string().ends_with("the drive written to: choose a folder elsewhere")),
         9 => assert_eq!(planned.unwrap().plan.tracks, 1, "once"),
         1 => assert_eq!(planned.unwrap_err().code(), "invalid"),
         2 => assert!(planned.unwrap().warnings.contains(&"Audio files: one is odd".to_string())),

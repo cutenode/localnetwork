@@ -10,9 +10,20 @@ settings; it never ships UI code, and it never writes to a drive.
 A plugin is a program locallibrary runs, in a folder of its own (`<store>/plugins/<id>/work/`).
 They talk JSON-RPC 2.0 over the plugin's stdin and stdout, one JSON message per line (no newlines
 inside one, at most 16 MiB). Anything the plugin writes to stderr is its log. The protocol is
-versioned on its own, at `0.3.0` (`PROTOCOL_VERSION`); two versions are compatible by semver's
-caret rule, so before 1.0 the minor version must match, and what a side may leave out or ignore
-(a field, a key) raises the patch version. A new kind of hook doesn't change it: each
+versioned on its own, at `0.3.0` (`PROTOCOL_VERSION`), by this rule:
+
+- An addition, what an older side can leave out or ignore (a new optional field, method or
+  feature), raises the patch version.
+- A breaking change raises the minor version while the protocol is before 1.0, and the major
+  version after.
+- A host refuses a plugin built for a newer minor than its own, with an error of kind
+  `incompatible` naming both versions. Before 1.0 it refuses an older minor too, since a 0.x minor
+  may break things; from 1.0 an older minor is accepted. Any patch version is.
+- A plugin written with the SDK checks the host's `hello` by the same rule from its end: it
+  refuses a host at another major, and before 1.0 at another minor. From 1.0 it takes a host at a
+  newer minor and refuses one at an older minor, which would refuse it.
+
+A new kind of hook doesn't change it: each
 family of hooks is an optional feature named after it (`FEATURES`, see [Hooks](#hooks)), and so
 are the SDK's own, which every plugin written with it has: `blobs` (scratch folders and partial
 results), `net` (fetching through the host), `choose` (asking the user first), `accounts` (naming
@@ -60,17 +71,17 @@ metadata is refused, naming it.
 4. While answering, a plugin may call back with requests named after the sidecar's read
    methods (`tracks.query`, `playlists.tree`, `drive.info`...), with their params and results
    (see `apps/locallibrary/docs/rpc`). Its manifest's capabilities say which it may call (one
-   they don't grant fails with kind `denied`); writes never can be, nor reads of files on the
+   they don't allow fails with kind `denied`); writes never can be, nor reads of files on the
    computer but rekordbox's (see below). Each read takes only some of its params from a plugin:
    drives by id or name (never a path), no files but in the request's scratch folder, no
    servers or secrets, and pages of at most 500, and what it answers says
    nothing of where things are on the computer: no `root` (where a drive is mounted), nor where
    the store's copies, a set's or a mix's recording or rekordbox's collection are, and any other path said
    from its drive, `<store>` or `~`, as errors are. A plugin has a few calls under way at once (more fail with
-   kind `busy`). The reads each capability grants, and the params a plugin may give each
+   kind `busy`). The reads each capability allows, and the params a plugin may give each
    (`READS`); any other read or param is refused:
 
-   [//]: # (The table of reads is made from READS: see src/grants/tests.rs.)
+   [//]: # (The table of reads is made from READS: see src/capabilities/tests.rs.)
 
    | Capability | Read | Params |
    | --- | --- | --- |
@@ -154,7 +165,7 @@ metadata is refused, naming it.
    agent last recorded (`7.2.14`).
    With `net`, a plugin goes online through the host: `net/fetch {url, method, headers, body?,
    body_blob?, body_range?, multipart?, into_blob?}` -> `{status, headers, body? | blob?}`. The
-   host sends it only to a host the manifest's `net:` capabilities grant, at a public https
+   host sends it only to a host the manifest's `net:` capabilities allow, at a public https
    address without a user name or password, following redirects itself and each only there, at most five; as
    `locallibrary/<version> (+<contact>)`, the plugin's `contact` setting when it has one;
    waiting its turn when the manifest limits that host (`net`). `{secret:<key>}` in a
@@ -200,9 +211,10 @@ elevated) included.
 ## The manifest
 
 `locallibrary-plugin.json` says who the plugin is, what it may call back for and why, and what it
-adds. It's plain JSON. `Manifest::parse` reads it and `Manifest::validate` checks it. A key it
-doesn't know is left out (`Manifest::unknown` lists them), so an older locallibrary reads a newer
-plugin's manifest; locallibrary's build refuses one in a plugin it ships, where it's a mistake.
+adds. It's plain JSON. `Manifest::parse` reads it and `Manifest::validate` checks it, by the same
+rules for a plugin locallibrary ships and one it doesn't. A key it doesn't know is left out
+(`Manifest::unknown` lists them), so an older locallibrary reads a newer plugin's manifest;
+locallibrary's build refuses one in a plugin it ships, where it's a mistake.
 
 [`manifest.schema.json`](https://github.com/cutenode/localnetwork/blob/main/crates/loclib-plugin/manifest.schema.json)
 is its JSON Schema, made from `Manifest`, for an editor to check and complete it with. Name it in
@@ -220,9 +232,9 @@ the manifest's `$schema`, by a path from the manifest or its raw URL,
 The schema allows keys it doesn't list, as `Manifest::parse` does. `Manifest::validate` checks
 more than it says: what names look like and that each is used once, semver versions, that
 `protocol` takes this protocol, that every reason says something, that a `net` limit or an event
-has its capability, what only plugins locallibrary ships may declare, that settings' defaults fit
-and that params schemas compile. A test fails when the file is out of date, and
-`LOCALLIBRARY_BLESS=1 cargo test -p loclib-plugin --test schema` rewrites it.
+has its capability, that settings' defaults fit and that params schemas compile. A test fails
+when the file is out of date, and `LOCALLIBRARY_BLESS=1 cargo test -p loclib-plugin --test schema`
+rewrites it.
 
 ```rust
 use loclib_plugin::{Capability, Manifest};
@@ -257,9 +269,7 @@ let manifest = Manifest::parse(r#"{
 }"#)?;
 assert!(manifest.capabilities.contains(&Capability::Net("musicbrainz.org".into())));
 assert_eq!(manifest.capabilities.needs()[2].reason, "It looks tracks up on MusicBrainz.");
-// Only plugins locallibrary ships may give commands places of their own on the command line.
-assert!(manifest.validate(true).is_ok());
-assert!(manifest.validate(false).is_err());
+assert!(manifest.validate().is_ok());
 # Ok::<(), loclib_plugin::ManifestError>(())
 ```
 
@@ -267,13 +277,12 @@ assert!(manifest.validate(false).is_err());
   decides whether to trust the plugin. The capabilities are `library:read`, `analysis:read`,
   `artwork:read`, `drive:info`, `health:read`, `store:read`, `settings:read`, `plays:read`,
   `sets:read`, `account:status`, `collection:read`, `collection:files` (rekordbox's own files,
-  sign-in tokens included, see above), `library:plan`, `library:delete`, `library:delete-unbacked`
-  (plugins locallibrary ships only), `tags:plan`, `cues:plan`, `artwork:plan`, `analysis:plan`,
-  `events:drives`, `events:jobs`, `events:plans`, `fs:read`, and `net:<host>`, or
-  `net:*.<domain>` for any host below the domain: what `net/fetch` may reach (shown to the user;
-  a native plugin can't be held to it otherwise); and `atmosphere:write:<nsid>`, a record type it
-  may write in the user's Atmosphere account (see [atmosphere](#atmosphere)). Any other is
-  refused, and each is granted once.
+  sign-in tokens included, see above), `library:plan`, `library:delete`, `library:delete-unbacked`,
+  `tags:plan`, `cues:plan`, `artwork:plan`, `analysis:plan`, `events:drives`, `events:jobs`,
+  `events:plans`, `fs:read`, and `net:<host>`, or `net:*.<domain>` for any host below the
+  domain: what `net/fetch` may reach (shown to the user; a native plugin can't be held to it
+  otherwise); and `atmosphere:write:<nsid>`, a record type it may write in the user's Atmosphere
+  account (see [atmosphere](#atmosphere)). Any other is refused, and each is asked for once.
 - `lexicons`: the Lexicon documents of the record types its `atmosphere:write:` capabilities
   name, and of the definitions they refer to, as their authorities publish them. Each is a
   Lexicon document (`"lexicon": 1`, an NSID for its `id`, `defs`), each id once.
@@ -284,10 +293,11 @@ assert!(manifest.validate(false).is_err());
   `playlist` and `drive`, `["drive"]` unless it says; and for a command, `collection`: about
   rekordbox's collection on this computer rather than a track, a playlist or a drive (a backup of
   it, say), run without a drive when that's its only place. A palette has every one.
-- `cli` (built-in plugins only) is a command's or operation's own place on the command line:
-  one name (`clean`) or two, the first a group of the host's commands (`playlist import`). A
-  place starting with `export` or `import` is refused: give it a noun first. Otherwise it's `locallibrary <id> <name>`. A params property's `x-cli` says how the command
-  line gives it (`CliHints`): `flag` (`--from` rather than `--playlist`) and `"positional": true`
+- `cli` is a command's or operation's own place on the command line: one name (`clean`) or two,
+  the first a group of the host's commands (`playlist import`). A place starting with `export` or
+  `import` is refused: give it a noun first. Otherwise it's `locallibrary <id> <name>`. A params
+  property's `x-cli` says how the command line gives it (`CliHints`): `flag` (`--from` rather than
+  `--playlist`) and `"positional": true`
   (a string given without a flag, after the drive: `playlist import DRIVE FILE`; one param at
   most).
 - A params or options property marked `"x-path": true` (a string, or a list of them) is a file or
@@ -317,8 +327,8 @@ Data alone: no feature, no method. An account plugin is a manifest that provides
 and nothing else (no capabilities, `accounts`, `net` or other contributions), so anyone
 can publish one.
 The host runs every sign-in from it (with PKCE, always), keeps the tokens and fills them only into
-requests a scope covers. Only an account plugin locallibrary ships may use Local Network's token
-exchange, since that signs people in as Local Network.
+requests a scope covers. Only an account plugin locallibrary ships may use Local Network's token exchange, until plugins
+install from a reviewed registry: the website signs people in only for the services it lists.
 
 ```rust
 use loclib_plugin::Manifest;
@@ -351,8 +361,7 @@ let manifest = Manifest::parse(r#"{
     }
 }"#)?;
 assert!(manifest.is_account_plugin());
-assert!(manifest.validate(true).is_ok());
-assert!(manifest.validate(false).is_err());
+assert!(manifest.validate().is_ok());
 let upload = &manifest.contributes.account_types[0].scopes["youtube-upload"];
 assert!(upload.covers("POST", &Url::parse("https://www.googleapis.com/upload/youtube/v3/videos?part=snippet")?));
 assert!(!upload.covers("POST", &Url::parse("https://www.googleapis.com.evil.example/upload/youtube/v3/videos")?));
@@ -424,9 +433,9 @@ fails before it's sent, as `access` (no such access, or `reason` `signed_out`) o
 `account` error saying how to sign in.
 
 Before it needs one of its optional scopes, a hook can ask for it: `accounts/ensure` (`{type,
-scopes, access?}`, `Host::ensure_account`) answers which of `scopes` it may use (`granted`) and
+scopes, access?}`, `Host::ensure_account`) answers which of `scopes` it may use (`allowed`) and
 which the user declined (`declined`), never a token. Where the access hasn't a scope, or the
-service didn't grant what it asks, the host asks the user, signing in again when it has to, and
+service didn't give what it asks, the host asks the user, signing in again when it has to, and
 waits for them; a scope they decline isn't asked about again until they give it. Where it can't
 ask (`--json`, the sidecar, `watch`), it fails as a request would (`access` or `scope`, `needs`
 naming the scopes), which passed on says how to give them. A scope the plugin's `accounts`
@@ -522,8 +531,8 @@ a `swap` that isn't the version there fails as `conflict`. Uploading files isn't
 
 - `atmosphere:write:<nsid>` names one record type, an NSID with its authority in lowercase
   (`atmosphere:write:fm.plyr.track`), never a pattern. No plugin writes the AT Protocol's own
-  (`com.atproto.*`), and only a plugin locallibrary ships writes Local Network's
-  (`computer.localnetwork.*`), with locallibrary's Lexicons; any other has its Lexicon in
+  (`com.atproto.*`); any plugin may write Local Network's (`computer.localnetwork.*`), checked
+  with locallibrary's Lexicons; any other has its Lexicon in
   `lexicons`, a record type (its `main` definition of type `record`).
 
 ### checks
@@ -653,7 +662,7 @@ and tells the line alone. A host older
 than actions leaves `action` out (`HostNotify` takes keys it doesn't know), so it tells the line
 alone too.
 
-- `contributes.events`: `on`, the events it listens for, each once, each granted.
+- `contributes.events`: `on`, the events it listens for, each once, each one its capabilities allow.
 
 ### exporters
 
@@ -754,7 +763,7 @@ after it stops or fails, a few times in a row at most.
 `library/read {source, options, roots, cursor?, context}` -> `{"tracks": [...], "playlists":
 [{path, tracks}], "blob"?, "next"?, "warnings"?}`: a page of a library the plugin reads from somewhere on the
 computer (another program's collection, a folder of tagged files), which the host builds a drive
-from. `roots` are the folders the user granted it for this read (absolute); the host asks for
+from. `roots` are the folders the user chose for it for this read (absolute); the host asks for
 pages, passing each one's `next` back as `cursor`, until one has none. A track is `{path, title,
 artist, album, album_artist, genre, label, remixer, composer, comment, isrc, year, rating, key?,
 bpm?, cues?, beats?, waveform?, my_tags?}`: `path` its audio file (absolute), `key` a Camelot code
@@ -815,9 +824,9 @@ drawn, and a section can't be one.
 To try one in locallibrary, give it the manifest and the program for one run: `locallibrary
 --dev-plugin locallibrary-plugin.json:target/debug/my-plugin plugin list`, or
 `LOCALLIBRARY_DEV_PLUGINS` (`;` between the two on Windows). It holds the manifest to
-`Manifest::validate(false)` and refuses an id one of its own plugins has. `locallibrary plugin
+`Manifest::validate`, as it holds its own plugins, and refuses an id one of its own plugins has. `locallibrary plugin
 try MANIFEST target/debug/my-plugin` checks the same without running a command:
-the manifest (`Manifest::problems(false)`, every rule it breaks), then `hello` and `describe`
+the manifest (`Manifest::problems`, every rule it breaks), then `hello` and `describe`
 (which must answer the manifest exactly), and lists the features both sides have. Either way the plugin runs as you, unsandboxed.
 
 Register a function for each kind of hook the manifest needs in `Hooks` (`.on(run_command)`, for

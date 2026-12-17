@@ -1,6 +1,6 @@
 //! Accounts of a type, signed in to through the account plugins that provide it and kept once per
 //! store (see [`kept`]), for plugins to be given access to. Signing in asks the service for what
-//! the type always asks for, what the account was granted before and what every access to it
+//! the type always asks for, what the account was given before and what every access to it
 //! needs, and what the scopes asked for ask for; whoever signed in is then asked of the service
 //! (see [`Plugin::whoami`]), and the same account signed in again through the same account plugin
 //! is changed in place, keeping its refresh token when the service answers none. Signing out, or
@@ -43,7 +43,7 @@ pub struct Account {
     pub subject: String,
     /// What it's shown as.
     pub name: String,
-    /// What the service granted, as it names them.
+    /// What the service gave, as it names them.
     pub scopes: Vec<String>,
     /// When its access token expires, when the service said: it's refreshed before then when it
     /// can be.
@@ -122,7 +122,7 @@ pub struct AccountSignedIn {
     /// The access it gave the plugin it was signed in for, if it was.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub access: Option<Access>,
-    /// The scopes (by name) asked for that plugin that the service didn't grant all they ask:
+    /// The scopes (by name) asked for that plugin that the service didn't give all they ask:
     /// those it can do without aren't in its access.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub declined: Vec<String>,
@@ -152,7 +152,7 @@ pub(crate) struct Asked {
     /// The account plugin signing in.
     pub(super) with: String,
     /// The plugin it's for, the type's scopes (by name) it's given of the account as far as the
-    /// service grants them, and those it needs, which it's given whatever the service grants.
+    /// service gives them, and those it needs, which it's given whatever the service gives.
     for_plugin: Option<(String, Vec<String>, Vec<String>)>,
     /// The account signed in again, by subject.
     account: Option<String>,
@@ -256,7 +256,7 @@ impl Plugin {
             return Err(signed_out());
         };
         kept::update(store, |book| {
-            book.accounts.iter_mut().filter(|x| x.is(with, subject)).for_each(|x| x.granted(&fresh));
+            book.accounts.iter_mut().filter(|x| x.is(with, subject)).for_each(|x| x.note_tokens(&fresh));
             kept::keep(storage, store, &k, Some(&fresh))
         })?;
         Ok(fresh.access_token)
@@ -273,7 +273,7 @@ impl Plugin {
         }
     }
 
-    /// The account `subject` it signed in to in `store` wasn't granted `asks` after all, as its
+    /// The account `subject` it signed in to in `store` wasn't given `asks` after all, as its
     /// service said.
     pub(crate) fn not_granted(&self, store: &Store, subject: &str, asks: &[String]) -> Result<()> {
         kept::update(store, |book| {
@@ -354,9 +354,9 @@ impl Plugins {
     /// subject of one `with` signed in, or of one signed out that plugins had access to);
     /// without, the service is asked to offer another than those it signed in, when there are
     /// any; the type's own params go with either. It asks the service for what the type always
-    /// asks for, what `account` was granted and what every access to it needs, and what `scopes`
+    /// asks for, what `account` was given and what every access to it needs, and what `scopes`
     /// (the type's, by name) ask for, and for a plugin, what the scopes it needs ask for: it's
-    /// given access to those, and to those of `scopes` it can do without that the service grants
+    /// given access to those, and to those of `scopes` it can do without that the service gives
     /// (see [`Plugins::give_access`]). What plugins had of the account before it was signed out
     /// is restored or reset as `restoring` says, else as Automatically Restore Access does, else
     /// only the plugin it's for gets its back (see [`Plugins::restore_access`]). Finished with
@@ -490,13 +490,13 @@ impl Plugin {
         let had = kept::read(store)?.account(&asked.with, &subject).cloned();
         let had = had.and_then(|k| self.kept_tokens(store, &k).ok().flatten());
         let mut tokens = Tokens::from(&answer, had);
-        // A service that doesn't say what it granted granted what it was asked (RFC 6749 5.1).
+        // A service that doesn't say what it gave gave what it was asked (RFC 6749 5.1).
         if answer.scopes().is_none() {
             tokens.scopes = std::mem::take(&mut asked.scopes);
         }
         self.seen(&tokens);
         self.keep(asked, store, subject, name, |k| {
-            k.granted(&tokens);
+            k.note_tokens(&tokens);
             kept::keep(storage, store, k, Some(&tokens))
         })
     }
@@ -516,9 +516,9 @@ impl Plugin {
     ) -> Result<AccountSignedIn> {
         let t = self.account_type(&asked.kind)?;
         let instead_of = asked.account.filter(|a| *a != subject);
-        // The plugin it's for is given the scopes it needs whatever the service grants (a request
-        // through one not granted says to sign in again), those it can do without only when
-        // granted, and nothing when the browser signed in to another account than asked.
+        // The plugin it's for is given the scopes it needs whatever the service gives (a request
+        // through one not given says to sign in again), those it can do without only when
+        // given, and nothing when the browser signed in to another account than asked.
         let for_plugin = asked.for_plugin.filter(|_| instead_of.is_none());
         let (account, access, declined, restored, remembered) = kept::update(store, |book| {
             let all = &mut book.accounts;

@@ -179,7 +179,7 @@ pub(super) fn info(d: &Described) {
     });
     section(&format!("Services (locallibrary plugin settings {} services.NAME on):", m.id), services.collect());
     let sources = c.sources.iter().map(|x| (format!("{}:{}", m.id, x.name), x.title.clone()));
-    let build = "locallibrary collection export DRIVE --from PLUGIN:SOURCE --grant FOLDER";
+    let build = "locallibrary collection export DRIVE --from PLUGIN:SOURCE --folder FOLDER";
     section(&format!("Library sources ({build}):"), sources.collect());
     let themes = c.themes.iter().map(|t| (t.name.clone(), format!("{}, in the player", t.title)));
     section("Themes:", themes.collect());

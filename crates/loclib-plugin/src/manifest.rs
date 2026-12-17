@@ -48,7 +48,19 @@ pub struct Manifest {
     /// The keys [`Manifest::parse`] left out, where they were (`contributes.commands[0].colour`).
     #[serde(skip)]
     #[schemars(skip)]
-    unknown: Vec<String>,
+    unknown: LeftOut,
+}
+
+/// [`Manifest::unknown`]: not part of what a manifest says, so two manifests saying the same are
+/// equal whatever else they had. A plugin describes itself without them, and the host compares
+/// that with the manifest it read.
+#[derive(Debug, Clone, Default)]
+struct LeftOut(Vec<String>);
+
+impl PartialEq for LeftOut {
+    fn eq(&self, _: &LeftOut) -> bool {
+        true
+    }
 }
 
 // A field for each family of hooks, in the order `describe` and the sidecar's contract show them
@@ -382,7 +394,7 @@ pub enum Capability {
     EventsJobs,
     /// Told of plans applied.
     EventsPlans,
-    /// Read files in the folders the user grants it for a read of its library sources: the host
+    /// Read files in the folders the user chooses for a read of its library sources: the host
     /// copies only audio files in them (links resolved), whatever the plugin says.
     FsRead,
     /// `net:<host>`: it talks to this server through the host (`net/fetch`), or with
@@ -458,11 +470,11 @@ impl Capability {
     /// Whether it's `net:` for `host` (as a URL has it, in lowercase): that host, or one below
     /// the domain of a `net:*.<domain>`.
     pub fn reaches(&self, host: &str) -> bool {
-        let Capability::Net(granted) = self else { return false };
-        let granted = granted.to_ascii_lowercase();
-        match granted.strip_prefix("*.") {
+        let Capability::Net(allowed) = self else { return false };
+        let allowed = allowed.to_ascii_lowercase();
+        match allowed.strip_prefix("*.") {
             Some(domain) => host.strip_suffix(domain).is_some_and(|below| below.ends_with('.') && below.len() > 1),
-            None => host == granted,
+            None => host == allowed,
         }
     }
 }
@@ -725,7 +737,7 @@ impl Manifest {
                 path => invalid(path, e.into_inner().to_string()),
             })?;
         json.end()?;
-        manifest.unknown = unknown;
+        manifest.unknown = LeftOut(unknown);
         Ok(manifest)
     }
 
@@ -733,7 +745,7 @@ impl Manifest {
     /// a newer locallibrary's, or mistakes, which the build of locallibrary refuses in a plugin it
     /// ships.
     pub fn unknown(&self) -> &[String] {
-        &self.unknown
+        &self.unknown.0
     }
 
     /// The Lexicon document in `lexicons` whose id is `nsid`.
@@ -748,17 +760,15 @@ impl Manifest {
     }
 
     /// Checks what parsing doesn't: names, titles, versions, capabilities and why each is asked for,
-    /// schemas and settings, answering the first rule it breaks (see [`Manifest::problems`]).
-    /// `built_in`: the host ships this plugin itself, so its commands and operations may have places
-    /// of their own on the command line (`cli`), and its account type may use Local Network's token
-    /// exchange.
-    pub fn validate(&self, built_in: bool) -> Result<(), ManifestError> {
-        self.problems(built_in).into_iter().next().map_or(Ok(()), Err)
+    /// schemas and settings, answering the first rule it breaks (see [`Manifest::problems`]). A
+    /// plugin locallibrary ships and one it doesn't are held to the same rules.
+    pub fn validate(&self) -> Result<(), ManifestError> {
+        self.problems().into_iter().next().map_or(Ok(()), Err)
     }
 
     /// Each rule of [`Manifest::validate`]'s this breaks, with the first place it breaks it: what
     /// `plugin try` lists, so a plugin's author fixes them in one go.
-    pub fn problems(&self, built_in: bool) -> Vec<ManifestError> {
+    pub fn problems(&self) -> Vec<ManifestError> {
         let rules = [
             match is_name(&self.id) {
                 true => Ok(()),
@@ -767,9 +777,9 @@ impl Manifest {
             shown("name", &self.name),
             Version::parse(&self.version).map(drop).map_err(|e| invalid("version", e.to_string())),
             self.protocol_fits(),
-            self.capabilities_fit(built_in),
-            self.places_fit(built_in),
-            hooks::account_types::validate(self, built_in),
+            self.capabilities_fit(),
+            self.places_fit(),
+            hooks::account_types::validate(self),
             hooks::accounts::validate(self),
             hooks::analysis::validate(self),
             hooks::commands::validate(self),
@@ -778,7 +788,7 @@ impl Manifest {
             hooks::operations::validate(self),
             hooks::panels::validate(self),
             hooks::analyzers::validate(self),
-            hooks::atmosphere::validate(self, built_in),
+            hooks::atmosphere::validate(self),
             hooks::checks::validate(self),
             hooks::exporters::validate(self),
             hooks::importers::validate(self),
@@ -801,9 +811,8 @@ impl Manifest {
         Ok(())
     }
 
-    /// Each capability is there once with a reason, and only a plugin the host ships deletes
-    /// without a backup.
-    fn capabilities_fit(&self, built_in: bool) -> Result<(), ManifestError> {
+    /// Each capability is there once, with a reason.
+    fn capabilities_fit(&self) -> Result<(), ManifestError> {
         let mut asked = FxHashSet::default();
         for (i, need) in self.capabilities.needs().iter().enumerate() {
             if !asked.insert(&need.capability) {
@@ -811,36 +820,18 @@ impl Manifest {
             }
             shown(format!("capabilities[{i}].reason"), &need.reason)?;
         }
-        if !built_in && let Some(i) = self.capabilities.iter().position(|c| *c == Capability::LibraryDeleteUnbacked) {
-            return Err(invalid(
-                format!("capabilities[{i}]"),
-                "only plugins locallibrary ships delete without a backup",
-            ));
-        }
         Ok(())
     }
 
-    /// Only a plugin the host ships gives its commands and operations places of their own on the
-    /// command line (`cli`), each one or two names and used once. Another's run as
-    /// `locallibrary <id> <name>`.
-    fn places_fit(&self, built_in: bool) -> Result<(), ManifestError> {
+    /// Commands and operations given places of their own on the command line (`cli`) have one or
+    /// two names each, used once.
+    fn places_fit(&self) -> Result<(), ManifestError> {
         let c = &self.contributes;
-        let commands =
-            c.commands.iter().enumerate().map(|(i, x)| ("contributes.commands", i, &x.name, x.cli.as_deref()));
-        let operations =
-            c.operations.iter().enumerate().map(|(i, x)| ("contributes.operations", i, &x.name, x.cli.as_deref()));
+        let commands = c.commands.iter().enumerate().map(|(i, x)| ("contributes.commands", i, x.cli.as_deref()));
+        let operations = c.operations.iter().enumerate().map(|(i, x)| ("contributes.operations", i, x.cli.as_deref()));
         let mut places = FxHashSet::default();
-        for (at, i, name, cli) in commands.chain(operations).filter_map(|(at, i, n, cli)| Some((at, i, n, cli?))) {
+        for (at, i, cli) in commands.chain(operations).filter_map(|(at, i, cli)| Some((at, i, cli?))) {
             let at = format!("{at}[{i}].cli");
-            if !built_in {
-                return Err(invalid(
-                    at,
-                    format!(
-                        "only plugins locallibrary ships get a command of their own: leave cli out, and it runs as `locallibrary {} {name}`",
-                        self.id
-                    ),
-                ));
-            }
             if !is_cli_path(cli) {
                 return Err(invalid(
                     at,

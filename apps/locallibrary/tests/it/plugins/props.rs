@@ -106,9 +106,9 @@ fn asked<S: AsRef<str>>(capabilities: &[S]) -> Value {
 /// operations (`op0`...), each at a place of its own on the command line or not and in drawn
 /// menus; analyzers of drawn fields and versions, and the test plugin's `size` (`bytes`, shown
 /// in bytes or not) and `order` (`a`, `b`) it can run; export formats writing a file or a folder;
-/// providers of either kind (granted reading tracks); account types the account plugins
-/// locallibrary ships provide (granted the servers their scopes talk to); destinations of either
-/// kind; panels; library sources (granted reading folders); themes; and
+/// providers of either kind (allowed to read tracks); account types the account plugins
+/// locallibrary ships provide (allowed the servers their scopes talk to); destinations of either
+/// kind; panels; library sources (allowed to read folders); themes; and
 /// settings of every kind.
 #[hegel::test_helper]
 fn manifest(tc: &TestCase, id: &str) -> Value {
@@ -231,9 +231,9 @@ fn manifest(tc: &TestCase, id: &str) -> Value {
     ]));
     let accounts: Vec<Value> = kinds
         .into_iter()
-        .map(|(kind, scope, grant)| {
-            if !capabilities.iter().any(|c| c == grant) {
-                capabilities.push(grant.into());
+        .map(|(kind, scope, needed)| {
+            if !capabilities.iter().any(|c| c == needed) {
+                capabilities.push(needed.into());
             }
             json!({ "type": kind, "scopes": [scope], "reason": title(tc) })
         })
@@ -271,15 +271,15 @@ fn manifest(tc: &TestCase, id: &str) -> Value {
             json!({ "name": format!("th{j}"), "title": title(tc), "tokens": tokens })
         })
         .collect();
-    // Some events, each granted, and services.
+    // Some events, each allowed, and services.
     let heard: Vec<(&str, &str)> = tc.draw(gs::subsequences(vec![
         ("drive.mounted", "events:drives"),
         ("job.finished", "events:jobs"),
         ("plan.applied", "events:plans"),
     ]));
-    for (_, grant) in &heard {
-        if !capabilities.iter().any(|c| c == grant) {
-            capabilities.push(grant.to_string());
+    for (_, needed) in &heard {
+        if !capabilities.iter().any(|c| c == needed) {
+            capabilities.push(needed.to_string());
         }
     }
     let on: Vec<&str> = heard.iter().map(|(e, _)| *e).collect();
@@ -538,7 +538,7 @@ fn described_text(d: &Value) -> String {
     section(format!("Services (locallibrary plugin settings {id} services.NAME on):"), services);
     let sources =
         list("sources").iter().map(|x| (format!("{id}:{}", str_of(&x["name"])), str_of(&x["title"]))).collect();
-    let build = "locallibrary collection export DRIVE --from PLUGIN:SOURCE --grant FOLDER";
+    let build = "locallibrary collection export DRIVE --from PLUGIN:SOURCE --folder FOLDER";
     section(format!("Library sources ({build}):"), sources);
     let themes = list("themes")
         .iter()
@@ -689,28 +689,28 @@ fn prop_plugins_are_listed_and_described_in_text_as_in_json(tc: TestCase) {
     assert!(r.err.contains("not found: plugin \"plug-z\""), "{}", r.err);
 }
 
-/// For a plugin granted any capabilities (every one, in any order, but up to three left out),
+/// For a plugin asking for any capabilities (every one, in any order, but up to three left out),
 /// `plugin list` and `plugin info` say each in words of its own, in the manifest's order; and
 /// `plugin serve` for an id that's no plugin's is refused, writing nothing on stdout.
 #[hegel::test(test_cases = 6)]
 fn prop_each_capability_is_said_in_words_of_its_own(tc: TestCase) {
     let left_out: Vec<&str> = tc.draw(gs::vecs(gs::sampled_from(&CAPABILITIES[..])).max_size(3).unique(true));
-    let mut granted: Vec<&str> = CAPABILITIES.into_iter().filter(|c| !left_out.contains(c)).collect();
-    for i in (1..granted.len()).rev() {
-        granted.swap(i, tc.draw(gs::integers::<usize>().max_value(i)));
+    let mut asking: Vec<&str> = CAPABILITIES.into_iter().filter(|c| !left_out.contains(c)).collect();
+    for i in (1..asking.len()).rev() {
+        asking.swap(i, tc.draw(gs::integers::<usize>().max_value(i)));
     }
     let m =
-        json!({ "id": "plug-a", "name": "P", "version": "0.1.0", "protocol": "^0.3", "capabilities": asked(&granted) });
+        json!({ "id": "plug-a", "name": "P", "version": "0.1.0", "protocol": "^0.3", "capabilities": asked(&asking) });
     let env = env_with(&[m]);
     let info = env.json(&["plugin", "info", "plug-a"]);
     let said: Vec<(&str, &str)> = (info["capabilities"].as_array().unwrap().iter())
         .map(|g| (g["capability"].as_str().unwrap(), g["means"].as_str().unwrap()))
         .collect();
-    assert_eq!(said.iter().map(|(c, _)| *c).collect::<Vec<_>>(), granted);
+    assert_eq!(said.iter().map(|(c, _)| *c).collect::<Vec<_>>(), asking);
     let mut means: Vec<&str> = said.iter().map(|(_, m)| *m).collect();
     means.sort_unstable();
     means.dedup();
-    assert_eq!(means.len(), granted.len(), "{said:?}");
+    assert_eq!(means.len(), asking.len(), "{said:?}");
     let (text, list) = (env.ok(&["plugin", "info", "plug-a"]), env.ok(&["plugin", "list"]));
     for (_, means) in &said {
         assert!(text.contains(means) && list.contains(&format!("may {means}")), "{means}:\n{text}\n{list}");

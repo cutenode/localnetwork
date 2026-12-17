@@ -33,13 +33,12 @@ Installing and updating plugins from a registry is planned (see
   traktor --drive LIBRARY -o DIR`, see [Other DJ software](other-software.md#other-dj-software));
   and Traktor's collection read back: the keys, BPMs and cues it has for a drive's tracks
   (`locallibrary library import collection.nml LIBRARY`), or a whole drive built from it
-  (`locallibrary collection export DRIVE --from interop:traktor --grant FOLDER --option
+  (`locallibrary collection export DRIVE --from interop:traktor --folder FOLDER --option
   collection=FILE`), see [From Traktor](other-software.md#from-traktor).
 - **demos**: `locallibrary clean LIBRARY` removes rekordbox's demo tracks and their files (see
   [Editing](editing.md#clean)), and its check lists them in `check` and `doctor`, with `clean` as
-  the fix. `refresh` runs it first. Its `delete_unbacked` edit leaves the files out of the backup,
-  which only plugins locallibrary ship can ask for (`library:delete-unbacked`), and `edit.plan`
-  refuses.
+  the fix. `refresh` runs it first. Its `delete_unbacked` edit (`library:delete-unbacked`) leaves
+  the files out of the backup, which `edit.plan` refuses.
 - **coverart**: finds front covers on MusicBrainz and the Cover Art Archive for `locallibrary art
   fetch`, and track details on MusicBrainz for `locallibrary track fetch` (see
   [Providers](#providers)).
@@ -232,9 +231,10 @@ An account plugin provides one account type (Google, say) and nothing else. It's
 alone, its `contributes.account_types`: how to sign in to the service, how to ask it who
 signed in, and the scopes a plugin may be given, each with the requests it covers. It has no
 code, so locallibrary never starts one: it runs every sign-in from the manifest and keeps the
-tokens itself (see [the decision](adr/0001-account-plugins-are-manifests.md)). Only the ones
-locallibrary ships, in `plugins/accounts/`, may use Local Network's token exchange:
-google-account, mixcloud-account and soundcloud-account do, and archive-account, discogs-account
+tokens itself (see [the decision](adr/0001-account-plugins-are-manifests.md)). An account
+plugin locallibrary ships may use Local Network's token exchange, which signs in only for the
+account types its server lists (one it doesn't ship can't, until plugins install from a reviewed
+registry): google-account, mixcloud-account and soundcloud-account do, and archive-account, discogs-account
 and plyr-account take keys you enter instead (see [the decision](adr/0002-keys-accounts.md)). `locallibrary plugin` lists the account type each adds, and `plugin
 info` its scopes.
 
@@ -276,13 +276,13 @@ back. `account` lists what's waiting as "access to restore".
 `locallibrary plugin access PLUGIN` lists a plugin's access, `--give ACCOUNT` gives it access to
 an account signed in (`--scope NAME` adds a scope it can do without), `--default ACCOUNT` makes an account
 the one it uses for that type, and `--take-away ACCOUNT` takes its access away. When a plugin's
-request fails because its account is signed out or wasn't granted a scope, the error offers to
+request fails because its account is signed out or wasn't given a scope, the error offers to
 sign in again as that account, allowing what's missing. A plugin's destination (and publishing
 a set there) starts only once each type the plugin needs has an account it may use: signed in,
-with every scope it needs, granted by the service, and, when the service doesn't refresh it,
+with every scope it needs, given by the service, and, when the service doesn't refresh it,
 signed in for an hour yet besides how long sending the recording may take. In the terminal, a
 plugin with no access asks which of your accounts it may use, or to sign in to another; one whose
-account is signed out, won't stay signed in or wasn't granted what it needs asks to sign in again;
+account is signed out, won't stay signed in or wasn't given what it needs asks to sign in again;
 one whose access lacks a scope it needs asks to give it. With `--json`, `--yes` or no terminal,
 and in the sidecar, nothing is asked: it fails and says how to resolve it.
 
@@ -294,7 +294,7 @@ typed for each plugin (none leaves it off), and Reset. Signing in with keys ther
 where to get them, each typed unseen, then the account's name when the service doesn't say.
 
 A plugin asks for the scopes it can do without when it needs them. In a terminal, and in the
-player, you're asked whether it may, and why it wants them; when the account wasn't granted them,
+player, you're asked whether it may, and why it wants them; when the account wasn't given them,
 allowing it signs in again in the browser. A no is remembered: it isn't asked again until
 `locallibrary plugin access PLUGIN --give ACCOUNT --scope SCOPE` gives the scope. With `--json`,
 `--yes` or no terminal, in `watch` and in the sidecar, nothing's asked: the plugin fails, saying
@@ -555,9 +555,9 @@ itself and needs no capability to: it only answers what it read.
 A library source is a library a plugin reads from somewhere on this computer (another DJ
 program's collection, such as Traktor's with the interop plugin's `interop:traktor`, or a folder
 of tagged files), which locallibrary builds a drive from as it
-writes rekordbox's collection: `locallibrary collection export DRIVE --from PLUGIN:SOURCE --grant
-FOLDER` (`--grant` again for more folders, the source's options as `--option KEY=VALUE`,
-`--dry-run` to see the plan). The plugin is given only the folders you grant it, for that build,
+writes rekordbox's collection: `locallibrary collection export DRIVE --from PLUGIN:SOURCE --folder
+FOLDER` (`--folder` again for more folders, the source's options as `--option KEY=VALUE`,
+`--dry-run` to see the plan). The plugin is given only the folders you give it, for that build,
 and locallibrary copies only audio files players play that are in them (their links resolved),
 not on the drive itself: it reads each file's length and format itself, hashes it before copying
 it, and checks the copy. What it leaves out (a file elsewhere, one that isn't audio, a cue in a
@@ -730,12 +730,11 @@ account plugin is its manifest alone, given with no program. `LOCALLIBRARY_DEV_P
 same when there's no `--dev-plugin`, several plugins one after another as `PATH` lists folders. It works for every
 command, the player (`locallibrary --dev-plugin ... tui`) and the sidecar (`locallibrary
 --dev-plugin ... rpc`). Nothing is installed, though what you set for it (its settings, its access
-to your accounts) is kept under its id like any plugin's. It's held to the rules for a plugin
-locallibrary doesn't ship: no command of its own (`cli`), so its commands run as `locallibrary ID
-NAME`, no
-`library:delete-unbacked`, no token exchange for its account types, and an id none of
-locallibrary's plugins has, so it can't take their settings or access. Every run warns that it's
-loaded, naming each capability with the manifest's `reason` for it, and one that breaks a rule or clashes with locallibrary's
+to your accounts) is kept under its id like any plugin's. It's held to the same rules as the plugins
+locallibrary ships (see [the decision](adr/0011-third-party-plugins-follow-the-same-rules.md)),
+with an id none of them has, so it can't take their settings or access, and command line places
+(`cli`) none of locallibrary's commands or other plugins take. Every run warns that it's loaded,
+naming each capability with the manifest's `reason` for it, and one that breaks a rule or clashes with locallibrary's
 commands or plugins fails the run, saying why.
 
 `locallibrary plugin try MANIFEST PROGRAM` tries one first, the program given as `--dev-plugin`
@@ -769,7 +768,7 @@ The plugins locallibrary ships are checked when it's built, never as it runs.
 ## Safety
 
 A plugin is refused if it says it's something other than what locallibrary knows it as. It may
-call only the reads its capabilities grant (loclib-plugin's README lists them), naming drives by name or id (never a path), in pages of
+call only the reads its capabilities allow (loclib-plugin's README lists them), naming drives by name or id (never a path), in pages of
 bounded size. Those are the drives known here, and the one a hook under way runs on, a folder
 opened by path too, named as the hook's context names it, until the hook is done. What it gets back, errors too, doesn't say where things are on this computer:
 a drive is said by its name, where the store's copies, a set's or a mix's recording and
@@ -806,7 +805,7 @@ Images and other large answers come back as files in a folder locallibrary makes
 (`plugins/ID/scratch/`), which it reads itself, never past the folder (nor a link, or a file with
 another name) or more than 512 MiB of them, and removes; `store gc` removes those a locallibrary
 that crashed left. A library source names audio files by path, and locallibrary copies a file
-only when it's in a folder you granted for that build, its links resolved (see
+only when it's in a folder you gave it for that build, its links resolved (see
 [Library sources](#library-sources)).
 
 A plugin runs as you and isn't sandboxed. The limits above are locallibrary's own, and your

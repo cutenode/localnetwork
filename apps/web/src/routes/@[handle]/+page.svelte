@@ -8,6 +8,7 @@
 	import ManageLink from '#lib/components/ManageLink.svelte';
 	import PerformerFacts, { performerFacts } from '#lib/components/PerformerFacts.svelte';
 	import ProfileTabs from '#lib/components/ProfileTabs.svelte';
+	import ShareOnBluesky from '#lib/components/ShareOnBluesky.page-only.svelte';
 	import SignInAgain from '#lib/components/SignInAgain.svelte';
 	import { accountLabel, placeLabel, profileHref } from '#lib/format.ts';
 	import { LINK_KINDS, labelFor } from '#lib/taxonomy/options.ts';
@@ -64,7 +65,7 @@
 				{#each performer.genres as genre, index (index)}<li><Tag href="/djs?genres={encodeURIComponent(genre)}">{genre}</Tag></li>{/each}
 			</ul>
 		{/if}
-		<div id="follow" class="flex flex-wrap gap-2 empty:hidden">{#if inquire && !viewer}<a href="/login?next={encodeURIComponent(profileHref(data.account))}" class="btn-primary"><CalendarPlus class="size-4" />Sign in to book</a>{:else if inquire}<a href="/dashboard/bookings/new?performer={encodeURIComponent(data.profile?.uri ?? "")}" class="btn-primary"><CalendarPlus class="size-4" />Send inquiry</a>{/if}{#if visitor && data.profile}<FollowButton follow={null} loginHref={followLogin(null)} />{:else if data.follow}{#await data.follow}<FollowButton follow={undefined} loginHref={followLogin(viewer)} />{:then follow}<FollowButton {follow} loginHref={followLogin(viewer)} />{/await}{/if}{#if viewer && data.saved !== null}<form method="POST" action={data.saved ? '?/unplan' : '?/plan'} use:enhance><button class="btn-secondary">{#if data.saved}<BookmarkCheck class="size-4" />Saved{:else}<Bookmark class="size-4" />Save{/if}</button></form>{/if}{#if !data.role}<ManageLink {viewer} profile={data.account} />{/if}</div>
+		<div id="follow" class="flex flex-wrap gap-2 empty:hidden">{#if inquire && !viewer}<a href="/login?next={encodeURIComponent(profileHref(data.account))}" class="btn-primary"><CalendarPlus class="size-4" />Sign in to book</a>{:else if inquire}<a href="/dashboard/bookings/new?performer={encodeURIComponent(data.profile?.uri ?? "")}" class="btn-primary"><CalendarPlus class="size-4" />Send inquiry</a>{/if}{#if visitor && data.profile}<FollowButton follow={null} loginHref={followLogin(null)} />{:else if data.follow}{#await data.follow}<FollowButton follow={undefined} loginHref={followLogin(viewer)} />{:then follow}<FollowButton {follow} loginHref={followLogin(viewer)} />{/await}{/if}{#if viewer && data.saved !== null}<form method="POST" action={data.saved ? '?/unplan' : '?/plan'} use:enhance><button class="btn-secondary">{#if data.saved}<BookmarkCheck class="size-4" />Saved{:else}<Bookmark class="size-4" />Save{/if}</button></form>{/if}{#if !data.role}<ManageLink {viewer} profile={data.account} />{/if}<ShareOnBluesky meta={data.meta} /></div>
 	</div>
 </div>
 

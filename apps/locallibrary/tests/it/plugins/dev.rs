@@ -119,17 +119,6 @@ fn a_plugin_given_for_the_run_that_cant_run_fails_the_run() {
         assert_eq!((r.code, r.out.as_str()), (1, ""), "{}", r.err);
         (file, r.err)
     };
-    let placed = crate::manifests::edited(&echo_plugin(), |m| m["contributes"]["commands"][0]["cli"] = json!("say"));
-    let (_, err) = fails("placed.json", &placed);
-    let why = "the echo plugin's manifest: contributes.commands[0].cli: only plugins locallibrary ships get a \
-               command of their own: leave cli out, and it runs as `locallibrary echo echo`";
-    assert!(err.contains(why), "{err}");
-    let unbacked = crate::manifests::edited(&echo_plugin(), |m| {
-        let capabilities = m["capabilities"].as_array_mut().unwrap();
-        capabilities.push(json!({ "capability": "library:delete-unbacked", "reason": "Tests." }));
-    });
-    let (_, err) = fails("unbacked.json", &unbacked);
-    assert!(err.contains("capabilities[2]: only plugins locallibrary ships delete without a backup"), "{err}");
     let (file, err) = fails("locallibrary-plugin.toml", "id = \"echo\"\n");
     let json = file.with_file_name("locallibrary-plugin.json");
     assert!(err.contains("is JSON") && err.contains(&json.display().to_string()), "{err}");
@@ -203,11 +192,6 @@ fn plugin_check_says_whether_a_plugin_would_run() {
                      contributes.commands[0].title (\"Say it back\" in the program, \"Answer the params\" in the \
                      manifest): rebuild it after editing the manifest";
     assert_eq!(problems(&manifest, &retitled), json!([otherwise]));
-    let placed = crate::manifests::edited(&echo_plugin(), |m| m["contributes"]["commands"][0]["cli"] = json!("say"));
-    let placed = written(&env, "placed.json", &placed);
-    let why = "the echo plugin's manifest: contributes.commands[0].cli: only plugins locallibrary ships get a \
-               command of their own: leave cli out, and it runs as `locallibrary echo echo`";
-    assert_eq!(problems(&placed, &placed), json!([why]));
     let blank = crate::manifests::edited(&echo_plugin(), |m| m["capabilities"][0]["reason"] = json!(" "));
     let blank = written(&env, "blank.json", &blank);
     assert_eq!(problems(&blank, &blank), json!(["the echo plugin's manifest: capabilities[0].reason: is empty"]));
