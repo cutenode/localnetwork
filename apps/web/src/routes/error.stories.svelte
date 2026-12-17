@@ -6,8 +6,8 @@
 	import { page } from '$app/state';
 
 	/**
-	 * The site's error page, for a page that isn't there, an account that isn't active, and a fault. Only a fault shows a
-	 * reference to report.
+	 * The site's error page, for a page that isn't there, an account that isn't active, a space that can't be read, and a
+	 * fault. Only a fault or a space that can't be read shows a reference to report.
 	 */
 	const { Story } = defineMeta({ title: 'Patterns/Error page', component: ErrorPage, parameters: { layout: 'fullscreen' } });
 
@@ -75,5 +75,40 @@
 		const gutters = page ? Number.parseFloat(getComputedStyle(page).paddingLeft) * 2 : 0;
 
 		await expect(home.getBoundingClientRect().width).toBe((page?.clientWidth ?? 0) - gutters);
+	}}
+/>
+
+<!-- A space read whose host is down, as press kits' private parts are. Its own heading, not the directory's. -->
+<Story
+	name="Space can't be read"
+	beforeEach={at(503, "This space can't be read right now. Try again in a few minutes.", "Can't load this page")}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		await expect(canvas.getByRole('heading', { level: 1, name: "Can't load this page" })).toBeVisible();
+		await expect(canvas.getByText("This space can't be read right now. Try again in a few minutes.")).toBeVisible();
+		await expect(canvas.queryByText('Directory offline')).toBeNull();
+		await expect(canvas.getByText('Reference: req-3f2a')).toBeVisible();
+	}}
+/>
+
+<Story
+	name="Space can't be read, on a phone"
+	globals={phone}
+	beforeEach={at(503, "This space can't be read right now. Try again in a few minutes.", "Can't load this page")}
+	play={async ({ canvasElement }) => {
+		await expect(within(canvasElement).getByRole('heading', { level: 1, name: "Can't load this page" })).toBeVisible();
+		await expect(canvasElement.ownerDocument.documentElement.scrollWidth).toBeLessThanOrEqual(canvasElement.ownerDocument.documentElement.clientWidth);
+	}}
+/>
+
+<!-- A space its authority says was deleted reads as a page that isn't there. -->
+<Story
+	name="Space deleted"
+	beforeEach={at(404, 'This space was deleted.')}
+	play={async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		await expect(canvas.getByRole('heading', { level: 1, name: "We couldn't find that page" })).toBeVisible();
+		await expect(canvas.getByText('This space was deleted.')).toBeVisible();
+		await expect(canvas.queryByText(/Reference/)).toBeNull();
 	}}
 />

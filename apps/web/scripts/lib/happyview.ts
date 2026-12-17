@@ -11,12 +11,13 @@ import { isCidForBytes, parseCid } from '@atproto/lex-data';
 import type { LexiconDoc } from '@atproto/lexicon';
 import { parse } from 'smol-toml';
 import { GenericContainer, type StartedTestContainer, Wait } from 'testcontainers';
+import { getReaperImage } from 'testcontainers/build/reaper/reaper.js';
 import { z } from 'zod';
 import { HAPPYVIEW_PERMISSIONS, HappyViewClient } from '../../src/lib/server/happyview/client.ts';
 import type { SeededRecord } from '../../src/lib/server/testing/happyview.ts';
-import { pullMissingImages } from './docker-pull.ts';
 import { dashboardScripts } from './happyview-dashboard-scripts.ts';
 import { uploadDashboardScripts } from './happyview-deploy.ts';
+import { pullMissingImages } from '../../../../tools/docker/pull.ts';
 import { offlineProject } from './happyview-network-lexicons.ts';
 import { PROJECT } from './happyview-project.ts';
 import { startJetstream } from './jetstream.ts';
@@ -429,12 +430,12 @@ async function listeningPort(container: StartedTestContainer): Promise<number> {
 }
 
 /**
- * Pulls the images HappyView runs in that Docker doesn't have yet. The jobs that start HappyView in CI run it first
- * (`pnpm happyview:pull`).
+ * Pulls the images HappyView and testcontainers' Ryuk run that Docker doesn't have yet, a Docker Hub one from a mirror
+ * first (tools/docker/pull.ts). The jobs that start HappyView in CI run it first (`pnpm happyview:pull`).
  */
 export async function pullImages(): Promise<void> {
 	await checkDocker();
-	await pullMissingImages([IMAGE, POSTGRES_IMAGE]);
+	await pullMissingImages([IMAGE, POSTGRES_IMAGE, getReaperImage()]);
 }
 
 /**

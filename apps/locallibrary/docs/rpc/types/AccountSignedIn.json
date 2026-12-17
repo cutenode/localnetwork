@@ -21,7 +21,7 @@
       "items": {
         "type": "string"
       },
-      "description": "What the service granted, as it names them."
+      "description": "What the service gave, as it names them."
     },
     "expires": {
       "type": [
@@ -70,7 +70,7 @@
       "items": {
         "type": "string"
       },
-      "description": "The scopes (by name) asked for that plugin that the service didn't grant all they ask:\nthose it can do without aren't in its access."
+      "description": "The scopes (by name) asked for that plugin that the service didn't give all they ask:\nthose it can do without aren't in its access."
     },
     "restored": {
       "type": "array",

@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use super::echo;
 use crate::support::{Env, Rpc};
 
-/// The echo manifest these tests register, granted every event, listening for `on`, and with a
+/// The echo manifest these tests register, asking for every event, listening for `on`, and with a
 /// service, `beat`.
 fn listening(on: &[&str]) -> String {
     let asking = crate::manifests::asking_also(&echo(), &["events:drives", "events:jobs", "events:plans"]);

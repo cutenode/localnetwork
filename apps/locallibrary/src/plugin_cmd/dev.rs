@@ -27,7 +27,7 @@ struct Checked {
     id: Option<String>,
     version: Option<String>,
     /// What it asks to be able to do, and why it says it needs to.
-    capabilities: Vec<plugins::Granted>,
+    capabilities: Vec<plugins::CapabilityInfo>,
     /// The account types it asks for, with the scopes and why.
     accounts: Vec<AccountNeed>,
     /// How often it may ask each server, and whose rule that is.
@@ -79,7 +79,7 @@ pub fn check(manifest: &Path, program: Vec<OsString>, out: Output) -> Result<Exi
     let mut checked = Checked {
         id: Some(m.id.clone()),
         version: Some(m.version.clone()),
-        capabilities: plugins::Granted::all(&m),
+        capabilities: plugins::CapabilityInfo::all(&m),
         accounts: m.accounts.clone(),
         net: m.net.clone(),
         features: Vec::new(),

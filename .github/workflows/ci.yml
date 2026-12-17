@@ -337,6 +337,8 @@ jobs:
               - 'benchmarks/budgets/web.json'
               # scripts/fuzz.ts builds its table with it.
               - 'tools/fuzz/compare.ts'
+              # The scripts that pull HappyView's and the stories' images pull with it.
+              - 'tools/docker/pull.ts'
               - 'packages/tokens/**'
               - 'package.json'
               - 'pnpm-lock.yaml'

@@ -116,7 +116,7 @@ fn publish_flow(
             render_plan(&p, what, &show);
         }
         if p.missing_scope.is_some() {
-            bail!("{} didn't allow publishing (it wasn't granted when you signed in)", signed_in.name());
+            bail!("{} didn't allow publishing (it wasn't allowed when you signed in)", signed_in.name());
         }
         if p.noop {
             return Ok(unchanged(out, &p, what));
@@ -536,7 +536,7 @@ fn unpublish_flow(
             render_unpublish(&p, what, &show);
         }
         if p.missing_scope.is_some() {
-            bail!("{} didn't allow taking it down (it wasn't granted when you signed in)", signed_in.name());
+            bail!("{} didn't allow taking it down (it wasn't allowed when you signed in)", signed_in.name());
         }
     }
     if let Some(o) = out.decide(false, "Take it down?") {
@@ -808,7 +808,7 @@ pub fn set_upload(
             render_upload(&p);
         }
         if p.missing_scope.is_some() {
-            bail!("{} didn't allow publishing (it wasn't granted when you signed in)", signed_in.name());
+            bail!("{} didn't allow publishing (it wasn't allowed when you signed in)", signed_in.name());
         }
     }
     // The upload's heading named the account: the question, on stderr, doesn't.
