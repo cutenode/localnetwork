@@ -20,13 +20,19 @@ use serde_json::{Value, json};
 
 pub const SAMPLES: &str = "/Contents/rekordbox/GROOVE CIRCUIT FACTORY SAMPLES";
 
-/// What the demos plugin's `clean` plans on the drive at `root`, as the host plans it.
+/// What the demos plugin's `clean` plans on the drive at `root`, as the host plans it, the user
+/// having agreed to `library:delete-without-undo-copy`.
 pub fn clean_plan(root: &Path) -> EditPlan {
     try_clean_plan(root).unwrap()
 }
 
 /// [`clean_plan`], or why the plugin or the host couldn't plan it.
 pub fn try_clean_plan(root: &Path) -> Result<EditPlan, String> {
+    clean_plan_agreed(root, true)
+}
+
+/// [`try_clean_plan`], with `library:delete-without-undo-copy` agreed to or not.
+fn clean_plan_agreed(root: &Path, agreed: bool) -> Result<EditPlan, String> {
     let (plugin_in, to_plugin) = std::io::pipe().unwrap();
     let (from_plugin, plugin_out) = std::io::pipe().unwrap();
     let served = std::thread::spawn(move || locallibrary_plugin_demos::serve(plugin_in, plugin_out));
@@ -40,7 +46,8 @@ pub fn try_clean_plan(root: &Path) -> Result<EditPlan, String> {
     });
     let hello = json!({ "protocol": PROTOCOL_VERSION, "host": { "name": "locallibrary", "version": "0.1.0" } });
     host.request::<_, Value>(method::HELLO, &hello).unwrap();
-    let op = json!({ "operation": "clean", "context": { "drive": common::path(root) } });
+    let agreed: Vec<&str> = if agreed { vec!["library:delete-without-undo-copy"] } else { Vec::new() };
+    let op = json!({ "operation": "clean", "context": { "drive": common::path(root), "agreed": agreed } });
     let plan: Result<OpPlan, RpcError> = host.request(method::PLAN_OP, &op);
     host.close();
     served.join().unwrap();
@@ -217,6 +224,21 @@ fn a_clean_backs_up_only_the_databases() {
     assert!(!held.iter().any(|f| f.contains("GROOVE") || f.contains("P0AA")), "{held:?}");
 }
 
+/// Until the user agrees to `library:delete-without-undo-copy`, a clean deletes the demo tracks
+/// as any delete does: its undo copy keeps their files, and undoing brings them back.
+#[test]
+fn a_clean_keeps_the_files_in_its_undo_copy_until_the_user_agrees() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = drive_with_sample(dir.path());
+    let plan = clean_plan_agreed(&root, false).unwrap();
+    assert_eq!(plan.files.len(), 3, "audio, .DAT and .EXT: {:?}", plan.files);
+    assert!(plan.unbacked.is_empty(), "{:?}", plan.unbacked);
+    let report = edit::apply(&plan, &mut Device::open_export(&root).unwrap(), &Ctx::silent()).unwrap();
+    let mut d = Device::open_export(&root).unwrap();
+    backup::restore(&mut d, report.backup.as_deref(), false).unwrap();
+    assert!(d.path(&paths::key(&format!("{SAMPLES}/House1.wav"))).is_file(), "undo brought the file back");
+}
+
 /// A sample too big for the drive to copy doesn't stop a clean: its plan counts only the
 /// databases. The same tracks deleted the usual way are backed up, so that plan doesn't fit.
 #[test]
@@ -298,7 +320,7 @@ fn edit_plan_refuses_delete_unbacked() {
         options: EditOptions::default(),
     };
     let before = common::Before::take(&root);
-    let said = "delete_unbacked is only for plugins with the library:delete-unbacked capability";
+    let said = "delete_unbacked is only for plugins with the library:delete-without-undo-copy capability";
     let planned = api::edit_plan(&req, &Ctx::silent()).map(drop).unwrap_err();
     assert!(planned.to_string().contains(said), "{planned}");
     let applied = api::edit_apply(&req, &Ctx::silent()).map(drop).unwrap_err();

@@ -15,8 +15,9 @@
 			// package: tools/verify/release-cli.ts runs it from the PATH, as CI installs it. go is the Go
 			// toolchain, which `lexicons:goat` runs goat with.
 			"ignoreBinaries": ["fuzz", "playwright", "tsx", "valgrind", "cc", "dist", "go"],
-			// tools/verify/steps.json runs it, which knip doesn't read.
-			"entry": ["tools/verify/release-cli.ts"],
+			// tools/verify/steps.json runs the first and the pull-image action (.github/actions) the second,
+			// and knip reads neither.
+			"entry": ["tools/verify/release-cli.ts", "tools/docker/cli.ts"],
 			// tools/policy/inputs.ts runs it from node_modules/.bin, which knip doesn't follow.
 			"ignoreDependencies": ["@lavamoat/harden"],
 			// The repo's own tooling: nothing here ships.

@@ -17,5 +17,5 @@
     "name",
     "title"
   ],
-  "description": "Read with `library/read`, a page at a time, for the host to build a drive from. It's given the\nfolders the user grants it, which takes `fs:read`."
+  "description": "Read with `library/read`, a page at a time, for the host to build a drive from. It's given the\nfolders the user chooses for it, which takes `fs:read`."
 }

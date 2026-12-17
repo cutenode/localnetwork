@@ -1,7 +1,7 @@
-//! Sign-in tokens taken out of the settings files a backup carries, when the user asks
-//! (`credentials = "strip"`). `rekordbox3.settings` holds rekordbox's and Dropbox's tokens as
-//! plain values and `activations.xml` the AlphaTheta account; each element holding them is cut out
-//! where the parser found it, so every other byte of the file stays as rekordbox wrote it.
+//! Sign-in tokens taken out of the settings files a backup carries, unless the user agreed to
+//! `collection:sign-in`. `rekordbox3.settings` holds rekordbox's and Dropbox's tokens as plain
+//! values and `activations.xml` the AlphaTheta account; each element holding them is cut out where
+//! the parser found it, so every other byte of the file stays as rekordbox wrote it.
 
 use quick_xml::XmlVersion;
 use quick_xml::events::{BytesStart, Event};

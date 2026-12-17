@@ -1,3 +1,4 @@
+import { XRPCError } from '@atproto/api';
 import { type AccountStatus, AccountStatuses } from '../atproto/account-status';
 import type { JsonRecord } from '../atproto/repo-client';
 import { parseSpaceUri, rootSpaces } from '../atproto/spaces';
@@ -49,6 +50,7 @@ import { StaffService } from '../services/staff';
 import { SupportService } from '../services/supports';
 import { TracklistService } from '../services/tracklists';
 import { VerificationService } from '../services/verifications';
+import { SpaceUnavailableError } from '../sync/space-reader';
 import type { SpaceKind } from '#lib/capabilities.ts';
 import { COLLECTION } from '#lib/nsid.ts';
 import type { Viewer } from '#lib/types.ts';
@@ -111,11 +113,16 @@ export async function createTestServices(
 		freshMs: 0
 	});
 
-	/** The root reads a space only once it's a member, as the space host checks its credential. */
+	/**
+	 * The root reads a space only once it's a member, as the space host checks its credential, and only while its host
+	 * is up.
+	 */
 	const assertRootReads = (space: string) => {
 		const member = parseSpaceUri(space)?.authority === ROOT || net.spaces.get(space)?.members.get(ROOT)?.read;
 
 		if (!member) throw new Error(`the root is not a member of ${space}`);
+
+		if (net.spacesDown.has(space)) throw new SpaceUnavailableError(space, new XRPCError(502, 'UpstreamFailure'));
 	};
 
 	const core: Core = {
@@ -247,6 +254,7 @@ export async function createTestServices(
 		parties,
 		profiles,
 		points,
+		indexedRepo,
 		PUBLIC_URL
 	);
 

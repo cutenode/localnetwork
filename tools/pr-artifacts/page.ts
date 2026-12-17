@@ -1,0 +1,138 @@
+// The HTML pages .github/workflows/pr-artifacts.yml publishes on a pull request, built from a run's
+// downloaded artifacts, one folder each. GitHub shows an embedded_html artifact without scripts or
+// network, so the images go in as data URIs, and every name from the run is escaped.
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
+import { escapeUTF8 as escape } from 'entities/escape';
+import type { Kind, Run } from './plan.ts';
+
+interface Image {
+	label: string;
+	file: string;
+}
+
+interface Story {
+	title: string;
+	note: string;
+	images: Image[];
+}
+
+/** How many characters of data URIs a page holds; the stories past it are listed without their images. */
+export const BUDGET = 5_000_000;
+
+/** Every file under `dir`, as paths from it inside its artifact's folder, each with its path on disk. */
+const files = (dir: string) =>
+	readdirSync(dir, { recursive: true, withFileTypes: true })
+		.filter((entry) => entry.isFile())
+		.map((entry) => {
+			const file = join(entry.parentPath, entry.name);
+
+			return { file, path: relative(dir, file).split(sep).slice(1).join('/') };
+		});
+
+/** A story's images, keyed by their role, in the order `labels` gives the roles. */
+const stories = (
+	shots: { title: string; role: string; file: string }[],
+	labels: Record<string, string>,
+	note: (roles: Map<string, string>) => string
+): Story[] => {
+	const byTitle = new Map<string, Map<string, string>>();
+
+	for (const { title, role, file } of shots) byTitle.set(title, (byTitle.get(title) ?? new Map()).set(role, file));
+
+	return [...byTitle].map(([title, roles]) => ({
+		title,
+		note: note(roles),
+		images: Object.entries(labels).flatMap(([role, label]) => {
+			const file = roles.get(role);
+
+			return file === undefined ? [] : [{ label, file }];
+		})
+	}));
+};
+
+/** The story-screenshots action's files: `<stories file>/<story>-<role>-<project>.png`, the role as Vitest names it. */
+const SHOT = /^(?<story>.+)-(?<role>expected|actual|diff|reference)-(?<project>[^/]+)\.png$/;
+
+const failures = (dir: string) =>
+	stories(
+		files(dir).flatMap(({ file, path }) => {
+			const match = SHOT.exec(path)?.groups;
+
+			return match === undefined ? [] : [{ title: `${match.story} (${match.project})`, role: match.role, file }];
+		}),
+		{ expected: 'Saved', actual: 'Drawn', reference: 'Drawn', diff: 'Difference' },
+		(roles) => (roles.has('reference') ? 'has no saved screenshot' : "doesn't match its saved screenshot")
+	);
+
+/** redraws.ts's files: `before/<path>` as the branch saved it and `after/<path>` as drawn. */
+const redraws = (dir: string) =>
+	stories(
+		files(dir).flatMap(({ file, path }) => {
+			const [role, ...rest] = path.split('/');
+
+			const title = rest
+				.join('/')
+				.replace('/__screenshots__/', '/')
+				.replace(/\.png$/, '');
+
+			return role === 'before' || role === 'after' ? [{ title, role, file }] : [];
+		}),
+		{ before: 'Before', after: 'After' },
+		(roles) => (roles.size === 2 ? 'changed' : roles.has('before') ? 'is gone' : 'is new')
+	);
+
+const plural = (count: number) => (count === 1 ? '1 story' : `${count} stories`);
+
+const STYLE = `:root { color-scheme: light dark; --fg: #1b1f1d; --muted: #5d6662; --line: #d5dbd8; --bg: #fff; --check: #e6e9e7; }
+@media (prefers-color-scheme: dark) { :root { --fg: #e8eeeb; --muted: #9aa6a1; --line: #2a332f; --bg: #121614; --check: #1d2421; } }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 system-ui, sans-serif; }
+main { padding: 16px; display: grid; gap: 20px; }
+h1 { font-size: 1.4rem; margin: 0; } h2 { font-size: 1rem; margin: 0; overflow-wrap: anywhere; }
+p { margin: 0; color: var(--muted); }
+section { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
+.row { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; align-items: start; }
+figure { margin: 0; display: grid; gap: 4px; }
+figcaption { color: var(--muted); font-size: 0.8rem; }
+img { max-width: 100%; border: 1px solid var(--line); background: repeating-conic-gradient(var(--check) 0 25%, transparent 0 50%) 0 0 / 16px 16px; }`;
+
+/** One story's section, with its images while `budget` has room for them. */
+const section = ({ title, note, images }: Story, budget: { left: number }) => {
+	const uris = images.map(({ file }) => `data:image/png;base64,${readFileSync(file).toString('base64')}`);
+	const size = uris.reduce((sum, uri) => sum + uri.length, 0);
+	const fits = size <= budget.left;
+
+	if (fits) budget.left -= size;
+
+	const figures = fits
+		? `<div class="row">${images
+				.map(
+					({ label }, index) =>
+						`<figure><img src="${uris[index]}" alt="${escape(`${title}, ${label.toLowerCase()}`)}"><figcaption>${label}</figcaption></figure>`
+				)
+				.join('')}</div>`
+		: `<p>Too big to show here with the rest; it's in the run's artifact.</p>`;
+
+	return `<section><h2>${escape(title)}</h2><p>${escape(note)}</p>${figures}</section>`;
+};
+
+/** The page for `kind` from the artifacts downloaded to `dir`, or undefined when they hold no story. */
+export const page = (kind: Kind, dir: string, run: Run, budget = BUDGET): string | undefined => {
+	const found = (kind.page === 'screenshots' ? failures(dir) : redraws(dir)).toSorted((a, b) =>
+		a.title.localeCompare(b.title)
+	);
+
+	if (found.length === 0) return undefined;
+
+	const link = `<a href="${escape(run.html_url)}">${kind.page === 'screenshots' ? "CI's run" : 'the redraw'}</a>`;
+	const commit = `<code>${escape(run.head_sha.slice(0, 9))}</code>`;
+
+	const intro =
+		kind.page === 'screenshots'
+			? `${plural(found.length)} didn't match the saved screenshots in ${link} on ${commit}. If that's meant, draw them again with web-screenshots.yml and commit them with <code>pnpm -C apps/web screenshots:pull</code>.`
+			: `${plural(found.length)} drew differently from the branch's saved screenshots in ${link} on ${commit}. <code>pnpm -C apps/web screenshots:pull ${run.id}</code> commits them.`;
+
+	const left = { left: budget };
+
+	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${kind.name}</title><style>${STYLE}</style></head><body><main><h1>${kind.name}</h1><p>${intro}</p>${found.map((story) => section(story, left)).join('')}</main></body></html>\n`;
+};

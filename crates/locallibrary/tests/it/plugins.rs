@@ -396,6 +396,38 @@ fn plugins_are_hosted_by_the_rules_for_whoever_made_them() {
     PluginSpec::built_in(&text(&set(manifests::echo(), "/name", json!(""))), launch_nothing()).unwrap();
 }
 
+/// A plugin naming a `flag` is left out while a fresh flags cache in the store says it's off,
+/// saying why, and runs once it says it's on; one naming a `kill_switch` the other way round. The
+/// flags are checked when a command first reaches the plugin.
+#[cfg(feature = "account")]
+#[test]
+fn a_plugin_is_left_out_while_its_flags_say_so() {
+    let key = "youtubeDestination";
+    let held = "the echo plugin isn't available yet (its flag youtubeDestination is off)";
+    let paused = "the echo plugin is paused for now (its kill switch youtubeDestination is on)";
+    for (which, on, refused) in [
+        ("flag", false, Some(held)),
+        ("flag", true, None),
+        ("kill_switch", true, Some(paused)),
+        ("kill_switch", false, None),
+    ] {
+        let manifest = text(&set(echo(), &format!("/{which}"), json!(key)));
+        let f = Fixture::new(|dir| vec![spec(dir, &manifest, &[])], Options::default());
+        let flags = json!([{ "key": key, "enabled": true, "signedOut": on, "everyone": on, "percentage": 0, "targeted": false }]);
+        let now = chrono::Utc::now();
+        let cache = json!({ "did": null, "fetched_at": now, "last_attempt_at": null, "flags": flags });
+        std::fs::write(f.store.root().join("flags.json"), cache.to_string()).unwrap();
+        match (f.echo_params(json!({ "n": 1 })), refused) {
+            (Ok(answer), None) => assert_eq!(answer, json!({ "n": 1 }), "{which} {on}"),
+            (Err(e), Some(why)) => {
+                assert!(e.to_string().contains(why), "{which} {on}: {e}");
+                assert!(!f.plugins.is_running("echo"), "{which} {on}: it was started");
+            }
+            (got, _) => panic!("{which} {on}: {got:?}"),
+        }
+    }
+}
+
 #[test]
 fn an_operation_has_a_place_on_the_command_line() {
     let dir = tempfile::tempdir().unwrap();

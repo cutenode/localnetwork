@@ -1,8 +1,9 @@
 name: Web story screenshots
 
 # Draws every story's screenshots (apps/web/src/**/__screenshots__, .storybook/screens.setup.ts) on Linux in the
-# pinned browser that web-ci.yml compares them in, and uploads them as the run's story-screenshots artifact. After a
-# change to how stories look, run it on the branch, then put its screenshots in place and commit them:
+# pinned browser that web-ci.yml compares them in, and uploads them as the run's story-screenshots artifact, with the
+# ones that changed as story-redraws. After a change to how stories look, run it on the branch, then put its
+# screenshots in place and commit them:
 #
 #   gh workflow run web-screenshots.yml --ref <branch>
 #   pnpm -C apps/web screenshots:pull <run id>
@@ -89,6 +90,15 @@ jobs:
           name: story-screenshots
           path: ${{ runner.temp }}/screenshots.tar
           if-no-files-found: error
+          retention-days: 14
+      # The ones that differ from the branch's saved screenshots, before and after, which pr-artifacts.yml shows on
+      # the branch's pull request before anyone pulls them.
+      - run: node ../../tools/pr-artifacts/cli.ts redraws . "$RUNNER_TEMP/story-redraws"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: story-redraws
+          path: ${{ runner.temp }}/story-redraws/
+          if-no-files-found: ignore
           retention-days: 14
       - name: How to use them
         run: |

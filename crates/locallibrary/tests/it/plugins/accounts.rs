@@ -270,7 +270,7 @@ fn prop_a_sign_in_that_cant_be_read_is_signed_in_again_or_out(tc: TestCase) {
 /// A token goes only where its account type says (the `Authorization` header, after `Bearer`), and
 /// never on to another origin a redirect leads to, even one a scope of the access covers; a request
 /// naming it anywhere else, or naming a type the plugin doesn't ask for, is refused before anything
-/// is sent, and a server it isn't granted gets nothing.
+/// is sent, and a server it isn't allowed gets nothing.
 #[test]
 fn an_account_goes_only_where_its_type_says_and_never_to_another_origin() {
     let elsewhere = Server::new(|_, got| ok(got.headers.get("authorization").cloned().unwrap_or_default()));
@@ -837,7 +837,7 @@ enum Refusing {
 /// For a plugin's request with an account's token, a server refusing it (once, then the token
 /// refreshed with `error="invalid_token"`, or saying it lacks a scope) as the store is damaged
 /// fails as the service's failure where refreshing it, signing it out or forgetting what it was
-/// granted can't be done; and the refusal is passed on, signing the account out, unless it's no
+/// given can't be done; and the refusal is passed on, signing the account out, unless it's no
 /// longer kept or another host signed it in again since.
 #[hegel::test(test_cases = 2)]
 fn prop_a_store_damaged_as_a_service_refuses_a_token_says_so(tc: TestCase) {

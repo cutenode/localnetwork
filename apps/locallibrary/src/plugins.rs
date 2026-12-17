@@ -714,22 +714,31 @@ pub fn shown_fields(
 
 /// A capability a plugin asks for, what it lets the plugin do, and why the plugin says it needs it.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
-pub struct Granted {
+pub struct CapabilityInfo {
     pub capability: Capability,
     /// In plain words.
     pub means: String,
     /// The plugin's own words, from its manifest.
     pub reason: String,
+    /// It's off until the user agrees to it on its own, with `capabilities.<name>` among the
+    /// plugin's settings, apart from the rest.
+    pub agreed_apart: bool,
 }
 
-impl Granted {
-    pub fn all(m: &Manifest) -> Vec<Granted> {
-        let info = |n: &CapabilityNeed| Granted {
+impl CapabilityInfo {
+    pub fn all(m: &Manifest) -> Vec<CapabilityInfo> {
+        let info = |n: &CapabilityNeed| CapabilityInfo {
             capability: n.capability.clone(),
             means: means(&n.capability),
             reason: n.reason.clone(),
+            agreed_apart: n.capability.agreed_apart(),
         };
         m.capabilities.needs().iter().map(info).collect()
+    }
+
+    /// How a listing says what follows: what it may do, or may once the user agrees.
+    pub fn may(&self) -> &'static str {
+        if self.agreed_apart { "may once you agree" } else { "may" }
     }
 }
 
@@ -761,11 +770,16 @@ fn means(c: &Capability) -> String {
         Capability::AccountStatus => "see whether you're signed in to your Atmosphere account",
         Capability::CollectionRead => "read rekordbox's collection on this computer",
         Capability::CollectionFiles => {
-            "read your rekordbox library's files here, including its rekordbox and Dropbox sign-in tokens"
+            "read rekordbox's own files and your tracks' audio here, including its settings, which hold your \
+             rekordbox and Dropbox sign-in tokens"
+        }
+        Capability::CollectionSignIn => {
+            "copy rekordbox's database with its sign-in tokens, a copy that can sign in to rekordbox's cloud and \
+             Dropbox as you"
         }
         Capability::LibraryPlan => "plan changes to playlists and tracks, which you confirm",
-        Capability::LibraryDeleteUnbacked => {
-            "remove tracks rekordbox's next export puts back, without backing up their files"
+        Capability::LibraryDeleteWithoutUndoCopy => {
+            "remove tracks rekordbox's next export puts back, without an undo copy of their files"
         }
         Capability::LibraryDelete => "plan removing tracks, playlists and their entries, which you confirm",
         Capability::TagsPlan => "plan My Tag changes, which you confirm",
@@ -775,7 +789,7 @@ fn means(c: &Capability) -> String {
         Capability::EventsDrives => "hear of drives plugged in, unplugged, changed and saved into the store",
         Capability::EventsJobs => "hear of the sidecar's requests finishing",
         Capability::EventsPlans => "hear of changes applied, and what they were",
-        Capability::FsRead => "read audio files in folders you grant it, to build a drive from",
+        Capability::FsRead => "read audio files in folders you choose, to build a drive from",
         Capability::Net(host) => {
             return match host.strip_prefix("*.") {
                 Some(domain) => format!("talk to any server under {domain}"),
@@ -795,7 +809,7 @@ pub struct Listed {
     pub id: String,
     pub name: String,
     pub version: String,
-    pub capabilities: Vec<Granted>,
+    pub capabilities: Vec<CapabilityInfo>,
     /// The account types it asks for (`accounts`).
     pub accounts: Vec<String>,
     /// What it adds: its account types by type, its commands, destinations, operations, panels,
@@ -821,16 +835,19 @@ pub struct Listed {
     /// Why it's left out, if it is: what it clashes with. Then nothing it adds can be used. Only
     /// the sidecar lists these: the command line says why as it starts.
     pub left_out: Option<String>,
+    /// Why its flags hold it back, as the flags cache last knew (never asked for this): it's
+    /// checked when a command first reaches it.
+    pub held_back: Option<String>,
 }
 
 impl Listed {
-    pub fn of(m: &Manifest, plugins: &Plugins) -> Listed {
+    pub fn of(m: &Manifest, plugins: &Plugins, store: Option<&locallibrary::Store>) -> Listed {
         let c = &m.contributes;
         Listed {
             id: m.id.clone(),
             name: m.name.clone(),
             version: m.version.clone(),
-            capabilities: Granted::all(m),
+            capabilities: CapabilityInfo::all(m),
             accounts: m.accounts.iter().map(|x| x.name.clone()).collect(),
             account_types: c.account_types.iter().map(|x| x.name.clone()).collect(),
             commands: c.commands.iter().map(|x| x.name.clone()).collect(),
@@ -849,6 +866,7 @@ impl Listed {
             settings: c.settings.iter().map(|x| x.key.clone()).collect(),
             running: plugins.is_running(&m.id),
             left_out: None,
+            held_back: plugins.held_back_as_known(&m.id, store).ok().flatten(),
         }
     }
 }
@@ -859,7 +877,7 @@ impl Listed {
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct Described {
     pub manifest: Manifest,
-    pub capabilities: Vec<Granted>,
+    pub capabilities: Vec<CapabilityInfo>,
     pub settings: IndexMap<String, Value>,
     #[serde(flatten)]
     pub secrets: Secrets,
@@ -876,7 +894,7 @@ impl Described {
         let accesses = store.map(|s| plugins.accesses(s, Some(plugin), None)).transpose()?.unwrap_or_default();
         Ok(Described {
             manifest: manifest.clone(),
-            capabilities: Granted::all(manifest),
+            capabilities: CapabilityInfo::all(manifest),
             settings: plugins.settings(plugin, store)?,
             secrets,
             accesses,

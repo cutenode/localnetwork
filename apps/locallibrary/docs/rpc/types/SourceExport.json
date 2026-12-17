@@ -13,12 +13,12 @@
       "description": "As the source's `options` schema says.",
       "default": null
     },
-    "grants": {
+    "folders": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "description": "The folders the plugin may read files in, absolute: granted for this read alone, and only\naudio files in them are copied."
+      "description": "The folders the plugin may read files in, absolute: chosen for this read alone, and only\naudio files in them are copied."
     },
     "drive": {
       "type": "string",
@@ -63,7 +63,7 @@
   "required": [
     "plugin",
     "source",
-    "grants",
+    "folders",
     "drive"
   ],
   "description": "Building a drive from a plugin's library source."

@@ -1498,7 +1498,7 @@ fn chosen(app: &mut App, act: Act, columns: &[FieldName], drive: Option<&Plugged
             assert_eq!((title, fields[0].as_str()), (i.title.clone(), READ_FROM));
             press(app, "\u{1b}");
         }
-        // The folders to grant, whether to replace, then the source's options.
+        // The folders to choose, whether to replace, then the source's options.
         Act::Source(p, s) => {
             let m = crate::plugins::host().unwrap().manifest(p).unwrap();
             let s = m.contributes.sources.iter().find(|x| x.name == s).unwrap();
@@ -1507,11 +1507,13 @@ fn chosen(app: &mut App, act: Act, columns: &[FieldName], drive: Option<&Plugged
             assert_eq!(form_open(app), (s.title.clone(), fields));
             press(app, "\u{1b}");
         }
-        // Its settings, then its services' switches.
+        // Its settings, then its services' switches and the capabilities it asks to be agreed to on
+        // their own.
         Act::PluginSettings(p) => {
             let m = crate::plugins::host().unwrap().manifest(p).unwrap();
             let c = &m.contributes;
-            let services = c.services.iter().map(|s| format!("services.{}", s.name));
+            let agreed = m.capabilities.iter().filter(|c| c.agreed_apart()).map(|c| format!("capabilities.{c}"));
+            let services = c.services.iter().map(|s| format!("services.{}", s.name)).chain(agreed);
             let keys: Vec<String> = c.settings.iter().map(|s| s.key.clone()).chain(services).collect();
             assert_eq!(form_open(app), (format!("{} settings", m.name), keys));
             press(app, "\u{1b}");
@@ -2098,7 +2100,7 @@ fn prop_an_operation_is_planned_applied_and_taken_back(tc: TestCase) {
 }
 
 /// Building a drive from a library source, chosen from the palette on a plugged-in drive, asks
-/// for the folders to grant, whether to replace its library, and the source's options: the
+/// for the folders to choose, whether to replace its library, and the source's options: the
 /// tracklist plugin's rekordbox XML file.
 #[test]
 fn a_library_source_asks_for_its_folders_and_options() {

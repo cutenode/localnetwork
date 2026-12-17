@@ -149,6 +149,11 @@ pub struct Context {
     /// those only go into `net/fetch` requests, filled in by the host.
     #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
     pub settings: IndexMap<String, Value>,
+    /// The capabilities agreed to on their own ([`crate::Capability::agreed_apart`]) the user has
+    /// agreed to, of those its manifest asks for: a call needing one of the others fails, so a
+    /// plugin can do without it instead (a backup without sign-in tokens, say).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub agreed: Vec<crate::Capability>,
     /// A folder for this request alone (feature `blobs`), absolute and empty: files the answer
     /// refers to go here (see [`Blob`]). The host removes it once it has read them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -294,7 +299,7 @@ pub struct Partial {
 }
 
 /// `net/fetch`: an HTTP request the host makes for the plugin, to a host its `net:<host>`
-/// capabilities grant (https only, redirects checked hop by hop), as `locallibrary/<version>`.
+/// capabilities allow (https only, redirects checked hop by hop), as `locallibrary/<version>`.
 /// `{secret:<key>}` in a header's value, a query value, `body` or a `multipart` part's value
 /// stands for the plugin's secret setting `key`, and `{account:<type>}` as the whole value of the
 /// `Authorization` header, or of the query parameter the account type names, for the account of

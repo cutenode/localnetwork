@@ -68,20 +68,20 @@ Source: [`src/lib/server/atproto/credentials.ts`](../../src/lib/server/atproto/c
 
 ## Reads outside the sync
 
-What the app reads from a space directly, without going through the local copy. The space reader stores nothing it reads. A host that's down, refuses, or fails a MAC check fails the read with `SpaceUnavailableError` (503), never an empty list. A space its authority says is deleted or not there fails with `SpaceNotFoundError` (404). No page lists through it yet.
+What the app reads from a space directly, without going through the local copy. The space reader stores nothing it reads. A host that's down, refuses, or fails a MAC check fails the read with `SpaceUnavailableError` (503), never an empty list. A space its authority says is deleted or not there fails with `SpaceNotFoundError` (404). A party's events, and the approvals in a venue's space that confirm them, are read through it, and only the root's records count. A venue's waiting list and the calendar copy upkeep read every party's events, one read per party. The public calendar and venue pages find what's listed from the root's calendar copies through HappyView, then read each of those events.
 
 ```mermaid
 flowchart LR
   Reads["Direct space reads"]
-  Reads -- "a press kit's private part" --> R1["Space reader: getRecord with the root's<br/>space credential, checked against its MAC"]
-  Reads -- "a collection's records" --> R6["Space reader: listWriters, then each<br/>writer's getRepo, checked as the syncer checks it.<br/>Writers whose account is down are left out"]
+  Reads -- "a press kit's private part,<br/>one of a party's events" --> R1["Space reader: getRecord with the root's<br/>space credential, checked against its MAC"]
+  Reads -- "a party's events, and the<br/>approvals in a venue's space" --> R6["Space reader: listWriters, then each<br/>writer's getRepo, checked as the syncer checks it.<br/>Writers whose account is down are left out"]
   Reads -- "private and draft photos" --> R2["getBlob with the root's<br/>space credential"]
   Reads -- "the root's own records: grants,<br/>people, opening records" --> R3["Root session: listSpaceRecords,<br/>getSpaceRecord"]
   Reads -- "who's in a space" --> R4["Root session: listMembers"]
   Reads -- "planners" --> R5["The person's OAuth session"]
 ```
 
-Source: [`src/lib/server/app.ts`](../../src/lib/server/app.ts), [`src/lib/server/atproto/credentials.ts`](../../src/lib/server/atproto/credentials.ts), [`src/lib/server/sync/space-reader.ts`](../../src/lib/server/sync/space-reader.ts), [`src/lib/server/sync/repo-archive.ts`](../../src/lib/server/sync/repo-archive.ts), [`src/lib/server/services/epk.ts`](../../src/lib/server/services/epk.ts), [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts), [`src/lib/server/services/manager-spaces.ts`](../../src/lib/server/services/manager-spaces.ts), [`src/lib/server/services/planner.ts`](../../src/lib/server/services/planner.ts)
+Source: [`src/lib/server/app.ts`](../../src/lib/server/app.ts), [`src/lib/server/atproto/credentials.ts`](../../src/lib/server/atproto/credentials.ts), [`src/lib/server/sync/space-reader.ts`](../../src/lib/server/sync/space-reader.ts), [`src/lib/server/sync/repo-archive.ts`](../../src/lib/server/sync/repo-archive.ts), [`src/lib/server/services/epk.ts`](../../src/lib/server/services/epk.ts), [`src/lib/server/services/events.ts`](../../src/lib/server/services/events.ts), [`src/lib/server/services/requests.ts`](../../src/lib/server/services/requests.ts), [`src/lib/server/services/manager-spaces.ts`](../../src/lib/server/services/manager-spaces.ts), [`src/lib/server/services/planner.ts`](../../src/lib/server/services/planner.ts)
 
 ## Space sync pass
 
@@ -178,7 +178,7 @@ flowchart LR
   Sync -- "epk.request, and epk.grant<br/>from the authority only" --> A7["epk_request, epk_grant"]
   Sync -- "epk.decision in a request space,<br/>root only" --> A11["the request's answer,<br/>its row if it has none"]
   Sync -- "epk.draft in a backstage" --> A8["epk_draft"]
-  Sync -- "people.*, listing.status,<br/>performer, venue,<br/>venue.approval, party, event,<br/>root only" --> A9["shared space tables,<br/>performer, venue or party,<br/>then its listing"]
+  Sync -- "people.*, listing.status,<br/>performer, venue, party,<br/>root only" --> A9["shared space tables,<br/>performer, venue or party,<br/>then its listing"]
   Sync -- "staff.flag, staff.group,<br/>root only" --> A10["feature_flag, flag_group"]
 ```
 

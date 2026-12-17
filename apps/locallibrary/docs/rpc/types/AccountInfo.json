@@ -24,7 +24,7 @@
       "items": {
         "type": "string"
       },
-      "description": "What was granted."
+      "description": "What was given."
     },
     "signed_in_at": {
       "type": "string",
