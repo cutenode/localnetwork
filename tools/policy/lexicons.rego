@@ -9,7 +9,33 @@ documents := lib.paths("lexicons/**/*.json") - {"lexicons/network.json"}
 
 # The website's records, which predate tool groups, and the groups several tools share. A new
 # shared group goes here on purpose, named for what its records are.
-shared := {"attribution", "audit", "booking", "defs", "directory", "dj", "epk", "event", "flags", "follow", "listing", "moderation", "party", "people", "performer", "permissions", "planner", "profile", "project", "section", "show", "space", "staff", "venue"}
+shared := {
+	"attribution",
+	"audit",
+	"booking",
+	"city",
+	"defs",
+	"directory",
+	"dj",
+	"epk",
+	"event",
+	"flags",
+	"follow",
+	"listing",
+	"moderation",
+	"party",
+	"people",
+	"performer",
+	"permissions",
+	"planner",
+	"profile",
+	"role",
+	"section",
+	"show",
+	"space",
+	"staff",
+	"venue",
+}
 
 deny contains msg if {
 	some path in documents
@@ -48,6 +74,47 @@ unlimited(document) := {concat(".", [sprintf("%v", [step]) | some step in at]) |
 	walk(document, [at, value])
 	value.type == "string"
 	count(object.keys(value) & {"format", "maxLength", "maxGraphemes"}) == 0
+}
+
+# Every definition in our lexicons uses only the keys its type has, so a misspelled or miscased one (`maxlength`)
+# fails. goat's unexpected-field lint sees only a document's top level: its definitions are decoded
+# without DisallowUnknownFields. The keys are the Lexicon spec's, plus permission spaces'.
+deny contains msg if {
+	some path in documents
+	startswith(path, "lexicons/computer/")
+	some [at, key, type] in unknown_keys(lib.file(path))
+	msg := sprintf("%s: %s has %q, which a %s definition doesn't have", [path, at, key, type])
+}
+
+# Each key in `document` that its definition's type doesn't have, as [where, key, type].
+unknown_keys(document) := {[concat(".", [sprintf("%v", [step]) | some step in at]), key, value.type] |
+	walk(document, [at, value])
+	is_string(value.type)
+	some key in ((object.keys(value) - definition_keys[value.type]) - {"type", "description"})
+}
+
+definition_keys := {
+	"null": set(),
+	"boolean": {"default", "const"},
+	"integer": {"minimum", "maximum", "enum", "default", "const"},
+	"string": {"format", "maxLength", "minLength", "maxGraphemes", "minGraphemes", "knownValues", "enum", "default", "const"},
+	"bytes": {"minLength", "maxLength"},
+	"cid-link": set(),
+	"blob": {"accept", "maxSize"},
+	"array": {"items", "minLength", "maxLength"},
+	"object": {"properties", "required", "nullable"},
+	"params": {"properties", "required"},
+	"token": set(),
+	"ref": {"ref"},
+	"union": {"refs", "closed"},
+	"unknown": set(),
+	"record": {"key", "record"},
+	"query": {"parameters", "output", "errors"},
+	"procedure": {"parameters", "input", "output", "errors"},
+	"subscription": {"parameters", "message", "errors"},
+	"permission-set": {"title", "title:lang", "detail", "detail:lang", "permissions"},
+	"permission": {"resource", "collection", "action", "lxm", "aud", "inheritAud", "accept", "authority", "skey", "spaceType", "manage"},
+	"space": {"key", "title", "collections"},
 }
 
 allowed(group) if group in shared

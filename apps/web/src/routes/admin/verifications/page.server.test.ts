@@ -5,6 +5,7 @@ import { IndexedRepo } from '#lib/server/happyview/indexed.ts';
 import { silentLogger } from '#lib/server/logger.ts';
 import { VerificationService } from '#lib/server/services/verifications.ts';
 import { createTestServices } from '#lib/server/testing/core.ts';
+import { listedDj } from '#lib/server/testing/performers.ts';
 import { callRoute, loadRoute } from '#lib/testing/route-event.ts';
 import type { PageServerData } from './$types';
 import { actions, load } from './+page.server.ts';
@@ -18,15 +19,11 @@ const DJ = 'did:plc:dj';
 let t: Awaited<ReturnType<typeof createTestServices>>;
 
 beforeEach(async () => {
-	t = await createTestServices({ admins: [ADMIN] });
+	t = await createTestServices({ admins: [ADMIN], capable: [DJ] });
 	const admin = await t.viewer(ADMIN);
 	await t.staff.grant(admin, MOD, 'moderator');
 
-	await t.projectAdmin.create({
-		actor: admin,
-		profile: { name: 'Neon Tide', kind: 'solo', genres: ['techno'], location: { city: 'Berlin', country: 'DE' } },
-		managers: [DJ]
-	});
+	await listedDj(t, ADMIN, DJ, { name: 'Neon Tide' });
 
 	t.handles.set(DJ, 'neon.test');
 	await t.net
@@ -76,7 +73,7 @@ it('shows the page without the list while HappyView is down', async () => {
 			silentLogger,
 			0
 		),
-		t.projects,
+		t.performerRegistry,
 		{ resolve: async () => ({ handle: null }) }
 	);
 
@@ -118,7 +115,7 @@ it("says why an account can't be verified or unverified", async () => {
 			url: '/admin/verifications?/grant',
 			form: { subject: 'mod.test' }
 		})
-	).toMatchObject({ status: 400, data: { error: 'Only project managers can be verified' } });
+	).toMatchObject({ status: 400, data: { error: 'Only performers can be verified' } });
 	expect(
 		await callRoute(actions.revoke, { app: app(), viewer, url: '/admin/verifications?/revoke', form: { did: DJ } })
 	).toMatchObject({ status: 400, data: { error: "That account isn't verified" } });

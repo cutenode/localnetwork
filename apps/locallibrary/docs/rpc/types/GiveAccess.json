@@ -1,0 +1,30 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "plugin": {
+      "type": "string",
+      "description": "The plugin's id."
+    },
+    "account": {
+      "$ref": "#/$defs/AccountId"
+    },
+    "scopes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Scopes of the account's type it can do without to give it besides those it needs, by name.",
+      "default": []
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "plugin",
+    "account"
+  ]
+}

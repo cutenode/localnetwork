@@ -116,7 +116,7 @@ describe('shared spaces on a real atproto spaces network', () => {
 		await expect(callRoute(spaceLoad, { ...spaceInit, viewer: await net.viewer('ada') })).rejects.toMatchObject({
 			status: 403
 		});
-		await expect(callRoute(spaceLoad, { ...init, params: { kind: 'project', skey } })).rejects.toMatchObject({
+		await expect(callRoute(spaceLoad, { ...init, params: { kind: 'band', skey } })).rejects.toMatchObject({
 			status: 404
 		});
 

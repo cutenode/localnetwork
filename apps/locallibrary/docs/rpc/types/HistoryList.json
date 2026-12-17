@@ -1,0 +1,36 @@
+{
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "path": {
+      "type": "string",
+      "description": "Folders and name (OneLibrary can keep history lists in folders)."
+    },
+    "database": {
+      "type": "string",
+      "description": "The database it was read from: `device_library` (`export.pdb`) or `onelibrary` (the first\none, when both hold it)."
+    },
+    "tracks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Track"
+      }
+    },
+    "missing": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Entries whose track isn't in the library any more."
+    }
+  },
+  "required": [
+    "name",
+    "path",
+    "database",
+    "tracks",
+    "missing"
+  ],
+  "description": "One history list: the tracks a player played during one session, in order."
+}

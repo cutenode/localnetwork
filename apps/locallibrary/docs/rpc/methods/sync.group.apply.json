@@ -1,0 +1,24 @@
+{
+  "name": "sync.group.apply",
+  "kind": "apply",
+  "pair": "sync.group.plan",
+  "operation": "sync.group",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/SyncSetRequest"
+      }
+    ]
+  },
+  "result": {
+    "type": "array",
+    "items": {
+      "$ref": "#/$defs/TargetResult"
+    }
+  }
+}

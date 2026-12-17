@@ -122,12 +122,52 @@ describe('the key', () => {
 		});
 	});
 
-	it.each([[[]], [['key', 'HEAD', 'budgets']], [['baseline', 'HEAD', 'budgets', 'runner.txt']]])(
-		'%j prints how to use it',
-		(args) => {
-			expect(run(args)).toEqual({ lines: ['usage: cli.ts key <commit> <name> <runner-file>'], ok: false });
-		}
-	);
+	describe("a base measured by another commit's tooling", () => {
+		const keyOf = (base: string, by: string) => {
+			writeFileSync('runner.txt', 'runner');
+
+			return run(['key', base, 'budgets-base', 'runner.txt', by]).lines[0];
+		};
+
+		it('is named for it, and differs from the key the base alone has', () => {
+			expect(keyOf('HEAD', 'HEAD')).toMatch(/^key=measured-budgets-base-[0-9a-f]{64}$/);
+			expect(keyOf('HEAD', 'HEAD')).not.toBe(`key=${measurementKey('HEAD', 'budgets-base', 'runner')}`);
+		});
+
+		it.each([
+			['the measuring script', 'tools/budgets/measure-release.sh'],
+			['an action', '.github/actions/release-budgets/action.yml'],
+			['the workflow', '.github/workflows/locallibrary-ci.yml']
+		])("changes when the measuring commit's %s does", (_, path) => {
+			const base = git('rev-parse', 'HEAD');
+			const before = keyOf(base, 'HEAD');
+
+			write(path, 'changed');
+
+			expect(keyOf(base, commit(path))).not.toBe(before);
+		});
+
+		it("doesn't change for the measuring commit's code, which the base's own key covers", () => {
+			const base = git('rev-parse', 'HEAD');
+			const before = keyOf(base, 'HEAD');
+
+			write('crates/loclib-audio/src/lib.rs', 'fn b() {}');
+
+			expect(keyOf(base, commit('code'))).toBe(before);
+		});
+	});
+
+	it.each([
+		[[]],
+		[['key', 'HEAD', 'budgets']],
+		[['key', 'HEAD', 'budgets', 'runner.txt', 'HEAD', 'extra']],
+		[['baseline', 'HEAD', 'budgets', 'runner.txt']]
+	])('%j prints how to use it', (args) => {
+		expect(run(args)).toEqual({
+			lines: ['usage: cli.ts key <commit> <name> <runner-file> [<measured-by>]'],
+			ok: false
+		});
+	});
 });
 
 describe('runner.sh', () => {
@@ -289,18 +329,27 @@ describe('the budget jobs', () => {
 		(uses.startsWith('actions/download-artifact') && inputs.name === 'tests') ||
 		(uses === './.github/actions/release-budgets' && inputs.root === undefined);
 
+	// What measures a base no run measured.
+	const measuresBase = ({ run: command = '', uses = '', with: inputs = {} }: Step) =>
+		command.includes('base.tar.zst') || (uses === './.github/actions/release-budgets' && inputs.root !== undefined);
+
 	const judges = ({ run: command = '' }: Step) => /cli\.ts (check|raises|current|baseline) /.test(command);
 
-	const saves = ({ uses = '' }: Step) => uses.startsWith('actions/cache/save');
+	const caches = (kind: 'restore' | 'save', path: string) => (step: Step) =>
+		(step.uses ?? '').startsWith(`actions/cache/${kind}`) && step.with?.path === path;
+
+	const saves = caches('save', 'target/budgets');
+
+	const savesBase = caches('save', 'target/budgets-base');
 
 	// Where a failed step leaves the frames' profiles for upload.
 	const uploadsProfiles = ({ uses = '', with: inputs = {} }: Step) =>
 		uses.startsWith('actions/upload-artifact') && inputs.name === 'frame-profiles';
 
-	// The steps that run for `event` when the cache has a measurement (`hit`) or not, with no run
-	// having measured the base, so its steps run too: in the frames' job, and with every step passing
-	// unless `failed`.
-	const ran = (steps: Step[], event: string, hit: boolean, failed = false) => {
+	// The steps that run for `event` when the cache has the head's measurement (`hit`) or not, and the
+	// base's (`baseHit`), with no run having measured the base unless `found`: in the frames' job, and
+	// with every step passing unless `failed`.
+	const ran = (steps: Step[], event: string, hit: boolean, failed = false, { baseHit = false, found = false } = {}) => {
 		const names = new Map([
 			['github.event_name', event],
 			['matrix.part', 'frames'],
@@ -311,6 +360,10 @@ describe('the budget jobs', () => {
 			const runs = holds(step.if, names);
 
 			if (runs && step.id === 'measured') names.set('steps.measured.outputs.cache-hit', String(hit));
+
+			if (runs && step.id === 'measured-base') names.set('steps.measured-base.outputs.cache-hit', String(baseHit));
+
+			if (runs && step.id === 'baseline') names.set('steps.baseline.outputs.found', String(found));
 
 			return runs;
 		});
@@ -331,22 +384,70 @@ describe('the budget jobs', () => {
 		const steps = jobs[name]?.steps ?? [];
 		const measuring = steps.filter(measures);
 		const judging = steps.filter(judges);
+		const measuringBase = steps.filter(measuresBase);
 		const notice = steps.filter((step) => step.run?.includes('title=Measurement reused'));
+		const baseNotice = steps.filter((step) => step.run?.includes('title=Base measurement reused'));
+		const check = steps.findIndex((step) => step.run?.includes('cli.ts check'));
 
 		it('has steps that measure and steps that judge', () => {
 			expect(measuring.length).toBeGreaterThan(0);
+			expect(measuringBase.length).toBeGreaterThan(0);
 			expect(judging.length).toBeGreaterThan(1);
 			expect(notice).toHaveLength(1);
+			expect(baseNotice).toHaveLength(1);
 		});
 
 		it("measures on a pull request's miss, and saves what it measured before judging it", () => {
 			const missed = ran(steps, 'pull_request', false);
 			const save = steps.findIndex(saves);
-			const check = steps.findIndex((step) => step.run?.includes('cli.ts check'));
 
-			expect(missed).toEqual(steps.filter((step) => !notice.includes(step) && !uploadsProfiles(step)));
+			expect(missed).toEqual(
+				steps.filter((step) => !notice.includes(step) && !baseNotice.includes(step) && !uploadsProfiles(step))
+			);
 			expect(save).toBeGreaterThan(Math.max(...measuring.map((step) => steps.indexOf(step))));
 			expect(save).toBeLessThan(check);
+		});
+
+		it("measures a base no run measured on the cache's miss, and saves it before judging it", () => {
+			const save = steps.findIndex(savesBase);
+
+			expect(ran(steps, 'pull_request', true).filter(measuresBase)).toEqual(measuringBase);
+			expect(save).toBeGreaterThan(Math.max(...measuringBase.map((step) => steps.indexOf(step))));
+			expect(save).toBeLessThan(check);
+		});
+
+		it('judges the same base again on a hit, and neither measures nor saves it', () => {
+			const hit = ran(steps, 'pull_request', true, false, { baseHit: true });
+
+			expect(hit.filter(measuresBase)).toEqual([]);
+			expect(hit.filter(savesBase)).toEqual([]);
+			expect(hit.filter(judges)).toEqual(judging);
+			expect(hit).toEqual(expect.arrayContaining(baseNotice));
+		});
+
+		it("doesn't read the base's cache when a run measured the base", () => {
+			const found = ran(steps, 'pull_request', true, false, { found: true });
+
+			expect(found.filter((step) => step.id === 'base-key' || step.id === 'measured-base' || savesBase(step))).toEqual(
+				[]
+			);
+			expect(found.filter(measuresBase)).toEqual([]);
+		});
+
+		it("saves the base under the key and path it restores from, the base's with this commit's tooling", () => {
+			const restore = steps.find((step) => step.id === 'measured-base');
+
+			expect(restore?.with).toEqual({ path: 'target/budgets-base', key: '${{ steps.base-key.outputs.key }}' });
+			expect(steps.find(savesBase)?.with).toEqual(restore?.with);
+			expect(steps.find((step) => step.id === 'base-key')?.run).toMatch(
+				/cli\.ts key \S+ "?\S+-base"? "\$RUNNER_TEMP\/runner\.txt" HEAD /
+			);
+		});
+
+		it("takes a run's numbers for the base only when this commit's scripts count as the base's did", () => {
+			expect(steps.find((step) => step.id === 'baseline')?.run).toMatch(
+				/cli\.ts baseline .+ target\/budgets-base HEAD >> "\$GITHUB_OUTPUT"$/
+			);
 		});
 
 		it('judges again on a hit, and neither measures nor saves', () => {
@@ -362,7 +463,9 @@ describe('the budget jobs', () => {
 			const all = ran(steps, event, true);
 
 			expect(all.filter(measures)).toEqual(measuring);
-			expect(all.filter((step) => step.uses?.startsWith('actions/cache') || step.id === 'key')).toEqual([]);
+			expect(
+				all.filter((step) => step.uses?.startsWith('actions/cache') || step.id === 'key' || step.id === 'base-key')
+			).toEqual([]);
 			expect(all).not.toEqual(expect.arrayContaining(notice));
 		});
 

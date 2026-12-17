@@ -1,8 +1,8 @@
-import { type Selectable, type SelectQueryBuilder, type SqlBool, sql } from 'kysely';
+import type { Selectable, SelectQueryBuilder } from 'kysely';
 import type { Capability } from '#lib/capabilities.ts';
 import { accountLabel, profileHref } from '#lib/format.ts';
 import { parsePerformerUri, performerUri } from '#lib/server/performer-uri.ts';
-import type { ActSubject, PerformerLink, PerformerRecord, PerformerRef, ProjectView } from '#lib/types.ts';
+import type { ActSubject, PerformerLink, PerformerRecord, PerformerRef } from '#lib/types.ts';
 import { sharedSpace } from '../atproto/spaces';
 import type { Core } from '../core';
 import { parseJson } from '../db';
@@ -10,19 +10,14 @@ import type { Database, PerformerTable } from '../db/schema';
 import type { DjListings } from './dj-listings';
 import { ACT_TYPE, DJ_TYPE } from './performer-index';
 import type { ProfileService } from './profiles';
-import type { ProjectService } from './projects';
 import { hasCapability, type LiveSpace, type SharedSpaces } from './shared-spaces';
 
 type PerformerQuery = SelectQueryBuilder<Database, 'performer', Selectable<PerformerTable>>;
 
-/**
- * A performer as the site reads it: an act or a DJ from its space, or a project that hasn't become an act yet, which
- * callers move off one at a time.
- */
+/** A performer as the site reads it from its space: an act, or a DJ under their own name. */
 export type PerformerView =
 	| { kind: 'act'; uri: string; space: string; skey: string; act: ActSubject; formerly: string[]; cid: string }
-	| { kind: 'dj'; uri: string; space: string; skey: string; did: string; formerly: string[]; cid: string }
-	| { kind: 'project'; uri: string; project: ProjectView };
+	| { kind: 'dj'; uri: string; space: string; skey: string; did: string; formerly: string[]; cid: string };
 
 /** Who answers a performer's inquiries, with their side of the thread: the DJ themself, or the people who answer for them. */
 export type Answerer = { did: string; role: 'performer' | 'manager' };
@@ -34,14 +29,13 @@ const holding = (live: LiveSpace, capability: Capability, hidden: boolean) =>
 	);
 
 /**
- * Performers by what names them, and who can act for them. Acts and DJs come from the index of their spaces; a
- * project, from ProjectService, with every manager holding every capability.
+ * Performers by what names them, and who can act for them. Acts and DJs come from the index of their spaces; a DJ with
+ * no space yet is still a performer, by their profile, with nobody but themself acting for them.
  */
 export class PerformerService {
 	constructor(
 		private readonly core: Core,
 		private readonly sharedSpaces: SharedSpaces,
-		private readonly projects: ProjectService,
 		private readonly profiles: Pick<ProfileService, 'many'>,
 		private readonly listings: Pick<DjListings, 'dids'>
 	) {}
@@ -52,7 +46,7 @@ export class PerformerService {
 		return ref && this.byRef(ref);
 	}
 
-	/** An act or a DJ's own space, or a project. An unclaimed DJ has no space, so it's never one. */
+	/** An act or a DJ's own space. An unclaimed DJ has no space, so it's never one. */
 	async byRef(ref: PerformerRef): Promise<PerformerView | null> {
 		switch (ref.kind) {
 			case 'act':
@@ -62,12 +56,6 @@ export class PerformerService {
 			// An unclaimed DJ has no space or people; UnclaimedDjs reads it.
 			case 'unclaimed':
 				return null;
-			case 'project': {
-				const uri = performerUri(this.core.rootDid, ref);
-				const project = await this.projects.byUri(uri);
-
-				return project && { kind: 'project', uri, project };
-			}
 		}
 	}
 
@@ -77,31 +65,16 @@ export class PerformerService {
 	}
 
 	/** The space a DJ keeps their backstage and managers in, once they have one. */
-	async forDj(did: string): Promise<Extract<PerformerView, { kind: 'dj' }> | null> {
-		const found = await this.first((query) => query.where('kind', '=', 'dj').where('did', '=', did));
-
-		return found?.kind === 'dj' ? found : null;
-	}
-
-	/** The performer a project became, found by the project's URI in its `formerly`. */
-	async aliases(projectUri: string): Promise<PerformerView | null> {
-		return this.first((query) =>
-			query.where(sql<SqlBool>`exists (select 1 from json_each(performer.formerly) where value = ${projectUri})`)
-		);
+	async forDj(did: string): Promise<PerformerView | null> {
+		return this.first((query) => query.where('kind', '=', 'dj').where('did', '=', did));
 	}
 
 	/**
-	 * The DIDs of the people who hold `capability` for the performer, as the root's repo has them now: a project's
-	 * managers, or the people in an act's or DJ's space who hold it, with a DJ always holding it for themselves. Hidden
-	 * people are left out unless `hidden` asks for them.
+	 * The DIDs of the people who hold `capability` for the performer, as the root's repo has them now: the people in an
+	 * act's or DJ's space who hold it, with a DJ always holding it for themselves. Hidden people are left out unless
+	 * `hidden` asks for them.
 	 */
 	async holders(ref: PerformerRef, capability: Capability, options: { hidden?: boolean } = {}): Promise<string[]> {
-		if (ref.kind === 'project') {
-			const project = await this.projects.current(performerUri(this.core.rootDid, ref));
-
-			return project?.managers ?? [];
-		}
-
 		const own = ref.kind === 'dj' ? [ref.did] : [];
 		const live = await this.live(ref);
 		const holders = live ? holding(live, capability, options.hidden ?? false).map((person) => person.subject) : [];
@@ -206,13 +179,16 @@ export class PerformerService {
 		return (await this.links([uri])).get(uri) ?? null;
 	}
 
-	/** An act's or DJ's space's people as the root's repo has them now, or null for a performer with no space. */
+	/** A performer's name where anyone may read it: a DJ's. Null for anyone else. */
+	async publicName(uri: string): Promise<string | null> {
+		return (await this.link(uri))?.name ?? null;
+	}
+
+	/** The performer's space's people as the root's repo has them now, or null for one with no space. */
 	private async live(ref: PerformerRef): Promise<LiveSpace | null> {
 		const performer = await this.byRef(ref);
 
-		return performer && performer.kind !== 'project'
-			? this.sharedSpaces.live(sharedSpace(this.core.rootDid, 'performer', performer.skey))
-			: null;
+		return performer && this.sharedSpaces.live(sharedSpace(this.core.rootDid, 'performer', performer.skey));
 	}
 
 	private async first(filter: (query: PerformerQuery) => PerformerQuery): Promise<PerformerView | null> {

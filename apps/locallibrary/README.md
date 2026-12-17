@@ -124,6 +124,9 @@ such as `REKORDBOX`) or its mount path. `locallibrary --help` lists every comman
   to a drive you marked as an archive unless you say so.
 - A sync cut off part way (a pulled plug, Ctrl-C) leaves a drive players can still read, unless it
   ran with `--delete-first`, and running it again finishes the job.
+- Quitting the player while it writes to a drive waits for the write to finish (esc to stay). A
+  job past the point where it can safely stop says "can't stop now" instead of offering esc to
+  cancel.
 
 [Safety](docs/how-it-works.md#safety) has the full list.
 
@@ -223,7 +226,8 @@ run on macOS. [Platforms](docs/install.md#platforms) has the details.
 ## Credits
 
 - [rekordbox-pdb-rs](https://github.com/fragmede/rekordbox-pdb-rs) (MIT): `export.pdb` reading and
-  editing, vendored.
+  editing, vendored with our patches as
+  [loclib-pdb](../../vendor/rekordbox-pdb).
 - [rekordcrate](https://github.com/Holzhaus/rekordcrate) and [Deep Symmetry's
   crate-digger](https://github.com/Deep-Symmetry/crate-digger): the reverse-engineered formats this
   builds on.
@@ -242,7 +246,7 @@ run on macOS. [Platforms](docs/install.md#platforms) has the details.
 
 ## Licence
 
-MIT: see [LICENSE](LICENSE). The vendored rekordbox-pdb is MIT as well
+MIT: see [LICENSE](LICENSE). The vendored rekordbox-pdb (loclib-pdb) is MIT as well
 ([its licence](../../vendor/rekordbox-pdb/LICENSE)), and the test fixtures carry their own
 ([fixtures README](../../crates/locallibrary/tests/fixtures/README.md)). The release archives
 include `THIRD-PARTY-NOTICES.md`, the licences of every crate the binary is built from
@@ -300,7 +304,7 @@ flowchart LR
     bin --> wave["loclib-waveform<br/>the player's widgets, visualiser analysis"]
     bin --> sdk["loclib-plugin<br/>protocol, manifest, SDK"]
     core --> sdk
-    core --> pdb["rekordbox-pdb<br/>export.pdb, vendored"]
+    core --> pdb["loclib-pdb<br/>export.pdb, rekordbox-pdb fork"]
     core --> set["loclib-mysettings<br/>My Settings files"]
     core --> rkdb["loclib-rekordbox-db<br/>OneLibrary, master.db"]
     rkdb --> sqlc["loclib-sqlcipher<br/>SQLCipher pages, WAL"]
@@ -488,7 +492,7 @@ flowchart TD
     hub --> smart["smart<br/>list, add, rm, apply"]
     hub --> whole["Whole libraries<br/>merge, pack, convert"]
     hub --> clean["clean<br/>the demos plugin's operation"]
-    hub --> settings["settings<br/>schema, base, set, unset, show, apply, export, import, publish"]
+    hub --> settings["settings<br/>schema, base, set, unset, show, apply, export, import, publish, unpublish"]
     playlist ~~~ art
     track ~~~ edits
     tags ~~~ smart
@@ -509,7 +513,7 @@ flowchart TD
     hub --> plays["plays<br/>lists, stats, export, import"]
     hub --> sets["sets<br/>list, show, new, edit, delete, suggest, export, played, playlist, publish, share"]
     hub --> mix["mix<br/>which tracks a recording plays; export"]
-    hub --> profile["profile<br/>show, export, publish, sections, include, exclude, default-sections, pin, unpin, hide, unhide, alias, collab, headline, precision, prefs, reset"]
+    hub --> profile["profile<br/>show, export, publish, unpublish, sections, include, exclude, default-sections, pin, unpin, hide, unhide, alias, collab, headline, precision, prefs, reset"]
     hub --> players["players<br/>show, set, clear, models"]
     plays ~~~ profile
     sets ~~~ players

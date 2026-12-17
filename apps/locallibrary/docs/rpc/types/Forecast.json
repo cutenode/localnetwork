@@ -1,0 +1,44 @@
+{
+  "type": "object",
+  "properties": {
+    "library": {
+      "type": "string"
+    },
+    "library_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "description": "Library size in the newest snapshot."
+    },
+    "per_month": {
+      "type": "integer",
+      "format": "int64",
+      "description": "Average growth, bytes per 30 days (negative when it shrinks)."
+    },
+    "snapshots": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "span_days": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "full_around": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date",
+      "description": "When the drive runs out of space at that rate (counting the players' headroom)."
+    }
+  },
+  "required": [
+    "library",
+    "library_bytes",
+    "per_month",
+    "snapshots",
+    "span_days",
+    "full_around"
+  ]
+}

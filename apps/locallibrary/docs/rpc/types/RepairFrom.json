@@ -1,0 +1,37 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "destination": {
+      "type": "string",
+      "description": "Whose good copies are fetched into the store first."
+    },
+    "drive": {
+      "type": "string"
+    },
+    "problems": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/FileProblem"
+      },
+      "description": "The problems a [`drive_verify`] found (each is checked again before anything is written)."
+    },
+    "against": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "destination",
+    "drive",
+    "problems"
+  ]
+}

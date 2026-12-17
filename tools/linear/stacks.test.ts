@@ -1,27 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { recordedPulls } from './fakes.ts';
+import { fakePull as pull, recordedPulls } from './fakes.ts';
 import { repoLabels } from './labels.ts';
-import { type Pull, areasOf, stacksOf, stacksTable } from './stacks.ts';
+import { areasOf, stacksOf, stacksTable } from './stacks.ts';
 
 const open = recordedPulls().repository.pullRequests.nodes;
 
 const labels = repoLabels();
-
-const pull = (number: number, base: string, head: string, extra: Partial<Pull> = {}): Pull => ({
-	number,
-	title: `PR ${number}`,
-	url: `https://github.com/cutenode/localnetwork/pull/${number}`,
-	isDraft: false,
-	body: null,
-	baseRefName: base,
-	headRefName: head,
-	reviewDecision: null,
-	headRepository: { nameWithOwner: 'cutenode/localnetwork' },
-	author: { login: 'botandbang' },
-	labels: { nodes: [] },
-	files: { nodes: [] },
-	...extra
-});
 
 describe('stacksOf', () => {
 	it('finds the open stacks on 2026-12-09, root first, and leaves out lone pull requests', () => {

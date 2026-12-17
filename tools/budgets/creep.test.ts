@@ -3,6 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { FIELDS, withRows } from '../pr-meta/pr-meta.ts';
 import type { Budget } from './budgets.ts';
 import { type Point, creep, crept, report, run } from './creep.ts';
 
@@ -152,11 +153,15 @@ describe('the command', () => {
 		]);
 		expect(ok).toBe(false);
 	});
-	it("counts a raise in a merged pull request's body as declared, as the merge queue did", () => {
+	it("counts a raise in a merged pull request's table as declared, as the merge queue did, and not one without an amount", () => {
 		measure(0, git('rev-parse', 'HEAD'), 1000);
 		measure(
 			1,
-			merge(1, 'Budget-Raise: size/binary +200: a decoder', 'Budget-Raise: size/binary +60: its tables'),
+			merge(
+				1,
+				'Budget-Raise: size/binary +200: a decoder',
+				withRows('', [{ field: FIELDS.raise, value: 'size/binary +60: its tables' }])
+			),
 			1260
 		);
 		measure(2, merge(2, undefined, 'budget-raise: size/binary: no amount'), 1300);

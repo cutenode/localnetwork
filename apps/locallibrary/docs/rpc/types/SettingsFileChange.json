@@ -1,0 +1,28 @@
+{
+  "type": "object",
+  "properties": {
+    "path": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The section, then each key down to the value: `[\"plugins\", \"sound\", \"services.watch\"]`."
+    },
+    "action": {
+      "$ref": "#/$defs/SettingsFileAction"
+    },
+    "current": {
+      "description": "The value here (`None`: not set)."
+    },
+    "imported": {
+      "description": "The file's value; for names added to a list, the names it adds."
+    }
+  },
+  "required": [
+    "path",
+    "action",
+    "current",
+    "imported"
+  ],
+  "description": "One of the file's values that isn't as it is here."
+}

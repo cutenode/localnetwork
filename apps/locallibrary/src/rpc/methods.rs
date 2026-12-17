@@ -573,7 +573,7 @@ fn build() -> Registry {
     r.control::<api::Shutdown, ()>("shutdown");
 
     // Drives and their libraries.
-    r.read("status", |c, _: NoParams| Ok(api::status(c.existing()?.as_ref(), c.ctx)?)).long();
+    r.read("drives.status", |c, _: NoParams| Ok(api::status(c.existing()?.as_ref(), c.ctx)?)).long();
     r.read("drives.list", |c, req| Ok(api::list_drives_in_libraries(c.existing()?.as_ref(), &req))).quick();
     r.read("drives.mounted", |_, _: NoParams| Ok(api::drives_mounted())).quick();
     r.read("drive.info", |_, req| Ok(api::drive_info(&req)?)).quick();
@@ -842,16 +842,25 @@ fn build() -> Registry {
             Ok(api::settings_import_published_apply(c.root, &req)?)
         })
         .destructive();
+        for (record, plan, apply) in [
+            (api::OwnRecord::Profile, "profile.unpublish.plan", "profile.unpublish.apply"),
+            (api::OwnRecord::Settings, "settings.unpublish.plan", "settings.unpublish.apply"),
+            (api::OwnRecord::Keys, "keys.unpublish.plan", "keys.unpublish.apply"),
+        ] {
+            r.plan(plan, move |c, _: NoParams| Ok(api::own_unpublish_plan(c.root, record)?)).destructive();
+            r.apply(apply, PlanStore::None, move |c, _: NoParams| Ok(api::own_unpublish_apply(c.root, record)?))
+                .destructive();
+        }
     }
 
     // Sets, in the store's `sets.json` (written at once), and the sessions they're made from.
-    r.read("sets.list", |c, req| c.or_empty(|s| api::sets_list(s, &req))).quick();
+    r.read("sets.list", |c, req| Ok(api::sets_list(c.existing()?.as_ref(), &req)?)).quick();
     r.read("sets.get", |c, req| Ok(api::set_get(&c.to_read()?, &req)?)).quick();
     r.immediate("sets.new", |c, req| Ok(api::set_new(&c.store()?, &req, c.ctx)?)).long().keeps_cache();
     r.immediate("sets.edit", |c, req| Ok(api::set_edit(&c.store()?, &req, c.ctx)?)).long().keeps_cache();
     r.immediate("sets.delete", |c, req| Ok(api::set_delete(&c.to_read()?, &req)?)).destructive().keeps_cache();
     r.immediate("sets.export", |c, req| Ok(api::set_export(&c.to_read()?, &req)?)).keeps_cache().writes_to("output");
-    r.read("sets.played", |c, req| c.or_empty(|s| api::track_plays(s, &req))).quick();
+    r.read("sets.played", |c, req| Ok(api::track_plays(c.existing()?.as_ref(), &req)?)).quick();
     r.plan("sets.playlist.plan", |c, req| Ok(api::set_playlist_plan(&c.to_read()?, &req, c.ctx)?));
     r.apply("sets.playlist.apply", PlanStore::None, |c, req| Ok(api::set_playlist_apply(&c.to_read()?, &req, c.ctx)?));
     r.read("sets.suggest", |c, req| Ok(api::sets_suggest(c.existing()?.as_ref(), &req, c.ctx)?)).long();

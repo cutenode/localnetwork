@@ -1,0 +1,19 @@
+{
+  "name": "teal.listened",
+  "kind": "immediate",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/TealListen"
+  },
+  "result": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/Written"
+      },
+      {
+        "type": "null"
+      }
+    ]
+  }
+}

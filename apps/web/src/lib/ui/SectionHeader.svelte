@@ -8,6 +8,7 @@
 	 * can be a snippet for a heading that's more than text. A page's title (`level` 1) is set at the
 	 * page size, the Style lab's one size for every page title, and ends in the block cursor by
 	 * default; `cursor={false}` leaves it off a title that names one thing or reports a state.
+	 * `tone` colors the eyebrow, so the props only take it with one (LOC-954).
 	 */
 	let {
 		id,
@@ -22,8 +23,6 @@
 		actions
 	}: {
 		id?: string;
-		eyebrow?: string;
-		tone?: Tone;
 		title: string | Snippet;
 		lede?: string;
 		level?: 1 | 2 | 3;
@@ -31,7 +30,7 @@
 		align?: 'start' | 'center' | 'split';
 		cursor?: boolean;
 		actions?: Snippet;
-	} = $props();
+	} & ({ eyebrow?: string; tone?: undefined } | { eyebrow: string; tone: Tone }) = $props();
 
 	const display = $derived(size === 'display');
 </script>

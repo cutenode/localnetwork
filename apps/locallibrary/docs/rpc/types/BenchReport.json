@@ -1,0 +1,58 @@
+{
+  "type": "object",
+  "properties": {
+    "keys": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/KeyOutcomeReport"
+      },
+      "description": "Key reports by analyzer (`rekordbox`, `sound.tempo-key-loudness`): `score` is MIREX's\nweighted score."
+    },
+    "tempos": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/TempoOutcomeReport"
+      },
+      "description": "Tempo reports by analyzer: `score` is Accuracy1."
+    },
+    "accuracy2": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "number",
+        "format": "double"
+      },
+      "description": "Tempo Accuracy2 (percent) by analyzer."
+    },
+    "unmatched": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Annotated tracks the analysis had no audio for: not on the drive, missing from it, or not in\nthe audio folder."
+    },
+    "failed": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "minItems": 2,
+        "maxItems": 2
+      },
+      "description": "Audio files that couldn't be analysed: `[name, error]`, once for each analyzer that failed\non it."
+    }
+  },
+  "required": [
+    "keys",
+    "tempos",
+    "accuracy2",
+    "unmatched",
+    "failed"
+  ],
+  "description": "Each analyzer's scores."
+}

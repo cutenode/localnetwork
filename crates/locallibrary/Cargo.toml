@@ -1,8 +1,9 @@
 [package]
 name = "locallibrary-core"
 description = "Store, sync, compare, merge and configure rekordbox USB library exports"
-# Not on crates.io: it's built on the vendored rekordbox-pdb, which isn't published either, and it
-# carries the test plugin below. The loclib-* crates are its parts that can be.
+# Not on crates.io: its build reads the repository's flags/catalog/ (build.rs) and it takes the
+# repository's lexicons/ in with include_str!, neither of which a package carries, and it has the
+# test plugin below as a binary. The loclib-* crates (loclib-pdb among them) are its parts that can be.
 publish = false
 version.workspace = true
 edition.workspace = true
@@ -48,7 +49,7 @@ account = [
 peers = ["dep:iroh", "dep:iroh-tickets"]
 
 [dependencies]
-rekordbox-pdb.workspace = true
+loclib-pdb.workspace = true
 blake3.workspace = true
 chrono.workspace = true
 directories.workspace = true

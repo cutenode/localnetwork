@@ -377,6 +377,9 @@ fn kept(app: &App) -> Vec<(String, Style)> {
         #[cfg(not(feature = "account"))]
         (false, _) => ("Kept on this computer.".into(), dim()),
         (true, Some(why)) => (format!("Not published: {why}"), warning),
+        (true, None) if p.kept_off => {
+            ("Taken down from your account. Publish your keys to share them again.".into(), dim())
+        }
         (true, None) if p.due.is_some() || p.running => (format!("Publishing to {who}…"), dim()),
         (true, None) if p.published => (format!("Published to {who}"), fg(theme::current().good)),
         (true, None) => (format!("Changes publish to {who}"), dim()),

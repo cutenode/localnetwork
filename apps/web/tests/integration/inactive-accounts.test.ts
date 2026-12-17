@@ -1,9 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { load as profilePage } from '../../src/routes/@[handle]/+page.server.ts';
 import { callRoute } from '../../src/lib/testing/route-event.ts';
+import { BERLIN } from '../../src/lib/server/testing/performers.ts';
 import { TestNetwork } from './network.ts';
-
-const BERLIN = { city: 'Berlin', country: 'DE', latE6: 52_520_000, lngE6: 13_405_000 };
 
 /** Past the half hour an account's status is kept for, so the next check asks its PDS again. */
 const LATER_MS = 31 * 60_000;

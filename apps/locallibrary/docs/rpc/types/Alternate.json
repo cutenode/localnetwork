@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "track_id": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "name": {
+      "type": "string"
+    },
+    "file_path": {
+      "type": "string"
+    },
+    "same_audio": {
+      "type": "boolean",
+      "description": "The same recording (a duplicate or re-encode) rather than one sharing some material."
+    }
+  },
+  "required": [
+    "track_id",
+    "name",
+    "file_path",
+    "same_audio"
+  ]
+}

@@ -3,13 +3,14 @@ import { HappyViewClient } from '#lib/server/happyview/client.ts';
 import { silentLogger } from '#lib/server/logger.ts';
 import { PerformerSearch } from '#lib/server/services/performers.ts';
 import type { ProfileService } from '#lib/server/services/profiles.ts';
-import { ShowService } from '#lib/server/services/shows.ts';
+import { ShowService, type Venue } from '#lib/server/services/shows.ts';
 import { createTestServices } from '#lib/server/testing/core.ts';
-import { BERLIN, listedDj } from '#lib/server/testing/performers.ts';
+import { BERLIN, BERLIN_POINT, givePoint, listedDj } from '#lib/server/testing/performers.ts';
 import { loadRoute, routeEvent } from '#lib/testing/route-event.ts';
-import type { Location, PerformerSection, StrongRef } from '#lib/types.ts';
+import type { Address, PerformerSection, StrongRef } from '#lib/types.ts';
 import type { PageServerData } from './$types';
 import { load } from './+page.server.ts';
+import { ADDRESS } from '#lib/places.ts';
 
 const ADMIN = 'did:plc:admin';
 
@@ -30,7 +31,9 @@ const MANY = Array.from({ length: 16 }, (_, n) => `did:plc:dj${n}`);
 
 const FRIEND = 'did:plc:friend';
 
-const HAMBURG = { city: 'Hamburg', country: 'DE', latE6: 53_551_000, lngE6: 9_994_000 } satisfies Location;
+const HAMBURG = { $type: ADDRESS, locality: 'Hamburg', country: 'DE' } satisfies Address;
+
+const HAMBURG_POINT = { latE6: 53_551_000, lngE6: 9_994_000 };
 
 let t: Awaited<ReturnType<typeof createTestServices>>;
 
@@ -52,7 +55,7 @@ afterEach(async () => {
 async function djIn(
 	did: string,
 	name: string,
-	location: Location,
+	location: Address,
 	performer: PerformerSection = { genres: ['techno'] }
 ) {
 	await listedDj(t, ADMIN, did, { name, performer });
@@ -94,7 +97,7 @@ it('shows the newest DJs and the directory totals, with the tool cards and no ca
 
 it('keeps only the top 14 genres and 8 cities', async () => {
 	for (const [n, did] of MANY.entries())
-		await djIn(did, `DJ ${n}`, { city: `City ${n}`, country: 'DE' }, { genres: [`genre-${n}`] });
+		await djIn(did, `DJ ${n}`, { $type: ADDRESS, locality: `City ${n}`, country: 'DE' }, { genres: [`genre-${n}`] });
 
 	const data = await loadRoute<Classic>(load, { app: app(), url: '/' });
 
@@ -156,7 +159,7 @@ describe('with the social home on', () => {
 	let hamburg: StrongRef;
 
 	beforeEach(async () => {
-		const show = (name: string, location: Location & { latE6: number; lngE6: number }) => ({
+		const show = (name: string, location: Venue) => ({
 			name,
 			date: `${YEAR}-11-07`,
 			start: '23:00',
@@ -166,17 +169,20 @@ describe('with the social home on', () => {
 			cancelled: false
 		});
 
+		// The DJs' cities' points, which the directory measures their distances from.
+		await givePoint(t, BERLIN);
+		await givePoint(t, HAMBURG, HAMBURG_POINT);
 		await djIn(HARBOUR, 'Harbour Lights', HAMBURG);
 
 		neon = await t.shows.save(
 			await t.viewer(DJ),
 			`at://${DJ}/computer.localnetwork.profile/self`,
-			show('Tidal Nights', { ...BERLIN, latE6: 52_520_000, lngE6: 13_405_000 })
+			show('Tidal Nights', { city: 'Berlin', country: 'DE', ...BERLIN_POINT })
 		);
 		hamburg = await t.shows.save(
 			await t.viewer(HARBOUR),
 			`at://${HARBOUR}/computer.localnetwork.profile/self`,
-			show('Harbour Nights', HAMBURG)
+			show('Harbour Nights', { city: 'Hamburg', country: 'DE', ...HAMBURG_POINT })
 		);
 	});
 
@@ -231,7 +237,11 @@ describe('with the social home on', () => {
 		const fan = await t.viewer(FRIEND);
 
 		await t.follows.follow(fan, (await t.profiles.get(DJ))!);
-		await t.profiles.save(fan, { basics: { name: 'Fan', location: BERLIN }, avatar: 'keep', swap: null });
+		await t.profiles.save(fan, {
+			basics: { name: 'Fan', location: BERLIN },
+			avatar: 'keep',
+			swap: null
+		});
 
 		const data = await home({
 			viewer: fan,
@@ -266,6 +276,17 @@ describe('with the social home on', () => {
 		expect(await uris(picked.network)).toEqual([]);
 		expect((await picked.area)?.place).toEqual(PICKED);
 		expect(await none.area).toBeNull();
+	});
+
+	it('uses the place picked last for a viewer whose home city has no point', async () => {
+		const fan = await t.viewer(FRIEND);
+		const leipzig = { $type: ADDRESS, locality: 'Leipzig', country: 'DE' };
+		await t.profiles.save(fan, { basics: { name: 'Fan', location: leipzig }, avatar: 'keep', swap: null });
+
+		const elsewhere = { ...PICKED, place: 'Hamburg', lat: 53.551, lng: 9.994 };
+		const data = await home({ viewer: fan, cookies: { ln_shows_place: JSON.stringify(elsewhere) } });
+
+		expect((await data.area)?.place).toEqual(elsewhere);
 	});
 
 	it("falls back to the place picked when the viewer's profile can't be read", async () => {

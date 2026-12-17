@@ -8,6 +8,7 @@ import EpkAsk from './EpkAsk.svelte';
 import NewKitScreen from './NewKitScreen.svelte';
 import PressKitPage from './PressKitPage.svelte';
 import PressKitScreen from './PressKitScreen.svelte';
+import { ADDRESS } from '#lib/places.ts';
 
 afterEach(() => {
 	vi.restoreAllMocks();
@@ -79,7 +80,7 @@ describe('PressKitPage', () => {
 		await expect.element(page.getByText(/techno/)).not.toBeInTheDocument();
 		await expect.element(page.getByRole('heading', { name: /^Sound|^Recent sets/ })).not.toBeInTheDocument();
 
-		await screen.rerender({ performer: { ...bare, location: { city: 'Berlin', country: 'DE' } } });
+		await screen.rerender({ performer: { ...bare, location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' } } });
 		await expect.element(bio.getByText('DJ from Berlin, DE.', { exact: true })).toBeVisible();
 
 		// The tagline stands in for both the headline and the bio.
@@ -150,7 +151,7 @@ describe('PressKitPage', () => {
 });
 
 describe('PressKitScreen', () => {
-	const screen = { name: 'Neon Tide', href: '/@neon.test', mixesHref: '/dashboard/profile', viewerDid: 'did:plc:neon' };
+	const screen = { name: 'Neon Tide', href: '/@neon.test', mixesHref: '/@me?edit', viewerDid: 'did:plc:neon' };
 
 	const editor = {
 		epk: null,
@@ -283,7 +284,7 @@ describe('NewKitScreen', () => {
 	const screen = {
 		name: 'Neon Tide',
 		href: '/@neon.test',
-		mixesHref: '/dashboard/profile',
+		mixesHref: '/@me?edit',
 		values: epkFormDefaults
 	};
 

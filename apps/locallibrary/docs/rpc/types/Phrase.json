@@ -1,0 +1,40 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "kind": {
+      "$ref": "#/$defs/PhraseKind",
+      "description": "What kind of phrase it is."
+    },
+    "start_beat": {
+      "type": "integer",
+      "format": "uint16",
+      "minimum": 0,
+      "maximum": 65535,
+      "description": "1-based beat numbers into the beat grid; the phrase runs up to (not including) `end_beat`."
+    },
+    "end_beat": {
+      "type": "integer",
+      "format": "uint16",
+      "minimum": 0,
+      "maximum": 65535,
+      "description": "The 1-based beat the phrase ends at, which isn't part of it."
+    },
+    "fill_beat": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint16",
+      "minimum": 0,
+      "maximum": 65535,
+      "description": "Beat where a fill-in leads into the next phrase."
+    }
+  },
+  "required": [
+    "kind",
+    "start_beat",
+    "end_beat"
+  ],
+  "description": "A stretch of beats of one kind in a track's song structure."
+}

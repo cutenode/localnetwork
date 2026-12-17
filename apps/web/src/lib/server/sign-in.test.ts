@@ -3,36 +3,28 @@ import { describe, expect, it, vi } from 'vitest';
 import hostList from '#lib/hosts.json' with { type: 'json' };
 import { PERMISSIONS } from '#lib/nsid.ts';
 import { CAN } from '#lib/sign-in.ts';
-import type { ProjectView } from '#lib/types.ts';
 import { permissionSetFor } from './atproto/lexicons';
 import { DECLARED_SCOPES } from './atproto/oauth';
 import { silentLogger } from './logger';
 import { accountHosts, signInPurpose } from './sign-in';
 
-// SAFETY: signInPurpose reads only a project's status and name.
-const project = (slug: string, name: string, status: ProjectView['status'] = 'active') =>
-	({ slug, status, profile: { name } }) as ProjectView;
+const NEON = 'at://did:plc:neon/computer.localnetwork.profile/self';
 
-const projects = new Map([
-	['neon-tide', project('neon-tide', 'Neon Tide')],
-	['hidden-crew', project('hidden-crew', 'Hidden Crew', 'hidden')]
-]);
+const HIDDEN = 'at://did:plc:root/computer.localnetwork.listing/3khidden';
 
-const deps = { bySlug: async (slug: string) => projects.get(slug) ?? null, log: silentLogger };
+const names = new Map([[NEON, 'Neon Tide']]);
+
+const deps = { performerName: async (uri: string) => names.get(uri) ?? null, log: silentLogger };
 
 describe('signInPurpose', () => {
 	it.each([
-		['/projects/neon-tide', 'book Neon Tide'],
-		['/projects/neon-tide/press-kits', 'book Neon Tide'],
-		['/projects/neon-tide#follow', 'follow Neon Tide'],
-		['/dashboard/bookings/new?project=neon-tide', 'book Neon Tide'],
+		[`/dashboard/bookings/new?performer=${encodeURIComponent(NEON)}`, 'book Neon Tide'],
 		['/shows?view=following', 'see shows from DJs you follow'],
 		['/@mara.test#follow', 'follow @mara.test'],
 		['/@mara.test', null],
 		['/@did:plc:mara#follow', null],
 		['/@mara.test/sets/3k#follow', null],
-		['/projects/hidden-crew', null],
-		['/projects/nobody', null],
+		[`/dashboard/bookings/new?performer=${encodeURIComponent(HIDDEN)}`, null],
 		['/dashboard/bookings/new', null],
 		['/shows', null],
 		['/dashboard', null]
@@ -40,12 +32,17 @@ describe('signInPurpose', () => {
 		expect(await signInPurpose(next, deps)).toBe(purpose);
 	});
 
-	it("says nothing when the directory can't name the project", async () => {
-		const bySlug = vi.fn<(slug: string) => Promise<ProjectView | null>>(async () => {
+	it("says nothing when the performer can't be named", async () => {
+		const performerName = vi.fn<(uri: string) => Promise<string | null>>(async () => {
 			throw new Error('offline');
 		});
 
-		expect(await signInPurpose('/projects/neon-tide', { bySlug, log: silentLogger })).toBeNull();
+		expect(
+			await signInPurpose(`/dashboard/bookings/new?performer=${encodeURIComponent(NEON)}`, {
+				performerName,
+				log: silentLogger
+			})
+		).toBeNull();
 	});
 });
 

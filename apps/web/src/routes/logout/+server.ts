@@ -3,8 +3,10 @@ import { SIGNED_OUT_COOKIE } from '#lib/signed-out-drafts.ts';
 import { SESSION_COOKIE } from '#lib/server/auth/session.ts';
 import type { RequestHandler } from './$types';
 
-export const POST: RequestHandler = async ({ locals, cookies }) => {
+/** Ends this browser's session, or with `?everywhere` every session of the account, this one included. */
+export const POST: RequestHandler = async ({ locals, cookies, url }) => {
 	const { app, viewer, sessionToken } = locals;
+	const everywhere = url.searchParams.has('everywhere');
 
 	if (viewer) {
 		// Write the audit entry (both copies) before the OAuth session is revoked.
@@ -15,7 +17,7 @@ export const POST: RequestHandler = async ({ locals, cookies }) => {
 				action: 'auth.logout',
 				subject: viewer.did,
 				subjectKind: 'account',
-				summary: 'Signed out'
+				summary: everywhere ? 'Signed out everywhere' : 'Signed out'
 			},
 			{ awaitDelivery: true }
 		);
@@ -32,7 +34,8 @@ export const POST: RequestHandler = async ({ locals, cookies }) => {
 		});
 	}
 
-	await app.sessions.destroy(sessionToken);
+	if (viewer && everywhere) await app.sessions.destroyAll(viewer.did);
+	else await app.sessions.destroy(sessionToken);
 	cookies.delete(SESSION_COOKIE, { path: '/' });
 	redirect(303, '/');
 };

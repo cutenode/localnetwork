@@ -1,0 +1,15 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "restore",
+      "description": "Every plugin gets its access back, as it was."
+    },
+    {
+      "type": "string",
+      "const": "reset",
+      "description": "No plugin does, and what was remembered is forgotten."
+    }
+  ],
+  "description": "What signing in to an account does with the access plugins had to it before it was signed\nout."
+}

@@ -1,0 +1,12 @@
+{
+  "name": "account.login.begin",
+  "kind": "immediate",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/AccountLoginRequest"
+  },
+  "result": {
+    "$ref": "#/$defs/LoginStart"
+  }
+}

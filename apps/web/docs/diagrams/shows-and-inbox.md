@@ -11,7 +11,7 @@ Shows, follows, inbox delivery and channels. The rest are listed in the [README]
 
 ## Announcing a show
 
-A show is two records with the same key in the DJ's own repo, naming their profile. A confirmed booking thread can prefill the form, and the show announced from it is noted in the thread's space, never in the show.
+A show is two records with the same key in the DJ's own repo, naming their profile. A confirmed booking thread can prefill the form, with coordinates from the root's point for its city, and the show announced from it is noted in the thread's space, never in the show.
 
 ```mermaid
 sequenceDiagram
@@ -41,14 +41,13 @@ Source: [`src/lib/server/services/shows.ts`](../../src/lib/server/services/shows
 
 ## Follows and the shows list
 
-Following a performer or a person, and what that does to `/shows` and the home page. `/shows` also lists parties' events beside the shows while `spacePages` is on.
+Following a person or a listed party, and what that does to `/shows` and the home page. `/shows` also lists parties' events beside the shows while `spacePages` is on.
 
 ```mermaid
 flowchart TD
-  Button["Follow on a performer's page"] --> Signed{"Signed in?"}
-  Person["Follow on a profile"] --> Signed
+  Person["Follow on a profile"] --> Signed{"Signed in?"}
   Signed -- "no" --> Login["/login, then back"]
-  Signed -- "yes" --> Active{"Performer active,<br/>or someone else's profile?"}
+  Signed -- "yes" --> Active{"Someone else's profile,<br/>or a listed party?"}
   Active -- "no" --> Gone["404, or refused"]
   Active -- "yes" --> Write["computer.localnetwork.follow<br/>in the follower's repo"]
   Write --> Wait["Wait for getFollowStatus to show it"]
@@ -62,10 +61,10 @@ flowchart TD
   Write -. "performer follows read by" .-> Followed
   Home["/ with socialHome on"] -- "signed out" --> Near
   Home -- "signed in" --> Followed
-  Home -- "signed in, then" --> HomeCity["listShows near their home city,<br/>else the city in the cookie"]
+  Home -- "signed in, then" --> HomeCity["listShows near their home city's point,<br/>else the city in the cookie"]
 ```
 
-Source: [`src/lib/server/services/follows.ts`](../../src/lib/server/services/follows.ts), [`src/routes/projects/[slug]/+page.server.ts`](../../src/routes/projects/[slug]/+page.server.ts), [`src/routes/@[handle]/+page.server.ts`](../../src/routes/@[handle]/+page.server.ts), [`src/routes/shows/+page.server.ts`](../../src/routes/shows/+page.server.ts), [`src/lib/server/shows-place.ts`](../../src/lib/server/shows-place.ts), [`src/lib/server/social-home.ts`](../../src/lib/server/social-home.ts), [`happyview/src/lexicons/computer/localnetwork/directory/listShows.ts`](../../happyview/src/lexicons/computer/localnetwork/directory/listShows.ts), [`src/lib/server/events-list.ts`](../../src/lib/server/events-list.ts)
+Source: [`src/lib/server/services/follows.ts`](../../src/lib/server/services/follows.ts), [`src/routes/@[handle]/+page.server.ts`](../../src/routes/@[handle]/+page.server.ts), [`src/routes/shows/+page.server.ts`](../../src/routes/shows/+page.server.ts), [`src/lib/server/shows-place.ts`](../../src/lib/server/shows-place.ts), [`src/lib/server/social-home.ts`](../../src/lib/server/social-home.ts), [`happyview/src/lexicons/computer/localnetwork/directory/listShows.ts`](../../happyview/src/lexicons/computer/localnetwork/directory/listShows.ts), [`src/lib/server/events-list.ts`](../../src/lib/server/events-list.ts)
 
 ## Inbox delivery
 

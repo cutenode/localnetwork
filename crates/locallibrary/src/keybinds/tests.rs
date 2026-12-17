@@ -143,6 +143,26 @@ fn the_file_lives_where_the_players_does() {
     assert!(save(nowhere, &binds).unwrap_err().to_string().contains("nowhere beside / to keep keys"));
 }
 
+/// Keeping the keys off the account follows the last choice made, before and after there's a
+/// store, wherever the marker was written; with nowhere to write it, keeping them off is refused.
+#[hegel::test(test_cases = 50)]
+fn prop_the_keys_stay_off_as_last_chosen(tc: TestCase) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("store");
+    let mut off = false;
+    for _ in 0..tc.draw(gs::integers::<usize>().max_value(6)) {
+        if tc.draw(gs::booleans()) && !root.join("store.json").is_file() {
+            Store::open_or_init(&root).unwrap();
+        }
+        off = tc.draw(gs::booleans());
+        keep_off(&root, off).unwrap();
+        assert_eq!(kept_off(&root), off);
+    }
+    assert_eq!(kept_off(&root), off);
+    assert!(keep_off(Path::new("/"), true).unwrap_err().to_string().contains("nowhere beside /"));
+    keep_off(Path::new("/"), false).unwrap();
+}
+
 /// A store can still be made in a folder that holds only what locallibrary keeps beside one, the
 /// keys among them.
 #[test]

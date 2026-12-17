@@ -1,0 +1,21 @@
+{
+  "name": "pull.plan",
+  "kind": "plan",
+  "pair": "pull.apply",
+  "operation": "pull",
+  "long_running": true,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/PullRequest"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/PullPlan"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}
