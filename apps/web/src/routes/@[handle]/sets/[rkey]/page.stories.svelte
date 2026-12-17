@@ -70,6 +70,8 @@
 		// The set's name links its page everywhere else.
 		await expect(canvas.queryByRole('link', { name: 'Tidal Hours' })).toBeNull();
 		await expect(canvas.queryByRole('heading', { name: 'Shared as a mix' })).toBeNull();
+		const share = new URL(canvas.getByRole('link', { name: 'Share on Bluesky' }).getAttribute('href') ?? '');
+		await expect(share.searchParams.get('text')).toBe(`${PAGE_META.title}\n${PAGE_META.url}`);
 	}}
 >
 	{@render page(club)}
