@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { page } from './page.ts';
-import { REDRAWS, type Run, SCREENSHOTS } from './plan.ts';
+import { BUDGETS, LIGHTHOUSE, REDRAWS, type Run, SCREENSHOTS } from './plan.ts';
 
 const run: Run = {
 	id: 77,
@@ -114,5 +114,88 @@ describe('the story redraws page', () => {
 		expect(html).toContain('New-1-storybook</h2><p>is new</p>');
 		expect(html).toContain(uri(`story-redraws/after/${shot('Changed')}`));
 		expect(html).toContain('screenshots:pull 77</code>');
+	});
+});
+
+// What web-ci.yml's Lighthouse step and locallibrary-ci.yml's budgets step write to the run's summary.
+const LIGHTHOUSE_SUMMARY = `## Lighthouse
+
+| Page | Performance | Accessibility | Best practices | SEO |
+| --- | ---: | ---: | ---: | ---: |
+| / | 97 | 100 | 100 | 100 |
+| /djs | 88 | 100 | 96 | 100 |
+
+Failed:
+
+- /djs: categories.performance was 0.88, expected >= 0.9
+`;
+
+const BUDGETS_SUMMARY = `| Metric | Base | Head | Growth | Allowance |
+| --- | --- | --- | --- | --- |
+| check.500 instructions | 1,000,000 | 1,010,000 | +1.0% | 2% |
+`;
+
+/** A table's rows as their cells' text, from Markdown or from HTML. */
+const rows = {
+	markdown: (text: string) =>
+		text
+			.split('\n')
+			.filter((line) => line.startsWith('| ') && !line.startsWith('| ---'))
+			.map((line) => line.slice(2, -2).split(' | ')),
+	html: (html = '') =>
+		[...html.matchAll(/<tr>(.*?)<\/tr>/gs)].map(([, row]) =>
+			[...row.matchAll(/<t[hd][^>]*>(.*?)<\/t[hd]>/g)].map(([, cell]) => cell)
+		)
+};
+
+describe('the run summary pages', () => {
+	beforeEach(() => {
+		put('lighthouse-summary/lighthouse-summary.md', LIGHTHOUSE_SUMMARY);
+		put('budgets-summary/budgets-summary.md', BUDGETS_SUMMARY);
+		put('story-screenshot-diffs/src/A.stories.svelte/A-1-actual-storybook.png');
+	});
+
+	it("shows the Lighthouse job's scores and failed assertions as its run summary has them", () => {
+		const html = page(LIGHTHOUSE, scratch, run);
+
+		expect(rows.html(html)).toEqual(rows.markdown(LIGHTHOUSE_SUMMARY));
+		expect(html).toContain('<li>/djs: categories.performance was 0.88, expected &gt;= 0.9</li>');
+		expect(html).toContain(
+			`<h1>Lighthouse</h1><p>From <a href="${run.html_url}">CI's run</a> on <code>abcdef123</code>.</p><h2>Lighthouse</h2>`
+		);
+		expect(html).not.toContain('Metric');
+	});
+
+	it("shows the budgets job's table as its run summary has it", () => {
+		const html = page(BUDGETS, scratch, run);
+
+		expect(rows.html(html)).toEqual(rows.markdown(BUDGETS_SUMMARY));
+		expect(html).not.toContain('Performance');
+	});
+
+	it("leaves out the story screenshots' artifacts", () => {
+		rmSync(join(scratch, 'story-screenshot-diffs'), { recursive: true });
+		put('lighthouse-summary/src/B.stories.svelte/B-1-actual-storybook.png');
+
+		expect(page(SCREENSHOTS, scratch, run)).toBeUndefined();
+	});
+
+	it('sanitizes the HTML its Markdown turns into', () => {
+		put(
+			'budgets-summary/budgets-summary.md',
+			'<script>alert(1)</script>\n\n<img src=x onerror=alert(2)>\n\n[run](javascript:alert(3)) and [main](https://github.com/cutenode/localnetwork)\n'
+		);
+
+		const html = page(BUDGETS, scratch, run) ?? '';
+
+		expect(html).not.toMatch(/<script|onerror|javascript:/);
+		expect(html).toContain('<a href="https://github.com/cutenode/localnetwork">main</a>');
+	});
+
+	it('is nothing without a summary', () => {
+		rmSync(join(scratch, 'budgets-summary'), { recursive: true });
+		put('budgets-summary/measurements.json');
+
+		expect(page(BUDGETS, scratch, run)).toBeUndefined();
 	});
 });

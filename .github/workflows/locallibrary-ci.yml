@@ -511,12 +511,19 @@ jobs:
           key: ${{ steps.base-key.outputs.key }}
       - if: github.event_name == 'pull_request'
         uses: ./.github/actions/budget-base
-      # `shell: bash` adds pipefail, so tee doesn't hide a failed check.
+      # `shell: bash` adds pipefail, so tee doesn't hide a failed check. The same goes up as
+      # budgets-summary, which pr-artifacts.yml shows on the pull request's Artifacts tab.
       - if: github.event_name == 'pull_request'
         shell: bash
         run: |
-          node tools/budgets/cli.ts check pull-request target/budgets-base target/budgets "$RUNNER_TEMP/raises.md" | tee -a "$GITHUB_STEP_SUMMARY"
-          node tools/budgets/cli.ts raises HEAD^1 "$RUNNER_TEMP/raises.md" | tee -a "$GITHUB_STEP_SUMMARY"
+          node tools/budgets/cli.ts check pull-request target/budgets-base target/budgets "$RUNNER_TEMP/raises.md" | tee -a "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/budgets-summary.md"
+          node tools/budgets/cli.ts raises HEAD^1 "$RUNNER_TEMP/raises.md" | tee -a "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/budgets-summary.md"
+      - if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: budgets-summary
+          path: ${{ runner.temp }}/budgets-summary.md
+          if-no-files-found: ignore
       # Under the run's own commit: for a group, the commit main becomes, so it's main's measurement.
       # The repository's default retention, so a quiet stretch on main doesn't leave pull requests
       # without a base.

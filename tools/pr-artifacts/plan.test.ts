@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { fakePull, world } from '../linear/fakes.ts';
 import type { Pull } from '../linear/stacks.ts';
 import { page } from './page.ts';
-import { REDRAWS, type Run, SCREENSHOTS, plan } from './plan.ts';
+import { type Run, SCREENSHOTS, plan } from './plan.ts';
 
 const SHA = 'abcdef1234567890abcdef1234567890abcdef12';
 
@@ -39,8 +39,13 @@ const planned = (given: Run, ...open: Pull[]) => {
 };
 
 describe('plan', () => {
-	it("publishes a CI run's story screenshots on the open pull request whose head it ran", async () => {
-		expect(await planned(run(), sameRepo, elsewhere).result).toEqual({ ...SCREENSHOTS, pulls: [5], sha: SHA, run: 77 });
+	it("publishes a CI run's story screenshots, Lighthouse and budgets on the open pull request whose head it ran", async () => {
+		expect(await planned(run(), sameRepo, elsewhere).result).toEqual({
+			artifacts: '{story-screenshot-diffs*,lighthouse-summary,budgets-summary}',
+			pulls: [5],
+			sha: SHA,
+			run: 77
+		});
 	});
 
 	it("finds a fork's pull request by its head as well", async () => {
@@ -68,7 +73,12 @@ describe('plan', () => {
 	it("publishes a redraw's changed stories on the branch's pull request", async () => {
 		const redraw = run({ name: 'Web story screenshots', event: 'workflow_dispatch', conclusion: 'success' });
 
-		expect(await planned(redraw, sameRepo).result).toEqual({ ...REDRAWS, pulls: [5], sha: SHA, run: 77 });
+		expect(await planned(redraw, sameRepo).result).toEqual({
+			artifacts: 'story-redraws',
+			pulls: [5],
+			sha: SHA,
+			run: 77
+		});
 	});
 });
 
@@ -100,7 +110,7 @@ describe('a broken story', () => {
 		const result = await planned(run(), pull, elsewhere).result;
 		const html = page(SCREENSHOTS, scratch, run());
 
-		expect(result).toMatchObject({ name: 'Story screenshots', pulls: [pull.number], sha: SHA });
+		expect(result).toMatchObject({ pulls: [pull.number], sha: SHA });
 		expect(html).toContain('<h2>src/lib/Broken.stories.svelte/Broken-1 (storybook)</h2>');
 		expect(html).toContain(`data:image/png;base64,${Buffer.from('actual image').toString('base64')}`);
 	});
