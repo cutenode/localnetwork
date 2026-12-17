@@ -1,0 +1,44 @@
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "snapshot"
+        },
+        "snapshot": {
+          "$ref": "#/$defs/SnapshotInfo"
+        },
+        "library": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "snapshot",
+        "library"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "backup"
+        },
+        "backup": {
+          "$ref": "#/$defs/BackupInfo"
+        }
+      },
+      "required": [
+        "kind",
+        "backup"
+      ]
+    }
+  ],
+  "description": "Where the restored playlist comes from."
+}

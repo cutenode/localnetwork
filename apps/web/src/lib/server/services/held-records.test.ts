@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { COLLECTION } from '#lib/nsid.ts';
-import type { ProjectProfile } from '#lib/types.ts';
 import { backstageSpace, bookingSpace, epkRequestSpace, parseSpaceRecordUri, spaceOfRecord } from '../atproto/spaces';
 import { NotFoundError } from '../core';
 import { RateLimiter } from '../rate-limit';
@@ -10,13 +9,6 @@ import { HeldRecords, isHeldRecordKind } from './held-records';
 
 /** Another account whose PDS can't write to spaces. */
 const OTHER = 'did:plc:other';
-
-const profile = (name: string): ProjectProfile => ({
-	name,
-	kind: 'solo',
-	genres: ['house'],
-	location: { city: 'Berlin', country: 'DE' }
-});
 
 describe('HeldRecords', () => {
 	let f: Awaited<ReturnType<typeof pressKitServices>>;
@@ -29,6 +21,20 @@ describe('HeldRecords', () => {
 		await f.t.audit.idle();
 		await f.t.db.destroy();
 	});
+
+	/** `did`'s claim on a venue of theirs called `name`, with `message`. */
+	const claim = async (did: string, name: string, message?: string) => {
+		const actor = await f.t.viewer(did);
+		const venue = await f.t.venues.add(actor, { name, address: { country: 'DE' } });
+
+		return f.t.requests.submit({
+			actor,
+			kind: 'claim',
+			space: venue.space,
+			claim: { relationship: 'owner', evidence: 'Our site lists me' },
+			message
+		});
+	};
 
 	/** Whether the root's repo still holds `uri`. */
 	const stored = (uri: string) => {
@@ -45,12 +51,7 @@ describe('HeldRecords', () => {
 		const viewer = await f.t.viewer(NO_SPACES);
 		const epk = await f.publish(DJ);
 
-		const request = await f.t.requests.submit({
-			actor: viewer,
-			kind: 'create',
-			profile: profile('Proxy'),
-			message: 'Hi mods'
-		});
+		const request = await claim(NO_SPACES, 'Proxy', 'Hi mods');
 
 		const space = await f.t.bookings.start({
 			actor: viewer,
@@ -75,8 +76,8 @@ describe('HeldRecords', () => {
 	it('lists only what the root wrote for the viewer, by kind, with what they wrote in it', async () => {
 		await fileEverything();
 		// Someone else's, written by the root, and the viewer's own, written by themselves, aren't theirs to delete here.
-		await f.t.requests.submit({ actor: await f.t.viewer(OTHER), kind: 'create', profile: profile('Elsewhere') });
-		await f.t.requests.submit({ actor: await f.t.viewer(STRANGER), kind: 'create', profile: profile('Own repo') });
+		await claim(OTHER, 'Elsewhere');
+		await claim(STRANGER, 'Own repo');
 
 		const held = await f.t.heldRecords.list(await f.t.viewer(NO_SPACES));
 
@@ -84,9 +85,9 @@ describe('HeldRecords', () => {
 		const shown = held.map(({ kind, title, excerpt }) => ({ kind, title, excerpt }));
 		expect(shown.map((record) => record.kind)).toEqual(['request', 'booking', 'booking', 'epkRequest', 'epkDraft']);
 		expect(shown.toSorted((a, b) => a.title.localeCompare(b.title))).toEqual([
+			{ kind: 'request', title: 'Claim: Proxy', excerpt: 'Hi mods' },
 			{ kind: 'booking', title: 'Inquiry in Rooftop', excerpt: 'Free on the 5th?' },
 			{ kind: 'booking', title: 'Message in Rooftop', excerpt: 'Any news?' },
-			{ kind: 'request', title: 'New project: Proxy', excerpt: 'Hi mods' },
 			{ kind: 'epkRequest', title: 'Press kit access for Neon Tide', excerpt: 'For a festival' },
 			{ kind: 'epkDraft', title: 'Press kit draft for Neon Tide', excerpt: null }
 		]);
@@ -142,10 +143,10 @@ describe('HeldRecords', () => {
 		expect(kept).toMatchObject({
 			status: 'rejected',
 			decision: { reason: 'Duplicate' },
-			record: { kind: 'create', onBehalfOf: NO_SPACES }
+			record: { kind: 'claim', onBehalfOf: NO_SPACES }
 		});
 		expect(kept?.deletedAt).toEqual(expect.any(String));
-		expect(Object.keys(kept!.record)).not.toContain('profile');
+		expect(Object.keys(kept!.record)).not.toContain('claim');
 		expect(Object.keys(kept!.record)).not.toContain('message');
 		expect((await f.t.heldRecords.list(viewer)).map((record) => record.kind)).not.toContain('request');
 		await expect(f.t.heldRecords.delete(viewer, request.uri)).rejects.toBeInstanceOf(NotFoundError);
@@ -191,17 +192,8 @@ describe('HeldRecords', () => {
 	it("refuses someone else's record, a record they wrote themselves, and anything else", async () => {
 		const viewer = await f.t.viewer(NO_SPACES);
 
-		const others = await f.t.requests.submit({
-			actor: await f.t.viewer(OTHER),
-			kind: 'create',
-			profile: profile('Elsewhere')
-		});
-
-		const own = await f.t.requests.submit({
-			actor: await f.t.viewer(STRANGER),
-			kind: 'create',
-			profile: profile('Own')
-		});
+		const others = await claim(OTHER, 'Elsewhere');
+		const own = await claim(STRANGER, 'Own');
 
 		for (const uri of [others.uri, own.uri, 'at://did:plc:root/app.bsky.feed.post/1', 'not a uri']) {
 			await expect(f.t.heldRecords.delete(viewer, uri)).rejects.toBeInstanceOf(NotFoundError);
@@ -212,11 +204,7 @@ describe('HeldRecords', () => {
 	});
 
 	it('checks the record itself, not only the index, before deleting', async () => {
-		const others = await f.t.requests.submit({
-			actor: await f.t.viewer(OTHER),
-			kind: 'create',
-			profile: profile('Elsewhere')
-		});
+		const others = await claim(OTHER, 'Elsewhere');
 
 		await f.t.db.updateTable('request').set({ requesterDid: NO_SPACES }).where('uri', '=', others.uri).execute();
 
@@ -227,7 +215,7 @@ describe('HeldRecords', () => {
 
 	it('only drops the index row of a record that is gone already, with nothing to audit', async () => {
 		const viewer = await f.t.viewer(NO_SPACES);
-		const request = await f.t.requests.submit({ actor: viewer, kind: 'create', profile: profile('Proxy') });
+		const request = await claim(NO_SPACES, 'Proxy');
 		await f.t.net
 			.client(ROOT)
 			.deleteSpaceRecord({ space: f.t.spaces.moderation, collection: COLLECTION.request, rkey: request.rkey });
@@ -299,9 +287,18 @@ describe('HeldRecords', () => {
 			value: { changes: { title: 'Clubs' }, onBehalfOf: NO_SPACES, createdAt, updatedAt: createdAt }
 		});
 
+		// A request to be listed, filed with no message.
+		await f.t.requests.index({
+			uri: uri(f.t.spaces.moderation, COLLECTION.request),
+			cid: 'bafyreiabc',
+			repoDid: ROOT,
+			value: { kind: 'list', onBehalfOf: NO_SPACES, createdAt }
+		});
+
 		const held = await f.t.heldRecords.list(viewer);
 
 		expect(held.map(({ kind, title, excerpt }) => ({ kind, title, excerpt }))).toEqual([
+			{ kind: 'request', title: expect.stringMatching(/^Listing: /), excerpt: null },
 			{ kind: 'booking', title: 'Inquiry', excerpt: null },
 			{ kind: 'epkRequest', title: 'Press kit access', excerpt: null },
 			{ kind: 'epkDraft', title: 'Press kit draft', excerpt: null }

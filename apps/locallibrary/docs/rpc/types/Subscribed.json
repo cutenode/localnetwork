@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "properties": {
+    "kinds": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "drives": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/MountedDrive"
+      },
+      "description": "The drives mounted now."
+    }
+  },
+  "required": [
+    "kinds",
+    "drives"
+  ],
+  "description": "What `events.subscribe` answers: from here on, events say what changes."
+}

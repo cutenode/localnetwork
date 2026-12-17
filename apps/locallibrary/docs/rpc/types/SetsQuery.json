@@ -1,0 +1,38 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "venue": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Only sets at a venue whose name contains this (ignoring case).",
+      "default": null
+    },
+    "kind": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Only sets of this kind (ignoring case).",
+      "default": null
+    },
+    "since": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Only sets played on or after this day (`2026`, `2026-09` or `2026-09-30`).",
+      "default": null
+    },
+    "until": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Only sets played on or before this day (`2026` is the whole year).",
+      "default": null
+    }
+  }
+}

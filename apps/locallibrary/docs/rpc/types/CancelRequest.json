@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RequestId"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The request's id (a notification, which has none, can't be cancelled).",
+      "default": null
+    }
+  },
+  "description": "`$/cancel`: stop a running request at its next safe point."
+}

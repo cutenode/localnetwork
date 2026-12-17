@@ -1,0 +1,19 @@
+{
+  "type": "array",
+  "prefixItems": [
+    {
+      "title": "bpm",
+      "description": "The lowest BPM in the bin.",
+      "type": "number",
+      "format": "double"
+    },
+    {
+      "title": "count",
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    }
+  ],
+  "minItems": 2,
+  "maxItems": 2
+}

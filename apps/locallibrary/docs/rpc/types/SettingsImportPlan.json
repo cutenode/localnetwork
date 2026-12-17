@@ -1,0 +1,37 @@
+{
+  "type": "object",
+  "properties": {
+    "from": {
+      "$ref": "#/$defs/Resolved"
+    },
+    "uri": {
+      "type": "string"
+    },
+    "cid": {
+      "type": "string"
+    },
+    "published": {
+      "$ref": "#/$defs/PublishedSettings"
+    },
+    "replace": {
+      "type": "boolean",
+      "description": "Whether importing replaces the whole base, so settings they didn't publish become unset.\nOtherwise their settings are added to the base, over the values it has for them."
+    },
+    "changes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/BaseChange"
+      },
+      "description": "Base values that change."
+    }
+  },
+  "required": [
+    "from",
+    "uri",
+    "cid",
+    "published",
+    "replace",
+    "changes"
+  ],
+  "description": "Someone's published My Settings, and how importing them changes the settings profile."
+}

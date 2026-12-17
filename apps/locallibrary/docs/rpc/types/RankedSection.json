@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "properties": {
+    "known": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Plays, or tracks, with a value."
+    },
+    "distinct": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "top": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Share"
+      }
+    }
+  },
+  "required": [
+    "known",
+    "distinct",
+    "top"
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "type": "array",
+  "prefixItems": [
+    {
+      "title": "track",
+      "$ref": "#/$defs/TrackRef"
+    },
+    {
+      "title": "error",
+      "type": "string"
+    }
+  ],
+  "minItems": 2,
+  "maxItems": 2
+}

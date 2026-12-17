@@ -30,7 +30,10 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-      - uses: ./.github/actions/web-install
+      # Without install scripts: none of this reads what the web app's `prepare` makes, the network lexicons among it.
+      - uses: ./.github/actions/pnpm-install
+        with:
+          args: --ignore-scripts
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm check

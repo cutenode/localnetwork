@@ -6,7 +6,7 @@ import { ForbiddenError, UserError } from '../core';
 import { PREVIEW_MS, sealPreview } from '../flags/preview';
 import { createTestServices } from '../testing/core';
 import { answersWith, flagsOff } from '#lib/testing/flags.ts';
-import { FlagService } from './flags';
+import { flagGroupRecord, flagRecord, FlagService } from './flags';
 
 const ADMIN = 'did:plc:admin';
 
@@ -41,11 +41,11 @@ describe('FlagService', () => {
 	const stored = (collection: string, rkey: string) =>
 		t.net.spaceRecords.get(`${t.spaces.staff}|${t.core.rootDid}|${collection}|${rkey}`);
 
-	const moderator = async (...grants: ('flags' | 'flagGroups')[]) => {
+	const moderator = async (...permissions: ('flags' | 'flagGroups')[]) => {
 		const admin = await t.viewer(ADMIN);
 		await t.staff.grant(admin, MOD, 'moderator');
 
-		if (grants.length > 0) await t.staff.setGrants(admin, MOD, grants);
+		if (permissions.length > 0) await t.staff.setPermissions(admin, MOD, permissions);
 
 		return t.viewer(MOD);
 	};
@@ -414,6 +414,8 @@ describe('FlagService', () => {
 		const record = { everyone: false, percentage: 0, groups: [], dids, updatedBy: ADMIN, signedOut: true };
 
 		const ready = async (gates: Partial<typeof record & { enabled: boolean }>, updatedAt: string, key = RELEASE) => {
+			// Each case starts from no record, since the index keeps a newer one over an older.
+			await t.flags.removeFlagByUri(uri(key));
 			await t.flags.indexFlag(uri(key), { ...record, key, ...gates, updatedAt });
 
 			return (await t.flags.flag(key))?.readyToRemove;
@@ -549,6 +551,31 @@ describe('FlagService', () => {
 		expect(await t.flags.evaluate(null)).toEqual({ ...flagsOff, [FLAG]: false });
 	});
 
+	it('keeps a newer save when the sync delivers an older flag or group record after it', async () => {
+		const admin = await t.viewer(ADMIN);
+		vi.useFakeTimers({ now: new Date('2026-12-01T12:00:00.000Z'), toFake: ['Date'] });
+
+		try {
+			const rkey = await t.flags.createGroup(admin, { name: 'Beta', members: [DJ] });
+			await t.flags.updateFlag(admin, FLAG, { ...off, dids: [DJ] });
+			const oldGroup = stored(COLLECTION.staffGroup, rkey);
+			const oldFlag = stored(COLLECTION.staffFlag, FLAG);
+			vi.setSystemTime(new Date('2026-12-01T12:00:00.001Z'));
+			await t.flags.updateGroup(admin, rkey, { name: 'Early', members: [OTHER] });
+			await t.flags.updateFlag(admin, FLAG, { ...off, groups: [rkey] });
+
+			await t.flags.indexFlag(oldFlag!.uri, flagRecord.parse(oldFlag!.value));
+			await t.flags.indexGroup(oldGroup!.uri, flagGroupRecord.parse(oldGroup!.value));
+
+			expect(await t.flags.flag(FLAG)).toMatchObject({ groups: [{ rkey, name: 'Early' }], accounts: [] });
+		} finally {
+			vi.useRealTimers();
+		}
+
+		expect(await t.flags.evaluate(OTHER)).toEqual({ ...flagsOff, [FLAG]: true });
+		expect(await t.flags.evaluate(DJ)).toEqual({ ...flagsOff, [FLAG]: false });
+	});
+
 	it('ignores a record for a flag that has left the catalog', async () => {
 		const at = '2026-11-01T00:00:00.000Z';
 		const uri = spaceRecordUri(t.spaces.staff, t.core.rootDid, COLLECTION.staffFlag, 'retired');
@@ -578,7 +605,7 @@ describe('FlagService', () => {
 
 			expect(await t.flags.preview(mod, cookie(MOD), token)).toEqual({ [FLAG]: true });
 
-			await t.staff.setGrants(await t.viewer(ADMIN), MOD, ['flagGroups']);
+			await t.staff.setPermissions(await t.viewer(ADMIN), MOD, ['flagGroups']);
 
 			expect(await t.flags.preview(await t.viewer(MOD), cookie(MOD), token)).toBeNull();
 			expect(await t.flags.preview(await t.viewer(DJ), cookie(DJ), token)).toBeNull();
@@ -608,7 +635,7 @@ describe('FlagService', () => {
 				ForbiddenError
 			);
 
-			await t.staff.setGrants(await t.viewer(ADMIN), MOD, ['flagGroups']);
+			await t.staff.setPermissions(await t.viewer(ADMIN), MOD, ['flagGroups']);
 			const onlyGroups = await t.viewer(MOD);
 
 			await expect(t.flags.createGroup(onlyGroups, { name: 'Beta', members: [] })).resolves.toEqual(expect.any(String));
@@ -621,7 +648,7 @@ describe('FlagService', () => {
 			});
 		});
 
-		it('turns away a moderator with no grants and anyone without a role', async () => {
+		it('turns away a moderator with no permissions and anyone without a role', async () => {
 			const bare = await moderator();
 			const dj = await t.viewer(DJ);
 

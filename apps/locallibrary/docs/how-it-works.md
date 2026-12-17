@@ -220,7 +220,7 @@ apps/locallibrary/          `locallibrary` (clap), the JSON-RPC sidecar (rpc.rs;
                             ratatui + rodio, drawing with loclib-waveform, the `tui` and `playback` features;
                             account_off.rs and the `playback`-less audio.rs stand in for what a build leaves
                             out)
-apps/locallibrary/docs/rpc/ the sidecar's contract: schema.json and locallibrary.d.ts (`rpc --emit-schema`)
+apps/locallibrary/docs/rpc/ the sidecar's contract, a file per method and type (`rpc --emit-schema` writes it whole)
 ```
 
 - **Fingerprint.** A drive's library state is identified by hashing every library file's path and

@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "properties": {
+    "label": {
+      "type": "string",
+      "description": "What the value is."
+    },
+    "value": {
+      "description": "The value, shown beside its label."
+    }
+  },
+  "required": [
+    "label",
+    "value"
+  ],
+  "description": "A labelled value."
+}

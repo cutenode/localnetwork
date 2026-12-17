@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "properties": {
+    "stopped": {
+      "type": "boolean",
+      "description": "False when it wasn't watching."
+    }
+  },
+  "required": [
+    "stopped"
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "properties": {
+    "field": {
+      "type": "string",
+      "description": "Which detail: `title`, `artist`, `album`, `genre`, `key`, `label`, `comment`, `bpm`,\n`rating`, `color`, `file_size` or `artwork` (whether it has any)."
+    },
+    "old": {
+      "type": "string",
+      "description": "Its value before, as text."
+    },
+    "new": {
+      "type": "string",
+      "description": "Its value after, as text."
+    }
+  },
+  "required": [
+    "field",
+    "old",
+    "new"
+  ],
+  "description": "One of a track's details that differs."
+}

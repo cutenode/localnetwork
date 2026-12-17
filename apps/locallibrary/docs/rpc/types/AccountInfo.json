@@ -1,0 +1,65 @@
+{
+  "type": "object",
+  "properties": {
+    "did": {
+      "type": "string"
+    },
+    "handle": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "As the account's server reports it (`None` when the handle doesn't check out)."
+    },
+    "pds": {
+      "type": "string",
+      "description": "The account's data server (PDS)."
+    },
+    "auth_server": {
+      "type": "string",
+      "description": "Where it signed in: the PDS, or an entryway such as `https://bsky.social`."
+    },
+    "scopes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "What was given."
+    },
+    "signed_in_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "sign_in_again_by": {
+      "type": "string",
+      "format": "date-time",
+      "description": "The latest a session can last on Bluesky's servers; sign in again before then."
+    },
+    "access_expires_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "client": {
+      "$ref": "#/$defs/Client"
+    },
+    "storage": {
+      "$ref": "#/$defs/Storage"
+    }
+  },
+  "required": [
+    "did",
+    "handle",
+    "pds",
+    "auth_server",
+    "scopes",
+    "signed_in_at",
+    "sign_in_again_by",
+    "access_expires_at",
+    "client",
+    "storage"
+  ],
+  "description": "The signed-in Atmosphere account."
+}

@@ -1,0 +1,75 @@
+{
+  "type": "object",
+  "properties": {
+    "since": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date",
+      "description": "Only sets played on or after this day. Sessions (without declared sets) count from the day\na pull first archived them; those still only on a drive are recent, so they always count.",
+      "default": null
+    },
+    "until": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date",
+      "description": "Only sets played on or before this day (sessions still only on a drive don't count).",
+      "default": null
+    },
+    "min_set_tracks": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Without declared sets: sessions with fewer tracks (sound checks, previews) don't count.",
+      "default": 5
+    },
+    "top": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "How many entries ranked lists keep.",
+      "default": 10
+    },
+    "analysis": {
+      "type": "boolean",
+      "description": "Read analysis files for phrase mood and cue statistics (one or two small files per track).",
+      "default": true
+    },
+    "genre_aliases": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "The DJ's genre spellings, e.g. `{\"dnb\": \"Drum & Bass\"}` (see [`ProfilePrefs`]).",
+      "default": {}
+    },
+    "artists_together": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Collaborations kept as one act, and ones split, whoever is credited alone (see\n[`ProfilePrefs`]).",
+      "default": []
+    },
+    "artists_apart": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    }
+  },
+  "required": [
+    "since",
+    "until",
+    "min_set_tracks",
+    "top",
+    "analysis",
+    "genre_aliases",
+    "artists_together",
+    "artists_apart"
+  ]
+}

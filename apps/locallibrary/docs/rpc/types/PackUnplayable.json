@@ -1,0 +1,16 @@
+{
+  "type": "object",
+  "properties": {
+    "track": {
+      "$ref": "#/$defs/TrackRef"
+    },
+    "why": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "track",
+    "why"
+  ],
+  "description": "A track none of the players play that packing leaves as it is."
+}

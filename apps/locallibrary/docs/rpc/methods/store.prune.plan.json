@@ -1,0 +1,21 @@
+{
+  "name": "store.prune.plan",
+  "kind": "plan",
+  "pair": "store.prune.apply",
+  "operation": "store.prune",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/PruneOptions"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/PruneReport"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

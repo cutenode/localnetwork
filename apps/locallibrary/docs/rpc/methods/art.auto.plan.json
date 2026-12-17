@@ -1,0 +1,35 @@
+{
+  "name": "art.auto.plan",
+  "kind": "plan",
+  "pair": "art.auto.apply",
+  "operation": "art.auto",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "drive": {
+        "type": "string"
+      },
+      "overwrite_archive": {
+        "type": "boolean",
+        "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+        "default": false
+      }
+    },
+    "required": [
+      "drive"
+    ]
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/AutoArtworkPlan"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

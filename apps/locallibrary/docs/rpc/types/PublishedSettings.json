@@ -1,0 +1,30 @@
+{
+  "type": "object",
+  "properties": {
+    "values": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "skipped": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "`group.field = value` entries this version of locallibrary doesn't know (newer firmware,\nor a newer locallibrary), left out."
+    },
+    "updated_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "values",
+    "skipped",
+    "updated_at"
+  ],
+  "description": "The settings a published settings record holds, as a settings profile's base values."
+}

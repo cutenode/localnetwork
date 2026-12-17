@@ -17,6 +17,7 @@ locallibrary settings apply Home                    # each of the library's driv
 locallibrary settings publish                       # put the profile on your Atmosphere account...
 locallibrary settings import --from-handle dj.example.com   # ...and bring it back on another computer, or start from someone else's
 locallibrary settings import --from-account         # the account this computer is signed in to
+locallibrary settings unpublish                     # take it off the account again
 ```
 
 `settings publish` writes the profile's base (not the per-drive overrides) to your
@@ -24,6 +25,7 @@ locallibrary settings import --from-account         # the account this computer 
 without signing in (`--from-account` imports from the account that computer is signed in to).
 Importing sets the values it brings and keeps the rest of the base, and the per-drive overrides;
 with `--from-handle` or `--from-account`, `--replace` makes the published settings the whole base.
+`settings unpublish` takes them off the account again.
 
 `apply`, `import` and `publish` show what they'd change and ask first (`--dry-run` stops there).
 `apply` backs each drive's settings files up before writing them, so `locallibrary undo` takes

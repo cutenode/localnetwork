@@ -1,0 +1,67 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "intro",
+      "description": "The intro."
+    },
+    {
+      "type": "string",
+      "const": "up",
+      "description": "Build-ups, in high-mood tracks."
+    },
+    {
+      "type": "string",
+      "const": "down",
+      "description": "Breakdowns, in high-mood tracks."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "verse": {
+          "type": "integer",
+          "format": "uint8",
+          "minimum": 0,
+          "maximum": 255
+        }
+      },
+      "required": [
+        "verse"
+      ],
+      "additionalProperties": false,
+      "description": "A verse, by its number from 1: up to 6 in mid-mood tracks, 2 in low-mood ones."
+    },
+    {
+      "type": "string",
+      "const": "bridge",
+      "description": "A bridge, in mid- and low-mood tracks."
+    },
+    {
+      "type": "string",
+      "const": "chorus",
+      "description": "A chorus."
+    },
+    {
+      "type": "string",
+      "const": "outro",
+      "description": "The outro."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "unknown": {
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535
+        }
+      },
+      "required": [
+        "unknown"
+      ],
+      "additionalProperties": false,
+      "description": "A kind number rekordbox stored that the track's mood has no name for."
+    }
+  ],
+  "description": "What a phrase is, by rekordbox's names for it. The track's [`Mood`] decides which names it uses."
+}

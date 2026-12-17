@@ -6,6 +6,7 @@ import { NEON, neonPlaying, neonProfile as view } from '#lib/testing/profiles.ts
 import type { FollowState, ProfileView, Viewer } from '#lib/types.ts';
 import Page from './+page.svelte';
 import { PAGE_META } from '#lib/testing/page-meta.ts';
+import { ADDRESS } from '#lib/places.ts';
 
 const withMixes = view({
 	performer: { mixes: [{ title: 'Warehouse Hours', url: 'https://soundcloud.com/neon/warehouse' }] }
@@ -43,7 +44,8 @@ const pageData = (
 	pressKits: Promise.resolve([]),
 	shows: Promise.resolve([]),
 	follow,
-	saved
+	saved,
+	Editor: null
 });
 
 /** Renders the page with pageData's arguments, and the result of a form posted to it. */
@@ -71,11 +73,11 @@ it("shows a DJ's details", async () => {
 				name: 'Neon Tide',
 				bio: 'Warehouse techno.',
 				pronouns: 'they/them',
-				location: { city: 'Berlin', country: 'DE' },
+				location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' },
 				links: [{ kind: 'website', url: 'https://neon.example/' }]
 			},
 			performer: { tagline: 'Four hours of rolling techno', genres: ['techno'], setTypes: ['closing'] },
-			promoter: { cities: [{ city: 'Leipzig', country: 'DE' }] }
+			promoter: { cities: [{ $type: ADDRESS, locality: 'Leipzig', country: 'DE' }] }
 		}),
 		null,
 		undefined,
@@ -126,7 +128,15 @@ it('leaves out sections that are off or empty, and offers its owner a way to cha
 	await expect.element(page.getByRole('heading', { name: 'At a glance' })).not.toBeInTheDocument();
 	await expect.element(page.getByRole('heading', { name: 'About' })).not.toBeInTheDocument();
 	await expect.element(page.getByRole('heading', { name: 'Books shows in' })).not.toBeInTheDocument();
-	await expect.element(page.getByRole('link', { name: 'Manage' })).toHaveAttribute('href', '/dashboard/profile');
+	await expect.element(page.getByRole('link', { name: 'Manage' })).toHaveAttribute('href', '/@me?edit');
+});
+
+it("leaves out the cities a promoter books in when none is a place it can name, like another app's kind", async () => {
+	const elsewhere = { $type: 'app.example.place', locality: 'Leipzig', country: 'DE' };
+	await open(view({ promoter: { cities: [elsewhere] } }), null);
+
+	await expect.element(page.getByRole('heading', { level: 1, name: 'Neon Tide' })).toBeInTheDocument();
+	await expect.element(page.getByRole('heading', { name: 'Books shows in' })).not.toBeInTheDocument();
 });
 
 it("makes only web addresses clickable, since people write their profiles' links themselves", async () => {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { DjSet } from '#lib/dj.ts';
 import type { PageMeta } from '#lib/meta.ts';
 import type { MixReport } from '#lib/mix/report.ts';
-import type { ProfileView, ProjectView } from '#lib/types.ts';
+import type { ProfileView } from '#lib/types.ts';
 import { artistMeta, pageMeta, profileMeta, setMeta } from './meta';
 import {
 	mixRecording,
@@ -12,9 +12,9 @@ import {
 	personProfile,
 	jsonLdFor,
 	pressKitProfile,
-	projectPage,
 	setPlaylist
 } from './structured-data';
+import { ADDRESS } from '#lib/places.ts';
 
 const SITE = 'https://localnetwork.test';
 
@@ -25,7 +25,7 @@ const dj: PerformerPage = {
 	avatarUrl: '/media/did:plc:neon/bafyavatar',
 	tagline: 'Rolling techno',
 	genres: ['techno', 'electro'],
-	location: { city: 'Berlin', region: 'BE', country: 'DE' },
+	location: { $type: ADDRESS, locality: 'Berlin', region: 'BE', country: 'DE' },
 	links: [
 		{ kind: 'website', url: 'https://neontide.test' },
 		{ kind: 'soundcloud', url: 'http://soundcloud.test/neon' },
@@ -100,6 +100,17 @@ describe('performers', () => {
 		});
 	});
 
+	it("names an address's country alone when it has no city, and no place that isn't an address", () => {
+		const entity = (location: PerformerPage['location']) =>
+			jsonLdFor(at(bare.href), performerProfile({ ...bare, location }))?.mainEntity;
+
+		expect(entity({ $type: ADDRESS, country: 'DE' })).toMatchObject({
+			location: { address: { '@type': 'PostalAddress', addressCountry: 'DE' } }
+		});
+		expect(entity({ $type: ADDRESS, country: 'DE' })).not.toHaveProperty('location.address.addressLocality');
+		expect(entity({ $type: 'app.example.place' })).not.toHaveProperty('location');
+	});
+
 	it("names a press kit's profile page for the kit, from its public part", () => {
 		const record = { title: 'Summer 2026', headline: 'Out now' };
 
@@ -112,30 +123,6 @@ describe('performers', () => {
 			mainEntity: neonTide
 		});
 		expect(jsonLdFor(at('/kit'), pressKitProfile(bare, { title: 'Summer 2026' }))).not.toHaveProperty('description');
-	});
-
-	it("describes a project at its page, with what it's filled in", () => {
-		const project: ProjectView = {
-			uri: 'at://did:plc:root/computer.localnetwork.project/1',
-			rkey: '1',
-			cid: 'c',
-			slug: 'neon-tide',
-			profile: { name: 'Neon Tide', kind: 'solo', genres: ['techno'], location: { city: 'Berlin', country: 'DE' } },
-			managers: [],
-			status: 'active',
-			revision: 1,
-			createdBy: 'did:plc:a',
-			...dates,
-			avatarUrl: null
-		};
-
-		expect(projectPage(project)).toEqual({
-			name: 'Neon Tide',
-			href: '/projects/neon-tide',
-			avatarUrl: null,
-			genres: ['techno'],
-			location: { city: 'Berlin', country: 'DE' }
-		});
 	});
 });
 
@@ -302,7 +289,7 @@ describe('profiles', () => {
 			...profile,
 			avatarUrl: null,
 			record: {
-				basics: { name: 'Mira', location: { city: 'Lagos', country: 'NG' } },
+				basics: { name: 'Mira', location: { $type: ADDRESS, locality: 'Lagos', country: 'NG' } },
 				createdAt: '2026-01-01T00:00:00Z',
 				updatedAt: '2026-03-01T00:00:00Z'
 			}

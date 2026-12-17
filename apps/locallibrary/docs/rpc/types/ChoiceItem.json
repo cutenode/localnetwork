@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "properties": {
+    "label": {
+      "type": "string",
+      "description": "What the user sees for it, in a line."
+    },
+    "detail": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "More about it, shown beside the label."
+    },
+    "value": {
+      "description": "What the param is set to when it's chosen (with `multi`, what its list has)."
+    }
+  },
+  "required": [
+    "label",
+    "value"
+  ],
+  "description": "One of a question's items."
+}
