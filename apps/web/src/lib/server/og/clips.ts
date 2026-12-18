@@ -8,34 +8,25 @@ import { promisify } from 'node:util';
 import { error } from '@sveltejs/kit';
 import { LRUCache } from 'lru-cache';
 import PQueue from 'p-queue';
-import { ink } from '#lib/og/style.ts';
 import type { Logger } from '../logger';
 import { parseRange } from '../media/audio';
 import type { Png } from './render';
 import { IMMUTABLE } from './serve';
 
 /**
- * A link-preview clip as it's encoded: card-sized `frames`, each shown for `secs` in turn, while a playhead sweeps
- * `sweep` (a part of the frame) left to right over the first SWEEP_SECS. The part of `sweep` still ahead of it is dimmed.
+ * A link-preview clip as it's encoded: card-sized `frames`, each shown for `secs` in turn, with the pictures of `sweep`
+ * over them at `x` and `y`, one a video frame (FPS) from the start, until they run out.
  */
 export type Clip = {
 	frames: { png: Png; secs: number }[];
-	sweep: { x: number; y: number; width: number; height: number };
+	sweep: { x: number; y: number; frames: Png[] };
 };
 
-/** How long the playhead takes to cross, in seconds. */
+/** How long a clip's sweep runs, in seconds. */
 export const SWEEP_SECS = 6;
 
-const FPS = 24;
-
-/**
- * How much of the canvas color covers the part of the sweep still ahead of the playhead. Over the flat canvas it
- * changes nothing, so the box can slide off past the sweep's end.
- */
-const DIM = 0.7;
-
-/** The playhead's width, in pixels. */
-const PLAYHEAD = 4;
+/** A clip's video frames a second, which its sweep is drawn at. */
+export const FPS = 24;
 
 /** About 1.5 MB a clip: iMessage takes 10 MB for a preview's video and picture together. */
 const BITRATE = ['-b:v', '1500k', '-maxrate', '2000k', '-bufsize', '3000k'];
@@ -65,18 +56,17 @@ const FAILED_KEPT = 1000;
 /** Clips kept on the volume before the least recently used go: about 1,300 of them. */
 export const CLIP_BYTES = 2 * 1024 ** 3;
 
-const hex = (color: string) => `0x${color.slice(1)}`;
+/** A sweep picture's name in an encode's folder, as ffmpeg's image sequence names them by `%d`. */
+const sweepName = (i: number | '%d') => `sweep-${i}.png`;
 
-/** ffmpeg's arguments for `clip`, whose frames' list is `list` and whose output is `out`, both in its folder. */
-export function ffmpegArgs({ frames, sweep: { x, y, width, height } }: Clip, list: string, out: string): string[] {
-	const ahead = `${x}+${width}*min(t/${SWEEP_SECS},1)`;
-
+/**
+ * ffmpeg's arguments for `clip`, whose frames' list is `list` and whose output is `out`, both in its folder with its
+ * sweep's pictures (sweepName). Past the sweep's last picture the frames show on their own.
+ */
+export function ffmpegArgs({ frames, sweep: { x, y } }: Clip, list: string, out: string): string[] {
 	const graph = [
-		`color=c=${hex(ink.canvas)}@${DIM}:s=${width}x${height}:r=${FPS},format=rgba[dim]`,
-		`color=c=${hex(ink.fg)}:s=${PLAYHEAD}x${height}:r=${FPS}[head]`,
 		`[0:v]fps=${FPS},format=rgba[frames]`,
-		`[frames][dim]overlay=x='${ahead}':y=${y}:shortest=1[dimmed]`,
-		`[dimmed][head]overlay=x='${ahead}-${PLAYHEAD / 2}':y=${y}:enable='lt(t,${SWEEP_SECS})':shortest=1,format=yuv420p[v]`
+		`[frames][1:v]overlay=x=${x}:y=${y}:eof_action=pass,format=yuv420p[v]`
 	].join(';');
 
 	const secs = frames.reduce((sum, frame) => sum + frame.secs, 0);
@@ -89,6 +79,10 @@ export function ffmpegArgs({ frames, sweep: { x, y, width, height } }: Clip, lis
 		'concat',
 		'-i',
 		list,
+		'-framerate',
+		String(FPS),
+		'-i',
+		sweepName('%d'),
 		'-filter_complex',
 		graph,
 		'-map',
@@ -200,7 +194,10 @@ export function createClipStore({
 		const work = await mkdtemp(join(tmp, 'clip-'));
 
 		try {
-			await Promise.all(clip.frames.map(({ png }, i) => writeFile(join(work, `${i}.png`), png)));
+			await Promise.all([
+				...clip.frames.map(({ png }, i) => writeFile(join(work, `${i}.png`), png)),
+				...clip.sweep.frames.map((png, i) => writeFile(join(work, sweepName(i)), png))
+			]);
 			await writeFile(join(work, 'frames.txt'), frameList(clip.frames));
 			await promisify(execFile)(ffmpeg, ffmpegArgs(clip, 'frames.txt', 'clip.mp4'), {
 				cwd: work,

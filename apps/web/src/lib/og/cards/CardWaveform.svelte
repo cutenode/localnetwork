@@ -6,19 +6,11 @@
 
 	/** About two pixels a column across the card: more is detail a preview can't show, and a heavier SVG to draw. */
 	const COLUMNS = 528;
-
-	/** `values` in at most `n` columns, each the loudest of the ones it takes, so peaks survive. */
-	function resample(values: number[], n: number): number[] {
-		if (values.length <= n) return values;
-
-		return Array.from({ length: n }, (_, i) =>
-			Math.max(...values.slice(Math.floor((i * values.length) / n), Math.floor(((i + 1) * values.length) / n)))
-		);
-	}
 </script>
 
 <script lang="ts">
 	import { colors } from '#lib/mix/report.ts';
+	import { resample } from '#lib/mix/wave.ts';
 	import Waveform from '#lib/ui/Waveform.svelte';
 	import { CARD, GUTTER } from '../style.ts';
 
