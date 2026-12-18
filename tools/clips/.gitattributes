@@ -1,0 +1,2 @@
+# A recording of the terminal, megabytes of escape codes on long lines: its diff says nothing a reviewer can read.
+*.cast -diff
