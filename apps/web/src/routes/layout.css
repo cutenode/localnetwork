@@ -97,6 +97,11 @@ html:has([data-site-menu]) [data-edit-bar] {
 		navigation: auto;
 	}
 }
+/* Names count only while a transition runs. A named element is drawn on its own layer, and Chromium draws the text on
+   a layer without a background in grayscale instead of the sharper subpixel antialiasing the rest of the page gets. */
+:root:not(:active-view-transition) * {
+	view-transition-name: none !important;
+}
 ::view-transition-group(*) {
 	animation-duration: 400ms;
 	animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);

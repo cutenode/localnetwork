@@ -70,6 +70,10 @@ describe('transitionPages', () => {
 		expect(parts('root')).toMatchObject({ old: { duration: 400 }, new: { duration: 400 } });
 	});
 
+	it('names nothing between transitions, so the page draws as if it had no names', () => {
+		expect(getComputedStyle(document.querySelector('main')!).viewTransitionName).toBe('none');
+	});
+
 	it('swaps a page in place when only its query changes', () => {
 		expect(navigate('/djs?genre=techno', '/djs?genre=house')).toBeUndefined();
 	});
