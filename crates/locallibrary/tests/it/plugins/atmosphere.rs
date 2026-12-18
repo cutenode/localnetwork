@@ -298,6 +298,51 @@ fn a_plugin_that_writes_records_plans_no_set_while_publishing_is_off() {
     assert_eq!(dry_runs, 1, "only the plan made with publishing on asked the plugin");
 }
 
+/// A set destination of a plugin that writes Local Network's records publishes only for a session
+/// that may write them: with nobody signed in, or a session that may not, it's refused as
+/// `account` offering to sign in (again, allowing them), before the plugin is asked to publish and
+/// so before it does any work. Signed in allowing them, it's published.
+#[test]
+fn a_plugin_that_writes_records_publishes_a_set_only_for_a_session_that_may() {
+    // Open, so a session that may not write sets is told to sign in again, not to wait.
+    locallibrary::testing::publishing_on_this_thread(Some(locallibrary::atmosphere::publishing::Availability::Open));
+    let f = writer(&Arc::new(Confirming::default()));
+    super::destinations::set(&f.store, f.store.root());
+    locallibrary::testing::flags_answered(f.store.root(), &[ATMOSPHERE_PUBLISHING]);
+    let publish = || {
+        let plan = f.plugins.publish_plan("echo:nowhere", "last", &[], &f.store, &Ctx::silent()).unwrap();
+        plan.apply(Some(&f.store), &Ctx::silent())
+    };
+    // Each plan asks for a dry run, so a publish that reached the plugin adds a second ask.
+    let publishes = || f.asked().iter().filter(|a| a.starts_with("set/publish ")).count();
+
+    let e = publish().unwrap_err();
+    assert_eq!((e.code(), e.reason()), ("account", Some(Reason::NotSignedIn)), "{e}");
+    assert_eq!(publishes(), 1, "only the dry run");
+
+    let pds = MockPds::start();
+    let signed_in = |scopes: &str| {
+        let session = session_json(DID, "s1", &pds.url, scopes, Some("refresh-1"), "2099-01-01T00:00:00.000Z");
+        sign_in_as(f.store.root(), session);
+    };
+    signed_in("atproto repo:fm.plyr.track");
+    let e = publish().unwrap_err();
+    assert_eq!((e.code(), e.reason()), ("account", Some(Reason::MissingScope)), "{e}");
+    let again = &e.detail().actions[0];
+    assert_eq!(
+        (again.method.as_deref(), again.label.as_str(), again.params.get("publish")),
+        (Some("account.login.begin"), "Sign in again, allowing publishing", Some(&json!(true))),
+        "{e}"
+    );
+    assert_eq!(publishes(), 2, "only the dry runs");
+
+    signed_in(&format!("atproto repo:{SET}"));
+    let done = publish().unwrap();
+    assert!(done.url.is_some(), "{done:?}");
+    assert_eq!(publishes(), 4, "the dry run, then the publish");
+    locallibrary::testing::publishing_on_this_thread(None);
+}
+
 /// Run without a store (as a front end with none does), a plugin has no Atmosphere session to
 /// write with: its record fails as `account` (`not_signed_in`) before the user is asked.
 #[test]
