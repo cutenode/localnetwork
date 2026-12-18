@@ -1,0 +1,51 @@
+name: Pull request artifact
+description: >-
+  Publishes each HTML page in a folder as a pull request artifact (https://docs.github.com/en/rest/pulls/artifacts),
+  named after its file, shown on the pull request's Artifacts tab and tied to the commit the run tested. Publishing
+  the same name again adds a version. A pull request whose head has moved past that commit is skipped, so a page never
+  claims a commit it didn't test, and a publish that fails only warns, as the API is a preview. Needs
+  `pull-requests: write`, and nothing else: the pages carry their images as data URIs.
+
+inputs:
+  pulls:
+    description: The pull requests' numbers, separated by spaces.
+    required: true
+  pages:
+    description: >-
+      The folder of pages, each `<name>.html`, the name the same on every run so each run adds a version.
+    required: true
+  sha:
+    description: The commit the pages describe.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        PULLS: ${{ inputs.pulls }}
+        PAGES: ${{ inputs.pages }}
+        SHA: ${{ inputs.sha }}
+      run: |
+        for pull in $PULLS; do
+          if ! head=$(gh api "repos/$GH_REPO/pulls/$pull" --jq .head.sha); then
+            echo "::warning::Couldn't read #$pull's head, so its pages aren't published"
+            continue
+          fi
+          if [ "$head" != "$SHA" ]; then
+            echo "::notice::#$pull's head is $head now, past $SHA, so its pages aren't published"
+            continue
+          fi
+          for file in "$PAGES"/*.html; do
+            name=$(basename "$file" .html)
+            path=$(jq -rn --arg name "$name" '$name | @uri')
+            if gh api --method PUT -H 'X-GitHub-Api-Version: 2026-03-10' "repos/$GH_REPO/pulls/$pull/artifacts/$path" \
+              -f type=embedded_html -F "body=@$file" -f "commit_oid=$SHA" --silent; then
+              echo "Published $name on #$pull for $SHA"
+            else
+              echo "::warning::Couldn't publish $name on #$pull; the run's artifacts and summary have the same"
+            fi
+          done
+        done
