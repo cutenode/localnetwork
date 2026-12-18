@@ -1,4 +1,4 @@
-import type { OnNavigate } from '@sveltejs/kit';
+import type { OnNavigate } from '$app/navigation';
 
 /**
  * A `view-transition-name` for something shown on more than one page, so the browser morphs it from one page into the

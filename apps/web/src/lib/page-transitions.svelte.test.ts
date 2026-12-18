@@ -1,5 +1,5 @@
 import { cdp } from 'vitest/browser';
-import type { NavigationTarget, OnNavigate } from '@sveltejs/kit';
+import type { NavigationTarget, OnNavigate } from '$app/navigation';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { morphName, transitionPages } from './page-transitions.ts';
 // How long each part fades is down to the site's stylesheet, so the test runs with it.
@@ -11,19 +11,21 @@ const reducedMotion = () =>
 const target = (path: string): NavigationTarget => ({
 	params: {},
 	route: { id: null },
-	url: new URL(path, location.origin)
+	url: new URL(path, location.origin),
+	scroll: null
 });
 
 /** Ends the navigation the last `navigate` started, as SvelteKit does once the new page is drawn. */
 let finish = () => {};
 
-/** A link from `from` to `to`, as onNavigate gets it. */
+/** A goto from `from` to `to`, as onNavigate gets it. */
 const navigate = (from: string, to: string) =>
 	transitionPages({
 		from: target(from),
 		to: target(to),
-		type: 'link',
+		type: 'goto',
 		willUnload: false,
+		shallow: false,
 		complete: new Promise<void>((resolve) => (finish = resolve))
 	} satisfies OnNavigate);
 
