@@ -11,6 +11,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { checkDocker, docker } from '../scripts/lib/happyview.ts';
 import headline from '../src/lib/headline.json' with { type: 'json' };
+import { cardPaths } from '../src/lib/server/og/paths.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
 
@@ -127,6 +128,14 @@ it('runs scripts/db-backup.ts', async () => {
 	);
 
 	expect(output).toContain('Set BACKUP_S3_BUCKET');
+});
+
+// The image ships only the files of the font packages that the cards read (scripts/og-fonts.ts).
+it('draws the site card from the fonts it ships', async () => {
+	const response = await fetch(`${APP}${cardPaths.site}`);
+
+	expect(response.status).toBe(200);
+	expect(response.headers.get('content-type')).toBe('image/png');
 });
 
 // The image keys rate limits by X-Real-IP (the Dockerfile's ADDRESS_HEADER), the header Railway's edge sets. Every

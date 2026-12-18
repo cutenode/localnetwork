@@ -6,7 +6,8 @@
 </script>
 
 <script lang="ts">
-	import { CARD, clamp, ink, nameSize } from '../style.ts';
+	import { titleSize } from '../fit.ts';
+	import { CARD, clamp, ink, TITLE } from '../style.ts';
 	import CardFrame from './CardFrame.svelte';
 	import PerformerCard from './PerformerCard.svelte';
 
@@ -16,7 +17,9 @@
 	 */
 	let { performer, headline, photo }: PressKitCardProps = $props();
 
-	const size = $derived(nameSize(performer.name, [[18, 96], [28, 76], [Infinity, 60]]));
+	const WIDTH = 960;
+
+	const size = $derived(titleSize(performer.name, { width: WIDTH, lines: 2, max: 96, min: 52 }));
 </script>
 
 {#if photo}
@@ -25,8 +28,8 @@
 			<img src={photo} alt="" width={CARD.width} height={CARD.height} style="position: absolute; top: 0; left: 0; width: {CARD.width}px; height: {CARD.height}px; object-fit: cover;" />
 			<div style="display: flex; position: absolute; top: 0; left: 0; width: {CARD.width}px; height: {CARD.height}px; background-image: linear-gradient(to bottom, rgba(9, 9, 11, 0.1) 0%, rgba(9, 9, 11, 0.55) 45%, rgba(9, 9, 11, 0.94) 100%);"></div>
 		{/snippet}
-		<div style="display: flex; flex-direction: column; justify-content: flex-end; flex-grow: 1; max-width: 960px;">
-			<div style="{clamp(2)} font-size: {size}px; font-weight: 600; line-height: 1.02; letter-spacing: -0.03em;">{performer.name}</div>
+		<div style="display: flex; flex-direction: column; justify-content: flex-end; flex-grow: 1; max-width: {WIDTH}px;">
+			<div style="{clamp(2)} {TITLE} font-size: {size}px; line-height: 1.02;">{performer.name}</div>
 			{#if headline}<div style="{clamp(2)} margin-top: 16px; font-size: 32px; line-height: 1.3; color: {ink.fgSoft};">{headline}</div>{/if}
 		</div>
 	</CardFrame>

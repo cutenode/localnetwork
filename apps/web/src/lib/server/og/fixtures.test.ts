@@ -2,7 +2,7 @@ import { imageSize } from 'image-size';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import ArtistCard from '#lib/og/cards/ArtistCard.svelte';
-import { avatar, longName, performer, photo, waveform } from '#lib/og/cards/fixtures.ts';
+import { avatar, longName, performer, photo, rightToLeftName, scripts, waveform } from '#lib/og/cards/fixtures.ts';
 import MixCard from '#lib/og/cards/MixCard.svelte';
 import PerformerCard from '#lib/og/cards/PerformerCard.svelte';
 import PressKitCard from '#lib/og/cards/PressKitCard.svelte';
@@ -11,6 +11,7 @@ import { CARD, SERVED } from '#lib/og/style.ts';
 import { silentLogger } from '../logger';
 import { PHOTO_TYPES } from '../images';
 import { cardImage } from './cards';
+import { isDrawable } from './drawable';
 import { MAX_CARD_BYTES, type Png, renderCard } from './render';
 
 /**
@@ -33,7 +34,10 @@ const camera = async () => {
 	return cardImage(grain, { ...CARD, accept: PHOTO_TYPES }, silentLogger);
 };
 
-/** Every card the stories show, drawn with the props they're shown with, and one over a camera photo. */
+/**
+ * Every card the stories show, drawn with the props they're shown with, one over a camera photo, and a performer's with a
+ * name in each script the cards draw.
+ */
 const CARDS: [name: string, draw: () => Promise<Png>][] = [
 	['a performer with a picture', () => renderCard(PerformerCard, performer)],
 	[
@@ -61,7 +65,11 @@ const CARDS: [name: string, draw: () => Promise<Png>][] = [
 		'an artist',
 		() => renderCard(ArtistCard, { name: 'Ferrule', djCount: 4, tracks: [{ title: 'Night Bus', supports: 3 }] })
 	],
-	['the site', () => renderCard(SiteCard, {})]
+	['the site', () => renderCard(SiteCard, {})],
+	...Object.entries(scripts).map(([script, name]): [string, () => Promise<Png>] => [
+		`a performer named in ${script}`,
+		() => renderCard(PerformerCard, { ...performer, name })
+	])
 ];
 
 describe('every card', () => {
@@ -76,4 +84,9 @@ describe('every card', () => {
 			expect(png.byteLength).toBeLessThanOrEqual(MAX_CARD_BYTES);
 		}
 	);
+});
+
+it("gives a name only in a right-to-left script the site's card, and draws the others", () => {
+	expect(isDrawable(rightToLeftName)).toBe(false);
+	expect(Object.values(scripts).filter(isDrawable)).toEqual(Object.values(scripts));
 });

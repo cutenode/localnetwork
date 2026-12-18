@@ -2,7 +2,7 @@ import { sampleReport } from '#lib/mix/sample.ts';
 import type { PerformerCardProps } from './PerformerCard.svelte';
 
 /**
- * A made-up picture, `width`×`height`, in place of the JPEG the server makes from a stored one. In flat colours: a
+ * A made-up picture, `width`×`height`, in place of the JPEG the server makes from a stored one. In flat colors: a
  * gradient's shades are worked out in floating point, which Chromium rounds differently on a CPU with AVX2 (CI's) and
  * one without (an emulated one on a Mac), so a card over a gradient came out a pixel off in CI.
  */
@@ -25,5 +25,18 @@ export const performer: PerformerCardProps = {
 
 /** A name too long for two lines at any size, to show where it's cut. */
 export const longName = 'The Extremely Long Named Collective of Late Night Selectors and Friends';
+
+/** Names in each script the cards have a font for, and with emoji, as people write them. */
+export const scripts = {
+	emoji: 'Neon Tide 🌊🔥',
+	japanese: '夜明けのサウンドシステム',
+	korean: '네온 타이드',
+	chinese: '霓虹潮汐',
+	cyrillic: 'Неоновый Прилив',
+	greek: 'Νέον Παλίρροια'
+} as const;
+
+/** A name only in a script written right to left, which gets the site's card (LOC-1549). */
+export const rightToLeftName = 'نيون تايد';
 
 export const { waveform } = sampleReport;
