@@ -16,10 +16,10 @@ afterEach(async () => {
 	await rm(dir, { recursive: true, force: true });
 });
 
-/** A clip of `count` frames of one byte, each shown a second, over a sweep across the top. */
+/** A clip of `count` frames of one byte, each shown a second, with a sweep of two pictures. */
 const clip = (count = 2): Clip => ({
 	frames: Array.from({ length: count }, (_, i) => ({ png: new Uint8Array([i]), secs: 1 })),
-	sweep: { x: 72, y: 402, width: 1056, height: 112 }
+	sweep: { x: 72, y: 402, frames: [new Uint8Array([0]), new Uint8Array([1])] }
 });
 
 /**
@@ -33,7 +33,7 @@ async function standIn({ bytes = 'mp4 bytes', fails = false } = {}) {
 
 	const script = fails
 		? '#!/bin/sh\necho "no encoder" >&2\nexit 1\n'
-		: `#!/bin/sh\nfor last; do :; done\necho "$*" >> '${runs}'\ncat frames.txt >> '${runs}'\nprintf '${bytes}' > "$last"\n`;
+		: `#!/bin/sh\nfor last; do :; done\necho "$*" >> '${runs}'\ncat frames.txt >> '${runs}'\nls sweep-*.png >> '${runs}'\nprintf '${bytes}' > "$last"\n`;
 
 	await writeFile(join(bin, 'ffmpeg'), script);
 	await chmod(join(bin, 'ffmpeg'), 0o755);
@@ -43,7 +43,7 @@ async function standIn({ bytes = 'mp4 bytes', fails = false } = {}) {
 		/** The arguments of each run. */
 		runs: async () =>
 			(await readFile(runs, 'utf8').catch(() => '')).split('\n').filter((line) => line.startsWith('-nostdin')),
-		/** Everything noted, frames' lists too. */
+		/** Everything noted, frames' lists and the sweep's pictures too. */
 		notes: () => readFile(runs, 'utf8')
 	};
 }
@@ -73,8 +73,14 @@ describe("ffmpeg's arguments", () => {
 		expect(after('-t')).toBe('7.5');
 		expect(args).toContain('-an');
 		expect(args.at(-1)).toBe('o.mp4');
-		// The dimmed box and the playhead start at the sweep's left edge and cross it in six seconds.
-		expect(after('-filter_complex')).toContain("overlay=x='72+1056*min(t/6,1)':y=402");
+		expect(args.slice(args.indexOf('-framerate'), args.lastIndexOf('-i') + 2)).toEqual([
+			'-framerate',
+			'24',
+			'-i',
+			'sweep-%d.png'
+		]);
+		// The sweep's pictures go over the frames where the clip says, until they run out.
+		expect(after('-filter_complex')).toContain('overlay=x=72:y=402:eof_action=pass');
 	});
 
 	it("list each frame for its time, and the last one twice so its time isn't dropped", () => {
@@ -99,7 +105,9 @@ describe('the clip store', () => {
 
 		expect(draw).toHaveBeenCalledTimes(1);
 		expect(await ffmpeg.runs()).toHaveLength(1);
-		expect(await ffmpeg.notes()).toContain('file 0.png\nduration 1\nfile 1.png\nduration 1\nfile 1.png');
+		expect(await ffmpeg.notes()).toContain(
+			'file 0.png\nduration 1\nfile 1.png\nduration 1\nfile 1.png\nsweep-0.png\nsweep-1.png'
+		);
 		expect(await clips.stored('/og/a.mp4')).toBe(true);
 		const stored = await clips.file('/og/a.mp4');
 		expect(stored?.size).toBe(9);

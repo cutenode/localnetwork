@@ -1,7 +1,9 @@
-import MixCard, { MIX_WAVEFORM_HEIGHT, type MixCardProps, mixLine } from '#lib/og/cards/MixCard.svelte';
-import { type MixReport, tracklist } from '#lib/mix/report.ts';
-import { CARD, GUTTER } from '#lib/og/style.ts';
+import MixCard, { type MixCardProps, mixLine } from '#lib/og/cards/MixCard.svelte';
+import { type MixReport, playColor, tracklist } from '#lib/mix/report.ts';
+import { CARD } from '#lib/og/style.ts';
+import { onColour } from '#lib/ui/contrast.ts';
 import { type Clip, SWEEP_SECS } from './clips';
+import { drawMixSweep } from './mix-sweep';
 import { renderCard } from './render';
 
 /** How long the clip holds on the card's own frame at its end, in seconds. */
@@ -13,19 +15,11 @@ const HOLD_SECS = 1;
  */
 const SHORTEST_SECS = 1 / 6;
 
-/** What CardFrame leaves under a card's content: its bottom padding (44), and its footer's margin (32) and height (40). */
-const FOOTER = 116;
-
-/** Where MixCard draws its waveform, which the playhead sweeps. */
-export const MIX_SWEEP = {
-	x: GUTTER,
-	y: CARD.height - FOOTER - MIX_WAVEFORM_HEIGHT,
-	width: CARD.width - 2 * GUTTER,
-	height: MIX_WAVEFORM_HEIGHT
-};
-
 /** About as many monospaced characters as the card's line has room for; CJK takes two. */
 const LINE_ROOM = 44;
+
+/** A card with no waveform: the sweep is drawn over where it goes. */
+const NO_WAVEFORM = { low: [], mid: [], high: [] };
 
 /** `text` cut with an ellipsis to fit the card's line. */
 function fit(text: string): string {
@@ -44,38 +38,43 @@ function fit(text: string): string {
 
 /**
  * What the clip's line says at each change in `report`, by its time in the mix: a play's tempo and key, then its title
- * and artist, or that a stretch matched nothing in the library, as the mix page says.
+ * and artist, with its index in the report's plays, or that a stretch matched nothing in the library, as the mix page
+ * says.
  */
-export const nowPlaying = (report: MixReport) =>
+export const nowPlaying = (report: MixReport): { at: number; line: string; play?: number }[] =>
 	tracklist(report).map((item) => {
 		if (item.kind === 'gap') return { at: item.start, line: 'Not in the library' };
-		const { play } = item;
+		const { play, index } = item;
 		const { title, artist } = play.track;
 		const bpm = play.playedBpm && `${Math.round(play.playedBpm)} BPM`;
 		const track = artist ? `${title}, ${artist}` : title;
 
-		return { at: play.start, line: fit([bpm, play.playedKey ?? play.key, track].filter(Boolean).join(' · ')) };
+		return {
+			at: play.start,
+			line: fit([bpm, play.playedKey ?? play.key, track].filter(Boolean).join(' · ')),
+			play: index
+		};
 	});
 
 /**
- * What a mix's clip shows, in turn, and for how long: the line at each change of what's playing over the sweep, then
- * the card's own line. A report is its DJ's own, so its times aren't trusted to fit: a change before the start shows
- * from it, and one at or past the end, or at no time at all, is dropped. It always runs SWEEP_SECS and HOLD_SECS, in at
- * most a frame every SHORTEST_SECS.
+ * What a mix's clip shows, in turn, and for how long: the line at each change of what's playing over the sweep, with
+ * the play it names, then the card's own line. A report is its DJ's own, so its times aren't trusted to fit: a change
+ * before the start shows from it, and one at or past the end, or at no time at all, is dropped. It always runs
+ * SWEEP_SECS and HOLD_SECS, in at most a frame every SHORTEST_SECS.
  */
-export function clipTimeline(report: MixReport): { line: string; secs: number }[] {
+export function clipTimeline(report: MixReport): { line: string; secs: number; play?: number }[] {
 	const { durationSecs } = report.mix;
-	const changes: { at: number; line: string }[] = [];
+	const changes: { at: number; line: string; play?: number }[] = [];
 
-	for (const { at, line } of nowPlaying(report)) {
-		const share = Math.max(at / durationSecs, 0);
+	for (const change of nowPlaying(report)) {
+		const share = Math.max(change.at / durationSecs, 0);
 		const last = changes.at(-1);
 
 		if (!(share < 1)) continue;
-		const secs = share * SWEEP_SECS;
+		const at = share * SWEEP_SECS;
 
-		if (last && secs - last.at < SHORTEST_SECS) last.line = line;
-		else changes.push({ at: secs, line });
+		if (last && at - last.at < SHORTEST_SECS) changes[changes.length - 1] = { ...change, at: last.at };
+		else changes.push({ ...change, at });
 	}
 
 	const card = mixLine(durationSecs, report.plays.length);
@@ -84,22 +83,37 @@ export function clipTimeline(report: MixReport): { line: string; secs: number }[
 
 	return [
 		// The first change shows from the start.
-		...shown.map(({ line }, i) => ({ line, secs: (shown[i + 1]?.at ?? SWEEP_SECS) - (i ? shown[i].at : 0) })),
+		...shown.map(({ at: _at, ...change }, i) => ({
+			...change,
+			secs: (shown[i + 1]?.at ?? SWEEP_SECS) - (i ? shown[i].at : 0)
+		})),
 		{ line: card, secs: HOLD_SECS }
 	];
 }
 
 /**
- * A mix's clip: its card with a playhead sweeping the waveform while the line says what's playing (clipTimeline), then
- * the card itself. `card` is what the card shows but its line.
+ * A mix's clip: its card with its waveform scrolling under a playhead (drawMixSweep) while the line says what's playing
+ * (clipTimeline), set on the playing track's color, then the card itself. `card` is what the card shows but its line.
  */
 export async function drawMixClip(card: Omit<MixCardProps, 'line'>, report: MixReport): Promise<Clip> {
+	const timeline = clipTimeline(report);
+	const hold = timeline[timeline.length - 1];
 	const frames = [];
+	const changes = [];
+	let at = 0;
 
 	// One at a time: drawing is CPU on the event loop, as the cards' is.
-	for (const { line, secs } of clipTimeline(report)) {
-		frames.push({ png: await renderCard(MixCard, { ...card, line }, CARD.width), secs });
+	for (const { line, play, secs } of timeline.slice(0, -1)) {
+		const swatch = play === undefined ? {} : { swatch: onColour(playColor(play)) };
+		frames.push({
+			png: await renderCard(MixCard, { ...card, line, waveform: NO_WAVEFORM, ...swatch }, CARD.width),
+			secs
+		});
+		changes.push({ secs: at, play });
+		at += secs;
 	}
 
-	return { frames, sweep: MIX_SWEEP };
+	frames.push({ png: await renderCard(MixCard, { ...card, line: hold.line }, CARD.width), secs: hold.secs });
+
+	return { frames, sweep: await drawMixSweep(report, changes) };
 }
