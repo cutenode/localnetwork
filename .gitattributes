@@ -20,6 +20,3 @@ patches/*.patch -whitespace
 # Fuzz seeds are inputs, kept byte for byte (the callback target's HTTP requests end their lines
 # in CRLF, which `git diff --check` would call trailing whitespace).
 fuzz/seeds/** -text -whitespace
-
-# A recording of the terminal, megabytes of escape codes on long lines: its diff says nothing a reviewer can read.
-tools/clips/*.cast -diff
