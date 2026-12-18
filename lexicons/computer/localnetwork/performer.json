@@ -25,11 +25,20 @@
 					"formerly": {
 						"type": "array",
 						"maxLength": 20,
-						"description": "The projects this performer was before, so links to them still find it.",
-						"items": { "type": "string", "format": "at-uri" }
+						"description": "The computer.localnetwork.project records this performer was before it moved, so links to them still find it. Each also has a public computer.localnetwork.performer.formerly record.",
+						"items": {
+							"type": "string",
+							"format": "at-uri"
+						}
 					},
-					"createdAt": { "type": "string", "format": "datetime" },
-					"updatedAt": { "type": "string", "format": "datetime" }
+					"createdAt": {
+						"type": "string",
+						"format": "datetime"
+					},
+					"updatedAt": {
+						"type": "string",
+						"format": "datetime"
+					}
 				}
 			}
 		},
@@ -44,8 +53,14 @@
 					"knownValues": ["alias", "duo", "group", "collective"],
 					"description": "alias: one member. duo, group or collective: several."
 				},
-				"basics": { "type": "ref", "ref": "computer.localnetwork.section.defs#basics" },
-				"performer": { "type": "ref", "ref": "computer.localnetwork.section.defs#performer" }
+				"basics": {
+					"type": "ref",
+					"ref": "computer.localnetwork.section.defs#basics"
+				},
+				"performer": {
+					"type": "ref",
+					"ref": "computer.localnetwork.section.defs#performer"
+				}
 			}
 		},
 		"dj": {
@@ -53,7 +68,10 @@
 			"description": "A DJ under their own name, whose page is their profile.",
 			"required": ["did"],
 			"properties": {
-				"did": { "type": "string", "format": "did" }
+				"did": {
+					"type": "string",
+					"format": "did"
+				}
 			}
 		}
 	}

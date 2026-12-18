@@ -1,0 +1,29 @@
+{
+  "type": "object",
+  "properties": {
+    "report": {
+      "$ref": "#/$defs/ProfileReport",
+      "description": "Everything worked out (stays on this computer)."
+    },
+    "prefs": {
+      "$ref": "#/$defs/ProfilePrefs"
+    },
+    "published": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ProfileSection"
+      },
+      "description": "Sections the document includes."
+    },
+    "document": {
+      "$ref": "#/$defs/ProfileDocument",
+      "description": "What a public profile would show."
+    }
+  },
+  "required": [
+    "report",
+    "prefs",
+    "published",
+    "document"
+  ]
+}

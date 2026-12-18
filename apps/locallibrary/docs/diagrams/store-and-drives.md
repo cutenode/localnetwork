@@ -65,7 +65,7 @@ flowchart TD
     hub --> yours["What you set<br/>settings.json, players.json, smart.json, sets.json, profile.json, mix.json"]
     hub --> registry["The registry<br/>drives.json"]
     hub --> worked["Worked out, kept to save time<br/>cache/, reports/, profile-document.json, flags.json"]
-    hub --> player["The player<br/>tui.json, keybinds.json"]
+    hub --> player["The player<br/>tui.json, keybinds.json, keybinds.unpublished"]
     hub --> art["art embed's copies<br/>embed-backups/"]
     hub --> plugins["Plugins<br/>plugins/ID/work/, plugins/ID/data/, scratch/, settings.json, plugins/settings.json, suggested.json, seen.json"]
     hub --> accounts["Accounts<br/>atmosphere.json, accounts.json, personal_space.json, and without a keychain atmosphere-session.json, secrets/"]

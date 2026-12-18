@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "properties": {
+    "changes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/KeptChange"
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Embeds left out, as they (or the store) can't be read."
+    }
+  },
+  "required": [
+    "changes"
+  ],
+  "description": "What can be undone: every change kept, newest first, each by the id `undo` takes."
+}

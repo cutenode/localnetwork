@@ -217,10 +217,10 @@ fn prompts_say_what_a_name_needs() {
     assert!(app.modal.is_none() && app.job.is_none());
 }
 
-/// A new My Tag, a smart playlist's path and the playlist to bring back each say what they
-/// need when it's missing, and stay open.
+/// A new My Tag and a smart playlist's path each say what they need when it's missing, and stay
+/// open.
 #[test]
-fn prompts_for_tags_rules_and_restores_say_what_they_need() {
+fn prompts_for_tags_and_rules_say_what_they_need() {
     let (mut app, _dir) = app_with(library());
     let root = app.loaded.as_ref().unwrap().root().to_path_buf();
     let still_asking = |app: &App| assert!(matches!(app.modal, Some(Modal::Prompt(_))), "{}", last_message(app));
@@ -236,11 +236,6 @@ fn prompts_for_tags_rules_and_restores_say_what_they_need() {
     clear_line(&mut app);
     press(&mut app, "\n");
     assert!(last_message(&app).starts_with("give it a path"));
-    still_asking(&app);
-    press(&mut app, "\u{1b}");
-
-    press(&mut app, "eb \n");
-    assert_eq!(last_message(&app), "name the playlist or folder: Sets/2026/Friday");
     still_asking(&app);
 }
 
@@ -399,10 +394,10 @@ fn says_what_a_write_came_to() {
     );
     assert_eq!(applied("eject", serde_json::json!([{ "powered_off": false }])), format!("unmounted {drive}"));
     let synced = serde_json::json!([{ "name": "A", "error": null }, { "name": "B", "error": null }]);
-    assert_eq!(applied("sync.group", synced), "synced 2 drives");
+    assert_eq!(applied("sync.many", synced), "synced 2 drives");
     let failed =
         serde_json::json!([{ "name": "A", "error": null }, { "name": "B", "error": { "message": "it's full" } }]);
-    assert_eq!(applied("sync.group", failed), "sync: B: it's full");
+    assert_eq!(applied("sync.many", failed), "sync: B: it's full");
     let saved = serde_json::json!({ "up_to_date": true, "library": "Main", "snapshot": { "short_id": "3lzabcdefgh" } });
     assert_eq!(applied("pull", saved), format!("{drive} was saved in the store already (Main, 3lzabcde)"));
     let warned = serde_json::json!({ "warnings": ["a track was missing"] });
@@ -597,7 +592,7 @@ fn said_as_what_it_came_to(tc: &hegel::TestCase, kind: u8) {
             } else {
                 format!("sync: {}", said.join("; "))
             };
-            (Ok(Applied { operation: "sync.group".into(), report: json!(rows) }), want, false)
+            (Ok(Applied { operation: "sync.many".into(), report: json!(rows) }), want, false)
         }
         3 => {
             let mut report = json!({ "tracks_changed": n });
@@ -765,11 +760,10 @@ enum Asks {
     Name,
     Tag,
     Rule,
-    Restore,
 }
 
 /// Enter in a prompt takes what's typed when it's what the prompt asks for (a playlist's path,
-/// a name without a slash, a My Tag as Category/Tag, a rule's path, a playlist to bring back)
+/// a name without a slash, a My Tag as Category/Tag, a rule's path)
 /// and goes on to plan it; otherwise it says what's needed and stays open with the text as it was.
 #[hegel::test(test_cases = 200)]
 fn prop_a_prompt_takes_only_what_it_asks_for(tc: hegel::TestCase) {
@@ -777,14 +771,13 @@ fn prop_a_prompt_takes_only_what_it_asks_for(tc: hegel::TestCase) {
     let (mut app, _dir) = app_with(library());
     let root = app.loaded.as_ref().unwrap().root().to_path_buf();
     let tracks = vec!["/Contents/1.mp3".to_string()];
-    let (purpose, asks) = match tc.draw(gs::integers::<u8>().max_value(7)) {
+    let (purpose, asks) = match tc.draw(gs::integers::<u8>().max_value(6)) {
         0 => (PromptFor::NewPlaylist { with: tracks }, Asks::Path),
         1 => (PromptFor::NewFolder, Asks::Path),
         2 => (PromptFor::SaveCrate { tracks }, Asks::Path),
         3 => (PromptFor::Rename { playlist: "Sets/Friday".into() }, Asks::Name),
         4 => (PromptFor::NewTag { tracks }, Asks::Tag),
         5 => (PromptFor::SmartRule { filter: "bpm:>120".into(), sort: None }, Asks::Rule),
-        6 => (PromptFor::RestorePlaylist, Asks::Restore),
         _ => (PromptFor::CrateForPack { tracks, target: root.clone() }, Asks::Path),
     };
     let text: String = tc
@@ -799,7 +792,6 @@ fn prop_a_prompt_takes_only_what_it_asks_for(tc: hegel::TestCase) {
             let tag = text.trim().trim_matches('/');
             tag.split('/').count() == 2 && tag.split('/').all(|p| !p.trim().is_empty())
         }
-        Asks::Restore => !text.trim().trim_matches('/').is_empty(),
     };
     app.modal = Some(Modal::Prompt(Prompt { label: "Name it".into(), text: text.clone(), purpose, root }));
     press(&mut app, "\n");
@@ -812,7 +804,6 @@ fn prop_a_prompt_takes_only_what_it_asks_for(tc: hegel::TestCase) {
                 Asks::Name => "give it a name (without /)",
                 Asks::Tag => "a My Tag is Category/Tag",
                 Asks::Rule => "give it a path, with any folders before it",
-                Asks::Restore => "name the playlist or folder",
             };
             assert!(hint.starts_with(needs), "{asks:?} {text:?}: {hint}");
         }
@@ -826,8 +817,8 @@ fn prop_a_prompt_takes_only_what_it_asks_for(tc: hegel::TestCase) {
 
 /// The actions menu's items that need a name open a prompt for it, starting from what there is:
 /// a new playlist or folder in the folder selected (or the shown playlist's), a rename from the
-/// name, the crate saved as `Crate` there, what to bring back from the playlist or folder selected;
-/// replaying the drive's edits is planned; an item that can't be done says why and stays.
+/// name, the crate saved as `Crate` there; replaying the drive's edits is planned, and bringing a
+/// playlist back reads the snapshots; an item that can't be done says why and stays.
 #[hegel::test(test_cases = 200)]
 fn prop_the_menu_asks_for_names_from_where_it_is(tc: hegel::TestCase) {
     use hegel::generators as gs;
@@ -859,9 +850,12 @@ fn prop_the_menu_asks_for_names_from_where_it_is(tc: hegel::TestCase) {
         assert!(matches!(app.modal, Some(Modal::Menu(_))), "it stays");
         return;
     }
-    // Replaying the drive's recorded edits plans it.
+    // Replaying the drive's recorded edits plans it; bringing one back reads the snapshots.
     if key == "y" {
         return assert_eq!(app.job.as_ref().map(|j| j.label.as_str()), Some("Planning"));
+    }
+    if key == "b" {
+        return assert_eq!(app.job.as_ref().map(|j| j.label.as_str()), Some("Reading the snapshots"));
     }
     let in_folder = if t.folder.is_empty() { String::new() } else { format!("{}/", t.folder) };
     let prompt = match &app.modal {
@@ -880,11 +874,6 @@ fn prop_the_menu_asks_for_names_from_where_it_is(tc: hegel::TestCase) {
         "l" => ("New playlist".to_string(), in_folder),
         "f" => ("New folder".to_string(), in_folder),
         "r" => (format!("Rename {} to", leaf.clone().unwrap()), leaf.unwrap()),
-        // Bringing back the playlist or folder selected (or shown), or one to be named.
-        "b" => (
-            "Bring back the playlist or folder".to_string(),
-            t.node.as_ref().map(|(p, _)| p.clone()).unwrap_or_default(),
-        ),
         _ => {
             let n = t.crated.len();
             (format!("Save the queue's {n} track{} as", if n == 1 { "" } else { "s" }), format!("{in_folder}Queue"))
@@ -1125,12 +1114,13 @@ fn prop_the_menu_and_the_background_go_where_they_should(tc: hegel::TestCase) {
             }
             9 => {
                 // A playlist to bring back from the snapshot picked.
-                app.modal = Some(Modal::Prompt(Prompt {
-                    label: "Bring back".into(),
-                    text: "Sets/Friday".into(),
-                    purpose: PromptFor::RestoreFrom { snapshot: "3lzabcdef".into() },
-                    root: root.clone(),
-                }));
+                use super::super::drives::Held;
+                use super::super::palette::{Item, Picker, Then};
+                let held = vec![Held { path: "Sets/Friday".into(), folder: false, snapshots: Vec::new() }];
+                let from = Some("3lzabcdef".into());
+                let then =
+                    Then::Restore { root: root.clone(), name: "3lzabcde".into(), from, snapshots: Vec::new(), held };
+                app.modal = Some(Modal::Pick(Picker::new("Bring back", vec![Item::new("Sets/Friday", "")], then)));
                 press(&mut app, "\n");
                 assert!(planned(&app));
             }
@@ -1382,13 +1372,20 @@ fn the_confirmation_says_what_each_operation_does() {
         let w = wording(&*plan, "DEMO");
         (w.ask, w.yes, w.who, w.what, w.doing)
     };
-    let (ask, yes, who, _, doing) = said(&mut plan, "sync.group");
-    assert_eq!((ask.as_str(), yes, who.as_str(), doing.as_str()), ("Sync 1 drive?", "sync", "DEMO", "Syncing"));
+    // Each drive it writes by name, and the one it copies from.
+    let mut source = plan.drives[0].clone();
+    (source.name, source.writes) = ("NEWEST".into(), false);
+    plan.drives.push(source);
+    let (ask, yes, who, _, doing) = said(&mut plan, "sync.many");
+    assert_eq!(
+        (ask.as_str(), yes, who.as_str(), doing.as_str()),
+        ("Sync DEMO from NEWEST?", "sync", "DEMO", "Syncing")
+    );
     let mut other = plan.drives[0].clone();
     other.name = "OTHER".into();
     plan.drives.push(other);
-    let (ask, _, who, ..) = said(&mut plan, "sync.group");
-    assert_eq!((ask.as_str(), who.as_str()), ("Sync 2 drives?", "DEMO, OTHER"));
+    let (ask, _, who, ..) = said(&mut plan, "sync.many");
+    assert_eq!((ask.as_str(), who.as_str()), ("Sync DEMO, OTHER from NEWEST?", "DEMO, OTHER"));
 
     for (op, what) in [
         ("dedupe", "replace duplicates"),

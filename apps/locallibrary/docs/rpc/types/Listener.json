@@ -1,0 +1,16 @@
+{
+  "type": "object",
+  "properties": {
+    "on": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/EventName"
+      },
+      "description": "The events, none listened for twice, each needing its capability."
+    }
+  },
+  "required": [
+    "on"
+  ],
+  "description": "`contributes.events`: what the plugin is told of (`event/notify`)."
+}

@@ -1,0 +1,63 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string",
+      "description": "The drive it's about."
+    },
+    "level": {
+      "$ref": "#/$defs/Level",
+      "description": "How much it matters."
+    },
+    "check": {
+      "type": "string",
+      "description": "The check that found it (`files`, a plugin's `<plugin>.<check>`).",
+      "default": ""
+    },
+    "message": {
+      "type": "string",
+      "description": "What it found, in a line."
+    },
+    "tracks": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "format": "uint32",
+        "minimum": 0
+      },
+      "description": "The tracks it's about, by id."
+    },
+    "playlist": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The playlist it's about, by path (`Folder/Name`)."
+    },
+    "paths": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The files it's about, relative to the drive's root (`Contents/a.mp3`)."
+    },
+    "fix": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Fix"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "What fixes it, planned on the drive and confirmed as any plan is: a plugin's operation (its\ncheck says), or one of locallibrary's own flows (pulling the drive, syncing it, fetching\nartwork for its tracks without any)."
+    }
+  },
+  "required": [
+    "drive",
+    "level",
+    "check",
+    "message"
+  ],
+  "description": "What a check found on one of the drives. Its `check` is `export`, `same_library`, `databases`,\n`files`, `audio`, `loudness`, `large_files`, `interrupted`, `history`, `file_system`, `players`\nor `formats`, or a plugin's `<plugin>.<check>`; what was found fine is `info`."
+}

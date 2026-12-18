@@ -1,0 +1,50 @@
+{
+  "type": "object",
+  "properties": {
+    "track": {
+      "$ref": "#/$defs/TrackRef"
+    },
+    "stored": {
+      "type": "number",
+      "format": "double",
+      "description": "The library's BPM."
+    },
+    "estimate": {
+      "type": "number",
+      "format": "float",
+      "description": "The analyzer's BPM."
+    },
+    "confidence": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "float",
+      "description": "0 to 1 (none: the analyzer doesn't say)."
+    },
+    "relation": {
+      "$ref": "#/$defs/TempoRelation",
+      "description": "The stored tempo against the estimate: `half`, `double`, `two_thirds`, `three_halves` or\n`disagrees`."
+    },
+    "likelier": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Plausible"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Which of the two the library's other tempos make more likely, if either."
+    }
+  },
+  "required": [
+    "track",
+    "stored",
+    "estimate",
+    "confidence",
+    "relation",
+    "likelier"
+  ],
+  "description": "A track whose stored tempo the estimate doesn't agree with."
+}

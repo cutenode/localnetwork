@@ -5,4 +5,4 @@
 	let { data }: PageProps = $props();
 </script>
 
-<MixPage by={data.performer} mix={data.mix} report={data.report} sets={data.sets} source={data.source} />
+<MixPage by={data.performer} mix={data.mix} report={data.report} sets={data.sets} source={data.source} meta={data.meta} />

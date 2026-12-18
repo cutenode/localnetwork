@@ -1,0 +1,39 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "plugin": {
+      "type": "string"
+    },
+    "analyzer": {
+      "type": "string"
+    },
+    "drive": {
+      "type": "string",
+      "description": "The library or drive whose tracks to analyse."
+    },
+    "tracks": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "integer",
+        "format": "uint32",
+        "minimum": 0
+      },
+      "description": "Only these tracks, by id [default: every one].",
+      "default": null
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "plugin",
+    "analyzer",
+    "drive"
+  ]
+}

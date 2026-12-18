@@ -1,0 +1,12 @@
+{
+  "name": "account.flags",
+  "kind": "read",
+  "long_running": true,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/AccountFlagsRequest"
+  },
+  "result": {
+    "$ref": "#/$defs/FlagReport"
+  }
+}

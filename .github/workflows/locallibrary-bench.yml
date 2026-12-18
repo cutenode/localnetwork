@@ -71,6 +71,7 @@ jobs:
               - 'rust-toolchain.toml'
               - '.cargo/**'
               - 'tools/budgets/**'
+              - 'tools/{ci-filters,outcome}.ts'
               - 'benchmarks/**'
               - '.github/actions/release-budgets/**'
               - '.github/workflows/locallibrary-bench.yml'
@@ -240,9 +241,9 @@ jobs:
           node-version-file: .node-version
       - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
         with:
-          tool: cargo-nextest@0.9.148,cargo-llvm-cov@0.9.1
+          tool: cargo-nextest@0.9.148,cargo-llvm-cov@0.9.4
       # The same archive locallibrary-ci.yml's budgets job measures from.
-      - run: cargo llvm-cov nextest-archive --workspace --locked --archive-file tests.tar.zst
+      - run: cargo llvm-cov nextest-archive --continuous-mode --workspace --locked --archive-file tests.tar.zst
       # Each round after the first rebuilds nothing. The rounds are what tell the noise, so each counts
       # its frames once.
       - env:

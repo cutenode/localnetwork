@@ -16,7 +16,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::error::IoContext;
-use crate::store::{KEYBINDS_FILE, player_dir, player_file};
+use crate::store::{KEYBINDS_FILE, KEYBINDS_OFF_FILE, player_dir, player_fallback, player_file};
 use crate::{Error, Result, fsutil};
 
 mod key;
@@ -63,6 +63,32 @@ pub fn save(store_root: &Path, keybinds: &Keybinds) -> Result<()> {
     let mut sorted = keybinds.clone();
     sorted.keys.sort_unstable_keys();
     fsutil::write_json_atomic(&dir.join(KEYBINDS_FILE), &sorted)
+}
+
+/// Whether the keys stay off the account: they were taken down, and nothing publishes them until
+/// the DJ does (`api::keybinds_publish`).
+pub fn kept_off(store_root: &Path) -> bool {
+    player_file(store_root, KEYBINDS_OFF_FILE).is_some_and(|f| f.is_file())
+}
+
+/// Keep the keys off the account (`off`), or let the player publish them again.
+pub fn keep_off(store_root: &Path, off: bool) -> Result<()> {
+    if !off {
+        // Both places: one written beside the store before it was made would otherwise still count.
+        let beside = player_fallback(store_root).map(|d| d.join(KEYBINDS_OFF_FILE));
+        for file in [Some(store_root.join(KEYBINDS_OFF_FILE)), beside].into_iter().flatten() {
+            match std::fs::remove_file(&file) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                done => done.at(&file)?,
+            }
+        }
+        return Ok(());
+    }
+    let dir = player_dir(store_root)
+        .ok_or_else(|| Error::invalid(format!("there's nowhere beside {} to keep keys", store_root.display())))?;
+    std::fs::create_dir_all(&dir).at(&dir)?;
+    let file = dir.join(KEYBINDS_OFF_FILE);
+    std::fs::write(&file, "").at(&file)
 }
 
 #[cfg(test)]

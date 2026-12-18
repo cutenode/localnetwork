@@ -23,6 +23,7 @@ export default {
 					startsAt: '2026-12-05T23:00:00+01:00',
 					tickets: 'https://tickets.example/winter',
 					status: EVENT_STATUS.scheduled,
+					rkey: '3mwinter',
 					audience: 'public',
 					venue: {
 						space: 'at:space/did:plc:root/computer.localnetwork.space.venue/3tresor',

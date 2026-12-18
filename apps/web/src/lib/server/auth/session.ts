@@ -1,5 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
+import type { WebSessionView } from '#lib/types.ts';
 import { type Db, nowIso } from '../db';
+import { browserLabel } from './user-agent';
 
 export const SESSION_COOKIE = 'ln_session';
 
@@ -54,6 +56,26 @@ export class WebSessions {
 			.executeTakeFirst();
 
 		return row?.did ?? null;
+	}
+
+	/** `did`'s live sessions, newest first, with the browser each signed in from and whether it's `token`'s. */
+	async list(did: string, token: string | undefined): Promise<WebSessionView[]> {
+		const current = token && hashToken(token);
+
+		const rows = await this.db
+			.selectFrom('webSession')
+			.select(['tokenHash', 'createdAt', 'expiresAt', 'userAgent'])
+			.where('did', '=', did)
+			.where('expiresAt', '>', nowIso())
+			.orderBy('createdAt', 'desc')
+			.execute();
+
+		return rows.map((row) => ({
+			browser: browserLabel(row.userAgent) ?? null,
+			signedInAt: row.createdAt,
+			expiresAt: row.expiresAt,
+			current: row.tokenHash === current
+		}));
 	}
 
 	async destroy(token: string | undefined): Promise<void> {

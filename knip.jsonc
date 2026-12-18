@@ -11,12 +11,13 @@
 		".": {
 			// The workflows set their folder with `defaults.run.working-directory`, which knip's GitHub
 			// Actions plugin doesn't read, so it looks for apps/web's binaries and scripts in the root package.
-			// valgrind is the system's, which tools/budgets/cachegrind.test.ts looks for. dist isn't an npm package:
-			// tools/verify/release-cli.ts runs it from the PATH, as CI installs it. go is the Go toolchain, which
-			// `lexicons:goat` runs goat with.
-			"ignoreBinaries": ["fuzz", "playwright", "tsx", "valgrind", "dist", "go"],
-			// tools/verify/steps.json runs it, which knip doesn't read.
-			"entry": ["tools/verify/release-cli.ts"],
+			// valgrind and cc are the system's, which tools/budgets/cachegrind.test.ts runs. dist isn't an npm
+			// package: tools/verify/release-cli.ts runs it from the PATH, as CI installs it. go is the Go
+			// toolchain, which `lexicons:goat` runs goat with.
+			"ignoreBinaries": ["fuzz", "playwright", "tsx", "valgrind", "cc", "dist", "go"],
+			// tools/verify/steps.json runs the first and the pull-image action (.github/actions) the second,
+			// and knip reads neither.
+			"entry": ["tools/verify/release-cli.ts", "tools/docker/cli.ts"],
 			// tools/policy/inputs.ts runs it from node_modules/.bin, which knip doesn't follow.
 			"ignoreDependencies": ["@lavamoat/harden"],
 			// The repo's own tooling: nothing here ships.
@@ -49,6 +50,8 @@
 				"**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts,mdx,svelte,css}!",
 				"!{scripts,tests,fuzz,.storybook}/**!",
 				"!lighthouserc.cjs!",
+				// The build's shared-chunk rule, which only vite.config.ts reads.
+				"!shared-chunk.ts!",
 				// Test and story helpers.
 				"!src/lib/{testing,server/testing}/**!",
 				"!happyview/src/lib/*-testing.ts!",

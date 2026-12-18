@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { Activity, CalendarPlus, ClipboardCheck, ClipboardList, Disc3, Globe, History, House, Inbox, LayoutDashboard, NotebookPen, Plus, ScrollText, ShieldCheck } from '@lucide/svelte';
 	import WithSiteHeader from '#lib/testing/WithSiteHeader.svelte';
 	import { phone } from '#lib/testing/viewports.ts';
@@ -52,7 +52,7 @@
 	const yours = (items: SidebarGroup['items']): SidebarGroup[] => [{ items: main }, { continues: true, items: [{ href: '/dashboard/planner', label: 'Planner', icon: NotebookPen }] }, { label: 'Yours', items }];
 
 	const own = [
-		{ href: '/dashboard/profile', label: 'You', monogram: 'neon.test' },
+		{ href: '/@me', label: 'You', monogram: 'neon.test' },
 		{ href: '/party/3kneon/neon-tide', label: 'Neon Tide', monogram: 'Neon Tide' },
 		{ href: '/party/new', label: 'Start a party', icon: Plus, exact: true }
 	];

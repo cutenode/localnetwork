@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { expect, within } from 'storybook/test';
 	import { capabilitiesFor } from '#lib/capabilities.ts';
 	import type { EventPageView } from '#lib/events.ts';
@@ -10,7 +10,7 @@
 
 	/**
 	 * An event's page, built in place: as a visitor sees it while it waits for the venue and once it's confirmed,
-	 * cancelled, private with its link for its people, in edit mode, asking how its times move to another clock, and
+	 * cancelled, from another year (its night with its year), private with its link for its people, in edit mode, asking how its times move to another clock, and
 	 * empty as it's made, on its own time zone; and its Going and Interested, answered, signed out, and asking a session
 	 * from before RSVPs to sign in again. Each at 1280px in the dark palette and at 390px in the light one, and that last
 	 * at a tablet's 834px too, where its notice goes under the title.
@@ -41,6 +41,7 @@
 		endsAt: '2026-12-06T06:00:00+01:00',
 		tickets: 'https://tickets.example/winter',
 		status: EVENT_STATUS.scheduled,
+		rkey: '3mwinter',
 		audience: 'public',
 		venue: { space: 'at:space/did:plc:root/computer.localnetwork.space.venue/3tresor', skey: '3tresor', name: 'Tresor', locality: 'Berlin', country: 'DE' },
 		timeZone: 'Europe/Berlin',
@@ -63,6 +64,9 @@
 	const waiting = { ...harness, event, status: 'listed' as const };
 
 	const confirmed = { ...harness, event: { ...event, confirmed: true }, status: 'listed' as const };
+
+	/** Last year's, whose night carries its year. */
+	const lastYear = { ...harness, event: { ...event, startsAt: '2025-12-05T23:00:00+01:00', endsAt: '2025-12-06T06:00:00+01:00', confirmed: true }, status: 'listed' as const };
 
 	/** Its night ended while it waited for the venue, as its people see it. */
 	const never = { ...owner, event: { ...event, startsAt: '2026-11-07T23:00:00+01:00', endsAt: '2026-11-08T06:00:00+01:00', neverConfirmed: true }, status: 'listed' as const };
@@ -135,6 +139,10 @@
 <Story name="Confirmed" args={confirmed} globals={desktop} play={shows('Confirmed')} />
 
 <Story name="Confirmed, phone, light" args={confirmed} globals={phone} beforeEach={light} play={shows('Confirmed')} />
+
+<Story name="From another year" args={lastYear} globals={desktop} play={shows('Fri 5 Dec 2025')} />
+
+<Story name="From another year, phone, light" args={lastYear} globals={phone} beforeEach={light} play={shows('Fri 5 Dec 2025')} />
 
 <Story name="Never confirmed" args={never} globals={desktop} play={shows('Never confirmed')} />
 

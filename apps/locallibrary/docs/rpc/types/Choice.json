@@ -1,0 +1,18 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "The value's id, such as `on` or `-36db`."
+    },
+    "label": {
+      "type": "string",
+      "description": "The value as rekordbox shows it."
+    }
+  },
+  "required": [
+    "id",
+    "label"
+  ],
+  "description": "One value a setting takes."
+}

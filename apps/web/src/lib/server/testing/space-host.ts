@@ -33,7 +33,6 @@ type HostedRecord = RecordPathParts & { cid: Cid; bytes: Uint8Array; value?: Lex
 type HostedOp = RecordPathParts & { cid: string | null; prev: string | null };
 
 type HostedRepo = {
-	kem: P256Keypair;
 	rev: string;
 	/** By `collection/rkey`. */
 	records: Map<string, HostedRecord>;
@@ -51,11 +50,14 @@ const xrpcError = (status: number, error: string) => Response.json({ error }, { 
 
 const isSpaceRef = (value: string): value is SpaceCommit['space'] => parseSpaceUri(value) !== null;
 
+/** What HostIdentity needs of a host: where it is, how to reach it, and the KEM key it holds for an account. */
+type KemHost = Pick<FakeSpaceHost, 'fetch' | 'kemKey'> & { readonly url: string };
+
 /**
  * Resolves every account to the host and the KEM key it holds for them, as a DID document cache would, and sends
  * every request for a service to the host.
  */
-class HostIdentity extends IdentityResolver {
+export class HostIdentity extends IdentityResolver {
 	/** KEM keys cached from before a rotation, served until a forced refresh. */
 	readonly staleKemKeys = new Map<string, string>();
 	/** Accounts whose DID documents publish no KEM key. */
@@ -63,7 +65,7 @@ class HostIdentity extends IdentityResolver {
 	/** DIDs resolved with a forced refresh, in order. */
 	readonly refreshed: string[] = [];
 
-	constructor(private readonly host: FakeSpaceHost) {
+	constructor(private readonly host: KemHost) {
 		super({
 			plcUrl: 'https://plc.test',
 			allowPrivateNetwork: true,
@@ -124,25 +126,30 @@ export class FakeSpaceHost {
 
 	private constructor(
 		readonly space: SpaceCommit['space'],
-		private readonly authorityKey: P256Keypair
+		private readonly authorityKey: P256Keypair,
+		private readonly kems: Map<string, P256Keypair>
 	) {}
 
-	static async create(space: string): Promise<FakeSpaceHost> {
+	/**
+	 * `kems` holds each account's KEM key, shared by hosts that stand for one PDS so an account has one key in every
+	 * space.
+	 */
+	static async create(space: string, kems = new Map<string, P256Keypair>()): Promise<FakeSpaceHost> {
 		if (!isSpaceRef(space)) throw new Error(`Not a space URI: ${space}`);
 
-		return new FakeSpaceHost(space, await P256Keypair.create());
+		return new FakeSpaceHost(space, await P256Keypair.create(), kems);
 	}
 
 	/** The did:key of `did`'s KEM key, once it has a repo here. */
 	kemKey(did: string): string | null {
-		return this.repos.get(did)?.kem.did() ?? null;
+		return this.repos.has(did) ? (this.kems.get(did)?.did() ?? null) : null;
 	}
 
 	/** Replaces `did`'s KEM key, as a PDS rotating it does, while cached DID documents still have the old one. */
 	async rotateKemKey(did: string): Promise<void> {
-		const repo = await this.repo(did);
-		this.identity.staleKemKeys.set(did, repo.kem.did());
-		repo.kem = await P256Keypair.create();
+		await this.repo(did);
+		this.identity.staleKemKeys.set(did, (await this.kem(did)).did());
+		this.kems.set(did, await P256Keypair.create());
 	}
 
 	/** Creates or updates a record in `did`'s repo in the space. */
@@ -246,7 +253,7 @@ export class FakeSpaceHost {
 
 		const sharedSecret = this.forgeMacs
 			? crypto.getRandomValues(new Uint8Array(32))
-			: decapsulate(repo.kem, asked.keyShare);
+			: decapsulate(await this.kem(params.repo), asked.keyShare);
 
 		const mac = { ...asked, sharedSecret };
 
@@ -328,8 +335,19 @@ export class FakeSpaceHost {
 		const existing = this.repos.get(did);
 
 		if (existing) return existing;
-		const created: HostedRepo = { kem: await P256Keypair.create(), rev: '', records: new Map(), ops: [] };
+		await this.kem(did);
+		const created: HostedRepo = { rev: '', records: new Map(), ops: [] };
 		this.repos.set(did, created);
+
+		return created;
+	}
+
+	private async kem(did: string): Promise<P256Keypair> {
+		const existing = this.kems.get(did);
+
+		if (existing) return existing;
+		const created = await P256Keypair.create();
+		this.kems.set(did, created);
 
 		return created;
 	}

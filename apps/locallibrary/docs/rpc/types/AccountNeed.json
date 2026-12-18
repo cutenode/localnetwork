@@ -1,0 +1,33 @@
+{
+  "type": "object",
+  "properties": {
+    "type": {
+      "type": "string",
+      "description": "The account type (`google`), which an account plugin provides."
+    },
+    "scopes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The type's scopes it needs, by name (`youtube-upload`)."
+    },
+    "reason": {
+      "type": "string",
+      "description": "Why it needs them, shown when the user gives it access."
+    },
+    "optional": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/OptionalScopes"
+      },
+      "description": "Scopes it asks for besides, which the user may leave out."
+    }
+  },
+  "required": [
+    "type",
+    "scopes",
+    "reason"
+  ],
+  "description": "`accounts`: an account type a plugin asks for, the scopes of it it needs and why, and those\nit can do without."
+}

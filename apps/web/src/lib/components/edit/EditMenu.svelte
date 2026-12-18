@@ -2,19 +2,21 @@
 	import { ArrowUpRight, Eye, Inbox, Pencil, ShieldCheck, Undo2 } from '@lucide/svelte';
 	import type { Snippet } from 'svelte';
 	import Monogram from '#lib/ui/Monogram.svelte';
-	import type { EditMenuLinks, EditRole, PageStatus } from './types.ts';
+	import type { EditMenuLinks, EditMenuRows, EditRole, PageStatus } from './types.ts';
 
 	/**
 	 * What the edit bar's menu holds beyond editing the page's text. The page's own part, for its people: who it shows
 	 * to, who its people are, what's waiting in the inbox about it and the way to its dashboard page, each when the page
-	 * has one (`links`). Then, for staff only, a marked part whose every step is logged as staff: Edit as staff, and
-	 * the audit log filtered to this page. Staff on someone else's page see only the staff part.
+	 * has one (`links`), then any rows of the page's own (`own`, drawn with the menu's `row`). Then, for staff only, a
+	 * marked part whose every step is logged as staff: Edit as staff, and the audit log filtered to this page. Staff on
+	 * someone else's page see only the staff part.
 	 */
 	let {
 		name,
 		status,
 		role = 'owner',
 		links = {},
+		own,
 		auditHref,
 		edit,
 		onvisitor,
@@ -24,6 +26,7 @@
 		status: PageStatus;
 		role?: EditRole;
 		links?: EditMenuLinks;
+		own?: EditMenuRows;
 		/** The staff console's audit log, filtered to this page. */
 		auditHref: string;
 		/** Given in the view phase: the same Edit (as staff) the bar has, its link and what scripts do instead. */
@@ -90,6 +93,7 @@
 				{/snippet}
 				{@render row('Dashboard', dashboardBody)}
 			{/if}
+			{@render own?.(row)}
 		</div>
 	{/if}
 	{#if isStaff}

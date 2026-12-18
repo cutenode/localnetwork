@@ -21,6 +21,7 @@ use locallibrary::edit::{Edit, EditOptions, EditPlan};
 use locallibrary::model::TrackColor;
 use locallibrary::model::TrackFields;
 use locallibrary::op::{AnyPlanned, Planned};
+use locallibrary::pack::PackOptions;
 use locallibrary::plugin::{PluginCommand, PluginExport};
 use locallibrary::progress::{Event, Phase, Progress};
 use locallibrary::query::{SortKey, TrackSelector};
@@ -414,12 +415,6 @@ pub enum PromptFor {
     QueueForPack {
         tracks: Vec<u32>,
     },
-    /// The playlist or folder to bring back (the snapshot is asked next).
-    RestorePlaylist,
-    /// The playlist or folder to bring back from this snapshot.
-    RestoreFrom {
-        snapshot: String,
-    },
     /// A folder holding an export, to open.
     OpenFolder,
     /// Whose keys to import, by handle or DID.
@@ -650,6 +645,12 @@ pub struct Wording {
     pub doing: String,
 }
 
+/// A sync's plan: the drive it copies from, for a pack to copy from next.
+fn synced_from(plan: &dyn AnyPlanned) -> Option<After> {
+    let sync = plan.as_any().downcast_ref::<Planned<api::SyncManyPreview, api::SyncManyRequest>>()?;
+    Some(After::Synced(sync.plan.source.clone()))
+}
+
 pub fn wording(plan: &dyn AnyPlanned, drive: &str) -> Wording {
     // A plugin's export writes files on this computer: overwriting any is the question.
     if let Some(e) = plan.as_any().downcast_ref::<Planned<PluginExport>>() {
@@ -707,9 +708,9 @@ pub fn wording(plan: &dyn AnyPlanned, drive: &str) -> Wording {
             format!("Saving {drive} in the store"),
         ),
         "eject" => w(format!("Eject {drive}?"), "eject", "unmount it and power it off", format!("Ejecting {drive}")),
-        "sync.group" => {
-            let n = written.len();
-            let ask = format!("Sync {n} drive{}?", if n == 1 { "" } else { "s" });
+        "sync.many" => {
+            let from = (plan.drives().iter()).find(|t| !t.writes && t.drive).map_or(drive, |t| t.name.as_str());
+            let ask = format!("Sync {} from {from}?", written.join(", "));
             w(ask, "sync", "bring up to date from the newest drive", "Syncing".into())
         }
         "pack" => w(format!("Pack a set onto {drive}?"), "pack", "pack a set onto it", format!("Packing onto {drive}")),
@@ -1193,19 +1194,6 @@ impl App {
                 }
                 return;
             }
-            PromptFor::RestorePlaylist | PromptFor::RestoreFrom { .. } => {
-                let name = p.text.trim().trim_matches('/').to_string();
-                if name.is_empty() {
-                    self.toast("name the playlist or folder: Sets/2026/Friday", Level::Info);
-                    self.modal = Some(Modal::Prompt(p));
-                    return;
-                }
-                match p.purpose {
-                    PromptFor::RestoreFrom { snapshot } => self.plan_restore(p.root, name, Some(snapshot)),
-                    _ => self.pick_snapshot(p.root, name),
-                }
-                return;
-            }
         };
         match edits {
             Some(edits) => self.plan_edits(p.root.clone(), edits),
@@ -1500,7 +1488,9 @@ impl App {
             return; // cancelled
         }
         let after = self.job.take().and_then(|j| j.after);
-        self.planned(root, after, result);
+        if let Some(result) = self.sync_planned(job, &root, result) {
+            self.planned(root, after, result);
+        }
     }
 
     /// A plan made for the drive at `root` (`after`: what comes once it's applied): confirmed, or
@@ -1568,7 +1558,7 @@ impl App {
             too_late: if eject { "ejecting: too late to stop" } else { TOO_LATE },
             started: Instant::now(),
             touched,
-            after: c.after.clone(),
+            after: c.after.clone().or_else(|| synced_from(&*c.plan)),
         });
         let tx = self.sender();
         let plugin_command = c.command().is_some();
@@ -1601,10 +1591,16 @@ impl App {
         };
         let drive = self.drive_label(&root);
         let done = result.is_ok();
+        // What a check found may not hold for a drive written to since: Eject asks for another.
+        if done && let Some(c) = self.checked.as_mut().filter(|c| c.drives.iter().any(|d| touched.contains(d))) {
+            c.changed = true;
+            self.prepare_states.forget();
+        }
         if let Ok(a) = &result
             && (a.report["backup"].is_string() || a.operation == "undo")
         {
             self.last_backup = Some(self.drive_at(root.clone()));
+            self.prepare_states.forget();
         }
         let saving_cue = self.cue_saving.is_some();
         match result.map(|a| *a) {
@@ -1641,7 +1637,7 @@ impl App {
                 self.toast(msg, Level::Info);
                 self.refresh_drives();
             }
-            Ok(Applied { operation, report }) if operation == "sync.group" => {
+            Ok(Applied { operation, report }) if operation == "sync.many" => {
                 let results = report.as_array().cloned().unwrap_or_default();
                 let failed: Vec<String> = (results.iter())
                     .filter(|r| !r["error"].is_null())
@@ -1694,6 +1690,9 @@ impl App {
                     msg.push_str(UNDO_HINT);
                 }
                 self.toast(msg, Level::Info);
+                // The set drive goes tonight: Check and Eject take it.
+                self.tonight_marks.insert(root.clone(), true);
+                self.prepare_states.forget();
                 self.refresh_status();
             }
             Ok(Applied { operation, report }) if super::plugins::planned_by(&operation, true).is_some() => {
@@ -1713,6 +1712,7 @@ impl App {
                     format!("{by}: {} written, {} kept", plural(changes, "change"), plural(sessions, "history list"));
                 if report["edits"]["backup"].is_string() {
                     self.last_backup = Some(self.drive_at(root.clone()));
+                    self.prepare_states.forget();
                     msg.push_str(UNDO_HINT);
                 }
                 self.toast(msg, Level::Info);
@@ -1722,12 +1722,12 @@ impl App {
                 self.show_planned_answer(command, report);
             }
             Ok(Applied { operation, report })
-                if matches!(operation.as_str(), "collection.undo" | "collection.apply")
+                if matches!(operation.as_str(), "collection.undo" | "collection.apply" | "collection.values")
                     || !report["collection"].is_null() =>
             {
                 let write = match operation.as_str() {
                     "collection.undo" => &report["write"],
-                    "collection.apply" => &report,
+                    "collection.apply" | "collection.values" => &report,
                     _ => &report["collection"],
                 };
                 let write: CollectionWrite = serde_json::from_value(write.clone()).unwrap_or_default();
@@ -1742,9 +1742,11 @@ impl App {
                     ),
                     (false, 0) if undo => "nothing put back in rekordbox's collection".into(),
                     (false, 0) => "nothing written to rekordbox's collection".into(),
-                    (false, _) if undo => {
-                        "undone in rekordbox's collection: the cues as they were, written as a new change".into()
-                    }
+                    (false, _) if undo => "undone in rekordbox's collection: as it was, written as a new change".into(),
+                    (false, _) if operation == "collection.values" => format!(
+                        "wrote the keys and BPMs of {} to rekordbox's collection{UNDO_HINT}",
+                        plural(write.tracks, "track")
+                    ),
                     (false, n) => format!("wrote {} to rekordbox's collection{UNDO_HINT}", plural(n, "cue edit")),
                 };
                 if !write.held.is_empty() {
@@ -1804,7 +1806,11 @@ impl App {
             self.refresh_drives();
         }
         match after {
-            Some(After::Pack { source, target, playlist }) if done => self.plan_pack(source, target, vec![playlist]),
+            Some(After::Pack { source, target, playlist }) if done => {
+                let options = PackOptions { playlists: vec![playlist], ..Default::default() };
+                self.plan_pack(source, target, options)
+            }
+            Some(After::Synced(source)) if done => self.synced_from = Some(self.drive_at(source)),
             _ => {}
         }
         if self.quit_after_write && self.job.is_none() {

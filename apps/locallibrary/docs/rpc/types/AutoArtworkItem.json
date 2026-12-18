@@ -1,0 +1,16 @@
+{
+  "type": "object",
+  "properties": {
+    "track": {
+      "$ref": "#/$defs/TrackRef"
+    },
+    "source": {
+      "type": "string",
+      "description": "`embedded` or the image file's key."
+    }
+  },
+  "required": [
+    "track",
+    "source"
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "type": "object",
+  "properties": {
+    "back": {
+      "$ref": "#/$defs/WaveLayer",
+      "description": "Drawn first, behind `front`."
+    },
+    "front": {
+      "$ref": "#/$defs/WaveLayer",
+      "description": "Drawn over `back`. Of zero height when the column has one layer (blue waveforms, the colour\ndetail one)."
+    }
+  },
+  "required": [
+    "back",
+    "front"
+  ],
+  "description": "One column of a waveform: a back layer and a (shorter, brighter) front layer drawn over it."
+}

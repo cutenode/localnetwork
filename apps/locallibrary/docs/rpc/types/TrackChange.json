@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "properties": {
+    "track": {
+      "$ref": "#/$defs/TrackRef",
+      "description": "The track, as the newer export has it."
+    },
+    "fields": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/FieldChange"
+      },
+      "description": "The details that differ."
+    }
+  },
+  "required": [
+    "track",
+    "fields"
+  ],
+  "description": "A track whose details differ between two exports."
+}

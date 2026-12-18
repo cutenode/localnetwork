@@ -44,7 +44,7 @@ use crate::{Error, Result};
 use loclib_rekordbox_db::masterdb;
 #[cfg(test)]
 use loclib_rekordbox_db::masterdb::files::Running;
-use loclib_rekordbox_db::masterdb::write::{self as mw, CuesBefore, Edit, Target};
+use loclib_rekordbox_db::masterdb::write::{self as mw, CuesBefore, Edit, Target, TrackBefore};
 use loclib_rekordbox_db::{Refusal, Result as DbResult};
 
 /// How many backups of `master.db` the store keeps: each write makes one.
@@ -85,6 +85,13 @@ pub struct Written {
     /// Each track's cues right after it: an undo leaves a track whose rows differ from these
     /// alone (rekordbox changed them since).
     pub after: Vec<CuesBefore>,
+    /// What each track's key and tempo (`KeyID`, `BPM`) were before it, for a write of those
+    /// ([`ValuesPlan`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub values_before: Vec<TrackBefore>,
+    /// What they were right after it: an undo leaves a track whose values differ from these alone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub values_after: Vec<TrackBefore>,
     /// The write this one undid.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub undoes: Option<String>,
@@ -523,7 +530,7 @@ fn write_waiting(store: &Store, db: &Path, key: &str, expect: Expect<'_>, ctx: &
                 }
                 made.push(done);
             }
-            let mut writing = Writing { at: Utc::now(), db: db.to_path_buf(), ..Default::default() };
+            let mut writing = Writing::new(e, db, Vec::new());
             for (s, done) in mine.iter().zip(made) {
                 if done.is_empty() {
                     continue;
@@ -591,6 +598,23 @@ struct Writing {
     written: Vec<Written>,
     /// Each staged edit it writes, by id, and the tracks of it written.
     done: Vec<(String, Vec<String>)>,
+    /// `localUpdateCount` as the write found it, and the time it stamps with ([`Edit::counted_from`]).
+    counted_from: i64,
+    stamped: String,
+}
+
+impl Writing {
+    /// What's left to do once the write `e` of `db` has swapped, remembering `written`.
+    fn new(e: &Edit<'_>, db: &Path, written: Vec<Written>) -> Writing {
+        Writing {
+            at: Utc::now(),
+            db: db.to_path_buf(),
+            written,
+            done: Vec::new(),
+            counted_from: e.counted_from(),
+            stamped: e.now().to_string(),
+        }
+    }
 }
 
 impl Written {
@@ -604,6 +628,8 @@ impl Written {
             count: (0, 0),
             before,
             after,
+            values_before: Vec::new(),
+            values_after: Vec::new(),
             undoes: None,
             undone: false,
             repair: false,
@@ -662,11 +688,16 @@ fn finish(store: &Store, writing: Writing, backup: PathBuf, count: (i64, i64)) -
     Ok(())
 }
 
-/// Finish a write of `db` that was cut short, if one was: when `master.db` holds what it wrote, it
-/// swapped, and the store's files are brought up to it (over the latest backup); else it never
-/// did, and nothing's left of it.
+/// Finish a write of `db` that was cut short, if one was. It swapped when `master.db`'s
+/// `localUpdateCount` has risen past where the write found it and carries the write's time, or
+/// when `master.db` holds what the write wrote; then the store's files are brought up to it (over
+/// the latest backup). Otherwise it never swapped, and nothing's left of it. The count catches a
+/// write whose rows read as they did before (a key the track already had). The rows catch one that
+/// rekordbox has counted past since.
 fn recover(store: &Store, db: &Path, key: &str) -> Result<()> {
     let Some(writing) = fsutil::read_json_opt::<Writing>(&writing_path(store, db))? else { return Ok(()) };
+    let counted =
+        mw::counted_at(db, key)?.is_some_and(|(count, at)| count > writing.counted_from && at == writing.stamped);
     // Each track's cues before the write's first edit of it, and after its last: its rows, and its
     // list, which is all a repair changes.
     let mut tracks: Vec<(&str, &CuesBefore, &CuesBefore)> = Vec::new();
@@ -679,12 +710,15 @@ fn recover(store: &Store, db: &Path, key: &str) -> Result<()> {
         }
     }
     let ids: Vec<&str> = tracks.iter().map(|(id, ..)| *id).collect();
-    let now: FxHashMap<String, CuesBefore> =
-        mw::cue_rows_at(db, key, &ids)?.into_iter().map(|c| (c.track_id.clone(), c)).collect();
+    let now: FxHashMap<String, CuesBefore> = match ids.is_empty() {
+        true => FxHashMap::default(),
+        false => mw::cue_rows_at(db, key, &ids)?.into_iter().map(|c| (c.track_id.clone(), c)).collect(),
+    };
     let same = |a: &CuesBefore, b: &CuesBefore| same_rows(&a.rows, &b.rows) && a.content_cue == b.content_cue;
     let swapped =
-        tracks.iter().any(|(id, before, after)| !same(before, after) && now.get(*id).is_some_and(|n| same(n, after)));
-    if !swapped {
+        tracks.iter().any(|(id, before, after)| !same(before, after) && now.get(*id).is_some_and(|n| same(n, after)))
+            || values::swapped(db, key, &writing.written)?;
+    if !counted && !swapped {
         return forget_intent(store, db);
     }
     let backups = backups_of(store, db);
@@ -829,7 +863,7 @@ pub fn undo_plan(store: &Store, db: &Path, key: &str) -> Result<Planned<Collecti
     let summary = match (noop, waiting) {
         (true, _) => "nothing to undo in rekordbox's collection".to_string(),
         (false, true) => format!("drop {what} (waiting, not written yet)"),
-        (false, false) => format!("put back the cues as they were before {what}, as a new change"),
+        (false, false) => format!("put back what {what} replaced, as a new change"),
     };
     let plan = CollectionUndoPlan { db: db.to_path_buf(), what, waiting, id, key: key.to_string() };
     Ok(Planned::new("collection.undo", plan, ()).line(summary).noop(noop).touches(Touched::path(
@@ -874,6 +908,9 @@ fn undo_written(store: &Store, db: &Path, key: &str, id: &str, ctx: &Ctx<'_>) ->
     if let Some(why) = wait_for(&target) {
         return Err(loclib_rekordbox_db::Error::Refused(why).into());
     }
+    if !w.values_before.is_empty() {
+        return values::undo(store, db, key, &target, &w, ctx);
+    }
     let ids: Vec<&str> = w.before.iter().map(|b| b.track_id.as_str()).collect();
     let now: FxHashMap<String, CuesBefore> =
         mw::cue_rows_at(db, key, &ids)?.into_iter().map(|c| (c.track_id.clone(), c)).collect();
@@ -910,7 +947,7 @@ fn undo_written(store: &Store, db: &Path, key: &str, id: &str, ctx: &Ctx<'_>) ->
         let (before, after) = out.into_iter().unzip();
         let mut undo = Written::new(&uuid::Uuid::new_v4().to_string(), db, format!("undo: {}", w.what), before, after);
         undo.undoes = Some(id.to_string());
-        let writing = Writing { at: Utc::now(), db: db.to_path_buf(), written: vec![undo], done: Vec::new() };
+        let writing = Writing::new(e, db, vec![undo]);
         intend(store, &writing)?;
         Ok(writing)
     });
@@ -1018,7 +1055,7 @@ impl Operation for CollectionRepairPlan {
             let what = format!("repair the cue lists of {} track(s)", ids.len());
             let mut repair = Written::new(&uuid::Uuid::new_v4().to_string(), db, what, before, after);
             repair.repair = true;
-            let writing = Writing { at: Utc::now(), db: db.to_path_buf(), written: vec![repair], done: Vec::new() };
+            let writing = Writing::new(e, db, vec![repair]);
             intend(&store, &writing)?;
             Ok(writing)
         });
@@ -1094,6 +1131,9 @@ impl Operation for CollectionFlushPlan {
         write_waiting(&store_for(store)?, &p.db, &p.key, Expect::These(&p.ids), ctx)
     }
 }
+
+mod values;
+pub use values::{ValuesPlan, ValuesTrack, values_plan};
 
 #[cfg(test)]
 mod tests;

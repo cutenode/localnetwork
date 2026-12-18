@@ -13,7 +13,7 @@
 	 */
 	let { event, wide = false, lineup = true }: { event: HomeEvent; wide?: boolean; lineup?: boolean } = $props();
 
-	const record = $derived(event.shows[0].record);
+	const record = $derived(event.shows[0].event);
 
 	const cancelled = $derived(isCancelled(record));
 </script>

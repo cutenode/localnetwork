@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "type": "string",
+      "description": "`Intro`, `Up`, `Verse 2`..."
+    },
+    "bars": {
+      "type": "integer",
+      "format": "uint16",
+      "minimum": 0,
+      "maximum": 65535
+    }
+  },
+  "required": [
+    "kind",
+    "bars"
+  ]
+}

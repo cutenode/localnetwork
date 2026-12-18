@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "properties": {
+    "unsubscribed": {
+      "type": "boolean",
+      "description": "False when there was no subscription."
+    }
+  },
+  "required": [
+    "unsubscribed"
+  ]
+}

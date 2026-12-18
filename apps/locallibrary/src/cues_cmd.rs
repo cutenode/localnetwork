@@ -162,8 +162,12 @@ struct TrackArgs {
 }
 
 impl TrackArgs {
-    fn selector(&self) -> TrackSelector {
-        TrackSelector { ids: self.tracks.clone(), query: self.query.clone(), ..Default::default() }
+    /// The track given: none is a usage error naming the flags.
+    fn selector(&self) -> Result<TrackSelector> {
+        if self.tracks.is_empty() && self.query.is_none() {
+            return Err(crate::jobs_cmd::usage("say which track: --track ID or --query"));
+        }
+        Ok(TrackSelector { ids: self.tracks.clone(), query: self.query.clone(), ..Default::default() })
     }
 }
 
@@ -264,8 +268,10 @@ pub fn run(args: CuesArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<
     let command = match args.command {
         Some(c) => c,
         None => {
-            if args.drive.is_none() && args.track.selector().is_empty() {
-                bail!("give a library or drive and a track: locallibrary cues <library> --track ID")
+            if args.drive.is_none() && args.track.selector().is_err() {
+                return Err(crate::jobs_cmd::usage(
+                    "give a library or drive and a track: locallibrary cues <library> --track ID",
+                ));
             }
             CuesCommand::List { drive: args.drive, track: args.track }
         }
@@ -273,24 +279,24 @@ pub fn run(args: CuesArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<
     let pick = |drive| crate::jobs_cmd::drive_or_default(drive, store_path, "edit cues on");
     let (req, dry_run) = match command {
         CuesCommand::List { drive, track } => {
-            let list = api::cues_list(&ListCues { library: pick(drive)?.into(), tracks: track.selector() })?;
+            let list = api::cues_list(&ListCues { library: pick(drive)?.into(), tracks: track.selector()? })?;
             out.emit(&list, |l| render_list(l));
             return Ok(ExitCode::SUCCESS);
         }
         CuesCommand::Set { drive, track, slot, position, snap, loop_beats, name, colour, dry_run } => {
             let set = SetCue { hot_cue: slot.get(), at: position.get(), snap, loop_beats, name, color: colour };
-            (request(pick(drive)?, track.selector(), CueOp::Set(set)), dry_run)
+            (request(pick(drive)?, track.selector()?, CueOp::Set(set)), dry_run)
         }
         CuesCommand::Rename { drive, track, which, name, dry_run } => {
             let update = UpdateCue { cue: which.get(), name: Some(name), color: None };
-            (request(drive, track.selector(), CueOp::Update(update)), dry_run)
+            (request(drive, track.selector()?, CueOp::Update(update)), dry_run)
         }
         CuesCommand::Colour { drive, track, which, colour, dry_run } => {
             let update = UpdateCue { cue: which.get(), name: None, color: Some(colour) };
-            (request(drive, track.selector(), CueOp::Update(update)), dry_run)
+            (request(drive, track.selector()?, CueOp::Update(update)), dry_run)
         }
         CuesCommand::Rm { drive, track, which, dry_run } => {
-            (request(pick(drive)?, track.selector(), CueOp::Delete { cue: which.get() }), dry_run)
+            (request(pick(drive)?, track.selector()?, CueOp::Delete { cue: which.get() }), dry_run)
         }
         CuesCommand::Auto { drive, select, style, overwrite, dry_run } => {
             let style = match style {
@@ -298,7 +304,7 @@ pub fn run(args: CuesArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<
                 None => pick_style(out, &mut std::io::stdin().lock())?,
             };
             let auto = AutoCues { style, overwrite };
-            (request(pick(drive)?, select.selector(), CueOp::Auto(auto)), dry_run)
+            (request(pick(drive)?, select.required()?, CueOp::Auto(auto)), dry_run)
         }
         CuesCommand::Copy { drive, from, to, dry_run } => {
             let from = TrackSelector { ids: vec![from], ..Default::default() };
@@ -331,14 +337,29 @@ pub fn run(args: CuesArgs, store_path: &Option<PathBuf>, out: Output, ctx: &Ctx<
     Ok(out.applied(&plan, &report, Outcome::Applied, || render_report(&report, &req.drive)))
 }
 
+/// How a command's help says its drive argument takes rekordbox's collection ([`COLLECTION`]), the
+/// same wherever it does.
+macro_rules! or_collection {
+    () => {
+        "or `collection` for rekordbox's collection on this computer"
+    };
+}
+pub(crate) use or_collection;
+
 /// The help of an edit's drive argument.
-const EDIT_HELP: &str = "A library's name, or a drive's mount path, name or id prefix; or `collection` for \
-rekordbox's collection on this computer (written once rekordbox and its agent have quit, over a backup)";
+const EDIT_HELP: &str = concat!(
+    "A library's name, or a drive's mount path, name or id prefix; ",
+    or_collection!(),
+    " (written once rekordbox and its agent have quit, over a backup)"
+);
 
 /// The help of an edit's drive argument that can be left out.
-const ONE_EDIT_HELP: &str = "A library's name, or a drive's mount path, name or id prefix; or `collection` for \
-rekordbox's collection on this computer (written once rekordbox and its agent have quit, over a backup) [default: \
-the only mounted rekordbox drive, or the newest drive of the one library plugged in]";
+const ONE_EDIT_HELP: &str = concat!(
+    "A library's name, or a drive's mount path, name or id prefix; ",
+    or_collection!(),
+    " (written once rekordbox and its agent have quit, over a backup) [default: the only mounted rekordbox drive, or \
+    the newest drive of the one library plugged in]"
+);
 
 /// What the word naming rekordbox's collection on this computer is, where a drive is named.
 pub const COLLECTION: &str = "collection";

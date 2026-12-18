@@ -1,0 +1,21 @@
+{
+  "name": "player.set.plan",
+  "kind": "plan",
+  "pair": "player.set.apply",
+  "operation": "player.set",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/SetPlayerIdentity"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/PlayerPlan"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

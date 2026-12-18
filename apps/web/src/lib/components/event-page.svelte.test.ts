@@ -6,6 +6,8 @@ import { render } from 'vitest-browser-svelte';
 import { capabilitiesFor } from '#lib/capabilities.ts';
 import type { EventPageView } from '#lib/events.ts';
 import { EVENT_STATUS } from '#lib/shows.ts';
+import { PAGE_META } from '#lib/testing/page-meta.ts';
+import { sharedPost, shareLink } from '#lib/testing/share.ts';
 import EventPage from './EventPage.svelte';
 
 // The editor's code, loaded with this file. Edit mode loads it with `import()` once the editor opens, which in a test is
@@ -27,6 +29,7 @@ const event: EventPageView = {
 	endsAt: '2026-12-06T06:00:00+01:00',
 	tickets: 'https://tickets.example/winter',
 	status: EVENT_STATUS.scheduled,
+	rkey: '3mwinter',
 	audience: 'public',
 	venue: tresor,
 	timeZone: 'Europe/Berlin',
@@ -44,6 +47,13 @@ const party = { name: 'Night Shift', href: '/party/3lzparty/night-shift' };
 const timeZones = ['UTC', 'Europe/Berlin', 'Europe/London'];
 
 const link = 'https://localnetwork.test/party/3lzparty/3mwinter/winter-opening?t=secret';
+
+/** A public event's metadata, which its page shares. */
+const meta = {
+	...PAGE_META,
+	title: 'Winter Opening',
+	url: 'https://localnetwork.test/party/3lzparty/3mwinter/winter-opening'
+};
 
 /** One of the party's hosts, signed in, on the event's page, with what a test stands in for the app's navigation. */
 const host = {
@@ -119,9 +129,15 @@ describe('EventPage', () => {
 
 		await expect.element(page.getByRole('heading', { level: 1, name: 'Winter Opening' })).toBeInTheDocument();
 		await expect.element(page.getByRole('link', { name: 'Night Shift' })).toHaveAttribute('href', party.href);
-		await expect.element(page.getByText('Dec 5, 2026')).toBeInTheDocument();
+		await expect.element(page.getByText('Sat 5 Dec')).toHaveAttribute('datetime', event.startsAt);
+		// Its generated cover, which the date and name are set on.
+		expect(document.querySelector('canvas[data-cover]')).not.toBeNull();
 		await expect.element(page.getByText('23:00 to 06:00')).toBeInTheDocument();
-		await expect.element(page.getByText('Tresor, Berlin')).toBeInTheDocument();
+		await expect.element(page.getByText('Berlin', { exact: true })).toBeInTheDocument();
+		// The town and its hours read as one line, spaced, the way a show card has them.
+		expect(page.getByText('Berlin', { exact: true }).element().parentElement?.textContent?.trim()).toBe(
+			'Berlin, 23:00 to 06:00'
+		);
 		await expect.element(page.getByRole('link', { name: 'Tresor' })).toHaveAttribute('href', '/venue/3tresor/tresor');
 		await expect.element(page.getByText('Waiting for the venue')).toBeInTheDocument();
 		await expect
@@ -349,6 +365,78 @@ describe('EventPage', () => {
 		await expect.element(page.getByRole('button', { name: 'Publish' })).toBeInTheDocument();
 	});
 
+	it("puts an event with no venue or time zone on UTC, and offers a zone the list doesn't have", async () => {
+		const { unmount } = await render(EventPage, {
+			...host,
+			timeZone: 'Europe/London',
+			timeZones,
+			event: { ...event, venue: null, timeZone: null },
+			status: 'draft',
+			editing: true
+		});
+
+		await expect.element(page.getByRole('combobox', { name: 'Time zone' })).toHaveValue('UTC');
+		await unmount();
+
+		await render(EventPage, {
+			...host,
+			timeZones,
+			event: { ...event, venue: null, timeZone: 'America/New_York' },
+			status: 'draft',
+			editing: true
+		});
+
+		const zone = page.getByRole('combobox', { name: 'Time zone' });
+		await expect.element(zone).toHaveValue('America/New_York');
+		expect([...zone.element().querySelectorAll('option')].map((option) => option.value)).toEqual([
+			'America/New_York',
+			...timeZones
+		]);
+	});
+
+	it("names a venue's country when it has no town", async () => {
+		await render(EventPage, {
+			...host,
+			event: { ...event, venue: { ...tresor, locality: undefined } },
+			status: 'listed'
+		});
+
+		await expect.element(page.getByText('DE', { exact: true })).toBeInTheDocument();
+	});
+
+	it("gives a private draft's people its link, selected whole once it has focus, with no way to cancel it", async () => {
+		await render(EventPage, { ...host, event: { ...event, audience: 'private' }, status: 'draft', link });
+
+		const field = page.getByRole('textbox', { name: 'Private link' });
+		await expect.element(field).toHaveValue(link);
+		expect(page.getByRole('button', { name: 'Cancel event' }).elements()).toHaveLength(0);
+
+		field.element().focus();
+		await expect.element(field).toHaveSelection(link);
+	});
+
+	it('shows nothing under the buttons when a refusal says no more than that', async () => {
+		vi.spyOn(window, 'confirm').mockReturnValue(true);
+		const server = answering({ type: 'failure', status: 400, location: host.url.pathname, data: {} });
+		await render(EventPage, { ...host, enhance: server.enhance, event, status: 'listed' });
+
+		await page.getByRole('button', { name: 'Cancel event' }).click();
+		await expect.poll(() => server.sent).toHaveLength(1);
+		expect(page.getByRole('alert').elements()).toHaveLength(0);
+	});
+
+	it('gives the night its year once it is in another year', async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(new Date('2027-03-01T12:00:00Z'));
+
+		try {
+			await render(EventPage, { event, party, status: 'listed', version: 'bafyreiopened' });
+			await expect.element(page.getByText('Sat 5 Dec 2026')).toBeInTheDocument();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('names the time zone of an event with no venue yet', async () => {
 		await render(EventPage, {
 			...host,
@@ -369,6 +457,25 @@ describe('EventPage', () => {
 		expect(page.getByRole('button', { name: 'Cancel event' }).elements()).toHaveLength(0);
 		await page.getByRole('button', { name: 'View as visitor' }).click();
 		expect(page.getByText("This is a draft. Only the party's people can see it.").elements()).toHaveLength(0);
+	});
+
+	it('shares a public event on Bluesky beside its tickets, and never a private one', async () => {
+		const screen = await render(EventPage, { event, party, status: 'listed', version: 'bafyreiopened', meta });
+
+		await expect.element(shareLink()).toBeVisible();
+		expect(sharedPost()).toBe(`Winter Opening\n${meta.url}`);
+		await screen.unmount();
+		// Its people see the private event with its link, which the page's metadata never carries, and still no way to share.
+		await render(EventPage, {
+			...host,
+			event: { ...event, audience: 'private' },
+			link,
+			status: 'private',
+			meta: { ...meta, noindex: true }
+		});
+
+		await expect.element(page.getByRole('button', { name: 'Copy link' })).toBeVisible();
+		expect(shareLink().elements()).toHaveLength(0);
 	});
 
 	it('takes typing in the name once the editor is ready', async () => {
@@ -406,6 +513,16 @@ describe('Going and Interested', () => {
 		await expect.poll(() => server.sent.map(({ body }) => body.get('answer'))).toEqual(['interested', '']);
 		expect(server.sent[0].action).toMatch(/\?\/rsvp$/);
 		expect(page.getByRole('alert').elements()).toHaveLength(0);
+	});
+
+	it('puts Share on Bluesky after them', async () => {
+		await render(EventPage, { ...guest, event, rsvp, status: 'listed', meta });
+
+		await expect.element(shareLink()).toBeVisible();
+		// In the answers' row, after Tickets.
+		expect(shareLink().element().previousElementSibling?.textContent).toBe('Tickets');
+		expect(document.getElementById('rsvp')?.contains(shareLink().element())).toBe(true);
+		expect(sharedPost()).toBe(`Winter Opening\n${meta.url}`);
 	});
 
 	it('shows them without a ticket link when there is none', async () => {

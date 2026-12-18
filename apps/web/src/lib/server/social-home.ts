@@ -2,6 +2,7 @@ import type { Cookies } from '@sveltejs/kit';
 import { chartFilters } from '#lib/supports.ts';
 import type { HomeArea } from '#lib/home-events.ts';
 import { performerSummary } from '#lib/performers.ts';
+import { addressOf } from '#lib/places.ts';
 import type { ShowView, SupportedTrack, Viewer } from '#lib/types.ts';
 import type { App } from './app';
 import { unlessOffline } from './happyview/offline';
@@ -26,14 +27,16 @@ type Locals = { app: App; viewer: Viewer | null; log: Pick<Logger, 'warn'> };
 export const networkShows = ({ app, log }: Locals, did: string) =>
 	unlessOffline(log, async () => (await app.shows.upcoming({ follower: did, limit: SHOWS })).items);
 
-/** The viewer's home city, from their profile, as a place shows can be near. Null without one or its coordinates. */
+/** The viewer's home city, from their profile, as a place shows can be near. Null without one or the city's point. */
 async function homeCity({ app, log }: Locals, did: string): Promise<ShowsPlace | null> {
 	try {
 		const location = (await app.profiles.get(did))?.record.basics.location;
+		const point = await app.points.pointOf(location);
+		const city = addressOf(location)?.locality;
 
-		if (location?.latE6 === undefined || location.lngE6 === undefined) return null;
+		if (!point || !city) return null;
 
-		return { place: location.city, lat: location.latE6 / 1e6, lng: location.lngE6 / 1e6, radiusKm: HOME_RADIUS_KM };
+		return { place: city, lat: point.latE6 / 1e6, lng: point.lngE6 / 1e6, radiusKm: HOME_RADIUS_KM };
 	} catch (error) {
 		log.warn("couldn't read the viewer's home city", { err: error });
 

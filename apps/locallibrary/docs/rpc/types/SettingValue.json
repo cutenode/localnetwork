@@ -1,0 +1,16 @@
+{
+  "anyOf": [
+    {
+      "type": "string",
+      "description": "One of the setting's choices, by id."
+    },
+    {
+      "type": "integer",
+      "format": "uint8",
+      "minimum": 0,
+      "maximum": 255,
+      "description": "A byte value not in the schema (newer firmware?). Preserved untouched."
+    }
+  ],
+  "description": "A setting's value as read from a file. In JSON, a choice id as a string, or an unknown byte as\na number."
+}

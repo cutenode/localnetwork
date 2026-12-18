@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { light } from '#lib/testing/light.ts';
 	import { NEON } from '#lib/testing/profiles.ts';
 	import { djLink, showOf } from '#lib/testing/shows.ts';

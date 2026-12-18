@@ -148,7 +148,8 @@ fn prop_the_opener_gets_exactly_what_was_asked(tc: hegel::TestCase) {
 }
 
 /// With [`NO_OPEN`] set, or [`never_open`] called, nothing is started: an address or a file
-/// fails to open as if there were no opener, and the system's opener is never run.
+/// fails to open, and an address to copy, as if there were no opener or clipboard tool, and the
+/// system's are never run.
 #[cfg(all(unix, debug_assertions))]
 #[test]
 fn a_test_opens_nothing() {
@@ -161,13 +162,17 @@ fn a_test_opens_nothing() {
     // environment while the test runs.
     unsafe { std::env::set_var(NO_OPEN, "1") };
     let by_env = [open_url("https://accounts.google.com/o/oauth2/v2/auth"), open_file(&file)];
+    let copied_by_env = copy_url("https://bsky.app/");
     unsafe { std::env::remove_var(NO_OPEN) };
     never_open();
     let by_call = [open_url("https://accounts.google.com/o/oauth2/v2/auth"), open_file(&file)];
+    for copied in [copied_by_env, copy_url("https://bsky.app/")] {
+        assert!(copied.is_err_and(|e| e.to_string().ends_with(&format!("not run: {NO_OPEN} is set"))));
+    }
     for opened in by_env.iter().chain(&by_call) {
         assert_eq!(opened.as_ref().map_err(ToString::to_string), Err(not_run.clone()));
     }
-    assert!(fake.calls().is_empty(), "the opener was run: {:?}", fake.calls());
+    assert!(fake.calls().is_empty(), "a tool was run: {:?}", fake.calls());
 }
 
 /// With no opener on the system, opening an address or a file fails naming the opener and why it
@@ -191,4 +196,51 @@ fn prop_a_missing_opener_is_named(tc: hegel::TestCase) {
         Err(Error::External { command, message }) => assert_eq!((command.as_str(), message), (program, not_found)),
         other => panic!("{other:?}"),
     }
+}
+
+/// The link is piped into the system's clipboard program, which has to take it all and succeed;
+/// one that fails is an error naming it. Only `https:` addresses are copied.
+#[cfg(unix)]
+#[test]
+fn a_link_is_piped_to_the_clipboard_program() {
+    let mut fake = FakeTools::new();
+    // SAFETY: as above.
+    unsafe { std::env::remove_var("WAYLAND_DISPLAY") };
+    let (program, args): (&str, &[&str]) =
+        if cfg!(target_os = "macos") { ("pbcopy", &[]) } else { ("xclip", &["-selection", "clipboard"]) };
+    let url = "https://bsky.social/oauth/authorize?a=1";
+    fake.answer(program, args, "");
+    copy_url(url).unwrap();
+    let ran = fake.calls();
+    assert_eq!((ran[0].program.as_str(), ran[0].input.as_deref()), (program, Some(format!("{url}\n").as_str())));
+    assert!(copy_url("http://bsky.social/").is_err(), "only https:// addresses");
+    assert_eq!(fake.calls().len(), 1, "nothing run for a refused address");
+
+    let mut fake = FakeTools::new();
+    fake.refuse(program, args, "no display");
+    let e = copy_url(url).unwrap_err().to_string();
+    assert!(e.contains(program) && e.contains("exit status: 1"), "{e}");
+
+    // On Linux under Wayland, its own clipboard program.
+    if !cfg!(target_os = "macos") {
+        let mut fake = FakeTools::new();
+        fake.answer("wl-copy", &[], "");
+        // SAFETY: as above.
+        unsafe { std::env::set_var("WAYLAND_DISPLAY", "wayland-0") };
+        let copied = copy_url(url);
+        unsafe { std::env::remove_var("WAYLAND_DISPLAY") };
+        copied.unwrap();
+        assert_eq!(fake.calls()[0].program, "wl-copy");
+    }
+}
+
+/// Piping, as the clipboard programs are run on every system (`clip` on Windows): the program
+/// gets the text and has to succeed (`sort`, which every system has, here), and one that isn't
+/// there is an error naming it.
+#[test]
+fn text_is_piped_to_a_program_that_takes_it() {
+    use std::process::Command;
+    pipe(Command::new("sort"), "https://bsky.social/oauth/authorize?a=1").unwrap();
+    let e = pipe(Command::new("no-such-clipboard-program"), "https://bsky.social/").unwrap_err();
+    assert!(e.to_string().contains("no-such-clipboard-program"), "{e}");
 }

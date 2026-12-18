@@ -1,0 +1,26 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "enum": [
+        "backup"
+      ]
+    },
+    {
+      "type": "string",
+      "const": "primary",
+      "description": "Where rekordbox exports go: the source for the rest of its group."
+    },
+    {
+      "type": "string",
+      "const": "set",
+      "description": "Taken out to play sets."
+    },
+    {
+      "type": "string",
+      "const": "archive",
+      "description": "Kept as it is: never overwritten by a sync unless forced."
+    }
+  ],
+  "description": "What a drive is for."
+}

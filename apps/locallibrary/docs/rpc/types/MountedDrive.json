@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "properties": {
+    "root": {
+      "type": "string"
+    },
+    "id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid",
+      "description": "The identity locallibrary gave it (`.locallibrary/state.json`), if any."
+    },
+    "name": {
+      "type": "string",
+      "description": "Its adopted name, else the volume's name."
+    },
+    "has_export": {
+      "type": "boolean",
+      "description": "Whether it holds a rekordbox export (either database)."
+    }
+  },
+  "required": [
+    "root",
+    "id",
+    "name",
+    "has_export"
+  ],
+  "description": "A mounted drive, as cheaply as it can be described: no database is read."
+}

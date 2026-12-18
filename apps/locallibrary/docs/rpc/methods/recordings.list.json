@@ -1,0 +1,15 @@
+{
+  "name": "recordings.list",
+  "kind": "read",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/DriveRef"
+  },
+  "result": {
+    "type": "array",
+    "items": {
+      "$ref": "#/$defs/Recording"
+    }
+  }
+}

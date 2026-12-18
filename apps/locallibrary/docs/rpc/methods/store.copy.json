@@ -1,0 +1,12 @@
+{
+  "name": "store.copy",
+  "kind": "immediate",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/StoreCopyRequest"
+  },
+  "result": {
+    "$ref": "#/$defs/CopyReport"
+  }
+}

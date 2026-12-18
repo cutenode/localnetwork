@@ -4,6 +4,7 @@ import { flagsOff } from '#lib/testing/flags.ts';
 import { loadRoute } from '#lib/testing/route-event.ts';
 import type { LayoutServerData } from './$types';
 import { load } from './+layout.server.ts';
+import { ADDRESS } from '#lib/places.ts';
 
 const ADMIN = 'did:plc:admin';
 
@@ -40,10 +41,17 @@ it('gives someone signed out no viewer and no requests to review', async () => {
 });
 
 it('counts the pending requests for staff only', async () => {
+	await t.profiles.save(await t.viewer(DJ), {
+		basics: { name: 'Night Shift', location: { $type: ADDRESS, locality: 'Leeds', country: 'GB' } },
+		performer: { genres: ['house'] },
+		avatar: 'keep',
+		swap: null
+	});
+	const profile = (await t.profiles.get(DJ))!;
 	await t.requests.submit({
 		actor: await t.viewer(DJ),
-		kind: 'create',
-		profile: { name: 'Night Shift', kind: 'solo', genres: ['house'], location: { city: 'Leeds', country: 'GB' } }
+		kind: 'list',
+		listing: { subject: profile.uri, cid: profile.cid }
 	});
 
 	const admin = await t.viewer(ADMIN);

@@ -1,0 +1,68 @@
+{
+  "type": "object",
+  "properties": {
+    "bytes_per_sec": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "description": "Bytes a second, once the drive has settled."
+    },
+    "create_us": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "description": "Microseconds to make a small file."
+    },
+    "mkdir_us": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "description": "Microseconds to make a folder."
+    },
+    "holds_for": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0,
+      "description": "How many bytes the rate has been seen to hold for. `None`: it fell during the test and this\nis the rate past the drive's cache region, good for any size."
+    },
+    "measured_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When it was measured."
+    },
+    "measured_by": {
+      "$ref": "#/$defs/MeasuredBy",
+      "description": "What measured it."
+    },
+    "link_bps": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0,
+      "description": "The USB link the drive was on then, in bits a second."
+    },
+    "logged_bytes": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0,
+      "description": "How many bytes the caller had logged written to the drive then, if it keeps count."
+    }
+  },
+  "required": [
+    "bytes_per_sec",
+    "create_us",
+    "mkdir_us",
+    "holds_for",
+    "measured_at",
+    "measured_by"
+  ],
+  "description": "What a drive costs to write to, as measured on it."
+}

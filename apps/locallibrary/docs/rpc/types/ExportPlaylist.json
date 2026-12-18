@@ -1,0 +1,69 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "playlist": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Playlist or folder (path like `Folder/Name`, or a unique name). The whole library when\nneither this nor `history` is given.",
+      "default": null
+    },
+    "history": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "A history list (name or path) instead.",
+      "default": null
+    },
+    "archived": {
+      "type": "boolean",
+      "description": "Also look for `history` among the lists archived in the store.",
+      "default": false
+    },
+    "format": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ExportFormat"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Default: from `output`'s extension, else M3U8.",
+      "default": null
+    },
+    "output": {
+      "type": "string",
+      "description": "The file to write; with `split`, the folder to write into."
+    },
+    "paths": {
+      "$ref": "#/$defs/PathStyle",
+      "default": "relative"
+    },
+    "split": {
+      "type": "boolean",
+      "description": "For a folder: one file per playlist below `output`, instead of one file with every track.",
+      "default": false
+    },
+    "replace": {
+      "type": "boolean",
+      "description": "Replace files already there (refused otherwise).",
+      "default": false
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "drive",
+    "output"
+  ]
+}
