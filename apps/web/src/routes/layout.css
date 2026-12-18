@@ -130,6 +130,11 @@ html:has([data-site-menu]) [data-edit-bar] {
 	z-index: 1;
 	animation-duration: 0s;
 }
+/* The sides' pills (SideMark's names) move into and out of the /for crumb bar, so they go over it, not under. */
+::view-transition-group(side-djs),
+::view-transition-group(side-promoters) {
+	z-index: 2;
+}
 
 /* Text that changes size on the way (a card's name into a heading, a door's label into a crumb): each picture keeps
    its own shape, scaled to the line's height as the line grows, and one fades into the other in flight. */
