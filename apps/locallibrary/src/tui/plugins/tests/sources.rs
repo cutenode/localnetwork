@@ -16,7 +16,7 @@ use super::super::super::edits::Modal;
 use super::super::super::ui::screen;
 use super::{Screen, entry, move_to, picker};
 
-/// The echo plugin (in `dir`) granted `fs:read`, with the library source `folder`; and a folder
+/// The echo plugin (in `dir`) asking for `fs:read`, with the library source `folder`; and a folder
 /// of music beside the drives, with one WAV file.
 fn sourcing(dir: &Path) -> PathBuf {
     echo_plugin(dir);
@@ -33,7 +33,7 @@ fn sourcing(dir: &Path) -> PathBuf {
     music
 }
 
-/// Fills the form open with `music` as the folder granted and `replace`, and submits it.
+/// Fills the form open with `music` as the folder chosen and `replace`, and submits it.
 fn build(app: &mut App, music: &Path, replace: bool) {
     press(app, ":build from audio files\n");
     let Some(Modal::Form(f)) = &mut app.modal else { panic!("no form: {}", last_message(app)) };
@@ -91,9 +91,9 @@ fn sourcing_once() -> &'static (tempfile::TempDir, PathBuf) {
     })
 }
 
-/// The folders a drawn build grants, as the form takes them.
+/// The folders a drawn build chooses, as the form takes them.
 #[derive(Debug, Clone, Copy, PartialEq)]
-enum Granted {
+enum Chosen {
     Music,
     /// The music folder, and again spelled another way.
     MusicTwice,
@@ -132,27 +132,27 @@ fn prop_a_drive_is_built_from_a_source_once_confirmed(tc: TestCase) {
         move_to(&mut app, at);
         key(&mut app, KeyCode::Enter);
     }
-    let granted = tc.draw(gs::sampled_from(vec![
-        Granted::Music,
-        Granted::MusicTwice,
-        Granted::Relative,
-        Granted::Nowhere,
-        Granted::Nothing,
+    let chosen = tc.draw(gs::sampled_from(vec![
+        Chosen::Music,
+        Chosen::MusicTwice,
+        Chosen::Relative,
+        Chosen::Nowhere,
+        Chosen::Nothing,
     ]));
     let replace = tc.draw(gs::booleans());
     let per_page = tc.draw(gs::sampled_from(vec!["", "1", "2"]));
     let Some(Modal::Form(f)) = &mut app.modal else { panic!("no form: {}", last_message(&app)) };
-    f.fields[0].text = match granted {
-        Granted::Music => music.display().to_string(),
-        Granted::MusicTwice => format!("{}, {}", music.display(), music.join(".").display()),
-        Granted::Relative => "music".into(),
-        Granted::Nowhere => dir.path().join("nowhere").display().to_string(),
-        Granted::Nothing => String::new(),
+    f.fields[0].text = match chosen {
+        Chosen::Music => music.display().to_string(),
+        Chosen::MusicTwice => format!("{}, {}", music.display(), music.join(".").display()),
+        Chosen::Relative => "music".into(),
+        Chosen::Nowhere => dir.path().join("nowhere").display().to_string(),
+        Chosen::Nothing => String::new(),
     };
     f.fields[1].text = replace.to_string();
     f.fields[2].text = per_page.into();
     press(&mut app, "\n");
-    if granted == Granted::Nothing {
+    if chosen == Chosen::Nothing {
         assert!(matches!(app.modal, Some(Modal::Form(_))) && app.job.is_none(), "the form stays open");
         return;
     }
@@ -164,8 +164,8 @@ fn prop_a_drive_is_built_from_a_source_once_confirmed(tc: TestCase) {
         return;
     }
     wait(&mut app, |a| a.job.is_none());
-    let refused = match granted {
-        Granted::Relative | Granted::Nowhere => Some("not found: the folder"),
+    let refused = match chosen {
+        Chosen::Relative | Chosen::Nowhere => Some("not found: the folder"),
         _ if !replace => Some("wasn't built from echo:folder; replace it"),
         _ => None,
     };

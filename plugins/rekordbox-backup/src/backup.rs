@@ -94,7 +94,7 @@ pub(crate) fn plan(host: &Host, settings: &Settings) -> Result<CommandPlan, RpcE
     }
     if !strip {
         let why = "the backup holds your rekordbox and Dropbox sign-in tokens, as rekordbox's own does: keep it \
-private, or set credentials to strip";
+private, or turn capabilities.collection:sign-in off to strip them";
         warnings.push(why.into());
     }
     let live = tracks.tracks.iter().filter(|t| !t.deleted).count();

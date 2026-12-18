@@ -745,23 +745,31 @@ fn packs_the_crate_onto_another_drive() {
     assert_eq!(packed.tracks.len(), 2);
 }
 
-/// Bringing a playlist back from a snapshot: named, then the snapshot picked.
+/// Bringing a playlist back lists what the drive's snapshots hold, the newest snapshot's first,
+/// narrowed by what's typed; picked, it asks from which of the snapshots holding it. From the
+/// library's playlists, the list starts on the one selected.
 #[test]
 fn brings_back_a_playlist_from_a_snapshot() {
     let (dir, root) = demo_drive();
     let store_root = dir.path().join("store");
-    // A playlist, saved in the store, then deleted from the drive.
+    // Two snapshots holding different playlists: Warmup, then Peak with Warmup deleted.
     let edit = |edits| {
         let req = api::EditRequest { drive: root.display().to_string(), edits, options: Default::default() };
         api::edit_apply(&req, &Ctx::silent()).unwrap();
     };
     let lib = Device::open_export(&root).unwrap().library().unwrap();
     let paths: Vec<String> = lib.tracks.iter().map(|t| t.file_path.clone()).collect();
-    edit(super::super::edits::create("Warmup", false, &paths));
     let store = Store::open_or_init(&store_root).unwrap();
-    let pull = api::PullRequest { drive: root.display().to_string(), ..Default::default() };
-    api::pull(&store, &pull, &Ctx::silent()).unwrap();
+    let pull = |message: &str| {
+        let req =
+            api::PullRequest { drive: root.display().to_string(), message: Some(message.into()), ..Default::default() };
+        api::pull(&store, &req, &Ctx::silent()).unwrap();
+    };
+    edit(super::super::edits::create("Warmup", false, &paths));
+    pull("with Warmup");
     edit(vec![super::super::edits::delete("Warmup")]);
+    edit(super::super::edits::create("Peak", false, &paths[..1]));
+    pull("with Peak");
 
     let device = Device::open_export(&root).unwrap();
     let lib = device.library().unwrap();
@@ -770,19 +778,39 @@ fn brings_back_a_playlist_from_a_snapshot() {
     app.install(root.clone(), Loaded::prepare(device, lib));
     app.drives = vec![Device::open(&root).unwrap().info()];
     app.perform(Act::RestorePlaylist, None);
-    assert!(matches!(&app.modal, Some(Modal::Prompt(_))));
-    press(&mut app, "Warmup\n");
     wait(&mut app, |a| a.job.is_none());
+    let Some(Modal::Pick(p)) = &app.modal else { panic!("nothing listed: {}", last_message(&app)) };
+    let labels: Vec<&str> = p.items.iter().map(|i| i.label.as_str()).collect();
+    assert_eq!(labels, ["Peak", "Warmup"], "the newest snapshot's first");
+    press(&mut app, "warm");
+    let Some(Modal::Pick(p)) = &app.modal else { panic!("no list") };
+    let shown: Vec<&str> = p.shown.iter().map(|&i| p.items[i].label.as_str()).collect();
+    assert_eq!(shown, ["Warmup"], "narrowed by what's typed");
+    press(&mut app, "\n");
     let Some(Modal::Pick(p)) = &app.modal else { panic!("no snapshots: {}", last_message(&app)) };
-    assert_eq!(p.items[0].label, "the newest snapshot that has it");
-    assert_eq!(p.items.len(), 2, "and the one snapshot");
+    let labels: Vec<&str> = p.items.iter().map(|i| i.label.as_str()).collect();
+    assert_eq!(labels.len(), 2, "the newest that has it, and the one snapshot holding it: {labels:?}");
+    assert_eq!(labels[0], "the newest snapshot that has it");
+    assert!(labels[1].ends_with("with Warmup"), "{labels:?}");
     press(&mut app, "\n");
     let (op, summary) = confirming(&mut app);
     assert_eq!(op, "playlist.restore");
     assert!(summary.starts_with("bring back Warmup"), "{summary}");
     say_yes(&mut app);
-    let l = app.loaded.as_ref().unwrap();
-    assert_eq!(l.library.find_playlist("Warmup").map(|p| p.track_ids.len()), Some(2));
+    let l = app.loaded.as_mut().unwrap();
+    let warmup = l.library.find_playlist("Warmup").expect("brought back");
+    assert_eq!(warmup.track_ids.len(), 2);
+
+    // Selected in the library's playlists, Warmup (listed second) is where the list starts.
+    let id = NodeId::Playlist(warmup.id);
+    l.reveal(&id);
+    let row = l.tree.iter().position(|n| n.id == id);
+    (app.view, app.focus) = (View::Library, Focus::Playlists);
+    app.playlist_state.select(row);
+    app.perform(Act::RestorePlaylist, None);
+    wait(&mut app, |a| a.job.is_none());
+    let Some(Modal::Pick(p)) = &app.modal else { panic!("nothing listed: {}", last_message(&app)) };
+    assert_eq!(p.selected().map(|i| p.items[i].label.as_str()), Some("Warmup"));
 }
 
 /// After rekordbox exports over edits made here, the player offers to replay them: `y`
@@ -1081,14 +1109,20 @@ fn errors_stay_until_esc_and_every_message_is_kept() {
     assert!(app.show_log, "x leaves it open");
     press(&mut app, "\n");
     assert!(!app.show_log, "enter closes it");
-    // A long message wraps, and shows above the deck.
+    // A long message wraps, in rows of its own between the deck and the status row.
     let long = format!("{} end", "word ".repeat(30));
     app.toast(long, Level::Info);
     press(&mut app, "/");
+    let toast = app.toast.take();
+    let quiet = super::super::ui::screen(&mut app, 60, 20);
+    app.toast = toast;
     let s = super::super::ui::screen(&mut app, 60, 20);
     let rows: Vec<&str> = s.lines().collect();
     assert!(rows[19].starts_with("  SEARCH  / "), "{s}");
-    assert!(rows[14].contains("end") && rows[13].contains("word"), "{s}");
+    assert!(rows[17].contains("end") && rows[15].contains("word"), "{s}");
+    // The strip stays whole, three rows up: the rows it had are the message's.
+    let quiet: Vec<&str> = quiet.lines().collect();
+    assert_eq!(rows[12..15], quiet[15..18], "{s}");
 }
 
 #[test]
@@ -3071,11 +3105,12 @@ fn the_snapshots_view_lists_the_store() {
     assert_eq!(app.history_state.selected(), Some(1));
     mouse(&mut app, MouseEventKind::ScrollUp, second);
     assert_eq!(app.history_state.selected(), Some(0));
-    // Enter brings back a playlist from the snapshot selected: named, then planned (here, it's
-    // on the drive as it is in the snapshot).
+    // Enter brings back a playlist from the snapshot selected: picked from what it holds, then
+    // planned (here, it's on the drive as it is in the snapshot).
     press(&mut app, "\n");
-    let Some(Modal::Prompt(p)) = &app.modal else { panic!("no prompt: {}", last_message(&app)) };
-    assert_eq!(p.label, format!("Bring back from {} the playlist or folder", ids[0]));
+    wait(&mut app, |a| a.job.is_none());
+    let Some(Modal::Pick(p)) = &app.modal else { panic!("no list: {}", last_message(&app)) };
+    assert_eq!(p.title, format!("Bring back from {} · which playlist or folder?", ids[0]));
     press(&mut app, "Warmup\n");
     wait(&mut app, |a| a.job.is_none());
     assert_eq!(last_message(&app), "nothing to change");

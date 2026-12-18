@@ -24,6 +24,13 @@
 		<meta property="og:image:alt" content={meta.image.alt} />
 		<meta name="twitter:image:alt" content={meta.image.alt} />
 	{/if}
+	{#if meta.video}
+		<meta property="og:video" content={meta.video.url} />
+		<meta property="og:video:secure_url" content={meta.video.url} />
+		<meta property="og:video:type" content="video/mp4" />
+		<meta property="og:video:width" content={`${meta.video.width}`} />
+		<meta property="og:video:height" content={`${meta.video.height}`} />
+	{/if}
 	<!-- The site's cards are wide, which X shows large; a profile's square avatar fits the small card. -->
 	<meta name="twitter:card" content="summary{meta.image?.width ? '_large_image' : ''}" />
 </svelte:head>

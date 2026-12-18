@@ -2,6 +2,8 @@ import { page } from 'vitest/browser';
 import { expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { sampleReport } from '#lib/mix/sample.ts';
+import { PAGE_META } from '#lib/testing/page-meta.ts';
+import { sharedPost, shareLink } from '#lib/testing/share.ts';
 import type { DjSetView } from '#lib/types.ts';
 import MixPage from './MixPage.svelte';
 
@@ -33,6 +35,28 @@ it('links back to its performer, and shows the set the mix was recorded at with 
 it("still links the set's page when the directory is down", async () => {
 	await show(Promise.resolve(null));
 	await expect.element(page.getByRole('link', { name: 'linked set' })).toHaveAttribute('href', SET_PAGE);
+});
+
+it('shares its page on Bluesky beside Listen, and leaves a page kept out of search without it', async () => {
+	const meta = { ...PAGE_META, title: 'Tidal Hours by Neon Tide', url: 'https://localnetwork.test/@neon.test/mixes/1' };
+
+	const props = {
+		by: { name: 'Neon Tide', href: '/@neon.test', avatarUrl: null },
+		mix: { title: 'Tidal Hours', url: 'https://mixes.test/tidal' },
+		report: sampleReport,
+		source: Promise.resolve(null)
+	};
+
+	const screen = await render(MixPage, { ...props, meta });
+
+	await expect.element(shareLink()).toBeVisible();
+	expect(sharedPost()).toBe(`Tidal Hours by Neon Tide\n${meta.url}`);
+	expect(shareLink().element().previousElementSibling?.textContent).toMatch(/^Listen on/);
+	await screen.unmount();
+	await render(MixPage, { ...props, meta: { ...meta, noindex: true } });
+
+	await expect.element(page.getByRole('heading', { level: 1, name: 'Tidal Hours' })).toBeVisible();
+	expect(shareLink().elements()).toHaveLength(0);
 });
 
 it("shows its performer's picture beside their name when they have one", async () => {

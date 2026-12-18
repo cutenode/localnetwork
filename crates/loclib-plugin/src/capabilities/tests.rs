@@ -1,13 +1,13 @@
 //! The README's table of reads is made from [`READS`]. When the table changes, update it with
-//! `LOCALLIBRARY_BLESS=1 cargo nextest run -p loclib-plugin -E 'test(/grants::tests::/)'`.
+//! `LOCALLIBRARY_BLESS=1 cargo nextest run -p loclib-plugin -E 'test(/capabilities::tests::/)'`.
 
 use std::path::Path;
 
 use super::*;
 
-const RERUN: &str = "LOCALLIBRARY_BLESS=1 cargo nextest run -p loclib-plugin -E 'test(/grants::tests::/)'";
+const RERUN: &str = "LOCALLIBRARY_BLESS=1 cargo nextest run -p loclib-plugin -E 'test(/capabilities::tests::/)'";
 /// Comments Markdown drops, in the protocol's list.
-const START: &str = "   [//]: # (The table of reads is made from READS: see src/grants/tests.rs.)";
+const START: &str = "   [//]: # (The table of reads is made from READS: see src/capabilities/tests.rs.)";
 const END: &str = "   [//]: # (End of the table of reads.)";
 
 #[test]

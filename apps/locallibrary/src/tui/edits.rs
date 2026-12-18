@@ -21,6 +21,7 @@ use locallibrary::edit::{Edit, EditOptions, EditPlan};
 use locallibrary::model::TrackColor;
 use locallibrary::model::TrackFields;
 use locallibrary::op::{AnyPlanned, Planned};
+use locallibrary::pack::PackOptions;
 use locallibrary::plugin::{PluginCommand, PluginExport};
 use locallibrary::progress::{Event, Phase, Progress};
 use locallibrary::query::{SortKey, TrackSelector};
@@ -414,12 +415,6 @@ pub enum PromptFor {
     QueueForPack {
         tracks: Vec<u32>,
     },
-    /// The playlist or folder to bring back (the snapshot is asked next).
-    RestorePlaylist,
-    /// The playlist or folder to bring back from this snapshot.
-    RestoreFrom {
-        snapshot: String,
-    },
     /// A folder holding an export, to open.
     OpenFolder,
     /// Whose keys to import, by handle or DID.
@@ -648,6 +643,12 @@ pub struct Wording {
     pub who: String,
     pub what: String,
     pub doing: String,
+}
+
+/// A sync's plan: the drive it copies from, for a pack to copy from next.
+fn synced_from(plan: &dyn AnyPlanned) -> Option<After> {
+    let sync = plan.as_any().downcast_ref::<Planned<api::SyncManyPreview, api::SyncManyRequest>>()?;
+    Some(After::Synced(sync.plan.source.clone()))
 }
 
 pub fn wording(plan: &dyn AnyPlanned, drive: &str) -> Wording {
@@ -1193,19 +1194,6 @@ impl App {
                 }
                 return;
             }
-            PromptFor::RestorePlaylist | PromptFor::RestoreFrom { .. } => {
-                let name = p.text.trim().trim_matches('/').to_string();
-                if name.is_empty() {
-                    self.toast("name the playlist or folder: Sets/2026/Friday", Level::Info);
-                    self.modal = Some(Modal::Prompt(p));
-                    return;
-                }
-                match p.purpose {
-                    PromptFor::RestoreFrom { snapshot } => self.plan_restore(p.root, name, Some(snapshot)),
-                    _ => self.pick_snapshot(p.root, name),
-                }
-                return;
-            }
         };
         match edits {
             Some(edits) => self.plan_edits(p.root.clone(), edits),
@@ -1570,7 +1558,7 @@ impl App {
             too_late: if eject { "ejecting: too late to stop" } else { TOO_LATE },
             started: Instant::now(),
             touched,
-            after: c.after.clone(),
+            after: c.after.clone().or_else(|| synced_from(&*c.plan)),
         });
         let tx = self.sender();
         let plugin_command = c.command().is_some();
@@ -1702,6 +1690,9 @@ impl App {
                     msg.push_str(UNDO_HINT);
                 }
                 self.toast(msg, Level::Info);
+                // The set drive goes tonight: Check and Eject take it.
+                self.tonight_marks.insert(root.clone(), true);
+                self.prepare_states.forget();
                 self.refresh_status();
             }
             Ok(Applied { operation, report }) if super::plugins::planned_by(&operation, true).is_some() => {
@@ -1815,7 +1806,11 @@ impl App {
             self.refresh_drives();
         }
         match after {
-            Some(After::Pack { source, target, playlist }) if done => self.plan_pack(source, target, vec![playlist]),
+            Some(After::Pack { source, target, playlist }) if done => {
+                let options = PackOptions { playlists: vec![playlist], ..Default::default() };
+                self.plan_pack(source, target, options)
+            }
+            Some(After::Synced(source)) if done => self.synced_from = Some(self.drive_at(source)),
             _ => {}
         }
         if self.quit_after_write && self.job.is_none() {

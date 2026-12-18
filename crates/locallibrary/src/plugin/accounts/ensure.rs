@@ -1,8 +1,8 @@
 //! Which of an account's scopes a plugin may use (`accounts/ensure`), each of them one its manifest
-//! asks for: those its access has and the account was granted what they ask; not those the user
+//! asks for: those its access has and the account was given what they ask; not those the user
 //! (or the service) declined for the access before; and the rest as the user says, asked by the
 //! front end (see [`AskAccess`]). Allowed, the access is given them, signing in again first when
-//! the account wasn't granted what they ask; declined, the access remembers it, and the plugin
+//! the account wasn't given what they ask; declined, the access remembers it, and the plugin
 //! isn't asked about them again until the user gives them. Where nobody can be asked, it fails as
 //! `scope`, `needs` naming them, which passed on says how to give them. Without an access of the
 //! type (signing out of its account removes it) it fails as a request would (`access`). Never a
@@ -40,7 +40,7 @@ pub struct AccessQuestion {
     pub titles: Vec<String>,
     /// Why it asks for them, as its manifest says.
     pub why: Vec<String>,
-    /// Allowing them signs in again first: the account wasn't granted what they ask. Never for an
+    /// Allowing them signs in again first: the account wasn't given what they ask. Never for an
     /// account signed in to with keys, whose scopes ask the service for nothing.
     pub sign_in: bool,
 }
@@ -73,7 +73,7 @@ pub trait AskAccess: Send + Sync {
 struct Standing {
     /// The account plugin that signed in the access's account.
     with: Arc<Plugin>,
-    granted: Vec<String>,
+    usable: Vec<String>,
     declined: Vec<String>,
     /// The others, for the user to allow.
     question: AccessQuestion,
@@ -92,7 +92,7 @@ impl Plugin {
             now = self.standing(live, need, &req)?;
         }
         let declined = now.declined.into_iter().chain(now.question.scopes).collect();
-        Ok(serde_json::to_value(Ensured { granted: now.granted, declined }).expect("an answer is JSON"))
+        Ok(serde_json::to_value(Ensured { allowed: now.usable, declined }).expect("an answer is JSON"))
     }
 
     /// Where the scopes `req` asks about stand (see [`Standing`]).
@@ -102,7 +102,7 @@ impl Plugin {
                 let asks = t.scopes.get(name).map(|s| &s.asks);
                 asks.is_some_and(|asks| asks.iter().all(|x| k.scopes.contains(x)))
             };
-            let (granted, rest): (Vec<String>, Vec<String>) =
+            let (usable, rest): (Vec<String>, Vec<String>) =
                 req.scopes.iter().cloned().partition(|s| a.scopes.contains(s) && serviced(s));
             let (declined, open): (Vec<String>, Vec<String>) = rest.into_iter().partition(|s| a.declined.contains(s));
             let titles = open.iter().map(|s| t.scopes.get(s).map_or(s, |s| &s.title).clone()).collect();
@@ -121,7 +121,7 @@ impl Plugin {
                 titles,
                 why,
             };
-            Ok(Standing { with: with.clone(), granted, declined, question })
+            Ok(Standing { with: with.clone(), usable, declined, question })
         })
     }
 

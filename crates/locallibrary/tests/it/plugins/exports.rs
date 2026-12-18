@@ -7,7 +7,7 @@ use locallibrary::sets::{Set, SetBook, SetEntry};
 
 use super::*;
 
-/// The echo manifest granting `sets:read`, with a set exporter (`sheet`) and a mix exporter
+/// The echo manifest with `sets:read`, with a set exporter (`sheet`) and a mix exporter
 /// (`mixsheet`), each writing a tracklist, and one writing out any of the three (`anysheet`).
 fn tracklists() -> String {
     let mut m = crate::manifests::also_asking(echo(), &["sets:read"]);

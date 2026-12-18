@@ -591,7 +591,7 @@ through, `signs_out` when it signs itself out: as `expires` when it isn't refres
 refresh token runs out when the service said), then each one signed out that a plugin had access
 to, `signed_in: false`; and each access (`{id, plugin, type, account: {plugin, subject},
 name, scopes, default, declined?}`, `declined` the scopes the user declined when the plugin asked
-for them, or the service didn't grant at a sign-in for that plugin, until they're given again).
+for them, or the service didn't give at a sign-in for that plugin, until they're given again).
 With any, `remembered` lists the accesses signing out (or a session ending) removed, until they're
 restored or reset, and `restore_automatically` the Automatically Restore Access settings
 (`{account?, on}`, without `account` for every account without one of its own).
@@ -607,7 +607,7 @@ redirect_uri}`. Open `url` in the browser, then `accounts.sign_in.finish {id, ti
 waits for it to come back (300 seconds unless it says, an hour at most) and answers the account,
 with `instead_of` when the browser signed in to another than `account` (the plugin it was for
 isn't given access then), `access` when it was for a plugin: the access that plugin was given, and
-`declined`: the scopes asked for that plugin that the service didn't grant. The plugin gets those
+`declined`: the scopes asked for that plugin that the service didn't give. The plugin gets those
 it needs all the same, and goes without the others. `restored` lists the access the sign-in gave
 back, and `remembered` what's still waiting, for the front end to ask about.
 A type signed in to with keys answers `{id, type, plugin, url, keys, named?}` instead: `url` is
@@ -816,24 +816,24 @@ changes.
 answers `{kind, asked, offers: [{track, name, candidates: [{provider, source, label, score,
 artwork?, metadata?}], picked}], images, warnings}`: each track's candidates best first (`artwork`
 the id of its image in `images`, `metadata` `{title?, artist?, album?, year?, genre?, label?,
-isrc?}`), `picked` the one picked for the user, when it alone scores the `auto_pick` setting or
-more, `images` each image once, however many tracks it's offered for, by id (its content's hash)
+isrc?}`), `picked` the one picked for the user, when the `auto_pick` setting is set and it alone
+scores it or more, `images` each image once, however many tracks it's offered for, by id (its content's hash)
 in base64, and in `warnings` a provider that failed, or answered more than is kept (25 candidates
 a track, 50,000 in all, images coming to 512 MiB in base64: the rest are left out). Show the rest,
 then `plugins.provide.plan {kind, drive, picks: [{track, candidate}], images?, replace?}` (each
 candidate as it was offered, with the images picked, or all of `images`) answers an edit plan
 (`plugins.provide`) setting the images or writing the tags (only where a track has none, unless
 `replace`), applied by `plugins.provide.apply {plan_id}`. `plugins.providers` answers `{providers:
-[{plugin, name, title, kind}], auto_pick}`, and `plugins.providers.set {auto_pick}` (0 to 1, more
-than 1: never; `null`: back to 0.9) sets it.
+[{plugin, name, title, kind}], auto_pick}` (`null` by default: nothing is picked for the user), and
+`plugins.providers.set {auto_pick}` (0 to 1, more than 1: never; `null`: none again) sets it.
 
 ### Library sources
 
-`plugins.source.plan {plugin, source, options, grants, drive, playlists?, all?, replace?}`
-(`grants`: absolute folders the plugin may read files in, for this build) answers a
+`plugins.source.plan {plugin, source, options, folders, drive, playlists?, all?, replace?}`
+(`folders`: absolute folders the plugin may read files in, for this build) answers a
 `collection.export.plan`-shaped plan (`<plugin>.source.<source>`, with `source`:
 `<plugin>:<source>`) building the drive or folder `drive` from what the plugin reads: only audio
-files in the folders granted are copied, and what's left out is in its `warnings`. Applied by
+files in the folders given are copied, and what's left out is in its `warnings`. Applied by
 `plugins.source.apply {plan_id}`, answering what `collection.export.apply` does.
 
 ### Roles

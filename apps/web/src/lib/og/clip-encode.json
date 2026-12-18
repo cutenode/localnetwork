@@ -1,0 +1,25 @@
+{
+	"width": 1200,
+	"height": 630,
+	"args": [
+		"-c:v",
+		"libx264",
+		"-profile:v",
+		"high",
+		"-preset",
+		"veryfast",
+		"-pix_fmt",
+		"yuv420p",
+		"-r",
+		"24",
+		"-b:v",
+		"1500k",
+		"-maxrate",
+		"2000k",
+		"-bufsize",
+		"3000k",
+		"-movflags",
+		"+faststart",
+		"-an"
+	]
+}

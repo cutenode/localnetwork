@@ -4,6 +4,7 @@ import { render } from 'vitest-browser-svelte';
 import { EVENT_STATUS } from '#lib/shows.ts';
 import { listedEvent } from '#lib/testing/listed-events.ts';
 import { PAGE_META } from '#lib/testing/page-meta.ts';
+import { sharedPost, shareLink } from '#lib/testing/share.ts';
 import Page from './+page.svelte';
 import type { PageData } from './$types';
 
@@ -39,6 +40,14 @@ describe('venue page', () => {
 		expect(page.getByRole('region', { name: 'Dashboard' }).elements()).toHaveLength(0);
 		// Its fields came from a person, so no dataset is credited.
 		expect(page.getByText('Place data:').elements()).toHaveLength(0);
+	});
+
+	it('shares the venue on Bluesky', async () => {
+		const meta = { ...PAGE_META, title: 'Tresor', url: 'https://localnetwork.test/venue/3tresor/tresor' };
+		await render(Page, { data: data({ meta }), params, form: null });
+
+		await expect.element(shareLink()).toBeVisible();
+		expect(sharedPost()).toBe(`Tresor\n${meta.url}`);
 	});
 
 	it('lists its events with their pages and parties, marked waiting for the venue, Confirmed or with a new date', async () => {

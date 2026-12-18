@@ -214,6 +214,7 @@ flowchart TD
   Meta -- "a profile's picture" --> Avatar["/media/[did]/[cid]"]
   Meta -- "other pages" --> Card["/og/... PNG"]
   Meta -- "pauseOgCards on" --> Site["/og/site.png"]
+  Meta -- "a tool with a clip" --> Clip["og:video: its MP4 from src/lib/tools/clips/,<br/>the site's card as poster"]
   Card -- "a DJ's, their mix's, set's or press kit's,<br/>the DJ's account not active" --> Hidden["404, or 410 once<br/>the account was deleted"]
   Card --> Cached{"Kept in memory?"}
   Cached -- "yes" --> Png["Served"]

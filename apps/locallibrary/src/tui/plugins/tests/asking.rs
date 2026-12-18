@@ -50,6 +50,14 @@ fn opened() -> (PathBuf, App) {
     (root, app)
 }
 
+/// [`opened`], a candidate alone scoring 0.9 or more picked for the user (none is by default).
+fn picking() -> (PathBuf, App) {
+    let (root, app) = opened();
+    let store = Store::open_or_init(&app.store_root).unwrap();
+    locallibrary::plugin::set_auto_pick(&store, Some(0.9)).unwrap();
+    (root, app)
+}
+
 /// The echo plugin's command or operation `name`, run on the drive at `root`.
 fn hook(app: &App, root: &Path, name: &str) -> Run {
     let c = &crate::plugins::host().unwrap().manifest("echo").unwrap().contributes;
@@ -184,7 +192,7 @@ fn fetch_details(app: &mut App, root: &Path) {
 /// already), their warnings in the log, and what's chosen planned and confirmed.
 #[test]
 fn what_providers_find_is_asked_about_then_planned() {
-    let (root, mut app) = opened();
+    let (root, mut app) = picking();
     let tracks = app.loaded.as_ref().unwrap().library.tracks.clone();
     let (sure, unsure) = (&tracks[0], &tracks[1]);
     let candidates =
@@ -237,9 +245,9 @@ fn provider_settings(app: &mut App) -> Vec<String> {
 #[test]
 fn the_auto_pick_is_set_from_the_palette() {
     let (root, mut app) = opened();
-    assert_eq!(provider_settings(&mut app), ["0.9"]);
+    assert_eq!(provider_settings(&mut app), [""], "no candidate is picked for the user unless they say");
     let s = screen(&mut app, 120, 40);
-    for needle in ["Provider settings", "auto pick", "(empty for 0.9)", "enter save"] {
+    for needle in ["Provider settings", "auto pick", "(empty: none)", "enter save"] {
         assert!(s.contains(needle), "{needle:?} isn't in\n{s}");
     }
     let auto_pick = |app: &App| locallibrary::plugin::auto_pick(Store::open(&app.store_root).ok().as_ref());
@@ -247,13 +255,10 @@ fn the_auto_pick_is_set_from_the_palette() {
         let file = app.store_root.join("plugins/settings.json");
         serde_json::from_str::<Value>(&std::fs::read_to_string(file).unwrap()).unwrap()["providers.auto_pick"].clone()
     };
-    for _ in 0.."0.9".len() {
-        key(&mut app, KeyCode::Backspace);
-    }
     press(&mut app, "0.5\n");
     assert_eq!(app.job.as_ref().map(|j| j.label.as_str()), Some("Saving settings"));
     wait(&mut app, |a| a.job.is_none());
-    assert_eq!((last_message(&app), auto_pick(&app), kept(&app)), ("provider settings saved", 0.5, json!(0.5)));
+    assert_eq!((last_message(&app), auto_pick(&app), kept(&app)), ("provider settings saved", Some(0.5), json!(0.5)));
     // Open again: as set now. Nothing changed: nothing written.
     assert_eq!(provider_settings(&mut app), ["0.5"]);
     press(&mut app, "\n");
@@ -267,7 +272,7 @@ fn the_auto_pick_is_set_from_the_palette() {
     let Some(Modal::Confirm(c)) = &app.modal else { panic!("a confirmation: {}", last_message(&app)) };
     assert_eq!(c.plan.summary()[0], "fill in the details of 2 track(s) from Tags");
     press(&mut app, "\u{1b}");
-    // A score below 0 isn't one; left empty, it's the default again.
+    // A score below 0 isn't one; left empty, none is picked again.
     provider_settings(&mut app);
     for _ in 0.."0.5".len() {
         key(&mut app, KeyCode::Backspace);
@@ -280,11 +285,11 @@ fn the_auto_pick_is_set_from_the_palette() {
     key(&mut app, KeyCode::Backspace);
     press(&mut app, "\n");
     wait(&mut app, |a| a.job.is_none());
-    assert_eq!((last_message(&app), auto_pick(&app), kept(&app)), ("provider settings saved", 0.9, Value::Null));
+    assert_eq!((last_message(&app), auto_pick(&app), kept(&app)), ("provider settings saved", None, Value::Null));
 }
 
 /// Any score typed in the providers' settings: a number of 0 or more is kept as typed (left empty,
-/// the default), anything else refused on its field with nothing kept.
+/// none, as by default), anything else refused on its field with nothing kept.
 #[hegel::test(test_cases = 10)]
 fn prop_any_auto_pick_typed_is_kept_or_refused(tc: TestCase) {
     let (_root, mut app) = opened();
@@ -295,22 +300,18 @@ fn prop_any_auto_pick_typed_is_kept_or_refused(tc: TestCase) {
     };
     let score: Option<f64> = typed.parse().ok();
     provider_settings(&mut app);
-    for _ in 0.."0.9".len() {
-        key(&mut app, KeyCode::Backspace);
-    }
     press(&mut app, &format!("{typed}\n"));
     let auto_pick = |app: &App| locallibrary::plugin::auto_pick(Store::open(&app.store_root).ok().as_ref());
     match score {
         Some(s) if s < 0.0 => {}
         Some(s) => {
             wait(&mut app, |a| a.job.is_none());
-            let said = if s == 0.9 { "nothing changed" } else { "provider settings saved" };
-            assert_eq!((last_message(&app), auto_pick(&app)), (said, s), "{typed:?}");
+            assert_eq!((last_message(&app), auto_pick(&app)), ("provider settings saved", Some(s)), "{typed:?}");
             return;
         }
         None if typed.is_empty() => {
             wait(&mut app, |a| a.job.is_none());
-            assert_eq!((last_message(&app), auto_pick(&app)), ("nothing changed", 0.9));
+            assert_eq!((last_message(&app), auto_pick(&app)), ("nothing changed", None));
             return;
         }
         None => {}
@@ -447,7 +448,7 @@ fn prop_any_questions_together_run_once_with_exactly_what_was_chosen(tc: TestCas
 /// chosen and picked (or says none was).
 #[hegel::test(test_cases = 15)]
 fn prop_the_tracks_asked_about_are_those_not_picked(tc: TestCase) {
-    let (root, mut app) = opened();
+    let (root, mut app) = picking();
     let tracks = app.loaded.as_ref().unwrap().library.tracks.clone();
     let mut candidates = Vec::new();
     let mut asked = Vec::new();

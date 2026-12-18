@@ -29,8 +29,8 @@ pub struct Form {
 
 /// What a form is filled in for.
 pub enum For {
-    /// A plugin's command or operation's params.
-    Run(Run),
+    /// A plugin's command or operation's params (boxed: it's far bigger than the rest).
+    Run(Box<Run>),
     /// The settings of the plugin with this id.
     Settings(&'static str),
     /// The settings of every provider.
@@ -126,7 +126,7 @@ impl Form {
         let selected = |s: &Value| Selection::of(s).ok().flatten()?.value(&run.context);
         let filled: Map<String, Value> =
             properties(schema.as_ref()).filter_map(|(name, s)| Some((name.clone(), selected(s)?))).collect();
-        Form::with(run.title().to_string(), schema, &filled, For::Run(run))
+        Form::with(run.title().to_string(), schema, &filled, For::Run(Box::new(run)))
     }
 
     /// The form for what `schema` describes, each field filled in as `filled` has it, else with
@@ -213,7 +213,7 @@ impl App {
             Some(Act::Activate) => match f.params() {
                 Ok(params) => {
                     return match f.then {
-                        For::Run(run) => self.run_plugin(run, params),
+                        For::Run(run) => self.run_plugin(*run, params),
                         For::Settings(plugin) => self.save_settings(plugin, params),
                         For::ProviderSettings => self.save_provider_settings(params),
                         For::CheckSettings => self.save_check_settings(params),
