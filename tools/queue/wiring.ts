@@ -66,6 +66,7 @@ export const CALLS = {
 		config: undefined,
 		jobs: {
 			verify: ['web_verify'],
+			stories: ['web_verify'],
 			happyview: ['web_verify'],
 			docs: ['web_docs'],
 			'happyview-deploy': [],

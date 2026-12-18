@@ -191,6 +191,16 @@ it('saves the page and goes back to its view, and publishes a draft', async () =
 	});
 });
 
+it("saves the page while its events can't be read, since its name is no event's key", async () => {
+	await start(true);
+	t.net.spacesDown.add(space);
+
+	await expect(
+		save(HOST, { name: 'Night Shift Late', bio: '', city: '', region: '', country: '' })
+	).rejects.toMatchObject({ status: 303 });
+	await expect(opened(HOST, `/party/${key}/night-shift-late`)).rejects.toMatchObject({ space, status: 503 });
+});
+
 it('hands back the latest values when someone saved first, and the field a save was refused for', async () => {
 	await start(true);
 	const before = cid();

@@ -1064,13 +1064,17 @@ describe('Local Network on a real atproto spaces network', () => {
 
 		expect(await writers()).toEqual([net.rootDid, lee.did].sort());
 
-		// The root's credential reads a record, checked against the MAC the PDS sends with it.
+		// The root's credential reads the space's records and one record, checked against the MACs the PDS sends.
 		const { records } = await net.user('lee').client.listSpaceRecords({ space, repo: lee.did });
 		const [inquiry] = records;
+		const reader = net.app.core.spaceReader;
 
 		await expect(
-			net.app.core.readSpaceRecord!({ space, repo: lee.did, collection: inquiry.collection, rkey: inquiry.rkey })
+			reader.get({ space, repo: lee.did, collection: inquiry.collection, rkey: inquiry.rkey })
 		).resolves.toMatchObject({ cid: inquiry.cid });
+		await expect(reader.list({ space, collection: inquiry.collection })).resolves.toContainEqual(
+			expect.objectContaining({ repo: lee.did, cid: inquiry.cid })
+		);
 
 		// The host's notice alone isn't proof: the authority confirms it by refusing a fresh credential.
 		await root.deleteSpace(space);

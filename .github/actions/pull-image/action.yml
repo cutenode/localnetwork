@@ -1,0 +1,24 @@
+name: Pull images
+description: >-
+  Pulls Docker images as tools/docker/pull.ts does: a Docker Hub image from mirror.gcr.io first, then from Amazon's
+  mirror for an official one, and from Docker Hub last, since CI's anonymous Docker Hub pulls share the runner's rate
+  limit (LOC-1585). Each is tagged with its own name once its digest is checked, so a later step runs it by name and tag
+  with `docker run --pull=never` (tools/policy/images.rego).
+
+inputs:
+  images:
+    description: The images, one per line, each pinned as `name:tag@sha256:...` where it can be.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # The puller is TypeScript, which the runner's own Node doesn't run.
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version-file: .node-version
+        package-manager-cache: false
+    - shell: bash
+      env:
+        IMAGES: ${{ inputs.images }}
+      run: printf '%s\n' "$IMAGES" | xargs node "$GITHUB_WORKSPACE/tools/docker/cli.ts"
