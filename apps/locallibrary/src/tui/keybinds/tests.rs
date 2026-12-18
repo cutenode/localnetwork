@@ -713,8 +713,8 @@ fn with_publishing_off_the_keys_stay_here_quietly() {
 #[cfg(feature = "account")]
 #[test]
 fn signing_in_when_the_directory_cant_be_reached_says_so() {
-    // A port nothing listens on.
-    let closed = format!("http://{}", std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap());
+    // A port nothing listens on: port 1 needs root, so no test's server can take it.
+    let closed = "http://127.0.0.1:1".to_string();
     directory_at(&closed);
     let (mut app, _dir) = app_with(library());
     publishing_on(&app);
@@ -740,7 +740,8 @@ fn prop_signing_in_settles_the_keys_here_and_the_accounts(tc: hegel::TestCase) {
     let url = if reachable {
         pds.url.clone()
     } else {
-        format!("http://{}", std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap())
+        // Port 1 needs root, so no test's server answers there.
+        "http://127.0.0.1:1".to_string()
     };
     directory_at(&url);
     if let Some(k) = theirs {
