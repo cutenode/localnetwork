@@ -337,6 +337,8 @@ jobs:
               - 'benchmarks/budgets/web.json'
               # scripts/fuzz.ts builds its table with it.
               - 'tools/fuzz/compare.ts'
+              # The scripts that pull HappyView's and the stories' images pull with it.
+              - 'tools/docker/pull.ts'
               - 'packages/tokens/**'
               - 'package.json'
               - 'pnpm-lock.yaml'
@@ -1379,7 +1381,8 @@ jobs:
           ssh-key: ${{ secrets.PRODUCTION_DEPLOY_KEY }}
           persist-credentials: true
           sparse-checkout: .railway
-      # tools/policy/production-job.test.ts runs this step against stand-ins for gh and git.
+      # tools/policy/production-job.test.ts runs this step against a stand-in for gh, with git both
+      # stood in and real.
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -1387,7 +1390,12 @@ jobs:
         run: |
           state=$(gh api "repos/$GH_REPO/compare/production...$SHA" --jq .status)
           case $state in
-            ahead) git push origin "$SHA:refs/heads/production" ;;
+            # The checkout has main's tip alone, and git refuses a push it can't see is a fast-forward
+            # ("fetch first", LOC-1554), so this fetches production and the history between them.
+            ahead)
+              git fetch --no-tags --unshallow origin production
+              git push origin "$SHA:refs/heads/production"
+              ;;
             # A rerun of an older run: production already has this commit.
             identical | behind) echo "::notice::production already contains $SHA" ;;
             *)

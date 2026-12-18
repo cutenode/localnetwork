@@ -166,11 +166,11 @@ export function setViewOf(record: string, uri: string, cid: string): setView {
 
 /**
  * SQL for a stored set's view fields: its record without the tracklist, who it was played with, where to listen and its
- * event, which only the DJ sets block reads, the named tracks the support queries count, or the sources and createdAt
- * only locallibrary reads (through getRecords).
+ * event, which only the DJ sets block reads, the named tracks the support queries count, or who it was played as, the
+ * sources and createdAt only locallibrary reads (through getRecords).
  */
 export const SET_FIELDS =
-	`(record::jsonb - 'tracks' - 'playedWith' - 'links' - 'recording' - 'event' - 'namedTracks'` +
+	`(record::jsonb - 'tracks' - 'playedWith' - 'playedAs' - 'links' - 'recording' - 'event' - 'namedTracks'` +
 	` - 'sources' - 'createdAt')::text AS record`;
 
 /**
