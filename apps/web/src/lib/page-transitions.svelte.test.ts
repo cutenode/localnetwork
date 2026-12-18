@@ -53,6 +53,8 @@ afterEach(async () => {
 	finish();
 
 	for (const animation of document.getAnimations()) animation.finish();
+	// A finished transition lets go of the page on a later frame.
+	await nextFrames();
 	await cdp().send('Emulation.setEmulatedMedia', { features: [] });
 	document.body.innerHTML = '';
 });
@@ -90,6 +92,35 @@ describe('transitionPages', () => {
 			new: { duration: 240, delay: 120 }
 		});
 		expect(parts('card-1')).toEqual({});
+	});
+
+	it('waits for a named photo on the new page to load before it captures the page', async () => {
+		let loaded = () => {};
+
+		const photo = document.createElement('img');
+		photo.style.viewTransitionName = 'photo';
+		photo.decode = () => new Promise<void>((resolve) => (loaded = resolve));
+
+		await navigate('/djs', '/@halflight.test');
+		document.querySelector('main')!.append(photo);
+		finish();
+		await new Promise((resolve) => setTimeout(resolve, 100));
+
+		expect(parts('page')).toEqual({});
+		loaded();
+		await expect.poll(() => parts('page')).toHaveProperty('new');
+	});
+
+	it('stops waiting for a photo that takes too long to load', async () => {
+		const photo = document.createElement('img');
+		photo.style.viewTransitionName = 'photo';
+		photo.decode = () => new Promise<void>(() => {});
+
+		await navigate('/djs', '/@halflight.test');
+		document.querySelector('main')!.append(photo);
+		finish();
+
+		await expect.poll(() => parts('page'), { timeout: 1000 }).toHaveProperty('new');
 	});
 
 	it('names nothing between transitions, so the page draws as if it had no names', () => {

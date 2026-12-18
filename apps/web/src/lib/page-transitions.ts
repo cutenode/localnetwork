@@ -19,6 +19,22 @@ function markMorphs(ends: (string | undefined)[]) {
 	}
 }
 
+/** How long a navigation waits at most for a named photo on the new page to load. */
+const PHOTO_WAIT_MS = 250;
+
+/**
+ * Waits for the named photos on the new page to be ready to draw, PHOTO_WAIT_MS at most, so the browser doesn't capture
+ * one still loading as an empty tile that pops in once the morph is over.
+ */
+function photosReady() {
+	const named = [...document.images].filter((image) => getComputedStyle(image).viewTransitionName !== 'none');
+
+	return Promise.race([
+		Promise.allSettled(named.map((image) => image.decode())),
+		new Promise((resolve) => setTimeout(resolve, PHOTO_WAIT_MS))
+	]);
+}
+
 /**
  * The root layout's onNavigate: the browser snapshots the old page, SvelteKit draws the new one, and layout.css fades
  * one into the other while elements named on both (morphName) glide into place. A change on the same page (a filter's
@@ -38,6 +54,7 @@ export function transitionPages(navigation: OnNavigate) {
 			resolve();
 			await navigation.complete;
 			markMorphs(ends);
+			await photosReady();
 		});
 	});
 }
