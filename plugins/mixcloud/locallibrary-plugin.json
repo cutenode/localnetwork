@@ -4,6 +4,7 @@
 	"name": "Mixcloud",
 	"version": "0.1.0",
 	"protocol": "^0.3",
+	"flag": "mixcloudDestination",
 	"capabilities": [
 		{
 			"capability": "net:api.mixcloud.com",

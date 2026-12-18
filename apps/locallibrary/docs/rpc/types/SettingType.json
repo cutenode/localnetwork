@@ -28,7 +28,7 @@
     {
       "type": "string",
       "const": "directory",
-      "description": "A folder on the computer, by its path."
+      "description": "A folder. It has no default: which folder a plugin may send files from (see `body_blob`) is\nthe user's to choose."
     },
     {
       "type": "string",

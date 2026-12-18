@@ -364,7 +364,7 @@ impl Plugins {
     /// the browser runs on another computer), within a quarter of an hour. A type signed in to
     /// with keys asks the service for nothing: the address is where the user gets the keys, and
     /// the sign-in finishes with them ([`Plugins::finish_account_sign_in_with_keys`]), listening
-    /// for no browser.
+    /// for no browser. An account plugin its flags leave out is refused, saying why.
     #[allow(clippy::too_many_arguments)]
     pub fn begin_account_sign_in(
         &self,
@@ -417,6 +417,8 @@ impl Plugin {
         restoring: Option<Restoring>,
         store: &Store,
     ) -> Result<AccountSignIn> {
+        // An account plugin its flags leave out signs nobody in, as its destination sends nothing.
+        self.held_back(Some(store))?;
         let with = self.manifest.id.as_str();
         let t = self.account_type(kind)?;
         let book = kept::read(store)?;

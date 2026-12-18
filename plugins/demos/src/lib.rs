@@ -5,11 +5,13 @@
 //!
 //! A track is one when its artist and title are an entry of [`DEMO_TRACKS`] (ignoring case and
 //! spacing), in either of the drive's databases (the library read `combined`). Removing them is
-//! one `delete_unbacked` edit naming their audio files, which locallibrary plans, confirms and
+//! one delete naming their audio files, which locallibrary plans, confirms and
 //! applies: every row of those files goes from both databases with its playlist and history
 //! entries, and so do the audio, analysis files and artwork no other track uses, and the artists,
-//! albums, genres, labels and keys only they used. The backup holds only the databases, as the
-//! next export puts the files back and each refresh removes them again. A demo track sharing its
+//! albums, genres, labels and keys only they used. Once the user agrees to
+//! `library:delete-without-undo-copy`, the undo copy holds only the databases, as the next export
+//! puts the files back and each refresh removes them again; until then it's a `delete_tracks`,
+//! whose undo copy keeps the files. A demo track sharing its
 //! file with another track stays, as deleting the file's rows would delete that track too.
 
 use std::io::{Read, Write};
@@ -17,7 +19,7 @@ use std::io::{Read, Write};
 use loclib_model::model::{Track, normalize};
 use loclib_model::paths::file_key;
 use loclib_plugin::{
-    CheckFinding, Context, Finding, Findings, Fix, Hooks, Host, Level, OpPlan, PlanOp, RpcError, RunCheck,
+    Capability, CheckFinding, Context, Finding, Findings, Fix, Hooks, Host, Level, OpPlan, PlanOp, RpcError, RunCheck,
 };
 use rustc_hash::FxHashSet;
 use serde_json::{Value, json};
@@ -89,12 +91,23 @@ fn plan_op(req: PlanOp, host: &Host) -> Result<OpPlan, RpcError> {
         0 => "no demo tracks from rekordbox on the drive".to_string(),
         n => format!("remove {n} of rekordbox's demo track(s) and their files"),
     };
+    // Without an undo copy of their files only once the user agreed to it: until then the undo
+    // copy keeps them, as for any delete.
+    let agreed = req.context.agreed.contains(&Capability::LibraryDeleteWithoutUndoCopy);
+    let op = if agreed { "delete_unbacked" } else { "delete_tracks" };
+    if !agreed && !paths.is_empty() {
+        warnings
+            .push(format!("the undo copy keeps their files, which needs room on the drive: {AGREE} leaves them out"));
+    }
     let edits = match paths.is_empty() {
         true => Vec::new(),
-        false => vec![json!({ "op": "delete_unbacked", "tracks": { "paths": paths } })],
+        false => vec![json!({ "op": op, "tracks": { "paths": paths } })],
     };
     Ok(OpPlan { summary, warnings, edits, inputs: Vec::new() })
 }
+
+/// How the user agrees to removing the demo tracks without an undo copy of their files.
+const AGREE: &str = "`locallibrary plugin settings demos capabilities.library:delete-without-undo-copy true`";
 
 #[cfg(test)]
 mod tests;
