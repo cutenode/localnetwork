@@ -7,11 +7,11 @@ import MixCard from '#lib/og/cards/MixCard.svelte';
 import PerformerCard from '#lib/og/cards/PerformerCard.svelte';
 import PressKitCard from '#lib/og/cards/PressKitCard.svelte';
 import SiteCard from '#lib/og/cards/SiteCard.svelte';
+import { isDrawable } from '#lib/og/drawable.ts';
 import { CARD, SERVED } from '#lib/og/style.ts';
 import { silentLogger } from '../logger';
 import { PHOTO_TYPES } from '../images';
 import { cardImage } from './cards';
-import { isDrawable } from './drawable';
 import { MAX_CARD_BYTES, type Png, renderCard } from './render';
 
 /**
