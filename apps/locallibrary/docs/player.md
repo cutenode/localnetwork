@@ -393,12 +393,14 @@ needs.
   **Pack** puts the marked playlists (`m` in the sidebar), the playlist shown, playlists picked
   from the tree, last time's or the queue (saved as a playlist first) onto it, for a set, from the
   drive open in the library or the one sync copied from. A clone sync takes tonight is never
-  packed onto. **Restore** brings back a
-  playlist or folder from a snapshot picked from its library's. **Replay** makes recorded edits
-  again, **undo** takes its last change back (`u` undoes the last change made this run, on whichever
-  drive it was made to, which may not be the selected one), and **eject** unmounts it and powers it
-  off (playback from it stops first). Beside the list are **Snapshots**, the store's snapshots,
-  where `enter` brings a playlist back from the selected one onto the drive open in the library, and
+  packed onto. **Bring back** lists the playlists and folders the newest 20 snapshots of its
+  library hold, newest first (typing narrows the list; from the library it starts on the playlist
+  selected), then brings the one picked back from a snapshot that has it. **Replay** makes
+  recorded edits again, **undo** takes its last change back (`u` undoes the last change made this
+  run, on whichever drive it was made to, which may not be the selected one), and **eject**
+  unmounts it and powers it off (playback from it stops first). Beside the list are **Snapshots**,
+  the store's snapshots, where `enter` lists what the selected one holds, to bring a playlist back
+  from it onto the drive open in the library, and
   **History**, what players recorded on the drive open in the library, where `enter` opens a list
   there.
 - **localnetwork** (`5`): your [DJ profile](sets.md#dj-profile): an overview of your collection
@@ -625,7 +627,7 @@ Snapshots:
 | Keys | |
 | --- | --- |
 |  | every library in the store, its snapshots newest first (locallibrary pull adds one) |
-| `enter` | bring back a playlist from the selected snapshot onto the drive open in the library |
+| `enter` | list the playlists the selected snapshot holds, to bring one back onto the drive open in the library |
 | `e` | actions for the selected snapshot |
 
 History:

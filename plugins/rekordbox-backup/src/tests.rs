@@ -193,7 +193,18 @@ pub(crate) fn host(f: &Fixture) -> FakeHost {
     host
 }
 
-/// Runs `command` with `params`, the settings `settings` and the backup folder `f.dest`.
+/// What a hook is run with, with the settings `settings` and the backup folder `f.dest`: the user
+/// has agreed to `collection:sign-in` unless `settings` says `"credentials": "strip"` (which is
+/// the tests' shorthand, taken out: the plugin has no such setting).
+fn context(f: &Fixture, settings: Value) -> Value {
+    let mut settings = settings;
+    settings["destination"] = json!(f.dest);
+    let strip = settings.as_object_mut().unwrap().remove("credentials") == Some(json!("strip"));
+    let agreed: Vec<&str> = if strip { Vec::new() } else { vec!["collection:sign-in"] };
+    json!({ "settings": settings, "agreed": agreed })
+}
+
+/// Runs `command` with `params` and the [`context`] `settings` make.
 pub(crate) fn run(
     host: &FakeHost,
     f: &Fixture,
@@ -201,17 +212,13 @@ pub(crate) fn run(
     params: Value,
     settings: Value,
 ) -> Result<Value, RpcError> {
-    let mut settings = settings;
-    settings["destination"] = json!(f.dest);
-    let req = json!({ "command": command, "params": params, "context": { "settings": settings } });
+    let req = json!({ "command": command, "params": params, "context": context(f, settings) });
     host.request(method::RUN_COMMAND, &req)
 }
 
 /// `backup`'s plan.
 pub(crate) fn plan(host: &FakeHost, f: &Fixture, settings: Value) -> Result<CommandPlan, RpcError> {
-    let mut settings = settings;
-    settings["destination"] = json!(f.dest);
-    let req = json!({ "command": "backup", "dry_run": true, "context": { "settings": settings } });
+    let req = json!({ "command": "backup", "dry_run": true, "context": context(f, settings) });
     host.request(method::RUN_COMMAND, &req)
 }
 
@@ -238,5 +245,8 @@ fn the_manifest_is_one_locallibrary_ships() {
     let manifest = Manifest::parse(MANIFEST).unwrap();
     assert!(manifest.unknown().is_empty(), "{:?}", manifest.unknown());
     manifest.validate().unwrap();
-    assert_eq!(manifest.capabilities, [loclib_plugin::Capability::CollectionFiles]);
+    let capabilities = [loclib_plugin::Capability::CollectionFiles, loclib_plugin::Capability::CollectionSignIn];
+    assert_eq!(manifest.capabilities, capabilities);
+    assert_eq!(manifest.flag.as_deref(), Some("rekordboxBackup"));
+    assert!(manifest.contributes.settings.iter().all(|s| s.key != "credentials"), "agreeing is the switch");
 }

@@ -45,7 +45,9 @@ metadata is refused, naming it.
    (commands without `commands`, `net` limits without `net`).
 3. The host calls hooks, one for each kind of contribution (see [Hooks](#hooks)), each with a
    `context`: the drive (by id or name), for a command or an operation the playlist, tracks and set
-   (by id) the user is on, the plugin's `settings` (never a secret one), with a store `data_dir`
+   (by id) the user is on, the plugin's `settings` (never a secret one), `agreed` (the
+   capabilities agreed to on their own that the user has agreed to, so a plugin can do without
+   one instead of failing), with a store `data_dir`
    (the plugin's own folder for what it keeps between requests, `<store>/plugins/<id>/data/`,
    absolute, made before the request and never removed; none without a store, where the folder it
    runs in is a temporary one) and, with `blobs`, `scratch`: an absolute, empty folder for this
@@ -135,7 +137,8 @@ metadata is refused, naming it.
    [//]: # (End of the table of reads.)
 
    With `collection:files`, a plugin reads rekordbox's own files on the computer, to back them
-   up (`Host::collection`). The host answers these reads itself and never writes to rekordbox's
+   up (`Host::collection`), its settings among them, which hold rekordbox's and Dropbox's sign-in
+   tokens. The host answers these reads itself and never writes to rekordbox's
    folders. `collection.locations` and `collection.tracks` answer paths as they are, not said
    from `~` or `<store>`: where the files are is what they're for. `master.db` is where
    `LOCALLIBRARY_MASTERDB` says, else where rekordbox's settings say it moved its library, else
@@ -179,8 +182,10 @@ metadata is refused, naming it.
    parameter the account type names, and refused anywhere else in a request.
    An answer is given as text up to 8 MiB, or written to `into_blob` (a new file in the
    request's scratch folder, absolute) as far as the folder has room. `body_blob` sends a file
-   instead (absolute): one in the scratch folder, or the recording `set/publish` gives (not in a
-   dry run), perhaps only `body_range {offset, length?}` of it, for an upload in parts.
+   instead (absolute): one in the scratch folder, the recording `set/publish` gives (not in a
+   dry run), or one below a folder the user chose in one of the plugin's `directory` settings
+   (however big; a `directory` setting has no default, so the folder is always the user's
+   choice), perhaps only `body_range {offset, length?}` of it, for an upload in parts.
    `multipart` sends a `multipart/form-data` form instead, its parts `{name, value}` or `{name,
    file, range?, filename?, content_type?}`. The host reads a file as it sends it (again for a
    redirect that asks for the body again), says how long the body is and what type a form is,
@@ -277,12 +282,19 @@ assert!(manifest.validate().is_ok());
   decides whether to trust the plugin. The capabilities are `library:read`, `analysis:read`,
   `artwork:read`, `drive:info`, `health:read`, `store:read`, `settings:read`, `plays:read`,
   `sets:read`, `account:status`, `collection:read`, `collection:files` (rekordbox's own files,
-  sign-in tokens included, see above), `library:plan`, `library:delete`, `library:delete-unbacked`,
-  `tags:plan`, `cues:plan`, `artwork:plan`, `analysis:plan`, `events:drives`, `events:jobs`,
-  `events:plans`, `fs:read`, and `net:<host>`, or `net:*.<domain>` for any host below the
+  see above), `collection:sign-in` (a copy of rekordbox's database that keeps its sign-in tokens),
+  `library:plan`, `library:delete`, `library:delete-without-undo-copy`, `tags:plan`, `cues:plan`,
+  `artwork:plan`, `analysis:plan`, `events:drives`, `events:jobs`, `events:plans`,
+  `events:collection`, `fs:read`, and `net:<host>`, or `net:*.<domain>` for any host below the
   domain: what `net/fetch` may reach (shown to the user; a native plugin can't be held to it
-  otherwise); and `atmosphere:write:<nsid>`, a record type it may write in the user's Atmosphere
+  otherwise); `exec:<program>`, a program it runs (`exec:ffmpeg`, shown to the user and nothing
+  more); and `atmosphere:write:<nsid>`, a record type it may write in the user's Atmosphere
   account (see [atmosphere](#atmosphere)). Any other is refused, and each is asked for once.
+  `collection:sign-in` and `library:delete-without-undo-copy` are agreed to on their own
+  (`Capability::agreed_apart`): until the user agrees, only the calls that need one fail.
+- `flag` and `kill_switch`: a feature flag the plugin needs on, and a kill switch that leaves it
+  out while it's on, each by its key in the repository's `flags/catalog/`
+  (`youtubeDestination`). The host checks them; here a key is only checked for its shape.
 - `lexicons`: the Lexicon documents of the record types its `atmosphere:write:` capabilities
   name, and of the definitions they refer to, as their authorities publish them. Each is a
   Lexicon document (`"lexicon": 1`, an NSID for its `id`, `defs`), each id once.
@@ -310,7 +322,8 @@ assert!(manifest.validate().is_ok());
 - `contributes.settings`: `key`, `title`, `type` (`string`, `number`, `boolean`, `enum`,
   `file`, `directory` or `secret`), `default` and, for an enum, `choices`. A secret (text, and
   no default) is kept in the system's keychain and never given to the plugin: it's only filled
-  into its `net/fetch` requests.
+  into its `net/fetch` requests. A directory has no default either: the user chooses the folder
+  a plugin may send files from.
 
 Names (`id`, contributions' `name`, `format`, `key` and `type`, fields, scopes) are lowercase
 letters, digits, `-` and `_`, starting with a letter, each used once; titles aren't empty;
@@ -629,7 +642,9 @@ Mixcloud's licensing rules the show breaks: `sets export` writes and warns the s
 `event/notify {event, drive?, payload}`, a notification from the host: something happened that
 the plugin listens for. `event` is one of a closed list (`EventName`), each needing a capability:
 `drive.mounted`, `drive.unmounted`, `drive.changed`, `drive.pulled` and `set.returned`
-(`events:drives`), `job.finished` (`events:jobs`) and `plan.applied` (`events:plans`). `drive` is
+(`events:drives`), `job.finished` (`events:jobs`), `plan.applied` (`events:plans`), and
+`collection.changed` (rekordbox's `master.db` on this computer was written), `rekordbox.started`
+and `rekordbox.quit` (`events:collection`). `drive` is
 the drive's id or name; `payload` is what the host says of it (as the sidecar's `event`
 notification does), with no path saying where anything is on the computer: a drive's `root` is
 left out, and other paths are said from their drive, `<store>` or `~`. Nothing answers it, and the

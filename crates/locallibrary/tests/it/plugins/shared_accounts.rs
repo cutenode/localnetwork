@@ -468,6 +468,23 @@ fn a_service_that_doesnt_say_what_it_granted_granted_what_was_asked() {
     assert_eq!(e.to_string(), "not found: the mock account type's scope \"nope\"");
 }
 
+/// An account plugin its flag leaves out signs nobody in, as the destination waiting on the same
+/// flag sends nothing: refused before the browser is sent anywhere, saying which flag.
+#[cfg(feature = "account")]
+#[test]
+fn an_account_plugin_its_flag_leaves_out_signs_nobody_in() {
+    let flagged = |server: &str| {
+        let manifest = account_plugin(server, &format!("{server}/userinfo"), json!({}));
+        crate::manifests::edited(&manifest, |m| m["flag"] = json!("youtubeDestination"))
+    };
+    let m = mock_with(3600, flagged, &asking(&["read"], &[]), options());
+    locallibrary::testing::flags_answered(m.f.store.root(), &[]);
+    let e = m.sign_in(who(json!("a"), None), None, &[]).0.unwrap_err();
+    let off = format!("the {WITH} plugin isn't available yet (its flag youtubeDestination is off)");
+    assert_eq!((e.to_string(), e.reason()), (off, Some(locallibrary::error::Reason::Unavailable)));
+    assert!(m.listed().is_empty());
+}
+
 /// The browser is asked to sign in as the account signed in again, or to another than those the
 /// account plugin has when there are any, and to nothing in particular before; the type's own
 /// params go with every sign-in; and the plugin a sign-in again is for isn't given access to

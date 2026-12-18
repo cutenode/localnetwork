@@ -175,7 +175,7 @@ pub enum Edit {
     /// Delete tracks as `delete_tracks` does, leaving their files out of the backup: for tracks
     /// rekordbox's next export puts back, whose copies would only fill the drive. Undoing brings
     /// the tracks back without their files, until that export. Only a plugin with the
-    /// `library:delete-unbacked` capability can ask for it: `edit.plan` refuses it.
+    /// `library:delete-without-undo-copy` capability can ask for it: `edit.plan` refuses it.
     DeleteUnbacked {
         tracks: TrackSelector,
     },

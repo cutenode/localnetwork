@@ -11,12 +11,17 @@
     "reason": {
       "type": "string",
       "description": "The plugin's own words, from its manifest."
+    },
+    "agreed_apart": {
+      "type": "boolean",
+      "description": "It's off until the user agrees to it on its own, with `capabilities.<name>` among the\nplugin's settings, apart from the rest."
     }
   },
   "required": [
     "capability",
     "means",
-    "reason"
+    "reason",
+    "agreed_apart"
   ],
   "description": "A capability a plugin asks for, what it lets the plugin do, and why the plugin says it needs it."
 }

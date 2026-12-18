@@ -15,7 +15,8 @@ use super::*;
 
 /// The echo plugin's manifest, listening for `on` (its capabilities allowing it).
 pub(super) fn listening(on: &[&str]) -> String {
-    let m = crate::manifests::also_asking(echo(), &["events:drives", "events:jobs", "events:plans"]);
+    let m =
+        crate::manifests::also_asking(echo(), &["events:drives", "events:jobs", "events:plans", "events:collection"]);
     text(&crate::manifests::push(m, "/contributes/events", json!({ "on": on })))
 }
 
@@ -100,6 +101,13 @@ fn events_are_what_the_host_says_happens() {
     assert_eq!(names(Notice::Watch(changed)), [(EventName::DriveChanged, Some("USB".into()))]);
     let store = WatchEvent::StoreChanged { root: "/store".into(), changed: vec!["sets"] };
     assert_eq!(names(Notice::Watch(store)), []);
+    for (watched, name) in [
+        (WatchEvent::CollectionChanged, EventName::CollectionChanged),
+        (WatchEvent::RekordboxStarted, EventName::RekordboxStarted),
+        (WatchEvent::RekordboxQuit, EventName::RekordboxQuit),
+    ] {
+        assert_eq!(names(Notice::Watch(watched)), [(name, None)]);
+    }
     let waiting = WatchAction::Waiting { drive: drive.clone(), reason: "locked".into() };
     assert_eq!(names(Notice::Watched(waiting)), []);
     let started = JobEvent::Started { id: json!(1), method: "drives.list".into(), started: chrono::Utc::now() };

@@ -844,6 +844,14 @@ export const migrations = {
 			await sql.raw(`UPDATE event SET record = json_remove(record, '$.linkToken')`).execute(db);
 		}
 	},
+	// A party's events and a venue's approvals are read from their spaces, and listed from the root's calendar copies, so
+	// nothing keeps them here (pre-launch, so nothing is kept).
+	'033_no_events': {
+		async up(db) {
+			await sql.raw('DROP TABLE event').execute(db);
+			await sql.raw('DROP TABLE venue_approval').execute(db);
+		}
+	},
 	// Groups that granted Local Network a shared session (ADR 0022).
 	'034_group_session': {
 		async up(db) {

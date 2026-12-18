@@ -181,6 +181,44 @@ fn the_watch_agent_tells_plugins_and_keeps_their_suggestions() {
     assert!(kept.iter().any(|k| k["message"] == "analyze USB" && k["action"] == analyze), "{kept:?}");
 }
 
+/// The `watch` agent watches rekordbox's library too while a plugin listens for it
+/// (`events:collection`), and tells the plugin when it's written.
+#[cfg(unix)]
+#[test]
+fn the_watch_agent_tells_plugins_when_the_collection_changes() {
+    use std::io::{BufRead, BufReader};
+    use std::process::Stdio;
+    use std::time::{Duration, Instant};
+
+    let mut env = Env::new();
+    let asking = crate::manifests::asking_also(&echo(), &["events:collection"]);
+    env.plugins(&[&crate::manifests::edited(&asking, |m| {
+        m["contributes"]["events"] = json!([{ "on": ["collection.changed"] }]);
+    })]);
+    let master_db = env.outside("master.db");
+    let mut watch = env.command();
+    watch.env("LOCALLIBRARY_MASTERDB", &master_db).args(["watch", "--settle", "0"]);
+    let mut child = watch.stdout(Stdio::null()).stderr(Stdio::piped()).spawn().unwrap();
+    let (tx, lines) = std::sync::mpsc::channel();
+    let stderr = child.stderr.take().unwrap();
+    std::thread::spawn(move || BufReader::new(stderr).lines().for_each(|l| drop(tx.send(l.unwrap()))));
+    // Written until it's heard: what's there when the agent starts is what it compares with.
+    let start = Instant::now();
+    let mut said = Vec::new();
+    let heard = loop {
+        std::fs::write(&master_db, format!("{:?}", start.elapsed())).unwrap();
+        match lines.recv_timeout(Duration::from_millis(500)) {
+            Ok(l) if l.starts_with("echo: event collection.changed ") => break true,
+            Ok(l) => said.push(l),
+            Err(_) if start.elapsed() > Duration::from_secs(60) => break false,
+            Err(_) => {}
+        }
+    };
+    let _ = child.kill();
+    let _ = child.wait();
+    assert!(heard, "watch said {said:?}");
+}
+
 /// The `watch` agent, printing for people or as JSON, with the `suggests` service on or off: it
 /// says what each service tells the user, as a line each, saying which ones the player offers
 /// to review (as JSON, those with an action), and keeps those suggestions in the store, only

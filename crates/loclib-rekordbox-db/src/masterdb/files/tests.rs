@@ -387,3 +387,13 @@ fn a_registry_whose_sign_in_cant_be_left_out_isnt_copied() {
     assert!(e.to_string().contains("cannot modify agentRegistry because it is a view"), "{e}");
     assert!(!into.exists());
 }
+
+/// Whether rekordbox is running is whether the system lists a process of its.
+#[test]
+fn rekordbox_runs_when_the_system_lists_it() {
+    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
+    let mut system = System::new();
+    system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
+    let listed = system.processes().values().any(|p| is_rekordbox(p.name()));
+    assert_eq!(rekordbox_running(), listed);
+}

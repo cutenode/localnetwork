@@ -114,6 +114,13 @@
         "type": "string"
       }
     },
+    "uploads_from": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The keys of its `directory` settings whose folder it may upload any file from (see\n[`uploads_from`])."
+    },
     "running": {
       "type": "boolean",
       "description": "It's running now: plugins start when they're first used, and stop once they're idle."
@@ -124,6 +131,13 @@
         "null"
       ],
       "description": "Why it's left out, if it is: what it clashes with. Then nothing it adds can be used. Only\nthe sidecar lists these: the command line says why as it starts."
+    },
+    "held_back": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Why its flags hold it back, as the flags cache last knew (never asked for this): it's\nchecked when a command first reaches it."
     }
   },
   "required": [
@@ -147,8 +161,10 @@
     "sources",
     "themes",
     "settings",
+    "uploads_from",
     "running",
-    "left_out"
+    "left_out",
+    "held_back"
   ],
   "description": "A plugin, as `plugin list` and the sidecar's `plugins.list` show it."
 }

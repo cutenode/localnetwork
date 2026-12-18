@@ -149,6 +149,11 @@ pub struct Context {
     /// those only go into `net/fetch` requests, filled in by the host.
     #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
     pub settings: IndexMap<String, Value>,
+    /// The capabilities agreed to on their own ([`crate::Capability::agreed_apart`]) the user has
+    /// agreed to, of those its manifest asks for: a call needing one of the others fails, so a
+    /// plugin can do without it instead (a backup without sign-in tokens, say).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub agreed: Vec<crate::Capability>,
     /// A folder for this request alone (feature `blobs`), absolute and empty: files the answer
     /// refers to go here (see [`Blob`]). The host removes it once it has read them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -315,8 +320,9 @@ pub struct Fetch {
     /// Text to send.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub body: Option<String>,
-    /// A file to send instead (absolute): one in the request's scratch folder, or one a hook
-    /// under way was given to send (`set/publish`'s `recording`, but for a dry run). The host
+    /// A file to send instead (absolute): one in the request's scratch folder, one a hook under
+    /// way was given to send (`set/publish`'s `recording`, but for a dry run), or one below a
+    /// folder the user chose in one of the plugin's `directory` settings, however big. The host
     /// reads it as it sends it, again for a redirect that asks for the body again, and reports
     /// the bytes sent as the hook's progress (`bytes` events of phase `upload`).
     #[serde(default, skip_serializing_if = "Option::is_none")]

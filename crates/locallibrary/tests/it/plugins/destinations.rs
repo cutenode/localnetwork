@@ -1062,8 +1062,10 @@ fn prop_a_set_s_recording_is_sent_in_parts_as_it_s_published(tc: TestCase) {
     f.plugins.set_setting("echo", &f.store, "upload", Some(upload.into())).unwrap();
 
     let plan = f.plugins.publish_plan("echo:nowhere", "last", &[], &f.store, &Ctx::silent()).unwrap();
-    let refused =
-        format!("{} isn't in the scratch folder of a request under way, nor a file one was given", recording.display());
+    let refused = format!(
+        "{} isn't in the scratch folder of a request under way, a folder its settings chose, nor a file one was given",
+        recording.display()
+    );
     assert!(plan.warnings.iter().any(|w| w.ends_with(&refused)), "{:?}", plan.warnings);
     assert!(server.got().is_empty(), "the dry run sent nothing");
 
