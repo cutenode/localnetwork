@@ -4,12 +4,16 @@ import { ADDRESS } from '#lib/places.ts';
 import { EVENT_STATUS } from '#lib/shows.ts';
 import type { Address, Viewer } from '#lib/types.ts';
 import { validateRecord } from '../atproto/lexicons';
+import type { JsonRecord } from '../atproto/repo-client';
 import { parseSpaceUri } from '../atproto/spaces';
 import { ForbiddenError, NotFoundError, UserError } from '../core';
+import { HappyViewError } from '../happyview/client';
 import { performerUri } from '../performer-uri';
+import { SpaceUnavailableError } from '../sync/space-reader';
 import { attributionsIn } from '../testing/attributions';
 import { createTestServices, PUBLIC_URL, ROOT } from '../testing/core';
 import { BERLIN, givePoint } from '../testing/performers';
+import { writtenLog } from '../testing/written-log';
 import { calendarCopy, type EventInput, ZoneChangeError } from './events';
 import { STALE_PAGE } from './shared-spaces';
 import type { VenueView } from './venues';
@@ -77,6 +81,17 @@ describe('EventService', () => {
 
 		return t.net.spaceRecords.get(`${party}|${ROOT}|${COLLECTION.event}|${rkey}`)!;
 	};
+
+	/** The keys of the root's approval records in the venue's space. */
+	const approvalsIn = (space: string) =>
+		[...t.net.spaceRecords.keys()].flatMap((key) => {
+			const [at, repo, collection, rkey] = key.split('|');
+
+			return at === space && repo === ROOT && collection === COLLECTION.venueApproval ? [rkey] : [];
+		});
+
+	const approvalOf = (rkey: string) =>
+		t.net.spaceRecords.get(`${venue.space}|${ROOT}|${COLLECTION.venueApproval}|${rkey}`)?.value;
 
 	const audited = async (action: string) => {
 		await t.audit.idle();
@@ -534,11 +549,11 @@ describe('EventService', () => {
 			const placeless = await t.venues.add(host, { name: 'Nowhere', address: { country: 'DE' } });
 			const { status: _, ...record } = stored(await t.events.create(host, party, input())).value;
 
-			await t.sharedSpaces.index({
+			await t.net.client(ROOT).putSpaceRecord({
 				space: party,
 				collection: COLLECTION.event,
 				rkey: '3e1',
-				value: { ...record, venue: placeless.space }
+				record: { ...record, venue: placeless.space }
 			});
 
 			expect(calendarCopy((await t.events.get(`${party}/${ROOT}/${COLLECTION.event}/3e1`))!, PUBLIC_URL)).toMatchObject(
@@ -638,6 +653,32 @@ describe('EventService', () => {
 			]);
 		});
 
+		it("leaves a party's copies as they are while its space can't be read, and keeps the other parties' in step", async () => {
+			const other = await t.parties.start(host, { basics: { name: 'Day Shift' }, avatar: 'keep', publish: true });
+			const unread = await t.events.create(host, party, input());
+			const read = await t.events.create(host, other, input({ name: 'Day Opening' }));
+			const { logger, notes } = writtenLog();
+			t.core.logger = logger;
+
+			// Both nights end waiting for the venue, so neither should keep its copy.
+			vi.setSystemTime(new Date('2026-12-06T05:00:00Z'));
+			t.net.spacesDown.add(party);
+			expect(await t.events.reconcileCalendarCopies()).toBe(1);
+			expect(copyOf(unread)).toBeDefined();
+			expect(copyOf(read)).toBeUndefined();
+			expect(notes()).toContainEqual(
+				expect.objectContaining({
+					level: 'warn',
+					message: "could not read a party's events to keep their calendar copies",
+					party
+				})
+			);
+
+			t.net.spacesDown.clear();
+			expect(await t.events.reconcileCalendarCopies()).toBe(1);
+			expect(copyOf(unread)).toBeUndefined();
+		});
+
 		it('never gives a private event one', async () => {
 			const uri = await t.events.create(host, party, input({ audience: 'private' }));
 
@@ -650,19 +691,103 @@ describe('EventService', () => {
 		});
 	});
 
-	it("doesn't index an event or an approval that isn't valid", async () => {
-		const invalid = { name: '', status: EVENT_STATUS.scheduled };
+	describe('read from the spaces', () => {
+		/** Writes `record` into `space` as `repo`, the way another app writing to the space would. */
+		const written = (repo: string, space: string, collection: string, rkey: string, record: JsonRecord) =>
+			t.net.client(repo).putSpaceRecord({ space, collection, rkey, record });
 
-		await t.sharedSpaces.index({ space: party, collection: COLLECTION.event, rkey: '3e1', value: invalid });
-		await t.sharedSpaces.index({
-			space: venue.space,
-			collection: COLLECTION.venueApproval,
-			rkey: '3a1',
-			value: invalid
+		it("shows an edit another app wrote to the party's space on the next read, and lists only the root's valid events", async () => {
+			const uri = await t.events.create(host, party, input());
+			const draft = await t.events.create(host, party, bare);
+			const later = await t.events.create(host, party, input({ date: '2026-12-12', name: 'Winter Closing' }));
+			const { logger, notes } = writtenLog();
+			t.core.logger = logger;
+
+			await written(ROOT, party, COLLECTION.event, uri.split('/').at(-1)!, {
+				...stored(uri).value,
+				name: 'Winter Opening Night'
+			});
+			// Someone else's record in the collection, and one of the root's that isn't an event, are no events.
+			t.net.spaces.get(party)?.members.set(DOOR, { read: true, write: true });
+			await written(DOOR, party, COLLECTION.event, '3e2', stored(uri).value);
+			await written(ROOT, party, COLLECTION.event, '3e3', { name: '' });
+
+			expect((await t.events.get(uri))?.record.name).toBe('Winter Opening Night');
+			expect((await t.events.ofParty(party)).map((event) => [event.uri, event.record.name])).toEqual([
+				[uri, 'Winter Opening Night'],
+				[later, 'Winter Closing'],
+				[draft, 'Winter Opening']
+			]);
+			expect(await t.events.get(`${party}/${DOOR}/${COLLECTION.event}/3e2`)).toBeNull();
+			expect(await t.events.get(`${party}/${ROOT}/${COLLECTION.event}/3e3`)).toBeNull();
+			expect(notes()).toContainEqual(
+				expect.objectContaining({
+					level: 'warn',
+					message: 'leaving out an event record that is not valid',
+					uri: `${party}/${ROOT}/${COLLECTION.event}/3e3`
+				})
+			);
 		});
 
-		expect(await t.db.selectFrom('event').select('uri').execute()).toEqual([]);
-		expect(await t.db.selectFrom('venueApproval').select('rkey').execute()).toEqual([]);
+		it('names no event outside a party space under the root', async () => {
+			const rkey = (await t.events.create(host, party, input())).split('/').at(-1)!;
+			const { skey } = parseSpaceUri(party)!;
+
+			for (const uri of [
+				`${party.replace(ROOT, 'did:plc:other')}/${ROOT}/${COLLECTION.event}/${rkey}`,
+				`${venue.space}/${ROOT}/${COLLECTION.event}/${rkey}`,
+				`${party}/${ROOT}/${COLLECTION.party}/${rkey}`,
+				`at://${ROOT}/${COLLECTION.event}/${rkey}`,
+				`${party}/${ROOT}/${COLLECTION.event}/${skey}x`
+			])
+				expect(await t.events.get(uri)).toBeNull();
+		});
+
+		it("reads it as Confirmed from the root's approval in the venue's space, and never from anyone else's", async () => {
+			const uri = await t.events.create(host, party, input());
+
+			const approval = {
+				$type: COLLECTION.venueApproval,
+				event: uri,
+				approvedBy: OWNER,
+				createdAt: '2026-11-13T12:00:00Z'
+			};
+
+			t.net.spaces.get(venue.space)?.members.set(OWNER, { read: true, write: true });
+
+			await written(OWNER, venue.space, COLLECTION.venueApproval, '3a1', approval);
+			await written(ROOT, venue.space, COLLECTION.venueApproval, '3a2', { event: uri });
+			expect(await t.events.get(uri)).toMatchObject({ approved: false, standing: { confirmed: false } });
+
+			await written(ROOT, venue.space, COLLECTION.venueApproval, '3a3', approval);
+			expect(await t.events.get(uri)).toMatchObject({ approved: true, standing: { confirmed: true } });
+			expect(await t.events.ofParty(party)).toMatchObject([{ uri, approved: true, standing: { confirmed: true } }]);
+			// So approving again writes nothing more.
+			await t.events.approve(await t.viewer(OWNER), uri);
+			expect(approvalsIn(venue.space)).toEqual(['3a2', '3a3']);
+		});
+
+		it("reads a private event's link token from its record in the party's space, to check a link", async () => {
+			const uri = await t.events.create(host, party, input({ audience: 'private' }));
+
+			await t.events.resetLink(host, uri);
+			const token = (await t.events.get(uri))?.record.linkToken ?? '';
+			expect(token).toMatch(/^[\w-]{43}$/);
+			expect(await t.events.open(uri, token)).toMatchObject({ uri });
+		});
+
+		it("fails as unavailable while the party's space or its venue's can't be read", async () => {
+			const uri = await t.events.create(host, party, input());
+
+			t.net.spacesDown.add(party);
+			await expect(t.events.get(uri)).rejects.toBeInstanceOf(SpaceUnavailableError);
+			await expect(t.events.ofParty(party)).rejects.toBeInstanceOf(SpaceUnavailableError);
+			await expect(t.events.open(uri, null)).rejects.toBeInstanceOf(SpaceUnavailableError);
+
+			t.net.spacesDown.clear();
+			t.net.spacesDown.add(venue.space);
+			await expect(t.events.get(uri)).rejects.toMatchObject({ space: venue.space, status: 503 });
+		});
 	});
 
 	describe('at the venue', () => {
@@ -677,9 +802,8 @@ describe('EventService', () => {
 
 			expect(await t.events.get(uri)).toMatchObject({ approved: true, standing: { listed: true, confirmed: true } });
 			expect(await t.events.waiting(venue.space)).toEqual([]);
-			const approvals = await t.db.selectFrom('venueApproval').selectAll().execute();
-			expect(approvals).toEqual([
-				expect.objectContaining({ spaceUri: venue.space, eventUri: uri, approvedBy: BOOKER })
+			expect(approvalsIn(venue.space).map((rkey) => approvalOf(rkey))).toEqual([
+				expect.objectContaining({ event: uri, approvedBy: BOOKER })
 			]);
 			expect(await audited('event.approve')).toEqual([
 				{ actorRole: 'member', summary: 'Confirmed Winter Opening', changes: [] }
@@ -687,7 +811,7 @@ describe('EventService', () => {
 
 			// Approving again changes nothing.
 			await t.events.approve(await t.viewer(OWNER), uri);
-			expect(await t.db.selectFrom('venueApproval').selectAll().execute()).toHaveLength(1);
+			expect(approvalsIn(venue.space)).toHaveLength(1);
 			await expect(t.events.approve(await t.viewer(OWNER), `${uri}x`)).rejects.toBeInstanceOf(NotFoundError);
 		});
 
@@ -773,6 +897,64 @@ describe('EventService', () => {
 			// 6:00 on 13 November in New York is 11:00 UTC, an hour before now; tonight's ends on the 14th.
 			expect(await t.events.get(past)).toMatchObject({ over: true, neverConfirmed: false });
 			expect(await t.events.get(tonight)).toMatchObject({ over: false, neverConfirmed: false });
+		});
+
+		it("finds what's listed from the root's calendar copies, and reads only events those copies name", async () => {
+			const uri = await t.events.create(host, party, input());
+			const rkey = uri.split('/').at(-1)!;
+			const root = t.net.client(ROOT);
+			const copy = t.net.records.get(`${ROOT}|${CALENDAR_EVENT}|${rkey}`)!.value;
+			const listed = async (at?: string) => (await t.events.listed(at)).map((event) => event.uri);
+
+			// Without its copy it isn't listed, until the upkeep writes the copy again.
+			await root.deleteRecord({ collection: CALENDAR_EVENT, rkey });
+			expect(await listed()).toEqual([]);
+			expect(await t.events.reconcileCalendarCopies()).toBe(1);
+			expect(await listed(venue.space)).toEqual([uri]);
+
+			// The root's other calendar events: one without a start, one linking no party, one whose night is long over,
+			// and one at no venue naming an event that isn't there.
+			const page = (key: string) => [
+				{ uri: `${PUBLIC_URL}/party/${parseSpaceUri(party)!.skey}/${key}/x`, name: 'Local Network' }
+			];
+
+			const { startsAt: _, ...unstarted } = copy;
+
+			for (const [key, record] of [
+				['3c1', { ...unstarted, uris: page('3c1') }],
+				['3c2', { ...copy, uris: [] }],
+				['3c3', { ...copy, startsAt: '2026-11-01T23:00:00+01:00', uris: page('3c3') }],
+				['3c4', { ...copy, locations: [], uris: page('3c4') }]
+			] satisfies [string, JsonRecord][])
+				await root.putRecord({ collection: CALENDAR_EVENT, rkey: key, record });
+
+			expect(await listed()).toEqual([uri]);
+			expect(await listed(venue.space)).toEqual([uri]);
+		});
+
+		it("shows a venue's approvers what's waiting for it from every party, private events too", async () => {
+			const admin = await t.viewer(ADMIN);
+			const other = await t.parties.start(host, { basics: { name: 'Day Shift' }, avatar: 'keep', publish: true });
+			const elsewhere = await t.venues.add(admin, { name: 'Berghain', address: { country: 'DE' }, geo: venue.geo });
+			const later = await t.events.create(host, party, input({ date: '2026-12-12' }));
+			const hidden = await t.events.create(host, other, input({ audience: 'private' }));
+			await t.events.create(host, other, input({ venue: elsewhere.space }));
+			await t.events.create(host, other, input({ publish: false }));
+
+			expect((await t.events.waiting(venue.space)).map((event) => event.uri)).toEqual([hidden, later]);
+			expect((await t.events.listed(venue.space)).map((event) => event.uri)).toEqual([later]);
+		});
+
+		it("fails the lists while the directory or a party's space can't be read, never showing them empty", async () => {
+			await t.events.create(host, party, input());
+
+			t.net.spacesDown.add(party);
+			await expect(t.events.listed()).rejects.toBeInstanceOf(SpaceUnavailableError);
+			await expect(t.events.waiting(venue.space)).rejects.toBeInstanceOf(SpaceUnavailableError);
+
+			t.net.spacesDown.clear();
+			vi.spyOn(t.directory, 'query').mockRejectedValue(new HappyViewError(503, 'down'));
+			await expect(t.events.listed()).rejects.toBeInstanceOf(HappyViewError);
 		});
 
 		it('lists published public events soonest first by the instant they start, at a venue or anywhere', async () => {

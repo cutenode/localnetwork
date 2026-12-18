@@ -12,6 +12,7 @@
 		party={data.party}
 		link={data.link}
 		rsvp={data.rsvp}
+		meta={data.meta}
 		timeZones={data.timeZones}
 		subject={data.subject}
 		can={data.can}
@@ -28,6 +29,7 @@
 		newEventHref={data.newEventHref}
 		people={data.people}
 		geocoder={data.geocoder}
+		meta={data.meta}
 		subject={data.subject}
 		can={data.can}
 		role={data.role}
