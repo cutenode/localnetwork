@@ -23,7 +23,7 @@ import { type Db, nowIso } from '../db';
 import type { AccountRow } from '../db/schema';
 import type { Logger } from '../logger';
 import { permissionSetFor, ROOT_AUTHORITY } from './lexicons';
-import { AgentRepoClient, type RepoClient } from './repo-client';
+import { AgentRepoClient, AgentRootClient, type RepoClient } from './repo-client';
 
 const permissions = new IncludeScope(PERMISSIONS);
 
@@ -259,10 +259,15 @@ export function clientMetadata(config: Config, scope: string): OAuthClientMetada
 	};
 }
 
-function sqliteStore<T>(db: Db, table: 'oauthState' | 'oauthSession') {
+/** Stores keys under `prefix`, so two clients' sessions for one DID never meet. */
+function sqliteStore<T>(db: Db, table: 'oauthState' | 'oauthSession', prefix = '') {
 	return {
 		async get(key: string): Promise<T | undefined> {
-			const row = await db.selectFrom(table).select('value').where('key', '=', key).executeTakeFirst();
+			const row = await db
+				.selectFrom(table)
+				.select('value')
+				.where('key', '=', prefix + key)
+				.executeTakeFirst();
 
 			// SAFETY: `set` below is the only writer of these rows, and it stores `JSON.stringify` of a T (the
 			// client's saved state or session, both plain JSON data).
@@ -272,12 +277,15 @@ function sqliteStore<T>(db: Db, table: 'oauthState' | 'oauthSession') {
 			const json = JSON.stringify(value);
 			await db
 				.insertInto(table)
-				.values({ key, value: json, updatedAt: nowIso() })
+				.values({ key: prefix + key, value: json, updatedAt: nowIso() })
 				.onConflict((oc) => oc.column('key').doUpdateSet({ value: json, updatedAt: nowIso() }))
 				.execute();
 		},
 		async del(key: string): Promise<void> {
-			await db.deleteFrom(table).where('key', '=', key).execute();
+			await db
+				.deleteFrom(table)
+				.where('key', '=', prefix + key)
+				.execute();
 		}
 	};
 }
@@ -292,6 +300,11 @@ const REQUEST_TIMEOUT_MS = 30_000;
 
 export class OAuthService {
 	readonly client: NodeOAuthClient;
+	/**
+	 * Groups' shared sessions (ADR 0022), stored apart from people's own under a `group:` prefix, so a member's own sign-in
+	 * or sign-out never reaches a group's session, and a group's never signs anyone in.
+	 */
+	readonly groups: NodeOAuthClient;
 	readonly scopes = SCOPES;
 
 	constructor(
@@ -317,12 +330,12 @@ export class OAuthService {
 			);
 		}
 
-		this.client = new NodeOAuthClient({
+		const options = {
 			// The client hands fetch a Request, whose redirect mode the guarded fetch can't tell from the default and so
 			// refuses. Passing the mode along, with `follow` turned into `error`, means no request leaves the guard. Each
 			// request also gets a time limit, on top of any signal the client gave it, so a server that never answers
 			// can't hold a sign-in or a session request open.
-			fetch: (input, init) => {
+			fetch: (input: RequestInfo | URL, init?: RequestInit) => {
 				const request = new Request(input, init);
 				const signal = AbortSignal.any([request.signal, AbortSignal.timeout(deps.timeoutMs ?? REQUEST_TIMEOUT_MS)]);
 				const redirect = request.redirect === 'follow' ? 'error' : request.redirect;
@@ -337,8 +350,16 @@ export class OAuthService {
 			plcDirectoryUrl: deps.config.plcUrl,
 			handleResolver: deps.config.handleResolverUrl,
 			requestLock: requestLocalLock,
-			stateStore: sqliteStore<NodeSavedState>(deps.db, 'oauthState'),
+			stateStore: sqliteStore<NodeSavedState>(deps.db, 'oauthState')
+		};
+
+		this.client = new NodeOAuthClient({
+			...options,
 			sessionStore: sqliteStore<NodeSavedSession>(deps.db, 'oauthSession')
+		});
+		this.groups = new NodeOAuthClient({
+			...options,
+			sessionStore: sqliteStore<NodeSavedSession>(deps.db, 'oauthSession', 'group:')
 		});
 	}
 
@@ -393,6 +414,11 @@ export class OAuthService {
 				scope = next;
 			}
 		}
+	}
+
+	/** `group`'s shared session as a client. Throws what restoring throws, as it does once the group ends the session. */
+	async groupClient(group: string): Promise<AgentRootClient> {
+		return new AgentRootClient(group, new Agent(await this.groups.restore(group)));
 	}
 
 	async callback(params: URLSearchParams) {

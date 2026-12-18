@@ -1,17 +1,11 @@
 import type { P256Keypair } from '@atproto/crypto';
 import type { LexMap } from '@atproto/lex-data';
 import { z } from 'zod';
+import { ATGRP } from '#lib/nsid.ts';
 import { spaceUri } from '../atproto/spaces';
 import { FakeSpaceHost, HostIdentity } from './space-host';
 
-/** The space a group keeps its roster in, readable by its members. */
-export const MEMBERS_SPACE = 'org.atgrp.members';
-
-/** A member's roles, keyed by the member's DID. */
-export const MEMBERSHIP = 'org.atgrp.membership';
-
-/** A role and its group-wide grants, keyed by role ID. */
-export const ROLE = 'org.atgrp.role';
+export const { members: MEMBERS_SPACE, membership: MEMBERSHIP, role: ROLE } = ATGRP;
 
 /** A request body that names its space, as authorizeSpaceSync's does. */
 const spaceRequest = z.object({ space: z.string() });

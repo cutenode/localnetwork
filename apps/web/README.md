@@ -605,7 +605,7 @@ flowchart TD
   end
   subgraph Server["On the server"]
     Index[("SQLite, rebuilt by sync:<br/>requests and their answers, threads, grants,<br/>people, performers, flags and flag groups")]
-    Only[("SQLite, not rebuilt:<br/>sessions, accounts, inboxes, email settings,<br/>the geocode and place caches, venue place suggestions, and columns like<br/>deletion marks and booking status as first read")]
+    Only[("SQLite, not rebuilt:<br/>sessions, accounts, groups' sessions, inboxes, email settings,<br/>the geocode and place caches, venue place suggestions, and columns like<br/>deletion marks and booking status as first read")]
     Outbox[("SQLite audit log:<br/>delivered entries rebuilt from the root's copies")]
     Memory["Memory:<br/>rate limits, credentials, caches"]
     Config["Environment:<br/>ADMIN_DIDS, secrets"]
