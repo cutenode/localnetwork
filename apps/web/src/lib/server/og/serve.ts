@@ -8,9 +8,24 @@ import type { Png } from './render';
 export const IMMUTABLE = 'public, max-age=31536000, immutable';
 
 /**
+ * How long a card drawn without a picture that didn't load is kept, in seconds, here and by whoever fetched it, before
+ * it's drawn again with the picture.
+ */
+const PARTIAL_SECONDS = 600;
+
+const PARTIAL = `public, max-age=${PARTIAL_SECONDS}`;
+
+/** What a card's drawing tells the server about it: `partial` once a picture it shows didn't load (cards.ts). */
+export type Drawing = { partial: boolean };
+
+/** A card as it's kept. */
+type Kept = { png: Png } & Drawing;
+
+/**
  * Rendered cards kept in memory, by URL. One replica and no CDN in front means every crawler's fetch reaches the app,
- * and a link shared in a busy chat brings several within a minute. 32 MB holds a few hundred cards (they weigh 20 to
- * 290 KB, up to 600 KB over a noisy photo), enough for the links being shared at any one time, and is small beside the Node heap.
+ * and a link shared in a busy chat brings several within a minute. 32 MB holds a few hundred cards (the stories' weigh
+ * 60 to 100 KB at 2400×1260, one over a camera photo about 280 KB at half that, up to 600 KB over a noisy one), enough
+ * for the links being shared at any one time, and is small beside the Node heap.
  */
 const CACHE_BYTES = 32 * 1024 * 1024;
 
@@ -20,8 +35,12 @@ const CACHE_BYTES = 32 * 1024 * 1024;
  */
 const RENDERS = 2;
 
-/** Cards that may wait their turn. The slowest takes 0.3 s (one over a press photo), so this is a few seconds' wait. */
-const WAITING = 16;
+/**
+ * Cards that may wait their turn, so the last waits about 4.5 s, within the "few seconds" Meta's crawler gives a card.
+ * The slowest card took 0.67 s, and 0.77 s cold (one over a grainy camera photo, mostly resvg drawing it), and resvg
+ * draws one at a time on the event loop: 6 × 0.75 s. The rest are turned away to come back after RETRY_AFTER.
+ */
+const WAITING = 6;
 
 /** How long a turned-away crawler is asked to wait, in seconds. */
 const RETRY_AFTER = 5;
@@ -55,11 +74,21 @@ export function createCardServer({
 	concurrency: number;
 	waiting: number;
 }) {
-	const cache = new LRUCache<string, Png, () => Promise<Png>>({
+	const cache = new LRUCache<string, Kept, () => Promise<Kept>>({
 		maxSize: budget,
-		sizeCalculation: (card) => card.byteLength,
-		fetchMethod: (_key, _stale, { context }) => context()
+		sizeCalculation: (card) => card.png.byteLength,
+		fetchMethod: async (_key, _stale, { context, options }) => {
+			const card = await context();
+
+			// lru-cache keeps the card with the options as the fetch leaves them.
+			if (card.partial) options.ttl = PARTIAL_SECONDS * 1000;
+
+			return card;
+		}
 	});
+
+	/** `card` as a response, kept by whoever fetched it as `cacheControl` says, or briefly if it's partial. */
+	const send = ({ png: body, partial }: Kept, cacheControl: string) => png(body, partial ? PARTIAL : cacheControl);
 
 	const queue = new PQueue({ concurrency });
 
@@ -70,22 +99,22 @@ export function createCardServer({
 		kept(path: string, cacheControl = IMMUTABLE): Response | null {
 			const card = cache.get(path);
 
-			return card ? png(card, cacheControl) : null;
+			return card ? send(card, cacheControl) : null;
 		},
 
 		/**
 		 * The card at `path`, kept or drawn by `draw` and kept, for `ttl` milliseconds when it can change (an artist's
-		 * counts). Each drawing's time goes to the request's log.
+		 * counts), or PARTIAL_SECONDS when a picture it shows didn't load. Each drawing's time goes to the request's log.
 		 */
 		async respond(
 			log: Logger,
 			path: string,
-			draw: () => Promise<Png>,
+			draw: (drawing: Drawing) => Promise<Png>,
 			{ cacheControl = IMMUTABLE, ttl }: { cacheControl?: string; ttl?: number } = {}
 		): Promise<Response> {
 			const card = cache.get(path);
 
-			if (card) return png(card, cacheControl);
+			if (card) return send(card, cacheControl);
 
 			try {
 				const drawn = await cache.forceFetch(path, {
@@ -95,16 +124,17 @@ export function createCardServer({
 
 						return queue.add(async () => {
 							const started = performance.now();
-							const rendered = await draw();
+							const drawing: Drawing = { partial: false };
+							const rendered = await draw(drawing);
 							const ms = Math.round(performance.now() - started);
-							log.set({ card: { path, ms, bytes: rendered.byteLength } });
+							log.set({ card: { path, ms, bytes: rendered.byteLength, partial: drawing.partial } });
 
-							return rendered;
+							return { png: rendered, ...drawing };
 						});
 					}
 				});
 
-				return png(drawn, cacheControl);
+				return send(drawn, cacheControl);
 			} catch (cause) {
 				if (!(cause instanceof Busy)) throw cause;
 				log.warn('turned away a card: too many waiting to be drawn', { card: path, waiting: queue.size });

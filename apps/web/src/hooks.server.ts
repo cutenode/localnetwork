@@ -12,6 +12,7 @@ import { clientAddressSeen, clientIp, guardArea, isUnlisted } from '#lib/server/
 import { createLogger, type Logger } from '#lib/server/logger.ts';
 import { movedTo } from '#lib/server/moved-pages.ts';
 import { toolSite } from '#lib/server/tools/site.ts';
+import { SpaceNotFoundError, SpaceUnavailableError } from '#lib/server/sync/space-reader.ts';
 import { getTextDirection } from '#lib/paraglide/runtime.js';
 import { paraglideMiddleware } from '#lib/paraglide/server.js';
 
@@ -213,6 +214,15 @@ export function serverHooks({
 	const handleError: HandleServerError = (input) => {
 		const { event } = input;
 		const requestId = event.locals.requestId ?? randomUUID();
+
+		// A space read says what went wrong rather than show the space as empty: gone (404), or its host down (503). The
+		// reader has logged it already.
+		if (input.error instanceof SpaceNotFoundError) return { status: 404, message: input.error.message, requestId };
+
+		// Its own heading, since the error page heads an untitled 503 as the directory being offline.
+		if (input.error instanceof SpaceUnavailableError) {
+			return { status: 503, title: "Can't load this page", message: input.error.message, requestId };
+		}
 
 		if (input.kind === 'unknown') {
 			(event.locals.log ?? logger).error('unhandled error', { err: input.error, path: event.url.pathname, requestId });

@@ -72,6 +72,14 @@ const PAGE = {
 // a rounded corner's.
 const SCREENSHOTS = { threshold: 0, includeAA: false, allowedMismatchedPixels: 0 };
 
+// The stories files tagged `tui`, and the rest of src's (vite.config.test.ts checks the split). A project loads every
+// file it collects, even one whose stories its tags all skip, and after Storybook 11 the 348 files the four projects
+// loaded only to skip took about a third of the run (LOC-1581). So the TUI projects collect only theirs, and the others
+// everything else. Vitest's exclude takes no negation, so the rest is spelled out as what isn't under src/lib/tui.
+const TUI_STORIES = ['src/lib/tui/**'];
+
+const OTHER_STORIES = ['src/*.*', 'src/!(lib)/**', 'src/lib/*.*', 'src/lib/!(tui)/**'];
+
 /** A screenshot's file name: the story's, then its project's without the browser vitest adds to it. */
 const shotName = (arg: string, project: string, ext: string) => `${arg}-${project.replace(/ \(.*\)$/, '')}${ext}`;
 
@@ -100,6 +108,8 @@ const storybookProject = (
 		server: BROWSER_TEST_SERVER,
 		test: {
 			name,
+			// Storybook's plugin collects the files main.ts names, and keeps this.
+			exclude: options?.tags?.include?.includes('tui') ? OTHER_STORIES : TUI_STORIES,
 			globalSetup: ['./.storybook/screens-browser.ts'],
 			setupFiles: [
 				'./.storybook/vitest.setup.ts',
@@ -168,8 +178,15 @@ const serverProject = (test: NonNullable<TestProjectInlineConfiguration['test']>
 // Server tests whose work is all CPU, so they run out of time when the other projects' workers and browsers share the
 // machine: the HappyView record scripts' properties took at most 1.1 s each alone, and up to 3.5 s, some past the 5 s
 // timeout, in the full coverage run (LOC-1156). So did the HappyView parity comparisons, about 0.2 s each alone, 2 s in
-// CI's coverage run and over 5 s on a busy Mac (LOC-1528). They run in a project of their own once the others are done.
-const ALONE = ['src/lib/server/happyview/record-scripts.test.ts', 'scripts/lib/happyview-parity.test.ts'];
+// CI's coverage run and over 5 s on a busy Mac (LOC-1528). So did drawing link-preview cards, in resvg's wasm and sharp:
+// a press kit's card over a photo took 0.75 s alone and 5.75 s in CI's coverage run (LOC-1541). They run in a project
+// of their own once the others are done.
+const ALONE = [
+	'src/lib/server/happyview/record-scripts.test.ts',
+	'scripts/lib/happyview-parity.test.ts',
+	'src/lib/server/og/*.test.ts',
+	'src/routes/og/**/*.test.ts'
+];
 
 // The most a module in the client build's shared group (below) may weigh, and our modules, which
 // the group takes with Lucide's icons.

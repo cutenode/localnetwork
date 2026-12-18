@@ -132,8 +132,9 @@ fn syncing_needs_the_groups_drives() {
     assert!(app.toast.as_ref().is_some_and(|t| t.1 == Level::Error), "{:?}", app.toast);
 }
 
-/// Packing asks what goes on (the marked playlists, the crate, or what went on last time),
-/// then onto which drive; the crate is saved as a playlist first, named by the DJ.
+/// Packing asks what goes on (the marked playlists or the crate; a drive never packed has no
+/// last time to offer), then onto which drive; the crate is saved as a playlist first, named by
+/// the DJ.
 #[test]
 fn packing_asks_what_goes_on_and_where() {
     let (mut app, _dir, root) = demo_app();
@@ -144,14 +145,7 @@ fn packing_asks_what_goes_on_and_where() {
     app.pack(None);
     let Some(Modal::Pick(p)) = &app.modal else { panic!("no picker") };
     let labels: Vec<&str> = p.items.iter().map(|i| i.label.as_str()).collect();
-    assert_eq!(
-        labels,
-        [
-            "the marked playlists: Sets/Friday",
-            "the queue's 1 track (saved as a playlist first)",
-            "what the drive was packed with last time",
-        ]
-    );
+    assert_eq!(labels, ["the marked playlists: Sets/Friday", "the queue's 1 track (saved as a playlist first)"]);
     app.modal = None;
 
     app.pack_what(root.clone(), None, PackWhat::Again);
@@ -190,21 +184,26 @@ fn replaying_with_no_edits_recorded_changes_nothing() {
     assert_eq!((last_message(&app), app.modal.is_some()), ("nothing to change", false));
 }
 
-/// Bringing a playlist back asks which, then from which snapshot of the drive's library in
-/// the store, once there is one.
+/// Bringing a playlist back reads the snapshots of the drive's library in the store, once there
+/// is one and it has the drive, and says when they hold nothing to bring back. The Snapshots
+/// view lists what the snapshot selected holds, and brings it back from that one.
 #[test]
-fn bringing_back_a_playlist_asks_which_and_from_when() {
+fn bringing_back_a_playlist_reads_the_snapshots() {
+    use super::super::app::testing::key;
+    use ratatui::crossterm::event::KeyCode;
     let (mut app, _dir, root) = demo_app();
-    app.restore_playlist(root.clone());
-    let Some(Modal::Prompt(p)) = &app.modal else { panic!("no prompt") };
-    assert_eq!((p.label.as_str(), p.text.as_str()), ("Bring back the playlist or folder", ""));
-    app.modal = None;
-
-    app.pick_snapshot(root.clone(), "Friday".into());
-    wait(&mut app, |a| a.job.is_none());
-    assert!(last_message(&app).contains("a store: locallibrary pull saves the drive in one"), "{}", last_message(&app));
-
+    let listed = |app: &mut App| {
+        app.restore_playlist(root.clone());
+        assert_eq!(app.job.as_ref().map(|j| j.label.as_str()), Some("Reading the snapshots"));
+        wait(app, |a| a.job.is_none());
+        last_message(app).to_string()
+    };
+    let said = listed(&mut app);
+    assert!(said.contains("a store: locallibrary pull saves the drive in one"), "{said}");
     let store = Store::open_or_init(&app.store_root).unwrap();
+    let said = listed(&mut app);
+    assert!(said.contains("the drive's library in the store: pull it first"), "{said}");
+
     let pull = PullRequest {
         drive: root.display().to_string(),
         library: Some("Demo".into()),
@@ -215,12 +214,75 @@ fn bringing_back_a_playlist_asks_which_and_from_when() {
     api::pull(&store, &pull, &Ctx::silent()).unwrap();
     // Listed again: pulling gave the drive its identity in the store.
     app.drives = vec![locallibrary::Device::open(&root).unwrap().info()];
-    app.pick_snapshot(root, "Friday".into());
+    assert_eq!(listed(&mut app), "nothing to bring back from Demo: no playlists");
+
+    // The Snapshots view, with a snapshot holding a playlist.
+    let lib = locallibrary::Device::open_export(&root).unwrap().library().unwrap();
+    let paths: Vec<String> = lib.tracks.iter().map(|t| t.file_path.clone()).collect();
+    let edit = |edits| {
+        let req = api::EditRequest { drive: root.display().to_string(), edits, options: Default::default() };
+        api::edit_apply(&req, &Ctx::silent()).unwrap();
+    };
+    edit(super::super::edits::create("Sets/Friday", false, &paths));
+    api::pull(&store, &PullRequest { drive: root.display().to_string(), ..Default::default() }, &Ctx::silent())
+        .unwrap();
+    edit(vec![super::super::edits::delete("Sets/Friday")]);
+    let snaps = api::history(&store, &api::HistoryRequest { library: "Demo".into(), limit: None }).unwrap();
+    let newest = snaps[0].short_id.clone();
+    app.history = Some(Ok(vec![(store.find_library("Demo").unwrap().unwrap(), snaps)]));
+    app.history_state.select(Some(0));
+    app.restore_from_selected_snapshot();
     wait(&mut app, |a| a.job.is_none());
-    let Some(Modal::Pick(p)) = &app.modal else { panic!("no picker: {}", last_message(&app)) };
-    assert_eq!(p.title, "Bring back Friday from Demo");
+    let Some(Modal::Pick(p)) = &app.modal else { panic!("no list: {}", last_message(&app)) };
+    assert_eq!(p.title, format!("Bring back from {} · which playlist or folder?", &newest[..8]));
     let labels: Vec<&str> = p.items.iter().map(|i| i.label.as_str()).collect();
-    assert!(labels.len() == 2 && labels[1].ends_with("after Friday's export"), "{labels:?}");
+    assert_eq!(labels, ["Sets", "Sets/Friday"]);
+    assert!(p.items[0].detail.starts_with("folder · "), "{}", p.items[0].detail);
+    // Picked: planned from that snapshot, with no snapshot to pick.
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(app.job.as_ref().map(|j| j.label.as_str()), Some("Planning"));
+    wait(&mut app, |a| a.job.is_none());
+    assert!(matches!(app.modal, Some(Modal::Confirm(_))), "no plan: {}", last_message(&app));
+}
+
+/// What snapshots hold is listed with every playlist and folder once, those the newest
+/// holds first and in its order, then those only older ones hold; each with every snapshot
+/// holding it, newest first.
+#[hegel::test(test_cases = 200)]
+fn prop_what_snapshots_hold_is_listed_newest_first(tc: hegel::TestCase) {
+    use hegel::generators as gs;
+    let names = ["Sets", "Sets/Friday", "Warmup", "Peak", "Closing"];
+    let trees: Vec<Vec<(String, bool)>> = (0..tc.draw(gs::integers::<usize>().max_value(4)))
+        .map(|_| {
+            let n = tc.draw(gs::integers::<usize>().max_value(6));
+            (0..n)
+                .map(|_| {
+                    let name = tc.draw(gs::sampled_from(&names[..]));
+                    (name.to_string(), name == "Sets")
+                })
+                .collect()
+        })
+        .collect();
+    let rows = held(trees.clone());
+    let mut paths: Vec<&str> = rows.iter().map(|h| h.path.as_str()).collect();
+    paths.sort_unstable();
+    paths.dedup();
+    assert_eq!(paths.len(), rows.len(), "each path once: {rows:?}");
+    for (path, folder) in trees.iter().flatten() {
+        let h = rows.iter().find(|h| &h.path == path).expect("every path a snapshot holds is listed");
+        assert_eq!(h.folder, *folder);
+    }
+    for h in &rows {
+        let holding: Vec<usize> = (0..trees.len()).filter(|&i| trees[i].iter().any(|(p, _)| *p == h.path)).collect();
+        assert_eq!(h.snapshots, holding, "{}: the snapshots holding it, newest first", h.path);
+    }
+    // In order: by the newest snapshot holding each, then where that one has it first.
+    let order: Vec<(usize, usize)> = rows
+        .iter()
+        .map(|h| (h.snapshots[0], trees[h.snapshots[0]].iter().position(|(p, _)| *p == h.path).unwrap()))
+        .collect();
+    assert!(order.is_sorted(), "{rows:?} from {trees:?}");
 }
 
 /// Exporting asks where, suggesting a file named for what's exported; a name that's blank
@@ -264,9 +326,7 @@ fn the_list_shown_is_the_one_acted_on() {
     );
 
     app.loaded.as_mut().unwrap().node = NodeId::Playlist(2);
-    app.restore_playlist(root.clone());
-    let Some(Modal::Prompt(p)) = app.modal.take() else { panic!("no prompt") };
-    assert_eq!(p.text, "Sets/Friday", "the playlist shown, to begin with");
+    assert_eq!(app.restore_guess(&root).as_deref(), Some("Sets/Friday"), "the playlist shown, to begin with");
     app.pack(None);
     let Some(Modal::Pick(p)) = app.modal.take() else { panic!("no picker") };
     assert_eq!(p.items[0].label, "the playlist Sets/Friday");
@@ -614,7 +674,8 @@ fn exports_the_list_shown(
 }
 
 /// Packing offers what there is to pack (the marked playlists, else the playlist shown or picked
-/// in the tree; the crate's tracks from this drive; what went on last time), then asks onto which
+/// in the tree; with none marked, playlists to pick, of which the demo drive has none; the
+/// crate's tracks from this drive), then asks onto which
 /// drive (not this one, and only when one's plugged in) unless it was picked; the crate is saved
 /// as a playlist first, named. A drive's other commands need a drive, a playlist to bring back
 /// is guessed from the one shown, rekordbox XML (the interop plugin's) takes the marked
@@ -654,18 +715,26 @@ fn prop_packing_and_the_drives_commands_offer_what_there_is(tc: hegel::TestCase)
     } else if let Some(id) = shown {
         want.push(format!("the playlist {}", lib.playlist_path(id)));
     }
+    if marks.is_empty() {
+        want.push("pick playlists…".into());
+    }
     let n = crated.min(lib.tracks.len());
     if n > 0 {
         want.push(format!("the queue's {n} track{} (saved as a playlist first)", if n == 1 { "" } else { "s" }));
     }
-    want.push("what the drive was packed with last time".into());
     assert_eq!(labels, want);
     // Picked: onto which drive, when there's another (there's none plugged in here).
     let i = tc.draw(gs::integers::<usize>().max_value(labels.len() - 1));
     let Some(Modal::Pick(p)) = &mut app.modal else { unreachable!() };
     p.state.select(Some(i));
     key(&mut app, ratatui::crossterm::event::KeyCode::Enter);
-    assert_eq!(last_message(&app), "plug in the drive to pack onto");
+    // The demo drive has no playlists to pick.
+    let said = if labels[i] == "pick playlists…" {
+        "DEMO has no playlists to pack"
+    } else {
+        "plug in the drive to pack onto"
+    };
+    assert_eq!(last_message(&app), said);
     // Onto a drive picked: the crate saved first, named; the rest planned.
     let other = root.with_file_name("OTHER");
     if labels[i].starts_with("the queue's") {
@@ -696,16 +765,9 @@ fn prop_packing_and_the_drives_commands_offer_what_there_is(tc: hegel::TestCase)
     let lists: Vec<String> = lists.playlists.iter().map(|p| lists.playlist_path(p.id)).collect();
     let n = tc.draw(gs::integers::<usize>().min_value(1).max_value(lists.len()));
     xml_of(&mut more, &lists[..n]);
-    app.restore_playlist(root.clone());
-    let Some(Modal::Prompt(p)) = &app.modal else { panic!("no prompt") };
-    let guess = match (in_tree, shown) {
-        (_, Some(id)) => lib.playlist_path(id),
-        _ => String::new(),
-    };
     if !in_tree || shown.is_some() {
-        assert_eq!(p.text, guess);
+        assert_eq!(app.restore_guess(&root), shown.map(|id| lib.playlist_path(id)));
     }
-    app.modal = None;
 
     // A session exported by its name.
     if let Some(h) = lib.history.iter().find(|h| !h.is_folder) {
@@ -786,9 +848,9 @@ fn prop_a_check_says_which_players_it_was_for(tc: hegel::TestCase) {
 }
 
 /// Packing from a drive with marked playlists offers them first (and not the playlist shown),
-/// with what went on last time; onto the drive it's from, or none, it asks which drive (none
-/// plugged in here), and onto another it plans packing there, saying why it can't when that
-/// drive isn't one.
+/// and with none marked, ends with playlists to pick; onto the drive it's from, or none, it asks
+/// which drive (none plugged in here), and onto another it plans packing there, saying why it
+/// can't when that drive isn't one.
 #[hegel::test(test_cases = 30)]
 fn prop_packing_the_marked_playlists_goes_onto_another_drive(tc: hegel::TestCase) {
     use super::super::app::testing::key;
@@ -805,14 +867,14 @@ fn prop_packing_the_marked_playlists_goes_onto_another_drive(tc: hegel::TestCase
     let labels: Vec<String> = p.items.iter().map(|i| i.label.clone()).collect();
     if marks.is_empty() {
         assert!(!labels.iter().any(|l| l.starts_with("the marked")), "{labels:?}");
+        assert_eq!(labels.last().map(String::as_str), Some("pick playlists…"));
     } else {
-        assert_eq!(
-            labels,
-            [format!("the marked playlists: {}", marks.join(", ")), "what the drive was packed with last time".into()]
-        );
+        assert_eq!(labels, [format!("the marked playlists: {}", marks.join(", "))]);
     }
-    assert_eq!(labels.last().map(String::as_str), Some("what the drive was packed with last time"));
     key(&mut app, ratatui::crossterm::event::KeyCode::Enter);
+    if labels[0] == "pick playlists…" {
+        key(&mut app, ratatui::crossterm::event::KeyCode::Enter);
+    }
     if onto.as_ref() != Some(&other) {
         return assert_eq!(last_message(&app), "plug in the drive to pack onto");
     }
