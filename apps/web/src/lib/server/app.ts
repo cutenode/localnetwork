@@ -386,6 +386,7 @@ export async function createApp(options: CreateAppOptions) {
 		parties,
 		profiles,
 		points,
+		indexedRepo,
 		config.publicUrl
 	);
 
@@ -714,7 +715,8 @@ export async function createApp(options: CreateAppOptions) {
 			// root's own repo. It writes nothing there, so pauseReconcilers leaves it running.
 			every(60 * 60_000, () => unclaimedDjs.reconcile(), 'unclaimed-djs');
 			// Takes down the calendar copies of events whose night ended while they waited for the venue, and fixes any that
-			// drifted: one listRecords of the root's own repo, and writes only where a copy differs.
+			// drifted: one listRecords of the root's own repo and one read of each party's events from its space, and writes
+			// only where a copy differs.
 			every(60 * 60_000, () => reconcile('calendar-copies', () => events.reconcileCalendarCopies()), 'calendar-copies');
 			// Indexes the root's venue blocks and drops ones that are gone: one listRecords of the root's own repo. It writes
 			// nothing there, so pauseReconcilers leaves it running.

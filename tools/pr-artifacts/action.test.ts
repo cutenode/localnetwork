@@ -1,7 +1,7 @@
-// .github/actions/pr-artifact's script, run with a stand-in gh that answers each pull request's head
+// .github/actions/pr-artifact's script, over a folder of two pages, run with a stand-in gh that answers each pull request's head
 // from HEADS ("<number>=<sha> ...") and fails a publish when FAIL is set.
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
@@ -27,6 +27,9 @@ exit 1
 `
 	);
 	chmodSync(join(scratch, 'gh'), 0o755);
+	mkdirSync(join(scratch, 'pages'));
+	writeFileSync(join(scratch, 'pages/Story screenshots.html'), '');
+	writeFileSync(join(scratch, 'pages/Lighthouse.html'), '');
 });
 
 afterEach(() => rmSync(scratch, { recursive: true, force: true }));
@@ -38,8 +41,7 @@ const publish = (pulls: string, heads: string, fail = '') => {
 			PATH: `${scratch}:${process.env.PATH}`,
 			GH_REPO: 'o/r',
 			PULLS: pulls,
-			NAME: 'Story screenshots',
-			FILE: 'page.html',
+			PAGES: join(scratch, 'pages'),
 			SHA,
 			HEADS: heads,
 			FAIL: fail
@@ -55,18 +57,19 @@ it("publishes on each pull request whose head is still the run's commit, and ski
 	const { status, stdout, puts } = publish('5 6', `5=${SHA} 6=0123`);
 
 	expect(status).toBe(0);
-	expect(puts).toEqual([
-		`api --method PUT -H X-GitHub-Api-Version: 2026-03-10 repos/o/r/pulls/5/artifacts/Story%20screenshots -f type=embedded_html -F body=@page.html -f commit_oid=${SHA} --silent`
-	]);
-	expect(stdout).toContain(
-		`::notice::#6's head is 0123 now, past ${SHA}, so the Story screenshots page isn't published`
-	);
+
+	const put = (name: string, file: string) =>
+		`api --method PUT -H X-GitHub-Api-Version: 2026-03-10 repos/o/r/pulls/5/artifacts/${name} -f type=embedded_html -F body=@${join(scratch, 'pages', file)} -f commit_oid=${SHA} --silent`;
+
+	expect(puts).toEqual([put('Lighthouse', 'Lighthouse.html'), put('Story%20screenshots', 'Story screenshots.html')]);
+	expect(stdout).toContain(`::notice::#6's head is 0123 now, past ${SHA}, so its pages aren't published`);
 });
 
 it("only warns when a publish fails or a pull request's head can't be read", () => {
 	const { status, stdout } = publish('5 7', `5=${SHA}`, 'yes');
 
 	expect(status).toBe(0);
+	expect(stdout).toContain("::warning::Couldn't publish Lighthouse on #5");
 	expect(stdout).toContain("::warning::Couldn't publish Story screenshots on #5");
 	expect(stdout).toContain("::warning::Couldn't read #7's head");
 });

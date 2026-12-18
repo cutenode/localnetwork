@@ -113,7 +113,7 @@ fn render(c: &Checked) {
         say!("{} {problem}", style("✗").red().bold());
     }
     for capability in &c.capabilities {
-        say!("  {} {}  {}", dim("may"), capability.means, dim(&capability.reason));
+        say!("  {} {}  {}", dim(capability.may()), capability.means, dim(&capability.reason));
     }
     for need in &c.accounts {
         say!("  {} {} accounts ({})  {}", dim("asks for"), need.name, need.scopes.join(", "), dim(&need.reason));

@@ -415,12 +415,6 @@ pub enum PromptFor {
     QueueForPack {
         tracks: Vec<u32>,
     },
-    /// The playlist or folder to bring back (the snapshot is asked next).
-    RestorePlaylist,
-    /// The playlist or folder to bring back from this snapshot.
-    RestoreFrom {
-        snapshot: String,
-    },
     /// A folder holding an export, to open.
     OpenFolder,
     /// Whose keys to import, by handle or DID.
@@ -1197,19 +1191,6 @@ impl App {
                         self.toast("give it a path, with any folders before it: Smart/Peak time", Level::Info);
                         self.modal = Some(Modal::Prompt(p));
                     }
-                }
-                return;
-            }
-            PromptFor::RestorePlaylist | PromptFor::RestoreFrom { .. } => {
-                let name = p.text.trim().trim_matches('/').to_string();
-                if name.is_empty() {
-                    self.toast("name the playlist or folder: Sets/2026/Friday", Level::Info);
-                    self.modal = Some(Modal::Prompt(p));
-                    return;
-                }
-                match p.purpose {
-                    PromptFor::RestoreFrom { snapshot } => self.plan_restore(p.root, name, Some(snapshot)),
-                    _ => self.pick_snapshot(p.root, name),
                 }
                 return;
             }

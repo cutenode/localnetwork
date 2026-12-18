@@ -141,6 +141,13 @@ impl Cache {
             && self.last_attempt_at.is_none_or(|at| now - at >= RETRY_AFTER_FAILURE)
     }
 
+    /// When the answer is next [`Cache::due`] for the same caller: once it's no longer fresh and
+    /// the last attempt is past the back-off. `None` is at once.
+    fn due_at(&self) -> Option<DateTime<Utc>> {
+        let stale_at = self.fetched_at.map(|at| at + FRESH);
+        stale_at.max(self.last_attempt_at.map(|at| at + RETRY_AFTER_FAILURE))
+    }
+
     /// Whether `key` is on for `did`, signed in now. `targeted` only counts for the account it was
     /// said of; the public gates apply to whoever is asking.
     fn on(&self, key: &str, did: Option<&str>, now: DateTime<Utc>) -> bool {
@@ -197,9 +204,32 @@ pub fn check(root: &Path, key: &str) -> bool {
     check_at(root, key, Utc::now())
 }
 
+/// Whether the flag `key` was on for whoever's signed in, as the cache last knew it, never asking
+/// the website however old the answer is: for what only shows a flag (`plugin list`), where a
+/// stale answer shouldn't cost a request.
+pub fn known(root: &Path, key: &str) -> bool {
+    known_at(root, key, Utc::now())
+}
+
+#[cfg(feature = "account")]
+pub(crate) fn known_at(root: &Path, key: &str, now: DateTime<Utc>) -> bool {
+    Cache::load(root).on(key, caller(root).did.as_deref(), now)
+}
+
+#[cfg(not(feature = "account"))]
+pub(crate) fn known_at(_: &Path, _: &str, _: DateTime<Utc>) -> bool {
+    false
+}
+
 pub(crate) fn check_at(root: &Path, key: &str, now: DateTime<Utc>) -> bool {
+    check_until(root, key, now).0
+}
+
+/// [`check_at`], with when its answer is next due to be asked again (`None`: on the next check),
+/// for a caller that keeps the answer meanwhile, as a plugin does in a host that runs for days.
+pub(crate) fn check_until(root: &Path, key: &str, now: DateTime<Utc>) -> (bool, Option<DateTime<Utc>>) {
     let (cache, caller) = answer(root, false, now);
-    cache.on(key, caller.did.as_deref(), now)
+    (cache.on(key, caller.did.as_deref(), now), cache.due_at())
 }
 
 /// Refused unless the release flag `key` is on: `what` ("publishing to an Atmosphere account")
@@ -219,7 +249,7 @@ pub fn unless_paused(root: &Path, key: &str, what: &str) -> Result<()> {
     }
 }
 
-fn off(key: &str, message: String) -> Error {
+pub(crate) fn off(key: &str, message: String) -> Error {
     Error::invalid(message).because(Reason::Unavailable).with("flag", key)
 }
 

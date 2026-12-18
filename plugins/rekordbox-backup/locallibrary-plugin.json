@@ -4,10 +4,15 @@
 	"name": "rekordbox library backup",
 	"version": "0.1.0",
 	"protocol": "^0.3",
+	"flag": "rekordboxBackup",
 	"capabilities": [
 		{
 			"capability": "collection:files",
 			"reason": "It reads rekordbox's own files to back them up: where they are, a copy of master.db and its tracks' files."
+		},
+		{
+			"capability": "collection:sign-in",
+			"reason": "A backup keeps rekordbox's sign-in tokens, as rekordbox's own does, so a restore stays signed in. Without it they're stripped."
 		}
 	],
 	"contributes": {
@@ -75,16 +80,6 @@
 				"title": "Copy the music too, into rekordbox_bak/ beside the zip",
 				"type": "boolean",
 				"default": false
-			},
-			{
-				"key": "credentials",
-				"title": "Sign-in tokens in the backup: keep them as rekordbox does, or strip them",
-				"type": "enum",
-				"choices": [
-					"keep",
-					"strip"
-				],
-				"default": "keep"
 			},
 			{
 				"key": "every_days",

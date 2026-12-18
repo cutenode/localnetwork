@@ -17,8 +17,10 @@ use locallibrary::collection_export::{CollectionExportOptions, QueueExport};
 use locallibrary::export::{self, Format, Locator, PathStyle};
 use locallibrary::local_time;
 use locallibrary::pack::PackOptions;
+use locallibrary::store::SnapshotInfo;
 use locallibrary::{Ctx, DeviceInfo, Error, Store, Track, fsutil};
 use loclib_plugin::Where;
+use rustc_hash::FxHashMap;
 use uuid::Uuid;
 
 use super::app::{App, Focus, Level, View, collection_root};
@@ -686,64 +688,109 @@ impl App {
     // Bringing back a playlist
     // -----------------------------------------------------------------------------------------
 
-    /// Bring back a playlist or folder onto the drive: asks which (the one selected or shown to
-    /// begin with), then from which snapshot.
+    /// Bring back a playlist or folder onto the drive: lists those the newest snapshots of its
+    /// library hold (read in the background), starting on the one selected or shown, then asks
+    /// from which snapshot.
     pub(super) fn restore_playlist(&mut self, root: PathBuf) {
-        let guess = self
-            .loaded
-            .as_ref()
-            .filter(|l| l.root() == root)
-            .and_then(|l| {
-                let id = match self.focus {
-                    Focus::Playlists if self.view == View::Library => {
-                        self.playlist_state.selected().and_then(|i| l.tree.get(i)).map(|n| n.id.clone())
-                    }
-                    _ => Some(l.node.clone()),
-                };
-                match id {
-                    Some(NodeId::Playlist(p)) => Some(l.playlist_path(p)),
-                    _ => None,
-                }
-            })
-            .unwrap_or_default();
-        self.modal = Some(Modal::Prompt(Prompt {
-            label: "Bring back the playlist or folder".into(),
-            text: guess,
-            purpose: PromptFor::RestorePlaylist,
-            root,
-        }));
+        let library = self.drives.iter().find(|d| d.root == root).and_then(|d| d.library_id);
+        self.list_held(root, None, move |store| {
+            let lib = api::libraries_list(store)?.into_iter().find(|l| Some(l.id) == library);
+            let Some(lib) = lib else {
+                return Err(Error::NotFound("the drive's library in the store: pull it first".into()));
+            };
+            let req = api::HistoryRequest { library: lib.name.clone(), limit: Some(SNAPSHOTS_LISTED) };
+            Ok((lib.name, api::history(store, &req)?))
+        });
     }
 
-    /// The playlist to bring back is named: list the snapshots of the drive's library to take
-    /// it from (read in the background).
-    pub(super) fn pick_snapshot(&mut self, root: PathBuf, playlist: String) {
-        let library = self.drives.iter().find(|d| d.root == root).and_then(|d| d.library_id);
+    /// The playlist or folder selected in the library (or shown there) on the drive at `root`.
+    fn restore_guess(&self, root: &Path) -> Option<String> {
+        let l = self.loaded.as_ref().filter(|l| l.root() == root)?;
+        let id = match self.focus {
+            Focus::Playlists if self.view == View::Library => {
+                self.playlist_state.selected().and_then(|i| l.tree.get(i)).map(|n| n.id.clone())
+            }
+            _ => Some(l.node.clone()),
+        };
+        match id {
+            Some(NodeId::Playlist(p)) => Some(l.playlist_path(p)),
+            _ => None,
+        }
+    }
+
+    /// List what the snapshots `read` finds hold (what it's called, and the snapshots, newest
+    /// first), read in the background, to bring one back onto the drive at `root`: from the
+    /// snapshot `from`, or one picked next.
+    fn list_held(
+        &mut self,
+        root: PathBuf,
+        from: Option<String>,
+        read: impl FnOnce(&Store) -> Result<(String, Vec<SnapshotInfo>), Error> + Send + 'static,
+    ) {
+        let guess = self.restore_guess(&root);
         let store_root = self.store_root.clone();
         self.task("Reading the snapshots".into(), move |_| {
             let store = Store::open(&store_root)
                 .map_err(|_| Error::NotFound("a store: locallibrary pull saves the drive in one".into()))?;
-            let lib = api::libraries_list(&store)?.into_iter().find(|l| Some(l.id) == library);
-            let Some(lib) = lib else {
-                return Err(Error::NotFound("the drive's library in the store: pull it first".into()));
-            };
-            let snaps = api::history(&store, &api::HistoryRequest { library: lib.name.clone(), limit: Some(100) })?;
+            let (name, snapshots) = read(&store)?;
+            let mut trees = Vec::new();
+            for s in &snapshots {
+                // No tracks: only the playlists are listed.
+                let req = api::SnapshotLibraryRequest { snapshot: s.short_id.clone(), offset: None, limit: Some(0) };
+                let lib = api::snapshot_library(&store, &req)?.library;
+                trees.push(lib.display_order().into_iter().map(|(path, p)| (path, p.is_folder)).collect());
+            }
+            let held = held(trees);
             Ok(Box::new(move |app: &mut App| {
-                let mut items = vec![Item::new("the newest snapshot that has it", "")];
-                let mut ids = vec![None];
-                for s in snaps {
-                    let label = match (&s.message, s.labels.first()) {
-                        (_, Some(l)) => format!("{}  {l}", local_time(s.created, "%Y-%m-%d %H:%M")),
-                        (Some(m), None) => format!("{}  {m}", local_time(s.created, "%Y-%m-%d %H:%M")),
-                        (None, None) => local_time(s.created, "%Y-%m-%d %H:%M").to_string(),
-                    };
-                    items.push(Item::new(label, s.short_id.clone()));
-                    ids.push(Some(s.short_id));
+                if held.is_empty() {
+                    return app.toast(format!("nothing to bring back from {name}: no playlists"), Level::Info);
                 }
-                let title = format!("Bring back {playlist} from {}", lib.name);
-                let then = Then::Snapshot { root, playlist, snapshots: ids };
-                app.modal = Some(Modal::Pick(Picker::new(title, items, then)));
+                let items = held
+                    .iter()
+                    .map(|h| {
+                        let when = local_time(snapshots[h.snapshots[0]].created, "%Y-%m-%d %H:%M");
+                        Item::new(&h.path, if h.folder { format!("folder · {when}") } else { when.to_string() })
+                    })
+                    .collect();
+                let start = held.iter().position(|h| Some(&h.path) == guess.as_ref());
+                let title = format!("Bring back from {name} · which playlist or folder?");
+                let then = Then::Restore { root, name, from, snapshots, held };
+                let mut p = Picker::new(title, items, then);
+                if start.is_some() {
+                    p.state.select(start);
+                }
+                app.modal = Some(Modal::Pick(p));
             }))
         });
+    }
+
+    /// `held` was picked to bring back onto the drive at `root`: from the snapshot `from`, or
+    /// asks which of `snapshots` that hold it (the newest that has it to begin with).
+    pub(super) fn pick_snapshot(
+        &mut self,
+        root: PathBuf,
+        name: &str,
+        from: Option<String>,
+        snapshots: &[SnapshotInfo],
+        held: Held,
+    ) {
+        if from.is_some() {
+            return self.plan_restore(root, held.path, from);
+        }
+        let mut items = vec![Item::new("the newest snapshot that has it", "")];
+        let mut ids = vec![None];
+        for s in held.snapshots.iter().map(|&i| &snapshots[i]) {
+            let when = local_time(s.created, "%Y-%m-%d %H:%M");
+            let label = match s.labels.first().or(s.message.as_ref()) {
+                Some(about) => format!("{when}  {about}"),
+                None => when.to_string(),
+            };
+            items.push(Item::new(label, s.short_id.clone()));
+            ids.push(Some(s.short_id.clone()));
+        }
+        let title = format!("Bring back {} from {name}", held.path);
+        let then = Then::Snapshot { root, playlist: held.path, snapshots: ids };
+        self.modal = Some(Modal::Pick(Picker::new(title, items, then)));
     }
 
     /// Plan bringing `playlist` back onto the drive at `root` from `snapshot` (the newest that
@@ -757,8 +804,8 @@ impl App {
         });
     }
 
-    /// Enter in the Snapshots view: bring a playlist back from the selected snapshot onto the
-    /// drive open in the library.
+    /// Enter in the Snapshots view: list what the selected snapshot holds, to bring a playlist
+    /// or folder back from it onto the drive open in the library.
     pub(super) fn restore_from_selected_snapshot(&mut self) {
         let Some(root) = self.loaded.as_ref().map(|l| l.root().to_path_buf()) else {
             self.toast("open the drive to bring a playlist back to in the library first", Level::Info);
@@ -768,14 +815,44 @@ impl App {
         let Some(snap) = libs.iter().flat_map(|(_, s)| s).nth(self.history_state.selected().unwrap_or(0)) else {
             return;
         };
-        let id = snap.short_id.clone();
-        self.modal = Some(Modal::Prompt(Prompt {
-            label: format!("Bring back from {} the playlist or folder", &id[..8.min(id.len())]),
-            text: String::new(),
-            purpose: PromptFor::RestoreFrom { snapshot: id },
-            root,
-        }));
+        let snap = snap.clone();
+        let name = snap.short_id[..8.min(snap.short_id.len())].to_string();
+        self.list_held(root, Some(snap.short_id.clone()), move |_| Ok((name, vec![snap])));
     }
+}
+
+/// How many of a library's newest snapshots "bring back a playlist" lists the playlists of: each
+/// is read whole, so the list waits on every one. Older ones are listed from the Snapshots view.
+const SNAPSHOTS_LISTED: usize = 20;
+
+/// A playlist or folder snapshots hold, to bring back.
+#[derive(Debug)]
+pub struct Held {
+    pub path: String,
+    pub folder: bool,
+    /// The snapshots holding it, newest first (indexes into those read).
+    pub snapshots: Vec<usize>,
+}
+
+/// What snapshots hold, from each one's playlists and folders (newest snapshot first, each in
+/// tree order): every path once, those the newest snapshot holds first, each in tree order, then
+/// those only older ones hold.
+pub fn held(trees: Vec<Vec<(String, bool)>>) -> Vec<Held> {
+    let mut out: Vec<Held> = Vec::new();
+    let mut at: FxHashMap<String, usize> = FxHashMap::default();
+    for (snapshot, tree) in trees.into_iter().enumerate() {
+        for (path, folder) in tree {
+            let i = *at.entry(path.clone()).or_insert_with(|| {
+                out.push(Held { path, folder, snapshots: Vec::new() });
+                out.len() - 1
+            });
+            // A path two playlists share in one snapshot lists the snapshot once.
+            if out[i].snapshots.last() != Some(&snapshot) {
+                out[i].snapshots.push(snapshot);
+            }
+        }
+    }
+    out
 }
 
 impl App {

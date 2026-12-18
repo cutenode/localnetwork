@@ -138,13 +138,13 @@ enum PluginCommand {
         reset: bool,
     },
     /// The providers (what `art fetch` and `track fetch` ask), and the score a candidate alone
-    /// scoring it or more is chosen for you with: show them, set it (--auto-pick SCORE), or put it
-    /// back to its default (--reset)
+    /// scoring it or more is chosen for you with (none by default): show them, set it
+    /// (--auto-pick SCORE), or choose none again (--reset)
     Providers {
         /// 0 to 1 (more than 1: never choose for you)
         #[arg(long, value_name = "SCORE", conflicts_with = "reset")]
         auto_pick: Option<f64>,
-        /// Put it back to its default
+        /// Choose none for you again, as by default
         #[arg(long)]
         reset: bool,
     },
@@ -193,7 +193,8 @@ pub fn run(args: PluginArgs, store_path: &Option<PathBuf>, out: Output) -> Resul
     let plugins = plugins::host()?;
     match args.command.unwrap_or(PluginCommand::List) {
         PluginCommand::List => {
-            let listed: Vec<Listed> = plugins.manifests().map(|m| Listed::of(m, plugins)).collect();
+            let store = crate::diff_cmd::existing_store(store_path)?;
+            let listed: Vec<Listed> = plugins.manifests().map(|m| Listed::of(m, plugins, store.as_ref())).collect();
             out.emit(&listed, |l| listing::list(l));
         }
         PluginCommand::Info { plugin } => {

@@ -1,9 +1,14 @@
 // The HTML pages .github/workflows/pr-artifacts.yml publishes on a pull request, built from a run's
 // downloaded artifacts, one folder each. GitHub shows an embedded_html artifact without scripts or
-// network, so the images go in as data URIs, and every name from the run is escaped.
+// network, so the images go in as data URIs, every name from the run is escaped, and a run summary's
+// Markdown is rendered with marked and then sanitized with DOMPurify.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
+import createDOMPurify from 'dompurify';
 import { escapeUTF8 as escape } from 'entities/escape';
+import { JSDOM } from 'jsdom';
+import { marked } from 'marked';
+import picomatch from 'picomatch';
 import type { Kind, Run } from './plan.ts';
 
 interface Image {
@@ -20,15 +25,17 @@ interface Story {
 /** How many characters of data URIs a page holds; the stories past it are listed without their images. */
 export const BUDGET = 5_000_000;
 
-/** Every file under `dir`, as paths from it inside its artifact's folder, each with its path on disk. */
-const files = (dir: string) =>
+/** Every file under `dir` in the artifacts `kind` reads, as paths from inside its artifact's folder, each with its path on disk. */
+const files = (dir: string, { artifacts }: Kind) =>
 	readdirSync(dir, { recursive: true, withFileTypes: true })
 		.filter((entry) => entry.isFile())
 		.map((entry) => {
 			const file = join(entry.parentPath, entry.name);
+			const [artifact, ...path] = relative(dir, file).split(sep);
 
-			return { file, path: relative(dir, file).split(sep).slice(1).join('/') };
-		});
+			return { file, artifact, path: path.join('/') };
+		})
+		.filter(({ artifact }) => picomatch.isMatch(artifact, artifacts));
 
 /** A story's images, keyed by their role, in the order `labels` gives the roles. */
 const stories = (
@@ -54,9 +61,9 @@ const stories = (
 /** The story-screenshots action's files: `<stories file>/<story>-<role>-<project>.png`, the role as Vitest names it. */
 const SHOT = /^(?<story>.+)-(?<role>expected|actual|diff|reference)-(?<project>[^/]+)\.png$/;
 
-const failures = (dir: string) =>
+const failures = (dir: string, kind: Kind) =>
 	stories(
-		files(dir).flatMap(({ file, path }) => {
+		files(dir, kind).flatMap(({ file, path }) => {
 			const match = SHOT.exec(path)?.groups;
 
 			return match === undefined ? [] : [{ title: `${match.story} (${match.project})`, role: match.role, file }];
@@ -66,9 +73,9 @@ const failures = (dir: string) =>
 	);
 
 /** redraws.ts's files: `before/<path>` as the branch saved it and `after/<path>` as drawn. */
-const redraws = (dir: string) =>
+const redraws = (dir: string, kind: Kind) =>
 	stories(
-		files(dir).flatMap(({ file, path }) => {
+		files(dir, kind).flatMap(({ file, path }) => {
 			const [role, ...rest] = path.split('/');
 
 			const title = rest
@@ -94,6 +101,7 @@ section { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-to
 .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; align-items: start; }
 figure { margin: 0; display: grid; gap: 4px; }
 figcaption { color: var(--muted); font-size: 0.8rem; }
+table { border-collapse: collapse; } th, td { border: 1px solid var(--line); padding: 4px 8px; }
 img { max-width: 100%; border: 1px solid var(--line); background: repeating-conic-gradient(var(--check) 0 25%, transparent 0 50%) 0 0 / 16px 16px; }`;
 
 /** One story's section, with its images while `budget` has room for them. */
@@ -116,16 +124,36 @@ const section = ({ title, note, images }: Story, budget: { left: number }) => {
 	return `<section><h2>${escape(title)}</h2><p>${escape(note)}</p>${figures}</section>`;
 };
 
-/** The page for `kind` from the artifacts downloaded to `dir`, or undefined when they hold no story. */
+const document = (name: string, body: string) =>
+	`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${name}</title><style>${STYLE}</style></head><body><main><h1>${name}</h1>${body}</main></body></html>\n`;
+
+const purify = createDOMPurify(new JSDOM('').window);
+
+/** The run summary's Markdown in `kind`'s artifact, as a sanitized page. */
+const summary = (kind: Kind, dir: string, link: string, commit: string) => {
+	const markdown = files(dir, kind)
+		.filter(({ path }) => path.endsWith('.md'))
+		.map(({ file }) => readFileSync(file, 'utf8'));
+
+	if (markdown.length === 0) return undefined;
+
+	const html = purify.sanitize(marked.parse(markdown.join('\n\n'), { async: false }));
+
+	return document(kind.name, `<p>From ${link} on ${commit}.</p>${html}`);
+};
+
+/** The page for `kind` from the artifacts downloaded to `dir`, or undefined when they hold nothing for it. */
 export const page = (kind: Kind, dir: string, run: Run, budget = BUDGET): string | undefined => {
-	const found = (kind.page === 'screenshots' ? failures(dir) : redraws(dir)).toSorted((a, b) =>
+	const link = `<a href="${escape(run.html_url)}">${kind.page === 'redraws' ? 'the redraw' : "CI's run"}</a>`;
+	const commit = `<code>${escape(run.head_sha.slice(0, 9))}</code>`;
+
+	if (kind.page === 'summary') return summary(kind, dir, link, commit);
+
+	const found = (kind.page === 'screenshots' ? failures(dir, kind) : redraws(dir, kind)).toSorted((a, b) =>
 		a.title.localeCompare(b.title)
 	);
 
 	if (found.length === 0) return undefined;
-
-	const link = `<a href="${escape(run.html_url)}">${kind.page === 'screenshots' ? "CI's run" : 'the redraw'}</a>`;
-	const commit = `<code>${escape(run.head_sha.slice(0, 9))}</code>`;
 
 	const intro =
 		kind.page === 'screenshots'
@@ -134,5 +162,5 @@ export const page = (kind: Kind, dir: string, run: Run, budget = BUDGET): string
 
 	const left = { left: budget };
 
-	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${kind.name}</title><style>${STYLE}</style></head><body><main><h1>${kind.name}</h1><p>${intro}</p>${found.map((story) => section(story, left)).join('')}</main></body></html>\n`;
+	return document(kind.name, `<p>${intro}</p>${found.map((story) => section(story, left)).join('')}`);
 };

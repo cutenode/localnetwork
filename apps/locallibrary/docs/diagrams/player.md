@@ -93,7 +93,7 @@ flowchart TD
     run -->|"save, sync, replay,<br/>smart apply, undo, eject"| plan["A plan, in the background"]
     run -->|"pack, from the drive<br/>sync copied from"| what["Pick: what goes on (playlists picked<br/>from the tree, or last time's), then the drive:<br/>never a clone sync takes"]
     what --> plan
-    run -->|"bring back"| ask["Pick or Prompt: what, or where"]
+    run -->|"bring back"| ask["Pick: what the newest snapshots hold,<br/>then which snapshot"]
     ask --> plan
     plan --> confirm["Confirm: y applies, esc stops"]
 ```
