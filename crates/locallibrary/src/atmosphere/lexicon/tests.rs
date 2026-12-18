@@ -212,6 +212,30 @@ fn a_set_lists_objects_it_can_grow() {
     validate(SET, &set).unwrap();
 }
 
+/// A b2b with DJs on Local Network names who it was played as by their profiles' at:// URIs.
+#[test]
+fn a_b2b_set_names_who_it_was_played_as_by_profile() {
+    let profile = |did: &str| json!(format!("at://{did}/computer.localnetwork.profile/self"));
+    let b2b = json!({
+        "$type": SET,
+        "date": "2026-10-03",
+        "playedAs": [profile("did:plc:ayla"), profile("did:plc:sam")],
+        "playedWith": [{ "name": "Kit" }],
+        "tracks": [],
+        "createdAt": "2026-10-04T09:30:00.000Z",
+    });
+    validate(SET, &b2b).unwrap();
+    let broken = |f: &dyn Fn(&mut Value)| {
+        let mut v = b2b.clone();
+        f(&mut v);
+        validate(SET, &v).unwrap_err().to_string()
+    };
+    assert!(broken(&|v| v["playedAs"][1] = json!("did:plc:sam")).contains("playedAs[1] isn't an at:// URI"));
+    assert!(broken(&|v| v["playedAs"][0] = json!({ "name": "Ayla" })).contains("playedAs[0] should be text"));
+    assert!(broken(&|v| v["playedAs"] = profile("did:plc:ayla")).contains("playedAs should be a list"));
+    assert!(broken(&|v| v["playedAs"] = json!(vec![profile("did:plc:ayla"); 21])).contains("playedAs has 21 entries"));
+}
+
 /// A ref names a definition in this document (`#name`), another document's (`nsid#name`) or
 /// another document's `main` (`nsid`), and that definition's own refs resolve in its document.
 #[test]

@@ -40,8 +40,6 @@ export interface Database {
 	venueBlock: VenueBlockTable;
 	unclaimedDj: UnclaimedDjTable;
 	party: PartyTable;
-	venueApproval: VenueApprovalTable;
-	event: EventTable;
 	spaceInvite: SpaceInviteTable;
 	spaceInviteLink: SpaceInviteLinkTable;
 	spaceJoinRequest: SpaceJoinRequestTable;
@@ -91,8 +89,6 @@ export const TABLE_SOURCE = {
 	venue: 'rebuilt',
 	venueBlock: 'rebuilt',
 	party: 'rebuilt',
-	venueApproval: 'rebuilt',
-	event: 'rebuilt',
 	spaceInvite: 'rebuilt',
 	spaceInviteLink: 'rebuilt',
 	spaceJoinRequest: 'rebuilt',
@@ -486,34 +482,6 @@ export interface UnclaimedDjTable {
 	linkKeys: string;
 	/** The DJ's account once they claimed it, after which the picker leaves it out. */
 	claimedBy: string | null;
-	record: string;
-	cid: string;
-	updatedAt: string;
-}
-
-/** A venue's approval of an event, from the root's approval record in the venue's space. */
-export interface VenueApprovalTable {
-	spaceUri: string;
-	rkey: string;
-	eventUri: string;
-	approvedBy: string;
-	createdAt: string;
-}
-
-/** A party's event, from the root's event record in the party's space. */
-export interface EventTable {
-	uri: string;
-	/** The party's space. */
-	spaceUri: string;
-	rkey: string;
-	/** Null only on a draft, like startsAt. */
-	venueSpace: string | null;
-	startsAt: string | null;
-	status: string;
-	audience: string;
-	/** Null while it's a draft. */
-	publishedAt: string | null;
-	/** The whole record, as JSON. */
 	record: string;
 	cid: string;
 	updatedAt: string;
