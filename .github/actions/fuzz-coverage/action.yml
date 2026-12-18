@@ -34,8 +34,8 @@ runs:
       run: |
         if [ "$TARGETS" = all ]; then TARGETS=$(cargo fuzz list); fi
         mapfile -t targets <<< "${TARGETS// /$'\n'}"
-        host=$(rustc +nightly -vV | sed -n 's/^host: //p')
-        llvm=$(rustc +nightly --print sysroot)/lib/rustlib/$host/bin
+        host=$(rustc +"$FUZZ_NIGHTLY" -vV | sed -n 's/^host: //p')
+        llvm=$(rustc +"$FUZZ_NIGHTLY" --print sysroot)/lib/rustlib/$host/bin
         # cargo-fuzz builds a replay under the root workspace's target directory, not fuzz/'s.
         metadata=$(cargo metadata --format-version 1 --no-deps --locked)
         target_dir=$(jq -r .target_directory <<< "$metadata")
@@ -45,7 +45,7 @@ runs:
           mapfile -t corpora <<< "$list"
           # A target the weekly run kept no corpus for yet replays its seeds alone.
           mkdir -p "${corpora[@]}"
-          cargo +nightly fuzz coverage "$target" "${corpora[@]}"
+          cargo +"$FUZZ_NIGHTLY" fuzz coverage "$target" "${corpora[@]}"
           args=(-instr-profile="fuzz/coverage/$target/coverage.profdata" "$target_dir/$host/coverage/$host/release/$target")
           "$llvm/llvm-cov" export -summary-only "${args[@]}" > "$OUT/exports/$target.json"
           "$llvm/llvm-cov" show -format=html -output-dir="$OUT/html/$target" -ignore-filename-regex='/(\.cargo|rustc|rustlib)/' "${args[@]}"
