@@ -87,3 +87,41 @@ html:has([data-site-menu]) [data-edit-bar] {
 		animation: none;
 	}
 }
+
+/*
+ * From page to page (page-transitions.ts runs it, and a full page load asks for it below): what's named on both pages
+ * glides to its new place and size, and the rest cross-fades. Without motion there's no transition at all.
+ */
+@media (prefers-reduced-motion: no-preference) {
+	@view-transition {
+		navigation: auto;
+	}
+}
+::view-transition-group(*) {
+	animation-duration: 400ms;
+	animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* The page under the header, and text that changes size on the way (a card's name into a heading), fade out quickly
+   and in just after, so two headlines never sit on top of each other. */
+::view-transition-old(page),
+::view-transition-old(.text) {
+	animation-duration: 150ms;
+}
+::view-transition-new(page),
+::view-transition-new(.text) {
+	animation-duration: 260ms;
+	animation-delay: 130ms;
+}
+/* The header and the bars under it swap at once, over the page. */
+::view-transition-group(.still) {
+	z-index: 1;
+	animation-duration: 0s;
+}
+/* What's on only one of the pages (the other cards in a list) leaves and arrives with the page. */
+::view-transition-old(*):only-child {
+	animation-duration: 150ms;
+}
+::view-transition-new(*):only-child {
+	animation-duration: 260ms;
+	animation-delay: 130ms;
+}

@@ -1,6 +1,7 @@
 import { page } from 'vitest/browser';
 import { expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
+import PerformerCard from '#lib/components/PerformerCard.svelte';
 import type { DjActivity } from '#lib/dj.ts';
 import { NEON, neonPlaying, neonProfile as view } from '#lib/testing/profiles.ts';
 import type { FollowState, ProfileView, Viewer } from '#lib/types.ts';
@@ -344,4 +345,38 @@ it("says why following didn't work", async () => {
 	await expect
 		.element(page.getByRole('alert'))
 		.toHaveTextContent("Following isn't available right now. Try again in a minute.");
+});
+
+it("names its photo and name as a DJ's card does, so the card grows into the page", async () => {
+	const photo = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>';
+	const profile = { ...view({}), avatarUrl: photo };
+
+	const names = (scope: HTMLElement) =>
+		[scope.querySelector('img'), scope.querySelector('h1, h3')].map(
+			(element) => element && getComputedStyle(element).viewTransitionName
+		);
+
+	const card = await render(PerformerCard, {
+		performer: {
+			uri: profile.uri,
+			href: '/@neon.test',
+			name: 'Neon Tide',
+			avatarUrl: photo,
+			kind: 'Solo DJ',
+			place: null,
+			distanceKm: null,
+			genres: [],
+			fee: '',
+			inquiries: false
+		}
+	});
+
+	const onCard = names(card.container);
+
+	await card.unmount();
+	const { container } = await open(profile);
+
+	expect(names(container)).toEqual(onCard);
+	expect(new Set(onCard).size).toBe(2);
+	expect(onCard).not.toContain('none');
 });
