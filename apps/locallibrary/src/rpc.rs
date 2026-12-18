@@ -553,7 +553,7 @@ impl Events {
         if let Some(w) = &s.watcher {
             return w.clone();
         }
-        let w = Arc::new(Mutex::new(VolumeWatcher::new().with_store(store_root)));
+        let w = Arc::new(Mutex::new(crate::plugins::events::volume_watcher().with_store(store_root)));
         s.watcher = Some(w.clone());
         let (events, out, polled) = (self.clone(), out.clone(), w.clone());
         std::thread::spawn(move || events.poll(&polled, &out));

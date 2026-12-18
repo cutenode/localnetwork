@@ -1716,11 +1716,10 @@ fn prop_a_playlist_comes_back_from_a_snapshot_as_it_was(tc: TestCase) {
     wait(&mut app, |a| a.loading.is_none());
 
     command(&mut app, "bring back a playlist");
-    let Some(Modal::Prompt(p)) = &mut app.modal else { panic!("no prompt to name the playlist") };
-    p.text.clear();
-    "Keep".chars().for_each(|c| app.on_key(key_event(&c.to_string())));
-    app.on_key(key_event("<enter>"));
     wait(&mut app, |a| a.job.is_none());
+    let Some(Modal::Pick(p)) = &app.modal else { panic!("nothing to bring back") };
+    assert_eq!(p.items.iter().map(|i| i.label.as_str()).collect::<Vec<_>>(), ["Keep"]);
+    app.on_key(key_event("<enter>"));
     let Some(Modal::Pick(p)) = &app.modal else {
         panic!("no snapshots to pick: {}", super::app::testing::last_message(&app))
     };

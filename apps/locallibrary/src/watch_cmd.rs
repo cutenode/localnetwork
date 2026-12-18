@@ -12,7 +12,7 @@ use console::style;
 use locallibrary::api::{Notice, PluginEvent, WatchAction, WatchOptions, Watched, Watching};
 use locallibrary::plugin::{PluginNotice, keep_suggested};
 use locallibrary::progress::Ctx;
-use locallibrary::watch::{VolumeWatcher, WatchEvent};
+use locallibrary::watch::WatchEvent;
 use locallibrary::{Error, Store};
 use serde_json::json;
 
@@ -100,7 +100,7 @@ pub fn run(args: WatchArgs, store: &Option<PathBuf>, out: Output, ctx: &Ctx<'_>)
     }
     let store_root = store.clone().unwrap_or_else(Store::default_root);
     let options = WatchOptions { pull: args.pull, sync_set: args.sync_group, settle: Duration::from_secs(args.settle) };
-    let mut watching = Watching::new(VolumeWatcher::new(), options);
+    let mut watching = Watching::new(plugins::events::volume_watcher(), options);
     if !out.json && !args.once {
         say!(
             "{}",

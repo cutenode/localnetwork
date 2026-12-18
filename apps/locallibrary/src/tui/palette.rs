@@ -9,13 +9,14 @@
 use std::cmp::Reverse;
 use std::path::PathBuf;
 
+use locallibrary::store::SnapshotInfo;
 use ratatui::crossterm::event::{KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::Position;
 use ratatui::widgets::ListState;
 use uuid::Uuid;
 
 use super::app::{App, View, edit_line, step_list};
-use super::drives::{DriveKey, PackWhat};
+use super::drives::{DriveKey, Held, PackWhat};
 use super::edits::Modal;
 use super::keymap::{self, Act, KEYMAP, Scope, dialogs};
 use super::mytags::TagChoice;
@@ -87,6 +88,9 @@ pub enum Then {
     /// Packing the playlists and folders at `paths` (one per item) marked, else the one chosen,
     /// onto `target` when it's known.
     PackPlaylists { source: PathBuf, target: Option<PathBuf>, paths: Vec<String> },
+    /// Bring back the playlist or folder picked (one of `held` per item) onto the drive at `root`:
+    /// from the snapshot `from`, or the one of `snapshots` (those read, called `name`) picked next.
+    Restore { root: PathBuf, name: String, from: Option<String>, snapshots: Vec<SnapshotInfo>, held: Vec<Held> },
     /// Bring `playlist` back onto the drive at `root` from the snapshot picked (one per item;
     /// `None` for the newest that has it).
     Snapshot { root: PathBuf, playlist: String, snapshots: Vec<Option<String>> },
@@ -563,6 +567,9 @@ impl App {
                     paths.iter().zip(&marked).filter(|(_, m)| **m).map(|(path, _)| path.clone()).collect();
                 let picked = if picked.is_empty() { vec![paths.swap_remove(i)] } else { picked };
                 self.pack_what(source, target, PackWhat::Playlists(picked))
+            }
+            Then::Restore { root, name, from, snapshots, mut held } => {
+                self.pick_snapshot(root, &name, from, &snapshots, held.swap_remove(i))
             }
             Then::Snapshot { root, playlist, mut snapshots } => {
                 self.plan_restore(root, playlist, snapshots.swap_remove(i))

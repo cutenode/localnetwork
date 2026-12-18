@@ -148,38 +148,22 @@ describe('database', () => {
 		]);
 	});
 
-	it("takes every private event's link token out of its row, keeping the rest", async () => {
+	it('keeps no table of events or venue approvals, which are read from their spaces', async () => {
 		db = await openDatabase(':memory:');
-		const record = { name: 'Winter Opening', audience: 'private', createdBy: 'did:plc:host' };
 
-		for (const [rkey, value] of [
-			['3e1', { ...record, linkToken: 'secret' }],
-			['3e2', { ...record, audience: 'public' }]
-		] as const)
-			await db
-				.insertInto('event')
-				.values({
-					uri: `ats://party/${rkey}`,
-					spaceUri: 'ats://party',
-					rkey,
-					venueSpace: null,
-					startsAt: null,
-					status: 'scheduled',
-					audience: value.audience,
-					publishedAt: null,
-					record: JSON.stringify(value),
-					cid: 'bafya',
-					updatedAt: 'now'
-				})
-				.execute();
+		const kept = async () =>
+			(await sql<{ name: string }>`SELECT name FROM sqlite_master WHERE type = 'table'`.execute(db!)).rows
+				.map(({ name }) => name)
+				.filter((name) => name === 'event' || name === 'venue_approval')
+				.toSorted();
 
-		await migrations['032_event_without_link_token'].up(db);
+		expect(await kept()).toEqual([]);
 
-		const rows = await db.selectFrom('event').select(['rkey', 'record']).orderBy('rkey').execute();
-		expect(rows.map(({ rkey, record: json }) => [rkey, JSON.parse(json)])).toEqual([
-			['3e1', record],
-			['3e2', { ...record, audience: 'public' }]
-		]);
+		// Put them back as 021 made them, and run 033 on its own.
+		await migrations['021_events'].up(db);
+		expect(await kept()).toEqual(['event', 'venue_approval']);
+		await migrations['033_no_events'].up(db);
+		expect(await kept()).toEqual([]);
 	});
 
 	it("drops the performer table's slug and keeps its rows", async () => {

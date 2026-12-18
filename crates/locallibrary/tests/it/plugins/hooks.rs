@@ -55,7 +55,7 @@ fn an_operations_edits_need_their_capabilities() {
     let unbacked = json!({ "op": "delete_unbacked", "tracks": { "ids": [1] } });
     assert_eq!(
         given(unbacked).unwrap_err(),
-        "the Echo plugin failed: its edit 0 needs the library:delete-unbacked capability, which it doesn't have"
+        "the Echo plugin failed: its edit 0 needs the library:delete-without-undo-copy capability, which it doesn't have"
     );
     let e = given(json!({ "op": "explode" })).unwrap_err();
     assert!(e.starts_with("the Echo plugin failed: its edit 0 isn't one: "), "{e}");

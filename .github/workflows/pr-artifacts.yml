@@ -1,13 +1,14 @@
 name: PR artifacts
 
 # Publishes pages on a pull request's Artifacts tab (.github/actions/pr-artifact), tied to the commit a run tested:
-# "Story screenshots" when CI's stories didn't match their saved screenshots, and "Story redraws" with the stories
-# web-screenshots.yml drew differently from the branch's. tools/pr-artifacts builds them from the run's artifacts.
+# "Story screenshots" when CI's stories didn't match their saved screenshots, "Lighthouse" and "Budgets" with CI's run
+# summaries of those jobs, and "Story redraws" with the stories web-screenshots.yml drew differently from the branch's.
+# tools/pr-artifacts builds them from the run's artifacts.
 #
 # workflow_run runs this file from the default branch with a token that can write the pull request, for a fork's pull
 # request too, which pull_request can't give it. So it checks out only the default branch and never runs a pull
-# request's code: it reads the run's artifacts as data and escapes every name in them. tools/policy/pr_artifacts.rego
-# holds every job that publishes to this.
+# request's code: it reads the run's artifacts as data, escapes every name in them and sanitizes their Markdown.
+# tools/policy/pr_artifacts.rego holds every job that publishes to this.
 on:
   # zizmor: ignore[dangerous-triggers] it checks out only the default branch, as above
   workflow_run:
@@ -65,14 +66,13 @@ jobs:
         if: steps.plan.outputs.pulls != ''
         env:
           ARTIFACTS: ${{ runner.temp }}/artifacts
-          PAGE: ${{ runner.temp }}/page.html
+          PAGES: ${{ runner.temp }}/pages
         run: |
           mkdir -p "$ARTIFACTS"
-          node tools/pr-artifacts/cli.ts page "$ARTIFACTS" "$PAGE"
-      - if: steps.page.outputs.file != ''
+          node tools/pr-artifacts/cli.ts page "$ARTIFACTS" "$PAGES"
+      - if: steps.page.outputs.pages != ''
         uses: ./.github/actions/pr-artifact
         with:
           pulls: ${{ steps.plan.outputs.pulls }}
-          name: ${{ steps.plan.outputs.name }}
-          file: ${{ steps.page.outputs.file }}
+          pages: ${{ steps.page.outputs.pages }}
           sha: ${{ steps.plan.outputs.sha }}
