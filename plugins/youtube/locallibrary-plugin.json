@@ -9,6 +9,14 @@
 		{
 			"capability": "net:www.googleapis.com",
 			"reason": "It sends a set's video, title and tracklist to YouTube's upload API."
+		},
+		{
+			"capability": "exec:ffprobe",
+			"reason": "It reads the recording's length and format with ffprobe."
+		},
+		{
+			"capability": "exec:ffmpeg",
+			"reason": "It makes the set's video from the recording and a picture with ffmpeg."
 		}
 	],
 	"contributes": {

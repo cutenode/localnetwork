@@ -149,9 +149,6 @@ Gaps still open:
 - Plugins from outside locallibrary can't be installed yet. This one runs because it's built in.
 - A schedule runs only while the player, the sidecar or `watch` runs. There's no scheduler of
   its own, and no autostart on Windows.
-- A plugin can't upload a backup: `net/fetch` sends files from the request's scratch folder,
-  which holds 512 MiB at most, and a backup's zip can be bigger (rekordbox's own for 2,050 tracks
-  was 513 MiB).
 - `collection.tracks` had no artist or album, which the music folders are named after. This
   plugin's branch adds them (`artist` and `album`, `None` without one) to the SDK and the host.
 

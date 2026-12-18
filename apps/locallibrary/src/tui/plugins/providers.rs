@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use indexmap::IndexMap;
 use locallibrary::Store;
 use locallibrary::plugin::{
-    AUTO_PICK, Offer, Pick, PlanProvided, Plugins, Provide, Provided, auto_pick, plan_provided, set_auto_pick,
+    Offer, Pick, PlanProvided, Plugins, Provide, Provided, auto_pick, plan_provided, set_auto_pick,
 };
 use locallibrary::query::TrackSelector;
 use loclib_plugin::ProviderKind;
@@ -65,10 +65,11 @@ impl App {
     /// above is picked for the user with (`plugin providers --auto-pick`).
     pub(in crate::tui) fn provider_settings(&mut self) {
         let store = Store::open(&self.store_root).ok();
-        let description = format!("Pick a candidate alone scoring this or more, 0 to 1 (empty for {AUTO_PICK})");
+        let description = "Pick a candidate alone scoring this or more, 0 to 1 (empty: none)";
         let field = json!({ "type": "number", "minimum": 0, "description": description });
         let schema = json!({ "type": "object", "properties": { AUTO_PICK_FIELD: field } });
-        let filled = Map::from_iter([(AUTO_PICK_FIELD.to_string(), Value::from(auto_pick(store.as_ref())))]);
+        // None set: the field starts empty, as saving it empty leaves it.
+        let filled = Map::from_iter(auto_pick(store.as_ref()).map(|s| (AUTO_PICK_FIELD.to_string(), Value::from(s))));
         let form = Form::with("Provider settings".into(), Some(schema), &filled, For::ProviderSettings);
         self.modal = Some(Modal::Form(form));
     }
@@ -80,7 +81,7 @@ impl App {
         let score = given[AUTO_PICK_FIELD].as_f64();
         self.task("Saving settings".into(), move |_| {
             let store = Store::open_or_init(&store_root)?;
-            let said = match score.unwrap_or(AUTO_PICK) == auto_pick(Some(&store)) {
+            let said = match score == auto_pick(Some(&store)) {
                 true => "nothing changed",
                 false => {
                     set_auto_pick(&store, score)?;

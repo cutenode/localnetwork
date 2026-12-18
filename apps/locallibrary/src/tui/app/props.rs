@@ -2222,15 +2222,12 @@ fn prop_the_store_shows_in_the_drives_and_snapshots_views(tc: TestCase) {
     let row = tc.draw(gs::integers::<usize>().max_value(want - 1));
     app.history_state.select(Some(row));
     app.on_key(key_of(KeyCode::Enter, false));
-    match &app.modal {
-        Some(Modal::Prompt(p)) => assert!(
-            p.label.starts_with("Bring back from ") && p.label.ends_with(" the playlist or folder"),
-            "{}",
-            p.label
-        ),
-        _ => panic!("no prompt: {}", last_message(&app)),
-    }
-    app.modal = None;
+    // What the snapshot holds is read: the fixture's hold no playlists.
+    assert_eq!(app.job.as_ref().map(|j| j.label.as_str()), Some("Reading the snapshots"));
+    wait(&mut app, |a| a.job.is_none());
+    let said = last_message(&app);
+    assert!(said.starts_with("nothing to bring back from ") && said.ends_with(": no playlists"), "{said}");
+    app.toast = None;
 
     // The drive list, with nothing open.
     let info = app.drives[0].clone();

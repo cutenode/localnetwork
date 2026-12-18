@@ -31,6 +31,13 @@ fn env() -> (Env, PathBuf) {
     (env, usb)
 }
 
+/// [`env`], a candidate alone scoring 0.9 or more chosen for you (none is by default).
+fn picking() -> (Env, PathBuf) {
+    let (env, usb) = env();
+    env.ok(&["--yes", "plugin", "providers", "--auto-pick", "0.9"]);
+    (env, usb)
+}
+
 /// The echo plugin's providers answer `answer`.
 fn answer(env: &Env, answer: Value) {
     env.ok(&["--yes", "plugin", "settings", "echo", "answer", &answer.to_string()]);
@@ -54,7 +61,7 @@ fn years(usb: &Path) -> Vec<(u32, u16)> {
 /// candidate numbered N, or none with `null`.
 #[test]
 fn track_fetch_picks_the_sure_one_and_asks_about_the_rest() {
-    let (env, usb) = env();
+    let (env, usb) = picking();
     let ids: Vec<u32> = years(&usb).iter().map(|(id, _)| *id).collect();
     answer(&env, json!({ "each": [year(0.95, 1999), year(0.2, 1950)], "warnings": ["one not found"] }));
     let r = env.run(&["--yes", "track", "fetch", "USB", "--from", "echo"]);
@@ -96,7 +103,7 @@ fn track_fetch_picks_the_sure_one_and_asks_about_the_rest() {
 /// only that plugin's providers, or that one, and names the others when it's none of them.
 #[test]
 fn track_fetch_in_json_from_one_provider() {
-    let (env, usb) = env();
+    let (env, usb) = picking();
     let ids: Vec<u32> = years(&usb).iter().map(|(id, _)| *id).collect();
     answer(&env, json!({ "each": [year(1.0, 1984)] }));
     let dry = env.json(&["track", "fetch", "USB", "--from", "echo.found", "--dry-run"]);
@@ -120,7 +127,7 @@ fn track_fetch_in_json_from_one_provider() {
 /// left alone without `--replace`.
 #[test]
 fn art_fetch_sets_the_cover_found() {
-    let (env, _usb) = env();
+    let (env, _usb) = picking();
     let cover = json!({ "score": 1, "source": "Covers", "label": "front", "artwork": { "blob": "a.jpg" } });
     answer(&env, json!({ "blobs": { "a.jpg": jpeg(64) }, "each": [cover] }));
     let out = env.ok(&["--yes", "art", "fetch", "USB", "--from", "echo", "--replace"]);
@@ -137,7 +144,7 @@ fn art_fetch_sets_the_cover_found() {
 /// left alone, there's nothing to change.
 #[hegel::test(test_cases = 6)]
 fn prop_art_fetch_sets_a_cover_only_where_its_asked(tc: TestCase) {
-    let (env, _usb) = env();
+    let (env, _usb) = picking();
     let found = tc.draw(gs::booleans());
     let each = match found {
         true => json!([{ "score": 1, "source": "Covers", "label": "front", "artwork": { "blob": "a.jpg" } }]),
@@ -182,7 +189,7 @@ fn tracks(usb: &Path) -> Vec<locallibrary::Track> {
 /// it while another gets the cover found, and only that one is asked about.
 #[test]
 fn art_fetch_leaves_a_track_with_cover_art_alone() {
-    let (env, usb) = env();
+    let (env, usb) = picking();
     let art = || tracks(&usb).into_iter().map(|t| t.artwork_path).collect::<Vec<_>>();
     assert_eq!(art(), [None, None]);
     let first = tracks(&usb)[0].id.to_string();
@@ -205,7 +212,7 @@ fn art_fetch_leaves_a_track_with_cover_art_alone() {
 /// missing: one with every tag is left alone (and not asked about) while another is filled in.
 #[test]
 fn track_fetch_leaves_a_track_with_every_tag_alone() {
-    let (env, usb) = env();
+    let (env, usb) = picking();
     let tags = |title: &str, year: u16| {
         let metadata = json!({
             "title": title, "artist": "Artist", "album": "Album", "year": year, "genre": "Genre", "label": "Label",
@@ -251,7 +258,13 @@ fn plugin_providers_shows_and_sets_the_auto_pick() {
     ] {
         assert!(out.contains(line), "{line}: {out}");
     }
-    assert!(out.contains("a candidate alone scoring 0.9 or more is chosen for you"), "{out}");
+    assert!(out.contains("no candidate is chosen for you: you pick each one"), "{out}");
+    assert_eq!(env.json(&["plugin", "providers"])["auto_pick"], Value::Null);
+    // However sure a lone candidate is, it isn't chosen for you: nothing's written unseen.
+    answer(&env, json!({ "each": [year(1.0, 2003)] }));
+    let r = env.run(&["--yes", "track", "fetch", "USB", "--from", "echo", "--replace"]);
+    assert!(r.err.contains("--choose"), "it asks rather than choosing: {}", r.err);
+    assert!(years(&usb).iter().all(|(_, y)| *y != 2003), "{:?}", years(&usb));
     let err = env.fails(3, &["plugin", "providers", "--auto-pick", "0.5"]);
     assert!(err.contains("not confirmed"), "{err}");
     let out = env.ok(&["--yes", "plugin", "providers", "--auto-pick", "0.5"]);
@@ -262,7 +275,7 @@ fn plugin_providers_shows_and_sets_the_auto_pick() {
     env.ok(&["--yes", "track", "fetch", "USB", "--from", "echo", "--replace"]);
     assert!(years(&usb).iter().all(|(_, y)| *y == 2001));
     env.ok(&["--yes", "plugin", "providers", "--reset"]);
-    assert_eq!(env.json(&["plugin", "providers"])["auto_pick"], json!(0.9));
+    assert_eq!(env.json(&["plugin", "providers"])["auto_pick"], Value::Null);
     let err = env.fails(1, &["--yes", "plugin", "providers", "--auto-pick=-1"]);
     assert!(err.contains("a score is 0 to 1 (more than 1: never), not -1"), "{err}");
     env.fails(2, &["plugin", "providers", "--auto-pick", "0.5", "--reset"]);
@@ -279,8 +292,8 @@ fn plugin_providers_shows_and_sets_the_auto_pick() {
     }
 }
 
-/// Whatever candidates the provider finds for each track (none to three, the best alone scoring
-/// the auto-pick or not), answered any way with `--choose` or not: each track gets the year of the
+/// With an auto-pick set, whatever candidates the provider finds for each track (none to three,
+/// the best alone scoring the auto-pick or not), answered any way with `--choose` or not: each track gets the year of the
 /// candidate numbered as answered, best first, or keeps its own with `null`, and one not answered
 /// gets the candidate picked for it. Before anything changes, an answer for a track nothing was
 /// found for is refused, then one that isn't a number of the track's, then the tracks left with
@@ -288,6 +301,8 @@ fn plugin_providers_shows_and_sets_the_auto_pick() {
 #[hegel::test(test_cases = 8)]
 fn prop_any_answers_fill_in_the_candidates_numbered(tc: TestCase) {
     let (env, usb) = env();
+    // Off by default: set here, so a lone candidate this sure is picked.
+    env.ok(&["--yes", "plugin", "providers", "--auto-pick", "0.9"]);
     let before = years(&usb);
     let mut candidates = Vec::new();
     let mut args = vec![
@@ -375,7 +390,7 @@ fn prop_any_answers_fill_in_the_candidates_numbered(tc: TestCase) {
 #[hegel::test(test_cases = 6)]
 fn prop_the_auto_pick_reads_back_as_last_set(tc: TestCase) {
     let (env, _usb) = env();
-    let mut kept = 0.9;
+    let mut kept = None;
     for _ in 0..tc.draw(gs::integers::<usize>().min_value(1).max_value(3)) {
         let score = tc.draw(gs::sampled_from(vec![Some(0.0), Some(0.5), Some(0.75), Some(1.0), Some(-1.0), None]));
         let yes = tc.draw(gs::weighted_booleans(0.8));
@@ -394,17 +409,21 @@ fn prop_the_auto_pick_reads_back_as_last_set(tc: TestCase) {
             (_, false) => assert_eq!(r.code, 3, "{said}"),
             (score, true) => {
                 assert_eq!(r.code, 0, "{said}");
-                kept = score.unwrap_or(0.9);
+                kept = score;
             }
         }
         let shown = env.json(&["plugin", "providers"]);
-        assert_eq!(shown["auto_pick"].as_f64(), Some(kept), "{said}");
+        assert_eq!(shown["auto_pick"].as_f64(), kept, "{said}");
         let text = env.ok(&["plugin", "providers"]);
         for p in shown["providers"].as_array().unwrap() {
             let at = text.find(&format!("{}.{} ", p["plugin"].as_str().unwrap(), p["name"].as_str().unwrap()));
             let line = text[at.unwrap_or_else(|| panic!("{p} isn't in {text}"))..].lines().next().unwrap();
             assert!(line.ends_with(p["title"].as_str().unwrap()), "{line}");
         }
-        assert!(text.ends_with(&format!("a candidate alone scoring {kept} or more is chosen for you\n")), "{text}");
+        let last = match kept {
+            Some(kept) => format!("a candidate alone scoring {kept} or more is chosen for you\n"),
+            None => "no candidate is chosen for you: you pick each one\n".to_string(),
+        };
+        assert!(text.ends_with(&last), "{text}");
     }
 }
