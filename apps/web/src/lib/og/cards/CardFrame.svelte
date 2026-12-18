@@ -12,7 +12,10 @@
 	const markSrc = `data:image/svg+xml;base64,${btoa(mark)}`;
 </script>
 
-<div style="display: flex; flex-direction: column; position: relative; width: {CARD.width}px; height: {CARD.height}px; padding: 64px 72px 44px; background-color: {ink.canvas}; color: {ink.fg}; font-family: {SANS}; overflow: hidden;">
+<!-- No `overflow: hidden`: the card's edges cut it off anyway (the SVG's, or CardPreview's in a browser). Satori turns it
+into a clip and a mask on everything inside, which resvg draws as card-sized layers, and a card over a photo took 700
+ms to draw at 2400 px with it and 400 ms without. -->
+<div style="display: flex; flex-direction: column; position: relative; width: {CARD.width}px; height: {CARD.height}px; padding: 64px 72px 44px; background-color: {ink.canvas}; color: {ink.fg}; font-family: {SANS};">
 	{#if background}{@render background()}{/if}
 	<!-- Positioned, so a browser paints them over the background as Satori does, in the order they're written. -->
 	<div style="display: flex; flex-direction: column; flex-grow: 1; min-height: 0; position: relative;">{@render children()}</div>

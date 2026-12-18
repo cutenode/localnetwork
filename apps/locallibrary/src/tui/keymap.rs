@@ -819,7 +819,7 @@ pub static KEYMAP: &[Binding] = &[
     tip(S::Drives, "", A::Refresh, 4),
     tip(S::Drives, "", A::Focus(false), 3),
     note(S::Snapshots, "", "every library in the store, its snapshots newest first (locallibrary pull adds one)", G::Snapshots),
-    note(S::Snapshots, "enter", "bring back a playlist from the selected snapshot onto the drive open in the library", G::Snapshots),
+    note(S::Snapshots, "enter", "list the playlists the selected snapshot holds, to bring one back onto the drive open in the library", G::Snapshots),
     key(S::Snapshots, &[K::Ch('e')], "e", A::PaneActions, "", "actions for the selected snapshot", G::Snapshots),
     tip(S::Snapshots, "", A::Activate, 9).label("bring back"),
     tip(S::Snapshots, "", A::PaneActions, 8),

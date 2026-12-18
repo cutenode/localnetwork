@@ -6,6 +6,7 @@ import type { MixReport } from '#lib/mix/report.ts';
 import { sampleReport } from '#lib/mix/sample.ts';
 import ArtistCard from '#lib/og/cards/ArtistCard.svelte';
 import { COLLECTION } from '#lib/nsid.ts';
+import { CARD, SERVED } from '#lib/og/style.ts';
 import { silentLogger } from '#lib/server/logger.ts';
 import { HappyViewError } from '#lib/server/happyview/client.ts';
 import { MAX_CARD_BYTES, renderCard } from '#lib/server/og/render.ts';
@@ -105,13 +106,18 @@ describe('link-preview cards', () => {
 		}
 	};
 
-	/** The card a route answered with, checked to be a 1200×630 PNG small enough for every app's preview. */
+	/**
+	 * The card a route answered with, checked to be a PNG at its served size (or half that, when too heavy) small enough
+	 * for every app's preview.
+	 */
 	const card = async (outcome: Outcome) => {
 		if (!(outcome instanceof Response)) throw new Error(`expected a card, got ${outcome.status}`);
 		const png = new Uint8Array(await outcome.arrayBuffer());
+		const { type, width, height } = imageSize(png);
 
 		expect(outcome.headers.get('content-type')).toBe('image/png');
-		expect(imageSize(png)).toMatchObject({ type: 'png', width: 1200, height: 630 });
+		expect(type).toBe('png');
+		expect([SERVED, CARD]).toContainEqual({ width, height });
 		expect(png.byteLength).toBeLessThanOrEqual(MAX_CARD_BYTES);
 
 		return outcome.headers.get('cache-control');
@@ -158,6 +164,20 @@ describe('link-preview cards', () => {
 			});
 
 			expect(await card(await get(djCard, params((await t.profiles.get(DJ))!.cid)))).toBe(IMMUTABLE);
+		});
+
+		it("is drawn without their picture when it doesn't load, and kept only ten minutes", async () => {
+			// A tagline no other test gives them, so no card at this CID is kept from another test.
+			await t.profiles.save(await t.viewer(DJ), {
+				basics: profile.record.basics,
+				performer: { ...profile.record.performer, tagline: 'Picture missing' },
+				avatar: 'keep',
+				swap: profile.cid
+			});
+			const current = (await t.profiles.get(DJ))!;
+			t.net.blobs.delete(current.record.basics.avatar?.ref.$link ?? '');
+
+			expect(await card(await get(djCard, params(current.cid)))).toBe('public, max-age=600');
 		});
 
 		it('is a 404 for a profile without the performer section, or none', async () => {
@@ -212,7 +232,15 @@ describe('link-preview cards', () => {
 			const kit = await f.publish(DJ, { photos: [{ image, alt: 'Neon Tide behind the decks' }] });
 			const params = (cid: string) => ({ rkey: kit.rkey, cid });
 
-			expect(await card(await get(pressKitCard, params(kit.cid)))).toBe(IMMUTABLE);
+			const answer = await get(pressKitCard, params(kit.cid));
+
+			if (!(answer instanceof Response)) throw new Error(`expected a card, got ${answer.status}`);
+			// Its top-left pixel is the photo's gray (#5a5a70) under the lightest of its shade, not the card's near-black.
+			const corner = sharp(await answer.clone().arrayBuffer()).extract({ left: 0, top: 0, width: 1, height: 1 });
+			const [red] = await corner.raw().toBuffer();
+
+			expect(await card(answer)).toBe(IMMUTABLE);
+			expect(red).toBeGreaterThan(64);
 			expect(await get(pressKitCard, params(profile.cid))).toMatchObject({
 				status: 302,
 				location: `/og/press-kit/${kit.rkey}/${kit.cid}.png`
