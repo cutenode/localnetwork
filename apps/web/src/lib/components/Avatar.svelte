@@ -4,7 +4,8 @@
 	/**
 	 * An account's or page's photo, or its monogram when there isn't one. Sizes match Monogram's. `2xl` heads a
 	 * profile or party page, as tall as the name, tagline and handle beside it. `transition` is its view-transition-name,
-	 * when the same photo shows on the page a link leads to (morphName).
+	 * when the same photo shows on the page a link leads to (morphName). Its class, `photo-<size>`, lets layout.css turn
+	 * the corners from one size's to the other's.
 	 */
 	let {
 		src = null,
@@ -17,7 +18,7 @@
 </script>
 
 {#if src}
-	<img {src} alt="" loading="lazy" class="{sizes[size]} shrink-0 bg-well object-cover" style:view-transition-name={transition} />
+	<img {src} alt="" loading="lazy" class="{sizes[size]} shrink-0 bg-well object-cover" style:view-transition-name={transition} style:view-transition-class={transition && `photo-${size}`} />
 {:else}
 	<Monogram {name} {size} {transition} />
 {/if}

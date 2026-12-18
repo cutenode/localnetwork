@@ -58,16 +58,38 @@ afterEach(async () => {
 });
 
 describe('transitionPages', () => {
-	it('fades one page into the next while the header holds still', async () => {
+	it('fades the old page out, then raises the new one in, while the header holds still', async () => {
 		await navigate('/djs', '/about');
 		document.querySelector('h1')!.textContent = 'How it works';
 		finish();
 		await nextFrames();
 
-		expect(parts('page')).toMatchObject({ old: { duration: 150 }, new: { duration: 260, delay: 130 } });
+		expect(parts('page')).toMatchObject({ old: { duration: 120 }, new: { duration: 360, delay: 150 } });
 		expect(parts('site-header')).toMatchObject({ old: { duration: 0 }, new: { duration: 0 } });
 		// The rest cross-fades: the mode sweep's still root (theme.css) is its own.
-		expect(parts('root')).toMatchObject({ old: { duration: 400 }, new: { duration: 400 } });
+		expect(parts('root')).toMatchObject({ old: { duration: 120 }, new: { duration: 300, delay: 150 } });
+	});
+
+	it('opens only the card for the page it leads to, and the rest of its list leaves with the page', async () => {
+		document.querySelector('main')!.innerHTML = ['/@halflight.test', '/@glasshouse.test']
+			.map(
+				(href, index) =>
+					`<article data-morph="${href}" style="view-transition-name: card-${index}; view-transition-class: card"></article>`
+			)
+			.join('');
+
+		await navigate('/djs', '/@halflight.test');
+		finish();
+		await nextFrames();
+
+		// Its box grows on the glide while its contents trade places.
+		expect(parts('card-0')).toMatchObject({
+			group: { duration: 480 },
+			'image-pair': { duration: 480 },
+			old: { duration: 60 },
+			new: { duration: 240, delay: 120 }
+		});
+		expect(parts('card-1')).toEqual({});
 	});
 
 	it('names nothing between transitions, so the page draws as if it had no names', () => {

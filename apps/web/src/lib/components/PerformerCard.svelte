@@ -11,13 +11,13 @@
 	const genres = $derived(performer.genres.slice(0, 3));
 </script>
 
-<!-- The name's link stretches over the card; `children` sits above it so its own links still work. -->
-<article class="card relative flex h-full flex-col gap-3 p-5 transition-colors outline-accent outline-offset-2 hover:border-line-strong has-[a:focus-visible]:outline-2">
+<!-- The name's link stretches over the card; `children` sits above it so its own links still work. The card opens into the
+profile's header, and its photo and name grow into the header's (morphName, named the same there). -->
+<article class="card relative flex h-full flex-col gap-3 p-5 transition-colors outline-accent outline-offset-2 hover:border-line-strong has-[a:focus-visible]:outline-2" data-morph={performer.href} style:view-transition-name={morphName('card', performer.uri)} style:view-transition-class="card">
 	<div class="flex items-center gap-3">
-		<!-- The photo and name grow into the profile's (morphName, named the same there). -->
 		<Avatar src={performer.avatarUrl} name={performer.name} size="lg" transition={morphName('photo', performer.uri)} />
 		<div class="min-w-0 flex-1">
-			<h3 class="line-clamp-2 text-emphasis break-words" style:view-transition-name={morphName('name', performer.uri)} style:view-transition-class="text">
+			<h3 class="line-clamp-2 w-fit text-emphasis break-words" style:view-transition-name={morphName('name', performer.uri)} style:view-transition-class="text">
 				<a href={performer.href} class="text-fg no-underline after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none">{performer.name}</a>
 			</h3>
 			<p class="text-label text-muted">{[performer.kind, performer.place].filter(Boolean).join(' · ')}</p>

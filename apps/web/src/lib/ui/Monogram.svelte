@@ -13,4 +13,4 @@
 	const tile = $derived(monogramSwatch(name));
 </script>
 
-<span aria-hidden="true" class={['grid shrink-0 place-items-center font-bold', sizes[size]]} style:background-color={tile.background} style:color={tile.ink} style:view-transition-name={transition}>{initials(name)}</span>
+<span aria-hidden="true" class={['grid shrink-0 place-items-center font-bold', sizes[size]]} style:background-color={tile.background} style:color={tile.ink} style:view-transition-name={transition} style:view-transition-class={transition && `photo-${size}`}>{initials(name)}</span>

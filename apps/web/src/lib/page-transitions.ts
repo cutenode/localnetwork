@@ -10,20 +10,34 @@ export const morphName = (part: string, key: string) =>
 	`${part}-${key.replace(/[^a-zA-Z0-9-]/g, (char) => `_${char.charCodeAt(0).toString(16)}_`)}`;
 
 /**
+ * Marks the cards (`data-morph`, the page each opens) for the pages at either end of a navigation, so only the card
+ * being opened or closed morphs and the rest of its list leaves with the page (layout.css).
+ */
+function markMorphs(ends: (string | undefined)[]) {
+	for (const card of document.querySelectorAll<HTMLElement>('[data-morph]')) {
+		card.toggleAttribute('data-morphing', ends.includes(card.dataset.morph));
+	}
+}
+
+/**
  * The root layout's onNavigate: the browser snapshots the old page, SvelteKit draws the new one, and layout.css fades
  * one into the other while elements named on both (morphName) glide into place. A change on the same page (a filter's
  * query, a hash) swaps in place, as does every navigation under reduced motion or in a browser without view
  * transitions.
  */
 export function transitionPages(navigation: OnNavigate) {
-	const samePage = navigation.from?.url.pathname === navigation.to?.url.pathname;
+	const ends = [navigation.from?.url.pathname, navigation.to?.url.pathname];
+	const samePage = ends[0] === ends[1];
 
 	if (samePage || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+	markMorphs(ends);
 
 	return new Promise<void>((resolve) => {
 		document.startViewTransition(async () => {
 			resolve();
 			await navigation.complete;
+			markMorphs(ends);
 		});
 	});
 }

@@ -347,7 +347,7 @@ it("says why following didn't work", async () => {
 		.toHaveTextContent("Following isn't available right now. Try again in a minute.");
 });
 
-it("names its photo and name as a DJ's card does, so the card grows into the page", async () => {
+it("names its header, photo and name as a DJ's card does, so the card opens into the page", async () => {
 	const photo = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>';
 	const profile = { ...view({}), avatarUrl: photo };
 
@@ -372,11 +372,18 @@ it("names its photo and name as a DJ's card does, so the card grows into the pag
 	});
 
 	const onCard = names(card.container);
+	const box = getComputedStyle(card.container.querySelector('article')!).viewTransitionName;
 
 	await card.unmount();
 	const { container } = await open(profile);
 
+	const header = [...container.querySelectorAll('div')].find(
+		(element) => getComputedStyle(element).viewTransitionName === box
+	);
+
 	expect(names(container)).toEqual(onCard);
-	expect(new Set(onCard).size).toBe(2);
-	expect(onCard).not.toContain('none');
+	expect(new Set([...onCard, box]).size).toBe(3);
+	expect([...onCard, box]).not.toContain('none');
+	// The box the card opens into is the header with the name in it.
+	expect(header?.contains(container.querySelector('h1'))).toBe(true);
 });
