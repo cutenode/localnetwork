@@ -1126,7 +1126,8 @@ fn prop_a_kind_reads_from_its_name_and_nothing_else(tc: TestCase) {
         Err(e) => {
             assert!(named.is_none() && !is_a_name, "{given:?}: {e}");
             assert_eq!(e.code(), "invalid");
-            let says = format!("{given:?} isn't something the personal space keeps (sets, settings, history)");
+            let kinds: Vec<&str> = Kind::ALL.iter().map(|k| k.name()).collect();
+            let says = format!("{given:?} isn't something the personal space keeps ({})", kinds.join(", "));
             assert!(e.to_string().contains(&says), "{e}");
         }
     }
@@ -1534,7 +1535,12 @@ fn prop_two_computers_keep_one_personal_space(tc: TestCase) {
                 keys.push("3kaaaaaaaaaaa".into());
                 let key: String = tc.draw(gs::sampled_from(keys));
                 let mut record = json!({ "$type": kind.collection() });
-                match tc.draw(gs::sampled_from(vec!["not json", "not one", "nothing"])) {
+                // Prep's content is any JSON, so only text that isn't JSON, or none, is one it can't read.
+                let ways = match kind {
+                    Kind::Prep => vec!["not json", "nothing"],
+                    _ => vec!["not json", "not one", "nothing"],
+                };
+                match tc.draw(gs::sampled_from(ways)) {
                     "not json" => record[kind.field()] = "not json".into(),
                     "not one" => record[kind.field()] = "[1]".into(),
                     _ => {}
