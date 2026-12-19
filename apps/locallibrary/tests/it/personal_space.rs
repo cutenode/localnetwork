@@ -166,3 +166,107 @@ fn a_set_is_shared_with_managers_and_taken_back() {
     assert!(out.contains("is no longer shared with your managers"), "{out}");
     assert!(pds.space_records(backstage, DID, "computer.localnetwork.dj.setDraft").is_empty());
 }
+
+/// For any run of `personal-space on` and `off` (all of it or some kinds), edits of a set, sharing
+/// it with managers and taking it back, and `sync` (keeping either side, or neither), each on
+/// either of two computers: after each, `status` says what was turned on and off; each share says
+/// what it did; a sync while it's off moves nothing; and one that meets a change both sides made
+/// exits 1 naming it, until a sync keeps one side. Printed for people or as `--json`, each says
+/// the same.
+#[hegel::test(test_cases = 8)]
+fn prop_the_personal_space_commands_say_what_they_did(tc: hegel::TestCase) {
+    use std::collections::BTreeSet;
+
+    use hegel::generators as gs;
+    let pds = MockPds::start();
+    pds.set_account(DID, "dj.example.com");
+    pds.set_flags(&[(FLAG, true, 0)], &[]);
+    let envs = [Env::new().with_directory(&pds.url), Env::new().with_directory(&pds.url)];
+    let mut model = [(false, BTreeSet::<&str>::new()), (false, BTreeSet::new())];
+    for env in &envs {
+        sign_in(&env.store, &pds.url, &PUBLISHING, json!({}));
+    }
+    let backstage = "at:space/did:plc:root/computer.localnetwork.space.backstage/3kproject";
+    pds.put_space_record(backstage, "did:plc:root", "computer.localnetwork.dj.setDraft", "x", None);
+    envs[0].ok(&["--yes", "sets", "new", "--title", "Friday", "--date", "2026-10-03", "--notes", "first"]);
+    let kinds = vec!["sets", "settings", "history", "playlists", "prep"];
+    let steps: usize = tc.draw(gs::integers::<usize>().min_value(1).max_value(6));
+    for _ in 0..steps {
+        let who: usize = tc.draw(gs::sampled_from(vec![0usize, 1]));
+        let (env, (on, off)) = (&envs[who], &mut model[who]);
+        let json_out: bool = tc.draw(gs::booleans());
+        match tc.draw(gs::sampled_from(vec!["on", "off", "edit", "share", "sync", "sync"])) {
+            turn @ ("on" | "off") => {
+                let named: Vec<&str> = tc.draw(gs::subsequences(kinds.clone()));
+                env.ok(&[&["personal-space", turn], &named[..]].concat());
+                match (named.is_empty(), turn == "on") {
+                    (true, to) => *on = to,
+                    (false, true) => {
+                        *on = true;
+                        for k in &named {
+                            off.remove(k);
+                        }
+                    }
+                    (false, false) => off.extend(named),
+                }
+            }
+            "share" => {
+                let stop: bool = tc.draw(gs::booleans());
+                let project = "at://did:plc:root/computer.localnetwork.project/3kproject";
+                let mut args = vec!["sets", "share", "last", "--project", project];
+                if stop {
+                    args.push("--stop");
+                }
+                if env.run(&["sets", "show", "last"]).code == 0 {
+                    let said = if stop { "is no longer shared with your managers" } else { "Shared set " };
+                    let out = env.ok(&args);
+                    assert!(out.contains(said), "{out}");
+                }
+            }
+            "edit" => {
+                let notes: &str = tc.draw(gs::sampled_from(vec!["first", "warm-up", "closing"]));
+                if env.run(&["sets", "show", "last"]).code == 0 {
+                    env.ok(&["--yes", "sets", "edit", "last", "--notes", notes]);
+                }
+            }
+            _ => {
+                let keep: Option<&str> = tc.draw(gs::optional(gs::sampled_from(vec!["here", "personal-space"])));
+                let mut args = vec!["personal-space", "sync"];
+                if let Some(keep) = keep {
+                    args.extend(["--keep", keep]);
+                }
+                let r = env.run(&[&["--json"][..], &args].concat());
+                let v: serde_json::Value = serde_json::from_str(&r.out).unwrap_or_else(|e| panic!("{e}: {}", r.out));
+                let conflicts = v["conflicts"].as_array().map_or(0, Vec::len);
+                assert_eq!(r.code, i32::from(conflicts > 0), "{v}");
+                assert_eq!(conflicts > 0, v["outcome"] == "conflict", "{v}");
+                if !*on {
+                    assert_eq!(v["outcome"], "nothing_to_do", "{v}");
+                    assert_eq!(v["skipped"], "off", "{v}");
+                }
+                if keep.is_some() {
+                    assert_eq!(conflicts, 0, "a side was kept: {v}");
+                }
+                if !json_out && conflicts == 0 {
+                    let out = env.ok(&args);
+                    let said = if *on { "Up to date" } else { "The personal space is off." };
+                    assert!(out.contains(said), "a second sync moves nothing: {out}");
+                }
+            }
+        }
+        // Whatever it did, `status` says what was turned on and off.
+        let (env, (on, off)) = (&envs[who], &model[who]);
+        if json_out {
+            let v = env.json(&["personal-space"]);
+            let said: BTreeSet<&str> = v["off"].as_array().unwrap().iter().map(|k| k.as_str().unwrap()).collect();
+            assert_eq!((&v["available"], &v["on"], &said), (&json!(true), &json!(*on), off), "{v}");
+        } else {
+            let out = env.ok(&["personal-space", "status"]);
+            assert_eq!(out.contains("Off. `locallibrary personal-space on`"), !*on, "{out}");
+            for k in &kinds {
+                let state = if off.contains(k) { "this computer only" } else { "kept there" };
+                assert_eq!(out.contains(&format!("{k:<10} {state}")), *on, "{k}: {out}");
+            }
+        }
+    }
+}

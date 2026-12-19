@@ -491,6 +491,49 @@ fn a_set_shared_with_managers_is_a_copy_in_the_projects_backstage() {
     assert_eq!(err.to_string(), "sharing sets with your managers isn't available yet");
 }
 
+/// For any run of shares and unshares, with notes or none, and the flag on or off: a set shared is
+/// a copy in the project's backstage holding its notes when it has some, taken back it's gone, the
+/// personal space is never touched, and without the flag each is refused with nothing written.
+#[hegel::test(test_cases = 8)]
+fn prop_a_set_is_shared_with_managers_only_as_a_copy_in_the_backstage(tc: TestCase) {
+    let pds = MockPds::start();
+    let (dir, store) = computer(&pds);
+    let notes: &str = tc.draw(gs::sampled_from(vec!["", "  ", "check the second transition"]));
+    let id = new_set(&store, notes);
+    let project = "at://did:plc:root/computer.localnetwork.project/3kproject";
+    let backstage = "at:space/did:plc:root/computer.localnetwork.space.backstage/3kproject";
+    pds.put_space_record(backstage, "did:plc:root", lexicon::SET_DRAFT, "x", None);
+    let steps: Vec<(bool, bool)> =
+        tc.draw(gs::vecs(gs::tuples!(gs::booleans(), gs::booleans())).min_size(1).max_size(4));
+    // Shared once first, so every case sees a copy made.
+    let steps = std::iter::once((true, true)).chain(steps);
+    let mut there = false;
+    for (sharing, on) in steps {
+        flag(dir.path(), on);
+        let done = if sharing { share::share(&store, "last", project) } else { share::unshare(&store, &id, project) };
+        let draft = pds.space_record(backstage, DID, lexicon::SET_DRAFT, &id);
+        if !on {
+            let e = done.unwrap_err();
+            assert_eq!(e.reason(), Some(crate::error::Reason::Unavailable), "{e}");
+            assert_eq!(draft.is_some(), there, "nothing written");
+            continue;
+        }
+        let shared = done.unwrap();
+        assert_eq!(
+            (shared.set.as_str(), shared.backstage.as_str(), shared.removed),
+            (id.as_str(), backstage, !sharing)
+        );
+        there = sharing;
+        assert_eq!(draft.is_some(), there);
+        if let Some(draft) = draft {
+            assert_eq!(draft["set"]["$type"], lexicon::SET);
+            let kept = Some(notes).filter(|n| !n.trim().is_empty()).map(Value::from);
+            assert_eq!(draft.get("notes").cloned(), kept, "{draft}");
+        }
+        assert!(pds.space_records(&uri(DID), DID, lexicon::DRAFT).is_empty(), "the personal space isn't touched");
+    }
+}
+
 #[test]
 fn a_kind_turned_off_stays_on_this_computer() {
     let pds = MockPds::start();
