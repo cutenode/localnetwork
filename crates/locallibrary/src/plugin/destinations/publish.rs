@@ -105,7 +105,9 @@ impl Plugins {
     /// `<plugin>.publish.<destination>`) is stale once the set, its recording or the profile's
     /// choices change, and destructive when the destination published the set before, since
     /// publishing replaces the link it gave. A set with as many links as it publishes, none of them
-    /// this destination's, is refused before anything is sent.
+    /// this destination's, is refused before anything is sent. So is every plan of a plugin that
+    /// writes records in the Atmosphere account while publishing isn't
+    /// [`crate::publish::available`], as locallibrary's own publish plans are.
     pub fn publish_plan(
         &self,
         spec: &str,
@@ -115,6 +117,10 @@ impl Plugins {
         ctx: &Ctx<'_>,
     ) -> Result<Planned<SetPublish>> {
         let (slot, destination) = self.destination(spec, DestinationKind::Set)?;
+        #[cfg(feature = "account")]
+        if slot.manifest.capabilities.iter().any(|c| matches!(c, loclib_plugin::Capability::AtmosphereWrite(_))) {
+            crate::publish::available(store.root())?;
+        }
         let book = SetBook::load(store)?;
         let set = book.find(set)?;
         let recording = set.recording.as_ref().map(|r| r.path.clone()).ok_or_else(|| {
@@ -183,6 +189,8 @@ impl Operation for SetPublish {
         let slot = p.slot.upgrade().ok_or_else(|| Error::stale(format!("the {} plugin", p.plugin), "stopped"))?;
         // Again: they may not do any more, and nothing's sent yet.
         slot.check_accounts(store, size(&p.publish.recording)?)?;
+        #[cfg(feature = "account")]
+        super::super::atmosphere::may_write_all(&slot.manifest, store)?;
         // Lent its recording: what it sends of it is the publishing's progress.
         let lent = [p.publish.recording.as_path()];
         let Published { url, name, record, warnings } =

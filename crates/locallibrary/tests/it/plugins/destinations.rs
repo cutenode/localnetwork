@@ -35,7 +35,7 @@ impl Fixture {
     }
 
     /// What the test plugin was asked, in order, as `<method> <what>`: noted before each answer.
-    fn asked(&self) -> Vec<String> {
+    pub(super) fn asked(&self) -> Vec<String> {
         let asked = std::fs::read_to_string(Fixture::kept(&self.store).with_file_name("asked")).unwrap();
         asked.lines().map(String::from).collect()
     }
@@ -251,7 +251,7 @@ fn a_drive_is_repaired_from_a_destination_once_the_store_has_lost_its_copy() {
 
 /// A set with a recording in `dir` and two 5-minute tracks from Paradise, the second published
 /// without naming it.
-fn set(store: &Store, dir: &Path) -> Set {
+pub(super) fn set(store: &Store, dir: &Path) -> Set {
     let recording = dir.join("friday.wav");
     std::fs::write(&recording, b"RIFF").unwrap();
     let track = |title: &str, unnamed| SetEntry {
