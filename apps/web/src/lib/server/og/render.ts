@@ -8,7 +8,7 @@ import type { Component } from 'svelte';
 import { render } from 'svelte/server';
 import { UNDRAWABLE } from '#lib/og/drawable.ts';
 import { CARD, SCALE } from '#lib/og/style.ts';
-import { type Box, CLEAR, type Field, LIFT, type MovingField } from '#lib/og/pixels.ts';
+import { type Box, CLEAR, LIFT, type Lifted, type MovingBackdrop } from '#lib/og/pixels.ts';
 import { baseFonts, cjkFonts, emojiImage } from './fonts';
 
 /** The most a card may weigh: WhatsApp shows no picture over 600 KB. */
@@ -103,19 +103,21 @@ export async function layoutCard<Props extends Record<string, unknown>>(
 
 /**
  * `component` laid out once as a clip draws it (loops.ts): `words`, the SVG of its words, chips and drawings on a clear
- * ground, the boxes its backdrop keeps clear of, and the backdrop itself, which PixelField hands over (LIFT) for the clip
- * to draw a frame at a time. A card without one, or with one that doesn't move, has no clip.
+ * ground, the boxes its backdrop keeps clear of, and the backdrop itself, which PixelField or a press kit hands over
+ * (LIFT) for the clip to draw a frame at a time. A card without one, or with one that doesn't move, has no clip.
  */
 export async function layoutLayers<Props extends Record<string, unknown>>(
 	component: Component<Props>,
 	props: Props
-): Promise<{ words: string; clear: Box[]; field: MovingField }> {
+): Promise<{ words: string; clear: Box[]; field: MovingBackdrop }> {
 	const clear: Box[] = [];
-	const fields: Field[] = [];
-	const lift = (field: Field) => fields.push(field);
+	const fields: Lifted[] = [];
+	const lift = (field: Lifted) => fields.push(field);
 	const { markup, layout } = await layouts(component, props, new Map([[LIFT, lift]]));
 	const words = await layout(markup, (node) => keepsClear(node) && clear.push(node));
 	const [field] = fields;
+
+	if (field && 'svg' in field) return { words, clear, field };
 
 	if (!field?.loop) throw new Error('a card without a moving backdrop has no clip');
 

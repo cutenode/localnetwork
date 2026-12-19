@@ -706,6 +706,16 @@ describe('link-preview cards', () => {
 			).toMatchObject({ type: 'video.other', video: { url: `${SITE}${site}` } });
 		});
 
+		it("is made for a press kit's card, under its DJ's address", async () => {
+			const image = await t.net.client(DJ).uploadBlob(await photo(1200, 630), 'image/jpeg');
+			const kit = await f.publish(DJ, { photos: [{ image, alt: 'Neon Tide behind the decks' }] });
+
+			await get(pressKitCard, { rkey: kit.rkey, cid: kit.cid }, {}, making);
+			await clips.idle();
+
+			expect(loopOf(cardPaths.pressKit(kit))).toMatch(new RegExp(`^/og/dj/${DJ}/loops/[0-9a-f]+\\.mp4$`));
+		});
+
 		it("isn't made while pauseOgClips is on, or for a card whose picture didn't load", async () => {
 			const paused = await retagged('Loop paused');
 			await get(djCard, { did: DJ, cid: paused.cid });
