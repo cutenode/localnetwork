@@ -401,17 +401,24 @@ describe('FakeHappyView', () => {
 		expect((await call(hv, 'mode=stored')).body).toEqual([{ rkey: 'plain', record: '{"value":"plain"}' }]);
 	});
 
-	it('reads nothing for an account backfill when it skips accounts, and notes it on the completed job', async () => {
+	it('refuses a backfill naming accounts when it refuses accounts, reading nothing and starting no job', async () => {
 		const hv = typedFake();
-		hv.skipsAccounts = true;
+		hv.refusesAccounts = true;
 		hv.repo = (did, collection) => [{ did, collection, rkey: 'plain', cid: 'bafy', record: { value: 'plain' } }];
 
-		const body = JSON.stringify({ collection: 'test.fake.typed', dids: ['did:plc:root'] });
-		await hv.fetch('http://happyview.test/admin/backfill', { method: 'POST', body });
+		const backfill = async (body: { collection: string; dids?: string[]; did?: string }) => {
+			const response = await hv.fetch('http://happyview.test/admin/backfill', {
+				method: 'POST',
+				body: JSON.stringify(body)
+			});
 
-		expect(await (await hv.fetch('http://happyview.test/admin/backfill/status')).json()).toEqual([
-			{ id: 'job-0', status: 'completed', note: 'test.fake.typed is backfilled as a whole, not per account.' }
-		]);
+			return { status: response.status, body: await response.json() };
+		};
+
+		const refused = { status: 400, body: { error: 'test.fake.typed is backfilled as a whole, not per account' } };
+		expect(await backfill({ collection: 'test.fake.typed', dids: ['did:plc:root'] })).toEqual(refused);
+		expect(await backfill({ collection: 'test.fake.typed', did: 'did:plc:root' })).toEqual(refused);
+		expect(await (await hv.fetch('http://happyview.test/admin/backfill/status')).json()).toEqual([]);
 		expect((await call(hv, 'mode=stored')).body).toEqual([]);
 	});
 

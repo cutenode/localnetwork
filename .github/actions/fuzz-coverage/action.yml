@@ -4,7 +4,8 @@ description: >-
   fuzz-<target> alias reads), and measures each target's coverage of the code its header names
   (tools/fuzz/targets.ts) against `last` (tools/fuzz/report.ts). Writes coverage.json, coverage.md, drops.md and each
   target's HTML report (html/<target>/) to `out`, and the table to the run's summary. A drop is a
-  warning, never a failure. Needs Node and the root's dependencies.
+  warning; a target below its header's `// floor:` fails, once the table is written. Needs Node and
+  the root's dependencies.
 
 inputs:
   targets:
@@ -50,5 +51,8 @@ runs:
           "$llvm/llvm-cov" export -summary-only "${args[@]}" > "$OUT/exports/$target.json"
           "$llvm/llvm-cov" show -format=html -output-dir="$OUT/html/$target" -ignore-filename-regex='/(\.cargo|rustc|rustlib)/' "${args[@]}"
         done
-        node tools/fuzz/cli.ts report "$OUT/exports" "$LAST" "$OUT"
+        # The summary still gets the table when a target is below its floor.
+        status=0
+        node tools/fuzz/cli.ts report "$OUT/exports" "$LAST" "$OUT" || status=$?
         cat "$OUT/coverage.md" >> "$GITHUB_STEP_SUMMARY"
+        exit "$status"

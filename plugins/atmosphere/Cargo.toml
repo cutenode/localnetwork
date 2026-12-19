@@ -1,0 +1,27 @@
+[package]
+name = "locallibrary-plugin-atmosphere"
+description = "locallibrary's Atmosphere plugin: a set's recording uploaded to the DJ's own account, its tracklist as chapters"
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[package.metadata.localnetwork]
+labels = ["locallibrary: publishing"]
+
+[dependencies]
+chrono.workspace = true
+loclib-plugin.workspace = true
+loclib-progress.workspace = true
+lofty.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+hegeltest.workspace = true
+loclib-plugin = { workspace = true, features = ["test-util"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true

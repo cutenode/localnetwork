@@ -2,7 +2,7 @@
  * Retires Lua on HappyView, once the TypeScript deploy has run on main and a parity run came back clean: deletes the
  * dashboard copies of our old Lua scripts and lexicons that the project shadows, and those in our namespace it no longer
  * has, then deploys the project again with `--prune-plugins`, which uninstalls happyview-lua, and asks HappyView to
- * re-read the root's records of our collections (the hosted instance reads none).
+ * re-read the root's records of our collections (the hosted instance refuses, and the prune goes on).
  * Refuses while HappyView serves any other script in Lua, and without `--accept-gap`, since records that arrive between
  * its two deploys can be lost. `--dry-run` only lists what it would delete.
  *

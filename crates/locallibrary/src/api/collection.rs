@@ -432,6 +432,31 @@ pub fn collection_undo_plan(
     collection_write::undo_plan(store, &db, &key)
 }
 
+/// Plan writing the beat grid `beats` (and the tempo it sets) to the track `track` (by the id the
+/// collection's reader gives it, named `name`) of the collection `req` names: a grid moved by hand
+/// in the player ([`collection_write::analysis_plan`]).
+pub fn collection_grid_plan(
+    req: &CollectionRef,
+    track: u32,
+    name: String,
+    beats: Vec<crate::anlz::Beat>,
+) -> Result<Planned<collection_write::AnalysisPlan>> {
+    let c = open_collection(req)?;
+    let id = c.content_ids.get(&track).cloned().unwrap_or_else(|| track.to_string());
+    let edit = crate::collection_analysis::CollectionAnalysis {
+        analysis: crate::analysis_edit::NewAnalysis { beats: Some(beats), ..Default::default() },
+        ..Default::default()
+    };
+    let t = collection_write::AnalysisTrack::new(id, name, edit);
+    let db = collection_path(req.db.as_deref())?;
+    collection_write::analysis_plan(
+        &db,
+        &masterdb::resolve_key(req.key.as_deref()),
+        "move the beat grid".into(),
+        vec![t],
+    )
+}
+
 /// The cue edits waiting for the collection, held ones too (see [`collection_write::staged`]).
 pub fn collection_staged(store: &Store, req: &CollectionRef) -> Result<Vec<collection_write::Staged>> {
     let (db, _) = collection_target(req)?;

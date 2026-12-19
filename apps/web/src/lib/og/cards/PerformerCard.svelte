@@ -44,13 +44,13 @@
 <CardFrame>
 	<div style="display: flex; align-items: center; flex-grow: 1;">
 		<Artwork src={avatar} {name} size={PICTURE} />
-		<div style="display: flex; flex-direction: column; flex-grow: 1; flex-shrink: 1; min-width: 0; margin-left: {GAP}px;">
-			<div style="display: flex; font-size: 30px; color: {ink.fgMuted};">{[kind, city].filter(Boolean).join(' · ')}</div>
-			<div style="{clamp(2)} margin-top: 12px; {TITLE} font-size: {size}px; line-height: 1.02;">{name}</div>
+		<div style={`display: flex; flex-direction: column; flex-grow: 1; flex-shrink: 1; min-width: 0; margin-left: ${GAP}px;`}>
+			<div style={`display: flex; font-size: 30px; color: ${ink.fgMuted};`}>{[kind, city].filter(Boolean).join(' · ')}</div>
+			<div style={`${clamp(2)} margin-top: 12px; ${TITLE} font-size: ${size}px; line-height: 1.02;`}>{name}</div>
 			{#if tags.length}
 				<div style="display: flex; flex-wrap: wrap; margin-top: 28px;">
 					{#each tags.slice(0, extras ? 3 : 4) as tag (tag)}
-						<span style="margin: 0 10px 10px 0; padding: 6px 16px; border: 2px solid {ink.lineStrong}; border-radius: 9999px; font-size: 22px; color: {ink.fgSoft};">{tag}</span>
+						<span style={`margin: 0 10px 10px 0; padding: 6px 16px; border: 2px solid ${ink.lineStrong}; border-radius: 9999px; font-size: 22px; color: ${ink.fgSoft};`}>{tag}</span>
 					{/each}
 				</div>
 			{/if}
@@ -58,9 +58,9 @@
 	</div>
 	{#if nextGig}
 		<div style="display: flex; align-items: center; margin-top: 24px;">
-			<span style="flex-shrink: 0; font-size: 22px; color: {ink.fgMuted}; text-transform: uppercase; letter-spacing: 0.08em; white-space: nowrap;">Next gig</span>
-			<span style="flex-shrink: 0; margin-left: 20px; {HEADING} font-size: 40px; line-height: 1; white-space: nowrap;">{nextGig.night}</span>
-			<span style="{clamp(1)} flex-shrink: 1; margin-left: 20px; font-size: 28px; color: {ink.fgSoft};">{nextGig.place}</span>
+			<span style={`flex-shrink: 0; font-size: 22px; color: ${ink.fgMuted}; text-transform: uppercase; letter-spacing: 0.08em; white-space: nowrap;`}>Next gig</span>
+			<span style={`flex-shrink: 0; margin-left: 20px; ${HEADING} font-size: 40px; line-height: 1; white-space: nowrap;`}>{nextGig.night}</span>
+			<span style={`${clamp(1)} flex-shrink: 1; margin-left: 20px; font-size: 28px; color: ${ink.fgSoft};`}>{nextGig.place}</span>
 		</div>
 	{/if}
 	{#if waveform}

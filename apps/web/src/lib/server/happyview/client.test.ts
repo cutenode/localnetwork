@@ -197,7 +197,7 @@ describe('HappyViewClient', () => {
 		});
 
 		const dids = Array.from({ length: 1_001 }, (_, i) => `did:plc:account${i}`);
-		const jobs = await client.backfill(COLLECTION.djSet, dids);
+		const jobs = (await client.backfill(COLLECTION.djSet, dids)) ?? [];
 
 		expect(asked.map((chunk) => chunk.length)).toEqual([500, 500, 1]);
 		expect(read).toEqual(dids);
@@ -211,15 +211,26 @@ describe('HappyViewClient', () => {
 		expect(asked).toHaveLength(3);
 	});
 
-	it('says a re-read HappyView completed without reading any account was skipped, and stops waiting for it', async () => {
-		const hv = new FakeHappyView('did:plc:root');
-		hv.repo = () => [];
-		hv.skipsAccounts = true;
-		const client = new HappyViewClient({ url: URL_BASE, apiKey: 'hv_test', fetch: hv.fetch });
+	it('answers null for a re-read of accounts HappyView refuses, since it backfills the collection as a whole', async () => {
+		// The hosted instance's answer since HappyView 3.0.0-beta.43, as production logged it on 2026-12-19.
+		const hosted = serving(
+			{ error: 'computer.localnetwork.listing.profile is backfilled as a whole, not per account' },
+			400
+		);
 
-		const [job] = await client.backfill(COLLECTION.djSet, ['did:plc:dj']);
+		const client = new HappyViewClient({ url: URL_BASE, apiKey: 'hv_test', fetch: hosted.fetch });
+		const dids = Array.from({ length: 501 }, (_, i) => `did:plc:account${i}`);
 
-		expect(await client.awaitBackfill(job, 60_000)).toBe('skipped');
+		expect(await client.backfill(COLLECTION.listingProfile, dids)).toBeNull();
+		// The first refusal answers for the rest, which are of the same collection.
+		expect(hosted.requests).toHaveLength(1);
+	});
+
+	it('still fails a re-read of accounts HappyView refuses for any other reason', async () => {
+		const unindexed = serving({ error: 'computer.localnetwork.listing.profile is not indexed here' }, 400);
+		const client = new HappyViewClient({ url: URL_BASE, apiKey: 'hv_test', fetch: unindexed.fetch });
+
+		await expect(client.backfill(COLLECTION.listingProfile, ['did:plc:root'])).rejects.toMatchObject({ status: 400 });
 	});
 
 	it('saves dashboard scripts as TypeScript, and deletes scripts and lexicons by their escaped id', async () => {

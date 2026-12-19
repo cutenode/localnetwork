@@ -408,6 +408,76 @@ fn write_new(path: &Path, bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 
+/// What `master.db` says a track's analysis files hold: its `AnalysisUpdated`, and each file's
+/// `contentFile` hash. rekordbox analysing the track again changes them, and so does a write of
+/// its files ([`Edit::replace_analysis_file`]), so a plan made on these is written only while they
+/// hold, and a write's are how [`analysis_stamps_at`] tells whether it went in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AnalysisStamp {
+    /// The track's `djmdContent.ID`.
+    pub track_id: String,
+    /// Its `AnalysisUpdated` (rekordbox keeps it as text).
+    pub updated: Option<String>,
+    /// Each of its analysis files (`.DAT`, `.EXT`, `.2EX`), as `master.db` names it, with the
+    /// hash its `contentFile` row lists (`None` without one).
+    pub files: Vec<(String, Option<String>)>,
+}
+
+impl Edit<'_> {
+    /// Track `track_id`'s [`AnalysisStamp`] as the edit has it now.
+    pub fn analysis_stamp(&self, track_id: &str) -> Result<AnalysisStamp> {
+        self.track_uuid(track_id)?;
+        stamp_of(self.conn, track_id)
+    }
+}
+
+/// Tracks `track_ids`' [`AnalysisStamp`]s in the `master.db` at `path` (read as
+/// [`super::super::open`] reads it), writing nothing. A track that isn't there is left out.
+pub fn analysis_stamps_at(path: &Path, key: &str, track_ids: &[&str]) -> Result<Vec<AnalysisStamp>> {
+    let dir = crate::scratch::folder()?;
+    let (db, _) = super::super::open_copy(path, key, &dir, false)?;
+    let mut out = Vec::with_capacity(track_ids.len());
+    for id in track_ids {
+        match stamp_of(&db.conn, id) {
+            Err(Error::NotFound(_)) => {}
+            stamp => out.push(stamp?),
+        }
+    }
+    Ok(out)
+}
+
+fn stamp_of(conn: &Connection, track_id: &str) -> Result<AnalysisStamp> {
+    let sql = "SELECT AnalysisDataPath, CAST(AnalysisUpdated AS TEXT) FROM djmdContent WHERE ID = ?1 \
+               AND IFNULL(rb_local_deleted, 0) = 0";
+    let row: Option<(Option<String>, Option<String>)> = conn
+        .query_row(sql, [track_id], |r| Ok((r.get(0)?, r.get(1)?)))
+        .optional()
+        .map_err(|e| Error::OneLibrary(e.to_string()))?;
+    let Some((dat, updated)) = row else { return Err(Error::NotFound(format!("track {track_id} in master.db"))) };
+    let dat = dat.unwrap_or_default();
+    let stem = dat.len().checked_sub(4).filter(|&i| dat.is_char_boundary(i) && dat[i..].eq_ignore_ascii_case(".DAT"));
+    let mut files = Vec::new();
+    let listed = has_content_file(conn).map_err(|e| Error::OneLibrary(e.to_string()))?;
+    for ext in stem.map_or(&[][..], |_| &EXTENSIONS[..]) {
+        let path = format!("{}.{ext}", &dat[..stem.expect("only with a stem")]);
+        let hash = match listed {
+            true => conn
+                .query_row(
+                    "SELECT Hash FROM contentFile WHERE ContentID = ?1 AND lower(Path) = lower(?2) \
+                     AND IFNULL(rb_local_deleted, 0) = 0",
+                    [track_id, path.as_str()],
+                    |r| r.get::<_, Option<String>>(0),
+                )
+                .optional()
+                .map_err(|e| Error::OneLibrary(e.to_string()))?
+                .flatten(),
+            false => None,
+        };
+        files.push((path, hash));
+    }
+    Ok(AnalysisStamp { track_id: track_id.to_string(), updated, files })
+}
+
 pub(super) fn md5_hex(bytes: &[u8]) -> String {
     Md5::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }

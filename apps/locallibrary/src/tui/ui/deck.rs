@@ -445,6 +445,9 @@ pub(super) fn deck_states(app: &App) -> Vec<Span<'static>> {
     if app.shuffle {
         state(format!("{} on", icons::MIX.get()), on);
     }
+    if app.grid_edit.is_some() {
+        state("editing grid".into(), bold(theme::current().warning));
+    }
     if app.deck.quantize {
         state("quantize".into(), fg(theme::current().warning));
     }

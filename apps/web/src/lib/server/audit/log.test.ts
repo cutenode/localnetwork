@@ -3,6 +3,7 @@ import { XRPCError } from '@atproto/api';
 import { COLLECTION } from '#lib/nsid.ts';
 import { rootSpaces, writtenAs } from '../atproto/spaces';
 import { type Db, openDatabase } from '../db';
+import { migrations } from '../db/migrations';
 import { silentLogger } from '../logger';
 import { FakeNetwork } from '../testing/fakes';
 import { canonicalJson, chainHash, sanitizeDetails } from './chain';
@@ -160,6 +161,31 @@ describe('AuditLog', () => {
 		expect(stored?.actorStatus).toBe('failed');
 		expect(stored?.nextAttemptAt).toBeNull();
 		expect(await log.stats()).toMatchObject({ total: 1, failed: 1, pending: 0 });
+	});
+
+	it('sends a copy the host refused for an alpha space ref once migration 036 puts it back, keeping the chain', async () => {
+		const alphaSpace = writtenAs(space)[1];
+		const refused = new XRPCError(400, 'InvalidRequest', `Invalid space-ref (got "${alphaSpace}") at $.space`);
+		net.failWrites(ROOT, 3, refused);
+
+		const entry = await log.record({ actor: ROOT, action: 'system.space', summary: 'x' }, { awaitDelivery: true });
+
+		for (let i = 0; i < 2; i++) {
+			await db
+				.updateTable('auditEntry')
+				.set({ nextAttemptAt: new Date(0).toISOString() })
+				.execute();
+			await log.processPending();
+		}
+
+		expect(await log.get(entry.id)).toMatchObject({ rootStatus: 'failed', rootAttempts: 3, nextAttemptAt: null });
+		expect(await log.processPending()).toBe(0);
+
+		await migrations['036_audit_space_ref_retry'].up(db);
+
+		expect(await log.processPending()).toBe(1);
+		expect(await log.get(entry.id)).toMatchObject({ rootStatus: 'written', rootError: null, nextAttemptAt: null });
+		expect(await log.verifyChain()).toEqual({ ok: true, checked: 1 });
 	});
 
 	it('treats an already-written copy as success (idempotent redelivery)', async () => {

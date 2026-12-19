@@ -5,7 +5,6 @@
 
 #![cfg(feature = "account")]
 
-mod recordings;
 mod signing_in;
 mod takedown;
 
@@ -47,10 +46,10 @@ const PUBLISHING: &str = "atproto repo:computer.localnetwork.locallibrary.settin
                           rpc:computer.localnetwork.directory.requestIndex?aud=* blob:audio/*";
 
 /// A pretend data server, which Local Network's directory and website are at too for this test,
-/// with publishing and uploads on for everyone.
+/// with publishing on for everyone.
 fn network() -> MockPds {
     let pds = network_with_flags_off();
-    pds.set_flags(&[(keys::ATMOSPHERE_PUBLISHING, true, 0), (keys::ATMOSPHERE_RECORDING_UPLOADS, true, 0)], &[]);
+    pds.set_flags(&[(keys::ATMOSPHERE_PUBLISHING, true, 0)], &[]);
     pds
 }
 
@@ -408,10 +407,10 @@ fn publish_set(set: &str) -> SetPublishRequest {
     SetPublishRequest { set: set.into(), hide: vec![] }
 }
 
-/// With the website saying publishing is off (or saying nothing), every write, an upload's plan and
-/// importing published settings say it isn't available yet, naming the flag, and nothing is written
-/// to the data server. A record's plan is a preview that says so, and asks the directory and the
-/// data server nothing. With it on, it publishes; uploading a recording also waits on its own flag.
+/// With the website saying publishing is off (or saying nothing), every write and importing
+/// published settings say it isn't available yet, naming the flag, and nothing is written to the
+/// data server. A record's plan is a preview that says so, and asks the directory and the data
+/// server nothing. With it on, it publishes.
 #[test]
 fn publishing_waits_on_its_flag() {
     let pds = network_with_flags_off();
@@ -429,7 +428,6 @@ fn publishing_waits_on_its_flag() {
     // A drive to build the profile from: planning comes before the refusal.
     let drive = common::bigger_drive(dir.path(), "Main");
     let profile = ProfileRequest { drives: vec![drive.display().to_string()], ..Default::default() };
-    let upload = api::SetUploadRequest { set: set.id.clone(), max_bytes: None, hide: vec![] };
     let import = ImportPublishedSettings { from: Some(DID.into()), replace: false };
     let lib = common::library(&drive);
     let list = lib.playlists.iter().find(|p| !p.is_folder).expect("a playlist");
@@ -453,7 +451,6 @@ fn publishing_waits_on_its_flag() {
         api::settings_publish_apply(&root).map(drop),
         api::profile_publish_apply(&root, &profile, &Ctx::silent()).map(drop),
         api::set_publish_apply(&root, &publish_set(&set.id)).map(drop),
-        api::set_upload_plan(&root, &upload).map(drop),
         api::settings_import_published_plan(&root, &import).map(drop),
         api::playlist_publish_apply(&root, &playlist).map(drop),
     ];
@@ -465,12 +462,10 @@ fn publishing_waits_on_its_flag() {
     assert!(!asked.iter().any(|p| writes.iter().any(|w| p.ends_with(w))), "{asked:?}");
     assert_eq!(asked.len(), flag_asked, "nothing asked after the flag: {asked:?}");
 
-    // On: a plan made now publishes, but uploads wait on their own flag.
+    // On: a plan made now publishes.
     locallibrary::testing::flags_answered(&root, &[keys::ATMOSPHERE_PUBLISHING]);
     let plan = api::settings_publish_plan(&root).unwrap();
     assert!(plan.apply(None, &Ctx::silent()).unwrap().written);
-    let e = api::set_upload_plan(&root, &upload).unwrap_err();
-    assert_eq!(off(e, keys::ATMOSPHERE_RECORDING_UPLOADS), "uploading recordings isn't available yet");
 
     // Turned off between planning and applying: the write is refused too.
     let plan = api::set_publish_plan(&root, &publish_set(&set.id)).unwrap();

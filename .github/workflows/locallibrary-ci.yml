@@ -849,8 +849,8 @@ jobs:
 
   # The same targets' coverage: the weekly run's corpus replayed as it is, without fuzzing
   # (.github/actions/fuzz-coverage), against main's last weekly numbers, so a change that leaves part
-  # of a parser out of the corpus's reach shows. A drop is a warning, never a failure. The report job
-  # puts the table on the pull request.
+  # of a parser out of the corpus's reach shows. A drop is a warning, and a target below its `// floor:`
+  # fails the job. The report job puts the table on the pull request.
   fuzz-coverage:
     needs: fuzz-targets
     if: needs.fuzz-targets.outputs.targets != ''
