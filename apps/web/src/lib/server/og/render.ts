@@ -6,8 +6,8 @@ import { html } from 'satori-html';
 import sharp from 'sharp';
 import type { Component } from 'svelte';
 import { render } from 'svelte/server';
+import { UNDRAWABLE } from '#lib/og/drawable.ts';
 import { CARD, SCALE } from '#lib/og/style.ts';
-import { UNDRAWABLE } from './drawable';
 import { baseFonts, cjkFonts, emojiImage } from './fonts';
 
 /** The most a card may weigh: WhatsApp shows no picture over 600 KB. */
