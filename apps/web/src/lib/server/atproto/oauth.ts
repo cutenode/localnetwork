@@ -48,12 +48,13 @@ const BLOBS = 'blob?accept=image/jpeg&accept=image/png&accept=image/webp&accept=
 const PROFILE_WRITES = 'repo:computer.localnetwork.profile?action=create&action=update&action=delete';
 
 /**
- * The records the app writes to an account's public repo for any account, spaces or not: profiles, shows with their
- * calendar events, follows, and RSVPs. A grant without them still counts as one with spaces, so adding them didn't
+ * The records the app writes to an account's public repo for any account, spaces or not: profiles and their themes,
+ * shows with their calendar events, follows, and RSVPs. A grant without them still counts as one with spaces, so adding them didn't
  * send everyone back through sign-in; the writes that need them ask for a fresh sign-in themselves.
  */
 const PUBLIC_RECORDS = [
 	PROFILE_WRITES,
+	'repo:computer.localnetwork.theme?action=create&action=update&action=delete',
 	'repo:computer.localnetwork.show?action=create&action=update&action=delete',
 	'repo:computer.localnetwork.follow?action=create&action=delete',
 	CALENDAR_EVENTS,

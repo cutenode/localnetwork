@@ -5,8 +5,8 @@
  */
 export const CAN: { text: string; covers: string[] }[] = [
 	{
-		text: 'Keep your profile and sets up to date',
-		covers: ['computer.localnetwork.profile', 'computer.localnetwork.dj.set']
+		text: 'Keep your profile, its look and your sets up to date',
+		covers: ['computer.localnetwork.profile', 'computer.localnetwork.theme', 'computer.localnetwork.dj.set']
 	},
 	{
 		text: "Post your shows, follows and the events you're going to",
