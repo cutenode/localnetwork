@@ -1,7 +1,7 @@
 import { contrast } from '#lib/ui/contrast.ts';
 
 /*
- * An owner's look for their pages, shaped like the computer.localnetwork.theme record (LOC-1220): colours by role for
+ * An owner's look for their pages, shaped like the computer.localnetwork.theme record (LOC-1220): colors by role for
  * dark and light, a display font and corners. Until that lexicon lands the shape is declared here; once it does, these
  * types come from the generated lexicon types.
  */
@@ -33,7 +33,7 @@ export const CORNERS = ['square', 'soft', 'round'] as const;
 
 export type Corners = (typeof CORNERS)[number];
 
-/** Colours by what they colour, each lowercase #rrggbb. The four the record requires come first. */
+/** Colors by what they color, each lowercase #rrggbb. The four the record requires come first. */
 export type Palette = {
 	background: string;
 	text: string;
@@ -73,7 +73,7 @@ export type Look = {
 	corners?: Corners;
 };
 
-/** The site's own colours (packages/tokens/theme.css), which a theme starts from and falls back to. */
+/** The site's own colors (packages/tokens/theme.css), which a theme starts from and falls back to. */
 export const SITE_PALETTES: Record<Scheme, FullPalette> = {
 	dark: {
 		background: '#07080d',
@@ -103,7 +103,7 @@ const WHITE = '#ffffff';
 
 const BLACK = '#000000';
 
-/** The near-white and near-black a theme's text defaults to: the site's own text colours. */
+/** The near-white and near-black a theme's text defaults to: the site's own text colors. */
 const LIGHT_INK = SITE_PALETTES.dark.text;
 
 const DARK_INK = SITE_PALETTES.light.text;
@@ -182,7 +182,7 @@ export type ContrastProblem = Pair & { scheme: Scheme; ratio: number };
 
 /**
  * The pairs that don't reach their ratio, in each palette the look has. Titles on covers only count when the owner
- * picked the art colour, since a mixed one is a starting point the covers' own fade takes care of.
+ * picked the art color, since a mixed one is a starting point the covers' own fade takes care of.
  */
 export function contrastProblems(look: Look): ContrastProblem[] {
 	return SCHEMES.flatMap((scheme) => {
