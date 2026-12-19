@@ -6,9 +6,6 @@ import { type Clip, SWEEP_SECS } from './clips';
 import { drawMixSweep } from './mix-sweep';
 import { renderCard } from './render';
 
-/** How long the clip holds on the card's own frame at its end, in seconds. */
-const HOLD_SECS = 1;
-
 /**
  * The shortest a now-playing line shows, in seconds: a change any sooner after the last takes its place, so a long
  * tracklist can't make hundreds of frames, and a play right after a short stretch nothing matched still shows.
@@ -58,9 +55,9 @@ export const nowPlaying = (report: MixReport): { at: number; line: string; play?
 
 /**
  * What a mix's clip shows, in turn, and for how long: the line at each change of what's playing over the sweep, with
- * the play it names, then the card's own line. A report is its DJ's own, so its times aren't trusted to fit: a change
- * before the start shows from it, and one at or past the end, or at no time at all, is dropped. It always runs
- * SWEEP_SECS and HOLD_SECS, in at most a frame every SHORTEST_SECS.
+ * the play it names, or the card's own line when nothing was found. A report is its DJ's own, so its times aren't
+ * trusted to fit: a change before the start shows from it, and one at or past the end, or at no time at all, is
+ * dropped. It always runs SWEEP_SECS, in at most a frame every SHORTEST_SECS.
  */
 export function clipTimeline(report: MixReport): { line: string; secs: number; play?: number }[] {
 	const { durationSecs } = report.mix;
@@ -77,33 +74,27 @@ export function clipTimeline(report: MixReport): { line: string; secs: number; p
 		else changes.push({ ...change, at });
 	}
 
-	const card = mixLine(durationSecs, report.plays.length);
-	// With nothing found, the card's own line shows over the sweep too.
-	const shown = changes.length ? changes : [{ at: 0, line: card }];
+	const shown = changes.length ? changes : [{ at: 0, line: mixLine(durationSecs, report.plays.length) }];
 
-	return [
-		// The first change shows from the start.
-		...shown.map(({ at: _at, ...change }, i) => ({
-			...change,
-			secs: (shown[i + 1]?.at ?? SWEEP_SECS) - (i ? shown[i].at : 0)
-		})),
-		{ line: card, secs: HOLD_SECS }
-	];
+	// The first change shows from the start.
+	return shown.map(({ at: _at, ...change }, i) => ({
+		...change,
+		secs: (shown[i + 1]?.at ?? SWEEP_SECS) - (i ? shown[i].at : 0)
+	}));
 }
 
 /**
  * A mix's clip: its card with its waveform scrolling under a playhead (drawMixSweep) while the line says what's playing
- * (clipTimeline), set on the playing track's color, then the card itself. `card` is what the card shows but its line.
+ * (clipTimeline), set on the playing track's color. The sweep runs the whole clip and comes round to its start, so the
+ * clip loops. `card` is what the card shows but its line.
  */
 export async function drawMixClip(card: Omit<MixCardProps, 'line'>, report: MixReport): Promise<Clip> {
-	const timeline = clipTimeline(report);
-	const hold = timeline[timeline.length - 1];
 	const frames = [];
 	const changes = [];
 	let at = 0;
 
 	// One at a time: drawing is CPU on the event loop, as the cards' is.
-	for (const { line, play, secs } of timeline.slice(0, -1)) {
+	for (const { line, play, secs } of clipTimeline(report)) {
 		const swatch = play === undefined ? {} : { swatch: onColour(playColor(play)) };
 		frames.push({
 			png: await renderCard(MixCard, { ...card, line, waveform: NO_WAVEFORM, ...swatch }, CARD.width),
@@ -112,8 +103,6 @@ export async function drawMixClip(card: Omit<MixCardProps, 'line'>, report: MixR
 		changes.push({ secs: at, play });
 		at += secs;
 	}
-
-	frames.push({ png: await renderCard(MixCard, { ...card, line: hold.line }, CARD.width), secs: hold.secs });
 
 	return { frames, sweep: await drawMixSweep(report, changes) };
 }
