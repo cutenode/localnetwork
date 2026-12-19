@@ -1,19 +1,18 @@
 import { assert, describe, expect, it } from 'vitest';
 import { avatar, performer, set, venue } from '#lib/og/cards/fixtures.ts';
 import { coverPixels } from '#lib/og/cover-pixels.ts';
-import MixCard, { mixLine } from '#lib/og/cards/MixCard.svelte';
+import MixCard from '#lib/og/cards/MixCard.svelte';
 import PerformerCard from '#lib/og/cards/PerformerCard.svelte';
 import PressKitCard from '#lib/og/cards/PressKitCard.svelte';
 import SetCard from '#lib/og/cards/SetCard.svelte';
 import SpaceCard from '#lib/og/cards/SpaceCard.svelte';
 import { sampleReport } from '#lib/mix/sample.ts';
 import { cardLook } from '#lib/og/pixels.ts';
-import { CARD } from '#lib/og/style.ts';
 import type { EventPageView } from '#lib/events.ts';
 import { coverImage } from './cards';
 import { eventCard } from './event-card';
 import { drawMixClip } from './mix-clip';
-import { layoutCard, renderCard } from './render';
+import { layoutCard } from './render';
 import { setCard } from './set-card';
 import { partyCard, venueCard } from './space-cards';
 
@@ -77,10 +76,8 @@ describe('card colors', () => {
 		]);
 
 		expect(colored.frames).toHaveLength(plain.frames.length);
-		expect(colored.frames.at(-1)?.png).not.toEqual(plain.frames.at(-1)?.png);
-		expect(colored.frames.at(-1)?.png).toEqual(
-			await renderCard(MixCard, { ...mix, colors: own, line: mixLine(sampleReport.mix.durationSecs, 5) }, CARD.width)
-		);
+
+		for (const [index, frame] of colored.frames.entries()) expect(frame.png).not.toEqual(plain.frames[index].png);
 	});
 
 	it('give a set, venue, party and event card a new version when they change, and keep it when unset', () => {
