@@ -25,6 +25,9 @@ let groups: GroupSessions;
 /** What restoring the group's session does: gives its client, or throws as a revoked or unreachable one does. */
 let restore: (group: string) => Promise<GroupClient>;
 
+/** What Local Network's bot gets when it approves its sign-in as a group: the scope granted. */
+let approve: (group: string, kind: string) => Promise<string>;
+
 /** The group sessions over the test's database and host, as a server starting up makes them. */
 const sessions = () =>
 	new GroupSessions({
@@ -33,13 +36,15 @@ const sessions = () =>
 		identity: host.identity,
 		audit: t.audit,
 		rootDid: ROOT,
-		client: (group) => restore(group)
+		client: (group) => restore(group),
+		approve: async (group, kind) => approve(group, kind)
 	});
 
 beforeEach(async () => {
 	t = await createTestServices({ admins: [ADMIN] });
 	host = new FakeGroupHost();
 	restore = async (group) => t.net.client(group);
+	approve = async () => 'atproto';
 
 	groups = sessions();
 
@@ -118,6 +123,26 @@ describe('GroupSessions', () => {
 
 		expect(await groups.capabilities(GROUP, BO)).toEqual(['page.edit']);
 		expect(await groups.capabilities(GROUP, ADA)).toEqual([]);
+	});
+
+	it("links a group through its bot's approval, refusing a kind change before approving anything", async () => {
+		const asked: string[] = [];
+		approve = async (group, kind) => {
+			asked.push(`${group} ${kind}`);
+
+			return 'atproto granted';
+		};
+
+		await groups.link({ group: GROUP, kind: 'performer', actor: await t.viewer(ADA) });
+		await expect(groups.link({ group: GROUP, kind: 'party', actor: await t.viewer(BO) })).rejects.toThrow(
+			ForbiddenError
+		);
+
+		expect(asked).toEqual([`${GROUP} performer`]);
+		expect(await groups.connection(GROUP)).toBe('connected');
+		expect(await entries('group.connect')).toEqual([
+			{ actorDid: ADA, actorRole: 'member', details: JSON.stringify({ kind: 'performer', scope: 'atproto granted' }) }
+		]);
 	});
 
 	it("lets only staff change a group's kind once it's linked", async () => {

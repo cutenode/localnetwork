@@ -4,7 +4,7 @@ import hostList from '#lib/hosts.json' with { type: 'json' };
 import { PERMISSIONS } from '#lib/nsid.ts';
 import { CAN } from '#lib/sign-in.ts';
 import { permissionSetFor } from './atproto/lexicons';
-import { DECLARED_SCOPES } from './atproto/oauth';
+import { SCOPES } from './atproto/oauth';
 import { silentLogger } from './logger';
 import { accountHosts, signInPurpose } from './sign-in';
 
@@ -77,9 +77,13 @@ describe('accountHosts', () => {
 });
 
 describe('CAN', () => {
+	/**
+	 * What a person may be asked for. A group's shared session is approved by Local Network's own bot, never on anyone's
+	 * consent screen.
+	 */
 	const resources = () => {
 		const scopes = [
-			...DECLARED_SCOPES.split(' '),
+			...Object.entries(SCOPES).flatMap(([name, scope]) => (name === 'group' ? [] : scope.split(' '))),
 			...new IncludeScope(PERMISSIONS).toScopes(permissionSetFor('did:plc:root'))
 		];
 

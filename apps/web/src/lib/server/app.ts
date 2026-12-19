@@ -139,7 +139,8 @@ export async function createApp(options: CreateAppOptions) {
 		identity,
 		audit,
 		rootDid,
-		client: (group) => oauth.groupClient(group)
+		client: (group) => oauth.groupClient(group),
+		approve: (group, kind) => oauth.approveAsBot(group, kind, (aud, lxm) => rootClient.getServiceAuth(aud, lxm))
 	});
 
 	const { email } = config;

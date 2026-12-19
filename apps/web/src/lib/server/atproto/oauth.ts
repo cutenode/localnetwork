@@ -1,9 +1,11 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { Agent } from '@atproto/api';
 import {
 	buildAtprotoLoopbackClientMetadata,
 	JoseKey,
 	NodeOAuthClient,
 	OAuthCallbackError,
+	type AtprotoDid,
 	type NodeSavedSession,
 	type NodeSavedState,
 	type OAuthClientMetadataInput,
@@ -15,10 +17,13 @@ import {
 	isDidString,
 	normalizeAtprotoOauthScopeValue,
 	RepoPermission,
+	ScopePermissions,
 	SpacePermission
 } from '@atproto/oauth-scopes';
-import { COLLECTION, PERMISSIONS, SPACE_TYPE } from '#lib/nsid.ts';
-import type { Config } from '../config';
+import { z } from 'zod';
+import { SPACE_KINDS, type SpaceKind } from '#lib/capabilities.ts';
+import { ATGRP, COLLECTION, PERMISSIONS, SPACE_TYPE } from '#lib/nsid.ts';
+import { type Config, serviceDidFor } from '../config';
 import { type Db, nowIso } from '../db';
 import type { AccountRow } from '../db/schema';
 import type { Logger } from '../logger';
@@ -72,6 +77,23 @@ const stepUp = (rootDid: string) =>
 		.map(String);
 
 /**
+ * What Local Network's shared session with a group asks for (ADR 0022): reading the group's meta and members spaces,
+ * writing in Local Network's own space under it, and writing the group's public records. A space's `self` authority is
+ * the group. The host grants no more than the bot role holds, and keeps a space write only once the space exists. The
+ * bot never makes or reconfigures spaces, so there's no `manage=`.
+ */
+const GROUP = [
+	`space:${ATGRP.meta}?skey=self&action=read`,
+	`space:${ATGRP.members}?skey=self&action=read`,
+	...SPACE_KINDS.map((kind) => `space:${SPACE_TYPE[kind]}?skey=self&collection=*`),
+	PROFILE_WRITES,
+	...[COLLECTION.show, COLLECTION.epk].map(
+		(collection) => `repo:${collection}?action=create&action=update&action=delete`
+	),
+	CALENDAR_EVENTS
+].join(' ');
+
+/**
  * Granular OAuth scopes. Local Network's permission set (lexicons/computer/localnetwork/permissions.json)
  * grants write access to the user's own repos in the audit, moderation, booking, backstage and performer
  * spaces, a personal planner space under the user's own DID, and the records it writes to the user's
@@ -98,7 +120,9 @@ export const SCOPES = {
 	/** Reading the account's email address, asked for when someone turns on email notifications. */
 	email: 'account:email',
 	/** The same, from a PDS that knows only the scopes from before granular permissions. */
-	emailLegacy: 'transition:email'
+	emailLegacy: 'transition:email',
+	/** Local Network's shared session with a group, which its bot member approves. */
+	group: `atproto ${GROUP}`
 };
 
 /** The scope tiers sign-in falls back through, most first. */
@@ -126,6 +150,25 @@ export class OptionalScopeUnsupported extends Error {
 
 /** What `authorize` reads of the account signing in: its last grant, and the tier that grant counted as. */
 export type SignedInAccount = Pick<AccountRow, 'did' | 'grantedScope' | 'spacesCapable' | 'publicWrites'>;
+
+/** The group host's answer when it refuses to approve Local Network's sign-in as a group, such as `Forbidden`. */
+export class GroupApprovalRefused extends Error {
+	constructor(
+		readonly error: string,
+		message: string
+	) {
+		super(message);
+		this.name = 'GroupApprovalRefused';
+	}
+}
+
+/** A group's grant that holds no writes in Local Network's space under it, as one approved before the space exists. */
+export class GroupSpaceMissing extends Error {
+	constructor(readonly group: string) {
+		super(`${group}'s grant holds no writes in Local Network's space`);
+		this.name = 'GroupSpaceMissing';
+	}
+}
 
 /** The tier an account's last grant counted as, which the callback recorded. */
 function tierOf(account: SignedInAccount): string {
@@ -290,6 +333,55 @@ function sqliteStore<T>(db: Db, table: 'oauthState' | 'oauthSession', prefix = '
 	};
 }
 
+/** Whether a group's grant writes in Local Network's space of `kind` under it. The host names the group for `self`. */
+function writesSpace(granted: string, group: AtprotoDid, kind: SpaceKind): boolean {
+	const space = { spaceType: SPACE_TYPE[kind], authority: group, skey: 'self' };
+
+	return new ScopePermissions(granted.split(' ')).allowsSpace(space, { action: 'create', collection: COLLECTION.role });
+}
+
+/** What a group host answers approveAuthorization with: where to finish the sign-in, or why it refused. */
+const approvalAnswer = z
+	.object({ redirectUrl: z.string().optional(), error: z.string().optional(), message: z.string().optional() })
+	.catch({});
+
+/** The group Local Network is approving its own sign-in as, and the kind of its space there. */
+const approving = new AsyncLocalStorage<{ group: string; kind: SpaceKind }>();
+
+/**
+ * Where groups' shared sessions live, apart from people's own. While the bot approves a sign-in as a group, the client
+ * sees no other group's session, so a sign-in that comes back as another group can't revoke or replace it, and stores
+ * that group's only once it writes in Local Network's space. The client revokes what it got when storing fails.
+ */
+function groupSessionStore(db: Db) {
+	const store = sqliteStore<NodeSavedSession>(db, 'oauthSession', 'group:');
+
+	return {
+		async get(key: string): Promise<NodeSavedSession | undefined> {
+			const expected = approving.getStore();
+
+			return expected && expected.group !== key ? undefined : store.get(key);
+		},
+		async set(key: string, value: NodeSavedSession): Promise<void> {
+			const expected = approving.getStore();
+
+			if (expected) {
+				if (expected.group !== key) throw new Error(`Signed in as ${key}, not ${expected.group}`);
+
+				if (!writesSpace(value.tokenSet.scope, value.tokenSet.sub, expected.kind)) throw new GroupSpaceMissing(key);
+			}
+
+			await store.set(key, value);
+		},
+		async del(key: string): Promise<void> {
+			const expected = approving.getStore();
+
+			if (expected && expected.group !== key) throw new Error(`Signed in as ${key}, not ${expected.group}`);
+			await store.del(key);
+		}
+	};
+}
+
 /**
  * How long a request from the OAuth client may take, its body included. The client sets no limit on session requests,
  * and the guarded fetch has none of its own. 30 seconds is what the app gives a space read from a PDS
@@ -305,6 +397,12 @@ export class OAuthService {
 	 * or sign-out never reaches a group's session, and a group's never signs anyone in.
 	 */
 	readonly groups: NodeOAuthClient;
+	/**
+	 * A member's own sign-in as a group, which proves they're in it before Local Network's bot approves the shared
+	 * session. Kept apart from both, and signed out as soon as it's used.
+	 */
+	private readonly members: NodeOAuthClient;
+	private readonly states: ReturnType<typeof sqliteStore<NodeSavedState>>;
 	readonly scopes = SCOPES;
 
 	constructor(
@@ -357,10 +455,12 @@ export class OAuthService {
 			...options,
 			sessionStore: sqliteStore<NodeSavedSession>(deps.db, 'oauthSession')
 		});
-		this.groups = new NodeOAuthClient({
+		this.groups = new NodeOAuthClient({ ...options, sessionStore: groupSessionStore(deps.db) });
+		this.members = new NodeOAuthClient({
 			...options,
-			sessionStore: sqliteStore<NodeSavedSession>(deps.db, 'oauthSession', 'group:')
+			sessionStore: sqliteStore<NodeSavedSession>(deps.db, 'oauthSession', 'member-of:')
 		});
+		this.states = options.stateStore;
 	}
 
 	get metadata() {
@@ -414,6 +514,64 @@ export class OAuthService {
 				scope = next;
 			}
 		}
+	}
+
+	/**
+	 * Starts a member's sign-in as `group`, a DID, at the group's host, which signs them in through their own PDS and
+	 * approves only someone in the group. It asks for nothing but `atproto`: Local Network keeps none of it.
+	 */
+	async authorizeMember(group: string, state: string): Promise<URL> {
+		return this.members.authorize(group, { scope: 'atproto', state });
+	}
+
+	/** The app state an authorization started with, read before finishing it, so the app knows which client finishes it. */
+	async startedWith(params: URLSearchParams): Promise<string | undefined> {
+		const key = params.get('state');
+
+		return key ? (await this.states.get(key))?.appState : undefined;
+	}
+
+	/** Finishes a member's sign-in as a group and signs it out again: which group the host signed them in as. */
+	async memberCallback(params: URLSearchParams): Promise<string> {
+		const { session } = await this.members.callback(params);
+		await session.signOut();
+
+		return session.did;
+	}
+
+	/**
+	 * Signs Local Network in as `group` through its own bot membership (ADR 0022): starts the sign-in, approves it at the
+	 * group's host with the root's service auth, and finishes it, keeping only a session for `group` that writes in
+	 * Local Network's space of `kind`. The host's service DID is its address's did:web (serviceDidFor). Throws GroupApprovalRefused when the
+	 * host refuses, as it does while the bot isn't a member.
+	 */
+	async approveAsBot(
+		group: string,
+		kind: SpaceKind,
+		serviceAuth: (aud: string, lxm: string) => Promise<string>
+	): Promise<string> {
+		const lxm = 'org.atgrp.internal.approveAuthorization';
+		const started = await this.groups.authorize(group, { scope: SCOPES.group });
+		const aud = serviceDidFor(started, { localhostLoopback: false });
+
+		const response = await this.deps.fetch(`${started.origin}/xrpc/${lxm}`, {
+			method: 'POST',
+			headers: { authorization: `Bearer ${await serviceAuth(aud, lxm)}`, 'content-type': 'application/json' },
+			body: JSON.stringify({ requestUri: started.searchParams.get('request_uri'), group }),
+			redirect: 'error',
+			signal: AbortSignal.timeout(this.deps.timeoutMs ?? REQUEST_TIMEOUT_MS)
+		});
+
+		const answer = approvalAnswer.parse(await response.json().catch(() => ({})));
+
+		if (!response.ok || !answer.redirectUrl) {
+			throw new GroupApprovalRefused(answer.error ?? `HTTP ${response.status}`, answer.message ?? 'no redirect');
+		}
+
+		const params = new URL(answer.redirectUrl).searchParams;
+		const { session } = await approving.run({ group, kind }, () => this.groups.callback(params));
+
+		return (await session.getTokenInfo(false)).scope;
 	}
 
 	/** `group`'s shared session as a client. Throws what restoring throws, as it does once the group ends the session. */
