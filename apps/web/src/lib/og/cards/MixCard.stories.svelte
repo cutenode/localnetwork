@@ -2,7 +2,7 @@
 	import { defineMeta } from '@storybook/sveltekit';
 	import { phone } from '#lib/testing/viewports.ts';
 	import CardPreview from './CardPreview.svelte';
-	import { avatar, longName, waveform } from './fixtures.ts';
+	import { avatar, longName, ownColors, waveform } from './fixtures.ts';
 	import MixCard, { mixLine } from './MixCard.svelte';
 
 	/** The link preview of a mix's tracklist, drawn at 1200×630 and shown here scaled to fit. */
@@ -25,4 +25,8 @@
 
 <Story name="On a phone" asChild globals={phone}>
 	<CardPreview><MixCard {...mix} /></CardPreview>
+</Story>
+
+<Story name="Own colors" asChild>
+	<CardPreview><MixCard {...mix} colors={ownColors} /></CardPreview>
 </Story>
