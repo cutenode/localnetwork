@@ -36,7 +36,8 @@
 	/**
 	 * A set's backdrop: its tracks in order as a stripe each across the card's right, hanging from the top as long as
 	 * the night's energy, which builds to a peak two thirds in and drops off, with a little of each track's own. Named
-	 * tracks are in light ink, the rest in the title's two colors. It fades toward the words on the left and the foot.
+	 * tracks are in light ink, the rest in the title's two colors. It fades toward the words on the left and the foot. In
+	 * its loop it's a level meter: each stripe bounces under its own energy, once or twice a loop from a moment of its own.
 	 */
 	function backdrop(title: string, count: number, named: number[]): Backdrop {
 		const { seed, ground, colors } = lookOf(title);
@@ -51,21 +52,33 @@
 			return { depth: Math.round(energy * ROWS * 0.6), color: named.includes(i + 1) ? INK : colors[i % 2] };
 		});
 
+		const bounces = stripes.map(() => ({ beats: random() < 0.5 ? 1 : 2, from: random() }));
 		const width = Math.min(4, room / shown);
 		const start = COLS - shown * width;
 
-		const paint: Paint = (x, y) => {
-			const at = (x - start) / width;
+		/** The backdrop with each stripe hanging `depth(i)` squares. */
+		const meter =
+			(depth: (i: number) => number): Paint =>
+			(x, y) => {
+				const at = (x - start) / width;
 
-			if (at < 0 || at % 1 > 0.7) return null;
-			const stripe = stripes[Math.floor(at)];
+				if (at < 0 || at % 1 > 0.7) return null;
+				const i = Math.floor(at);
+				const deep = depth(i);
 
-			if (y >= stripe.depth) return null;
+				if (y >= deep) return null;
 
-			return [stripe.color, (0.15 + 0.85 * ramp(x, from, COLS)) * (1 - ramp(y, stripe.depth * 0.4, stripe.depth))];
-		};
+				return [stripes[i].color, (0.15 + 0.85 * ramp(x, from, COLS)) * (1 - ramp(y, deep * 0.4, deep))];
+			};
 
-		return { paint, ground };
+		const loop = (t: number) =>
+			meter((i) => {
+				const { beats, from: phase } = bounces[i];
+
+				return Math.round(stripes[i].depth * (0.7 + 0.3 * Math.abs(Math.sin(Math.PI * (beats * t + phase)))));
+			});
+
+		return { paint: meter((i) => stripes[i].depth), ground, loop };
 	}
 </script>
 

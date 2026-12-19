@@ -3,8 +3,9 @@ import { type MixReport, playColor, tracklist } from '#lib/mix/report.ts';
 import { CARD } from '#lib/og/style.ts';
 import { onColour } from '#lib/ui/contrast.ts';
 import { type Clip, SWEEP_SECS } from './clips';
+import { backdropFrames } from './loops';
 import { drawMixSweep } from './mix-sweep';
-import { renderCard } from './render';
+import { drawCard, layoutLayers } from './render';
 
 /**
  * The shortest a now-playing line shows, in seconds: a change any sooner after the last takes its place, so a long
@@ -85,24 +86,33 @@ export function clipTimeline(report: MixReport): { line: string; secs: number; p
 
 /**
  * A mix's clip: its card with its waveform scrolling under a playhead (drawMixSweep) while the line says what's playing
- * (clipTimeline), set on the playing track's color. The sweep runs the whole clip and comes round to its start, so the
- * clip loops. `card` is what the card shows but its line.
+ * (clipTimeline), set on the playing track's color, over its record turning (backdropFrames), which keeps clear of every
+ * line. The sweep and the record come round to where they started as the clip ends, so the clip loops. `card` is what
+ * the card shows but its line.
  */
-export async function drawMixClip(card: Omit<MixCardProps, 'line'>, report: MixReport): Promise<Clip> {
+export async function drawMixClip(card: Omit<MixCardProps, 'line'>, report: MixReport): Promise<Required<Clip>> {
 	const frames = [];
+	const laid = [];
 	const changes = [];
 	let at = 0;
 
 	// One at a time: drawing is CPU on the event loop, as the cards' is.
 	for (const { line, play, secs } of clipTimeline(report)) {
 		const swatch = play === undefined ? {} : { swatch: onColour(playColor(play)) };
-		frames.push({
-			png: await renderCard(MixCard, { ...card, line, waveform: NO_WAVEFORM, ...swatch }, CARD.width),
-			secs
-		});
+		const layers = await layoutLayers(MixCard, { ...card, line, waveform: NO_WAVEFORM, ...swatch });
+		frames.push({ png: await drawCard(layers.words, CARD.width), secs });
+		laid.push(layers);
 		changes.push({ secs: at, play });
 		at += secs;
 	}
 
-	return { frames, sweep: await drawMixSweep(report, changes) };
+	return {
+		frames,
+		// A frame's line changes only its words: its record is the same in all of them.
+		backdrop: await backdropFrames(
+			laid[0].field,
+			laid.flatMap((layers) => layers.clear)
+		),
+		sweep: await drawMixSweep(report, changes)
+	};
 }

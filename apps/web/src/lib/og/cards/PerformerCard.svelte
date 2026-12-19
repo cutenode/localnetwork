@@ -25,7 +25,7 @@
 	 * A performer's backdrop: two decks' worth of sound, rings spreading from behind their picture and from a speaker
 	 * off the card's top right, each deck in one of the name's colors. The picture's rings fade as they spread and the
 	 * speaker's are strongest at the right edge, so they cross faintly under the words. `middle` is how far down the picture's
-	 * middle is, in points.
+	 * middle is, in points. In its loop the rings spread out a wavelength, like sound leaving the decks.
 	 */
 	function backdrop(name: string, picture: number, middle: number): Backdrop {
 		const { seed, ground, colors } = lookOf(name);
@@ -34,9 +34,9 @@
 		const k = (2 * Math.PI) / WAVELENGTH;
 		const reach = picture / 2 / PITCH;
 
-		const paint: Paint = (x, y) => {
+		const loop = (t: number): Paint => (x, y) => {
 			const [da, db] = [Math.hypot(x - ax, y - ay), Math.hypot(x - bx, y - by)];
-			const [wa, wb] = [Math.cos(k * da), Math.cos(k * db)];
+			const [wa, wb] = [Math.cos(k * da - 2 * Math.PI * t), Math.cos(k * db - 2 * Math.PI * t)];
 			// Quieter right of the picture, where the words are.
 			const near = (1 - ramp(da, reach, reach + 24)) * (x > ax + reach + 3 ? 0.3 : 1);
 			const edge = ramp(x, COLS * 0.75, COLS) * (1 - ramp(y, ROWS * 0.5, ROWS * 0.85));
@@ -46,7 +46,7 @@
 			return wb > 0.55 ? [colors[1], Math.max(0.06, edge * 0.8)] : null;
 		};
 
-		return { paint, ground };
+		return { paint: loop(0), ground, loop };
 	}
 </script>
 

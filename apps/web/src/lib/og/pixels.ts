@@ -1,6 +1,6 @@
 import { BAYER8, groundOf, palette, seedFor } from '#lib/cover/render.ts';
 import { UNDRAWABLE } from './drawable.ts';
-import { CARD } from './style.ts';
+import { CARD, ink } from './style.ts';
 
 /**
  * The grid a card's generated backdrop is drawn on, like an event's cover: a square every PITCH points, SQUARE points
@@ -50,36 +50,83 @@ function blocked(clear: readonly Box[], square: number) {
 }
 
 /**
+ * Calls `draw` with each square `paint` draws across the card, by its top left corner in points, row by row. No square
+ * comes within MARGIN of a box in `clear`.
+ */
+function eachSquare(
+	paint: Paint,
+	square: number,
+	clear: readonly Box[],
+	draw: (px: number, py: number, color: string) => void
+) {
+	// Every backdrop fades out above the footer, so the mark, the name and the domain read the same on every card.
+	const fade = Array.from({ length: ROWS }, (_, y) => 1 - ramp(y, ROWS - 18, ROWS - 9));
+	const kept = blocked(clear, square);
+
+	for (let y = 0; y < ROWS; y++) {
+		for (let x = 0; x < COLS; x++) {
+			if (kept[y * COLS + x]) continue;
+			const inked = paint(x, y);
+
+			if (inked && inked[1] * fade[y] > BAYER8[(y % 8) * 8 + (x % 8)]) draw(x * PITCH, y * PITCH, inked[0]);
+		}
+	}
+}
+
+/**
  * `paint` across the card as one SVG path a color: each drawn square moves from the last of its color (`m`), so a few
  * thousand of them stay a few tens of kilobytes. No square comes within MARGIN of a box in `clear`. Colors are in the
  * order they're first drawn.
  */
 export function pixelPaths(paint: Paint, square = SQUARE, clear: readonly Box[] = []): [color: string, d: string][] {
-	// Every backdrop fades out above the footer, so the mark, the name and the domain read the same on every card.
-	const fade = Array.from({ length: ROWS }, (_, y) => 1 - ramp(y, ROWS - 18, ROWS - 9));
-	const kept = blocked(clear, square);
 	const paths = new Map<string, { d: string; x: number; y: number }>();
 	const cell = `h${square}v${square}h-${square}z`;
 
-	for (let y = 0; y < ROWS; y++) {
-		for (let x = 0; x < COLS; x++) {
-			if (kept[y * COLS + x]) continue;
-			const ink = paint(x, y);
+	eachSquare(paint, square, clear, (px, py, color) => {
+		const path = paths.get(color);
 
-			if (!ink || ink[1] * fade[y] <= BAYER8[(y % 8) * 8 + (x % 8)]) continue;
-			const [px, py] = [x * PITCH, y * PITCH];
-			const path = paths.get(ink[0]);
-
-			if (path) {
-				path.d += `m${px - path.x} ${py - path.y}${cell}`;
-				[path.x, path.y] = [px, py];
-			} else {
-				paths.set(ink[0], { d: `M${px} ${py}${cell}`, x: px, y: py });
-			}
+		if (path) {
+			path.d += `m${px - path.x} ${py - path.y}${cell}`;
+			[path.x, path.y] = [px, py];
+		} else {
+			paths.set(color, { d: `M${px} ${py}${cell}`, x: px, y: py });
 		}
-	}
+	});
 
 	return [...paths].map(([color, { d }]) => [color, d]);
+}
+
+/** A #rrggbb color's red, green and blue. */
+export const rgb = (hex: string) => [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
+
+/**
+ * A backdrop as a clip's frame draws it (server/og/loops.ts): CARD's size at a pixel a point, three bytes each, its
+ * `ground` (the card's canvas without one) under `paint`'s squares, the same squares pixelPaths draws.
+ */
+export function pixelFrame(
+	paint: Paint,
+	{
+		ground = ink.canvas,
+		square = SQUARE,
+		clear = []
+	}: { ground?: string; square?: number; clear?: readonly Box[] } = {}
+): Uint8Array {
+	const frame = new Uint8Array(CARD.width * CARD.height * 3);
+	const colors = new Map<string, number[]>();
+
+	const fill = (left: number, top: number, width: number, height: number, color: string) => {
+		const channels = colors.get(color) ?? rgb(color);
+		colors.set(color, channels);
+
+		for (let y = top; y < top + height; y++) {
+			for (let x = left; x < left + width; x++) frame.set(channels, (y * CARD.width + x) * 3);
+		}
+	};
+
+	fill(0, 0, CARD.width, CARD.height, ground);
+	eachSquare(paint, square, clear, (px, py, color) => fill(px, py, square, square, color));
+
+	return frame;
 }
 
 /** 0 to 1 as `value` goes from `from` to `to`, held at the ends. */
@@ -96,16 +143,29 @@ export function lookOf(key: string) {
 	return { seed, ground: groundOf({ style: 'dither', seed }), colors: palette(seed) };
 }
 
-/** What a card's backdrop is drawn from (PixelField): its paint and its ground. */
-export type Backdrop = { paint: Paint; ground: string };
+/**
+ * What a card's backdrop is drawn from (PixelField): its paint and its ground, and for its clip, its paint `t` of the
+ * way round its loop, 0 to 1, where 1 comes back to 0 so the loop has no seam (server/og/loops.ts).
+ */
+export type Backdrop = { paint: Paint; ground: string; loop?: (t: number) => Paint };
+
+/** What PixelField draws: a backdrop, whose ground may be left to the card's canvas, in squares `square` points across. */
+export type Field = Omit<Backdrop, 'ground'> & { ground?: string; square?: number };
+
+/** A Field that goes round, as a clip draws it (server/og/loops.ts). */
+export type MovingField = Field & Required<Pick<Field, 'loop'>>;
+
+/**
+ * The Svelte context key a clip's renderer (server/og/render.ts) takes a card's backdrop under, to draw a frame of it at
+ * a time: PixelField hands its Field to the function there instead of drawing it, and CardFrame leaves its canvas
+ * clear, so what's left is the card's words, chips and drawings.
+ */
+export const LIFT = 'og-backdrop-lift';
 
 /** `color` mixed `amount` of the way toward `ground`, both #rrggbb: a darker square of it, for depth Bayer can't give. */
 export function shade(color: string, ground: string, amount: number) {
-	const channel = (hex: string, at: number) => Number.parseInt(hex.slice(at, at + 2), 16);
-
-	const mixed = [1, 3, 5].map((at) =>
-		Math.round(channel(color, at) + (channel(ground, at) - channel(color, at)) * amount)
-	);
+	const [from, to] = [rgb(color), rgb(ground)];
+	const mixed = from.map((value, i) => Math.round(value + (to[i] - value) * amount));
 
 	return `#${mixed.map((value) => value.toString(16).padStart(2, '0')).join('')}`;
 }

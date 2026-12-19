@@ -13,14 +13,19 @@ import { parseRange } from '../media/audio';
 import type { Png } from './render';
 import { IMMUTABLE } from './serve';
 
+/** Pictures laid over a clip at `x` and `y`, one each video frame. */
+export type Sweep = { x: number; y: number; frames: Png[] };
+
 /**
- * A link-preview clip as it's encoded: card-sized `frames`, each shown for `secs` in turn, with the pictures of `sweep`
- * over them at `x` and `y`, one each video frame (FPS) for the whole clip. Players loop a clip, so its last picture has
- * to lead into its first as smoothly as into any other (clip-loop.test.ts).
+ * A link-preview clip as it's encoded: card-sized `frames`, each shown for `secs` in turn, over the card-sized pictures of
+ * `backdrop`, one a video frame (FPS) going round, and under the pictures of `sweep` at `x` and `y`, one each video frame
+ * for the whole clip. Players loop a clip, so its last picture has to lead into its first as smoothly as into any other
+ * (clip-loop.test.ts).
  */
 export type Clip = {
 	frames: { png: Png; secs: number }[];
-	sweep: { x: number; y: number; frames: Png[] };
+	backdrop: Png[];
+	sweep?: Sweep;
 };
 
 /** How long a clip's sweep runs, in seconds. */
@@ -57,17 +62,20 @@ const FAILED_KEPT = 1000;
 /** Clips kept on the volume before the least recently used go: about 1,300 of them. */
 export const CLIP_BYTES = 2 * 1024 ** 3;
 
-/** A sweep picture's name in an encode's folder, as ffmpeg's image sequence names them by `%d`. */
-const sweepName = (i: number | '%d') => `sweep-${i}.png`;
+/** A backdrop's or a sweep's picture's name in an encode's folder, as ffmpeg's image sequence names them by `%d`. */
+const pictureName = (layer: 'backdrop' | 'sweep', i: number | '%d') => `${layer}-${i}.png`;
 
 /**
  * ffmpeg's arguments for `clip`, whose frames' list is `list` and whose output is `out`, both in its folder with its
- * sweep's pictures (sweepName).
+ * backdrop's and sweep's pictures (pictureName). The backdrop goes round for as long as the frames run.
  */
-export function ffmpegArgs({ frames, sweep: { x, y } }: Clip, list: string, out: string): string[] {
-	const graph = [`[0:v]fps=${FPS},format=rgba[frames]`, `[frames][1:v]overlay=x=${x}:y=${y},format=yuv420p[v]`].join(
-		';'
-	);
+export function ffmpegArgs({ frames, sweep }: Clip, list: string, out: string): string[] {
+	const sequence = (layer: 'backdrop' | 'sweep') => ['-framerate', String(FPS), '-i', pictureName(layer, '%d')];
+
+	const graph = [
+		`[0:v]fps=${FPS},format=rgba[frames]`,
+		`[1:v][frames]overlay=eof_action=repeat${sweep ? `[card];[card][2:v]overlay=x=${sweep.x}:y=${sweep.y}` : ''},format=yuv420p[v]`
+	].join(';');
 
 	const secs = frames.reduce((sum, frame) => sum + frame.secs, 0);
 
@@ -79,10 +87,10 @@ export function ffmpegArgs({ frames, sweep: { x, y } }: Clip, list: string, out:
 		'concat',
 		'-i',
 		list,
-		'-framerate',
-		String(FPS),
-		'-i',
-		sweepName('%d'),
+		'-stream_loop',
+		'-1',
+		...sequence('backdrop'),
+		...(sweep ? sequence('sweep') : []),
 		'-filter_complex',
 		graph,
 		'-map',
@@ -191,9 +199,16 @@ export function createClipStore({
 			throw new Error(`a clip of ${clip.frames.length} frames over ${secs} s is past its limits`);
 		}
 
-		// A sweep that ran out would leave the frames bare for the rest of the clip, a jump before it loops.
-		if (clip.sweep.frames.length !== Math.round(secs * FPS)) {
+		// A sweep that ran out would leave the frames bare for the rest of the clip, and a backdrop cut off partway round
+		// would start again from elsewhere: either is a jump before the clip loops.
+		const count = Math.round(secs * FPS);
+
+		if (clip.sweep && clip.sweep.frames.length !== count) {
 			throw new Error(`a sweep of ${clip.sweep.frames.length} pictures doesn't cover a clip of ${secs} s`);
+		}
+
+		if (count % clip.backdrop.length !== 0) {
+			throw new Error(`a backdrop of ${clip.backdrop.length} pictures doesn't go round a clip of ${secs} s`);
 		}
 
 		const work = await mkdtemp(join(tmp, 'clip-'));
@@ -201,7 +216,8 @@ export function createClipStore({
 		try {
 			await Promise.all([
 				...clip.frames.map(({ png }, i) => writeFile(join(work, `${i}.png`), png)),
-				...clip.sweep.frames.map((png, i) => writeFile(join(work, sweepName(i)), png))
+				...clip.backdrop.map((png, i) => writeFile(join(work, pictureName('backdrop', i)), png)),
+				...(clip.sweep?.frames ?? []).map((png, i) => writeFile(join(work, pictureName('sweep', i)), png))
 			]);
 			await writeFile(join(work, 'frames.txt'), frameList(clip.frames));
 			await promisify(execFile)(ffmpeg, ffmpegArgs(clip, 'frames.txt', 'clip.mp4'), {

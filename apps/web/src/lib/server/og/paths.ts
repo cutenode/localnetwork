@@ -18,7 +18,8 @@ export const versionOf = (shown: {
 		| Omit<SetCardProps, 'avatar'>
 		| Omit<SpaceCardProps, 'picture'>
 		| (Omit<EventCardProps, 'cover' | 'lineup'> & { lineup: string[] })
-		| { cid: string; clip: number };
+		| { cid: string; clip: number }
+		| { card: string; clip: number };
 	avatar?: string | null;
 }) => createHash('sha256').update(JSON.stringify(shown)).digest('hex').slice(0, 24);
 
@@ -49,10 +50,16 @@ export const cardPaths = {
 };
 
 /** Goes up whenever clips are drawn or encoded differently, so every clip gets a new address. */
-export const CLIP_VERSION = 1;
+export const CLIP_VERSION = 2;
 
-/** Where each link-preview clip lives: next to its card, named by the card's version and CLIP_VERSION (clips.ts). */
+/** Where each link-preview clip lives (clips.ts), named by what it shows and CLIP_VERSION. */
 export const clipPaths = {
 	mix: (ref: PerformerTeam['ref'], n: number, cid: string) =>
-		`${performerBase(ref)}/mixes/${n}/${versionOf({ props: { cid, clip: CLIP_VERSION } })}.mp4`
+		`${performerBase(ref)}/mixes/${n}/${versionOf({ props: { cid, clip: CLIP_VERSION } })}.mp4`,
+	/**
+	 * A card's loop (loops.ts), named by a hash of what the card shows (`card`, its props as JSON): under its DJ's address when
+	 * it's theirs, so it goes with their account as their cards do.
+	 */
+	loop: (did: string | null, card: string) =>
+		`${did ? `/og/dj/${did}` : '/og'}/loops/${versionOf({ props: { card, clip: CLIP_VERSION } })}.mp4`
 };
