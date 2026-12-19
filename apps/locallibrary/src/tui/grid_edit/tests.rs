@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use locallibrary::Device;
 use locallibrary::anlz::{self, TrackAnalysis};
+use locallibrary::api::{self, EditRequest};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::crossterm::event::KeyCode;
@@ -257,4 +258,117 @@ fn the_footer_hints_the_grid_keys_while_editing() {
     assert!(!hinted(&app));
     press(&mut app, "g");
     assert!(hinted(&app));
+}
+
+/// `g` says why it can't edit: the analysis still being read, an analyzer's grid, a grid still
+/// being saved, the drive unplugged.
+#[test]
+fn g_says_why_it_cant_edit() {
+    let (_dir, root) = demo_drive();
+    let mut app = playing_on_drive(&root, 0);
+    let refused = |app: &mut App, said: &str| {
+        press(app, "g");
+        assert!(app.grid_edit.is_none(), "{said}");
+        assert!(last_message(app).contains(said), "{}", last_message(app));
+    };
+    app.now.as_mut().unwrap().loading = true;
+    refused(&mut app, "still being read");
+    app.now.as_mut().unwrap().loading = false;
+    app.now.as_mut().unwrap().filled.grid = true;
+    refused(&mut app, "an analyzer's");
+    app.now.as_mut().unwrap().filled.grid = false;
+    press(&mut app, "g");
+    app.grid_saving = app.grid_edit.take();
+    refused(&mut app, "wait for the grid being saved");
+    app.grid_saving = None;
+    app.loaded.as_mut().unwrap().stale = true;
+    refused(&mut app, "unplugged");
+}
+
+/// The grid's keys in the palette need `g` first, and a change the grid can't take (a tempo past
+/// 655.35 BPM) is said and left out.
+#[test]
+fn a_change_needs_g_and_a_grid_that_can_take_it() {
+    let beats = grid(100, 400.0, 64);
+    let (mut app, _dir) = playing(TrackAnalysis { beats: beats.clone(), ..Default::default() });
+    app.deck_layout = true;
+    app.open_palette_with("nudge the grid 10 ms later");
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(last_message(&app), "g starts editing the beat grid");
+    press(&mut app, "gx");
+    assert!(last_message(&app).starts_with("the grid can't go there"), "{}", last_message(&app));
+    assert_eq!(on_deck(&app), beats);
+}
+
+/// Another track on the deck keeps its own grid: an edit or a failed save of the one left isn't
+/// drawn on it.
+#[test]
+fn another_track_on_the_deck_keeps_its_grid() {
+    let (_dir, root) = demo_drive();
+    let mut app = playing_on_drive(&root, 0);
+    let before = on_deck(&app);
+    press(&mut app, "g");
+    app.now.as_mut().unwrap().track.file_path = "another track".into();
+    press(&mut app, ">");
+    assert_eq!(on_deck(&app), before, "not drawn on another track");
+    app.grid_saving = app.grid_edit.take();
+    app.grid_save_failed(false);
+    assert_eq!(last_message(&app), "the beat grid wasn't saved");
+    assert_eq!(on_deck(&app), before, "nor put back on it");
+}
+
+/// `g` waits for a job that's running, and keeps the grid edited.
+#[test]
+fn g_waits_for_a_running_job() {
+    let (_dir, root) = demo_drive();
+    let mut app = playing_on_drive(&root, 0);
+    press(&mut app, "g>");
+    app.job = Some(job(false, false));
+    press(&mut app, "g");
+    assert_eq!(last_message(&app), "wait for planning to finish, then g saves the grid");
+    assert!(app.grid_edit.is_some() && app.grid_saving.is_none());
+}
+
+/// A save refused as it starts (the drive unplugged), cancelled while it plans, or failed while it
+/// writes puts the deck's grid back.
+#[test]
+fn a_save_that_isnt_made_puts_the_grid_back() {
+    let (_dir, root) = demo_drive();
+    let mut app = playing_on_drive(&root, 0);
+    let before = on_deck(&app);
+
+    press(&mut app, "g>");
+    app.loaded.as_mut().unwrap().stale = true;
+    press(&mut app, "g");
+    assert!(app.job.is_none() && app.grid_saving.is_none());
+    assert_eq!((on_deck(&app), last_message(&app)), (before.clone(), "the drive was unplugged"));
+    app.loaded.as_mut().unwrap().stale = false;
+
+    press(&mut app, "g>g");
+    let id = app.job.as_ref().expect("planning").id;
+    app.on_planned(id, root.clone(), Err(locallibrary::Error::Cancelled));
+    assert_eq!((on_deck(&app), last_message(&app)), (before.clone(), "the beat grid wasn't saved"));
+
+    press(&mut app, "g>g");
+    app.job = Some(job(true, false));
+    app.on_applied(99, root, Err(locallibrary::Error::Invalid("the drive is full".into())));
+    assert_eq!(on_deck(&app), before);
+    assert!(last_message(&app).contains("the drive is full"), "{}", last_message(&app));
+}
+
+/// A save planned to nothing (the drive having it already) is said, and not taken for saved.
+#[test]
+fn a_save_planned_to_nothing_is_said() {
+    let (_dir, root) = demo_drive();
+    let mut app = playing_on_drive(&root, 0);
+    let before = on_deck(&app);
+    press(&mut app, "g>g");
+    let id = app.job.as_ref().expect("planning").id;
+    let req = EditRequest { drive: root.display().to_string(), edits: Vec::new(), options: Default::default() };
+    let nothing = api::edit_plan(&req, &locallibrary::Ctx::silent()).unwrap();
+    assert!(nothing.noop);
+    app.on_planned(id, root, Ok(Box::new(nothing)));
+    assert!(last_message(&app).starts_with("the beat grid wasn't saved: "), "{}", last_message(&app));
+    assert!(app.grid_saving.is_none());
+    assert_eq!(on_deck(&app), before);
 }

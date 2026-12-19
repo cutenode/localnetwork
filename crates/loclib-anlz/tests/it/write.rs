@@ -280,6 +280,9 @@ fn a_grid_nudged_to_the_start_and_back() {
     assert_eq!(anlz::downbeat_moved(&g, 1), [beat(4, 100), beat(1, 600), beat(2, 1100)]);
     assert_eq!(anlz::bar_one_at(&g, 620), [beat(4, 120), beat(1, 620), beat(2, 1120)]);
     assert!(anlz::shifted_grid(&[], 5).is_empty() && anlz::bar_one_at(&[], 5).is_empty());
+    // With beats under a millisecond apart there is no counting back: nothing goes in before.
+    let fast = [Beat { bpm: 100_000.0, ..beat(1, 100) }];
+    assert_eq!(anlz::shifted_grid(&fast, 450), [Beat { bpm: 100_000.0, ..beat(1, 550) }]);
 }
 
 /// The kinds a mood names, each as rekordbox names it.

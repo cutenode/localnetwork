@@ -43,13 +43,17 @@ impl Analysed {
 
     /// The track's tempo (hundredths) and `AnalysisUpdated`.
     fn row(&self) -> String {
+        self.query(&format!("SELECT BPM || ' ' || AnalysisUpdated FROM djmdContent WHERE ID = '{TRACK}'"))
+    }
+
+    /// What `sql` reads of the collection now: one text value.
+    fn query(&self, sql: &str) -> String {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("plain.db");
         let mut bytes = loclib_rekordbox_db::test_util::plain(&self.lib.db);
         bytes[18..20].copy_from_slice(&[1, 1]);
         std::fs::write(&path, bytes).unwrap();
-        let sql = format!("SELECT BPM || ' ' || AnalysisUpdated FROM djmdContent WHERE ID = '{TRACK}'");
-        scratch_db(&path).query_row(&sql, [], |r| r.get(0)).unwrap()
+        scratch_db(&path).query_row(sql, [], |r| r.get(0)).unwrap()
     }
 }
 
@@ -151,4 +155,78 @@ fn a_grid_write_cut_short_before_the_swap_leaves_nothing() {
     assert_eq!(a.grid(), grid());
     recover(&a.lib.store, &canonical(&a.lib.db), DEFAULT_KEY).unwrap();
     assert!(undo_plan(&a.lib.store, &a.lib.db, DEFAULT_KEY).unwrap().noop);
+}
+
+/// A plan of nothing to write, or of a track that isn't in the collection, is a no-op; the track
+/// that isn't there is said.
+#[test]
+fn a_plan_of_nothing_or_of_a_track_not_there_is_a_noop() {
+    let a = Analysed::new("");
+    let nothing = AnalysisTrack::new(TRACK.to_string(), "Nothing".into(), CollectionAnalysis::default());
+    let planned = analysis_plan(&a.lib.db, DEFAULT_KEY, "nothing".into(), vec![nothing]).unwrap();
+    assert!(planned.noop && planned.warnings.is_empty(), "{:?}", planned.warnings);
+
+    let edit = CollectionAnalysis {
+        analysis: NewAnalysis { beats: Some(grid()), ..Default::default() },
+        ..Default::default()
+    };
+    let gone = AnalysisTrack::new("404".into(), "Nobody - Gone".into(), edit);
+    let planned = analysis_plan(&a.lib.db, DEFAULT_KEY, "move the beat grid".into(), vec![gone]).unwrap();
+    assert!(planned.noop);
+    assert_eq!(planned.warnings, ["Nobody - Gone isn't in rekordbox's collection now"]);
+}
+
+/// A key the track already has writes nothing.
+#[test]
+fn the_key_the_track_has_writes_nothing() {
+    let a = Analysed::new("");
+    let sql = format!("SELECT k.ScaleName FROM djmdContent c JOIN djmdKey k ON k.ID = c.KeyID WHERE c.ID = '{TRACK}'");
+    let edit = CollectionAnalysis { key: Some(a.query(&sql)), ..Default::default() };
+    let t = AnalysisTrack::new(TRACK.to_string(), "Daft Punk - One More Time".into(), edit);
+    let planned = analysis_plan(&a.lib.db, DEFAULT_KEY, "set the key".into(), vec![t]).unwrap();
+    let w = planned.apply(Some(&a.lib.store), &Ctx::silent()).unwrap();
+    assert_eq!((w.written, w.tracks), (0, 0), "{w:?}");
+}
+
+/// A track taken out of the collection after the plan is left out, and said.
+#[test]
+fn a_track_gone_since_the_plan_is_left_out() {
+    let a = Analysed::new("");
+    let planned = a.plan(anlz::shifted_grid(&grid(), 7));
+    let gone = Analysed::new(&format!("DELETE FROM djmdContent WHERE ID = '{TRACK}';"));
+    std::fs::copy(&gone.lib.db, &a.lib.db).unwrap();
+    let w = planned.apply(Some(&a.lib.store), &Ctx::silent()).unwrap();
+    assert_eq!((w.written, w.tracks), (0, 0), "{w:?}");
+    assert!(w.warnings.iter().any(|h| h.contains("isn't in rekordbox's collection now")), "{w:?}");
+}
+
+/// A file that can't be swapped in once master.db is: the write is made all the same and said, and
+/// the next look puts the file in.
+#[test]
+fn a_file_that_cant_be_swapped_in_is_said_and_put_in_later() {
+    let a = Analysed::new("");
+    let nudged = anlz::shifted_grid(&grid(), 7);
+    let planned = a.plan(nudged.clone());
+    mw::FAIL_RENAMES.set(true);
+    let w = planned.apply(Some(&a.lib.store), &Ctx::silent());
+    mw::FAIL_RENAMES.set(false);
+    let w = w.unwrap();
+    assert_eq!(w.written, 1, "{w:?}");
+    assert!(w.warnings.iter().any(|h| h.contains("was written")), "{w:?}");
+    assert_eq!(a.grid(), grid(), "not in place yet");
+    a.plan(anlz::shifted_grid(&nudged, 1)).apply(Some(&a.lib.store), &Ctx::silent()).unwrap();
+    assert_eq!(a.grid(), anlz::shifted_grid(&nudged, 1));
+}
+
+/// Undo leaves a track that changed since the write (here, taken out of the collection), and says so.
+#[test]
+fn undo_leaves_a_track_changed_since() {
+    let a = Analysed::new("");
+    a.plan(anlz::shifted_grid(&grid(), 7)).apply(Some(&a.lib.store), &Ctx::silent()).unwrap();
+    let gone = Analysed::new(&format!("DELETE FROM djmdContent WHERE ID = '{TRACK}';"));
+    std::fs::copy(&gone.lib.db, &a.lib.db).unwrap();
+    let undo = undo_plan(&a.lib.store, &a.lib.db, DEFAULT_KEY).unwrap();
+    let back = undo.apply(Some(&a.lib.store), &Ctx::silent()).unwrap();
+    assert_eq!(back.write.tracks, 0, "{back:?}");
+    assert!(back.write.warnings.iter().any(|h| h.contains("changed since the edit was written")), "{back:?}");
 }
