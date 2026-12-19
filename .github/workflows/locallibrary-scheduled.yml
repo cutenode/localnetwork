@@ -528,7 +528,7 @@ jobs:
       # when a target crashed, so what it found before isn't lost. Not when GitHub refused the last
       # one: what grew from the seeds alone would take its place.
       - if: ${{ !cancelled() && steps.corpus.outputs.refused != 'true' }}
-        run: cargo fuzz list | while read -r target; do cargo +"$FUZZ_NIGHTLY" fuzz cmin "$target" "fuzz/corpus/$target"; done
+        run: cargo fuzz list | while read -r target; do cargo +fuzz-nightly fuzz cmin "$target" "fuzz/corpus/$target"; done
       - if: ${{ !cancelled() && steps.corpus.outputs.refused != 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
