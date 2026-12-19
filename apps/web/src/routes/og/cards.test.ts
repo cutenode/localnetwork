@@ -711,7 +711,6 @@ describe('link-preview cards', () => {
 			const kit = await f.publish(DJ, { photos: [{ image, alt: 'Neon Tide behind the decks' }] });
 
 			await get(pressKitCard, { rkey: kit.rkey, cid: kit.cid }, {}, making);
-			await clips.idle();
 
 			expect(loopOf(cardPaths.pressKit(kit))).toMatch(new RegExp(`^/og/dj/${DJ}/loops/[0-9a-f]+\\.mp4$`));
 		});

@@ -18,7 +18,10 @@ const LOOP_FRAMES = LOOP_SECS * FPS;
 /** How sharp reads a frame's pixels: RGB at the card's size. */
 const RAW = { raw: { ...CARD, channels: 3 } } as const;
 
-/** An SVG backdrop at `t` over its picture, which is read once, leaving `clear` alone. */
+/**
+ * An SVG backdrop at `t` over its picture, which is read once, leaving `clear` alone. A loop comes back through the same
+ * SVGs on its way round, so each is drawn once.
+ */
 async function overPicture({ picture, svg }: SvgBackdrop, clear: readonly Box[]) {
 	const under = await sharp(dataUrlBytes(picture))
 		.resize({ ...CARD, fit: 'cover' })
@@ -26,8 +29,16 @@ async function overPicture({ picture, svg }: SvgBackdrop, clear: readonly Box[])
 		.raw()
 		.toBuffer();
 
-	return async (t: number) =>
-		sharp(under, RAW).composite([{ input: Buffer.from(await drawCard(svg(t, clear), CARD.width)) }]);
+	const drawn = new Map<string, Promise<Png>>();
+
+	return async (t: number) => {
+		const source = svg(t, clear);
+		const over = drawn.get(source) ?? drawCard(source, CARD.width);
+
+		drawn.set(source, over);
+
+		return sharp(under, RAW).composite([{ input: Buffer.from(await over) }]);
+	};
 }
 
 /**

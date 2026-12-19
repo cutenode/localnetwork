@@ -23,7 +23,8 @@ import { drawLoop, LOOP_SECS } from './loops';
 import { layoutLayers, renderCard } from './render';
 
 /**
- * A card named `name`, as `component` draws it from `props`: its loop, and its layers, each drawn once for all its tests.
+ * A card named `name`, as `component` draws it from `props`: its loop and its layers, each drawn once for all its tests,
+ * and the card itself.
  */
 const cardOf = <Props extends Record<string, unknown>>(name: string, component: Component<Props>, props: Props) => {
 	let [loop, laid]: [Promise<Clip>?, ReturnType<typeof fieldLayers<Props>>?] = [];
@@ -31,7 +32,8 @@ const cardOf = <Props extends Record<string, unknown>>(name: string, component: 
 	return {
 		name,
 		draw: () => (loop ??= drawLoop(component, props)),
-		layers: () => (laid ??= fieldLayers(component, props))
+		layers: () => (laid ??= fieldLayers(component, props)),
+		render: () => renderCard(component, props, CARD.width)
 	};
 };
 
@@ -77,9 +79,6 @@ async function encodedSize(draw: () => Promise<Clip>) {
 		await rm(dir, { recursive: true, force: true });
 	}
 }
-
-/** A press kit with a photo, whose halftone breathes over it. */
-const PRESS_KIT = { performer: { ...performer, avatar: null }, headline: 'Rolling techno, all night', photo };
 
 /** Whether `ffmpeg` runs here: CI's runners have none, so what only a real encode shows is checked where it does. */
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
@@ -129,15 +128,11 @@ describe.each(LOOPS)("$name's loop", ({ draw, layers }) => {
 });
 
 /**
- * Whether `component`'s words laid over its loop's first frame come out as its card does, each channel within
+ * Whether a card's words laid over its loop's first frame come out as its card does, each channel within
  * `tolerance`. Words drawn on their own and laid over come out a rounding away from words drawn in place.
  */
-async function overFirstFrame<Props extends Record<string, unknown>>(
-	component: Component<Props>,
-	props: Props,
-	tolerance = 2
-) {
-	const clip = await drawLoop(component, props);
+async function overFirstFrame({ draw, render }: ReturnType<typeof cardOf>, tolerance = 2) {
+	const clip = await draw();
 
 	const over = await sharp(clip.backdrop[0])
 		.composite([{ input: Buffer.from(clip.frames[0].png) }])
@@ -145,7 +140,7 @@ async function overFirstFrame<Props extends Record<string, unknown>>(
 		.raw()
 		.toBuffer();
 
-	const card = await sharp(await renderCard(component, props, CARD.width))
+	const card = await sharp(await render())
 		.removeAlpha()
 		.raw()
 		.toBuffer();
@@ -153,11 +148,16 @@ async function overFirstFrame<Props extends Record<string, unknown>>(
 	return over.every((value, i) => Math.abs(value - card[i]) <= tolerance);
 }
 
-describe("a press kit's loop", () => {
-	const kit = cardOf('a press kit', PressKitCard, PRESS_KIT);
+/** A press kit with a photo, whose halftone breathes over it. */
+const KIT = cardOf('a press kit', PressKitCard, {
+	performer: { ...performer, avatar: null },
+	headline: 'Rolling techno, all night',
+	photo
+});
 
+describe("a press kit's loop", () => {
 	it('breathes its halftone with no seam, and never under its words', async () => {
-		const clip = await kit.draw();
+		const clip = await KIT.draw();
 		const frames = await Promise.all(clip.backdrop.map((png) => sharp(png).removeAlpha().raw().toBuffer()));
 		const words = await sharp(clip.frames[0].png).ensureAlpha().extractChannel(3).raw().toBuffer();
 
@@ -183,11 +183,11 @@ describe("a press kit's loop", () => {
 	});
 
 	it.skipIf(!hasFfmpeg)("weighs under 300 KB at the mix clip's settings", async () => {
-		expect(await encodedSize(kit.draw)).toBeLessThan(300_000);
+		expect(await encodedSize(KIT.draw)).toBeLessThan(300_000);
 	});
 
 	it("goes round the performer's backdrop when it has no photo", async () => {
-		const { field } = await layoutLayers(PressKitCard, { ...PRESS_KIT, photo: null });
+		const { field } = await layoutLayers(PressKitCard, { performer, headline: null, photo: null });
 
 		expect(field).toHaveProperty('loop');
 	});
@@ -195,9 +195,12 @@ describe("a press kit's loop", () => {
 
 describe('a loop', () => {
 	it("is the card when its words are laid over its first frame, for a backdrop whose loop starts where the card's is", async () => {
-		expect(await overFirstFrame(PerformerCard, { ...performer, avatar: null })).toBe(true);
+		expect(await overFirstFrame(LOOPS[0])).toBe(true);
+	});
+
+	it("is a press kit's card when its words are laid over its first frame", async () => {
 		// Satori draws a photo through a clip and a mask, which smooth its sharp edges a few levels more.
-		expect(await overFirstFrame(PressKitCard, PRESS_KIT, 12)).toBe(true);
+		expect(await overFirstFrame(KIT, 12)).toBe(true);
 	});
 
 	it("can't be made of a card without a backdrop to go round", async () => {

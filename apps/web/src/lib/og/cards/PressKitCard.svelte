@@ -36,12 +36,13 @@
 	 * breathe by BREATH, but for the bands across `clear`, which stay as they are.
 	 */
 	function screen(t: number, clear: readonly Box[] = []): string {
-		const breath = 1 + BREATH * Math.sin(2 * Math.PI * t);
+		const breath = BREATH * Math.sin(2 * Math.PI * t);
 
 		const bands = SCREEN.map((r, i) => {
 			const y = SCREEN_TOP + i * BAND;
 			const still = clear.some((box) => box.top < y + BAND && box.top + box.height > y);
-			const radius = +(still ? r : r * breath).toFixed(2);
+			// In tenths of a point, finer than shows: the loop then comes back through fewer screens, each drawn once.
+			const radius = still ? r : +(r + Math.round(r * breath * 10) / 10).toFixed(2);
 
 			const dots = [[0, 0], [PITCH / 2, PITCH / 2], [PITCH, 0], [0, PITCH], [PITCH, PITCH]]
 				.map(([cx, cy]) => `<circle cx="${cx}" cy="${cy}" r="${radius}" fill="${ink.canvas}"/>`)
