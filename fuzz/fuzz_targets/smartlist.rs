@@ -3,6 +3,7 @@
 // paths: crates/loclib-rekordbox-db/src/masterdb/smartlist.rs
 // paths: crates/loclib-model/src/model.rs
 // coverage: crates/loclib-rekordbox-db/src/masterdb/smartlist.rs
+// floor: lines 95 regions 95
 //! Intelligent playlists' rules (`djmdPlaylist.SmartList` in `master.db`): parsing the XML, then
 //! evaluating the rules against tracks and writing them as a filter.
 
