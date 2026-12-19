@@ -66,7 +66,8 @@ pub const HISTORY: &str = "computer.localnetwork.locallibrary.history";
 /// One playlist, in the personal space (record key: a hash of its path). [`PLAYLIST`] is one the
 /// DJ shares.
 pub const SPACE_PLAYLIST: &str = "computer.localnetwork.locallibrary.playlist";
-/// A library's tracks' prep, batched, in the personal space (record key: `lib.<library>.<batch>`).
+/// A library's tracks' prep, batched, in the personal space (record key:
+/// `export.<library>.<batch>`).
 pub const PREP: &str = "computer.localnetwork.locallibrary.prep";
 /// A project's backstage: a space under Local Network's root account, keyed by the project's
 /// record key, that every current manager reads and writes. Not a record type.
