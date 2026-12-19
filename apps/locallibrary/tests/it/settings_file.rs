@@ -1,6 +1,7 @@
 //! `settings export` and `settings import FILE`, run as a person runs them: everything set here
 //! goes to a file, and another computer adds it to its own (taking the file's values with
-//! `--replace`), a plugin's settings and the player's keys included.
+//! `--replace`), a plugin's own settings and the player's keys included, and a setting its plugin
+//! doesn't declare left out.
 
 use hegel::TestCase;
 use hegel::generators as gs;
@@ -12,9 +13,10 @@ use crate::support::{Env, path};
 fn settings_go_to_a_file_and_come_back_elsewhere() {
     let (here, there) = (Env::new(), Env::new());
     here.json(&["--yes", "settings", "set", "quantize=off", "jog_mode=cdj"]);
-    let plugin = here.store.join("plugins/sound");
+    let plugin = here.store.join("plugins/archive");
     std::fs::create_dir_all(&plugin).unwrap();
-    std::fs::write(plugin.join("settings.json"), json!({ "language": "a" }).to_string()).unwrap();
+    std::fs::write(plugin.join("settings.json"), json!({ "creator": "DJ Neon", "keys.upload": "a" }).to_string())
+        .unwrap();
     let keys = json!({ "keys": { "playback.next": ["]"] } });
     std::fs::write(here.store.join("keybinds.json"), keys.to_string()).unwrap();
 
@@ -22,7 +24,7 @@ fn settings_go_to_a_file_and_come_back_elsewhere() {
     let said = here.ok(&["settings", "export", path(&file)]);
     assert!(said.contains(&format!("wrote {}", path(&file))), "{said}");
     let written: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
-    assert_eq!(written["plugins"]["sound"]["language"], "a", "{written}");
+    assert_eq!(written["plugins"]["archive"], json!({ "creator": "DJ Neon" }), "{written}");
     assert_eq!(written["keybinds"], keys, "{written}");
     assert_eq!(serde_json::from_str::<Value>(&here.ok(&["settings", "export"])).unwrap(), written);
     let err = here.fails(1, &["settings", "export", path(&file)]);
@@ -32,14 +34,14 @@ fn settings_go_to_a_file_and_come_back_elsewhere() {
     there.json(&["--yes", "settings", "set", "quantize=on"]);
     let shown = there.ok(&["settings", "import", path(&file), "--dry-run"]);
     assert!(shown.contains("+ my_settings.base.jog_mode = cdj"), "{shown}");
-    assert!(shown.contains("+ plugins.sound.language = a"), "{shown}");
+    assert!(shown.contains("+ plugins.archive.creator = DJ Neon") && !shown.contains("keys.upload"), "{shown}");
     assert!(shown.contains("= my_settings.base.quantize: on (the file has off)"), "{shown}");
     assert!(!there.store.join("plugins").exists(), "a dry run writes nothing");
 
     let v = there.json(&["--yes", "settings", "import", path(&file)]);
     assert_eq!(v["applied"], true, "{v}");
     assert_eq!(v["report"]["my_settings"]["base"], json!({ "jog_mode": "cdj", "quantize": "on" }), "{v}");
-    assert_eq!(v["report"]["plugins"]["sound"]["language"], "a", "{v}");
+    assert_eq!(v["report"]["plugins"]["archive"], json!({ "creator": "DJ Neon" }), "{v}");
     assert_eq!(v["report"]["keybinds"], keys, "{v}");
     let v = there.json(&["settings", "import", path(&file)]);
     assert_eq!(v["outcome"], "nothing_to_do", "{v}");
