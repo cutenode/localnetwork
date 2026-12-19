@@ -17,7 +17,7 @@ import {
 	waveform
 } from '#lib/og/cards/fixtures.ts';
 import ListCard from '#lib/og/cards/ListCard.svelte';
-import MixCard from '#lib/og/cards/MixCard.svelte';
+import MixCard, { mixLine } from '#lib/og/cards/MixCard.svelte';
 import PerformerCard from '#lib/og/cards/PerformerCard.svelte';
 import PressKitCard from '#lib/og/cards/PressKitCard.svelte';
 import SetCard from '#lib/og/cards/SetCard.svelte';
@@ -90,8 +90,7 @@ const CARDS: [string, string, () => Promise<string>][] = [
 			layoutCard(MixCard, {
 				title: longName,
 				performer: longName,
-				durationSecs: 3720,
-				tracks: 18,
+				line: mixLine(3720, 18),
 				cover: avatar,
 				waveform
 			})
