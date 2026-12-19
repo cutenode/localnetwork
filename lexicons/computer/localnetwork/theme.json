@@ -5,7 +5,7 @@
 		"main": {
 			"type": "record",
 			"key": "tid",
-			"description": "A look for an owner's pages: colours by role for dark and light, a display font and corners. Using someone's theme copies it into your repo with basedOn.",
+			"description": "A look for an owner's pages: colors by role for dark and light, a display font and corners. Using someone's theme copies it into your repo with basedOn.",
 			"record": {
 				"type": "object",
 				"required": ["name", "defaultScheme", "createdAt"],
@@ -53,19 +53,20 @@
 		},
 		"palette": {
 			"type": "object",
-			"description": "Colours by what they colour, each #rrggbb. A role left out is mixed from background and text.",
+			"description": "Colors by what they color, each #rrggbb. A role left out is mixed from background and text.",
 			"required": ["background", "text", "accent", "onAccent"],
 			"properties": {
-				"background": { "type": "string", "maxLength": 7 },
-				"surface": { "type": "string", "maxLength": 7 },
-				"border": { "type": "string", "maxLength": 7 },
-				"text": { "type": "string", "maxLength": 7 },
-				"textMuted": { "type": "string", "maxLength": 7 },
-				"accent": { "type": "string", "maxLength": 7 },
-				"onAccent": { "type": "string", "maxLength": 7 },
-				"accentSoft": { "type": "string", "maxLength": 7 },
+				"background": { "type": "string", "minLength": 7, "maxLength": 7 },
+				"surface": { "type": "string", "minLength": 7, "maxLength": 7 },
+				"border": { "type": "string", "minLength": 7, "maxLength": 7 },
+				"text": { "type": "string", "minLength": 7, "maxLength": 7 },
+				"textMuted": { "type": "string", "minLength": 7, "maxLength": 7 },
+				"accent": { "type": "string", "minLength": 7, "maxLength": 7 },
+				"onAccent": { "type": "string", "minLength": 7, "maxLength": 7 },
+				"accentSoft": { "type": "string", "minLength": 7, "maxLength": 7 },
 				"art": {
 					"type": "string",
+					"minLength": 7,
 					"maxLength": 7,
 					"description": "Behind cover art and thumbnails, and the fade under a title on a cover."
 				}

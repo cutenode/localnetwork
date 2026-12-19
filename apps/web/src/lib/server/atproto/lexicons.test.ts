@@ -331,11 +331,12 @@ describe('the theme record', () => {
 	});
 
 	it.each(['background', 'surface', 'border', 'text', 'textMuted', 'accent', 'onAccent', 'accentSoft', 'art'])(
-		'refuses %s longer than #rrggbb, as with alpha',
+		'refuses %s longer or shorter than #rrggbb, as with alpha or #rgb',
 		(role) => {
-			expect(() => validateRecord(COLLECTION.theme, { ...theme, dark: { ...required, [role]: '#07080dff' } })).toThrow(
-				RecordValidationError
-			);
+			for (const notRrggbb of ['#07080dff', '#000'])
+				expect(() => validateRecord(COLLECTION.theme, { ...theme, dark: { ...required, [role]: notRrggbb } })).toThrow(
+					RecordValidationError
+				);
 		}
 	);
 
