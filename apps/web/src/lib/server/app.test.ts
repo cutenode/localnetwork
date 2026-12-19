@@ -535,6 +535,35 @@ describe('syncDirectory', () => {
 		expect(app.directorySync).toEqual({ at: expect.any(String), error: expect.stringContaining('HTTP 500') });
 	});
 
+	it('syncs on a HappyView that refuses every re-read of an account, logs it, and stops asking', async () => {
+		// The hosted instance's answer since HappyView 3.0.0-beta.43, as production logged it on 2026-12-19.
+		net.routes.set('POST /admin/backfill', async (request) => {
+			const { collection, dids } = z
+				.object({ collection: z.string(), dids: z.array(z.string()).optional() })
+				.parse(await request.json());
+
+			return dids
+				? Response.json({ error: `${collection} is backfilled as a whole, not per account` }, { status: 400 })
+				: Response.json({ id: 'job', status: 'running' }, { status: 201 });
+		});
+		const { logger, notes } = writtenLog('info');
+		const app = await start({}, logger);
+		const said = (message: string) => notes().filter((note) => note.message === message);
+
+		expect(app.directorySync).toEqual({ at: expect.any(String), error: null });
+		expect(
+			said("HappyView re-reads none of the root's records of these collections, so its crawl brings them")
+		).toMatchObject([{ collections: [COLLECTION.listingProfile, COLLECTION.listing] }]);
+		expect(said('HappyView re-reads no account of this collection')).toContainEqual(
+			expect.objectContaining({ collection: COLLECTION.djSet })
+		);
+		expect(said('could not have HappyView re-read a collection')).toEqual([]);
+
+		const before = net.backfills();
+		await app.refreshRecords();
+		expect(net.backfills()).toBe(before);
+	});
+
 	it("keeps an error that isn't an Error as text", async () => {
 		// A body that fails with a bare string, which is what reading it rejects with.
 		net.routes.set(
