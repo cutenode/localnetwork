@@ -164,9 +164,21 @@ export type Field = Omit<Backdrop, 'ground'> & { ground?: string; square?: numbe
 export type MovingField = Field & Required<Pick<Field, 'loop'>>;
 
 /**
+ * A backdrop a clip draws as `picture` (a data URL) under an SVG at the card's size, a frame at a time: `t` from 0 to 1
+ * and back, leaving what's under `clear` as it was at 0. A press kit's photo and its halftone.
+ */
+export type SvgBackdrop = { picture: string; svg: (t: number, clear: readonly Box[]) => string };
+
+/** What a card hands a clip's renderer (LIFT) as its backdrop. */
+export type Lifted = Field | SvgBackdrop;
+
+/** A backdrop that goes round. */
+export type MovingBackdrop = MovingField | SvgBackdrop;
+
+/**
  * The Svelte context key a clip's renderer (server/og/render.ts) takes a card's backdrop under, to draw a frame of it at
- * a time: PixelField hands its Field to the function there instead of drawing it, and CardFrame leaves its canvas
- * clear, so what's left is the card's words, chips and drawings.
+ * a time: PixelField hands its Field (a press kit its SvgBackdrop) to the function there instead of drawing it, and
+ * CardFrame leaves its canvas clear, so what's left is the card's words, chips and drawings.
  */
 export const LIFT = 'og-backdrop-lift';
 

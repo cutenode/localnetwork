@@ -8,24 +8,32 @@
 	/** The elementary automata an artist's backdrop picks from by name: each grows from a few seeds into lace. */
 	const RULES = [30, 90, 45, 105, 150, 22];
 
+	/** How many rows the pulse down an artist's automaton lights behind its head. */
+	const TRAIL = 8;
+
 	/**
 	 * An artist's backdrop: an elementary automaton grown down from one seed a DJ who played them, spread over the right
-	 * of the top row, in the two colors their name picks, fading as it falls and toward the words on the left.
+	 * of the top row, in the two colors their name picks, fading as it falls and toward the words on the left. In its loop a
+	 * pulse runs down it, row by row, lighting what's alive as it passes.
 	 */
 	function backdrop(name: string, djCount: number): Backdrop {
 		const { seed, ground, colors } = lookOf(name);
 		const seeds = Array.from({ length: Math.min(djCount, 24) }, (_, i) => COLS - 6 - ((seed >> i % 8) + i * 17) % 60);
 		const cells = automaton(RULES[seed % RULES.length], seeds, COLS, ROWS);
 
-		const paint: Paint = (x, y) => {
-			if (!cells[y * COLS + x]) return null;
-			const strength = (1 - ramp(y, 4, ROWS * 0.8)) * (0.1 + 0.9 * ramp(x, COLS * 0.4, COLS));
-			const deeper = ((x * 5 + y * 3) % 8) / 8 < ramp(y, 6, ROWS * 0.6);
+		const loop =
+			(t: number): Paint =>
+			(x, y) => {
+				if (!cells[y * COLS + x]) return null;
+				const behind = t * (ROWS + 2 * TRAIL) - TRAIL - y;
+				const pulse = behind >= 0 && behind < TRAIL ? 1 - behind / TRAIL : 0;
+				const strength = (1 - ramp(y, 4, ROWS * 0.8)) * (0.1 + 0.9 * ramp(x, COLS * 0.4, COLS));
+				const deeper = ((x * 5 + y * 3) % 8) / 8 < ramp(y, 6, ROWS * 0.6);
 
-			return [deeper ? colors[1] : colors[0], strength];
-		};
+				return [deeper ? colors[1] : colors[0], strength + (1 - strength) * 0.7 * pulse];
+			};
 
-		return { paint, ground };
+		return { paint: loop(0), ground, loop };
 	}
 </script>
 

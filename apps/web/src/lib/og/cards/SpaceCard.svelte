@@ -42,22 +42,25 @@
 
 	/**
 	 * A venue's or a party's backdrop: the 10 PRINT maze, its falling and rising diagonals each in one of the name's
-	 * colors, like a floor plan of rooms and corridors. Strongest along the right, fading toward the words.
+	 * colors, like a floor plan of rooms and corridors. Strongest along the right, fading toward the words. In its loop a
+	 * few tiles turn their diagonal and back.
 	 */
 	function backdrop(name: string): Backdrop {
 		const { seed, ground, colors } = lookOf(name);
 		const walls = maze(seed, COLS, ROWS, TILE);
 
-		const paint: Paint = (x, y) => {
-			const wall = walls(x, y);
+		const loop =
+			(t: number): Paint =>
+			(x, y) => {
+				const wall = walls(x, y, t);
 
-			if (!wall) return null;
-			const strength = 0.06 + 0.94 * Math.max(ramp(x, COLS * 0.55, COLS) * (1 - ramp(y, ROWS * 0.55, ROWS)), ramp(ROWS * 0.22 - y, 0, ROWS * 0.22) * ramp(x, COLS * 0.3, COLS * 0.7));
+				if (!wall) return null;
+				const strength = 0.06 + 0.94 * Math.max(ramp(x, COLS * 0.55, COLS) * (1 - ramp(y, ROWS * 0.55, ROWS)), ramp(ROWS * 0.22 - y, 0, ROWS * 0.22) * ramp(x, COLS * 0.3, COLS * 0.7));
 
-			return [colors[wall - 1], strength];
-		};
+				return [colors[wall - 1], strength];
+			};
 
-		return { paint, ground };
+		return { paint: loop(0), ground, loop };
 	}
 </script>
 

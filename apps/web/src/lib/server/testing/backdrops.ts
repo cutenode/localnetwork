@@ -1,7 +1,10 @@
 import sharp from 'sharp';
+import type { Component } from 'svelte';
+import { assert } from 'vitest';
 import { rgb } from '#lib/og/pixels.ts';
 import { CARD } from '#lib/og/style.ts';
 import type { Clip } from '#lib/server/og/clips.ts';
+import { layoutLayers } from '#lib/server/og/render.ts';
 
 /**
  * How a clip's backdrop sits under its frames, a picture at a time: `under`, its pixels off `ground` where any frame
@@ -32,4 +35,13 @@ export async function backdropUnderFrames({ frames, backdrop }: Clip, ground: st
 			return { under, drawn };
 		})
 	);
+}
+
+/** `component` laid out as a clip draws it (layoutLayers), its backdrop a field, as every card's is but a press kit's. */
+export async function fieldLayers<Props extends Record<string, unknown>>(component: Component<Props>, props: Props) {
+	const { field, ...laid } = await layoutLayers(component, props);
+
+	assert(!('svg' in field), 'a card whose backdrop is a field');
+
+	return { ...laid, field };
 }

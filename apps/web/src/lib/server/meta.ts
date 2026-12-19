@@ -65,12 +65,18 @@ export function pageMeta(
 	};
 }
 
-/** Whether `image` is a card the site draws for the page (routes/og), not the site's own or a picture someone uploaded. */
-function isDrawnCard(image: PageImage | undefined): image is PageImage {
+/**
+ * The path of `image` if it's one of the cards the site draws (routes/og), its own included, not a picture someone
+ * uploaded.
+ */
+function cardPathOf(image: PageImage | undefined): string | undefined {
 	const path = image && new URL(image.url).pathname;
 
-	return !!path?.startsWith('/og/') && path !== cardPaths.site;
+	return path?.startsWith('/og/') ? path : undefined;
 }
+
+/** Whether `image` is a card the site draws for the page, not the site's own. */
+const isDrawnCard = (image: PageImage | undefined) => ![undefined, cardPaths.site].includes(cardPathOf(image));
 
 function clip(text: string): string {
 	const flat = text.replace(/\s+/g, ' ').trim();
@@ -272,7 +278,8 @@ export async function withLoop(
 	{ app, flags }: Pick<App.Locals, 'flags'> & { app: { clips: Pick<App.Locals['app']['clips'], 'stored'> } },
 	meta: PageMeta
 ): Promise<PageMeta> {
-	const loop = !flags.pauseOgClips && isDrawnCard(meta.image) ? loopOf(new URL(meta.image.url).pathname) : undefined;
+	const drawn = flags.pauseOgClips ? undefined : cardPathOf(meta.image);
+	const loop = drawn && loopOf(drawn);
 
 	if (!loop || !(await app.clips.stored(loop))) return meta;
 

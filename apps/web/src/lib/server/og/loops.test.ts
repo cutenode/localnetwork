@@ -5,29 +5,35 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 import type { Component } from 'svelte';
 import { describe, expect, it } from 'vitest';
+import ArtistCard from '#lib/og/cards/ArtistCard.svelte';
 import MixCard from '#lib/og/cards/MixCard.svelte';
 import EventCard from '#lib/og/cards/EventCard.svelte';
-import { event, nextGig, performer, set, waveform } from '#lib/og/cards/fixtures.ts';
+import { event, listed, nextGig, party, performer, photo, set, venue, waveform } from '#lib/og/cards/fixtures.ts';
 import PerformerCard from '#lib/og/cards/PerformerCard.svelte';
+import PressKitCard from '#lib/og/cards/PressKitCard.svelte';
 import SetCard from '#lib/og/cards/SetCard.svelte';
+import SiteCard from '#lib/og/cards/SiteCard.svelte';
+import SpaceCard from '#lib/og/cards/SpaceCard.svelte';
 import { pixelFrame } from '#lib/og/pixels.ts';
 import { CARD, ink } from '#lib/og/style.ts';
-import { backdropUnderFrames } from '#lib/server/testing/backdrops.ts';
+import { backdropUnderFrames, fieldLayers } from '#lib/server/testing/backdrops.ts';
 import { silentLogger } from '../logger';
 import { type Clip, createClipStore, FPS } from './clips';
 import { drawLoop, LOOP_SECS } from './loops';
 import { layoutLayers, renderCard } from './render';
 
 /**
- * A card named `name`, as `component` draws it from `props`: its loop, and its layers, each drawn once for all its tests.
+ * A card named `name`, as `component` draws it from `props`: its loop and its layers, each drawn once for all its tests,
+ * and the card itself.
  */
 const cardOf = <Props extends Record<string, unknown>>(name: string, component: Component<Props>, props: Props) => {
-	let [loop, laid]: [Promise<Clip>?, ReturnType<typeof layoutLayers>?] = [];
+	let [loop, laid]: [Promise<Clip>?, ReturnType<typeof fieldLayers<Props>>?] = [];
 
 	return {
 		name,
 		draw: () => (loop ??= drawLoop(component, props)),
-		layers: () => (laid ??= layoutLayers(component, props))
+		layers: () => (laid ??= fieldLayers(component, props)),
+		render: () => renderCard(component, props, CARD.width)
 	};
 };
 
@@ -46,14 +52,39 @@ const LOOPS = [
 		tracks: 31,
 		waveform,
 		line: '31 tracks'
+	}),
+	cardOf('the site', SiteCard, { listed }),
+	cardOf('a venue', SpaceCard, { ...venue, picture: null }),
+	cardOf('a party', SpaceCard, { ...party, picture: null }),
+	cardOf('an artist', ArtistCard, {
+		name: 'Ferrule',
+		djCount: 12,
+		tracks: [
+			{ title: 'Night Bus', supports: 9 },
+			{ title: 'Signal Path', supports: 4 }
+		]
 	})
 ];
+
+/** How many bytes the clip `draw` makes comes to, encoded at the mix clip's settings. */
+async function encodedSize(draw: () => Promise<Clip>) {
+	const dir = await mkdtemp(join(tmpdir(), 'og-loops-'));
+	const clips = createClipStore({ dir, budget: 10_000_000, logger: silentLogger });
+
+	try {
+		await clips.warm('/og/loop.mp4', draw);
+
+		return (await clips.file('/og/loop.mp4'))?.size;
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
+}
 
 /** Whether `ffmpeg` runs here: CI's runners have none, so what only a real encode shows is checked where it does. */
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
 
 describe.each(LOOPS)("$name's loop", ({ draw, layers }) => {
-	it('has no seam: going from its last frame back to its first changes no more than any step in between', async () => {
+	it('moves, and has no seam: going from its last frame back to its first changes no more than any step in between', async () => {
 		const { field, clear } = await layers();
 
 		const frames = Array.from({ length: LOOP_SECS * FPS }, (_, k) =>
@@ -71,7 +102,7 @@ describe.each(LOOPS)("$name's loop", ({ draw, layers }) => {
 
 		const seam = steps.pop()!;
 
-		expect(Math.min(...steps)).toBeGreaterThan(0);
+		expect(Math.max(...steps)).toBeGreaterThan(0);
 		expect(seam).toBeLessThanOrEqual(Math.max(...steps));
 	});
 
@@ -89,39 +120,87 @@ describe.each(LOOPS)("$name's loop", ({ draw, layers }) => {
 	});
 
 	it.skipIf(!hasFfmpeg)("weighs under 300 KB at the mix clip's settings", async () => {
-		const dir = await mkdtemp(join(tmpdir(), 'og-loops-'));
-		const clips = createClipStore({ dir, budget: 10_000_000, logger: silentLogger });
+		const size = await encodedSize(draw);
 
-		try {
-			await clips.warm('/og/loop.mp4', async (): Promise<Clip> => draw());
-			const stored = await clips.file('/og/loop.mp4');
+		expect(size).toBeGreaterThan(0);
+		expect(size).toBeLessThan(300_000);
+	});
+});
 
-			expect(stored?.size).toBeGreaterThan(0);
-			expect(stored?.size).toBeLessThan(300_000);
-		} finally {
-			await rm(dir, { recursive: true, force: true });
-		}
+/**
+ * Whether a card's words laid over its loop's first frame come out as its card does, each channel within
+ * `tolerance`. Words drawn on their own and laid over come out a rounding away from words drawn in place.
+ */
+async function overFirstFrame({ draw, render }: ReturnType<typeof cardOf>, tolerance = 2) {
+	const clip = await draw();
+
+	const over = await sharp(clip.backdrop[0])
+		.composite([{ input: Buffer.from(clip.frames[0].png) }])
+		.removeAlpha()
+		.raw()
+		.toBuffer();
+
+	const card = await sharp(await render())
+		.removeAlpha()
+		.raw()
+		.toBuffer();
+
+	return over.every((value, i) => Math.abs(value - card[i]) <= tolerance);
+}
+
+/** A press kit with a photo, whose halftone breathes over it. */
+const KIT = cardOf('a press kit', PressKitCard, {
+	performer: { ...performer, avatar: null },
+	headline: 'Rolling techno, all night',
+	photo
+});
+
+describe("a press kit's loop", () => {
+	it('breathes its halftone with no seam, and never under its words', async () => {
+		const clip = await KIT.draw();
+		const frames = await Promise.all(clip.backdrop.map((png) => sharp(png).removeAlpha().raw().toBuffer()));
+		const words = await sharp(clip.frames[0].png).ensureAlpha().extractChannel(3).raw().toBuffer();
+
+		const steps = frames.map((frame, k) => {
+			const next = frames[(k + 1) % frames.length];
+			const step = { changed: 0, under: 0 };
+
+			for (let i = 0; i < frame.length; i++) {
+				if (frame[i] === next[i]) continue;
+				step.changed++;
+				step.under += words[Math.floor(i / 3)] ? 1 : 0;
+			}
+
+			return step;
+		});
+
+		const biggest = Math.max(...steps.map(({ changed }) => changed));
+
+		expect(clip.backdrop).toHaveLength(48);
+		expect(steps.at(-1)!.changed).toBeLessThanOrEqual(biggest);
+		expect(biggest).toBeGreaterThan(0);
+		expect(steps.map(({ under }) => under)).toEqual(steps.map(() => 0));
+	});
+
+	it.skipIf(!hasFfmpeg)("weighs under 300 KB at the mix clip's settings", async () => {
+		expect(await encodedSize(KIT.draw)).toBeLessThan(300_000);
+	});
+
+	it("goes round the performer's backdrop when it has no photo", async () => {
+		const { field } = await layoutLayers(PressKitCard, { performer, headline: null, photo: null });
+
+		expect(field).toHaveProperty('loop');
 	});
 });
 
 describe('a loop', () => {
 	it("is the card when its words are laid over its first frame, for a backdrop whose loop starts where the card's is", async () => {
-		const props = { ...performer, avatar: null };
-		const clip = await drawLoop(PerformerCard, props);
+		expect(await overFirstFrame(LOOPS[0])).toBe(true);
+	});
 
-		const over = await sharp(clip.backdrop[0])
-			.composite([{ input: Buffer.from(clip.frames[0].png) }])
-			.removeAlpha()
-			.raw()
-			.toBuffer();
-
-		const card = await sharp(await renderCard(PerformerCard, props, CARD.width))
-			.removeAlpha()
-			.raw()
-			.toBuffer();
-
-		// Words drawn on their own and laid over come out a rounding away from words drawn in place.
-		expect(over.every((value, i) => Math.abs(value - card[i]) <= 2)).toBe(true);
+	it("is a press kit's card when its words are laid over its first frame", async () => {
+		// Satori draws a photo through a clip and a mask, which smooth its sharp edges a few levels more.
+		expect(await overFirstFrame(KIT, 12)).toBe(true);
 	});
 
 	it("can't be made of a card without a backdrop to go round", async () => {
@@ -129,7 +208,7 @@ describe('a loop', () => {
 	});
 
 	it("leaves the card's canvas clear for the backdrop, at its own ground", async () => {
-		const { words, field } = await layoutLayers(PerformerCard, { ...performer, avatar: null });
+		const { words, field } = await fieldLayers(PerformerCard, { ...performer, avatar: null });
 		const corner = await sharp(Buffer.from(words)).extract({ left: 0, top: 0, width: 4, height: 4 }).raw().toBuffer();
 
 		expect(corner.every((value, i) => i % 4 !== 3 || value === 0)).toBe(true);
