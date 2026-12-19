@@ -1,24 +1,28 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import SpaceCard from '#lib/og/cards/SpaceCard.svelte';
 	import { BLOCK_KINDS, labelFor, VENUE_APPROVALS } from '#lib/taxonomy/options.ts';
-	import type { VenueApproval, VenueRecord } from '#lib/types.ts';
-	import { VENUE_PLACE_FIELDS, type VenuePlaceField } from '#lib/venues.ts';
+	import type { CardColors, VenueApproval, VenueRecord } from '#lib/types.ts';
+	import { addressLabel, VENUE_PLACE_FIELDS, type VenuePlaceField } from '#lib/venues.ts';
+	import CardColorsField from './form/CardColorsField.svelte';
 	import HandleInput from './HandleInput.svelte';
 
 	/**
-	 * A venue's settings for its owners: its name and address and how events that name it show (with page.edit), and who
+	 * A venue's settings for its owners: its name and address, how events that name it show and its card colors (with page.edit), and who
 	 * it blocks (with venue.block). Each section only shows to someone who can change it. `values` refills the form a
 	 * refusal came from.
 	 */
 	let {
 		place,
 		approval,
+		cardColors = null,
 		can,
 		blocks,
 		values = {}
 	}: {
 		place: Pick<VenueRecord, 'name' | 'address'>;
 		approval: VenueApproval;
+		cardColors?: CardColors | null;
 		can: { edit: boolean; block: boolean };
 		blocks: { rkey: string; kind: string; name: string }[];
 		values?: { kind?: string; name?: string } & Partial<Record<VenuePlaceField, string>>;
@@ -64,6 +68,19 @@
 						</label>
 					{/each}
 				</fieldset>
+				<button class="btn-primary btn-sm self-start">Save</button>
+			</form>
+		</section>
+
+		<section aria-labelledby="{id}-card" class="card flex flex-col gap-4 p-5 sm:p-6">
+			<div class="flex flex-col gap-1">
+				<h2 id="{id}-card" class="text-emphasis">Link preview</h2>
+				<p class="text-small text-muted">The card apps show for a link to the venue.</p>
+			</div>
+			<form method="POST" action="?/card" use:enhance class="flex flex-col gap-4">
+				<CardColorsField name={place.name} saved={cardColors}>
+					{#snippet preview(colors)}<SpaceCard name={place.name} kind="Venue" place={addressLabel(place.address)} picture={null} nights={[]} {colors} />{/snippet}
+				</CardColorsField>
 				<button class="btn-primary btn-sm self-start">Save</button>
 			</form>
 		</section>
