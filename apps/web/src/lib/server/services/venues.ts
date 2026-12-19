@@ -3,7 +3,7 @@ import { type Selectable, type SqlBool, sql } from 'kysely';
 import { COLLECTION } from '#lib/nsid.ts';
 import { type OsmElement, osmShort } from '#lib/osm.ts';
 import { labelFor, VENUE_APPROVALS } from '#lib/taxonomy/options.ts';
-import type { VenueApproval, VenueRecord, VenueSources, Viewer } from '#lib/types.ts';
+import type { CardColors, VenueApproval, VenueRecord, VenueSources, Viewer } from '#lib/types.ts';
 import type { VenueOption, VenueRole } from '#lib/venues.ts';
 import { isValidRecord, validateRecord } from '../atproto/lexicons';
 import { rkeyOf } from '../atproto/spaces';
@@ -40,6 +40,8 @@ export type VenueView = {
 	osm?: OsmElement;
 	sources: VenueSources;
 	approval: VenueApproval;
+	/** The colors its owners picked for its card. */
+	cardColors?: CardColors;
 	cid: string;
 };
 
@@ -472,6 +474,7 @@ function toView(row: Selectable<VenueTable>): VenueView {
 		...(record.osm && { osm: record.osm }),
 		sources: record.sources ?? {},
 		approval: record.approval === 'approval' ? 'approval' : 'open',
+		...(record.cardColors && { cardColors: record.cardColors }),
 		cid: row.cid
 	};
 }

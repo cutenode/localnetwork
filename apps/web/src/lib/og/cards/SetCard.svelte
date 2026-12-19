@@ -1,4 +1,5 @@
 <script module lang="ts">
+	import type { CardColors } from '#lib/types.ts';
 	import { INK, rng } from '#lib/cover/render.ts';
 	import { type Backdrop, COLS, lookOf, type Paint, ramp, ROWS } from '../pixels.ts';
 	import { clamp, HEADING, ink, MONO, TITLE } from '../style.ts';
@@ -16,6 +17,8 @@
 		place: string | null;
 		count: number;
 		tracks: { n: number; title: string; artist: string }[];
+		/** Its owner's card colors, or null for the ones its name gives (lookOf). */
+		colors?: CardColors | null;
 	};
 
 	/**
@@ -38,8 +41,8 @@
 	 * the night's energy, which builds to a peak two thirds in and drops off, with a little of each track's own. Named
 	 * tracks are in light ink, the rest in the title's two colors. It fades toward the words on the left and the foot.
 	 */
-	function backdrop(title: string, count: number, named: number[]): Backdrop {
-		const { seed, ground, colors } = lookOf(title);
+	function backdrop(title: string, own: CardColors | null, count: number, named: number[]): Backdrop {
+		const { seed, ground, colors } = lookOf(title, own);
 		const random = rng(seed);
 		const [from, room] = [Math.round(COLS * 0.42), Math.round(COLS * 0.58)];
 		const shown = Math.max(1, Math.min(count, Math.floor(room / 2)));
@@ -78,11 +81,11 @@
 	import PixelField from './PixelField.svelte';
 
 	/** A set's link preview: who played it, its name, when and where, and its first three named tracks. */
-	let { title, dj, avatar, night, place, count, tracks }: SetCardProps = $props();
+	let { title, dj, avatar, night, place, count, tracks, colors = null }: SetCardProps = $props();
 
 	const size = $derived(titleSize(title, { width: CARD.width - 2 * GUTTER, lines: 2, max: 72, min: 44 }));
 
-	const look = $derived(backdrop(title, count, tracks.map((track) => track.n)));
+	const look = $derived(backdrop(title, colors, count, tracks.map((track) => track.n)));
 
 </script>
 

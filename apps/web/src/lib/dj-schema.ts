@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { cardColorsSchema } from './og/card-colors-schema.ts';
 import { bareMbid } from './supports.ts';
 
 /**
@@ -69,6 +70,7 @@ export const djSetSchema = z.object({
 	/** The record where its recording can be played (a com.atproto.repo.strongRef), like an fm.plyr.track. */
 	recording: section(z.object({ uri: z.string().startsWith('at://'), cid: z.string().min(1) })),
 	tracks: z.array(track).max(1000),
+	cardColors: section(cardColorsSchema),
 	/** When it was first published. */
 	createdAt: section(z.iso.datetime({ offset: true }))
 });

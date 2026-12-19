@@ -1,4 +1,6 @@
 import { defaultCover, drawCover } from '#lib/cover/render.ts';
+import type { CardColors } from '#lib/types.ts';
+import { cardLook } from './pixels.ts';
 import { SCALE } from './style.ts';
 
 /** What drawCover uses of a canvas to draw Dither. */
@@ -10,9 +12,10 @@ export type CoverPixels = { width: number; height: number; data: Uint8ClampedArr
 /**
  * The generated cover a record shows without art of its own (defaultCover: Dither, seeded from `key`), drawn
  * `width`×`height` points at SCALE pixels a point: the pixels a canvas draws at that scale. Dither paints opaque squares
- * with fillStyle and fillRect and nothing else, so the server, which has no canvas, draws it with just those.
+ * with fillStyle and fillRect and nothing else, so the server, which has no canvas, draws it with just those. With
+ * `own` card colors, it's drawn in those (cardLook) instead of the ones its seed picks.
  */
-export function coverPixels(key: string, width: number, height: number): CoverPixels {
+export function coverPixels(key: string, width: number, height: number, own?: CardColors | null): CoverPixels {
 	const [w, h] = [width * SCALE, height * SCALE];
 	const data = new Uint8ClampedArray(w * h * 4);
 	// A pixel at a time, RGBA in memory, which is a word's bytes low to high on the little-endian CPUs this runs on.
@@ -39,7 +42,7 @@ export function coverPixels(key: string, width: number, height: number): CoverPi
 
 	// SAFETY: drawCover uses only these to draw Dither: it sets alpha, compositing and smoothing to what change nothing
 	// for opaque squares on whole pixels, then paints them with fillStyle and fillRect.
-	drawCover(g as CanvasRenderingContext2D, width, height, defaultCover(key));
+	drawCover(g as CanvasRenderingContext2D, width, height, defaultCover(key), null, cardLook(own));
 
 	return { width: w, height: h, data };
 }

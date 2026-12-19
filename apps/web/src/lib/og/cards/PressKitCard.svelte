@@ -1,13 +1,17 @@
 <script module lang="ts">
 	import type { PerformerCardProps } from './PerformerCard.svelte';
 
-	/** What a press kit's card shows: its first public photo (a data URL the server made), or the performer's card. */
+	/**
+	 * What a press kit's card shows: its first public photo (a data URL the server made), or the performer's card, which
+	 * carries the kit's card colors.
+	 */
 	export type PressKitCardProps = { performer: PerformerCardProps; headline: string | null; photo: string | null };
 </script>
 
 <script lang="ts">
 	import { titleSize } from '../fit.ts';
 	import { CARD, clamp, ink, TITLE } from '../style.ts';
+	import { cardLook } from '../pixels.ts';
 	import CardFrame from './CardFrame.svelte';
 	import PerformerCard from './PerformerCard.svelte';
 
@@ -41,6 +45,9 @@
 		.map(([x, y, dx, dy]) => `M${x} ${y + dy * 22}v${-dy * 22}h${dx * 22}`)
 		.join('');
 
+	// What the halftone and the words' backing are printed in: the kit's ground when it has card colors (on `performer`).
+	const canvas = $derived(cardLook(performer.colors)?.ground ?? ink.canvas);
+
 	const size = $derived(titleSize(performer.name, { width: WIDTH, lines: 2, max: 96, min: 52 }));
 </script>
 
@@ -51,11 +58,11 @@
 			<svg width={CARD.width} height={CARD.height} viewBox={`0 0 ${CARD.width} ${CARD.height}`} style="position: absolute; top: 0; left: 0;">
 				<defs>
 					{#each SCREEN as r, i (i)}
-						<pattern id={`dot${i}`} width={PITCH} height={PITCH} patternUnits="userSpaceOnUse"><circle cx="0" cy="0" {r} fill={ink.canvas} /><circle cx={PITCH / 2} cy={PITCH / 2} {r} fill={ink.canvas} /><circle cx={PITCH} cy="0" {r} fill={ink.canvas} /><circle cx="0" cy={PITCH} {r} fill={ink.canvas} /><circle cx={PITCH} cy={PITCH} {r} fill={ink.canvas} /></pattern>
+						<pattern id={`dot${i}`} width={PITCH} height={PITCH} patternUnits="userSpaceOnUse"><circle cx="0" cy="0" {r} fill={canvas} /><circle cx={PITCH / 2} cy={PITCH / 2} {r} fill={canvas} /><circle cx={PITCH} cy="0" {r} fill={canvas} /><circle cx="0" cy={PITCH} {r} fill={canvas} /><circle cx={PITCH} cy={PITCH} {r} fill={canvas} /></pattern>
 					{/each}
 				</defs>
 				{#each SCREEN as _, i (i)}<rect x="0" y={SCREEN_TOP + i * BAND} width={CARD.width} height={BAND} fill={`url(#dot${i})`} />{/each}
-				<rect x="0" y={SCREEN_TOP + SCREEN.length * BAND} width={CARD.width} height={CARD.height} fill={ink.canvas} />
+				<rect x="0" y={SCREEN_TOP + SCREEN.length * BAND} width={CARD.width} height={CARD.height} fill={canvas} />
 				<path d={MARKS} stroke={ink.fgSoft} stroke-width="2" fill="none" />
 			</svg>
 		{/snippet}

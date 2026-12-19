@@ -2,7 +2,7 @@
 	import { defineMeta } from '@storybook/sveltekit';
 	import { phone } from '#lib/testing/viewports.ts';
 	import CardPreview from './CardPreview.svelte';
-	import { longName, nextGig, performer, scripts, waveform } from './fixtures.ts';
+	import { lightColors, longName, nextGig, ownColors, performer, scripts, waveform } from './fixtures.ts';
 	import PerformerCard from './PerformerCard.svelte';
 
 	/** The link preview of a performer's pages, drawn at 1200×630 and shown here scaled to fit. */
@@ -43,4 +43,12 @@
 
 <Story name="On a phone" asChild globals={phone}>
 	<CardPreview><PerformerCard {...performer} /></CardPreview>
+</Story>
+
+<Story name="Own colors" asChild>
+	<CardPreview><PerformerCard {...performer} colors={ownColors} /></CardPreview>
+</Story>
+
+<Story name="Light colors, darkened to read" asChild>
+	<CardPreview><PerformerCard {...performer} colors={lightColors} /></CardPreview>
 </Story>

@@ -29,6 +29,6 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	const size = pictureSize(props.nights.length);
 
 	return cards.respond(log, path, async () =>
-		renderCard(SpaceCard, { ...props, picture: await coverImage(venue.skey, size, size) })
+		renderCard(SpaceCard, { ...props, picture: await coverImage(venue.skey, size, size, props.colors) })
 	);
 };

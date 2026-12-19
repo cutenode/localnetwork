@@ -205,6 +205,7 @@
 					"maxSize": 1000000,
 					"description": "A mix report exported by locallibrary (format locallibrary.mix-report, version 1 or 2): which tracks the mix plays, when, at what tempo and key, and how they were mixed. Validated before it is published or shown."
 				},
+				"cardColors": { "type": "ref", "ref": "computer.localnetwork.defs#cardColors" },
 				"set": {
 					"type": "ref",
 					"ref": "com.atproto.repo.strongRef",
@@ -214,6 +215,25 @@
 					"type": "ref",
 					"ref": "com.atproto.repo.strongRef",
 					"description": "The record where the mix can be played: an fm.plyr.track in the DJ's own repo, for a mix whose url is that track on plyr.fm. Players play it where they can, and url stays the mix's link."
+				}
+			}
+		},
+		"cardColors": {
+			"type": "object",
+			"description": "The colors of a page's link-preview card and its video, each #rrggbb. Without them, the card takes colors from its name.",
+			"required": ["background", "accent"],
+			"properties": {
+				"background": {
+					"type": "string",
+					"minLength": 7,
+					"maxLength": 7,
+					"description": "Behind the card's words. Darkened when drawn until the card's text reads at WCAG AA."
+				},
+				"accent": {
+					"type": "string",
+					"minLength": 7,
+					"maxLength": 7,
+					"description": "The backdrop's pattern. Lightened when drawn until it stands out from the background at 3:1."
 				}
 			}
 		},

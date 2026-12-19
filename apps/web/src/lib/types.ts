@@ -75,6 +75,9 @@ export type ProfileLink = { kind: string; url: string; label?: string };
 /** A `com.atproto.repo.strongRef`: a record and the version of it that was meant. */
 export type StrongRef = { uri: string; cid: string };
 
+/** The colors an owner picked for a page's link-preview card (`computer.localnetwork.defs#cardColors`), each #rrggbb. */
+export type CardColors = { background: string; accent: string };
+
 /** A mix on a performer's page (`computer.localnetwork.defs#mix`). */
 export type Mix = {
 	title: string;
@@ -87,6 +90,7 @@ export type Mix = {
 	set?: StrongRef;
 	/** The DJ's `fm.plyr.track` the mix plays from, when `url` is that track on plyr.fm (see services/mix-recordings.ts). */
 	recording?: StrongRef;
+	cardColors?: CardColors;
 };
 
 /** A DJ's set as the directory serves it (`computer.localnetwork.directory.defs#setView`). */
@@ -159,6 +163,7 @@ type PerformerFields = {
 	mixes: Mix[];
 	highlights: string[];
 	lookingFor: string;
+	cardColors: CardColors;
 };
 
 /** Who a profile is (`computer.localnetwork.section.defs#basics`). */
@@ -231,6 +236,7 @@ export type PartyRecord = {
 	langs?: string[];
 	/** Absent while it's a draft. */
 	publishedAt?: string;
+	cardColors?: CardColors;
 	createdAt: string;
 	updatedAt: string;
 };
@@ -260,6 +266,7 @@ export type EventRecord = {
 	/** Absent while it's a draft. */
 	publishedAt?: string;
 	lineup?: EventCredit[];
+	cardColors?: CardColors;
 	createdBy: string;
 	createdAt: string;
 	updatedAt: string;
@@ -288,6 +295,7 @@ export type VenueRecord = {
 	sources?: VenueSources;
 	/** Missing reads as open; a value a newer app added reads as open too. */
 	approval?: string;
+	cardColors?: CardColors;
 	createdAt: string;
 	updatedAt: string;
 };

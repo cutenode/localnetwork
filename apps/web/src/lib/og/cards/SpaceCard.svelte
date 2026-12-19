@@ -1,4 +1,5 @@
 <script module lang="ts">
+	import type { CardColors } from '#lib/types.ts';
 	import { maze } from '../motifs/maze.ts';
 	import { type Backdrop, COLS, lookOf, type Paint, ramp, ROWS } from '../pixels.ts';
 	import { clamp, HEADING, ink, TITLE } from '../style.ts';
@@ -14,6 +15,8 @@
 		place: string;
 		picture: string | null;
 		nights: { night: string; name: string; with: string | null }[];
+		/** Its owner's card colors, or null for the ones its name gives (lookOf). */
+		colors?: CardColors | null;
 	};
 
 	/** How many points square the picture is drawn, which is smaller to make room for nights. */
@@ -44,8 +47,8 @@
 	 * A venue's or a party's backdrop: the 10 PRINT maze, its falling and rising diagonals each in one of the name's
 	 * colors, like a floor plan of rooms and corridors. Strongest along the right, fading toward the words.
 	 */
-	function backdrop(name: string): Backdrop {
-		const { seed, ground, colors } = lookOf(name);
+	function backdrop(name: string, own: CardColors | null): Backdrop {
+		const { seed, ground, colors } = lookOf(name, own);
 		const walls = maze(seed, COLS, ROWS, TILE);
 
 		const paint: Paint = (x, y) => {
@@ -72,7 +75,7 @@
 	 * A venue's or a party's link preview: its picture, name, kind and place, then its next few nights, for which the
 	 * picture and name get smaller.
 	 */
-	let { name, kind, place, picture, nights }: SpaceCardProps = $props();
+	let { name, kind, place, picture, nights, colors = null }: SpaceCardProps = $props();
 
 	const PICTURE = $derived(pictureSize(nights.length));
 
@@ -80,7 +83,7 @@
 		titleSize(name, { width: CARD.width - 2 * GUTTER - PICTURE - GAP, lines: 2, max: nights.length ? 64 : 88, min: 44 })
 	);
 
-	const look = $derived(backdrop(name));
+	const look = $derived(backdrop(name, colors));
 
 </script>
 

@@ -2,7 +2,7 @@
 	import { defineMeta } from '@storybook/sveltekit';
 	import { phone } from '#lib/testing/viewports.ts';
 	import CardPreview from './CardPreview.svelte';
-	import { longName, scripts, set } from './fixtures.ts';
+	import { longName, ownColors, scripts, set } from './fixtures.ts';
 	import SetCard from './SetCard.svelte';
 
 	/** The link preview of a DJ's set, drawn at 1200×630 and shown here scaled to fit. */
@@ -31,4 +31,8 @@
 
 <Story name="On a phone" asChild globals={phone}>
 	<CardPreview><SetCard {...set} /></CardPreview>
+</Story>
+
+<Story name="Own colors" asChild>
+	<CardPreview><SetCard {...set} colors={ownColors} /></CardPreview>
 </Story>
