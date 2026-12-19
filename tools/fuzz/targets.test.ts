@@ -51,14 +51,35 @@ describe('headerOf', () => {
 		expect(() => headerOf(`// paths: a.rs\n${line}\n`)).toThrow(`not one glob: ${line}`);
 	});
 
+	it('reads the floor among the paths and coverage lines', () => {
+		expect(headerOf('// paths: a.rs\n// floor: lines 92 regions 80.5\n// coverage: a.rs\n//! Docs.\n')).toEqual({
+			paths: ['a.rs'],
+			coverage: ['a.rs'],
+			floor: { lines: 92, regions: 80.5 }
+		});
+	});
+
+	it.each(['// floor: lines 92', '// floor: regions 80 lines 92', '// floor: lines 92% regions 80%'])(
+		'refuses %j',
+		(line) => {
+			expect(() => headerOf(`// paths: a.rs\n${line}\n`)).toThrow(
+				`not \`// floor: lines <percent> regions <percent>\`: ${line}`
+			);
+		}
+	);
+
 	it('finds none in a target that starts with anything else', () => {
 		expect(headerOf('//! Docs.\n// paths: a/**\n// coverage: a/b.rs\n')).toEqual({ paths: [], coverage: [] });
 	});
 });
 
-/** Targets with the paths given, all of them measured. */
+const floor = { lines: 50, regions: 50 };
+
+/** Targets with the paths given, all of them measured, and a floor. */
 const targeting = (paths: Record<string, string[]>) =>
-	new Map(Object.entries(paths).map(([name, globs]): [string, Target] => [name, { paths: globs, coverage: globs }]));
+	new Map(
+		Object.entries(paths).map(([name, globs]): [string, Target] => [name, { paths: globs, coverage: globs, floor }])
+	);
 
 describe('select', () => {
 	const targets = targeting({
@@ -111,10 +132,18 @@ describe('problems', () => {
 	});
 
 	it('names a target without coverage lines', () => {
-		const anlz = { paths: ['crates/loclib-anlz/src/**'], coverage: [] };
+		const anlz = { paths: ['crates/loclib-anlz/src/**'], coverage: [], floor };
 
 		expect(problems(new Map([['anlz', anlz]]), files)).toEqual([
 			'fuzz/fuzz_targets/anlz.rs: name the code it can reach in `// coverage: <glob>` lines'
+		]);
+	});
+
+	it('names a target without a floor', () => {
+		const anlz = { paths: ['crates/loclib-anlz/src/**'], coverage: ['crates/loclib-anlz/src/**'] };
+
+		expect(problems(new Map([['anlz', anlz]]), files)).toEqual([
+			'fuzz/fuzz_targets/anlz.rs: hold its coverage with a `// floor: lines <percent> regions <percent>` line'
 		]);
 	});
 
@@ -139,7 +168,7 @@ describe('problems', () => {
 	});
 
 	it('names a measured glob that matches nothing', () => {
-		const anlz = { paths: ['crates/loclib-anlz/src/**'], coverage: ['crates/loclib-anlz/src/grid.rs'] };
+		const anlz = { paths: ['crates/loclib-anlz/src/**'], coverage: ['crates/loclib-anlz/src/grid.rs'], floor };
 
 		expect(problems(new Map([['anlz', anlz]]), files)).toEqual([
 			'fuzz/fuzz_targets/anlz.rs: `crates/loclib-anlz/src/grid.rs` matches no file'
@@ -147,7 +176,7 @@ describe('problems', () => {
 	});
 
 	it('names a measured file that a change to runs nothing for', () => {
-		const anlz = { paths: ['fuzz/fuzz_targets/anlz.rs'], coverage: ['crates/loclib-anlz/src/**'] };
+		const anlz = { paths: ['fuzz/fuzz_targets/anlz.rs'], coverage: ['crates/loclib-anlz/src/**'], floor };
 
 		expect(problems(new Map([['anlz', anlz]]), files)).toEqual([
 			'fuzz/fuzz_targets/anlz.rs: `crates/loclib-anlz/src/lib.rs` is measured, so its `// paths:` have to name it too'

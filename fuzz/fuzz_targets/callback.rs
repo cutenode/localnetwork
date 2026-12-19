@@ -3,6 +3,7 @@
 // paths: crates/locallibrary/src/callback.rs
 // paths: crates/locallibrary/src/export.rs
 // coverage: crates/locallibrary/src/callback.rs
+// floor: lines 40 regions 39
 //! The HTTP request the OAuth sign-in reads on its loopback port, which any program on the
 //! computer can send: the request line, headers and the redirect's query, as a request and as a
 //! pasted address, and the refusal worded from it.

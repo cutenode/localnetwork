@@ -8,6 +8,7 @@
 // coverage: crates/loclib-rekordbox-db/src/onelibrary/cipher/**
 // coverage: crates/loclib-sqlcipher/src/**
 // coverage: crates/loclib-rekordbox-db/src/{scratch,error}.rs
+// floor: lines 37 regions 34
 //! OneLibrary's `exportLibrary.db` and its WAL: the SQLCipher codec, WAL replay, the content hash,
 //! and `OneLibrary` with the library read from what decrypts.
 //!
