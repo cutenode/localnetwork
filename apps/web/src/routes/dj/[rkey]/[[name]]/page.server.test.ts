@@ -45,7 +45,11 @@ it('shows a signed-out visitor the DJ and their links, and sends their claim thr
 	expect(data).toMatchObject({
 		dj: { name: 'DJ Ada', links: [{ kind: 'soundcloud', url: 'https://soundcloud.com/ada' }] },
 		claimHref: `/login?next=${encodeURIComponent(`/dashboard/claim/dj/${dj.rkey}`)}`,
-		meta: { title: 'DJ Ada', noindex: true }
+		meta: {
+			title: 'DJ Ada',
+			noindex: true,
+			image: { url: `https://localnetwork.test/og/unclaimed-dj/${dj.rkey}/${dj.cid}.png` }
+		}
 	});
 });
 

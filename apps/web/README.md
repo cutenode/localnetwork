@@ -72,7 +72,7 @@ Space policies (every space is a `com.atproto.memberspace.policy` with `publicRe
 
 ### Where writes go
 
-The app writes with each person's OAuth session or the root's session, and locallibrary writes to the DJ's own repo.
+The app writes with each person's OAuth session, the root's session, or a group's shared session, and locallibrary writes to the DJ's own repo.
 
 ```mermaid
 flowchart LR
@@ -88,15 +88,19 @@ flowchart LR
     PUB[("Public repo: performers,<br/>press kits, listings,<br/>verifications, party events' calendar copies")]
     RS["Root's space repos"]
   end
+  subgraph GroupHost["Group host"]
+    GR["Group's public repo and<br/>Local Network's space under it"]
+  end
   App -- "OAuth: createRecord,<br/>putRecord in spaces" --> UR
   App -- "OAuth: reads and writes" --> PL
   App -- "OAuth: repo writes" --> UP
   App -- "root session: putRecord" --> PUB
   App -- "root session: spaces" --> RS
+  App -- "group's shared session,<br/>once the writer holds the capability" --> GR
   Tool -- "its own session" --> DJ
 ```
 
-Source: [`src/lib/server/services/own-repo.ts`](src/lib/server/services/own-repo.ts), [`src/lib/server/atproto/repo-client.ts`](src/lib/server/atproto/repo-client.ts), [`src/lib/server/services/planner.ts`](src/lib/server/services/planner.ts)
+Source: [`src/lib/server/services/own-repo.ts`](src/lib/server/services/own-repo.ts), [`src/lib/server/atproto/repo-client.ts`](src/lib/server/atproto/repo-client.ts), [`src/lib/server/services/planner.ts`](src/lib/server/services/planner.ts), [`src/lib/server/groups/sessions.ts`](src/lib/server/groups/sessions.ts)
 
 ### Where reads come from
 
@@ -460,7 +464,7 @@ src/lib/server/services/        Performers, requests, staff, bookings, planner, 
 src/lib/server/sync/            Space syncer and record projections
 src/lib/server/token-exchange/  The token exchange for locallibrary plugins, and the services it signs in to
 src/lib/server/tools/           The tools' own hosts, and their guides rendered to HTML
-src/lib/tools/                  The tools: one entry per tool, with its guides bundled from apps/<tool>/, and clips/, the link-preview clips tools/clips makes from the TUI captures
+src/lib/tools/                  The tools: one entry per tool, with its guides bundled from apps/<tool>/, and clips/, the link-preview clips tools/clips makes from recordings of the TUI
 src/lib/tui/                    locallibrary's terminal widgets as stories, drawn in xterm.js from the bytes in captures/
 src/lib/bluesky-share.page-only.ts  Share on Bluesky: which pages get it (their `meta` isn't `noindex`) and the compose intent link it opens
 src/lib/server/meta.ts          What each public page tells link previews and search engines, returned by its load as `meta`
@@ -605,7 +609,7 @@ flowchart TD
   end
   subgraph Server["On the server"]
     Index[("SQLite, rebuilt by sync:<br/>requests and their answers, threads, grants,<br/>people, performers, flags and flag groups")]
-    Only[("SQLite, not rebuilt:<br/>sessions, accounts, inboxes, email settings,<br/>the geocode and place caches, venue place suggestions, and columns like<br/>deletion marks and booking status as first read")]
+    Only[("SQLite, not rebuilt:<br/>sessions, accounts, groups' sessions, inboxes, email settings,<br/>the geocode and place caches, venue place suggestions, and columns like<br/>deletion marks and booking status as first read")]
     Outbox[("SQLite audit log:<br/>delivered entries rebuilt from the root's copies")]
     Memory["Memory:<br/>rate limits, credentials, caches"]
     Config["Environment:<br/>ADMIN_DIDS, secrets"]

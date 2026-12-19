@@ -851,6 +851,23 @@ export const migrations = {
 			await sql.raw('DROP TABLE event').execute(db);
 			await sql.raw('DROP TABLE venue_approval').execute(db);
 		}
+	},
+	// Groups that granted Local Network a shared session (ADR 0022).
+	'034_group_session': {
+		async up(db) {
+			await sql
+				.raw(
+					`CREATE TABLE group_session (
+						did TEXT PRIMARY KEY,
+						kind TEXT NOT NULL,
+						granted_scope TEXT NOT NULL,
+						created_at TEXT NOT NULL,
+						updated_at TEXT NOT NULL,
+						ended_at TEXT
+					)`
+				)
+				.execute(db);
+		}
 	}
 } satisfies Record<string, Migration>;
 

@@ -2,7 +2,7 @@ import { error, redirect } from '@sveltejs/kit';
 import PressKitCard from '#lib/og/cards/PressKitCard.svelte';
 import { CARD } from '#lib/og/style.ts';
 import { PHOTO_TYPES } from '#lib/server/images.ts';
-import { cardImage, performerAvatar, performerCard, storedPicture } from '#lib/server/og/cards.ts';
+import { cardImage, performerAvatar, performerCard, inTime } from '#lib/server/og/cards.ts';
 import { cardPaths } from '#lib/server/og/paths.ts';
 import { hideInactivePerformer } from '#lib/server/og/performer-cards.ts';
 import { renderCard } from '#lib/server/og/render.ts';
@@ -34,8 +34,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	return cards.respond(log, path, async (drawing) => {
 		const first = kit.epk.record.photos?.[0];
 
-		const photo =
-			first && (await storedPicture(() => app.epks.photo(kit.epk, first.image.ref.$link, false), drawing, log));
+		const photo = first && (await inTime(() => app.epks.photo(kit.epk, first.image.ref.$link, false), drawing, log));
 
 		const drawn = photo && (await cardImage(photo.bytes, { ...CARD, accept: PHOTO_TYPES }, log));
 

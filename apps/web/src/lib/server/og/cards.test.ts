@@ -1,8 +1,12 @@
 import sharp from 'sharp';
+import { render } from 'svelte/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PHOTO_TYPES } from '../images';
 import { silentLogger } from '../logger';
-import { cardImage, performerCard, PICTURE_WAIT_MS, storedPicture } from './cards';
+import CardWaveform from '#lib/og/cards/CardWaveform.svelte';
+import { EVENT_STATUS } from '#lib/shows.ts';
+import type { ShowView } from '#lib/types.ts';
+import { cardImage, inTime, nextGig, performerCard, WAIT_MS } from './cards';
 import type { Drawing } from './serve';
 
 const size = { width: 120, height: 63, accept: PHOTO_TYPES };
@@ -62,7 +66,7 @@ describe('a stored picture', () => {
 	it('is what loaded, and leaves the drawing whole', async () => {
 		const drawing: Drawing = { partial: false };
 
-		expect(await storedPicture(async () => 'picture', drawing, silentLogger)).toBe('picture');
+		expect(await inTime(async () => 'picture', drawing, silentLogger)).toBe('picture');
 		expect(drawing.partial).toBe(false);
 	});
 
@@ -73,16 +77,16 @@ describe('a stored picture', () => {
 			throw new Error('getBlob: HTTP 502');
 		};
 
-		expect(await storedPicture(failing, drawing, silentLogger)).toBeNull();
+		expect(await inTime(failing, drawing, silentLogger)).toBeNull();
 		expect(drawing.partial).toBe(true);
 	});
 
 	it('is left out once it takes longer than a card waits, and the drawing is partial', async () => {
 		vi.useFakeTimers();
 		const drawing: Drawing = { partial: false };
-		const loaded = storedPicture(() => new Promise<string>(() => {}), drawing, silentLogger);
+		const loaded = inTime(() => new Promise<string>(() => {}), drawing, silentLogger);
 
-		await vi.advanceTimersByTimeAsync(PICTURE_WAIT_MS - 1);
+		await vi.advanceTimersByTimeAsync(WAIT_MS - 1);
 		expect(drawing.partial).toBe(false);
 		await vi.advanceTimersByTimeAsync(1);
 		expect(await loaded).toBeNull();
@@ -104,6 +108,73 @@ describe("a performer's card", () => {
 			avatarUrl: null
 		};
 
-		expect(performerCard(bare, null)).toEqual({ name: 'Neon', kind: 'DJ', city: '', genres: [], avatar: null });
+		expect(performerCard(bare, null)).toEqual({ name: 'Neon', kind: 'DJ', city: '', tags: [], avatar: null });
+	});
+});
+
+describe("a DJ's next gig", () => {
+	const show = (event: Partial<ShowView['event']>): ShowView => ({
+		uri: 'at://did:plc:neon/computer.localnetwork.show/3kshow',
+		cid: 'bafyshow',
+		did: 'did:plc:neon',
+		rkey: '3kshow',
+		record: { performer: 'at://root/dj', event: { uri: 'at://event', cid: 'bafyevent' }, createdAt: '' },
+		event: {
+			name: 'Tidal Hours',
+			startsAt: '2026-11-14T23:00:00+01:00',
+			venue: 'Halle Nord',
+			location: { city: 'Berlin', country: 'DE', latE6: 0, lngE6: 0 },
+			...event
+		},
+		performer: { uri: 'at://root/dj', kind: 'dj', name: 'Neon Tide', href: '/@neon.test', avatarUrl: null }
+	});
+
+	it("is the first that isn't cancelled, on the venue's night, with its name, venue and city", () => {
+		const cancelled = show({ name: 'Called off', status: EVENT_STATUS.cancelled });
+
+		expect(nextGig([cancelled, show({}), show({ name: 'Later' })])).toEqual({
+			night: 'Sat 14 Nov',
+			place: 'Tidal Hours · Halle Nord, Berlin'
+		});
+	});
+
+	it('names the city alone without a venue, and is null without a gig', () => {
+		expect(nextGig([show({ venue: undefined, startsAt: '2026-11-15T01:00:00-05:00' })])).toEqual({
+			night: 'Sun 15 Nov',
+			place: 'Tidal Hours · Berlin'
+		});
+		expect(nextGig([show({ status: EVENT_STATUS.cancelled })])).toBeNull();
+		expect(nextGig([])).toBeNull();
+	});
+});
+
+describe("a card's waveform", () => {
+	/** The columns CardWaveform draws for a waveform `columns` wide, each band's value `at` each column. */
+	const drawn = (columns: number, at: (column: number) => number) => {
+		const band = Array.from({ length: columns }, (_, column) => at(column));
+		const { body } = render(CardWaveform, { props: { waveform: { low: band, mid: band, high: band }, height: 88 } });
+
+		return { width: Number(/viewBox="0 0 (\d+) /.exec(body)?.[1]), body };
+	};
+
+	it('draws a waveform narrower than the card a column each, as it is', () => {
+		const { width, body } = drawn(10, (column) => column * 20);
+
+		expect(width).toBe(10);
+		// The ninth column at 180 of 255, a bar it would lose to a louder neighbor in a resampled one.
+		expect(body).toContain('M8 ');
+	});
+
+	it('takes the loudest of each pair of a wider one, so a lone peak survives', () => {
+		const quiet = drawn(1056, () => 0).body;
+		const { width, body } = drawn(1056, (column) => (column === 801 ? 255 : 0));
+
+		expect(width).toBe(528);
+		expect(quiet).not.toContain('M400 ');
+		expect(body).toContain('M400 ');
+	});
+
+	it('draws nothing without columns', () => {
+		expect(drawn(0, () => 0).body).not.toContain('<svg');
 	});
 });

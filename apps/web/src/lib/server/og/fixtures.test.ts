@@ -2,16 +2,27 @@ import { imageSize } from 'image-size';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import ArtistCard from '#lib/og/cards/ArtistCard.svelte';
-import { avatar, longName, performer, photo, rightToLeftName, scripts, waveform } from '#lib/og/cards/fixtures.ts';
+import {
+	avatar,
+	longName,
+	nextGig,
+	performer,
+	photo,
+	rightToLeftName,
+	scripts,
+	set,
+	waveform
+} from '#lib/og/cards/fixtures.ts';
 import MixCard from '#lib/og/cards/MixCard.svelte';
 import PerformerCard from '#lib/og/cards/PerformerCard.svelte';
 import PressKitCard from '#lib/og/cards/PressKitCard.svelte';
+import SetCard from '#lib/og/cards/SetCard.svelte';
 import SiteCard from '#lib/og/cards/SiteCard.svelte';
 import { isDrawable } from '#lib/og/drawable.ts';
 import { CARD, SERVED } from '#lib/og/style.ts';
 import { silentLogger } from '../logger';
 import { PHOTO_TYPES } from '../images';
-import { cardImage } from './cards';
+import { cardImage, unclaimedDjCard } from './cards';
 import { MAX_CARD_BYTES, type Png, renderCard } from './render';
 
 /**
@@ -35,8 +46,8 @@ const camera = async () => {
 };
 
 /**
- * Every card the stories show, drawn with the props they're shown with, one over a camera photo, and a performer's with a
- * name in each script the cards draw.
+ * Every card the stories show, drawn with the props they're shown with, one over a camera photo, and a performer's and a
+ * set's with a name in each script the cards draw.
  */
 const CARDS: [name: string, draw: () => Promise<Png>][] = [
 	['a performer with a picture', () => renderCard(PerformerCard, performer)],
@@ -65,10 +76,18 @@ const CARDS: [name: string, draw: () => Promise<Png>][] = [
 		'an artist',
 		() => renderCard(ArtistCard, { name: 'Ferrule', djCount: 4, tracks: [{ title: 'Night Bus', supports: 3 }] })
 	],
+	['a DJ with their next gig and latest mix', () => renderCard(PerformerCard, { ...performer, nextGig, waveform })],
+	['an unclaimed DJ', () => renderCard(PerformerCard, unclaimedDjCard({ name: 'Mira Okonkwo', links: [] }))],
+	['a set', () => renderCard(SetCard, set)],
+	['a set with a long title', () => renderCard(SetCard, { ...set, title: longName, dj: longName })],
 	['the site', () => renderCard(SiteCard, {})],
 	...Object.entries(scripts).map(([script, name]): [string, () => Promise<Png>] => [
 		`a performer named in ${script}`,
 		() => renderCard(PerformerCard, { ...performer, name })
+	]),
+	...Object.entries(scripts).map(([script, title]): [string, () => Promise<Png>] => [
+		`a set named in ${script}`,
+		() => renderCard(SetCard, { ...set, title })
 	])
 ];
 

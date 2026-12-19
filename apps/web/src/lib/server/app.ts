@@ -73,6 +73,7 @@ import { SupportService } from './services/supports';
 import { TracklistService } from './services/tracklists';
 import { VerificationService } from './services/verifications';
 import { SpaceSyncer } from './sync/engine';
+import { GroupSessions } from './groups/sessions';
 import { createProjections } from './sync/projections';
 import { SpaceReader } from './sync/space-reader';
 
@@ -130,6 +131,16 @@ export async function createApp(options: CreateAppOptions) {
 		userClient,
 		spacesCapable: (did) => accounts.spacesCapable(did),
 		maxAttempts: config.auditMaxAttempts
+	});
+
+	const groups = new GroupSessions({
+		db,
+		logger: logger.child({ component: 'groups' }),
+		identity,
+		audit,
+		rootDid,
+		client: (group) => oauth.groupClient(group),
+		approve: (group, kind) => oauth.approveAsBot(group, kind, (aud, lxm) => rootClient.getServiceAuth(aud, lxm))
 	});
 
 	const { email } = config;
@@ -498,6 +509,7 @@ export async function createApp(options: CreateAppOptions) {
 		spaces,
 		core,
 		oauth,
+		groups,
 		credentials,
 		syncer,
 		happyView,

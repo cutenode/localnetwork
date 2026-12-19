@@ -62,6 +62,7 @@ describe('cardFiles', () => {
 		expect(fonts(cjk)).toBe(chunks.length * 2);
 		expect(files).toEqual(
 			expect.arrayContaining([
+				'@fontsource/dela-gothic-one/files/dela-gothic-one-latin-400-normal.woff',
 				'@fontsource-variable/archivo/unicode.json',
 				'@iconify-json/noto/chars.json',
 				'@iconify-json/noto/icons.json'

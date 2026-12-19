@@ -265,7 +265,13 @@ The tooling already does some of this: localtoolbox's tests run shuffled and rep
 - For anything beyond a typo or a small fix, open an issue or comment on one before you start, so nobody spends time on a change that's unwanted or already being made. A small fix links an issue too.
 - Link the issue it's for, as in [Issues and planning](#issues-and-planning). The PR issue check fails otherwise; pull requests from bots skip it.
 - Keep each pull request to one concern, and fill in the template.
-- For UI changes, add before and after screenshots at 390 and 1280 px wide, in light and dark.
+- For UI changes, publish before and after screenshots at 390 and 1280 px wide, in light and dark, as a PR Artifact on the pull request's Artifacts tab, with a recording for anything that moves. They don't go in the description. Install [gh-pr-artifact](https://github.com/github/gh-pr-artifact#readme) (`gh extension install github/gh-pr-artifact`), write a Markdown page that links the files (`![after, 390 px, dark](./after-390-dark.png)`), and attach each one, since a video only plays as an attachment:
+
+  ```sh
+  gh pr-artifact publish <n> -R cutenode/localnetwork --name screenshots --type generic --body-file page.md --attach ./after-390-dark.png --attach ./after.mp4 --commit "$(git rev-parse HEAD)"
+  ```
+
+  When a push changes how it looks, publish again under the same name, which replaces the page.
 - Break each new test once, to check it fails when the code it covers is wrong: change that code, rebuild, and check the log shows that test's own assertion failing (a compile error or another test's failure doesn't count). Then put the code back byte for byte (`git diff` shows nothing of the break), and touch it if your tool kept the old file's time, so the next build compiles it again. For Rust, `cargo mutants --in-diff <file>` with the branch's diff (`git diff origin/main... > <file>`) breaks every changed line for you.
 - Keep the docs true in the same pull request: the READMEs, the Mermaid diagrams, the glossaries ([GLOSSARY.md](../GLOSSARY.md) and the apps' own), the personas in [PERSONAS.md](../PERSONAS.md) and the decisions in [docs/adr/](../docs/adr/). A persona's Builds on, Uses, Status, Areas (its pull request labels) and Flags live in the table under its heading: edit that, and `node tools/personas/cli.ts write` (or the pre-commit hook) rewrites the matrix and the personas by area at the top, which the tools' tests check. `node tools/personas/cli.ts pick <label...>` and `show <persona>` set up a review as a persona ([how](../PERSONAS.md#reviewing-a-change-as-a-persona)).
 - Write each commit's subject as a [Conventional Commit](https://www.conventionalcommits.org), `type(scope): summary`. CI checks every commit a pull request adds with commitlint (`commitlint.config.js`), and the `commit-msg` hook checks yours as you commit.

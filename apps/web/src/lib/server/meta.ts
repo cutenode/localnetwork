@@ -9,6 +9,9 @@ import { bareMbid } from '#lib/supports.ts';
 import type { AccountView, PerformerTeam, ProfileView } from '#lib/types.ts';
 import { type PageRecords, recordTags } from './meta-records';
 import { cardPaths } from './og/paths';
+import { setCard } from './og/set-card';
+import { rkeyOf } from './atproto/spaces';
+import type { UnclaimedDjView } from './services/unclaimed-djs';
 import { djShown, type ShownPerformer } from './shown-performer';
 import { jsonLdScript } from '#lib/structured-data.ts';
 import { type JsonLdBuilder, jsonLdFor } from './structured-data';
@@ -89,10 +92,16 @@ function performerAlt({ name, kind, basics }: ShownPerformer): string {
 const performerCard = (shown: ShownPerformer, path: string, alt: string) =>
 	isDrawable(shown.name) ? card(path, alt) : undefined;
 
-/** A performer's own card (their picture, name, kind, city and genres), or their picture without one. */
+/**
+ * A performer's own card (their picture, name, kind, city and genres, their next gig and their latest mix's waveform),
+ * or their picture without one. Their gigs aren't looked up for the page, so only the mix is in its alt text.
+ */
 export const performerImage = (shown: ShownPerformer) =>
-	performerCard(shown, cardPaths.performer(shown.ref, shown.cid), performerAlt(shown)) ??
-	pictureOf(shown.name, shown.avatarUrl);
+	performerCard(
+		shown,
+		cardPaths.performer(shown.ref, shown.cid),
+		`${performerAlt(shown)}${shown.performer.mixes?.some((mix) => mix.tracklist) ? ', with the waveform of their latest mix' : ''}`
+	) ?? pictureOf(shown.name, shown.avatarUrl);
 
 /**
  * A person's profile, at their current handle, with a DJ's card (a profile with the performer section) or their
@@ -176,21 +185,52 @@ export const mixMeta = (
 		)
 	});
 
-/** A DJ's set, at its page under their address, with their picture when they have one. */
+/**
+ * The page of a DJ a lineup names before they have a profile, at `path`, with their card. Nobody has said who this is
+ * yet, so search engines wait for their profile.
+ */
+export const unclaimedDjMeta = (
+	publicUrl: string,
+	dj: Pick<UnclaimedDjView, 'rkey' | 'cid' | 'name' | 'links'>,
+	path: string
+): PageMeta =>
+	pageMeta(publicUrl, {
+		title: dj.name,
+		description: `${dj.name} plays on lineups on Local Network, and hasn't claimed this page yet.`,
+		path,
+		image: isDrawable(dj.name)
+			? card(
+					cardPaths.unclaimedDj(dj),
+					`${dj.name}, a DJ not on Local Network yet${dj.links.length ? ', and where to find them' : ''}`
+				)
+			: undefined,
+		noindex: true
+	});
+
+/**
+ * A DJ's set, at its page under their address, with its card, or their picture for a name the card's fonts can't draw.
+ */
 export function setMeta(
 	publicUrl: string,
 	account: AccountView,
-	dj: { name: string; avatarUrl: string | null },
+	dj: { name: string; profile: ProfileView | null },
 	set: Pick<DjSet, 'uri' | 'title' | 'venue' | 'location' | 'date' | 'tracks'>
 ): PageMeta {
 	const place = setPlace(set);
+	const name = setName(set);
+	const played = `played ${pluralize(set.tracks.length, 'track')}${place ? ` at ${place}` : ''}`;
 
 	return pageMeta(publicUrl, {
-		title: `${setName(set)} by ${dj.name}`,
-		description: `${dj.name} played ${pluralize(set.tracks.length, 'track')}${place ? ` at ${place}` : ''} on ${formatShowDate(set.date)}.`,
+		title: `${name} by ${dj.name}`,
+		description: `${dj.name} ${played} on ${formatShowDate(set.date)}.`,
 		path: setHref(set.uri, account.handle),
 		type: 'music.playlist',
-		image: dj.avatarUrl ? { path: dj.avatarUrl, alt: `${dj.name}'s picture` } : undefined
+		image: isDrawable(name)
+			? card(
+					cardPaths.set(account.did, rkeyOf(set.uri), setCard(set, dj.name, dj.profile).version),
+					`${name} by ${dj.name}, who ${played}, with the first tracks`
+				)
+			: pictureOf(dj.name, dj.profile?.avatarUrl ?? null)
 	});
 }
 
