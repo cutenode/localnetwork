@@ -327,6 +327,12 @@ needs.
   sample: the first time round it's kept in memory and then replayed from there, so going round
   doesn't read the drive. The player shows `LOOP` with its length in beats, and a loop made in the
   player is drawn like a saved one.
+- **Beat grid**: `g` edits the playing track's beat grid, and the deck says "editing grid". `<` and
+  `>` nudge it 1 ms earlier or later ("nudge 10" in `:` moves it 10 ms), `{` and `}` move bar 1 a
+  beat, `|` puts bar 1 at the playhead, `x` and `z` double and halve the tempo, and `r` puts it
+  back. Each change is drawn at once, phrases with it. `g` or esc saves it once, as does the track
+  changing: on a drive as an analysis edit, on rekordbox's collection only with rekordbox and its
+  agent closed. `u` takes it back.
 - **Phrases**: rekordbox's phrase analysis (Intro, Up, Down, Chorus, Verse, Bridge, Outro) shows
   as the current phrase and bar in the player, with a countdown to the next one, and as a strip
   under player mode's overview. "next phrase" and "previous phrase" in the palette jump to them.
@@ -697,6 +703,7 @@ Deck:
 | Keys | |
 | --- | --- |
 | `del` | in player mode: the next pad pressed deletes its hot cue (the hot cues turn red; del again or esc doesn't) |
+| `g` | in player mode: edit the playing track's beat grid (nudge it, move bar 1, double or halve it); g or esc again saves it |
 | `1 … 8` | in player mode (browsing over it too), or with the pads on: hot cue A … H (jumps there and plays; an empty pad sets it where the playhead is) |
 | `shift 1 … 8` | in player mode (browsing over it too), or with the pads on: delete hot cue A … H, shift and its pad (the keys a US keyboard types) |
 | `,  .` | beat jump: one beat back / forward |
@@ -770,6 +777,7 @@ By name, in :
 | `:` | 8 bars (32 beats, a phrase) back / forward |
 | `:` | quantize on / off: playing, cue, phrase and beat jumps keep the beat; paused, beat jumps land on one |
 | `:` | halve / double the loop |
+| `:` | while editing the grid: nudge it 10 ms earlier / later |
 | `:` | autoplay off (single play): stop after each track, the next one ready for space; again to play on |
 | `:` | auto cue: tracks start at their first memory cue, else their first beat |
 | `:` | the output: the system's default, or another (headphones, an interface), remembered |

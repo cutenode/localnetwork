@@ -215,6 +215,76 @@ fn prop_grids_double_and_halve(tc: TestCase) {
     }
 }
 
+/// Nudged, a grid's beats move by the nudge and keep their tempo and numbers; none comes before
+/// the start, and it begins within a beat of it, beats added there counting back through the bar.
+/// Nudged back, the beats both nudges kept are where they were.
+#[hegel::test(test_cases = 200)]
+fn prop_grids_nudge(tc: TestCase) {
+    let beats = grid(&tc);
+    let ms = tc.draw(gs::integers::<i32>().min_value(-20_000).max_value(20_000));
+    let cyclic = |g: &[Beat]| g.windows(2).all(|w| w[1].beat_number == w[0].beat_number % 4 + 1);
+
+    let out = anlz::shifted_grid(&beats, ms);
+    let kept: Vec<Beat> = beats
+        .iter()
+        .filter_map(|b| u32::try_from(i64::from(b.time_ms) + i64::from(ms)).ok().map(|t| Beat { time_ms: t, ..*b }))
+        .collect();
+    assert!(out.ends_with(&kept), "every beat that stays in the track moves by {ms} ms");
+    let added = &out[..out.len() - kept.len()];
+    if let (Some(first), Some(a)) = (kept.first(), added.first()) {
+        let period = 60_000.0 / first.bpm;
+        assert!(f64::from(a.time_ms) < period + 1.0, "it begins within a beat of the start: {a:?}");
+        assert!(added.iter().all(|b| b.bpm == first.bpm));
+        let mut joined = added.to_vec();
+        joined.push(*first);
+        assert!(cyclic(&joined), "added beats count back through the bar: {joined:?}");
+        assert!(joined.windows(2).all(|w| w[0].time_ms < w[1].time_ms));
+    }
+
+    let back = anlz::shifted_grid(&out, -ms);
+    for b in beats.iter().filter(|b| i64::from(b.time_ms) + i64::from(ms) >= 0) {
+        assert!(back.contains(b), "{b:?} comes back as it was");
+    }
+}
+
+/// Moving bar 1 renumbers every beat and moves none; four moves, or one and its opposite, give the
+/// grid back. Bar 1 set at a time puts a downbeat there.
+#[hegel::test(test_cases = 200)]
+fn prop_bar_one_moves(tc: TestCase) {
+    let beats = grid(&tc);
+    let by = tc.draw(gs::integers::<i32>().min_value(-9).max_value(9));
+    let moved = anlz::downbeat_moved(&beats, by);
+    assert_eq!(moved.len(), beats.len());
+    for (m, b) in moved.iter().zip(&beats) {
+        assert_eq!((m.time_ms, m.bpm), (b.time_ms, b.bpm));
+        assert_eq!((i32::from(m.beat_number) - 1 + by).rem_euclid(4), i32::from(b.beat_number) - 1);
+    }
+    assert_eq!(anlz::downbeat_moved(&moved, -by), beats);
+    assert_eq!(anlz::downbeat_moved(&beats, 4), beats);
+
+    let last = beats.last().unwrap().time_ms;
+    let at = tc.draw(gs::integers::<u32>().max_value(last + 1_000));
+    let set = anlz::bar_one_at(&beats, at);
+    let on = set.iter().find(|b| b.time_ms == at);
+    assert_eq!(on.map(|b| b.beat_number), Some(1), "a downbeat at {at} ms: {set:?}");
+}
+
+#[test]
+fn a_grid_nudged_to_the_start_and_back() {
+    let beat = |n: u16, ms: u32| Beat { beat_number: n, bpm: 120.0, time_ms: ms };
+    let g = [beat(1, 100), beat(2, 600), beat(3, 1100)];
+    // 120 BPM is 500 ms a beat: nudged 450 ms later, a beat goes in before at 50 ms.
+    assert_eq!(anlz::shifted_grid(&g, 450), [beat(4, 50), beat(1, 550), beat(2, 1050), beat(3, 1550)]);
+    // Nudged earlier past the start, the first beat goes.
+    assert_eq!(anlz::shifted_grid(&g, -200), [beat(2, 400), beat(3, 900)]);
+    assert_eq!(anlz::downbeat_moved(&g, 1), [beat(4, 100), beat(1, 600), beat(2, 1100)]);
+    assert_eq!(anlz::bar_one_at(&g, 620), [beat(4, 120), beat(1, 620), beat(2, 1120)]);
+    assert!(anlz::shifted_grid(&[], 5).is_empty() && anlz::bar_one_at(&[], 5).is_empty());
+    // With beats under a millisecond apart there is no counting back: nothing goes in before.
+    let fast = [Beat { bpm: 100_000.0, ..beat(1, 100) }];
+    assert_eq!(anlz::shifted_grid(&fast, 450), [Beat { bpm: 100_000.0, ..beat(1, 550) }]);
+}
+
 /// The kinds a mood names, each as rekordbox names it.
 fn kinds(mood: Mood) -> Vec<PhraseKind> {
     use PhraseKind::*;
