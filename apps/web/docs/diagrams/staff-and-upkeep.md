@@ -225,8 +225,10 @@ flowchart TD
   Site --> Png
   Draw --> Png
   Load -- "a mix's page, its clip not made,<br/>pauseOgClips off" --> Warm["Clip made in the background, one at a time:<br/>a frame per track change, then ffmpeg"]
+  Draw -- "a list page's card,<br/>pauseOgClips off" --> ListWarm["Its 2 s loop made in the background:<br/>the card once, its numeral each frame, then ffmpeg"]
   Warm --> Clip["/og/... mp4 on the volume, 2 GB,<br/>least recently used out first"]
+  ListWarm --> Clip
   Clip -- "whole or a range" --> Mp4["Served, kept a year"]
 ```
 
-Source: [`src/lib/server/meta.ts`](../../src/lib/server/meta.ts), [`src/lib/server/meta-records.ts`](../../src/lib/server/meta-records.ts), [`src/lib/server/structured-data.ts`](../../src/lib/server/structured-data.ts), [`src/lib/server/crawler-head.ts`](../../src/lib/server/crawler-head.ts), [`src/lib/server/og/serve.ts`](../../src/lib/server/og/serve.ts), [`src/lib/server/og/clips.ts`](../../src/lib/server/og/clips.ts), [`src/lib/server/og/mix-clip.ts`](../../src/lib/server/og/mix-clip.ts), [`src/hooks.server.ts`](../../src/hooks.server.ts)
+Source: [`src/lib/server/meta.ts`](../../src/lib/server/meta.ts), [`src/lib/server/meta-records.ts`](../../src/lib/server/meta-records.ts), [`src/lib/server/structured-data.ts`](../../src/lib/server/structured-data.ts), [`src/lib/server/crawler-head.ts`](../../src/lib/server/crawler-head.ts), [`src/lib/server/og/serve.ts`](../../src/lib/server/og/serve.ts), [`src/lib/server/og/clips.ts`](../../src/lib/server/og/clips.ts), [`src/lib/server/og/mix-clip.ts`](../../src/lib/server/og/mix-clip.ts), [`src/lib/server/og/list-loop.ts`](../../src/lib/server/og/list-loop.ts), [`src/hooks.server.ts`](../../src/hooks.server.ts)
