@@ -165,6 +165,7 @@ jobs:
               - 'lexicons/computer/localnetwork/locallibraryPublishing.json'
               - 'lexicons/computer/localnetwork/locallibrary/**'
               - 'lexicons/computer/localnetwork/dj/**'
+              - 'lexicons/computer/localnetwork/defs.json'
               - 'lexicons/computer/localnetwork/locallibraryPublishing.json'
               - 'flags/**'
               - 'Cargo.toml'
@@ -237,6 +238,7 @@ jobs:
               - 'plugins/*/locallibrary-plugin.json'
               - 'plugins/accounts/**'
               - 'lexicons/computer/localnetwork/{locallibrary,dj}/**'
+              - 'lexicons/computer/localnetwork/defs.json'
               - 'benchmarks/budgets/**'
               - '.github/actions/release-budgets/**'
               - '.github/actions/budget-base/**'
@@ -634,6 +636,7 @@ jobs:
               # What a debug build compiles in.
               - 'flags/catalog/**'
               - 'lexicons/computer/localnetwork/{locallibrary,dj}/**'
+              - 'lexicons/computer/localnetwork/defs.json'
               - 'crates/**'
               - 'plugins/**'
               - 'vendor/**'
