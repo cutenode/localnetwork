@@ -69,6 +69,7 @@
         "exporters": [],
         "importers": [],
         "providers": [],
+        "schedules": [],
         "services": [],
         "sources": [],
         "themes": [],
@@ -306,6 +307,14 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/Provider"
+          },
+          "default": []
+        },
+        "schedules": {
+          "description": "Its commands this computer's scheduler runs every few hours, once the user turns each on.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Schedule"
           },
           "default": []
         },
@@ -1257,6 +1266,36 @@
           "type": "string",
           "const": "metadata"
         }
+      ]
+    },
+    "Schedule": {
+      "description": "`contributes.schedules`: a command of the plugin's own, run every `every_hours`.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "What it's called among the plugin's schedules: its switch is the setting\n`schedules.<name>`.",
+          "type": "string"
+        },
+        "title": {
+          "description": "What the user reads beside that switch.",
+          "type": "string"
+        },
+        "command": {
+          "description": "One of its commands, about the collection alone (no drive is named), not planned first\n(nobody is there to confirm a plan) and requiring no params (none are given).",
+          "type": "string"
+        },
+        "every_hours": {
+          "description": "Hours between runs, 1 to 24.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "name",
+        "title",
+        "command",
+        "every_hours"
       ]
     },
     "Service": {

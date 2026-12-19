@@ -10,7 +10,7 @@ use loclib_plugin::{Capability, Setting, SettingType};
 use serde_json::Value;
 
 use super::process::Plugin;
-use super::{AGREED, Plugins, SERVICES};
+use super::{AGREED, Plugins, SCHEDULES, SERVICES};
 use crate::error::IoContext;
 use crate::store::Store;
 use crate::{Error, Result, fsutil};
@@ -128,9 +128,9 @@ impl Plugin {
         self.manifest.capabilities.iter().filter(|c| c.agreed_apart()).filter(on).cloned().collect()
     }
 
-    /// Its settings, then a switch for each service, `services.<name>` (off until it's turned
-    /// on), then one for each capability agreed to on its own, `capabilities.<name>` (off until
-    /// it's agreed to): what a user sets.
+    /// Its settings, then a switch for each service, `services.<name>`, and each schedule,
+    /// `schedules.<name>` (each off until it's turned on), then one for each capability agreed
+    /// to on its own, `capabilities.<name>` (off until it's agreed to): what a user sets.
     fn listed(&self) -> Vec<Setting> {
         let c = &self.manifest.contributes;
         let switch = |key: String, title: String| Setting {
@@ -150,7 +150,10 @@ impl Plugin {
             };
             Some(switch(format!("{AGREED}{c}"), title.into()))
         });
-        let services = services.chain(agreed);
+        let schedules = c.schedules.iter().map(|s| {
+            switch(format!("{SCHEDULES}{}", s.name), format!("{}: run it {} on this computer", s.title, s.every()))
+        });
+        let services = services.chain(schedules).chain(agreed);
         c.settings.iter().cloned().chain(services).collect()
     }
 

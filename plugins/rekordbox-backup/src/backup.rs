@@ -170,7 +170,7 @@ pub(crate) fn make(
         warn.warn("running", "rekordbox is running: what it changes from now on isn't in the backup");
     }
     let copy = scratch.join("master.db");
-    // A service's scratch folder outlives one backup, and a copy is a new file.
+    // A copy left in the scratch folder by a run cut short isn't reused: a copy is a new file.
     let _ = std::fs::remove_file(&copy);
     let made = make_from(host, settings, music, &lib, &copy, ctx, &mut warn);
     let _ = std::fs::remove_file(&copy);

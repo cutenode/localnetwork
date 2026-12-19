@@ -87,3 +87,162 @@ html:has([data-site-menu]) [data-edit-bar] {
 		animation: none;
 	}
 }
+
+/*
+ * From page to page (page-transitions.ts runs it, and a full page load asks for it below). What isn't on the next page
+ * leaves first and fast, what's named on both pages glides to its new place and size, and the new page rises in once
+ * that's mostly there. Without motion there's no transition at all.
+ */
+@media (prefers-reduced-motion: no-preference) {
+	@view-transition {
+		navigation: auto;
+	}
+}
+/* Of a list's cards only the one opening or closing morphs (page-transitions.ts marks it), and the rest leave with the
+   page. */
+[data-morph]:not([data-morphing]),
+[data-morph]:not([data-morphing]) * {
+	view-transition-name: none !important;
+}
+:root {
+	/* The glide everything named moves on: quick to leave, slow to settle. */
+	--glide-time: 480ms;
+	--glide-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+::view-transition-group(*) {
+	animation-duration: var(--glide-time);
+	animation-timing-function: var(--glide-ease);
+}
+::view-transition-old(root),
+::view-transition-old(page),
+::view-transition-old(*):only-child {
+	animation: 120ms ease-out both page-leave;
+}
+::view-transition-new(root) {
+	animation: 300ms ease-out 150ms both page-enter;
+}
+::view-transition-new(page),
+::view-transition-new(*):only-child {
+	animation: 360ms var(--glide-ease) 150ms both page-rise;
+}
+/* The header and the bars under it swap at once, over the page. */
+::view-transition-group(.still) {
+	z-index: 1;
+	animation-duration: 0s;
+}
+/* The sides' pills (SideMark's names) move into and out of the /for crumb bar, so they go over it, not under. */
+::view-transition-group(side-djs),
+::view-transition-group(side-promoters) {
+	z-index: 2;
+}
+
+/* Text that changes size on the way (a card's name into a heading, a door's label into a crumb): each picture keeps
+   its own shape, scaled to the line's height as the line grows, and one fades into the other in flight. */
+::view-transition-old(.text),
+::view-transition-new(.text) {
+	width: auto;
+	height: 100%;
+}
+::view-transition-old(.text) {
+	animation: 130ms linear both page-leave;
+}
+::view-transition-new(.text) {
+	animation: 220ms linear 110ms both page-enter;
+}
+
+/* A DJ's card opens into their profile's header, and the header closes back into the card. The card's fill, line and
+   corners stay with the box as it grows and fade on the way, its contents leave at once, and the header's are
+   uncovered as the box reaches them. Closing, the card's surface comes back early, so the box is there to land. The
+   new side's class says which way it's going. */
+::view-transition-image-pair(.hero),
+::view-transition-image-pair(.card) {
+	overflow: clip;
+	animation: var(--glide-time) var(--glide-ease) both card-opens;
+}
+::view-transition-image-pair(.card) {
+	animation-name: card-closes;
+}
+::view-transition-old(.hero),
+::view-transition-new(.hero),
+::view-transition-old(.card),
+::view-transition-new(.card) {
+	width: 100%;
+	height: 100%;
+	object-fit: none;
+	object-position: left top;
+}
+::view-transition-old(.hero),
+::view-transition-old(.card) {
+	animation: 60ms linear both page-leave;
+}
+::view-transition-new(.hero),
+::view-transition-new(.card) {
+	animation: 240ms linear 120ms both page-enter;
+}
+
+/* The photo's corners go from the card's to the header's, rather than growing with it. */
+::view-transition-image-pair(.photo-2xl),
+::view-transition-image-pair(.photo-lg) {
+	overflow: clip;
+	animation: var(--glide-time) var(--glide-ease) both photo-corners;
+}
+::view-transition-image-pair(.photo-lg) {
+	animation-direction: reverse;
+}
+::view-transition-old(.photo-2xl),
+::view-transition-old(.photo-lg),
+::view-transition-new(.photo-2xl),
+::view-transition-new(.photo-lg) {
+	animation-duration: 200ms;
+}
+
+@keyframes page-leave {
+	to {
+		opacity: 0;
+	}
+}
+@keyframes page-enter {
+	from {
+		opacity: 0;
+	}
+}
+@keyframes page-rise {
+	from {
+		opacity: 0;
+		translate: 0 16px;
+	}
+}
+@keyframes card-opens {
+	from,
+	40% {
+		border-radius: var(--radius-sm);
+		background-color: var(--color-card);
+		box-shadow: inset 0 0 0 1px var(--color-line);
+	}
+	to {
+		border-radius: 0;
+		background-color: transparent;
+		box-shadow: inset 0 0 0 1px transparent;
+	}
+}
+@keyframes card-closes {
+	from {
+		border-radius: 0;
+		background-color: transparent;
+		box-shadow: inset 0 0 0 1px transparent;
+	}
+	40%,
+	to {
+		border-radius: var(--radius-sm);
+		background-color: var(--color-card);
+		box-shadow: inset 0 0 0 1px var(--color-line);
+	}
+}
+@keyframes photo-corners {
+	from {
+		border-radius: var(--radius-sm);
+	}
+	to {
+		border-radius: var(--radius-md);
+	}
+}

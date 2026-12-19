@@ -274,6 +274,20 @@ describe('createApp', () => {
 		);
 	});
 
+	it("registers a group space it reads for the group host's notices", async () => {
+		const app = await start({ ...NO_KEY, SYNC_NOTIFY: 'true' });
+		const staff = { did: ROOT, handle: null, roles: [], isAdmin: true, isStaff: true, spacesCapable: true };
+		await app.groups.connect({ group: NEON, kind: 'performer', actor: staff, scope: 'atproto' });
+
+		const members = `at:space/${NEON}/org.atgrp.members/self`;
+
+		// The group has no session to restore here, so asking for a credential stops at the delegation token, after
+		// registering.
+		await expect(app.groups.renew(NEON, members)).rejects.toThrow(GroupDisconnectedError);
+
+		expect(await app.db.selectFrom('groupSpace').select('spaceUri').execute()).toEqual([{ spaceUri: members }]);
+	});
+
 	it("fetches a space's blob from the repo's PDS with a space credential", async () => {
 		const blobs: URL[] = [];
 

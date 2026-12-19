@@ -10,6 +10,7 @@ Credentials, sync, notifications, projections and member lists. The rest are lis
 - [Write notifications](#write-notifications)
 - [Record projections](#record-projections)
 - [Member list upkeep](#member-list-upkeep)
+- [Group notices](#group-notices)
 
 ## Space types
 
@@ -204,3 +205,34 @@ flowchart TD
 ```
 
 Source: [`src/lib/server/services/manager-spaces.ts`](../../src/lib/server/services/manager-spaces.ts), [`src/lib/server/services/performer-teams.ts`](../../src/lib/server/services/performer-teams.ts), [`src/lib/server/services/space-members.ts`](../../src/lib/server/services/space-members.ts), [`src/lib/server/services/shared-spaces.ts`](../../src/lib/server/services/shared-spaces.ts), [`src/lib/server/services/staff.ts`](../../src/lib/server/services/staff.ts)
+
+## Group notices
+
+How a write in a group space reaches the inbox ([ADR 0022](../../../../docs/adr/0022-acts-parties-and-venues-are-atmosphere-groups.md#reading-and-notifying)). Reading a group space through the group's shared session registers it, with a token kept in `group_space`. A notice names a writer, not a record, so the app keeps each writer's last revision in `group_space_cursor` and reads what changed since. Nothing from a record is stored. One file in `groups/tellers/` per collection decides who hears about it.
+
+```mermaid
+sequenceDiagram
+  participant H as Group host
+  participant A as App
+  A->>H: getRecord through the group's session, registering the space with its token
+  H->>A: POST confirmRegistration with the token and a challenge
+  A-->>H: The challenge
+  H->>A: POST notifySpaceUpdate with the token and the update
+  alt Not the token registered for that space
+    A-->>H: 401
+  else pauseGroupNotifications on
+    A-->>H: 200, nothing read
+  else repoWrite from a group with a session
+    A-->>H: 200
+    A->>H: listRepoOps for the writer since its cursor, or only the write named without one
+    A->>H: getRecord for each changed record a teller wants, checked against its MAC
+    A->>A: The teller says who to tell. An unreadable record tells nobody
+    A->>A: Save the writer's cursor
+  else registrationExpired
+    A->>H: authorizeSpaceSync, registering again with the same token
+  else spaceDeleted
+    A->>A: Forget the registration
+  end
+```
+
+Source: [`src/routes/xrpc/com.atproto.space.notifySpaceUpdate/+server.ts`](../../src/routes/xrpc/com.atproto.space.notifySpaceUpdate/+server.ts), [`src/lib/server/groups/notices.ts`](../../src/lib/server/groups/notices.ts), [`src/lib/server/groups/sessions.ts`](../../src/lib/server/groups/sessions.ts), [`src/lib/server/groups/tellers/membership.ts`](../../src/lib/server/groups/tellers/membership.ts)
