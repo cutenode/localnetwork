@@ -75,9 +75,9 @@ describe("a mix's link-preview clip", () => {
 		const response = await serve('1', versionOf(path));
 		expect(response.status).toBe(200);
 		expect(response.headers.get('content-type')).toBe('video/mp4');
-		// A frame for each change of what's playing, Low Tide taking the short stretch before it's place, then the card.
+		// A frame for each change of what's playing, Low Tide taking the short stretch before it's place, and no hold on the card.
 		const list = await response.text();
-		expect(list.match(/^file /gm)).toHaveLength(7);
+		expect(list.match(/^file /gm)).toHaveLength(6);
 
 		const part = await serve('1', versionOf(path), 'bytes=0-15');
 		expect(part.status).toBe(206);
