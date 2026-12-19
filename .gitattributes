@@ -1,5 +1,5 @@
 # LF on every checkout, Windows included: tests compare files byte for byte with what the code
-# writes (docs/rpc against `locallibrary rpc --emit-schema`).
+# writes (docs/rpc against the RPC contract the code builds).
 * text=auto eol=lf
 
 # rekordbox's own files, kept exactly as they are.

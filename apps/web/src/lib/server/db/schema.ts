@@ -7,7 +7,7 @@ import type { NotificationChannel, PausedReason, RequestKind } from '#lib/types.
  * Local index. Most of it is derived from records in atproto repos and spaces and rebuilt by
  * re-syncing them; {@link TABLE_SOURCE} marks which tables, and {@link SERVER_ONLY_COLUMNS} the
  * parts of rebuilt tables a re-sync can't bring back. Those, and ADMIN_DIDS in the config, are what
- * backups have to keep. Published projects aren't here: HappyView indexes them.
+ * backups have to keep. Public records aren't here: HappyView indexes them.
  * Column names are snake_case in SQLite and camelCase in code.
  */
 export interface Database {
@@ -16,7 +16,6 @@ export interface Database {
 	webSession: WebSessionTable;
 	oauthState: OAuthStoreTable;
 	oauthSession: OAuthStoreTable;
-	projectDetails: ProjectDetailsTable;
 	request: RequestTable;
 	staffRole: StaffRoleTable;
 	featureFlag: FeatureFlagTable;
@@ -41,13 +40,12 @@ export interface Database {
 	venueBlock: VenueBlockTable;
 	unclaimedDj: UnclaimedDjTable;
 	party: PartyTable;
-	venueApproval: VenueApprovalTable;
-	event: EventTable;
 	spaceInvite: SpaceInviteTable;
 	spaceInviteLink: SpaceInviteLinkTable;
 	spaceJoinRequest: SpaceJoinRequestTable;
-	epkView: EpkViewTable;
 	geocodeCache: GeocodeCacheTable;
+	osmPlace: OsmPlaceTable;
+	venuePlaceSuggestion: VenuePlaceSuggestionTable;
 	notification: NotificationTable;
 	notificationChannel: NotificationChannelTable;
 	notificationDelivery: NotificationDeliveryTable;
@@ -66,7 +64,6 @@ export const TABLE_SOURCE = {
 	webSession: 'server-only',
 	oauthState: 'server-only',
 	oauthSession: 'server-only',
-	projectDetails: 'rebuilt',
 	request: 'rebuilt',
 	staffRole: 'rebuilt',
 	featureFlag: 'rebuilt',
@@ -92,17 +89,17 @@ export const TABLE_SOURCE = {
 	venue: 'rebuilt',
 	venueBlock: 'rebuilt',
 	party: 'rebuilt',
-	venueApproval: 'rebuilt',
-	event: 'rebuilt',
 	spaceInvite: 'rebuilt',
 	spaceInviteLink: 'rebuilt',
 	spaceJoinRequest: 'rebuilt',
 	/** The root's performer.unclaimed records, for the lineup picker. */
 	unclaimedDj: 'rebuilt',
-	/** Press kit view receipts, which never go on atproto. */
-	epkView: 'server-only',
 	/** A cache: lookups fetch again, so a restore can go without it. */
 	geocodeCache: 'server-only',
+	/** A cache of places looked up in OpenStreetMap, which lookups fetch again. */
+	osmPlace: 'server-only',
+	/** Staff's backfill of venues' OpenStreetMap places, which a new search finds again. */
+	venuePlaceSuggestion: 'server-only',
 	notification: 'server-only',
 	/** Where each person's inbox also goes, their email address included. */
 	notificationChannel: 'server-only',
@@ -164,14 +161,6 @@ export interface OAuthStoreTable {
 	updatedAt: string;
 }
 
-export interface ProjectDetailsTable {
-	projectUri: string;
-	uri: string;
-	cid: string;
-	details: string;
-	updatedAt: string;
-}
-
 export type RequestStatus = 'pending' | 'approved' | 'rejected' | 'changes_requested' | 'withdrawn';
 
 export interface RequestTable {
@@ -181,8 +170,10 @@ export interface RequestTable {
 	requesterDid: string;
 	rkey: string;
 	kind: RequestKind;
-	projectUri: string | null;
-	/** What a list request asks staff to list (a profile's URI), or the venue's space a claim is for; null otherwise. */
+	/**
+	 * What a list request asks staff to list (a DJ's profile), or what a claim is for (a venue's space, or an unclaimed
+	 * DJ's record).
+	 */
 	subjectUri: string | null;
 	status: RequestStatus;
 	record: string;
@@ -192,7 +183,6 @@ export interface RequestTable {
 	decidedBy: string | null;
 	decidedAt: string | null;
 	decisionReason: string | null;
-	resultProjectUri: string | null;
 	/** When its requester deleted the root's record of it, after it was decided. The row stays, without the content. */
 	deletedAt: string | null;
 }
@@ -200,8 +190,8 @@ export interface RequestTable {
 export interface StaffRoleTable {
 	did: string;
 	role: 'admin' | 'moderator';
-	/** The grants a moderator holds, as a JSON array. */
-	grants: string | null;
+	/** The permissions a moderator holds, as a JSON array. */
+	permissions: string | null;
 	grantedBy: string | null;
 	note: string | null;
 	uri: string | null;
@@ -335,7 +325,7 @@ export interface SpaceRecordTable {
 export interface BookingThreadTable {
 	spaceUri: string;
 	skey: string;
-	projectUri: string;
+	performerUri: string;
 	promoterDid: string;
 	status: string;
 	title: string | null;
@@ -390,11 +380,11 @@ export interface EpkGrantTable {
 
 export interface EpkDraftTable {
 	uri: string;
-	/** The project's backstage. */
+	/** The performer's backstage. */
 	spaceUri: string;
 	repoDid: string;
 	rkey: string;
-	/** The manager whose draft it is: the repo's owner, or who the root wrote it for. */
+	/** Whose draft it is: the repo's owner, or who the root wrote it for. */
 	authorDid: string;
 	/** The press kit it changes, or the key a new press kit gets. */
 	epkRkey: string;
@@ -442,7 +432,7 @@ export interface PerformerTable {
 	did: string | null;
 	/** The whole record, as JSON. */
 	record: string;
-	/** The project URIs it was before, as a JSON array. */
+	/** Its `formerly`: the URIs that named it before it moved, as a JSON array. */
 	formerly: string;
 	cid: string;
 	updatedAt: string;
@@ -454,6 +444,9 @@ export interface VenueTable {
 	skey: string;
 	/** Its Foursquare place ID, unique among venues; null until someone adds it. */
 	fsqPlaceId: string | null;
+	/** Its OpenStreetMap element's type and id, unique among venues together; null until someone picks its place. */
+	osmType: string | null;
+	osmId: number | null;
 	/** Not unique: two venues can share a name. */
 	name: string;
 	/** The name lowercased with its spaces collapsed, to find the same name typed another way. */
@@ -489,34 +482,6 @@ export interface UnclaimedDjTable {
 	linkKeys: string;
 	/** The DJ's account once they claimed it, after which the picker leaves it out. */
 	claimedBy: string | null;
-	record: string;
-	cid: string;
-	updatedAt: string;
-}
-
-/** A venue's approval of an event, from the root's approval record in the venue's space. */
-export interface VenueApprovalTable {
-	spaceUri: string;
-	rkey: string;
-	eventUri: string;
-	approvedBy: string;
-	createdAt: string;
-}
-
-/** A party's event, from the root's event record in the party's space. */
-export interface EventTable {
-	uri: string;
-	/** The party's space. */
-	spaceUri: string;
-	rkey: string;
-	/** Null only on a draft, like startsAt. */
-	venueSpace: string | null;
-	startsAt: string | null;
-	status: string;
-	audience: string;
-	/** Null while it's a draft. */
-	publishedAt: string | null;
-	/** The whole record, as JSON. */
 	record: string;
 	cid: string;
 	updatedAt: string;
@@ -566,25 +531,34 @@ export interface SpaceJoinRequestTable {
 	createdAt: string;
 }
 
-/**
- * Who viewed a press kit's private part. Only here, never on atproto: the audit chain holds an HMAC of the viewer's DID
- * under `salt`, so deleting the row leaves the chain whole but no longer says who it was.
- */
-export interface EpkViewTable {
-	/** The audit entry recording the view. */
-	id: string;
-	epkUri: string;
-	/** The press kit's title when it was viewed, so the receipt still reads after the press kit is gone. */
-	epkTitle: string;
-	projectUri: string;
-	viewerDid: string;
-	salt: string;
-	createdAt: string;
-}
-
 export interface GeocodeCacheTable {
 	query: string;
 	results: string;
+	createdAt: string;
+}
+
+/** A place as Nominatim's lookup last gave it, with its tags, by its OpenStreetMap element. */
+export interface OsmPlaceTable {
+	osmType: string;
+	osmId: number;
+	/** The place (osm-places.ts's OsmPlace), as JSON. */
+	place: string;
+	fetchedAt: string;
+}
+
+/**
+ * An OpenStreetMap place a search found for a venue that has none, for staff to confirm or dismiss
+ * (services/venue-place-suggestions.ts). One row per venue and element, so a search run again adds nothing twice.
+ */
+export interface VenuePlaceSuggestionTable {
+	spaceUri: string;
+	osmType: string;
+	osmId: number;
+	name: string;
+	street: string | null;
+	locality: string | null;
+	country: string;
+	status: 'open' | 'dismissed';
 	createdAt: string;
 }
 

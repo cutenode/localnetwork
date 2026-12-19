@@ -1,0 +1,25 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "mbr",
+      "description": "Master Boot Record (\"FDisk\", \"dos\")."
+    },
+    {
+      "type": "string",
+      "const": "gpt",
+      "description": "GUID partition table."
+    },
+    {
+      "type": "string",
+      "const": "apm",
+      "description": "Apple partition map."
+    },
+    {
+      "type": "string",
+      "const": "other",
+      "description": "A partition table none of the above."
+    }
+  ],
+  "description": "A disk's partition table."
+}

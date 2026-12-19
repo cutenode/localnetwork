@@ -1,0 +1,37 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "pull": {
+      "type": "boolean",
+      "description": "Pull drives that hold changes the vault lacks.",
+      "default": false
+    },
+    "sync_group": {
+      "type": "boolean",
+      "description": "Then sync the rest of the drive's group from it.",
+      "default": false
+    },
+    "settle_ms": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0,
+      "description": "How long a drive must go unchanged before it's looked at, in milliseconds.",
+      "default": null
+    },
+    "interval_ms": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0,
+      "description": "How often drives are polled, in milliseconds (at least 100).",
+      "default": null
+    }
+  },
+  "description": "`watch.start`'s parameters (see [`super::WatchOptions`])."
+}

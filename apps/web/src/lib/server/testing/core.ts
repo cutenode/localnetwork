@@ -1,3 +1,4 @@
+import { XRPCError } from '@atproto/api';
 import { type AccountStatus, AccountStatuses } from '../atproto/account-status';
 import type { JsonRecord } from '../atproto/repo-client';
 import { parseSpaceUri, rootSpaces } from '../atproto/spaces';
@@ -10,20 +11,23 @@ import { IndexedRepo } from '../happyview/indexed';
 import { silentLogger } from '../logger';
 import { Notifier } from '../notifications/notifier';
 import type { PlyrClient } from '../plyr';
+import { OsmPlaces } from '../osm-places';
 import { RateLimiter } from '../rate-limit';
 import { AccountService } from '../services/accounts';
 import { BookingPerformers } from '../services/booking-performers';
 import { BookingDetailsService } from '../services/booking-details';
 import { BookingService } from '../services/bookings';
+import { CityPoints } from '../services/city-points';
+import { DjService } from '../services/dj';
 import { DjListings } from '../services/dj-listings';
 import { EpkService } from '../services/epk';
-import { EpkViews } from '../services/epk-views';
 import { FollowService } from '../services/follows';
 import { HeldRecords } from '../services/held-records';
 import { performerListingSource } from '../services/performer-index';
 import { partyListingSource } from '../services/party-index';
 import { PartyService } from '../services/parties';
 import { venueListingSource } from '../services/venue-index';
+import { VenuePlaceSuggestions } from '../services/venue-place-suggestions';
 import { VenueService } from '../services/venues';
 import { UnclaimedDjs } from '../services/unclaimed-djs';
 import { VenueRules } from '../services/venue-rules';
@@ -35,8 +39,6 @@ import { PerformerSearch } from '../services/performers';
 import { PlannerService } from '../services/planner';
 import { ProfileService } from '../services/profiles';
 import { RsvpService } from '../services/rsvps';
-import { ProjectAdmin } from '../services/project-admin';
-import { ProjectService } from '../services/projects';
 import { RequestService } from '../services/requests';
 import { SetService } from '../services/sets';
 import { type ListingSource, ListingWriter } from '../services/listings';
@@ -48,6 +50,7 @@ import { StaffService } from '../services/staff';
 import { SupportService } from '../services/supports';
 import { TracklistService } from '../services/tracklists';
 import { VerificationService } from '../services/verifications';
+import { SpaceUnavailableError } from '../sync/space-reader';
 import type { SpaceKind } from '#lib/capabilities.ts';
 import { COLLECTION } from '#lib/nsid.ts';
 import type { Viewer } from '#lib/types.ts';
@@ -75,7 +78,7 @@ export async function createTestServices(
 	const db: Db = await openDatabase(':memory:');
 	const net = new FakeNetwork();
 	const happyView = new FakeHappyView(ROOT);
-	// HappyView hears of every public-repo write over Jetstream, and its record script keeps the root's projects.
+	// HappyView hears of every public-repo write over Jetstream, and its record scripts keep what the site reads.
 	net.onRecord = (event) => happyView.ingest(event);
 	happyView.repo = (did, collection) => net.listed(did, collection);
 	// With an API key, as the app runs, so its re-reads go through the record scripts.
@@ -110,6 +113,18 @@ export async function createTestServices(
 		freshMs: 0
 	});
 
+	/**
+	 * The root reads a space only once it's a member, as the space host checks its credential, and only while its host
+	 * is up.
+	 */
+	const assertRootReads = (space: string) => {
+		const member = parseSpaceUri(space)?.authority === ROOT || net.spaces.get(space)?.members.get(ROOT)?.read;
+
+		if (!member) throw new Error(`the root is not a member of ${space}`);
+
+		if (net.spacesDown.has(space)) throw new SpaceUnavailableError(space, new XRPCError(502, 'UpstreamFailure'));
+	};
+
 	const core: Core = {
 		db,
 		logger: silentLogger,
@@ -130,14 +145,21 @@ export async function createTestServices(
 
 			return blob;
 		},
-		// The root reads a space only once it's a member, as the space host checks its credential.
-		readSpaceRecord: async ({ space, repo, collection, rkey }) => {
-			const found = net.spaces.get(space);
-			const member = parseSpaceUri(space)?.authority === ROOT || found?.members.get(ROOT)?.read;
+		spaceReader: {
+			list: async ({ space, collection }) => {
+				assertRootReads(space);
 
-			if (!member) throw new Error(`the root is not a member of ${space}`);
+				return net.spaceRecords
+					.entries()
+					.filter(([key]) => key.startsWith(`${space}|`) && key.split('|')[2] === collection)
+					.map(([key, record]) => ({ ...record, repo: key.split('|')[1] }))
+					.toArray();
+			},
+			get: async ({ space, repo, collection, rkey }) => {
+				assertRootReads(space);
 
-			return net.spaceRecords.get(`${space}|${repo}|${collection}|${rkey}`) ?? null;
+				return net.spaceRecords.get(`${space}|${repo}|${collection}|${rkey}`) ?? null;
+			}
 		},
 		fetchBlob: async (_did, cid) => {
 			const blob = net.blobs.get(cid);
@@ -149,10 +171,8 @@ export async function createTestServices(
 	};
 
 	const sets = new SetService(core, directory);
-	const projects = new ProjectService(core, directory, undefined, sets);
 	const staff = new StaffService(core);
 	const flags = new FlagService(core, staff, options.flagOverrides);
-	const projectAdmin = new ProjectAdmin(core, projects);
 	const tracklists = new TracklistService(core);
 	const supports = new SupportService(directory, core, silentLogger);
 
@@ -165,19 +185,17 @@ export async function createTestServices(
 	const performers = new PerformerSearch(core, directory, profiles);
 	const follows = new FollowService(core, directory, 0);
 
-	/** Each account's handle, as the identity resolver would report it once checked both ways. */
-	const handles = new Map<string, string>();
-
-	const verifications = new VerificationService(core, indexedRepo, projects, {
-		resolve: async (did) => ({ handle: handles.get(did) ?? null })
-	});
-
-	const listings = new ListingWriter(core, flags, {
-		performer: performerListingSource(db),
-		venue: venueListingSource(db),
-		party: partyListingSource(db),
-		...options.listingSources
-	});
+	const listings = new ListingWriter(
+		core,
+		flags,
+		{
+			performer: performerListingSource(db),
+			venue: venueListingSource(db),
+			party: partyListingSource(db),
+			...options.listingSources
+		},
+		indexedRepo
+	);
 
 	// A performer's press kit spaces and booking threads follow the people in its space, so a change to them reaches
 	// those spaces too.
@@ -185,7 +203,7 @@ export async function createTestServices(
 		teams.syncSpaces(live)
 	);
 
-	const performerRegistry = new PerformerService(core, sharedSpaces, projects, profiles, djListings);
+	const performerRegistry = new PerformerService(core, sharedSpaces, profiles, djListings);
 
 	const teams = new PerformerTeams(
 		core,
@@ -206,14 +224,26 @@ export async function createTestServices(
 		throw new Error(`no such handle ${identifier}`);
 	});
 
-	const epkViews = new EpkViews(core, epks, 90);
-
 	const shows = new ShowService(core, performerRegistry, directory, indexedRepo, 0);
 	const bookingDetails = new BookingDetailsService(core, performerRegistry);
+
+	/** Each account's handle, as the identity resolver would report it once checked both ways. */
+	const handles = new Map<string, string>();
+
+	const verifications = new VerificationService(core, indexedRepo, performerRegistry, {
+		resolve: async (did) => ({ handle: handles.get(did) ?? null })
+	});
+
 	const spaceJoins = new SpaceJoins(core, sharedSpaces, new RateLimiter(30, 30 / 60));
 	const parties = new PartyService(core, sharedSpaces);
-	const venues = new VenueService(core, sharedSpaces, new RateLimiter(30, 30 / 60));
+	// No OpenStreetMap service: tests that pick places make their own, with a fixture for its answers.
+	const osmPlaces = new OsmPlaces({ db, logger: silentLogger, userAgent: 'localnetwork/test' });
+	const venues = new VenueService(core, sharedSpaces, new RateLimiter(30, 30 / 60), osmPlaces);
+	const venuePlaces = new VenuePlaceSuggestions(core, venues, osmPlaces);
+
 	const venueRules = new VenueRules(core);
+	// Tests give a city a point with `points.record`, as the city search does.
+	const points = new CityPoints(core, indexedRepo);
 
 	const events = new EventService(
 		core,
@@ -223,10 +253,13 @@ export async function createTestServices(
 		performerRegistry,
 		parties,
 		profiles,
+		points,
+		indexedRepo,
 		PUBLIC_URL
 	);
 
 	const rsvps = new RsvpService(core, directory, PUBLIC_URL, 0);
+	const dj = new DjService(indexedRepo, silentLogger);
 
 	/** The links each account proved with Keytrace, or the error reading its proofs fails with. */
 	const keytrace = new Map<string, string[] | Error>();
@@ -245,7 +278,8 @@ export async function createTestServices(
 		new RateLimiter(30, 30 / 60)
 	);
 
-	const requests = new RequestService(core, projects, profiles, djListings, venues, sharedSpaces, unclaimedDjs);
+	const requests = new RequestService(core, profiles, djListings, venues, sharedSpaces, unclaimedDjs);
+
 	const heldRecords = new HeldRecords(core, requests, performerRegistry, new RateLimiter(30, 30 / 60));
 
 	await ensureRootSpaces(core);
@@ -266,7 +300,7 @@ export async function createTestServices(
 
 	/**
 	 * Turns `sections` on in `did`'s profile, written to their repo as the profile form would, making one with only a
-	 * name when they have none: only a DJ joins an act as its member, and only a promoter sends inquiries or plans.
+	 * name when they have none: only a DJ is a performer space's member, and only a promoter sends inquiries or plans.
 	 */
 	const turnOn = async (did: string, ...sections: Section[]) => {
 		const now = new Date().toISOString();
@@ -296,18 +330,15 @@ export async function createTestServices(
 		accountStatus,
 		accountStatuses,
 		notifications,
-		projects,
 		sets,
 		requests,
 		staff,
 		flags,
 		bookings,
 		planner,
-		projectAdmin,
 		tracklists,
 		supports,
 		epks,
-		epkViews,
 		shows,
 		bookingDetails,
 		follows,
@@ -324,8 +355,11 @@ export async function createTestServices(
 		performerRegistry,
 		teams,
 		venues,
+		venuePlaces,
 		venueRules,
+		points,
 		events,
+		dj,
 		unclaimedDjs,
 		keytrace,
 		rsvps,

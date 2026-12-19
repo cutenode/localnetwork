@@ -1,0 +1,69 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "name": {
+      "type": "string"
+    },
+    "role": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Role"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "export": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "mounted": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Where it is mounted now, if it is."
+    },
+    "last_mount": {
+      "type": "string"
+    },
+    "last_seen": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "capacity": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0
+    },
+    "standing": {
+      "$ref": "#/$defs/Standing"
+    },
+    "log": {
+      "$ref": "#/$defs/DriveLog"
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "role",
+    "export",
+    "mounted",
+    "last_mount",
+    "last_seen",
+    "capacity",
+    "standing",
+    "log"
+  ],
+  "description": "A drive from the registry."
+}

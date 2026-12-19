@@ -1,0 +1,30 @@
+{
+  "type": "object",
+  "properties": {
+    "embedded": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "failed": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Failure"
+      }
+    },
+    "undo_copy": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The copies of the files as they were (see [`restore_embedded`])."
+    }
+  },
+  "required": [
+    "embedded",
+    "failed",
+    "undo_copy"
+  ],
+  "description": "What embedding art into files did."
+}

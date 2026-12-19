@@ -1,0 +1,12 @@
+{
+  "name": "account.login.cancel",
+  "kind": "immediate",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/AccountLoginCancel"
+  },
+  "result": {
+    "$ref": "#/$defs/Cancelled"
+  }
+}

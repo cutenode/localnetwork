@@ -1,0 +1,52 @@
+{
+  "type": "object",
+  "properties": {
+    "path": {
+      "type": "string",
+      "description": "Relative to the drive root."
+    },
+    "size": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "format": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/WavFormat"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "duration_secs": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double",
+      "description": "Length of the audio, from the WAV header (or the file size when recording was cut off\nbefore the header was finalised)."
+    },
+    "modified": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the file was last written: the end of the recording."
+    },
+    "started": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "path",
+    "size",
+    "format",
+    "duration_secs",
+    "modified",
+    "started"
+  ]
+}

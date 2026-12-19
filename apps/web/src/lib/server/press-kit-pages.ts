@@ -75,7 +75,7 @@ export const managingFor =
 
 /**
  * What a press kit's public page loads for anyone: the press kit, where the viewer stands with the rest of it, and the
- * rest for someone let in (which leaves the team a receipt) or on the team. A 404 for a press kit of anyone else.
+ * rest for someone let in or on the team. A 404 for a press kit of anyone else.
  */
 export async function publishedKit(locals: App.Locals, team: PerformerTeam, rkey: string) {
 	const { app, viewer } = locals;
@@ -83,11 +83,7 @@ export async function publishedKit(locals: App.Locals, team: PerformerTeam, rkey
 
 	if (!kit) error(404, 'Press kit not found');
 	const access = await app.epks.accessState(kit, viewer);
-	const granted = access.kind === 'granted';
-
-	if (granted && viewer) await app.epkViews.record(kit, viewer);
-
-	const seesAll = access.kind === 'manager' || granted;
+	const seesAll = access.kind === 'manager' || access.kind === 'granted';
 
 	return {
 		epk: kit.epk,

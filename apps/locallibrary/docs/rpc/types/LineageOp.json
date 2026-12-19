@@ -1,0 +1,56 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "enum": [
+        "pull",
+        "push",
+        "sync",
+        "merge",
+        "artwork",
+        "restore",
+        "clean"
+      ]
+    },
+    {
+      "type": "string",
+      "const": "observed",
+      "description": "locallibrary saw this state (e.g. after a rekordbox export)."
+    },
+    {
+      "type": "string",
+      "const": "convert",
+      "description": "One database built from the other (see [`crate::convert`])."
+    },
+    {
+      "type": "string",
+      "const": "edit",
+      "description": "Playlists, tracks or cues edited in place (see [`crate::edit`])."
+    },
+    {
+      "type": "string",
+      "const": "pack",
+      "description": "A subset of another drive's export written to this one (see [`crate::pack`])."
+    },
+    {
+      "type": "string",
+      "const": "export",
+      "description": "rekordbox's collection written to this drive (see [`crate::collection_export`])."
+    },
+    {
+      "type": "string",
+      "const": "repair",
+      "description": "Damaged files rewritten from a known-good copy (see [`crate::scrub`])."
+    },
+    {
+      "type": "string",
+      "const": "merged_in",
+      "description": "Another drive's state a merge took in whole, recorded before the merged state (see\n[`crate::merge`])."
+    },
+    {
+      "type": "string",
+      "const": "other",
+      "description": "An operation from a newer version of locallibrary."
+    }
+  ]
+}

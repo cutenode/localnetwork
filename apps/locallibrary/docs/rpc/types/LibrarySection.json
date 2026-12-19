@@ -1,0 +1,57 @@
+{
+  "type": "object",
+  "properties": {
+    "tracks": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "playlists": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "folders": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "rated_share": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double"
+    },
+    "coloured_share": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double"
+    },
+    "played_share": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double",
+      "description": "Tracks played in at least one set."
+    },
+    "duplicate_files": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Extra files of a recording already counted (the most any one library has): copies such\nas `Track-1.mp3` left by repeated exports. `locallibrary doctor` lists them."
+    }
+  },
+  "required": [
+    "tracks",
+    "playlists",
+    "folders",
+    "rated_share",
+    "coloured_share",
+    "played_share",
+    "duplicate_files"
+  ]
+}

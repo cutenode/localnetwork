@@ -3,7 +3,7 @@
 
 use std::time::Instant;
 
-use locallibrary::api::{self, AfterSignIn, KeybindsFetched};
+use locallibrary::api::{self, AfterSignIn, KeybindsFetched, OwnRecord, PlannedUnpublish};
 use locallibrary::error::Reason;
 
 use super::super::app::{App, Level, Msg};
@@ -19,6 +19,10 @@ pub enum KeysEvent {
     AfterSignIn(Result<AfterSignIn, String>),
     /// Someone's keys, read to import.
     Fetched(Result<KeybindsFetched, String>),
+    /// Taking the keys down, planned: what to ask.
+    TakedownPlanned(Result<Box<PlannedUnpublish>, String>),
+    /// The keys taken down (whether there were any), or why not.
+    TakenDown(Result<bool, String>),
 }
 
 fn send(e: KeysEvent) -> Msg {
@@ -63,8 +67,48 @@ impl App {
     /// Read the keys `who` published, to show what they'd change.
     pub(in crate::tui) fn fetch_keys(&mut self, who: String) {
         self.toast(format!("reading {who}'s keys…"), Level::Info);
-        let job = move || send(KeysEvent::Fetched(api::keybinds_fetch(&who).map_err(|e| e.to_string())));
+        let root = self.vault_root.clone();
+        let job = move || send(KeysEvent::Fetched(api::keybinds_fetch(&root, &who).map_err(|e| e.to_string())));
         self.spawn_or(job, |e| send(KeysEvent::Fetched(Err(e))));
+    }
+
+    /// `publish your keys`: publish them now, and after each change again, taken down or not.
+    pub(in crate::tui) fn publish_keys_now(&mut self) {
+        if !self.profile.account.signed_in() {
+            return self.toast("sign in to publish your keys", Level::Info);
+        }
+        self.publishing.kept_off = false;
+        self.publishing.due = Some(Instant::now());
+        self.publish_keys();
+    }
+
+    /// `take down your published keys…`: plan it on a worker thread, then ask.
+    pub(in crate::tui) fn plan_keys_takedown(&mut self) {
+        if !self.profile.account.signed_in() {
+            return self.toast("sign in to take your keys down", Level::Info);
+        }
+        let root = self.vault_root.clone();
+        let job = move || {
+            let plan = api::own_unpublish_plan(&root, OwnRecord::Keys).map(Box::new).map_err(|e| e.to_string());
+            send(KeysEvent::TakedownPlanned(plan))
+        };
+        self.spawn_or(job, |e| send(KeysEvent::TakedownPlanned(Err(e))));
+    }
+
+    /// Ask about a planned takedown, and take the keys down on a yes.
+    fn ask_keys_takedown(&mut self, plan: PlannedUnpublish) {
+        let after = "changes then stay on this computer until you publish your keys";
+        let lines: Vec<&str> = plan.summary.iter().chain(&plan.warnings).map(String::as_str).collect();
+        let question = format!("{}. {after}?", lines.join(". "));
+        let take_down = |app: &mut App| {
+            let root = app.vault_root.clone();
+            let job = move || {
+                let taken = api::own_unpublish_apply(&root, OwnRecord::Keys);
+                send(KeysEvent::TakenDown(taken.map(|t| t.deleted).map_err(|e| e.to_string())))
+            };
+            app.spawn_or(job, |e| send(KeysEvent::TakenDown(Err(e))));
+        };
+        self.modal = Some(Modal::Ask(question, Box::new(take_down)));
     }
 
     pub(in crate::tui) fn on_keys_event(&mut self, e: KeysEvent) {
@@ -101,7 +145,9 @@ impl App {
             KeysEvent::AfterSignIn(Ok(AfterSignIn::NonePublished { published_here: true })) => {
                 self.toast("published your keys", Level::Info);
             }
-            KeysEvent::AfterSignIn(Ok(AfterSignIn::NonePublished { published_here: false } | AfterSignIn::Same)) => {}
+            KeysEvent::AfterSignIn(Ok(
+                AfterSignIn::NonePublished { published_here: false } | AfterSignIn::Same | AfterSignIn::Unavailable,
+            )) => {}
             KeysEvent::AfterSignIn(Ok(AfterSignIn::Differs(f))) => {
                 // The account's own: credited to whoever its record credits, not to itself.
                 let title = format!("Your keys from {}", f.from.name());
@@ -116,6 +162,16 @@ impl App {
                 self.preview_keys(title, f.theirs, Some(f.from.did), f.skipped.len());
             }
             KeysEvent::Fetched(Err(why)) => self.toast(why, Level::Error),
+            KeysEvent::TakedownPlanned(Ok(plan)) => self.ask_keys_takedown(*plan),
+            KeysEvent::TakedownPlanned(Err(why)) | KeysEvent::TakenDown(Err(why)) => {
+                self.toast(format!("your keys weren't taken down: {why}"), Level::Error);
+            }
+            KeysEvent::TakenDown(Ok(deleted)) => {
+                let p = &mut self.publishing;
+                (p.kept_off, p.published, p.due, p.error) = (true, false, None, None);
+                let said = if deleted { "took your keys down" } else { "you had no keys published" };
+                self.toast(format!("{said}; they stay on this computer until you publish them"), Level::Info);
+            }
         }
     }
 }

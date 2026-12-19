@@ -1,0 +1,89 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "path": {
+      "type": "string"
+    },
+    "kind": {
+      "type": "string",
+      "description": "`audio` or `audacity`."
+    },
+    "title": {
+      "type": "string"
+    },
+    "artist": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "genre": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "date": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "recorder": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The device that recorded it, when the file says (Pioneer DJ's recorders tag their model)."
+    },
+    "duration_secs": {
+      "type": "number",
+      "format": "double"
+    },
+    "sample_rate": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "channels": {
+      "type": "integer",
+      "format": "uint16",
+      "minimum": 0,
+      "maximum": 65535
+    },
+    "labels": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Label"
+      },
+      "description": "Labels from an Audacity project's label tracks."
+    },
+    "cover": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CoverSource"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Cover image: one given (`mix --cover`), else embedded in the audio file, else an image\nnext to it named like it."
+    }
+  },
+  "required": [
+    "path",
+    "kind",
+    "title",
+    "artist",
+    "genre",
+    "date",
+    "recorder",
+    "duration_secs",
+    "sample_rate",
+    "channels",
+    "labels",
+    "cover"
+  ],
+  "description": "What was analysed."
+}

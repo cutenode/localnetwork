@@ -1,0 +1,83 @@
+{
+  "type": "object",
+  "properties": {
+    "label": {
+      "type": "string"
+    },
+    "id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "export_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "fingerprint": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Hash"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "tracks": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "playlists": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "sequence": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint32",
+      "minimum": 0
+    },
+    "exported_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "changed_since_last_sync": {
+      "type": "boolean"
+    },
+    "interrupted_operation": {
+      "type": "boolean"
+    },
+    "last_synced": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "label",
+    "id",
+    "export_id",
+    "fingerprint",
+    "tracks",
+    "playlists",
+    "sequence",
+    "exported_at",
+    "changed_since_last_sync",
+    "interrupted_operation",
+    "last_synced"
+  ]
+}

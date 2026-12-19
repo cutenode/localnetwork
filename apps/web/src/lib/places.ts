@@ -1,3 +1,23 @@
+import type { Address, RecordLocation } from './types.ts';
+
+/**
+ * The address a profile, a promoter's city, a show's details or a calendar event names a place by. Here, not in nsid.ts,
+ * since format.ts reads it on every page and nsid.ts would bring every collection's NSID into the first chunk.
+ */
+export const ADDRESS = 'community.lexicon.location.address';
+
+/** The address `location` is, or undefined when it's another kind of location (another app's), or none. */
+export const addressOf = (location: RecordLocation | undefined): Address | undefined =>
+	// SAFETY: records are checked against their lexicons before they're read, so a location typed ADDRESS is an address.
+	location?.$type === ADDRESS ? (location as Address) : undefined;
+
+/** A record's place as the place picker's fields (PlacePicker), each empty when it isn't an address or has none. */
+export function placeValues(location: RecordLocation | undefined) {
+	const { locality = '', region = '', country = '' } = addressOf(location) ?? {};
+
+	return { city: locality, region, country };
+}
+
 export type Place = {
 	label: string;
 	city: string;

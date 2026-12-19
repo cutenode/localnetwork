@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "drives": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Drives, or an export's name for its mounted clones (but archive and retired ones)."
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "drives"
+  ]
+}

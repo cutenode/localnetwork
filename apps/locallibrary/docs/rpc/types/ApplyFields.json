@@ -1,0 +1,62 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "plugin": {
+      "type": "string"
+    },
+    "analyzer": {
+      "type": "string"
+    },
+    "drive": {
+      "type": "string",
+      "description": "The export or drive whose tracks to write to."
+    },
+    "fields": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/FieldRole"
+      },
+      "description": "The roles to write, which the analyzer must have: `key`, `bpm` (what a track has of them)."
+    },
+    "tracks": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "integer",
+        "format": "uint32",
+        "minimum": 0
+      },
+      "description": "Only these tracks, by id [default: every one].",
+      "default": null
+    },
+    "overwrite": {
+      "type": "boolean",
+      "description": "Also over a key or BPM the track has: without it, only where it has none.",
+      "default": false
+    },
+    "min_confidence": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double",
+      "description": "Leave out a value the analyzer is less sure of than this, 0 to 1 (its `key_confidence` or\n`bpm_confidence`), and one it doesn't say how sure it is of.",
+      "default": null
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "plugin",
+    "analyzer",
+    "drive",
+    "fields"
+  ],
+  "description": "What to write to a drive's tracks, from what one analyzer kept."
+}

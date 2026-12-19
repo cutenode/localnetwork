@@ -1,0 +1,29 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "models": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "from": {
+      "$ref": "#/$defs/PlayersFrom"
+    },
+    "export": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The library they're remembered for (with `from: library`)."
+    }
+  },
+  "required": [
+    "drive",
+    "models",
+    "from"
+  ]
+}

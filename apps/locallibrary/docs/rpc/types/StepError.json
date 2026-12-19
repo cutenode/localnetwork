@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "properties": {
+    "step": {
+      "type": "string"
+    },
+    "kind": {
+      "type": "string"
+    },
+    "message": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "step",
+    "kind",
+    "message"
+  ]
+}

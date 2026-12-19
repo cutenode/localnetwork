@@ -6,7 +6,7 @@ const PERFORMER: Performer = {
 	tagline: 'Warehouse sets',
 	bio: 'Résident at Tresor',
 	genres: ['hard techno'],
-	location: { city: 'Berlin', country: 'DE' }
+	location: { locality: 'Berlin', country: 'DE' }
 };
 
 describe('terms', () => {

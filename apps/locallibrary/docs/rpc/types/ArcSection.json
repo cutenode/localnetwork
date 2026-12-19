@@ -1,0 +1,59 @@
+{
+  "type": "object",
+  "properties": {
+    "sets": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Sets long enough to have a shape (6+ tracks with a BPM)."
+    },
+    "opening_bpm": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double",
+      "description": "Median BPM over the first and last quarter of a set, averaged over sets."
+    },
+    "closing_bpm": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double"
+    },
+    "builds": {
+      "type": "number",
+      "format": "double",
+      "description": "Shares of sets whose closing quarter is at least 2 BPM faster, within 2 BPM, or at least\n2 BPM slower than their opening quarter."
+    },
+    "steady": {
+      "type": "number",
+      "format": "double"
+    },
+    "winds_down": {
+      "type": "number",
+      "format": "double"
+    },
+    "curve": {
+      "type": "array",
+      "items": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "format": "double"
+      },
+      "description": "BPM relative to each set's median, across ten stretches of a set, averaged over sets."
+    }
+  },
+  "required": [
+    "sets",
+    "opening_bpm",
+    "closing_bpm",
+    "builds",
+    "steady",
+    "winds_down",
+    "curve"
+  ]
+}

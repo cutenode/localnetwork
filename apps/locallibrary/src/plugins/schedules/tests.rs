@@ -369,6 +369,163 @@ fn prop_a_windows_argument_reads_back_as_it_was(tc: TestCase) {
     assert_eq!(read_windows_argument(&quoted), s, "{quoted}");
 }
 
+/// For any OS, vault folder, executable and user id, rekordbox-backup's schedule turned on (once,
+/// or again over itself) runs its command in that vault, and turned off takes off everything
+/// turning it on put there.
+#[cfg(feature = "account")]
+#[hegel::test(test_cases = 30)]
+fn prop_a_schedule_turned_on_then_off_leaves_nothing_behind(tc: TestCase) {
+    let os = tc.draw(gs::sampled_from(&["macos", "linux", "windows"][..]));
+    // Folder names this computer can make: Windows refuses quotes and angle brackets.
+    let alphabet = if cfg!(windows) { "ab &%$日" } else { "ab &<>%$\"\\日" };
+    let folder = tc.draw(gs::text().alphabet(alphabet).min_size(1).max_size(12));
+    let exe = tc.draw(gs::sampled_from(&["/bin/locallibrary", "/opt/my apps/locallibrary"][..]));
+    let uid = tc.draw(gs::integers::<u32>().max_value(65535));
+    let times = tc.draw(gs::integers::<usize>().min_value(1).max_value(2));
+    let dir = tempfile::tempdir().unwrap();
+    let parent = dir.path().join(folder);
+    let (set, vault, job) = rekordbox_schedule(&parent);
+    let home = dir.path().join("home");
+    let recorder = || {
+        let user = "PC\\dj".into();
+        Some(Recorded { os, home: home.clone(), exe: exe.into(), uid, user, ..Recorded::default() })
+    };
+    scheduler_on_this_thread(recorder());
+    for _ in 0..times {
+        assert_eq!(set(true).unwrap()["schedules.backup"], true, "{os}");
+    }
+    let (root, task, label) = (vault.root().display().to_string(), job.task(), job.label());
+    let plist = job.plist_path(&home);
+    let units = home.join(".config/systemd/user");
+    let (service, timer) = (units.join(format!("{}.service", job.id)), units.join(format!("{}.timer", job.id)));
+    let on = scheduler_on_this_thread(recorder()).unwrap().commands;
+    let last = on.last().unwrap();
+    let (per_turn, written) = match os {
+        "macos" => {
+            let p = std::fs::read_to_string(&plist).unwrap();
+            let runs = format!(
+                "<string>--vault</string>\n    <string>{}</string>\n    <string>rekordbox-backup</string>",
+                autostart::xml(&root)
+            );
+            assert!(p.contains(&runs), "{p}");
+            assert_eq!(
+                last,
+                &strings(&["launchctl", "bootstrap", &format!("gui/{uid}"), &plist.display().to_string()])
+            );
+            (2, (true, false))
+        }
+        "linux" => {
+            let s = std::fs::read_to_string(&service).unwrap();
+            assert!(
+                s.contains(&format!("\"--vault\" {} \"rekordbox-backup\" ", autostart::systemd_quoted(&root))),
+                "{s}"
+            );
+            assert_eq!(last, &strings(&["systemctl", "--user", "enable", "--now", &format!("{}.timer", job.id)]));
+            (2, (false, true))
+        }
+        _ => {
+            assert_eq!(last[..5], strings(&["schtasks", "/Create", "/F", "/TN", &task]));
+            let run = &last[last.iter().position(|a| a == "/TR").unwrap() + 1];
+            assert!(run.contains(&format!(" --vault {} rekordbox-backup ", windows_quoted(&root))), "{run}");
+            (1, (false, false))
+        }
+    };
+    assert!(job.id.contains(".rekordbox-backup.") && task.contains(".rekordbox-backup."), "{}", job.id);
+    assert_eq!(on.len(), per_turn * times, "{os}: each turn on registers it again, replacing it: {on:?}");
+    assert_eq!((plist.exists(), service.exists() && timer.exists()), written, "{os}");
+
+    assert_eq!(set(false).unwrap()["schedules.backup"], false, "{os}");
+    let off = scheduler_on_this_thread(None).unwrap().commands;
+    let taken_off = match os {
+        "macos" => strings(&["launchctl", "bootout", &format!("gui/{uid}/{label}")]),
+        "linux" => strings(&["systemctl", "--user", "disable", "--now", &format!("{}.timer", job.id)]),
+        _ => strings(&["schtasks", "/Delete", "/F", "/TN", &task]),
+    };
+    assert!(off.contains(&taken_off), "{os}: {off:?}");
+    assert!(!plist.exists() && !service.exists() && !timer.exists(), "{os}: left behind");
+}
+
+/// Whichever step the scheduler refuses, turning a schedule on or off leaves its setting as it
+/// was, saying what it was doing and which program refused.
+#[cfg(feature = "account")]
+#[hegel::test(test_cases = 30)]
+fn prop_a_refused_schedule_keeps_its_setting(tc: TestCase) {
+    let refusals = [
+        ("macos", "bootstrap", true),
+        ("linux", "daemon-reload", true),
+        ("linux", "enable", true),
+        ("linux", "disable", false),
+        ("windows", "/Create", true),
+        ("windows", "/Delete", false),
+    ];
+    let (os, refuses, turning_on) = tc.draw(gs::sampled_from(&refusals[..]));
+    let dir = tempfile::tempdir().unwrap();
+    let (set, vault, _job) = rekordbox_schedule(dir.path());
+    let home = dir.path().join("home");
+    let recorder = |refuses| Some(Recorded { os, home: home.clone(), refuses, ..Recorded::default() });
+    if !turning_on {
+        scheduler_on_this_thread(recorder(None));
+        set(true).unwrap();
+    }
+    scheduler_on_this_thread(recorder(Some(refuses)));
+    let e = set(turning_on).unwrap_err().to_string();
+    scheduler_on_this_thread(None);
+    let doing = match turning_on {
+        true => "putting the rekordbox-backup plugin's backup schedule on this computer's scheduler",
+        false => "taking the rekordbox-backup plugin's backup schedule off this computer's scheduler",
+    };
+    let program = match os {
+        "macos" => "launchctl",
+        "linux" => "systemctl",
+        _ => "schtasks",
+    };
+    assert!(e.contains(doing) && e.contains(&format!("`{program}` refused")), "{e}");
+    let settings = crate::plugins::host().unwrap().settings("rekordbox-backup", Some(&vault)).unwrap();
+    assert_eq!(settings["schedules.backup"], !turning_on, "{os} {refuses}");
+}
+
+/// A plugin locallibrary doesn't ship has no schedule turned on, whatever it's called; nothing is
+/// registered.
+#[hegel::test(test_cases = 20)]
+fn prop_only_a_shipped_plugins_schedule_goes_on(tc: TestCase) {
+    let plugin = tc.draw(gs::text().alphabet("abcdefghijklmnopqrstuvwxyz-").min_size(1).max_size(20));
+    tc.assume(!crate::plugins::ships(&plugin));
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open_or_init(dir.path()).unwrap();
+    scheduler_on_this_thread(Some(Recorded { os: "linux", home: dir.path().join("home"), ..Recorded::default() }));
+    let plugins = crate::plugins::host().unwrap();
+    let e = set_setting(plugins, &plugin, &vault, "schedules.nightly", Some(true.into())).unwrap_err();
+    assert!(e.to_string().starts_with(&format!("the {plugin} plugin's schedules can't be turned on")), "{e}");
+    assert_eq!(scheduler_on_this_thread(None).unwrap().commands, Vec::<Vec<String>>::new());
+}
+
+/// For any title and every 1 to 24 hours, each scheduler's definition runs that often: Task
+/// Scheduler hourly up to 23 and daily at 24. A systemd unit's description stays on its one line,
+/// each `%` doubled so systemd reads none as a specifier.
+#[hegel::test(test_cases = 100)]
+fn prop_each_scheduler_runs_it_every_so_many_hours(tc: TestCase) {
+    let hours = tc.draw(gs::integers::<u32>().min_value(1).max_value(24));
+    let title = tc.draw(gs::text().max_size(30));
+    let command = strings(&["/bin/locallibrary", "--vault", "/v", "p", "c"]);
+    let p = plist("l", &command, hours, Path::new("/l.log"));
+    assert!(p.contains(&format!("<key>StartInterval</key>\n  <integer>{}</integer>", hours * 3600)), "{p}");
+    let every = match hours {
+        24 => strings(&["/SC", "DAILY", "/MO", "1"]),
+        n => strings(&["/SC", "HOURLY", "/MO", &n.to_string()]),
+    };
+    assert_eq!(schtasks_create("t", &command, hours, "dj")[4..8], every);
+    let t = timer(&title, hours);
+    assert!(t.contains(&format!("OnStartupSec={hours}h\nOnUnitActiveSec={hours}h\n")), "{t}");
+    for unit in [t, service(&title, &command)] {
+        let lines: Vec<&str> = unit.lines().collect();
+        assert!(
+            lines[0] == "[Unit]" && lines[1].starts_with("Description=locallibrary: ") && lines[2].is_empty(),
+            "{unit}"
+        );
+        assert!(!lines[1].replace("%%", "").contains('%'), "{unit}");
+    }
+}
+
 // Helpers
 
 /// One argument of a Windows command line, read as the C runtime reads it.

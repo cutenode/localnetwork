@@ -1,0 +1,14 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "drive": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Only this drive's sessions and those of its export in the vault. Default: every mounted\nrekordbox drive's and the whole vault's.",
+      "default": null
+    }
+  }
+}

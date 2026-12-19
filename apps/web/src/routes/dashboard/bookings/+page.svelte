@@ -66,7 +66,7 @@
 			</EmptyState>
 		{:else if sections.value?.performer}
 			<EmptyState title="No bookings yet" body="When a promoter sends an inquiry to you, it starts here. A full profile helps them find you.">
-				<Button variant="secondary" href="/dashboard/profile">Edit your profile</Button>
+				<Button variant="secondary" href="/@me?edit">Edit your profile</Button>
 			</EmptyState>
 		{:else}
 			<EmptyState title="No bookings yet" body="Find a DJ and send an inquiry with your show details.">

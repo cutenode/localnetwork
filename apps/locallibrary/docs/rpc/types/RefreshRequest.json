@@ -1,0 +1,40 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "drive": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The drive rekordbox exported to [default: see [`refresh_drive`]].",
+      "default": null
+    },
+    "skip": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/StepKind"
+      },
+      "description": "Steps to leave out (`clean`, `replay`, `smart`, `player`, `settings`, `operations`, `pull`,\n`sync`).",
+      "default": []
+    },
+    "sync": {
+      "type": "boolean",
+      "description": "Then copy the drive onto the other mounted drives of its export, when it's the newest.",
+      "default": false
+    },
+    "operations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/OperationStep"
+      },
+      "description": "Plugins' operations to run on the drive after the steps that put it right, in this order,\nbefore it's saved."
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "description": "After rekordbox exported to a drive: put back what the export replaced, then save it."
+}

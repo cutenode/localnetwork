@@ -93,6 +93,7 @@ setup := {
 
 # The jobs and steps only CI runs, and why.
 ci_only_steps := {
+	"./.github/actions/pull-image": "it pulls the images later steps run, from Docker Hub's mirrors first, where a laptop's Docker pulls them as they start",
 	"diagrams": "the drift check reads the pull request's body",
 	"commits": "lefthook's commit-msg hook runs commitlint on each commit",
 	"./.github/actions/patch-coverage": "it covers the lines a pull request changes, so it runs on pull requests only",
@@ -121,6 +122,9 @@ spelling := {
 	".github/workflows/locallibrary-ci.yml#test": "cargo coverage",
 	".github/workflows/locallibrary-ci.yml#coverage": "cargo coverage",
 	".github/workflows/locallibrary-ci.yml#hegel": "cargo hegel-coverage",
+	# test:coverage's shards and their merge, in one run.
+	".github/workflows/web-ci.yml#coverage-shard": "pnpm -C apps/web test:coverage",
+	".github/workflows/web-ci.yml#integration": "pnpm -C apps/web test:coverage",
 	"./.github/actions/notices": "cargo notices",
 	"Lint the Dockerfile": "docker run --rm -i hadolint/hadolint:v2.15.1 hadolint - < apps/web/Dockerfile",
 	# Regenerates the fixture, which CI then diffs and reads.
@@ -223,6 +227,11 @@ ci_only(path) if startswith(path, ".github/actions/")
 ci_only("tools/coverage/patch.json")
 
 ci_only(path) if startswith(path, "tools/budgets/")
+
+# What the budgets import from the rest of tools/, which ci.yml's web filter lists for its budget check.
+ci_only("tools/{ci-filters,outcome}.ts")
+
+ci_only("tools/pr-meta/{pr-meta,commands,cli}.ts")
 
 ci_only(path) if startswith(path, "benchmarks/budgets/")
 

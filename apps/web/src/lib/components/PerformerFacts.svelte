@@ -1,15 +1,12 @@
 <script module lang="ts">
-	import { feeLabel, feeLevels } from '#lib/format.ts';
+	import { feeLabel } from '#lib/format.ts';
 	import { FORMATS, labelFor, SET_TYPES } from '#lib/taxonomy/options.ts';
-	import type { PerformerSection, ProjectProfile } from '#lib/types.ts';
-
-	/** A DJ's performer section, or a project's profile, which has the same fields. */
-	type Performer = PerformerSection & Pick<ProjectProfile, 'fee'>;
+	import type { PerformerSection } from '#lib/types.ts';
 
 	/** What a promoter checks first: fee, slots, formats, set length, room sizes and travel, those on file. */
-	export function performerFacts(profile: Performer) {
+	export function performerFacts(profile: PerformerSection) {
 		// One line per fee level, led by what it covers.
-		const fees = feeLevels(profile).map((fee) => (fee.label ? `${fee.label}: ${feeLabel(fee)}` : feeLabel(fee)));
+		const fees = (profile.fees ?? []).map((fee) => (fee.label ? `${fee.label}: ${feeLabel(fee)}` : feeLabel(fee)));
 
 		return [
 			{ term: fees.length > 1 ? 'Fees' : 'Fee', value: fees.length ? fees : null },
@@ -28,7 +25,7 @@
 </script>
 
 <script lang="ts">
-	let { performer }: { performer: Performer } = $props();
+	let { performer }: { performer: PerformerSection } = $props();
 
 	const facts = $derived(performerFacts(performer));
 </script>

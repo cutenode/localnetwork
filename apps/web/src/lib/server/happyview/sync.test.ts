@@ -47,14 +47,14 @@ const clientFor = (admin: FakeAdmin, apiKey = API_KEY) =>
 	new HappyViewClient({ url: 'http://happyview.test', apiKey, fetch: admin.fetch });
 
 describe('syncHappyView', () => {
-	it("has HappyView re-read the root's projects and DJ listings, and uploads nothing", async () => {
+	it("has HappyView re-read the root's DJ listings and listings, and uploads nothing", async () => {
 		const admin = new FakeAdmin();
 
 		await syncHappyView(clientFor(admin), ROOT);
 
 		expect(admin.backfills).toEqual([
-			{ collection: COLLECTION.project, dids: [ROOT] },
-			{ collection: COLLECTION.listingProfile, dids: [ROOT] }
+			{ collection: COLLECTION.listingProfile, dids: [ROOT] },
+			{ collection: COLLECTION.listing, dids: [ROOT] }
 		]);
 		expect(admin.asked.filter((call) => call !== 'GET /admin/backfill/status')).toEqual([
 			'POST /admin/backfill',
@@ -73,13 +73,13 @@ describe('syncHappyView', () => {
 
 		admin.backfillResult = 'failed';
 		await expect(syncHappyView(client, ROOT)).rejects.toThrow(
-			`HappyView's backfill of ${ROOT}'s ${COLLECTION.project} failed`
+			`HappyView's backfill of ${ROOT}'s ${COLLECTION.listingProfile} failed`
 		);
 
 		// HappyView 3 pauses a job with repos still queued instead of completing it.
 		admin.backfillResult = 'paused';
 		await expect(syncHappyView(client, ROOT)).rejects.toThrow(
-			`HappyView's backfill of ${ROOT}'s ${COLLECTION.project} paused`
+			`HappyView's backfill of ${ROOT}'s ${COLLECTION.listingProfile} paused`
 		);
 	});
 

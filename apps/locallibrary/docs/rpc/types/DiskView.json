@@ -1,0 +1,28 @@
+{
+  "type": "object",
+  "properties": {
+    "disk": {
+      "$ref": "#/$defs/Disk"
+    },
+    "identity": {
+      "type": "string"
+    },
+    "compatibility": {
+      "$ref": "#/$defs/Compatibility"
+    },
+    "problem": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Why it can't be formatted (`None`: it can)."
+    }
+  },
+  "required": [
+    "disk",
+    "identity",
+    "compatibility",
+    "problem"
+  ],
+  "description": "A disk, how players would get on with it as it is, and whether it can be formatted."
+}

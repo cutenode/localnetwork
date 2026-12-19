@@ -1,0 +1,175 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "set": {
+      "type": "string",
+      "description": "The set: `last`, an id prefix of 4 or more, a title, or a day."
+    },
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "date": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The day it was played, `2026-10-03`.",
+      "default": null
+    },
+    "kind": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "`club`, `festival`, `radio`, `livestream`, `studio`, or another word.",
+      "default": null
+    },
+    "venue": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "city": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "country": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "ISO 3166 code, `GB`.",
+      "default": null
+    },
+    "event": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The `at://` URI of the event's `community.lexicon.calendar.event` record.",
+      "default": null
+    },
+    "with": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string"
+      },
+      "description": "Who they played with: names, or `NAME=did:...` for someone with an Atmosphere account, who\nconfirms the credit from it (a DID alone is refused). Replaces the list; empty clears it.",
+      "default": null
+    },
+    "links": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string"
+      },
+      "description": "Where people can listen to it (`https://...`), at most 10. Replaces the list, the links\ndestinations published included (one given again keeps its name); empty clears it.",
+      "default": null
+    },
+    "notes": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Private notes, never published.",
+      "default": null
+    },
+    "drop": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "format": "uint",
+        "minimum": 0
+      },
+      "description": "Positions to drop.",
+      "default": []
+    },
+    "moves": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Move"
+      }
+    },
+    "insert": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Insert"
+      }
+    },
+    "add_sessions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Sessions whose tracks to add.",
+      "default": []
+    },
+    "recording": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "A recording to attach (identified against `drive`'s library), or a kept report.",
+      "default": null
+    },
+    "report": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "drive": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The drive inserted tracks are looked up on and a recording is matched against (default:\nthe only mounted rekordbox drive, or the newest drive of the one export plugged in).",
+      "default": null
+    },
+    "unnamed": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "format": "uint",
+        "minimum": 0
+      },
+      "description": "Positions to publish without naming the track.",
+      "default": []
+    },
+    "named": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "format": "uint",
+        "minimum": 0
+      },
+      "description": "Positions to name again.",
+      "default": []
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "set"
+  ],
+  "description": "Changes to a set. Tracklist positions start at 1 and all name the tracklist as it was before\nthe edit: a track moved up lands just before the track that was at `to`, one moved down just\nafter it; an insert lands just before the track that was at `at` (one past the last appends).\nAdded sessions' tracks go at the end (or, when the set has a recording, are only checked\nagainst it). Attaching a recording rebuilds the tracklist from it, so it can't come with\nchanges by position."
+}

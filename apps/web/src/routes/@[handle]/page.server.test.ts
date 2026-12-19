@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { COLLECTION } from '#lib/nsid.ts';
+import { ADDRESS } from '#lib/places.ts';
 import type { ResolvedIdentity } from '#lib/server/atproto/identity.ts';
 import { silentLogger } from '#lib/server/logger.ts';
 import { RateLimiter } from '#lib/server/rate-limit.ts';
 import { DjService } from '#lib/server/services/dj.ts';
 import { createTestServices } from '#lib/server/testing/core.ts';
+import { writtenLog } from '#lib/server/testing/written-log.ts';
 import { callRoute, routeEvent } from '#lib/testing/route-event.ts';
 import type { Viewer } from '#lib/types.ts';
 import type { PageServerData } from './$types';
@@ -27,7 +29,7 @@ beforeEach(async () => {
 		rkey: 'self',
 		record: {
 			$type: COLLECTION.profile,
-			basics: { name: 'Mara Lind', location: { city: 'Leipzig', country: 'DE' } },
+			basics: { name: 'Mara Lind', location: { $type: ADDRESS, locality: 'Leipzig', country: 'DE' } },
 			createdAt: '2026-10-30T00:00:00.000Z',
 			updatedAt: '2026-10-30T00:00:00.000Z'
 		}
@@ -97,7 +99,7 @@ it("shows a DJ's card and describes them as a performer, and anyone else as a pe
 		rkey: 'self',
 		record: {
 			$type: COLLECTION.profile,
-			basics: { name: 'Mara Lind', location: { city: 'Leipzig', country: 'DE' } },
+			basics: { name: 'Mara Lind', location: { $type: ADDRESS, locality: 'Leipzig', country: 'DE' } },
 			performer: { genres: ['techno'] },
 			createdAt: '2026-10-30T00:00:00.000Z',
 			updatedAt: '2026-10-31T00:00:00.000Z'
@@ -128,7 +130,7 @@ it("streams the sets a profile's mixes link, and asks for none when no mix links
 		rkey: 'self',
 		record: {
 			$type: COLLECTION.profile,
-			basics: { name: 'Mara Lind', location: { city: 'Leipzig', country: 'DE' } },
+			basics: { name: 'Mara Lind', location: { $type: ADDRESS, locality: 'Leipzig', country: 'DE' } },
 			performer: {
 				mixes: [
 					{ title: 'Warehouse', url: 'https://mixes.test/warehouse', set },
@@ -152,7 +154,7 @@ it("streams the sets a profile's mixes link, and asks for none when no mix links
 		url: '/@oskar.test'
 	}).loadData<PageServerData>(load);
 
-	// The directory serves only sets by accounts that manage a project, which Mara doesn't, so it has none to give.
+	// Mara's mix names a set that was never published, so the directory has none to give.
 	expect(await linked.sets).toEqual(new Map());
 	expect(unlinked.sets).toBeUndefined();
 });
@@ -309,7 +311,7 @@ async function maraDjs() {
 		rkey: 'self',
 		record: {
 			$type: COLLECTION.profile,
-			basics: { name: 'Mara Lind', location: { city: 'Leipzig', country: 'DE' } },
+			basics: { name: 'Mara Lind', location: { $type: ADDRESS, locality: 'Leipzig', country: 'DE' } },
 			performer: { genres: ['electro'] },
 			createdAt: '2026-10-30T00:00:00.000Z',
 			updatedAt: '2026-10-31T00:00:00.000Z'
@@ -347,17 +349,53 @@ it("leaves Save off a DJ's page for someone who doesn't promote, and refuses the
 	}).loadData<PageServerData>(load);
 
 	expect(page.saved).toBeNull();
-	expect(await post('save', fan)).toMatchObject({ data: { error: expect.stringContaining('Turn on I put on shows') } });
+	expect(await post('plan', fan)).toMatchObject({ data: { error: expect.stringContaining('Turn on I put on shows') } });
 });
 
-it('saves a DJ to the planner, and removes them again', async () => {
+it("leaves Save unknown when the viewer's planner can't be read, and logs it", async () => {
+	await maraDjs();
+	await t.turnOn(FAN, 'promoter');
+	const { logger: log, notes } = writtenLog();
+
+	// SAFETY: it inherits every member of the real service; only `saves` is its own.
+	const planner = Object.assign(Object.create(t.planner) as typeof t.planner, {
+		saves: async () => {
+			throw new Error('space unreachable');
+		}
+	});
+
+	const data = await routeEvent({
+		app: { ...app(), planner },
+		viewer: await t.viewer(FAN),
+		params: { handle: 'mara.test' },
+		url: '/@mara.test',
+		log
+	}).loadData<PageServerData>(load);
+
+	expect(data.saved).toBeNull();
+	expect(notes()).toContainEqual(expect.objectContaining({ level: 'debug', message: 'could not load planner' }));
+});
+
+it('saves a DJ to the planner, which their page then says, and removes them again', async () => {
 	await maraDjs();
 	await t.turnOn(FAN, 'promoter');
 	const fan = await t.viewer(FAN);
 	const saved = async () => (await t.planner.saves(fan)).map((save) => save.performer);
 
-	expect(await post('save', fan)).toEqual({ success: 'Saved to your planner' });
+	const pageSays = async () =>
+		(
+			await routeEvent({
+				app: app(),
+				viewer: fan,
+				params: { handle: 'mara.test' },
+				url: '/@mara.test'
+			}).loadData<PageServerData>(load)
+		).saved;
+
+	expect(await post('plan', fan)).toEqual({ success: 'Saved to your planner' });
 	expect(await saved()).toEqual([`at://${MARA}/${COLLECTION.profile}/self`]);
-	expect(await post('unsave', fan)).toEqual({ success: 'Removed from your planner' });
+	expect(await pageSays()).toBe(true);
+	expect(await post('unplan', fan)).toEqual({ success: 'Removed from your planner' });
 	expect(await saved()).toEqual([]);
+	expect(await pageSays()).toBe(false);
 });

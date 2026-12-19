@@ -1,0 +1,38 @@
+{
+  "type": "object",
+  "properties": {
+    "tracks": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Collection tracks whose cues were read."
+    },
+    "hot_cue_share": {
+      "type": "number",
+      "format": "double"
+    },
+    "hot_cues_per_track": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double",
+      "description": "Hot cues per track, on tracks that have any."
+    },
+    "memory_cue_share": {
+      "type": "number",
+      "format": "double"
+    },
+    "loop_share": {
+      "type": "number",
+      "format": "double"
+    }
+  },
+  "required": [
+    "tracks",
+    "hot_cue_share",
+    "hot_cues_per_track",
+    "memory_cue_share",
+    "loop_share"
+  ]
+}

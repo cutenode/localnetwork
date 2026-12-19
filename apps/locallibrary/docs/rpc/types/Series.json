@@ -1,0 +1,33 @@
+{
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "What it is, as the chart's legend names it."
+    },
+    "points": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "number",
+            "format": "double"
+          },
+          {
+            "type": "number",
+            "format": "double"
+          }
+        ],
+        "minItems": 2,
+        "maxItems": 2
+      },
+      "description": "Its points, `[x, y]`, in order."
+    }
+  },
+  "required": [
+    "name",
+    "points"
+  ],
+  "description": "A chart's series: its name and its points, `[x, y]`."
+}

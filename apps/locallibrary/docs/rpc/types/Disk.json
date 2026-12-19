@@ -1,0 +1,97 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "OS identifier: `disk4` (macOS), `/dev/sdb` (Linux), `PhysicalDrive2` (Windows)."
+    },
+    "device": {
+      "type": "string",
+      "description": "Whole-disk device path."
+    },
+    "model": {
+      "type": "string",
+      "description": "Vendor and product, as the OS names them."
+    },
+    "serial": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The serial number, where the OS can tell (on macOS, the USB device's)."
+    },
+    "size": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "description": "Bytes."
+    },
+    "sector_size": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0,
+      "description": "Bytes per logical sector."
+    },
+    "bus": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "\"USB\", \"SD\"..."
+    },
+    "removable": {
+      "type": "boolean",
+      "description": "External, removable or hot-pluggable."
+    },
+    "internal": {
+      "type": "boolean",
+      "description": "Built into the computer."
+    },
+    "system": {
+      "type": "boolean",
+      "description": "Holds the running operating system."
+    },
+    "virtual_disk": {
+      "type": "boolean",
+      "description": "A disk image, loop device or virtual disk."
+    },
+    "read_only": {
+      "type": "boolean",
+      "description": "Write-protected (an SD card's lock switch, say)."
+    },
+    "scheme": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Scheme"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "`None` when the disk has no partition table."
+    },
+    "volumes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Volume"
+      },
+      "description": "Its partitions, and on macOS the APFS volumes in them."
+    }
+  },
+  "required": [
+    "id",
+    "device",
+    "model",
+    "size",
+    "sector_size",
+    "bus",
+    "removable",
+    "internal",
+    "system",
+    "virtual_disk",
+    "read_only",
+    "scheme",
+    "volumes"
+  ],
+  "description": "A whole disk, as the OS's disk tools describe it."
+}

@@ -8,7 +8,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use indexmap::IndexMap;
 use locallibrary::anlz::{self, Cue, TrackAnalysis};
 use locallibrary::api;
-use locallibrary::fields::{OverlayStore, TrackValues, roles};
+use locallibrary::fields::overlay::Filled;
+use locallibrary::fields::{FieldValue, OverlayStore, Role, TrackValues, roles};
 use locallibrary::query::SortField;
 use locallibrary::sets::Set;
 use locallibrary::settings::{self, DriveSettings, SettingValue, SettingsFile, SettingsLocation};
@@ -46,6 +47,50 @@ pub enum Fields {
     Reading,
     Read(Arc<TrackValues>),
     Failed(String),
+}
+
+/// The fields the export's key and BPM are read from when a track has none: the analyzer's
+/// chosen for each role (`sound.key`), as its values in [`TrackValues`] name them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AnalyzedRoles {
+    pub key: Option<String>,
+    pub bpm: Option<String>,
+}
+
+impl AnalyzedRoles {
+    /// As the settings in `vault` choose them.
+    pub fn chosen(vault: Option<&Vault>) -> AnalyzedRoles {
+        let named = |role| roles::chosen(vault, role).map(|f| format!("{}.{}", f.analyzer.plugin, f.field));
+        AnalyzedRoles { key: named(Role::Key), bpm: named(Role::Bpm) }
+    }
+
+    /// Whether an analyzer of the plugins loaded works out a key or a BPM (so the export reads
+    /// its values). Plugins not loaded yet aren't loaded for it: the player asks again once they
+    /// have (`App::plugins_loaded`).
+    pub fn any_installed() -> bool {
+        [Role::Key, Role::Bpm].into_iter().any(|r| roles::chosen(None, r).is_some())
+    }
+
+    /// `t`'s key and BPM as its analyzer worked them out, in `values`, where `t` has none.
+    pub fn of(&self, values: Option<&TrackValues>, t: &Track) -> (Option<Camelot>, Option<f64>) {
+        let Some(v) = values else { return (None, None) };
+        let get = |name: &Option<String>| v.get(t.id, name.as_deref()?);
+        let key = (Camelot::parse(&t.key).is_none())
+            .then(|| match get(&self.key)? {
+                FieldValue::String(s) => Camelot::parse(s),
+                _ => None,
+            })
+            .flatten();
+        let bpm = (t.bpm <= 0.0)
+            .then(|| match get(&self.bpm)? {
+                FieldValue::Number(n) => Some(*n),
+                FieldValue::Integer(n) => Some(*n as f64),
+                _ => None,
+            })
+            .flatten()
+            .filter(|b| *b > 0.0);
+        (key, bpm)
+    }
 }
 
 /// A drive's export, loaded for browsing.
@@ -262,6 +307,19 @@ impl Loaded {
         self.paths.get(&id).cloned().unwrap_or_default()
     }
 
+    /// Every playlist and folder's path, and whether it's a folder, as the tree lists them: each
+    /// folder followed by what's in it. `browse::children` leaves no folder inside itself.
+    pub fn playlist_tree(&self) -> Vec<(String, bool)> {
+        let mut out = Vec::new();
+        let mut next: Vec<usize> = self.kids.get(&None).into_iter().flatten().rev().copied().collect();
+        while let Some(i) = next.pop() {
+            let p = &self.library.playlists[i];
+            out.push((self.playlist_path(p.id), p.is_folder));
+            next.extend(self.kids.get(&Some(p.id)).into_iter().flatten().rev());
+        }
+        out
+    }
+
     pub fn save_node(&self, id: &NodeId) -> SavedNode {
         match id {
             NodeId::All => SavedNode::All,
@@ -378,8 +436,10 @@ pub struct Details {
 pub struct TrackInfo {
     pub(in crate::tui) analysis: TrackAnalysis,
     pub(in crate::tui) waves: DriveWaves,
-    /// What of the analysis is a plugin's, not the drive's: a line to show.
-    pub(in crate::tui) from_plugins: Option<String>,
+    /// What of the grid and waveforms in `analysis` an analyzer put in.
+    pub(in crate::tui) filled: Filled,
+    /// The key an analyzer worked out, for a track with none.
+    pub(in crate::tui) key: Option<Camelot>,
     pub(in crate::tui) art: Option<Art>,
     pub(in crate::tui) matches: Option<Matches>,
     pub(in crate::tui) playlists: Vec<String>,
@@ -400,11 +460,18 @@ pub(super) fn track_info(
     }
     let analyzers = crate::plugins::host().map(|p| p.analyzers()).unwrap_or_default();
     let audio = device.as_ref().and_then(|d| d.checked_path(&paths::key(&track.file_path)).ok());
-    let from_plugins = audio.filter(|_| !analyzers.is_empty()).and_then(|audio| {
-        let vault = Vault::open(vault_root).ok()?;
-        let chosen = roles::parts_chosen(Some(&vault));
-        OverlayStore::in_vault(&vault).first(&audio, &analyzers, &chosen, true).fill(&mut analysis)
+    let vault = Vault::open(vault_root).ok().filter(|_| !analyzers.is_empty());
+    // What the drive lacks (a grid, a waveform), an analyzer's, drawn as the drive's would be.
+    let filled = audio.as_ref().zip(vault.as_ref()).map_or_else(Filled::default, |(audio, vault)| {
+        let chosen = roles::parts_chosen(Some(vault));
+        OverlayStore::in_vault(vault).first(audio, &analyzers, &chosen, true).fill(&mut analysis)
     });
+    let key = (Camelot::parse(&track.key).is_none())
+        .then(|| {
+            let (vault, device) = (vault.as_ref()?, device.as_ref()?);
+            locallibrary::sound::heard_key(&roles::by_role(vault, &[Role::Key], device, &[track]).remove(&track.id)?)
+        })
+        .flatten();
     let art = (device.as_ref().and_then(|d| artwork::file_on_drive(d, track)))
         .and_then(|f| std::fs::read(f).ok())
         .and_then(|b| Art::decode(&b));
@@ -416,7 +483,7 @@ pub(super) fn track_info(
         kinds.band_detail.as_ref().map_or(1.0, |(bands, _)| band_gain(bands)),
     );
     let waves = DriveWaves { kinds, bands: drive_bands(root), gains };
-    TrackInfo { analysis, waves, from_plugins, art, matches, playlists }
+    TrackInfo { analysis, waves, filled, key, art, matches, playlists }
 }
 
 /// How the drive's My Settings colour waveforms. Only `DEVSETTING.DAT` says, and rekordbox writes

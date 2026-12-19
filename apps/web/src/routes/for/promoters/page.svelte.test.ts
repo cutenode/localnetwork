@@ -89,14 +89,14 @@ describe('/for/promoters', () => {
 
 		await expect
 			.element(region('Put on shows? Turn on promoting.').getByRole('link', { name: 'Sign in' }))
-			.toHaveAttribute('href', '/login?next=%2Fdashboard%2Fprofile%23section-promoter');
+			.toHaveAttribute('href', '/login?next=%2F%40me%3Fedit%23section-promoter');
 	});
 
 	it('takes someone signed in straight to the promoter section, or to their planner once it is on', async () => {
 		const { rerender } = await show({}, PAT);
 		await expect
 			.element(page.getByRole('link', { name: 'Turn on promoting' }))
-			.toHaveAttribute('href', '/dashboard/profile#section-promoter');
+			.toHaveAttribute('href', '/@me?edit#section-promoter');
 
 		await rerender({
 			data: {

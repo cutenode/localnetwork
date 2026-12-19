@@ -1,0 +1,57 @@
+{
+  "type": "object",
+  "properties": {
+    "changes": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "databases": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "files_deleted": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "freed_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "undo_copy": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "fingerprint": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Hash"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "changes",
+    "databases",
+    "files_deleted",
+    "freed_bytes",
+    "undo_copy",
+    "fingerprint",
+    "warnings"
+  ]
+}

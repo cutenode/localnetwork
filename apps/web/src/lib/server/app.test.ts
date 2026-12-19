@@ -5,6 +5,7 @@ import { P256Keypair } from '@atproto/crypto';
 import { cidForLex } from '@atproto/lex-cbor';
 import { jsonToLex } from '@atproto/lex-json';
 import { createSpaceCredential } from '@atproto/space';
+import { sql } from 'kysely';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { COLLECTION, DIRECTORY, VERIFICATION } from '#lib/nsid.ts';
@@ -14,6 +15,7 @@ import { loadConfig } from './config';
 import { nowIso } from './db';
 import { DJ_COLLECTIONS } from './happyview/refresh';
 import { type Logger, silentLogger } from './logger';
+import { FakeSpaceHost } from './testing/space-host';
 import { MEBIBYTE, streamed } from './testing/streamed';
 import { writtenLog } from './testing/written-log';
 import { FakeHappyView, type Web } from './testing/happyview';
@@ -26,17 +28,22 @@ const NEON = 'did:plc:neonneonneonneonneonneon';
 /** Where the app lists the DJs staff list, which every re-read of DJ records starts from. */
 const DJ_LISTINGS = `GET /xrpc/${DIRECTORY.listRecords}`;
 
+const NOTE = 'computer.localnetwork.test.note';
+
 const BUGS = `at://${NEON}/app.userinput.space/bugs`;
 
 /** Every collection the app re-reads (refreshTargets), each with the record script a deploy left on HappyView. */
 const RECORD_SCRIPTS = [
 	...DJ_COLLECTIONS,
-	'app.bsky.graph.follow',
 	VERIFICATION,
 	COLLECTION.listingProfile,
 	COLLECTION.listing,
+	COLLECTION.performerFormerly,
 	COLLECTION.performerUnclaimed,
-	'app.userinput.space'
+	COLLECTION.city,
+	'app.userinput.space',
+	'app.bsky.graph.follow',
+	COLLECTION.follow
 ].map((collection) => ({
 	id: `record.index:${collection}`,
 	script_type: 'typescript',
@@ -83,6 +90,8 @@ beforeAll(async () => {
  * `routes` are keyed `METHOD /path`, for a test to change one; anything without a route is a 404.
  */
 function stubNetwork() {
+	/** The did:key of each account's KEM key, for the accounts whose DID documents publish one. */
+	const kemKeys = new Map<string, string>();
 	const seen: { method: string; host: string; path: string; headers: Headers; url: URL }[] = [];
 	const happyView = new FakeHappyView(ROOT);
 
@@ -126,7 +135,13 @@ function stubNetwork() {
 				id: did,
 				alsoKnownAs: [],
 				verificationMethod: [
-					{ id: `${did}#atproto`, type: 'Multikey', controller: did, publicKeyMultibase: signingKey }
+					{ id: `${did}#atproto`, type: 'Multikey', controller: did, publicKeyMultibase: signingKey },
+					...[kemKeys.get(did) ?? []].flat().map((kemKey) => ({
+						id: `${did}#atproto_kem`,
+						type: 'Multikey',
+						controller: did,
+						publicKeyMultibase: kemKey.slice('did:key:'.length)
+					}))
 				],
 				service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: 'https://pds.test' }]
 			});
@@ -147,6 +162,7 @@ function stubNetwork() {
 		routes,
 		happyView,
 		seen,
+		kemKeys,
 		/** How many backfills HappyView was asked for. */
 		backfills: () => seen.filter((call) => call.host === 'hv.test' && call.path === '/admin/backfill').length
 	};
@@ -252,7 +268,7 @@ describe('createApp', () => {
 		});
 
 		const app = await start();
-		const space = app.spaces.industry;
+		const space = app.spaces.staff;
 
 		expect(await app.core.fetchSpaceBlob!(space, NEON, 'typed')).toEqual({
 			bytes: new Uint8Array([1, 2, 3]),
@@ -263,6 +279,41 @@ describe('createApp', () => {
 		expect(Object.fromEntries(blobs[0].searchParams)).toEqual({ space, repo: NEON, cid: 'typed' });
 		const call = net.seen.find((seen) => seen.path === '/xrpc/com.atproto.space.getBlob');
 		expect(call?.headers.get('authorization')).toMatch(/^Atproto-Space-Credential /);
+	});
+
+	it("reads a space's records straight from the space, leaving every table's row count as it was", async () => {
+		const app = await start();
+		const space = app.spaces.staff;
+		const host = await FakeSpaceHost.create(space);
+		const reader = app.core.spaceReader;
+		await host.put(NEON, NOTE, 'a', { $type: NOTE, text: 'hi' });
+		net.kemKeys.set(NEON, host.kemKey(NEON)!);
+
+		for (const nsid of ['listWriters', 'getRepo', 'getRecord'])
+			net.routes.set(`GET /xrpc/com.atproto.space.${nsid}`, (request) => host.fetch(request));
+
+		const rowCounts = async () => {
+			const tables = await sql<{ name: string }>`
+				SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT GLOB 'sqlite_*' ORDER BY name
+			`.execute(app.db);
+
+			return Promise.all(
+				tables.rows.map(async ({ name }) => {
+					const { rows } = await sql<{ rows: number }>`SELECT count(*) AS rows FROM ${sql.table(name)}`.execute(app.db);
+
+					return [name, rows[0].rows];
+				})
+			);
+		};
+
+		const before = await rowCounts();
+
+		expect(await reader.list({ space, collection: NOTE })).toMatchObject([{ repo: NEON, value: { text: 'hi' } }]);
+		expect(await reader.get({ space, repo: NEON, collection: NOTE, rkey: 'a' })).toMatchObject({
+			value: { text: 'hi' }
+		});
+		expect(before.length).toBeGreaterThan(10);
+		expect(await rowCounts()).toEqual(before);
 	});
 
 	it("fetches a public blob from the account's PDS, refusing failures and blobs over the limit", async () => {
@@ -422,7 +473,8 @@ describe('syncDirectory', () => {
 			expect.arrayContaining([
 				`happyview_refreshed:${COLLECTION.djSet}`,
 				`happyview_refreshed:${VERIFICATION}`,
-				'happyview_refreshed:app.userinput.space'
+				'happyview_refreshed:app.userinput.space',
+				`happyview_refreshed:${COLLECTION.follow}`
 			])
 		);
 
@@ -542,8 +594,8 @@ describe('syncDirectory', () => {
 					.toSorted((a, b) => a.localeCompare(b))
 			).toEqual(['refresh-records', 'refresh-records', 'reindex-shows'])
 		);
-		// The root's projects and DJ listings still, which the directory needs to list anything.
-		expect(collections).toEqual([COLLECTION.project, COLLECTION.listingProfile]);
+		// The root's listings still, which the directory needs to list anything.
+		expect(collections).toEqual([COLLECTION.listingProfile, COLLECTION.listing]);
 	});
 
 	it('leaves HappyView alone without an API key', async () => {
@@ -692,7 +744,7 @@ describe('start', () => {
 
 			await vi.waitFor(() =>
 				expect(new Set(skipped().map((note) => note.round))).toEqual(
-					new Set(['manager-spaces', 'staff-spaces', 'shared-spaces', 'listings', 'calendar-copies'])
+					new Set(['staff-spaces', 'shared-spaces', 'listings', 'calendar-copies'])
 				)
 			);
 			expect(deletes()).toBe(0);
@@ -752,7 +804,7 @@ describe('start', () => {
 						.filter((note) => note.flag === 'pauseReconcilers')
 						.map((note) => note.round)
 				)
-			).toEqual(new Set(['staff-spaces', 'manager-spaces', 'shared-spaces', 'listings', 'calendar-copies']));
+			).toEqual(new Set(['staff-spaces', 'shared-spaces', 'listings', 'calendar-copies']));
 			expect(deletes()).toBe(0);
 			expect(notes().some((note) => note.message === 'reconciled venue blocks')).toBe(true);
 		});

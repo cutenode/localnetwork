@@ -1,6 +1,6 @@
 ### Added
 
-- **Cue edits in rekordbox's collection.** `cues set`, `rename`, `colour`, `rm`, `auto` and `copy`
+- **Cue edits in rekordbox's collection.** `cues set`, `rename`, `color`, `rm`, `auto` and `copy`
   take `collection` in place of a drive to edit the cues of rekordbox's collection on this
   computer (`master.db`). They're written only once rekordbox and its agent have both quit, over a
   backup kept in the vault (the latest 10 of each collection). Made while either runs, they wait in

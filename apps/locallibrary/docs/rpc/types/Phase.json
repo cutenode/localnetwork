@@ -1,0 +1,75 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "scan",
+      "description": "Going through items to see what there is or what needs doing (files, tracks, snapshots)."
+    },
+    {
+      "type": "string",
+      "const": "hash",
+      "description": "Reading files to hash their contents."
+    },
+    {
+      "type": "string",
+      "const": "copy",
+      "description": "Copying or transcoding files to their destination."
+    },
+    {
+      "type": "string",
+      "const": "write",
+      "description": "Writing databases, tags, artwork or other files."
+    },
+    {
+      "type": "string",
+      "const": "delete",
+      "description": "Deleting files."
+    },
+    {
+      "type": "string",
+      "const": "verify",
+      "description": "Reading files back to check they're intact."
+    },
+    {
+      "type": "string",
+      "const": "format",
+      "description": "Formatting a drive."
+    },
+    {
+      "type": "string",
+      "const": "fingerprint",
+      "description": "Decoding and fingerprinting library tracks."
+    },
+    {
+      "type": "string",
+      "const": "index",
+      "description": "Building the fingerprint index."
+    },
+    {
+      "type": "string",
+      "const": "listen",
+      "description": "Decoding and fingerprinting a mix."
+    },
+    {
+      "type": "string",
+      "const": "match",
+      "description": "Looking for library tracks in a mix."
+    },
+    {
+      "type": "string",
+      "const": "analyze",
+      "description": "Decoding library tracks to estimate their tempo, key and loudness."
+    },
+    {
+      "type": "string",
+      "const": "upload",
+      "description": "Sending files to a server (a set's recording, by a plugin's `net/fetch`)."
+    },
+    {
+      "type": "string",
+      "const": "measure",
+      "description": "Timing writes to a drive, of scratch data that's removed after."
+    }
+  ],
+  "description": "The kind of work an [`Event`] belongs to, which a front end names in its progress display."
+}

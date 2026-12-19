@@ -1,11 +1,12 @@
 import type { AccountStatuses } from './atproto/account-status';
-import type { RepoClient, RootRepoClient, StoredRecord } from './atproto/repo-client';
+import type { RepoClient, RootRepoClient } from './atproto/repo-client';
 import type { RootSpaces } from './atproto/spaces';
 import type { AuditLog } from './audit/log';
 import type { Db } from './db';
 import type { Logger } from './logger';
 import type { Notifier } from './notifications/notifier';
 import type { AccountService } from './services/accounts';
+import type { SpaceReader } from './sync/space-reader';
 
 /** What every domain service needs. Built once the root account is connected. */
 export type Core = {
@@ -27,13 +28,8 @@ export type Core = {
 	watchSpace?: (space: string) => Promise<void>;
 	/** Downloads a blob referenced from a space record, using the root's space credential. */
 	fetchSpaceBlob?: (space: string, repoDid: string, cid: string) => Promise<{ bytes: Uint8Array; mimeType: string }>;
-	/** Reads a record from a space the root account is a member of, using its space credential. */
-	readSpaceRecord?: (input: {
-		space: string;
-		repo: string;
-		collection: string;
-		rkey: string;
-	}) => Promise<StoredRecord | null>;
+	/** Reads records from a space the root account is a member of, straight from the space, using its credential. */
+	spaceReader: Pick<SpaceReader, 'list' | 'get'>;
 	/** Downloads a blob from an account's public repo (at most `maxBytes`). */
 	fetchBlob?: (did: string, cid: string, maxBytes: number) => Promise<{ bytes: Uint8Array; mimeType: string }>;
 };

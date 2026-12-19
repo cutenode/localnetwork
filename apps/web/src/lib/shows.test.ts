@@ -8,6 +8,7 @@ import {
 	showFormDefaults,
 	showHours
 } from './shows';
+import { ADDRESS } from '#lib/places.ts';
 
 describe('showHours', () => {
 	it("reads the venue's clock off the times, whatever the offset", () => {
@@ -28,10 +29,11 @@ describe('isCancelled', () => {
 
 describe('bookingValues', () => {
 	it("fills the announce form from a booking's show, whose date is the venue's clock stored as UTC", () => {
-		const location = { city: 'Berlin', region: 'Berlin', country: 'DE', latE6: 52_520_000, lngE6: 13_405_000 };
+		const location = { $type: ADDRESS, locality: 'Berlin', region: 'Berlin', country: 'DE' };
+		const point = { latE6: 52_520_000, lngE6: 13_405_000 };
 
 		expect(
-			bookingValues({ title: 'Basement Sessions', date: '2026-12-12T23:30:00.000Z', venue: 'The Lot', location })
+			bookingValues({ title: 'Basement Sessions', date: '2026-12-12T23:30:00.000Z', venue: 'The Lot', location }, point)
 		).toEqual({
 			...showFormDefaults,
 			name: 'Basement Sessions',
@@ -44,7 +46,15 @@ describe('bookingValues', () => {
 			latE6: '52520000',
 			lngE6: '13405000'
 		});
-		expect(bookingValues({ title: 'Someday' })).toEqual({ ...showFormDefaults, name: 'Someday' });
+		expect(bookingValues({ title: 'Someday' }, null)).toEqual({ ...showFormDefaults, name: 'Someday' });
+		expect(bookingValues({ title: 'Somewhere', location }, null)).toMatchObject({
+			city: 'Berlin',
+			latE6: '',
+			lngE6: ''
+		});
+		// Another app's kind of place leaves the city to fill in.
+		const elsewhere = { $type: 'app.example.place', locality: 'Leeds', country: 'GB' };
+		expect(bookingValues({ title: 'Elsewhere', location: elsewhere }, null)).toMatchObject({ city: '', country: '' });
 	});
 });
 

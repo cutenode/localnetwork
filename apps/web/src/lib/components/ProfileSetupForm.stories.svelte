@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { expect, userEvent, within } from 'storybook/test';
 	import type { OnboardingData } from '#lib/onboarding/checklist.ts';
 	import { submit } from '#lib/testing/submits.ts';

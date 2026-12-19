@@ -1,0 +1,29 @@
+# A web font that lands after a browser test measured redraws its text in the real face, which can move what was
+# measured by a fraction of a pixel: CI saw a 0.0000086 layout shift that way (LOC-1506). A test file that measures
+# layout loads the fonts first, through loadFonts (apps/web/src/lib/testing/fonts.ts), so every measurement sees the
+# page in its real faces. The stories load them for every story (.storybook/vitest.setup.ts).
+#
+# It flags a box or a scroll size read (getBoundingClientRect, getClientRects, offset*, client*, scroll*) or a
+# layout-shift observer in a browser test file that never names loadFonts.
+id: measure-after-fonts
+language: TypeScript
+severity: error
+message: This test measures layout without loading the fonts first, so a font that lands later can move what it measured.
+note: Call `await loadFonts()` (#lib/testing/fonts.ts) before rendering what the test measures.
+files:
+  - 'apps/web/src/**/*.svelte.test.ts'
+rule:
+  any:
+    - kind: call_expression
+      has:
+        field: function
+        has: { field: property, regex: '^(getBoundingClientRect|getClientRects)$' }
+    - kind: member_expression
+      has: { field: property, regex: '^(offset|client|scroll)(Width|Height|Top|Left)$' }
+    - kind: string
+      regex: '^[''"`]layout-shift[''"`]$'
+  inside:
+    kind: program
+    stopBy: end
+    not:
+      has: { kind: identifier, regex: '^loadFonts$', stopBy: end }

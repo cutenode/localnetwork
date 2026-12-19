@@ -1,0 +1,43 @@
+{
+  "type": "object",
+  "properties": {
+    "track": {
+      "$ref": "#/$defs/TrackRef"
+    },
+    "from": {
+      "type": "string",
+      "description": "The source's audio file and the copy's, as keys."
+    },
+    "to": {
+      "type": "string"
+    },
+    "why": {
+      "type": "string",
+      "description": "The players that don't play the source, and why."
+    },
+    "recipe": {
+      "type": "string",
+      "description": "What the copy is (`aiff-48000-24-tpdf-v1`): container, rate, depth, dither, version."
+    },
+    "size": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "description": "The copy's size: estimated, or what it is when `current`."
+    },
+    "current": {
+      "type": "boolean",
+      "description": "A copy of the same audio by the same recipe is on the target already, and stays."
+    }
+  },
+  "required": [
+    "track",
+    "from",
+    "to",
+    "why",
+    "recipe",
+    "size",
+    "current"
+  ],
+  "description": "A track packed as a copy its players play."
+}

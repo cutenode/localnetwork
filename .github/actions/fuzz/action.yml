@@ -25,18 +25,18 @@ runs:
         SECONDS_EACH: ${{ inputs.seconds }}
       run: |
         if [ "$TARGETS" = all ]; then
-          cargo +nightly fuzz build
+          cargo +fuzz-nightly fuzz build
           TARGETS=$(cargo fuzz list)
           mapfile -t targets <<< "$TARGETS"
         else
           read -ra targets <<< "$TARGETS"
-          for target in "${targets[@]}"; do cargo +nightly fuzz build "$target"; done
+          for target in "${targets[@]}"; do cargo +fuzz-nightly fuzz build "$target"; done
         fi
         logs=$RUNNER_TEMP/fuzz-logs
         mkdir -p "$logs"
         status=0
         printf '%s\n' "${targets[@]}" | xargs -P "$(nproc)" -I{} bash -c '
-          cargo +nightly "fuzz-$1" -max_total_time="$SECONDS_EACH" -timeout=10 -rss_limit_mb=2048 >"$2/$1.log" 2>&1 ||
+          cargo +fuzz-nightly "fuzz-$1" -max_total_time="$SECONDS_EACH" -timeout=10 -rss_limit_mb=2048 >"$2/$1.log" 2>&1 ||
             { echo "::error::fuzz target $1 crashed: its input is in fuzz/artifacts/$1/"; exit 1; }
         ' _ {} "$logs" || status=1
         for log in "$logs"/*.log; do

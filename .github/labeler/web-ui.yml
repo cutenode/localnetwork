@@ -26,6 +26,7 @@
           - "apps/web/src/lib/locale.*"
           - "apps/web/src/lib/test-locale.*"
           - "apps/web/src/lib/meta.*"
+          - "apps/web/src/lib/bluesky-share.*"
           - "apps/web/src/lib/structured-data.*"
           - "apps/web/src/lib/home.*"
           - "apps/web/src/lib/resolved.*"

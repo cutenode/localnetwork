@@ -9,6 +9,8 @@ export type LineupEntry = { name: string; href: string | null; value: string; st
 
 /** An event as its page draws it. The link token never reaches the page; its people get the whole link instead. */
 export type EventPageView = Pick<EventRecord, 'name' | 'description' | 'startsAt' | 'endsAt' | 'tickets' | 'status'> & {
+	/** Its record key, which its generated cover is seeded from, so the cover stays put when it's renamed. */
+	rkey: string;
 	audience: 'public' | 'private';
 	venue: VenueOption | null;
 	/** The IANA time zone its times are on: its venue's, or while it has none, its own. Null for a venue with no location. */
@@ -55,5 +57,5 @@ export type ListedEvent = Pick<EventRecord, 'name' | 'endsAt' | 'status' | 'tick
 	distanceKm?: number;
 };
 
-/** A row of a list of upcoming nights: a show a project announced, or a party's event. */
+/** A row of a list of upcoming nights: a show a performer announced, or a party's event. */
 export type Listing = ShowView | ListedEvent;

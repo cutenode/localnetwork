@@ -1,0 +1,21 @@
+{
+  "name": "plugins.source.apply",
+  "kind": "apply",
+  "pair": "plugins.source.plan",
+  "operation": "plugins.source",
+  "long_running": true,
+  "destructive": true,
+  "params": {
+    "anyOf": [
+      {
+        "$ref": "#/$defs/ApplyPlan"
+      },
+      {
+        "$ref": "#/$defs/SourceExport"
+      }
+    ]
+  },
+  "result": {
+    "$ref": "#/$defs/CollectionExportReport"
+  }
+}

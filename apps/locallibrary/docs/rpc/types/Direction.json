@@ -1,0 +1,19 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "auto",
+      "description": "Copy from whichever side is newer (refuses when that can't be determined)."
+    },
+    {
+      "type": "string",
+      "const": "left_to_right",
+      "description": "Copy left -> right regardless."
+    },
+    {
+      "type": "string",
+      "const": "right_to_left",
+      "description": "Copy right -> left regardless."
+    }
+  ]
+}

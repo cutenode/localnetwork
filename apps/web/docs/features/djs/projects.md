@@ -1,3 +1,3 @@
-# Listing and claiming a project
+# Getting listed
 
-List a new project, or claim one an admin added. Several managers per project (crews, agents).
+A DJ lists themself from their profile (see [Dashboard](../dashboard/listing-requests.md)). A DJ who keeps managers keeps them in a performer space of their own, which they start the first time they need it.

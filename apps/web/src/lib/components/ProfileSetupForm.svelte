@@ -16,7 +16,7 @@
 
 <form
 	method="POST"
-	action="/dashboard/profile?/create"
+	action="/@me?/create"
 	class="flex flex-col gap-3"
 	use:enhance={() => {
 		submitting = true;

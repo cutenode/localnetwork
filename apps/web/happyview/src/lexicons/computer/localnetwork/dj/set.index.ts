@@ -2,8 +2,8 @@
 // with what the site shows of them and each named track's credits.
 //
 // Jetstream sends every account's sets, and all of them are kept, since anyone can come to be listed; the queries read
-// only the directory's DJs' sets. What's kept is what the site shows: when and where the set was played, who with,
-// where to listen (its links, and the record its recording plays from), and its tracklist as written (tempo, keys and
+// only the directory's DJs' sets. What's kept is what the site shows: when and where the set was played, who with and
+// who as, where to listen (its links, and the record its recording plays from), and its tracklist as written (tempo, keys and
 // transitions included), plus each named track's title, artists, IDs and start, with the key the support queries group
 // a track by when it has no IDs. Its address, sources and createdAt are kept as written too, since locallibrary reads
 // its own sets back through getRecords before replacing them, and keeps a set's first createdAt. HappyView keeps the
@@ -15,7 +15,8 @@
 // A set whose credits spend SET_WORK keeps how many of its tracks went unread, as uncountedTracks, and logs a warning.
 import type { Event } from 'happyview:lexicons/computer.localnetwork.dj.set';
 import log from 'internal.logging';
-import { byteLength, compareBytes, musicBrainzId, normalizeName } from '../../../../lib/checks';
+import { compareBytes, musicBrainzId, normalizeName } from '../../../../lib/checks';
+import { address } from '../../../../lib/places';
 import { skipOnError } from '../../../../lib/record-scripts/skip';
 import {
 	type Decision,
@@ -28,8 +29,6 @@ import {
 	skip,
 	text
 } from '../../../../lib/records';
-
-const ADDRESS = 'community.lexicon.location.address';
 
 /**
  * Credits that name nobody: what taggers write for an unreleased or unknown track, and MusicBrainz's own Various Artists
@@ -292,24 +291,6 @@ function track(value: Json, budget: Budget): Kept | undefined {
 }
 
 /**
- * `place` when it's an address the directory's views can show as written: every field it has a string, a country of 2
- * to 10 bytes, and a locality of at most 1000.
- */
-function address(place: Json | undefined): Json | undefined {
-	if (!isObject(place) || place.$type !== ADDRESS) return undefined;
-	const country = text(place.country, 10);
-
-	if (country === undefined || byteLength(country) < 2) return undefined;
-
-	if (place.locality !== undefined && text(place.locality, 1000) === undefined) return undefined;
-
-	for (const field of ['region', 'street', 'postalCode', 'name'])
-		if (place[field] !== undefined && text(place[field]) === undefined) return undefined;
-
-	return place;
-}
-
-/**
  * The directory's setView of the record, minus its URI and CID, with what the DJ sets block shows besides and its named
  * tracks, or null, logging why it can't be one.
  */
@@ -349,6 +330,7 @@ function view(value: Fields, uri: string): Kept | null {
 		trackCount: tracks.length,
 		tracks,
 		playedWith: asWritten(value.playedWith),
+		playedAs: asWritten(value.playedAs),
 		links: asWritten(value.links),
 		recording: isObject(value.recording) ? value.recording : undefined,
 		sources: asWritten(value.sources),

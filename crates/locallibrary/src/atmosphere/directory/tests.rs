@@ -178,8 +178,8 @@ fn prop_a_read_gives_what_the_directory_answered(tc: hegel::TestCase) {
 /// and however its address ends.
 #[hegel::test(test_cases = 20)]
 fn prop_a_read_from_a_directory_nobody_answers_at_says_so(tc: hegel::TestCase) {
-    // A port that was just free: nothing listens there now.
-    let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    // Nothing listens on port 1: it needs root, so no test's server can take it.
+    let port = 1;
     let slashes = "/".repeat(tc.draw(gs::integers::<usize>().max_value(2)));
     at(&format!("http://127.0.0.1:{port}{slashes}"));
     let did = tc.draw(word(vec!["did:plc:abc", "did:web:dj.example.com"]));
@@ -337,7 +337,8 @@ fn prop_a_server_that_answers_nothing_or_too_little_leaves_a_note(tc: hegel::Tes
     static PDS: OnceLock<String> = OnceLock::new();
     let pds =
         PDS.get_or_init(|| crate::atmosphere::tests::serving(|_, _| (200, String::new(), json!({ "token": "a.b.c" }))));
-    let dead = format!("http://127.0.0.1:{}", TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port());
+    // Port 1 needs root, so no test's server answers there.
+    let dead = "http://127.0.0.1:1".to_string();
     let pds_answers = tc.draw(gs::booleans());
     let body = br#"{"indexed": true}"#;
     let cut = tc.draw(gs::integers::<usize>().max_value(body.len() - 1));

@@ -1,8 +1,8 @@
 // What the root's verify scripts need beyond `pnpm install`, checked before their first step
 // (run.ts), so a missing tool fails the run up front instead of after the long builds. Each comes
-// with its install line from .github/CONTRIBUTING.md's Checks. Where CI pins a tool whose findings
-// change between versions, a local version that differs gets a warning, and where a check skips
-// without something, a note says what goes unchecked.
+// with its install line from .github/CONTRIBUTING.md's Checks. Where CI pins a tool, a local version
+// that differs gets a warning, since its findings can change between versions, and where a check
+// skips without something, a note says what goes unchecked.
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -17,8 +17,6 @@ interface Tool {
 	install: (version: string) => string;
 	/** Where CI pins its version: the file, and the pattern that finds the version in it. */
 	pin?: [string, RegExp];
-	/** Whether a version other than CI's gets a warning: its findings change between versions. */
-	drift?: true;
 }
 
 interface Skip {
@@ -90,25 +88,27 @@ const tools = new Map<string, Tool[]>([
 				name: 'ShellCheck',
 				probe: ['shellcheck', '--version'],
 				install: brew('shellcheck'),
-				pin: [REPO_CHECKS, /koalaman\/shellcheck:v([\d.]+)/],
-				drift: true
+				pin: [REPO_CHECKS, /koalaman\/shellcheck:v([\d.]+)/]
 			},
 			{
 				name: 'typos',
 				probe: ['typos', '--version'],
 				install: brew('typos-cli'),
-				pin: [REPO_CHECKS, /crate-ci\/typos@\w+ # v([\d.]+)/],
-				drift: true
+				pin: [REPO_CHECKS, /crate-ci\/typos@\w+ # v([\d.]+)/]
 			},
 			{
 				name: 'taplo',
 				probe: ['taplo', '--version'],
 				install: brew('taplo'),
-				pin: [REPO_CHECKS, /tool: taplo@([\d.]+)/],
-				drift: true
+				pin: [REPO_CHECKS, /tool: taplo@([\d.]+)/]
 			},
-			{ name: 'Go', probe: ['go', 'version'], install: brew('go') },
-			{ name: 'lychee', probe: ['lychee', '--version'], install: brew('lychee') }
+			{ name: 'Go', probe: ['go', 'version'], install: brew('go'), pin: [REPO_CHECKS, /go-version: "([\d.]+)"/] },
+			{
+				name: 'lychee',
+				probe: ['lychee', '--version'],
+				install: brew('lychee'),
+				pin: [REPO_CHECKS, /lycheeVersion: v([\d.]+)/]
+			}
 		]
 	]
 ]);
@@ -162,11 +162,13 @@ const versionOf = (probe: Command, env: NodeJS.ProcessEnv) =>
 export const versions = (script: string, env: NodeJS.ProcessEnv): string[] =>
 	(tools.get(script) ?? []).map(({ name, probe }) => `${name} ${versionOf(probe, env)}`);
 
-// A tool that runs but isn't the version CI pins, where its findings change between versions.
-const drift = ({ name, probe, pin, drift: warns }: Tool, version: string, env: NodeJS.ProcessEnv): string[] => {
-	const local = warns ? versionOf(probe, env) : version;
+// A tool that runs but isn't the version CI pins.
+const drift = ({ name, probe, pin }: Tool, version: string, env: NodeJS.ProcessEnv): string[] => {
+	if (pin === undefined) return [];
 
-	return local === version ? [] : [`${name} ${local} isn't CI's ${version} (${pin?.[0]}), so its findings can differ`];
+	const local = versionOf(probe, env);
+
+	return local === version ? [] : [`${name} ${local} isn't CI's ${version} (${pin[0]}), so its findings can differ`];
 };
 
 /** Checks what `script` needs, with `env`'s PATH, reading CI's pins from the files under `root`. */

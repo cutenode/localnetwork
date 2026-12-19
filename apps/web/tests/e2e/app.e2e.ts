@@ -1,11 +1,37 @@
-import { AtUri } from '@atproto/syntax';
-import type { BrowserContext, Page, Route } from '@playwright/test';
+import type { BrowserContext, Locator, Page, Route } from '@playwright/test';
 import headline from '../../src/lib/headline.json' with { type: 'json' };
 import { z } from 'zod';
+import { imageSize } from 'image-size';
 import { APP_PORT, PDS_PORT } from '../ports.ts';
 import { signIn } from '../sign-in.ts';
 import { expectAccessible } from './axe.ts';
 import { expect, test } from './test.ts';
+
+/**
+ * The link-preview fetchers of the apps a card is shared in, as each names itself, and the most bytes each takes for the
+ * picture: X's 5 MB for a large card, Facebook's 8 MB, a Bluesky thumbnail's 1,000,000 (app.bsky.embed.external), and
+ * WhatsApp's 600 KB, past which it shows none. iMessage publishes no limit, so it's held to WhatsApp's.
+ */
+const UNFURLERS = [
+	{ app: 'X', userAgent: 'Twitterbot/1.0', maxBytes: 5_000_000 },
+	{
+		app: 'Facebook',
+		userAgent: 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)',
+		maxBytes: 8_000_000
+	},
+	{
+		app: 'Bluesky',
+		userAgent: 'Mozilla/5.0 (compatible; Bluesky Cardyb/1.1; +mailto:support@bsky.app)',
+		maxBytes: 1_000_000
+	},
+	{ app: 'WhatsApp', userAgent: 'WhatsApp/2.23.20.0 A', maxBytes: 600_000 },
+	{
+		app: 'iMessage',
+		userAgent:
+			'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_11_1) AppleWebKit/601.2.4 (KHTML, like Gecko) Version/9.0.1 Safari/601.2.4 facebookexternalhit/1.1 Facebot Twitterbot/1.0',
+		maxBytes: 600_000
+	}
+];
 
 const PDS = `http://localhost:${PDS_PORT}`;
 
@@ -46,6 +72,17 @@ test.beforeEach(({ context }) => keepPdsCookies(context));
  * fallback sends the browser back to it.
  */
 const hydrated = (page: Page) => expect(page.locator('html')).toHaveAttribute('data-hydrated', '');
+
+/**
+ * Clicks a form's `button` and waits for the server to answer what it sent. A save that changes what the directory
+ * serves waits for HappyView to read it first, up to INDEX_WAIT_MS (src/lib/server/happyview/indexed.ts), as long as
+ * an assertion's own timeout, so what the page says after one is only checked once it has answered.
+ */
+async function submit(button: Locator) {
+	const answered = button.page().waitForResponse((response) => response.request().method() === 'POST');
+	await button.click();
+	await answered;
+}
 
 /** The entry in a ResponsiveTable that mentions `text`: its row in a table on a desktop, its card on a phone. */
 const entry = (page: Page, text: string) =>
@@ -96,6 +133,9 @@ async function beforeHydration(page: Page, path: string, act: () => Promise<void
 	await page.unroute('**/*', holdScripts);
 }
 
+/** A name of its own for each run: every browser runs against the same network. */
+const fresh = (name: string) => `${name} ${Date.now().toString(36).slice(-5)}`;
+
 test.describe('public pages', () => {
 	test('home page lists seeded DJs and links to search', async ({ page }) => {
 		await page.goto('/');
@@ -120,7 +160,9 @@ test.describe('public pages', () => {
 	});
 
 	test('directory filters by genre family and opens a profile', async ({ page }) => {
-		await page.goto('/djs?genres=house');
+		// Find DJs left /projects, and its old address still lands there with the search kept.
+		await page.goto('/projects?genres=house');
+		await expect(page).toHaveURL(/\/djs\?genres=house$/);
 		await expect(page.getByRole('link', { name: 'Halflight' })).toBeVisible();
 		await expect(page.getByRole('link', { name: 'Pirate Signal' })).toHaveCount(0);
 		await expectAccessible(page);
@@ -173,10 +215,13 @@ test.describe('public pages', () => {
 	});
 
 	test('a profile shows how the DJ plays, and its press kit prints', async ({ page }) => {
-		await page.goto('/projects/neon-tide');
-		await expect(page.getByRole('heading', { name: 'How they play' })).toBeVisible();
-		await expect(page.getByText('Half the library came out by then; 35% are from the last two years')).toBeVisible();
-		await expect(page.getByRole('heading', { name: 'Recent sets' })).toBeVisible();
+		await page.goto('/@neon.test?tab=how-they-play');
+		await expect(
+			page
+				.getByRole('tabpanel', { name: 'How they play' })
+				.getByText('Half the library came out by then; 35% are from the last two years')
+		).toBeVisible();
+		await expect(page.getByRole('tab', { name: 'Sets' })).toBeVisible();
 		await expectAccessible(page);
 
 		// A DJ's press kits are a tab on their profile, which their old list address opens.
@@ -189,6 +234,7 @@ test.describe('public pages', () => {
 		await expect(page).toHaveURL(/\/@neon\.test\/press-kits\/[^/]+$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Neon' })).toBeVisible();
 		await expect(page.getByRole('heading', { name: 'Sound' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Recent sets' })).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Print or save as PDF' })).toBeVisible();
 		await expectAccessible(page);
 	});
@@ -340,10 +386,8 @@ test.describe('public pages', () => {
 	});
 
 	test("a profile's sets link their artists to who played them", async ({ page }) => {
-		// The sets render with the page once the server has them cached (otherwise they stream in after it
-		// hydrates), and a tracklist opened before the page hydrates stays open.
-		await page.request.get('/projects/neon-tide');
-		await beforeHydration(page, '/projects/neon-tide', () =>
+		// A link to a tab renders its sets with the page, and a tracklist opened before the page hydrates stays open.
+		await beforeHydration(page, '/@neon.test?tab=sets', () =>
 			page.locator('summary', { hasText: 'Tracklist' }).first().click()
 		);
 		const artist = page.getByRole('link', { name: 'Kestrel Unit' }).first();
@@ -356,8 +400,8 @@ test.describe('public pages', () => {
 
 	test("link previews get every public page's title and address without running scripts", async ({ request }) => {
 		// What an unfurler reads: the HTML as served, before any script runs.
-		const head = async (path: string) => {
-			const response = await request.get(path);
+		const head = async (path: string, headers: Record<string, string> = {}) => {
+			const response = await request.get(path, { headers });
 			expect(response.status(), path).toBe(200);
 			const html = (await response.text()).split('</head>')[0];
 
@@ -372,6 +416,10 @@ test.describe('public pages', () => {
 				property
 			};
 		};
+
+		// A press kit's address holds a key the seed makes when the network starts.
+		const kits = await (await request.get('/@neon.test?tab=press-kits')).text();
+		const kit = kits.match(/href="(\/@neon\.test\/press-kits\/[^/"]+)"/)?.[1] ?? '/@neon.test/press-kits/missing';
 
 		for (const path of [
 			'/',
@@ -388,8 +436,8 @@ test.describe('public pages', () => {
 			'/tools',
 			'/tools/locallibrary',
 			'/tools/locallibrary/docs/readme',
-			'/projects/neon-tide',
-			'/@neon.test'
+			'/@neon.test',
+			kit
 		]) {
 			const page = await head(path);
 			expect(page.titles, path).toBe(1);
@@ -400,32 +448,52 @@ test.describe('public pages', () => {
 			expect(page.robots, path).toBeUndefined();
 		}
 
-		// A performer's picture is their card, drawn on the server, which crawlers fetch as a PNG.
-		const performer = await head('/projects/neon-tide');
-		const card = await request.get(new URL(performer.property('og:image') ?? '').pathname);
-		expect(card.status()).toBe(200);
-		expect(card.headers()['content-type']).toBe('image/png');
-		expect(performer.property('og:image:width')).toBe('1200');
-		expect(performer.property('twitter:card')).toBe('summary_large_image');
+		// A DJ's picture is their card, drawn on the server, which each app's previews fetch as a PNG: as large as the tags
+		// say (or half that, a card too heavy at full size), within the app's byte limit.
+		const dj = await head('/@neon.test');
+		expect(dj.property('twitter:card')).toBe('summary_large_image');
 
-		// Search engines read who a performer's page is about from its structured data, in the HTML as served.
-		expect(performer.jsonLd).toHaveLength(1);
-		expect(JSON.parse(performer.jsonLd[0] ?? '')).toMatchObject({
+		for (const { app, userAgent, maxBytes } of UNFURLERS) {
+			const headers = { 'user-agent': userAgent };
+
+			for (const path of ['/@neon.test', kit, '/']) {
+				const page = await head(path, headers);
+
+				const declared = {
+					width: Number(page.property('og:image:width')),
+					height: Number(page.property('og:image:height'))
+				};
+
+				expect(declared, `${app} ${path}`).toEqual({ width: 2400, height: 1260 });
+				expect(page.property('og:image:alt'), `${app} ${path}`).toBeTruthy();
+
+				const card = await request.get(new URL(page.property('og:image') ?? '').pathname, { headers });
+				const png = await card.body();
+				const { width, height, type } = imageSize(png);
+				expect(card.status(), `${app} ${path}`).toBe(200);
+				expect(card.headers()['content-type'], `${app} ${path}`).toBe('image/png');
+				expect(type, `${app} ${path}`).toBe('png');
+				expect([declared, { width: declared.width / 2, height: declared.height / 2 }]).toContainEqual({
+					width,
+					height
+				});
+				expect(png.byteLength, `${app} ${path}`).toBeLessThanOrEqual(maxBytes);
+			}
+		}
+
+		// Search engines read who a DJ's page is about from its structured data, in the HTML as served.
+		expect(dj.jsonLd).toHaveLength(1);
+		expect(JSON.parse(dj.jsonLd[0] ?? '')).toMatchObject({
 			'@context': 'https://schema.org',
 			'@type': 'ProfilePage',
-			mainEntity: { '@type': 'MusicGroup', name: 'Neon Tide' }
+			mainEntity: { '@type': 'MusicGroup', name: 'Neon' }
 		});
 
 		// The artist's name reaches the head, not a placeholder written before the plays were counted.
 		expect((await head('/artists/7d0b9c12-5e64-4f3a-8b21-c4e9a6f05d72')).property('og:title')).toBe('Mira Okonkwo');
 
 		// The records behind a page, as at-tags, by DID so a handle change doesn't break them.
-		const record = new AtUri(performer.property('at:canonical') ?? '');
-		expect(record.host).toMatch(/^did:/);
-		expect(record.collection).toBe('computer.localnetwork.project');
-		expect((await head('/@neon.test')).property('at:canonical')).toMatch(
-			/^at:\/\/did:[^/]+\/computer\.localnetwork\.profile\/self$/
-		);
+		expect(dj.property('at:canonical')).toMatch(/^at:\/\/did:[^/]+\/computer\.localnetwork\.profile\/self$/);
 
 		expect((await request.get('/login')).headers()['x-robots-tag']).toBe('noindex');
 	});
@@ -455,17 +523,18 @@ test.describe('public pages', () => {
 		expect(scope).toContain('include:computer.localnetwork.permissions');
 		// Asked for only when someone first sends a bug report, but the PDS refuses any scope not listed here.
 		expect(scope).toContain('repo:app.userinput.discussion?action=create');
+		expect(scope).toContain('repo:app.bsky.actor.profile?action=update');
 		const did = await (await request.get('/.well-known/did.json')).json();
 		expect(did).toEqual({ '@context': ['https://www.w3.org/ns/did/v1'], id: `did:web:localhost%3A${APP_PORT}` });
 	});
 });
 
 test.describe('signed in', () => {
-	test('makes an account at a host and comes back signed in to follow', async ({ page }, testInfo) => {
-		// A handle of its own for each run and browser: the PDS takes 3 to 18 letters, numbers or hyphens.
-		const handle = `new${testInfo.project.name.slice(0, 6)}${Date.now().toString(36).slice(-5)}`;
-		await page.goto(`/login?next=${encodeURIComponent('/projects/neon-tide#follow')}`);
-		await expect(page.getByText('Sign in with your Atmosphere account to follow Neon Tide.')).toBeVisible();
+	test('makes an account at a host and comes back signed in to follow', async ({ page }) => {
+		// A handle of its own for each run: the PDS takes 3 to 18 letters, numbers or hyphens.
+		const handle = `new${Date.now().toString(36)}`;
+		await page.goto(`/login?next=${encodeURIComponent('/@neon.test#follow')}`);
+		await expect(page.getByText('Sign in with your Atmosphere account to follow @neon.test.')).toBeVisible();
 		await expectAccessible(page);
 		await hydrated(page);
 		await page.getByRole('link', { name: 'Make an account' }).click();
@@ -481,60 +550,14 @@ test.describe('signed in', () => {
 		await page.getByRole('button', { name: 'Sign up' }).click();
 		await page.getByRole('button', { name: 'Authorize' }).click();
 
-		await page.waitForURL((url) => url.port === String(APP_PORT) && url.pathname === '/projects/neon-tide');
+		await page.waitForURL((url) => url.port === String(APP_PORT) && url.pathname === '/@neon.test');
 		await expect(page.getByRole('button', { name: /^Follow/ })).toBeVisible();
 	});
 
-	test('a DJ proposes a change and an admin approves it', async ({ page }, testInfo) => {
-		// Every project runs against the same network, so each proposes a tagline of its own: the same
-		// one again would be no change at all.
-		const tagline = `Disco and boogie for sunny afternoons (${testInfo.project.name})`;
-		await signIn(page, 'neon.test', 'neon-pass', '/dashboard/projects/saffron-social/profile');
-		await expectAccessible(page);
-		await page.locator('#tagline').fill(tagline);
-		await page.getByRole('button', { name: 'Send for review' }).click();
-		await expect(page.getByText('Sent to staff. Nothing needed from you.')).toBeVisible();
-		await expectAccessible(page);
-
-		// A revision that went through isn't offered back as unsent changes. A request page with a draft opens its
-		// editor with the draft in it, a frame after hydrating.
-		const note = `Moved to Fridays (${testInfo.project.name})`;
-		await page.getByRole('button', { name: 'Edit request' }).click();
-		await page.getByLabel('Note to moderators').fill(note);
-		await page.getByRole('button', { name: 'Save and resubmit' }).click();
-		await expect(page.getByText(note, { exact: true })).toBeVisible();
-		await page.reload();
-		await expect(page.locator('html')).toHaveAttribute('data-hydrated', '');
-		await page.evaluate(() => new Promise(requestAnimationFrame));
-		await expect(page.getByText(/Your unsent changes from/)).toHaveCount(0);
-		await expect(page.getByRole('button', { name: 'Edit request' })).toBeVisible();
-		await signOut(page);
-
-		await signIn(page, 'ada.test', 'ada-pass', '/admin/requests');
-		await expectAccessible(page);
-		await page.getByRole('link', { name: /Changes: Saffron Social/ }).click();
-		await expect(page.getByText(tagline)).toBeVisible();
-		await expectAccessible(page);
-		await page.getByRole('radio', { name: 'Approve and publish' }).check();
-		await page.getByRole('button', { name: 'Submit decision' }).click();
-		await expect(page.getByText('Approved and published')).toBeVisible();
-
-		await page.goto('/admin/audit');
-		// The newest entry; earlier projects' approvals read the same. A phone shows entries as cards, a desktop as rows.
-		await expect(
-			page.getByText("Approved @neon.test's change request for Saffron Social").filter({ visible: true }).first()
-		).toBeVisible();
-		await hydrated(page);
-		await page.getByRole('button', { name: 'Verify chain' }).click();
-		await expect(page.getByText(/entries verified/)).toBeVisible();
-		await expectAccessible(page);
-
-		await page.goto('/projects/saffron-social');
-		await expect(page.getByText(tagline)).toBeVisible();
-		await expectAccessible(page);
-	});
-
-	test('staff take a DJ out of Find DJs, they ask to be listed again, and staff list them', async ({ page }) => {
+	test('staff take a DJ out of Find DJs, they ask to be listed again, and staff list them', async ({
+		page,
+		browser
+	}) => {
 		// The seed lists neon.test. Staff's Manage link on their profile goes to the listing, which takes them out.
 		await signIn(page, 'ada.test', 'ada-pass', '/@neon.test');
 		await hydrated(page);
@@ -542,7 +565,7 @@ test.describe('signed in', () => {
 		await expect(page.getByText(/Listed in Find DJs since/)).toBeVisible();
 		await expectAccessible(page);
 		page.once('dialog', (dialog) => dialog.accept());
-		await page.getByRole('button', { name: 'Take out of Find DJs' }).click();
+		await submit(page.getByRole('button', { name: 'Take out of Find DJs' }));
 		await expect(page.getByText('Taken out of Find DJs')).toBeVisible();
 		// The directory drops them once it has read the listing's deletion.
 		await expect(async () => {
@@ -551,14 +574,37 @@ test.describe('signed in', () => {
 		}).toPass({ timeout: 30_000 });
 		await signOut(page);
 
-		await signIn(page, 'neon.test', 'neon-pass', '/dashboard/profile');
-		await expect(page.getByRole('heading', { level: 1, name: 'Your profile' })).toBeVisible();
+		// They edit their profile in place, on its page.
+		await signIn(page, 'neon.test', 'neon-pass', '/@neon.test?edit');
+		await hydrated(page);
+		await expect(page.getByRole('textbox', { name: 'Name (required)' })).toHaveValue('Neon');
 		await expectAccessible(page);
-		await page.getByRole('checkbox', { name: 'Take inquiries' }).check();
-		await page.getByRole('button', { name: 'Save profile' }).click();
-		await expect(page.getByText('Saved. Your profile shows the changes now.')).toBeVisible();
-		await page.getByRole('button', { name: 'Ask to be listed' }).click();
-		await expect(page.getByText('Sent to staff. Nothing needed from you.')).toBeVisible();
+		// The seed takes inquiries already, and Save stays off until something changes.
+		await expect(page.getByRole('checkbox', { name: 'Take inquiries' })).toBeChecked();
+		await page.getByLabel('Bio', { exact: true }).fill('Plays long techno sets in Berlin. Taking bookings again.');
+		await submit(page.getByRole('button', { name: 'Save', exact: true }));
+		await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+		await expect(page).toHaveURL('/@neon.test');
+		await expect(page.getByText('Plays long techno sets in Berlin. Taking bookings again.')).toBeVisible();
+
+		// Without scripts, onboarding's link lands on Find DJs in the editor's side column, and asking is a plain form post.
+		const noScripts = await browser.newContext({
+			javaScriptEnabled: false,
+			baseURL: new URL(page.url()).origin,
+			storageState: await page.context().storageState()
+		});
+
+		const plain = await noScripts.newPage();
+		await plain.goto('/@me?edit#menu');
+		await plain.getByRole('textbox', { name: 'Note to staff (optional)' }).fill('Back for the winter');
+		await plain.getByRole('button', { name: 'Ask to be listed' }).click();
+		await expect(plain.getByText('Sent to staff. Nothing needed from you.')).toBeVisible();
+		await noScripts.close();
+		// With scripts, the bar's menu asks where they stand when it opens.
+		await page.reload();
+		await hydrated(page);
+		await page.getByRole('button', { name: 'More for this page' }).click();
+		await expect(page.getByRole('link', { name: 'See your request' })).toBeVisible();
 		await signOut(page);
 
 		await signIn(page, 'ada.test', 'ada-pass', '/admin/requests?kind=list');
@@ -567,7 +613,7 @@ test.describe('signed in', () => {
 		await expect(page.getByText('Hypnotic techno for the last hours of the night')).toBeVisible();
 		await expectAccessible(page);
 		await page.getByRole('radio', { name: 'Approve and list' }).check();
-		await page.getByRole('button', { name: 'Submit decision' }).click();
+		await submit(page.getByRole('button', { name: 'Submit decision' }));
 		await expect(page.getByText('Approved and listed in Find DJs')).toBeVisible();
 
 		await page.goto('/djs?q=neon');
@@ -589,23 +635,31 @@ test.describe('signed in', () => {
 		await expect(page.getByRole('link', { name: 'Neon', exact: true })).toHaveAttribute('href', '/@neon.test');
 	});
 
-	test("a project's manager goes from its public page to its dashboard, and others can't", async ({
-		page,
-		expectRefusals
-	}) => {
-		// The dashboard and the staff console turn the second account away.
+	test("a DJ's profile opens in edit mode for them, and for nobody else", async ({ page, expectRefusals }) => {
+		// The staff console turns the second account away.
 		expectRefusals(403);
-		await signIn(page, 'neon.test', 'neon-pass', '/projects/neon-tide');
-		await page.getByRole('link', { name: 'Manage', exact: true }).click();
-		await expect(page).toHaveURL('/dashboard/projects/neon-tide');
-		await expect(page.getByRole('heading', { level: 1, name: 'Neon Tide' })).toBeVisible();
-		await expectAccessible(page);
+		await signIn(page, 'neon.test', 'neon-pass', '/@neon.test');
+		await hydrated(page);
+		await page.getByRole('link', { name: 'Edit', exact: true }).click();
+		await expect(page).toHaveURL('/@neon.test?edit');
+		await expect(page.getByRole('textbox', { name: 'Name (required)' })).toBeVisible();
+		// The old editor's address opens it too.
+		await page.goto('/dashboard/profile');
+		await expect(page).toHaveURL('/@neon.test?edit');
+		// A link inside the app to `/@me` keeps the field it points at, as onboarding's steps do.
+		await hydrated(page);
+		await page.evaluate(() => {
+			const link = Object.assign(document.createElement('a'), { href: '/@me?edit#bio' });
+			document.body.append(link);
+			link.click();
+		});
+		await expect(page).toHaveURL('/@neon.test?edit#bio');
+
 		await signOut(page);
 
-		await signIn(page, 'pat.test', 'pat-pass', '/projects/neon-tide');
+		await signIn(page, 'pat.test', 'pat-pass', '/@neon.test');
 		await expect(page.getByRole('link', { name: 'Manage', exact: true })).toHaveCount(0);
-		await page.goto('/dashboard/projects/neon-tide');
-		await expect(page.getByText("Only this project's managers can manage it")).toBeVisible();
+		await expect(page.getByRole('region', { name: 'Edit this page' })).toHaveCount(0);
 		// The staff console turns non-staff away before any of its pages load.
 		const admin = await page.goto('/admin/requests');
 		expect(admin?.status()).toBe(403);
@@ -707,7 +761,7 @@ test.describe('signed in', () => {
 		await signIn(page, 'ada.test', 'ada-pass', '/admin/verifications?subject=neon.test');
 		await expect(page.getByLabel('Handle or DID')).toHaveValue('neon.test');
 		await expectAccessible(page);
-		await page.getByRole('button', { name: 'Verify', exact: true }).click();
+		await submit(page.getByRole('button', { name: 'Verify', exact: true }));
 		await expect(page.getByText('Verified @neon.test as “Neon”')).toBeVisible();
 		const row = entry(page, '@neon.test');
 		await expect(row.getByText('Verified', { exact: true })).toBeVisible();
@@ -716,7 +770,7 @@ test.describe('signed in', () => {
 		await page.goto('/admin/verifications');
 		page.once('dialog', (dialog) => dialog.accept());
 		await hydrated(page);
-		await row.getByRole('button', { name: 'Remove' }).click();
+		await submit(row.getByRole('button', { name: 'Remove' }));
 		await expect(page.getByText('Verification removed')).toBeVisible();
 		await expect(row).toHaveCount(0);
 	});
@@ -775,9 +829,16 @@ test.describe('signed in', () => {
 		await expect(page.getByText('Access removed.')).toBeVisible();
 	});
 
-	test('a fan follows a DJ and sees their shows under Following', async ({ page }) => {
-		await signIn(page, 'milo.test', 'milo-pass', '/@kestrel.test');
-		await page.getByRole('button', { name: /^Follow \d/ }).click();
+	test('a fan follows a DJ from their profile and sees their shows under Following', async ({ page }) => {
+		await page.goto('/@neon.test');
+		await expect(page.getByRole('link', { name: /^Follow \d/ })).toHaveAttribute(
+			'href',
+			'/login?next=%2F%40neon.test%23follow'
+		);
+
+		// milo.test and pat.test follow neon.test from the seed data, so this is someone who doesn't yet.
+		await signIn(page, 'kestrel.test', 'kestrel-pass', '/@neon.test');
+		await submit(page.getByRole('button', { name: /^Follow \d/ }));
 		await expect(page.getByRole('button', { name: /^Following \d/ })).toHaveAttribute('aria-pressed', 'true');
 		await expectAccessible(page);
 
@@ -786,52 +847,29 @@ test.describe('signed in', () => {
 		await expectAccessible(page);
 
 		// Each browser runs against the same network, so the fan unfollows again.
-		await page.goto('/@kestrel.test');
+		await page.goto('/@neon.test');
 		await hydrated(page);
-		await page.getByRole('button', { name: /^Following \d/ }).click();
+		await submit(page.getByRole('button', { name: /^Following \d/ }));
 		await expect(page.getByRole('button', { name: /^Follow \d/ })).toHaveAttribute('aria-pressed', 'false');
 	});
 
-	test('a fan follows a person from their profile, apart from the projects they play in', async ({ page }) => {
-		await page.goto('/@neon.test');
-		await expect(page.getByRole('link', { name: /^Follow \d/ })).toHaveAttribute(
-			'href',
-			'/login?next=%2F%40neon.test%23follow'
-		);
-
-		await signIn(page, 'milo.test', 'milo-pass', '/@neon.test');
-		await page.getByRole('button', { name: /^Follow \d/ }).click();
-		await expect(page.getByRole('button', { name: /^Following \d/ })).toHaveAttribute('aria-pressed', 'true');
-		await expectAccessible(page);
-
-		// Following neon.test isn't following Saffron Social, which they manage.
-		await page.goto('/projects/saffron-social');
-		await expect(page.getByRole('button', { name: /^Follow \d/ })).toHaveAttribute('aria-pressed', 'false');
-
-		// Each browser runs against the same network, so the fan unfollows again.
-		await page.goto('/@neon.test');
-		await hydrated(page);
-		await page.getByRole('button', { name: /^Following \d/ }).click();
-		await expect(page.getByRole('button', { name: /^Follow \d/ })).toHaveAttribute('aria-pressed', 'false');
-	});
-
-	test('a DJ announces a show, cancels it, and deletes it', async ({ page, expectRefusals }, testInfo) => {
+	test('a DJ announces a show, cancels it, and deletes it', async ({ page, expectRefusals }) => {
 		// The first save has no venue coordinates, which the server refuses.
 		expectRefusals(400);
-		const name = `Basement rave (${testInfo.project.name})`;
+		const name = fresh('Basement rave');
 		const date = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
-		const listed = page.getByRole('listitem').filter({ hasText: name });
+		const listed = page.getByRole('tabpanel', { name: 'Shows' }).getByRole('listitem').filter({ hasText: name });
 
-		/** Their profile's shows once the directory has read the change, with `check` passing on them. */
+		/** Their profile's Shows tab once the directory has read the change, with `check` passing on it. */
 		const onProfile = (check: () => Promise<void>) =>
 			expect(async () => {
-				await page.goto('/@kestrel.test?tab=shows');
+				await page.goto('/@neon.test?tab=shows');
 				// Leaving before its scripts load cuts off their imports, which WebKit throws uncaught.
 				await hydrated(page);
 				await check();
 			}).toPass({ timeout: 30_000 });
 
-		await signIn(page, 'kestrel.test', 'kestrel-pass', '/dashboard/shows/new');
+		await signIn(page, 'neon.test', 'neon-pass', '/dashboard/shows/new');
 		await expectAccessible(page);
 		await page.locator('#name').fill(name);
 		await page.locator('#date').fill(date);
@@ -846,13 +884,10 @@ test.describe('signed in', () => {
 		// The e2e network has no geocoder, so this stands in for picking Berlin from the city search.
 		await page.locator('input[name="latE6"]').evaluate((input: HTMLInputElement) => (input.value = '52520000'));
 		await page.locator('input[name="lngE6"]').evaluate((input: HTMLInputElement) => (input.value = '13405000'));
-		await page.getByRole('button', { name: 'Announce show' }).click();
+		await submit(page.getByRole('button', { name: 'Announce show' }));
 		// Saving stays on the show and says so, with the way to where it's listed.
 		await expect(page.getByRole('status').filter({ hasText: 'Announced.' })).toBeVisible();
-		await expect(page.getByRole('link', { name: "See it on Kestrel's page" })).toHaveAttribute(
-			'href',
-			'/@kestrel.test'
-		);
+		await expect(page.getByRole('link', { name: "See it on Neon's page" })).toHaveAttribute('href', '/@neon.test');
 		await expectAccessible(page);
 		const show = new URL(page.url()).pathname;
 		expect(show).toMatch(/^\/dashboard\/shows\/[^/]+$/);
@@ -860,16 +895,17 @@ test.describe('signed in', () => {
 
 		await page.goto(show);
 		await page.getByLabel('This show is cancelled').check();
-		await page.getByRole('button', { name: 'Save changes' }).click();
+		await submit(page.getByRole('button', { name: 'Save changes' }));
 		await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
 		await onProfile(() => expect(listed).toContainText('Cancelled', { timeout: 2_000 }));
 
 		await page.goto(show);
-		// Deleting asks once more, as a press kit's does, then goes to their profile. Asking needs the page's scripts.
+		// Deleting asks once more, as a press kit's does, then goes to the shows on their profile. Asking needs the
+		// page's scripts.
 		await hydrated(page);
 		await page.getByRole('button', { name: 'Delete…' }).click();
-		await page.getByRole('button', { name: 'Delete show' }).click();
-		await expect(page).toHaveURL('/@kestrel.test#shows');
+		await submit(page.getByRole('button', { name: 'Delete show' }));
+		await expect(page).toHaveURL('/@neon.test#shows');
 		await hydrated(page);
 		await onProfile(() => expect(listed).toHaveCount(0, { timeout: 2_000 }));
 	});
@@ -895,9 +931,10 @@ test.describe('signed in', () => {
 	});
 
 	test('a promoter sends a booking inquiry', async ({ page }) => {
-		await signIn(page, 'pat.test', 'pat-pass', '/@kestrel.test');
+		await signIn(page, 'pat.test', 'pat-pass', '/@neon.test');
 		await page.getByRole('link', { name: 'Send inquiry' }).click();
-		await expect(page.getByRole('heading', { level: 1, name: 'Inquire with Kestrel', exact: true })).toBeVisible();
+		await expect(page).toHaveURL(/\/dashboard\/bookings\/new\?performer=at%3A%2F%2Fdid%3A/);
+		await expect(page.getByRole('heading', { level: 1, name: 'Inquire with Neon' })).toBeVisible();
 		await expectAccessible(page);
 		await page.locator('#title').fill('Basement Sessions');
 		await page.locator('#date').fill('2026-12-12');
@@ -912,7 +949,7 @@ test.describe('signed in', () => {
 		await signOut(page);
 
 		// Once it's confirmed, the DJ can announce it, starting from the inquiry's details.
-		await signIn(page, 'kestrel.test', 'kestrel-pass', thread);
+		await signIn(page, 'neon.test', 'neon-pass', thread);
 		await expect(page.getByRole('link', { name: 'Announce this show' })).toHaveCount(0);
 		// Confirming settles the booking, so it asks once more before it goes.
 		await page.getByRole('button', { name: 'Confirm booking' }).click();
@@ -940,12 +977,10 @@ test.describe('bug reports', () => {
 		expect(github.searchParams.get('steps')).toContain('/match');
 	});
 
-	test('signed in, someone approves posting once and reports a bug from their own account', async ({
-		page
-	}, testInfo) => {
-		// An account of its own for each run and browser: an approval stays with the account across sign-ins, and each
-		// browser runs against the same network.
-		const name = `bug${testInfo.project.name.slice(0, 6)}${Date.now().toString(36).slice(-5)}`;
+	test('signed in, someone approves posting once and reports a bug from their own account', async ({ page }) => {
+		// An account of its own for each run: an approval stays with the account across sign-ins, and each browser runs
+		// against the same network.
+		const name = `bug${Date.now().toString(36)}`;
 		const handle = `${name}.test`;
 		const secret = `${name}-pass`;
 
@@ -989,39 +1024,6 @@ test.describe('bug reports', () => {
 });
 
 test.describe('keeps what people entered', () => {
-	// A 1×1 PNG.
-	const png = Buffer.from(
-		'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
-		'base64'
-	);
-
-	test('a DJ with changes waiting goes back to them and sees the proposed photo', async ({ page }) => {
-		await signIn(page, 'neon.test', 'neon-pass', '/dashboard/projects/neon-tide/profile');
-		await page.locator('#avatar').setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: png });
-		await page.getByRole('button', { name: 'Send for review' }).click();
-		await expect(page.getByText('Sent to staff. Nothing needed from you.')).toBeVisible();
-		const request = new URL(page.url()).pathname;
-
-		await page.goto('/dashboard/projects/neon-tide/profile');
-		await expect(page).toHaveURL(request);
-		await page.waitForLoadState('networkidle');
-		await hydrated(page);
-		await page.getByRole('button', { name: 'Edit request' }).click();
-		const photo = page.locator('form img');
-		await expect(photo).toBeVisible();
-		await expectAccessible(page);
-		expect((await page.request.get((await photo.getAttribute('src'))!)).ok()).toBe(true);
-		await page.getByLabel('Remove the current image').check();
-		await page.getByRole('button', { name: 'Save and resubmit' }).click();
-		// The editor stays open after a revise, now without a photo.
-		await expect(page.getByLabel('Remove the current image')).toHaveCount(0);
-		await expect(photo).toHaveCount(0);
-
-		page.once('dialog', (dialog) => dialog.accept());
-		await page.getByRole('button', { name: 'Withdraw' }).click();
-		await expect(page.getByText('Request withdrawn')).toBeVisible();
-	});
-
 	test('the profile and press kit editors keep what was entered before the page hydrated', async ({ page }) => {
 		await signIn(page, 'neon.test', 'neon-pass');
 
@@ -1030,7 +1032,7 @@ test.describe('keeps what people entered', () => {
 		const modular = page.locator('input[name="formats"][value="modular"]');
 		const fee = page.getByLabel('What this fee covers').first();
 
-		await beforeHydration(page, '/dashboard/projects/neon-tide/profile', async () => {
+		await beforeHydration(page, '/@neon.test?edit', async () => {
 			await tagline.fill('Typed before the script loaded');
 			await bio.fill('A bio typed early');
 			await modular.locator('xpath=..').click();
@@ -1063,31 +1065,6 @@ test.describe('keeps what people entered', () => {
 		await expect(page.locator('input[name="access.anyone"][value="review"]')).toBeChecked();
 	});
 
-	test('a claim can change its relationship and links when revised', async ({ page }) => {
-		await signIn(page, 'pat.test', 'pat-pass', '/dashboard/claim/halflight');
-		await expectAccessible(page);
-		await page.getByLabel("I'm their booking agent").check();
-		await page.locator('#evidence').fill('I book them; see the bio link');
-		await page.locator('#links').fill('https://example.test/bio');
-		await page.getByRole('button', { name: 'Submit claim' }).click();
-		await expect(page.getByText('Sent to staff. Nothing needed from you.')).toBeVisible();
-		await page.waitForLoadState('networkidle');
-
-		await page.getByRole('button', { name: 'Edit request' }).click();
-		await expect(page.locator('#links')).toHaveValue('https://example.test/bio');
-		await page.getByLabel("I'm their manager").check();
-		await page.locator('#links').fill('https://example.test/bio\nhttps://example.test/roster');
-		await page.getByRole('button', { name: 'Save and resubmit' }).click();
-		await expect(page.getByText("Relationship: I'm their manager")).toBeVisible();
-		await expect(page.getByRole('link', { name: 'https://example.test/roster' })).toBeVisible();
-		await expectAccessible(page);
-		await page.waitForLoadState('networkidle');
-
-		page.once('dialog', (dialog) => dialog.accept());
-		await page.getByRole('button', { name: 'Withdraw' }).click();
-		await expect(page.getByText('Request withdrawn')).toBeVisible();
-	});
-
 	test('the planner keeps a show that could not be saved, within the record limits', async ({
 		page,
 		expectRefusals
@@ -1110,21 +1087,19 @@ test.describe('keeps what people entered', () => {
 	});
 
 	test('an inquiry from a planner show starts from its details, and keeps an unsent message', async ({ page }) => {
-		// pat.test saves Kestrel, a listed DJ, and plans a night with them on the lineup.
-		await signIn(page, 'pat.test', 'pat-pass', '/@kestrel.test');
+		await signIn(page, 'pat.test', 'pat-pass');
+		await page.goto('/match?go=1&title=Rooftop%20Rave&date=2026-12-19&lat=52.52&lng=13.405&radius=50&genres=techno');
+		await page.waitForLoadState('networkidle');
 		await hydrated(page);
-		await page.getByRole('button', { name: 'Save' }).click();
-		await expect(page.getByRole('button', { name: 'Saved' })).toBeVisible();
-		await page.goto('/dashboard/planner/shows/new');
-		await hydrated(page);
-		await page.locator('#title').fill('Rooftop Rave');
-		await page.locator('#date').fill('2026-12-19');
-		await page.getByLabel('Add a saved DJ').selectOption({ label: 'Kestrel' });
-		await page.getByRole('button', { name: 'Add', exact: true }).click();
-		await page.getByRole('button', { name: 'Save show' }).click();
+		await page
+			.locator('ol > li')
+			.filter({ has: page.getByRole('link', { name: 'Neon', exact: true }) })
+			.getByLabel('Lineup')
+			.check();
+		await page.getByRole('button', { name: 'Save show to planner' }).click();
 		await expect(page.getByRole('heading', { name: 'Rooftop Rave' })).toBeVisible();
 		await expectAccessible(page);
-		await page.getByRole('link', { name: 'Inquire with Kestrel' }).click();
+		await page.getByRole('link', { name: 'Inquire with Neon', exact: true }).click();
 		await expect(page.locator('#title')).toHaveValue('Rooftop Rave');
 		await expect(page.locator('#date')).toHaveValue('2026-12-19');
 		await expect(page.getByText('in your planner')).toBeVisible();
@@ -1155,12 +1130,6 @@ test.describe('keeps what people entered', () => {
 		await page.goto(inquiry);
 		await hydrated(page);
 		await expect(page.locator('#message')).toHaveValue('');
-
-		// Each browser runs against the same network, so Kestrel comes off the saved list again.
-		await page.goto('/@kestrel.test');
-		await hydrated(page);
-		await page.getByRole('button', { name: 'Saved' }).click();
-		await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeVisible();
 	});
 
 	test('a failed save from the matcher keeps the search and the lineup picks', async ({ page, expectRefusals }) => {

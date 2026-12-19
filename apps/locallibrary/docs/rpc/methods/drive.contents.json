@@ -1,0 +1,12 @@
+{
+  "name": "drive.contents",
+  "kind": "read",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/DriveContentsRequest"
+  },
+  "result": {
+    "$ref": "#/$defs/LibraryPage"
+  }
+}

@@ -140,7 +140,8 @@ fn as_it_came() -> &'static [(usize, Act)] {
 /// the pads on: the pads take the keys they're given there, as they take the digits.
 pub fn clashes(e: &Effective) -> Vec<Clash> {
     let came = as_it_came();
-    let kept = |c: &Clash| c.taker != Act::HotCue && !came.contains(&(c.place, c.owner));
+    let pads = |a: Act| matches!(a, Act::HotCue | Act::DeleteHotCue);
+    let kept = |c: &Clash| !pads(c.taker) && !came.contains(&(c.place, c.owner));
     all_clashes(e).into_iter().filter(kept).collect()
 }
 

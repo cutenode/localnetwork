@@ -1,20 +1,25 @@
 <script lang="ts">
+	import type { PageMeta } from '#lib/meta.ts';
 	import type { MixReport as Report } from '#lib/mix/report.ts';
 	import type { PlayerSource } from '#lib/mix/source.ts';
 	import type { DjSetView, StrongRef } from '#lib/types.ts';
 	import Monogram from '#lib/ui/Monogram.svelte';
+	import { isShareable } from '#lib/bluesky-share.page-only.ts';
 	import LinkedSet from '../LinkedSet.svelte';
+	import ShareOnBluesky from '../ShareOnBluesky.page-only.svelte';
 	import MixReport from './MixReport.svelte';
 
 	/**
 	 * A DJ's mix with its tracklist, under a link back to their profile. `sets` holds the set the mix links, streamed.
+	 * Its page's `meta` gives it Share on Bluesky beside Listen.
 	 */
 	let {
 		by,
 		mix,
 		report,
 		sets,
-		source
+		source,
+		meta
 	}: {
 		/** Whose mix it is. */
 		by: { name: string; href: string; avatarUrl: string | null };
@@ -22,11 +27,16 @@
 		report: Report;
 		sets?: Promise<Map<string, DjSetView> | null>;
 		source?: Promise<PlayerSource | null>;
+		/** The page's metadata, which Share on Bluesky posts. */
+		meta?: PageMeta;
 	} = $props();
 </script>
 
+{#snippet share()}<ShareOnBluesky {meta} />{/snippet}
+
 <div class="container-page flex flex-col gap-6 py-10 sm:py-14">
-	<MixReport {report} title={mix.title} listen={mix.url} {source}>
+	<!-- Only a page it can share gets the actions, so a mix with nothing to play or open has no empty row. -->
+	<MixReport {report} title={mix.title} listen={mix.url} {source} actions={isShareable(meta) ? share : undefined}>
 		{#snippet details()}
 			{#if mix.set && sets}<LinkedSet linked={mix.set} {sets} />{/if}
 		{/snippet}

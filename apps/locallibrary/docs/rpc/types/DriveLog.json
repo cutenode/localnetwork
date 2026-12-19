@@ -1,0 +1,74 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "first_seen": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "bytes_written": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "description": "Bytes written to it by sync, push and repair.",
+      "default": 0
+    },
+    "writes": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0,
+      "description": "Operations that wrote to it.",
+      "default": 0
+    },
+    "clean_ejects": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0,
+      "default": 0
+    },
+    "last_scrub": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CheckEntry"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "last_fs_check": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CheckEntry"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "problems": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/FleetProblem"
+      },
+      "description": "Newest last, at most 50 (the oldest are dropped)."
+    },
+    "retired": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "No longer in use: hidden from listings, refused as a sync target."
+    }
+  },
+  "required": [
+    "bytes_written",
+    "writes",
+    "clean_ejects"
+  ],
+  "description": "A drive's logbook, kept in the vault's registry."
+}

@@ -1,10 +1,11 @@
 import { describe, expect, it, test } from 'internal.test';
-import { publish } from '../../../../lib/query-testing';
-import { deliver } from '../../../../lib/record-testing';
+import { deliver, partyListing, ROOT } from '../../../../lib/record-testing';
 
 const QUERY = 'computer.localnetwork.directory.getRecords';
 
 const DJ_PROFILE = 'computer.localnetwork.dj.profile';
+
+const LISTING = 'computer.localnetwork.listing';
 
 /** Accounts on did:plc, each in one test, since the store lasts the whole file. */
 const INDEXED_DID = 'did:plc:abcdefghijklmnopqrstuvwx';
@@ -18,18 +19,18 @@ const WEB_DID = 'did:web:dj.example.com';
 describe(QUERY, () => {
 	it('should answer with records of any collection in the order asked for, once each, without unknown ones', async () => {
 		// Arrange
-		const project = await publish('3lbx2kq7aaa2c', { name: 'Neon Tide' });
+		const party = (await deliver(LISTING, ROOT, '3lbx2kq7aaa2c', partyListing('Neon Tide'))).uri;
 		const stats = await djStats('did:plc:dj', '2026-10-01T00:00:00.000Z');
 		const missing = 'at://did:plc:dj/computer.localnetwork.dj.set/3lbx2kq7zzz2c';
 
 		// Act
-		const response = await test.query(QUERY, { uris: [stats, missing, project, stats] });
+		const response = await test.query(QUERY, { uris: [stats, missing, party, stats] });
 
 		// Assert
 		expect(response.body).toMatchObject({
 			records: [
 				{ uri: stats, value: { generatedAt: '2026-10-01T00:00:00.000Z' } },
-				{ uri: project, value: { profile: { name: 'Neon Tide' } } }
+				{ uri: party, value: { name: 'Neon Tide' } }
 			]
 		});
 	});
@@ -80,6 +81,24 @@ describe(QUERY, () => {
 		]);
 	});
 
+	it("should read a plyr.fm track from the DJ's PDS, which nothing indexes", async () => {
+		// Arrange
+		const uri = `at://${PLC_DID}/fm.plyr.track/3n4i32tb53722`;
+		const value = { title: 'Tidal Hours', audioUrl: 'https://audio.plyr.fm/audio/1f1884e652557ce1.mp3' };
+		test.mock('happyview.http', {
+			get: [ok(didDocument(PLC_DID, 'https://pds.example.com')), ok({ uri, cid: 'bafyreiplyr', value })]
+		});
+
+		// Act
+		const response = await test.query(QUERY, { uris: [uri] });
+
+		// Assert
+		expect(response.body).toEqual({ records: [{ uri, cid: 'bafyreiplyr', value }] });
+		expect(urls()[1]).toBe(
+			`https://pds.example.com/xrpc/com.atproto.repo.getRecord?repo=${encodeURIComponent(PLC_DID)}&collection=fm.plyr.track&rkey=3n4i32tb53722`
+		);
+	});
+
 	it('should leave out a record neither has and an account with no readable PDS', async () => {
 		// Arrange
 		test.mock('happyview.http', {
@@ -113,7 +132,7 @@ describe(QUERY, () => {
 		const response = await test.query(QUERY, {
 			uris: [
 				`at://${PLC_DID}/computer.localnetwork.dj.set/3lbx2kq7aaa2c`,
-				`at://${PLC_DID}/computer.localnetwork.project/3lbx2kq7aaa2c`,
+				`at://${PLC_DID}/computer.localnetwork.listing/3lbx2kq7aaa2c`,
 				`at://${PLC_DID}/app.bsky.actor.profile/self`
 			]
 		});

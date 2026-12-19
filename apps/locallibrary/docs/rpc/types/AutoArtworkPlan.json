@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "properties": {
+    "found": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/AutoArtworkItem"
+      }
+    },
+    "not_found": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TrackRef"
+      }
+    }
+  },
+  "required": [
+    "found",
+    "not_found"
+  ]
+}

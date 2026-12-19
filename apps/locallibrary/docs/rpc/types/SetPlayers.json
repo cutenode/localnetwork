@@ -1,0 +1,29 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "models": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Model names (`CDJ-3000X`, `cdj-2000nxs2`...); stored as the table spells them."
+    },
+    "export": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The export (name or id) they're for; without one, every export without models of its own.",
+      "default": null
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "models"
+  ]
+}

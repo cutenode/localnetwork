@@ -1,0 +1,77 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "root": {
+      "type": "string"
+    },
+    "upgrades": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Upgrade"
+      }
+    },
+    "not_upgraded": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/NotUpgraded"
+      }
+    },
+    "unmatched": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Lossy tracks with no lossless file of their recording in the folders."
+    },
+    "removed": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Lossy files deleted (with `remove_old`), as keys."
+    },
+    "copy_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "needed_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "description": "Space for the copies, the undo copy and the new databases."
+    },
+    "free_space": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0
+    },
+    "fits": {
+      "type": "boolean"
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "drive",
+    "root",
+    "upgrades",
+    "not_upgraded",
+    "unmatched",
+    "removed",
+    "copy_bytes",
+    "needed_bytes",
+    "free_space",
+    "fits",
+    "warnings"
+  ]
+}

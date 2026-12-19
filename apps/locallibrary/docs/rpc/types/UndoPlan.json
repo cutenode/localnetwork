@@ -1,0 +1,73 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "root": {
+      "type": "string"
+    },
+    "undo_copy": {
+      "$ref": "#/$defs/UndoCopyInfo"
+    },
+    "later": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/UndoCopyInfo"
+      },
+      "description": "Going back to before a change: the drive's changes since it, newest first, taken back too."
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/FileChange"
+      },
+      "description": "The files that change."
+    },
+    "diff": {
+      "$ref": "#/$defs/PlaylistDiff",
+      "description": "How the playlists and tracks change, from the drive as it is to the drive put back."
+    },
+    "history_lists": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "History lists on the drive that the undo copy doesn't have: putting it back drops them."
+    },
+    "journal": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/JournalEntry"
+      },
+      "description": "Recorded edits taken off the journal: `edits replay` won't make them again."
+    },
+    "audio_without_undo_copy": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Tracks that come back without the audio their change left out of its undo copy, which\nrekordbox's next export puts back."
+    },
+    "missing_audio": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Tracks the undo copy lists whose audio is neither on the drive nor in the undo copy: putting it\nback is refused unless forced."
+    }
+  },
+  "required": [
+    "drive",
+    "root",
+    "undo_copy",
+    "later",
+    "files",
+    "diff",
+    "history_lists",
+    "journal",
+    "audio_without_undo_copy",
+    "missing_audio"
+  ],
+  "description": "What putting an undo copy back would change."
+}

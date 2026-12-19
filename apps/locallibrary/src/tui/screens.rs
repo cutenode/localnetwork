@@ -48,6 +48,9 @@ pub(super) fn fixture() -> Fixture {
 
 /// The fixture drive at `root` and its vault (`vault` in `dir`), shown in the player.
 pub(super) fn shown(dir: tempfile::TempDir, root: PathBuf) -> Fixture {
+    // No analyzer's keys and BPMs: once another job has loaded the plugins, the library would read
+    // them, and whether that lands before the sets do would change the Key column's width.
+    locallibrary::testing::roles_on_this_thread(Some(Default::default()));
     let lib = Device::open_export(&root).unwrap().library().unwrap();
     let vault_root = dir.path().join("vault");
     let vault = Vault::open(&vault_root).unwrap();
@@ -203,7 +206,7 @@ fn drives() {
     });
     app.modal = Some(Modal::Report(super::drives::Report {
         title: "Check · DEMO".into(),
-        lines: super::drives::check_lines(&report),
+        lines: super::drives::check_lines(&report, &[]),
         scroll: 0,
     }));
     check(&mut app, "a check", &["Check · DEMO", "1 untitled", "fix it from the commands (:)", "esc close"], &[]);
@@ -223,9 +226,11 @@ fn snapshots() {
         &["▸ Snapshots", "Library", "Demo", &short[..8], "f5 refresh", "enter bring back"],
         &["after Friday's export"],
     );
-    // Enter: a playlist from the selected snapshot, onto the drive open in the library.
+    // Enter: the playlists the selected snapshot holds, to bring one back onto the drive open in
+    // the library. The demo export has none.
     key(&mut app, KeyCode::Enter);
-    check(&mut app, "bringing back from a snapshot", &[&format!("Bring back from {} the playlist", &short[..8])], &[]);
+    settle(&mut app);
+    check(&mut app, "bringing back from a snapshot", &[&format!("nothing to bring back from {}", &short[..8])], &[]);
 }
 
 #[test]
@@ -313,11 +318,19 @@ fn undo_replay_and_restore() {
     );
     app.replay_offer = None;
 
+    // A snapshot holding Friday, to bring it back from.
+    let lib = Device::open_export(&root).unwrap().library().unwrap();
+    let paths: Vec<String> = lib.tracks.iter().map(|t| t.file_path.clone()).collect();
+    let drive = root.display().to_string();
+    let edits = super::edits::create("Friday", false, &paths);
+    api::edit_apply(&api::EditRequest { drive: drive.clone(), edits, options: EditOptions::default() }, &Ctx::silent())
+        .unwrap();
+    let vault = Vault::open(&app.vault_root).unwrap();
+    api::pull(&vault, &PullRequest { drive, ..Default::default() }, &Ctx::silent()).unwrap();
     app.perform(super::keymap::Act::RestorePlaylist, None);
-    check(&mut app, "naming the playlist to bring back", &["Bring back the playlist or folder:"], &[]);
-    for c in "Friday\n".chars() {
-        key(&mut app, if c == '\n' { KeyCode::Enter } else { KeyCode::Char(c) });
-    }
+    settle(&mut app);
+    check(&mut app, "what the snapshots hold, to bring back", &["Bring back from Demo", "Friday"], &[]);
+    key(&mut app, KeyCode::Enter);
     settle(&mut app);
     check(
         &mut app,

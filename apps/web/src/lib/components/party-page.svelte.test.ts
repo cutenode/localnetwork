@@ -3,8 +3,11 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { capabilitiesFor } from '#lib/capabilities.ts';
 import { EVENT_STATUS } from '#lib/shows.ts';
+import { PAGE_META } from '#lib/testing/page-meta.ts';
+import { sharedPost, shareLink } from '#lib/testing/share.ts';
 import PartyPage from './PartyPage.svelte';
 import { readFields, writeFields } from './edit/fields.ts';
+import { ADDRESS } from '#lib/places.ts';
 
 // The editor's code, loaded with this file. Edit mode loads it with `import()` once the editor opens, which in a test is
 // inside the test's time limit, and a busy run's first cold load of it outlasted that.
@@ -14,7 +17,7 @@ const party = {
 	basics: {
 		name: 'Night Shift',
 		bio: 'Techno on Thursdays.',
-		location: { city: 'Berlin', country: 'DE' },
+		location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' },
 		links: [{ kind: 'website', url: 'https://nightshift.example' }]
 	},
 	avatarUrl: '/media/did:plc:root/bafkreiavatar'
@@ -38,6 +41,8 @@ const host = {
 	geocoder: false,
 	version: 'bafyreiopened'
 };
+
+const meta = { ...PAGE_META, title: 'Night Shift', url: 'https://localnetwork.test/party/3lzparty/night-shift' };
 
 const bar = () => page.getByRole('region', { name: 'Edit this page' });
 
@@ -134,6 +139,26 @@ describe('PartyPage', () => {
 		expect(listed.elements()).toHaveLength(1);
 	});
 
+	it('lists its events in edit mode with no slot for someone who may not add one, a venue before its date is set', async () => {
+		const events = [
+			{
+				href: '/party/3lzparty/3mspring/spring',
+				name: 'Spring',
+				status: EVENT_STATUS.scheduled,
+				venue: 'Tresor',
+				draft: true,
+				private: false,
+				neverConfirmed: false
+			}
+		];
+
+		await render(PartyPage, { props: { ...host, party, people, events, status: 'listed', editing: true } });
+
+		const listed = page.getByRole('region', { name: 'Upcoming events' }).getByRole('listitem');
+		await expect.element(listed).toMatchTextContent(/Spring\s*Draft\s*Tresor/);
+		expect(page.getByRole('link', { name: /^Add an event/ }).elements()).toHaveLength(0);
+	});
+
 	it('turns each part into its field in edit mode, with a slot that adds an event', async () => {
 		await render(PartyPage, {
 			...host,
@@ -185,6 +210,24 @@ describe('PartyPage', () => {
 		await expect.element(bar()).toMatchTextContent(/Needs a name/);
 		await expect.element(page.getByRole('button', { name: 'Publish' })).toBeInTheDocument();
 		expect(page.getByRole('checkbox', { name: 'Remove' }).elements()).toHaveLength(0);
+	});
+
+	it('shares a published party on Bluesky, but not a draft or while editing', async () => {
+		const screen = await render(PartyPage, { party, people, status: 'listed', version: 'bafyreiopened', meta });
+
+		await expect.element(shareLink()).toBeVisible();
+		expect(sharedPost()).toBe(`Night Shift\n${meta.url}`);
+		await screen.unmount();
+
+		const draft = await render(PartyPage, { ...host, party, status: 'draft', meta: { ...meta, noindex: true } });
+
+		await expect.element(page.getByRole('heading', { level: 1, name: 'Night Shift' })).toBeVisible();
+		expect(shareLink().elements()).toHaveLength(0);
+		await draft.unmount();
+		await render(PartyPage, { ...host, party, people, status: 'listed', editing: true, meta });
+
+		await expect.element(page.getByRole('textbox', { name: 'Name (required)' })).toHaveValue('Night Shift');
+		expect(shareLink().elements()).toHaveLength(0);
 	});
 
 	it('hides the draft notice while viewing as a visitor', async () => {

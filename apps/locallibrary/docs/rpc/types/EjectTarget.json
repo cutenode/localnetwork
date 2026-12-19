@@ -1,0 +1,32 @@
+{
+  "type": "object",
+  "properties": {
+    "drive": {
+      "type": "string"
+    },
+    "root": {
+      "type": "string"
+    },
+    "also_unmounts": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The other volumes mounted from its disk: ejecting unmounts them too."
+    },
+    "commands": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The commands that eject it."
+    }
+  },
+  "required": [
+    "drive",
+    "root",
+    "also_unmounts",
+    "commands"
+  ],
+  "description": "A drive ejecting would unmount and power off."
+}

@@ -1,0 +1,21 @@
+{
+  "name": "settings.import.plan",
+  "kind": "plan",
+  "pair": "settings.import.apply",
+  "operation": "settings.import",
+  "long_running": false,
+  "destructive": true,
+  "params": {
+    "$ref": "#/$defs/ImportSettings"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/ImportSettingsPlan"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

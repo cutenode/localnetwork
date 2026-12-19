@@ -1,0 +1,40 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "type": "string",
+      "description": "One of the plugin's exporters, by format."
+    },
+    "drive": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The drive, by id or name: a drive exporter's library, else whose tracks to give it."
+    },
+    "set": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "A set exporter's set."
+    },
+    "mix": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "A mix exporter's mix."
+    },
+    "options": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "As the exporter's `options` schema says."
+    }
+  },
+  "required": [
+    "format"
+  ],
+  "description": "`export`'s params: what its exporter writes out (a drive's export, a set or a mix, as\n`export/write`'s source names them) and its options. Where to is the user's to pick."
+}

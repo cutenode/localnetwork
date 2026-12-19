@@ -1,0 +1,28 @@
+{
+  "type": "object",
+  "properties": {
+    "track": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "plugins": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/FieldValue"
+          }
+        }
+      },
+      "description": "Each analyzer's fields, by plugin id, then analyzer."
+    }
+  },
+  "required": [
+    "track",
+    "plugins"
+  ],
+  "description": "One track's fields in [`PluginFields`]."
+}

@@ -4,12 +4,15 @@
 	import { roleLabel } from '#lib/capabilities.ts';
 	import type { EventSummary } from '#lib/events.ts';
 	import { accountLabel, asShowDate, nightLabel, placeLabel, profileHref } from '#lib/format.ts';
+	import type { PageMeta } from '#lib/meta.ts';
+	import { placeValues } from '#lib/places.ts';
 	import { EVENT_STATUS, showHours } from '#lib/shows.ts';
 	import { LINK_KINDS, labelFor } from '#lib/taxonomy/options.ts';
 	import type { AccountView, BasicsSection } from '#lib/types.ts';
 	import { webHref } from '#lib/web-url.ts';
 	import Avatar from './Avatar.svelte';
 	import PlacePicker from './PlacePicker.svelte';
+	import ShareOnBluesky from './ShareOnBluesky.page-only.svelte';
 	import AddSlot from './edit/AddSlot.svelte';
 	import EditMode from './edit/EditMode.svelte';
 	import InlineText from './edit/InlineText.svelte';
@@ -20,7 +23,8 @@
 	 * A party's page, built in place: its name, picture, bio, area, links and the people who run it, and in edit mode the
 	 * same layout with each part as its field. A party being started has no `party` yet and draws every field empty.
 	 * Its upcoming events are listed, its drafts, private ones and ones never confirmed marked for its people, and in edit
-	 * mode those who can add one get a slot that goes to where it's made (`newEventHref`).
+	 * mode those who can add one get a slot that goes to where it's made (`newEventHref`). Outside edit mode, a published
+	 * party's `meta` gives it Share on Bluesky.
 	 */
 	let {
 		party = null,
@@ -28,21 +32,25 @@
 		newEventHref = null,
 		people = [],
 		geocoder = true,
+		meta,
 		...edit
 	}: Omit<ComponentProps<typeof EditMode>, 'children' | 'name' | 'labels' | 'missing'> & {
-		party?: { basics: Omit<BasicsSection, 'avatar'>; avatarUrl: string | null } | null;
+		/** A party, with its city's point when it has one. */
+		party?: { basics: Omit<BasicsSection, 'avatar'>; avatarUrl: string | null; point?: { latE6: number; lngE6: number } | null } | null;
 		events?: EventSummary[];
 		newEventHref?: string | null;
 		/** Its hosts and cohosts who show to everyone. */
 		people?: (AccountView & { role: string })[];
 		geocoder?: boolean;
+		/** The page's metadata, which Share on Bluesky posts; a party being started has none. */
+		meta?: PageMeta;
 	} = $props();
 
 	const basics = $derived(party?.basics);
 
 	const name = $derived(basics?.name ?? 'New party');
 
-	const place = $derived(basics?.location && placeLabel({ location: basics.location }));
+	const place = $derived(placeLabel(basics?.location));
 
 	const labels = { name: 'Name', bio: 'Bio', city: 'City', region: 'Region', country: 'Country' };
 </script>
@@ -90,6 +98,7 @@
 					</h1>
 					{#if place && !view.editing}<p class="inline-flex items-center gap-1.5 text-small text-muted"><MapPin class="size-4" />{place}</p>{/if}
 				</div>
+				{#if !view.editing}<ShareOnBluesky {meta} class="self-start sm:self-auto" />{/if}
 			</div>
 		</div>
 
@@ -106,7 +115,7 @@
 					{/if}
 					<section aria-labelledby="area" class="card flex flex-col gap-3 p-5">
 						<h2 id="area" class="section-title">Area</h2>
-						<PlacePicker values={basics?.location} {geocoder} required={false} missing="Pick a city from the search so people nearby find it." />
+						<PlacePicker values={{ ...placeValues(basics?.location), ...party?.point }} {geocoder} required={false} missing="Pick a city from the search so people nearby find it." />
 					</section>
 					<section aria-labelledby="links" class="card flex flex-col gap-3 p-5">
 						<h2 id="links" class="section-title">Links</h2>
