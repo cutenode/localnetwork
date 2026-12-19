@@ -2,11 +2,14 @@
 //! `atmosphere/put_record`), of the record types its `atmosphere:write:<nsid>` capabilities name.
 //! Before the user is asked anything, the record is checked against its Lexicon (locallibrary's
 //! own for the types it knows, else the one the manifest ships), its key and the version it
-//! replaces are checked, and the session must be allowed to write the type. Then the front end
-//! shows the user the record and asks (see [`super::AskAccess::write_record`]), one at a time, and
-//! it's written with the session (`atmosphere::repo`) only once they confirm; nobody to
-//! ask, it isn't. A record is replaced only where the plugin names the version it replaces. The
-//! plugin never sees the session, and its errors say how to sign in again allowing the type.
+//! replaces are checked, publishing must be on ([`crate::publish::available`]), and the session
+//! must be allowed to write the type. Then the front end shows the user the record and asks (see
+//! [`super::AskAccess::write_record`]), one at a time, and it's written with the session
+//! (`atmosphere::repo`) only once they confirm; nobody to ask, it isn't. A record is replaced only where the plugin names the version it replaces. The
+//! plugin never sees the session, and its errors say how to sign in again allowing the type, or
+//! that publishing isn't open yet when only publishing would allow it.
+//! A plugin that writes records may also upload a file it may send for one to link to
+//! (`atmosphere/upload_blob`, a set's recording, say).
 
 #[cfg(feature = "account")]
 use std::sync::Mutex;
@@ -18,7 +21,7 @@ use jacquard_common::types::cid::Cid;
 #[cfg(feature = "account")]
 use jacquard_common::types::recordkey::Rkey;
 #[cfg(feature = "account")]
-use loclib_plugin::{Capability, ErrorData, Manifest, PutRecord, RpcError, StrongRef, params};
+use loclib_plugin::{Capability, ErrorData, Manifest, PutRecord, RpcError, StrongRef, UploadBlob, params};
 use serde_json::Value;
 
 #[cfg(feature = "account")]
@@ -31,6 +34,8 @@ use crate::api::RpcFailure;
 use crate::atmosphere::{self, lexicon, repo};
 #[cfg(feature = "account")]
 use crate::error::Reason;
+#[cfg(feature = "account")]
+use crate::progress::{CancelToken, Ctx, Event, Phase};
 #[cfg(feature = "account")]
 use crate::store::Store;
 #[cfg(feature = "account")]
@@ -117,12 +122,14 @@ impl Plugin {
         lexicon::validate_with(&self.manifest.lexicons, c, &req.record).map_err(failed)?;
         let root = live.store.as_ref().map(Store::root).ok_or_else(|| failed(atmosphere::not_signed_in()))?;
         let info = atmosphere::status(root).map_err(failed)?.ok_or_else(|| failed(atmosphere::not_signed_in()))?;
+        // A plugin's record is published like locallibrary's own, so it waits on the same flag.
+        crate::publish::available(root).map_err(failed)?;
         let may = match req.rkey {
             Some(_) => atmosphere::missing_scope(&info, c).is_none(),
             None => atmosphere::may_create(&info, c),
         };
         if !may {
-            return Err(failed(repo::scope_error(&info, c)));
+            return Err(failed(scope_refused(&info, c)));
         }
         let write = RecordWrite {
             plugin: self.manifest.name.clone(),
@@ -150,6 +157,81 @@ impl Plugin {
         };
         let written = written.map_err(failed)?;
         Ok(serde_json::to_value(StrongRef { uri: written.uri, cid: written.cid }).expect("an answer is JSON"))
+    }
+
+    /// Answers `atmosphere/upload_blob` (`asked`, an [`UploadBlob`]) with the blob as the data
+    /// server answered it, the bytes sent reported as the hook call's progress; cancelled through
+    /// `cancel`. Only a plugin that writes records may upload: a file nothing links to shows
+    /// nowhere, so only a record the user confirms makes it public. The file is one the call may
+    /// send, as `net/fetch`'s `body_blob` is (see [`super::blobs::Scratches::open`]). An error about
+    /// the account names the first record type the plugin writes (`fields.collection`), so passed
+    /// on it says how to sign in again.
+    pub(crate) fn upload_blob(&self, live: &Live, asked: Value, cancel: &CancelToken) -> Result<Value, RpcError> {
+        let req: UploadBlob = params(asked)?;
+        let writes = self.manifest.capabilities.iter().find_map(|c| match c {
+            Capability::AtmosphereWrite(c) => Some(c.as_str()),
+            _ => None,
+        });
+        let Some(c) = writes else {
+            let id = &self.manifest.id;
+            let e = format!(
+                "uploading a file to the Atmosphere account needs an atmosphere:write: capability, which the {id} \
+                 plugin doesn't have"
+            );
+            return Err(RpcError::failed("denied", e));
+        };
+        let (_, under) = live
+            .scratches
+            .open(&req.path)
+            .map_err(|e| RpcError::invalid_params(format!("{}: {e}", req.path.display())))?;
+        let roots = known_roots(live.store.as_ref(), &self.given());
+        let failed = |e: Error| for_plugin(RpcFailure::from(e.with("collection", c)), &roots);
+        let root = live.store.as_ref().map(Store::root).ok_or_else(|| failed(atmosphere::not_signed_in()))?;
+        let info = atmosphere::status(root).map_err(failed)?.ok_or_else(|| failed(atmosphere::not_signed_in()))?;
+        crate::publish::available(root).map_err(failed)?;
+        if !atmosphere::may_upload(&info, &req.mime) {
+            return Err(failed(scope_refused(&info, c)));
+        }
+        let sent = |e: &Event| {
+            if let Event::Bytes { phase: Phase::Upload, bytes } = e {
+                under.sent(*bytes);
+            }
+        };
+        repo::upload_blob(root, &info.did, &req.path, &req.mime, &Ctx::new(&sent, cancel.clone())).map_err(failed)
+    }
+}
+
+/// [`repo::scope_error`] for a session that may not write `c`, unless allowing it takes publishing
+/// while publishing isn't open yet ([`atmosphere::publishing`]): then that, since signing in again
+/// can't get it.
+#[cfg(feature = "account")]
+fn scope_refused(info: &atmosphere::AccountInfo, c: &str) -> Error {
+    match repo::asks_publishing(c).then(|| atmosphere::publishing::availability().why_not()).flatten() {
+        Some(why) => Error::Account(why.into()),
+        None => repo::scope_error(info, c),
+    }
+}
+
+/// Refuses running `manifest`'s plugin for real when it writes a record type that takes publishing
+/// and nobody is signed in, or the session may not write it ([`scope_refused`]): before it does any
+/// work (encoding a set's recording, say), not at its upload.
+#[cfg(feature = "account")]
+pub(super) fn may_write_all(manifest: &Manifest, store: &Store) -> crate::Result<()> {
+    let publishing: Vec<&str> = manifest
+        .capabilities
+        .iter()
+        .filter_map(|c| match c {
+            Capability::AtmosphereWrite(c) if repo::asks_publishing(c) => Some(c.as_str()),
+            _ => None,
+        })
+        .collect();
+    if publishing.is_empty() {
+        return Ok(());
+    }
+    let info = atmosphere::status(store.root())?.ok_or_else(atmosphere::not_signed_in)?;
+    match publishing.into_iter().find(|c| atmosphere::missing_scope(&info, c).is_some()) {
+        Some(c) => Err(scope_refused(&info, c)),
+        None => Ok(()),
     }
 }
 
