@@ -1,5 +1,6 @@
 import { error, redirect } from '@sveltejs/kit';
 import MixCard, { type MixCardProps, mixLine } from '#lib/og/cards/MixCard.svelte';
+import { isDrawable } from '#lib/og/drawable.ts';
 import type { MixReport } from '#lib/mix/report.ts';
 import type { Mix } from '#lib/types.ts';
 import PerformerCard from '#lib/og/cards/PerformerCard.svelte';
@@ -11,7 +12,6 @@ import { hideInactiveAccount } from '../profile-page';
 import { djShown, nthMix, type ShownPerformer } from '../shown-performer';
 import { cardImage, dataUrlBytes, inTime, nextGig, performerAvatar, performerCard } from './cards';
 import { clipResponse } from './clips';
-import { isDrawable } from './drawable';
 import { drawMixClip } from './mix-clip';
 import { cardPaths, clipPaths } from './paths';
 import { renderCard } from './render';
