@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Map as MapIcon, MapPin } from '@lucide/svelte';
 	import DatasetCredit from '#lib/components/DatasetCredit.svelte';
+	import ShareOnBluesky from '#lib/components/ShareOnBluesky.page-only.svelte';
 	import Cover from '#lib/cover/Cover.svelte';
 	import { defaultCover } from '#lib/cover/render.ts';
 	import { asShowDate, nightLabel } from '#lib/format.ts';
@@ -32,6 +33,7 @@
 				<p class="text-small text-muted">Place data: {#each data.credits as dataset, index (dataset)}{#if index}{'; '}{/if}<DatasetCredit {dataset} />{/each}</p>
 			{/if}
 		</div>
+		<ShareOnBluesky meta={data.meta} class="self-start sm:self-auto" />
 	</div>
 </div>
 

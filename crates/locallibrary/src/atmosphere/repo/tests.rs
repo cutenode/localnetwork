@@ -54,7 +54,7 @@ fn a_refused_write_says_how_to_go_on() {
     let pds = crate::atmosphere::tests::serving(move |_, _| answering.lock().unwrap().clone());
     let dir = tempfile::tempdir().unwrap();
     crate::store::Store::open_or_init(dir.path()).unwrap();
-    let scopes = crate::atmosphere::tests::mock_pds::granted(&crate::atmosphere::publish_scopes()).join(" ");
+    let scopes = crate::atmosphere::tests::mock_pds::allowed(&crate::atmosphere::publish_scopes()).join(" ");
     crate::atmosphere::tests::save_session(dir.path(), "did:plc:abc", &pds, &scopes);
     let record = crate::publish::settings_record(&[("quantize".into(), "off".into())].into(), chrono::Utc::now());
     let write = |status: u16, headers: &str, body: Value| {
@@ -215,7 +215,7 @@ fn prop_an_explained_refusal_says_how_to_go_on(tc: hegel::TestCase) {
 #[hegel::explicit_test_case(collection = lexicon::PROFILE, fits = true, scopes = "atproto transition:generic".to_string(), signed_in = Some("did:plc:other"), unreachable = false, rkey = "self")]
 #[hegel::explicit_test_case(collection = lexicon::SET, fits = true, scopes = "atproto transition:generic".to_string(), signed_in = Some("did:plc:abc"), unreachable = true, rkey = "self")]
 #[hegel::explicit_test_case(collection = lexicon::SET, fits = true, scopes = "atproto transition:generic".to_string(), signed_in = Some("did:plc:abc"), unreachable = true, rkey = "a b")]
-#[hegel::explicit_test_case(collection = lexicon::SET, fits = true, scopes = crate::atmosphere::tests::mock_pds::granted(&crate::atmosphere::publish_scopes()).join(" "), signed_in = Some("did:plc:abc"), unreachable = false, rkey = "self")]
+#[hegel::explicit_test_case(collection = lexicon::SET, fits = true, scopes = crate::atmosphere::tests::mock_pds::allowed(&crate::atmosphere::publish_scopes()).join(" "), signed_in = Some("did:plc:abc"), unreachable = false, rkey = "self")]
 fn prop_a_write_that_cant_go_stops_before_the_server(tc: hegel::TestCase) {
     static SERVER: OnceLock<Shared> = OnceLock::new();
     let (pds, next, got) = shared(&SERVER);
@@ -252,7 +252,7 @@ fn prop_a_write_that_cant_go_stops_before_the_server(tc: hegel::TestCase) {
     if !fits {
         record["mood"] = "dark".into();
     }
-    let all = crate::atmosphere::tests::mock_pds::granted(&crate::atmosphere::publish_scopes()).join(" ");
+    let all = crate::atmosphere::tests::mock_pds::allowed(&crate::atmosphere::publish_scopes()).join(" ");
     let one = |c: &str| format!("atproto repo:{c}?action=create&action=update");
     let scopes: String = tc.draw(gs::sampled_from(vec![
         "atproto".to_string(),
@@ -275,7 +275,7 @@ fn prop_a_write_that_cant_go_stops_before_the_server(tc: hegel::TestCase) {
 
     let before = got.load(Ordering::SeqCst);
     let err = put_record(dir.path(), "did:plc:abc", collection, rkey, &record, None).unwrap_err();
-    // A bare `repo:<nsid>` allows every action, as the granted publishing scopes have it for sets
+    // A bare `repo:<nsid>` allows every action, as the publishing scopes given have it for sets
     // and recordings.
     let repo = format!("repo:{collection}");
     let may_write = scopes
@@ -359,7 +359,7 @@ fn prop_a_refused_write_says_how_to_go_on_whatever_the_server_says(tc: hegel::Te
         dir.path(),
         "did:plc:abc",
         pds,
-        &crate::atmosphere::tests::mock_pds::granted(&crate::atmosphere::publish_scopes()).join(" "),
+        &crate::atmosphere::tests::mock_pds::allowed(&crate::atmosphere::publish_scopes()).join(" "),
     );
     let record = crate::publish::settings_record(&[("sync".into(), "on".into())].into(), chrono::Utc::now());
     let err = put_record(dir.path(), "did:plc:abc", lexicon::SETTINGS, "self", &record, None).unwrap_err();
@@ -426,10 +426,10 @@ fn prop_what_isnt_a_handle_or_did_isnt_looked_up(tc: hegel::TestCase) {
     assert!(!text.chars().any(char::is_control), "{text:?}");
 }
 
-/// Signed in to `did:plc:abc` at `pds` in a store at `root`, granted what publishing asks for.
+/// Signed in to `did:plc:abc` at `pds` in a store at `root`, given what publishing asks for.
 fn publishing_at(root: &Path, pds: &str) {
     crate::store::Store::open_or_init(root).unwrap();
-    let scopes = crate::atmosphere::tests::mock_pds::granted(&crate::atmosphere::publish_scopes()).join(" ");
+    let scopes = crate::atmosphere::tests::mock_pds::allowed(&crate::atmosphere::publish_scopes()).join(" ");
     crate::atmosphere::tests::save_session(root, "did:plc:abc", pds, &scopes);
 }
 

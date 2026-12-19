@@ -16,6 +16,7 @@ export interface Database {
 	webSession: WebSessionTable;
 	oauthState: OAuthStoreTable;
 	oauthSession: OAuthStoreTable;
+	groupSession: GroupSessionTable;
 	request: RequestTable;
 	staffRole: StaffRoleTable;
 	featureFlag: FeatureFlagTable;
@@ -40,8 +41,6 @@ export interface Database {
 	venueBlock: VenueBlockTable;
 	unclaimedDj: UnclaimedDjTable;
 	party: PartyTable;
-	venueApproval: VenueApprovalTable;
-	event: EventTable;
 	spaceInvite: SpaceInviteTable;
 	spaceInviteLink: SpaceInviteLinkTable;
 	spaceJoinRequest: SpaceJoinRequestTable;
@@ -66,6 +65,8 @@ export const TABLE_SOURCE = {
 	webSession: 'server-only',
 	oauthState: 'server-only',
 	oauthSession: 'server-only',
+	/** Which groups granted Local Network a session. The OAuth session beside it can't come back. */
+	groupSession: 'server-only',
 	request: 'rebuilt',
 	staffRole: 'rebuilt',
 	featureFlag: 'rebuilt',
@@ -91,8 +92,6 @@ export const TABLE_SOURCE = {
 	venue: 'rebuilt',
 	venueBlock: 'rebuilt',
 	party: 'rebuilt',
-	venueApproval: 'rebuilt',
-	event: 'rebuilt',
 	spaceInvite: 'rebuilt',
 	spaceInviteLink: 'rebuilt',
 	spaceJoinRequest: 'rebuilt',
@@ -163,6 +162,20 @@ export interface OAuthStoreTable {
 	key: string;
 	value: string;
 	updatedAt: string;
+}
+
+/**
+ * A group's shared session with Local Network (ADR 0022), whose OAuth session sits in oauth_session under `group:` and the
+ * group's DID. A group that ends it keeps its row, with `endedAt`, so its pages can say Local Network is disconnected.
+ */
+export interface GroupSessionTable {
+	did: string;
+	/** Local Network's space under the group is this kind's. */
+	kind: SpaceKind;
+	grantedScope: string;
+	createdAt: string;
+	updatedAt: string;
+	endedAt: string | null;
 }
 
 export type RequestStatus = 'pending' | 'approved' | 'rejected' | 'changes_requested' | 'withdrawn';
@@ -486,34 +499,6 @@ export interface UnclaimedDjTable {
 	linkKeys: string;
 	/** The DJ's account once they claimed it, after which the picker leaves it out. */
 	claimedBy: string | null;
-	record: string;
-	cid: string;
-	updatedAt: string;
-}
-
-/** A venue's approval of an event, from the root's approval record in the venue's space. */
-export interface VenueApprovalTable {
-	spaceUri: string;
-	rkey: string;
-	eventUri: string;
-	approvedBy: string;
-	createdAt: string;
-}
-
-/** A party's event, from the root's event record in the party's space. */
-export interface EventTable {
-	uri: string;
-	/** The party's space. */
-	spaceUri: string;
-	rkey: string;
-	/** Null only on a draft, like startsAt. */
-	venueSpace: string | null;
-	startsAt: string | null;
-	status: string;
-	audience: string;
-	/** Null while it's a draft. */
-	publishedAt: string | null;
-	/** The whole record, as JSON. */
 	record: string;
 	cid: string;
 	updatedAt: string;

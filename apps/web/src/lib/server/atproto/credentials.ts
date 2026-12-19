@@ -1,26 +1,19 @@
 import { P256Keypair } from '@atproto/crypto';
-import { isLexMap } from '@atproto/lex-data';
-import { type JsonValue, jsonToLex, lexParse } from '@atproto/lex-json';
+import { type JsonValue, lexParse } from '@atproto/lex-json';
 import { isDidString } from '@atproto/oauth-scopes';
-import { isSpaceAtUriString } from '@atproto/syntax';
 import {
 	createSpaceSigHeaders,
 	encapsulate,
 	formatMacRequest,
 	type MacProfile,
 	parseSpaceToken,
-	RECORD_MAC_PROFILE,
 	SpaceMacError,
-	SpaceRepoVerificationError,
-	type VerifyMacParams,
-	verifyRecord
+	type VerifyMacParams
 } from '@atproto/space';
 import { z } from 'zod';
 import type { Logger } from '../logger';
 import { type IdentityResolver, type ResolvedIdentity, requireKemKey } from './identity';
-import { isTooDeep, RecordValidationError, TOO_DEEP } from './lexicons';
-import type { StoredRecord } from './repo-client';
-import { currentSpaceUris, parseSpaceUri, spaceRecordUri } from './spaces';
+import { parseSpaceUri } from './spaces';
 
 /** An XRPC error response from a PDS or space host. */
 export class XrpcResponseError extends Error {
@@ -297,58 +290,6 @@ export class SpaceCredentialManager {
 		}
 	}
 
-	/** Reads a record from a space the root account can read, checked against its MAC; null if there's none. */
-	async readRecord(input: {
-		space: string;
-		repo: string;
-		collection: string;
-		rkey: string;
-	}): Promise<StoredRecord | null> {
-		const uri = spaceRecordUri(input.space, input.repo, input.collection, input.rkey);
-		const nsid = 'com.atproto.space.getRecord';
-
-		if (!isSpaceAtUriString(uri)) throw new Error(`Not a space record URI: ${uri}`);
-
-		try {
-			return await this.readVerified(input.repo, async ({ pds }, kemKey) => {
-				const { response, mac } = await this.macRequest({
-					space: input.space,
-					service: pds,
-					audience: input.repo,
-					nsid,
-					params: input,
-					mac: { profile: RECORD_MAC_PROFILE, kemKey }
-				});
-
-				const text = await response.text();
-				const body: JsonValue = readAnswer(nsid, () => JSON.parse(text));
-
-				// z.json() and jsonToLex recurse, so the record, one level into the body, is checked with a stack first.
-				if (isTooDeep(body, 0)) throw new RecordValidationError(input.collection, TOO_DEEP);
-				const record = readAnswer(nsid, () => spaceRecordOutput.parse(body));
-				// verifyRecord re-encodes the value to check its CID, so it needs the CIDs and bytes decoded.
-				const value = jsonToLex(record.value);
-
-				if (!isLexMap(value)) throw new SpaceMacError('record value does not match its MAC');
-
-				try {
-					await verifyRecord({ ...record, value }, { uri, ...mac });
-				} catch (error) {
-					// A MAC that doesn't verify stays a SpaceMacError, so the KEM key is refreshed. Another record than the
-					// one asked for is an answer the host shouldn't give.
-					if (!(error instanceof SpaceRepoVerificationError)) throw error;
-					throw new XrpcResponseError(502, 'InvalidResponse', error.message, nsid);
-				}
-
-				return { ...record, value: currentSpaceUris(record.value) };
-			});
-		} catch (error) {
-			// A record that isn't there comes back as 400 RecordNotFound.
-			if (error instanceof XrpcResponseError && error.error === 'RecordNotFound') return null;
-			throw error;
-		}
-	}
-
 	/** Runs `call` once more with a fresh credential if the space host rejected the one it used. */
 	private async retryRejected<T>(space: string, call: () => Promise<T>): Promise<T> {
 		try {
@@ -386,9 +327,6 @@ export class SpaceCredentialManager {
 }
 
 const spaceCredentialOutput = z.object({ credential: z.string() });
-
-/** What com.atproto.space.getRecord answers, kept as JSON for validateRecord. */
-const spaceRecordOutput = z.object({ uri: z.string(), cid: z.string(), value: z.record(z.string(), z.json()) });
 
 /** An XRPC error body. Fields of the wrong type are dropped, and a body that isn't an object reads as empty. */
 const xrpcErrorBody = z

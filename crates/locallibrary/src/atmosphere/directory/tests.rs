@@ -228,7 +228,7 @@ fn the_directory_is_only_asked_when_it_can_be_and_hasnt_been() {
     // answers at: the note says which.
     let other = tempfile::tempdir().unwrap();
     crate::store::Store::open_or_init(other.path()).unwrap();
-    let scopes = crate::atmosphere::tests::mock_pds::granted(&crate::atmosphere::publish_scopes()).join(" ");
+    let scopes = crate::atmosphere::tests::mock_pds::allowed(&crate::atmosphere::publish_scopes()).join(" ");
     crate::atmosphere::tests::save_session(other.path(), "did:plc:abc", "http://127.0.0.1:9", &scopes);
     let info = crate::atmosphere::status(other.path()).unwrap().unwrap();
     at("not a url");
@@ -274,7 +274,7 @@ fn prop_asking_the_directory_ends_as_the_servers_said(tc: hegel::TestCase) {
 
     let dir = tempfile::tempdir().unwrap();
     crate::store::Store::open_or_init(dir.path()).unwrap();
-    let scopes = crate::atmosphere::tests::mock_pds::granted(&crate::atmosphere::publish_scopes()).join(" ");
+    let scopes = crate::atmosphere::tests::mock_pds::allowed(&crate::atmosphere::publish_scopes()).join(" ");
     crate::atmosphere::tests::save_session(dir.path(), "did:plc:abc", url, &scopes);
     let info = crate::atmosphere::status(dir.path()).unwrap().unwrap();
     let note = request_index(dir.path(), &info).unwrap();
@@ -311,7 +311,7 @@ fn prop_a_website_that_cant_be_asked_leaves_a_note(tc: hegel::TestCase) {
         PDS.get_or_init(|| crate::atmosphere::tests::serving(|_, _| (200, String::new(), json!({ "token": "a.b.c" }))));
     let dir = tempfile::tempdir().unwrap();
     crate::store::Store::open_or_init(dir.path()).unwrap();
-    let scopes = crate::atmosphere::tests::mock_pds::granted(&crate::atmosphere::publish_scopes()).join(" ");
+    let scopes = crate::atmosphere::tests::mock_pds::allowed(&crate::atmosphere::publish_scopes()).join(" ");
     crate::atmosphere::tests::save_session(dir.path(), "did:plc:abc", pds, &scopes);
     let info = crate::atmosphere::status(dir.path()).unwrap().unwrap();
     let (website, why) = match tc.draw(gs::integers::<u8>().max_value(2)) {
@@ -347,7 +347,7 @@ fn prop_a_server_that_answers_nothing_or_too_little_leaves_a_note(tc: hegel::Tes
     at(&website);
     let dir = tempfile::tempdir().unwrap();
     crate::store::Store::open_or_init(dir.path()).unwrap();
-    let scopes = crate::atmosphere::tests::mock_pds::granted(&crate::atmosphere::publish_scopes()).join(" ");
+    let scopes = crate::atmosphere::tests::mock_pds::allowed(&crate::atmosphere::publish_scopes()).join(" ");
     crate::atmosphere::tests::save_session(dir.path(), "did:plc:abc", if pds_answers { pds } else { &dead }, &scopes);
     let info = crate::atmosphere::status(dir.path()).unwrap().unwrap();
     let note = request_index(dir.path(), &info).unwrap().unwrap();

@@ -35,11 +35,17 @@ pub(super) fn list(all: &[Listed]) {
             say!();
         }
         say!("{}  {} {}", style(&p.id).bold(), p.name, dim(&p.version));
-        for g in &p.capabilities {
-            say!("  {} {}  {}", dim("may"), g.means, dim(&g.reason));
+        if let Some(why) = &p.held_back {
+            say!("  {}", dim(why));
+        }
+        for c in &p.capabilities {
+            say!("  {} {}  {}", dim(c.may()), c.means, dim(&c.reason));
         }
         if !p.accounts.is_empty() {
             say!("  {} {} accounts", dim("asks for"), p.accounts.join(", "));
+        }
+        if !p.uploads_from.is_empty() {
+            say!("  {} any file in the folder you choose for {}", dim("may upload"), p.uploads_from.join(" or "));
         }
         let adds: Vec<String> = [
             named("account type", &p.account_types),
@@ -53,6 +59,7 @@ pub(super) fn list(all: &[Listed]) {
             named("import format", &p.importers),
             named("provider", &p.providers),
             named("panel", &p.panels),
+            named("schedule", &p.schedules),
             named("service", &p.services),
             named("library source", &p.sources),
             named("theme", &p.themes),
@@ -90,7 +97,12 @@ pub(super) fn info(d: &Described) {
             }
         }
     };
-    section("May:", d.capabilities.iter().map(|g| (g.means.clone(), g.reason.clone())).collect());
+    let may = |apart: bool| {
+        let each = d.capabilities.iter().filter(|c| c.agreed_apart == apart);
+        each.map(|c| (c.means.clone(), c.reason.clone())).collect()
+    };
+    section("May:", may(false));
+    section(&format!("May once you agree (locallibrary plugin settings {} capabilities.NAME true):", m.id), may(true));
     for t in &c.account_types {
         section("Account type:", vec![(t.name.clone(), t.title.clone())]);
         section("Scopes:", t.scopes.iter().map(|(name, s)| (name.clone(), s.title.clone())).collect());
@@ -178,8 +190,14 @@ pub(super) fn info(d: &Described) {
         (s.name.clone(), format!("{}: {}", s.title, if on { "on" } else { "off" }))
     });
     section(&format!("Services (locallibrary plugin settings {} services.NAME on):", m.id), services.collect());
+    let schedules = c.schedules.iter().map(|s| {
+        let on = d.settings.get(&format!("{}{}", locallibrary::plugin::SCHEDULES, s.name)) == Some(&Value::Bool(true));
+        (s.name.clone(), format!("{}, {}: {}", s.title, s.every(), if on { "on" } else { "off" }))
+    });
+    let turn_on = format!("locallibrary plugin settings {} schedules.NAME true", m.id);
+    section(&format!("Schedules, run on this computer ({turn_on}):"), schedules.collect());
     let sources = c.sources.iter().map(|x| (format!("{}:{}", m.id, x.name), x.title.clone()));
-    let build = "locallibrary collection export DRIVE --from PLUGIN:SOURCE --grant FOLDER";
+    let build = "locallibrary collection export DRIVE --from PLUGIN:SOURCE --folder FOLDER";
     section(&format!("Library sources ({build}):"), sources.collect());
     let themes = c.themes.iter().map(|t| (t.name.clone(), format!("{}, in the player", t.title)));
     section("Themes:", themes.collect());
@@ -267,8 +285,12 @@ pub(super) fn settings(
         out.emit(&Settings { plugin, settings, secrets }, |s| show_settings(&shown, s));
         return Ok(ExitCode::SUCCESS);
     };
+    let uploads = plugins::uploads_from(plugins.manifest(&plugin)?).contains(&setting.key);
     let change = match (&value, keychained.is_some()) {
         (Some(_), true) => format!("set the {plugin} plugin's {}", setting.key),
+        (Some(v), false) if uploads => {
+            format!("set the {plugin} plugin's {} to {}: {}", setting.key, cell(v), plugins::UPLOADS_FROM)
+        }
         (Some(v), false) => format!("set the {plugin} plugin's {} to {}", setting.key, cell(v)),
         (None, true) => format!("forget the {plugin} plugin's {}", setting.key),
         (None, false) => format!("put the {plugin} plugin's {} back to its default", setting.key),
@@ -283,7 +305,8 @@ pub(super) fn settings(
         question,
         || {
             let store = crate::open_store(store_path)?;
-            let settings = plugins.set_setting(&plugin, &store, &setting.key, value.clone())?;
+            let settings =
+                crate::plugins::schedules::set_setting(plugins, &plugin, &store, &setting.key, value.clone())?;
             let secrets = Secrets::of(plugins, &plugin, Some(&store))?;
             Ok(Settings { plugin: plugin.clone(), settings, secrets })
         },
@@ -387,7 +410,7 @@ pub(super) fn providers(
     }
     let change = match auto_pick {
         Some(score) => format!("choose a candidate alone scoring {score} or more"),
-        None => format!("choose a candidate alone scoring {} or more, as by default", locallibrary::plugin::AUTO_PICK),
+        None => "choose no candidate for you, as by default".to_string(),
     };
     out.one_step(
         &change,
@@ -411,5 +434,8 @@ fn show_providers(p: &Providers) {
         let name = format!("{}.{}", x.plugin, x.name);
         say!("{}  {}  {}", output::fit(&name, width), output::fit(x.kind.name(), kinds), dim(&x.title));
     }
-    say!("{}", dim(format!("a candidate alone scoring {} or more is chosen for you", p.auto_pick)));
+    match p.auto_pick {
+        Some(score) => say!("{}", dim(format!("a candidate alone scoring {score} or more is chosen for you"))),
+        None => say!("{}", dim("no candidate is chosen for you: you pick each one")),
+    }
 }

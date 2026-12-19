@@ -46,7 +46,7 @@ impl Session {
         }
     }
 
-    /// `library/read` of `file`'s page after `cursor`, granted `roots`, with `context`.
+    /// `library/read` of `file`'s page after `cursor`, given `roots`, with `context`.
     fn read_library(
         &self,
         file: &Path,
@@ -73,8 +73,8 @@ impl Session {
         self.file(std::str::from_utf8(nml).unwrap())
     }
 
-    /// A folder of the session's, made, as the host grants it: its links resolved.
-    fn granted(&self, name: &str) -> PathBuf {
+    /// A folder of the session's, made, as the host gives it: its links resolved.
+    fn chosen(&self, name: &str) -> PathBuf {
         let dir = self.dir.path().join(name);
         std::fs::create_dir_all(&dir).unwrap();
         loclib_model::paths::resolved(&dir)
@@ -353,12 +353,12 @@ fn grid(bpm: f64, from_ms: u32, n: u16) -> Vec<Beat> {
 }
 
 /// The collection's tracks, each by its audio file, with their tags, key, tempo, cues and the
-/// grid its grid marker lays down to the end of the track; one in a folder not granted by its path
+/// grid its grid marker lays down to the end of the track; one in a folder not chosen by its path
 /// alone; its playlists by their folders, listing tracks by path, on the last page.
 #[test]
 fn a_collection_is_a_library_source() {
     let s = start();
-    let music = s.granted("music");
+    let music = s.chosen("music");
     let a = Track {
         key: "Am".into(),
         genre: "House".into(),
@@ -488,12 +488,12 @@ fn a_collection_is_read_in_pages() {
 #[test]
 fn a_big_page_is_a_blob() {
     let s = start();
-    let music = s.granted("music");
+    let music = s.chosen("music");
     let long = Track { duration_secs: 86_400, bpm: 600.0, ..track(1, "", "Long", "/music/long.mp3") };
     let after = track(2, "", "After", "/music/after.mp3");
     let library = Library { tracks: vec![long, after], ..Library::default() };
     let file = s.built(&library, &|_| TrackAnalysis { beats: grid(600.0, 0, 1), ..TrackAnalysis::default() });
-    let scratch = s.granted("scratch");
+    let scratch = s.chosen("scratch");
     let read = |cursor| s.read_library(&file, std::slice::from_ref(&music), cursor, json!({ "scratch": scratch }));
     let page = read(None).unwrap();
     let next = page.next.clone().expect("a page after it");
@@ -512,8 +512,8 @@ fn a_big_page_is_a_blob() {
 #[test]
 fn a_page_as_big_as_a_message_is_one() {
     let s = start();
-    let music = s.granted("music");
-    let scratch = s.granted("scratch");
+    let music = s.chosen("music");
+    let scratch = s.chosen("scratch");
     let page_of = |title: usize, scratch: Option<&Path>| {
         let named = track(1, "", &"t".repeat(title), "/music/a.mp3");
         let file = s.built(&Library { tracks: vec![named], ..Library::default() }, &|_| TrackAnalysis::default());
@@ -533,7 +533,7 @@ fn a_page_as_big_as_a_message_is_one() {
 #[test]
 fn a_first_page_starts_the_read_again() {
     let s = start();
-    let music = s.granted("music");
+    let music = s.chosen("music");
     // The first track has a grid and no length to lay it down to.
     let length = |id| if id == 1 { 0 } else { 300 };
     let tracks =
@@ -575,7 +575,7 @@ fn a_cursor_reads_the_file_its_given_with() {
     s.stop();
 }
 
-/// A library a collection could be written from: tracks in a folder granted or not, with a key,
+/// A library a collection could be written from: tracks in a folder chosen or not, with a key,
 /// a tempo (or none), a length, cues of every kind (past H too) and a grid (or none); playlists in
 /// a folder or not, listing tracks twice and tracks it hasn't.
 #[hegel::composite]
@@ -632,14 +632,14 @@ fn library(tc: &TestCase) -> (Library, FxHashMap<u32, TrackAnalysis>) {
 }
 
 /// Whatever library a collection is written from, the source answers each of its tracks by its
-/// audio file: those in the folder granted with their tags, key, tempo, cues on their pads (the
+/// audio file: those in the folder chosen with their tags, key, tempo, cues on their pads (the
 /// host leaves out those past H) and the grid laid down from the first downbeat to the end of
 /// the track; the others by their path alone. Playlists come by their folders, listing the
 /// tracks they have by path.
 #[hegel::test(test_cases = 40)]
 fn prop_a_collection_reads_as_its_library(tc: TestCase) {
     let s = start();
-    let music = s.granted("music");
+    let music = s.chosen("music");
     let (library, analysis) = tc.draw(library());
     let file = s.built(&library, &|t: &Track| analysis[&t.id].clone());
     let page = s.read_library(&file, std::slice::from_ref(&music), None, json!({})).unwrap();
@@ -700,7 +700,7 @@ fn prop_a_collection_reads_as_its_library(tc: TestCase) {
         .collect();
     let read: Vec<(String, Vec<PathBuf>)> = page.playlists.into_iter().map(|p| (p.path, p.tracks)).collect();
     assert_eq!(read, lists);
-    // A grid on a track granted without a length to lay it down to is left out, and said.
+    // A grid on a track given without a length to lay it down to is left out, and said.
     let unlaid = library
         .tracks
         .iter()
@@ -781,7 +781,7 @@ fn prop_pages_keep_to_their_limits(tc: TestCase) {
 #[test]
 fn a_page_ends_once_its_beats_and_cues_reach_100_000() {
     let s = start();
-    let music = s.granted("music");
+    let music = s.chosen("music");
     // About 60,000 beats each at 655.35 BPM, and one with no length to lay its grid down to.
     let long = |id| Track {
         duration_secs: 5500,
@@ -885,9 +885,9 @@ fn library_reads(tc: &TestCase, case: u8) {
     match case {
         8 => {
             // Pages that end once their beats come to the budget (about 60,000 beats a track at
-            // 655.35 BPM), a track in a folder not granted by its path alone, and a grid with no
+            // 655.35 BPM), a track in a folder not chosen by its path alone, and a grid with no
             // length to lay it down to, said on the last page.
-            let music = s.granted("music");
+            let music = s.chosen("music");
             let long = |id| Track {
                 duration_secs: 5500,
                 bpm: 655.35,
@@ -951,7 +951,7 @@ fn library_reads(tc: &TestCase, case: u8) {
         }
         n => {
             // A day-long track's grid at a fast tempo makes a page past what a message holds.
-            let music = s.granted("music");
+            let music = s.chosen("music");
             let long = Track { duration_secs: 86_400, bpm: 600.0, ..track(1, "", "Long", "/music/long.mp3") };
             let library = Library { tracks: vec![long], ..Library::default() };
             let file = s.built(&library, &|_| TrackAnalysis { beats: grid(600.0, 0, 1), ..TrackAnalysis::default() });

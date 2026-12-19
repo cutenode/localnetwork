@@ -284,7 +284,7 @@ pub fn signing_out(at: chrono::DateTime<chrono::Utc>) -> String {
 }
 
 /// Each of `all`'s accounts: its type, name and account plugin, whether it's signed in and when
-/// it signs itself out (warning in its last days), what it was granted, which plugins have access
+/// it signs itself out (warning in its last days), what the service gave it, which plugins have access
 /// to it, and which had before it was signed out.
 pub(super) fn list(plugins: &Plugins, all: &Accounts) {
     let to = |a: &Account, of: &[Access]| -> Vec<Access> {

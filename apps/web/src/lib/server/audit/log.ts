@@ -76,6 +76,8 @@ export const AUDIT_ACTIONS = [
 	'flagGroup.create',
 	'flagGroup.update',
 	'flagGroup.delete',
+	'group.connect',
+	'group.disconnect',
 	'system.bootstrap',
 	'system.space'
 ] as const;
@@ -97,7 +99,8 @@ export const SUBJECT_KINDS = [
 	'epk',
 	'show',
 	'flag',
-	'flagGroup'
+	'flagGroup',
+	'group'
 ] as const;
 
 export type SubjectKind = (typeof SUBJECT_KINDS)[number];

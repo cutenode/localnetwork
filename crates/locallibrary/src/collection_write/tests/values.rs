@@ -102,6 +102,69 @@ fn a_key_and_tempo_write_cut_short_after_the_swap_is_finished() {
     assert_eq!(done[0].values_after[0].values, [("KeyID".to_string(), serde_json::json!("2"))]);
 }
 
+/// A write of the key the track already holds (8A is its row 1), cut short after the swap, is
+/// finished by the next look too: the track's values don't show the swap, the write's own count
+/// does (LOC-1567, the Hegel blob `AXic42JgYGBkZOBiZAAxGOAMLEwmAAZWAEA=`).
+#[test]
+fn a_write_of_the_key_a_track_holds_cut_short_after_the_swap_is_finished() {
+    let lib = Lib::new(&with_c_minor());
+    let original = std::fs::read(&lib.db).unwrap();
+    let planned = plan(&lib, Some("8A"), None);
+    CUT.set(Some(Cut::AfterSwap));
+    let w = planned.apply(Some(&lib.store), &Ctx::silent());
+    CUT.set(None);
+    assert!(w.is_err());
+    assert_ne!(std::fs::read(&lib.db).unwrap(), original, "swapped in");
+    assert_eq!(held(&lib), ("12280".into(), "1".into()));
+    recover(&lib.store, &canonical(&lib.db), DEFAULT_KEY).unwrap();
+    let done = written(&lib.store, &lib.db).unwrap();
+    assert_eq!(done.len(), 1, "{done:?}");
+    assert!(!writing_path(&lib.store, &canonical(&lib.db)).exists(), "nothing half done");
+}
+
+/// A write isn't taken as swapped when `master.db`'s count carries the write's time but never rose
+/// past where the write found it (the collection here is put back as it was before the write).
+#[test]
+fn a_write_whose_time_is_there_but_not_its_count_never_swapped() {
+    let lib = Lib::new(&with_c_minor());
+    let original = std::fs::read(&lib.db).unwrap();
+    let planned = plan(&lib, Some("8A"), None);
+    CUT.set(Some(Cut::AfterSwap));
+    assert!(planned.apply(Some(&lib.store), &Ctx::silent()).is_err());
+    CUT.set(None);
+    std::fs::write(&lib.db, &original).unwrap();
+    let path = writing_path(&lib.store, &canonical(&lib.db));
+    let writing: Writing = fsutil::read_json_opt(&path).unwrap().unwrap();
+    let sql = "UPDATE agentRegistry SET updated_at = '{}' WHERE registry_id = 'localUpdateCount';";
+    rekordbox_at(&lib.db, &sql.replace("{}", &writing.stamped));
+    recover(&lib.store, &canonical(&lib.db), DEFAULT_KEY).unwrap();
+    assert!(written(&lib.store, &lib.db).unwrap().is_empty());
+    assert!(!path.exists());
+}
+
+/// rekordbox counting past a write cut short after the swap (it opened before the next look)
+/// leaves the rows to tell: a key that changed is finished, one the track already had is dropped,
+/// as nothing it changed is left to take back.
+#[test]
+fn a_swap_rekordbox_counted_past_is_told_by_its_rows() {
+    for (key, kept) in [("Cm", 1), ("8A", 0)] {
+        let lib = Lib::new(&with_c_minor());
+        let planned = plan(&lib, Some(key), None);
+        CUT.set(Some(Cut::AfterSwap));
+        assert!(planned.apply(Some(&lib.store), &Ctx::silent()).is_err());
+        CUT.set(None);
+        rekordbox_at(
+            &lib.db,
+            "UPDATE agentRegistry SET int_1 = int_1 + 1, updated_at = '2026-12-16 10:00:00.000 +00:00' \
+             WHERE registry_id = 'localUpdateCount';",
+        );
+        recover(&lib.store, &canonical(&lib.db), DEFAULT_KEY).unwrap();
+        let done = written(&lib.store, &lib.db).unwrap();
+        assert_eq!(done.len(), kept, "{key}: {done:?}");
+        assert!(!writing_path(&lib.store, &canonical(&lib.db)).exists(), "{key}");
+    }
+}
+
 /// A write cut short before the swap leaves the collection and the store as they were.
 #[test]
 fn a_key_and_tempo_write_cut_short_before_the_swap_leaves_nothing() {

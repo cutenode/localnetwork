@@ -24,7 +24,7 @@ export const load: PageServerLoad = ({ params, locals, request }) => {
 	const tool = findTool(params.tool);
 
 	if (!tool) error(404, "There's no tool by that name.");
-	const { id, name, kind, tagline, summary } = tool;
+	const { id, name, kind, tagline, summary, clip } = tool;
 
 	return {
 		tool: {
@@ -47,7 +47,8 @@ export const load: PageServerLoad = ({ params, locals, request }) => {
 		meta: pageMeta(locals.app.config.publicUrl, {
 			title: name,
 			description: `${name}: ${tagline}`,
-			path: `/tools/${id}`
+			path: `/tools/${id}`,
+			video: clip
 		})
 	};
 };

@@ -1,6 +1,6 @@
 //! What more of an account a plugin may use (`accounts/ensure`): what its access has and the
-//! service granted, not what the user declined before, and otherwise what the user says when the
-//! front end can ask them, signing in again when the service hasn't granted it; with nobody to
+//! service gave, not what the user declined before, and otherwise what the user says when the
+//! front end can ask them, signing in again when the service hasn't given it; with nobody to
 //! ask, an error saying how to give it. Never a token.
 
 use std::net::TcpListener;
@@ -21,11 +21,11 @@ use super::*;
 use crate::mock_oauth::{Service, account_plugin, keys_account_plugin};
 
 /// A front end asking as the test says: answering `answer` to every question (`None`: it can't
-/// ask), and signing in again in the browser with the mock service granting `grants`.
+/// ask), and signing in again in the browser with the mock service giving `gives`.
 #[derive(Default)]
 struct Script {
     answer: Mutex<Option<bool>>,
-    grants: Mutex<Vec<String>>,
+    gives: Mutex<Vec<String>>,
     asked: Mutex<Vec<AccessQuestion>>,
     service: OnceLock<Arc<Mutex<Service>>>,
     browser: Mutex<Vec<JoinHandle<String>>>,
@@ -42,7 +42,7 @@ impl AskAccess for Script {
         {
             let mut s = self.service.get().unwrap().lock().unwrap();
             (s.challenge, s.signing_in_as) = (query["code_challenge"].clone(), who(json!("a"), None));
-            s.grants = Some(self.grants.lock().unwrap().clone());
+            s.gives = Some(self.gives.lock().unwrap().clone());
         }
         let back = come_back_to(&query["redirect_uri"], format!("code=c0de&state={}", query["state"]));
         self.browser.lock().unwrap().push(back);
@@ -50,30 +50,30 @@ impl AskAccess for Script {
 }
 
 /// Echo's access to the account `a`, as the test models it: its scopes, those declined, and what
-/// the service granted the account.
+/// the service gave the account.
 #[derive(Debug, Default)]
 struct Model {
     scopes: Vec<&'static str>,
     declined: Vec<&'static str>,
-    granted: Vec<&'static str>,
+    gave: Vec<&'static str>,
 }
 
 impl Model {
-    /// Whether the service granted what `scope` asks.
+    /// Whether the service gave what `scope` asks.
     fn serviced(&self, scope: &str) -> bool {
-        asks(scope).iter().all(|a| self.granted.contains(a))
+        asks(scope).iter().all(|a| self.gave.contains(a))
     }
 
-    /// Whether echo may use `scope`: its access has it, and the service granted what it asks.
+    /// Whether echo may use `scope`: its access has it, and the service gave what it asks.
     fn usable(&self, scope: &str) -> bool {
         self.scopes.contains(&scope) && self.serviced(scope)
     }
 
     /// A sign-in for echo, giving it `given` (the scopes it needs and those asked for), its
-    /// service granting `grants`: it has those it needs, and the others it was granted what they
+    /// service giving `gives`: it has those it needs, and the others it was given what they
     /// ask, and remembers those it wasn't.
-    fn signed_in(&mut self, needs: &[&'static str], given: &[&'static str], grants: Vec<&'static str>) {
-        self.granted = grants;
+    fn signed_in(&mut self, needs: &[&'static str], given: &[&'static str], gives: Vec<&'static str>) {
+        self.gave = gives;
         let mut given = given.to_vec();
         given.sort_unstable();
         given.dedup();
@@ -108,11 +108,11 @@ fn sorted(scopes: &[&str]) -> Vec<String> {
 }
 
 /// For an echo plugin needing any of the mock type's scopes (the rest optional), given an account
-/// signed in for it (the service granting any of what they ask), maybe signed out or its session
+/// signed in for it (the service giving any of what they ask), maybe signed out or its session
 /// ended since, and asking about any scopes in turn, the user answering each time as drawn and the
-/// service granting any of what they ask when they sign in again: a scope its access has and the
-/// account was granted what it asks is granted; one declined before is declined unasked; any other
-/// is asked about, and allowed it's given (signing in again first unless the account was granted
+/// service giving any of what they ask when they sign in again: a scope its access has and the
+/// account was given what it asks is allowed; one declined before is declined unasked; any other
+/// is asked about, and allowed it's given (signing in again first unless the account was given
 /// what it asks), declined it's remembered, and with nobody to ask the plugin fails as `scope`
 /// saying how to give them. Once the account is lost, echo has no access to ask about: it fails as
 /// `no_access`, and nobody is asked. One its manifest doesn't ask for is refused. No token gets
@@ -131,11 +131,11 @@ fn prop_ensure_answers_granted_or_declined_never_a_token(tc: TestCase) {
     let manifest = |server: &str| account_plugin(server, &format!("{server}/userinfo"), json!({}));
     let m: Mock = mock_with(3600, manifest, &asking(&needs, &optional), Options { ask, ..options() });
     assert!(script.service.set(m.state.clone()).is_ok());
-    let grants = || ["read", "write"].into_iter().filter(|_| tc.draw(gs::booleans())).collect::<Vec<&str>>();
+    let gives = || ["read", "write"].into_iter().filter(|_| tc.draw(gs::booleans())).collect::<Vec<&str>>();
 
     let mut model = Model::default();
-    let first = grants();
-    m.state.lock().unwrap().grants = Some(first.iter().map(|s| s.to_string()).collect());
+    let first = gives();
+    m.state.lock().unwrap().gives = Some(first.iter().map(|s| s.to_string()).collect());
     let asked: Vec<&str> = optional.iter().copied().filter(|_| tc.draw(gs::booleans())).collect();
     m.sign_in(who(json!("a"), None), None, &asked).0.unwrap();
     model.signed_in(&needs, &[needs.clone(), asked].concat(), first);
@@ -156,8 +156,8 @@ fn prop_ensure_answers_granted_or_declined_never_a_token(tc: TestCase) {
             Answer::Decline => Some(false),
             _ => None,
         };
-        let again = grants();
-        *script.grants.lock().unwrap() = again.iter().map(|s| s.to_string()).collect();
+        let again = gives();
+        *script.gives.lock().unwrap() = again.iter().map(|s| s.to_string()).collect();
         let named: Vec<&str> = scopes.iter().copied().chain(unasked.then_some("nope")).collect();
         let before = script.asked.lock().unwrap().len();
         let done = m.f.command("ensure", json!({ "type": "mock", "scopes": named }), &Ctx::silent());
@@ -213,10 +213,10 @@ fn prop_ensure_answers_granted_or_declined_never_a_token(tc: TestCase) {
         }
         let answered = done.unwrap();
         let CommandOutput::Headless(answered) = answered else { panic!("{said}: {answered:?}") };
-        let (granted, declined): (Vec<&str>, Vec<&str>) = scopes.iter().copied().partition(|s| model.usable(s));
+        let (gave, declined): (Vec<&str>, Vec<&str>) = scopes.iter().copied().partition(|s| model.usable(s));
         let listed = |key: &str| answered[key].as_array().unwrap().iter().map(|s| s.as_str().unwrap()).collect();
-        let (said_granted, said_declined): (Vec<&str>, Vec<&str>) = (listed("granted"), listed("declined"));
-        assert_eq!((sorted(&said_granted), sorted(&said_declined)), (sorted(&granted), sorted(&declined)), "{said}");
+        let (said_allowed, said_declined): (Vec<&str>, Vec<&str>) = (listed("allowed"), listed("declined"));
+        assert_eq!((sorted(&said_allowed), sorted(&said_declined)), (sorted(&gave), sorted(&declined)), "{said}");
         assert!(!m.leaked(&[answered]), "a token is out: {said}");
         let access = &m.f.plugins.accesses(&m.f.store, Some("echo"), None).unwrap()[0];
         let have: Vec<&str> = access.scopes.iter().map(String::as_str).collect();
@@ -253,7 +253,7 @@ fn prop_ensure_signs_in_again_with_the_keys_entered(tc: TestCase) {
 
     assert_eq!(sign_in(&new, Some("me")).restored, [had], "not given back");
     let CommandOutput::Headless(answered) = ensure().unwrap() else { panic!("not an answer") };
-    assert_eq!((&answered["granted"], &answered["declined"]), (&json!(["write"]), &json!([])));
+    assert_eq!((&answered["allowed"], &answered["declined"]), (&json!(["write"]), &json!([])));
     let sent = m.fetch_as("POST", "/w/x", "{account:mock}", None);
     assert_eq!(sent["result"]["body"], "/w/x LOW ak-1111111111:sk-2222222222", "{sent}");
 }
@@ -289,14 +289,14 @@ enum Ensuring {
     NoStore,
     /// Its access is taken away while the user is asked.
     TakenAway,
-    /// The account was granted what the scope asks: allowed, the access is given it.
-    Granted,
+    /// The account was given what the scope asks: allowed, the access is given it.
+    Given,
     /// The user declines: the access remembers it.
     Declined,
-    /// The account wasn't granted what the scope asks: allowed, it's signed in again in the
+    /// The account wasn't given what the scope asks: allowed, it's signed in again in the
     /// browser.
     Browser,
-    /// The account wasn't granted what the scope asks, and its type's port is held.
+    /// The account wasn't given what the scope asks, and its type's port is held.
     PortHeld,
     /// The account, signed in to with keys, is signed out, which took the access with it.
     SignedOut,
@@ -308,8 +308,8 @@ enum Ensuring {
 /// `write` besides, a front end allowing whatever it's asked: an `accounts/ensure` that can't be
 /// read is refused; without an access (none given, or the account signed out or its session
 /// ended), or without a store, it fails as a request would; an access taken away while the user
-/// is asked fails it too; a scope the account was granted is given as the user allows, and
-/// remembered as declined as they decline; one it wasn't granted is signed in again for in the
+/// is asked fails it too; a scope the account was given is given as the user allows, and
+/// remembered as declined as they decline; one it wasn't given is signed in again for in the
 /// browser, given nothing when the browser signs in as another; and where signing in again can't
 /// begin, it says why.
 #[hegel::test(test_cases = 2)]
@@ -317,11 +317,11 @@ fn prop_ensure_answers_what_it_can_and_says_why_not(tc: TestCase) {
     use Ensuring::*;
     let subject = tc.draw(gs::sampled_from(vec!["a", "42"]));
     for ensuring in
-        [Unreadable, NoAccess, NoStore, TakenAway, Granted, Declined, Browser, PortHeld, SignedOut, SessionEnded]
+        [Unreadable, NoAccess, NoStore, TakenAway, Given, Declined, Browser, PortHeld, SignedOut, SessionEnded]
     {
         let allowing = Arc::new(Allowing::default());
         let script = Arc::new(Script { answer: Mutex::new(Some(ensuring == Browser)), ..Script::default() });
-        *script.grants.lock().unwrap() = vec!["read".into(), "write".into()];
+        *script.gives.lock().unwrap() = vec!["read".into(), "write".into()];
         let ask = match ensuring {
             Declined | Browser => Some(script.clone() as Arc<dyn AskAccess>),
             _ => Some(allowing.clone() as Arc<dyn AskAccess>),
@@ -336,7 +336,7 @@ fn prop_ensure_answers_what_it_can_and_says_why_not(tc: TestCase) {
         assert!(script.service.set(m.state.clone()).is_ok());
         let plugin = (!matches!(ensuring, NoAccess)).then_some("echo");
         if matches!(ensuring, Browser | PortHeld) {
-            m.state.lock().unwrap().grants = Some(vec!["read".into()]);
+            m.state.lock().unwrap().gives = Some(vec!["read".into()]);
         }
         match ensuring {
             SignedOut => {
@@ -373,7 +373,7 @@ fn prop_ensure_answers_what_it_can_and_says_why_not(tc: TestCase) {
         };
         script.browser.lock().unwrap().drain(..).for_each(|b| drop(b.join().unwrap()));
         let said = format!("{ensuring:?} as {subject}");
-        if matches!(ensuring, Granted | Declined | Browser) {
+        if matches!(ensuring, Given | Declined | Browser) {
             let CommandOutput::Headless(answered) = done.unwrap() else { panic!("{said}: not an answer") };
             // The browser signs in as `a`: as another account, the access is given nothing.
             let expected = match ensuring {
@@ -381,7 +381,7 @@ fn prop_ensure_answers_what_it_can_and_says_why_not(tc: TestCase) {
                 Browser if subject != "a" => (json!([]), json!(["write"])),
                 _ => (json!(["write"]), json!([])),
             };
-            assert_eq!((answered["granted"].clone(), answered["declined"].clone()), expected, "{said}");
+            assert_eq!((answered["allowed"].clone(), answered["declined"].clone()), expected, "{said}");
             continue;
         }
         let e = done.unwrap_err();

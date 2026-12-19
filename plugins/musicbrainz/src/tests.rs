@@ -220,7 +220,7 @@ fn answering(xml: String) -> impl Fn(&str, usize) -> Reply + Send + 'static {
 #[test]
 fn the_manifest_is_a_built_in_analyzer_of_musicbrainz_ids() {
     let manifest = Manifest::parse(MANIFEST).unwrap();
-    manifest.validate(true).unwrap();
+    manifest.validate().unwrap();
     let capabilities: Vec<String> = manifest.capabilities.iter().map(ToString::to_string).collect();
     assert_eq!(capabilities, ["library:read", "net:musicbrainz.org"]);
     let limit = NetLimit {

@@ -207,12 +207,14 @@ export type Config = {
 };
 
 /**
- * did:web for this deployment. Loopback IPs become `localhost`, the only host
- * did:web resolvers fetch over plain HTTP (for local development).
+ * did:web for a service at `publicUrl`: its host, percent-encoded, which for a hostname and port is the port's colon,
+ * as atproto's `did::web` writes it. For this deployment loopback IPs become `localhost`, the only host did:web
+ * resolvers fetch over plain HTTP (for local development). A group host names itself from its address as written
+ * (`localhostLoopback: false`): group-host's config.rs passes PUBLIC_URL's host to `did::web` unchanged.
  */
-export function serviceDidFor(publicUrl: string): string {
+export function serviceDidFor(publicUrl: string | URL, { localhostLoopback = true } = {}): string {
 	const url = new URL(publicUrl);
-	const loopback = url.hostname === '127.0.0.1' || url.hostname === '[::1]';
+	const loopback = localhostLoopback && (url.hostname === '127.0.0.1' || url.hostname === '[::1]');
 	const host = loopback ? `localhost${url.port ? `:${url.port}` : ''}` : url.host;
 
 	return `did:web:${encodeURIComponent(host)}`;

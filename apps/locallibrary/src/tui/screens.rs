@@ -226,9 +226,11 @@ fn snapshots() {
         &["▸ Snapshots", "Library", "Demo", &short[..8], "f5 refresh", "enter bring back"],
         &["after Friday's export"],
     );
-    // Enter: a playlist from the selected snapshot, onto the drive open in the library.
+    // Enter: the playlists the selected snapshot holds, to bring one back onto the drive open in
+    // the library. The demo export has none.
     key(&mut app, KeyCode::Enter);
-    check(&mut app, "bringing back from a snapshot", &[&format!("Bring back from {} the playlist", &short[..8])], &[]);
+    settle(&mut app);
+    check(&mut app, "bringing back from a snapshot", &[&format!("nothing to bring back from {}", &short[..8])], &[]);
 }
 
 #[test]
@@ -316,11 +318,19 @@ fn undo_replay_and_restore() {
     );
     app.replay_offer = None;
 
+    // A snapshot holding Friday, to bring it back from.
+    let lib = Device::open_export(&root).unwrap().library().unwrap();
+    let paths: Vec<String> = lib.tracks.iter().map(|t| t.file_path.clone()).collect();
+    let drive = root.display().to_string();
+    let edits = super::edits::create("Friday", false, &paths);
+    api::edit_apply(&api::EditRequest { drive: drive.clone(), edits, options: EditOptions::default() }, &Ctx::silent())
+        .unwrap();
+    let store = Store::open(&app.store_root).unwrap();
+    api::pull(&store, &PullRequest { drive, ..Default::default() }, &Ctx::silent()).unwrap();
     app.perform(super::keymap::Act::RestorePlaylist, None);
-    check(&mut app, "naming the playlist to bring back", &["Bring back the playlist or folder:"], &[]);
-    for c in "Friday\n".chars() {
-        key(&mut app, if c == '\n' { KeyCode::Enter } else { KeyCode::Char(c) });
-    }
+    settle(&mut app);
+    check(&mut app, "what the snapshots hold, to bring back", &["Bring back from Demo", "Friday"], &[]);
+    key(&mut app, KeyCode::Enter);
     settle(&mut app);
     check(
         &mut app,

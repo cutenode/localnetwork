@@ -305,7 +305,7 @@ const ISLES_ALBUM: &str = "Isles, Ninja Tune ZEN275, 2021";
 #[test]
 fn the_manifest_is_a_built_in_provider_with_a_discogs_account() {
     let manifest = Manifest::parse(MANIFEST).unwrap();
-    manifest.validate(true).unwrap();
+    manifest.validate().unwrap();
     let capabilities: Vec<String> = manifest.capabilities.iter().map(ToString::to_string).collect();
     assert_eq!(capabilities, ["library:read", "net:api.discogs.com", "net:i.discogs.com"]);
     let limit = NetLimit {
@@ -338,7 +338,7 @@ fn the_manifest_is_a_built_in_provider_with_a_discogs_account() {
 #[test]
 fn the_account_type_takes_a_personal_access_token() {
     let manifest = Manifest::parse(ACCOUNT).unwrap();
-    manifest.validate(true).unwrap();
+    manifest.validate().unwrap();
     assert!(manifest.is_account_plugin());
     let t = account_type();
     assert_eq!((t.name.as_str(), t.kind), ("discogs", SignIn::Keys));
