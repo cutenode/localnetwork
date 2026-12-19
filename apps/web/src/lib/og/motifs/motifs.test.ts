@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { automaton } from './automaton';
-import { life, lifeRun } from './life';
+import { lifeRun } from './life';
 import { maze } from './maze';
 
 describe('life', () => {
+	const life = (seed: number, cols: number, rows: number, generations: number) =>
+		lifeRun(seed, cols, rows, generations, 1)[0];
+
 	it('leaves some cells alive and trails behind what moved, none older than the run', () => {
 		const since = life(7, 24, 16, 30);
 

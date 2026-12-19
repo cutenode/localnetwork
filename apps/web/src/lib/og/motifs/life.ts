@@ -3,12 +3,9 @@ import { rng } from '#lib/cover/render.ts';
 /**
  * Conway's Game of Life on a `cols`×`rows` grid that wraps at its edges, from a seeded soup a third alive, run
  * `generations` times. Each cell gets how many generations ago it was last alive: 0 for alive now, up to `generations`
- * for never, so what moved (gliders, blinkers) leaves a trail behind it.
+ * for never, so what moved (gliders, blinkers) leaves a trail behind it. Returns that grid and the `count` - 1
+ * generations after it, a grid each.
  */
-export const life = (seed: number, cols: number, rows: number, generations: number): Uint8Array =>
-	lifeRun(seed, cols, rows, generations, 1)[0];
-
-/** life, and the `count` - 1 generations after it, a grid each. */
 export function lifeRun(seed: number, cols: number, rows: number, generations: number, count: number): Uint8Array[] {
 	const random = rng(seed);
 	let cells = Uint8Array.from({ length: cols * rows }, () => (random() < 0.33 ? 1 : 0));
