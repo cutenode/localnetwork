@@ -393,10 +393,11 @@ What reaches new code is kept in `fuzz/corpus/<target>/` and a crash's input in
 
 Each target starts with the paths of what it fuzzes, a `// paths: <glob>` line each (globs from the
 repository root, as `ci.yml`'s filters have them): the target itself, its seeds and dictionary, and
-the code it reaches, down to the modules where it goes through `crates/locallibrary`. Where a path is
-a big file it runs one function of, `// coverage: <glob>` lines under them name the files its coverage
-is measured over instead. Tests, props and Markdown under them never count. `pnpm test:tools` fails a
-target without paths, a glob that matches no file, and a measured file its paths leave out.
+the code it reaches, down to the modules where it goes through `crates/locallibrary`. Its `// coverage:
+<glob>` lines name the files its coverage is measured over: the code it can reach, without the
+callers and shared models its paths name only so a change to them runs it. Tests, props and Markdown
+under them never count. `pnpm test:tools` fails a target without paths or coverage lines, a glob that
+matches no file, and a measured file its paths leave out.
 
 CI runs targets through their `fuzz-<target>` aliases, several at once (`.github/actions/fuzz`), so
 a new target needs its alias and its paths and nothing in the workflows. The scheduled workflow

@@ -15,11 +15,11 @@ const file = (filename: string, count: number, covered: number) => ({
 const exported = (...files: ReturnType<typeof file>[]): Report => ({ data: [{ files }] });
 
 describe('measure', () => {
-	it("counts only the files the target's paths name", () => {
+	it("counts only the files the target's coverage lines name", () => {
 		const report = exported(
 			file(`${ROOT}/crates/loclib-anlz/src/lib.rs`, 200, 150),
 			file(`${ROOT}/crates/loclib-anlz/src/grid.rs`, 100, 50),
-			// Left out: what every target leaves out, what the paths don't name, and the crates it's built on.
+			// Left out: what every target leaves out, what the globs don't name, and the crates it's built on.
 			file(`${ROOT}/crates/loclib-anlz/src/tests.rs`, 100, 0),
 			file(`${ROOT}/crates/loclib-model/src/lib.rs`, 100, 0),
 			file('/home/runner/.cargo/registry/src/index.crates.io-0/byteorder-1.5.0/src/lib.rs', 100, 0)
@@ -46,8 +46,14 @@ describe('run', () => {
 		root = mkdtempSync(join(tmpdir(), 'fuzz-report-'));
 		mkdirSync(join(root, 'fuzz/fuzz_targets'), { recursive: true });
 		mkdirSync(join(root, 'exports'));
-		writeFileSync(join(root, 'fuzz/fuzz_targets/anlz.rs'), '// paths: crates/loclib-anlz/src/**\n');
-		writeFileSync(join(root, 'fuzz/fuzz_targets/wav.rs'), '// paths: crates/locallibrary/src/recordings.rs\n');
+		writeFileSync(
+			join(root, 'fuzz/fuzz_targets/anlz.rs'),
+			'// paths: crates/loclib-anlz/src/**\n// coverage: crates/loclib-anlz/src/**\n'
+		);
+		writeFileSync(
+			join(root, 'fuzz/fuzz_targets/wav.rs'),
+			'// paths: crates/locallibrary/src/recordings.rs\n// coverage: crates/locallibrary/src/recordings.rs\n'
+		);
 		writeFileSync(
 			join(root, 'exports/anlz.json'),
 			JSON.stringify(exported(file(`${root}/crates/loclib-anlz/src/lib.rs`, 4, 3)))

@@ -2,6 +2,8 @@
 // paths: fuzz/seeds/tracklist/**
 // paths: crates/loclib-tracklist/src/**
 // paths: crates/loclib-model/src/{analysis,audio,model,paths}.rs
+// coverage: crates/loclib-tracklist/src/{lib,detection,m3u,plain,table,text,xml}.rs
+// coverage: crates/loclib-tracklist/src/xml/**
 //! Tracklists a DJ imports (M3U, CSV and other tables, rekordbox's text and XML, plain text):
 //! format detection and each format's parser, whatever the detection would pick.
 

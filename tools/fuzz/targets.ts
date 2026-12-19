@@ -2,10 +2,10 @@
 // target in fuzz/fuzz_targets/ starts with its paths, a `// paths: <glob>` line each (picomatch
 // globs from the repository root, as ci.yml's filters have them): the target itself, its seeds and
 // dictionary, and the code it fuzzes, named down to the modules where it goes through a big crate.
-// Where a path is more than it fuzzes (a parser's callers), `// coverage: <glob>` lines name the part
-// its coverage is measured over (report.ts). The tests, props and Markdown under those globs never
-// count (EXCLUDED), and a change to what builds or runs every target counts for all of them
-// (EVERY_TARGET).
+// Its `// coverage: <glob>` lines name the part its coverage is measured over (report.ts): the code it
+// can reach, without the callers and shared models its paths name only so a change to them runs it.
+// The tests, props and Markdown under those globs never count (EXCLUDED), and a change to what builds
+// or runs every target counts for all of them (EVERY_TARGET).
 //
 //   node tools/fuzz/cli.ts select [<base>]   the targets the changes from <base> to HEAD reach, or every
 //                                            target, separated by spaces
@@ -42,7 +42,7 @@ export interface Target {
 
 const HEADER = /^\/\/ (paths|coverage): (\S+)$/;
 
-/** The globs of a target's leading `// paths:` and `// coverage:` lines; with none of those, it's measured over its paths. */
+/** The globs of a target's leading `// paths:` and `// coverage:` lines. */
 export function headerOf(source: string): Target {
 	const paths: string[] = [];
 	const coverage: string[] = [];
@@ -59,7 +59,7 @@ export function headerOf(source: string): Target {
 		(kind === 'paths' ? paths : coverage).push(glob);
 	}
 
-	return { paths, coverage: coverage.length === 0 ? paths : coverage };
+	return { paths, coverage };
 }
 
 /** Each target in `root`'s fuzz/fuzz_targets/, by name. */
@@ -84,14 +84,17 @@ export function select(targets: Map<string, Target>, changed: string[]): string[
 }
 
 /**
- * What's wrong with the targets' headers, against the repository's `files`: a target with no paths, a
- * glob that matches no file, or a measured file that a change to wouldn't run the target for.
+ * What's wrong with the targets' headers, against the repository's `files`: a target with no paths or no
+ * coverage, a glob that matches no file, or a measured file that a change to wouldn't run the target for.
  */
 export function problems(targets: Map<string, Target>, files: string[]): string[] {
 	return [...targets].flatMap(([name, { paths, coverage }]) => {
 		const target = `${TARGETS}/${name}.rs`;
 
 		if (paths.length === 0) return [`${target}: start it with \`// paths: <glob>\` lines for what it fuzzes`];
+
+		// Its paths name shared code a change to should run it for, which it never reaches all of.
+		if (coverage.length === 0) return [`${target}: name the code it can reach in \`// coverage: <glob>\` lines`];
 
 		const unmatched = [...new Set([...paths, ...coverage])].flatMap((glob) =>
 			reached([glob], files) === undefined ? [`${target}: \`${glob}\` matches no file`] : []
