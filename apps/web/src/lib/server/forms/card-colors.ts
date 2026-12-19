@@ -1,5 +1,5 @@
 import { strings } from '#lib/form-values.ts';
-import { HEX } from '#lib/og/pixels.ts';
+import { HEX } from '#lib/og/card-colors-schema.ts';
 import type { CardColors } from '#lib/types.ts';
 import { FieldError } from '../core';
 
