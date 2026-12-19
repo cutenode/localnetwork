@@ -376,19 +376,31 @@ fn prop_a_drives_disk_is_formatted_as_planned_through_the_api(tc: hegel::TestCas
 
 /// On Linux, a format through the API finds the disk by its identifier and refuses a confirmation
 /// made for another disk before anything runs on it; confirmed, as provisioning's first step, a
-/// format that fails stops provisioning there. lsblk says nothing is mounted on the disk.
+/// format whose erase fails stops provisioning there. The disk's device is a file in `/dev/shm`,
+/// as lsblk names disks under `/dev/`.
 #[cfg(all(unix, not(target_os = "macos")))]
 #[hegel::test(test_cases = 4)]
 fn prop_a_format_through_the_api_erases_only_the_disk_confirmed(tc: hegel::TestCase) {
     use hegel::generators as gs;
+    use serde_json::json;
     let mut fake = FakeTools::new();
     let (vault, d) = drive_on_a_disk(&mut fake, false);
-    fake.volume_at(d.root(), "vfat", true);
-    let disk = format::disk_at(d.root()).unwrap();
-    fake.lsblk(Some(&disk.device), &serde_json::json!({ "blockdevices": [] }));
-    let sfdisk = ["--wipe", "always", "--wipe-partitions", "always", disk.device.as_str()];
+    let shm = tempfile::Builder::new().prefix("locallibrary-format").tempdir_in("/dev/shm").unwrap();
+    let (dev, part) = (shm.path().join("sdb").display().to_string(), shm.path().join("sdb1").display().to_string());
+    for f in [&dev, &part] {
+        std::fs::write(f, "").unwrap();
+    }
+    let volume = json!({ "name": "sdb1", "path": part, "type": "part", "size": 63_000_000_000u64, "fstype": "vfat",
+            "fsver": "FAT32", "label": "DNA", "mountpoint": d.root() });
+    let listing = json!({ "blockdevices": [{ "name": "sdb", "path": dev, "type": "disk", "tran": "usb", "pttype": "dos",
+            "model": "Stick", "size": 64_000_000_000u64, "children": [volume] }] });
+    fake.lsblk(None, &listing);
+    fake.lsblk(Some(&dev), &listing);
+    fake.answer("umount", &[&d.root().display().to_string()], "");
+    let sfdisk = ["--wipe", "always", "--wipe-partitions", "always", dev.as_str()];
     fake.refuse("sfdisk", &sfdisk, "sfdisk: cannot open: Permission denied");
     let erased = |fake: &FakeTools| fake.calls().iter().any(|c| c.program == "sfdisk");
+    let disk = format::disk_by_id(&dev).unwrap().expect("lsblk lists the disk");
     let req = FormatRequest { drive: disk.id.clone(), options: FormatOptions::default() };
     let identity = format_plan(vault.root(), &req, &Ctx::silent()).unwrap().plan.identity;
 
