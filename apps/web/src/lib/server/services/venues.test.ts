@@ -7,6 +7,7 @@ import { ForbiddenError } from '../core';
 import { RateLimiter } from '../rate-limit';
 import { createTestServices, ROOT } from '../testing/core';
 import { ELSEWHERE, fixtureOsmPlaces, osmFixtures } from '../testing/osm';
+import { indexVenue } from './venue-index';
 import { type VenueInput, VenueService } from './venues';
 
 const ADMIN = 'did:plc:admin';
@@ -291,6 +292,15 @@ describe('VenueService', () => {
 			await expect(down.pick(ada, ELSEWHERE)).rejects.toMatchObject({ status: 503 });
 			expect(await t.db.selectFrom('venue').selectAll().execute()).toEqual([]);
 		});
+	});
+
+	it('reads the card colors a venue record picks', async () => {
+		const venue = await t.venues.add(ada, TRESOR);
+		const own = { background: '#14213d', accent: '#fca311' };
+		const stored = t.net.spaceRecords.get(`${venue.space}|${ROOT}|${COLLECTION.venue}|self`)!.value;
+
+		await indexVenue(t.db, venue.space, { ...stored, cardColors: own });
+		expect((await t.venues.bySpace(venue.space))?.cardColors).toEqual(own);
 	});
 });
 
