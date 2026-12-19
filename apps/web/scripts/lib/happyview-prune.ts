@@ -2,27 +2,48 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse, stringify } from 'smol-toml';
+import { NS } from '#lib/nsid.ts';
 import type { HappyViewClient } from '../../src/lib/server/happyview/client.ts';
 import { deployedScripts } from '../../src/lib/server/happyview/deployed.ts';
 import type { Hpy } from './happyview-deploy.ts';
-import { readCollections } from './happyview-project.ts';
+import { projectLexicons, readCollections } from './happyview-project.ts';
 
-/** The dashboard copies our project files shadow, by id: what the prune deletes. */
-export type PrunePlan = { scripts: string[]; lexicons: string[] };
+/** Dashboard scripts and lexicons, by id. */
+type DashboardCopies = { scripts: string[]; lexicons: string[] };
 
 /**
- * The dashboard copies of our scripts and lexicons that the deployed project shadows. Refuses while HappyView serves any
- * script in Lua that no project file covers (one of the other apps' record scripts not yet uploaded as TypeScript, say),
- * since pruning happyview-lua would leave it with no interpreter, and HappyView would then store every record of its
- * collection unfiltered.
+ * What the prune deletes: the dashboard copies our project files shadow, and the `removed` ones, in our namespace, of
+ * scripts and lexicons the project no longer has.
  */
-export async function prunePlan(client: HappyViewClient): Promise<PrunePlan> {
+export type PrunePlan = DashboardCopies & { removed: DashboardCopies };
+
+/** Whether a script id (`record.index:<nsid>`, `xrpc.query:<nsid>`) or a lexicon id is in our namespace. */
+const isOurs = (id: string) => id.slice(id.indexOf(':') + 1).startsWith(`${NS}.`);
+
+/**
+ * The dashboard copies of our scripts and lexicons that `project`, as deployed, shadows, and those in our namespace it no
+ * longer has (the old Lua project queries, say). Refuses while HappyView serves any other script in Lua that no project
+ * file covers (one of the other apps' record scripts not yet uploaded as TypeScript, say), since pruning happyview-lua
+ * would leave it with no interpreter, and HappyView would then store every record of its collection unfiltered.
+ */
+export async function prunePlan(client: HappyViewClient, project: string): Promise<PrunePlan> {
 	const [scripts, modules, lexicons] = await Promise.all([client.scripts(), client.modules(), client.lexicons()]);
 	const { lua, shadowing } = deployedScripts(scripts, modules);
+	const ownLexicons = new Set(projectLexicons(project));
+	const removedScripts = lua.filter(isOurs);
+	const othersLua = lua.filter((id) => !isOurs(id));
 
-	if (lua.length) throw new Error(`HappyView still serves scripts in Lua, so happyview-lua stays: ${lua.join(', ')}`);
+	if (othersLua.length)
+		throw new Error(`HappyView still serves scripts in Lua, so happyview-lua stays: ${othersLua.join(', ')}`);
 
-	return { scripts: shadowing, lexicons: lexicons.filter(({ shadowsStored }) => shadowsStored).map(({ id }) => id) };
+	return {
+		scripts: shadowing,
+		lexicons: lexicons.filter(({ shadowsStored }) => shadowsStored).map(({ id }) => id),
+		removed: {
+			scripts: removedScripts,
+			lexicons: lexicons.flatMap(({ id }) => (isOurs(id) && !ownLexicons.has(id) ? [id] : []))
+		}
+	};
 }
 
 /**
@@ -45,7 +66,7 @@ export function emptyProject(project: string): string {
 }
 
 /**
- * Deletes the dashboard copies of our Lua scripts and lexicons, then deploys `project` again with `--prune-plugins`, so
+ * Deletes the dashboard copies of our Lua scripts and lexicons, the removed ones included, then deploys `project` again with `--prune-plugins`, so
  * happyview-lua (which happyview.lock doesn't list) goes. While the project is deployed, a delete of one of its ids
  * deletes the project's own file and keeps the copy, so it first deploys an empty project, which leaves the copies
  * answering, as they did before the TypeScript deploy. Lexicons go before scripts, so no record arrives for a
@@ -73,9 +94,9 @@ export async function prune(
 	try {
 		await hpy(['happyview', 'deploy', '--yes', '-C', empty]);
 
-		for (const id of plan.lexicons) await client.deleteLexicon(id);
+		for (const id of [...plan.lexicons, ...plan.removed.lexicons]) await client.deleteLexicon(id);
 
-		for (const id of plan.scripts) await client.deleteScript(id);
+		for (const id of [...plan.scripts, ...plan.removed.scripts]) await client.deleteScript(id);
 
 		await hpy(['happyview', 'deploy', '--yes', '--prune-plugins', '-C', project]);
 	} catch (error) {

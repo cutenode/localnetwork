@@ -1,8 +1,8 @@
 /**
  * Retires Lua on HappyView, once the TypeScript deploy has run on main and a parity run came back clean: deletes the
- * dashboard copies of our old Lua scripts and lexicons that the project shadows, then deploys the project again with
- * `--prune-plugins`, which uninstalls happyview-lua, and asks HappyView to re-read the root's records of our collections
- * (the hosted instance reads none).
+ * dashboard copies of our old Lua scripts and lexicons that the project shadows, and those in our namespace it no longer
+ * has, then deploys the project again with `--prune-plugins`, which uninstalls happyview-lua, and asks HappyView to
+ * re-read the root's records of our collections (the hosted instance reads none).
  * Refuses while HappyView serves any other script in Lua, and without `--accept-gap`, since records that arrive between
  * its two deploys can be lost. `--dry-run` only lists what it would delete.
  *
@@ -32,14 +32,21 @@ if (!url || !apiKey || !(options['dry-run'] || options['accept-gap'])) {
 
 const client = new HappyViewClient({ url: url.replace(/\/$/, ''), apiKey });
 
-const plan = await prunePlan(client);
+writeProject(PROJECT, PRODUCTION_ROOT);
+
+const plan = await prunePlan(client, PROJECT);
 
 console.log(`Dashboard copies to delete: ${plan.lexicons.length} lexicons, ${plan.scripts.length} scripts`);
 
 for (const id of [...plan.lexicons, ...plan.scripts]) console.log(`  ${id}`);
 
+console.log(
+	`Removed from the project, to delete: ${plan.removed.lexicons.length} lexicons, ${plan.removed.scripts.length} scripts`
+);
+
+for (const id of [...plan.removed.lexicons, ...plan.removed.scripts]) console.log(`  ${id}`);
+
 if (!options['dry-run']) {
-	writeProject(PROJECT, PRODUCTION_ROOT);
 	await prune(client, hpy, PROJECT, plan, { root: PRODUCTION_ROOT, acceptGap: options['accept-gap'] });
 	console.log(
 		"Pruned: no script is left in Lua, happyview-lua is uninstalled, and HappyView was asked to re-read the root's records"
