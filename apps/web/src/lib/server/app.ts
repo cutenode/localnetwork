@@ -3,6 +3,7 @@ import type { NotificationChannel, Viewer } from '#lib/types.ts';
 import pkg from '../../../package.json' with { type: 'json' };
 import { ActorSearch } from './actor-search';
 import { AccountStatuses, repoStatusLookup } from './atproto/account-status';
+import { getBlob } from './atproto/blob';
 import { type NotifyRegistration, SpaceCredentialManager } from './atproto/credentials';
 import { IdentityResolver } from './atproto/identity';
 import { grantsSpaces, OAuthService } from './atproto/oauth';
@@ -274,16 +275,8 @@ export async function createApp(options: CreateAppOptions) {
 		},
 		spaceReader: new SpaceReader({ credentials, identity, logger: logger.child({ component: 'space-reader' }) }),
 		fetchBlob: async (did, cid, maxBytes) => {
-			// Blobs come from the account's PDS until HappyView serves them.
-			// ast-grep-ignore: no-direct-pds-read
-			const url = new URL('/xrpc/com.atproto.sync.getBlob', (await identity.resolve(did)).pds);
-			url.searchParams.set('did', did);
-			url.searchParams.set('cid', cid);
-
-			const response = await identity.serviceApiFetch(url, {
-				redirect: 'error',
-				signal: AbortSignal.timeout(15_000)
-			});
+			const { pds } = await identity.resolve(did);
+			const response = await getBlob(identity.serviceApiFetch, { pds, did, cid, signal: AbortSignal.timeout(15_000) });
 
 			if (!response.ok) throw new Error(`getBlob ${cid}: HTTP ${response.status}`);
 
