@@ -2,7 +2,7 @@
 	import { defineMeta } from '@storybook/sveltekit';
 	import { phone } from '#lib/testing/viewports.ts';
 	import CardPreview from './CardPreview.svelte';
-	import { longName, performer, photo } from './fixtures.ts';
+	import { longName, ownColors, performer, photo } from './fixtures.ts';
 	import PressKitCard from './PressKitCard.svelte';
 
 	/** The link preview of a press kit, drawn at 1200×630 and shown here scaled to fit. */
@@ -25,4 +25,8 @@
 
 <Story name="On a phone" asChild globals={phone}>
 	<CardPreview><PressKitCard {performer} {headline} {photo} /></CardPreview>
+</Story>
+
+<Story name="Own colors" asChild>
+	<CardPreview><PressKitCard performer={{ ...performer, colors: ownColors }} {headline} {photo} /></CardPreview>
 </Story>
