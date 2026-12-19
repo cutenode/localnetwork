@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { EventCardProps } from '#lib/og/cards/EventCard.svelte';
+import type { ListCardProps } from '#lib/og/cards/ListCard.svelte';
 import type { SetCardProps } from '#lib/og/cards/SetCard.svelte';
 import type { SpaceCardProps } from '#lib/og/cards/SpaceCard.svelte';
 import type { PerformerTeam } from '#lib/types.ts';
@@ -18,7 +19,8 @@ export const versionOf = (shown: {
 		| Omit<SetCardProps, 'avatar'>
 		| Omit<SpaceCardProps, 'picture'>
 		| (Omit<EventCardProps, 'cover' | 'lineup'> & { lineup: string[] })
-		| { cid: string; clip: number };
+		| { cid: string; clip: number }
+		| { card: string; clip: number };
 	avatar?: string | null;
 }) => createHash('sha256').update(JSON.stringify(shown)).digest('hex').slice(0, 24);
 
@@ -54,5 +56,8 @@ export const CLIP_VERSION = 1;
 /** Where each link-preview clip lives: next to its card, named by the card's version and CLIP_VERSION (clips.ts). */
 export const clipPaths = {
 	mix: (ref: PerformerTeam['ref'], n: number, cid: string) =>
-		`${performerBase(ref)}/mixes/${n}/${versionOf({ props: { cid, clip: CLIP_VERSION } })}.mp4`
+		`${performerBase(ref)}/mixes/${n}/${versionOf({ props: { cid, clip: CLIP_VERSION } })}.mp4`,
+	/** A list page's loop (list-loop.ts), named by a hash of what its card shows. */
+	list: (page: ListPage, props: ListCardProps) =>
+		`/og/list/${page}/${versionOf({ props: { card: JSON.stringify(props), clip: CLIP_VERSION } })}.mp4`
 };

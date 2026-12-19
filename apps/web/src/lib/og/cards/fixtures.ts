@@ -110,29 +110,27 @@ export const event: EventCardProps = {
 	]
 };
 
-/** The charts as their card shows them: the most played tracks, each with its plays as a bar. */
+/** The charts as their card shows them: the most played tracks. */
 export const charts: ListCardProps = {
 	title: 'Charts',
 	summary: 'The tracks Local Network DJs played most in the last 30 days',
 	lead: 'rank',
 	rows: [
-		{ lead: '1', name: 'Night Bus', note: 'Ferrule', detail: '14 plays', share: 1 },
+		{ lead: '1', name: 'Night Bus', note: 'Ferrule', detail: '14 plays' },
 		{
 			lead: '2',
 			name: 'Low Tide (Dub) with a remix credit too long for one line',
 			note: 'Mira Okonkwo',
-			detail: '9 plays',
-			share: 9 / 14
+			detail: '9 plays'
 		},
 		{
 			lead: '3',
 			name: 'Signal Path',
 			note: 'Kiln, Ferrule and a collective of selectors',
-			detail: '6 plays',
-			share: 6 / 14
+			detail: '6 plays'
 		},
-		{ lead: '4', name: 'Undertow', note: null, detail: '3 plays', share: 3 / 14 },
-		{ lead: '5', name: 'Glass Floor', note: 'Ava Lind', detail: '1 play', share: 1 / 14 }
+		{ lead: '4', name: 'Undertow', note: null, detail: '3 plays' },
+		{ lead: '5', name: 'Glass Floor', note: 'Ava Lind', detail: '1 play' }
 	],
 	empty: 'Nothing played in that time yet.'
 };
@@ -150,28 +148,42 @@ export const shows: ListCardProps = {
 	summary: 'Upcoming shows by DJs on Local Network',
 	lead: 'night',
 	rows: [
-		{ lead: 'Sat 14 Nov', name: 'Tidal Hours: Winter', note: 'Halle Nord, Berlin', detail: null, share: null },
+		{ lead: 'Sat 14 Nov', name: 'Tidal Hours: Winter', note: 'Halle Nord, Berlin', detail: null },
 		{
 			lead: 'Fri 20 Nov',
 			name: 'Low End Theory with a name too long for one line of the card',
 			note: 'Tresor, Berlin',
-			detail: null,
-			share: null
+			detail: null
 		},
-		{ lead: 'Wed 9 Dec', name: 'Neon Tide at Café Oto', note: 'London', detail: null, share: null }
+		{ lead: 'Wed 9 Dec', name: 'Neon Tide at Café Oto', note: 'London', detail: null }
 	],
 	empty: 'No shows announced yet.'
+};
+
+/** The Artists page as its card shows it: the artists whose tracks were played most. */
+export const artists: ListCardProps = {
+	title: 'Artists',
+	summary: 'Whose tracks Local Network DJs play most, and where',
+	lead: 'rank',
+	rows: [
+		{ lead: '1', name: 'Ferrule', note: '4 DJs', detail: '20 plays' },
+		{ lead: '2', name: 'Mira Okonkwo', note: '3 DJs', detail: '9 plays' },
+		{ lead: '3', name: 'Kiln', note: '2 DJs', detail: '6 plays' },
+		{ lead: '4', name: 'Ava Lind', note: '2 DJs', detail: '3 plays' },
+		{ lead: '5', name: 'Neon Tide', note: '1 DJ', detail: '1 play' }
+	],
+	empty: 'No tracks played yet.'
 };
 
 /** Find DJs as its card shows it: the cities with the most DJs. */
 export const djs: ListCardProps = {
 	title: 'Find DJs',
 	summary: '128 DJs in 14 cities, by sound, place, fee and slot',
-	lead: null,
+	lead: 'rank',
 	rows: [
-		{ lead: '1', name: 'Berlin', note: 'DE', detail: '42 DJs', share: 1 },
-		{ lead: '2', name: 'London', note: 'GB', detail: '31 DJs', share: 31 / 42 },
-		{ lead: '3', name: 'Montréal', note: 'CA', detail: '12 DJs', share: 12 / 42 }
+		{ lead: '1', name: 'Berlin', note: 'DE', detail: '42 DJs' },
+		{ lead: '2', name: 'London', note: 'GB', detail: '31 DJs' },
+		{ lead: '3', name: 'Montréal', note: 'CA', detail: '12 DJs' }
 	],
 	empty: 'No DJs listed yet.'
 };

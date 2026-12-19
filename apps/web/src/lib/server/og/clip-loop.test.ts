@@ -4,10 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { avatar } from '#lib/og/cards/fixtures.ts';
+import { artists, avatar, charts, djs, shows } from '#lib/og/cards/fixtures.ts';
 import { sampleReport } from '#lib/mix/sample.ts';
 import { silentLogger } from '../logger';
 import { type Clip, FPS, createClipStore } from './clips';
+import { drawListLoop } from './list-loop';
 import { drawMixClip } from './mix-clip';
 
 /** Every kind of clip, as its fixtures draw it. */
@@ -22,8 +23,18 @@ const kinds = {
 				waveform: sampleReport.waveform
 			},
 			sampleReport
-		)
+		),
+	'list loop of charts': () => drawListLoop(charts),
+	'list loop of artists': () => drawListLoop(artists),
+	'list loop of djs': () => drawListLoop(djs),
+	'list loop of shows': () => drawListLoop(shows)
 } satisfies Record<string, () => Promise<Clip>>;
+
+/**
+ * The most a clip may weigh, in bytes: what iMessage takes for a preview, and for a list page's loop, a glint over a
+ * still card, a fifth of what a mix's comes to.
+ */
+const mostBytes = (kind: string) => (kind.startsWith('list') ? 300_000 : 10_000_000);
 
 /** The size frames are compared at: a quarter of the card's, so a stroke or two of motion counts for little. */
 const [WIDTH, HEIGHT] = [300, 158];
@@ -62,11 +73,13 @@ function changed(a: Uint8Array, b: Uint8Array) {
 describe.skipIf(spawnSync('ffmpeg', ['-version']).status !== 0)('an encoded clip', () => {
 	it.each(Object.entries(kinds))(
 		'of a %s runs exactly as long as its frames, and loops from its last frame to its first without a jump',
-		async (_kind, draw) => {
+		async (kind, draw) => {
 			const clips = createClipStore({ dir, budget: 100_000_000, logger: silentLogger });
 			const clip = await draw();
 			await clips.warm('/clip.mp4', async () => clip);
-			const { file } = (await clips.file('/clip.mp4'))!;
+			const { file, size: bytes } = (await clips.file('/clip.mp4'))!;
+
+			expect(bytes).toBeLessThan(mostBytes(kind));
 
 			const { stdout, stderr } = await promisify(execFile)(
 				'ffmpeg',

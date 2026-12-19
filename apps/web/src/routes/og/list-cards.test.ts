@@ -1,18 +1,24 @@
+import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { imageSize } from 'image-size';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import ListCard from '#lib/og/cards/ListCard.svelte';
 import SiteCard from '#lib/og/cards/SiteCard.svelte';
 import { SERVED } from '#lib/og/style.ts';
 import { HappyViewError } from '#lib/server/happyview/client.ts';
+import { listPreview } from '#lib/server/meta.ts';
 import { silentLogger } from '#lib/server/logger.ts';
+import { createClipStore } from '#lib/server/og/clips.ts';
 import { chartsCard, LIST_CARDS, showsCard } from '#lib/server/og/list-cards.ts';
-import { cardPaths } from '#lib/server/og/paths.ts';
+import { cardPaths, clipPaths } from '#lib/server/og/paths.ts';
 import { renderCard } from '#lib/server/og/render.ts';
 import { cards } from '#lib/server/og/serve.ts';
 import { flagsOff } from '#lib/testing/flags.ts';
 import { djLink, showOf } from '#lib/testing/shows.ts';
 import type { Charts, Flags } from '#lib/types.ts';
 import { GET } from './list/[page].png/+server.ts';
+import { GET as listLoop } from './list/[page]/[version].mp4/+server.ts';
 import { GET as siteCard } from './site.png/+server.ts';
 
 const CHARTS: Charts = {
@@ -60,12 +66,39 @@ const down: typeof directory = {
 	shows: { upcoming: offline }
 };
 
-/** What the card route answers an anonymous GET for `page` with, from `app`. */
+let dir: string;
+
+let clips: ReturnType<typeof createClipStore>;
+
+/**
+ * What the card route answers an anonymous GET for `page` with, from `app` and the test's clips, with clips paused
+ * unless `flags` say otherwise: a loop takes seconds to draw.
+ */
 const get = async (page: string, app = directory, flags: Partial<Flags> = {}): Promise<Response> =>
 	// SAFETY: the route reads only params and locals.
-	GET({ params: { page }, locals: { app, log: silentLogger, flags: { ...flagsOff, ...flags } } } as never);
+	GET({
+		params: { page },
+		locals: { app: { ...app, clips }, log: silentLogger, flags: { ...flagsOff, pauseOgClips: true, ...flags } }
+	} as never);
 
-beforeEach(() => cards.cache.clear());
+beforeEach(async () => {
+	cards.cache.clear();
+	dir = await mkdtemp(join(tmpdir(), 'og-list-'));
+	// ffmpeg's stand-in, which CI's runners don't have: it writes the list of frames it was given as the clip.
+	await writeFile(join(dir, 'ffmpeg'), '#!/bin/sh\nfor last; do :; done\ncp frames.txt "$last"\n');
+	await chmod(join(dir, 'ffmpeg'), 0o755);
+	clips = createClipStore({
+		dir: join(dir, 'clips'),
+		budget: 1_000_000,
+		logger: silentLogger,
+		ffmpeg: join(dir, 'ffmpeg')
+	});
+});
+
+afterEach(async () => {
+	await clips.idle();
+	await rm(dir, { recursive: true, force: true });
+});
 
 describe("a list page's card", () => {
 	it.each(Object.keys(LIST_CARDS))("draws the %s page's, kept an hour", async (page) => {
@@ -108,6 +141,33 @@ describe("a list page's card", () => {
 
 		expect(answer).toMatchObject({ status: 302 });
 		expect(answer.headers.get('location')).toBe(cardPaths.site);
+	});
+
+	it("makes the page's loop once its card is drawn, then names it as the page's video and serves it", async () => {
+		const path = clipPaths.list('charts', chartsCard(CHARTS));
+		await get('charts', directory, { pauseOgClips: false });
+		await clips.idle();
+
+		expect(await listPreview({ clips }, 'charts')).toMatchObject({ video: path });
+		const version = path.slice(path.lastIndexOf('/') + 1, -'.mp4'.length);
+
+		// SAFETY: the route reads only params, locals, the request and its address.
+		const answer = await listLoop({
+			params: { page: 'charts', version },
+			locals: { app: { clips } },
+			request: new Request(`https://localnetwork.test${path}`),
+			url: new URL(`https://localnetwork.test${path}`)
+		} as never);
+
+		expect(answer).toMatchObject({ status: 200 });
+		expect(answer.headers.get('content-type')).toBe('video/mp4');
+	});
+
+	it('makes no loop while clips are paused, so the page names none', async () => {
+		await get('artists', directory, { pauseOgClips: true });
+		await clips.idle();
+
+		expect(await listPreview({ clips }, 'artists')).toMatchObject({ video: undefined });
 	});
 
 	it('is a 404 for a page without a list card', async () => {
