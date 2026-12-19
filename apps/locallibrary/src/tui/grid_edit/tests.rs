@@ -2,12 +2,15 @@ use std::time::Duration;
 
 use locallibrary::Device;
 use locallibrary::anlz::{self, TrackAnalysis};
+use ratatui::Terminal;
+use ratatui::backend::TestBackend;
 use ratatui::crossterm::event::KeyCode;
 
 use super::super::app::testing::*;
 use super::super::app::{App, NowPlaying, View};
 use super::super::edits::Modal;
 use super::super::keymap::{self, Act};
+use super::super::ui::draw;
 
 /// An app on the demo drive with its first track playing from `at_ms` in player mode, the deck
 /// showing the grid its analysis files hold.
@@ -85,6 +88,31 @@ fn a_nudged_grid_is_drawn_at_once_and_saved_once() {
     assert_eq!(on_drive(&app), nudged);
     assert!(last_message(&app).contains("beat grid"), "{}", last_message(&app));
     assert!(app.last_backup.is_some(), "u takes it back");
+}
+
+/// The zoomed waveform's ruler follows each change to the grid: it's drawn as it would be afresh,
+/// not kept from before.
+#[test]
+fn the_zoomed_ruler_follows_the_grid() {
+    let (_dir, root) = demo_drive();
+    let mut app = playing_on_drive(&root, 0);
+    app.now.as_mut().unwrap().analysis.detail = Some(wave(30_000));
+    let zoom = |app: &mut App| {
+        let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        terminal.draw(|f| draw(f, app)).unwrap();
+        let (buf, r) = (terminal.backend().buffer().clone(), app.areas.zoom);
+        assert!(r.height > 0, "the deck shows the zoomed waveform");
+        (r.y..r.bottom()).map(|y| (r.x..r.right()).map(|x| buf[(x, y)].clone()).collect()).collect::<Vec<Vec<_>>>()
+    };
+    let before = zoom(&mut app);
+    press(&mut app, "g");
+    for key in ["x", ">", "}", "r"] {
+        press(&mut app, key);
+        let kept = zoom(&mut app);
+        app.waves = Default::default();
+        assert_eq!(kept, zoom(&mut app), "after {key}, as drawn afresh");
+    }
+    assert_eq!(zoom(&mut app), before, "r puts the ruler back too");
 }
 
 /// Bar 1 moves a beat either way, and `|` puts it at the playhead; `x` and `z` double and halve the
