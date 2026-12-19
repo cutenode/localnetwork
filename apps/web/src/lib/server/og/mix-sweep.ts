@@ -80,7 +80,8 @@ function stripColumns(report: MixReport, changes: SweepChange[]) {
 
 /**
  * The sweep of a mix's clip (Clip's `sweep`): the report's waveform (stripColumns) scrolling right to left under a
- * playhead that stands still, one picture a frame over SWEEP_SECS. What's still ahead of the playhead is dimmed.
+ * playhead that stands still, one picture a frame over SWEEP_SECS, round and back to where it started. What's still
+ * ahead of the playhead is dimmed.
  */
 export async function drawMixSweep(report: MixReport, changes: SweepChange[]): Promise<Clip['sweep']> {
 	const { width, height } = MIX_SWEEP;
@@ -96,15 +97,17 @@ export async function drawMixSweep(report: MixReport, changes: SweepChange[]): P
 
 	const frames = Array.from({ length: count }, async (_, k): Promise<Png> => {
 		const frame = Buffer.alloc(width * height * 4);
-		// The strip's pixel under the frame's left edge: its start is under the playhead at first, and its end as the sweep ends.
-		const left = Math.round((k * STRIP) / count) - head;
-		const [x0, x1] = [Math.max(0, -left), Math.min(width, STRIP - left)];
+		// The strip's pixel under the frame's left edge: its start is under the playhead at first. The strip wraps around,
+		// its end running into its start, so the frame after the last would be the first again and the clip loops.
+		const left = (Math.round((k * STRIP) / count) - head + STRIP) % STRIP;
+		const before = Math.min(width, STRIP - left);
 
 		for (let y = 0; y < height; y++) {
 			const row = y * width;
-			strip.copy(frame, (row + x0) * 4, (y * STRIP + left + x0) * 4, (y * STRIP + left + x1) * 4);
+			strip.copy(frame, row * 4, (y * STRIP + left) * 4, (y * STRIP + left + before) * 4);
+			strip.copy(frame, (row + before) * 4, y * STRIP * 4, (y * STRIP + width - before) * 4);
 
-			for (let x = Math.max(head, x0); x < x1; x++) frame[(row + x) * 4 + 3] *= AHEAD;
+			for (let x = head; x < width; x++) frame[(row + x) * 4 + 3] *= AHEAD;
 
 			for (let x = head - PLAYHEAD / 2; x < head + PLAYHEAD / 2; x++) frame.set([...fg, 255], (row + x) * 4);
 		}

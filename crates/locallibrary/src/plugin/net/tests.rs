@@ -15,21 +15,21 @@ fn refused_at(capabilities: &Capabilities, url: &str, loopback: bool) -> Option<
 
 #[test]
 fn only_granted_hosts_at_public_https_addresses_are_reached() {
-    let granted = net(&["musicbrainz.org", "*.archive.org", "127.0.0.1", "10.0.0.1"]);
-    assert_eq!(refused_at(&granted, "https://musicbrainz.org/ws/2/release/?query=x", false), None);
-    assert_eq!(refused_at(&granted, "https://ia800.us.archive.org/0/items/x.jpg", false), None);
-    let e = refused_at(&granted, "https://archive.org/download/x", false).unwrap();
+    let allowed = net(&["musicbrainz.org", "*.archive.org", "127.0.0.1", "10.0.0.1"]);
+    assert_eq!(refused_at(&allowed, "https://musicbrainz.org/ws/2/release/?query=x", false), None);
+    assert_eq!(refused_at(&allowed, "https://ia800.us.archive.org/0/items/x.jpg", false), None);
+    let e = refused_at(&allowed, "https://archive.org/download/x", false).unwrap();
     assert_eq!(e, "archive.org isn't a server the plugin may talk to (no net:archive.org capability)");
-    assert!(refused_at(&granted, "https://beta.musicbrainz.org/", false).is_some(), "exactly the host");
-    let e = refused_at(&granted, "http://musicbrainz.org/", false).unwrap();
+    assert!(refused_at(&allowed, "https://beta.musicbrainz.org/", false).is_some(), "exactly the host");
+    let e = refused_at(&allowed, "http://musicbrainz.org/", false).unwrap();
     assert!(e.ends_with("isn't an https address"), "{e}");
-    let e = refused_at(&granted, "https://127.0.0.1:8080/", false).unwrap();
+    let e = refused_at(&allowed, "https://127.0.0.1:8080/", false).unwrap();
     assert!(e.ends_with("is on this computer or its local network"), "{e}");
     // Tests reach this computer, over http too, and only this computer.
-    assert_eq!(refused_at(&granted, "http://127.0.0.1:8080/", true), None);
-    assert!(refused_at(&granted, "https://10.0.0.1/", true).is_some(), "the local network still isn't");
-    assert!(refused_at(&granted, "ftp://127.0.0.1/", true).is_some());
-    assert!(refused_at(&net(&[]), "http://127.0.0.1:8080/", true).is_some(), "granted or not at all");
+    assert_eq!(refused_at(&allowed, "http://127.0.0.1:8080/", true), None);
+    assert!(refused_at(&allowed, "https://10.0.0.1/", true).is_some(), "the local network still isn't");
+    assert!(refused_at(&allowed, "ftp://127.0.0.1/", true).is_some());
+    assert!(refused_at(&net(&[]), "http://127.0.0.1:8080/", true).is_some(), "allowed or not at all");
 }
 
 /// For any user name and password in an address at a host the plugin may reach, it's refused

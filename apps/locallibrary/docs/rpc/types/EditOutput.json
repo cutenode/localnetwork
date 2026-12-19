@@ -436,7 +436,7 @@
         "op",
         "tracks"
       ],
-      "description": "Delete tracks as `delete_tracks` does, leaving their files out of the backup: for tracks\nrekordbox's next export puts back, whose copies would only fill the drive. Undoing brings\nthe tracks back without their files, until that export. Only a plugin with the\n`library:delete-unbacked` capability can ask for it: `edit.plan` refuses it."
+      "description": "Delete tracks as `delete_tracks` does, leaving their files out of the backup: for tracks\nrekordbox's next export puts back, whose copies would only fill the drive. Undoing brings\nthe tracks back without their files, until that export. Only a plugin with the\n`library:delete-without-undo-copy` capability can ask for it: `edit.plan` refuses it."
     },
     {
       "type": "object",

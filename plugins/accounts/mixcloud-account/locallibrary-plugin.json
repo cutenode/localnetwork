@@ -4,6 +4,7 @@
 	"name": "Mixcloud Account",
 	"version": "0.1.0",
 	"protocol": "^0.3",
+	"flag": "mixcloudDestination",
 	"contributes": {
 		"account_types": [
 			{

@@ -92,7 +92,7 @@ fn check(method: &str, answer: &Value) {
 #[test]
 fn typed_reads_are_what_the_host_answers() {
     let mut env = Env::new();
-    // Granted every read, to answer the plugin's.
+    // Given every read, to answer the plugin's.
     env.plugins(&[&crate::manifests::asking_also(&echo_plugin(), &["analysis:read", "artwork:read", "drive:info"])]);
     let usb = env.demo("USB");
     image::RgbImage::new(300, 300).save(usb.join("Contents/Loopmasters/UnknownAlbum/cover.png")).unwrap();

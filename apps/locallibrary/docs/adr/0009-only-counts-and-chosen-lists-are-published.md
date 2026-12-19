@@ -31,7 +31,7 @@ section of the profile, needs a change to this ADR first.
 | `computer.localnetwork.locallibrary.keybinds` | The player's keybinds, so they can be imported by handle. Its Lexicon and its permission come with the player's keys. |
 | `computer.localnetwork.locallibrary.lock` | A lock of a library's snapshot, under the label the DJ gave it: the library's fingerprint, its content root, and how many tracks and bytes it holds. Never paths, playlist names or a hash per file. |
 | `app.userinput.discussion` | A bug report the DJ writes and sends, pointing at Local Network's space on userinput.app. |
-| `fm.teal.feed.play` | One prep listen, past teal.fm's threshold, for an identified track: one with an ISRC or a recording MusicBrainz ID, that the profile doesn't hide. Off until the DJ turns it on, with its own grant. |
+| `fm.teal.feed.play` | One prep listen, past teal.fm's threshold, for an identified track: one with an ISRC or a recording MusicBrainz ID, that the profile doesn't hide. Off until the DJ turns it on, with its own scope. |
 
 Plugins write their own records (a plyr.fm track for a recording, say), and each one names the
 record types it writes in its manifest, which the DJ agrees to when they turn it on.

@@ -6,11 +6,11 @@
 #[cfg(test)]
 extern crate self as loclib_plugin;
 
+mod capabilities;
 mod choice;
 mod error;
 mod features;
 pub mod framing;
-mod grants;
 mod hooks;
 mod manifest;
 mod peer;
@@ -25,10 +25,10 @@ mod view;
 mod wait;
 mod words;
 
+pub use capabilities::{Param, READS, Read};
 pub use choice::{Choice, ChoiceItem};
 pub use error::{ErrorData, RpcError, params};
 pub use features::{FEATURES, Feature};
-pub use grants::{Param, READS, Read};
 pub use hooks::account_types::{
     AccountType, Key, KeyPlace, SUBJECT_PLACEHOLDER, Scope, ScopeRequest, SignIn, TOKEN_KEY, Whoami,
 };
@@ -40,7 +40,7 @@ pub use hooks::analysis::{Output, WaveformBlob};
 pub use hooks::analyzers::{
     Analysis, AnalyzeTrack, Analyzer, FieldDisplay, FieldFormat, FieldType, FieldValue, Role, Track,
 };
-pub use hooks::atmosphere::{PutRecord, is_nsid};
+pub use hooks::atmosphere::{PutRecord, UploadBlob, is_nsid};
 pub use hooks::checks::{Check, CheckFinding, Findings, Fix, PlanCheck, RunCheck, When};
 pub use hooks::commands::{Command, CommandPlan, CommandPlanAnswer, Mode, RunCommand};
 pub use hooks::destinations::{
@@ -61,6 +61,7 @@ pub use hooks::panels::{Panel, RenderPanel};
 pub use hooks::providers::{
     Candidate, Candidates, ProvideCandidates, Provider, ProviderKind, TrackMetadata, TrackTags,
 };
+pub use hooks::schedules::Schedule;
 pub use hooks::services::{Service, StartService};
 pub use hooks::sources::{LibraryPage, LibrarySource, ReadLibrary, SourceCue, SourcePlaylist, SourceTrack};
 pub use hooks::themes::Theme;

@@ -1,0 +1,30 @@
+{
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "What it's called among the plugin's schedules: its switch is the setting\n`schedules.<name>`."
+    },
+    "title": {
+      "type": "string",
+      "description": "What the user reads beside that switch."
+    },
+    "command": {
+      "type": "string",
+      "description": "One of its commands, about the collection alone (no drive is named), not planned first\n(nobody is there to confirm a plan) and requiring no params (none are given)."
+    },
+    "every_hours": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0,
+      "description": "Hours between runs, 1 to 24."
+    }
+  },
+  "required": [
+    "name",
+    "title",
+    "command",
+    "every_hours"
+  ],
+  "description": "`contributes.schedules`: a command of the plugin's own, run every `every_hours`."
+}

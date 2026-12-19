@@ -94,6 +94,45 @@
         "changed"
       ],
       "description": "The store's libraries, snapshots, labels, drive registry, settings, smart playlists or\nsets changed."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "event": {
+          "type": "string",
+          "const": "collection.changed"
+        }
+      },
+      "required": [
+        "event"
+      ],
+      "description": "rekordbox's library on this computer changed: its `master.db` (or the log rekordbox\nwrites beside it) was written."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "event": {
+          "type": "string",
+          "const": "rekordbox.started"
+        }
+      },
+      "required": [
+        "event"
+      ],
+      "description": "rekordbox started on this computer."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "event": {
+          "type": "string",
+          "const": "rekordbox.quit"
+        }
+      },
+      "required": [
+        "event"
+      ],
+      "description": "rekordbox quit on this computer."
     }
   ],
   "description": "What a poll noticed."

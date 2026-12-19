@@ -83,7 +83,7 @@ fn scope_list(tc: &TestCase) -> (String, bool) {
     (scope, picked.iter().all(|(_, ok)| *ok))
 }
 
-/// A token answer granting scopes jacquard can't read is refused, naming them on one line;
+/// A token answer giving scopes jacquard can't read is refused, naming them on one line;
 /// anything else (not a token answer, not JSON) passes through.
 #[hegel::test(test_cases = 300)]
 fn prop_only_token_answers_with_unreadable_scopes_are_refused(tc: TestCase) {
@@ -102,7 +102,7 @@ fn prop_only_token_answers_with_unreadable_scopes_are_refused(tc: TestCase) {
         Ok(()) => assert!(!refused, "{scope}"),
         Err(e) => {
             assert!(refused, "{scope}: {e}");
-            let said = format!("the server granted scopes this version of locallibrary can't read ({scope})");
+            let said = format!("the server gave scopes this version of locallibrary can't read ({scope})");
             assert_eq!(e.to_string(), said);
         }
     }

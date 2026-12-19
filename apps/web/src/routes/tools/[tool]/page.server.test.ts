@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import publishing from '../../../../../../lexicons/computer/localnetwork/locallibraryPublishing.json' with { type: 'json' };
 import { tools } from '#lib/tools/index.ts';
@@ -27,6 +29,56 @@ it("opens a tool's page with its cues, guides and the other tools", async () => 
 	expect(data.guides).toEqual(tool.docs.map(({ slug, title }) => ({ slug, title })));
 	expect(data.others).toEqual([{ id: 'localtoolbox', name: expect.any(String), tagline: expect.any(String) }]);
 	expect(data.meta).toMatchObject({ title: tool.name, url: 'https://localnetwork.computer/tools/locallibrary' });
+});
+
+describe("a tool's clip", () => {
+	const page = (tool: string) => loadRoute<PageServerData>(load, { app, url: `/tools/${tool}`, params: { tool } });
+
+	/** The file a clip's address names, in this app's source as Vite serves it in tests. */
+	const fileOf = (url: string) => join(import.meta.dirname, '../../../..', new URL(url).pathname);
+
+	it("gives locallibrary's page the clip of its player, at the cards' size, over the site's card", async () => {
+		const { meta } = await page('locallibrary');
+
+		expect(meta.type).toBe('video.other');
+		expect(meta.video).toEqual({
+			url: expect.stringMatching(/^https:\/\/localnetwork\.computer\/.+\.mp4$/),
+			width: 1200,
+			height: 630
+		});
+		expect(existsSync(fileOf(meta.video!.url))).toBe(true);
+		expect(meta.image?.url).toBe('https://localnetwork.computer/og/site.png');
+	});
+
+	it.skipIf(spawnSync('ffprobe', ['-version']).status !== 0)(
+		'points at an H.264 MP4 of that size with no sound',
+		async () => {
+			const { meta } = await page('locallibrary');
+
+			const probe = execFileSync(
+				'ffprobe',
+				[
+					'-v',
+					'error',
+					'-show_entries',
+					'stream=codec_type,codec_name,width,height',
+					'-of',
+					'csv=p=0',
+					fileOf(meta.video!.url)
+				],
+				{ encoding: 'utf8' }
+			);
+
+			expect(probe.trim()).toBe('h264,video,1200,630');
+		}
+	);
+
+	it('leaves a tool without a clip a plain page', async () => {
+		const { meta } = await page('localtoolbox');
+
+		expect(meta.type).toBe('website');
+		expect(meta.video).toBeUndefined();
+	});
 });
 
 it("answers 404 for a tool that doesn't exist", async () => {

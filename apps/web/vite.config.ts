@@ -50,9 +50,10 @@ const TEST_LOCALE = 'en-US';
 const TEST_TIME_ZONE = 'UTC';
 
 // A media element's clock follows the audio output, and on a Mac that has stopped, a recording sitting at 0:00 while
-// its player says it's playing. Without audio output, Chromium keeps the time itself.
+// its player says it's playing. Without audio output, Chromium keeps the time itself. `gc()` is for the stories'
+// setup file, as in the pinned browser (.storybook/screens-browser.ts).
 const browserTests = (contextOptions: BrowserContextOptions = { locale: TEST_LOCALE, timezoneId: TEST_TIME_ZONE }) =>
-	playwright({ launchOptions: { args: ['--disable-audio-output'] }, contextOptions });
+	playwright({ launchOptions: { args: ['--disable-audio-output', '--js-flags=--expose-gc'] }, contextOptions });
 
 // The page each story's frame sits in. Vitest shrinks a frame that doesn't fit its page, and a screenshot of a shrunk
 // frame isn't the story at its size, so the page fits the largest viewport a story can pick, and the 1200×900 Storybook
@@ -70,6 +71,14 @@ const PAGE = {
 // images decoded and animations stopped, a story comes out the same each run but for the odd antialiased edge, such as
 // a rounded corner's.
 const SCREENSHOTS = { threshold: 0, includeAA: false, allowedMismatchedPixels: 0 };
+
+// The stories files tagged `tui`, and the rest of src's (vite.config.test.ts checks the split). A project loads every
+// file it collects, even one whose stories its tags all skip, and after Storybook 11 the 348 files the four projects
+// loaded only to skip took about a third of the run (LOC-1581). So the TUI projects collect only theirs, and the others
+// everything else. Vitest's exclude takes no negation, so the rest is spelled out as what isn't under src/lib/tui.
+const TUI_STORIES = ['src/lib/tui/**'];
+
+const OTHER_STORIES = ['src/*.*', 'src/!(lib)/**', 'src/lib/*.*', 'src/lib/!(tui)/**'];
 
 /** A screenshot's file name: the story's, then its project's without the browser vitest adds to it. */
 const shotName = (arg: string, project: string, ext: string) => `${arg}-${project.replace(/ \(.*\)$/, '')}${ext}`;
@@ -99,6 +108,8 @@ const storybookProject = (
 		server: BROWSER_TEST_SERVER,
 		test: {
 			name,
+			// Storybook's plugin collects the files main.ts names, and keeps this.
+			exclude: options?.tags?.include?.includes('tui') ? OTHER_STORIES : TUI_STORIES,
 			globalSetup: ['./.storybook/screens-browser.ts'],
 			setupFiles: [
 				'./.storybook/vitest.setup.ts',

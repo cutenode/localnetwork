@@ -82,6 +82,9 @@ describe('noting', () => {
 		await client.updateSpace({ space, policy: memberSpacePolicy({ publicWrite: true }) });
 		expect(await client.getSpace(space)).toEqual({ space, policy: memberSpacePolicy({ publicWrite: true }) });
 		expect(await client.getDelegationToken(space)).toBe('fake-delegation-token');
+		expect(await client.getServiceAuth('did:web:groups.test', 'lxm.test')).toBe(
+			await root.getServiceAuth('did:web:groups.test', 'lxm.test')
+		);
 		expect(await client.getSpaceRecord({ space, repo: ROOT, collection: NOTE, rkey: 'a' })).toMatchObject({
 			value: record('kept')
 		});

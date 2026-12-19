@@ -43,6 +43,8 @@ export class FakeNetwork {
 	/** Which repos hold each blob, by CID: a PDS refuses a record whose blobs the writer never uploaded. */
 	readonly blobHolders = new Map<string, Set<string>>();
 	failures = new Map<string, { count: number; error: XRPCError }>();
+	/** Spaces whose host is down, so the space reader can't read them. */
+	readonly spacesDown = new Set<string>();
 	/** Called after every public-repo write, the way HappyView's Jetstream consumer hears of it. */
 	onRecord: (event: RecordEvent) => Promise<void> = async () => {};
 
@@ -285,6 +287,13 @@ export class FakeRootClient implements RootRepoClient {
 
 	async getDelegationToken(): Promise<string> {
 		return 'fake-delegation-token';
+	}
+
+	/** An unsigned service token naming this account, `aud` and `lxm`, as a fake host reads one. */
+	async getServiceAuth(aud: string, lxm: string): Promise<string> {
+		const part = (value: Record<string, string>) => Buffer.from(JSON.stringify(value)).toString('base64url');
+
+		return `${part({ alg: 'none' })}.${part({ iss: this.did, aud, lxm })}.`;
 	}
 
 	async listRecords(collection: string): Promise<StoredRecord[]> {

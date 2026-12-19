@@ -67,7 +67,7 @@ fn a_rekordbox_xml_collection_adds_cues_to_the_drives_tracks() {
     assert_eq!(again["plan"]["edits"]["changes"], serde_json::json!([]), "{again}");
 }
 
-/// A drive is built from a collection: its tracks in the folder granted with their tags, key,
+/// A drive is built from a collection: its tracks in the folder given with their tags, key,
 /// tempo, cues and beat grid, and its playlists; a track elsewhere is left out, and what the
 /// file holds out of range is said.
 #[test]
@@ -96,7 +96,7 @@ fn a_drive_is_built_from_a_rekordbox_xml_collection() {
     std::fs::write(&xml_file, collection).unwrap();
     let stick = env.outside("stick");
     let option = format!("file={}", xml_file.display());
-    let build = ["collection", "export", path(&stick), "--from", "tracklist:rekordbox-xml", "--grant", path(&music)];
+    let build = ["collection", "export", path(&stick), "--from", "tracklist:rekordbox-xml", "--folder", path(&music)];
     let build = [&build[..], &["--option", &option]].concat();
     let dry = env.run(&[&build[..], &["--dry-run"]].concat());
     let said = format!("{}{}", dry.out, dry.err);

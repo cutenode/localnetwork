@@ -1,3 +1,4 @@
+import { UNDRAWABLE } from './drawable.ts';
 import { TITLE_TRACKING } from './style.ts';
 import runs from './title-widths.json' with { type: 'json' };
 
@@ -73,14 +74,17 @@ function lineCount(text: string, width: number): number {
 /**
  * The size to set a title at: the largest from `max` down to `min`, in steps of 2px, at which `text` takes at most
  * `lines` lines of `width` px without a word broken, measured from the title face's widths. `min` when none fits, where
- * clamp cuts it with an ellipsis.
+ * clamp cuts it with an ellipsis. What the server leaves out of a card (UNDRAWABLE) isn't measured, so a title is sized
+ * by what gets drawn.
  */
 export function titleSize(
 	text: string,
 	{ width, lines, max, min }: { width: number; lines: number; max: number; min: number }
 ): number {
+	const drawn = text.replace(UNDRAWABLE, '');
+
 	for (let size = max; size > min; size -= 2) {
-		if (lineCount(text, (width * SLACK) / size) <= lines) return size;
+		if (lineCount(drawn, (width * SLACK) / size) <= lines) return size;
 	}
 
 	return min;
