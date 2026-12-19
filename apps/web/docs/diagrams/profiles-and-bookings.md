@@ -22,6 +22,8 @@ flowchart TD
   Save --> Wait["Waits up to 5 s for HappyView to serve it"]
   Wait --> Page["/@[handle] shows it,<br/>sections decide the sidebar"]
   Wait -- "pronouns changed,<br/>once they allowed it" --> Bsky["Updates the pronouns on their<br/>app.bsky.actor.profile, asks for a re-read"]
+  Page -- "Dashboard → Look,<br/>behind themeEditor" --> Look["Writes a computer.localnetwork.theme and the<br/>profile's theme ref in one write, over the<br/>profile version the editor opened"]
+  Look --> Wait
   Page -- "DJ section on: Ask to be listed<br/>in the edit bar's menu" --> Ask["list request in the moderation space"]
   Ask --> Review["Staff review the profile as it is now"]
   Review -- "approved" --> Listing["Root writes listing.profile,<br/>asks for a re-read of the profile"]
@@ -30,7 +32,7 @@ flowchart TD
   Find --> Off["Turning the DJ section off hides<br/>them too, the listing stays"]
 ```
 
-Source: [`src/lib/server/services/profiles.ts`](../../src/lib/server/services/profiles.ts), [`src/lib/onboarding/steps/profile.ts`](../../src/lib/onboarding/steps/profile.ts), [`src/routes/@[handle]/+page.server.ts`](../../src/routes/@[handle]/+page.server.ts), [`src/lib/server/services/dj-listings.ts`](../../src/lib/server/services/dj-listings.ts), [`src/routes/admin/listings/[did]/+page.server.ts`](../../src/routes/admin/listings/[did]/+page.server.ts)
+Source: [`src/lib/server/services/profiles.ts`](../../src/lib/server/services/profiles.ts), [`src/lib/server/services/themes.ts`](../../src/lib/server/services/themes.ts), [`src/lib/onboarding/steps/profile.ts`](../../src/lib/onboarding/steps/profile.ts), [`src/routes/@[handle]/+page.server.ts`](../../src/routes/@[handle]/+page.server.ts), [`src/lib/server/services/dj-listings.ts`](../../src/lib/server/services/dj-listings.ts), [`src/routes/admin/listings/[did]/+page.server.ts`](../../src/routes/admin/listings/[did]/+page.server.ts)
 
 ## Moderation requests
 

@@ -187,6 +187,8 @@ export type ProfileRecord = LexiconRead<
 		takesInquiries?: boolean;
 		/** The languages its text is written in. */
 		langs?: string[];
+		/** The look their pages use: a strongRef to a computer.localnetwork.theme in their own repo. */
+		theme?: { uri: string; cid: string };
 		createdAt: string;
 		updatedAt: string;
 	},

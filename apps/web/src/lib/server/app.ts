@@ -55,6 +55,7 @@ import { PerformerService } from './services/performer-registry';
 import { PerformerTeams } from './services/performer-teams';
 import { PerformerSearch } from './services/performers';
 import { ProfileService } from './services/profiles';
+import { ThemeService } from './services/themes';
 import { RsvpService } from './services/rsvps';
 import { EpkService } from './services/epk';
 import { FollowService } from './services/follows';
@@ -309,6 +310,7 @@ export async function createApp(options: CreateAppOptions) {
 	const indexedRepo = new IndexedRepo(happyView, logger.child({ component: 'indexed-repo' }), INDEX_WAIT_MS, flags);
 	const dj = new DjService(indexedRepo, logger.child({ component: 'dj' }));
 	const profiles = new ProfileService(core, indexedRepo, sets, plyr);
+	const themes = new ThemeService(core, indexedRepo);
 	const planner = new PlannerService(core, profiles);
 	const djListings = new DjListings(core, indexedRepo);
 	const performers = new PerformerSearch(core, happyView, profiles);
@@ -547,6 +549,7 @@ export async function createApp(options: CreateAppOptions) {
 		tracklists,
 		dj,
 		profiles,
+		themes,
 		djListings,
 		performers,
 		performerRegistry,

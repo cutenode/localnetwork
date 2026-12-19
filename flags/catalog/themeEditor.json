@@ -1,0 +1,7 @@
+{
+	"$schema": "../flag.schema.json",
+	"key": "themeEditor",
+	"description": "Shows Look in the dashboard sidebar and serves /dashboard/look, where people give their pages a theme.",
+	"type": "release",
+	"removeBy": "2027-03-19"
+}

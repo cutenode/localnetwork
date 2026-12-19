@@ -260,6 +260,8 @@ export class ProfileService {
 				...(performer && { performer }),
 				...(input.promoter && { promoter: input.promoter }),
 				...(performer && input.takesInquiries && { takesInquiries: true }),
+				// The look their pages use is set from the Look editor, so a profile save keeps it.
+				...(existing?.record.theme && { theme: existing.record.theme }),
 				...editedLangs(
 					sectionsText(input.basics, performer),
 					existing && {
