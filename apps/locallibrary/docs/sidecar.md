@@ -457,6 +457,10 @@ here or a method is misnamed.
 | `merge` | `merge.plan`, `merge.apply` |
 | `mix export` | `mix.export` |
 | `pack` | `pack.plan`, `pack.apply` |
+| `personal-space off` | none |
+| `personal-space on` | none |
+| `personal-space status` | none |
+| `personal-space sync` | none |
 | `players clear` | `players.clear.plan`, `players.clear.apply` |
 | `players models` | `players.models` |
 | `players set` | `players.set.plan`, `players.set.apply` |
@@ -524,6 +528,7 @@ here or a method is misnamed.
 | `sets played` | `sets.played` |
 | `sets playlist` | `sets.playlist.plan`, `sets.playlist.apply` |
 | `sets publish` | `sets.lookup`, `sets.publish.plan`, `sets.publish.apply` |
+| `sets share` | none |
 | `sets show` | `sets.get` |
 | `sets suggest` | `sets.suggest`, `sessions.dismiss` |
 | `settings apply` | `settings.write.plan`, `settings.write.apply` |
