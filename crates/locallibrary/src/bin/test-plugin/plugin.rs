@@ -10,7 +10,7 @@ pub mod echo;
 
 use std::fs::OpenOptions;
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -275,13 +275,20 @@ impl Test {
             let text = choice.questions().map(|q| p[&q.param].to_string()).collect::<Vec<_>>().join(" ");
             return Ok(serde_json::to_value(View::Text { title: None, text }).expect("a view is JSON"));
         }
+        write_blobs(&req.context, p)?;
         if let Some(method) = p["call"].as_str() {
-            return Ok(match host.call::<_, Value>(method, &p["params"]) {
+            let mut called = p["params"].clone();
+            // A file uploaded by a name that isn't absolute is one written in the scratch folder.
+            if method == loclib_plugin::method::ATMOSPHERE_UPLOAD_BLOB
+                && let Some(name) = called["path"].as_str().filter(|n| !Path::new(n).is_absolute())
+            {
+                called["path"] = json!(req.context.scratch.clone().unwrap_or_default().join(name));
+            }
+            return Ok(match host.call::<_, Value>(method, &called) {
                 Ok(result) => json!({ "result": result }),
                 Err(error) => json!({ "error": error }),
             });
         }
-        write_blobs(&req.context, p)?;
         if p["fetch"].is_object() {
             let mut fetch: Fetch = params(p["fetch"].clone())?;
             in_scratch(&req.context, &mut fetch);

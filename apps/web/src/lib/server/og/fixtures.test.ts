@@ -24,11 +24,11 @@ import PressKitCard from '#lib/og/cards/PressKitCard.svelte';
 import SetCard from '#lib/og/cards/SetCard.svelte';
 import SiteCard from '#lib/og/cards/SiteCard.svelte';
 import SpaceCard from '#lib/og/cards/SpaceCard.svelte';
+import { isDrawable } from '#lib/og/drawable.ts';
 import { CARD, SERVED } from '#lib/og/style.ts';
 import { silentLogger } from '../logger';
 import { PHOTO_TYPES } from '../images';
 import { cardImage, coverImage, unclaimedDjCard } from './cards';
-import { isDrawable } from './drawable';
 import { MAX_CARD_BYTES, type Png, renderCard } from './render';
 
 /**

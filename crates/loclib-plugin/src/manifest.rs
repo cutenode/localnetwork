@@ -425,7 +425,7 @@ pub enum Capability {
     Exec(String),
     /// `atmosphere:write:<nsid>`: it writes records of this type (an NSID, never a pattern) in the
     /// Atmosphere account signed in to the host (`atmosphere/put_record`), each one the user
-    /// confirms.
+    /// confirms, and may upload files there for them to link to (`atmosphere/upload_blob`).
     AtmosphereWrite(String),
 }
 
