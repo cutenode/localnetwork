@@ -82,7 +82,7 @@ export function defaultCover(rkey: string, trackColors?: TrackColor[]): CoverSpe
 }
 
 /** The cover's three colors: the two it was given, or a pair its seed picks, and a third a few steps around from the first. */
-function palette(seed: number, given: TrackColor[] = []): [string, string, string] {
+export function palette(seed: number, given: TrackColor[] = []): [string, string, string] {
 	const pair = PAIRS[seed % PAIRS.length];
 	const [first, second] = [given[0] ? NAMES.indexOf(given[0]) : pair[0], given[1] ? NAMES.indexOf(given[1]) : pair[1]];
 
@@ -177,8 +177,8 @@ function glow(g: CanvasRenderingContext2D, w: number, h: number, { seed, c1, c2,
 	g.globalAlpha = 1;
 }
 
-// An 8x8 ordered-dither threshold map.
-const BAYER8 = (() => {
+/** An 8x8 ordered-dither threshold map, 0 to 1 a cell, row by row. */
+export const BAYER8 = (() => {
 	const m = [
 		[0, 2],
 		[3, 1]

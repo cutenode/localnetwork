@@ -1,4 +1,6 @@
 <script module lang="ts">
+	import { maze } from '../motifs/maze.ts';
+	import { type Backdrop, COLS, lookOf, type Paint, ramp, ROWS } from '../pixels.ts';
 	import { clamp, HEADING, ink, TITLE } from '../style.ts';
 
 	/**
@@ -34,6 +36,29 @@
 		event: `${clamp(1)} flex-shrink: 1; font-size: 28px; color: ${ink.fg};`,
 		with: `${clamp(1)} flex-shrink: 0; max-width: 360px; margin-left: 24px; font-size: 24px; color: ${ink.fgMuted};`
 	};
+
+	/** How many squares a tile of the maze spans. */
+	const TILE = 5;
+
+	/**
+	 * A venue's or a party's backdrop: the 10 PRINT maze, its falling and rising diagonals each in one of the name's
+	 * colors, like a floor plan of rooms and corridors. Strongest along the right, fading toward the words.
+	 */
+	function backdrop(name: string): Backdrop {
+		const { seed, ground, colors } = lookOf(name);
+		const walls = maze(seed, COLS, ROWS, TILE);
+
+		const paint: Paint = (x, y) => {
+			const wall = walls(x, y);
+
+			if (!wall) return null;
+			const strength = 0.06 + 0.94 * Math.max(ramp(x, COLS * 0.55, COLS) * (1 - ramp(y, ROWS * 0.55, ROWS)), ramp(ROWS * 0.22 - y, 0, ROWS * 0.22) * ramp(x, COLS * 0.3, COLS * 0.7));
+
+			return [colors[wall - 1], strength];
+		};
+
+		return { paint, ground };
+	}
 </script>
 
 <script lang="ts">
@@ -41,6 +66,7 @@
 	import { CARD, GUTTER } from '../style.ts';
 	import Artwork from './Artwork.svelte';
 	import CardFrame from './CardFrame.svelte';
+	import PixelField from './PixelField.svelte';
 
 	/**
 	 * A venue's or a party's link preview: its picture, name, kind and place, then its next few nights, for which the
@@ -53,19 +79,23 @@
 	const size = $derived(
 		titleSize(name, { width: CARD.width - 2 * GUTTER - PICTURE - GAP, lines: 2, max: nights.length ? 64 : 88, min: 44 })
 	);
+
+	const look = $derived(backdrop(name));
+
 </script>
 
 <CardFrame>
+	{#snippet background()}<PixelField {...look} />{/snippet}
 	<div style="display: flex; align-items: center; flex-grow: 1;">
 		<Artwork src={picture} {name} size={PICTURE} />
 		<div style={styles.words}>
-			<div style={styles.kind}>{kind}</div>
-			<div style={`${styles.name} font-size: ${size}px; line-height: 1.02;`}>{name}</div>
-			{#if place}<div style={styles.place}>{place}</div>{/if}
+			<div style={`${styles.kind} align-self: flex-start; max-width: 100%;`}>{kind}</div>
+			<div style={`${styles.name} font-size: ${size}px; line-height: 1.02; align-self: flex-start; max-width: 100%;`}>{name}</div>
+			{#if place}<div style={`${styles.place} align-self: flex-start; max-width: 100%;`}>{place}</div>{/if}
 		</div>
 	</div>
 	{#if nights.length}
-		<div style={styles.nights}>
+		<div style={`${styles.nights}`}>
 			{#each nights as night, i (i)}
 				<div style="display: flex; align-items: center; padding-top: 14px;">
 					<span style={styles.night}>{night.night}</span>

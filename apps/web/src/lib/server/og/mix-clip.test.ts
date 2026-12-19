@@ -5,12 +5,13 @@ import MixCard, { mixLine } from '#lib/og/cards/MixCard.svelte';
 import { avatar } from '#lib/og/cards/fixtures.ts';
 import { type MixPlay, type MixReport, playColor } from '#lib/mix/report.ts';
 import { sampleReport } from '#lib/mix/sample.ts';
+import { lookOf } from '#lib/og/pixels.ts';
 import { CARD, ink } from '#lib/og/style.ts';
 import { onColour } from '#lib/ui/contrast.ts';
 import { clipTimeline, drawMixClip, nowPlaying } from './mix-clip';
 import { renderCard } from './render';
 
-const card = { title: 'Late Room', performer: 'Neon Tide', cover: avatar, waveform: sampleReport.waveform };
+const card = { title: 'Late Room', performer: 'Neon Tide', cover: avatar, tracks: 31, waveform: sampleReport.waveform };
 
 /** The sample's first play as `track` says, starting at `start`. */
 const play = (start: number, track: Partial<MixPlay['track']> = {}, rest: Partial<MixPlay> = {}): MixPlay => {
@@ -148,7 +149,8 @@ describe('a mix clip', () => {
 		);
 
 		const { data, info } = await sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true });
-		const canvas = [1, 3, 5].map((at) => Number.parseInt(ink.canvas.slice(at, at + 2), 16));
+		const ground = lookOf(card.title).ground;
+		const canvas = [1, 3, 5].map((at) => Number.parseInt(ground.slice(at, at + 2), 16));
 		const xs: number[] = [];
 		const ys: number[] = [];
 
