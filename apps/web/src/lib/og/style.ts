@@ -37,7 +37,8 @@ export const ink = {
 export const FACES = {
 	Onest: ['latin', 'latin-ext', 'vietnamese', 'cyrillic', 'cyrillic-ext'],
 	'Archivo Expanded': ['latin', 'latin-ext', 'vietnamese'],
-	'JetBrains Mono': ['latin']
+	'JetBrains Mono': ['latin'],
+	'Dela Gothic One': ['latin', 'latin-ext']
 } as const;
 
 export type Face = keyof typeof FACES;
@@ -45,7 +46,7 @@ export type Face = keyof typeof FACES;
 /** The name the server gives one of a face's files. */
 export const fileName = (face: Face, subset: string) => `${face} ${subset}`;
 
-/** A font-family of every file of `faces`, for Satori, then the site's variable faces, which Storybook has. */
+/** A font-family of every file of `faces`, for Satori, then the site's own faces, which Storybook has. */
 const stack = (faces: Face[], site: string) =>
 	[...faces.flatMap((face) => FACES[face].map((subset) => `'${fileName(face, subset)}'`)), site].join(', ');
 
@@ -54,6 +55,9 @@ export const SANS = stack(['Onest'], "'Onest Variable', sans-serif");
 
 /** Data: times, counts and the address. */
 export const MONO = stack(['JetBrains Mono', 'Onest'], "'JetBrains Mono Variable', monospace");
+
+/** Dates, as the site sets headings and dates: Dela Gothic One, which has one weight, with Onest for what it lacks. */
+export const HEADING = `font-family: ${stack(['Dela Gothic One', 'Onest'], "'Dela Gothic One', 'Onest Variable', sans-serif")}; font-weight: 400;`;
 
 /** How far apart a title's letters are set, in em, as text-title sets them. */
 export const TITLE_TRACKING = -0.03;
