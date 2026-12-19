@@ -87,6 +87,20 @@ fn status_says_where_each_drive_stands() {
     assert!(line(&r.err, "  hint: Merge B into Main: ").contains(": locallibrary merge "), "{}", r.err);
 }
 
+/// A library whose record has no latest snapshot: `status` says so of its drive, and the list of
+/// libraries says it has none.
+#[test]
+fn a_library_without_snapshots_says_so() {
+    let env = Env::new();
+    env.pulled("Main");
+    let libraries = env.store.join("libraries.json");
+    let mut v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&libraries).unwrap()).unwrap();
+    v[0]["head"] = serde_json::Value::Null;
+    std::fs::write(&libraries, v.to_string()).unwrap();
+    assert!(line(&env.ok(&["status"]), "  Main ").ends_with("library has no snapshots"));
+    assert!(line(&env.ok(&["export", "ls"]), "Main  ").ends_with("0 snapshot(s), no snapshots"));
+}
+
 /// For a drive synced from the library's drive, then the store moving on without it or not and
 /// the drive edited on its own or not: `status` says it's up to date, behind the store, has
 /// changes the store hasn't or has diverged from it; and `compare` says the two are the same,

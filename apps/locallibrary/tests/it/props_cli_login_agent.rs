@@ -224,3 +224,29 @@ fn prop_the_login_agent_runs_watch_as_asked(tc: TestCase) {
         }
     }
 }
+
+/// `setup --watch` ends by installing the login agent, running `watch --pull --sync-group` on this
+/// store, and so doesn't list `watch --install` among the commands to use next.
+#[test]
+fn setup_installs_the_login_agent_when_asked() {
+    let fx = Env::new();
+    let tools = Tools::new(&fx);
+    std::fs::write(&tools.fail, "").unwrap();
+    let home = fx.outside("home");
+    std::fs::create_dir(&home).unwrap();
+    fx.drive("Main");
+    let out = fx
+        .command()
+        .env("HOME", &home)
+        .env("PATH", &tools.bin)
+        .env_remove("XDG_CONFIG_HOME")
+        .args(["--yes", "setup", "--library", "Main", "--no-settings", "--watch"])
+        .output()
+        .unwrap();
+    let said = format!("{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert!(out.status.success(), "{said}");
+    let text = std::fs::read_to_string(definition(&home, None)).unwrap_or_else(|e| panic!("{e}: {said}"));
+    assert_eq!(agent_arguments(&text), ["--store", path(&fx.store), "watch", "--pull", "--sync-group"], "{text}");
+    assert!(said.contains("✓ Drives are now saved into the store as they're plugged in"), "{said}");
+    assert!(!said.contains("locallibrary watch --install"), "{said}");
+}
