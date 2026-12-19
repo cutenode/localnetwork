@@ -15,7 +15,8 @@ import { IMMUTABLE } from './serve';
 
 /**
  * A link-preview clip as it's encoded: card-sized `frames`, each shown for `secs` in turn, with the pictures of `sweep`
- * over them at `x` and `y`, one a video frame (FPS) from the start, until they run out.
+ * over them at `x` and `y`, one each video frame (FPS) for the whole clip. Players loop a clip, so its last picture has
+ * to lead into its first as smoothly as into any other (clip-loop.test.ts).
  */
 export type Clip = {
 	frames: { png: Png; secs: number }[];
@@ -33,7 +34,7 @@ const BITRATE = ['-b:v', '1500k', '-maxrate', '2000k', '-bufsize', '3000k'];
 
 /**
  * The most a clip may run, in seconds, have frames and weigh, in bytes, whatever its frames say: they come from a DJ's
- * own report. A mix's runs 7 s in at most 38 frames (mix-clip.ts), and iMessage takes 10 MB for a preview.
+ * own report. A mix's runs 6 s in at most 37 frames (mix-clip.ts), and iMessage takes 10 MB for a preview.
  */
 const MAX_SECS = 8;
 
@@ -61,13 +62,12 @@ const sweepName = (i: number | '%d') => `sweep-${i}.png`;
 
 /**
  * ffmpeg's arguments for `clip`, whose frames' list is `list` and whose output is `out`, both in its folder with its
- * sweep's pictures (sweepName). Past the sweep's last picture the frames show on their own.
+ * sweep's pictures (sweepName).
  */
 export function ffmpegArgs({ frames, sweep: { x, y } }: Clip, list: string, out: string): string[] {
-	const graph = [
-		`[0:v]fps=${FPS},format=rgba[frames]`,
-		`[frames][1:v]overlay=x=${x}:y=${y}:eof_action=pass,format=yuv420p[v]`
-	].join(';');
+	const graph = [`[0:v]fps=${FPS},format=rgba[frames]`, `[frames][1:v]overlay=x=${x}:y=${y},format=yuv420p[v]`].join(
+		';'
+	);
 
 	const secs = frames.reduce((sum, frame) => sum + frame.secs, 0);
 
@@ -189,6 +189,11 @@ export function createClipStore({
 
 		if (!(clip.frames.length <= MAX_FRAMES && secs <= MAX_SECS && clip.frames.every((frame) => frame.secs >= 0))) {
 			throw new Error(`a clip of ${clip.frames.length} frames over ${secs} s is past its limits`);
+		}
+
+		// A sweep that ran out would leave the frames bare for the rest of the clip, a jump before it loops.
+		if (clip.sweep.frames.length !== Math.round(secs * FPS)) {
+			throw new Error(`a sweep of ${clip.sweep.frames.length} pictures doesn't cover a clip of ${secs} s`);
 		}
 
 		const work = await mkdtemp(join(tmp, 'clip-'));

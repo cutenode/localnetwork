@@ -64,7 +64,7 @@ describe("a mix clip's timeline", () => {
 		fc.integer({ min: 0, max: 86_400 })
 	);
 
-	it('runs seven seconds in at most 38 frames, each a while, whatever times the report gives', () => {
+	it('runs six seconds in at most 37 frames, each a while, whatever times the report gives', () => {
 		fc.assert(
 			fc.property(
 				anyTime,
@@ -79,8 +79,8 @@ describe("a mix clip's timeline", () => {
 						mix: { ...sampleReport.mix, durationSecs }
 					});
 
-					expect(timeline.reduce((sum, { secs }) => sum + secs, 0)).toBeCloseTo(7, 9);
-					expect(timeline.length).toBeLessThanOrEqual(6 * 6 + 2);
+					expect(timeline.reduce((sum, { secs }) => sum + secs, 0)).toBeCloseTo(6, 9);
+					expect(timeline.length).toBeLessThanOrEqual(6 * 6 + 1);
 					expect(timeline.every(({ secs }) => Number.isFinite(secs) && secs > 0)).toBe(true);
 				}
 			),
@@ -93,9 +93,9 @@ describe("a mix clip's timeline", () => {
 		const plays = Array.from({ length: 120 }, (_, i) => play(i * 14.5, { title: `Track ${i}` }));
 		const timeline = clipTimeline(report(plays));
 
-		expect(timeline.length).toBeLessThanOrEqual(6 * 6 + 2);
-		expect(timeline.slice(0, -2).every(({ secs }) => secs >= 1 / 6 - 1e-9)).toBe(true);
-		expect(timeline.at(-2)?.line).toContain('Track 119');
+		expect(timeline.length).toBeLessThanOrEqual(6 * 6 + 1);
+		expect(timeline.slice(0, -1).every(({ secs }) => secs >= 1 / 6 - 1e-9)).toBe(true);
+		expect(timeline.at(-1)?.line).toContain('Track 119');
 	});
 
 	it('drops a change at or past the end, and shows one before the start from it', () => {
@@ -106,8 +106,7 @@ describe("a mix clip's timeline", () => {
 		];
 
 		expect(clipTimeline(report(plays)).map(({ line, secs }) => [line, secs])).toEqual([
-			['126 BPM · 8A · Early, Ferrule', 6],
-			[mixLine(sampleReport.mix.durationSecs, 3), 1]
+			['126 BPM · 8A · Early, Ferrule', 6]
 		]);
 	});
 });
@@ -116,15 +115,12 @@ describe("a mix clip's timeline", () => {
 const bare = { ...card, waveform: { low: [], mid: [], high: [] } };
 
 describe('a mix clip', () => {
-	it("shows each change in turn over the sweep, on its track's color, the card's own frame last, at the card's size", async () => {
+	it("shows each change in turn over the sweep, on its track's color, at the card's size", async () => {
 		const clip = await drawMixClip(card, sampleReport);
 
 		// Low Tide starts too soon after the stretch before it to show both, so it takes that stretch's place.
-		expect(clip.frames.map(({ secs }) => Number(secs.toFixed(2)))).toEqual([1.03, 1.07, 1.28, 1.31, 1.31, 1]);
+		expect(clip.frames.map(({ secs }) => Number(secs.toFixed(2)))).toEqual([1.03, 1.07, 1.28, 1.31, 1.31]);
 		expect(await sharp(clip.frames[0].png).metadata()).toMatchObject(CARD);
-		expect(clip.frames.at(-1)?.png).toEqual(
-			await renderCard(MixCard, { ...card, line: mixLine(sampleReport.mix.durationSecs, 5) }, CARD.width)
-		);
 		expect(clip.frames[3].png).toEqual(
 			await renderCard(
 				MixCard,
@@ -138,9 +134,8 @@ describe('a mix clip', () => {
 		const clip = await drawMixClip(card, report([]));
 		const line = mixLine(sampleReport.mix.durationSecs, 0);
 
-		expect(clip.frames.map(({ secs }) => secs)).toEqual([6, 1]);
+		expect(clip.frames.map(({ secs }) => secs)).toEqual([6]);
 		expect(clip.frames[0].png).toEqual(await renderCard(MixCard, { ...bare, line }, CARD.width));
-		expect(clip.frames[1].png).toEqual(await renderCard(MixCard, { ...card, line }, CARD.width));
 	});
 
 	it("sweeps the card's waveform: what's drawn between its cover and its footer lies inside, from edge to edge", async () => {
@@ -224,7 +219,7 @@ const SECOND = 108;
 const PLAYING = 520;
 
 describe("a mix clip's sweep", () => {
-	it('scrolls the waveform right to left, 22 pixels a frame, under a playhead that stands at the middle', async () => {
+	it('scrolls the waveform right to left, 22 pixels a frame, under a playhead that stands at the middle, round to its start', async () => {
 		const { sweep } = await drawMixClip(card, sampleReport);
 		const frames = await Promise.all(sweep.frames.map(pixelsOf));
 		const fg = ink.fg.toLowerCase();
@@ -239,8 +234,9 @@ describe("a mix clip's sweep", () => {
 			expect(head).toEqual([526, 527, 528, 529]);
 		}
 
-		for (const k of [10, 70, 130]) {
-			const [now, next] = [frames[k], frames[k + 1]];
+		// The last frame leads into the first, as the clip loops.
+		for (const k of [10, 70, 130, 143]) {
+			const [now, next] = [frames[k], frames[(k + 1) % frames.length]];
 
 			const row = (frame: Pixels, y: number, from: number, to: number) =>
 				frame.data.subarray((y * frame.width + from) * 4, (y * frame.width + to) * 4);
