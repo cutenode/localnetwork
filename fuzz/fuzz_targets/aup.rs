@@ -4,6 +4,8 @@
 // paths: crates/loclib-audio/src/lib.rs
 // paths: crates/loclib-sqlcipher/src/untrusted.rs
 // paths: crates/loclib-progress/src/**
+// coverage: crates/loclib-aup/src/**
+// coverage: crates/loclib-sqlcipher/src/untrusted.rs
 //! Audacity projects (`.aup3`, `.aup4`): the binary XML reader and the project it builds from
 //! the document, then, for a project that builds, the same document in a project file, opened and
 //! mixed down from sample blocks of each format.

@@ -33,14 +33,14 @@ describe("the repository's fuzz targets", () => {
 });
 
 describe('headerOf', () => {
-	it('reads the leading paths lines, which are measured too', () => {
+	it('reads the leading paths lines, and no coverage without coverage lines', () => {
 		expect(headerOf('// paths: a/**\n// paths: b.rs\n//! Docs.\n// paths: c.rs\n')).toEqual({
 			paths: ['a/**', 'b.rs'],
-			coverage: ['a/**', 'b.rs']
+			coverage: []
 		});
 	});
 
-	it('measures the coverage lines alone when there are any, among the paths or after them', () => {
+	it('reads the coverage lines among the paths or after them', () => {
 		expect(headerOf('// paths: a.rs\n// coverage: b.rs\n// paths: b.rs\n// coverage: c/**\n//! Docs.\n')).toEqual({
 			paths: ['a.rs', 'b.rs'],
 			coverage: ['b.rs', 'c/**']
@@ -108,6 +108,14 @@ describe('problems', () => {
 		expect(problems(targeting({ anlz: ['fuzz/fuzz_targets/anlz.rs', 'crates/loclib-anlz/src/**'] }), files)).toEqual(
 			[]
 		);
+	});
+
+	it('names a target without coverage lines', () => {
+		const anlz = { paths: ['crates/loclib-anlz/src/**'], coverage: [] };
+
+		expect(problems(new Map([['anlz', anlz]]), files)).toEqual([
+			'fuzz/fuzz_targets/anlz.rs: name the code it can reach in `// coverage: <glob>` lines'
+		]);
 	});
 
 	it('names a target without paths', () => {

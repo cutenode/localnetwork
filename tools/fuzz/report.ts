@@ -1,8 +1,8 @@
 // Each fuzz target's coverage from replaying its corpus (`cargo fuzz coverage`), as a share of the
-// code its header names (`// coverage:`, or else `// paths:`, see targets.ts): the rest of what the
-// target links, the standard library and the crates it's built on, says nothing about what it fuzzes,
-// nor does the rest of a file it runs one function of. Against main's last weekly numbers, a drop
-// is a warning (compare.ts): a target's corpus is what a week of fuzzing kept.
+// code its header names (`// coverage:`, see targets.ts): the rest of what the target links, the
+// standard library and the crates it's built on, says nothing about what it fuzzes, nor does the rest
+// of a file it runs one function of. Against main's last weekly numbers, a drop is a warning
+// (compare.ts): a target's corpus is what a week of fuzzing kept.
 //
 //   node tools/fuzz/cli.ts report <exports> <last.json> <out>
 //       reads <exports>/<target>.json, each `llvm-cov export -summary-only` of a target's replay, and
@@ -48,7 +48,7 @@ export function measure(exported: Report, globs: string[], root: string): Percen
 
 /** What the table says it shows, and what it compares with. */
 const intro = (last: Numbers<Metric> | undefined) =>
-	"Each target's corpus replayed, as a share of the code its header names (`// coverage:`, or else `// paths:`)" +
+	"Each target's corpus replayed, as a share of the code its header names (`// coverage:`)" +
 	(last === undefined ? '. No weekly numbers from main to compare with.' : ", in points since main's last weekly run.");
 
 // SAFETY: the exports are llvm-cov's own JSON, and the numbers are what an earlier run of this wrote.
