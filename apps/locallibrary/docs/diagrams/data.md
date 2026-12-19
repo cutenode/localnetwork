@@ -73,7 +73,7 @@ Source: [`crates/locallibrary/src/api/publish.rs`](../../../../crates/locallibra
 
 ## rekordbox's collection
 
-How `collection` reads `master.db` without touching it, `collection export` makes a library from it, and cue edits (from `cues ... collection`, `collection repair` and `collection undo`, or the player) go through the one write path (`masterdb::write`) over a fresh backup kept in the store, waiting there while rekordbox or its agent runs. An analyzer's keys and BPMs (`analyze collection --apply key,bpm`, or the player) take the same path there and then, never waiting. The same write path changes a track's analysis files beside it (`collection_analysis`, which nothing calls yet).
+How `collection` reads `master.db` without touching it, `collection export` makes a library from it, and cue edits (from `cues ... collection`, `collection repair` and `collection undo`, or the player) go through the one write path (`masterdb::write`) over a fresh backup kept in the store, waiting there while rekordbox or its agent runs. An analyzer's keys and BPMs (`analyze collection --apply key,bpm`, or the player) take the same path there and then, never waiting. The same write path changes a track's analysis files beside it (`collection_analysis`): a beat grid moved in the player, there and then, never waiting.
 
 ```mermaid
 flowchart TD
@@ -95,6 +95,8 @@ flowchart TD
     staged -->|"both closed: every waiting edit,<br/>in order, as one write"| backup
     values["An analyzer's keys and BPMs,<br/>planned on master.db's"] -->|"rekordbox or its agent running: refused"| values
     values -->|"both closed: a track changed since is held back,<br/>a key master.db can't spell left out"| backup
+    grid["A beat grid moved in the player"] -->|"rekordbox or its agent running: refused,<br/>the grid put back"| grid
+    grid -->|"both closed: a track rekordbox analysed again<br/>since is held back"| backup
     master -.->|"rekordbox and its agent closed, no unsaved WAL"| backup["Backed up into the store's<br/>collection/backups (latest 10), read back whole"]
     backup --> synced{"Cloud Library Sync<br/>on, or might be?"}
     synced -->|"yes: refused, nothing written"| master
@@ -104,11 +106,11 @@ flowchart TD
     swap --> written[("Store: written.json,<br/>what each write replaced")]
     written -->|"undo: put back as a new change,<br/>a track changed since is left"| cue
     written -->|"undo of keys and BPMs:<br/>put back as a new change"| backup
-    edit -.->|"an analysis edit (collection_analysis)"| anlz["Each analysis file replaced is backed up beside the backup,<br/>its new bytes put beside it, its contentFile row given its MD5"]
+    edit -.->|"an analysis edit (collection_analysis),<br/>undone by putting the old files back"| anlz["Each analysis file replaced is backed up beside the backup,<br/>its new bytes put beside it, its contentFile row given its MD5"]
     anlz -->|"after master.db, if the old files haven't changed<br/>(listed beside master.db until they're in:<br/>the next write finishes any left)"| share["The track's ANLZ files in rekordbox's share folder"]
 ```
 
-Source: [`crates/loclib-rekordbox-db/src/masterdb.rs`](../../../../crates/loclib-rekordbox-db/src/masterdb.rs), [`crates/loclib-rekordbox-db/src/masterdb/write.rs`](../../../../crates/loclib-rekordbox-db/src/masterdb/write.rs), [`crates/loclib-rekordbox-db/src/masterdb/write/share.rs`](../../../../crates/loclib-rekordbox-db/src/masterdb/write/share.rs), [`crates/locallibrary/src/collection_analysis.rs`](../../../../crates/locallibrary/src/collection_analysis.rs), [`crates/locallibrary/src/collection_export.rs`](../../../../crates/locallibrary/src/collection_export.rs), [`crates/locallibrary/src/library_write.rs`](../../../../crates/locallibrary/src/library_write.rs), [`crates/locallibrary/src/collection_write.rs`](../../../../crates/locallibrary/src/collection_write.rs), [`crates/locallibrary/src/collection_write/values.rs`](../../../../crates/locallibrary/src/collection_write/values.rs), [`crates/locallibrary/src/cue_edit/collection.rs`](../../../../crates/locallibrary/src/cue_edit/collection.rs), [`src/collection_cmd.rs`](../../src/collection_cmd.rs), [`src/tui/app/drives.rs`](../../src/tui/app/drives.rs), [`src/tui/app/collection_writes.rs`](../../src/tui/app/collection_writes.rs)
+Source: [`crates/loclib-rekordbox-db/src/masterdb.rs`](../../../../crates/loclib-rekordbox-db/src/masterdb.rs), [`crates/loclib-rekordbox-db/src/masterdb/write.rs`](../../../../crates/loclib-rekordbox-db/src/masterdb/write.rs), [`crates/loclib-rekordbox-db/src/masterdb/write/share.rs`](../../../../crates/loclib-rekordbox-db/src/masterdb/write/share.rs), [`crates/locallibrary/src/collection_analysis.rs`](../../../../crates/locallibrary/src/collection_analysis.rs), [`crates/locallibrary/src/collection_export.rs`](../../../../crates/locallibrary/src/collection_export.rs), [`crates/locallibrary/src/library_write.rs`](../../../../crates/locallibrary/src/library_write.rs), [`crates/locallibrary/src/collection_write.rs`](../../../../crates/locallibrary/src/collection_write.rs), [`crates/locallibrary/src/collection_write/values.rs`](../../../../crates/locallibrary/src/collection_write/values.rs), [`crates/locallibrary/src/collection_write/analysis.rs`](../../../../crates/locallibrary/src/collection_write/analysis.rs), [`crates/locallibrary/src/cue_edit/collection.rs`](../../../../crates/locallibrary/src/cue_edit/collection.rs), [`src/collection_cmd.rs`](../../src/collection_cmd.rs), [`src/tui/app/drives.rs`](../../src/tui/app/drives.rs), [`src/tui/app/collection_writes.rs`](../../src/tui/app/collection_writes.rs)
 
 ## Exporting a collection
 
