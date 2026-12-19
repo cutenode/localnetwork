@@ -4,6 +4,7 @@
 // paths: crates/loclib-interop/src/serato.rs
 // coverage: crates/locallibrary/src/recordings/wav.rs
 // coverage: crates/loclib-interop/src/serato.rs
+// floor: lines 37 regions 36
 //! WAV and AIFF chunk headers: the recordings list's WAV header reader, and the checks the Serato
 //! cue tag writer makes on a WAV or AIFF before writing into it, then the write itself, which a
 //! file the checks passed must take within the size they planned.

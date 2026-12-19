@@ -7,6 +7,7 @@
 // paths: crates/loclib-progress/src/**
 // coverage: crates/loclib-audio/src/{lib,error,mp4,flac,lame}.rs
 // coverage: crates/locallibrary/src/probe.rs
+// floor: lines 74 regions 69
 //! MP4 and M4A audio: `vet_container`'s atom walk (and its FLAC metadata walk, as symphonia finds a
 //! FLAC anywhere in a file's first MiB), symphonia opening and decoding the start of whatever it
 //! lets through, and the probe's format, health and length checks. symphonia sizes its tables from

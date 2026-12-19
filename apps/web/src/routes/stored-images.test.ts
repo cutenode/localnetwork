@@ -51,9 +51,10 @@ describe('routes serving stored images', () => {
 
 		const identity = {
 			resolve: async (did: string) => ({ pds: unsafe.has(did) ? 'https://10.0.0.1' : PDS }),
-			// The guarded fetch: it serves only requests that refuse redirects, and refuses private addresses.
+			// The guarded fetch: it serves only requests that don't follow redirects themselves, and refuses private addresses.
 			fetch: async (url: URL, init?: RequestInit) => {
-				if (init?.redirect !== 'error') throw new Error('this fetch needs an explicit redirect mode');
+				if (init?.redirect !== 'error' && init?.redirect !== 'manual')
+					throw new Error('this fetch needs an explicit redirect mode');
 
 				if (url.hostname === '10.0.0.1') throw new Error('refusing a private address');
 

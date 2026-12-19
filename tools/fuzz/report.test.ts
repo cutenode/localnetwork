@@ -48,7 +48,7 @@ describe('run', () => {
 		mkdirSync(join(root, 'exports'));
 		writeFileSync(
 			join(root, 'fuzz/fuzz_targets/anlz.rs'),
-			'// paths: crates/loclib-anlz/src/**\n// coverage: crates/loclib-anlz/src/**\n'
+			'// paths: crates/loclib-anlz/src/**\n// coverage: crates/loclib-anlz/src/**\n// floor: lines 70 regions 30\n'
 		);
 		writeFileSync(
 			join(root, 'fuzz/fuzz_targets/wav.rs'),
@@ -65,7 +65,7 @@ describe('run', () => {
 
 	const read = (name: string) => readFileSync(join(root, 'out', name), 'utf8');
 
-	it('writes the numbers, the table and the drops, and warns of each drop', () => {
+	it('writes the numbers, the table and the drops, and warns of each drop that stays above the floor', () => {
 		writeFileSync(join(root, 'last.json'), JSON.stringify({ anlz: all(80) }));
 
 		const outcome = run(['report', join(root, 'exports'), join(root, 'last.json'), join(root, 'out')], root);
@@ -82,6 +82,33 @@ describe('run', () => {
 			"| anlz | 75% (-5) | 50% (-30) | 37.5% (-42.5) |\n\nDropped since main's last weekly run:\n\n- anlz: lines 75%"
 		);
 		expect(read('drops.md')).toBe('- anlz: lines 75% (was 80%), functions 50% (was 80%), regions 37.5% (was 80%)\n');
+		expect(read('coverage.md')).not.toContain('Below its floor');
+	});
+
+	it('fails for a target below its floor, naming each metric under it', () => {
+		writeFileSync(
+			join(root, 'fuzz/fuzz_targets/anlz.rs'),
+			'// paths: crates/loclib-anlz/src/**\n// coverage: crates/loclib-anlz/src/**\n// floor: lines 75.5 regions 37.5\n'
+		);
+		writeFileSync(join(root, 'last.json'), JSON.stringify({ anlz: all(75) }));
+		// wav sets no floor, so nothing it covers fails.
+		writeFileSync(
+			join(root, 'exports/wav.json'),
+			JSON.stringify(exported(file(`${root}/crates/locallibrary/src/recordings.rs`, 4, 0)))
+		);
+
+		const outcome = run(['report', join(root, 'exports'), join(root, 'last.json'), join(root, 'out')], root);
+
+		expect(outcome).toEqual({
+			lines: [
+				'::warning title=Fuzz coverage dropped::anlz: functions 50% (was 75%), regions 37.5% (was 75%)',
+				'::error title=Fuzz coverage below its floor::anlz: lines 75% (floor 75.5%)'
+			],
+			ok: false
+		});
+		expect(read('coverage.md')).toMatch(
+			/\n\nBelow its floor \(`\/\/ floor:`\), which fails the job:\n\n- anlz: lines 75% \(floor 75\.5%\)\n$/
+		);
 	});
 
 	it('measures the files the coverage lines name, not the rest of the paths', () => {
@@ -103,7 +130,12 @@ describe('run', () => {
 		expect(JSON.parse(read('coverage.json'))).toEqual({ anlz: { lines: 100, functions: 50, regions: 50 } });
 	});
 
-	it('compares with nothing when there are no numbers from main', () => {
+	it('compares with nothing, and holds no floor, when there are no numbers from main', () => {
+		writeFileSync(
+			join(root, 'fuzz/fuzz_targets/anlz.rs'),
+			'// paths: crates/loclib-anlz/src/**\n// coverage: crates/loclib-anlz/src/**\n// floor: lines 90 regions 90\n'
+		);
+
 		expect(run(['report', join(root, 'exports'), join(root, 'missing.json'), join(root, 'out')], root)).toEqual({
 			lines: [],
 			ok: true

@@ -380,8 +380,8 @@ pub fn upload_blob(root: &Path, did: &str, path: &Path, mime: &str, ctx: &Ctx<'_
 fn too_big(info: &AccountInfo, size: u64) -> Error {
     Error::Account(format!(
         "{} refused the recording: {} is more than it takes. A data server takes 5 MiB unless whoever runs \
-         it allows more (PDS_BLOB_UPLOAD_LIMIT; the official installer allows 300 MiB); `--max-mib` makes the \
-         recording smaller",
+         it allows more (PDS_BLOB_UPLOAD_LIMIT; the official installer allows 300 MiB); the atmosphere \
+         plugin's max_mib setting makes the recording smaller",
         host(&info.pds),
         crate::op::bytes(size)
     ))
