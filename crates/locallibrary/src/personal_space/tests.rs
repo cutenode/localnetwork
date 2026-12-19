@@ -739,7 +739,7 @@ fn prop_a_kind_reads_from_its_name_and_nothing_else(tc: TestCase) {
         Err(e) => {
             assert!(named.is_none() && !is_a_name, "{given:?}: {e}");
             assert_eq!(e.code(), "invalid");
-            let says = format!("{given:?} isn't something the personal space keeps (sets, history)");
+            let says = format!("{given:?} isn't something the personal space keeps (sets, settings, history)");
             assert!(e.to_string().contains(&says), "{e}");
         }
     }
@@ -1282,4 +1282,221 @@ fn prop_records_this_version_cant_read_stay_as_they_are(tc: TestCase) {
             assert_eq!((there0.get(key), here0.get(key)), (there1.get(key), here1.get(key)), "{kind:?} {key}");
         }
     }
+}
+
+/// The private settings in `did`'s space: each area's content, by its name.
+fn areas(pds: &MockPds, did: &str) -> IndexMap<String, Value> {
+    let records = pds.space_records(&uri(did), did, lexicon::PREFERENCES);
+    records.into_iter().map(|(k, r)| (k, serde_json::from_str(r["values"].as_str().unwrap()).unwrap())).collect()
+}
+
+/// The DJ sets any of the private settings on one computer: a drive's My Settings, the profile's
+/// choices, a plugin's settings, Automatically Restore Access, a snapshot's label and a library's
+/// name. Another computer then has each of them, the overrides once it knows the drive (they wait
+/// until then) and the label only where it has the snapshot, while what's the first computer's
+/// own (a plugin's services, text that could be a folder) never leaves it. What a computer with
+/// the plugin sent and this one can't tell is the plugin's waits and stays in the space, and so
+/// does an area only a newer version knows. Taken off on the first computer, each goes on the
+/// other. Every sync does what [`check_sync`] says, and settled, syncing again moves nothing.
+#[hegel::test(test_cases = 30)]
+fn prop_private_settings_follow_the_dj_and_this_computers_stay(tc: TestCase) {
+    let quantize: Option<&str> = tc.draw(gs::optional(gs::sampled_from(vec!["on", "off"])));
+    let hidden: Vec<&str> = tc.draw(gs::subsequences(vec!["Artist - Dubplate", "B - Two"]));
+    let bpm: Option<i64> = tc.draw(gs::optional(gs::integers::<i64>().min_value(60).max_value(200)));
+    let loud: Option<bool> = tc.draw(gs::optional(gs::booleans()));
+    let restore: Option<bool> = tc.draw(gs::optional(gs::booleans()));
+    // A label on the snapshot both vaults have (`true`) or the one only the first has.
+    let label: Option<bool> = tc.draw(gs::optional(gs::booleans()));
+    let (from_elsewhere, newer_area, knows_drive) =
+        (tc.draw(gs::booleans()), tc.draw(gs::booleans()), tc.draw(gs::booleans()));
+    let pds = shared_pds();
+    let did = new_did();
+    let (_a, a) = computer_as(pds, &did);
+    let (_b, b) = computer_as(pds, &did);
+    let synced = |store: &Store| {
+        let (saved, before) = (Saved::load(store).unwrap(), snapshot(pds, &did, store));
+        let report = sync(store, None).unwrap();
+        check_sync(pds, &did, store, &saved, &before, &report);
+        assert!(report.conflicts.is_empty() && report.unreadable.is_empty(), "{report:?}");
+        report
+    };
+    let register = |store: &Store, id: Uuid, name: &str| {
+        let record = DriveRecord::new(id, name, "/Volumes/SD".into());
+        store
+            .update_drives(|d| {
+                d.insert(id, record);
+                Ok(())
+            })
+            .unwrap();
+    };
+    let (sd, library) = (Uuid::new_v4(), Uuid::new_v4());
+    let now = Utc::now();
+    // A snapshot of the library with no files, the same one wherever it's saved.
+    let snapshot_of = |message: &str| crate::store::Snapshot {
+        id: crate::hash::Hash::of(b""),
+        library_id: library,
+        parents: Vec::new(),
+        created: now,
+        message: Some(message.into()),
+        source: None,
+        fingerprint: crate::hash::Hash::of(message.as_bytes()),
+        summary: Default::default(),
+        lineage: Vec::new(),
+        files: Vec::new(),
+    };
+    let home = crate::store::LibraryRecord { id: library, name: "Home".into(), head: None, created: now, updated: now };
+    for store in [&a, &b] {
+        turn(store, true, &[Kind::Settings]).unwrap();
+        turn(store, false, &[Kind::Sets, Kind::History]).unwrap();
+        store.save_libraries(std::slice::from_ref(&home)).unwrap();
+    }
+    let both = a.save_snapshot(snapshot_of("both")).unwrap().id;
+    assert_eq!(b.save_snapshot(snapshot_of("both")).unwrap().id, both);
+    let only_a = a.save_snapshot(snapshot_of("only the first")).unwrap().id;
+    register(&a, sd, "SD");
+    if knows_drive {
+        register(&b, sd, "Gig SD");
+    }
+    synced(&a);
+    synced(&b);
+
+    if let Some(q) = quantize {
+        let mut profile = a.settings_profile().unwrap();
+        profile.set(Some((sd, "SD")), "quantize", q).unwrap();
+        a.save_settings_profile(&profile).unwrap();
+    }
+    if !hidden.is_empty() {
+        let hidden = hidden.iter().map(|h| h.to_string()).collect();
+        ProfilePrefs { hidden, ..ProfilePrefs::default() }.save(&a).unwrap();
+    }
+    let mut sound: IndexMap<String, Value> = IndexMap::new();
+    sound.extend(bpm.map(|bpm| ("bpm".to_string(), json!(bpm))));
+    sound.extend(loud.map(|loud| ("loud".to_string(), json!(loud))));
+    let portable = sound.clone();
+    // This computer's, and text of a plugin it hasn't, which could be a folder: neither goes.
+    sound.insert("services.watch".into(), json!(true));
+    sound.insert("destination".into(), json!("/Volumes/Backups"));
+    crate::plugin::save_settings(&a, "sound", &sound).unwrap();
+    let restore: Vec<crate::plugin::AutoRestore> =
+        restore.map(|on| crate::plugin::AutoRestore { account: None, on }).into_iter().collect();
+    crate::plugin::set_auto_restore(&a, restore.clone()).unwrap();
+    if let Some(on_both) = label {
+        a.add_label(if on_both { &both } else { &only_a }, "gig").unwrap();
+    }
+    synced(&a);
+    let sent = serde_json::to_string(&areas(pds, &did)).unwrap();
+    assert!(!sent.contains("services.watch") && !sent.contains("/Volumes/Backups"), "{sent}");
+
+    let put = |area: &str, values: &Value| {
+        let record = json!({ "$type": lexicon::PREFERENCES, "values": values.to_string() });
+        pds.put_space_record(&uri(&did), &did, lexicon::PREFERENCES, area, Some(record));
+    };
+    let theirs = json!({ "destination": "/theirs", "every_days": 3 });
+    if from_elsewhere {
+        let mut plugins = areas(pds, &did).shift_remove("plugins").unwrap_or_else(|| json!({}));
+        plugins["backup"] = theirs.clone();
+        put("plugins", &plugins);
+    }
+    let lighting = json!({ "lighting": "dim" });
+    if newer_area {
+        put("lighting", &lighting);
+    }
+    synced(&b);
+    // The first computer takes what came from elsewhere too, so what it takes off is its change.
+    synced(&a);
+    let overrides = |store: &Store| {
+        let profile = store.settings_profile().unwrap();
+        profile.drives.get(&sd).and_then(|o| o.values.get("quantize").cloned())
+    };
+    let waiting = Saved::load(&b).unwrap().waiting;
+    match knows_drive {
+        true => assert_eq!((overrides(&b), waiting.get(&sd)), (quantize.map(String::from), None)),
+        false => {
+            assert_eq!(overrides(&b), None, "this computer hasn't seen the drive");
+            assert_eq!(waiting.get(&sd), quantize.map(|q| json!({ "quantize": q })).as_ref());
+            register(&b, sd, "Gig SD");
+            synced(&b);
+            assert_eq!(overrides(&b), quantize.map(String::from), "once it has");
+            assert!(Saved::load(&b).unwrap().waiting.is_empty());
+        }
+    }
+    assert_eq!(ProfilePrefs::load(&b).unwrap().hidden, hidden);
+    let plugins = |store: &Store| {
+        let mut all = crate::plugin::all_saved_settings(store).unwrap();
+        all.retain(|_, s| !s.is_empty());
+        all
+    };
+    let mut expected = IndexMap::new();
+    if !portable.is_empty() {
+        expected.insert("sound".to_string(), portable.clone());
+    }
+    if from_elsewhere {
+        expected.insert("backup".to_string(), [("every_days".to_string(), json!(3))].into_iter().collect());
+    }
+    assert_eq!(plugins(&b), expected, "only what's the plugin's own, by what this computer can tell");
+    assert_eq!(crate::plugin::auto_restore(&b).unwrap(), restore);
+    let labels = |store: &Store| store.labels().unwrap().into_iter().map(|l| (l.name, l.snapshot)).collect::<Vec<_>>();
+    let on_both = label == Some(true);
+    assert_eq!(labels(&b), if on_both { vec![("gig".to_string(), both)] } else { Vec::new() });
+
+    // Changed and taken off on the first computer: the same on the other.
+    let renamed: Option<&str> = tc.draw(gs::optional(gs::sampled_from(vec!["Club", "Laptop"])));
+    let removed: Vec<&str> = tc.draw(gs::subsequences(vec!["overrides", "profile", "plugin", "restore", "label"]));
+    if let Some(name) = renamed {
+        a.rename_library(library, name).unwrap();
+    }
+    for r in &removed {
+        match *r {
+            "overrides" => {
+                let mut profile = a.settings_profile().unwrap();
+                profile.drives.clear();
+                a.save_settings_profile(&profile).unwrap();
+            }
+            "profile" => {
+                fsutil::remove_if_exists(&a.root().join(crate::profile::PREFS_FILE)).unwrap();
+            }
+            "plugin" => {
+                sound.retain(|k, _| !portable.contains_key(k));
+                crate::plugin::save_settings(&a, "sound", &sound).unwrap();
+            }
+            "restore" => crate::plugin::set_auto_restore(&a, Vec::new()).unwrap(),
+            _ => {
+                if label.is_some() {
+                    a.remove_label("gig").unwrap();
+                }
+            }
+        }
+    }
+    for store in [&a, &b] {
+        synced(store);
+    }
+    let gone = |area: &str| removed.contains(&area);
+    let quantize = quantize.filter(|_| !gone("overrides")).map(String::from);
+    assert_eq!((overrides(&a), overrides(&b)), (quantize.clone(), quantize));
+    assert_eq!(ProfilePrefs::load(&b).unwrap().hidden, if gone("profile") { Vec::new() } else { hidden });
+    if gone("plugin") {
+        expected.shift_remove("sound");
+    }
+    assert_eq!(plugins(&b), expected);
+    assert_eq!(crate::plugin::all_saved_settings(&a).unwrap()["sound"], sound, "this computer's stay here");
+    let restore = if gone("restore") { Vec::new() } else { restore };
+    assert_eq!(crate::plugin::auto_restore(&b).unwrap(), restore);
+    let label = label.filter(|_| !gone("label"));
+    assert_eq!(labels(&b), if label == Some(true) { vec![("gig".to_string(), both)] } else { Vec::new() });
+    for store in [&a, &b] {
+        assert_eq!(store.libraries().unwrap()[0].name, renamed.unwrap_or("Home"));
+    }
+
+    // Settled: nothing moves, and what this version can't tell or doesn't know is still there.
+    synced(&a);
+    for store in [&b, &a] {
+        let report = synced(store);
+        assert!(report.pushed.is_empty() && report.pulled.is_empty(), "settled: {report:?}");
+    }
+    let now = areas(pds, &did);
+    let destination = now.get("plugins").and_then(|p| p.pointer("/backup/destination"));
+    assert_eq!(destination, from_elsewhere.then(|| &theirs["destination"]), "it waits for a computer with the plugin");
+    assert_eq!(now.get("lighting"), newer_area.then_some(&lighting));
+    // A label for a snapshot the other vault hasn't stays in the space for those that have.
+    assert_eq!(now.get("vault").is_some_and(|v| v["labels"].get("gig").is_some()), label.is_some());
 }
