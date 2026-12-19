@@ -131,6 +131,9 @@ indexed = false
 [lexicons."computer.localnetwork.staff.role"]
 indexed = false
 
+[lexicons."computer.localnetwork.theme"]
+indexed = false
+
 [lexicons."computer.localnetwork.venue"]
 indexed = false
 
