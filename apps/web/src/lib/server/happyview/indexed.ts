@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Logger } from '../logger';
-import { type BackfillFlags, backfillsPaused } from './backfills';
+import { type BackfillFlags, backfillsPaused, REFUSED } from './backfills';
 import type { DirectoryRecord, HappyViewClient } from './client';
 import { unlessOffline } from './offline';
 
@@ -35,10 +35,10 @@ export async function awaitIndexed(served: () => Promise<boolean>, waitMs: numbe
 }
 
 /**
- * Asks HappyView to re-read the accounts' records of `collection` from their PDS (the hosted instance reads none), in
- * one job per 500 accounts, for a write it didn't serve in time, in case Jetstream never brought it. Only with an API
- * key, and not while `flags` has pauseBackfills on. It waits up to `waitMs` for the jobs to finish, which then run on in
- * HappyView; a failure is only logged.
+ * Asks HappyView to re-read the accounts' records of `collection` from their PDS, in one job per 500 accounts, for a
+ * write it didn't serve in time, in case Jetstream never brought it. Only with an API key, and not while `flags` has
+ * pauseBackfills on. It waits up to `waitMs` for the jobs to finish, which then run on in HappyView. A failure, or
+ * HappyView refusing to re-read accounts of `collection` as the hosted instance does, is only logged.
  */
 export async function reindex(
 	directory: HappyViewClient,
@@ -53,7 +53,8 @@ export async function reindex(
 	try {
 		const jobs = await directory.backfill(collection, dids);
 
-		if (waitMs) await Promise.all(jobs.map((job) => directory.awaitBackfill(job, waitMs)));
+		if (!jobs) logger.info(REFUSED, { collection, dids });
+		else if (waitMs) await Promise.all(jobs.map((job) => directory.awaitBackfill(job, waitMs)));
 	} catch (error) {
 		logger.warn('could not have HappyView re-read repos', { err: error, collection, dids });
 	}
