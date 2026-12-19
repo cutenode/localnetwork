@@ -406,6 +406,8 @@ export type ProfileFormValues = {
 	mixes?: Mix[];
 	highlights?: string;
 	lookingFor?: string;
+	/** The performer's own card colors, when they picked some. */
+	cardColors?: CardColors;
 	/** A promoter's cities, one row each (the profile form's promoter section). */
 	cities?: CityFormRow[];
 	message?: string;
@@ -419,6 +421,7 @@ export type ProfileFormValues = {
 		| Mix[]
 		| FeeFormRow[]
 		| CityFormRow[]
+		| CardColors
 		| undefined;
 };
 
