@@ -360,7 +360,7 @@ describe('createApp', () => {
 				}
 			});
 
-		// Answers fetchBlob's read from the PDS, which its own ast-grep-ignore in app.ts allows.
+		// Answers fetchBlob's read from the PDS, which blob.ts's own ast-grep-ignore allows.
 		// ast-grep-ignore: no-direct-pds-read
 		net.routes.set('GET /xrpc/com.atproto.sync.getBlob', (_request, url) => {
 			const cid = url.searchParams.get('cid');
