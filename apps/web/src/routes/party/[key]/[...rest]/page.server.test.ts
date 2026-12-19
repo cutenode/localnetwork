@@ -179,6 +179,19 @@ it('describes a party with no bio by its name, and previews its card', async () 
 	expect(meta.image?.url).toMatch(new RegExp(`^https://localnetwork\\.test/og/party/${key}/[0-9a-f]{24}\\.png$`));
 });
 
+it('gives the editor the card colors its people picked', async () => {
+	const cardColors = { background: '#14213d', accent: '#fca311' };
+	space = await t.parties.start(await t.viewer(HOST), {
+		basics: { name: 'Night Shift' },
+		cardColors,
+		avatar: 'keep',
+		publish: true
+	});
+	key = parseSpaceUri(space)!.skey;
+
+	expect((await opened(HOST)).party.cardColors).toEqual(cardColors);
+});
+
 it('saves the page and goes back to its view, and publishes a draft', async () => {
 	await start(false);
 
