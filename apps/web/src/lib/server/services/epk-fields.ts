@@ -90,7 +90,7 @@ export const changedFields = (changes: EpkFields): EpkField[] =>
 
 /** How a draft says a field was cleared. */
 export const cleared = (field: EpkField): EpkFieldValue =>
-	LISTS.has(field) ? [] : field === 'content.contact' ? {} : '';
+	LISTS.has(field) ? [] : field === 'content.contact' || field === 'cardColors' ? {} : '';
 
 /** Fields from each one's value, leaving out the ones given none. */
 export function fieldsFrom(values: Iterable<[EpkField, FieldValue]>): EpkFields {
