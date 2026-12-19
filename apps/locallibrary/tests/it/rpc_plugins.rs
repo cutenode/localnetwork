@@ -114,9 +114,8 @@ fn the_sidecar_offers_what_providers_find_and_applies_the_picks() {
     let listed = result(s.call(1, "plugins.providers", Value::Null));
     let echo = json!({ "plugin": "echo", "name": "found", "title": "Found", "kind": "metadata" });
     assert!(listed["providers"].as_array().unwrap().contains(&echo), "{listed}");
-    assert_eq!(listed["auto_pick"], 0.9);
+    assert_eq!(listed["auto_pick"], Value::Null, "none is picked by default");
     assert_eq!(result(s.call(2, "plugins.providers.set", json!({ "auto_pick": 0.4 })))["auto_pick"], 0.4);
-    assert_eq!(result(s.call(3, "plugins.providers.set", json!({ "auto_pick": null })))["auto_pick"], 0.9);
     let wrong = s.call(4, "plugins.providers.set", json!({ "auto_pick": -1 }));
     assert_eq!(wrong["error"]["data"]["kind"], "invalid", "{wrong}");
 
@@ -125,10 +124,14 @@ fn the_sidecar_offers_what_providers_find_and_applies_the_picks() {
     let set = json!({ "plugin": "echo", "key": "answer", "value": answer.to_string() });
     result(s.call(5, "plugins.settings.set", set));
     let req = json!({ "kind": "metadata", "drive": drive, "from": "echo.found", "replace": true });
-    let provided = result(s.call(6, "plugins.provide", req));
+    let provided = result(s.call(6, "plugins.provide", req.clone()));
     assert_eq!(provided["asked"], 2);
     let offers = provided["offers"].as_array().unwrap();
     assert!(offers.iter().all(|o| o["picked"] == 0 && o["candidates"][0]["provider"] == "echo.found"), "{provided}");
+    // Put back, none is picked for the user.
+    assert_eq!(result(s.call(3, "plugins.providers.set", json!({ "auto_pick": null })))["auto_pick"], Value::Null);
+    let unpicked = result(s.call(6, "plugins.provide", req));
+    assert!(unpicked["offers"].as_array().unwrap().iter().all(|o| o["picked"].is_null()), "{unpicked}");
     let picks: Vec<Value> =
         offers.iter().map(|o| json!({ "track": o["track"], "candidate": o["candidates"][0] })).collect();
     let plan = json!({ "kind": "metadata", "drive": drive, "picks": picks, "replace": true });

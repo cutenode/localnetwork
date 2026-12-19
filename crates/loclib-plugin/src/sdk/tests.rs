@@ -465,7 +465,7 @@ fn hooks_run_only_for_what_the_manifest_declares() {
     s.stop();
 }
 
-/// A library source answers its library a page at a time, from the folders it's granted, and
+/// A library source answers its library a page at a time, from the folders it's given, and
 /// only for a source the manifest declares.
 #[test]
 fn a_source_answers_its_library_a_page_at_a_time() {
@@ -473,7 +473,7 @@ fn a_source_answers_its_library_a_page_at_a_time() {
         ask_first(m, "fs:read");
         contribute(m, "sources", json!({ "name": "files", "title": "Files" }));
     });
-    assert_eq!(Manifest::parse(&manifest).unwrap().validate(false).map_err(|e| e.to_string()), Ok(()));
+    assert_eq!(Manifest::parse(&manifest).unwrap().validate().map_err(|e| e.to_string()), Ok(()));
     let read = |req: ReadLibrary, _: &Host| {
         let page: usize = req.cursor.as_deref().map_or(Ok(0), str::parse).map_err(|_| RpcError::invalid_params("x"))?;
         let track = SourceTrack { path: req.roots[0].join(format!("{page}.mp3")), ..SourceTrack::default() };
@@ -1207,7 +1207,7 @@ fn prop_cancelling_a_hook_reaches_it_and_its_callback(tc: TestCase) {
 
 /// For any of an account type's scopes, naming an access or not: echo's `ensure` asks the host
 /// which it may use (`accounts/ensure`, its request as the host gets it), and answers what the host
-/// does, which scopes are granted and which declined, or its error, as it is.
+/// does, which scopes are allowed and which declined, or its error, as it is.
 #[hegel::test(test_cases = 25)]
 fn prop_a_hook_asks_the_host_which_scopes_of_an_account_it_may_use(tc: TestCase) {
     let scopes: Vec<String> =
@@ -1224,8 +1224,8 @@ fn prop_a_hook_asks_the_host_which_scopes_of_an_account_it_may_use(tc: TestCase)
     let answer = match tc.draw(gs::booleans()) {
         true => Err(RpcError::failed("scope", "it may not")),
         false => {
-            let (granted, declined) = scopes.into_iter().partition(|_| tc.draw(gs::booleans()));
-            Ok(Ensured { granted, declined })
+            let (allowed, declined) = scopes.into_iter().partition(|_| tc.draw(gs::booleans()));
+            Ok(Ensured { allowed, declined })
         }
     };
     s.host.respond(&req.id, answer.clone().map(|a| serde_json::to_value(a).unwrap()));
@@ -1298,6 +1298,33 @@ fn prop_a_hook_writes_a_record_through_the_host(tc: TestCase) {
     s.host.respond(&req.id, answer.clone().map(|a| serde_json::to_value(a).unwrap()));
     let answered = pending.wait_timeout::<StrongRef>(Duration::from_secs(10)).unwrap();
     assert_eq!(answered, answer);
+    s.stop();
+}
+
+/// For any file a hook uploads, of any type: it asks the host (`atmosphere/upload_blob`, its
+/// request as the host gets it) and answers what the host does, the blob as a record links to it,
+/// or its error, as it is.
+#[hegel::test(test_cases = 25)]
+fn prop_a_hook_uploads_a_blob_through_the_host(tc: TestCase) {
+    let mime = tc.draw(gs::sampled_from(vec!["audio/mp4".to_string(), "image/jpeg".into()]));
+    let upload = UploadBlob { path: absolute("scratch/set.m4a").into(), mime };
+    let asked = upload.clone();
+    let s = greeted(Hooks::new().on(move |_: RunCommand, host: &Host| host.upload_blob(&asked)));
+    let pending = s.host.send_request(method::RUN_COMMAND, &run("echo", json!({}), None)).unwrap();
+    let Incoming::Request(req) = s.next() else { panic!("not a callback") };
+    assert_eq!(req.method, method::ATMOSPHERE_UPLOAD_BLOB);
+    assert_eq!(req.params, serde_json::to_value(&upload).unwrap());
+    let answer = match tc.draw(gs::booleans()) {
+        true => Err(RpcError::failed("account", "not signed in to an Atmosphere account")),
+        false => Ok(json!({
+            "$type": "blob",
+            "ref": { "$link": "bafkreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm" },
+            "mimeType": upload.mime,
+            "size": tc.draw(gs::integers::<u32>()),
+        })),
+    };
+    s.host.respond(&req.id, answer.clone());
+    assert_eq!(pending.wait_timeout::<Value>(Duration::from_secs(10)).unwrap(), answer);
     s.stop();
 }
 

@@ -8,6 +8,7 @@ use hegel::TestCase;
 use hegel::generators as gs;
 use locallibrary::atmosphere::lexicon::SET;
 use locallibrary::error::Reason;
+use locallibrary::flags::keys::ATMOSPHERE_PUBLISHING;
 use locallibrary::plugin::{AccessQuestion, AskAccess, RecordWrite};
 use loclib_plugin::StrongRef;
 
@@ -62,12 +63,13 @@ fn writer(confirming: &Arc<Confirming>) -> Fixture {
     Fixture::new(|dir| vec![spec(dir, &writing(), &[])], Options { ask, ..Options::default() })
 }
 
-/// [`writer`], signed in at a pretend data server granted `scopes`.
+/// [`writer`], signed in at a pretend data server given `scopes`, with publishing on.
 fn signed_in(scopes: &str, confirming: &Arc<Confirming>) -> (Fixture, MockPds) {
     let f = writer(confirming);
     let pds = MockPds::start();
     let session = session_json(DID, "s1", &pds.url, scopes, Some("refresh-1"), "2099-01-01T00:00:00.000Z");
     sign_in_as(f.store.root(), session);
+    locallibrary::testing::flags_answered(f.store.root(), &[ATMOSPHERE_PUBLISHING]);
     (f, pds)
 }
 
@@ -232,6 +234,115 @@ fn a_session_that_may_not_write_it_says_how_to_sign_in_again() {
     assert!(confirming.asked.lock().unwrap().is_empty());
 }
 
+/// A Local Network record type the session may not write, while publishing isn't open yet, fails
+/// saying so, with no sign-in offered (signing in again can't allow it), before the user is asked
+/// or anything is sent.
+#[test]
+fn a_record_only_publishing_allows_waits_while_publishing_isnt_open() {
+    // The plugin's call is answered on a thread of its own, so this process answers for DNS (nextest
+    // runs each test in a process of its own).
+    unsafe { std::env::set_var(locallibrary::atmosphere::publishing::ANSWER_ENV, "unpublished") };
+    let confirming = Arc::new(Confirming { answer: Mutex::new(Some(true)), ..Confirming::default() });
+    let (f, pds) = signed_in("atproto repo:fm.plyr.track", &confirming);
+    let set = json!({ "$type": SET, "date": "2026-10-03", "tracks": [], "createdAt": "2026-10-04T09:30:00.000Z" });
+    let (kind, e) = put(&f, json!({ "collection": SET, "record": set })).unwrap_err();
+    assert_eq!((kind.as_str(), &e["data"]["reason"]), ("account", &Value::Null), "{e}");
+    assert!(e["message"].as_str().unwrap().starts_with("publishing isn't open yet"), "{e}");
+    assert!(confirming.asked.lock().unwrap().is_empty());
+    assert_eq!(writes(&pds), 0);
+}
+
+/// While publishing is off, a plugin's record and upload wait on it as locallibrary's own records
+/// do: refused as `unavailable`, naming the flag, before the user is asked or anything is sent.
+#[test]
+fn nothing_is_written_or_uploaded_while_publishing_is_off() {
+    let confirming = Arc::new(Confirming { answer: Mutex::new(Some(true)), ..Confirming::default() });
+    let (f, pds) = signed_in("atproto repo:fm.plyr.track blob:audio/*", &confirming);
+    locallibrary::testing::flags_answered(f.store.root(), &[]);
+    let wrote = put(&f, json!({ "collection": TRACK, "rkey": "self", "record": track("A") }));
+    let uploaded = upload(&f, json!({ "set.mp3": [1, 2, 3] }), json!({ "path": "set.mp3", "mime": "audio/mpeg" }));
+    for (_, e) in [wrote.unwrap_err(), uploaded.unwrap_err()] {
+        assert_eq!(
+            (&e["data"]["reason"], &e["data"]["fields"]["flag"]),
+            (&json!("unavailable"), &json!(ATMOSPHERE_PUBLISHING)),
+            "{e}"
+        );
+        assert!(
+            e["message"].as_str().unwrap().contains("publishing to an Atmosphere account isn't available yet"),
+            "{e}"
+        );
+    }
+    assert!(confirming.asked.lock().unwrap().is_empty());
+    assert_eq!(writes(&pds) + pds.calls(UPLOAD).len(), 0);
+}
+
+/// A set destination of a plugin that writes records is published as locallibrary's own sets
+/// are: while publishing is off its plan is refused as `unavailable`, naming the flag, before the
+/// plugin's dry run is asked for.
+#[test]
+fn a_plugin_that_writes_records_plans_no_set_while_publishing_is_off() {
+    let confirming = Arc::new(Confirming::default());
+    let (f, _pds) = signed_in("atproto", &confirming);
+    super::destinations::set(&f.store, f.store.root());
+    locallibrary::testing::flags_answered(f.store.root(), &[]);
+    let e = f.plugins.publish_plan("echo:nowhere", "last", &[], &f.store, &Ctx::silent()).err().unwrap();
+    assert_eq!(
+        (e.reason(), e.detail().fields.get("flag")),
+        (Some(Reason::Unavailable), Some(&json!(ATMOSPHERE_PUBLISHING))),
+        "{e}"
+    );
+    locallibrary::testing::flags_answered(f.store.root(), &[ATMOSPHERE_PUBLISHING]);
+    let plan = f.plugins.publish_plan("echo:nowhere", "last", &[], &f.store, &Ctx::silent()).unwrap();
+    assert_eq!(plan.operation, "echo.publish.nowhere");
+    let dry_runs = f.asked().iter().filter(|a| a.starts_with("set/publish ")).count();
+    assert_eq!(dry_runs, 1, "only the plan made with publishing on asked the plugin");
+}
+
+/// A set destination of a plugin that writes Local Network's records publishes only for a session
+/// that may write them: with nobody signed in, or a session that may not, it's refused as
+/// `account` offering to sign in (again, allowing them), before the plugin is asked to publish and
+/// so before it does any work. Signed in allowing them, it's published.
+#[test]
+fn a_plugin_that_writes_records_publishes_a_set_only_for_a_session_that_may() {
+    // Open, so a session that may not write sets is told to sign in again, not to wait.
+    locallibrary::testing::publishing_on_this_thread(Some(locallibrary::atmosphere::publishing::Availability::Open));
+    let f = writer(&Arc::new(Confirming::default()));
+    super::destinations::set(&f.store, f.store.root());
+    locallibrary::testing::flags_answered(f.store.root(), &[ATMOSPHERE_PUBLISHING]);
+    let publish = || {
+        let plan = f.plugins.publish_plan("echo:nowhere", "last", &[], &f.store, &Ctx::silent()).unwrap();
+        plan.apply(Some(&f.store), &Ctx::silent())
+    };
+    // Each plan asks for a dry run, so a publish that reached the plugin adds a second ask.
+    let publishes = || f.asked().iter().filter(|a| a.starts_with("set/publish ")).count();
+
+    let e = publish().unwrap_err();
+    assert_eq!((e.code(), e.reason()), ("account", Some(Reason::NotSignedIn)), "{e}");
+    assert_eq!(publishes(), 1, "only the dry run");
+
+    let pds = MockPds::start();
+    let signed_in = |scopes: &str| {
+        let session = session_json(DID, "s1", &pds.url, scopes, Some("refresh-1"), "2099-01-01T00:00:00.000Z");
+        sign_in_as(f.store.root(), session);
+    };
+    signed_in("atproto repo:fm.plyr.track");
+    let e = publish().unwrap_err();
+    assert_eq!((e.code(), e.reason()), ("account", Some(Reason::MissingScope)), "{e}");
+    let again = &e.detail().actions[0];
+    assert_eq!(
+        (again.method.as_deref(), again.label.as_str(), again.params.get("publish")),
+        (Some("account.login.begin"), "Sign in again, allowing publishing", Some(&json!(true))),
+        "{e}"
+    );
+    assert_eq!(publishes(), 2, "only the dry runs");
+
+    signed_in(&format!("atproto repo:{SET}"));
+    let done = publish().unwrap();
+    assert!(done.url.is_some(), "{done:?}");
+    assert_eq!(publishes(), 4, "the dry run, then the publish");
+    locallibrary::testing::publishing_on_this_thread(None);
+}
+
 /// Run without a store (as a front end with none does), a plugin has no Atmosphere session to
 /// write with: its record fails as `account` (`not_signed_in`) before the user is asked.
 #[test]
@@ -289,4 +400,173 @@ fn prop_a_write_needs_the_scope_for_it(tc: TestCase) {
             assert_eq!(writes(&pds), 0);
         }
     }
+}
+
+/// What echo's `atmosphere/upload_blob` call with `params` answered, once the files `blobs` gives
+/// are written in its scratch folder (a `path` that isn't absolute names one of them): the blob,
+/// or its error with its kind.
+fn upload(f: &Fixture, blobs: Value, params: Value) -> std::result::Result<Value, (String, Value)> {
+    let answer = f.echo_params(json!({ "blobs": blobs, "call": "atmosphere/upload_blob", "params": params })).unwrap();
+    match answer.get("error") {
+        Some(e) => Err((e["data"]["kind"].as_str().unwrap_or_default().to_string(), e.clone())),
+        None => Ok(answer["result"].clone()),
+    }
+}
+
+const UPLOAD: &str = "com.atproto.repo.uploadBlob";
+
+/// A plugin that writes records uploads a file of its scratch folder to the account, as its type,
+/// without the user being asked (nothing shows it until a record they confirm links to it), and
+/// is answered the blob a record links to. A file it may not send (outside its scratch folder, or
+/// not there) is refused as `invalid_params`, and a type the session may not upload as `account`
+/// (`missing_scope`, naming the record type the plugin writes); nothing reaches the server then.
+#[test]
+fn a_plugin_that_writes_records_uploads_a_file_it_may_send() {
+    let confirming = Arc::new(Confirming { answer: Mutex::new(Some(true)), ..Confirming::default() });
+    let (f, pds) = signed_in("atproto repo:fm.plyr.track blob:audio/*", &confirming);
+    pds.set_account(DID, "dj.example.com");
+    let audio = b"audio bytes".to_vec();
+    let blob = upload(&f, json!({ "set.mp3": audio }), json!({ "path": "set.mp3", "mime": "audio/mpeg" })).unwrap();
+    assert_eq!((&blob["$type"], &blob["size"]), (&json!("blob"), &json!(audio.len())), "{blob}");
+    assert_eq!(pds.blob(blob["ref"]["$link"].as_str().unwrap()), Some(("audio/mpeg".to_string(), audio.clone())));
+    assert!(confirming.asked.lock().unwrap().is_empty(), "an upload isn't asked about");
+    assert_eq!(pds.calls(UPLOAD).len(), 2, "told to use the server's nonce, sent again");
+
+    let outside = f.store.root().join("elsewhere.mp3");
+    std::fs::write(&outside, &audio).unwrap();
+    for path in [json!(outside), json!("gone.mp3")] {
+        let (kind, e) = upload(&f, json!({}), json!({ "path": path, "mime": "audio/mpeg" })).unwrap_err();
+        assert_eq!(kind, "invalid_params", "{path}: {e}");
+    }
+    let (kind, e) =
+        upload(&f, json!({ "cover.png": audio }), json!({ "path": "cover.png", "mime": "image/png" })).unwrap_err();
+    assert_eq!(
+        (kind.as_str(), &e["data"]["reason"], &e["data"]["fields"]["collection"]),
+        ("account", &json!("missing_scope"), &json!(TRACK)),
+        "{e}"
+    );
+    assert_eq!(pds.calls(UPLOAD).len(), 2, "nothing more reached the server");
+}
+
+/// A plugin that writes no records may upload nothing, however the session allows it: its call
+/// is refused as `denied`, and nothing reaches the server.
+#[test]
+fn a_plugin_that_writes_no_records_uploads_nothing() {
+    let pds = MockPds::start();
+    pds.set_account(DID, "dj.example.com");
+    let f = Fixture::new(|dir| vec![spec(dir, &with_capabilities(&[]), &[])], Options::default());
+    let session =
+        session_json(DID, "s1", &pds.url, "atproto blob:audio/*", Some("refresh-1"), "2099-01-01T00:00:00.000Z");
+    sign_in_as(f.store.root(), session);
+    let (kind, e) =
+        upload(&f, json!({ "set.mp3": [1, 2, 3] }), json!({ "path": "set.mp3", "mime": "audio/mpeg" })).unwrap_err();
+    assert_eq!(kind, "denied", "{e}");
+    assert!(e["message"].as_str().unwrap().contains("needs an atmosphere:write: capability"), "{e}");
+    assert!(pds.calls(UPLOAD).is_empty());
+}
+
+/// For any plugin, file and session: a file is uploaded, as its type, only by a plugin that writes
+/// records, only from its scratch folder and only as a type the session may upload. Otherwise it's
+/// refused as `denied`, `invalid_params` or `account` (`missing_scope`, naming the record type the
+/// plugin writes), in that order, and nothing reaches the server.
+#[hegel::test(test_cases = 12)]
+fn prop_a_file_is_uploaded_only_when_the_plugin_the_file_and_the_session_may(tc: TestCase) {
+    let writes_records: bool = tc.draw(gs::booleans());
+    let in_scratch: bool = tc.draw(gs::booleans());
+    let scopes = tc.draw(gs::sampled_from(vec!["atproto", "atproto blob:audio/*", "atproto blob:*/*"]));
+    let (name, mime) = tc.draw(gs::sampled_from(vec![("set.mp3", "audio/mpeg"), ("cover.png", "image/png")]));
+    let manifest = if writes_records { writing() } else { with_capabilities(&[]) };
+    let f = Fixture::new(|dir| vec![spec(dir, &manifest, &[])], Options::default());
+    let pds = MockPds::start();
+    pds.set_account(DID, "dj.example.com");
+    let session = session_json(DID, "s1", &pds.url, scopes, Some("refresh-1"), "2099-01-01T00:00:00.000Z");
+    sign_in_as(f.store.root(), session);
+    locallibrary::testing::flags_answered(f.store.root(), &[ATMOSPHERE_PUBLISHING]);
+    let audio = b"audio bytes".to_vec();
+    let path = match in_scratch {
+        true => json!(name),
+        false => {
+            let outside = f.store.root().join(name);
+            std::fs::write(&outside, &audio).unwrap();
+            json!(outside)
+        }
+    };
+    let may = scopes.ends_with("*/*") || (scopes.ends_with("audio/*") && mime == "audio/mpeg");
+    match upload(&f, json!({ name: audio }), json!({ "path": path, "mime": mime })) {
+        Ok(blob) => {
+            assert!(writes_records && in_scratch && may, "{scopes} {mime}: {blob}");
+            let sent = pds.blob(blob["ref"]["$link"].as_str().unwrap());
+            assert_eq!(sent, Some((mime.to_string(), audio)));
+        }
+        Err((kind, e)) => {
+            let expected = match (writes_records, in_scratch) {
+                (false, _) => "denied",
+                (true, false) => "invalid_params",
+                (true, true) => {
+                    assert!(!may, "{scopes} {mime}: {e}");
+                    assert_eq!(
+                        (&e["data"]["reason"], &e["data"]["fields"]["collection"]),
+                        (&json!("missing_scope"), &json!(TRACK))
+                    );
+                    "account"
+                }
+            };
+            assert_eq!(kind, expected, "{e}");
+            assert!(pds.calls(UPLOAD).is_empty());
+        }
+    }
+}
+
+/// For anyone signed in, or nobody, and whether publishing is open: a set destination of a plugin
+/// that writes Local Network's records publishes only for a session that may write sets. Nobody
+/// signed in is `not_signed_in`; a session that may not is told to sign in again allowing it
+/// (`missing_scope`), or, while publishing isn't open, that it isn't, with nothing to sign in for.
+/// Refused, the plugin is never asked to publish.
+#[hegel::test(test_cases = 8)]
+fn prop_a_set_is_published_only_for_a_session_that_may_write_sets(tc: TestCase) {
+    use locallibrary::atmosphere::publishing::Availability;
+    let open: bool = tc.draw(gs::booleans());
+    let scopes = tc.draw(gs::sampled_from(vec![
+        None,
+        Some("atproto repo:fm.plyr.track"),
+        Some("atproto repo:computer.localnetwork.dj.set"),
+    ]));
+    locallibrary::testing::publishing_on_this_thread(Some(if open {
+        Availability::Open
+    } else {
+        Availability::NotOpen
+    }));
+    let f = writer(&Arc::new(Confirming::default()));
+    super::destinations::set(&f.store, f.store.root());
+    locallibrary::testing::flags_answered(f.store.root(), &[ATMOSPHERE_PUBLISHING]);
+    let pds = MockPds::start();
+    if let Some(scopes) = scopes {
+        let session = session_json(DID, "s1", &pds.url, scopes, Some("refresh-1"), "2099-01-01T00:00:00.000Z");
+        sign_in_as(f.store.root(), session);
+    }
+    let plan = f.plugins.publish_plan("echo:nowhere", "last", &[], &f.store, &Ctx::silent()).unwrap();
+    let published = plan.apply(Some(&f.store), &Ctx::silent());
+    locallibrary::testing::publishing_on_this_thread(None);
+    let publishes = f.asked().iter().filter(|a| a.starts_with("set/publish ")).count();
+    let may = scopes.is_some_and(|s| s.ends_with(SET));
+    let e = match published {
+        Ok(done) => {
+            assert!(may, "{scopes:?}: {done:?}");
+            assert_eq!(publishes, 2, "the dry run, then the publish");
+            return;
+        }
+        Err(e) => e,
+    };
+    assert!(!may, "{scopes:?}: {e}");
+    assert_eq!(publishes, 1, "only the dry run");
+    let reason = match (scopes, open) {
+        (None, _) => Some(Reason::NotSignedIn),
+        (Some(_), true) => Some(Reason::MissingScope),
+        (Some(_), false) => {
+            assert!(e.to_string().contains("publishing isn't open yet"), "{e}");
+            assert!(e.detail().actions.is_empty(), "{e}");
+            None
+        }
+    };
+    assert_eq!((e.code(), e.reason()), ("account", reason), "{e}");
 }

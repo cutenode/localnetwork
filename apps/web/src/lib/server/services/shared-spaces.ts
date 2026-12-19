@@ -16,7 +16,7 @@ import { COLLECTION } from '#lib/nsid.ts';
 import type { ActForm, BasicsSection, PerformerSection, SharedSpaceSummary, SpacePerson, Viewer } from '#lib/types.ts';
 import { validateRecord } from '../atproto/lexicons';
 import { memberSpacePolicy, type RepoWrite, type RootRepoClient } from '../atproto/repo-client';
-import { parseSpaceUri, SHARED_SPACE_TYPES, sharedSpace, sharedSpaceKind, spaceRecordUri } from '../atproto/spaces';
+import { parseSpaceUri, SHARED_SPACE_TYPES, sharedSpace, sharedSpaceKind } from '../atproto/spaces';
 import type { ActorRole, AuditAction, AuditChange } from '../audit/log';
 import { type Core, ForbiddenError, NotFoundError, UserError } from '../core';
 import { nowIso, parseJson } from '../db';
@@ -27,7 +27,6 @@ import type { ListingCause, ListingWriter } from './listings';
 import { ACT_TYPE, DJ_TYPE, indexPerformer, PERFORMER_KEY, performerRecord } from './performer-index';
 import type { ProfileService } from './profiles';
 import { savedChanges } from './diff';
-import { indexEvent, indexVenueApproval } from './event-index';
 import { indexParty, PARTY_KEY } from './party-index';
 import { indexVenue, VENUE_KEY } from './venue-index';
 import { actorRole } from './requests';
@@ -117,8 +116,8 @@ export const isExpired = (expiresAt: string | null | undefined) => !!expiresAt &
 
 export type SharedSpaceView = { uri: string; kind: SpaceKind; listed: boolean; createdBy: string; createdAt: string };
 
-/** A record in a shared space. A synced one has its `cid`, which `value` may no longer give (currentSpaceUris). */
-type SpaceRecordChange = { space: string; collection: string; rkey: string; value: JsonObject; cid?: string };
+/** A record in a shared space. */
+type SpaceRecordChange = { space: string; collection: string; rkey: string; value: JsonObject };
 
 /** What a change sees and does: the space's kind, and its people as the root's repo has them now, by DID. */
 export type LiveSpace = { space: string; kind: SpaceKind; root: RootRepoClient; people: Map<string, PersonRecord> };
@@ -685,7 +684,7 @@ export class SharedSpaces {
 	}
 
 	/** Saves a shared space's record to the index, or returns false when it isn't one this app reads. */
-	private async save(kind: SpaceKind, { space, collection, rkey, value, cid }: SpaceRecordChange): Promise<boolean> {
+	private async save(kind: SpaceKind, { space, collection, rkey, value }: SpaceRecordChange): Promise<boolean> {
 		const { db } = this.core;
 
 		switch (collection) {
@@ -776,15 +775,6 @@ export class SharedSpaces {
 			case COLLECTION.venue:
 				return kind === 'venue' && rkey === VENUE_KEY && indexVenue(db, space, value);
 
-			case COLLECTION.venueApproval:
-				return kind === 'venue' && indexVenueApproval(db, space, rkey, value);
-
-			case COLLECTION.event:
-				return (
-					kind === 'party' &&
-					indexEvent(db, space, rkey, spaceRecordUri(space, this.core.rootDid, COLLECTION.event, rkey), value, cid)
-				);
-
 			case COLLECTION.party:
 				return kind === 'party' && rkey === PARTY_KEY && indexParty(db, space, value);
 
@@ -812,10 +802,6 @@ export class SharedSpaces {
 			await db.deleteFrom('performer').where('spaceUri', '=', space).execute();
 		else if (collection === COLLECTION.venue && rkey === VENUE_KEY)
 			await db.deleteFrom('venue').where('spaceUri', '=', space).execute();
-		else if (collection === COLLECTION.venueApproval)
-			await db.deleteFrom('venueApproval').where('spaceUri', '=', space).where('rkey', '=', rkey).execute();
-		else if (collection === COLLECTION.event)
-			await db.deleteFrom('event').where('spaceUri', '=', space).where('rkey', '=', rkey).execute();
 		else if (collection === COLLECTION.party && rkey === PARTY_KEY)
 			await db.deleteFrom('party').where('spaceUri', '=', space).execute();
 	}
@@ -829,8 +815,6 @@ export class SharedSpaces {
 			'spaceJoinRequest',
 			'performer',
 			'venue',
-			'venueApproval',
-			'event',
 			'party',
 			'sharedSpace'
 		] as const)

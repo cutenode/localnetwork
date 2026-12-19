@@ -451,14 +451,14 @@ fn an_integer_subject_is_kept_as_its_digits() {
     assert_eq!(m.listed().len(), 1);
 }
 
-/// What a sign-in asks the service for: what the type always asks, what the account was granted,
-/// and what the scopes asked for ask; a service that doesn't say what it granted granted that.
+/// What a sign-in asks the service for: what the type always asks, what the account was given,
+/// and what the scopes asked for ask; a service that doesn't say what it gave gave that.
 #[test]
 fn a_service_that_doesnt_say_what_it_granted_granted_what_was_asked() {
     let m = mock(3600);
     let (done, opened) = m.sign_in(who(json!("a"), None), None, &["read"]);
     assert_eq!(opened["scope"], "openid read");
-    assert_eq!(done.unwrap().account.scopes, ["read", "write"], "what the service said it granted");
+    assert_eq!(done.unwrap().account.scopes, ["read", "write"], "what the service said it allowed");
     m.state.lock().unwrap().unscoped = true;
     let (done, opened) = m.sign_in(who(json!("a"), None), Some("a"), &["write"]);
     assert_eq!(opened["scope"], "openid read write");
@@ -466,6 +466,23 @@ fn a_service_that_doesnt_say_what_it_granted_granted_what_was_asked() {
     let e =
         m.f.plugins.begin_account_sign_in("mock", WITH, None, None, &["nope".into()], None, &m.f.store).unwrap_err();
     assert_eq!(e.to_string(), "not found: the mock account type's scope \"nope\"");
+}
+
+/// An account plugin its flag leaves out signs nobody in, as the destination waiting on the same
+/// flag sends nothing: refused before the browser is sent anywhere, saying which flag.
+#[cfg(feature = "account")]
+#[test]
+fn an_account_plugin_its_flag_leaves_out_signs_nobody_in() {
+    let flagged = |server: &str| {
+        let manifest = account_plugin(server, &format!("{server}/userinfo"), json!({}));
+        crate::manifests::edited(&manifest, |m| m["flag"] = json!("youtubeDestination"))
+    };
+    let m = mock_with(3600, flagged, &asking(&["read"], &[]), options());
+    locallibrary::testing::flags_answered(m.f.store.root(), &[]);
+    let e = m.sign_in(who(json!("a"), None), None, &[]).0.unwrap_err();
+    let off = format!("the {WITH} plugin isn't available yet (its flag youtubeDestination is off)");
+    assert_eq!((e.to_string(), e.reason()), (off, Some(locallibrary::error::Reason::Unavailable)));
+    assert!(m.listed().is_empty());
 }
 
 /// The browser is asked to sign in as the account signed in again, or to another than those the
@@ -637,7 +654,8 @@ enum Unasked {
 fn prop_a_whoami_out_of_reach_or_sending_nowhere_signs_nobody_in(tc: TestCase) {
     let subject = tc.draw(gs::sampled_from(vec![json!("a"), json!(42)]));
     for at in [Unasked::Closed, Unasked::Offline, Unasked::Nowhere, Unasked::Around] {
-        let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+        // Port 1 needs root, so no test's server answers there.
+        let closed = "127.0.0.1:1";
         let moved = |to: String| Reply { status: 302, headers: vec![("Location", to)], body: Vec::new() };
         let nowhere = Server::new(move |base, _| match at {
             Unasked::Around => moved(format!("{base}/who")),

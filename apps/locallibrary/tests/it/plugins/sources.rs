@@ -1,10 +1,10 @@
-//! Library sources on the command line (`collection export --from PLUGIN:SOURCE --grant FOLDER`)
+//! Library sources on the command line (`collection export --from PLUGIN:SOURCE --folder FOLDER`)
 //! and in the sidecar (`plugins.source.plan` / `.apply`), with the test plugin reading the files
-//! in the folders it's granted.
+//! in the folders it's given.
 
 use super::*;
 
-/// The echo manifest granted `fs:read`, with the library source `folder` (its `per_page` option).
+/// The echo manifest asking for `fs:read`, with the library source `folder` (its `per_page` option).
 fn sourcing() -> String {
     let asking = crate::manifests::asking_also(&echo_plugin(), &["fs:read"]);
     let options = serde_json::json!({ "type": "object", "properties": { "per_page": { "type": "integer" } } });
@@ -40,7 +40,7 @@ fn a_drive_is_built_from_a_plugins_library_source() {
     let (env, music) = music();
     let stick = env.outside("stick");
     let build = |more: &[&str]| {
-        let mut args = vec!["collection", "export", path(&stick), "--from", "echo:folder", "--grant", path(&music)];
+        let mut args = vec!["collection", "export", path(&stick), "--from", "echo:folder", "--folder", path(&music)];
         args.extend(more);
         env.run(&args)
     };
@@ -68,17 +68,17 @@ fn a_drive_is_built_from_a_plugins_library_source() {
         r.err
     };
     let to = path(&stick);
-    let err = refused(&["collection", "export", to, "--from", "echo", "--grant", path(&music)]);
+    let err = refused(&["collection", "export", to, "--from", "echo", "--folder", path(&music)]);
     assert!(err.contains("--from takes PLUGIN:SOURCE, not \"echo\""), "{err}");
-    let err = refused(&["collection", "export", to, "--from", "echo:nope", "--grant", path(&music)]);
+    let err = refused(&["collection", "export", to, "--from", "echo:nope", "--folder", path(&music)]);
     assert!(err.contains("the echo plugin has no library source \"nope\""), "{err}");
-    let err = refused(&["collection", "--db", "x.db", "export", to, "--from", "echo:folder", "--grant", path(&music)]);
+    let err = refused(&["collection", "--db", "x.db", "export", to, "--from", "echo:folder", "--folder", path(&music)]);
     assert!(err.contains("--db and --key are for rekordbox's collection"), "{err}");
     let err =
-        refused(&["collection", "export", to, "--from", "echo:folder", "--grant", path(&music), "--option", "x=1"]);
+        refused(&["collection", "export", to, "--from", "echo:folder", "--folder", path(&music), "--option", "x=1"]);
     assert!(err.contains("this source has no option \"x\": its options are per_page"), "{err}");
-    let err = refused(&["collection", "export", to, "--grant", path(&music)]);
-    assert!(err.contains("--from"), "--grant needs --from: {err}");
+    let err = refused(&["collection", "export", to, "--folder", path(&music)]);
+    assert!(err.contains("--from"), "--folder needs --from: {err}");
     let info = env.ok(&["plugin", "info", "echo"]);
     assert!(info.contains("echo:folder") && info.contains("Library sources ("), "{info}");
 }
@@ -88,7 +88,7 @@ fn the_sidecar_builds_a_drive_from_a_library_source() {
     let (env, music) = music();
     let stick = env.outside("stick");
     let mut s = Rpc::start(env.command());
-    let req = json!({ "plugin": "echo", "source": "folder", "grants": [music], "drive": path(&stick) });
+    let req = json!({ "plugin": "echo", "source": "folder", "folders": [music], "drive": path(&stick) });
     let planned = s.call(1, "plugins.source.plan", req);
     let planned = planned.get("result").cloned().unwrap_or_else(|| panic!("{planned}"));
     assert_eq!((planned["operation"].as_str(), planned["tracks"].as_u64()), (Some("echo.source.folder"), Some(2)));
@@ -102,7 +102,7 @@ fn the_sidecar_builds_a_drive_from_a_library_source() {
     assert_eq!(echo["sources"], json!(["folder"]));
     assert!(echo["capabilities"].as_array().unwrap().iter().any(|c| c["capability"] == "fs:read"), "{echo}");
     // An option the source doesn't declare is refused, as the command line refuses it.
-    let req = json!({ "plugin": "echo", "source": "folder", "grants": [music], "drive": path(&stick), "options": { "x": 1 } });
+    let req = json!({ "plugin": "echo", "source": "folder", "folders": [music], "drive": path(&stick), "options": { "x": 1 } });
     let refused = s.call(5, "plugins.source.plan", req);
     assert_eq!(refused["error"]["data"]["kind"], "invalid", "{refused}");
     assert_eq!(refused["error"]["data"]["fields"]["path"], "/x", "{refused}");
@@ -125,24 +125,24 @@ fn titles(env: &Env, root: &std::path::Path) -> Vec<String> {
 }
 
 /// For any `collection export --from` drawn (with at most one of these wrong: the source's name,
-/// `--db` beside it, an option it doesn't have, no folder granted or one that isn't there; to a
+/// `--db` beside it, an option it doesn't have, no folder given or one that isn't there; to a
 /// new folder or a drive holding a library, replaced or not; a dry run, `--yes` or neither; in
 /// text or `--json`): what's wrong, or a library not replaced, is refused, saying why, leaving
 /// the drive as it was.
 /// Otherwise a dry run or a run not confirmed writes nothing (the plan says what the source read),
-/// and `--yes` builds the drive from the audio files granted.
+/// and `--yes` builds the drive from the audio files in the folders given.
 #[hegel::test(test_cases = 16)]
 fn prop_collection_export_from_a_source_is_checked_then_written(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let (env, music) = music();
     // At most one thing wrong, so most runs get as far as the plan.
     let wrong =
-        tc.draw(gs::sampled_from(vec!["", "", "", "", "db", "echo", "echo:nope", "x=1", "no grant", "nowhere"]));
+        tc.draw(gs::sampled_from(vec!["", "", "", "", "db", "echo", "echo:nope", "x=1", "no folder", "nowhere"]));
     let from = if wrong.starts_with("echo") { wrong } else { "echo:folder" };
     let db = wrong == "db";
     let option = if wrong == "x=1" { Some("x=1") } else { tc.draw(gs::sampled_from(vec![None, Some("per_page=1")])) };
-    let grant = match wrong {
-        "no grant" => None,
+    let folder = match wrong {
+        "no folder" => None,
         "nowhere" => Some("nowhere"),
         _ => Some("music"),
     };
@@ -159,10 +159,10 @@ fn prop_collection_export_from_a_source_is_checked_then_written(tc: hegel::TestC
         args.extend(["--db".into(), "x.db".into()]);
     }
     args.extend(["export".into(), path(&stick).into(), "--from".into(), from.into()]);
-    match grant {
-        Some("music") => args.extend(["--grant".into(), path(&music).into()]),
+    match folder {
+        Some("music") => args.extend(["--folder".into(), path(&music).into()]),
         // Relative, as typed: made absolute against where it's run, where there's no such folder.
-        Some(other) => args.extend(["--grant".into(), other.into()]),
+        Some(other) => args.extend(["--folder".into(), other.into()]),
         None => {}
     }
     if let Some(o) = option {
@@ -177,8 +177,8 @@ fn prop_collection_export_from_a_source_is_checked_then_written(tc: hegel::TestC
         _ if from == "echo" => Some("--from takes PLUGIN:SOURCE"),
         _ if from == "echo:nope" => Some("the echo plugin has no library source"),
         _ if option == Some("x=1") => Some("this source has no option"),
-        _ if grant.is_none() => Some("grant the plugin a folder to read its library's files in"),
-        _ if grant == Some("nowhere") => Some("nowhere"),
+        _ if folder.is_none() => Some("give the plugin a folder to read its library's files in"),
+        _ if folder == Some("nowhere") => Some("nowhere"),
         _ if on_demo && !replace => Some("wasn't built from echo:folder; replace it"),
         _ => None,
     };
@@ -210,22 +210,22 @@ fn prop_collection_export_from_a_source_is_checked_then_written(tc: hegel::TestC
 }
 
 /// For any `plugins.source.plan` drawn in the sidecar (at most one thing wrong: the plugin, the
-/// source, no folder granted or one that isn't there; any page size; to a new folder
+/// source, no folder given or one that isn't there; any page size; to a new folder
 /// or a drive holding a library, replaced or not): what's wrong, or a library not replaced, is an
 /// error and the drive stays as it was. Otherwise the plan says what the source read, and
-/// `plugins.source.apply` (when it's applied) builds the drive from the audio files granted.
+/// `plugins.source.apply` (when it's applied) builds the drive from the audio files in the folders given.
 #[hegel::test(test_cases = 12)]
 fn prop_the_sidecar_plans_and_builds_any_source_drawn(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let (env, music) = music();
-    let wrong = tc.draw(gs::sampled_from(vec!["", "", "", "plugin", "source", "no grant", "nowhere"]));
+    let wrong = tc.draw(gs::sampled_from(vec!["", "", "", "plugin", "source", "no folder", "nowhere"]));
     let on_demo = tc.draw(gs::booleans());
     let replace = tc.draw(gs::booleans());
     let apply = tc.draw(gs::booleans());
     let stick = if on_demo { env.demo("DEMO") } else { env.outside("stick") };
     let before = titles(&env, &stick);
-    let grants = match wrong {
-        "no grant" => json!([]),
+    let folders = match wrong {
+        "no folder" => json!([]),
         "nowhere" => json!([env.outside("nowhere")]),
         _ => json!([music]),
     };
@@ -234,7 +234,7 @@ fn prop_the_sidecar_plans_and_builds_any_source_drawn(tc: hegel::TestCase) {
         "plugin": if wrong == "plugin" { "nope" } else { "echo" },
         "source": if wrong == "source" { "nope" } else { "folder" },
         "options": options,
-        "grants": grants,
+        "folders": folders,
         "drive": path(&stick),
         "replace": replace,
     });
@@ -243,7 +243,7 @@ fn prop_the_sidecar_plans_and_builds_any_source_drawn(tc: hegel::TestCase) {
     let refused = match wrong {
         "plugin" => Some("nope"),
         "source" => Some("the echo plugin's library source \"nope\""),
-        "no grant" => Some("grant the plugin a folder"),
+        "no folder" => Some("give the plugin a folder"),
         "nowhere" => Some("nowhere"),
         _ if on_demo && !replace => Some("wasn't built from echo:folder; replace it"),
         _ => None,

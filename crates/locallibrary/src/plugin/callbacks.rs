@@ -1,7 +1,7 @@
 //! What plugins read: requests named after the sidecar's read methods, answered by the app's
 //! (see [`Reads`]) once the host has checked them, but for the reads of rekordbox's files a backup
 //! needs, which the host answers itself (see [`super::collection`]). A plugin may call only the
-//! reads its capabilities grant, with only the params listed for each ([`READS`]), naming drives
+//! reads its capabilities allow, with only the params listed for each ([`READS`]), naming drives
 //! the host finds itself or gave its hooks under way (never by path) and files only in the
 //! request's scratch folder, in pages of a bounded size, a few calls at a time; what it gets back, errors
 //! too, says nothing of where things are on this computer (see [`answer_for_plugin`]), but where
@@ -134,6 +134,10 @@ pub(crate) fn answer(
                 method::ATMOSPHERE_PUT_RECORD if live.sends(method::ATMOSPHERE_PUT_RECORD) => {
                     plugin.put_record(&live, req.params)
                 }
+                #[cfg(feature = "account")]
+                method::ATMOSPHERE_UPLOAD_BLOB if live.sends(method::ATMOSPHERE_UPLOAD_BLOB) => {
+                    plugin.upload_blob(&live, req.params, &req.cancel)
+                }
                 _ => {
                     let params = match plugin.has_loose() && reads_library(&req.method) {
                         true => Err(RpcFailure::new(
@@ -148,7 +152,7 @@ pub(crate) fn answer(
                         false => check(&plugin.manifest, &|spec| plugin.drive(spec), &req.method, req.params),
                     };
                     let read = params.and_then(|p| match collection::answers(&req.method) {
-                        true => collection::answer(&live, plugin.host.options.max_blobs, &req.method, p),
+                        true => collection::answer(&plugin, &live, &req.method, p),
                         false => reads.read(&req.method, p, &Ctx::new(&NoProgress, req.cancel.clone())),
                     });
                     let roots = known_roots(live.store.as_ref(), &plugin.given());

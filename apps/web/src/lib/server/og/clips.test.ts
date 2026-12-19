@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { isHttpError } from '@sveltejs/kit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type Logger, silentLogger } from '../logger';
-import { type Clip, clipResponse, createClipStore, ffmpegArgs, frameList } from './clips';
+import { type Clip, FPS, clipResponse, createClipStore, ffmpegArgs, frameList } from './clips';
 
 let dir: string;
 
@@ -16,10 +16,10 @@ afterEach(async () => {
 	await rm(dir, { recursive: true, force: true });
 });
 
-/** A clip of `count` frames of one byte, each shown a second, with a sweep of two pictures. */
+/** A clip of `count` frames of one byte, each shown a second, with a sweep of a picture of one byte each video frame. */
 const clip = (count = 2): Clip => ({
 	frames: Array.from({ length: count }, (_, i) => ({ png: new Uint8Array([i]), secs: 1 })),
-	sweep: { x: 72, y: 402, frames: [new Uint8Array([0]), new Uint8Array([1])] }
+	sweep: { x: 72, y: 402, frames: Array.from({ length: count * FPS }, (_, i) => new Uint8Array([i % 256])) }
 });
 
 /**
@@ -79,8 +79,8 @@ describe("ffmpeg's arguments", () => {
 			'-i',
 			'sweep-%d.png'
 		]);
-		// The sweep's pictures go over the frames where the clip says, until they run out.
-		expect(after('-filter_complex')).toContain('overlay=x=72:y=402:eof_action=pass');
+		// The sweep's pictures go over the frames where the clip says.
+		expect(after('-filter_complex')).toContain('overlay=x=72:y=402,');
 	});
 
 	it("list each frame for its time, and the last one twice so its time isn't dropped", () => {
@@ -228,6 +228,22 @@ describe('the clip store', () => {
 
 		expect(warn).toHaveBeenCalledWith('could not make a clip', {
 			err: expect.objectContaining({ message: expect.stringContaining('is past its limits') })
+		});
+		expect(await ffmpeg.runs()).toEqual([]);
+	});
+
+	it("refuses a sweep that doesn't run the whole clip without running ffmpeg, as it couldn't loop", async () => {
+		const warn = vi.fn<Logger['warn']>();
+		const ffmpeg = await standIn();
+		const short = clip();
+
+		await store(ffmpeg.ffmpeg, { logger: { ...silentLogger, warn } }).warm('/og/a.mp4', async () => ({
+			...short,
+			sweep: { ...short.sweep, frames: short.sweep.frames.slice(1) }
+		}));
+
+		expect(warn).toHaveBeenCalledWith('could not make a clip', {
+			err: new Error("a sweep of 47 pictures doesn't cover a clip of 2 s")
 		});
 		expect(await ffmpeg.runs()).toEqual([]);
 	});

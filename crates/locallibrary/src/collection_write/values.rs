@@ -166,7 +166,7 @@ fn write(store: &Store, p: &ValuesPlan, ctx: &Ctx<'_>) -> Result<CollectionWrite
             (w.values_before, w.values_after) = (before, after);
             written.push(w);
         }
-        let writing = Writing { at: Utc::now(), db: db.to_path_buf(), written, done: Vec::new() };
+        let writing = Writing::new(e, db, written);
         intend(store, &writing)?;
         #[cfg(test)]
         if CUT.get() == Some(Cut::BeforeSwap) {
@@ -267,7 +267,7 @@ pub(super) fn undo(
             undo.undoes = Some(w.id.clone());
             written.push(undo);
         }
-        let writing = Writing { at: Utc::now(), db: db.to_path_buf(), written, done: Vec::new() };
+        let writing = Writing::new(e, db, written);
         intend(store, &writing)?;
         Ok(writing)
     });

@@ -62,7 +62,7 @@ fn network_with_flags_off() -> MockPds {
 }
 
 /// Sign `DID` in on this computer (the session in files, not the keychain) with a session for
-/// `pds` that was granted `scopes`. Returns the session's DPoP key.
+/// `pds` that was given `scopes`. Returns the session's DPoP key.
 fn sign_in(root: &Path, pds: &str, scopes: &str, expires_at: &str, refresh: Option<&str>) -> Value {
     let session = session_json(DID, "s1", pds, scopes, refresh, expires_at);
     let key = session["dpop_key"].clone();
@@ -645,7 +645,7 @@ fn deleting_a_published_set_deletes_its_record_and_recording() {
         "audio": { "$type": "blob", "ref": { "$link": PLYR_TRACK_CID }, "mimeType": "audio/mpeg", "size": 1 },
         "createdAt": "2026-10-05T00:00:00.000Z",
     });
-    // Granted create and update only, as the permission set was before it took delete.
+    // Given create and update only, as the permission set was before it took delete.
     let mut without_delete = PUBLISHING.to_string();
     for c in [SET, RECORDING] {
         without_delete =
@@ -988,7 +988,8 @@ fn someone_elses_settings_the_directory_doesnt_have_arent_found() {
 
 /// A prep listen goes to teal.fm as one play once plays are on and it's long enough, keyed by when
 /// it started: the same listen again writes nothing. Off, without the scope, or for a track the
-/// profile hides or nothing identifies, nothing goes.
+/// profile hides or nothing identifies, nothing goes, and while publishing is off a play is
+/// refused as every other record is.
 #[test]
 fn a_listen_goes_to_teal_once_when_plays_are_on() {
     use locallibrary::atmosphere::teal;
@@ -1029,6 +1030,15 @@ fn a_listen_goes_to_teal_once_when_plays_are_on() {
     // Refused by the server, as there's one there already: the play stays as it was.
     assert_eq!(api::teal_listened(&root, &listen(300)).unwrap(), None, "the same listen again");
     assert_eq!(pds.record(DID, teal::PLAY, &key).unwrap().1, cid);
+    locallibrary::testing::flags_answered(&root, &[]);
+    let later = api::TealListen { started: Utc::now(), ..listen(300) };
+    let e = api::teal_listened(&root, &later).unwrap_err();
+    assert_eq!(
+        (e.reason(), &e.detail().fields["flag"]),
+        (Some(Reason::Unavailable), &json!(keys::ATMOSPHERE_PUBLISHING))
+    );
+    assert!(pds.record(DID, teal::PLAY, &teal::play_key(later.started)).is_none());
+    locallibrary::testing::flags_answered(&root, &[keys::ATMOSPHERE_PUBLISHING]);
     api::teal_plays_set(&root, &api::TealPlaysRequest { on: false }).unwrap();
     assert_eq!(api::teal_listened(&root, &api::TealListen { started: Utc::now(), ..listen(300) }).unwrap(), None);
 }

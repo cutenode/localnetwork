@@ -7,13 +7,13 @@
 
 use std::path::{Path, PathBuf};
 
-use loclib_plugin::code;
+use loclib_plugin::{Capability, code};
 use serde::Deserialize;
 use serde_json::Value;
 
 use super::blobs;
 use super::callbacks::invalid_params;
-use super::process::Live;
+use super::process::{Live, Plugin};
 use crate::api::{RpcFailure, collection_path};
 use crate::{Error, op};
 use loclib_rekordbox_db::masterdb::{self, files};
@@ -48,8 +48,10 @@ struct Tracks {
 }
 
 /// Answers the read `method` (one [`answers`]) with `params`, once the host has checked them, for
-/// a plugin process whose requests' scratch folders `live` has, each holding at most `most` bytes.
-pub(crate) fn answer(live: &Live, most: u64, method: &str, params: Value) -> Result<Value, RpcFailure> {
+/// `plugin`'s process, whose requests' scratch folders `live` has. A copy with rekordbox's sign-in
+/// tokens in it needs `collection:sign-in`, agreed to on its own: without it, nothing is written.
+pub(crate) fn answer(plugin: &Plugin, live: &Live, method: &str, params: Value) -> Result<Value, RpcFailure> {
+    let most = plugin.host.options.max_blobs;
     let read = |e: serde_json::Error| invalid_params(e);
     let key = masterdb::resolve_key(None);
     let answer = match method {
@@ -57,6 +59,11 @@ pub(crate) fn answer(live: &Live, most: u64, method: &str, params: Value) -> Res
         "collection.status" => serde_json::to_value(files::status()),
         "collection.copy" => {
             let p: ToCopy = serde_json::from_value(params).map_err(read)?;
+            if p.with_credentials
+                && let Err(why) = plugin.agreed(live.store.as_ref(), &Capability::CollectionSignIn)
+            {
+                return Err(RpcFailure::new(code::FAILED, "denied", why));
+            }
             let (dir, into) = in_scratch(live, &p.into)?;
             let made = files::export(&collection_path(None)?, &key, p.with_credentials, &into).map_err(Error::from)?;
             if blobs::size(&dir) > most {

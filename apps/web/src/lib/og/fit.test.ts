@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { rightToLeftName } from './cards/fixtures.ts';
 import { titleSize } from './fit';
 
 describe('titleSize', () => {
@@ -39,5 +40,9 @@ describe('titleSize', () => {
 
 	it('takes an emoji as one square, however many code points make it', () => {
 		expect(titleSize('Neon 👨‍👩‍👧', { ...box, lines: 1 })).toBe(titleSize('Neon 🌊', { ...box, lines: 1 }));
+	});
+
+	it('sizes a title by what gets drawn, leaving out a script the cards have no font for', () => {
+		expect(titleSize(`Neon Tide ${rightToLeftName}`, box)).toBe(titleSize('Neon Tide', box));
 	});
 });

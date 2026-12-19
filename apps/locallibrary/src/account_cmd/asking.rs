@@ -1,6 +1,6 @@
 //! A plugin wanting more of an account it has access to (`accounts/ensure`), asked about in the
 //! terminal a command runs in, with its progress bar out of the way: allowing it, or signing in
-//! again to in the browser, when the account wasn't granted what it asks. And a plugin writing a record in the Atmosphere account
+//! again to in the browser, when the account wasn't given what it asks. And a plugin writing a record in the Atmosphere account
 //! (`atmosphere/put_record`): the record is shown, then the user asked (`--yes` answers).
 
 use locallibrary::plugin::{AccessQuestion, AskAccess, RecordWrite};
@@ -12,6 +12,9 @@ use crate::output::{Drawing, Output, dim};
 pub struct Terminal {
     pub out: Output,
     pub drawing: Drawing,
+    /// Whether a plugin wanting more of an account is asked about: not with `--yes` or without a
+    /// terminal, which only answer whether a record is written.
+    pub asks_access: bool,
 }
 
 /// What `q`'s plugin wants, and why.
@@ -23,6 +26,9 @@ pub fn wants(q: &AccessQuestion) -> String {
 
 impl AskAccess for Terminal {
     fn allow(&self, q: &AccessQuestion) -> Option<bool> {
+        if !self.asks_access {
+            return None;
+        }
         let allow = if q.sign_in { "Sign in again to allow it?" } else { "Allow it?" };
         Some(self.drawing.suspend(|| self.out.confirm(&format!("{}. {allow}", wants(q)))))
     }

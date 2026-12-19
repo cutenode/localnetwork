@@ -99,6 +99,8 @@ pub(crate) struct Plugin {
     loose: AtomicUsize,
     /// Of those, the ones whose files are rekordbox's collection's.
     loose_collection: AtomicUsize,
+    /// What its flags last said, once a command has reached it (see [`Plugin::held_back`]).
+    pub(super) held: super::held::Held,
 }
 
 /// A hook under way handed audio files on no drive: its plugin's reads of a library are refused
@@ -452,6 +454,7 @@ impl Slot {
             given: Mutex::default(),
             loose: AtomicUsize::default(),
             loose_collection: AtomicUsize::default(),
+            held: super::held::Held::default(),
         });
         Slot { plugin, launch, hosting: Arc::default(), events: Arc::default(), services: Mutex::default() }
     }
@@ -479,7 +482,8 @@ impl Slot {
             let actions = access::actions(&self.host, &self.manifest, kind, p.live.store.as_ref(), &fields);
             actions.into_iter().fold(Error::Account(said.clone()).because(reason), Error::action)
         };
-        // Passed on from `atmosphere/put_record`: an account error only about a record it writes.
+        // Passed on from `atmosphere/put_record` or `upload_blob`: an account error only about a
+        // record it writes.
         #[cfg(feature = "account")]
         let written = match e.kind() {
             Some("account") => {
@@ -530,6 +534,10 @@ impl Slot {
                 "{} is an account plugin, which nothing runs: locallibrary signs in from its manifest",
                 self.label()
             )));
+        }
+        // `plugin check` tries the program itself, whatever Local Network's flags say now.
+        if !self.host.options.isolated {
+            self.held_back(store)?;
         }
         if let Some(p) = self.running() {
             return Ok(p);
@@ -749,9 +757,10 @@ impl Slot {
         ctx.check()?;
         let p = self.start(store)?;
         let _busy = Busy::new(&p);
+        let chosen = self.chosen_folders(store);
         let scratch = match p.live.has("blobs") {
-            true => p.live.scratches.make(&p.scratch, lent)?,
-            false => p.live.scratches.none(lent),
+            true => p.live.scratches.make(&p.scratch, lent, chosen)?,
+            false => p.live.scratches.none(lent, chosen),
         };
         for (name, bytes) in given {
             let dir = scratch
@@ -837,7 +846,7 @@ impl Slot {
     }
 
     /// `context` as the plugin gets it: its drive (by id, path or name) named by id, else name,
-    /// never a path, and the plugin's settings. With the drive, and that drive given to the plugin
+    /// never a path, the plugin's settings and the capabilities agreed to on their own it has. With the drive, and that drive given to the plugin
     /// until the hook is done with it: its callbacks find it by that name, a folder opened by
     /// path too, which the drives known here don't have.
     pub(crate) fn context(
@@ -848,6 +857,7 @@ impl Slot {
         let device = context.drive.as_deref().map(api::resolve_drive).transpose()?;
         context.drive = device.as_ref().map(|d| d.id().map_or_else(|| d.name(), |id| id.to_string()));
         context.settings = self.settings(store);
+        context.agreed = self.agreed_list(store);
         let given = self.give(context.drive.clone().zip(device.as_ref().map(|d| d.root().to_path_buf())));
         Ok((context, device, given))
     }

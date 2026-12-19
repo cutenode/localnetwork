@@ -272,6 +272,9 @@ export type EventRecord = {
 	updatedAt: string;
 };
 
+/** A venue's confirmation of an event (`computer.localnetwork.venue.approval`), as the root wrote it into its space. */
+export type VenueApprovalRecord = { event: string; approvedBy: string; createdAt: string };
+
 /** How a venue takes events that name it (`computer.localnetwork.venue#approval`'s knownValues). */
 export type VenueApproval = 'open' | 'approval';
 

@@ -1,3 +1,4 @@
+import { TID } from '@atproto/common-web';
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Capability } from '#lib/capabilities.ts';
 import type { PageStatus } from '#lib/components/edit/types.ts';
@@ -42,7 +43,11 @@ export async function findEvent(
 	token: string | null
 ): Promise<EventView | null> {
 	const { events, core } = locals.app;
-	const uri = spaceRecordUri(party.space, core.rootDid, COLLECTION.event, rest.split('/')[0]);
+	const rkey = rest.split('/')[0];
+
+	// An event's key is a TID, so the party's own name never sends a read to its space.
+	if (!TID.is(rkey)) return null;
+	const uri = spaceRecordUri(party.space, core.rootDid, COLLECTION.event, rkey);
 	const event = await events.get(uri);
 
 	if (!event || inside) return event;

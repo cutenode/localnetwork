@@ -43,7 +43,8 @@ What a command is going to change, worked out and shown before anything is writt
 command can make one too. It's applied only as shown: once what it read has changed since (the
 drive, or the collection a plugin's command read), it's refused and worked out again. Making one
 writes nothing to a drive, with one exception: a plan of a big write may time a new drive, or one
-whose drive speed has gone stale, and says so.
+whose drive speed has gone stale, and says so. Confirming the Atmosphere records a plugin writes is
+a plan too.
 _Avoid_: preview, dry run, diff
 
 **Drive speed**:
@@ -71,6 +72,11 @@ A file a change deleted without keeping it in its undo copy, because rekordbox's
 it back. Only demo samples' files are. Undoing the change brings the track back without the file.
 _Avoid_: unbacked file, skipped file, excluded file
 
+**Bring back**:
+To put one playlist or folder back on a drive as a snapshot, or the drive before a change, had
+it. It's an ordinary edit, undone like any. The command line's `drive restore --playlist` does it.
+_Avoid_: restore (giving plugins back their access), undo (that puts a whole undo copy back)
+
 ## Plugins
 
 **Plugin**:
@@ -82,10 +88,15 @@ _Avoid_: extension, add-on, integration
 A plugin that ships with locallibrary. Its publisher is Local Network.
 _Avoid_: first-party, bundled, core plugin
 
+**Third-party plugin**:
+A plugin locallibrary doesn't ship, which you name on each run and which runs as you. It follows
+the same rules as a built-in plugin.
+_Avoid_: dev plugin, external plugin, unofficial plugin
+
 **Capability**:
 What a plugin's manifest asks of locallibrary, such as reaching a server or hearing an event, with
-the reason it gives. Copying sign-in tokens is a capability of its own. An account's scopes are a
-separate thing, given through access.
+the reason it gives. Copying sign-in tokens and deleting without an undo copy are capabilities you
+agree to on their own. An account's scopes are a separate thing, given through access.
 _Avoid_: permission, feature, grant
 
 **Guard**:
@@ -107,8 +118,18 @@ A section a plugin adds to a track's details.
 _Avoid_: tab, widget, card
 
 **Suggestion**:
-An action a plugin proposes, offered and never applied by itself.
+An action a plugin proposes, offered and never applied by itself. A provider's proposed matches
+(covers, track details) are suggestions: one applies only once you pick it.
 _Avoid_: recommendation, auto-fix, hint
+
+**Service**:
+Something a plugin keeps running while the player, the sidecar or `watch` is open.
+_Avoid_: daemon, background task
+
+**Schedule**:
+Something a plugin runs every so often, registered with the computer's own scheduler, so it runs
+with nothing of locallibrary open.
+_Avoid_: cron job, timer, service
 
 ## The plugin registry
 

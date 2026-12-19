@@ -65,6 +65,18 @@ describe('pageMeta', () => {
 		});
 	});
 
+	it('names a clip on this site at its absolute address and size, as a video page', () => {
+		const meta = pageMeta(SITE, { title: 'T', description: 'D', path: '/tools/t', video: '/clips/t.mp4' });
+
+		expect(meta.type).toBe('video.other');
+		expect(meta.video).toEqual({ url: 'https://localnetwork.test/clips/t.mp4', width: 1200, height: 630 });
+		// The site's card stays, as the clip's poster.
+		expect(meta.image).toEqual(SITE_CARD);
+		expect(pageMeta(SITE, { title: 'T', description: 'D', path: '/', video: '/t.mp4', type: 'profile' }).type).toBe(
+			'profile'
+		);
+	});
+
 	it("shows the site's card on a page without a picture of its own", () => {
 		expect(pageMeta(SITE, { title: 'Charts', description: 'Most played.', path: '/charts' }).image).toEqual(SITE_CARD);
 	});

@@ -355,13 +355,21 @@ fn plugins_are_hosted_by_the_rules_for_whoever_made_them() {
         spec(dir.path(), &text(&m), &[])
     };
     assert_eq!(new(vec![cli("one"), cli("two")]), "the two plugin's command \"say\" is another plugin's too");
-    let placed = "the one plugin's manifest: contributes.commands[0].cli: only plugins locallibrary ships get a command of \
-         their own: leave cli out, and it runs as `locallibrary one echo`";
-    assert_eq!(new(vec![PluginSpec { built_in: false, ..cli("one") }]), placed);
-    let e = PluginSpec::third_party(cli("one").manifest, launch_nothing()).unwrap_err();
-    assert_eq!(e.to_string(), placed);
+    // A plugin locallibrary doesn't ship has places on the command line as one it ships does.
+    assert_eq!(new(vec![PluginSpec { built_in: false, ..cli("one") }]), "");
+    PluginSpec::third_party(cli("one").manifest, launch_nothing()).unwrap();
     let hosted = PluginSpec::third_party(echo.manifest.clone(), launch_nothing()).unwrap();
     assert!(!hosted.built_in);
+    // Local Network's token exchange signs people in as Local Network: until plugins install from
+    // a reviewed registry, only an account plugin locallibrary ships may name it.
+    let google = include_str!("../../../../plugins/accounts/google-account/locallibrary-plugin.json");
+    let google = Manifest::parse(&google.replace("\"google-account\"", "\"my-google\"")).unwrap();
+    let e = PluginSpec::third_party(google, launch_nothing()).unwrap_err().to_string();
+    assert_eq!(
+        e,
+        "the my-google plugin's manifest: contributes.account_types[0].token_exchange: only plugins locallibrary \
+         ships use Local Network's token exchange, until plugins install from a reviewed registry"
+    );
     let hosted = Plugins::new(vec![cli("one")], Arc::new(NoReads), Options::default()).unwrap();
     let said =
         hosted.cli("say").map(|(id, c)| (id, matches!(c, locallibrary::plugin::Cli::Command(c) if c.name == "echo")));
@@ -386,6 +394,38 @@ fn plugins_are_hosted_by_the_rules_for_whoever_made_them() {
     let e = PluginSpec::built_in("id = \"echo\"", launch_nothing()).unwrap_err().to_string();
     assert!(e.starts_with("a plugin's manifest: "), "a TOML manifest isn't read: {e}");
     PluginSpec::built_in(&text(&set(manifests::echo(), "/name", json!(""))), launch_nothing()).unwrap();
+}
+
+/// A plugin naming a `flag` is left out while a fresh flags cache in the store says it's off,
+/// saying why, and runs once it says it's on; one naming a `kill_switch` the other way round. The
+/// flags are checked when a command first reaches the plugin.
+#[cfg(feature = "account")]
+#[test]
+fn a_plugin_is_left_out_while_its_flags_say_so() {
+    let key = "youtubeDestination";
+    let held = "the echo plugin isn't available yet (its flag youtubeDestination is off)";
+    let paused = "the echo plugin is paused for now (its kill switch youtubeDestination is on)";
+    for (which, on, refused) in [
+        ("flag", false, Some(held)),
+        ("flag", true, None),
+        ("kill_switch", true, Some(paused)),
+        ("kill_switch", false, None),
+    ] {
+        let manifest = text(&set(echo(), &format!("/{which}"), json!(key)));
+        let f = Fixture::new(|dir| vec![spec(dir, &manifest, &[])], Options::default());
+        let flags = json!([{ "key": key, "enabled": true, "signedOut": on, "everyone": on, "percentage": 0, "targeted": false }]);
+        let now = chrono::Utc::now();
+        let cache = json!({ "did": null, "fetched_at": now, "last_attempt_at": null, "flags": flags });
+        std::fs::write(f.store.root().join("flags.json"), cache.to_string()).unwrap();
+        match (f.echo_params(json!({ "n": 1 })), refused) {
+            (Ok(answer), None) => assert_eq!(answer, json!({ "n": 1 }), "{which} {on}"),
+            (Err(e), Some(why)) => {
+                assert!(e.to_string().contains(why), "{which} {on}: {e}");
+                assert!(!f.plugins.is_running("echo"), "{which} {on}: it was started");
+            }
+            (got, _) => panic!("{which} {on}: {got:?}"),
+        }
+    }
 }
 
 #[test]

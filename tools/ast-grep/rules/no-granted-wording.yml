@@ -1,0 +1,10 @@
+# locallibrary says a plugin or account is allowed something, or given the folders you chose, never
+# granted it (LOC-666), so what you read matches the capabilities the code and docs name.
+id: no-granted-wording
+language: Rust
+severity: error
+message: This says "granted" where locallibrary says allowed.
+note: Say it's allowed, or for folders that it's given them, like "it wasn't allowed when you signed in".
+rule:
+  any: [{ kind: string_literal }, { kind: raw_string_literal }]
+  regex: '\b[Gg]ranted\b'

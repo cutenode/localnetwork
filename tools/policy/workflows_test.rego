@@ -180,29 +180,29 @@ test_main_runs_not_cancelled if {
 base_msg := ".github/workflows/site-ci.yml: job \"changes\"'s paths-filter needs `base` from an earlier ./.github/actions/last-passed step"
 
 test_push_diffed_against_commit_before if {
-	broken := json.remove(ci, ["jobs/changes/steps/1/with/base"])
+	broken := json.remove(ci, ["jobs/changes/steps/2/with/base"])
 	base_msg in workflows.deny with input as with_ci(broken)
 }
 
 test_last_passed_after_filter if {
 	steps := ci.jobs.changes.steps
-	broken := json.patch(ci, [{"op": "replace", "path": "/jobs/changes/steps", "value": [steps[1], steps[0]]}])
+	broken := json.patch(ci, [{"op": "replace", "path": "/jobs/changes/steps", "value": [steps[0], steps[2], steps[1]]}])
 	base_msg in workflows.deny with input as with_ci(broken)
 }
 
 test_pull_request_only_step_names_its_own_base if {
-	filter := ci.jobs.changes.steps[1]
+	filter := ci.jobs.changes.steps[2]
 	own_base := object.union(filter, {"if": "github.event_name == 'pull_request' && steps.main_base.outputs.sha != ''", "with": object.union(filter["with"], {"base": "${{ steps.main_base.outputs.sha }}"})})
 	ok := json.patch(ci, [{"op": "add", "path": "/jobs/changes/steps/-", "value": own_base}])
 	not base_msg in workflows.deny with input as with_ci(ok)
-	pushed := json.patch(ok, [{"op": "replace", "path": "/jobs/changes/steps/2/if", "value": "github.event_name != 'merge_group'"}])
+	pushed := json.patch(ok, [{"op": "replace", "path": "/jobs/changes/steps/3/if", "value": "github.event_name != 'merge_group'"}])
 	base_msg in workflows.deny with input as with_ci(pushed)
 }
 
 test_pull_request_only_needs_no_base if {
 	pr_only := json.patch(ci, [
 		{"op": "replace", "path": "/true", "value": "pull_request"},
-		{"op": "remove", "path": "/jobs/changes/steps/1/with/base"},
+		{"op": "remove", "path": "/jobs/changes/steps/2/with/base"},
 	])
 	count(workflows.deny) == 0 with input as with_ci(pr_only) with workflows.reports as reports
 }
@@ -294,7 +294,7 @@ test_call_granting_read_where_write_is_asked if {
 }
 
 test_project_outside_every_filter if {
-	broken := json.patch(ci, [{"op": "replace", "path": "/jobs/changes/steps/1/with/filters", "value": "run:\n  - 'apps/tool/**'\n"}])
+	broken := json.patch(ci, [{"op": "replace", "path": "/jobs/changes/steps/2/with/filters", "value": "run:\n  - 'apps/tool/**'\n"}])
 	denied := workflows.deny with input as with_ci(broken)
 	"apps/site/package.json: no pull request workflow runs when it changes; add its folder to one's path filter" in denied
 	"packages/kit/package.json: no pull request workflow runs when it changes; add its folder to one's path filter" in denied
@@ -302,11 +302,11 @@ test_project_outside_every_filter if {
 
 # repo_checks takes every file, so a project only it matches still gets none of its own checks.
 test_project_only_a_catch_all_filter_has if {
-	broken := json.patch(ci, [{"op": "replace", "path": "/jobs/changes/steps/1/with/filters", "value": "run:\n  - 'apps/tool/**'\nrepo_checks:\n  - '**'\n"}])
+	broken := json.patch(ci, [{"op": "replace", "path": "/jobs/changes/steps/2/with/filters", "value": "run:\n  - 'apps/tool/**'\nrepo_checks:\n  - '**'\n"}])
 	"apps/site/package.json: no pull request workflow runs when it changes; add its folder to one's path filter" in workflows.deny with input as with_ci(broken)
 }
 
-with_files_filter(statuses) := with_ci(json.patch(ci, [{"op": "replace", "path": "/jobs/changes/steps/1/with/filters", "value": sprintf("run:\n  - 'apps/**'\n  - 'packages/**'\nfiles:\n  - %s: '**'\n", [statuses])}]))
+with_files_filter(statuses) := with_ci(json.patch(ci, [{"op": "replace", "path": "/jobs/changes/steps/2/with/filters", "value": sprintf("run:\n  - 'apps/**'\n  - 'packages/**'\nfiles:\n  - %s: '**'\n", [statuses])}]))
 
 test_added_or_deleted_without_renamed if {
 	".github/workflows/site-ci.yml: filter \"files\" matches added|deleted files, so add renamed: a moved file is renamed, not added or deleted" in workflows.deny with input as with_files_filter("added|deleted")
@@ -352,7 +352,7 @@ test_read_from_a_folder_with_no_filters if {
 	"scripts/a.ts: it reads crates/x/src/lib.rs, so add its folder to workflows.rego's readers with the filters that run its checks" in workflows.deny with input as reads([{"from": "scripts/a.ts", "path": "crates/x/src/lib.rs"}])
 }
 
-with_codeql_filter(globs) := with_ci(json.patch(ci, [{"op": "replace", "path": "/jobs/changes/steps/1/with/filters", "value": sprintf("run:\n  - 'apps/**'\n  - 'packages/**'\ncodeql_rust:\n%s", [concat("", [sprintf("  - '%s'\n", [g]) | some g in globs])])}]))
+with_codeql_filter(globs) := with_ci(json.patch(ci, [{"op": "replace", "path": "/jobs/changes/steps/2/with/filters", "value": sprintf("run:\n  - 'apps/**'\n  - 'packages/**'\ncodeql_rust:\n%s", [concat("", [sprintf("  - '%s'\n", [g]) | some g in globs])])}]))
 
 test_codeql_filter_without_its_workflow if {
 	".github/workflows/codeql.yml: add it to the codeql_rust paths filter; CodeQL's results change with it" in workflows.deny with input as with_codeql_filter(["**/*.rs", ".github/codeql/**"])
@@ -381,7 +381,7 @@ test_budgets_over_main if {
 
 # A changes job that lets a group skip Windows, with the step's env and the globs of workflow_lint.
 with_windows_skip(env, globs) := with_ci(json.patch(ci, [
-	{"op": "replace", "path": "/jobs/changes/steps/1/with/filters", "value": sprintf("run:\n  - 'apps/**'\n  - 'packages/**'\nworkflow_lint:\n%s", [concat("", [sprintf("  - '%s'\n", [g]) | some g in globs])])},
+	{"op": "replace", "path": "/jobs/changes/steps/2/with/filters", "value": sprintf("run:\n  - 'apps/**'\n  - 'packages/**'\nworkflow_lint:\n%s", [concat("", [sprintf("  - '%s'\n", [g]) | some g in globs])])},
 	{"op": "add", "path": "/jobs/changes/steps/-", "value": {"run": "node tools/queue/cli.ts >> \"$GITHUB_OUTPUT\"", "env": env}},
 ]))
 
@@ -411,7 +411,7 @@ test_pass_keys_need_no_filter if {
 	keys := {"run": "node tools/queue/cli.ts passes HEAD runner.txt >> \"$GITHUB_OUTPUT\""}
 	lookup := {"run": "node tools/queue/cli.ts group-passed locallibrary_hegel HEAD runner.txt >> \"$GITHUB_OUTPUT\""}
 	count(workflows.deny) == 0 with input as with_ci(json.patch(ci, [
-		{"op": "replace", "path": "/jobs/changes/steps/1/with/filters", "value": "run:\n  - 'apps/**'\n  - 'packages/**'\nworkflow_lint:\n  - '.github/workflows/**'\n  - '.github/actions/**'\n"},
+		{"op": "replace", "path": "/jobs/changes/steps/2/with/filters", "value": "run:\n  - 'apps/**'\n  - 'packages/**'\nworkflow_lint:\n  - '.github/workflows/**'\n  - '.github/actions/**'\n"},
 		{"op": "add", "path": "/jobs/changes/steps/-", "value": {"run": "node tools/queue/cli.ts >> \"$GITHUB_OUTPUT\"", "env": from_filter}},
 		{"op": "add", "path": "/jobs/changes/steps/-", "value": keys},
 		{"op": "add", "path": "/jobs/changes/steps/-", "value": lookup},
