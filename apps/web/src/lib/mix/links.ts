@@ -55,7 +55,8 @@ export function embedUrl(url: string): string | null {
 		platform === 'YouTube' &&
 		(parsed.hostname === 'youtu.be' ? parsed.pathname.slice(1) : parsed.searchParams.get('v'));
 
-	return youtube ? `https://www.youtube-nocookie.com/embed/${encodeURIComponent(youtube)}` : null;
+	// Video IDs are letters, digits, - and _. Anything else, like `.` or `..`, would move the player's path.
+	return youtube && /^[\w-]+$/.test(youtube) ? `https://www.youtube-nocookie.com/embed/${youtube}` : null;
 }
 
 /** The site's palettes: dark, and light under a `light` class on the root (packages/tokens/theme.css). */

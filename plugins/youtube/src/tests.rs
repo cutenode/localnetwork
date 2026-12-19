@@ -12,7 +12,7 @@ use super::video::{self, MAX_TITLE};
 use super::*;
 
 /// The Google account plugin's manifest: the account type the plugin asks for.
-const GOOGLE_ACCOUNT: &str = include_str!("../../accounts/google-account/locallibrary-plugin.toml");
+const GOOGLE_ACCOUNT: &str = include_str!("../../accounts/google-account/locallibrary-plugin.json");
 
 fn set() -> PublishedSet {
     PublishedSet {
@@ -30,8 +30,14 @@ fn set() -> PublishedSet {
 #[test]
 fn the_manifest_is_a_built_in_set_destination_on_youtube() {
     let manifest = Manifest::parse(MANIFEST).unwrap();
-    manifest.validate(true).unwrap();
-    assert_eq!(manifest.capabilities, [Capability::Net("www.googleapis.com".into())]);
+    manifest.validate().unwrap();
+    let capabilities = [
+        Capability::Net("www.googleapis.com".into()),
+        Capability::Exec("ffprobe".into()),
+        Capability::Exec("ffmpeg".into()),
+    ];
+    assert_eq!(manifest.capabilities, capabilities);
+    assert_eq!(manifest.flag.as_deref(), Some("youtubeDestination"));
     let [destination] = &manifest.contributes.destinations[..] else { panic!("{manifest:?}") };
     assert_eq!((manifest.id.as_str(), destination.name.as_str()), ("youtube", "video"));
     assert_eq!(destination.kind, DestinationKind::Set);

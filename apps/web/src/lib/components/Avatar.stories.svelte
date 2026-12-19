@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import Avatar from './Avatar.svelte';
 
 	const { Story } = defineMeta({ title: 'Primitives/Avatar', component: Avatar, tags: ['autodocs'], args: { name: 'Neon Tide' } });

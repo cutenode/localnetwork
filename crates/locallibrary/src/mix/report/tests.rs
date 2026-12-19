@@ -140,6 +140,22 @@ fn reports_are_kept_in_the_store_and_listed() {
     assert!(html.contains("<title>") && html.contains("Live at the Warehouse") && html.contains("\"extras\":[]"));
 }
 
+/// A report held for a dry run reads as a kept one does, in its own store alone, until it's let go.
+#[test]
+fn an_unsaved_report_is_read_until_its_let_go() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let other = Store::open_or_init(dir.path().join("other")).unwrap();
+    let r = report("Held");
+    let held = unsaved(&store, &r).unwrap();
+    assert_eq!(load(store.root(), &held.id).unwrap().mix.path, r.mix.path);
+    assert!(matches!(load(other.root(), &held.id).unwrap_err().inner(), Error::NotFound(_)));
+    assert!(!reports_dir(store.root()).exists());
+    let id = held.id.clone();
+    drop(held);
+    assert!(matches!(load(store.root(), &id).unwrap_err().inner(), Error::NotFound(_)));
+}
+
 /// A reports folder that can't be read is an error, not an empty list.
 #[test]
 fn a_reports_folder_that_cant_be_read_says_so() {

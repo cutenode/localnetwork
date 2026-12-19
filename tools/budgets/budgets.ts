@@ -23,8 +23,8 @@
 //
 // A raise is a commit's `Budget-Raise: <area>/<metric> +<amount>: <why>` trailer, which <raises-file>
 // holds as `git log --format='%(trailers:key=Budget-Raise)'` prints it: in a commit, review covers it
-// and the merge queue can read it. The pull request body's `budget-raise: <metric>: <why>` line, which
-// allows any growth, is still read until 2026-11-30, for pull requests opened before trailers.
+// and the merge queue can read it. A Budget raise row in the pull request body's table counts the same:
+// .github/actions/budget-base adds the body's raises to <raises-file> as trailers (tools/pr-meta).
 //
 // <dir>/<area>.json holds `{ "<metric>": <number or list of names> }`, and each area's file says which
 // job measures it, so a new area adds a file and nothing else. See benchmarks/README.md.
@@ -32,6 +32,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Outcome } from '../outcome.ts';
+import { type Raise, lineRaises } from '../pr-meta/pr-meta.ts';
 
 export type Metric = { allowance: number; noise?: number; unit: string; measures: string };
 
@@ -118,26 +119,11 @@ export function problems(rows: Row[], entries: number, raised: Map<string, numbe
 	});
 }
 
-// Until this date, a pull request body's `budget-raise:` line still allows any growth.
-const BODY_LINES_UNTIL = '2026-11-30';
-
-/**
- * How much each metric may grow on top of its allowance: the sum of its `Budget-Raise:` trailers in
- * `text`, or any amount for a `budget-raise:` body line until BODY_LINES_UNTIL.
- */
-export function declared(text: string, today = new Date().toISOString().slice(0, 10)): Map<string, number> {
+/** How much each metric may grow on top of its allowance: the sum of its `raises`. */
+export function declared(raises: Raise[]): Map<string, number> {
 	const raised = new Map<string, number>();
-	const lines = text.split(/\r?\n/).map((line) => line.trim());
 
-	for (const line of lines) {
-		// git prints a trailer's key as the commit spelled it.
-		const trailer = /^budget-raise: (\S+) \+(\d+): \S/i.exec(line);
-		const body = today <= BODY_LINES_UNTIL ? /^budget-raise: (\S+): \S/.exec(line) : null;
-
-		if (trailer?.[1] !== undefined) raised.set(trailer[1], (raised.get(trailer[1]) ?? 0) + Number(trailer[2]));
-
-		if (body?.[1] !== undefined) raised.set(body[1], Infinity);
-	}
+	for (const { metric, amount } of raises) raised.set(metric, (raised.get(metric) ?? 0) + amount);
 
 	return raised;
 }
@@ -205,7 +191,7 @@ function check(
 	raisesFile: string | undefined,
 	entries: number
 ): Outcome {
-	const raised = raisesFile === undefined ? new Map<string, number>() : declared(readFileSync(raisesFile, 'utf8'));
+	const raised = declared(raisesFile === undefined ? [] : lineRaises(readFileSync(raisesFile, 'utf8')));
 	const rows: Row[] = [];
 	const found: string[] = [];
 
@@ -273,7 +259,7 @@ function raises(base: string, raisesFile: string): Outcome {
 			return loosened(file.replace(/\.json$/, ''), before, after);
 		});
 
-	const covered = declared(readFileSync(raisesFile, 'utf8'));
+	const covered = declared(lineRaises(readFileSync(raisesFile, 'utf8')));
 
 	const found = widened
 		.filter((metric) => !covered.has(metric))

@@ -41,8 +41,6 @@
 							"epk.grant",
 							"epk.decline",
 							"epk.revoke",
-							"epk.view",
-							"epk.forget",
 							"show.save",
 							"show.delete",
 							"follow.create",
@@ -80,6 +78,8 @@
 							"flagGroup.create",
 							"flagGroup.update",
 							"flagGroup.delete",
+							"group.connect",
+							"group.disconnect",
 							"system.bootstrap",
 							"system.space"
 						]
@@ -100,7 +100,8 @@
 							"epk",
 							"show",
 							"flag",
-							"flagGroup"
+							"flagGroup",
+							"group"
 						]
 					},
 					"summary": { "type": "string", "maxLength": 3000, "maxGraphemes": 300 },

@@ -12,34 +12,58 @@ use crate::{
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u32)]
 pub enum TableType {
+    /// Tracks.
     Tracks = 0,
+    /// Genres.
     Genres = 1,
+    /// Artists.
     Artists = 2,
+    /// Albums.
     Albums = 3,
+    /// Labels.
     Labels = 4,
+    /// Musical keys.
     Keys = 5,
+    /// Color labels.
     Colors = 6,
+    /// Playlists and folders.
     PlaylistTree = 7,
+    /// Tracks in playlists.
     PlaylistEntries = 8,
+    /// Not known.
     Unknown9 = 9,
+    /// Not known.
     Unknown10 = 10,
+    /// History playlists.
     HistoryPlaylists = 11,
+    /// Tracks in history playlists.
     HistoryEntries = 12,
+    /// Artwork image paths.
     Artwork = 13,
+    /// Not known.
     Unknown14 = 14,
+    /// Not known.
     Unknown15 = 15,
+    /// The browser's column names.
     Columns = 16,
+    /// Not known.
     Unknown17 = 17,
+    /// Not known.
     Unknown18 = 18,
+    /// History.
     History = 19,
 }
 
 /// One table-directory entry from the file header.
 #[derive(Clone, Copy, Debug)]
 pub struct Table {
+    /// The table's type, a [`TableType`] value.
     pub table_type: u32,
+    /// The page the table takes next when it needs one.
     pub empty_candidate: u32,
+    /// The first page of the table's page chain.
     pub first_page: u32,
+    /// The last page of the table's page chain.
     pub last_page: u32,
 }
 
@@ -71,31 +95,53 @@ pub const TRACK_STRING_NAMES: [&str; 21] = [
 /// A track row.
 #[derive(Clone, Debug)]
 pub struct Track {
+    /// The row's index shift: 0x20 times its slot on the page.
     pub index_shift: u16,
+    /// Flags whose meaning isn't known.
     pub bitmask: u32,
+    /// Sample rate, in Hz.
     pub sample_rate: u32,
+    /// The composer's [`Artist`] id, or 0.
     pub composer_id: u32,
+    /// The audio file's size, in bytes.
     pub file_size: u32,
+    /// The [`Artwork`] id, or 0.
     pub artwork_id: u32,
+    /// The [`Key`] id, or 0.
     pub key_id: u32,
+    /// The original artist's [`Artist`] id, or 0.
     pub original_artist_id: u32,
+    /// The [`Label`] id, or 0.
     pub label_id: u32,
+    /// The remixer's [`Artist`] id, or 0.
     pub remixer_id: u32,
+    /// Bitrate, in kbit/s.
     pub bitrate: u32,
+    /// Track number on its album.
     pub track_number: u32,
     /// BPM * 100.
     pub tempo: u32,
+    /// The [`Genre`] id, or 0.
     pub genre_id: u32,
+    /// The [`Album`] id, or 0.
     pub album_id: u32,
+    /// The [`Artist`] id, or 0.
     pub artist_id: u32,
+    /// The track's id.
     pub id: u32,
+    /// Disc number.
     pub disc_number: u16,
+    /// Times played.
     pub play_count: u16,
+    /// Release year, or 0.
     pub year: u16,
+    /// Bits per sample.
     pub sample_depth: u16,
     /// Playing time in seconds.
     pub duration: u16,
+    /// The [`Color`] id, or 0 for none.
     pub color_id: u8,
+    /// Rating, 0 to 5 stars.
     pub rating: u8,
     /// The 21 DeviceSQL string slots, in file order.
     pub strings: [String; 21],
@@ -138,33 +184,43 @@ impl Track {
         })
     }
 
+    /// The message string.
     pub fn message(&self) -> &str {
         &self.strings[5]
     }
+    /// When the track was added, as rekordbox wrote it (`YYYY-MM-DD`).
     pub fn date_added(&self) -> &str {
         &self.strings[10]
     }
+    /// The release date string.
     pub fn release_date(&self) -> &str {
         &self.strings[11]
     }
+    /// The mix name.
     pub fn mix_name(&self) -> &str {
         &self.strings[12]
     }
+    /// The path of the track's ANLZ analysis file.
     pub fn analyze_path(&self) -> &str {
         &self.strings[14]
     }
+    /// When the track was analyzed, as rekordbox wrote it.
     pub fn analyze_date(&self) -> &str {
         &self.strings[15]
     }
+    /// The comment.
     pub fn comment(&self) -> &str {
         &self.strings[16]
     }
+    /// The title.
     pub fn title(&self) -> &str {
         &self.strings[17]
     }
+    /// The audio file's name.
     pub fn filename(&self) -> &str {
         &self.strings[19]
     }
+    /// The audio file's path on the drive.
     pub fn file_path(&self) -> &str {
         &self.strings[20]
     }
@@ -172,9 +228,12 @@ impl Track {
 
 macro_rules! named_row {
     ($name:ident, $id_off:expr, $name_off:expr) => {
+        /// A row of an id and a name.
         #[derive(Clone, Debug)]
         pub struct $name {
+            /// The row's id.
             pub id: u32,
+            /// The name.
             pub name: String,
         }
         impl $name {
@@ -196,8 +255,11 @@ named_row!(HistoryPlaylist, 0, 4);
 /// (far) rows keep it as a u16 at 0x0a.
 #[derive(Clone, Debug)]
 pub struct Artist {
+    /// The artist's id.
     pub id: u32,
+    /// The name.
     pub name: String,
+    /// The row's index shift.
     pub index_shift: u16,
 }
 
@@ -219,11 +281,16 @@ impl Artist {
     }
 }
 
+/// An album.
 #[derive(Clone, Debug)]
 pub struct Album {
+    /// The album's id.
     pub id: u32,
+    /// The name.
     pub name: String,
+    /// The album artist's [`Artist`] id, or 0.
     pub artist_id: u32,
+    /// The row's index shift.
     pub index_shift: u16,
 }
 
@@ -242,9 +309,12 @@ impl Album {
     }
 }
 
+/// A musical key.
 #[derive(Clone, Debug)]
 pub struct Key {
+    /// The key's id.
     pub id: u32,
+    /// The key's name, as rekordbox shows it (`Am`, `8A`).
     pub name: String,
 }
 
@@ -257,9 +327,12 @@ impl Key {
     }
 }
 
+/// A color label.
 #[derive(Clone, Debug)]
 pub struct Color {
+    /// The color's id, 1 to 8.
     pub id: u16,
+    /// The color's name.
     pub name: String,
 }
 
@@ -272,12 +345,18 @@ impl Color {
     }
 }
 
+/// A playlist or folder.
 #[derive(Clone, Debug)]
 pub struct PlaylistTreeNode {
+    /// The playlist's or folder's id.
     pub id: u32,
+    /// The folder it's in, or 0 at the top.
     pub parent_id: u32,
+    /// Its position among its folder's children.
     pub sort_order: u32,
+    /// The name.
     pub name: String,
+    /// Whether it's a folder.
     pub is_folder: bool,
 }
 
@@ -293,10 +372,14 @@ impl PlaylistTreeNode {
     }
 }
 
+/// A track in a playlist.
 #[derive(Clone, Copy, Debug)]
 pub struct PlaylistEntry {
+    /// The track's position in the playlist, from 1.
     pub entry_index: u32,
+    /// The [`Track`] id.
     pub track_id: u32,
+    /// The playlist's id.
     pub playlist_id: u32,
 }
 
@@ -310,10 +393,14 @@ impl PlaylistEntry {
     }
 }
 
+/// A track in a history playlist.
 #[derive(Clone, Copy, Debug)]
 pub struct HistoryEntry {
+    /// The [`Track`] id.
     pub track_id: u32,
+    /// The [`HistoryPlaylist`] id.
     pub playlist_id: u32,
+    /// The track's position in the history playlist, from 1.
     pub entry_index: u32,
 }
 
@@ -327,9 +414,12 @@ impl HistoryEntry {
     }
 }
 
+/// An artwork image.
 #[derive(Clone, Debug)]
 pub struct Artwork {
+    /// The artwork's id.
     pub id: u32,
+    /// The image's path on the drive.
     pub path: String,
 }
 
@@ -345,7 +435,9 @@ impl Artwork {
 /// A UI column name (wrapped in U+FFFA / U+FFFB by rekordbox).
 #[derive(Clone, Debug)]
 pub struct Column {
+    /// The column's id.
     pub id: u16,
+    /// The column's name, with its wrapping characters.
     pub name: String,
 }
 
@@ -361,20 +453,35 @@ impl Column {
 /// A parsed `export.pdb` file. (locallibrary patch: `Clone`.)
 #[derive(Clone)]
 pub struct Database {
+    /// Page size, in bytes.
     pub page_size: u32,
+    /// The header's table directory.
     pub tables: Vec<Table>,
+    /// The tracks.
     pub tracks: Vec<Track>,
+    /// The genres.
     pub genres: Vec<Genre>,
+    /// The artists.
     pub artists: Vec<Artist>,
+    /// The albums.
     pub albums: Vec<Album>,
+    /// The labels.
     pub labels: Vec<Label>,
+    /// The musical keys.
     pub keys: Vec<Key>,
+    /// The color labels.
     pub colors: Vec<Color>,
+    /// The playlists and folders.
     pub playlist_tree: Vec<PlaylistTreeNode>,
+    /// The tracks in playlists.
     pub playlist_entries: Vec<PlaylistEntry>,
+    /// The artwork.
     pub artwork: Vec<Artwork>,
+    /// The browser's columns.
     pub columns: Vec<Column>,
+    /// The history playlists.
     pub history_playlists: Vec<HistoryPlaylist>,
+    /// The tracks in history playlists.
     pub history_entries: Vec<HistoryEntry>,
     locations: HashMap<u32, Vec<usize>>,
 }
@@ -414,10 +521,12 @@ pub(crate) fn table_row_offsets(data: &[u8], page_size: usize, table: &Table) ->
 }
 
 impl Database {
+    /// Reads the `export.pdb` at `path`.
     pub fn from_file<P: AsRef<Path>>(path: P) -> Result<Database> {
         Database::from_bytes(std::fs::read(path)?)
     }
 
+    /// Reads an `export.pdb` from its bytes.
     pub fn from_bytes(data: Vec<u8>) -> Result<Database> {
         let (page_size, num_tables) = read_header(&data)?;
         let mut tables = Vec::with_capacity(num_tables);

@@ -15,10 +15,14 @@ use super::*;
 fn said_plugin(dir: &Path) {
     echo_plugin(dir);
     mounted(dir);
-    let file = dir.join("echo.toml");
-    let more = "\n[[contributes.panels]]\nname = \"said\"\ntitle = \"As it says\"\n\n[[contributes.settings]]\nkey = \"panel\"\ntitle = \"What it shows\"\ntype = \"string\"\n";
-    let manifest = std::fs::read_to_string(&file).unwrap() + more;
-    std::fs::write(&file, manifest).unwrap();
+    crate::tui::app::testing::edit_echo(dir, |m| {
+        m["contributes"]["panels"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({ "name": "said", "title": "As it says" }));
+        let panel = serde_json::json!({ "key": "panel", "title": "What it shows", "type": "string" });
+        m["contributes"]["settings"].as_array_mut().unwrap().push(panel);
+    });
 }
 
 /// The player on the drive at `root`, the tracks focused, the details open.

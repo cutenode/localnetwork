@@ -1,7 +1,7 @@
 //! The plugin served over pipes to a host that answers its reads as locallibrary does, its files
 //! compared with what loclib-interop writes for the same library, root and analysis (the core
-//! exports' `Source`), as `locallibrary export --format traktor|serato|engine|rekordbox` writes
-//! them.
+//! exports' `Source`), as `locallibrary library export --format traktor|serato|engine|rekordbox`
+//! writes them.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -159,7 +159,7 @@ fn start_cancelling(drive: &Drive, cancel_at: Option<&'static str>) -> Session {
     Session { host, root: drive.root.clone() }
 }
 
-/// A read as the host answers a plugin: the reads the manifest's capabilities grant, only with
+/// A read as the host answers a plugin: the reads the manifest's capabilities allow, only with
 /// the params a plugin may give each, of the drive `USB`, `drive.library`'s tracks a page at a
 /// time and at most 100 tracks' analysis at once; and the sets and mixes `kept`, by id.
 fn read(
@@ -378,7 +378,7 @@ fn paths(e: &Exported) -> Vec<PathBuf> {
 #[test]
 fn the_manifest_is_valid_and_asks_for_what_the_exports_read() {
     let manifest = Manifest::parse(MANIFEST).unwrap();
-    manifest.validate(true).unwrap();
+    manifest.validate().unwrap();
     // Each folder format writes out a drive's library, a set or a mix; rekordbox's file a drive's.
     let all = [ExportFrom::Drive, ExportFrom::Set, ExportFrom::Mix];
     let formats: Vec<(&str, bool, &[ExportFrom])> =
@@ -391,7 +391,7 @@ fn the_manifest_is_valid_and_asks_for_what_the_exports_read() {
     ];
     assert_eq!(formats, want);
     // Where the drive is mounted comes with the export: no drive:info. The Traktor source reads
-    // the folders it's granted.
+    // the folders it's given.
     let capabilities = [Capability::LibraryRead, Capability::AnalysisRead, Capability::SetsRead, Capability::FsRead];
     assert_eq!(manifest.capabilities, capabilities);
 }

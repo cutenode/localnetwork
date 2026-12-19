@@ -102,6 +102,12 @@ jobs:
       - run: pnpm exec playwright install --with-deps "$BROWSER"
         env:
           BROWSER: ${{ matrix.browser }}
+      # As in web-ci.yml's coverage shards, under the same key.
+      - name: Cache the HappyView plugins
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/web/node_modules/.cache/happyview-plugins
+          key: happyview-plugins-${{ hashFiles('apps/web/happyview/happyview.lock') }}
       - name: Pull the HappyView and Postgres images
         run: pnpm happyview:pull
       # The GitHub reporter's annotations here, and a blob report for e2e-report to merge.
@@ -169,6 +175,12 @@ jobs:
       - run: pnpm exec playwright install chromium
       # As in web-ci.yml's Lighthouse job: lets Chromium's sandbox create its user namespaces.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # As in web-ci.yml's coverage shards, under the same key.
+      - name: Cache the HappyView plugins
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/web/node_modules/.cache/happyview-plugins
+          key: happyview-plugins-${{ hashFiles('apps/web/happyview/happyview.lock') }}
       - name: Pull the HappyView and Postgres images
         run: pnpm happyview:pull
       - run: pnpm build
@@ -331,6 +343,8 @@ jobs:
         with:
           node-version-file: .node-version
       - uses: ./.github/actions/web-install
+      # The guides' axe check (src/lib/server/tools/guides.test.ts) renders them in Chromium.
+      - run: pnpm exec playwright install chromium
       - run: pnpm test:repeat
 
   # Known vulnerabilities in the deployed image's OS packages and node_modules (Grype), every week
@@ -346,7 +360,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # BuildKit's own image, and a Docker Hub mirror for the images it pulls (the Dockerfile's FROM and
+      # syntax), each with Docker Hub last: CI's anonymous Docker Hub pulls share the runner's rate limit (LOC-1585).
+      - uses: ./.github/actions/pull-image
+        with:
+          images: moby/buildkit:buildx-stable-1
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
       # Reads web-ci.yml's build cache and saves none of its own.
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:

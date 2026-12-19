@@ -1,0 +1,20 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "drive",
+      "description": "A drive's library."
+    },
+    {
+      "type": "string",
+      "const": "set",
+      "description": "A set the DJ declared (`locallibrary sets`)."
+    },
+    {
+      "type": "string",
+      "const": "mix",
+      "description": "A recorded mix's tracklist, as `locallibrary mix` found it."
+    }
+  ],
+  "description": "What an exporter writes out."
+}

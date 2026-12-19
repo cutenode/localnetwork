@@ -1,0 +1,109 @@
+{
+	"$schema": "../../crates/loclib-plugin/manifest.schema.json",
+	"id": "rekordbox-backup",
+	"name": "rekordbox library backup",
+	"version": "0.1.0",
+	"protocol": "^0.3",
+	"flag": "rekordboxBackup",
+	"capabilities": [
+		{
+			"capability": "collection:files",
+			"reason": "It reads rekordbox's own files to back them up: where they are, a copy of master.db and its tracks' files."
+		},
+		{
+			"capability": "collection:sign-in",
+			"reason": "A backup keeps rekordbox's sign-in tokens, as rekordbox's own does, so a restore stays signed in. Without it they're stripped."
+		}
+	],
+	"contributes": {
+		"commands": [
+			{
+				"name": "backup",
+				"title": "Back up rekordbox's library, as rekordbox's Backup Library does",
+				"mode": "view",
+				"where": [
+					"collection"
+				],
+				"plan": true,
+				"long_running": true,
+				"cli": "collection backup"
+			},
+			{
+				"name": "backups",
+				"title": "List the rekordbox library backups in the backup folder",
+				"mode": "view",
+				"where": [
+					"collection"
+				],
+				"cli": "collection backups"
+			},
+			{
+				"name": "verify",
+				"title": "Check that a rekordbox library backup is whole",
+				"mode": "view",
+				"where": [
+					"collection"
+				],
+				"long_running": true,
+				"cli": "collection verify",
+				"params": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"file": {
+							"type": "string",
+							"minLength": 1,
+							"x-path": true,
+							"x-cli": {
+								"positional": true
+							},
+							"description": "The backup's zip (default: asked, from those in the backup folder)"
+						}
+					}
+				}
+			},
+			{
+				"name": "scheduled",
+				"title": "Back up rekordbox's library if a scheduled backup is due (without music)",
+				"mode": "headless",
+				"where": [
+					"collection"
+				],
+				"long_running": true
+			}
+		],
+		"schedules": [
+			{
+				"name": "backup",
+				"title": "Back up rekordbox's library every few days (without music)",
+				"command": "scheduled",
+				"every_hours": 1
+			}
+		],
+		"settings": [
+			{
+				"key": "destination",
+				"title": "Folder backups go in (default: your Documents folder)",
+				"type": "directory"
+			},
+			{
+				"key": "music",
+				"title": "Copy the music too, into rekordbox_bak/ beside the zip",
+				"type": "boolean",
+				"default": false
+			},
+			{
+				"key": "every_days",
+				"title": "Scheduled backups: days between them",
+				"type": "number",
+				"default": 7
+			},
+			{
+				"key": "keep",
+				"title": "Scheduled backups: how many of this plugin's to keep (0: all)",
+				"type": "number",
+				"default": 7
+			}
+		]
+	}
+}

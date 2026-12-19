@@ -2,6 +2,7 @@ import { generateKeyPairSync, type JsonWebKey } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { type AddressInfo, createServer as createNetServer, type Socket } from 'node:net';
+import { JoseKey } from '@atproto/oauth-client-node';
 import { IncludeScope, ScopePermissions, ScopePermissionsTransition, SpacePermission } from '@atproto/oauth-scopes';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CALENDAR_EVENT, CALENDAR_RSVP, COLLECTION, PERMISSIONS, SPACE_TYPE } from '#lib/nsid.ts';
@@ -10,6 +11,7 @@ import { nowIso, openDatabase } from '../db';
 import { silentLogger } from '../logger';
 import { collectingGarbage } from '../testing/gc';
 import { type Loopback, rebindToLoopback } from '../testing/rebind';
+import { writtenLog } from '../testing/written-log';
 import { IdentityResolver } from './identity';
 import { permissionSetFor } from './lexicons';
 import {
@@ -32,12 +34,13 @@ const offline: typeof globalThis.fetch = async (input) => {
 	throw new Error(`no network in this test: ${new Request(input).url}`);
 };
 
-const config = (publicUrl: string) =>
+const config = (publicUrl: string, env: Record<string, string> = {}) =>
 	loadConfig({
 		ROOT_IDENTIFIER: 'did:plc:root',
 		ROOT_PASSWORD: 'x',
 		PUBLIC_URL: publicUrl,
-		HAPPYVIEW_URL: 'http://127.0.0.1:8000'
+		HAPPYVIEW_URL: 'http://127.0.0.1:8000',
+		...env
 	});
 
 describe('OAuth scopes', () => {
@@ -755,6 +758,19 @@ describe('OAuthService sessions', () => {
 		expect(await oauth.repoClient(did)).toBeNull();
 	});
 
+	it("keeps a group's session apart from people's own, so signing in or out as a person never reaches it", async () => {
+		const { oauth, revoked } = await service();
+		const params = new URLSearchParams({ state: 'started', iss: issuer, code: 'code' });
+
+		const { session } = await oauth.groups.callback(params);
+		expect(session.did).toBe(did);
+		expect(await oauth.restore(did)).toBeNull();
+		await oauth.revoke(did);
+
+		expect(revoked).toEqual([]);
+		expect((await oauth.groupClient(did)).did).toBe(did);
+	});
+
 	it('signs out without throwing when revoking fails, as it does for a DID the client refuses', async () => {
 		const { oauth } = await service();
 
@@ -778,5 +794,173 @@ describe('OAuthService sessions', () => {
 		const { oauth } = await service();
 
 		expect(oauth.metadata).toMatchObject({ redirect_uris: ['http://127.0.0.1:5173/oauth/callback'] });
+	});
+});
+
+describe('OAuthService as a confidential client', () => {
+	const web = 'https://localnetwork.computer';
+	const did = 'did:plc:ewvi7nxzyoun6zhxrhs64oiz';
+	const pds = 'https://pds.test';
+	const issuer = 'https://auth.test';
+
+	/** A signing key made for the test, and the variable that hands it to the app. */
+	const signingKey = async () => {
+		const key = await JoseKey.generate(['ES256'], 'web-test');
+
+		return { key, env: { OAUTH_PRIVATE_KEY: JSON.stringify(key.privateJwk) } };
+	};
+
+	/**
+	 * The service over a PDS whose authorization server takes either kind of client, collecting the pushed authorization
+	 * requests it gets.
+	 */
+	const service = async (env: Record<string, string>) => {
+		const pushed: URLSearchParams[] = [];
+
+		const oauth = new OAuthService({
+			config: config(web, env),
+			db: await openDatabase(':memory:'),
+			logger: silentLogger,
+			fetch: async (input, init) => {
+				const request = new Request(input, init);
+				const { origin, pathname } = new URL(request.url);
+
+				switch (`${origin}${decodeURIComponent(pathname)}`) {
+					case `https://plc.directory/${did}`:
+						return Response.json({
+							id: did,
+							alsoKnownAs: [],
+							service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: pds }]
+						});
+					case `${pds}/.well-known/oauth-protected-resource`:
+						return Response.json({ resource: pds, authorization_servers: [issuer] });
+					case `${issuer}/.well-known/oauth-authorization-server`:
+						return Response.json({
+							issuer,
+							authorization_endpoint: `${issuer}/authorize`,
+							token_endpoint: `${issuer}/token`,
+							pushed_authorization_request_endpoint: `${issuer}/par`,
+							require_pushed_authorization_requests: true,
+							response_types_supported: ['code'],
+							code_challenge_methods_supported: ['S256'],
+							token_endpoint_auth_methods_supported: ['none', 'private_key_jwt'],
+							token_endpoint_auth_signing_alg_values_supported: ['ES256'],
+							dpop_signing_alg_values_supported: ['ES256'],
+							client_id_metadata_document_supported: true
+						});
+					case `${issuer}/par`:
+						pushed.push(new URLSearchParams(await request.text()));
+
+						return Response.json(
+							{ request_uri: 'urn:ietf:params:oauth:request_uri:x', expires_in: 60 },
+							{ status: 201 }
+						);
+					default:
+						return new Response(null, { status: 404 });
+				}
+			}
+		});
+
+		return { oauth, pushed };
+	};
+
+	it('names its key in its metadata with a key, and stays a public client without one', async () => {
+		const { env } = await signingKey();
+
+		expect(clientMetadata(config(web, env), SCOPES.full)).toMatchObject({
+			token_endpoint_auth_method: 'private_key_jwt',
+			token_endpoint_auth_signing_alg: 'ES256',
+			jwks_uri: 'https://localnetwork.computer/oauth/jwks.json'
+		});
+
+		const unsigned = clientMetadata(config(web), SCOPES.full);
+		expect(unsigned.token_endpoint_auth_method).toBe('none');
+		expect(unsigned).not.toHaveProperty('jwks_uri');
+	});
+
+	it('publishes only the public half of its key', async () => {
+		const { key, env } = await signingKey();
+		const { oauth } = await service(env);
+
+		// As the route sends it: the key object holds d as undefined, which JSON leaves out.
+		const sent = JSON.parse(JSON.stringify(oauth.jwks));
+
+		expect(sent.keys).toHaveLength(1);
+		expect(sent.keys[0]).toEqual(JSON.parse(JSON.stringify(key.publicJwk)));
+		expect(sent.keys[0]).toMatchObject({ kid: 'web-test', crv: 'P-256' });
+		expect(sent.keys[0]).not.toHaveProperty('d');
+	});
+
+	it('signs its pushed authorization requests with its key, which the published half verifies', async () => {
+		const { env } = await signingKey();
+		const { oauth, pushed } = await service(env);
+
+		await oauth.authorize(did, '{}');
+
+		const [request] = pushed;
+		expect(request?.get('client_assertion_type')).toBe('urn:ietf:params:oauth:client-assertion-type:jwt-bearer');
+
+		const [published] = oauth.jwks.keys;
+
+		const { payload } = await (
+			await JoseKey.fromJWK({ ...published })
+		).verifyJwt(
+			// SAFETY: checked just above to be a JWT bearer assertion, which the client sends as a compact JWT.
+			request?.get('client_assertion') as `${string}.${string}.${string}`,
+			{ audience: issuer }
+		);
+
+		expect(payload).toMatchObject({ iss: oauth.metadata.client_id, sub: oauth.metadata.client_id });
+	});
+
+	it('sends no assertion as a public client', async () => {
+		const { oauth, pushed } = await service({});
+
+		await oauth.authorize(did, '{}');
+
+		expect(pushed[0]?.has('client_assertion')).toBe(false);
+		expect(pushed[0]?.get('client_id')).toBe(oauth.metadata.client_id);
+		expect(oauth.jwks).toEqual({ keys: [] });
+	});
+
+	it("stays a public client on a loopback address, where a key can't be used", async () => {
+		const { env } = await signingKey();
+
+		const oauth = new OAuthService({
+			config: config('http://127.0.0.1:5173', env),
+			db: await openDatabase(':memory:'),
+			logger: silentLogger,
+			fetch: offline
+		});
+
+		expect(oauth.metadata.token_endpoint_auth_method).toBe('none');
+		expect(oauth.jwks).toEqual({ keys: [] });
+	});
+
+	it('notes which kind of client it is, and warns when production runs without a key', async () => {
+		const { env } = await signingKey();
+		const { logger, notes } = writtenLog('info');
+		const production = { NODE_ENV: 'production' };
+
+		const build = async (publicUrl: string, extra: Record<string, string>) =>
+			new OAuthService({
+				config: config(publicUrl, extra),
+				db: await openDatabase(':memory:'),
+				logger,
+				fetch: offline
+			});
+
+		await build(web, { ...production, ...env });
+		await build(web, production);
+		await build(web, {});
+
+		expect(notes().map(({ level, message, kid }) => [level, message, kid])).toEqual([
+			['info', 'signing in as a confidential OAuth client', 'web-test'],
+			[
+				'warn',
+				'signing in as a public OAuth client, whose sessions end after two weeks: set OAUTH_PRIVATE_KEY',
+				undefined
+			]
+		]);
 	});
 });

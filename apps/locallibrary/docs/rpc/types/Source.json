@@ -1,0 +1,15 @@
+{
+  "oneOf": [
+    {
+      "type": "string",
+      "const": "export_ext",
+      "description": "`exportExt.pdb`, for players that read `export.pdb`."
+    },
+    {
+      "type": "string",
+      "const": "one_library",
+      "description": "OneLibrary's `exportLibrary.db`."
+    }
+  ],
+  "description": "One of the two databases that hold My Tags."
+}

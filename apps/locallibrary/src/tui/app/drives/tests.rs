@@ -6,6 +6,7 @@ use crate::tui::app::testing::*;
 use crate::tui::edits::{COLLECTION_READ_ONLY, Modal};
 use crate::tui::keymap::Act;
 use crate::tui::keymap::Over;
+use locallibrary::pack::PackOptions;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::*;
@@ -530,7 +531,11 @@ fn a_playlist_from_the_collection_packs_onto_a_drive_as_an_export() {
     assert_eq!((last_message(&app), app.job.is_none()), ("rekordbox's collection isn't on this computer", true));
 
     app.collection_db = Some(master_db(dir.path()));
-    app.plan_pack(collection_root(), target, vec!["Shows/Friday".into()]);
+    app.plan_pack(
+        collection_root(),
+        target,
+        PackOptions { playlists: vec!["Shows/Friday".into()], ..Default::default() },
+    );
     let (op, summary) = confirming(&mut app);
     assert_eq!(op, "collection export");
     assert!(summary.contains("Shows/Friday"), "{summary}");
@@ -556,11 +561,7 @@ fn the_queues_playlist_needs_a_name() {
 #[test]
 fn the_collection_is_analysed_from_the_palette() {
     // An analyzer with a key and a BPM, for the palette to offer writing them.
-    plugins_once_with(|manifest| {
-        manifest
-            + "\n[[contributes.analyzers]]\nname = \"heard\"\ntitle = \"Heard\"\nversion = \"1\"\n\
-               fields = { tone = \"string\", tempo = \"number\" }\nroles = { key = \"tone\", bpm = \"tempo\" }\n"
-    });
+    plugins_once_with(heard);
     // Loaded before the collection opens, so it reads what analyzers kept: until some job loads
     // the plugins, no analyzer has a role.
     crate::plugins::host().unwrap();

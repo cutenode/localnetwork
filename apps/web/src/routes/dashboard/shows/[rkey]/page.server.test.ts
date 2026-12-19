@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { showFormDefaults } from '#lib/shows.ts';
 import type { ShowDetails } from '#lib/types.ts';
-import { listedDj } from '#lib/server/testing/performers.ts';
+import { BERLIN, BERLIN_POINT, givePoint, listedDj } from '#lib/server/testing/performers.ts';
 import { ADMIN, CODJ, DJ, pressKitServices, PROMOTER, STRANGER } from '#lib/server/testing/press-kits.ts';
 import { writtenLog } from '#lib/server/testing/written-log.ts';
 import { callRoute, loadRoute } from '#lib/testing/route-event.ts';
@@ -11,8 +11,6 @@ import { actions, load } from './+page.server.ts';
 /** Next year, so the shows stay upcoming. Berlin is on UTC+1 in November. */
 const YEAR = new Date().getUTCFullYear() + 1;
 
-const BERLIN = { city: 'Berlin', country: 'DE', latE6: 52_520_000, lngE6: 13_405_000 };
-
 /** The announce form, filled in. */
 const form = {
 	name: 'Tidal Hours',
@@ -20,8 +18,8 @@ const form = {
 	start: '23:00',
 	city: 'Berlin',
 	country: 'DE',
-	latE6: String(BERLIN.latE6),
-	lngE6: String(BERLIN.lngE6)
+	latE6: String(BERLIN_POINT.latE6),
+	lngE6: String(BERLIN_POINT.lngE6)
 };
 
 /** The show a promoter's inquiry asks about. */
@@ -116,6 +114,7 @@ describe('for a DJ', () => {
 
 	it('fills a new show in from the confirmed booking it was opened from', async () => {
 		const skey = await booking();
+		await givePoint(f.t, BERLIN);
 
 		expect((await loaded('new', `?booking=${skey}`)).values).toEqual({
 			...showFormDefaults,
@@ -125,8 +124,8 @@ describe('for a DJ', () => {
 			venue: 'The Lot',
 			city: 'Berlin',
 			country: 'DE',
-			latE6: String(BERLIN.latE6),
-			lngE6: String(BERLIN.lngE6)
+			latE6: String(BERLIN_POINT.latE6),
+			lngE6: String(BERLIN_POINT.lngE6)
 		});
 	});
 
@@ -219,7 +218,7 @@ describe('for a DJ', () => {
 			location: expect.stringMatching(/^\/dashboard\/shows\/\w+\?saved=announced$/)
 		});
 
-		expect((await f.t.shows.forPerformer(f.team.uri)).map((show) => show.record.name)).toEqual(['Tidal Hours']);
+		expect((await f.t.shows.forPerformer(f.team.uri)).map((show) => show.event.name)).toEqual(['Tidal Hours']);
 	});
 
 	it('edits a show from the versions its form opened on', async () => {

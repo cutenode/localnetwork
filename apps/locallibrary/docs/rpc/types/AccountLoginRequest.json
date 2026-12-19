@@ -1,0 +1,53 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "handle": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "A handle (`alice.bsky.social`), a DID, or the account's server (`https://bsky.social`).\nDefault: the handle last signed in with.",
+      "default": null
+    },
+    "client_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The URL of another client metadata document. Default: `$LOCALLIBRARY_OAUTH_CLIENT_ID`,\nelse locallibrary's own (falling back to the development client while it isn't online).",
+      "default": null
+    },
+    "dev_client": {
+      "type": "boolean",
+      "description": "Sign in as the `http://localhost` development client.",
+      "default": false
+    },
+    "session_file": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "description": "Keep the session in a file only you can read instead of the system keychain. Default:\n`$LOCALLIBRARY_SESSION_STORE=file`.",
+      "default": null
+    },
+    "scopes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Scopes to ask for (default: `atproto`, which identifies you, and\n[`atmosphere::FLAGS_SCOPE`], tokens for two methods of Local Network's website).",
+      "default": []
+    },
+    "publish": {
+      "type": "boolean",
+      "description": "Also allow publishing: writing and deleting the My Settings, profile, set, recording, Picks,\nshared playlist and lock records in the account ([`atmosphere::PUBLISH_SCOPES`]), and\nuploading recordings ([`atmosphere::UPLOAD_SCOPE`]), and nothing else.",
+      "default": false
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  }
+}

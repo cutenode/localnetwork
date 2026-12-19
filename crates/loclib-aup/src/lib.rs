@@ -13,6 +13,7 @@ mod error;
 /// Audacity projects written for tests, in this crate and the ones built on it (the `test-util`
 /// feature). Not part of the stable API: it changes with the tests that use it.
 #[cfg(any(test, feature = "test-util"))]
+#[cfg_attr(docsrs, doc(cfg(feature = "test-util")))]
 pub mod test_util;
 
 pub use error::{Error, Result};

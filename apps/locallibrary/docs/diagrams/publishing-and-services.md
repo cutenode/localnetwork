@@ -164,7 +164,7 @@ flowchart LR
     browser --> github["GitHub's bug form"]
 ```
 
-Source: [`crates/locallibrary/src/plugin/net.rs`](../../../../crates/locallibrary/src/plugin/net.rs), [`crates/locallibrary/src/plugin/accounts.rs`](../../../../crates/locallibrary/src/plugin/accounts.rs), [`src/bug_cmd.rs`](../../src/bug_cmd.rs), [`plugins/accounts`](../../../../plugins/accounts), [`plugins/discogs/locallibrary-plugin.toml`](../../../../plugins/discogs/locallibrary-plugin.toml)
+Source: [`crates/locallibrary/src/plugin/net.rs`](../../../../crates/locallibrary/src/plugin/net.rs), [`crates/locallibrary/src/plugin/accounts.rs`](../../../../crates/locallibrary/src/plugin/accounts.rs), [`src/bug_cmd.rs`](../../src/bug_cmd.rs), [`plugins/accounts`](../../../../plugins/accounts), [`plugins/discogs/locallibrary-plugin.json`](../../../../plugins/discogs/locallibrary-plugin.json)
 
 ## Programs on this computer
 
@@ -180,9 +180,11 @@ flowchart LR
     youtube["youtube plugin"] --> ffmpeg
     youtube --> ffprobe["ffprobe"]
     watch["watch --install"] --> login["launchctl, systemctl"]
+    schedule["A plugin's schedule, turned on"] --> timer["launchctl; systemctl; schtasks"]
     writes["Drive writes on macOS, from a terminal"] --> job["launchctl, and sh and cat<br/>to write the copy jobs run"]
     open["Opening a page or file"] --> opener["open, rundll32, xdg-open"]
+    copy["Copying a sign-in link"] --> clip["pbcopy, clip, wl-copy, xclip"]
     pager["Long lists"] --> less["sh running $PAGER, else less"]
 ```
 
-Source: [`crates/locallibrary/src/format/mod.rs`](../../../../crates/locallibrary/src/format/mod.rs), [`crates/locallibrary/src/fleet.rs`](../../../../crates/locallibrary/src/fleet.rs), [`crates/locallibrary/src/api/drive_speed.rs`](../../../../crates/locallibrary/src/api/drive_speed.rs), [`crates/loclib-format/src/macos.rs`](../../../../crates/loclib-format/src/macos.rs), [`crates/loclib-format/src/linux.rs`](../../../../crates/loclib-format/src/linux.rs), [`crates/loclib-format/src/windows.rs`](../../../../crates/loclib-format/src/windows.rs), [`crates/loclib-disk/src/fscheck.rs`](../../../../crates/loclib-disk/src/fscheck.rs), [`crates/loclib-disk/src/eject.rs`](../../../../crates/loclib-disk/src/eject.rs), [`crates/locallibrary/src/publish/recording.rs`](../../../../crates/locallibrary/src/publish/recording.rs), [`plugins/youtube/src/render.rs`](../../../../plugins/youtube/src/render.rs), [`src/autostart.rs`](../../src/autostart.rs), [`src/launchd.rs`](../../src/launchd.rs), [`crates/locallibrary/src/opener.rs`](../../../../crates/locallibrary/src/opener.rs), [`src/pager.rs`](../../src/pager.rs)
+Source: [`crates/locallibrary/src/format/mod.rs`](../../../../crates/locallibrary/src/format/mod.rs), [`crates/locallibrary/src/fleet.rs`](../../../../crates/locallibrary/src/fleet.rs), [`crates/locallibrary/src/api/drive_speed.rs`](../../../../crates/locallibrary/src/api/drive_speed.rs), [`crates/loclib-format/src/macos.rs`](../../../../crates/loclib-format/src/macos.rs), [`crates/loclib-format/src/linux.rs`](../../../../crates/loclib-format/src/linux.rs), [`crates/loclib-format/src/windows.rs`](../../../../crates/loclib-format/src/windows.rs), [`crates/loclib-disk/src/fscheck.rs`](../../../../crates/loclib-disk/src/fscheck.rs), [`crates/loclib-disk/src/eject.rs`](../../../../crates/loclib-disk/src/eject.rs), [`crates/locallibrary/src/publish/recording.rs`](../../../../crates/locallibrary/src/publish/recording.rs), [`plugins/youtube/src/render.rs`](../../../../plugins/youtube/src/render.rs), [`src/autostart.rs`](../../src/autostart.rs), [`src/launchd.rs`](../../src/launchd.rs), [`src/plugins/schedules.rs`](../../src/plugins/schedules.rs), [`crates/locallibrary/src/opener.rs`](../../../../crates/locallibrary/src/opener.rs), [`src/pager.rs`](../../src/pager.rs)

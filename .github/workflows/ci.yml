@@ -16,7 +16,8 @@ name: CI
 # and atstore's checks, the workflow lint, Bombadil's install and type check, and the repo's
 # policies, spelling and links, on the commit that goes on main; its pull requests passed the rest on Linux. A push to main runs only what main's runs keep for pull requests to use: the
 # web app's and localtoolbox's coverage and sizes to compare with, the Rust and Docker caches when
-# what they're keyed on changed, and CodeQL's analysis, plus HappyView's deploy when what it sends changed.
+# what they're keyed on changed, and CodeQL's analysis, plus HappyView's deploy when what it sends changed,
+# then deletes the caches those replaced and fast-forwards the production branch Railway deploys.
 # Its commit is the merge queue group's, which already passed.
 on:
   push:
@@ -193,6 +194,7 @@ jobs:
               - '.github/actions/budget-base/**'
               # What tools/budgets imports from the rest of tools/.
               - 'tools/{ci-filters,outcome}.ts'
+              - 'tools/pr-meta/{pr-meta,commands,cli}.ts'
               - 'benchmarks/budgets/**'
               # tools/budgets/cli.ts runs on it, as the coverage job's tools do.
               - '.node-version'
@@ -231,8 +233,8 @@ jobs:
               - 'vendor/*/src/**'
               - '.cargo/config.toml'
               - '{apps/locallibrary,crates/*}/build.rs'
-              - 'apps/locallibrary/docs/rpc/schema.json'
-              - 'plugins/*/locallibrary-plugin.toml'
+              - 'apps/locallibrary/docs/rpc/**'
+              - 'plugins/*/locallibrary-plugin.json'
               - 'plugins/accounts/**'
               - 'lexicons/computer/localnetwork/{locallibrary,dj}/**'
               - 'benchmarks/budgets/**'
@@ -241,6 +243,7 @@ jobs:
               - '.github/actions/apt-packages/**'
               - 'tools/budgets/**'
               - 'tools/{ci-filters,outcome}.ts'
+              - 'tools/pr-meta/{pr-meta,commands,cli}.ts'
               - '.node-version'
               - '.github/workflows/locallibrary-ci.yml'
               - '!fuzz/**'
@@ -330,9 +333,12 @@ jobs:
               - 'tools/{ci-filters,outcome}.ts'
               - 'tools/budgets/*.ts'
               - '!tools/budgets/*.test.ts'
+              - 'tools/pr-meta/{pr-meta,commands,cli}.ts'
               - 'benchmarks/budgets/web.json'
               # scripts/fuzz.ts builds its table with it.
               - 'tools/fuzz/compare.ts'
+              # The scripts that pull HappyView's and the stories' images pull with it.
+              - 'tools/docker/pull.ts'
               - 'packages/tokens/**'
               - 'package.json'
               - 'pnpm-lock.yaml'
@@ -477,7 +483,7 @@ jobs:
               - 'apps/web/happyview/**'
               - 'apps/web/scripts/**'
               - 'apps/web/package.json'
-              - 'apps/web/vite.config.ts'
+              - 'apps/web/{vite.config,shared-chunk}.ts'
               - 'apps/web/tsconfig.json'
               - 'apps/web/lighthouserc.cjs'
               - 'apps/web/lighthouse/**'
@@ -528,7 +534,7 @@ jobs:
               - 'apps/web/scripts/fuzz.ts'
               - 'apps/web/scripts/lib/{fuzz,lexicon-files}.ts'
               - 'tools/fuzz/compare.ts'
-              - 'apps/web/src/lib/{capabilities,epk,format,form-values,locale,nsid,web-url}.ts'
+              - 'apps/web/src/lib/{capabilities,epk,format,form-values,locale,nsid,places,web-url}.ts'
               - 'apps/web/src/lib/paraglide/**'
               - 'apps/web/project.inlang/**'
               - 'apps/web/src/lib/mix/{report,schema}.ts'
@@ -577,6 +583,8 @@ jobs:
               # The block-edge space check its `pnpm lint` runs.
               - 'apps/web/scripts/block-edge-spaces.ts'
               - 'apps/web/scripts/lib/block-edge-spaces.ts'
+              # The spoken-output helper its test/spoken.test.ts shares with the web app.
+              - 'apps/web/src/lib/testing/spoken.ts'
               - '.github/ISSUE_TEMPLATE/localtoolbox-bug.yml'
               - 'packages/tokens/**'
               - '.oxlintrc.json'
@@ -636,7 +644,7 @@ jobs:
               - 'apps/web/src/lib/mix/**'
               - 'apps/web/scripts/mix-fixture.ts'
               - 'apps/web/package.json'
-              - 'apps/web/vite.config.ts'
+              - 'apps/web/{vite.config,shared-chunk}.ts'
               - 'apps/web/src/lib/server/testing/pglite{,.setup}.ts'
               - 'apps/web/.storybook/{captures,stub-players,screens-browser}.ts'
               - 'apps/web/src/lib/{dj,dj-schema,nsid,supports,web-url}.ts'
@@ -1293,6 +1301,24 @@ jobs:
       unchanged: ${{ needs.changes.outputs.codeql_unchanged }}
       base: ${{ needs.changes.outputs.codeql_base }}
 
+  # On a push to main, once the jobs above saved their caches, deletes the ones they replaced. A
+  # lockfile change left main's old Rust caches (about 4.5 GiB) beside the new ones until the nightly
+  # run in locallibrary-cache.yml, and every push left a CodeQL TRAP cache no run reads again, so the
+  # repository's caches went past 9 GiB (LOC-1499).
+  prune-caches:
+    needs: [changes, locallibrary, web, localtoolbox, atstore, mix-report, npm-advisories, workflow-lint, repo-checks, dependency-review, codeql]
+    if: ${{ !cancelled() && github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/prune-caches
+
   # The check the "Protect Main" ruleset requires. A job in a called workflow that can't fail
   # (`continue-on-error`) is a coverage report, `semver`, or a new check that reports only until
   # every open pull request passes it (.github/CONTRIBUTING.md#adding-a-check, report_only in
@@ -1300,11 +1326,13 @@ jobs:
   # was cancelled, or was skipped while its changes output was true (it didn't run), or on a draft.
   # Otherwise it's skipped, which GitHub counts as passing. A call's result covers every job in it,
   # so a job skipped because one it needs didn't finish (#88's tests, after its macOS build was
-  # cancelled) fails its tool's.
+  # cancelled) fails its tool's. A job cancelled on its own (a timeout) fails it too, but a cancelled
+  # run, by a newer push or by hand, leaves it cancelled under `!cancelled()`: not a red check beside
+  # the newer run's, and still not a pass for the ruleset (LOC-1527).
   passed:
     name: CI passed
     if: >-
-      always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+      !cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
       || (needs.changes.outputs.locallibrary == 'true' && needs.locallibrary.result == 'skipped')
       || (needs.changes.outputs.web == 'true' && needs.web.result == 'skipped')
       || (needs.changes.outputs.localtoolbox == 'true' && needs.localtoolbox.result == 'skipped')
@@ -1316,7 +1344,7 @@ jobs:
       || (needs.changes.outputs.dependency_review == 'true' && needs.dependency-review.result == 'skipped')
       || (needs.changes.outputs.codeql == 'true' && needs.codeql.result == 'skipped')
       || needs.changes.outputs.draft == 'true')
-    needs: [changes, locallibrary, web, localtoolbox, atstore, mix-report, npm-advisories, workflow-lint, repo-checks, dependency-review, codeql]
+    needs: [changes, locallibrary, web, localtoolbox, atstore, mix-report, npm-advisories, workflow-lint, repo-checks, dependency-review, codeql, prune-caches]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -1330,3 +1358,48 @@ jobs:
         run: |
           echo "::error title=Draft::Nothing ran because the pull request was a draft. Marking it ready for review starts a new run; if none started, use \"Re-run all jobs\" (re-running failed jobs alone reuses the draft's result)."
           exit 1
+
+  # On a push to main that passed, after HappyView's deploy in the web job, fast-forwards the
+  # production branch to it, and Railway deploys that branch (.railway/railway.ts). Railway's "wait
+  # for CI" waits on every check suite on a commit, scheduled runs' too, so a failed weekly run on
+  # main's head used to skip the deploy (LOC-1502). "CI passed" is skipped when nothing failed, and a
+  # run a newer push cancelled moves nothing, whatever "CI passed" ended as. Only the
+  # production-branch environment's deploy key can move the branch, and that environment takes jobs
+  # from main only (tools/production-branch.sh sets both up).
+  production:
+    needs: [changes, passed]
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.passed.result == 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: production-branch
+    permissions:
+      contents: read
+    steps:
+      # The deploy key stays configured for the push below.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ssh-key: ${{ secrets.PRODUCTION_DEPLOY_KEY }}
+          persist-credentials: true
+          sparse-checkout: .railway
+      # tools/policy/production-job.test.ts runs this step against a stand-in for gh, with git both
+      # stood in and real.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          state=$(gh api "repos/$GH_REPO/compare/production...$SHA" --jq .status)
+          case $state in
+            # The checkout has main's tip alone, and git refuses a push it can't see is a fast-forward
+            # ("fetch first", LOC-1554), so this fetches production and the history between them.
+            ahead)
+              git fetch --no-tags --unshallow origin production
+              git push origin "$SHA:refs/heads/production"
+              ;;
+            # A rerun of an older run: production already has this commit.
+            identical | behind) echo "::notice::production already contains $SHA" ;;
+            *)
+              echo "::error::production has commits main doesn't ($state), so it can't fast-forward to $SHA"
+              exit 1
+              ;;
+          esac

@@ -13,6 +13,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Outcome } from '../outcome.ts';
+import { bodyRaises, lineRaises } from '../pr-meta/pr-meta.ts';
 import { type Budget, type Measured, type Value, areasOf, declared, grownBy } from './budgets.ts';
 
 /** How many allowances of undeclared growth a metric may gather over the stretch. */
@@ -134,13 +135,13 @@ function pointsIn(dir: string): Point[] {
 		const prs = subjects.flatMap((subject) => /^Merge pull request #(\d+) /.exec(subject)?.[1] ?? []).map(Number);
 
 		// The trailers, and the merged pull requests' bodies, where a raise counts the same (benchmarks/README.md) and
-		// the merge queue read it. Only lines with an amount, as a date past the amountless body lines' end.
+		// the merge queue read it.
 		const bodies = prs.map((pr) => gh('api', `repos/{owner}/{repo}/pulls/${pr}`, '--jq', '.body // ""'));
 
-		const raised = declared(
-			[git('log', '--format=%(trailers:key=Budget-Raise)', range), ...bodies].join('\n'),
-			'9999-12-31'
-		);
+		const raised = declared([
+			...lineRaises(git('log', '--format=%(trailers:key=Budget-Raise)', range)),
+			...bodies.flatMap((body) => bodyRaises(body))
+		]);
 
 		return { sha, measured, prs, raised };
 	});

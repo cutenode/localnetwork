@@ -1,13 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { flagsOff } from '#lib/testing/flags.ts';
 import type { BasicsSection, PerformerSection, ProfileView } from '#lib/types.ts';
-import { artistMeta, listed, mixMeta, pageMeta, performerImage, pressKitMeta, profileMeta } from './meta';
+import {
+	artistMeta,
+	listed,
+	mixMeta,
+	pageMeta,
+	performerImage,
+	pressKitMeta,
+	profileMeta,
+	unclaimedDjMeta
+} from './meta';
 import type { ShownPerformer } from './shown-performer';
+import { ADDRESS } from '#lib/places.ts';
 
 const SITE = 'https://localnetwork.test';
 
 /** One of the site's cards, at `path`. */
-const card = (path: string, alt: string) => ({ url: `${SITE}${path}`, alt, width: 1200, height: 630 });
+const card = (path: string, alt: string) => ({ url: `${SITE}${path}`, alt, width: 2400, height: 1260 });
 
 const SITE_CARD = card('/og/site.png', 'Local Network: find local DJs for your show');
 
@@ -24,7 +34,7 @@ const dj: ShownPerformer = {
 	repo: 'did:plc:neon',
 	name: 'Neon Tide',
 	kind: 'DJ',
-	basics: { name: 'Neon Tide', location: { city: 'Berlin', country: 'DE' } },
+	basics: { name: 'Neon Tide', location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' } },
 	performer: { genres: ['techno'] },
 	avatarUrl: '/media/did:plc:neon/bafyavatar'
 };
@@ -47,6 +57,18 @@ describe('pageMeta', () => {
 			type: 'website',
 			image: { url: 'https://localnetwork.test/a.png', alt: 'A' }
 		});
+	});
+
+	it('names a clip on this site at its absolute address and size, as a video page', () => {
+		const meta = pageMeta(SITE, { title: 'T', description: 'D', path: '/tools/t', video: '/clips/t.mp4' });
+
+		expect(meta.type).toBe('video.other');
+		expect(meta.video).toEqual({ url: 'https://localnetwork.test/clips/t.mp4', width: 1200, height: 630 });
+		// The site's card stays, as the clip's poster.
+		expect(meta.image).toEqual(SITE_CARD);
+		expect(pageMeta(SITE, { title: 'T', description: 'D', path: '/', video: '/t.mp4', type: 'profile' }).type).toBe(
+			'profile'
+		);
 	});
 
 	it("shows the site's card on a page without a picture of its own", () => {
@@ -92,13 +114,18 @@ describe('profiles', () => {
 			'Rolling techno'
 		);
 		expect(
-			profileMeta(SITE, account, view({ basics: { location: { city: 'Berlin', country: 'DE' } } }), 'Neon').description
+			profileMeta(
+				SITE,
+				account,
+				view({ basics: { location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' } } }),
+				'Neon'
+			).description
 		).toBe('Neon, Berlin, DE');
 	});
 
 	it("shows a DJ's card, named for the version of their profile, in place of their picture", () => {
 		const dj = view(
-			{ basics: { location: { city: 'Berlin', country: 'DE' } }, performer: {} },
+			{ basics: { location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' } }, performer: {} },
 			'/media/did:plc:neon/b'
 		);
 
@@ -107,10 +134,10 @@ describe('profiles', () => {
 		);
 		// A name the cards' fonts can't draw keeps their picture.
 		expect(
-			profileMeta(SITE, account, { ...dj, record: { ...dj.record, basics: { name: 'ネオン' } } }, 'ネオン').image
+			profileMeta(SITE, account, { ...dj, record: { ...dj.record, basics: { name: 'نيون' } } }, 'نيون').image
 		).toEqual({
 			url: 'https://localnetwork.test/media/did:plc:neon/b',
-			alt: "ネオン's picture"
+			alt: "نيون's picture"
 		});
 	});
 
@@ -124,7 +151,7 @@ describe('profiles', () => {
 });
 
 describe('performers', () => {
-	const picture = { path: '/media/did:plc:neon/bafyavatar', alt: "ネオン's picture" };
+	const picture = { path: '/media/did:plc:neon/bafyavatar', alt: "نيون's picture" };
 
 	it('says what the performer is on their card, and where only when they have a place', () => {
 		expect(performerImage(dj)).toMatchObject({
@@ -132,17 +159,32 @@ describe('performers', () => {
 			alt: 'Neon Tide, a DJ from Berlin'
 		});
 		expect(performerImage({ ...dj, basics: { name: 'Neon Tide' } })?.alt).toBe('Neon Tide, a DJ');
+
+		const tracklist = { $type: 'blob' as const, ref: { $link: 'bafyreport' }, mimeType: 'application/json', size: 1 };
+
+		const mixes = [
+			{ title: 'Plain', url: 'https://mixes.test/plain' },
+			{ title: 'Late Room', url: 'https://mixes.test/late', tracklist }
+		];
+
+		expect(performerImage({ ...dj, performer: { mixes } })?.alt).toBe(
+			'Neon Tide, a DJ from Berlin, with the waveform of their latest mix'
+		);
 	});
 
 	it("gives a name the cards' fonts can't draw no card, rather than one with no name on it", () => {
 		const named = (name: string): ShownPerformer => ({ ...dj, name });
 
-		expect(performerImage(named('ネオン'))).toEqual(picture);
-		expect(mixMeta(SITE, named('🌊🌊'), PATH, { title: 'Late Room' }, 1, 3).image).toEqual(SITE_CARD);
-		expect(artistMeta(SITE, 'ネオン', '/artists/2a8e4f60-1c3b-4d7e-9a05-6b1f0c2d3e41', true).image).toEqual(SITE_CARD);
-		// Some drawable letters are enough: the rest is left out of the card.
-		expect(performerImage(named('Neon 🌊 Tide'))?.path).toMatch(/\/og\/dj\//);
-		expect(performerImage(named('Ñandú'))?.path).toMatch(/\/og\/dj\//);
+		// A right-to-left script, which Satori would set left to right (LOC-1549).
+		expect(performerImage(named('نيون'))).toEqual(picture);
+		expect(mixMeta(SITE, named('נאון'), PATH, { title: 'Late Room' }, 1, 3).image).toEqual(SITE_CARD);
+		expect(artistMeta(SITE, 'نيون', '/artists/2a8e4f60-1c3b-4d7e-9a05-6b1f0c2d3e41', true).image).toEqual(SITE_CARD);
+		// Some drawable letters or emoji are enough: the rest is left out of the card.
+		expect(performerImage(named('Neon نيون'))?.path).toMatch(/\/og\/dj\//);
+
+		for (const name of ['ネオン', 'Ñandú', 'Неон', 'Νέον', '네온', '🌊🌊']) {
+			expect(performerImage(named(name))?.path).toMatch(/\/og\/dj\//);
+		}
 	});
 
 	it("shows a press kit's card with its first press photo, or the performer's card", () => {
@@ -189,6 +231,31 @@ describe('performers', () => {
 				"Late Room by Neon Tide, 31 tracks, with the mix's waveform"
 			)
 		});
+	});
+});
+
+describe('unclaimed DJs', () => {
+	const ada = {
+		rkey: '3kada',
+		cid: 'bafyada',
+		name: 'DJ Ada',
+		links: [{ kind: 'soundcloud', url: 'https://soundcloud.com/ada' }]
+	};
+
+	it('shows their card, saying where to find them when there are links, and keeps them out of search', () => {
+		expect(unclaimedDjMeta(SITE, ada, '/dj/3kada/dj-ada')).toMatchObject({
+			title: 'DJ Ada',
+			url: 'https://localnetwork.test/dj/3kada/dj-ada',
+			image: card(
+				'/og/unclaimed-dj/3kada/bafyada.png',
+				'DJ Ada, a DJ not on Local Network yet, and where to find them'
+			),
+			noindex: true
+		});
+		expect(unclaimedDjMeta(SITE, { ...ada, links: [] }, '/dj/3kada/dj-ada').image?.alt).toBe(
+			'DJ Ada, a DJ not on Local Network yet'
+		);
+		expect(unclaimedDjMeta(SITE, { ...ada, name: 'نيون' }, '/dj/3kada').image).toEqual(SITE_CARD);
 	});
 });
 

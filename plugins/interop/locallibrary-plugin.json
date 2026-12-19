@@ -1,0 +1,188 @@
+{
+	"$schema": "../../crates/loclib-plugin/manifest.schema.json",
+	"id": "interop",
+	"name": "Other DJ software",
+	"version": "0.1.0",
+	"protocol": "^0.3",
+	"capabilities": [
+		{
+			"capability": "library:read",
+			"reason": "It reads the libraries it writes out for other DJ software."
+		},
+		{
+			"capability": "analysis:read",
+			"reason": "It writes out beat grids and cues."
+		},
+		{
+			"capability": "sets:read",
+			"reason": "It writes out a set or a mix as a playlist."
+		},
+		{
+			"capability": "fs:read",
+			"reason": "The Traktor source's tracks are audio files in folders you choose."
+		}
+	],
+	"contributes": {
+		"exporters": [
+			{
+				"format": "traktor",
+				"title": "Traktor Pro: collection.nml with tracks, beat grids, cues and playlists",
+				"folder": true,
+				"source": [
+					"drive",
+					"set",
+					"mix"
+				],
+				"options": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"location_root": {
+							"type": "string",
+							"minLength": 1,
+							"x-path": true,
+							"description": "Where the drive's Contents/ will be when Traktor reads the files, absolute (default: the drive's mount point)"
+						},
+						"skip_analysis": {
+							"type": "boolean",
+							"default": false,
+							"description": "Leave out beat grids and cues"
+						},
+						"include_history": {
+							"type": "boolean",
+							"default": false,
+							"description": "Also export the history lists, as playlists in a History folder (they stop being history there)"
+						}
+					}
+				}
+			},
+			{
+				"format": "serato",
+				"title": "Serato DJ: a crate per playlist",
+				"folder": true,
+				"source": [
+					"drive",
+					"set",
+					"mix"
+				],
+				"options": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"location_root": {
+							"type": "string",
+							"minLength": 1,
+							"x-path": true,
+							"description": "Where the drive's Contents/ will be when Serato reads the crates, absolute (default: the drive's mount point)"
+						},
+						"skip_analysis": {
+							"type": "boolean",
+							"default": false,
+							"description": "With write_tags: leave out cue points"
+						},
+						"write_tags": {
+							"type": "boolean",
+							"default": false,
+							"description": "Copy the audio into the output folder and write cue points into the copies' tags; the crates list the copies"
+						},
+						"include_history": {
+							"type": "boolean",
+							"default": false,
+							"description": "Also export the history lists, as playlists in a History folder (they stop being history there)"
+						}
+					}
+				}
+			},
+			{
+				"format": "engine",
+				"title": "Engine DJ: a new Engine Library with tracks and playlists",
+				"folder": true,
+				"source": [
+					"drive",
+					"set",
+					"mix"
+				],
+				"options": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"location_root": {
+							"type": "string",
+							"minLength": 1,
+							"x-path": true,
+							"description": "Where the drive's Contents/ will be when Engine DJ reads the library, absolute (default: the drive's mount point)"
+						},
+						"paths": {
+							"type": "string",
+							"enum": [
+								"relative",
+								"drive"
+							],
+							"default": "relative",
+							"description": "Track paths relative to where the library is written, or to the drive's root (for an Engine Library folder copied there)"
+						},
+						"include_history": {
+							"type": "boolean",
+							"default": false,
+							"description": "Also export the history lists, as playlists in a History folder (they stop being history there)"
+						}
+					}
+				}
+			},
+			{
+				"format": "rekordbox",
+				"title": "rekordbox: rekordbox XML with tracks, beat grids, cues and playlists, to import",
+				"extension": "xml",
+				"options": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"location_root": {
+							"type": "string",
+							"minLength": 1,
+							"x-path": true,
+							"description": "Where the drive's Contents/ will be when rekordbox imports the file, absolute (default: the drive's mount point)"
+						},
+						"skip_analysis": {
+							"type": "boolean",
+							"default": false,
+							"description": "Leave out beat grids and cues"
+						}
+					}
+				}
+			}
+		],
+		"importers": [
+			{
+				"format": "traktor",
+				"title": "Traktor Pro: keys, BPMs and cues from a collection.nml",
+				"extension": "nml",
+				"provides": [
+					"fields",
+					"cues"
+				]
+			}
+		],
+		"sources": [
+			{
+				"name": "traktor",
+				"title": "Traktor Pro: a collection.nml's tracks, cues, beat grids and playlists",
+				"options": {
+					"type": "object",
+					"additionalProperties": false,
+					"required": [
+						"collection"
+					],
+					"properties": {
+						"collection": {
+							"type": "string",
+							"minLength": 1,
+							"x-path": true,
+							"description": "Traktor's collection.nml (in Documents/Native Instruments/Traktor <version>/)"
+						}
+					}
+				}
+			}
+		]
+	}
+}

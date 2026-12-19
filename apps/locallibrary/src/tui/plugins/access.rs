@@ -87,7 +87,7 @@ fn titles(plugins: &Plugins, kind: &str, scopes: &[String]) -> Vec<String> {
 /// What the form asks of the account type `need` asks for: what `m` needs it for (its scopes'
 /// titles) and why.
 fn about(plugins: &Plugins, m: &Manifest, need: &loclib_plugin::AccountNeed) -> String {
-    format!("{} needs it to {}: {}", m.name, titles(plugins, &need.name, &need.scopes).join(", "), need.why)
+    format!("{} needs it to {}: {}", m.name, titles(plugins, &need.name, &need.scopes).join(", "), need.reason)
 }
 
 impl App {
@@ -165,7 +165,7 @@ impl App {
 }
 
 /// The form's field, and its choices: allowing what a plugin asks (signing in again to, when the
-/// account wasn't granted it), or not.
+/// account wasn't given it), or not.
 const ANSWER: &str = "answer";
 const ALLOW: &str = "allow";
 const SIGN_IN: &str = "sign in again to allow";

@@ -1,10 +1,18 @@
+import pTimeout from 'p-timeout';
 import sharp from 'sharp';
+import { asShowDate, nightLabel } from '#lib/format.ts';
 import type { PerformerCardProps } from '#lib/og/cards/PerformerCard.svelte';
-import { ink } from '#lib/og/style.ts';
+import { ink, SCALE } from '#lib/og/style.ts';
+import { addressOf } from '#lib/places.ts';
+import { isCancelled } from '#lib/shows.ts';
+import { LINK_KINDS, labelFor } from '#lib/taxonomy/options.ts';
+import type { ShowView } from '#lib/types.ts';
 import type { Core } from '../core';
 import { AVATAR_MAX_BYTES, AVATAR_TYPES } from '../images';
 import type { Logger } from '../logger';
+import type { UnclaimedDjView } from '../services/unclaimed-djs';
 import type { ShownPerformer } from '../shown-performer';
+import type { Drawing } from './serve';
 
 /**
  * The most pixels a stored picture may have to be drawn on a card: more than any phone or most cameras take (a 7,700 ×
@@ -13,9 +21,18 @@ import type { ShownPerformer } from '../shown-performer';
 const MAX_INPUT_PIXELS = 40_000_000;
 
 /**
- * A picture cropped to `width`×`height` as a JPEG data URL: a type Satori draws (it can't WebP), and only as many
- * pixels as the card shows. Null unless the bytes, whatever type they were stored as, are a picture of a type `accept`
- * lists (sharp would also read an SVG or a TIFF) within MAX_INPUT_PIXELS.
+ * How long a card waits for what it shows from elsewhere (a stored picture, a mix's tracklist, a DJ's next gig), in
+ * milliseconds, before it's drawn without it. A card waits in a queue of a few (serve.ts), and crawlers give up on a slow
+ * picture after a few seconds.
+ */
+export const WAIT_MS = 3000;
+
+/**
+ * A picture cropped to `width`×`height` as a JPEG data URL, at SCALE times as many pixels: a type Satori draws (it can't
+ * WebP), and only as many pixels as the card shows. The crop keeps what draws the eye (a face, the brightest and most
+ * colorful part) rather than the middle, so a DJ at the edge of a wide photo stays in it. Null unless the bytes,
+ * whatever type they were stored as, are a picture of a type `accept` lists (sharp would also read an SVG or a TIFF)
+ * within MAX_INPUT_PIXELS.
  */
 export async function cardImage(
 	bytes: Uint8Array,
@@ -34,7 +51,7 @@ export async function cardImage(
 
 		const jpeg = await picture
 			.rotate()
-			.resize(width, height, { fit: 'cover' })
+			.resize(width * SCALE, height * SCALE, { fit: 'cover', position: sharp.strategy.attention })
 			.flatten({ background: ink.canvas })
 			.jpeg({ quality: 85 })
 			.toBuffer();
@@ -51,21 +68,35 @@ export async function cardImage(
 export const dataUrlBytes = (url: string): Uint8Array => Buffer.from(url.slice(url.indexOf(',') + 1), 'base64');
 
 /**
- * A performer's picture, `size` pixels square, or null without one. A fetch that fails throws, so the request fails and
- * is tried again rather than a card without it being cached for good.
+ * What `fetch` gives, or null when it fails or takes longer than WAIT_MS. Then the card is drawn without it and
+ * `drawing` is told, so that card is kept only a short while and drawn again later.
  */
+export async function inTime<T>(fetch: () => Promise<T>, drawing: Drawing, log: Logger): Promise<T | null> {
+	try {
+		return await pTimeout(fetch(), { milliseconds: WAIT_MS });
+	} catch (cause) {
+		log.warn("drew a card without part of it, which didn't load", { err: cause });
+		drawing.partial = true;
+
+		return null;
+	}
+}
+
+/** A performer's picture, `size` points square, or null without one or when it doesn't load (see inTime). */
 export async function performerAvatar(
 	core: Core,
 	performer: Pick<ShownPerformer, 'repo' | 'basics'>,
 	size: number,
+	drawing: Drawing,
 	log: Logger
 ): Promise<string | null> {
 	const cid = performer.basics.avatar?.ref.$link;
+	const { fetchBlob } = core;
 
-	if (!cid || !core.fetchBlob) return null;
-	const blob = await core.fetchBlob(performer.repo, cid, AVATAR_MAX_BYTES);
+	if (!cid || !fetchBlob) return null;
+	const blob = await inTime(() => fetchBlob(performer.repo, cid, AVATAR_MAX_BYTES), drawing, log);
 
-	return cardImage(blob.bytes, { width: size, height: size, accept: AVATAR_TYPES }, log);
+	return blob && cardImage(blob.bytes, { width: size, height: size, accept: AVATAR_TYPES }, log);
 }
 
 /** What a performer's card shows of them, with `avatar` as its picture. */
@@ -75,7 +106,29 @@ export const performerCard = (
 ): PerformerCardProps => ({
 	name,
 	kind,
-	city: basics.location?.city ?? '',
-	genres: (performer.genres ?? []).slice(0, 4),
+	city: addressOf(basics.location)?.locality ?? '',
+	tags: (performer.genres ?? []).slice(0, 4),
 	avatar
+});
+
+/** What a DJ's card says of their next gig: the first of `shows` that isn't cancelled, or null without one. */
+export function nextGig(shows: ShowView[]): PerformerCardProps['nextGig'] {
+	const show = shows.find(({ event }) => !isCancelled(event));
+
+	if (!show) return null;
+	const { name, venue, location } = show.event;
+
+	return {
+		night: nightLabel(asShowDate(show.event.startsAt)),
+		place: [name, [venue, location.city].filter(Boolean).join(', ')].filter(Boolean).join(' · ')
+	};
+}
+
+/** What the card of a DJ who hasn't claimed their page shows: their name, and where to find them. */
+export const unclaimedDjCard = ({ name, links }: Pick<UnclaimedDjView, 'name' | 'links'>): PerformerCardProps => ({
+	name,
+	kind: 'DJ · Not on Local Network yet',
+	city: '',
+	tags: [...new Set(links.map((link) => labelFor(LINK_KINDS, link.kind)))],
+	avatar: null
 });

@@ -382,26 +382,19 @@ fn prop_recorded_edits_and_backups_print_what_their_json_says(tc: TestCase) {
     let v = fx.json(&["undo", "--list"]);
     let out = fx.ok(&["undo", "--list"]);
     let said = format!("{out}\n{v}");
-    let drives = v["drives"].as_array().unwrap();
-    assert_eq!(
-        out.starts_with("Nothing to undo on the mounted drives."),
-        drives.is_empty() && v["embeds"].as_array().unwrap().is_empty(),
-        "{said}"
-    );
-    for d in drives {
-        assert!(out.contains(&format!("{} (", d["drive"].as_str().unwrap())), "{said}");
-        let backups = d["backups"].as_array().unwrap();
-        if backups.is_empty() {
-            assert!(out.contains("  no backups"), "{said}");
-        }
-        for b in backups {
-            let id = b["id"].as_str().unwrap();
-            let line =
-                out.lines().find(|l| l.starts_with(&format!("  {id}  "))).unwrap_or_else(|| panic!("{id}: {said}"));
-            assert_eq!(line.ends_with("<- undo"), b["next"] == true, "{line:?}");
-            let journal = b["journal"].as_u64().unwrap();
-            assert_eq!(line.contains(&format!(", {journal} recorded edit(s)")), journal > 0, "{line:?}");
-        }
+    let changes = v["changes"].as_array().unwrap();
+    assert_eq!(out.starts_with("Nothing to undo on the mounted drives."), changes.is_empty(), "{said}");
+    // One line each, newest first, as the JSON lists them.
+    let ids: Vec<&str> = changes.iter().map(|c| c["id"].as_str().unwrap()).collect();
+    let printed: Vec<&str> = out.lines().filter_map(|l| l.split("  ").next()).filter(|id| ids.contains(id)).collect();
+    assert_eq!(printed, ids, "{said}");
+    for c in changes.iter().filter(|c| c["kind"] == "drive") {
+        let id = c["id"].as_str().unwrap();
+        let line = out.lines().find(|l| l.starts_with(&format!("{id}  "))).unwrap_or_else(|| panic!("{id}: {said}"));
+        assert!(line.contains(&format!("{}: ", c["drive"].as_str().unwrap())), "{line:?}");
+        assert_eq!(line.ends_with("<- undo"), c["next"] == true, "{line:?}");
+        let journal = c["journal"].as_u64().unwrap();
+        assert_eq!(line.contains(&format!(", {journal} recorded edit(s)")), journal > 0, "{line:?}");
     }
 
     let clear = ["edits", "clear", drive, "--dry-run"];

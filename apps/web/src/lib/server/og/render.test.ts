@@ -2,10 +2,10 @@ import { imageSize } from 'image-size';
 import sharp from 'sharp';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ArtistCard from '#lib/og/cards/ArtistCard.svelte';
-import { fitPng, MAX_CARD_BYTES, renderCard } from './render';
+import { fitPng, renderCard } from './render';
 
-/** A PNG of random pixels, which no palette shrinks much: at a card's size, the worst a photo behind it could be. */
-const noise = async (width = 1200, height = 630) =>
+/** A PNG of random pixels, which no palette shrinks much: the worst a photo behind a card could be. */
+const noise = async (width: number, height: number) =>
 	new Uint8Array(
 		await sharp({
 			create: {
@@ -25,7 +25,7 @@ describe('drawing a card', () => {
 		vi.unstubAllGlobals();
 	});
 
-	it('asks nothing of the network, leaving out characters its fonts lack', async () => {
+	it('asks nothing of the network, even for the emoji and the CJK it draws', async () => {
 		vi.stubGlobal('fetch', async (url: string) => {
 			throw new Error(`a card fetched ${url}`);
 		});
@@ -33,9 +33,37 @@ describe('drawing a card', () => {
 		const artist = { name: 'Ferrule', djCount: 2, tracks: [] };
 		const png = await renderCard(ArtistCard, { ...artist, name: 'Ferrule 🌊 夜 ❤️' });
 
-		expect(imageSize(png)).toMatchObject({ type: 'png', width: 1200, height: 630 });
-		// Drawn as if the emoji and the 夜 weren't there, rather than as empty boxes.
-		expect(png).toEqual(await renderCard(ArtistCard, artist));
+		// Twice the size it's laid out at, for screens with two or more pixels a point.
+		expect(imageSize(png)).toMatchObject({ type: 'png', width: 2400, height: 1260 });
+		expect(png).not.toEqual(await renderCard(ArtistCard, artist));
+	});
+
+	// Two characters of a script drawn as empty boxes would come out the same.
+	it.each([
+		['Latin Extended', 'ł', 'ő'],
+		['Vietnamese', 'ệ', 'ẫ'],
+		['Cyrillic', 'Ж', 'Щ'],
+		['Greek', 'α', 'β'],
+		['kana', 'ネ', 'オ'],
+		['Han', '夜', '朝'],
+		['simplified Han, which Japanese lacks', '们', '这'],
+		['Hangul', '네', '온'],
+		['emoji', '🌊', '🔥']
+	])('draws %s', async (_script, one, other) => {
+		const artist = { djCount: 2, tracks: [] };
+
+		expect(await renderCard(ArtistCard, { ...artist, name: `Ferrule ${one}` })).not.toEqual(
+			await renderCard(ArtistCard, { ...artist, name: `Ferrule ${other}` })
+		);
+	});
+
+	it('leaves out what it has no font or picture for, rather than drawing empty boxes', async () => {
+		const artist = { djCount: 2, tracks: [] };
+		const plain = await renderCard(ArtistCard, { ...artist, name: 'Ferrule' });
+
+		// Arabic, which Satori would set left to right (LOC-1549), and a flag, which Noto's set has no picture of.
+		expect(await renderCard(ArtistCard, { ...artist, name: 'Ferrule نيون' })).toEqual(plain);
+		expect(await renderCard(ArtistCard, { ...artist, name: 'Ferrule 🇺🇸' })).toEqual(plain);
 	});
 
 	it("draws a card's text, which reaches resvg as paths since resvg here has no fonts of its own", async () => {
@@ -55,14 +83,27 @@ describe('drawing a card', () => {
 		expect(await again.renderCard(card.default, artist)).toEqual(first);
 	});
 
-	it('re-encodes a card over the limit with fewer colours until it fits', async () => {
-		const png = await noise();
+	it('halves a card over the limit, keeping every color, before it takes any away', async () => {
+		// A hundredth of a card's pixels against a hundredth of the limit: at full size the 256-color encode alone took
+		// 0.7 s, and over 5 s under load.
+		const png = await noise(120, 64);
+		const halved = await sharp(png).resize(60).png().toBuffer();
 
-		expect(png.byteLength).toBeGreaterThan(MAX_CARD_BYTES);
-		const fitted = await fitPng(png);
+		expect(await fitPng(png, png.byteLength)).toBe(png);
+		const fitted = await fitPng(png, halved.byteLength);
 
-		expect(fitted.byteLength).toBeLessThanOrEqual(MAX_CARD_BYTES);
-		expect(imageSize(fitted)).toMatchObject({ type: 'png', width: 1200, height: 630 });
+		expect(imageSize(fitted)).toMatchObject({ type: 'png', width: 60, height: 32 });
+		expect((await sharp(fitted).metadata()).isPalette).toBe(false);
+	});
+
+	it('takes colors away from a halved card still over the limit until it fits', async () => {
+		const png = await noise(120, 64);
+		const max = (await sharp(png).resize(60).png().toBuffer()).byteLength - 1;
+		const fitted = await fitPng(png, max);
+
+		expect(fitted.byteLength).toBeLessThanOrEqual(max);
+		expect(imageSize(fitted)).toMatchObject({ type: 'png', width: 60, height: 32 });
+		expect((await sharp(fitted).metadata()).isPalette).toBe(true);
 	});
 
 	it('fails rather than send a card no palette brings under the limit', async () => {

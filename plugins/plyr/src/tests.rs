@@ -24,7 +24,7 @@ const TRACK_CID: &str = "bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr
 
 /// The account type the plugin asks for, as the plyr.fm account plugin provides it.
 fn account_type() -> AccountType {
-    let manifest = Manifest::parse(include_str!("../../accounts/plyr-account/locallibrary-plugin.toml"));
+    let manifest = Manifest::parse(include_str!("../../accounts/plyr-account/locallibrary-plugin.json"));
     let [account_type] = &manifest.unwrap().contributes.account_types[..] else { panic!("one account type") };
     account_type.clone()
 }
@@ -341,7 +341,7 @@ fn kind(e: &RpcError) -> (&str, &str) {
 #[test]
 fn the_manifest_is_a_built_in_set_destination_on_plyr() {
     let manifest = Manifest::parse(MANIFEST).unwrap();
-    manifest.validate(true).unwrap();
+    manifest.validate().unwrap();
     assert_eq!(manifest.capabilities, [Capability::Net("api.plyr.fm".into())]);
     let [destination] = &manifest.contributes.destinations[..] else { panic!("{manifest:?}") };
     assert_eq!((manifest.id.as_str(), destination.name.as_str()), ("plyr", "track"));

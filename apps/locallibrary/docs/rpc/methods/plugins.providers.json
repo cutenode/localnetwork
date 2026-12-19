@@ -1,0 +1,12 @@
+{
+  "name": "plugins.providers",
+  "kind": "read",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/NoParams"
+  },
+  "result": {
+    "$ref": "#/$defs/Providers"
+  }
+}

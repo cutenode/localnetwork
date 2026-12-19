@@ -6,16 +6,14 @@ use serde_json::{Value, json};
 use super::echo;
 use crate::support::{Env, Rpc};
 
-/// The echo manifest these tests register, granted every event, listening for `on`, and with a
+/// The echo manifest these tests register, asking for every event, listening for `on`, and with a
 /// service, `beat`.
 fn listening(on: &[&str]) -> String {
-    let granted = echo().replace(
-        r#"capabilities = ["library:read", "library:plan""#,
-        r#"capabilities = ["library:read", "library:plan", "events:drives", "events:jobs", "events:plans""#,
-    );
-    let on: Vec<String> = on.iter().map(|e| format!("{e:?}")).collect();
-    let service = "[[contributes.services]]\nname = \"beat\"\ntitle = \"The beat\"\n";
-    format!("{granted}\n[[contributes.events]]\non = [{}]\n\n{service}", on.join(", "))
+    let asking = crate::manifests::asking_also(&echo(), &["events:drives", "events:jobs", "events:plans"]);
+    crate::manifests::edited(&asking, |m| {
+        m["contributes"]["events"] = serde_json::json!([{ "on": on }]);
+        m["contributes"]["services"] = serde_json::json!([{ "name": "beat", "title": "The beat" }]);
+    })
 }
 
 /// The payload of each `event` the plugin logged (`echo: event <name> <drive> <payload>`) of
@@ -100,8 +98,12 @@ fn the_sidecar_runs_services_and_sends_what_plugins_say() {
     assert_eq!(heard["operation"], json!({ "name": "playlist", "params": { "name": "job.finished" } }));
 }
 
-/// A service, `suggests`, suggesting each of the host's actions echo has contributions for.
-const SUGGESTS: &str = "\n[[contributes.services]]\nname = \"suggests\"\ntitle = \"Suggestions\"\n";
+/// `manifest` with a service, `suggests`, suggesting each of the host's actions echo has
+/// contributions for.
+fn suggesting(manifest: &str) -> String {
+    let service = serde_json::json!({ "name": "suggests", "title": "Suggestions" });
+    crate::manifests::adding(manifest, "/contributes/services", service)
+}
 
 /// The sidecar sends the host's actions a plugin suggests as its `plugin.notice` events'
 /// `action`, which a front end starts with the sidecar's own methods, filled in from it: what the
@@ -109,7 +111,7 @@ const SUGGESTS: &str = "\n[[contributes.services]]\nname = \"suggests\"\ntitle =
 #[test]
 fn the_sidecar_sends_the_actions_plugins_suggest() {
     let mut env = Env::new();
-    env.plugins(&[&(echo() + SUGGESTS)]);
+    env.plugins(&[&suggesting(&echo())]);
     env.demo("USB");
     let mut rpc = Rpc::start(env.command());
     rpc.call(1, "events.subscribe", json!({ "kinds": ["plugin"] }));
@@ -147,7 +149,7 @@ fn the_watch_agent_tells_plugins_and_keeps_their_suggestions() {
     use crate::support::play;
 
     let mut env = Env::new();
-    env.plugins(&[&(listening(&["drive.pulled"]) + SUGGESTS)]);
+    env.plugins(&[&suggesting(&listening(&["drive.pulled"]))]);
     let main = env.pulled("Main");
     // What the `suggests` service suggests its actions on.
     env.demo("USB");
@@ -179,6 +181,44 @@ fn the_watch_agent_tells_plugins_and_keeps_their_suggestions() {
     assert!(kept.iter().any(|k| k["message"] == "analyze USB" && k["action"] == analyze), "{kept:?}");
 }
 
+/// The `watch` agent watches rekordbox's library too while a plugin listens for it
+/// (`events:collection`), and tells the plugin when it's written.
+#[cfg(unix)]
+#[test]
+fn the_watch_agent_tells_plugins_when_the_collection_changes() {
+    use std::io::{BufRead, BufReader};
+    use std::process::Stdio;
+    use std::time::{Duration, Instant};
+
+    let mut env = Env::new();
+    let asking = crate::manifests::asking_also(&echo(), &["events:collection"]);
+    env.plugins(&[&crate::manifests::edited(&asking, |m| {
+        m["contributes"]["events"] = json!([{ "on": ["collection.changed"] }]);
+    })]);
+    let master_db = env.outside("master.db");
+    let mut watch = env.command();
+    watch.env("LOCALLIBRARY_MASTERDB", &master_db).args(["watch", "--settle", "0"]);
+    let mut child = watch.stdout(Stdio::null()).stderr(Stdio::piped()).spawn().unwrap();
+    let (tx, lines) = std::sync::mpsc::channel();
+    let stderr = child.stderr.take().unwrap();
+    std::thread::spawn(move || BufReader::new(stderr).lines().for_each(|l| drop(tx.send(l.unwrap()))));
+    // Written until it's heard: what's there when the agent starts is what it compares with.
+    let start = Instant::now();
+    let mut said = Vec::new();
+    let heard = loop {
+        std::fs::write(&master_db, format!("{:?}", start.elapsed())).unwrap();
+        match lines.recv_timeout(Duration::from_millis(500)) {
+            Ok(l) if l.starts_with("echo: event collection.changed ") => break true,
+            Ok(l) => said.push(l),
+            Err(_) if start.elapsed() > Duration::from_secs(60) => break false,
+            Err(_) => {}
+        }
+    };
+    let _ = child.kill();
+    let _ = child.wait();
+    assert!(heard, "watch said {said:?}");
+}
+
 /// The `watch` agent, printing for people or as JSON, with the `suggests` service on or off: it
 /// says what each service tells the user, as a line each, saying which ones the player offers
 /// to review (as JSON, those with an action), and keeps those suggestions in the store, only
@@ -193,7 +233,7 @@ fn prop_the_watch_agent_says_what_services_tell_the_user(tc: hegel::TestCase) {
     use hegel::generators as gs;
 
     let mut env = Env::new();
-    env.plugins(&[&(listening(&["drive.pulled"]) + SUGGESTS)]);
+    env.plugins(&[&suggesting(&listening(&["drive.pulled"]))]);
     env.pulled("Main");
     env.demo("USB");
     // Mostly printed for people with suggestions on, the case that says the most.

@@ -1,5 +1,6 @@
 //! Restoring one playlist or folder from a stored snapshot or a drive backup.
 
+mod back;
 mod refusals;
 
 use crate::common;
@@ -37,12 +38,7 @@ fn ids(sel: &[u32]) -> TrackSelector {
 }
 
 fn request(root: &Path, playlist: &str) -> PlaylistRestoreRequest {
-    PlaylistRestoreRequest {
-        drive: root.display().to_string(),
-        playlist: playlist.into(),
-        snapshot: None,
-        backup: None,
-    }
+    PlaylistRestoreRequest { drive: root.display().to_string(), playlist: playlist.into(), from: None }
 }
 
 /// Both databases with a Shows folder: Warmup, Friday (with a repeat) and Closing.
@@ -149,9 +145,9 @@ fn a_deleted_playlist_comes_back_from_the_newest_snapshot_that_has_it() {
     // Restoring what's already there changes nothing; a given snapshot is used as given.
     api::playlist_restore_apply(Some(&store), &request(&root, "Shows/Friday"), &ctx).unwrap();
     let mut req = request(&root, "Shows/Friday");
-    req.snapshot = Some(pulled.short_id.clone());
+    req.from = Some(pulled.short_id.clone());
     assert!(api::playlist_restore_plan(Some(&store), &req, &ctx).unwrap().noop);
-    req.snapshot = Some(newer.short_id.clone());
+    req.from = Some(newer.short_id.clone());
     assert!(matches!(api::playlist_restore_plan(Some(&store), &req, &ctx), Err(Error::NotFound(_))));
 }
 
@@ -182,7 +178,7 @@ fn a_folder_comes_back_from_a_backup() {
     // No store: a backup has to be named.
     assert!(api::playlist_restore_plan(None, &request(&root, "Shows"), &ctx).is_err());
     let mut req = request(&root, "Shows");
-    req.backup = Some(deleted.id.clone());
+    req.from = Some(deleted.id.clone());
     let preview = api::playlist_restore_plan(None, &req, &ctx).unwrap();
     assert!(matches!(&preview.source, RestoreSource::Backup { backup } if backup.id == deleted.id));
     assert!(preview.folder);
@@ -220,8 +216,9 @@ fn undo_shows_the_files_and_the_journal_entries_it_takes_back() {
     };
     api::cues_apply(&edit, &Ctx::silent()).unwrap();
     let list = api::undo_list(None, &api::UndoListRequest { drive: Some(root.display().to_string()) }).unwrap();
-    assert_eq!(list.drives[0].backups.len(), 1);
-    assert_eq!(list.drives[0].backups[0].journal, 1);
+    let kept = kept(&list);
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].2, 1);
 
     let undo = api::UndoRequest { drive: Some(root.display().to_string()), ..Default::default() };
     let plan = api::undo_plan(&undo).unwrap();
@@ -290,7 +287,7 @@ fn undo_steps_back_one_change_at_a_time() {
     apply(&root, &[Edit::CreatePlaylist { path: "First".into(), folder: false }]);
     apply(&root, &[Edit::CreatePlaylist { path: "Second".into(), folder: false }]);
     let list = api::undo_list(None, &api::UndoListRequest { drive: Some(root.display().to_string()) }).unwrap();
-    let next: Vec<bool> = list.drives[0].backups.iter().map(|b| b.next).collect();
+    let next: Vec<bool> = kept(&list).iter().map(|c| c.1).collect();
     assert_eq!(next, [true, false]);
 
     api::undo_apply(&undo_request(&root), &Ctx::silent()).unwrap();
@@ -302,8 +299,18 @@ fn undo_steps_back_one_change_at_a_time() {
     assert!(edit::journal::list(&Device::open(&root).unwrap()).unwrap().is_empty());
 }
 
-/// Without a drive named, only the mounted drives with backups are listed, the one `undo`
-/// takes marked; named, a drive is listed even with none.
+/// Each drive change an undo list holds: its drive, whether it's the one `undo` takes, and the
+/// recorded edits putting it back takes off the journal.
+fn kept(list: &api::UndoList) -> Vec<(String, bool, usize)> {
+    let drive = |c: &api::KeptChange| match c {
+        api::KeptChange::Drive { drive, next, journal, .. } => Some((drive.clone(), *next, *journal)),
+        api::KeptChange::Art(_) => None,
+    };
+    list.changes.iter().filter_map(drive).collect()
+}
+
+/// Only the mounted drives' changes are listed, newest first, the one `undo` takes marked; named,
+/// a drive with none lists nothing.
 #[test]
 fn what_can_be_undone_is_listed_for_the_drives_that_have_something() {
     let dir = tempfile::tempdir().unwrap();
@@ -314,14 +321,14 @@ fn what_can_be_undone_is_listed_for_the_drives_that_have_something() {
     apply(&main, &[Edit::CreatePlaylist { path: "Saturday".into(), folder: false }]);
 
     let all = api::undo_list(None, &api::UndoListRequest::default()).unwrap();
-    assert_eq!(all.drives.iter().map(|d| d.drive.as_str()).collect::<Vec<_>>(), ["Main"]);
-    let next: Vec<bool> = all.drives[0].backups.iter().map(|b| b.next).collect();
+    let all = kept(&all);
+    assert!(all.iter().all(|c| c.0 == "Main"), "{all:?}");
+    let next: Vec<bool> = all.iter().map(|c| c.1).collect();
     assert_eq!(next, [true, false], "newest first, and that's the one undo takes");
-    let journal: Vec<usize> = all.drives[0].backups.iter().map(|b| b.journal).collect();
+    let journal: Vec<usize> = all.iter().map(|c| c.2).collect();
     assert_eq!(journal, [1, 2], "putting back the older one takes both edits off the journal");
     let named = api::undo_list(None, &api::UndoListRequest { drive: Some(other.display().to_string()) }).unwrap();
-    assert_eq!(named.drives.len(), 1);
-    assert!(named.drives[0].backups.is_empty());
+    assert!(named.changes.is_empty());
 }
 
 #[test]

@@ -7,6 +7,7 @@ import type { BlobRef } from '@atproto/lex-data';
 import type { BookingRole } from './bookings.page-only.ts';
 import type { Capability, SpaceKind } from './capabilities.ts';
 import type { localnetwork } from './lexicons/computer.ts';
+import type { ADDRESS } from './places.ts';
 
 export type BlobRefJson = { $type: 'blob'; ref: { $link: string }; mimeType: string; size: number };
 
@@ -42,6 +43,24 @@ type FitValue<Read, Lexicon> = Read extends undefined
  */
 export type LexiconRead<Read extends Fit<Read, Lexicon>, Lexicon> = Read;
 
+/** A `community.lexicon.location.address` (ADDRESS in #lib/nsid.ts): only the country is required. */
+export type Address = {
+	$type: typeof ADDRESS;
+	country: string;
+	locality?: string;
+	region?: string;
+	street?: string;
+	postalCode?: string;
+	name?: string;
+};
+
+/**
+ * Where a record says it is: an open union whose one member this app knows is an address (addressOf in
+ * #lib/places.ts). Another app may write another kind, which this app doesn't show.
+ */
+export type RecordLocation = Address | { $type: string };
+
+/** A city as views show it, with its coordinates when they're known: a show's calendar event, a venue's city. */
 export type Location = {
 	city: string;
 	region?: string;
@@ -148,7 +167,7 @@ export type BasicsSection = {
 	avatar?: BlobRefJson;
 	bio?: string;
 	pronouns?: string;
-	location?: Location;
+	location?: RecordLocation;
 	links?: ProfileLink[];
 };
 
@@ -156,7 +175,7 @@ export type BasicsSection = {
 export type PerformerSection = Partial<PerformerFields>;
 
 /** Where a promoter books (`#promoter`). */
-export type PromoterSection = { cities?: Location[] };
+export type PromoterSection = { cities?: RecordLocation[] };
 
 /** A person's profile (`computer.localnetwork.profile`). A section is on when it's present, even empty. */
 export type ProfileRecord = LexiconRead<
@@ -246,6 +265,9 @@ export type EventRecord = {
 	updatedAt: string;
 };
 
+/** A venue's confirmation of an event (`computer.localnetwork.venue.approval`), as the root wrote it into its space. */
+export type VenueApprovalRecord = { event: string; approvedBy: string; createdAt: string };
+
 /** How a venue takes events that name it (`computer.localnetwork.venue#approval`'s knownValues). */
 export type VenueApproval = 'open' | 'approval';
 
@@ -255,8 +277,7 @@ export type VenueSources = { name?: string; address?: string; geo?: string };
 /** A real place events happen (`computer.localnetwork.venue`), as the root wrote it into the venue's space. */
 export type VenueRecord = {
 	name: string;
-	/** `community.lexicon.location.address`: only the country is required. */
-	address: { country: string; locality?: string; region?: string; street?: string; postalCode?: string; name?: string };
+	address: Omit<Address, '$type'>;
 	/** `community.lexicon.location.geo`, its coordinates as decimal strings. */
 	geo?: { latitude: string; longitude: string; name?: string };
 	/** `community.lexicon.location.fsq`. */
@@ -346,7 +367,7 @@ export type FeeFormRow = Record<'label' | 'tier', string>;
 
 /**
  * The profile form's fields by input name, for filling the form back in: a saved profile from `profileFormValues`, or
- * the submitted text from `formValues`, so number fields can be either.
+ * the text a refused save echoes, so number fields can be either.
  */
 export type ProfileFormValues = {
 	name?: string;
@@ -399,32 +420,43 @@ export type CityFormRow = { city: string; region: string; country: string };
 export type AccountView = { did: string; handle: string | null };
 
 /**
- * A show (`computer.localnetwork.show`): a copy of the calendar event a DJ announced, tied to the performer. Its times
- * carry the venue's UTC offset, so their first 16 characters read as the venue's clock.
+ * A show (`computer.localnetwork.show`): ties the calendar event a DJ announced, under the same record key, to the
+ * performer. Everything else about the show is read from that event.
  */
 export type ShowRecord = LexiconRead<
 	{
 		performer: string;
 		event: StrongRef;
-		name: string;
-		startsAt: string;
-		endsAt?: string;
-		venue?: string;
-		location: Location;
-		status?: string;
-		tickets?: string;
 		createdAt: string;
 	},
 	localnetwork.show.Main
 >;
 
-/** A show as pages list it, with its performer. `did` and `rkey` are the repo that announced it and its key. */
+/**
+ * What listings read from a show's calendar event. Its times carry the venue's UTC offset, so their first 16 characters
+ * read as the venue's clock, and its ticket link is a web link.
+ */
+export type ShowEvent = {
+	name: string;
+	startsAt: string;
+	endsAt?: string;
+	venue?: string;
+	location: Location;
+	status?: string;
+	tickets?: string;
+};
+
+/**
+ * A show as pages list it, with its calendar event and its performer. `did` and `rkey` are the repo that announced it
+ * and its key.
+ */
 export type ShowView = {
 	uri: string;
 	cid: string;
 	did: string;
 	rkey: string;
 	record: ShowRecord;
+	event: ShowEvent;
 	performer: PerformerLink;
 	distanceKm?: number;
 };
@@ -491,10 +523,21 @@ export type HeldRecordView = {
 	createdAt: string;
 };
 
+/**
+ * A browser the viewer is signed in on, as their data page lists it. `browser` is null when its User-Agent named none,
+ * and `current` marks the one asking.
+ */
+export type WebSessionView = {
+	browser: string | null;
+	signedInAt: string;
+	expiresAt: string;
+	current: boolean;
+};
+
 export type StaffRole = 'admin' | 'moderator';
 
 /** What a moderator can be given on top of their role: changing flags, and managing the groups flags target. */
-export type StaffGrant = 'flags' | 'flagGroups';
+export type StaffPermission = 'flags' | 'flagGroups';
 
 /** Every feature flag, on or off for whoever is looking. */
 export type Flags = Record<FlagKey, boolean>;
@@ -542,7 +585,7 @@ export type StaffMember = {
 	did: string;
 	handle: string | null;
 	role: StaffRole;
-	grants: StaffGrant[];
+	permissions: StaffPermission[];
 	grantedBy: string | null;
 	note: string | null;
 	createdAt: string | null;
@@ -584,7 +627,7 @@ export type ShowDetails = {
 	title: string;
 	date?: string;
 	venue?: string;
-	location?: Location;
+	location?: RecordLocation;
 	capacity?: number;
 	budget?: { amount: number; currency: string };
 	budgetTier?: string;

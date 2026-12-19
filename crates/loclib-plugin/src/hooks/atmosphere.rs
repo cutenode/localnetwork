@@ -1,5 +1,5 @@
 //! Feature `atmosphere`: writing a record in the Atmosphere account signed in to the host, of a
-//! record type (a collection, by NSID) the plugin's `atmosphere:write:<nsid>` capabilities grant.
+//! record type (a collection, by NSID) the plugin's `atmosphere:write:<nsid>` capabilities allow.
 //! The host checks the record against its Lexicon (its own for the record types it knows, else
 //! the one the manifest ships in `lexicons`), shows it to the user and writes it only once they
 //! confirm, with the session's scopes. The plugin never sees the session. Uploading files to the
@@ -16,8 +16,8 @@ use crate::{Capability, Feature, Manifest, ManifestError};
 /// Plugin to host (feature `atmosphere`): [`PutRecord`] -> [`crate::StrongRef`].
 pub const ATMOSPHERE_PUT_RECORD: &str = "atmosphere/put_record";
 
-/// Local Network's authority: its record types are locallibrary's own, which only plugins it
-/// ships may write.
+/// Local Network's authority: its record types are locallibrary's own, whose Lexicons it has, so
+/// a plugin writing one needn't carry them.
 const LOCAL_NETWORK: &str = "computer.localnetwork.";
 
 /// The AT Protocol's own record types (a published Lexicon, `com.atproto.lexicon.schema`), which
@@ -38,7 +38,7 @@ fn writes(m: &Manifest) -> bool {
 /// signed in to the host. With `rkey`, at that record key: replacing the version whose CID is
 /// `swap`, or without one creating it (it fails when there's a record there). Without `rkey`,
 /// under a key the account's server picks. The host answers the record's at:// URI and CID once
-/// the user confirms; it fails with kind `denied` for a collection the manifest doesn't grant,
+/// the user confirms; it fails with kind `denied` for a collection the manifest doesn't allow,
 /// `invalid` for a record that doesn't fit its Lexicon (the message says where) or a write that
 /// can't be confirmed here, `cancelled` when the user declines, `conflict` when `swap` isn't the
 /// version there, and `account` when nobody's signed in or the session may not write the
@@ -79,17 +79,17 @@ pub fn is_nsid(s: &str) -> bool {
         && name.chars().all(|c| c.is_ascii_alphanumeric())
 }
 
-/// `atmosphere:write:` and `lexicons`: no plugin writes the AT Protocol's own record types, only
-/// plugins locallibrary ships write Local Network's (with locallibrary's Lexicons), and any other
-/// has its Lexicon in `lexicons`, a record type. Each Lexicon there is a Lexicon document (`lexicon
-/// = 1`, an NSID for its `id`, `defs`), each id once.
-pub(crate) fn validate(m: &Manifest, built_in: bool) -> Result<(), ManifestError> {
+/// `atmosphere:write:` and `lexicons`: no plugin writes the AT Protocol's own record types, Local
+/// Network's are checked with locallibrary's Lexicons, and any other has its Lexicon in `lexicons`,
+/// a record type. Each Lexicon there is a Lexicon document (`lexicon: 1`, an NSID for its `id`,
+/// `defs`), each id once.
+pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
     let mut ids = FxHashSet::default();
     for (i, doc) in m.lexicons.iter().enumerate() {
         let at = format!("lexicons[{i}]");
         let id = doc["id"].as_str().unwrap_or_default();
         if doc["lexicon"] != 1 || !doc["defs"].is_object() {
-            return Err(invalid(at, "isn't a Lexicon document: lexicon = 1, an id and defs"));
+            return Err(invalid(at, "isn't a Lexicon document: \"lexicon\": 1, an id and defs"));
         }
         if !is_nsid(id) {
             return Err(invalid(format!("{at}.id"), format!("{id:?} isn't an NSID, like \"fm.plyr.track\"")));
@@ -105,9 +105,6 @@ pub(crate) fn validate(m: &Manifest, built_in: bool) -> Result<(), ManifestError
             return Err(invalid(at, "the AT Protocol's own records aren't a plugin's to write"));
         }
         if nsid.starts_with(LOCAL_NETWORK) {
-            if !built_in {
-                return Err(invalid(at, "only plugins locallibrary ships write Local Network's records"));
-            }
             continue;
         }
         if m.lexicon(nsid).is_none_or(|doc| doc["defs"]["main"]["type"] != "record") {

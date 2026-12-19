@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import { expect } from 'storybook/test';
 	import type { PageMeta } from '#lib/meta.ts';
 	import { PAGE_META } from '#lib/testing/page-meta.ts';

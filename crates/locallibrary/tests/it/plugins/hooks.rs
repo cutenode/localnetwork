@@ -55,7 +55,7 @@ fn an_operations_edits_need_their_capabilities() {
     let unbacked = json!({ "op": "delete_unbacked", "tracks": { "ids": [1] } });
     assert_eq!(
         given(unbacked).unwrap_err(),
-        "the Echo plugin failed: its edit 0 needs the library:delete-unbacked capability, which it doesn't have"
+        "the Echo plugin failed: its edit 0 needs the library:delete-without-undo-copy capability, which it doesn't have"
     );
     let e = given(json!({ "op": "explode" })).unwrap_err();
     assert!(e.starts_with("the Echo plugin failed: its edit 0 isn't one: "), "{e}");
@@ -67,8 +67,8 @@ fn an_operations_edits_need_their_capabilities() {
         "the Echo plugin failed: playlist removes from the library, which needs the library:delete capability"
     );
 
-    // Granted, the plan is destructive, as its edits are.
-    let f = Fixture::new(|dir| vec![spec(dir, &granting(&["library:delete"]), &[])], Options::default());
+    // Allowed, the plan is destructive, as its edits are.
+    let f = Fixture::new(|dir| vec![spec(dir, &with_capabilities(&["library:delete"]), &[])], Options::default());
     f.plan(json!({ "name": "Doomed" })).unwrap().apply(None, &Ctx::silent()).unwrap();
     let planned = f.plan(json!({ "name": "x", "edits": [delete] })).unwrap();
     assert!(planned.destructive());
@@ -279,11 +279,9 @@ fn an_analyzers_fields_must_be_of_their_types() {
 /// The echo plugin, with an analyzer (`order`) declaring `b` before `a`, which the test plugin
 /// answers the other way round.
 fn ordered() -> Fixture {
-    let manifest = ECHO.replace(
-        "fields = { bytes = \"integer\" }\n",
-        "fields = { bytes = \"integer\" }\n\n[[contributes.analyzers]]\nname = \"order\"\ntitle = \"Order\"\n\
-         version = \"7\"\nfields = { b = \"integer\", a = \"integer\" }\n",
-    );
+    let order =
+        json!({ "name": "order", "title": "Order", "version": "7", "fields": { "b": "integer", "a": "integer" } });
+    let manifest = text(&crate::manifests::push(echo(), "/contributes/analyzers", order));
     Fixture::new(|dir| vec![spec(dir, &manifest, &[])], Options::default())
 }
 
@@ -509,7 +507,7 @@ enum Planning {
 
 /// For any way a plugin's operation can't be planned (one it doesn't have, params it doesn't take,
 /// no drive, a question it can't ask or asks again, a file it read that isn't named by an absolute
-/// path, an edit its capabilities don't grant or whose file isn't in its scratch folder, and a
+/// path, an edit its capabilities don't allow or whose file isn't in its scratch folder, and a
 /// drive no edit is planned on), it fails, saying why; asked of a caller that can't answer, its
 /// question is refused, naming its params. Its parts of a view, sent as any request's may be,
 /// change nothing.
@@ -552,8 +550,8 @@ fn prop_an_operation_that_cant_be_planned_fails_saying_why_case(tc: &hegel::Test
         | Planning::ImageGiven
         | Planning::WaveGiven
         | Planning::Image
-        | Planning::Wave => granting(&["artwork:plan", "analysis:plan"]),
-        Planning::AsksAgain | Planning::Asks | Planning::AsksUnable => ECHO.replace(", required = [\"name\"] }", " }"),
+        | Planning::Wave => with_capabilities(&["artwork:plan", "analysis:plan"]),
+        Planning::AsksAgain | Planning::Asks | Planning::AsksUnable => crate::manifests::echo_name_optional(),
         _ => ECHO.to_string(),
     };
     let mut args = vec!["--partials"];

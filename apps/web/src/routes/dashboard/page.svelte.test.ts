@@ -6,6 +6,7 @@ import type { OnboardingData } from '#lib/onboarding/checklist.ts';
 import type { Viewer } from '#lib/types.ts';
 import Page from './+page.svelte';
 import type { PageProps } from './$types';
+import { ADDRESS } from '#lib/places.ts';
 
 const viewer = (spacesCapable = true): Viewer => ({
 	did: 'did:plc:neon',
@@ -224,9 +225,7 @@ it('leads a first visit with the checklist, making the profile right there', asy
 	await expect.element(page.getByText("This goes away when you're done.")).toBeInTheDocument();
 	await expect.element(page.getByText('0 of 6 done')).toBeInTheDocument();
 	await expect.element(page.getByLabelText('Name')).toHaveValue('Pat');
-	await expect
-		.element(page.getByRole('link', { name: 'Make your profile' }))
-		.toHaveAttribute('href', '/dashboard/profile');
+	await expect.element(page.getByRole('link', { name: 'Make your profile' })).toHaveAttribute('href', '/@me?edit');
 	expect(steps()).toEqual([
 		'  Make your profile',
 		'  Add a picture',
@@ -249,7 +248,7 @@ it('ticks off what a half-done profile has, and puts the checklist ahead of what
 		}
 	});
 
-	await expect.element(page.getByText('3 of 7 done')).toBeInTheDocument();
+	await expect.element(page.getByText('3 of 8 done')).toBeInTheDocument();
 	expect(steps()).toEqual([
 		'x Make your profile',
 		'  Add a picture',
@@ -257,12 +256,13 @@ it('ticks off what a half-done profile has, and puts the checklist ahead of what
 		'  Add a bio and links',
 		'x Say if you DJ or put on shows',
 		'  Ask to be listed in Find DJs',
+		'  Take booking inquiries',
 		'x Follow a DJ'
 	]);
 	await expect.element(page.getByLabelText('Name')).not.toBeInTheDocument();
 	await expect
 		.element(page.getByRole('link', { name: 'Ask to be listed in Find DJs' }))
-		.toHaveAttribute('href', '/dashboard/profile#listing');
+		.toHaveAttribute('href', '/@me?edit#menu');
 
 	const [first, second] = [
 		page.getByRole('region', { name: 'Your checklist' }).element(),
@@ -278,7 +278,7 @@ it('drops the checklist once every step is done', async () => {
 			name: 'Pat',
 			bio: 'Parties since 2019.',
 			links: [{ kind: 'website', url: 'https://pat.test' }],
-			location: { city: 'Berlin', country: 'DE' },
+			location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' },
 			avatar: { $type: 'blob' as const, ref: { $link: 'bafy' }, mimeType: 'image/png', size: 1 }
 		},
 		promoter: {},
@@ -297,7 +297,7 @@ it('gives someone with nothing yet a next step', async () => {
 
 	await expect.element(page.getByText('Nothing here yet')).toBeInTheDocument();
 	await expect.element(page.getByRole('link', { name: 'Find DJs' })).toHaveAttribute('href', '/djs');
-	await expect.element(page.getByRole('link', { name: 'Your profile' })).toHaveAttribute('href', '/dashboard/profile');
+	await expect.element(page.getByRole('link', { name: 'Your profile' })).toHaveAttribute('href', '/@me');
 });
 
 it("says when the account's server can't keep private data", async () => {

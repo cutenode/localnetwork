@@ -1,10 +1,13 @@
 import { cdp, page, userEvent } from 'vitest/browser';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { applyColorScheme, COLOR_SCHEME_COOKIE, COLOR_SCHEMES, sweepIn, type ColorScheme } from '#lib/color-scheme.ts';
+import { loadFonts } from '#lib/testing/fonts.ts';
 import ModeSwitch from './ModeSwitch.svelte';
 // Where the blob sits and how the icons move is down to the site's classes, so the test draws with them.
 import '../../routes/layout.css';
+
+beforeEach(loadFonts);
 
 const labels = { auto: 'Match system', dark: 'Dark', light: 'Light', green: 'Green' };
 
@@ -136,5 +139,28 @@ describe('ModeSwitch', () => {
 
 		await expect.poll(sweeps).toHaveLength(1);
 		expect([...root.classList]).toEqual(['light']);
+	});
+
+	it('sweeps the page as one, parts a navigation moves on their own included, and is gone after', async () => {
+		root.classList.add('dark');
+		await render(ModeSwitch, { scheme: 'dark', label: 'Colors', labels, onpick: switchPage });
+		const main = document.body.appendChild(document.createElement('main'));
+		main.style.viewTransitionName = 'page';
+
+		try {
+			await userEvent.click(page.getByRole('radio', { name: 'Light' }));
+			await expect.poll(sweeps).toHaveLength(1);
+
+			const pageParts = document
+				.getAnimations()
+				.filter(({ effect }) => effect instanceof KeyframeEffect && effect.pseudoElement?.endsWith('(page)'));
+
+			expect(pageParts).toEqual([]);
+
+			for (const sweep of sweeps()) sweep.finish();
+			await expect.poll(() => root.hasAttribute('data-sweeping')).toBe(false);
+		} finally {
+			main.remove();
+		}
 	});
 });

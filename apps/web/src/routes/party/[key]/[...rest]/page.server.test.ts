@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { COLLECTION } from '#lib/nsid.ts';
 import { parseSpaceUri } from '#lib/server/atproto/spaces.ts';
 import { createTestServices, ROOT } from '#lib/server/testing/core.ts';
+import { BERLIN, BERLIN_POINT, givePoint } from '#lib/server/testing/performers.ts';
 import { callRoute, loadRoute, routeEvent } from '#lib/testing/route-event.ts';
 import type { Flags } from '#lib/types.ts';
 import { actions, load } from './+page.server.ts';
@@ -29,7 +30,7 @@ const app = () => ({ ...t, geocoder: { enabled: false }, config: { publicUrl: 'h
 
 const start = async (publish: boolean) => {
 	space = await t.parties.start(await t.viewer(HOST), {
-		basics: { name: 'Night Shift', bio: 'Techno on Thursdays.', location: { city: 'Berlin', country: 'DE' } },
+		basics: { name: 'Night Shift', bio: 'Techno on Thursdays.', location: BERLIN },
 		avatar: 'keep',
 		publish
 	});
@@ -71,6 +72,7 @@ afterEach(async () => {
 
 it('shows a published party to anyone, with its hosts and cohosts who show', async () => {
 	await start(true);
+	await givePoint(t, BERLIN);
 
 	const { headers, loadData } = routeEvent({
 		app: app(),
@@ -85,7 +87,7 @@ it('shows a published party to anyone, with its hosts and cohosts who show', asy
 		editing: false,
 		version: cid(),
 		status: 'unlisted',
-		party: { basics: expect.objectContaining({ name: 'Night Shift' }), avatarUrl: null },
+		party: { basics: expect.objectContaining({ name: 'Night Shift' }), avatarUrl: null, point: BERLIN_POINT },
 		events: [],
 		newEventHref: null,
 		people: [{ did: HOST, handle: null, role: 'host' }],
@@ -187,6 +189,16 @@ it('saves the page and goes back to its view, and publishes a draft', async () =
 		basics: { name: 'Night Shift Late' },
 		publishedAt: expect.any(String)
 	});
+});
+
+it("saves the page while its events can't be read, since its name is no event's key", async () => {
+	await start(true);
+	t.net.spacesDown.add(space);
+
+	await expect(
+		save(HOST, { name: 'Night Shift Late', bio: '', city: '', region: '', country: '' })
+	).rejects.toMatchObject({ status: 303 });
+	await expect(opened(HOST, `/party/${key}/night-shift-late`)).rejects.toMatchObject({ space, status: 503 });
 });
 
 it('hands back the latest values when someone saved first, and the field a save was refused for', async () => {

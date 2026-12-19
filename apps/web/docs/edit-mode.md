@@ -98,6 +98,7 @@ One bar for everyone who can change the page they're on, drawn by the server whe
 2. **People**: the first few, and Manage, which opens the people panel.
 3. **Inbox**: what's waiting about this page, linking to the inbox filtered to it.
 4. **Dashboard**: bookings, press kits and settings for this thing.
+5. **The page's own rows** (`menu`, drawn with the menu's `row`), like a profile's Find DJs. A link to the page's `#menu` opens the menu as it loads.
 
 ### Staff part
 
@@ -189,7 +190,7 @@ return { ...context, editing: await openEditor(locals, url, context, name), ... 
 
 `can` comes from the space's person record for acts, parties, venues and events (`capabilitiesIn` on the viewer's person record), and is everything the space offers for staff. The page draws Edit when `can` includes `page.edit`; on an event that's whoever holds the party's `events.manage`, since editing an event is running the party's events. `openEditor` says whether the page opens in edit mode (`?edit`, and `page.edit`) and logs staff opening it.
 
-The page's one action is `save`, through `savePage(event, form, save, latest)`: `save(version)` calls the page's service with the hidden `cid` the form opened on, `latest()` reads the page's current values and version for a conflict. A saved page redirects back to itself without `?edit`; a refused one returns an `EditRefusal` (the field, a sign-in, the conflict's latest values, or a `choice` the save needs, which the page asks as buttons that save again with the answer, so it works without scripts too; an event asks it when its times would move onto another clock). Services throw a stale write as a `UserError` with status 409.
+The page's one action is `save`, through `savePage(event, form, save, latest)`: `save(version)` calls the page's service with the hidden `cid` the form opened on, `latest()` reads the page's current values and version for a conflict. A saved page redirects back to itself without `?edit`, with `?saved=<note>` when `save` returns one (a profile says `promoting`), which `editUrl` drops again; a refused one returns an `EditRefusal` (the field, a sign-in, the conflict's latest values, or a `choice` the save needs, which the page asks as buttons that save again with the answer, so it works without scripts too; an event asks it when its times would move onto another clock). Services throw a stale write as a `UserError` with status 409.
 
 ## Order of pages
 

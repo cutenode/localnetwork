@@ -3,17 +3,17 @@
 
 use super::*;
 
-/// The echo manifest as these tests register it, granting `sets:read`, with an importer
+/// The echo manifest as these tests register it, asking for `sets:read`, with an importer
 /// answering a JSON file as it is (`given`), and a set's and a mix's format writing a tracklist.
 fn tracklists() -> String {
-    echo().replace("capabilities = [\"library:read\", \"library:plan\"]", "capabilities = [\"library:read\", \"library:plan\", \"sets:read\"]").replace(
-        "[[contributes.providers]]",
-        "[[contributes.importers]]\nformat = \"given\"\ntitle = \"Given\"\nextension = \"json\"\n\
-         provides = [\"fields\", \"cues\", \"tags\", \"sessions\"]\n\n\
-         [[contributes.exporters]]\nformat = \"sheet\"\ntitle = \"Set sheet\"\nextension = \"txt\"\nsource = \"set\"\n\n\
-         [[contributes.exporters]]\nformat = \"mixsheet\"\ntitle = \"Mix sheet\"\nextension = \"txt\"\nsource = \"mix\"\n\n\
-         [[contributes.providers]]",
-    )
+    crate::manifests::edited(&crate::manifests::asking_also(&echo(), &["sets:read"]), |m| {
+        let provides = json!(["fields", "cues", "tags", "sessions"]);
+        let given = json!({ "format": "given", "title": "Given", "extension": "json", "provides": provides });
+        m["contributes"]["importers"].as_array_mut().unwrap().push(given);
+        let exporters = m["contributes"]["exporters"].as_array_mut().unwrap();
+        exporters.push(json!({ "format": "sheet", "title": "Set sheet", "extension": "txt", "source": "set" }));
+        exporters.push(json!({ "format": "mixsheet", "title": "Mix sheet", "extension": "txt", "source": "mix" }));
+    })
 }
 
 fn tracklists_env() -> Env {
@@ -33,29 +33,31 @@ fn a_file_is_imported_as_an_edit() {
     let first = tracks["tracks"][0]["file_path"].as_str().unwrap().to_string();
     let list = env.outside("list.txt");
     std::fs::write(&list, format!("{first}\n/Contents/nowhere.mp3\n")).unwrap();
-    let planned = env.ok(&["import", path(&list), "USB", "--dry-run"]);
+    let planned = env.ok(&["library", "import", path(&list), "USB", "--dry-run"]);
     assert!(planned.contains("import 1 of 2 track(s) found on USB"), "{planned}");
     assert!(planned.contains("add My Tag Genre/Echo to 1 track(s)"), "{planned}");
     assert!(planned.contains("1 of the 2 track(s) left out: 1 aren't on the drive, 0 could be several"), "{planned}");
-    let applied = env.ok(&["--yes", "import", path(&list), "USB"]);
+    let applied = env.ok(&["--yes", "library", "import", path(&list), "USB"]);
     assert!(applied.contains("change(s) written"), "{applied}");
-    assert!(env.ok(&["import", path(&list), "USB"]).contains("nothing to import"));
+    assert!(env.ok(&["library", "import", path(&list), "USB"]).contains("nothing to import"));
 
     let log = env.outside("log.json");
     let read = json!({ "sessions": [{ "name": "Friday", "plays": [{ "artist": "A", "title": "B", "started_at": "2026-10-03T22:00:00Z" }] }] });
     std::fs::write(&log, read.to_string()).unwrap();
-    let kept = env.ok(&["--yes", "import", path(&log), "USB", "--format", "given"]);
+    let kept = env.ok(&["--yes", "library", "import", path(&log), "USB", "--format", "given"]);
     assert!(kept.contains("kept 1 session(s)"), "{kept}");
     let book = std::fs::read_to_string(env.store.join("sets.json")).unwrap();
     assert!(book.contains("\"tool\": \"echo.given\"") && book.contains("\"Friday\""), "{book}");
-    let json = env.json(&["--yes", "import", path(&log), "USB"]);
+    let json = env.json(&["--yes", "library", "import", path(&log), "USB"]);
     assert_eq!(json["report"]["sessions"].as_array().map(Vec::len), Some(1), "{json}");
 
     let other = env.outside("list.lst");
     std::fs::write(&other, "").unwrap();
-    assert!(env.fails(2, &["import", path(&other), "USB"]).contains("say what reads it: --format FORMAT"));
-    assert!(env.fails(2, &["import", path(&other), "USB", "--format", "nope"]).contains("invalid value 'nope'"));
-    let option = env.fails(2, &["import", path(&list), "USB", "--option", "a=b"]);
+    assert!(env.fails(2, &["library", "import", path(&other), "USB"]).contains("say what reads it: --format FORMAT"));
+    assert!(
+        env.fails(2, &["library", "import", path(&other), "USB", "--format", "nope"]).contains("invalid value 'nope'")
+    );
+    let option = env.fails(2, &["library", "import", path(&list), "USB", "--option", "a=b"]);
     assert!(option.contains("this format has no options"), "{option}");
 }
 
@@ -78,14 +80,15 @@ fn a_set_or_a_mix_is_written_in_a_plugins_format() {
     let recording = env.outside("set.wav");
     std::fs::write(&recording, recording_of()).unwrap();
     let sheet = env.outside("mix.txt");
-    let args = ["--yes", "mix", path(&recording), "--drive", "USB", "--format", "mixsheet", "--export", path(&sheet)];
+    let args =
+        ["--yes", "mix", "export", path(&recording), "--drive", "USB", "--format", "mixsheet", "-o", path(&sheet)];
     let written = env.ok(&args);
     assert!(written.contains("wrote 1 file(s)") && written.contains("mix: "), "{written}");
     assert!(sheet.is_file());
     let json = env.json(&args);
     assert_eq!(json["plan"]["exporter"], "mixsheet", "what the plugin wrote is what's answered: {json}");
-    let two =
-        env.fails(1, &["mix", path(&recording), path(&recording), "--format", "mixsheet", "--export", path(&sheet)]);
+    let two = env
+        .fails(1, &["mix", "export", path(&recording), path(&recording), "--format", "mixsheet", "-o", path(&sheet)]);
     assert!(two.contains("--format goes with a single mix"), "{two}");
 }
 
@@ -135,10 +138,11 @@ fn the_sidecar_imports_and_writes_out_sets() {
 /// The tracklists manifest, its importer providing `provides`, with an option: `blob`, the file in
 /// its scratch folder it answers in.
 fn importing(provides: &[&str]) -> String {
-    tracklists().replace(
-        r#"provides = ["fields", "cues", "tags", "sessions"]"#,
-        &format!("provides = {provides:?}\noptions = {{ type = \"object\", properties = {{ blob = {{ type = \"string\" }} }} }}"),
-    )
+    crate::manifests::edited(&tracklists(), |m| {
+        let given = m["contributes"]["importers"].as_array_mut().unwrap().last_mut().unwrap();
+        given["provides"] = json!(provides);
+        given["options"] = json!({ "type": "object", "properties": { "blob": { "type": "string" } } });
+    })
 }
 
 /// For any file an importer reads (tracks on the drive or not, with keys, cues and My Tags, and
@@ -193,7 +197,7 @@ fn prop_a_file_is_imported_as_its_plan_says(tc: hegel::TestCase) {
     let by_extension = tc.draw(gs::booleans());
     let file = env.outside(if by_extension { "read.json" } else { "read.lst" });
     std::fs::write(&file, json!({ "tracks": entries, "sessions": logs, "warnings": warnings }).to_string()).unwrap();
-    let mut args = vec!["import", path(&file), "USB"];
+    let mut args = vec!["library", "import", path(&file), "USB"];
     if !by_extension {
         // No importer reads .lst files: it's for `--format` to say.
         assert!(env.fails(2, &args).contains("say what reads it: --format FORMAT"));
@@ -323,8 +327,8 @@ fn prop_a_set_or_a_mix_is_written_out_as_planned(tc: hegel::TestCase) {
     }
     let recording = env.outside("set.wav");
     std::fs::write(&recording, recording_of()).unwrap();
-    let mix = ["mix", path(&recording), "--drive", "USB", "--format", "mixsheet", "--export", path(&out)];
-    let two = env.fails(1, &[&mix[..2], &[path(&recording)], &mix[2..]].concat());
+    let mix = ["mix", "export", path(&recording), "--drive", "USB", "--format", "mixsheet", "-o", path(&out)];
+    let two = env.fails(1, &[&mix[..3], &[path(&recording)], &mix[3..]].concat());
     assert!(two.contains("--format goes with a single mix"), "{two}");
     env.exits(3, &mix);
     assert_eq!(std::fs::read_to_string(&out).unwrap(), "", "not confirmed, it's left as it was");

@@ -94,11 +94,12 @@ drives or snapshots held it), each with its id, how many tracks and how long, wh
 and the set made from it. An id, or its first 4 or more characters, names a history wherever a
 list's name does: `locallibrary plays export SD "HISTORY 012" -o set.txt` (or `plays export SD
 1a2b3c4d -o set.txt`, adding `--all` for a history only the store has) writes one as `01. Artist -
-Title` (or CSV, M3U8). `locallibrary plays import friday.csv` keeps a log from Beat Link Trigger's
-Playlist Writer as a history, with the time each track played. `locallibrary plays lists SD
+Title` (or CSV, M3U8, or with `--format` a format a plugin adds for a library).
+`locallibrary plays import friday.csv` keeps a log from Beat Link Trigger's Playlist Writer as a
+history, with the time each track played. `locallibrary plays lists SD
 --delete` clears the lists from the drive, like a player's ALL DELETE, but only those the store has
 kept. `locallibrary plays stats Home --since 3f9a2c` (or `--since 2026-09`) shows the most and
-never played tracks and what was played since a snapshot. `locallibrary export` writes playlists
+never played tracks and what was played since a snapshot. `locallibrary playlist export` writes playlists
 and folders the same way, and `locallibrary diff REKORDBOX BACKUP --playlist Sets/Friday` shows
 which entries were added, removed or moved between two drives, libraries or snapshots.
 
@@ -230,8 +231,8 @@ filtering isn't heard until it's nearly at full volume, so a transition is calle
 both tracks are heard together for 8 seconds (the report, the TUI, the website and a published
 set's `technique` all agree on that). Matching only looks at one drive's library at a time.
 
-`--export PATH` writes the same report as data instead (`<title>_<hash>.mix.json` inside `PATH`
-when it's a folder or there are several recordings; the hash is of the recording's path, so two
+`locallibrary mix export RECORDING... -o PATH` writes the same report as data
+(`<title>_<hash>.mix.json` inside `PATH` when it's a folder or there are several recordings; the hash is of the recording's path, so two
 sets with one title don't overwrite each other), for showing elsewhere, such as on a Local Network
 profile, where it's attached to the mix. It's versioned JSON (`"format": "locallibrary.mix-report"`,
 `"version": 2`, camelCase) with the mix, every play and the track it matched (tempo, key, cues,
@@ -251,7 +252,7 @@ the TUI only). Tracks your profile hides (`profile hide`) are `ID - ID`.
 locallibrary profile                          # rekordbox's collection, your mounted drives and the store
 locallibrary profile Home --since 2026        # one library; sets played this year
 locallibrary profile -s tempo,mixing --sets   # just those sections, and every set
-locallibrary profile document -o profile.json # what a public profile would show
+locallibrary profile export -o profile.json   # what a public profile would show
 ```
 
 `profile` works out how you play from what locallibrary already reads: the sets you declared
@@ -290,7 +291,7 @@ deleted, nor one track logged twice.
 | Library | how big your library is | if you include it |
 | Players | the players and mixers you play on, as `players set` remembers them | by default |
 
-The report stays on this computer. `profile document` is the part meant for a public profile, and
+The report stays on this computer. `profile export` is the part meant for a public profile, and
 `profile publish` puts it on your [Atmosphere account](account.md#publishing) as a
 `computer.localnetwork.dj.profile` record. Only Energy, Genres, Artists, Era, Sets, Library and
 Players are ever published: what you played locallibrary only partly sees (the sets you told it about, the

@@ -113,7 +113,7 @@ Source: [`crates/locallibrary/src/commit.rs`](../../../../crates/locallibrary/sr
 
 ## Copying a whole library
 
-How `sync` and `library push` write a drive, so it stays playable if the copy stops, unless `--delete-first` took its databases off.
+How `sync` and `export push` write a drive, so it stays playable if the copy stops, unless `--delete-first` took its databases off.
 
 ```mermaid
 flowchart LR
@@ -255,14 +255,17 @@ Source: [`crates/locallibrary/src/api/undo.rs`](../../../../crates/locallibrary/
 
 ## Bringing a playlist back
 
-`drive restore --playlist`, and `enter` in the player's Snapshots view: one playlist or folder from an earlier state.
+`drive restore --playlist`, and the player's "bring back a playlist" and `enter` in its Snapshots view: one playlist or folder from an earlier state.
 
 ```mermaid
 flowchart TD
-    ask["A playlist or folder to bring back"] --> from{"From where?"}
-    from -->|"--backup"| backup["One of the drive's backups"]
-    from -->|"--snapshot"| snapshot["That snapshot"]
-    from -->|"neither"| newest["The newest snapshot of<br/>the library that has it"]
+    player["The player lists what the newest 20 snapshots hold<br/>(the Snapshots view: the one selected),<br/>newest first, filtered by what's typed"] --> pick{"One picked: from<br/>which snapshot?"}
+    pick -->|"the Snapshots view's,<br/>or one that has it"| snapshot
+    pick -->|"the newest that has it"| newest
+    ask["drive restore --playlist:<br/>a playlist or folder to bring back"] --> from{"From where?"}
+    from -->|"--from a change's id"| backup["The drive before that change"]
+    from -->|"--from a snapshot"| snapshot["That snapshot"]
+    from -->|"no --from"| newest["The newest snapshot of<br/>the library that has it"]
     backup --> match["Entries matched to the drive's tracks by<br/>audio file. Those it lacks are left out and listed"]
     snapshot --> match
     newest --> match

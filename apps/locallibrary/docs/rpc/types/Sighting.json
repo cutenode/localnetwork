@@ -1,0 +1,33 @@
+{
+  "type": "object",
+  "properties": {
+    "snapshot": {
+      "$ref": "#/$defs/Hash"
+    },
+    "short_id": {
+      "type": "string"
+    },
+    "created": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "library": {
+      "type": "string"
+    },
+    "drive": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The drive the snapshot was pulled from."
+    }
+  },
+  "required": [
+    "snapshot",
+    "short_id",
+    "created",
+    "library",
+    "drive"
+  ],
+  "description": "Where an archived list was first seen."
+}

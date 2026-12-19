@@ -1,0 +1,12 @@
+{
+  "name": "collection.library",
+  "kind": "read",
+  "long_running": true,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/CollectionRef"
+  },
+  "result": {
+    "$ref": "#/$defs/CollectionView"
+  }
+}

@@ -23,7 +23,7 @@ import { parseSpaceUri, plannerSpace, spaceUri } from '../../src/lib/server/atpr
 import { silentLogger } from '../../src/lib/server/logger.ts';
 import { performerUri } from '../../src/lib/server/performer-uri.ts';
 import type { ProfileInput } from '../../src/lib/server/services/profiles.ts';
-import { BERLIN } from '../../src/lib/server/testing/performers.ts';
+import { BERLIN, BERLIN_POINT } from '../../src/lib/server/testing/performers.ts';
 import { flagsOff } from '../../src/lib/testing/flags.ts';
 import type { PerformerSection } from '../../src/lib/types.ts';
 import { load as adminAudit } from '../../src/routes/admin/audit/+page.server.ts';
@@ -292,6 +292,9 @@ describe('Local Network on a real atproto spaces network', () => {
 	});
 
 	it("searches and matches through HappyView's index", async () => {
+		// Berlin's point, as the city search writes it, which the directory measures distances from.
+		await net.app.points.record([{ label: 'Berlin', city: 'Berlin', country: 'DE', ...BERLIN_POINT }]);
+		await expect.poll(() => net.app.points.pointOf(BERLIN), { timeout: 10_000 }).toEqual(BERLIN_POINT);
 		const near = { lat: 52.52, lng: 13.405 };
 		const found = await net.app.performers.search({ q: 'night owls', near, genres: ['electro'] });
 		expect(found.items.map((result) => result.dj.profile.uri)).toEqual([djUri]);
@@ -342,7 +345,7 @@ describe('Local Network on a real atproto spaces network', () => {
 		// Writes reach HappyView over Jetstream, and each waits until HappyView serves it.
 		const ref = await net.app.shows.save(neon, djUri, { ...input, venue: 'Tresor', cancelled: false });
 		const listed = await net.app.shows.forPerformer(djUri);
-		expect(listed.map((show) => [show.uri, show.record.startsAt])).toEqual([[ref.uri, `${year}-11-07T23:00:00+01:00`]]);
+		expect(listed.map((show) => [show.uri, show.event.startsAt])).toEqual([[ref.uri, `${year}-11-07T23:00:00+01:00`]]);
 
 		const hamburg = { lat: 53.55, lng: 9.99 };
 		const following = await net.app.shows.upcoming({ follower: pat.did, near: hamburg, sort: 'distance' });
@@ -1061,13 +1064,17 @@ describe('Local Network on a real atproto spaces network', () => {
 
 		expect(await writers()).toEqual([net.rootDid, lee.did].sort());
 
-		// The root's credential reads a record, checked against the MAC the PDS sends with it.
+		// The root's credential reads the space's records and one record, checked against the MACs the PDS sends.
 		const { records } = await net.user('lee').client.listSpaceRecords({ space, repo: lee.did });
 		const [inquiry] = records;
+		const reader = net.app.core.spaceReader;
 
 		await expect(
-			net.app.core.readSpaceRecord!({ space, repo: lee.did, collection: inquiry.collection, rkey: inquiry.rkey })
+			reader.get({ space, repo: lee.did, collection: inquiry.collection, rkey: inquiry.rkey })
 		).resolves.toMatchObject({ cid: inquiry.cid });
+		await expect(reader.list({ space, collection: inquiry.collection })).resolves.toContainEqual(
+			expect.objectContaining({ repo: lee.did, cid: inquiry.cid })
+		);
 
 		// The host's notice alone isn't proof: the authority confirms it by refusing a fresh credential.
 		await root.deleteSpace(space);

@@ -18,8 +18,8 @@ use rustc_hash::FxHashSet;
 use serde::Deserialize;
 use serde_json::json;
 
-/// `locallibrary-plugin.toml`.
-pub const MANIFEST: &str = include_str!("../locallibrary-plugin.toml");
+/// `locallibrary-plugin.json`.
+pub const MANIFEST: &str = include_str!("../locallibrary-plugin.json");
 
 /// The waveform's file, in the request's scratch folder.
 const WAVEFORM_BLOB: &str = "waveform.bands";

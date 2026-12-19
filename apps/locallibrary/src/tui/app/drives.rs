@@ -6,7 +6,6 @@ use std::time::{Duration, Instant, SystemTime};
 
 use locallibrary::store::{LibraryRecord, SnapshotInfo};
 use locallibrary::tags::TagsByTrack;
-use locallibrary::watch::VolumeWatcher;
 use locallibrary::{Ctx, Device, Store, paths};
 use locallibrary::{api, collection_export};
 use loclib_rekordbox_db::masterdb::{self, CloudFolders};
@@ -104,7 +103,10 @@ impl App {
         let job = move || {
             // Watching starts before the list is read: a drive mounted while it's read shows
             // as a change at the next poll.
-            watcher.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_with(VolumeWatcher::new);
+            watcher
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get_or_insert_with(crate::plugins::events::volume_watcher);
             let mut list = api::list_drives(&api::ListDrives { all: false });
             for root in extra {
                 if !list.iter().any(|d| d.root == root)
@@ -123,6 +125,7 @@ impl App {
             return;
         }
         self.status_loading = true;
+        self.prepare_states.forget();
         let root = self.store_root.clone();
         // Saving a snapshot is in the drive's actions menu.
         let menu = keymap::key_name(&[Scope::Drives, Scope::Global], Act::DriveActions)
@@ -373,9 +376,7 @@ impl App {
         if self.show_tags_column {
             self.read_my_tags();
         }
-        if !self.field_columns.is_empty() || AnalyzedRoles::any_installed() {
-            self.read_fields();
-        }
+        self.read_fields_shown();
     }
 
     /// Whether rekordbox exported over edits recorded on the open drive, in the background: it

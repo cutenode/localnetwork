@@ -137,9 +137,9 @@ fn one_dismissed_isnt_offered_again_by_what_was_kept_before() {
 fn a_service_is_turned_on_in_the_settings_form() {
     let (dir, _root) = demo_drive();
     echo_plugin(dir.path());
-    let file = dir.path().join("echo.toml");
-    let service = "\n[[contributes.services]]\nname = \"beat\"\ntitle = \"The beat\"\n";
-    std::fs::write(&file, std::fs::read_to_string(&file).unwrap() + service).unwrap();
+    crate::tui::app::testing::edit_echo(dir.path(), |m| {
+        m["contributes"]["services"] = serde_json::json!([{ "name": "beat", "title": "The beat" }]);
+    });
     let (mut app, _store) = blank(Screen::Library);
     // After the settings, before the commands' keys.
     let fifth = settings_form(&mut app).fields.get(4).map(|x| (x.name.clone(), x.text.clone()));
@@ -190,13 +190,10 @@ fn what_the_player_notices_first_is_told() {
     let (dir, root) = demo_drive();
     echo_plugin(dir.path());
     mounted(dir.path());
-    let file = dir.path().join("echo.toml");
-    let manifest = std::fs::read_to_string(&file).unwrap().replacen(
-        r#"capabilities = ["library:read", "library:plan""#,
-        r#"capabilities = ["library:read", "library:plan", "events:drives""#,
-        1,
-    );
-    std::fs::write(&file, manifest + "\n[[contributes.events]]\non = [\"drive.mounted\"]\n").unwrap();
+    crate::tui::app::testing::edit_echo(dir.path(), |m| {
+        crate::tui::app::testing::also_asking(m, &["events:drives"]);
+        m["contributes"]["events"] = serde_json::json!([{ "on": ["drive.mounted"] }]);
+    });
     let logs = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
     let logged = logs.clone();
     crate::plugins::log_to(Some(std::sync::Arc::new(move |_, line| logged.lock().unwrap().push(line.into()))));
@@ -228,17 +225,13 @@ fn a_suggested_action_opens_the_players_own_flow() {
     let (dir, root) = demo_drive();
     echo_plugin(dir.path());
     mounted(dir.path());
-    let file = dir.path().join("echo.toml");
-    let manifest = std::fs::read_to_string(&file)
-        .unwrap()
-        .replacen(r#"capabilities = ["library:read""#, r#"capabilities = ["sets:read", "library:read""#, 1)
-        .replacen(
-            "extension = \"m3u\"",
-            "extension = \"m3u\"\noptions = { type = \"object\", properties = { loud = { type = \"boolean\" } } }",
-            1,
-        );
-    let lists = "\n[[contributes.exporters]]\nformat = \"echo-set\"\ntitle = \"Set list\"\nextension = \"txt\"\nsource = \"set\"\n\n[[contributes.exporters]]\nformat = \"echo-mix\"\ntitle = \"Mix list\"\nextension = \"txt\"\nsource = \"mix\"\n";
-    std::fs::write(&file, manifest + lists).unwrap();
+    crate::tui::app::testing::edit_echo(dir.path(), |m| {
+        crate::tui::app::testing::also_asking(m, &["sets:read"]);
+        let exporters = m["contributes"]["exporters"].as_array_mut().unwrap();
+        exporters[0]["options"] = json!({ "type": "object", "properties": { "loud": { "type": "boolean" } } });
+        exporters.push(json!({ "format": "echo-set", "title": "Set list", "extension": "txt", "source": "set" }));
+        exporters.push(json!({ "format": "echo-mix", "title": "Mix list", "extension": "txt", "source": "mix" }));
+    });
     let mut app = app_on(&root);
     let friday = Set { id: "3m2friday2222".into(), title: Some("Friday".into()), ..Set::default() };
     SetBook { sets: vec![friday], ..SetBook::default() }.save(&Store::open_or_init(&app.store_root).unwrap()).unwrap();

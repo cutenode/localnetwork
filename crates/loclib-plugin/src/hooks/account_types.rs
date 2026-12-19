@@ -36,8 +36,8 @@ pub const TOKEN_KEY: &str = "token";
 /// The only header keys go in.
 const KEYS_HEADER: &str = "Authorization";
 
-/// `[[contributes.account_types]]`: an account type, signed in to in the browser, or by entering
-/// keys (`kind = "keys"`). Its OAuth fields are an account type's signed in to in the browser,
+/// `contributes.account_types`: an account type, signed in to in the browser, or by entering
+/// keys (`"kind": "keys"`). Its OAuth fields are an account type's signed in to in the browser,
 /// and only its; `keys`, `keys_url` and `authorization` are one's signed in to with keys, and only
 /// its.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -57,8 +57,9 @@ pub struct AccountType {
     /// them (https). An account type signed in to in the browser has this or `token_exchange`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub token_url: Option<String>,
-    /// Local Network's token exchange for its service, in `token_url`'s place: only in an
-    /// account plugin locallibrary ships, since it signs people in as Local Network.
+    /// Local Network's token exchange for its service, in `token_url`'s place. It signs people in as
+    /// Local Network, so only plugins locallibrary ships may name it until plugins install from a
+    /// reviewed registry, and its server signs in only the account types it lists.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub token_exchange: Option<String>,
     /// Its client at the service: a public one, without a secret, or Local Network's, whose
@@ -87,10 +88,10 @@ pub struct AccountType {
     #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
     pub one_account: IndexMap<String, String>,
     /// The authorize params that sign in to another account than those the browser has
-    /// (`prompt = "select_account"`).
+    /// (`"prompt": "select_account"`).
     #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
     pub another_account: IndexMap<String, String>,
-    /// The authorize params every sign-in sends besides (`access_type = "offline"`), none of
+    /// The authorize params every sign-in sends besides (`"access_type": "offline"`), none of
     /// `one_account`'s or `another_account`'s.
     #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
     pub params: IndexMap<String, String>,
@@ -143,7 +144,7 @@ impl AccountType {
     }
 }
 
-/// `whoami = { url = "...", subject = "/sub", name = "/email" }`: the endpoint the host gets with a
+/// `"whoami": { "url": "...", "subject": "/sub", "name": "/email" }`: the endpoint the host gets with a
 /// new access token, or keys just entered, and JSON pointers into its answer.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Whoami {
@@ -155,7 +156,7 @@ pub struct Whoami {
     pub name: String,
 }
 
-/// `[contributes.account_types.scopes.<name>]`: one thing a plugin may do with an account.
+/// `contributes.account_types[].scopes.<name>`: one thing a plugin may do with an account.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Scope {
     /// What it lets a plugin do, in a few words, as the user is asked to allow it.
@@ -201,12 +202,12 @@ impl Scope {
     }
 }
 
-/// `[[contributes.account_types]]`: one, in a manifest with nothing else; its type and scopes'
+/// `contributes.account_types`: one, in a manifest with nothing else; its type and scopes'
 /// names and titles; how it's signed in to (see [`browser`] and [`keys::validate`]); pointers
 /// into who signed in; the requests each scope covers, and the service's scopes each asks for,
 /// none when it's signed in to with keys; and its whoami at a host its scopes' requests go to
 /// then, since that's sent the keys.
-pub(crate) fn validate(m: &Manifest, built_in: bool) -> Result<(), ManifestError> {
+pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
     let (at, c) = ("contributes.account_types", &m.contributes);
     let Some(x) = c.account_types.first() else { return Ok(()) };
     if c.account_types.len() > 1 {
@@ -225,7 +226,7 @@ pub(crate) fn validate(m: &Manifest, built_in: bool) -> Result<(), ManifestError
     }
     shown(format!("{at}.title"), &x.title)?;
     match x.kind {
-        SignIn::Oauth => browser(&at, x, built_in)?,
+        SignIn::Oauth => browser(&at, x)?,
         SignIn::Keys => keys::validate(&at, x)?,
     }
     if let Some(w) = &x.whoami {
@@ -245,7 +246,7 @@ pub(crate) fn validate(m: &Manifest, built_in: bool) -> Result<(), ManifestError
         }
         shown(format!("{at}.title"), &scope.title)?;
         if keyed && !scope.asks.is_empty() {
-            let why = "asks the service for nothing: an account signed in to with keys was granted nothing there";
+            let why = "asks the service for nothing: an account signed in to with keys was given nothing there";
             return Err(invalid(format!("{at}.asks"), why));
         }
         service_scopes(&format!("{at}.asks"), &scope.asks)?;
@@ -274,17 +275,17 @@ pub(crate) fn validate(m: &Manifest, built_in: bool) -> Result<(), ManifestError
 }
 
 /// `x` (at `at`) an account type signed in to in the browser: none of the fields of one signed in
-/// to with keys; endpoints (a token endpoint, or Local Network's token exchange in a built-in
-/// plugin), a client, where its token goes and the port the browser comes back to, the service's
-/// scopes, a whoami, and authorize params (each set in one place).
-fn browser(at: &str, x: &AccountType, built_in: bool) -> Result<(), ManifestError> {
+/// to with keys; endpoints (a token endpoint, or Local Network's token exchange, which refuses an
+/// account type its server doesn't list), a client, where its token goes and the port the browser
+/// comes back to, the service's scopes, a whoami, and authorize params (each set in one place).
+fn browser(at: &str, x: &AccountType) -> Result<(), ManifestError> {
     let keyed = [
         ("keys", !x.keys.is_empty()),
         ("keys_url", x.keys_url.is_some()),
         ("authorization", x.authorization.is_some()),
     ];
     if let Some((key, _)) = keyed.iter().find(|(_, set)| *set) {
-        let why = "is for an account type signed in to with keys (kind = \"keys\")";
+        let why = "is for an account type signed in to with keys (\"kind\": \"keys\")";
         return Err(invalid(format!("{at}.{key}"), why));
     }
     let missing = |key: &str| invalid(format!("{at}.{key}"), "is missing");
@@ -301,10 +302,6 @@ fn browser(at: &str, x: &AccountType, built_in: bool) -> Result<(), ManifestErro
     ];
     endpoints(at, urls)?;
     token_endpoint(at, x.token_url.as_deref(), x.token_exchange.as_deref())?;
-    if x.token_exchange.is_some() && !built_in {
-        let why = "is only for account plugins locallibrary ships: it signs people in as Local Network";
-        return Err(invalid(format!("{at}.token_exchange"), why));
-    }
     token_place(at, &x.token)?;
     redirect_port(at, x.redirect_port)?;
     service_scopes(&format!("{at}.always"), &x.always)?;

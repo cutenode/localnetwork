@@ -1,8 +1,9 @@
 import { createRawSnippet } from 'svelte';
-import { page } from 'vitest/browser';
-import { expect, it } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
+import { describe, expect, it } from 'vitest';
 import { cleanup, render } from 'vitest-browser-svelte';
 import { flagsOff } from '#lib/testing/flags.ts';
+import { listen, readThrough } from '#lib/testing/spoken.ts';
 import type { Viewer } from '#lib/types.ts';
 import Layout from './+layout.svelte';
 
@@ -58,9 +59,7 @@ it("lists the sections and everything that is the viewer's own", async () => {
 	}
 
 	const yours = nav.getByRole('list', { name: 'Yours' });
-	await expect
-		.element(yours.getByRole('link', { name: 'You', exact: true }))
-		.toHaveAttribute('href', '/dashboard/profile');
+	await expect.element(yours.getByRole('link', { name: 'You', exact: true })).toHaveAttribute('href', '/@me');
 	await expect.element(nav.getByRole('link', { name: /Staff console/ })).not.toBeInTheDocument();
 	await expect.element(nav.getByRole('link', { name: 'View site' })).not.toBeInTheDocument();
 	// Without a profile the planner shows on its own; the Promoter section waits until it's turned on.
@@ -215,4 +214,99 @@ it('leaves Calendar out while dashboardCalendar is off', async () => {
 
 	await expect.element(nav.getByRole('link', { name: 'Bookings', exact: true })).toBeInTheDocument();
 	await expect.element(nav.getByRole('link', { name: 'Calendar', exact: true })).not.toBeInTheDocument();
+});
+
+describe('read by a screen reader', () => {
+	const data = {
+		viewer: viewer(false),
+		pendingRequests: 0,
+		unread: 1,
+		waiting: 2,
+		needs: [],
+		access: Promise.resolve([]),
+		sections: Promise.resolve(null),
+		flags: calendarOn
+	};
+
+	it('reads the sections as one navigation landmark, in groups, with the count and dot on their links', async () => {
+		await render(Layout, { params: {}, data, children });
+
+		expect(await readThrough(page.getByRole('navigation', { name: 'Dashboard', exact: true }).element())).toEqual([
+			'navigation, Dashboard',
+			'list',
+			'listitem, level 1, position 1, set size 4',
+			'link, Overview 2',
+			'Overview',
+			'2',
+			'end of link, Overview 2',
+			'end of listitem, level 1, position 1, set size 4',
+			'listitem, level 1, position 2, set size 4',
+			'link, Inbox Unread',
+			'Inbox',
+			'Unread',
+			'end of link, Inbox Unread',
+			'end of listitem, level 1, position 2, set size 4',
+			'listitem, level 1, position 3, set size 4',
+			'link, Bookings',
+			'Bookings',
+			'end of link, Bookings',
+			'end of listitem, level 1, position 3, set size 4',
+			'listitem, level 1, position 4, set size 4',
+			'link, Calendar',
+			'Calendar',
+			'end of link, Calendar',
+			'end of listitem, level 1, position 4, set size 4',
+			'end of list',
+			'list',
+			'listitem, level 1, position 1, set size 1',
+			'link, Planner',
+			'Planner',
+			'end of link, Planner',
+			'end of listitem, level 1, position 1, set size 1',
+			'end of list',
+			'paragraph',
+			'Yours',
+			'end of paragraph',
+			'list, Yours',
+			'listitem, level 1, position 1, set size 1',
+			'link, You',
+			'You',
+			'end of link, You',
+			'end of listitem, level 1, position 1, set size 1',
+			'end of list, Yours',
+			'list',
+			'listitem, level 1, position 1, set size 1',
+			'link, Account',
+			'Account',
+			'end of link, Account',
+			'end of listitem, level 1, position 1, set size 1',
+			'end of list',
+			'end of navigation, Dashboard'
+		]);
+	});
+
+	it('opens the phone menu as a dialog that starts on Close, and goes back to the menu button on Escape', async () => {
+		const { container } = await render(Layout, { params: {}, data, children });
+		const dialog = page.getByRole('dialog', { name: 'Dashboard menu' });
+
+		const heard = await listen(container, async (reader) => {
+			await page.getByRole('button', { name: 'Dashboard menu' }).click();
+			await expect.element(dialog).toBeVisible();
+			await reader.next();
+			await reader.next();
+			await reader.next();
+			await userEvent.keyboard('{Escape}');
+			await expect.element(dialog).not.toBeInTheDocument();
+		});
+
+		expect(heard).toEqual([
+			'button, Dashboard menu, not expanded, has popup dialog',
+			'dialog, Dashboard menu',
+			'button, Close menu',
+			'list',
+			'listitem, level 1, position 1, set size 4',
+			'link, Overview 2',
+			'button, Dashboard menu, not expanded, has popup dialog'
+		]);
+	});
 });

@@ -28,7 +28,7 @@
 
 	const login = (next: string) => `/login?next=${encodeURIComponent(next)}`;
 
-	const night = (show: ShowView) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(`${venueDay(show.record.startsAt)}T00:00:00Z`));
+	const night = (show: ShowView) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(`${venueDay(show.event.startsAt)}T00:00:00Z`));
 
 	/** /shows near the same place, further out. */
 	const further = ({ place, lat, lng }: HomeArea['place']) => `/shows?${new URLSearchParams({ place, lat: String(lat), lng: String(lng), radius: '250' })}`;
@@ -209,7 +209,7 @@
 				<div role="status" class="h-48 animate-pulse rounded-xl bg-raised" aria-label="Loading what's near you"></div>
 			{:then area}
 				{#if !area}
-					{@render note("See what's on near you", 'Set your home city and its shows land here.', '/dashboard/profile', 'Set your home city')}
+					{@render note("See what's on near you", 'Set your home city and its shows land here.', '/@me?edit#where', 'Set your home city')}
 				{:else}
 					<section aria-labelledby="near-title" class="flex flex-col gap-4">
 						<div class="flex items-end justify-between gap-2"><h2 id="near-title" class="text-heading">Near {area.place.place}</h2><a class="link text-small" href="/shows">All shows</a></div>
@@ -221,10 +221,10 @@
 							<ul class="flex flex-col gap-3">
 								{#each eventsOf(area.shows).slice(0, WALL) as event (event.uri)}
 									<li class="flex items-start gap-3">
-										<DateBlock date={venueDay(event.shows[0].record.startsAt)} compact />
+										<DateBlock date={venueDay(event.shows[0].event.startsAt)} compact />
 										<span class="flex min-w-0 flex-col">
-											<a class="entity-link font-semibold" href={event.shows[0].performer.href}>{event.shows[0].record.name}</a>
-											<span class="text-small text-muted">{[event.shows[0].record.venue, ...event.shows.map((show) => show.performer.name)].filter(Boolean).join(' · ')}</span>
+											<a class="entity-link font-semibold" href={event.shows[0].performer.href}>{event.shows[0].event.name}</a>
+											<span class="text-small text-muted">{[event.shows[0].event.venue, ...event.shows.map((show) => show.performer.name)].filter(Boolean).join(' · ')}</span>
 										</span>
 									</li>
 								{/each}

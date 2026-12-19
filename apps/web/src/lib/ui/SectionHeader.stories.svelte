@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import HeroHeadline from '#lib/components/HeroHeadline.svelte';
 	import { light } from '#lib/testing/light.ts';
 	import Eyebrow from './Eyebrow.svelte';
@@ -9,10 +9,10 @@
 		title: 'Primitives/Section header',
 		component: SectionHeader,
 		tags: ['autodocs'],
+		// The generated controls list the tones and alignments out of order.
 		argTypes: {
 			tone: { control: 'select', options: ['low', 'mid', 'high', 'chorus', 'aqua', 'link', 'muted'] },
-			align: { control: 'inline-radio', options: ['start', 'center', 'split'] },
-			size: { control: 'inline-radio', options: ['title', 'display'] }
+			align: { control: 'inline-radio', options: ['start', 'center', 'split'] }
 		},
 		args: {
 			eyebrow: 'For promoters',

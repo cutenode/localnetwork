@@ -74,6 +74,19 @@ describe('prune', () => {
 		expect(hv.lua).toBe(false);
 	});
 
+	it("deletes only the dashboard copies, never the project's own files, which a delete reaches while it's deployed", async () => {
+		const hv = new FakeInstance();
+
+		const [outcome] = await Promise.allSettled([
+			prune(hv.client(), hv.hpy, PROJECT, await prunePlan(hv.client()), ACCEPTED)
+		]);
+
+		expect(hv.log.filter((entry) => entry.startsWith('DELETE project'))).toEqual([]);
+		expect(outcome).toEqual({ status: 'fulfilled', value: undefined });
+		expect(hv.dashboard.size + hv.dashboardLexicons.size).toBe(0);
+		expect(hv.projectFiles).toEqual(new Set([SHOW_SCRIPT, SHOW]));
+	});
+
 	it('changes nothing until losing what arrives between its deploys is accepted, and says which collections lose it', async () => {
 		const hv = new FakeInstance();
 		const plan = await prunePlan(hv.client());
@@ -125,8 +138,9 @@ describe('prune', () => {
 
 /**
  * A HappyView whose deployed project serves the show script and lexicon over the dashboard's Lua copies of both, the way
- * production is after the TypeScript deploy. `hpy` deploys either the empty project or the real one. A delete is
- * refused while the project shadows its copy, as HappyView refuses it. Backfills are logged and left running.
+ * production is after the TypeScript deploy. `hpy` deploys either the empty project or the real one. A delete of an id
+ * the deployed project has deletes the project's file and keeps the copy, as HappyView does since 3.0.0-beta.37.
+ * Backfills are logged and left running.
  */
 class FakeInstance {
 	/** Dashboard scripts, by id, with their language. */
@@ -134,7 +148,8 @@ class FakeInstance {
 	readonly dashboardLexicons = new Set([SHOW]);
 	readonly log: string[] = [];
 	readonly emptyDirs: string[] = [];
-	deployed = true;
+	/** The ids of the deployed project's script and lexicon files. */
+	projectFiles = new Set([SHOW_SCRIPT, SHOW]);
 	lua = true;
 	refuseDeletes = false;
 	/** Deletes answer 204 and keep the copy, a HappyView that drops them silently. */
@@ -153,7 +168,7 @@ class FakeInstance {
 		}
 
 		if (!isProject) this.emptyDirs.push(dir);
-		this.deployed = isProject;
+		this.projectFiles = new Set(isProject ? [SHOW_SCRIPT, SHOW] : []);
 
 		if (prunes) this.lua = false;
 		this.log.push(`deploy ${isProject ? 'project' : 'empty'}${prunes ? ' --prune-plugins' : ''}`);
@@ -186,9 +201,9 @@ class FakeInstance {
 
 		if (path === '/admin/lexicons')
 			return Response.json(
-				[...new Set([...(this.deployed ? [SHOW] : []), ...this.dashboardLexicons])].map((id) => ({
+				[...new Set([...(this.projectFiles.has(SHOW) ? [SHOW] : []), ...this.dashboardLexicons])].map((id) => ({
 					id,
-					shadows_stored: this.deployed && id === SHOW && this.dashboardLexicons.has(id)
+					shadows_stored: this.projectFiles.has(id) && this.dashboardLexicons.has(id)
 				}))
 			);
 
@@ -205,7 +220,7 @@ class FakeInstance {
 			runnable: language !== 'lua' || this.lua
 		}));
 
-		if (!this.deployed) return stored;
+		if (!this.projectFiles.has(SHOW_SCRIPT)) return stored;
 
 		const project = {
 			id: SHOW_SCRIPT,
@@ -221,11 +236,17 @@ class FakeInstance {
 
 	private delete(path: string): Response {
 		const [, , kind, id] = path.split('/');
+		const what = `${kind === 'scripts' ? 'script' : 'lexicon'} ${id}`;
 
 		if (this.refuseDeletes) return new Response('missing permission', { status: 403 });
 
-		if (this.deployed) return Response.json({ error: 'defined by the project file' }, { status: 409 });
-		this.log.push(`DELETE ${kind === 'scripts' ? 'script' : 'lexicon'} ${id}`);
+		if (this.projectFiles.delete(id)) {
+			this.log.push(`DELETE project ${what}`);
+
+			return new Response(null, { status: 204 });
+		}
+
+		this.log.push(`DELETE ${what}`);
 
 		if (this.keepCopies) return new Response(null, { status: 204 });
 

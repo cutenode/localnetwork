@@ -37,7 +37,7 @@ fn arguments_complete_to_what_they_take() {
     assert_eq!(find(&["drive", "rename"], "drive"), Some(Takes::OneDrive));
     assert_eq!(find(&["drive", "format"], "drive"), Some(Takes::OneDrive));
     assert_eq!(find(&["drive", "verify"], "against"), Some(Takes::OneDrive));
-    assert_eq!(find(&["library", "push"], "drive"), Some(Takes::OneDrive));
+    assert_eq!(find(&["export", "push"], "drive"), Some(Takes::OneDrive));
     assert_eq!(find(&["settings", "set"], "drive"), Some(Takes::OneDrive));
     assert_eq!(find(&["provision"], "target"), Some(Takes::OneDrive));
     assert_eq!(find(&["provision"], "like"), Some(Takes::Drive));

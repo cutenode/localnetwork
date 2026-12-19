@@ -1,4 +1,5 @@
-//! Test support: [`FakeHost`], a host to test a plugin against over the protocol.
+//! Test support: [`FakeHost`], a host to test a plugin against over the protocol, behind the
+//! `test-util` feature. Not part of the stable API: it changes with the tests that use it.
 
 mod fake_host;
 

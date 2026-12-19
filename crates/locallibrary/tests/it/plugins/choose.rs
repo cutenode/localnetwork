@@ -17,9 +17,7 @@ fn choice(param: &str, values: Vec<Value>) -> Choice {
 /// The echo manifest, its `playlist` operation's name not required: a param a hook asks for is
 /// one its schema doesn't require, or the host would refuse its params before asking it.
 fn optional_name() -> String {
-    let required = ", required = [\"name\"] }";
-    assert!(ECHO.contains(required));
-    ECHO.replace(required, " }")
+    crate::manifests::echo_name_optional()
 }
 
 impl Fixture {

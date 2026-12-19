@@ -1,3 +1,4 @@
+import { isPrivateJwk, type Jwk, jwkSchema } from '@atproto/oauth-client-node';
 import { z } from 'zod';
 import { USERINPUT } from '#lib/bug-report.ts';
 import { TERN } from './actor-search.ts';
@@ -71,6 +72,35 @@ const flagOverrides = z
 
 const absoluteUrl = z.url().transform((value) => value.replace(/\/+$/, ''));
 
+/**
+ * The OAuth client's signing key, a private JWK as JSON. The problem it reports never quotes the value, which is
+ * secret, so it doesn't say what JSON.parse or the schema found.
+ */
+const privateJwk = z
+	.string()
+	.optional()
+	.transform((value, ctx) => {
+		if (!value) return undefined;
+
+		let json: unknown;
+
+		try {
+			json = JSON.parse(value);
+		} catch {
+			json = undefined;
+		}
+
+		const parsed = jwkSchema.safeParse(json);
+
+		if (!parsed.success || !isPrivateJwk(parsed.data)) {
+			ctx.addIssue({ code: 'custom', message: 'must be a private JWK, as JSON' });
+
+			return z.NEVER;
+		}
+
+		return parsed.data;
+	});
+
 /** A userinput.app space's at:// URI. Left empty, it reads as unset. */
 const userinputSpace = z
 	.string()
@@ -113,7 +143,7 @@ const envSchema = z.object({
 	ALLOW_PRIVATE_NETWORK: booleanString,
 	AUDIT_MAX_ATTEMPTS: intString(12, 1, 100),
 	SESSION_DAYS: intString(30, 1, 365),
-	EPK_VIEW_RETENTION_DAYS: intString(90, 1, 3650),
+	OAUTH_PRIVATE_KEY: privateJwk,
 	EMAIL_PROVIDER: z.enum(['resend', 'log', 'none']).optional(),
 	RESEND_API_KEY: z.string().min(1).optional(),
 	EMAIL_FROM: z.string().min(1).optional(),
@@ -154,8 +184,11 @@ export type Config = {
 	allowPrivateNetwork: boolean;
 	auditMaxAttempts: number;
 	sessionDays: number;
-	/** How long receipts of press kit views are kept before they expire. */
-	epkViewRetentionDays: number;
+	/**
+	 * The key the OAuth client signs its token requests with, which makes it a confidential client (sessions past two
+	 * weeks). Unset, or on a loopback PUBLIC_URL, it signs in as a public client.
+	 */
+	oauthKey?: Readonly<Jwk>;
 	/**
 	 * How inbox items go out by email: Resend's API, the log (development, so nothing leaves the machine), or not at
 	 * all, in which case the settings page says email isn't set up here.
@@ -174,12 +207,14 @@ export type Config = {
 };
 
 /**
- * did:web for this deployment. Loopback IPs become `localhost`, the only host
- * did:web resolvers fetch over plain HTTP (for local development).
+ * did:web for a service at `publicUrl`: its host, percent-encoded, which for a hostname and port is the port's colon,
+ * as atproto's `did::web` writes it. For this deployment loopback IPs become `localhost`, the only host did:web
+ * resolvers fetch over plain HTTP (for local development). A group host names itself from its address as written
+ * (`localhostLoopback: false`): group-host's config.rs passes PUBLIC_URL's host to `did::web` unchanged.
  */
-export function serviceDidFor(publicUrl: string): string {
+export function serviceDidFor(publicUrl: string | URL, { localhostLoopback = true } = {}): string {
 	const url = new URL(publicUrl);
-	const loopback = url.hostname === '127.0.0.1' || url.hostname === '[::1]';
+	const loopback = localhostLoopback && (url.hostname === '127.0.0.1' || url.hostname === '[::1]');
 	const host = loopback ? `localhost${url.port ? `:${url.port}` : ''}` : url.host;
 
 	return `did:web:${encodeURIComponent(host)}`;
@@ -261,7 +296,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
 		allowPrivateNetwork: truthy(value.ALLOW_PRIVATE_NETWORK, dev),
 		auditMaxAttempts: value.AUDIT_MAX_ATTEMPTS,
 		sessionDays: value.SESSION_DAYS,
-		epkViewRetentionDays: value.EPK_VIEW_RETENTION_DAYS,
+		oauthKey: value.OAUTH_PRIVATE_KEY,
 		email: emailConfig(value, dev),
 		dm: { provider: value.DM_PROVIDER ?? (dev ? 'log' : 'none'), chatService: value.CHAT_SERVICE_DID },
 		backup: backupSettings(value),

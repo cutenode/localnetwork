@@ -61,14 +61,20 @@ The edits a drive remembers making, so they can be put back after rekordbox expo
 _Avoid_: log, edit history
 
 **Undo copy**:
-What a change to a drive keeps on that drive so `undo` can reverse it: the databases and the files
-the change replaces or deletes.
-_Avoid_: backup, snapshot
+What a change keeps so `undo` can reverse it: on the drive for a drive's change, in the vault for
+art embedded on this computer. For a drive's change, it holds the databases and the files the
+change replaces or deletes.
+_Avoid_: backup, snapshot, backed up
 
-**Unbacked file**:
-A file a change deleted and left out of its undo copy, because rekordbox's next export puts it
-back. Only demo samples' files are. Undoing the change brings the track back without the file.
-_Avoid_: skipped file, excluded file
+**File left out of an undo copy**:
+A file a change deleted without keeping it in its undo copy, because rekordbox's next export puts
+it back. Only demo samples' files are. Undoing the change brings the track back without the file.
+_Avoid_: unbacked file, skipped file, excluded file
+
+**Bring back**:
+To put one playlist or folder back on a drive as a snapshot, or the drive before a change, had
+it. It's an ordinary edit, undone like any. The command line's `drive restore --playlist` does it.
+_Avoid_: restore (giving plugins back their access), undo (that puts a whole undo copy back)
 
 ## Plugins
 
@@ -81,10 +87,15 @@ _Avoid_: extension, add-on, integration
 A plugin that ships with locallibrary. Its publisher is Local Network.
 _Avoid_: first-party, bundled, core plugin
 
+**Third-party plugin**:
+A plugin locallibrary doesn't ship, which you name on each run and which runs as you. It follows
+the same rules as a built-in plugin.
+_Avoid_: dev plugin, external plugin, unofficial plugin
+
 **Capability**:
-What a plugin's manifest asks of locallibrary, such as reaching a server or hearing an event.
-Copying sign-in tokens is a capability of its own. An account's scopes are a separate thing, given
-through access.
+What a plugin's manifest asks of locallibrary, such as reaching a server or hearing an event, with
+the reason it gives. Copying sign-in tokens and deleting without an undo copy are capabilities you
+agree to on their own. An account's scopes are a separate thing, given through access.
 _Avoid_: permission, feature, grant
 
 **Guard**:
@@ -106,8 +117,18 @@ A section a plugin adds to a track's details.
 _Avoid_: tab, widget, card
 
 **Suggestion**:
-An action a plugin proposes, offered and never applied by itself.
+An action a plugin proposes, offered and never applied by itself. A provider's proposed matches
+(covers, track details) are suggestions: one applies only once you pick it.
 _Avoid_: recommendation, auto-fix, hint
+
+**Service**:
+Something a plugin keeps running while the player, the sidecar or `watch` is open.
+_Avoid_: daemon, background task
+
+**Schedule**:
+Something a plugin runs every so often, registered with the computer's own scheduler, so it runs
+with nothing of locallibrary open.
+_Avoid_: cron job, timer, service
 
 ## The plugin registry
 
@@ -230,6 +251,26 @@ _Avoid_: session, play log
 **Prepare**:
 Getting drives ready before a gig, and the player's view of those jobs.
 _Avoid_: set prep, gig prep, pre-flight
+
+**Step**:
+A row of Prepare: one job, with its letter in `e` and where it stands. Running a step starts its job.
+_Avoid_: task, item
+
+**Tonight**:
+Prepare's steps for a set, in the order they're run: drives, player models, save, sync, pack, check, eject.
+_Avoid_: checklist (for the group), pre-flight
+
+**Lane**:
+What a drive does tonight, from what the vault says of it: a clone of the open drive's library is synced, the set drive is packed, and the rest are only checked (an archive, a retired or packed drive, another library's, or one the vault doesn't know). Check and eject take every drive marked in Prepare's drives step, whatever its lane.
+_Avoid_: role (what the vault remembers a drive is for), group
+
+**Fix**:
+Prepare's steps that put a drive right, each on its own: bring back a playlist, replay edits, fill the smart playlists, undo.
+_Avoid_: repair (that's `drive verify --repair`, from a good copy), recovery
+
+**Player model**:
+A CDJ or controller the drive will be played on, remembered for its library. A check tests the drive against them, and without any it only warns.
+_Avoid_: deck (that's the player's own), hardware
 
 ## The player
 

@@ -7,11 +7,13 @@
 	import Cover from '#lib/cover/Cover.svelte';
 	import { defaultCover, groundOf, INK } from '#lib/cover/render.ts';
 	import { asShowDate, nightLabel } from '#lib/format.ts';
+	import type { PageMeta } from '#lib/meta.ts';
 	import { EVENT_STATUS, showHours, venueClock, venueDay } from '#lib/shows.ts';
 	import { spacePagePath } from '#lib/space-paths.ts';
 	import { webHref } from '#lib/web-url.ts';
 	import FormMessage from './FormMessage.svelte';
 	import RsvpButtons from './RsvpButtons.svelte';
+	import ShareOnBluesky from './ShareOnBluesky.page-only.svelte';
 	import VenuePicker from './VenuePicker.svelte';
 	import EditMode from './edit/EditMode.svelte';
 	import InlineText from './edit/InlineText.svelte';
@@ -24,13 +26,15 @@
 	 * save that would move them onto another clock comes back asking whether to keep them as entered or at the same
 	 * moments (`view.choice`). An event being made has no `event` yet and draws every field empty. Its people with
 	 * events.manage also get, outside edit mode, a private event's `link` to share or reset, and a way to cancel it. While
-	 * it takes answers (`rsvp`), everyone gets Going and Interested beside its tickets.
+	 * it takes answers (`rsvp`), everyone gets Going and Interested beside its tickets. A public one's `meta` gives it Share
+	 * on Bluesky.
 	 */
 	let {
 		event = null,
 		party,
 		link = null,
 		rsvp = null,
+		meta,
 		timeZone = 'UTC',
 		timeZones = [],
 		...edit
@@ -42,6 +46,8 @@
 		link?: string | null;
 		/** Its Going and Interested, while it takes answers. */
 		rsvp?: RsvpState | null;
+		/** The page's metadata, which Share on Bluesky posts; an event being made has none. */
+		meta?: PageMeta;
 		/** The time zone an event being made starts on, until it has a venue. */
 		timeZone?: string;
 		/** The time zones a draft without a venue can be on, sent while editing. */
@@ -128,16 +134,17 @@
 		<div class="border-b border-line">
 			<div class="container-page flex flex-col gap-5 py-6 sm:py-10">
 				<!-- The cover with the night on it: its date in the corner and its name along the foot, over a fade into the cover's ground. -->
-				<!-- The cover keeps its shape, and grows taller rather than cut a long name off: a box with an aspect ratio and
+				<!-- Its text scales with the cover (text-cover, in container units, by --cover-ratio), and the name clips at two
+				     lines. While editing, the box grows taller rather than cut the field off: a box with an aspect ratio and
 				     nothing clipping it is at least as tall as what's in it. -->
-				<div class="relative flex aspect-4/3 flex-col justify-end sm:aspect-3/1" style:color={INK}>
+				<div class="@container relative flex aspect-4/3 flex-col justify-end [--cover-ratio:4/3] sm:aspect-3/1 sm:[--cover-ratio:3]" style:color={INK}>
 					<Cover {cover} kind="banner" class="absolute inset-0 h-full rounded-sm" />
 					<div class="pointer-events-none absolute inset-x-0 bottom-0 h-3/4 rounded-b-sm" style:background="linear-gradient(transparent, color-mix(in srgb, {groundOf(cover)} 85%, transparent))"></div>
-					{#if event?.startsAt && !view.editing}<time datetime={event.startsAt} class="absolute top-3 start-3 rounded-xs bg-fg px-2.5 py-1 text-small font-extrabold text-bg sm:top-5 sm:start-5">{nightLabel(asShowDate(event.startsAt), otherYear)}</time>{/if}
+					{#if event?.startsAt && !view.editing}<time datetime={event.startsAt} class="absolute top-3 start-3 rounded-xs bg-fg px-2.5 py-1 text-cover-tag font-extrabold text-bg sm:top-5 sm:start-5">{nightLabel(asShowDate(event.startsAt), otherYear)}</time>{/if}
 					<div class="pointer-events-none relative flex flex-col gap-2 px-4 pt-14 pb-4 sm:px-6 sm:pt-18 sm:pb-6" style:text-shadow="0 1px 18px {groundOf(cover)}">
 						<p class="pointer-events-auto text-small font-medium"><a class="underline decoration-current/40 underline-offset-4 hover:decoration-current" href={party.href}>{party.name}</a></p>
-						<h1 class={['pointer-events-auto text-page text-balance wrap-anywhere', isCancelled && !view.editing && 'line-through opacity-70']}>
-							{#if view.editing}<InlineText name="name" label="Name" required placeholder="Event name" value={view.value('name', event?.name ?? '')} error={view.error('name')} readonly={view.busy} class="text-page" />{:else}{event?.name}{/if}
+						<h1 class={['pointer-events-auto text-cover text-balance wrap-anywhere', !view.editing && 'line-clamp-2 pb-[0.12em]', isCancelled && !view.editing && 'line-through opacity-70']}>
+							{#if view.editing}<InlineText name="name" label="Name" required placeholder="Event name" value={view.value('name', event?.name ?? '')} error={view.error('name')} readonly={view.busy} class="text-cover" />{:else}{event?.name}{/if}
 						</h1>
 					</div>
 				</div>
@@ -160,13 +167,14 @@
 								{#each [event.venue && (event.venue.locality ?? event.venue.country), event.startsAt && showHours({ startsAt: event.startsAt, endsAt: event.endsAt }), event.startsAt && !event.venue && clock].filter(Boolean) as part, index (index)}{#if index}{', '}{/if}<span>{part}</span>{/each}
 							</p>
 						</div>
-						{#snippet tickets()}
+						{#snippet actions()}
 							{#if event?.tickets && !isCancelled}<a class="btn-primary self-start sm:self-auto" href={webHref(event.tickets)} rel="noopener noreferrer nofollow" target="_blank">Tickets<ExternalLink aria-hidden="true" class="size-4" /></a>{/if}
+							<ShareOnBluesky {meta} class="self-start sm:self-auto" />
 						{/snippet}
 						{#if rsvp}
-							<RsvpButtons {rsvp} loginHref={viewer ? undefined : `/login?next=${encodeURIComponent(`${path}#rsvp`)}`} did={viewer?.did} next={path} refused={answered} enhance={send}>{@render tickets()}</RsvpButtons>
+							<RsvpButtons {rsvp} loginHref={viewer ? undefined : `/login?next=${encodeURIComponent(`${path}#rsvp`)}`} did={viewer?.did} next={path} refused={answered} enhance={send}>{@render actions()}</RsvpButtons>
 						{:else}
-							{@render tickets()}
+							{@render actions()}
 						{/if}
 					</div>
 				{/if}

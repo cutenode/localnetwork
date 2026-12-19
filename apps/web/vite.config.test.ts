@@ -1,29 +1,14 @@
-import { readdirSync } from 'node:fs';
-import { join } from 'node:path';
-import { expect, it } from 'vitest';
+import { globSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { it } from 'vitest';
 import type { TestProjectInlineConfiguration } from 'vitest/config';
-import config, { SHARED } from './vite.config.ts';
+import { createVitest } from 'vitest/node';
+import config from './vite.config.ts';
 
-const LIB = join(import.meta.dirname, 'src/lib');
-
-const modules = readdirSync(LIB, { recursive: true, encoding: 'utf8' }).filter((file) =>
-	/\.(ts|js|svelte)$/.test(file)
-);
-
-// What the shared file may take: anything in src/lib but a page-only module, the Tools pages' components and edit mode.
-const mayShare = (file: string) => !/\.page-only\./.test(file) && !/^components[\\/](tools|edit)[\\/]/.test(file);
-
-it("keeps page-only modules, the Tools pages' components and edit mode out of the shared file", () => {
-	expect(modules.filter((file) => SHARED.test(join(LIB, file)) !== mayShare(file))).toEqual([]);
-});
-
-it('reads Windows paths and the queries Vite adds to a module', () => {
-	expect(SHARED.test('C:\\app\\src\\lib\\components\\Follow.page-only.svelte?svelte&type=style&lang.css')).toBe(false);
-	expect(SHARED.test('C:\\app\\src\\lib\\components\\tools\\Card.svelte')).toBe(false);
-	expect(SHARED.test('C:\\app\\src\\lib\\components\\Card.svelte')).toBe(true);
-});
-
-it("bundles every browser test project's dependencies from a fresh scan of its tests", () => {
+// The test's own `expect`: the config calls Storybook's plugin, whose presets (from Storybook 11) load
+// `storybook/test`, which swaps Vitest's global `expect` for its own, so Vitest would count none of the global one's
+// assertions. Importing the config inside the test instead put its seconds of loading under the test's time limit.
+it("bundles every browser test project's dependencies from a fresh scan of its tests", ({ expect }) => {
 	const browserProjects = (config.test?.projects ?? []).filter(
 		(project): project is TestProjectInlineConfiguration =>
 			project instanceof Object && 'test' in project && !!project.test?.browser?.enabled
@@ -34,3 +19,44 @@ it("bundles every browser test project's dependencies from a fresh scan of its t
 		browserProjects.filter((project) => !project.optimizeDeps?.force).map((project) => project.test?.name)
 	).toEqual([]);
 });
+
+// A stories file a project collects but runs no story of still costs that run a frame and its imports (LOC-1581), so
+// each file is collected only by the projects its tags pick: the two TUI projects for one tagged `tui`, the other two
+// for the rest. Vitest finds the files as a run would, without starting a browser, after loading the config for some
+// seconds (hence `large`).
+it(
+	'collects each stories file only in the story projects that run its stories',
+	{ tags: ['large'] },
+	async ({ expect }) => {
+		const vitest = await createVitest('test', { project: ['storybook*'], watch: false });
+
+		try {
+			const collected = new Map<string, string[]>();
+
+			for (const { moduleId, project } of await vitest.globTestSpecifications()) {
+				const file = relative(import.meta.dirname, moduleId);
+
+				collected.set(file, [...(collected.get(file) ?? []), project.name.replace(/ \(.*\)$/, '')].sort());
+			}
+
+			// Files only: each stories file's saved screenshots sit in a folder named like it.
+			const files = globSync('src/**/*.stories.svelte', { cwd: import.meta.dirname, withFileTypes: true })
+				.filter((entry) => entry.isFile())
+				.map((entry) => relative(import.meta.dirname, join(entry.parentPath, entry.name)));
+
+			const expected = new Map(
+				files.map((file) => [
+					file,
+					/tags:\s*\[[^\]]*'tui'/.test(readFileSync(join(import.meta.dirname, file), 'utf8'))
+						? ['storybook-tui', 'storybook-tui-phone']
+						: ['storybook', 'storybook-phone']
+				])
+			);
+
+			expect(expected.size).toBeGreaterThan(0);
+			expect(Object.fromEntries(collected)).toEqual(Object.fromEntries(expected));
+		} finally {
+			await vitest.close();
+		}
+	}
+);

@@ -1,0 +1,40 @@
+{
+  "type": "object",
+  "properties": {
+    "values": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/SettingValue"
+      },
+      "description": "Each setting's value by key, for every setting in the files that were read."
+    },
+    "missing_files": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SettingsFile"
+      },
+      "description": "The settings files that aren't there."
+    },
+    "problems": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "What's wrong with files that were there, for a person to read: a checksum that doesn't\nmatch, or a file that couldn't be read."
+    },
+    "undecoded": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/UndecodedByte"
+      },
+      "description": "Bytes outside every known setting that differ from what rekordbox 6 writes: settings newer\nrekordbox versions added (rekordbox 7.2 writes six). Preserved by `apply`, but not managed\nby profiles until their meaning is known."
+    }
+  },
+  "required": [
+    "values",
+    "missing_files",
+    "problems",
+    "undecoded"
+  ],
+  "description": "The settings read from a set of settings files."
+}

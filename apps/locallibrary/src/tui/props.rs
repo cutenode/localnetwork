@@ -487,6 +487,23 @@ fn backing_out_of_another_view_leaves_player_mode_chosen() {
     assert!(app.deck_layout && app.view == View::Drives, "player mode chosen, still in Drives");
 }
 
+/// A library walk that once failed (LOC-484), in today's keys: at 1x1, j 26 times, a settle, then player mode
+/// opened from the localnetwork tab. It opens over the library, and esc closes it back to that tab.
+#[test]
+fn player_mode_opened_from_another_tab_backs_out_to_it() {
+    let Fixture { _dir, mut app, .. } = walk_fixture();
+    let mut size = (1, 1);
+    let steps = (0..26).map(|_| Step::Key("j")).chain([Step::Settle, Step::Key("5"), Step::Key("f")]);
+    app.on_key(key_event("1"));
+    for step in steps {
+        take(&mut app, &step, &mut size, _dir.path());
+        check(&mut app, size);
+    }
+    assert!(app.deck_showing(), "player mode opened over the library");
+    back_out(&mut app);
+    assert_eq!(app.view, View::Profile, "esc went back to the tab player mode was opened from");
+}
+
 /// With every layer esc peels up at once (browsing over player mode, the pads, a search kept, the queue open and a
 /// marked track), backing out still ends in a quit.
 #[test]
@@ -1699,11 +1716,10 @@ fn prop_a_playlist_comes_back_from_a_snapshot_as_it_was(tc: TestCase) {
     wait(&mut app, |a| a.loading.is_none());
 
     command(&mut app, "bring back a playlist");
-    let Some(Modal::Prompt(p)) = &mut app.modal else { panic!("no prompt to name the playlist") };
-    p.text.clear();
-    "Keep".chars().for_each(|c| app.on_key(key_event(&c.to_string())));
-    app.on_key(key_event("<enter>"));
     wait(&mut app, |a| a.job.is_none());
+    let Some(Modal::Pick(p)) = &app.modal else { panic!("nothing to bring back") };
+    assert_eq!(p.items.iter().map(|i| i.label.as_str()).collect::<Vec<_>>(), ["Keep"]);
+    app.on_key(key_event("<enter>"));
     let Some(Modal::Pick(p)) = &app.modal else {
         panic!("no snapshots to pick: {}", super::app::testing::last_message(&app))
     };
@@ -2031,6 +2047,10 @@ fn prop_packing_puts_the_set_on_the_other_drive(tc: TestCase) {
         panic!("nothing to pack: {}", super::app::testing::last_message(&app))
     };
     let Then::PackWhat { .. } = &p.then else { panic!("not what to pack") };
+    if name == "Packed" {
+        // The crate comes after picking playlists, which is offered while none are marked.
+        app.on_key(key_event("<end>"));
+    }
     app.on_key(key_event("<enter>"));
     let Some(Modal::Pick(p)) = &app.modal else { panic!("no drive to pack onto") };
     assert_eq!(p.items.len(), 1, "the other drive, not the one packed from");

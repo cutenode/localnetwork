@@ -18,7 +18,7 @@ use loclib_plugin::AccountType;
 
 use crate::browser::{BrowserArgs, round_trip};
 use crate::jobs_cmd::usage;
-use crate::output::{Output, dim, heading, ok, read_entry, warn};
+use crate::output::{Output, dim, heading, ok, plural, read_entry, warn};
 use crate::plugins;
 
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -279,12 +279,12 @@ pub fn signing_out(at: chrono::DateTime<chrono::Utc>) -> String {
     match left.num_days() {
         _ if left <= chrono::Duration::zero() => format!("signed itself out at {}", local_time(at, "%Y-%m-%d %H:%M")),
         0 => format!("signs itself out at {} (today)", local_time(at, "%Y-%m-%d %H:%M")),
-        days => format!("signs itself out on {} ({days} days)", local_time(at, "%Y-%m-%d")),
+        days => format!("signs itself out on {} ({})", local_time(at, "%Y-%m-%d"), plural(days as usize, "day")),
     }
 }
 
 /// Each of `all`'s accounts: its type, name and account plugin, whether it's signed in and when
-/// it signs itself out (warning in its last days), what it was granted, which plugins have access
+/// it signs itself out (warning in its last days), what the service gave it, which plugins have access
 /// to it, and which had before it was signed out.
 pub(super) fn list(plugins: &Plugins, all: &Accounts) {
     let to = |a: &Account, of: &[Access]| -> Vec<Access> {

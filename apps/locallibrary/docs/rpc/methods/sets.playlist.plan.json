@@ -1,0 +1,21 @@
+{
+  "name": "sets.playlist.plan",
+  "kind": "plan",
+  "pair": "sets.playlist.apply",
+  "operation": "sets.playlist",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/SetPlaylist"
+  },
+  "result": {
+    "allOf": [
+      {
+        "$ref": "#/$defs/EditPlan"
+      },
+      {
+        "$ref": "#/$defs/PlanFields"
+      }
+    ]
+  }
+}

@@ -16,6 +16,8 @@ mod choose;
 mod destinations;
 mod dev;
 mod events;
+#[cfg(feature = "account")]
+mod flags;
 mod imports;
 mod panels;
 mod plans;
@@ -28,11 +30,17 @@ mod sources;
 /// The echo manifest as these tests register it ([`echo_plugin`]): its `echo` command at
 /// `locallibrary say` taking flags, and its operation at `locallibrary playlist fresh`.
 fn echo() -> String {
-    let params = r#"params = { type = "object", properties = { name = { type = "string" }, times = { type = "integer" }, loud = { type = "boolean" }, file = { type = "string", x-path = true } } }
-cli = "say""#;
-    echo_plugin()
-        .replacen("params = { type = \"object\" }", params, 1)
-        .replace("title = \"Make a playlist\"", "title = \"Make a playlist\"\ncli = \"playlist fresh\"")
+    let params = serde_json::json!({ "type": "object", "properties": {
+        "name": { "type": "string" },
+        "times": { "type": "integer" },
+        "loud": { "type": "boolean" },
+        "file": { "type": "string", "x-path": true },
+    } });
+    crate::manifests::edited(&echo_plugin(), |m| {
+        m["contributes"]["commands"][0]["params"] = params;
+        m["contributes"]["commands"][0]["cli"] = "say".into();
+        m["contributes"]["operations"][0]["cli"] = "playlist fresh".into();
+    })
 }
 
 /// The repository's `plugins/`.
@@ -82,13 +90,29 @@ fn every_shipped_plugin_is_documented() {
     }
 }
 
+/// `plugin info` lists a plugin's schedules, how often each runs and whether it's on on this
+/// computer, and how to turn one on.
+#[test]
+fn plugin_info_lists_its_schedules() {
+    let env = Env::new();
+    let info = env.ok(&["plugin", "info", "rekordbox-backup"]);
+    let turn_on = "locallibrary plugin settings rekordbox-backup schedules.NAME true";
+    assert!(info.contains(&format!("Schedules, run on this computer ({turn_on}):\n")), "{info}");
+    let said = "Back up rekordbox's library every few days (without music), every hour: off";
+    assert!(info.contains(said), "{info}");
+}
+
 /// An account plugin is listed with the account type it adds, and `plugin info` has its scopes;
 /// nothing serves it, since locallibrary signs in from its manifest.
 #[test]
 fn account_plugins_are_listed_and_never_served() {
     let env = Env::new();
     let list = env.ok(&["plugin"]);
-    assert!(list.contains("google-account  Google Account 0.1.0\n  adds account type google\n"), "{list}");
+    let held = "not available yet (its flag youtubeDestination is off, as last known)";
+    assert!(
+        list.contains(&format!("google-account  Google Account 0.1.0\n  {held}\n  adds account type google\n")),
+        "{list}"
+    );
     let info = env.ok(&["plugin", "info", "google-account"]);
     for line in ["Account type:\n    google  Google\n", "Scopes:\n    youtube-upload  upload videos to YouTube\n"] {
         assert!(info.contains(line), "{line}: {info}");
@@ -111,8 +135,8 @@ fn env() -> Env {
 /// An [`Env`] with the echo plugin and a secret setting of its, `token`.
 fn with_a_secret() -> Env {
     let mut env = Env::new();
-    let secret = "\n[[contributes.settings]]\nkey = \"token\"\ntitle = \"Token\"\ntype = \"secret\"\n";
-    env.plugins(&[&format!("{}{secret}", echo())]);
+    let token = serde_json::json!({ "key": "token", "title": "Token", "type": "secret" });
+    env.plugins(&[&crate::manifests::adding(&echo(), "/contributes/settings", token)]);
     env
 }
 
@@ -441,6 +465,24 @@ fn operations_are_confirmed_and_applied_as_edits_are() {
     assert_eq!(again["outcome"], "applied");
 }
 
+/// An operation's edit deleting tracks without an undo copy is refused until the user agrees to
+/// that apart, even from a plugin that asks for it: nothing is planned.
+#[test]
+fn deleting_without_an_undo_copy_waits_for_the_users_agreement() {
+    let mut env = Env::new();
+    env.plugins(&[&crate::manifests::edited(&echo(), |m| {
+        let capabilities = m["capabilities"].as_array_mut().unwrap();
+        capabilities.push(json!({ "capability": "library:delete-without-undo-copy", "reason": "Tests." }));
+    })]);
+    env.demo("USB");
+    let edits = json!([{ "op": "delete_unbacked", "tracks": { "ids": [1] } }]);
+    let params = json!({ "name": "Fresh", "edits": edits }).to_string();
+    let refused = env.fails(1, &["playlist", "fresh", "USB", "--params", &params, "--dry-run"]);
+    let why = "the echo plugin can't plan its edit 0: this needs the library:delete-without-undo-copy capability, \
+               which you haven't agreed to";
+    assert!(refused.contains(why), "{refused}");
+}
+
 /// A plugin's format is one `export --format` takes: a dry run shows what goes in and each file
 /// (what it holds, its size), writing nothing, and overwriting is asked about first, the file
 /// marked (or not, with `--replace`).
@@ -449,7 +491,14 @@ fn plugins_formats_ask_before_overwriting() {
     let env = env();
     let out = env.outside("out.m3u");
     let export = |more: &[&'static str]| {
-        let mut args = vec!["export".to_string(), "USB".into(), "--format".into(), "echo-m3u".into(), "-o".into()];
+        let mut args = vec![
+            "library".to_string(),
+            "export".into(),
+            "USB".into(),
+            "--format".into(),
+            "echo-m3u".into(),
+            "-o".into(),
+        ];
         args.push(path(&out).into());
         args.extend(more.iter().map(|m| m.to_string()));
         args
@@ -467,7 +516,7 @@ fn plugins_formats_ask_before_overwriting() {
     env.ok(&strs(&export(&["--replace"])));
     assert!(std::fs::read_to_string(&out).unwrap().starts_with("#EXTM3U"));
     assert!(
-        env.fails(1, &["export", "USB", "-o", path(&out), "--option", "a=b"])
+        env.fails(1, &["library", "export", "USB", "-o", path(&out), "--option", "a=b"])
             .contains("--option is for plugins' formats")
     );
     assert!(env.fails(1, &strs(&export(&["--split"]))).contains("are for locallibrary's own formats"));
@@ -478,7 +527,7 @@ fn plugins_formats_ask_before_overwriting() {
 fn plugins_formats_make_the_folders_they_write_into() {
     let env = env();
     let out = env.outside("new/dir/list.m3u");
-    env.ok(&["--yes", "export", "USB", "--format", "echo-m3u", "-o", path(&out)]);
+    env.ok(&["--yes", "library", "export", "USB", "--format", "echo-m3u", "-o", path(&out)]);
     assert!(std::fs::read_to_string(&out).unwrap().starts_with("#EXTM3U"));
 }
 
@@ -724,7 +773,7 @@ fn prop_check_and_doctor_name_the_tracks_whose_artwork_is_gone(tc: hegel::TestCa
 #[test]
 fn a_plugin_that_clashes_is_left_out() {
     let mut env = Env::new();
-    env.plugins(&[&echo(), &echo().replace("id = \"echo\"", "id = \"events\"")]);
+    env.plugins(&[&echo(), &echo().replace("\"id\": \"echo\"", "\"id\": \"events\"")]);
     let why = "the events plugin's id is the sidecar's events.* methods' too: its plans would be named like them";
     let r = env.run(&["status"]);
     assert_eq!(r.code, 0, "{}", r.err);
@@ -863,4 +912,57 @@ fn a_signalled_sidecar_waits_for_its_plugins_to_stop() {
 
 fn strs(args: &[String]) -> Vec<&str> {
     args.iter().map(String::as_str).collect()
+}
+
+/// `plugin info` names the programs youtube runs (`exec:`), each with its reason; says that
+/// rekordbox-backup's `collection:files` reads rekordbox's settings, sign-in tokens and all; and
+/// gives its copy of sign-in tokens a line of its own, apart from what it may do anyway, with the
+/// switch that agrees to it off until it's turned on.
+#[test]
+fn plugin_info_says_what_a_plugin_runs_and_what_it_needs_agreed_to() {
+    let env = Env::new();
+    let youtube = env.json(&["plugin", "info", "youtube"]);
+    let means: Vec<&str> =
+        youtube["capabilities"].as_array().unwrap().iter().filter_map(|c| c["means"].as_str()).collect();
+    assert!(
+        means.contains(&"run ffprobe on this computer") && means.contains(&"run ffmpeg on this computer"),
+        "{youtube}"
+    );
+    let text = env.ok(&["plugin", "info", "youtube"]);
+    assert!(text.contains("run ffmpeg on this computer") && text.contains("with ffmpeg"), "{text}");
+    let rekordbox = env.json(&["plugin", "info", "rekordbox-backup"]);
+    let capability = |name: &str| {
+        let found = rekordbox["capabilities"].as_array().unwrap().iter().find(|c| c["capability"] == name);
+        found.unwrap_or_else(|| panic!("{rekordbox}")).clone()
+    };
+    let files = capability("collection:files");
+    assert!(
+        files["means"].as_str().unwrap().contains("which hold your rekordbox and Dropbox sign-in tokens"),
+        "{files}"
+    );
+    assert_eq!(files["agreed_apart"], json!(false), "{files}");
+    let sign_in = capability("collection:sign-in");
+    assert!(
+        sign_in["means"].as_str().unwrap().contains("sign in to rekordbox's cloud and Dropbox as you"),
+        "{sign_in}"
+    );
+    assert_eq!(sign_in["agreed_apart"], json!(true), "{sign_in}");
+    assert_eq!(rekordbox["settings"]["capabilities.collection:sign-in"], json!(false), "{rekordbox}");
+    // Apart from what it may do anyway.
+    let text = env.ok(&["plugin", "info", "rekordbox-backup"]);
+    let (may, apart) = text.split_once("May once you agree").unwrap_or_else(|| panic!("{text}"));
+    assert!(apart.contains("sign in to rekordbox's cloud") && !may.contains("sign in to rekordbox's cloud"), "{text}");
+}
+
+/// Agreeing to a capability agreed to on its own is kept, and read back by later runs, until it's
+/// put back to off.
+#[test]
+fn an_agreement_is_kept_and_read_back() {
+    let env = Env::new();
+    let settings = ["plugin", "settings", "rekordbox-backup"];
+    let key = "capabilities.collection:sign-in";
+    for (change, on) in [("true", true), ("--reset", false)] {
+        env.ok(&[&["--yes"], &settings[..], &[key, change]].concat());
+        assert_eq!(env.json(&settings)["settings"][key], on, "{change}");
+    }
 }

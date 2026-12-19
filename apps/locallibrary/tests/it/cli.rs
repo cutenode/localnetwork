@@ -190,7 +190,7 @@ fn store_settings_and_names() {
     // Adopted drives resolve by name.
     let v = env.json(&["pull", "Main", "-m", "first"]);
     assert_eq!(v["report"]["up_to_date"], false);
-    let v = env.json(&["library", "log"]);
+    let v = env.json(&["export", "log"]);
     assert_eq!(v["libraries"]["Main"].as_array().unwrap().len(), 1);
     let v = env.json(&["status"]);
     let main = v["mounted"]
@@ -215,15 +215,24 @@ fn store_settings_and_names() {
     assert!(v["drift"].as_array().unwrap().is_empty());
     assert_eq!(v["current"]["values"]["quantize"], "off");
 
-    let v = env.json(&["xml", "Main", "-o", path(&env.root.join("out.xml"))]);
+    let v = env.json(&["library", "export", "Main", "--format", "rekordbox", "-o", path(&env.root.join("out.xml"))]);
     assert_eq!(
         (&v["outcome"], &v["plan"]["counts"]["tracks"]),
         (&serde_json::json!("applied"), &serde_json::json!(2)),
         "{v}"
     );
     assert!(std::fs::read_to_string(env.root.join("out.xml")).unwrap().contains("DJ_PLAYLISTS"));
-    // `--only` names the export's playlists.
-    let v = env.json(&["xml", "Main", "-o", path(&env.root.join("nope.xml")), "--only", "Nope"]);
+    // `playlist export` names the export's playlists.
+    let v = env.json(&[
+        "playlist",
+        "export",
+        "Main",
+        "Nope",
+        "--format",
+        "rekordbox",
+        "-o",
+        path(&env.root.join("nope.xml")),
+    ]);
     assert_eq!(v["error"]["message"], "not found: playlist \"Nope\" (the Other DJ software plugin)", "{v}");
 }
 
@@ -311,7 +320,7 @@ fn watch_pulls_drives_with_new_history_and_leaves_the_rest_alone() {
     let pulled = events.iter().find(|e| e["event"] == "watch.pulled").unwrap();
     assert_eq!((&pulled["library"], &pulled["history_lists"][0]), (&"Main".into(), &"HISTORY 001".into()));
     assert!(events.iter().any(|e| e["name"] == "Old" && e["reason"] == "retired"), "{events:?}");
-    assert_eq!(env.json(&["library", "ls"])["result"].as_array().unwrap().len(), 1, "no library started for Friend");
+    assert_eq!(env.json(&["export", "ls"])["result"].as_array().unwrap().len(), 1, "no library started for Friend");
 
     // Human output, and nothing left to do.
     let out = env.locallibrary().env("LOCALLIBRARY_VOLUMES", &volumes).args(["watch", "--once", "--pull"]).output();
@@ -384,11 +393,21 @@ fn json_with_writes_capped(env: &Env, args: &[&str]) -> Value {
     serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{args:?}: {e}: {out:?}"))
 }
 
+/// [`Env::new`], the user having agreed to the demos plugin removing tracks without an undo copy
+/// of their files (`library:delete-without-undo-copy`). Until then its undo copy keeps them.
+fn demos_agreed() -> Env {
+    let env = Env::new();
+    let key = "capabilities.library:delete-without-undo-copy";
+    let agreed = env.json(&["--yes", "plugin", "settings", "demos", key, "true"]);
+    assert_eq!(agreed["report"]["settings"][key], true, "{agreed}");
+    env
+}
+
 /// Each refresh after an export removes the demo sample, and however many there have been, no
 /// backup on the drive holds its audio.
 #[test]
 fn a_refresh_leaves_no_demo_audio_in_a_backup() {
-    let env = Env::new();
+    let env = demos_agreed();
     let a = demo_drive(&env.root, "A");
     for _ in 0..2 {
         let audio = export_demo_sample(&a, 11);
@@ -396,7 +415,7 @@ fn a_refresh_leaves_no_demo_audio_in_a_backup() {
         assert_eq!(v["applied"], true, "{v}");
         assert!(!audio.exists());
     }
-    let backups = env.json(&["drive", "backups", path(&a)])["result"].clone();
+    let backups = env.json(&["undo", "--list", path(&a)])["changes"].clone();
     let backups = backups.as_array().unwrap();
     assert!(backups.len() >= 2, "{backups:?}");
     assert!(backups.iter().all(|b| b["audio"] == 0), "{backups:?}");
@@ -409,7 +428,7 @@ fn a_refresh_leaves_no_demo_audio_in_a_backup() {
 #[cfg(unix)]
 #[test]
 fn clean_and_refresh_run_on_a_drive_too_full_to_copy_the_demo_samples() {
-    let env = Env::new();
+    let env = demos_agreed();
     let a = demo_drive(&env.root, "A");
     let audio = export_demo_sample(&a, too_big_to_copy(&a));
     let v = json_with_writes_capped(&env, &["--yes", "clean", path(&a)]);
@@ -425,11 +444,11 @@ fn clean_and_refresh_run_on_a_drive_too_full_to_copy_the_demo_samples() {
     assert!(!audio.exists());
 }
 
-/// `clean` says up front what undoing it can't do, `drive backups` and `undo --list` say it of
+/// `clean` says up front what undoing it can't do, `undo --list` says it of
 /// the backup, and `undo` says which tracks come back without their audio. It's still undone.
 #[test]
 fn undoing_a_clean_says_what_it_cant_restore() {
-    let env = Env::new();
+    let env = demos_agreed();
     let a = demo_drive(&env.root, "A");
     let audio = export_demo_sample(&a, 11);
     // What it prints, on either stream.
@@ -442,7 +461,7 @@ fn undoing_a_clean_says_what_it_cant_restore() {
     assert!(plan.contains("delete 1 track(s) (rekordbox's next export brings their files back, undo can't)"), "{plan}");
     says(&["--yes", "clean", path(&a)]);
 
-    let listed = says(&["drive", "backups", path(&a)]);
+    let listed = says(&["undo", "--list", path(&a)]);
     assert!(listed.contains("file(s), 1 deleted not kept"), "{listed}");
     let undoing = says(&["undo", path(&a), "--dry-run"]);
     let said = "1 track(s) come back without their audio until rekordbox's next export (e.g. rekordbox - House 1)";
@@ -579,7 +598,7 @@ fn groups_answer_like_their_default_subcommand() {
         s
     };
     same(&["drive", "info", "Main"], &["drive", "Main"]);
-    let log = same(&["library", "log", "Main", "-n", "1"], &["library", "Main"]);
+    let log = same(&["export", "log", "Main", "-n", "1"], &["export", "Main"]);
     assert_eq!(log["libraries"]["Main"].as_array().unwrap().len(), 1, "{log}");
     same(&["plays", "lists", "Main"], &["plays", "Main"]);
     same(&["playlist", "ls", "Main"], &["playlist", "Main"]);
@@ -624,8 +643,24 @@ fn old_names_are_refused() {
         let out = env.locallibrary().args(old).output().unwrap();
         assert_eq!(out.status.code(), Some(2), "{old:?}: {}", String::from_utf8_lossy(&out.stderr));
     }
+    // The one undo list's predecessors, the verb-first import and the night-before job's old
+    // `set DRIVE` (`set` is `sets` now) are clap's unknowns, each named.
+    for (old, unknown) in [
+        (&["import", "rekordbox.xml"][..], "unrecognized subcommand 'import'"),
+        (&["set", "Main"], "unrecognized subcommand 'Main'"),
+        (&["sets", "--no-eject"], "unexpected argument '--no-eject'"),
+        (&["drive", "restore", "Main", "--playlist", "Friday", "--backup", "1"], "unexpected argument '--backup'"),
+        (&["drive", "restore", "Main", "--playlist", "Friday", "--snapshot", "1"], "unexpected argument '--snapshot'"),
+        (&["art", "unembed", "--backup", "1"], "unexpected argument '--backup'"),
+        (&["art", "unembed", "--list"], "unexpected argument '--list'"),
+    ] {
+        let out = env.locallibrary().args(old).output().unwrap();
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(2), "{old:?}: {err}");
+        assert!(err.contains(unknown), "{old:?}: {err}");
+    }
     // A group that takes a drive in place of a subcommand looks for one by the old name.
-    for old in [["drive", "list"], ["drive", "sets"], ["settings", "profile"]] {
+    for old in [["drive", "list"], ["drive", "sets"], ["drive", "backups"], ["settings", "profile"]] {
         let out = env.locallibrary().args(old).output().unwrap();
         let err = String::from_utf8_lossy(&out.stderr);
         assert_eq!(out.status.code(), Some(1), "{old:?}: {err}");
@@ -639,11 +674,11 @@ fn old_names_are_refused() {
 }
 
 /// A group's mistyped subcommand is a usage error naming the one meant, whether the group takes
-/// a drive (`drive lst`) or a library (`library lgo`) in its place.
+/// a drive (`drive lst`) or a library (`export lgo`) in its place.
 #[test]
 fn a_mistyped_subcommand_is_a_usage_error() {
     let env = Env::new();
-    for (args, meant) in [(["drive", "lst"], "drive ls"), (["library", "lgo"], "library log")] {
+    for (args, meant) in [(["drive", "lst"], "drive ls"), (["export", "lgo"], "export log")] {
         let out = env.locallibrary().args(args).output().unwrap();
         let err = String::from_utf8_lossy(&out.stderr);
         assert_eq!(out.status.code(), Some(2), "{args:?}: {err}");
@@ -690,9 +725,10 @@ fn output_you_can_pipe() {
     assert!(!err.contains("no duplicates"), "{err}");
 
     let xml = env.root.join("out.xml");
-    let (loud, _) = text(&["xml", path(&a), "-o", path(&xml)]);
+    let (loud, _) = text(&["library", "export", path(&a), "--format", "rekordbox", "-o", path(&xml)]);
     assert!(loud.contains("In rekordbox, pick the file"), "{loud}");
-    let (quiet, _) = text(&["--quiet", "xml", path(&a), "-o", path(&xml), "--replace"]);
+    let (quiet, _) =
+        text(&["--quiet", "library", "export", path(&a), "--format", "rekordbox", "-o", path(&xml), "--replace"]);
     assert!(quiet.contains("wrote") && quiet.contains("In rekordbox, pick the file"), "{quiet}");
 }
 
@@ -825,7 +861,7 @@ fn one_step_changes_ask_first() {
         &["drive", "retire", path(&a)],
         &["drive", "forget", path(&a)],
         &["drive", "rename", path(&a), "Club"],
-        &["library", "rename", "Main", "Home"],
+        &["export", "rename", "Main", "Home"],
     ] {
         let (code, v) = run(args);
         assert_eq!((code, &v["outcome"]), (Some(3), &"not_confirmed".into()), "{args:?}: {v}");
@@ -835,7 +871,7 @@ fn one_step_changes_ask_first() {
     assert_eq!(rules["playlists"].as_array().map(Vec::len), Some(1), "{rules}");
     assert_eq!(rules["playlists"][0]["filter"], "bpm:<100");
     assert_eq!(env.json(&["drive", "log", path(&a)])["role"], Value::Null);
-    assert!(env.json(&["library", "ls"]).to_string().contains("\"Main\""));
+    assert!(env.json(&["export", "ls"]).to_string().contains("\"Main\""));
     let (code, v) = run(&["--yes", "drive", "forget", path(&a)]);
     assert_eq!((code, &v["report"]["name"]), (Some(0), &"A".into()), "{v}");
 }
@@ -868,10 +904,9 @@ fn commands_that_only_read_make_no_store() {
         (&["drive", "groups"], Some(&empty)),
         (&["drive", "recognise", path(&a)], None),
         (&["drive", "space", path(&a)], None),
-        (&["library", "ls"], Some(&empty)),
-        (&["library"], Some(&empty)),
+        (&["export", "ls"], Some(&empty)),
+        (&["export"], Some(&empty)),
         (&["sets", "suggest"], None),
-        (&["art", "unembed", "--list"], Some(&empty)),
     ] {
         let (code, v) = run(args);
         assert_eq!(code, Some(0), "{args:?}: {v}");
@@ -889,7 +924,7 @@ fn commands_that_only_read_make_no_store() {
         &["store"][..],
         &["store", "info"],
         &["store", "verify"],
-        &["library", "log"],
+        &["export", "log"],
         &["drive", "log", path(&a)],
         &["sets", "show", "Friday"],
         &["sets", "export", "Friday"],
@@ -903,11 +938,11 @@ fn commands_that_only_read_make_no_store() {
         &["drive", "rename", path(&a), "Club"][..],
         &["drive", "adopt", path(&a), "--name", "Main"],
         &["pack", path(&a), path(&b), "--playlist", "Friday"],
-        &["library", "Main"],
+        &["export", "Main"],
         &["drive", "reidentify", path(&a), "--dry-run"],
         &["settings", "set", "quantize=off"],
         &["settings", "unset", "quantize"],
-        &["library", "rename", "Main", "Home"],
+        &["export", "rename", "Main", "Home"],
         &["smart", "add", "Smart/Slow", "--filter", "bpm:<100"],
     ] {
         run(args);
@@ -921,7 +956,7 @@ fn commands_that_only_read_make_no_store() {
     let mut json: Value = serde_json::from_slice(&std::fs::read(&meta).unwrap()).unwrap();
     json["format"] = 999.into();
     std::fs::write(&meta, json.to_string()).unwrap();
-    for args in [&["status"][..], &["library", "ls"], &["settings"], &["drive", "space", path(&a)]] {
+    for args in [&["status"][..], &["export", "ls"], &["settings"], &["drive", "space", path(&a)]] {
         let out = env.locallibrary().arg("--json").args(args).output().unwrap();
         let v: Value = serde_json::from_slice(&out.stdout).unwrap();
         assert!(!out.status.success(), "{args:?}: {v}");
@@ -1057,15 +1092,15 @@ fn a_drive_name_is_never_taken_for_a_folder_here() {
 }
 
 /// Regression: `library log --json` keyed its object by library name, so a library named
-/// `schema` was overwritten by the schema; `profile document` printed an object without it.
+/// `schema` was overwritten by the schema; `profile export` printed an object without it.
 #[test]
 fn every_json_object_keeps_its_schema() {
     let env = Env::new();
     let a = demo_drive(&env.root, "A");
     env.json(&["pull", path(&a), "--library", "schema", "--new-library"]);
-    let v = env.json(&["library", "log", "schema"]);
+    let v = env.json(&["export", "log", "schema"]);
     assert_eq!((v["schema"].as_u64(), v["libraries"]["schema"].as_array().map(Vec::len)), (Some(2), Some(1)), "{v}");
-    let v = env.json(&["profile", "document", path(&a)]);
+    let v = env.json(&["profile", "export", path(&a)]);
     assert_eq!(v["schema"], 2, "{v}");
 }
 

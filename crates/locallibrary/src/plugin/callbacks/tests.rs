@@ -15,11 +15,12 @@ use crate::error::{Action, Reason};
 use crate::plugin::process::Host;
 use crate::plugin::{Launch, Options};
 
-/// A plugin granted `capabilities`.
-fn granted(capabilities: &[&str]) -> Manifest {
-    let list: Vec<String> = capabilities.iter().map(|c| format!("{c:?}")).collect();
-    let head = "id = \"p\"\nname = \"P\"\nversion = \"0.1.0\"\nprotocol = \"^0.2\"";
-    Manifest::parse(&format!("{head}\ncapabilities = [{}]\n", list.join(", "))).unwrap()
+/// A plugin with `capabilities`.
+fn allowed(capabilities: &[&str]) -> Manifest {
+    let capabilities: Vec<Value> =
+        capabilities.iter().map(|c| serde_json::json!({ "capability": c, "reason": "Tests need it." })).collect();
+    let m = serde_json::json!({ "id": "p", "name": "P", "version": "0.1.0", "protocol": "^0.3", "capabilities": capabilities });
+    Manifest::parse(&m.to_string()).unwrap()
 }
 
 /// Reads with two drives, `USB` and `SD`, under `/Volumes`.
@@ -59,17 +60,17 @@ fn each_read_needs_its_capability() {
         ("collection.info", "collection:read"),
         ("collection.status", "collection:files"),
     ];
-    let none = granted(&[]);
+    let none = allowed(&[]);
     for (method, capability) in reads {
         let e = check(&none, method, json!({})).unwrap_err();
         let said = format!("{method} needs the {capability} capability, which the p plugin doesn't have");
         assert_eq!((e.kind, e.message.as_str()), ("denied", said.as_str()));
-        assert!(check(&granted(&[capability]), method, json!({})).is_ok(), "{method}");
+        assert!(check(&allowed(&[capability]), method, json!({})).is_ok(), "{method}");
     }
     // Writes, reads naming files here, and reads whose answers can't be bounded, never,
-    // whatever is granted.
+    // whatever its capabilities.
     let names: Vec<String> = Capability::NAMED.iter().map(Capability::to_string).collect();
-    let all = granted(&names.iter().map(String::as_str).collect::<Vec<_>>());
+    let all = allowed(&names.iter().map(String::as_str).collect::<Vec<_>>());
     for method in ["edit.plan", "sync.apply", "version", "art.path", "edits.list", "plays.history", "drive.log", ""] {
         let e = check(&all, method, json!({})).unwrap_err();
         assert_eq!((e.code, e.kind), (code::METHOD_NOT_FOUND, "method_not_found"), "{method}");
@@ -80,7 +81,7 @@ fn each_read_needs_its_capability() {
 /// file, a server, a secret, another drive to read), or one it gains later, is refused.
 #[test]
 fn reads_take_only_the_params_listed() {
-    let m = granted(&["library:read", "health:read", "collection:read"]);
+    let m = allowed(&["library:read", "health:read", "collection:read"]);
     for (method, name) in [
         ("tracks.query", "nonsense"),
         ("drive.verify", "against"),
@@ -104,7 +105,7 @@ fn reads_take_only_the_params_listed() {
 /// Drives are found by the host, and the app given their roots.
 #[test]
 fn drives_are_found_by_the_host() {
-    let m = granted(&["library:read", "health:read", "plays:read"]);
+    let m = allowed(&["library:read", "health:read", "plays:read"]);
     // A root as the platform joins it (`\Volumes\USB` on Windows).
     let root = |name: &str| json!(Path::new("/Volumes").join(name));
     let given = check(&m, "tracks.query", json!({ "drive": "USB", "combined": true })).unwrap();
@@ -128,7 +129,7 @@ fn drives_are_found_by_the_host() {
 /// that takes none.
 #[test]
 fn scratch_files_are_named_by_their_paths() {
-    let m = granted(&["collection:files"]);
+    let m = allowed(&["collection:files"]);
     let given = check(&m, "collection.tracks", json!({ "db": "/s/master.db" })).unwrap();
     assert_eq!((given["db"].clone(), given["limit"].clone()), (json!("/s/master.db"), json!(500)));
     assert!(check(&m, "collection.tracks", json!({ "db": null })).is_ok());
@@ -154,7 +155,7 @@ fn rekordbox_locations_come_as_they_are() {
 
 #[test]
 fn reads_come_in_pages_of_a_bounded_size() {
-    let m = granted(&["library:read", "analysis:read", "artwork:read", "store:read", "plays:read"]);
+    let m = allowed(&["library:read", "analysis:read", "artwork:read", "store:read", "plays:read"]);
     let limit = |method: &str, params: Value| check(&m, method, params).unwrap()["limit"].clone();
     assert_eq!(limit("tracks.query", json!({ "drive": "USB" })), 500);
     assert_eq!(limit("tracks.query", json!({ "drive": "USB", "limit": 20 })), 20);
@@ -253,7 +254,6 @@ const SPEC: &[Read] = {
         ("track.fields", "analysis:read", true, &[("tracks", AtMost(1000)), ("plugin", Plain)]),
         ("art.get", "artwork:read", true, &[("track", Plain), ("tracks", AtMost(50))]),
         ("drive.info", "drive:info", false, &[("drive", Drive)]),
-        ("drive.backups", "drive:info", false, &[("drive", Drive)]),
         ("drive.space", "drive:info", false, &[("drive", Drive)]),
         ("drives.list", "drive:info", false, &[("all", Plain)]),
         ("drives.mounted", "drive:info", false, &[]),
@@ -303,7 +303,7 @@ const SPEC: &[Read] = {
     ]
 };
 
-/// Methods no plugin calls, whatever it's granted: writes, reads naming files on this computer,
+/// Methods no plugin calls, whatever its capabilities: writes, reads naming files on this computer,
 /// and reads whose answers can't be bounded.
 const NEVER: &[&str] = &[
     "edit.plan",
@@ -425,7 +425,7 @@ fn made(name: &str, param: Param, value: Option<&Value>) -> Made {
 }
 
 /// What the host does with a call of `method` with `sent` (drawn as `params`, or not an object)
-/// from a plugin granted `granted_ones`: exactly what the spec says.
+/// from a plugin with `granted_ones`: exactly what the spec says.
 fn as_the_spec_says(
     m: &Manifest,
     granted_ones: &[&str],
@@ -482,16 +482,16 @@ fn as_the_spec_says(
     }
 }
 
-/// For every read (and anything else) a plugin calls, granted any capabilities (mostly), with any
+/// For every read (and anything else) a plugin calls, with any capabilities (mostly), with any
 /// params (mostly its own), the host lets through exactly what the spec says: only the reads
-/// listed, only when granted, only with the params listed for each (none naming a file, server or
+/// listed, only when its capabilities allow it, only with the params listed for each (none naming a file, server or
 /// secret), drives found by the host and never by path, lists and pages no bigger than their caps.
 #[hegel::test(test_cases = 200)]
 fn prop_a_plugin_calls_only_what_the_spec_lets_it(tc: TestCase) {
     let capabilities: Vec<String> = Capability::NAMED.iter().map(Capability::to_string).collect();
     let granted_ones: Vec<&str> =
         capabilities.iter().map(String::as_str).filter(|_| tc.draw(gs::integers::<u8>().max_value(3)) > 0).collect();
-    let m = granted(&granted_ones);
+    let m = allowed(&granted_ones);
     let other = tc.draw(gs::text().max_size(12));
     let methods = SPEC.iter().map(|(m, ..)| *m).chain(NEVER.iter().copied()).chain([other.as_str()]);
     for method in methods {
@@ -529,47 +529,54 @@ fn the_table_of_reads_is_the_spec() {
     assert_eq!(table, spec);
 }
 
-/// Each read a plugin may call is one of the sidecar's reads (as `docs/rpc/schema.json` has
-/// them), and takes each param listed for it; but for rekordbox's files, which the host answers
-/// itself and the sidecar doesn't have.
+/// Each read a plugin may call is one of the sidecar's reads (as `docs/rpc/` has them), and
+/// takes each param listed for it; but for rekordbox's files, which the host answers itself and
+/// the sidecar doesn't have.
 #[test]
 fn each_read_is_the_sidecars() {
+    /// A file of `docs/rpc/` (`methods/<name>.json`, `types/<Name>.json`), or `None` where there's
+    /// none. Read one by one rather than put together by the CLI's `contract/docs.rs`, which
+    /// compiled in here as well would count twice in coverage, never reached by this crate's
+    /// properties.
+    fn doc(file: &str) -> Option<Value> {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/locallibrary/docs/rpc");
+        let text = std::fs::read_to_string(dir.join(file)).ok()?;
+        Some(serde_json::from_str(&text).unwrap_or_else(|e| panic!("docs/rpc/{file}: {e}")))
+    }
     /// The params `schema` (or any schema it's made of) has.
-    fn names(schema: &Value, defs: &Value, out: &mut Vec<String>) {
+    fn names(schema: &Value, out: &mut Vec<String>) {
         if let Some(name) = schema["$ref"].as_str().and_then(|r| r.strip_prefix("#/$defs/")) {
-            return names(&defs[name], defs, out);
+            let def = doc(&format!("types/{name}.json")).unwrap_or_else(|| panic!("docs/rpc has no type {name}"));
+            return names(&def, out);
         }
         out.extend(schema["properties"].as_object().into_iter().flat_map(|p| p.keys().cloned()));
         for made_of in ["allOf", "anyOf", "oneOf"] {
-            schema[made_of].as_array().into_iter().flatten().for_each(|s| names(s, defs, out));
+            schema[made_of].as_array().into_iter().flatten().for_each(|s| names(s, out));
         }
     }
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/locallibrary/docs/rpc/schema.json");
-    let schema: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-    let methods = schema["methods"].as_array().unwrap();
     for read in READS {
-        let sidecars = methods.iter().find(|m| m["name"] == read.method);
+        let sidecars = doc(&format!("methods/{}.json", read.method));
         if collection::answers(read.method) {
             assert!(sidecars.is_none(), "{} is the host's own", read.method);
             continue;
         }
         let m = sidecars.unwrap_or_else(|| panic!("the sidecar has no {}", read.method));
-        assert_eq!(m["kind"], "read", "{}", read.method);
+        assert_eq!((&m["name"], &m["kind"]), (&json!(read.method), &json!("read")), "{}", read.method);
         let mut takes = Vec::new();
-        names(&m["params"], &schema["$defs"], &mut takes);
+        names(&m["params"], &mut takes);
         for (name, _) in read.params() {
             assert!(takes.iter().any(|t| t == name), "{} takes no `{name}`", read.method);
         }
     }
 }
 
-/// Whatever a plugin calls, granted every capability, with any params (all null, which every
+/// Whatever a plugin calls, with every capability, with any params (all null, which every
 /// kind of param takes), the host lets through only a read [`READS`] lists, and only with params
 /// listed for it.
 #[hegel::test(test_cases = 200)]
 fn prop_only_the_tables_reads_and_params_get_through(tc: TestCase) {
     let names: Vec<String> = Capability::NAMED.iter().map(Capability::to_string).collect();
-    let all = granted(&names.iter().map(String::as_str).collect::<Vec<_>>());
+    let all = allowed(&names.iter().map(String::as_str).collect::<Vec<_>>());
     // A read's name, one a little off it, or any text.
     let near = tc.draw(gs::sampled_from(READS.iter().map(|r| r.method).collect::<Vec<_>>()));
     let method = match tc.draw(gs::integers::<u8>().max_value(3)) {
@@ -759,7 +766,7 @@ fn prop_a_plugin_has_at_most_its_quota_of_calls_under_way(tc: TestCase) {
     let (plugin_in, host_out) = pipe().unwrap();
     let (host_end, incoming) = Peer::new(host_in, host_out);
     let (plugin, _calls) = Peer::new(plugin_in, plugin_out);
-    let m = granted(&["library:read", "drive:info"]);
+    let m = allowed(&["library:read", "drive:info"]);
     let (slot, live) = (Arc::new(Slot::new(m, launch, host)), Arc::new(Live::new(None)));
     let answering =
         std::thread::spawn(move || answer(&Arc::downgrade(&slot), &slot.plugin, &live, &host_end, incoming));

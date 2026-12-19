@@ -1,4 +1,5 @@
 import { XRPCError } from '@atproto/api';
+import type { JsonObject } from '@atproto/lex-json';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CALENDAR_EVENT, COLLECTION } from '#lib/nsid.ts';
 import { EVENT_STATUS } from '#lib/shows.ts';
@@ -11,7 +12,8 @@ import { createTestServices, ROOT } from '../testing/core';
 import { parseSpaceUri } from '../atproto/spaces';
 import { listedDj } from '../testing/performers';
 import { type FollowedListing, FollowService } from './follows';
-import { eventRecord, type ShowEdit, type ShowInput, ShowService } from './shows';
+import { GEO } from './calendar-event';
+import { eventRecord, type ShowEdit, type ShowInput, ShowService, showEvent } from './shows';
 
 const ADMIN = 'did:plc:admin';
 
@@ -200,7 +202,7 @@ describe('shows and follows', () => {
 			return { rkey, showCid: values?.showCid ?? '', eventCid: values?.eventCid || null };
 		};
 
-		it("announces a calendar event in the DJ's repo, and a show copying it that listings find", async () => {
+		it("announces a calendar event in the DJ's repo, and a show pointing at it that listings find", async () => {
 			const ref = await t.shows.save(await t.viewer(DJ), dj, input());
 
 			const event = record(DJ, CALENDAR_EVENT, ref.uri);
@@ -220,9 +222,17 @@ describe('shows and follows', () => {
 			});
 
 			const eventRef = t.net.records.get(`${DJ}|${CALENDAR_EVENT}|${ref.uri.split('/').at(-1)}`)!;
-			expect(record(DJ, COLLECTION.show, ref.uri)).toMatchObject({
+			// The show only ties the event to the performer; listings read the rest from the event.
+			expect(record(DJ, COLLECTION.show, ref.uri)).toEqual({
+				$type: COLLECTION.show,
 				performer: dj,
 				event: { uri: eventRef.uri, cid: eventRef.cid },
+				createdAt: expect.any(String)
+			});
+
+			const [listed] = await t.shows.forPerformer(dj);
+			expect(listed).toMatchObject({ uri: ref.uri, did: DJ, performer: { uri: dj, name: 'Neon Tide' } });
+			expect(listed.event).toEqual({
 				name: 'Tidal Hours',
 				startsAt: event?.startsAt,
 				endsAt: event?.endsAt,
@@ -231,9 +241,6 @@ describe('shows and follows', () => {
 				status: EVENT_STATUS.scheduled,
 				tickets: 'https://tickets.example/tidal'
 			});
-
-			const [listed] = await t.shows.forPerformer(dj);
-			expect(listed).toMatchObject({ uri: ref.uri, did: DJ, performer: { uri: dj, name: 'Neon Tide' } });
 			expect(
 				(await t.shows.upcoming({ near: { lat: 52.5, lng: 13.4 }, radiusKm: 25 })).items[0].distanceKm
 			).toBeLessThan(5);
@@ -248,14 +255,6 @@ describe('shows and follows', () => {
 		it('writes the event and the show together, so a failed write leaves neither', async () => {
 			t.net.failWrites(DJ);
 			await expect(t.shows.save(await t.viewer(DJ), dj, input())).rejects.toBeInstanceOf(XRPCError);
-			expect(showsIn(DJ)).toEqual([]);
-		});
-
-		it("checks the show against its lexicon before writing the event, so a show that doesn't fit writes nothing", async () => {
-			// The event's name has no limit; the show's copy of it does.
-			const long = input({ name: 'x'.repeat(121) });
-
-			await expect(t.shows.save(await t.viewer(DJ), dj, long)).rejects.toThrow(/Invalid computer.localnetwork.show/);
 			expect(showsIn(DJ)).toEqual([]);
 		});
 
@@ -296,7 +295,7 @@ describe('shows and follows', () => {
 			).rejects.toBeInstanceOf(NotFoundError);
 		});
 
-		it('spots an event another app changed, and re-copies it when edited, keeping what the other app added', async () => {
+		it('spots an event another app changed, and points the show at its new version when edited, keeping what the other app added', async () => {
 			const me = await t.viewer(DJ);
 			const ref = await t.shows.save(me, dj, input());
 			const rkey = ref.uri.split('/').at(-1)!;
@@ -334,7 +333,7 @@ describe('shows and follows', () => {
 			expect(moved).toMatchObject({ description: 'Doors at 22:00', createdAt: event.createdAt });
 			expect(moved.endsAt).toBeUndefined();
 			expect(await t.shows.edited(DJ, await t.shows.forPerformer(dj))).toEqual([]);
-			expect((await t.shows.forPerformer(dj))[0].record).toMatchObject({
+			expect((await t.shows.forPerformer(dj))[0].event).toMatchObject({
 				name: 'Tidal Hours (sold out)',
 				status: EVENT_STATUS.rescheduled
 			});
@@ -347,7 +346,7 @@ describe('shows and follows', () => {
 			});
 
 			await t.shows.save(me, dj, input({ start: '22:00', cancelled: true }), await opened(rkey));
-			expect((await t.shows.forPerformer(dj))[0].record.status).toBe(EVENT_STATUS.cancelled);
+			expect((await t.shows.forPerformer(dj))[0].event.status).toBe(EVENT_STATUS.cancelled);
 			expect(await t.shows.values(me, dj, rkey)).toMatchObject({ cancelled: true, end: '06:00' });
 		});
 
@@ -373,7 +372,7 @@ describe('shows and follows', () => {
 				rsvp,
 				stream
 			]);
-			expect((await t.shows.forPerformer(dj))[0].record.tickets).toBe('https://tickets.example/tidal-2');
+			expect((await t.shows.forPerformer(dj))[0].event.tickets).toBe('https://tickets.example/tidal-2');
 
 			await t.shows.save(me, dj, input({ tickets: undefined }), await opened(rkey));
 			expect(record(DJ, CALENDAR_EVENT, ref.uri)?.uris).toEqual([rsvp, stream]);
@@ -528,7 +527,7 @@ describe('shows and follows', () => {
 				HappyViewError
 			);
 			await expect(shows.remove(me, dj, rkey)).rejects.toBeInstanceOf(HappyViewError);
-			expect(record(DJ, COLLECTION.show, ref.uri)).toMatchObject({ name: 'Tidal Hours' });
+			expect(record(DJ, CALENDAR_EVENT, ref.uri)).toMatchObject({ name: 'Tidal Hours' });
 			expect(await shows.edited(DJ, listed)).toEqual([]);
 		});
 
@@ -540,6 +539,7 @@ describe('shows and follows', () => {
 
 			await t.shows.remove(me, dj, rkey);
 			expect(showsIn(DJ)).toEqual([]);
+			expect((await t.audit.list({ action: 'show.delete' }))[0].summary).toBe('Deleted a show for Neon Tide');
 		});
 
 		it('deletes a show and its event, and finds only shows of the performer asked about', async () => {
@@ -565,64 +565,119 @@ describe('shows and follows', () => {
 			);
 		});
 
-		it("fills the form from the show's copy when its event doesn't fit, and skips a show that doesn't fit", async () => {
+		it("opens an empty form for a show whose event doesn't fit, and lists neither it nor a show that doesn't fit", async () => {
 			const me = await t.viewer(DJ);
-			const ref = await t.shows.save(me, dj, input({ venue: undefined, tickets: undefined }));
+			const ref = await t.shows.save(me, dj, input());
 			const rkey = ref.uri.split('/').at(-1)!;
 			const event = record(DJ, CALENDAR_EVENT, ref.uri)!;
-			const fromCopy = { name: 'Tidal Hours', start: '23:00', end: '06:00', venue: '', tickets: '' };
+			const empty = { name: '', date: '', start: '22:00', end: '', venue: '', city: '', tickets: '' };
 
 			// Another calendar app writes an event its lexicon doesn't allow.
 			await t.net.client(DJ).putRecord({ collection: CALENDAR_EVENT, rkey, record: { ...event, startsAt: 'soon' } });
-			expect(await t.shows.values(me, dj, rkey)).toMatchObject(fromCopy);
+			expect(await t.shows.values(me, dj, rkey)).toMatchObject({ ...empty, showCid: ref.cid });
 
-			// Or one the lexicon allows, with a place of a kind the form can't read.
-			await t.net.client(DJ).putRecord({
-				collection: CALENDAR_EVENT,
-				rkey,
-				record: { ...event, name: 'Renamed', locations: [{ $type: 'example.place', name: 7 }] }
-			});
-			expect(await t.shows.values(me, dj, rkey)).toMatchObject(fromCopy);
+			// Or one the lexicon allows, with a place of a kind listings can't read.
+			const placeless = { ...event, name: 'Renamed', locations: [{ $type: 'example.place', name: 7 }] };
+			await t.net.client(DJ).putRecord({ collection: CALENDAR_EVENT, rkey, record: placeless });
+			expect(await t.shows.values(me, dj, rkey)).toMatchObject(empty);
 
-			// A show the directory holds that its lexicon doesn't allow is neither listed nor opened.
-			const broken = { ...record(DJ, COLLECTION.show, ref.uri), name: '' };
-			const cid = await recordCid(broken);
-			await t.happyView.seed([{ did: DJ, collection: COLLECTION.show, rkey: 'broken', cid, record: broken }]);
+			// The directory lists one with coordinates, but without a city there's nothing for listings to show.
+			const cityless = { ...event, locations: [{ $type: GEO, latitude: '52.52', longitude: '13.405' }] };
+			await t.net.client(DJ).putRecord({ collection: CALENDAR_EVENT, rkey, record: cityless });
+			expect(await t.shows.forPerformer(dj)).toEqual([]);
+
+			// The DJ can write it again from the form.
+			await t.shows.save(me, dj, input({ name: 'Written again' }), await opened(rkey));
+			expect((await t.shows.forPerformer(dj)).map((show) => show.event.name)).toEqual(['Written again']);
+
+			// A show the directory holds that its lexicon doesn't allow is neither listed nor opened, though its event reads.
+			const broken = { ...record(DJ, COLLECTION.show, ref.uri), createdAt: 'soon' };
+			const written = record(DJ, CALENDAR_EVENT, ref.uri)!;
+			await t.happyView.seed([
+				{ did: DJ, collection: CALENDAR_EVENT, rkey: 'broken', cid: await recordCid(written), record: written },
+				{ did: DJ, collection: COLLECTION.show, rkey: 'broken', cid: await recordCid(broken), record: broken }
+			]);
 			expect((await t.shows.forPerformer(dj)).map((show) => show.uri)).toEqual([ref.uri]);
 			expect(await t.shows.values(me, dj, 'broken')).toBeNull();
 		});
+	});
 
-		it("reads a show without coordinates on the clock it was written in, since there's no venue clock", async () => {
-			const show = {
-				$type: COLLECTION.show,
-				performer: dj,
-				event: { uri: `at://${DJ}/${CALENDAR_EVENT}/bare`, cid: await recordCid({ name: 'elsewhere' }) },
+	describe('showEvent', () => {
+		const event = (fields: JsonObject = {}) => ({
+			$type: CALENDAR_EVENT,
+			name: 'Tidal Hours',
+			startsAt: `${YEAR}-11-07T22:00:00Z`,
+			locations: [
+				{ $type: 'community.lexicon.location.address', locality: 'Berlin', country: 'de', name: 'Halle Nord' },
+				{ $type: 'community.lexicon.location.geo', latitude: '52.52', longitude: '13.405' }
+			],
+			createdAt: '2026-10-01T00:00:00.000Z',
+			...fields
+		});
+
+		it("reads another app's event on the venue's clock, with only a web ticket link", () => {
+			expect(
+				showEvent(
+					event({
+						endsAt: `${YEAR}-11-08T05:00:00Z`,
+						status: EVENT_STATUS.rescheduled,
+						uris: [{ uri: 'https://rsvp.example/tidal' }, { uri: 'https://tickets.example/tidal', name: 'Tickets' }]
+					})
+				)
+			).toEqual({
 				name: 'Tidal Hours',
-				startsAt: `${YEAR}-11-07T22:00:00Z`,
-				endsAt: `${YEAR}-11-08T05:00:00Z`,
-				location: { city: 'Berlin', country: 'DE' },
-				createdAt: '2026-10-01T00:00:00.000Z'
+				startsAt: `${YEAR}-11-07T23:00:00+01:00`,
+				endsAt: `${YEAR}-11-08T06:00:00+01:00`,
+				venue: 'Halle Nord',
+				location: { city: 'Berlin', country: 'DE', ...BERLIN },
+				status: EVENT_STATUS.rescheduled,
+				tickets: 'https://tickets.example/tidal'
+			});
+
+			const scripted = showEvent(event({ uris: [{ uri: 'JavaScript:alert(1)', name: 'Tickets' }] }));
+			expect(scripted).not.toHaveProperty('tickets');
+
+			const [address, geo] = event().locations;
+			const inState = showEvent(event({ locations: [{ ...address, region: 'Berlin' }, geo] }));
+			expect(inState?.location).toEqual({ city: 'Berlin', region: 'Berlin', country: 'DE', ...BERLIN });
+		});
+
+		it('reads an event whose locations also hold a place, as the calendar event lexicon now allows', () => {
+			const place = {
+				$type: 'community.lexicon.location.place',
+				name: 'Halle Nord',
+				level: 'community.lexicon.location.place#venue',
+				locations: [{ $type: 'community.lexicon.location.geo', latitude: '52.52', longitude: '13.405' }]
 			};
 
-			const cid = await recordCid(show);
-
-			await t.happyView.seed([{ did: DJ, collection: COLLECTION.show, rkey: 'bare', cid, record: show }]);
-			expect(await t.shows.values(await t.viewer(DJ), dj, 'bare')).toEqual({
-				name: 'Tidal Hours',
-				date: `${YEAR}-11-07`,
-				start: '22:00',
-				end: '05:00',
-				venue: '',
-				city: 'Berlin',
-				region: '',
-				country: 'DE',
-				latE6: '',
-				lngE6: '',
-				tickets: '',
-				cancelled: false,
-				showCid: cid,
-				eventCid: ''
+			expect(showEvent(event({ locations: [...event().locations, place] }))).toMatchObject({
+				venue: 'Halle Nord',
+				location: { city: 'Berlin', country: 'DE', ...BERLIN }
 			});
+		});
+
+		it("reads no show from an event its lexicon doesn't allow, or without a name that fits, a start, a city or coordinates on Earth", () => {
+			const { startsAt: _, ...startless } = event();
+			const [address, geo] = startless.locations;
+
+			expect(showEvent(startless)).toBeNull();
+
+			for (const fields of [
+				// Its lexicon doesn't allow it.
+				{ endsAt: 'late' },
+				{ name: '' },
+				{ name: 'x'.repeat(121) },
+				{ name: '\u0301'.repeat(601) },
+				{ locations: [geo] },
+				{ locations: [{ ...address, country: 'DEU' }, geo] },
+				{ locations: [address] },
+				{ locations: [address, { ...geo, latitude: '' }] },
+				{ locations: [address, { ...geo, latitude: '91' }] },
+				{ locations: [address, { ...geo, longitude: '-180.5' }] }
+			])
+				expect(showEvent(event(fields)), JSON.stringify(fields)).toBeNull();
+
+			expect(showEvent(event({ name: 'x'.repeat(120) }))?.name).toHaveLength(120);
 		});
 	});
 
@@ -637,25 +692,23 @@ describe('shows and follows', () => {
 	});
 
 	describe('eventRecord', () => {
-		const listed = (startsAt: string, status: string = EVENT_STATUS.scheduled) => ({
-			performer: 'at://did:plc:dj/computer.localnetwork.profile/self',
-			event: { uri: 'at://did:plc:dj/community.lexicon.calendar.event/e', cid: 'c' },
+		/** The event as it was before an edit. */
+		const previous = (startsAt: string, status: string = EVENT_STATUS.scheduled) => ({
 			name: 'Tidal Hours',
 			startsAt,
-			location: { city: 'Berlin', country: 'DE', ...BERLIN },
 			status,
 			createdAt: '2026-10-01T00:00:00.000Z'
 		});
 
 		it('marks a show rescheduled when its start moves, comparing instants, and keeps it so', () => {
 			// 23:00 in Berlin is 22:00 UTC, however it's written.
-			expect(eventRecord(input(), null, listed(`${YEAR}-11-07T22:00:00.000Z`)).status).toBe(EVENT_STATUS.scheduled);
-			expect(eventRecord(input(), null, listed(`${YEAR}-11-07T22:00:00Z`)).status).toBe(EVENT_STATUS.scheduled);
-			expect(eventRecord(input({ start: '22:00' }), null, listed(`${YEAR}-11-07T22:00:00Z`)).status).toBe(
+			expect(eventRecord(input(), previous(`${YEAR}-11-07T22:00:00.000Z`)).status).toBe(EVENT_STATUS.scheduled);
+			expect(eventRecord(input(), previous(`${YEAR}-11-07T22:00:00Z`)).status).toBe(EVENT_STATUS.scheduled);
+			expect(eventRecord(input({ start: '22:00' }), previous(`${YEAR}-11-07T22:00:00Z`)).status).toBe(
 				EVENT_STATUS.rescheduled
 			);
-			const moved = listed(`${YEAR}-11-07T23:00:00+01:00`, EVENT_STATUS.rescheduled);
-			expect(eventRecord(input(), null, moved).status).toBe(EVENT_STATUS.rescheduled);
+			const moved = previous(`${YEAR}-11-07T23:00:00+01:00`, EVENT_STATUS.rescheduled);
+			expect(eventRecord(input(), moved).status).toBe(EVENT_STATUS.rescheduled);
 			expect(eventRecord(input()).status).toBe(EVENT_STATUS.scheduled);
 		});
 

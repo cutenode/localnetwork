@@ -1,12 +1,11 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import CodeBlock from './CodeBlock.svelte';
 
 	const { Story } = defineMeta({
 		title: 'Primitives/Code block',
 		component: CodeBlock,
 		tags: ['autodocs'],
-		argTypes: { language: { control: 'inline-radio', options: ['text', 'json', 'shell'] } },
 		args: { code: 'locallibrary setup' }
 	});
 

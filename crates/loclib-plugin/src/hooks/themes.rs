@@ -9,9 +9,9 @@ use serde_json::{Map, Value};
 use crate::manifest::{invalid, shown, unique_names};
 use crate::{Manifest, ManifestError};
 
-/// `[[contributes.themes]]`: a theme's colours, by the names of [`theme::TOKENS`] as tables (`cues.hot =
-/// "#28e214"`, `ui = { accent = "#ff8800" }`), each `#rrggbb` (a gradient, `waveform.*`, a list
-/// of two or more). What it leaves out is the default's.
+/// `contributes.themes`: a theme's colours, by the names of [`theme::TOKENS`] as objects
+/// (`"cues": { "hot": "#28e214" }`, `"ui": { "accent": "#ff8800" }`), each `#rrggbb` (a gradient,
+/// `waveform.*`, a list of two or more). What it leaves out is the default's.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Theme {
     /// What hosts name it by: lowercase letters, digits, `-` and `_`, starting with a letter, 64
@@ -63,7 +63,7 @@ fn walk(
     Ok(())
 }
 
-/// `[[contributes.themes]]`: names and titles, and colours named as a theme names them, of their
+/// `contributes.themes`: names and titles, and colours named as a theme names them, of their
 /// kind: one, or a gradient's.
 pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
     let (at, c) = ("contributes.themes", &m.contributes);

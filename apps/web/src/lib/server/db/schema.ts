@@ -16,6 +16,9 @@ export interface Database {
 	webSession: WebSessionTable;
 	oauthState: OAuthStoreTable;
 	oauthSession: OAuthStoreTable;
+	groupSession: GroupSessionTable;
+	groupSpace: GroupSpaceTable;
+	groupSpaceCursor: GroupSpaceCursorTable;
 	request: RequestTable;
 	staffRole: StaffRoleTable;
 	featureFlag: FeatureFlagTable;
@@ -40,12 +43,9 @@ export interface Database {
 	venueBlock: VenueBlockTable;
 	unclaimedDj: UnclaimedDjTable;
 	party: PartyTable;
-	venueApproval: VenueApprovalTable;
-	event: EventTable;
 	spaceInvite: SpaceInviteTable;
 	spaceInviteLink: SpaceInviteLinkTable;
 	spaceJoinRequest: SpaceJoinRequestTable;
-	epkView: EpkViewTable;
 	geocodeCache: GeocodeCacheTable;
 	osmPlace: OsmPlaceTable;
 	venuePlaceSuggestion: VenuePlaceSuggestionTable;
@@ -67,6 +67,12 @@ export const TABLE_SOURCE = {
 	webSession: 'server-only',
 	oauthState: 'server-only',
 	oauthSession: 'server-only',
+	/** Which groups granted Local Network a session. The OAuth session beside it can't come back. */
+	groupSession: 'server-only',
+	/** A lost one is registered again on the next read of the space. */
+	groupSpace: 'server-only',
+	/** A lost one reads only the write a notice names. */
+	groupSpaceCursor: 'server-only',
 	request: 'rebuilt',
 	staffRole: 'rebuilt',
 	featureFlag: 'rebuilt',
@@ -92,15 +98,11 @@ export const TABLE_SOURCE = {
 	venue: 'rebuilt',
 	venueBlock: 'rebuilt',
 	party: 'rebuilt',
-	venueApproval: 'rebuilt',
-	event: 'rebuilt',
 	spaceInvite: 'rebuilt',
 	spaceInviteLink: 'rebuilt',
 	spaceJoinRequest: 'rebuilt',
 	/** The root's performer.unclaimed records, for the lineup picker. */
 	unclaimedDj: 'rebuilt',
-	/** Press kit view receipts, which never go on atproto. */
-	epkView: 'server-only',
 	/** A cache: lookups fetch again, so a restore can go without it. */
 	geocodeCache: 'server-only',
 	/** A cache of places looked up in OpenStreetMap, which lookups fetch again. */
@@ -168,6 +170,35 @@ export interface OAuthStoreTable {
 	updatedAt: string;
 }
 
+/**
+ * A group's shared session with Local Network (ADR 0022), whose OAuth session sits in oauth_session under `group:` and the
+ * group's DID. A group that ends it keeps its row, with `endedAt`, so its pages can say Local Network is disconnected.
+ */
+export interface GroupSessionTable {
+	did: string;
+	/** Local Network's space under the group is this kind's. */
+	kind: SpaceKind;
+	grantedScope: string;
+	createdAt: string;
+	updatedAt: string;
+	endedAt: string | null;
+}
+
+/** A group space Local Network registered for its host's notices when it read it through the group's session. */
+export interface GroupSpaceTable {
+	spaceUri: string;
+	/** Names the registration, and proves a notice comes from the host it was registered with. */
+	notifyToken: string;
+	createdAt: string;
+}
+
+/** The last revision of a writer's repo in a group space that its notices were read up to. Nothing from its records. */
+export interface GroupSpaceCursorTable {
+	spaceUri: string;
+	repoDid: string;
+	rev: string;
+}
+
 export type RequestStatus = 'pending' | 'approved' | 'rejected' | 'changes_requested' | 'withdrawn';
 
 export interface RequestTable {
@@ -197,8 +228,8 @@ export interface RequestTable {
 export interface StaffRoleTable {
 	did: string;
 	role: 'admin' | 'moderator';
-	/** The grants a moderator holds, as a JSON array. */
-	grants: string | null;
+	/** The permissions a moderator holds, as a JSON array. */
+	permissions: string | null;
 	grantedBy: string | null;
 	note: string | null;
 	uri: string | null;
@@ -494,34 +525,6 @@ export interface UnclaimedDjTable {
 	updatedAt: string;
 }
 
-/** A venue's approval of an event, from the root's approval record in the venue's space. */
-export interface VenueApprovalTable {
-	spaceUri: string;
-	rkey: string;
-	eventUri: string;
-	approvedBy: string;
-	createdAt: string;
-}
-
-/** A party's event, from the root's event record in the party's space. */
-export interface EventTable {
-	uri: string;
-	/** The party's space. */
-	spaceUri: string;
-	rkey: string;
-	/** Null only on a draft, like startsAt. */
-	venueSpace: string | null;
-	startsAt: string | null;
-	status: string;
-	audience: string;
-	/** Null while it's a draft. */
-	publishedAt: string | null;
-	/** The whole record, as JSON. */
-	record: string;
-	cid: string;
-	updatedAt: string;
-}
-
 /** A party, from the root's party record in its space. */
 export interface PartyTable {
 	spaceUri: string;
@@ -563,22 +566,6 @@ export interface SpaceJoinRequestTable {
 	spaceUri: string;
 	did: string;
 	message: string | null;
-	createdAt: string;
-}
-
-/**
- * Who viewed a press kit's private part. Only here, never on atproto: the audit chain holds an HMAC of the viewer's DID
- * under `salt`, so deleting the row leaves the chain whole but no longer says who it was.
- */
-export interface EpkViewTable {
-	/** The audit entry recording the view. */
-	id: string;
-	epkUri: string;
-	/** The press kit's title when it was viewed, so the receipt still reads after the press kit is gone. */
-	epkTitle: string;
-	performerUri: string;
-	viewerDid: string;
-	salt: string;
 	createdAt: string;
 }
 

@@ -128,7 +128,7 @@ pub(in crate::tui) fn clip(s: &str, max: usize) -> String {
 }
 
 /// Keep spans from the front while they fit in `max` columns, cutting the last one short.
-pub(super) fn fit(spans: Vec<Span<'_>>, max: usize) -> Vec<Span<'_>> {
+pub(in crate::tui) fn fit(spans: Vec<Span<'_>>, max: usize) -> Vec<Span<'_>> {
     let mut out = Vec::new();
     let mut used = 0;
     for s in spans {
@@ -188,7 +188,7 @@ pub(super) fn input_line(
 
 /// `s` in lines of at most `width` columns, broken between words, and inside words too long
 /// for a line (paths, say).
-pub(super) fn wrap_text(s: &str, width: usize) -> Vec<String> {
+pub(in crate::tui) fn wrap_text(s: &str, width: usize) -> Vec<String> {
     let width = width.max(1);
     let mut out = vec![String::new()];
     for word in s.split(' ') {
@@ -248,10 +248,29 @@ fn message_lines(msg: &str, level: Level, width: u16, scopes: &[Scope]) -> Vec<L
     lines
 }
 
-/// The messages: an error that's waiting to be dismissed above the latest message. One line that
-/// fits goes on the status line, in `room`. More are wrapped to the width and end just above the
-/// deck. With a dialog open, only the latest shows, in `room`, so the dialog isn't covered.
-pub(super) fn draw_toasts(f: &mut Frame, app: &App, area: Rect, room: Rect) {
+/// The messages, as [`toasts`] lays them out.
+pub(super) enum Toasts {
+    None,
+    /// One line that fits on the status row.
+    Status(Line<'static>),
+    /// Lines wrapped to the width, in rows of their own above the status row.
+    Rows(Vec<Line<'static>>),
+}
+
+impl Toasts {
+    /// The rows they need above the status row.
+    pub fn rows(&self) -> u16 {
+        match self {
+            Toasts::Rows(lines) => lines.len() as u16,
+            _ => 0,
+        }
+    }
+}
+
+/// The messages `width` columns wide: an error that's waiting to be dismissed above the latest
+/// message. One line that fits goes on the status row, in `room`; more take rows of their own.
+/// With a dialog open, only the latest shows, in `room`, so the dialog isn't covered.
+pub(super) fn toasts(app: &App, width: u16, room: Rect) -> Toasts {
     let dialog = matches!(
         app.modal,
         Some(
@@ -264,7 +283,6 @@ pub(super) fn draw_toasts(f: &mut Frame, app: &App, area: Rect, room: Rect) {
                 | Modal::Jobs(_)
         )
     ) || app.keys.is_some();
-    let width = area.width;
     let scopes = keymap::scopes(app);
     let mut lines: Vec<Line> = Vec::new();
     if let Some(o) = app.replay_offer.as_ref().filter(|_| !dialog) {
@@ -295,7 +313,7 @@ pub(super) fn draw_toasts(f: &mut Frame, app: &App, area: Rect, room: Rect) {
         }
     }
     if lines.is_empty() {
-        return;
+        return Toasts::None;
     }
     // Errors stay until esc: say so where there's room.
     let error = app.held.is_some() || app.toast.as_ref().is_some_and(|t| t.1 == Level::Error);
@@ -309,18 +327,23 @@ pub(super) fn draw_toasts(f: &mut Frame, app: &App, area: Rect, room: Rect) {
     if let [line] = &lines[..]
         && line.width() <= room.width as usize
     {
-        f.render_widget(Paragraph::new(line.clone()), room);
-        return;
+        return Toasts::Status(line.clone());
     }
-    // At most a third of the screen; the newest lines when that's not enough.
-    let bottom = area.bottom();
-    let rows = (bottom.saturating_sub(area.y + 1)).min((bottom / 3).max(1)) as usize;
-    let skip = lines.len().saturating_sub(rows);
-    let lines: Vec<Line> = lines.into_iter().skip(skip).collect();
-    let h = lines.len() as u16;
-    let r = Rect { x: area.x, y: bottom.saturating_sub(h), width, height: h };
-    f.render_widget(Clear, r);
-    f.render_widget(Paragraph::new(lines), r);
+    Toasts::Rows(lines)
+}
+
+/// [`toasts`] drawn: on the status row, in `room`, or in `rows`, the newest lines when there are
+/// more than it holds.
+pub(super) fn draw_toasts(f: &mut Frame, toasts: Toasts, room: Rect, rows: Rect) {
+    match toasts {
+        Toasts::None => {}
+        Toasts::Status(line) => f.render_widget(Paragraph::new(line), room),
+        Toasts::Rows(lines) => {
+            let skip = lines.len().saturating_sub(rows.height as usize);
+            f.render_widget(Clear, rows);
+            f.render_widget(Paragraph::new(lines.into_iter().skip(skip).collect::<Vec<_>>()), rows);
+        }
+    }
 }
 
 /// How long ago, roughly.

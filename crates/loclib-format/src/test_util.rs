@@ -1,7 +1,8 @@
 //! Helpers for tests of code that finds, formats and checks disks: a sample disk, Hegel
 //! generators of disks and volumes, the disk image a test may format, stand-ins for the
 //! operating system's disk tools ([`FakeTools`], on Unix), and the JSON readers and PowerShell
-//! runner the backends use, for tests that run those tools themselves.
+//! runner the backends use, for tests that run those tools themselves. Behind the `test-util`
+//! feature, and not part of the stable API: it changes with the tests that use it.
 //!
 //! With this module built (the `test-util` feature), [`Disk::problem`] lets through the virtual
 //! disk [`TEST_IMAGE`] names, and Linux's listing shows that loop device, so a build with the

@@ -67,11 +67,12 @@ struct SetPluginSetting {
 }
 
 pub(super) fn register(r: &mut Registry) {
-    r.read("plugins.list", |_, _: locallibrary::api::NoParams| {
+    r.read("plugins.list", |c, _: locallibrary::api::NoParams| {
         let plugins = host()?;
-        let left_out =
-            left_out().iter().map(|(m, why)| Listed { left_out: Some(why.clone()), ..Listed::of(m, plugins) });
-        Ok(plugins.manifests().map(|m| Listed::of(m, plugins)).chain(left_out).collect::<Vec<_>>())
+        let store = c.existing()?;
+        let listed = |m| Listed::of(m, plugins, store.as_ref());
+        let left_out = left_out().iter().map(|(m, why)| Listed { left_out: Some(why.clone()), ..listed(m) });
+        Ok(plugins.manifests().map(listed).chain(left_out).collect::<Vec<_>>())
     })
     .quick();
     r.read("plugins.describe", |c, req: PluginRef| Ok(Described::of(&req.plugin, host()?, c.existing()?.as_ref())?))
@@ -85,7 +86,8 @@ pub(super) fn register(r: &mut Registry) {
     .quick();
     r.immediate("plugins.settings.set", |c, req: SetPluginSetting| {
         let store = c.store()?;
-        let settings = host()?.set_setting(&req.plugin, &store, &req.key, req.value.filter(|v| !v.is_null()))?;
+        let value = req.value.filter(|v| !v.is_null());
+        let settings = crate::plugins::schedules::set_setting(host()?, &req.plugin, &store, &req.key, value)?;
         // A service turned on starts now, one turned off stops.
         if req.key.starts_with(locallibrary::plugin::SERVICES) {
             host()?.run_services(Some(&store));

@@ -133,6 +133,39 @@ describe('database', () => {
 		]);
 	});
 
+	it("keeps a moderator's permissions when their column is renamed", async () => {
+		db = await openDatabase(':memory:');
+		// Put the column back as 012 left it, with a moderator in it, and run 031 on its own.
+		await sql`ALTER TABLE staff_role RENAME COLUMN permissions TO grants`.execute(db);
+		await sql`INSERT INTO staff_role (did, role, grants, created_at) VALUES ('did:plc:mod', 'moderator', '["flags"]', 'now')`.execute(
+			db
+		);
+
+		await migrations['031_staff_permissions'].up(db);
+
+		expect(await db.selectFrom('staffRole').select(['did', 'permissions']).execute()).toEqual([
+			{ did: 'did:plc:mod', permissions: '["flags"]' }
+		]);
+	});
+
+	it('keeps no table of events or venue approvals, which are read from their spaces', async () => {
+		db = await openDatabase(':memory:');
+
+		const kept = async () =>
+			(await sql<{ name: string }>`SELECT name FROM sqlite_master WHERE type = 'table'`.execute(db!)).rows
+				.map(({ name }) => name)
+				.filter((name) => name === 'event' || name === 'venue_approval')
+				.toSorted();
+
+		expect(await kept()).toEqual([]);
+
+		// Put them back as 021 made them, and run 033 on its own.
+		await migrations['021_events'].up(db);
+		expect(await kept()).toEqual(['event', 'venue_approval']);
+		await migrations['033_no_events'].up(db);
+		expect(await kept()).toEqual([]);
+	});
+
 	it("drops the performer table's slug and keeps its rows", async () => {
 		db = await openDatabase(':memory:');
 		// Run on their own, as the migrator can't run them again once later migrations have.
@@ -380,7 +413,7 @@ describe('database', () => {
 		expect(account.spacesCapable).toBe(1);
 	});
 
-	it('names performers on threads and press kit views, and keeps no per-project tables or columns', async () => {
+	it('names performers on threads, and keeps no per-project tables or columns and no press kit view receipts', async () => {
 		db = await openDatabase(':memory:');
 
 		const columns = async (table: string) =>
@@ -389,9 +422,9 @@ describe('database', () => {
 			);
 
 		expect(await columns('booking_thread')).toContain('performer_uri');
-		expect(await columns('epk_view')).toContain('performer_uri');
 		expect((await columns('request')).filter((name) => name.includes('project'))).toEqual([]);
 		expect(await columns('project_details')).toEqual([]);
+		expect(await columns('epk_view')).toEqual([]);
 	});
 
 	it('parses JSON defensively', () => {

@@ -1,8 +1,9 @@
 import { page, userEvent } from 'vitest/browser';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import '../../../routes/layout.css';
 import type { DjSet } from '#lib/dj.ts';
+import { loadFonts } from '#lib/testing/fonts.ts';
 import type { ArtistSupports, Charts } from '#lib/types.ts';
 import DjSets from '../DjSets.svelte';
 import ArtistPage from './ArtistPage.svelte';
@@ -10,6 +11,8 @@ import ArtistResults from './ArtistResults.svelte';
 import ArtistSupport from './ArtistSupport.svelte';
 import ChartBoard from './ChartBoard.svelte';
 import { artistSupports, charts, supportedArtists } from './fixtures.ts';
+
+beforeEach(loadFonts);
 
 /** A promise that never settles, for the moment before data arrives. */
 const pending = <T>() => new Promise<T>(() => {});

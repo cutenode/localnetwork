@@ -93,6 +93,7 @@ setup := {
 
 # The jobs and steps only CI runs, and why.
 ci_only_steps := {
+	"./.github/actions/pull-image": "it pulls the images later steps run, from Docker Hub's mirrors first, where a laptop's Docker pulls them as they start",
 	"diagrams": "the drift check reads the pull request's body",
 	"commits": "lefthook's commit-msg hook runs commitlint on each commit",
 	"./.github/actions/patch-coverage": "it covers the lines a pull request changes, so it runs on pull requests only",
@@ -229,6 +230,8 @@ ci_only(path) if startswith(path, "tools/budgets/")
 
 # What the budgets import from the rest of tools/, which ci.yml's web filter lists for its budget check.
 ci_only("tools/{ci-filters,outcome}.ts")
+
+ci_only("tools/pr-meta/{pr-meta,commands,cli}.ts")
 
 ci_only(path) if startswith(path, "benchmarks/budgets/")
 

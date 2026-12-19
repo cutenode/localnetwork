@@ -2222,15 +2222,12 @@ fn prop_the_store_shows_in_the_drives_and_snapshots_views(tc: TestCase) {
     let row = tc.draw(gs::integers::<usize>().max_value(want - 1));
     app.history_state.select(Some(row));
     app.on_key(key_of(KeyCode::Enter, false));
-    match &app.modal {
-        Some(Modal::Prompt(p)) => assert!(
-            p.label.starts_with("Bring back from ") && p.label.ends_with(" the playlist or folder"),
-            "{}",
-            p.label
-        ),
-        _ => panic!("no prompt: {}", last_message(&app)),
-    }
-    app.modal = None;
+    // What the snapshot holds is read: the fixture's hold no playlists.
+    assert_eq!(app.job.as_ref().map(|j| j.label.as_str()), Some("Reading the snapshots"));
+    wait(&mut app, |a| a.job.is_none());
+    let said = last_message(&app);
+    assert!(said.starts_with("nothing to bring back from ") && said.ends_with(": no playlists"), "{said}");
+    app.toast = None;
 
     // The drive list, with nothing open.
     let info = app.drives[0].clone();
@@ -2255,8 +2252,8 @@ fn prop_the_store_shows_in_the_drives_and_snapshots_views(tc: TestCase) {
 }
 
 /// Tab goes round the Library's panes (the details and the crate among them while shown), each
-/// once before the first comes back, and shift-tab goes back the way it came; the Prepare view
-/// has one pane, so tab leaves it as it is.
+/// once before the first comes back, and shift-tab goes back the way it came; in the Prepare view
+/// it goes to the first step of a group, the focus staying where it is.
 #[hegel::test(test_cases = 40)]
 fn prop_tab_goes_round_the_panes_there_are(tc: TestCase) {
     let (mut app, _dir) = app_with(library());
@@ -2280,11 +2277,14 @@ fn prop_tab_goes_round_the_panes_there_are(tc: TestCase) {
         app.on_key(back);
     }
     assert_eq!(app.focus, start, "back the way it came");
-    // The Prepare view is the one pane.
+    // The Prepare view is one pane, its steps in groups.
     app.view = View::Prepare;
-    let was = (app.focus, app.prepare.selected());
+    let focus = app.focus;
     app.on_key(if tc.draw(gs::booleans()) { back } else { key_of(KeyCode::Tab, false) });
-    assert_eq!((app.view, (app.focus, app.prepare.selected())), (View::Prepare, was));
+    let steps = &*crate::tui::prepare::STEPS;
+    let at = app.prepare.selected().unwrap();
+    assert!(at == 0 || steps[at - 1].group != steps[at].group, "{at}: not a group's first step");
+    assert_eq!((app.view, app.focus), (View::Prepare, focus));
 }
 
 /// What the echo plugin's analyzer works out of each track (`echo.bytes`, its file's size), as the
@@ -2418,6 +2418,84 @@ fn prop_an_analyzers_column_shows_sorts_filters_and_is_kept(tc: TestCase) {
     press(&mut app, ":hide the echo.bytes column\n");
     app.save_state();
     assert!(app.field_columns.is_empty() && state::load(&app.store_root).unwrap().field_columns.is_empty());
+}
+
+/// Start the plugins as the player does, handling what the background sends until it hears
+/// they've loaded.
+fn hear_plugins_loaded(app: &mut App) {
+    app.start_plugins();
+    loop {
+        match app.rx.recv_timeout(Duration::from_secs(60)).expect("the plugins loaded") {
+            Msg::PluginsLoaded => break app.handle_msg(Msg::PluginsLoaded),
+            msg => app.handle_msg(msg),
+        }
+    }
+}
+
+/// A drive's tracks without a key or BPM show the key and BPM an analyzer worked out, with a `~`,
+/// however the drive's opening and the plugins' loading fall (LOC-1426): the player hears they've
+/// loaded before the drive opens, or after it opened knowing no analyzer's roles (as before they
+/// load), with a plugin's field shown as a column (read as it opened) or not. Hearing it again
+/// changes nothing. Tracks with a key and a BPM of their own show theirs.
+#[hegel::test(test_cases = 8)]
+fn prop_an_analyzers_key_and_bpm_show_however_the_plugins_load(tc: TestCase) {
+    plugins_once_with(heard);
+    let drive = plugged();
+    let device = Device::open(&drive.0).unwrap();
+    let (root, lib) = (device.root().to_path_buf(), device.library().unwrap());
+    // What `heard` works out of each track's file, kept in the store before the player starts.
+    let heard: Vec<(&str, f64)> = (lib.tracks.iter())
+        .map(|_| (tc.draw(gs::sampled_from(&["11B", "4A", "8A"][..])), tc.draw(gs::sampled_from(&[93.5, 128.0][..]))))
+        .collect();
+    for (t, (tone, tempo)) in lib.tracks.iter().zip(&heard) {
+        let said = serde_json::json!({ "tone": tone, "tempo": tempo }).to_string();
+        std::fs::write(root.join(t.file_path.trim_start_matches('/')), said).unwrap();
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let plugins = crate::plugins::host().unwrap();
+    plugins.analyze("echo", "heard", &root.display().to_string(), None, &store, &Ctx::silent()).unwrap();
+    // Read from it, not the first analyzer installed with a key and BPM.
+    for role in [locallibrary::fields::Role::Key, locallibrary::fields::Role::Bpm] {
+        locallibrary::fields::roles::choose(&store, role, Some("echo.heard")).unwrap();
+    }
+
+    let mut app = App::blank(store.root().to_path_buf(), None);
+    app.last_volume_poll = just_now();
+    let (loaded_first, column) = (tc.draw(gs::booleans()), tc.draw(gs::booleans()));
+    if column {
+        app.field_columns.push(FieldName::new("echo.tone"));
+    }
+    if loaded_first {
+        hear_plugins_loaded(&mut app);
+    }
+    locallibrary::testing::roles_on_this_thread((!loaded_first).then(Default::default));
+    app.install(root, Loaded::prepare(device, lib.clone()));
+    locallibrary::testing::roles_on_this_thread(None);
+    if !loaded_first {
+        // Only a column reads what analyzers worked out before the plugins load.
+        assert_eq!(matches!(app.loaded.as_ref().unwrap().fields, Fields::Unread), !column);
+        hear_plugins_loaded(&mut app);
+    }
+    wait(&mut app, |a| matches!(a.loaded.as_ref().unwrap().fields, Fields::Read(_)));
+    if tc.draw(gs::booleans()) {
+        hear_plugins_loaded(&mut app);
+        assert!(matches!(app.loaded.as_ref().unwrap().fields, Fields::Read(_)), "read again");
+    }
+
+    let own: Vec<bool> = lib.tracks.iter().map(|_| tc.draw(gs::booleans())).collect();
+    let l = app.loaded.as_mut().unwrap();
+    for (t, _) in Arc::make_mut(&mut l.library).tracks.iter_mut().zip(&own).filter(|(_, own)| !**own) {
+        (t.key, t.bpm) = (String::new(), 0.0);
+    }
+    let s = super::super::ui::screen(&mut app, 120, 30);
+    for ((t, own), (tone, tempo)) in lib.tracks.iter().zip(&own).zip(&heard) {
+        let row = s.lines().find(|l| l.contains(t.title.as_str())).unwrap_or_else(|| panic!("no {:?}:\n{s}", t.title));
+        match own {
+            true => assert!(!row.contains('~'), "its own key and BPM: {row}"),
+            false => assert!(row.contains(&format!("~{tone}")) && row.contains(&format!("~{tempo:.1}")), "{row}"),
+        }
+    }
 }
 
 /// Plugins' fields of each kind, as an analyzer declares them.

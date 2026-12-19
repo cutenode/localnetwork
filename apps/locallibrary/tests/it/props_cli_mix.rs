@@ -123,17 +123,20 @@ fn prop_a_recorded_mix_prints_the_tracklist_its_json_has(tc: TestCase) {
     }
     let html = fx.home("pages/");
     let data = if twice { fx.home("data/") } else { fx.home("friday.json") };
-    let mut args = vec!["mix", path(&rec), "--drive", "A"];
-    if twice {
-        args.insert(2, path(&again_rec));
-    }
-    let want_html = tc.draw(gs::booleans());
+    // The report shown (and written with --html), or written out as data with `mix export`.
     let want_data = tc.draw(gs::booleans());
+    let want_html = !want_data && tc.draw(gs::booleans());
+    let mut args = if want_data { vec!["mix", "export"] } else { vec!["mix"] };
+    args.push(path(&rec));
+    if twice {
+        args.push(path(&again_rec));
+    }
+    args.extend(["--drive", "A"]);
     if want_html {
         args.extend(["--html", html.to_str().unwrap()]);
     }
     if want_data {
-        args.extend(["--export", data.to_str().unwrap()]);
+        args.extend(["-o", data.to_str().unwrap()]);
     }
     // A cover given for a single recording is its cover, not the image found beside it.
     let cover = fx.home("artwork.png");

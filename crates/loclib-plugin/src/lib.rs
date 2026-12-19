@@ -6,11 +6,11 @@
 #[cfg(test)]
 extern crate self as loclib_plugin;
 
+mod capabilities;
 mod choice;
 mod error;
 mod features;
 pub mod framing;
-mod grants;
 mod hooks;
 mod manifest;
 mod peer;
@@ -19,15 +19,16 @@ mod publishing;
 mod reads;
 mod sdk;
 #[cfg(any(test, feature = "test-util"))]
+#[cfg_attr(docsrs, doc(cfg(feature = "test-util")))]
 pub mod test_util;
 mod view;
 mod wait;
 mod words;
 
+pub use capabilities::{Param, READS, Read};
 pub use choice::{Choice, ChoiceItem};
 pub use error::{ErrorData, RpcError, params};
 pub use features::{FEATURES, Feature};
-pub use grants::{Param, READS, Read};
 pub use hooks::account_types::{
     AccountType, Key, KeyPlace, SUBJECT_PLACEHOLDER, Scope, ScopeRequest, SignIn, TOKEN_KEY, Whoami,
 };
@@ -60,6 +61,7 @@ pub use hooks::panels::{Panel, RenderPanel};
 pub use hooks::providers::{
     Candidate, Candidates, ProvideCandidates, Provider, ProviderKind, TrackMetadata, TrackTags,
 };
+pub use hooks::schedules::Schedule;
 pub use hooks::services::{Service, StartService};
 pub use hooks::sources::{LibraryPage, LibrarySource, ReadLibrary, SourceCue, SourcePlaylist, SourceTrack};
 pub use hooks::themes::Theme;
@@ -69,8 +71,8 @@ pub use loclib_model;
 /// What a check finds, as [`CheckFinding`]s carry it.
 pub use loclib_model::finding::{Finding, Level};
 pub use manifest::{
-    Capability, CliHints, Contributions, Manifest, ManifestError, NetLimit, Selection, Setting, SettingType, Where,
-    check_params, is_path,
+    Capabilities, Capability, CapabilityNeed, CliHints, Contributions, Manifest, ManifestError, NetLimit, Selection,
+    Setting, SettingType, Where, check_params, is_path,
 };
 pub use peer::{Incoming, Peer, Pending, Request};
 pub use protocol::*;

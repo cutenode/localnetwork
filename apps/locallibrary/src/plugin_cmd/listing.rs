@@ -18,7 +18,7 @@ use crate::jobs_cmd::usage;
 use crate::output::{self, Output, dim, heading, ok};
 use crate::plugins::params::{self, cell};
 use crate::plugins::providers::Providers;
-use crate::plugins::{Described, Listed, Secrets, Settings};
+use crate::plugins::{self, Described, Listed, Secrets, Settings};
 
 /// `name`s of a kind (`command`), in a phrase: `commands echo, titles`.
 fn named(what: &str, names: &[String]) -> Option<String> {
@@ -35,11 +35,17 @@ pub(super) fn list(all: &[Listed]) {
             say!();
         }
         say!("{}  {} {}", style(&p.id).bold(), p.name, dim(&p.version));
-        for g in &p.capabilities {
-            say!("  {} {}", dim("may"), g.means);
+        if let Some(why) = &p.held_back {
+            say!("  {}", dim(why));
+        }
+        for c in &p.capabilities {
+            say!("  {} {}  {}", dim(c.may()), c.means, dim(&c.reason));
         }
         if !p.accounts.is_empty() {
             say!("  {} {} accounts", dim("asks for"), p.accounts.join(", "));
+        }
+        if !p.uploads_from.is_empty() {
+            say!("  {} any file in the folder you choose for {}", dim("may upload"), p.uploads_from.join(" or "));
         }
         let adds: Vec<String> = [
             named("account type", &p.account_types),
@@ -53,6 +59,7 @@ pub(super) fn list(all: &[Listed]) {
             named("import format", &p.importers),
             named("provider", &p.providers),
             named("panel", &p.panels),
+            named("schedule", &p.schedules),
             named("service", &p.services),
             named("library source", &p.sources),
             named("theme", &p.themes),
@@ -67,7 +74,8 @@ pub(super) fn list(all: &[Listed]) {
     }
 }
 
-/// How a plugin's command or operation is run: `locallibrary import`, `locallibrary echo titles`.
+/// How a plugin's command or operation is run: `locallibrary playlist import`, `locallibrary echo
+/// titles`.
 pub(super) fn invocation(id: &str, name: &str, cli: Option<&str>) -> String {
     format!("locallibrary {}", cli.map_or_else(|| format!("{id} {name}"), String::from))
 }
@@ -89,7 +97,12 @@ pub(super) fn info(d: &Described) {
             }
         }
     };
-    section("May:", d.capabilities.iter().map(|g| (g.means.clone(), String::new())).collect());
+    let may = |apart: bool| {
+        let each = d.capabilities.iter().filter(|c| c.agreed_apart == apart);
+        each.map(|c| (c.means.clone(), c.reason.clone())).collect()
+    };
+    section("May:", may(false));
+    section(&format!("May once you agree (locallibrary plugin settings {} capabilities.NAME true):", m.id), may(true));
     for t in &c.account_types {
         section("Account type:", vec![(t.name.clone(), t.title.clone())]);
         section("Scopes:", t.scopes.iter().map(|(name, s)| (name.clone(), s.title.clone())).collect());
@@ -101,9 +114,10 @@ pub(super) fn info(d: &Described) {
             true => "no access".to_string(),
             false => format!("access to {}", names.join(", ")),
         };
-        (n.name.clone(), format!("{} ({}; {access})", n.why, n.scopes.join(", ")))
+        (n.name.clone(), format!("{} ({}; {access})", n.reason, n.scopes.join(", ")))
     });
     section(&format!("Accounts (locallibrary plugin access {}):", m.id), accounts.collect());
+    section("Limits:", m.net.iter().map(|l| (plugins::rate(l), l.reason.clone())).collect());
     // With the menus that offer it.
     let offered = |title: &str, places: &[Where]| {
         let places: Vec<&str> = places.iter().map(|w| w.name()).collect();
@@ -146,9 +160,9 @@ pub(super) fn info(d: &Described) {
     section("Checks (locallibrary plugin checks):", checks.collect());
     // Each kind of what they write out, and how it's run.
     let of = [
-        (ExportFrom::Drive, "Export formats (locallibrary export LIBRARY --format FORMAT -o ...):"),
+        (ExportFrom::Drive, "Export formats (locallibrary library export LIBRARY --format FORMAT -o ...):"),
         (ExportFrom::Set, "Set export formats (locallibrary sets export SET --format FORMAT -o ...):"),
-        (ExportFrom::Mix, "Mix export formats (locallibrary mix RECORDING --format FORMAT --export ...):"),
+        (ExportFrom::Mix, "Mix export formats (locallibrary mix export RECORDING --format FORMAT -o ...):"),
     ];
     for (source, title) in of {
         let exporters = c.exporters.iter().filter(|e| e.takes(source)).map(|e| {
@@ -162,7 +176,7 @@ pub(super) fn info(d: &Described) {
         let provides: Vec<&str> = i.provides.iter().map(|k| k.name()).collect();
         (i.format.clone(), format!("{}, {reads}: {}", i.title, provides.join(", ")))
     });
-    section("Import formats (locallibrary import FILE LIBRARY --format FORMAT):", importers.collect());
+    section("Import formats (locallibrary library import FILE LIBRARY --format FORMAT):", importers.collect());
     let providers = c.providers.iter().map(|p| {
         let verb = match p.kind {
             loclib_plugin::ProviderKind::Artwork => "art fetch",
@@ -176,8 +190,14 @@ pub(super) fn info(d: &Described) {
         (s.name.clone(), format!("{}: {}", s.title, if on { "on" } else { "off" }))
     });
     section(&format!("Services (locallibrary plugin settings {} services.NAME on):", m.id), services.collect());
+    let schedules = c.schedules.iter().map(|s| {
+        let on = d.settings.get(&format!("{}{}", locallibrary::plugin::SCHEDULES, s.name)) == Some(&Value::Bool(true));
+        (s.name.clone(), format!("{}, {}: {}", s.title, s.every(), if on { "on" } else { "off" }))
+    });
+    let turn_on = format!("locallibrary plugin settings {} schedules.NAME true", m.id);
+    section(&format!("Schedules, run on this computer ({turn_on}):"), schedules.collect());
     let sources = c.sources.iter().map(|x| (format!("{}:{}", m.id, x.name), x.title.clone()));
-    let build = "locallibrary collection export DRIVE --from PLUGIN:SOURCE --grant FOLDER";
+    let build = "locallibrary collection export DRIVE --from PLUGIN:SOURCE --folder FOLDER";
     section(&format!("Library sources ({build}):"), sources.collect());
     let themes = c.themes.iter().map(|t| (t.name.clone(), format!("{}, in the player", t.title)));
     section("Themes:", themes.collect());
@@ -265,8 +285,12 @@ pub(super) fn settings(
         out.emit(&Settings { plugin, settings, secrets }, |s| show_settings(&shown, s));
         return Ok(ExitCode::SUCCESS);
     };
+    let uploads = plugins::uploads_from(plugins.manifest(&plugin)?).contains(&setting.key);
     let change = match (&value, keychained.is_some()) {
         (Some(_), true) => format!("set the {plugin} plugin's {}", setting.key),
+        (Some(v), false) if uploads => {
+            format!("set the {plugin} plugin's {} to {}: {}", setting.key, cell(v), plugins::UPLOADS_FROM)
+        }
         (Some(v), false) => format!("set the {plugin} plugin's {} to {}", setting.key, cell(v)),
         (None, true) => format!("forget the {plugin} plugin's {}", setting.key),
         (None, false) => format!("put the {plugin} plugin's {} back to its default", setting.key),
@@ -281,7 +305,8 @@ pub(super) fn settings(
         question,
         || {
             let store = crate::open_store(store_path)?;
-            let settings = plugins.set_setting(&plugin, &store, &setting.key, value.clone())?;
+            let settings =
+                crate::plugins::schedules::set_setting(plugins, &plugin, &store, &setting.key, value.clone())?;
             let secrets = Secrets::of(plugins, &plugin, Some(&store))?;
             Ok(Settings { plugin: plugin.clone(), settings, secrets })
         },
@@ -385,7 +410,7 @@ pub(super) fn providers(
     }
     let change = match auto_pick {
         Some(score) => format!("choose a candidate alone scoring {score} or more"),
-        None => format!("choose a candidate alone scoring {} or more, as by default", locallibrary::plugin::AUTO_PICK),
+        None => "choose no candidate for you, as by default".to_string(),
     };
     out.one_step(
         &change,
@@ -409,5 +434,8 @@ fn show_providers(p: &Providers) {
         let name = format!("{}.{}", x.plugin, x.name);
         say!("{}  {}  {}", output::fit(&name, width), output::fit(x.kind.name(), kinds), dim(&x.title));
     }
-    say!("{}", dim(format!("a candidate alone scoring {} or more is chosen for you", p.auto_pick)));
+    match p.auto_pick {
+        Some(score) => say!("{}", dim(format!("a candidate alone scoring {score} or more is chosen for you"))),
+        None => say!("{}", dim("no candidate is chosen for you: you pick each one")),
+    }
 }

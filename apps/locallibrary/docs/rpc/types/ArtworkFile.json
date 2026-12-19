@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "properties": {
+    "path": {
+      "type": "string",
+      "description": "Absolute, with symlinks resolved, and inside the drive."
+    },
+    "mime": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "path",
+    "mime"
+  ],
+  "description": "A track's artwork file, for a webview to load directly."
+}

@@ -3,7 +3,7 @@ import type { NotificationChannel, Viewer } from '#lib/types.ts';
 import pkg from '../../../package.json' with { type: 'json' };
 import { ActorSearch } from './actor-search';
 import { AccountStatuses, repoStatusLookup } from './atproto/account-status';
-import { SpaceCredentialManager } from './atproto/credentials';
+import { type NotifyRegistration, SpaceCredentialManager } from './atproto/credentials';
 import { IdentityResolver } from './atproto/identity';
 import { grantsSpaces, OAuthService } from './atproto/oauth';
 import type { RepoClient } from './atproto/repo-client';
@@ -38,6 +38,7 @@ import { BookingPerformers } from './services/booking-performers';
 import { BookingDetailsService } from './services/booking-details';
 import { BookingService } from './services/bookings';
 import { BugReportService } from './services/bug-reports';
+import { CityPoints } from './services/city-points';
 import { DjService } from './services/dj';
 import { DjListings } from './services/dj-listings';
 import { performerListingSource } from './services/performer-index';
@@ -56,7 +57,6 @@ import { PerformerSearch } from './services/performers';
 import { ProfileService } from './services/profiles';
 import { RsvpService } from './services/rsvps';
 import { EpkService } from './services/epk';
-import { EpkViews } from './services/epk-views';
 import { FollowService } from './services/follows';
 import { HeldRecords } from './services/held-records';
 import { PlannerService } from './services/planner';
@@ -73,7 +73,10 @@ import { SupportService } from './services/supports';
 import { TracklistService } from './services/tracklists';
 import { VerificationService } from './services/verifications';
 import { SpaceSyncer } from './sync/engine';
+import { GroupNotices } from './groups/notices';
+import { GroupSessions } from './groups/sessions';
 import { createProjections } from './sync/projections';
+import { SpaceReader } from './sync/space-reader';
 
 export type App = Awaited<ReturnType<typeof createApp>>;
 
@@ -97,6 +100,8 @@ export type CreateAppOptions = {
 /** Wires the whole server side together. Used by SvelteKit hooks and integration tests. */
 export async function createApp(options: CreateAppOptions) {
 	const { config } = options;
+	// Where space hosts send the syncer's and group spaces' notices, or null to register for none.
+	const notifyEndpoint = config.syncNotify ? (options.notifyEndpoint ?? config.publicUrl) : null;
 
 	const logger =
 		options.logger ?? createLogger({ level: config.logLevel, pretty: config.dev && config.env !== 'test' });
@@ -129,6 +134,18 @@ export async function createApp(options: CreateAppOptions) {
 		userClient,
 		spacesCapable: (did) => accounts.spacesCapable(did),
 		maxAttempts: config.auditMaxAttempts
+	});
+
+	const groups = new GroupSessions({
+		db,
+		logger: logger.child({ component: 'groups' }),
+		identity,
+		audit,
+		rootDid,
+		client: (group) => oauth.groupClient(group),
+		approve: (group, kind) => oauth.approveAsBot(group, kind, (aud, lxm) => rootClient.getServiceAuth(aud, lxm)),
+		// Only called on a read, once `groupNotices` below exists.
+		notify: (space): Promise<NotifyRegistration | null> => groupNotices.registration(space)
 	});
 
 	const { email } = config;
@@ -182,6 +199,15 @@ export async function createApp(options: CreateAppOptions) {
 	});
 
 	const notifications = new Notifier({ db, logger: logger.child({ component: 'notifications' }), outbox });
+
+	const groupNotices = new GroupNotices({
+		db,
+		logger: logger.child({ component: 'group-notices' }),
+		identity,
+		groups,
+		notify: notifications.notify.bind(notifications),
+		endpoint: notifyEndpoint
+	});
 
 	const credentials = new SpaceCredentialManager({
 		source: async () => rootClient,
@@ -246,7 +272,7 @@ export async function createApp(options: CreateAppOptions) {
 
 			return { bytes, mimeType: response.headers.get('content-type') ?? 'application/octet-stream' };
 		},
-		readSpaceRecord: (input) => credentials.readRecord(input),
+		spaceReader: new SpaceReader({ credentials, identity, logger: logger.child({ component: 'space-reader' }) }),
 		fetchBlob: async (did, cid, maxBytes) => {
 			// Blobs come from the account's PDS until HappyView serves them.
 			// ast-grep-ignore: no-direct-pds-read
@@ -332,7 +358,6 @@ export async function createApp(options: CreateAppOptions) {
 
 	const epks = new EpkService(core, teams, indexedRepo, (identifier) => identity.resolveIdentifier(identifier));
 
-	const epkViews = new EpkViews(core, epks, config.epkViewRetentionDays);
 	const shows = new ShowService(core, performerRegistry, happyView, indexedRepo, INDEX_WAIT_MS, flags);
 	const bookingDetails = new BookingDetailsService(core, performerRegistry);
 	const verifications = new VerificationService(core, indexedRepo, performerRegistry, identity);
@@ -364,6 +389,7 @@ export async function createApp(options: CreateAppOptions) {
 	const venues = new VenueService(core, sharedSpaces, limits.write, osmPlaces);
 	const venuePlaces = new VenuePlaceSuggestions(core, venues, osmPlaces);
 	const venueRules = new VenueRules(core);
+	const points = new CityPoints(core, indexedRepo);
 
 	const events = new EventService(
 		core,
@@ -373,6 +399,8 @@ export async function createApp(options: CreateAppOptions) {
 		performerRegistry,
 		parties,
 		profiles,
+		points,
+		indexedRepo,
 		config.publicUrl
 	);
 
@@ -419,7 +447,7 @@ export async function createApp(options: CreateAppOptions) {
 			await bookings.forget(space);
 			await sharedSpaces.forget(space);
 		},
-		notifyEndpoint: config.syncNotify ? (options.notifyEndpoint ?? config.publicUrl) : null
+		notifyEndpoint
 	});
 
 	const sessions = new WebSessions(db, config.sessionDays);
@@ -428,7 +456,8 @@ export async function createApp(options: CreateAppOptions) {
 		db,
 		logger: logger.child({ component: 'geocode' }),
 		provider: config.geocoder,
-		userAgent
+		userAgent,
+		points
 	});
 
 	const backups = config.backup
@@ -494,6 +523,8 @@ export async function createApp(options: CreateAppOptions) {
 		spaces,
 		core,
 		oauth,
+		groups,
+		groupNotices,
 		credentials,
 		syncer,
 		happyView,
@@ -530,7 +561,6 @@ export async function createApp(options: CreateAppOptions) {
 		recordings,
 		supports,
 		epks,
-		epkViews,
 		shows,
 		bookingDetails,
 		follows,
@@ -542,6 +572,7 @@ export async function createApp(options: CreateAppOptions) {
 		bugReports,
 		sessions,
 		geocoder,
+		points,
 		osmPlaces,
 		actorSearch,
 		limits,
@@ -699,12 +730,12 @@ export async function createApp(options: CreateAppOptions) {
 			// root's own repo. It writes nothing there, so pauseReconcilers leaves it running.
 			every(60 * 60_000, () => unclaimedDjs.reconcile(), 'unclaimed-djs');
 			// Takes down the calendar copies of events whose night ended while they waited for the venue, and fixes any that
-			// drifted: one listRecords of the root's own repo, and writes only where a copy differs.
+			// drifted: one listRecords of the root's own repo and one read of each party's events from its space, and writes
+			// only where a copy differs.
 			every(60 * 60_000, () => reconcile('calendar-copies', () => events.reconcileCalendarCopies()), 'calendar-copies');
 			// Indexes the root's venue blocks and drops ones that are gone: one listRecords of the root's own repo. It writes
 			// nothing there, so pauseReconcilers leaves it running.
 			every(60 * 60_000, () => venues.reconcileBlocks(), 'venue-blocks');
-			every(60 * 60_000, () => epkViews.expire(), 'epk-view-expiry');
 			every(60 * 60_000, () => Promise.all([notifications.prune(), outbox.prune()]), 'inbox-retention');
 			every(15_000, () => outbox.processDue(), 'notification-delivery');
 			void logger.job('notification-recovery', () =>

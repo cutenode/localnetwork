@@ -120,7 +120,7 @@ stateDiagram-v2
     Soon --> Waiting: sign in again
     Soon --> Expired: 14 days since sign-in
     Expired --> Waiting: sign in again
-    In --> Out: account logout, or the server ended it, found on next use
+    In --> Out: account logout, the player's sign out, or the server ended it, found on next use
     Soon --> Out: the same
     Expired --> Out: the same
 ```
@@ -150,7 +150,7 @@ sequenceDiagram
     H->>H: The rest in<br/>accounts.json
 ```
 
-Source: [`crates/locallibrary/src/plugin/accounts.rs`](../../../../crates/locallibrary/src/plugin/accounts.rs), [`crates/locallibrary/src/plugin/accounts/shared.rs`](../../../../crates/locallibrary/src/plugin/accounts/shared.rs), [`crates/locallibrary/src/plugin/accounts/whoami.rs`](../../../../crates/locallibrary/src/plugin/accounts/whoami.rs), [`plugins/accounts/google-account/locallibrary-plugin.toml`](../../../../plugins/accounts/google-account/locallibrary-plugin.toml), [`apps/web/src/lib/server/token-exchange/services.ts`](../../../../apps/web/src/lib/server/token-exchange/services.ts), [`apps/web/src/lib/server/token-exchange/exchange.ts`](../../../../apps/web/src/lib/server/token-exchange/exchange.ts)
+Source: [`crates/locallibrary/src/plugin/accounts.rs`](../../../../crates/locallibrary/src/plugin/accounts.rs), [`crates/locallibrary/src/plugin/accounts/shared.rs`](../../../../crates/locallibrary/src/plugin/accounts/shared.rs), [`crates/locallibrary/src/plugin/accounts/whoami.rs`](../../../../crates/locallibrary/src/plugin/accounts/whoami.rs), [`plugins/accounts/google-account/locallibrary-plugin.json`](../../../../plugins/accounts/google-account/locallibrary-plugin.json), [`apps/web/src/lib/server/token-exchange/services.ts`](../../../../apps/web/src/lib/server/token-exchange/services.ts), [`apps/web/src/lib/server/token-exchange/exchange.ts`](../../../../apps/web/src/lib/server/token-exchange/exchange.ts)
 
 ## Signing in with keys
 

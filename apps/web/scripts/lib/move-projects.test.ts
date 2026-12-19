@@ -4,6 +4,7 @@ import { XRPCError } from '@atproto/api';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { COLLECTION, SPACE_TYPE } from '../../src/lib/nsid.ts';
+import { ADDRESS } from '../../src/lib/places.ts';
 import { memberSpacePolicy, type StoredRecord } from '../../src/lib/server/atproto/repo-client.ts';
 import {
 	backstageSpace,
@@ -160,7 +161,7 @@ async function seed() {
 			$type: COLLECTION.show,
 			project: PROJECT_URI,
 			event: {
-				uri: `at://${DJ}/community.lexicon.calendar.event/3kevent`,
+				uri: `at://${DJ}/community.lexicon.calendar.event/3kshow`,
 				cid: 'bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm'
 			},
 			name: 'Tidal Hours',
@@ -428,7 +429,9 @@ describe('moveProjects', () => {
 		// Nobody signs in for production's run.
 		const result = await moveProjects(sources([]), { apply: false });
 		const performer = performerUri(ROOT, { kind: 'dj', did: DJ });
-		const unset = { performer: performerFields, basics: basicsFields };
+		// The project's city goes to the profile as an address, without its coordinates.
+		const brooklyn = { $type: ADDRESS, locality: 'Brooklyn', region: 'New York', country: 'US' };
+		const unset = { performer: performerFields, basics: { ...basicsFields, location: brooklyn } };
 
 		expect(report(result, false)).toEqual([
 			`${PROJECT_URI} (tierney-cyren) -> ${DJ}'s own space, ${performer}`,
@@ -498,7 +501,13 @@ describe('moveProjects', () => {
 		// Press kits, the DJ's show, the promoter's follow and planner save, and the root's opening record.
 		expect(record(ROOT, COLLECTION.epk, '3kkit')).toMatchObject({ performer });
 		expect(record(ROOT, COLLECTION.epk, '3kkit')).not.toHaveProperty('project');
-		expect(record(DJ, COLLECTION.show, '3kshow')).toMatchObject({ performer });
+		// The show's copies of its event are left behind: listings read the event.
+		expect(record(DJ, COLLECTION.show, '3kshow')).toEqual({
+			$type: COLLECTION.show,
+			performer,
+			event: { uri: `at://${DJ}/community.lexicon.calendar.event/3kshow`, cid: expect.any(String) },
+			createdAt: AT
+		});
 		expect(record(PROMOTER, COLLECTION.follow, '3kfollow')).toMatchObject({ subject: performer });
 		expect(spaceRecord(plannerSpace(PROMOTER), PROMOTER, COLLECTION.plannerSave, sha256(performer))).toMatchObject({
 			performer
@@ -902,14 +911,14 @@ describe('moveProjects', () => {
 		const { avatar } = await seed();
 		const result = await moveProjects(sources(), { apply: true });
 		const { tagline, genres, travel, formats, setTypes, setLength, activeSince, capacity, highlights } = FIELDS;
-		const { lookingFor, links, location } = FIELDS;
+		const { lookingFor, links } = FIELDS;
 		const profile = record(DJ, COLLECTION.profile, 'self');
 
 		expect(profile).toMatchObject({
 			basics: {
 				name: 'Tierney',
 				bio: 'My own bio',
-				location,
+				location: { $type: ADDRESS, locality: 'Berlin', country: 'DE' },
 				links,
 				avatar: { ref: avatar.ref, mimeType: 'image/png' }
 			},

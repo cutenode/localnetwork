@@ -1,0 +1,61 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "plugin": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The plugin to write from, named with its analyzer [default: each part from the analyzer\nchosen for it alone (`plugin roles`), else the first with one for a track].",
+      "default": null
+    },
+    "analyzer": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Its analyzer, named with the plugin.",
+      "default": null
+    },
+    "drive": {
+      "type": "string",
+      "description": "The library or drive whose tracks to write to."
+    },
+    "parts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/AnalysisPart"
+      },
+      "description": "What to write, which the analyzer must work out: `grid`, `phrases`, `waveform`."
+    },
+    "tracks": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "integer",
+        "format": "uint32",
+        "minimum": 0
+      },
+      "description": "Only these tracks, by id [default: every one].",
+      "default": null
+    },
+    "overwrite": {
+      "type": "boolean",
+      "description": "Also over what a track's analysis files have: without it, only where they have none.",
+      "default": false
+    },
+    "overwrite_archive": {
+      "type": "boolean",
+      "description": "Allow writing to archive and retired drives, which are refused (`conflict`) otherwise.",
+      "default": false
+    }
+  },
+  "required": [
+    "drive",
+    "parts"
+  ],
+  "description": "What to write to a drive's tracks' analysis files, from what analyzers kept."
+}

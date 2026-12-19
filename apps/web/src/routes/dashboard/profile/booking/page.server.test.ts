@@ -46,8 +46,7 @@ it('sends someone signed out to sign in', async () => {
 it('sends someone without a profile, or without its DJ section, back to the profile form', async () => {
 	await profiled(FAN, false);
 
-	for (const did of [DJ, FAN])
-		await expect(loaded(did)).rejects.toMatchObject({ status: 303, location: '/dashboard/profile' });
+	for (const did of [DJ, FAN]) await expect(loaded(did)).rejects.toMatchObject({ status: 303, location: '/@me?edit' });
 });
 
 it("saves a DJ's booking details against their fee levels, and shows them back", async () => {

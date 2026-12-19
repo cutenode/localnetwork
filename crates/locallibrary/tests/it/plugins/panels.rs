@@ -12,8 +12,9 @@ use super::*;
 /// The echo manifest, with a panel (`said`) answering as its `panel` setting says (see the test
 /// plugin's `render_panel`).
 fn panelled() -> String {
-    let more = "\n[[contributes.panels]]\nname = \"said\"\ntitle = \"As it says\"\n\n[[contributes.settings]]\nkey = \"panel\"\ntitle = \"What it shows\"\ntype = \"string\"\n";
-    format!("{ECHO}{more}")
+    let m = crate::manifests::push(echo(), "/contributes/panels", json!({ "name": "said", "title": "As it says" }));
+    let panel = json!({ "key": "panel", "title": "What it shows", "type": "string" });
+    text(&crate::manifests::push(m, "/contributes/settings", panel))
 }
 
 impl Fixture {
