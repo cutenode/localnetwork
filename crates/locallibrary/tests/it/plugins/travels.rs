@@ -119,3 +119,41 @@ fn what_waited_for_a_plugin_goes_to_it_by_what_it_says() {
     let record = pds.space_record(&space, DID, PREFERENCES, "plugins").unwrap();
     assert!(record["values"].as_str().unwrap().contains("Neon"), "{record}");
 }
+
+/// Whatever another computer has of the plugin in the personal space, what's set here is only what
+/// the plugin says is its own, whether this computer has the plugin when it arrives or only later,
+/// when what waited goes to it. One set here in the meantime stays as it's set here, and the rest
+/// of what's kept here stays as it was.
+#[hegel::test(test_cases = 15)]
+fn prop_only_the_plugins_own_settings_are_taken_from_the_space(tc: hegel::TestCase) {
+    use hegel::generators as gs;
+    let all = hostile().as_object().unwrap().clone();
+    let keys: Vec<String> = tc.draw(gs::subsequences(all.keys().cloned().collect::<Vec<_>>()));
+    let brought: serde_json::Map<String, Value> = keys.into_iter().map(|k| (k.clone(), all[&k].clone())).collect();
+    let later: bool = tc.draw(gs::booleans());
+    let here: Option<&str> = tc.draw(gs::optional(gs::sampled_from(vec!["Local"]))).filter(|_| later);
+    let f = hosted();
+    set_mine(&f);
+    let (pds, space) = synced(&f);
+    put(&pds, &space, &json!({ "echo": brought }));
+    let mine: Value = serde_json::from_str(MINE).unwrap();
+    if later {
+        HOSTED.with(|h| h.set(None));
+        sync(&f.store, None).unwrap();
+        assert_eq!(kept(&f), mine, "nothing this computer can tell is the plugin's: {brought:?}");
+    }
+    if let Some(name) = here {
+        let mut set_here = kept(&f);
+        set_here["name"] = name.into();
+        std::fs::write(f.store.root().join("plugins/echo/settings.json"), set_here.to_string()).unwrap();
+    }
+    HOSTED.with(|h| h.set(Some(f.plugins)));
+    let mut want = mine;
+    if let Some(name) = here.or(brought.contains_key("name").then_some("Neon")) {
+        want["name"] = name.into();
+    }
+    for _ in 0..2 {
+        sync(&f.store, None).unwrap();
+        assert_eq!(kept(&f), want, "{brought:?}, later: {later}");
+    }
+}
