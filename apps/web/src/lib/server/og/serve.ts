@@ -12,6 +12,11 @@ export const HOUR = 3600;
 
 export const HOURLY = `public, max-age=${HOUR}`;
 
+/** How long a card that changes less often is kept, in seconds: the site's, and an event's lineup pictures. */
+export const DAY = 86400;
+
+export const DAILY = `public, max-age=${DAY}`;
+
 /**
  * How long a card drawn without a picture that didn't load is kept, in seconds, here and by whoever fetched it, before
  * it's drawn again with the picture.

@@ -60,6 +60,13 @@ export async function listedEvent(
 	};
 }
 
+/** The events listed at the venue in `space`, soonest first, as its page and card list them. */
+export async function venueEvents(app: Pick<Services, 'events' | 'parties'>, space: string): Promise<ListedEvent[]> {
+	const listed = await Promise.all((await app.events.listed(space)).map((shown) => listedEvent(app, shown)));
+
+	return listed.filter((shown): shown is ListedEvent => !!shown);
+}
+
 /** The events listed after `after`, soonest first, within `radiusKm` of `near` when both are given. */
 async function eventsAfter(
 	app: Pick<Services, 'events' | 'parties'>,

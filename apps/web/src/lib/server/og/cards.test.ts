@@ -6,13 +6,32 @@ import { silentLogger } from '../logger';
 import CardWaveform from '#lib/og/cards/CardWaveform.svelte';
 import { EVENT_STATUS } from '#lib/shows.ts';
 import type { ShowView } from '#lib/types.ts';
-import { cardImage, inTime, nextGig, performerCard, WAIT_MS } from './cards';
+import { coverPixels } from '#lib/og/cover-pixels.ts';
+import { cardImage, coverImage, inTime, nextGig, performerCard, WAIT_MS } from './cards';
 import type { Drawing } from './serve';
 
 const size = { width: 120, height: 63, accept: PHOTO_TYPES };
 
 const picture = (width: number, height: number) =>
 	sharp({ create: { width, height, channels: 3, background: '#3987e5' } });
+
+describe("a record's generated cover", () => {
+	it('is a PNG data URL of the pixels the site draws for it', async () => {
+		const drawn = await coverImage('3lfvenuekey', 60, 40);
+
+		expect(drawn).toMatch(/^data:image\/png;base64,/);
+
+		const { data, info } = await sharp(Buffer.from(drawn.split(',')[1], 'base64'))
+			.ensureAlpha()
+			.raw()
+			.toBuffer({ resolveWithObject: true });
+
+		const expected = coverPixels('3lfvenuekey', 60, 40);
+
+		expect([info.width, info.height]).toEqual([expected.width, expected.height]);
+		expect(new Uint8ClampedArray(data)).toEqual(expected.data);
+	});
+});
 
 describe("a card's picture", () => {
 	it('is a JPEG data URL at twice the size the card lays it out, whatever type it was', async () => {

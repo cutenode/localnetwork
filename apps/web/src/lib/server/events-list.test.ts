@@ -4,7 +4,7 @@ import { EVENT_STATUS } from '#lib/shows.ts';
 import { djLink, showOf } from '#lib/testing/shows.ts';
 import type { ShowView } from '#lib/types.ts';
 import { parseSpaceRecordUri, parseSpaceUri } from './atproto/spaces';
-import { upcomingListings } from './events-list';
+import { upcomingListings, venueEvents } from './events-list';
 import type { EventInput } from './services/events';
 import type { ShowQuery } from './services/shows';
 import type { VenueView } from './services/venues';
@@ -191,5 +191,22 @@ describe('upcomingListings', () => {
 		expect(pages.map((page) => page.length)).toEqual([30, 2]);
 		expect(pages[0][0].uri).toBe('at://did:plc:neon/computer.localnetwork.show/first');
 		expect(restart.items).toEqual(pages[0]);
+	});
+});
+
+describe('venueEvents', () => {
+	it('lists the events listed at a venue, leaving out one whose party is gone or one with no date', async () => {
+		const winter = await create();
+		const [view] = await t.events.listed(tresor.space);
+		const partyGone = { events: t.events, parties: { bySpace: async () => null } };
+		const undated = { listed: async () => [{ ...view, record: { ...view.record, startsAt: undefined } }] };
+
+		expect((await venueEvents(t, tresor.space)).map((event) => event.uri)).toEqual([winter]);
+		// SAFETY: venueEvents reads only parties.bySpace from them.
+		expect(await venueEvents(partyGone as never, tresor.space)).toEqual([]);
+		// SAFETY: the list reads only events.listed from them.
+		expect(
+			(await upcomingListings({ ...t, events: undated as never, shows: directory([]) }, { events: true })).items
+		).toEqual([]);
 	});
 });
