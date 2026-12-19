@@ -1,6 +1,9 @@
 import type { Logger } from '../logger';
 import type { FlagService } from '../services/flags';
-import { BACKFILL_FAILED, BACKFILL_SKIPPED, type HappyViewClient } from './client';
+import { BACKFILL_FAILED, type HappyViewClient } from './client';
+
+/** What's logged when HappyView refuses to re-read accounts of a collection it backfills as a whole. */
+export const REFUSED = 'HappyView re-reads no account of this collection';
 
 /** How long a caller waits for HappyView to read an account's records before going on without them. */
 const WAIT_MS = 5_000;
@@ -46,8 +49,8 @@ export class Backfills {
 
 	/**
 	 * Whether HappyView finished re-reading every account in `dids` within five seconds: false without an API key, while
-	 * paused, after a failure, while it carries on reading, or when it reads no account by itself, as the hosted instance
-	 * doesn't. The accounts not read lately are read together, in one job per 500.
+	 * paused, after a failure, while it carries on reading, or when it refuses to re-read accounts of `collection`, as the
+	 * hosted instance does. The accounts not read lately are read together, in one job per 500.
 	 */
 	async backfill(collection: string, dids: string[]): Promise<boolean> {
 		if (!this.directory.admin) return false;
@@ -77,18 +80,20 @@ export class Backfills {
 	private async read(collection: string, dids: string[]): Promise<boolean> {
 		try {
 			const jobs = await this.directory.backfill(collection, dids);
+
+			if (!jobs) {
+				this.logger.info(REFUSED, { collection, dids });
+
+				return false;
+			}
+
 			const statuses = await Promise.all(jobs.map((job) => this.directory.awaitBackfill(job, WAIT_MS)));
 			const failed = statuses.find((status) => BACKFILL_FAILED.has(status ?? ''));
 
 			if (failed) throw new Error(`HappyView's re-read ${failed}`);
 
 			if (statuses.every((status) => status === 'completed')) return true;
-
-			const message = statuses.includes(BACKFILL_SKIPPED)
-				? 'HappyView re-reads no account of this collection'
-				: 'HappyView is still re-reading repos';
-
-			this.logger.info(message, { collection, dids, backfillStatus: statuses });
+			this.logger.info('HappyView is still re-reading repos', { collection, dids, backfillStatus: statuses });
 
 			return false;
 		} catch (error) {

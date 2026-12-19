@@ -267,10 +267,13 @@ export class FakeHappyView {
 	 * re-reads; without it, there are none.
 	 */
 	relay?: (collection: string) => string[];
-	/** Whether it completes an account's backfill without reading anything, as the hosted instance does. */
-	skipsAccounts = false;
-	/** Backfill jobs' statuses by id, in the order they started, with the note HappyView leaves on one it skips. */
-	private readonly jobs = new Map<string, { status: string; note?: string }>();
+	/**
+	 * Whether it refuses a backfill naming accounts, as the hosted instance does for every collection we index, since its
+	 * record store backfills each as a whole.
+	 */
+	refusesAccounts = false;
+	/** Backfill jobs' statuses by id, in the order they started. */
+	private readonly jobs = new Map<string, { status: string }>();
 	/** Messages scripts logged through `internal.logging`, at any level. */
 	readonly logs: string[] = [];
 	/** Why each failed record script run failed, as `<trigger> <errorType>: <message>`, since `ingest` carries on. */
@@ -378,8 +381,19 @@ export class FakeHappyView {
 		const request = new Request(input, init);
 		const url = new URL(request.url);
 
-		if (this.repo && url.pathname === '/admin/backfill' && request.method === 'POST')
-			return Response.json(await this.backfill(BACKFILL.parse(await request.json())), { status: 201 });
+		if (this.repo && url.pathname === '/admin/backfill' && request.method === 'POST') {
+			const body = BACKFILL.parse(await request.json());
+			const namesAccounts = !!body.dids?.length || body.did !== undefined;
+
+			// The hosted instance's answer, word for word (https://github.com/gamesgamesgamesgamesgames/happyview/commit/86f9eb0).
+			if (this.refusesAccounts && namesAccounts)
+				return Response.json(
+					{ error: `${body.collection} is backfilled as a whole, not per account` },
+					{ status: 400 }
+				);
+
+			return Response.json(await this.backfill(body), { status: 201 });
+		}
 
 		if (this.repo && url.pathname === '/admin/backfill/status')
 			return Response.json([...this.jobs].map(([id, job]) => ({ id, ...job })));
@@ -479,13 +493,6 @@ export class FakeHappyView {
 	 */
 	private async backfill({ collection, dids = [], did }: z.infer<typeof BACKFILL>) {
 		const id = `job-${this.jobs.size}`;
-
-		if (this.skipsAccounts) {
-			this.jobs.set(id, { status: 'completed', note: `${collection} is backfilled as a whole, not per account.` });
-
-			return { id, status: 'running' };
-		}
-
 		this.jobs.set(id, { status: 'running' });
 
 		// HappyView adds `did` to `dids`, ignores duplicates, and finds the accounts through the relay when none are named.

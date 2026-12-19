@@ -219,8 +219,8 @@ export async function createApp(options: CreateAppOptions) {
 
 	/**
 	 * Asks HappyView to re-read a reinstated account's records, which it dropped at the takedown. Nothing tries again
-	 * later, so a re-read that's paused, failed, skipped or still going after its wait is logged. Staff can run one by
-	 * hand, except on the hosted instance, which skips every one (LOC-1129).
+	 * later, so a re-read that's paused, failed, refused or still going after its wait is logged. Staff can run one by
+	 * hand, except on the hosted instance, which refuses every one (LOC-1129).
 	 */
 	const rereadReinstated = async (did: string) => {
 		const done = await Promise.all(
@@ -615,7 +615,12 @@ export async function createApp(options: CreateAppOptions) {
 			if (!config.happyView.apiKey) return;
 
 			try {
-				await syncHappyView(happyView, rootDid);
+				const unread = await syncHappyView(happyView, rootDid);
+
+				if (unread.length)
+					logger.info("HappyView re-reads none of the root's records of these collections, so its crawl brings them", {
+						collections: unread
+					});
 				logger.info('synced the HappyView directory');
 				directorySync = { at: nowIso(), error: null };
 				// In the background: the shows Jetstream missed don't hold the app up.
