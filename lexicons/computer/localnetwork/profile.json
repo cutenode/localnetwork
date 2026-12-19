@@ -25,8 +25,8 @@
 					},
 					"theme": {
 						"type": "ref",
-						"ref": "com.atproto.repo.strongRef",
-						"description": "The look of this person's pages: a computer.localnetwork.theme in their own repo. Without one, their pages use the site's."
+						"ref": "computer.localnetwork.defs#theme",
+						"description": "The look of this person's pages. What it leaves out comes from the site's look."
 					},
 					"createdAt": { "type": "string", "format": "datetime" },
 					"updatedAt": { "type": "string", "format": "datetime" }
