@@ -42,14 +42,14 @@ fn read(set: &Value) -> serde_json::Result<Set> {
         let is_unknown_key = e.inner().to_string().starts_with("unknown field `");
         let mut path: Vec<_> = e.path().iter().collect();
         let Some(Segment::Map { key }) = path.pop().filter(|_| is_unknown_key) else { return Err(e.into_inner()) };
+        // A map or enum segment shows as its key, so it indexes the object it came from. Reading a
+        // Value, every key is a string, so no segment is `Unknown`.
         let parent = path.iter().try_fold(&mut set, |v, at| match at {
-            Segment::Map { key } | Segment::Enum { variant: key } => v.get_mut(key.as_str()),
             Segment::Seq { index } => v.get_mut(*index),
-            Segment::Unknown => None,
+            at => v.get_mut(at.to_string()),
         });
-        if parent.and_then(Value::as_object_mut).and_then(|fields| fields.remove(key)).is_none() {
-            return Err(e.into_inner());
-        }
+        let removed = parent.and_then(Value::as_object_mut).and_then(|fields| fields.remove(key));
+        let Some(_) = removed else { return Err(e.into_inner()) };
     }
 }
 
