@@ -219,7 +219,7 @@ flowchart TD
   Card --> Cached{"Kept in memory?"}
   Cached -- "yes" --> Png["Served"]
   Cached -- "no" --> Draw["Drawn from a Svelte card at 2400×1260<br/>(1200×630 when too heavy), then kept,<br/>or 503 when too many are waiting"]
-  Draw -- "a picture, tracklist or next gig<br/>doesn't load in 3 s" --> Partial["Drawn without it,<br/>kept 10 minutes"]
+  Draw -- "a picture, tracklist, next gig or the<br/>site's DJ count doesn't load in 3 s" --> Partial["Drawn without it,<br/>kept 10 minutes"]
   Partial --> Png
   Cached -- "no, pauseOgCards on" --> Site
   Site --> Png

@@ -11,7 +11,7 @@
 </script>
 
 {#if src}
-	<img {src} alt="" width={size} height={size} style="{box} object-fit: cover;" />
+	<img {src} alt="" width={size} height={size} style={`${box} object-fit: cover;`} />
 {:else}
-	<div style="{box} display: flex; align-items: center; justify-content: center; background-color: {tile.background}; color: {tile.ink}; font-size: {Math.round(size * 0.36)}px; font-weight: 700; letter-spacing: -0.02em;">{initials(name)}</div>
+	<div style={`${box} display: flex; align-items: center; justify-content: center; background-color: ${tile.background}; color: ${tile.ink}; font-size: ${Math.round(size * 0.36)}px; font-weight: 700; letter-spacing: -0.02em;`}>{initials(name)}</div>
 {/if}

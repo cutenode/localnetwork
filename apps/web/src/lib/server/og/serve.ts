@@ -52,6 +52,16 @@ const RENDERS = 2;
  */
 const WAITING = 6;
 
+/**
+ * What a card that reads the DJ directory answers while the directory is offline: try again in a minute. Not kept, so
+ * the card is drawn once it's back.
+ */
+export const directoryOffline = () =>
+	new Response("The DJ directory isn't answering right now.", {
+		status: 503,
+		headers: { 'retry-after': '60', 'cache-control': 'no-store' }
+	});
+
 /** How long a turned-away crawler is asked to wait, in seconds. */
 const RETRY_AFTER = 5;
 
@@ -61,7 +71,7 @@ const png = (body: Png, cacheControl: string) =>
 	new Response(body, { headers: { 'content-type': 'image/png', 'cache-control': cacheControl } });
 
 /**
- * Where a card goes while drawing is paused (pauseOgCards): to the site's card, which is drawn once and kept, so a
+ * Where a card goes while drawing is paused (pauseOgCards): to the site's card, which is kept a day, so a
  * crawler that read a page before the pause still gets a picture. Not kept, so the card comes back with the flag off.
  */
 export function sendToSiteCard(log: Logger, path: string): Response {
