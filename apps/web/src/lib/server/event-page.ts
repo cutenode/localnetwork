@@ -102,7 +102,7 @@ export async function eventView(
 	app: Locals['app'],
 	{ rkey, record, venue, standing, neverConfirmed }: EventView
 ): Promise<EventPageView> {
-	const { name, description, startsAt, endsAt, tickets, status } = record;
+	const { name, description, startsAt, endsAt, tickets, status, cardColors } = record;
 
 	return {
 		name,
@@ -111,6 +111,7 @@ export async function eventView(
 		endsAt,
 		tickets,
 		status,
+		cardColors,
 		rkey,
 		audience: record.audience === 'public' ? 'public' : 'private',
 		venue: venue && venueOption(venue),

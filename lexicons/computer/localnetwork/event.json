@@ -53,6 +53,7 @@
 						"description": "When it was published. Absent while it's a draft, which only its party's people and staff see."
 					},
 					"lineup": { "type": "array", "maxLength": 50, "items": { "type": "ref", "ref": "#credit" } },
+					"cardColors": { "type": "ref", "ref": "computer.localnetwork.defs#cardColors" },
 					"createdBy": { "type": "string", "format": "did" },
 					"createdAt": { "type": "string", "format": "datetime" },
 					"updatedAt": { "type": "string", "format": "datetime" }

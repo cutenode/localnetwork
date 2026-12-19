@@ -1,7 +1,7 @@
 import type { Selectable } from 'kysely';
 import { writerLangs } from '#lib/locale.ts';
 import { COLLECTION } from '#lib/nsid.ts';
-import type { BasicsSection, PartyRecord, Viewer } from '#lib/types.ts';
+import type { BasicsSection, CardColors, PartyRecord, Viewer } from '#lib/types.ts';
 import { validateRecord } from '../atproto/lexicons';
 import { type Core, NotFoundError, UserError } from '../core';
 import { nowIso } from '../db';
@@ -27,6 +27,8 @@ export type PartyView = {
 	basics: BasicsSection;
 	avatarUrl: string | null;
 	publishedAt: string | null;
+	/** The colors its people picked for its card. */
+	cardColors?: CardColors;
 	cid: string;
 };
 
@@ -123,7 +125,7 @@ export class PartyService {
 
 	private toView(row: Selectable<PartyTable>): PartyView {
 		// SAFETY: indexParty is the only writer of the party table, and stores a record valid by the party lexicon.
-		const { basics } = JSON.parse(row.record) as PartyRecord;
+		const { basics, cardColors } = JSON.parse(row.record) as PartyRecord;
 		const avatar = basics.avatar?.ref.$link;
 
 		return {
@@ -132,6 +134,7 @@ export class PartyService {
 			basics,
 			avatarUrl: avatar ? `/media/${this.core.rootDid}/${avatar}` : null,
 			publishedAt: row.publishedAt,
+			...(cardColors && { cardColors }),
 			cid: row.cid
 		};
 	}

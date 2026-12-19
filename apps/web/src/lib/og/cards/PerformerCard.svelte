@@ -1,4 +1,5 @@
 <script module lang="ts">
+	import type { CardColors } from '#lib/types.ts';
 	import { type Backdrop, COLS, lookOf, type Paint, PITCH, ramp, ROWS } from '../pixels.ts';
 	import { CARD, GUTTER } from '../style.ts';
 	import type { CardBands } from './CardWaveform.svelte';
@@ -16,6 +17,8 @@
 		avatar: string | null;
 		nextGig?: { night: string; place: string } | null;
 		waveform?: CardBands | null;
+		/** Its owner's card colors, or null for the ones its name gives (lookOf). */
+		colors?: CardColors | null;
 	};
 
 	/** How many squares apart the backdrop's wave crests are. */
@@ -27,8 +30,8 @@
 	 * speaker's are strongest at the right edge, so they cross faintly under the words. `middle` is how far down the picture's
 	 * middle is, in points.
 	 */
-	function backdrop(name: string, picture: number, middle: number): Backdrop {
-		const { seed, ground, colors } = lookOf(name);
+	function backdrop(name: string, own: CardColors | null, picture: number, middle: number): Backdrop {
+		const { seed, ground, colors } = lookOf(name, own);
 		const [ax, ay] = [(GUTTER + picture / 2) / PITCH, middle / PITCH];
 		const [bx, by] = [COLS + 8 + (seed % 20), -12 - (seed % 9)];
 		const k = (2 * Math.PI) / WAVELENGTH;
@@ -63,7 +66,7 @@
 	 * and latest mix when there are any, for which the picture and name get smaller. Behind it all, rings of sound from
 	 * behind their picture.
 	 */
-	let { name, kind, city, tags, avatar, nextGig = null, waveform = null }: PerformerCardProps = $props();
+	let { name, kind, city, tags, avatar, nextGig = null, waveform = null, colors = null }: PerformerCardProps = $props();
 
 	const extras = $derived(!!nextGig || !!waveform);
 
@@ -76,7 +79,7 @@
 	);
 
 	// Where the picture's middle falls: the middle of the room the next gig (64 points) and the waveform (112) leave.
-	const look = $derived(backdrop(name, PICTURE, (64 + 514 - (nextGig ? 64 : 0) - (waveform ? 112 : 0)) / 2));
+	const look = $derived(backdrop(name, colors, PICTURE, (64 + 514 - (nextGig ? 64 : 0) - (waveform ? 112 : 0)) / 2));
 
 </script>
 

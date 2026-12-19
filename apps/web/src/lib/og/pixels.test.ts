@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { COLS, lookOf, pixelPaths, ramp, ROWS } from './pixels';
+import * as fc from 'fast-check';
+import { assert, describe, expect, it } from 'vitest';
+import { contrast } from '#lib/ui/contrast.ts';
+import { ACCENT_CONTRAST, cardLook, COLS, lookOf, pixelPaths, ramp, ROWS, TEXT_CONTRAST } from './pixels';
+import { ink } from './style.ts';
 
 describe('pixelPaths', () => {
 	it('draws nothing for an empty paint', () => {
@@ -56,5 +59,66 @@ describe('lookOf', () => {
 		expect(lookOf('Ferrule 🇺🇸')).toEqual(lookOf('Ferrule'));
 		expect(lookOf('Ferrule نيون')).toEqual(lookOf('Ferrule'));
 		expect(lookOf('Ferrule')).not.toEqual(lookOf('Kiln'));
+	});
+});
+
+describe('cardLook', () => {
+	const hex = fc.integer({ min: 0, max: 0xffffff }).map((n) => `#${n.toString(16).padStart(6, '0')}`);
+
+	it('gives any two colors a ground every ink on the card reads on, and an accent that stands out from it', () => {
+		fc.assert(
+			fc.property(hex, hex, (background, accent) => {
+				const look = cardLook({ background, accent });
+
+				assert(look);
+				const { ground, colors } = look;
+
+				for (const text of [ink.fg, ink.fgSoft, ink.fgMuted, ink.fgSubtle])
+					expect(contrast(text, ground)).toBeGreaterThanOrEqual(TEXT_CONTRAST);
+				expect(contrast(colors[0], ground)).toBeGreaterThanOrEqual(ACCENT_CONTRAST);
+				expect(colors.every((color) => /^#[0-9a-f]{6}$/.test(color))).toBe(true);
+			})
+		);
+	});
+
+	it('keeps a pair that already reads as it was, in lowercase', () => {
+		expect(cardLook({ background: '#101820', accent: '#FF8800' })).toMatchObject({
+			ground: '#101820',
+			colors: ['#ff8800', expect.any(String), expect.any(String)],
+			adjusted: false
+		});
+	});
+
+	it('darkens a light background and lightens an accent lost on it, and says so', () => {
+		const look = cardLook({ background: '#f4e4c8', accent: '#000000' });
+
+		expect(look?.adjusted).toBe(true);
+		expect(look?.ground).not.toBe('#f4e4c8');
+		expect(look?.colors[0]).not.toBe('#000000');
+	});
+
+	it('is null without colors, or when either is not #rrggbb, which another app could write', () => {
+		expect(cardLook(undefined)).toBeNull();
+		expect(cardLook(null)).toBeNull();
+		expect(cardLook({ background: '#12345g', accent: '#ff8800' })).toBeNull();
+		expect(cardLook({ background: '#101820', accent: 'red    ' })).toBeNull();
+	});
+});
+
+describe('lookOf with card colors', () => {
+	const own = { background: '#101820', accent: '#ff8800' };
+
+	it('is the look its name gives without them', () => {
+		expect(lookOf('Neon Tide', undefined)).toEqual(lookOf('Neon Tide'));
+		expect(lookOf('Neon Tide', null)).toEqual(lookOf('Neon Tide'));
+		expect(lookOf('Neon Tide', { background: 'nope', accent: 'nope' })).toEqual(lookOf('Neon Tide'));
+	});
+
+	it('draws in them, keeping the seed its name gives', () => {
+		const look = lookOf('Neon Tide', own);
+
+		expect(look.ground).toBe('#101820');
+		expect(look.colors[0]).toBe('#ff8800');
+		expect(look.seed).toBe(lookOf('Neon Tide').seed);
 	});
 });

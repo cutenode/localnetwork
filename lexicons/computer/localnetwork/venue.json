@@ -49,6 +49,7 @@
 						"default": "open",
 						"description": "open (Anyone can list): events naming it show at once, waiting for the venue until an owner confirms them. approval (Venue approves): they show only once confirmed."
 					},
+					"cardColors": { "type": "ref", "ref": "computer.localnetwork.defs#cardColors" },
 					"createdAt": { "type": "string", "format": "datetime" },
 					"updatedAt": { "type": "string", "format": "datetime" }
 				}

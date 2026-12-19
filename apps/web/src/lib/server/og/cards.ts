@@ -7,7 +7,7 @@ import { ink, SCALE } from '#lib/og/style.ts';
 import { addressOf } from '#lib/places.ts';
 import { isCancelled } from '#lib/shows.ts';
 import { LINK_KINDS, labelFor } from '#lib/taxonomy/options.ts';
-import type { ShowView } from '#lib/types.ts';
+import type { CardColors, ShowView } from '#lib/types.ts';
 import type { Core } from '../core';
 import { AVATAR_MAX_BYTES, AVATAR_TYPES } from '../images';
 import type { Logger } from '../logger';
@@ -67,10 +67,11 @@ export async function cardImage(
 
 /**
  * The generated cover a record without art of its own shows (coverPixels), `width`×`height` points, as a PNG data URL.
- * Flat squares in a few colors, which a PNG keeps exactly, in under 100 KB at a card's size.
+ * Flat squares in a few colors, which a PNG keeps exactly, in under 100 KB at a card's size. `own` are the record's
+ * card colors, which the cover is drawn in when it has them.
  */
-export async function coverImage(key: string, width: number, height: number): Promise<string> {
-	const { data, ...size } = coverPixels(key, width, height);
+export async function coverImage(key: string, width: number, height: number, own?: CardColors | null): Promise<string> {
+	const { data, ...size } = coverPixels(key, width, height, own);
 
 	const png = await sharp(data, { raw: { ...size, channels: 4 } })
 		.png()
@@ -114,7 +115,7 @@ export async function performerAvatar(
 	return blob && cardImage(blob.bytes, { width: size, height: size, accept: AVATAR_TYPES }, log);
 }
 
-/** What a performer's card shows of them, with `avatar` as its picture. */
+/** What a performer's card shows of them, with `avatar` as its picture, in their card colors. */
 export const performerCard = (
 	{ name, kind, basics, performer }: ShownPerformer,
 	avatar: string | null
@@ -123,7 +124,8 @@ export const performerCard = (
 	kind,
 	city: addressOf(basics.location)?.locality ?? '',
 	tags: (performer.genres ?? []).slice(0, 4),
-	avatar
+	avatar,
+	colors: performer.cardColors
 });
 
 /** What a DJ's card says of their next gig: the first of `shows` that isn't cancelled, or null without one. */
