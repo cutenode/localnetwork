@@ -1,4 +1,4 @@
-import { CamelCasePlugin, Kysely, sql, SqliteDialect } from 'kysely';
+import { CamelCasePlugin, type Insertable, Kysely, sql, SqliteDialect } from 'kysely';
 import { Migrator } from 'kysely/migration';
 import { afterEach, describe, expect, it } from 'vitest';
 import { COLLECTION } from '#lib/nsid.ts';
@@ -385,7 +385,7 @@ describe('database', () => {
 
 		const later = '2999-01-01T00:00:00.000Z';
 
-		const entry = (seq: number, copies: Partial<Database['auditEntry']>) => ({
+		const entry = (seq: number, copies: Partial<Database['auditEntry']>): Insertable<Database['auditEntry']> => ({
 			id: `e${seq}`,
 			seq,
 			actorDid: 'did:plc:alice',
