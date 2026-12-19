@@ -97,11 +97,13 @@ describe('parseThemeCode', () => {
 		expect(look.light).toBeUndefined();
 	});
 
-	test('names keep their quotes optional, lose their own double quotes and stop at 64 graphemes', () => {
+	test('names keep their quotes optional, lose their own double quotes and stop at 64 graphemes or 640 bytes', () => {
 		expect(parseThemeCode("--name: 'Deep sea'").look.name).toBe('Deep sea');
 		expect(parseThemeCode('--name: Deep sea').look.name).toBe('Deep sea');
 		expect(parseThemeCode('--name: "a; b { c } /* d */"').look.name).toBe('a; b { c } /* d */');
-		expect(parseThemeCode(`--name: "${'🏳️‍🌈'.repeat(70)}"`).look.name).toBe('🏳️‍🌈'.repeat(64));
+		expect(parseThemeCode(`--name: "${'é'.repeat(70)}"`).look.name).toBe('é'.repeat(64));
+		// A rainbow flag is 14 bytes, so 45 fit in 640 and the 46th isn't cut in half.
+		expect(parseThemeCode(`--name: "${'🏳️‍🌈'.repeat(70)}"`).look.name).toBe('🏳️‍🌈'.repeat(45));
 	});
 
 	test('a name is only text, so url( in it is fine and !important after it is noted', () => {
@@ -231,13 +233,16 @@ color: red
 					fc.string({
 						unit: fc.constantFrom('{', '}', ':', ';', '/', '*', '"', "'", '@', '-', '#', '\n', ' ', 'a', '!', '(')
 					}),
-					fc.string({ unit: 'grapheme', maxLength: 300 })
+					fc.string({ unit: 'grapheme', maxLength: 300 }),
+					fc.string({ unit: 'grapheme', maxLength: 300 }).map((name) => `--name: "${name}"`)
 				),
 				(source) => {
 					const { look } = parseThemeCode(source);
 
 					expect(SCHEMES).toContain(look.defaultScheme);
 					expect(look[look.defaultScheme]).toBeDefined();
+					expect(new TextEncoder().encode(look.name).length).toBeLessThanOrEqual(640);
+					expect([...new Intl.Segmenter().segment(look.name)].length).toBeLessThanOrEqual(64);
 
 					for (const scheme of SCHEMES) {
 						for (const value of Object.values(look[scheme] ?? {})) expect(value).toMatch(/^#[0-9a-f]{6}$/);

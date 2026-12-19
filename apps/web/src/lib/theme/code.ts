@@ -1,4 +1,4 @@
-import colourNames from './colour-names.json' with { type: 'json' };
+import colorNames from './color-names.json' with { type: 'json' };
 import {
 	CORNERS,
 	DISPLAY_FONTS,
@@ -26,6 +26,11 @@ export const MAX_LENGTH = 4096;
 
 /** The most graphemes a name keeps, as the record allows. */
 const MAX_NAME = 64;
+
+/** The most UTF-8 bytes a name keeps, as the record allows (its maxLength). */
+const MAX_NAME_BYTES = 640;
+
+const UTF8 = new TextEncoder();
 
 const PROPERTY: Record<Role, string> = {
 	background: '--background',
@@ -78,7 +83,7 @@ export type Parsed = { look: Look; notes: Note[] };
 
 type Colour = { hex: string } | { error: 'not-a-colour' | 'see-through' };
 
-const NAMED = new Map(Object.entries(colourNames));
+const NAMED = new Map(Object.entries(colorNames));
 
 const HEX = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/;
 
@@ -151,16 +156,28 @@ function amount(raw: string, full: number): number | null {
 	return Math.min(full, n);
 }
 
-/** A name as the record and the printer keep it: one line, no quotes or backslashes, at most 64 graphemes. */
+/**
+ * A name as the record and the printer keep it: one line, no quotes or backslashes, at most 64 graphemes and 640 UTF-8
+ * bytes, cut between graphemes.
+ */
 export function tidyName(raw: string): string {
 	const flat = raw
 		.replace(/[\\"\p{Cc}]/gu, (c) => (c === '"' ? "'" : c === '\\' ? '' : ' '))
 		.replace(/\s+/g, ' ')
 		.trim();
 
-	const graphemes = [...new Intl.Segmenter().segment(flat)].map((s) => s.segment);
+	let bytes = 0;
+	const kept: string[] = [];
 
-	return graphemes.slice(0, MAX_NAME).join('').trim();
+	for (const { segment } of new Intl.Segmenter().segment(flat)) {
+		bytes += UTF8.encode(segment).length;
+
+		if (kept.length === MAX_NAME || bytes > MAX_NAME_BYTES) break;
+
+		kept.push(segment);
+	}
+
+	return kept.join('').trim();
 }
 
 /** A statement: the text up to `;`, `{` or `}`, with comments blanked out, and the line it starts on. */
