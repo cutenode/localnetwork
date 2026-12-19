@@ -1738,10 +1738,14 @@ fn prop_two_computers_keep_one_personal_space(tc: TestCase) {
                     tc.draw(gs::optional(gs::sampled_from(vec![Side::Here, Side::PersonalSpace])));
                 let trouble = tc.draw(gs::sampled_from(vec!["none", "none", "no flag", "signed out", "no spaces"]));
                 let saved = Saved::load(store).unwrap();
+                // Without the flag, or signed out once it's on, the sync is refused.
+                let refused = match trouble {
+                    "no flag" => Some(crate::error::Reason::Unavailable),
+                    "signed out" if saved.on => Some(crate::error::Reason::NotSignedIn),
+                    _ => None,
+                };
                 let expected = match trouble {
-                    "no flag" => Some(Skipped::NotYet),
                     _ if !saved.on => Some(Skipped::Off),
-                    "signed out" => Some(Skipped::NotSignedIn),
                     "no spaces" => Some(Skipped::NoSpaces),
                     _ => None,
                 };
@@ -1755,9 +1759,16 @@ fn prop_two_computers_keep_one_personal_space(tc: TestCase) {
                     _ => {}
                 }
                 let before = snapshot(pds, &did, store);
-                let report = sync(store, prefer).unwrap();
+                let synced = sync(store, prefer);
                 pds.set_spaces(true);
                 sign_in(pds, dir.path(), &did);
+                if let Some(reason) = refused {
+                    let e = synced.unwrap_err();
+                    assert_eq!(e.reason(), Some(reason), "{trouble}: {e}");
+                    assert_eq!(snapshot(pds, &did, store), before, "a refused sync changes nothing");
+                    continue;
+                }
+                let report = synced.unwrap();
                 assert_eq!(report.skipped, expected, "{trouble}");
                 if expected.is_some() {
                     assert_eq!(report, SyncReport { skipped: expected, ..SyncReport::default() });
