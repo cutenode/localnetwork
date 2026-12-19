@@ -129,7 +129,7 @@ impl Request {
         let body = page(title, heading, message);
         let _ = write!(
             self.stream,
-            "HTTP/1.1 200 OK\r\ncontent-type: text/html; charset=utf-8\r\ncontent-length: {}\r\ncache-control: no-store\r\nconnection: close\r\n\r\n{body}",
+            "HTTP/1.1 200 OK\r\ncontent-type: text/html; charset=utf-8\r\ncontent-length: {}\r\ncache-control: no-vault\r\nconnection: close\r\n\r\n{body}",
             body.len()
         );
         let _ = self.stream.flush();

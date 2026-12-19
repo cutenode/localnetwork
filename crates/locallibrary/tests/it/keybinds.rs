@@ -34,10 +34,10 @@ fn sign_in(root: &Path, pds: &MockPds) {
     publishing_on(root);
 }
 
-/// Publishing to an account is behind its flag: on in the store at `root`, as the website would
+/// Publishing to an account is behind its flag: on in the vault at `root`, as the website would
 /// say.
 fn publishing_on(root: &Path) {
-    locallibrary::Store::open_or_init(root).unwrap();
+    locallibrary::Vault::open_or_init(root).unwrap();
     locallibrary::testing::flags_answered(root, &[locallibrary::flags::keys::ATMOSPHERE_PUBLISHING]);
 }
 
@@ -57,7 +57,7 @@ fn bindings(record: &Value) -> Value {
 fn publishing_keybinds_writes_the_record() {
     let pds = network();
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     sign_in(&root, &pds);
     let mut mine = keys(&[("playback.next", &["]"]), ("player.jobs", &[]), ("library.search", &["Ctrl+F"])]);
     mine.from = Some("did:plc:someoneelse".into());
@@ -105,7 +105,7 @@ fn publishing_keybinds_writes_the_record() {
 fn publishing_keybinds_needs_its_scope() {
     let pds = network();
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     keybinds::save(&root, &keys(&[("playback.next", &["]"])])).unwrap();
     publishing_on(&root);
     let e = api::keybinds_publish(&root).unwrap_err();
@@ -131,7 +131,7 @@ fn publishing_keybinds_needs_its_scope() {
 fn taken_down_keys_stay_off_until_published_again() {
     let pds = network();
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     keybinds::save(&root, &keys(&[("playback.next", &["]"])])).unwrap();
     let old = format!("atproto repo:{KEYBINDS}?action=create&action=update");
     sign_in_as(&root, session_json(DID, "s1", &pds.url, &old, None, "2099-01-01T00:00:00.000Z"));
@@ -225,7 +225,7 @@ fn after_sign_in_loads_the_published_keys() {
 fn import_reads_through_the_directory() {
     let pds = network();
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     publishing_on(&root);
     let theirs = "did:plc:someoneelse";
     pds.put(
@@ -268,10 +268,10 @@ fn prop_without_publishing_keys_stay_put(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let pds = network();
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("store");
+    let root = dir.path().join("vault");
     let scopes = atmosphere::player_scopes().join(" ");
     sign_in_as(&root, session_json(DID, "s1", &pds.url, &scopes, Some("refresh-1"), "2099-01-01T00:00:00.000Z"));
-    locallibrary::Store::open_or_init(&root).unwrap();
+    locallibrary::Vault::open_or_init(&root).unwrap();
     locallibrary::testing::flags_answered(&root, &[]);
     if tc.draw(gs::booleans()) {
         let bindings = json!([{ "action": "player.quit", "keys": ["ctrl-x"] }]);

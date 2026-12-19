@@ -1,4 +1,4 @@
-//! Text from outside (a drive, the store, an import, a plugin) as it can be shown on a terminal.
+//! Text from outside (a drive, the vault, an import, a plugin) as it can be shown on a terminal.
 
 use std::borrow::Cow;
 

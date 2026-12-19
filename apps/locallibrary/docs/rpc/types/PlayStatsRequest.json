@@ -4,14 +4,14 @@
   "properties": {
     "source": {
       "type": "string",
-      "description": "A library (its newest drive plugged in, else its latest snapshot), a drive, or\n`snapshot:<id prefix>`."
+      "description": "An export (its newest drive plugged in, else its latest snapshot), a drive, or\n`snapshot:<id prefix>`."
     },
     "since": {
       "type": [
         "string",
         "null"
       ],
-      "description": "Also report what was played since this snapshot (a label, `snapshot:<id prefix>` or an id\nprefix), or since this date (`2026`, `2026-09` or `2026-09-30`: since the newest snapshot\nof the source's library from before it).",
+      "description": "Also report what was played since this snapshot (a label, `snapshot:<id prefix>` or an id\nprefix), or since this date (`2026`, `2026-09` or `2026-09-30`: since the newest snapshot\nof the source's export from before it).",
       "default": null
     },
     "limit": {

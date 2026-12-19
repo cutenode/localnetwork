@@ -1,5 +1,5 @@
 //! What `drive ls`, `drive info` and `status` say of each drive: what it holds, where it stands
-//! against the store, and whether its two databases agree.
+//! against the vault, and whether its two databases agree.
 
 use crate::support::{Env, PDB, line, path, play};
 
@@ -13,14 +13,14 @@ fn drives_are_described_in_words() {
     let info = env.ok(&["drive", "info", "A"]);
     for fact in [
         "id          not adopted (locallibrary drive adopt)",
-        "library     2 tracks, 0 playlists in 0 folders, 1 artists",
+        "export      2 tracks, 0 playlists in 0 folders, 1 artists",
         "playtime    5m 00s",
         "artwork     2 track(s) without artwork",
         "settings    MYSETTING.DAT",
     ] {
         assert!(info.contains(fact), "{fact:?} in:\n{info}");
     }
-    assert!(line(&env.ok(&["status"]), "A ").contains("not in the store (locallibrary pull)"));
+    assert!(line(&env.ok(&["status"]), "A ").contains("not in the vault (locallibrary pull)"));
 
     // Saved, then changed.
     env.ok(&["--yes", "drive", "adopt", "A", "--name", "Main"]);
@@ -29,7 +29,7 @@ fn drives_are_described_in_words() {
     let info = env.ok(&["drive", "info", "Main"]);
     assert!(!info.contains("not adopted") && info.contains("last seen   Pull at "), "{info}");
     env.ok(&["--yes", "track", "set", "Main", "--track", "1", "--rating", "2"]);
-    assert!(line(&env.ok(&["status"]), "  Main ").contains("has changes not in the store"));
+    assert!(line(&env.ok(&["status"]), "  Main ").contains("has changes not in the vault"));
 
     // With --all, folders without a library are listed too.
     env.blank("Empty");
@@ -41,7 +41,7 @@ fn drives_are_described_in_words() {
         line(&all, "Empty").contains("  no export  ") && line(&all, "Unreadable").contains("  unreadable export  ")
     );
     assert!(!env.ok(&["drive", "ls"]).contains("Empty"));
-    assert!(env.ok(&["drive", "info", "Empty"]).contains("\n  library     none\n"));
+    assert!(env.ok(&["drive", "info", "Empty"]).contains("\n  export      none\n"));
     // One drive that can't be read doesn't keep the others from being listed; the run says so.
     let r = env.run(&["tracks"]);
     assert_eq!(r.code, 5, "some of several failed");
@@ -53,7 +53,7 @@ fn drives_are_described_in_words() {
     assert_eq!(none.ok(&["status"]).trim(), "No rekordbox drives mounted.");
 }
 
-/// `status` says where each drive stands against the store's snapshots of its library.
+/// `status` says where each drive stands against the vault's snapshots of its export.
 #[test]
 fn status_says_where_each_drive_stands() {
     let env = Env::new();
@@ -63,7 +63,7 @@ fn status_says_where_each_drive_stands() {
     env.ok(&["pull", "Main"]);
     env.ok(&["--yes", "sync", "--from", "Main", path(&b)]);
     assert!(line(&env.ok(&["status"]), "B ").ends_with("up to date"));
-    // The store moves on without B (unplugged, or the edit would reach it too).
+    // The vault moves on without B (unplugged, or the edit would reach it too).
     let unplugged = |drive: &std::path::Path, run: &dyn Fn()| {
         std::fs::rename(drive, env.outside("away")).unwrap();
         run();
@@ -73,11 +73,11 @@ fn status_says_where_each_drive_stands() {
         env.ok(&["--yes", "track", "set", "Main", "--track", "1", "--rating", "3"]);
     });
     env.ok(&["pull", "Main"]);
-    assert!(line(&env.ok(&["status"]), "B ").contains("behind the store (locallibrary export push)"));
+    assert!(line(&env.ok(&["status"]), "B ").contains("behind the vault (locallibrary export push)"));
     unplugged(&a, &|| {
         env.ok(&["--yes", "track", "set", "B", "--track", "2", "--rating", "1"]);
     });
-    assert!(line(&env.ok(&["status"]), "B ").contains("diverged from the store"));
+    assert!(line(&env.ok(&["status"]), "B ").contains("diverged from the vault"));
 
     // Syncing the group needs a decision now, and the error says how to make each one.
     let r = env.run(&["sync"]);
@@ -88,22 +88,22 @@ fn status_says_where_each_drive_stands() {
 }
 
 /// A library whose record has no latest snapshot: `status` says so of its drive, and the list of
-/// libraries says it has none.
+/// exports says it has none.
 #[test]
 fn a_library_without_snapshots_says_so() {
     let env = Env::new();
     env.pulled("Main");
-    let libraries = env.store.join("libraries.json");
-    let mut v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&libraries).unwrap()).unwrap();
+    let exports = env.vault.join("exports.json");
+    let mut v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&exports).unwrap()).unwrap();
     v[0]["head"] = serde_json::Value::Null;
-    std::fs::write(&libraries, v.to_string()).unwrap();
-    assert!(line(&env.ok(&["status"]), "  Main ").ends_with("library has no snapshots"));
+    std::fs::write(&exports, v.to_string()).unwrap();
+    assert!(line(&env.ok(&["status"]), "  Main ").ends_with("export has no snapshots"));
     assert!(line(&env.ok(&["export", "ls"]), "Main  ").ends_with("0 snapshot(s), no snapshots"));
 }
 
-/// For a drive synced from the library's drive, then the store moving on without it or not and
-/// the drive edited on its own or not: `status` says it's up to date, behind the store, has
-/// changes the store hasn't or has diverged from it; and `compare` says the two are the same,
+/// For a drive synced from the export's drive, then the vault moving on without it or not and
+/// the drive edited on its own or not: `status` says it's up to date, behind the vault, has
+/// changes the vault hasn't or has diverged from it; and `compare` says the two are the same,
 /// that one is newer (saying to sync them) or that both changed (saying to pick one or merge).
 #[hegel::test(test_cases = 6)]
 fn prop_status_and_compare_say_which_side_moved(tc: hegel::TestCase) {
@@ -114,13 +114,13 @@ fn prop_status_and_compare_say_which_side_moved(tc: hegel::TestCase) {
     env.ok(&["--yes", "drive", "adopt", "A", "--name", "Main"]);
     env.ok(&["pull", "Main"]);
     env.ok(&["--yes", "sync", "--from", "Main", path(&b)]);
-    let (store_moved, drive_edited) = (tc.draw(gs::booleans()), tc.draw(gs::booleans()));
+    let (vault_moved, drive_edited) = (tc.draw(gs::booleans()), tc.draw(gs::booleans()));
     let unplugged = |drive: &std::path::Path, run: &dyn Fn()| {
         std::fs::rename(drive, env.outside("away")).unwrap();
         run();
         std::fs::rename(env.outside("away"), drive).unwrap();
     };
-    if store_moved {
+    if vault_moved {
         let rating = tc.draw(gs::integers::<u8>().min_value(2).max_value(5)).to_string();
         unplugged(&b, &|| {
             env.ok(&["--yes", "track", "set", "Main", "--track", "1", "--rating", &rating]);
@@ -133,17 +133,17 @@ fn prop_status_and_compare_say_which_side_moved(tc: hegel::TestCase) {
             env.ok(&["--yes", "track", "set", "B", "--track", track, "--rating", "1"]);
         });
     }
-    let said = format!("store moved {store_moved}, drive edited {drive_edited}");
+    let said = format!("vault moved {vault_moved}, drive edited {drive_edited}");
     let state = line(&env.ok(&["status"]), "B ").to_string();
-    let expected = match (store_moved, drive_edited) {
+    let expected = match (vault_moved, drive_edited) {
         (false, false) => "up to date",
-        (true, false) => "behind the store (locallibrary export push)",
-        (false, true) => "has changes not in the store (locallibrary pull)",
-        (true, true) => "diverged from the store",
+        (true, false) => "behind the vault (locallibrary export push)",
+        (false, true) => "has changes not in the vault (locallibrary pull)",
+        (true, true) => "diverged from the vault",
     };
     assert!(state.contains(expected), "{said}: {state}");
     let compared = env.ok(&["diff", "Main", "B", "--summary"]);
-    let ending = match (store_moved, drive_edited) {
+    let ending = match (vault_moved, drive_edited) {
         (false, false) => None,
         (true, true) => Some("pick a winner, or `locallibrary merge` to combine\n"),
         _ => Some("run `locallibrary sync` with the same two drives to update the older one\n"),
@@ -180,7 +180,7 @@ fn a_drive_says_when_its_two_databases_differ() {
     ed.save(&pdb).unwrap();
     std::fs::write(a.join("Contents/only.mp3"), "audio").unwrap();
     let info = env.ok(&["drive", "info", "A"]);
-    assert!(info.contains("! export.pdb and OneLibrary differ, so players don't all show the same library:"));
+    assert!(info.contains("! export.pdb and OneLibrary differ, so players don't all show the same export:"));
     assert!(
         info.contains("    1 track(s) only in export.pdb, hidden from CDJ-3000X/OPUS-QUAD/XDJ-AZ: Only Here"),
         "{info}"
@@ -216,13 +216,13 @@ fn status_offers_to_save_drives_as_they_are_plugged_in() {
     env.ok(&["--yes", "drive", "adopt", "A", "--name", "Main"]);
     env.ok(&["pull", "Main"]);
     // A home of its own, so what's installed for whoever runs the tests doesn't count.
-    let home = env.store.with_file_name("home");
+    let home = env.vault.with_file_name("home");
     let run = |args: &[&str]| {
         let out = env.command().env("HOME", &home).env_remove("XDG_CONFIG_HOME").args(args).output().unwrap();
         assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
         String::from_utf8(out.stdout).unwrap()
     };
-    let hint = "`locallibrary watch --install` saves drives into the store as they're plugged in";
+    let hint = "`locallibrary watch --install` saves drives into the vault as they're plugged in";
     assert!(!run(&["status"]).contains(hint), "nothing to save yet");
     env.ok(&["--yes", "track", "set", "Main", "--track", "1", "--rating", "2"]);
     let supported = cfg!(any(target_os = "macos", target_os = "linux"));
@@ -234,7 +234,7 @@ fn status_offers_to_save_drives_as_they_are_plugged_in() {
     assert!(env.fails(2, &["watch", "--install", "--once"]).contains("cannot be used with"));
 }
 
-/// `status` shows each library with its clones under it: how many are plugged in, whether they
+/// `status` shows each export with its clones under it: how many are plugged in, whether they
 /// hold the same, where each stands (one back from a set, one not plugged in); drives of no
 /// library come last. `drive ls` groups the mounted drives the same way.
 #[test]
@@ -242,7 +242,7 @@ fn status_shows_each_library_with_its_clones() {
     let env = Env::new();
     let main = env.drive("REKORDBOX");
     env.ok(&["--yes", "drive", "adopt", path(&main), "--name", "REKORDBOX"]);
-    env.ok(&["pull", "REKORDBOX", "--library", "Home", "--new-library"]);
+    env.ok(&["pull", "REKORDBOX", "--export", "Home", "--new-export"]);
     env.ok(&["--yes", "drive", "role", "REKORDBOX", "primary"]);
     for (name, role) in [("BACKUP", "backup"), ("SD", "set"), ("Spare", "backup")] {
         let blank = env.blank(name);
@@ -251,7 +251,7 @@ fn status_shows_each_library_with_its_clones() {
     let out = env.ok(&["status"]);
     assert!(line(&out, "Home").starts_with("Home  4 of 4 clones plugged in · identical · saved ("), "{out}");
 
-    // SD comes back from a set, Spare is unplugged, and a drive of no library is plugged in.
+    // SD comes back from a set, Spare is unplugged, and a drive of no export is plugged in.
     play(&env.volumes.join("SD"), "HISTORY 001", &[1]);
     play(&env.volumes.join("SD"), "HISTORY 002", &[1]);
     std::fs::rename(env.volumes.join("Spare"), env.outside("Spare")).unwrap();
@@ -263,13 +263,13 @@ Home  3 of 4 clones plugged in · not identical · changes not saved
   BACKUP     backup   up to date
   SD         set      back from a set: 2 new sessions (pull saves them)
   Spare      backup   not plugged in · up to date
-No library
-  LOOSE               not in the store (locallibrary pull)
+No export
+  LOOSE               not in the vault (locallibrary pull)
 ";
     assert!(out.starts_with(expected), "{out}");
 
     let v = env.json(&["status"]);
-    let home = &v["libraries"][0];
+    let home = &v["exports"][0];
     assert_eq!(
         (&home["name"], &home["identical"], &home["offline"][0]["name"]),
         (&"Home".into(), &false.into(), &"Spare".into()),
@@ -280,7 +280,7 @@ No library
 
     let ls = env.ok(&["drive", "ls"]);
     assert!(ls.starts_with("Home\n  "), "{ls}");
-    let (home, loose) = (ls.find("  SD  ").unwrap(), ls.find("No library\n  LOOSE  ").unwrap());
+    let (home, loose) = (ls.find("  SD  ").unwrap(), ls.find("No export\n  LOOSE  ").unwrap());
     assert!(home < loose, "{ls}");
 
     // A library with none of its clones plugged in shows with --all.

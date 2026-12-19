@@ -94,7 +94,7 @@ fn plan_op(req: PlanOp, host: &Host) -> Result<OpPlan, RpcError> {
     // Without an undo copy of their files only once the user agreed to it: until then the undo
     // copy keeps them, as for any delete.
     let agreed = req.context.agreed.contains(&Capability::LibraryDeleteWithoutUndoCopy);
-    let op = if agreed { "delete_unbacked" } else { "delete_tracks" };
+    let op = if agreed { "delete_without_undo_copy" } else { "delete_tracks" };
     if !agreed && !paths.is_empty() {
         warnings
             .push(format!("the undo copy keeps their files, which needs room on the drive: {AGREE} leaves them out"));

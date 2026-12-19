@@ -138,7 +138,7 @@ pub fn provide(req: ProvideCandidates, _: &Host) -> Result<Candidates, RpcError>
     Ok(Candidates { candidates: candidates.collect(), warnings: Vec::new() })
 }
 
-/// Where its store destination keeps a stored file or a record of the store's, by name (`objects`
+/// Where its vault destination keeps a stored file or a record of the vault's, by name (`objects`
 /// or `manifests`): in `destination/` in the folder it runs in.
 fn kept(kind: &str, name: &str) -> Result<PathBuf, RpcError> {
     let plain = Path::new(name).components().all(|c| matches!(c, std::path::Component::Normal(_)));

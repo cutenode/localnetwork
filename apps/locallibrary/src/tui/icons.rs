@@ -185,7 +185,7 @@ icons! {
     BULLET: "\u{f111}" "•" "-",
     /// A drive that has gone its own way.
     FORK: "\u{f126}" "⑂" "Y",
-    /// A drive ahead of the store, and one behind; a cue's marker.
+    /// A drive ahead of the vault, and one behind; a cue's marker.
     AHEAD: "\u{f0d8}" "▲" "^",
     BEHIND: "\u{f0d7}" "▼" "v",
     /// The selected row, and where typing goes.

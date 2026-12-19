@@ -1,7 +1,7 @@
 use super::*;
 use crate::catalog::{Catalog, CatalogSnapshot};
 use crate::hash::Hash;
-use crate::store::{LibraryRecord, SnapshotLabel};
+use crate::vault::{ExportRecord, SnapshotLabel};
 use hegel::TestCase;
 use hegel::generators as gs;
 use uuid::Uuid;
@@ -45,7 +45,7 @@ fn prop_requests_read_back(tc: TestCase) {
     assert_eq!(Request::parse(junk.as_bytes()).is_ok(), ok, "{junk}");
 }
 
-/// A catalog reads back from its JSON: the same store, libraries, snapshots and labels. Cut
+/// A catalog reads back from its JSON: the same vault, exports, snapshots and labels. Cut
 /// short, it doesn't read.
 #[hegel::test(test_cases = 100)]
 fn prop_catalogs_read_back(tc: TestCase) {
@@ -56,25 +56,25 @@ fn prop_catalogs_read_back(tc: TestCase) {
             .max_value(last),
     );
     let n = tc.draw(gs::integers::<usize>().max_value(3));
-    let libraries: Vec<LibraryRecord> = (0..n)
-        .map(|i| LibraryRecord {
+    let exports: Vec<ExportRecord> = (0..n)
+        .map(|i| ExportRecord {
             id: Uuid::from_u128(tc.draw(gs::integers::<u128>())),
-            name: format!("Library {i}"),
+            name: format!("Export {i}"),
             head: tc.draw(gs::booleans()).then(|| hash(&tc)),
             created: at,
             updated: at,
         })
         .collect();
-    let snapshots: Vec<CatalogSnapshot> = libraries
+    let snapshots: Vec<CatalogSnapshot> = exports
         .iter()
-        .filter_map(|l| l.head.map(|id| CatalogSnapshot { id, library: l.id, parents: vec![hash(&tc)] }))
+        .filter_map(|l| l.head.map(|id| CatalogSnapshot { id, export: l.id, parents: vec![hash(&tc)] }))
         .collect();
     let labels: Vec<SnapshotLabel> =
         snapshots.iter().map(|s| SnapshotLabel { name: "gig".into(), snapshot: s.id, created: at }).collect();
-    let catalog = Catalog { store: Uuid::from_u128(tc.draw(gs::integers::<u128>())), libraries, snapshots, labels };
+    let catalog = Catalog { vault: Uuid::from_u128(tc.draw(gs::integers::<u128>())), exports, snapshots, labels };
     let bytes = serde_json::to_vec(&catalog).unwrap();
     let back = super::catalog(&bytes).unwrap();
-    assert_eq!(back.store, catalog.store);
+    assert_eq!(back.vault, catalog.vault);
     assert_eq!(serde_json::to_vec(&back).unwrap(), bytes);
     assert!(bytes.len() < JSON_LIMIT);
     assert!(super::catalog(&bytes[..bytes.len() - 1]).is_err());

@@ -67,7 +67,7 @@ fn an_empty_pad_sets_a_hot_cue_on_the_beat_and_del_takes_it_off() {
     wait(&mut app, settled);
     assert!(on_drive(&app).contains(&(letter.clone(), 1_100)), "{:?}", on_drive(&app));
     assert_eq!(last_message(&app), format!("hot cue {letter} · u undo"));
-    assert!(app.last_backup.is_some(), "u takes it back");
+    assert!(app.last_undo_copy.is_some(), "u takes it back");
 
     // del, then the pad: the letters turn red while it waits for one.
     key(&mut app, KeyCode::Delete);

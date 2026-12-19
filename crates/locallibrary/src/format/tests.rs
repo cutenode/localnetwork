@@ -103,12 +103,12 @@ fn lists_only_external_and_removable_disks() {
         Disk { id: "disk9".into(), virtual_disk: true, ..sample_disk() },
         Disk { id: "disk5".into(), read_only: true, ..sample_disk() },
     ];
-    let views = views(disks, &[PathBuf::from("/Volumes/DNA/store")]);
+    let views = views(disks, &[PathBuf::from("/Volumes/DNA/vault")]);
     let ids: Vec<&str> = views.iter().map(|v| v.disk.id.as_str()).collect();
     assert_eq!(ids, ["disk4", "disk5"]);
     assert_eq!(views[0].identity, views[0].disk.identity());
     assert_eq!(views[0].compatibility.verdict, Verdict::AllPlayers);
-    assert_eq!(views[0].problem.as_deref(), Some("it holds /Volumes/DNA/store"));
+    assert_eq!(views[0].problem.as_deref(), Some("it holds /Volumes/DNA/vault"));
     assert_eq!(views[1].problem.as_deref(), Some("it's write-protected"));
 }
 
@@ -231,7 +231,7 @@ fn prop_disks_are_refused_for_exactly_their_problems(tc: TestCase) {
     let disks: Vec<Disk> = (0..tc.draw(gs::integers::<usize>().max_value(3))).map(|_| any_disk(&tc)).collect();
     let protected: Vec<PathBuf> = tc
         .draw(
-            gs::vecs(gs::sampled_from(vec!["/locallibrary-nowhere/a/store", "/locallibrary-nowhere/b", "/Users/x"]))
+            gs::vecs(gs::sampled_from(vec!["/locallibrary-nowhere/a/vault", "/locallibrary-nowhere/b", "/Users/x"]))
                 .max_size(2),
         )
         .into_iter()
@@ -327,7 +327,7 @@ fn prop_plans_follow_the_disk_and_the_options(tc: TestCase) {
         assert_eq!(p.label, fs.label(l));
     }
     assert_eq!(p.erases.len(), disk.volumes.len());
-    assert!(p.erases.iter().all(|e| e.drive_name.is_none() && e.tracks.is_none() && e.in_store.is_none()));
+    assert!(p.erases.iter().all(|e| e.drive_name.is_none() && e.tracks.is_none() && e.in_vault.is_none()));
     let unmounted =
         disk.volumes.iter().filter(|v| v.mount.is_none() && v.size > 0 && v.label.as_deref() != Some("EFI"));
     let warned = p.warnings.iter().filter(|w| w.contains("isn't mounted")).count();
@@ -664,4 +664,37 @@ fn prop_linux_formats_only_the_disk_the_plan_was_made_for(tc: TestCase) {
     assert_eq!(ran, planned.steps);
     assert_eq!((report.disk.as_str(), report.label.as_str()), (dev.as_str(), planned.label.as_str()));
     assert_eq!((report.mount, report.drive_name, report.filesystem), (None, None, filesystem));
+}
+
+/// On Linux too, a plan names the drive it erases and says whether its export is safe in the
+/// vault: kept when the drive's latest state was pulled, a warning to pull it first when it never
+/// was, and lost when no vault is open. lsblk says nothing is mounted on the disk.
+#[cfg(all(unix, not(target_os = "macos")))]
+#[hegel::test(test_cases = 10)]
+fn prop_a_plan_says_whether_the_drive_it_erases_is_safe_in_the_vault(tc: TestCase) {
+    let mut fake = FakeTools::new();
+    let disk = sample_disk();
+    fake.lsblk(Some(&disk.device), &serde_json::json!({ "blockdevices": [] }));
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    let mut drive = Device::open(demo_drive(dir.path(), "Main")).unwrap();
+    let adopted = tc.draw(gs::booleans());
+    let pulled = adopted && tc.draw(gs::booleans());
+    if adopted {
+        drive.adopt(Some("Main")).unwrap();
+    }
+    if pulled {
+        let opts = crate::sync::PullOptions { export: None, message: None, force: false };
+        crate::sync::pull(&vault, &mut drive, &opts, &Ctx::silent()).unwrap();
+    }
+    let open = tc.draw(gs::booleans());
+    let mut disk = disk;
+    disk.volumes[0].mount = Some(drive.root().to_path_buf());
+    let p = plan(disk, &FormatOptions::default(), open.then_some(&vault), &[], &Ctx::silent()).unwrap();
+    let erased = &p.erases[0];
+    assert_eq!(erased.drive_name.as_deref(), adopted.then_some("Main"));
+    assert_eq!(erased.in_vault, open.then_some(pulled));
+    let warned = |end: &str| p.warnings.iter().any(|w| w.contains("holds a rekordbox library") && w.ends_with(end));
+    assert_eq!(warned("Pull it first to keep a copy."), open && !pulled, "{:?}", p.warnings);
+    assert_eq!(warned("Everything on it will be lost."), !open, "{:?}", p.warnings);
 }

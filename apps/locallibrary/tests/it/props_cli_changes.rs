@@ -1,4 +1,4 @@
-//! Property tests of what changes say: two copies of the same drawn drives and store (see
+//! Property tests of what changes say: two copies of the same drawn drives and vault (see
 //! `props_cli_human`), each given the same changes in the same drawn order, one as a person runs
 //! them and the other with `--json`. Each change comes out the same way in both (its exit
 //! status, or its error), and its text says what its JSON plan and report hold: every name,
@@ -61,9 +61,9 @@ fn fill(fx: &Env, words: &[&str]) -> Vec<String> {
 fn by_hand(fx: &Env, step: &str) {
     let a = fx.volumes.join("A");
     match step {
-        // A file in the store changes on disk.
-        "!corrupt-store" => {
-            if let Some(f) = same_in_both(&fx.store.join("objects")) {
+        // A file in the vault changes on disk.
+        "!corrupt-vault" => {
+            if let Some(f) = same_in_both(&fx.vault.join("objects")) {
                 std::fs::remove_file(&f).unwrap();
                 std::fs::write(f, "not what was stored").unwrap();
             }
@@ -97,20 +97,20 @@ fn by_hand(fx: &Env, step: &str) {
                 std::fs::rename(fx.volumes.join("Club"), fx.home("club-drive")).unwrap();
             }
         }
-        // The store's files gone (a folder deleted by hand): only another drive has good copies.
-        "!lose-store-objects" => {
-            let _ = std::fs::remove_dir_all(fx.store.join("objects"));
+        // The vault's files gone (a folder deleted by hand): only another drive has good copies.
+        "!lose-vault-objects" => {
+            let _ = std::fs::remove_dir_all(fx.vault.join("objects"));
         }
-        // A file in the store's copy changes on disk.
+        // A file in the vault's copy changes on disk.
         "!corrupt-copy" => {
             if let Some(f) = same_in_both(&fx.home("copy/objects")) {
                 std::fs::write(f, "not what was copied").unwrap();
             }
         }
-        // A file in the store nothing refers to, and one the store refers to gone.
-        "!stray-object" => write(&fx.store.join(format!("objects/ff/{}", "f".repeat(62))), "nothing uses this"),
+        // A file in the vault nothing refers to, and one the vault refers to gone.
+        "!stray-object" => write(&fx.vault.join(format!("objects/ff/{}", "f".repeat(62))), "nothing uses this"),
         "!lose-object" => {
-            if let Some(f) = same_in_both(&fx.store.join("objects")) {
+            if let Some(f) = same_in_both(&fx.vault.join("objects")) {
                 std::fs::remove_file(f).unwrap();
             }
         }
@@ -133,19 +133,19 @@ fn by_hand(fx: &Env, step: &str) {
             image::RgbImage::from_pixel(300, 300, image::Rgb([200, 30, 30])).save(&cover).unwrap();
             filetime::set_file_mtime(&cover, filetime::FileTime::from_unix_time(1_790_000_000, 0)).unwrap();
         }
-        // The store's folders made read-only, as on a disk that went read-only, and writable
+        // The vault's folders made read-only, as on a disk that went read-only, and writable
         // again (on Unix; elsewhere they stay as they are).
-        "!lock-store" | "!unlock-store" => {
+        "!lock-vault" | "!unlock-vault" => {
             #[cfg(unix)]
-            for f in ["objects", "snapshots"].map(|f| fx.store.join(f)).iter().filter(|f| f.exists()) {
-                crate::support::set_mode(f, if step == "!lock-store" { 0o555 } else { 0o755 });
+            for f in ["objects", "snapshots"].map(|f| fx.vault.join(f)).iter().filter(|f| f.exists()) {
+                crate::support::set_mode(f, if step == "!lock-vault" { 0o555 } else { 0o755 });
             }
         }
         other => panic!("no step {other}"),
     }
 }
 
-/// The store object to damage, the same one in both copies of the fixture: the largest (audio,
+/// The vault object to damage, the same one in both copies of the fixture: the largest (audio,
 /// not a snapshot's manifest, whose name follows the time it was made), then by path.
 fn same_in_both(objects: &Path) -> Option<std::path::PathBuf> {
     walk(objects)
@@ -228,7 +228,7 @@ const DRIVE_CHANGES: Changes = &[
     (&["?drive", "firmware", "A", "--remove"], &[]),
     (&["drive", "firmware", "A", "--remove", "--dry-run"], &[]),
     (&["?drive", "verify", "A", "--repair"], &[]),
-    (&["!lose-store-objects"], &[]),
+    (&["!lose-vault-objects"], &[]),
     (&["drive", "verify", "A", "--repair", "--against", "Blank"], &["plan.drive"]),
     (&["drive", "tidy", "A"], &[]),
     (&["drive", "tidy", "A", "--dry-run"], &[]),
@@ -236,21 +236,21 @@ const DRIVE_CHANGES: Changes = &[
     (&["undo", "--list", "A"], &["changes.[].id"]),
     (&["undo", "A", "--dry-run"], &[]),
     (&["!unplug-club"], &[]),
-    (&["status"], &["libraries.[].name", "offline.[].name"]),
+    (&["status"], &["exports.[].name", "offline.[].name"]),
     (&["drive", "ls", "--known"], &["[].name"]),
     (&["eject"], &[]),
     (&["drive", "rename", "A", "Main", ";", "drive", "rename", "Main", "A", "--label", "A"], &["report.name"]),
     (&["!erase-a", ";", "drive", "adopt", "@v/A", "--as", "A"], &["plan.summary.[]", "report.name"]),
     (&["track", "rm", "A", "--track", "1", ";", "undo", "--list", "A"], &["changes.[].id", "changes.[].reason"]),
-    (&["!damage", ";", "!lose-store-objects", ";", "drive", "verify", "A", "--repair"], &["plan.drive"]),
+    (&["!damage", ";", "!lose-vault-objects", ";", "drive", "verify", "A", "--repair"], &["plan.drive"]),
     (
         &["drive", "firmware", "A", "@h/firmware.UPD", "--force", ";", "firmware", "A", "--remove", "--dry-run"],
         &["plan.summary.[]"],
     ),
-    (&["drive", "retire", "Club", ";", "!unplug-club", ";", "status", "--all", "--retired"], &["libraries.[].name"]),
+    (&["drive", "retire", "Club", ";", "!unplug-club", ";", "status", "--all", "--retired"], &["exports.[].name"]),
 ];
 
-/// Changes that move libraries between drives and the store: merge, convert, clean, pull, push
+/// Changes that move exports between drives and the vault: merge, convert, clean, pull, push
 /// and undo.
 const LIBRARY_CHANGES: Changes = &[
     (&["merge", "Club", "A", "--dry-run"], &["plan.source", "~plan.new_tracks.[].name"]),
@@ -262,13 +262,13 @@ const LIBRARY_CHANGES: Changes = &[
     (&["clean", "Blank", "--dry-run"], &["plan.drive", "~plan.tracks_removed.[].name"]),
     (&["clean", "Blank"], &[]),
     (&["pull", "A"], &[]),
-    (&["pull", "A", "--label", "gig", "--message", "before the gig"], &["report.library"]),
+    (&["pull", "A", "--label", "gig", "--message", "before the gig"], &["report.export"]),
     (&["pull"], &["report.steps.[].done.[]"]),
-    (&["pull", "A", "--library", "Club"], &[]),
-    (&["pull", "Club", "--library", "Nope"], &[]),
+    (&["pull", "A", "--export", "Club"], &[]),
+    (&["pull", "Club", "--export", "Nope"], &[]),
     (&["pull", "--label", "x"], &[]),
-    (&["export", "push", "Blank", "-l", "A", "--dry-run"], &[]),
-    (&["export", "push", "Blank", "-l", "A", "--force"], &[]),
+    (&["export", "push", "Blank", "-e", "A", "--dry-run"], &[]),
+    (&["export", "push", "Blank", "-e", "A", "--force"], &[]),
     (&["export", "push", "Blank", "--eject"], &[]),
     (&["undo", "A", "--dry-run"], &[]),
     (&["undo", "A"], &[]),
@@ -276,8 +276,8 @@ const LIBRARY_CHANGES: Changes = &[
     (&["merge", "A", "Club", "--history", "--dry-run"], &["plan.source"]),
     (&["merge", "A", "Club", "--history"], &["added {report.tracks_added} track(s)"]),
     (&["merge", "A", "Club", "--playlists", "none", "--match-path-only", "--dry-run"], &[]),
-    (&["pull", "A", "--library", "A"], &[]),
-    (&["pull", "A", "--new-library"], &[]),
+    (&["pull", "A", "--export", "A"], &[]),
+    (&["pull", "A", "--new-export"], &[]),
     (&["clean", "A", "--dry-run"], &["plan.drive", "~plan.tracks_removed.[].name"]),
     (&["clean", "A"], &[]),
     (&["merge", "A", "Blank", "--playlists", "none"], &[]),
@@ -285,7 +285,7 @@ const LIBRARY_CHANGES: Changes = &[
     (&["--overwrite-archive", "merge", "A", "Club"], &[]),
     (&["playlist", "sort", "A", "Set", "--sort", "bpm"], &[]),
     (&["diff", "A", "Blank"], &["left", "right", "changed_playlists.[].path"]),
-    (&["pull", "Clubland", "--library", "A"], &[]),
+    (&["pull", "Clubland", "--export", "A"], &[]),
     (&["merge", "Blank", "A"], &[]),
     (&["merge", "A", "A"], &[]),
     (&["!play-blank"], &[]),
@@ -295,8 +295,8 @@ const LIBRARY_CHANGES: Changes = &[
 
 /// Changes that copy a library from drive to drive: sync, mirror, pack and provision.
 const SYNC_CHANGES: Changes = &[
-    (&["provision", "Blank", "--library", "A", "--dry-run"], &["plan.steps.[]"]),
-    (&["provision", "Blank", "--library", "A", "--role", "backup"], &["plan.steps.[]"]),
+    (&["provision", "Blank", "--export", "A", "--dry-run"], &["plan.steps.[]"]),
+    (&["provision", "Blank", "--export", "A", "--role", "backup"], &["plan.steps.[]"]),
     (&["sync", "A", "Blank", "--dry-run"], &["plan.comparison.left.label", "plan.comparison.right.label"]),
     (&["sync", "A", "Blank"], &["copied {report.report.copied} files"]),
     (&["sync", "--from", "A", "Blank", "--verify", "--keep-extra"], &[]),
@@ -306,7 +306,7 @@ const SYNC_CHANGES: Changes = &[
     (&["sync", "A", "Club", "Blank", "--dry-run"], &[]),
     (&["sync", "A", "Club"], &[]),
     (&["sync", "--from", "A", "Blank", "--delete-first"], &[]),
-    (&["sync", "A", "--library", "A"], &[]),
+    (&["sync", "A", "--export", "A"], &[]),
     (&["sync", "Club"], &[]),
     (&["sync", "--from", "A", "Blank", "Club"], &[]),
     (
@@ -325,8 +325,8 @@ const SYNC_CHANGES: Changes = &[
         ],
         &[],
     ),
-    (&["?provision", "Blank", "--library", "A"], &[]),
-    (&["sync", "Clubland", "--library", "A"], &[]),
+    (&["?provision", "Blank", "--export", "A"], &[]),
+    (&["sync", "Clubland", "--export", "A"], &[]),
     (&["sync", "Clubland", "--dry-run"], &[]),
     (&["sync", "--eject"], &[]),
     (&["sync", "A", "Blank", "--dry-run"], &[]),
@@ -340,36 +340,36 @@ const SYNC_CHANGES: Changes = &[
     (&["!export-a", ";", "sync", "A", "Blank", "--eject"], &[]),
     (&["sync", "A", "Blank", ";", "!export-a", ";", "sync", "--eject"], &[]),
     (&["sync", "A", "Blank", ";", "!play-blank", ";", "!export-a", ";", "sync", "A", "Blank"], &[]),
-    (&["provision", "Blank", "--library", "A", "--player-name", "SPARE"], &[]),
+    (&["provision", "Blank", "--export", "A", "--player-name", "SPARE"], &[]),
 ];
 
-/// Changes to the store and what it keeps: snapshots, labels, copies, libraries, players, the
+/// Changes to the vault and what it keeps: snapshots, labels, copies, exports, players, the
 /// settings profile and artwork.
-const STORE_CHANGES: Changes = &[
-    (&["store", "gc", "--dry-run"], &["plan.summary.[]"]),
-    (&["store", "gc"], &[]),
-    (&["store", "prune", "--keep-last", "1", "--dry-run"], &["plan.libraries.[].library"]),
+const VAULT_CHANGES: Changes = &[
+    (&["vault", "gc", "--dry-run"], &["plan.summary.[]"]),
+    (&["vault", "gc"], &[]),
+    (&["vault", "prune", "--keep-last", "1", "--dry-run"], &["plan.exports.[].export"]),
     (
-        &["store", "prune", "--keep-daily", "1", "--keep-weekly", "1"],
+        &["vault", "prune", "--keep-daily", "1", "--keep-weekly", "1"],
         &["removed {report.removed_snapshots} snapshot(s)"],
     ),
     (
-        &["export", "prune", "--keep-last", "1", "-l", "A"],
+        &["export", "prune", "--keep-last", "1", "-e", "A"],
         &["removed {report.removed_snapshots} snapshot(s)", "({report.removed_objects} file(s))"],
     ),
-    (&["store", "label", "@snap", "gig"], &["plan.summary.[]", "report.name"]),
-    (&["store", "unlabel", "gig"], &["plan.summary.[]", "report.name"]),
-    (&["store", "copy", "@h/copy", "--dry-run"], &["plan.path"]),
-    (&["store", "copy", "@h/copy", "--mirror", "--verify"], &["report.path", "copied {report.objects_copied} file(s)"]),
-    (&["store", "copy", "@h/copy", "--force"], &["report.path"]),
-    (&["store", "copies"], &["[].path"]),
-    (&["store", "verify"], &["corrupt.[]", "missing.[]"]),
+    (&["vault", "label", "@snap", "gig"], &["plan.summary.[]", "report.name"]),
+    (&["vault", "unlabel", "gig"], &["plan.summary.[]", "report.name"]),
+    (&["vault", "copy", "@h/copy", "--dry-run"], &["plan.path"]),
+    (&["vault", "copy", "@h/copy", "--mirror", "--verify"], &["report.path", "copied {report.objects_copied} file(s)"]),
+    (&["vault", "copy", "@h/copy", "--force"], &["report.path"]),
+    (&["vault", "copies"], &["[].path"]),
+    (&["vault", "verify"], &["corrupt.[]", "missing.[]"]),
     (&["export", "rename", "A", "Home"], &["plan.summary.[]", "report.name"]),
     (&["export", "rename", "Home", "A"], &["report.name"]),
     (&["players", "set", "CDJ-3000", "--dry-run"], &["plan.summary.[]"]),
-    (&["players", "set", "XDJ-AZ", "-l", "A"], &["plan.summary.[]", "report.libraries.[].models.[]"]),
+    (&["players", "set", "XDJ-AZ", "-e", "A"], &["plan.summary.[]", "report.exports.[].models.[]"]),
     (&["players", "set", "CDJ-3000,CDJ-2000NXS2"], &["report.default.[]"]),
-    (&["players", "clear", "-l", "A"], &["plan.summary.[]"]),
+    (&["players", "clear", "-e", "A"], &["plan.summary.[]"]),
     (&["players", "clear"], &["plan.summary.[]"]),
     (&["settings", "set", "quantize=off", "sync=on"], &["plan.summary.[]"]),
     (&["settings", "set", "lcd_brightness=4", "--drive", "A"], &["plan.summary.[]"]),
@@ -385,35 +385,35 @@ const STORE_CHANGES: Changes = &[
     (&["art", "auto", "--dry-run"], &[]),
     (&["art", "embed", "@h/art.png", "@h/song.wav", "--dry-run"], &["plan.summary.[]", "plan.files.[].path"]),
     (&["art", "embed", "@h/art.png", "@h/song.wav"], &["embedded into {report.embedded.#} file(s)"]),
-    (&["store", "info"], &["root"]),
+    (&["vault", "info"], &["root"]),
     (&["undo", "--list"], &["changes.[].id"]),
     (&["art", "unembed", "--dry-run"], &["plan.summary.[]"]),
     (&["art", "unembed"], &[]),
     (&["art", "export", "A", "1", "-o", "@h/cover.jpg"], &["report.written"]),
-    (&["!corrupt-store"], &[]),
+    (&["!corrupt-vault"], &[]),
     (&["!corrupt-copy"], &[]),
-    (&["store", "copy", "@h/copy", "--verify"], &["report.path"]),
+    (&["vault", "copy", "@h/copy", "--verify"], &["report.path"]),
     // A newer snapshot, in the copy too, and a file in the copy changed; then pruned, so mirroring
-    // the store removes from the copy what the store no longer has.
+    // the vault removes from the copy what the vault no longer has.
     (&["playlist", "new", "A", "Prune Me"], &[]),
     (&["pull", "A"], &[]),
-    (&["store", "copy", "@h/copy"], &["report.path"]),
+    (&["vault", "copy", "@h/copy"], &["report.path"]),
     (&["!corrupt-copy"], &[]),
-    (&["store", "copy", "@h/copy", "--verify"], &["report.path"]),
+    (&["vault", "copy", "@h/copy", "--verify"], &["report.path"]),
     (
-        &["store", "prune", "--keep-last", "1"],
+        &["vault", "prune", "--keep-last", "1"],
         &["removed {report.removed_snapshots} snapshot(s)", "({report.removed_objects} file(s))"],
     ),
-    (&["?store", "copy", "@h/copy", "--mirror"], &[]),
-    (&["store", "copy", "@h/copy", "--mirror", "--dry-run"], &["plan.path"]),
-    (&["store", "copy", "@h/copy", "--mirror"], &["report.path"]),
-    (&["store"], &["root", "{stats.snapshots}"]),
+    (&["?vault", "copy", "@h/copy", "--mirror"], &[]),
+    (&["vault", "copy", "@h/copy", "--mirror", "--dry-run"], &["plan.path"]),
+    (&["vault", "copy", "@h/copy", "--mirror"], &["report.path"]),
+    (&["vault"], &["root", "{stats.snapshots}"]),
     (&["!stray-object"], &[]),
-    (&["store", "gc", "--dry-run"], &["plan.summary.[]"]),
-    (&["?store", "gc"], &[]),
-    (&["store", "gc"], &[]),
+    (&["vault", "gc", "--dry-run"], &["plan.summary.[]"]),
+    (&["?vault", "gc"], &[]),
+    (&["vault", "gc"], &[]),
     (&["!lose-object"], &[]),
-    (&["store", "verify"], &["missing.[]"]),
+    (&["vault", "verify"], &["missing.[]"]),
     (&["?art", "set", "A", "@h/art.png", "--track", "2"], &[]),
     (&["art", "set", "Club", "@h/art.png", "--filter", "bpm:>=0", "--dry-run"], &["plan.summary.[]"]),
     (&["!cover"], &[]),
@@ -435,7 +435,7 @@ const JOBS_CHANGES: Changes = &[
             "setup",
             "A",
             "Blank",
-            "--library",
+            "--export",
             "A",
             "--primary",
             "A",
@@ -449,9 +449,9 @@ const JOBS_CHANGES: Changes = &[
             "--players",
             "CDJ-3000",
         ],
-        &["report.mounted.[].library", "report.notes.[]"],
+        &["report.mounted.[].export", "report.notes.[]"],
     ),
-    (&["setup", "--library", "Fresh", "--no-settings"], &["report.mounted.[].library", "report.notes.[]"]),
+    (&["setup", "--export", "Fresh", "--no-settings"], &["report.mounted.[].export", "report.notes.[]"]),
     (&["doctor", "A", "--fix-orphans", "--dry-run"], &["plan.drive", "plan.files.[..20].path"]),
     (&["doctor", "A", "--fix-orphans"], &[]),
     (&["doctor", "A", "--audio", "--analyze"], &["drive", "audio.problems.[].track.name"]),
@@ -462,23 +462,20 @@ const JOBS_CHANGES: Changes = &[
     (&["watch", "--once", "--pull", "--sync-group", "--settle", "0"], &[]),
     (&["watch", "--uninstall"], &[]),
     (&["!clutter"], &[]),
-    (&["?setup", "--library", "Fresh"], &[]),
+    (&["?setup", "--export", "Fresh"], &[]),
     (&["setup"], &[]),
-    (&["setup", "A", "--library", "A", "--name", "bogus"], &[]),
-    (&["setup", "A", "--library", "A", "--role", "A=boss"], &[]),
-    (&["setup", "Nope", "--library", "A"], &[]),
-    (&["setup", "Club", "--library", "A", "--primary", "Club"], &[]),
-    (
-        &["setup", "A", "Blank", "--library", "Fresh2", "--no-settings"],
-        &["report.mounted.[].library", "report.notes.[]"],
-    ),
-    (&["setup", "Demo", "--library", "Fresh3"], &["report.mounted.[].library", "report.notes.[]"]),
+    (&["setup", "A", "--export", "A", "--name", "bogus"], &[]),
+    (&["setup", "A", "--export", "A", "--role", "A=boss"], &[]),
+    (&["setup", "Nope", "--export", "A"], &[]),
+    (&["setup", "Club", "--export", "A", "--primary", "Club"], &[]),
+    (&["setup", "A", "Blank", "--export", "Fresh2", "--no-settings"], &["report.mounted.[].export", "report.notes.[]"]),
+    (&["setup", "Demo", "--export", "Fresh3"], &["report.mounted.[].export", "report.notes.[]"]),
     (
         &[
             "setup",
             "A",
             "Blank",
-            "--library",
+            "--export",
             "A",
             "--role",
             "Blank=archive",
@@ -487,14 +484,14 @@ const JOBS_CHANGES: Changes = &[
             "--player-name",
             "Blank=B",
         ],
-        &["report.mounted.[].library", "report.notes.[]"],
+        &["report.mounted.[].export", "report.notes.[]"],
     ),
     (&["refresh", "A"], &[]),
     (&["refresh", "Blank"], &[]),
     (&["!erase-club"], &[]),
-    (&["setup", "Club", "--library", "Clubland"], &["report.mounted.[].library", "report.notes.[]"]),
-    (&["setup", "A", "Blank", "--library", "A", "--role", "Blank=boss"], &[]),
-    (&["setup", "A", "--library", "A", "--players", "NOPE-1"], &[]),
+    (&["setup", "Club", "--export", "Clubland"], &["report.mounted.[].export", "report.notes.[]"]),
+    (&["setup", "A", "Blank", "--export", "A", "--role", "Blank=boss"], &[]),
+    (&["setup", "A", "--export", "A", "--players", "NOPE-1"], &[]),
     (
         &[
             "sync",
@@ -515,14 +512,14 @@ const JOBS_CHANGES: Changes = &[
         ],
         &[],
     ),
-    // A job cut short when the store can't be written: where it stopped, and what stays done.
-    (&["playlist", "new", "A", "Locked Out", ";", "!lock-store", ";", "refresh", "A", ";", "!unlock-store"], &[]),
+    // A job cut short when the vault can't be written: where it stopped, and what stays done.
+    (&["playlist", "new", "A", "Locked Out", ";", "!lock-vault", ";", "refresh", "A", ";", "!unlock-vault"], &[]),
     (
         &[
             "setup",
             "A",
             "Blank",
-            "--library",
+            "--export",
             "A",
             "--role",
             "Blank=archive",
@@ -530,7 +527,7 @@ const JOBS_CHANGES: Changes = &[
             "setup",
             "A",
             "Blank",
-            "--library",
+            "--export",
             "A",
         ],
         &[],
@@ -538,8 +535,8 @@ const JOBS_CHANGES: Changes = &[
 ];
 
 /// `text` with what differs between the two copies for no reason of the change's (the ids made
-/// for drives and libraries, snapshot and file hashes, backups named for when they were made)
-/// written the same: `<id>`, `<hex>`, `<backup>`.
+/// for drives and exports, snapshot and file hashes, undo copies named for when they were made)
+/// written the same: `<id>`, `<hex>`, `<undo_copy>`.
 fn same_ids(text: &str) -> String {
     let b = text.as_bytes();
     let hex = |i: usize| b.get(i).is_some_and(u8::is_ascii_hexdigit);
@@ -571,7 +568,7 @@ fn same_ids(text: &str) -> String {
                 && run(i + 16, &digit) == 3
                 && at(19, b'Z')
             {
-                out.push_str("<backup>");
+                out.push_str("<undo_copy>");
                 i += 20;
                 continue;
             }
@@ -632,9 +629,9 @@ fn step(h: &Env, j: &Env, words: &[&str], spec: &[&str], universe: &[String]) {
     agree_runs(&args, &human, &json, spec, universe);
 }
 
-/// `changes`, in `order`, on the drives and store `flags` draw (see [`State::from_flags`]): each says in its text what its JSON
+/// `changes`, in `order`, on the drives and vault `flags` draw (see [`State::from_flags`]): each says in its text what its JSON
 /// says, and comes out the same way. Whatever was done, the two copies hold the same drives and
-/// libraries.
+/// exports.
 fn changes_agree(flags: &[bool], order: Vec<usize>, changes: Changes) {
     let h = build(State::from_flags(flags));
     this_computer(&h);
@@ -658,7 +655,7 @@ fn changes_agree(flags: &[bool], order: Vec<usize>, changes: Changes) {
     assert_eq!(in_h, in_j);
 }
 
-/// [`DRIVE_CHANGES`] say what their JSON says, in any order, on any drawn drives and store.
+/// [`DRIVE_CHANGES`] say what their JSON says, in any order, on any drawn drives and vault.
 #[hegel::test(test_cases = 1)]
 #[hegel::explicit_test_case(flags = vec![true; FLAGS], order = (0..DRIVE_CHANGES.len()).collect::<Vec<usize>>())]
 #[hegel::explicit_test_case(flags = vec![false; FLAGS], order = (0..DRIVE_CHANGES.len()).rev().collect::<Vec<usize>>())]
@@ -670,7 +667,7 @@ fn prop_drive_changes_say_what_their_json_says(tc: TestCase) {
     changes_agree(&flags, order, DRIVE_CHANGES);
 }
 
-/// [`LIBRARY_CHANGES`] say what their JSON says, in any order, on any drawn drives and store.
+/// [`LIBRARY_CHANGES`] say what their JSON says, in any order, on any drawn drives and vault.
 #[hegel::test(test_cases = 1)]
 #[hegel::explicit_test_case(flags = vec![true; FLAGS], order = (0..LIBRARY_CHANGES.len()).collect::<Vec<usize>>())]
 #[hegel::explicit_test_case(flags = vec![false; FLAGS], order = (0..LIBRARY_CHANGES.len()).rev().collect::<Vec<usize>>())]
@@ -682,7 +679,7 @@ fn prop_library_changes_say_what_their_json_says(tc: TestCase) {
     changes_agree(&flags, order, LIBRARY_CHANGES);
 }
 
-/// [`SYNC_CHANGES`] say what their JSON says, in any order, on any drawn drives and store.
+/// [`SYNC_CHANGES`] say what their JSON says, in any order, on any drawn drives and vault.
 #[hegel::test(test_cases = 1)]
 #[hegel::explicit_test_case(flags = vec![true; FLAGS], order = (0..SYNC_CHANGES.len()).collect::<Vec<usize>>())]
 #[hegel::explicit_test_case(flags = vec![false; FLAGS], order = (0..SYNC_CHANGES.len()).rev().collect::<Vec<usize>>())]
@@ -699,25 +696,25 @@ fn prop_sync_changes_say_what_their_json_says(tc: TestCase) {
     changes_agree(&flags, order, SYNC_CHANGES);
 }
 
-/// [`STORE_CHANGES`] say what their JSON says, in any order, on any drawn drives and store.
+/// [`VAULT_CHANGES`] say what their JSON says, in any order, on any drawn drives and vault.
 #[hegel::test(test_cases = 1)]
-#[hegel::explicit_test_case(flags = vec![true; FLAGS], order = (0..STORE_CHANGES.len()).collect::<Vec<usize>>())]
-#[hegel::explicit_test_case(flags = vec![false; FLAGS], order = (0..STORE_CHANGES.len()).rev().collect::<Vec<usize>>())]
-#[hegel::explicit_test_case(flags = (0..FLAGS).map(|i| i % 2 == 0).collect::<Vec<bool>>(), order = (0..STORE_CHANGES.len()).collect::<Vec<usize>>())]
-#[hegel::explicit_test_case(flags = (0..FLAGS).map(|i| i % 2 == 1).collect::<Vec<bool>>(), order = (0..STORE_CHANGES.len()).rev().collect::<Vec<usize>>())]
-fn prop_store_changes_say_what_their_json_says(tc: TestCase) {
+#[hegel::explicit_test_case(flags = vec![true; FLAGS], order = (0..VAULT_CHANGES.len()).collect::<Vec<usize>>())]
+#[hegel::explicit_test_case(flags = vec![false; FLAGS], order = (0..VAULT_CHANGES.len()).rev().collect::<Vec<usize>>())]
+#[hegel::explicit_test_case(flags = (0..FLAGS).map(|i| i % 2 == 0).collect::<Vec<bool>>(), order = (0..VAULT_CHANGES.len()).collect::<Vec<usize>>())]
+#[hegel::explicit_test_case(flags = (0..FLAGS).map(|i| i % 2 == 1).collect::<Vec<bool>>(), order = (0..VAULT_CHANGES.len()).rev().collect::<Vec<usize>>())]
+fn prop_vault_changes_say_what_their_json_says(tc: TestCase) {
     let flags = tc.draw(gs::vecs(gs::booleans()).min_size(FLAGS).max_size(FLAGS));
-    let order = tc.draw(gs::permutations((0..STORE_CHANGES.len()).collect::<Vec<usize>>()));
-    changes_agree(&flags, order, STORE_CHANGES);
+    let order = tc.draw(gs::permutations((0..VAULT_CHANGES.len()).collect::<Vec<usize>>()));
+    changes_agree(&flags, order, VAULT_CHANGES);
 }
 
-/// [`JOBS_CHANGES`] say what their JSON says, in any order, on any drawn drives and store.
+/// [`JOBS_CHANGES`] say what their JSON says, in any order, on any drawn drives and vault.
 #[hegel::test(test_cases = 1)]
 #[hegel::explicit_test_case(flags = vec![true; FLAGS], order = (0..JOBS_CHANGES.len()).collect::<Vec<usize>>())]
 #[hegel::explicit_test_case(flags = vec![false; FLAGS], order = (0..JOBS_CHANGES.len()).rev().collect::<Vec<usize>>())]
 #[hegel::explicit_test_case(flags = (0..FLAGS).map(|i| i % 2 == 0).collect::<Vec<bool>>(), order = (0..JOBS_CHANGES.len()).collect::<Vec<usize>>())]
 #[hegel::explicit_test_case(flags = (0..FLAGS).map(|i| i % 2 == 1).collect::<Vec<bool>>(), order = (0..JOBS_CHANGES.len()).rev().collect::<Vec<usize>>())]
-// The example hegel found: `refresh A` with the store read-only, after an edit whose new
+// The example hegel found: `refresh A` with the vault read-only, after an edit whose new
 // `exportLibrary.db` (encrypted afresh each time it's written) went in a fan-out folder of its own
 // in each copy.
 #[hegel::explicit_test_case(flags = picked(&[1, 2, 3, 5, 7, 8, 9, 10, 11, 12, 18, 20, 21, 24, 25]), order = vec![15usize, 7, 2, 12, 28, 5, 8, 4, 3, 0, 25, 14, 16, 17, 19, 29, 32, 6, 1, 22, 11, 26, 13, 31, 20, 30, 10, 21, 18, 27, 34, 24, 9, 33, 23])]

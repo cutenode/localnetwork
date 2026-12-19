@@ -7,7 +7,7 @@
     "short_id": {
       "type": "string"
     },
-    "library_id": {
+    "export_id": {
       "type": "string",
       "format": "uuid"
     },
@@ -58,17 +58,17 @@
       "items": {
         "type": "string"
       },
-      "description": "Its labels (see [`Store::add_label`]). Empty from [`Snapshot::info`]; the store's\nlistings fill them in."
+      "description": "Its labels (see [`Vault::add_label`]). Empty from [`Snapshot::info`]; the vault's\nlistings fill them in."
     },
     "beside": {
       "type": "boolean",
-      "description": "Off the line back from the library's latest: saved beside it (a drive back from a set, see\n[`crate::sync::pull_beside`]). False from [`Snapshot::info`]; [`crate::api::history`]\nfills it in."
+      "description": "Off the line back from the export's latest: saved beside it (a drive back from a set, see\n[`crate::sync::pull_beside`]). False from [`Snapshot::info`]; [`crate::api::history`]\nfills it in."
     }
   },
   "required": [
     "id",
     "short_id",
-    "library_id",
+    "export_id",
     "parents",
     "created",
     "message",

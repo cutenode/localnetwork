@@ -46,7 +46,7 @@ fn a_file_is_imported_as_an_edit() {
     std::fs::write(&log, read.to_string()).unwrap();
     let kept = env.ok(&["--yes", "library", "import", path(&log), "USB", "--format", "given"]);
     assert!(kept.contains("kept 1 session(s)"), "{kept}");
-    let book = std::fs::read_to_string(env.store.join("sets.json")).unwrap();
+    let book = std::fs::read_to_string(env.vault.join("sets.json")).unwrap();
     assert!(book.contains("\"tool\": \"echo.given\"") && book.contains("\"Friday\""), "{book}");
     let json = env.json(&["--yes", "library", "import", path(&log), "USB"]);
     assert_eq!(json["report"]["sessions"].as_array().map(Vec::len), Some(1), "{json}");
@@ -259,7 +259,7 @@ fn prop_a_file_is_imported_as_its_plan_says(tc: hegel::TestCase) {
     // Without a terminal to ask on, it isn't confirmed.
     env.exits(3, &args);
     assert_eq!(Env::files_in(&env.volumes), before, "nor does a run not confirmed");
-    assert!(!env.store.join("sets.json").exists());
+    assert!(!env.vault.join("sets.json").exists());
     match tc.draw(gs::booleans()) {
         true => {
             let applied = env.ok(&[&["--yes"][..], &args].concat());

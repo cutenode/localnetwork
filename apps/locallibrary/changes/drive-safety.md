@@ -4,11 +4,11 @@
   left it. Anything else that changed it since the plan was confirmed (a rekordbox export
   mid-job) stops the job with the stale plan, as a single apply does, instead of being planned
   over and applied unconfirmed.
-- A backup carries the drive's recorded edits and the player name and colour it remembers, and
-  putting one back puts them back too: undo then redo, or an older backup then a newer one,
+- An undo copy carries the drive's recorded edits and the player name and colour it remembers, and
+  putting one back puts them back too: undo then redo, or an older undo copy then a newer one,
   leaves `edits replay` and `refresh` knowing exactly the edits and name the drive has. The undo
   plan says how many recorded edits go back on the journal. A replay cut off part way notes
-  what each step left in its backup, so it's undone without `--force`.
+  what each step left in its undo copy, so it's undone without `--force`.
 - A file copied, hashed or snapshotted in the second or two after it was written is no longer
   taken as unchanged by its size and modification time alone (FAT32 keeps those to 2 s, so a
   rewrite then can look the same): sync, pack, collection export and the after-a-set changes

@@ -1,5 +1,5 @@
 //! What locallibrary puts on a drive besides the library, and takes off it: contact details,
-//! the name players show, firmware updates, recordings made on the player, and the backups
+//! the name players show, firmware updates, recordings made on the player, and the undo copies
 //! made before each change.
 
 use hegel::TestCase;
@@ -125,7 +125,7 @@ fn a_drive_with_a_name_of_its_own_verifies_intact() {
     let env = Env::new();
     let main = env.drive("Main");
     env.ok(&["--yes", "convert", path(&main), "--to", "onelibrary"]);
-    env.ok(&["pull", path(&main), "--library", "Test", "--new-library"]);
+    env.ok(&["pull", path(&main), "--export", "Test", "--new-export"]);
     assert!(env.ok(&["drive", "verify", path(&main)]).contains("Main is intact"));
 
     env.ok(&["--yes", "drive", "player", path(&main), "--name", "OTHER"]);
@@ -214,7 +214,7 @@ fn recordings_made_on_the_player_are_listed_and_copied_off() {
 }
 
 #[test]
-fn every_change_leaves_a_backup_listed_newest_first() {
+fn every_change_leaves_an_undo_copy_listed_newest_first() {
     let env = Env::new();
     let main = env.drive("Main");
     let other = env.drive("Other");

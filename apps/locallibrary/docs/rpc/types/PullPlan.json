@@ -7,13 +7,13 @@
     "root": {
       "type": "string"
     },
-    "library": {
+    "export": {
       "type": "string",
-      "description": "The library it's saved into."
+      "description": "The export it's saved into."
     },
-    "new_library": {
+    "new_export": {
       "type": "boolean",
-      "description": "The store has no such library yet (or no store at all): pulling starts it."
+      "description": "The vault has no such export yet (or no vault at all): pulling starts it."
     },
     "relation": {
       "anyOf": [
@@ -24,7 +24,7 @@
           "type": "null"
         }
       ],
-      "description": "The library's latest snapshot (left) against the drive (right): `right_newer` means the\ndrive holds changes the store lacks, `identical` that it's saved already. `None` when the\nlibrary has no snapshot yet."
+      "description": "The export's latest snapshot (left) against the drive (right): `right_newer` means the\ndrive holds changes the vault lacks, `identical` that it's saved already. `None` when the\nexport has no snapshot yet."
     },
     "head": {
       "anyOf": [
@@ -35,16 +35,16 @@
           "type": "null"
         }
       ],
-      "description": "The library's latest snapshot."
+      "description": "The export's latest snapshot."
     }
   },
   "required": [
     "drive",
     "root",
-    "library",
-    "new_library",
+    "export",
+    "new_export",
     "relation",
     "head"
   ],
-  "description": "What saving a drive in the store (`pull`) would do."
+  "description": "What saving a drive in the vault (`pull`) would do."
 }

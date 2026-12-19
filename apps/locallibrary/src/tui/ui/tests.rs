@@ -191,10 +191,10 @@ fn the_help_row_selected_is_drawn_so() {
 fn draws_every_pane_and_dialog_at_any_size() {
     let (mut app, _dir) = app_with(library());
     app.show_details = true;
-    app.show_crate = true;
+    app.show_queue = true;
     app.on_key(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE));
     for (w, h) in [(80, 24), (100, 30), (130, 40), (200, 50), (40, 12), (20, 6)] {
-        for focus in [Focus::Tracks, Focus::Playlists, Focus::Details, Focus::Crate] {
+        for focus in [Focus::Tracks, Focus::Playlists, Focus::Details, Focus::Queue] {
             app.focus = focus;
             screen(&mut app, w, h);
         }
@@ -388,7 +388,7 @@ fn long_messages_wrap_inside_long_words() {
     assert_eq!(compact(12_345), "12k");
 }
 
-/// The Drives view: nothing plugged in, then a drive with everything the store and its
+/// The Drives view: nothing plugged in, then a drive with everything the vault and its
 /// logbook know about it.
 #[test]
 fn the_drives_view_says_what_is_known_of_a_drive() {
@@ -421,7 +421,7 @@ fn the_drives_view_says_what_is_known_of_a_drive() {
         op: locallibrary::device::LineageOp::Sync,
         started: at,
         description: "sync from BACKUP".into(),
-        backup: None,
+        undo_copy: None,
         player: None,
     });
     let check = |ok, summary: &str| Some(CheckEntry { at, ok, summary: summary.into() });
@@ -437,7 +437,7 @@ fn the_drives_view_says_what_is_known_of_a_drive() {
     let fleet = |relation, error: Option<&str>, library: Option<&str>| FleetDrive {
         status: DriveStatus {
             drive: info.clone(),
-            library: library.map(Into::into),
+            export: library.map(Into::into),
             relation,
             head: None,
             back_from_set: None,
@@ -471,16 +471,16 @@ fn the_drives_view_says_what_is_known_of_a_drive() {
 
     app.status_loading = false;
     assert!(screen(&mut app, 140, 60).contains("press f5 to check"));
-    app.status = Some(Err("the store can't be read".into()));
-    assert!(screen(&mut app, 140, 60).contains("the store can't be read"));
+    app.status = Some(Err("the vault can't be read".into()));
+    assert!(screen(&mut app, 140, 60).contains("the vault can't be read"));
     for (relation, error, library, says) in [
         (Some(Relation::Identical), None, Some("Main"), "✓ up to date"),
-        (Some(Relation::RightNewer), None, Some("Main"), "has changes not in the store"),
-        (Some(Relation::LeftNewer), None, Some("Main"), "behind the store"),
-        (Some(Relation::Diverged), None, Some("Main"), "diverged from the store"),
+        (Some(Relation::RightNewer), None, Some("Main"), "has changes not in the vault"),
+        (Some(Relation::LeftNewer), None, Some("Main"), "behind the vault"),
+        (Some(Relation::Diverged), None, Some("Main"), "diverged from the vault"),
         (Some(Relation::Unrelated), None, Some("Main"), "? unrelated"),
-        (None, None, Some("Main"), "library has no snapshots"),
-        (None, None, None, "not in the store (e, then save a snapshot)"),
+        (None, None, Some("Main"), "export has no snapshots"),
+        (None, None, None, "not in the vault (e, then save a snapshot)"),
         (None, Some("bad export"), None, "error: bad export"),
     ] {
         app.status = Some(Ok(vec![fleet(relation, error, library)]));
@@ -490,7 +490,7 @@ fn the_drives_view_says_what_is_known_of_a_drive() {
     app.status = Some(Ok(vec![fleet(Some(Relation::Identical), None, Some("Main"))]));
     let s = screen(&mut app, 140, 60);
     for said in [
-        "library     Main",
+        "export      Main",
         "2 setting(s) differ from the profile",
         "role        set",
         "3 times, 1.2 GB",
@@ -522,37 +522,37 @@ fn the_drives_actions_rows_name_their_keys() {
     }
 }
 
-/// The Drives view lists each library with its drives under it, the drives of none last. A
-/// library's row says how its clones stand together; its pane lists them (those not plugged
+/// The Drives view lists each export with its drives under it, the drives of none last. An
+/// export's row says how its clones stand together; its pane lists them (those not plugged
 /// in too), where each stands, and what can be done to all of them.
 #[test]
 fn the_drives_view_lists_libraries_with_their_clones() {
     use chrono::TimeZone;
     use locallibrary::fleet::{DriveLog, KnownDrive};
     use locallibrary::hash::Hash;
-    use locallibrary::store::SnapshotInfo;
+    use locallibrary::vault::SnapshotInfo;
 
     let (mut app, dir) = blank(View::Drives);
     let home = Uuid::new_v4();
-    let drive = |name: &str, library_id| {
+    let drive = |name: &str, export_id| {
         let root = dir.path().join(name);
         std::fs::create_dir_all(&root).unwrap();
-        DeviceInfo { has_export: true, library_id, ..locallibrary::Device::open(&root).unwrap().info() }
+        DeviceInfo { has_export: true, export_id, ..locallibrary::Device::open(&root).unwrap().info() }
     };
     let (loose, sd, main) = (drive("LOOSE", None), drive("SD", Some(home)), drive("REKORDBOX", Some(home)));
     app.drives = vec![loose.clone(), sd.clone(), main.clone()];
-    app.library_names = [(home, "Home".to_string())].into_iter().collect();
+    app.export_names = [(home, "Home".to_string())].into_iter().collect();
     app.drive_state.select(Some(0));
     let s = screen(&mut app, 140, 30);
     let at = |s: &str, t: &str| s.find(t).unwrap_or_else(|| panic!("{t}\n{s}"));
     assert!(at(&s, "Home") < at(&s, "  ● SD") && at(&s, "  ● SD") < at(&s, "  ● REKORDBOX"), "{s}");
-    assert!(at(&s, "  ● REKORDBOX") < at(&s, "No library") && at(&s, "No library") < at(&s, "  ● LOOSE"), "{s}");
+    assert!(at(&s, "  ● REKORDBOX") < at(&s, "No export") && at(&s, "No export") < at(&s, "  ● LOOSE"), "{s}");
 
-    // Up from the drive of none: the row of the drives of none, then the library's drives,
+    // Up from the drive of none: the row of the drives of none, then the export's drives,
     // then the library.
     let up = |app: &mut App| app.on_key(KeyEvent::new(KeyCode::Up, KeyModifiers::NONE));
     up(&mut app);
-    assert!(screen(&mut app, 140, 30).contains("These drives aren't in the store yet."));
+    assert!(screen(&mut app, 140, 30).contains("These drives aren't in the vault yet."));
     up(&mut app);
     up(&mut app);
     assert_eq!(app.drive_state.selected(), Some(1), "SD");
@@ -564,12 +564,12 @@ fn the_drives_view_lists_libraries_with_their_clones() {
     app.status_loading = true;
     assert!(screen(&mut app, 140, 30).contains("checking…"));
 
-    // What the store says of the library and its clones.
+    // What the vault says of the library and its clones.
     let at_time = chrono::Utc.with_ymd_and_hms(2026, 10, 8, 12, 0, 0).unwrap();
     let head = SnapshotInfo {
         id: Hash::of(b"head"),
         short_id: "3f9a2c".into(),
-        library_id: home,
+        export_id: home,
         parents: Vec::new(),
         created: at_time,
         message: None,
@@ -585,7 +585,7 @@ fn the_drives_view_lists_libraries_with_their_clones() {
         id: Uuid::new_v4(),
         name: "Spare".into(),
         role: Some(Role::Backup),
-        library: Some("Home".into()),
+        export: Some("Home".into()),
         mounted: None,
         last_mount: dir.path().join("Spare"),
         last_seen: at_time,
@@ -593,7 +593,7 @@ fn the_drives_view_lists_libraries_with_their_clones() {
         standing: Standing::Behind { snapshots: 2, held: Some("1a2b3c".into()) },
         log: DriveLog::default(),
     };
-    app.fleet_libraries = vec![FleetLibrary {
+    app.fleet_exports = vec![FleetExport {
         id: home,
         name: "Home".into(),
         head: Some(head),
@@ -637,7 +637,7 @@ fn the_drives_view_lists_libraries_with_their_clones() {
     let labels: Vec<&str> = p.items.iter().map(|i| i.label.as_str()).collect();
     assert_eq!(
         (p.title.as_str(), labels),
-        ("Library · Home", vec!["sync its clones from the newest", "check its clones for a set", "eject its clones"])
+        ("Export · Home", vec!["sync its clones from the newest", "check its clones for a set", "eject its clones"])
     );
     app.modal = None;
     app.perform(super::super::keymap::Act::SetPrep, None);
@@ -652,19 +652,19 @@ fn the_drives_view_lists_libraries_with_their_clones() {
     wait(&mut app, |a| a.loading.is_none());
 }
 
-/// The Drives view's snapshots while the store is read, when it can't be, and when it has none.
+/// The Drives view's snapshots while the vault is read, when it can't be, and when it has none.
 #[test]
 fn the_snapshots_say_when_there_are_none() {
     let (mut app, _dir) = blank(View::Drives);
     app.drive_tab = DrivePane::Snapshots;
     assert!(screen(&mut app, 100, 30).contains("loading…"));
-    app.history = Some(Err("no store here".into()));
-    assert!(screen(&mut app, 100, 30).contains("no store here"));
+    app.history = Some(Err("no vault here".into()));
+    assert!(screen(&mut app, 100, 30).contains("no vault here"));
     app.history = Some(Ok(Vec::new()));
-    assert!(screen(&mut app, 100, 30).contains("The store has no snapshots yet."));
+    assert!(screen(&mut app, 100, 30).contains("The vault has no snapshots yet."));
 }
 
-/// The test library's first track playing half a minute in, opened (made by hand: tests
+/// The test export's first track playing half a minute in, opened (made by hand: tests
 /// have no audio), with everything rekordbox's analysis and tags can say about it.
 fn playing_in_full() -> (App, tempfile::TempDir) {
     use locallibrary::anlz::{Mood, Phrase, PhraseKind, SongStructure, TrackAnalysis};
@@ -808,7 +808,7 @@ fn the_track_list_says_how_its_searched_and_sorted() {
     assert!(s.contains("› Playlists › Sets unplugged"), "{s}");
 }
 
-/// A level with nothing in it (Sets with no store) says how to go back.
+/// A level with nothing in it (Sets with no vault) says how to go back.
 #[test]
 fn an_empty_level_says_how_to_go_back() {
     use super::super::browse::{Category, NodeId};
@@ -820,15 +820,15 @@ fn an_empty_level_says_how_to_go_back() {
     assert!(s.contains("esc back"), "the footer says so too:\n{s}");
 }
 
-/// The crate says how to fill it, and names the drive of a track from another one.
+/// The queue says how to fill it, and names the drive of a track from another one.
 #[test]
-fn the_crate_says_how_to_fill_it() {
+fn the_queue_says_how_to_fill_it() {
     let (mut app, _dir) = app_with(library());
-    app.show_crate = true;
-    app.focus = Focus::Crate;
+    app.show_queue = true;
+    app.focus = Focus::Queue;
     assert!(screen(&mut app, 160, 30).contains("Nothing picked."));
     let track = track(9, "DJ", "Hm");
-    app.crate_list.items.push(super::super::crate_list::CrateTrack::new(
+    app.queue_picks.items.push(super::super::queue_picks::QueuePick::new(
         std::path::Path::new("/Volumes/BACKUP"),
         "BACKUP",
         track,
@@ -861,16 +861,16 @@ fn the_queue_fills_its_room_with_what_plays_next() {
     // With more picks than room, they keep a line for the list and its next track.
     let l = app.loaded.as_ref().unwrap();
     let (root, picks) = (l.root().to_path_buf(), l.library.tracks[4..24].to_vec());
-    app.crate_list.add(&root, "drive", picks);
+    app.queue_picks.add(&root, "drive", picks);
     let s = screen(&mut app, 120, 30);
     assert!(s.contains("21 up next") && s.contains("next from"), "{s}");
     // A pick fill put there says so, in a column of its own.
-    app.crate_list.items[1].filled = true;
+    app.queue_picks.items[1].filled = true;
     let s = screen(&mut app, 120, 30);
     assert!(s.contains("fill "), "{s}");
     if std::env::var_os("SHOW_SCREENS").is_some() {
         println!("{}", screen(&mut app, 140, 30));
-        for t in &mut app.crate_list.items[..3] {
+        for t in &mut app.queue_picks.items[..3] {
             t.played = true;
         }
         println!("{}", screen(&mut app, 140, 30));
@@ -888,11 +888,11 @@ fn the_queue_numbers_past_a_hundred_in_line() {
         key: "11B".into(),
         ..track(100 + i, "DJ", &format!("Pick {i}"))
     });
-    app.crate_list.add(&root, "drive", picks);
+    app.queue_picks.add(&root, "drive", picks);
     press(&mut app, "t");
-    app.crate_state.select(Some(100));
+    app.queue_state.select(Some(100));
     let s = screen(&mut app, 160, 40);
-    let r = app.areas.crate_panel;
+    let r = app.areas.queue_panel;
     let row = |n: usize| {
         let line =
             s.lines().find(|l| l.contains(&format!(" Pick {n} "))).unwrap_or_else(|| panic!("no pick {n}:\n{s}"));
@@ -1040,7 +1040,7 @@ fn an_edits_confirmation_lists_what_changes() {
     p.history_removed = 1;
     p.warnings.push("the drive is nearly full".into());
 
-    let mut app = App::blank(dir.path().join("store"), None);
+    let mut app = App::blank(dir.path().join("vault"), None);
     let s = confirmation_screen(&mut app, &root, Box::new(planned));
     for said in [
         "+ Sets/Sunday",
@@ -1106,7 +1106,7 @@ fn confirmations_say_what_goes_back_and_what_is_lost() {
     u.journal.push(entry);
     planned.warnings.push("the drive changed since".into());
 
-    let mut app = App::blank(dir.path().join("store"), None);
+    let mut app = App::blank(dir.path().join("vault"), None);
     let s = confirmation_screen(&mut app, &root, Box::new(planned));
     for said in [
         "+ Sets/Sunday",
@@ -1121,14 +1121,14 @@ fn confirmations_say_what_goes_back_and_what_is_lost() {
     }
 
     // Any other plan: its summary, its warnings, and whether it deletes anything.
-    let store = locallibrary::Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = locallibrary::Vault::open_or_init(dir.path().join("vault")).unwrap();
     let pull = locallibrary::api::PullRequest {
         drive: root.display().to_string(),
-        library: Some("Demo".into()),
-        new_library: true,
+        export: Some("Demo".into()),
+        new_export: true,
         ..Default::default()
     };
-    let mut planned = locallibrary::api::pull_plan(store.root(), &pull, &locallibrary::Ctx::silent()).unwrap();
+    let mut planned = locallibrary::api::pull_plan(vault.root(), &pull, &locallibrary::Ctx::silent()).unwrap();
     planned.warnings.push("the drive is nearly full".into());
     planned.destructive = true;
     let s = confirmation_screen(&mut app, &root, Box::new(planned));
@@ -1182,14 +1182,14 @@ fn prop_lists_come_back_up_once_they_fit(tc: hegel::TestCase) {
 
     use hegel::generators as gs;
     use locallibrary::hash::Hash;
-    use locallibrary::store::{LibraryRecord, SnapshotInfo};
+    use locallibrary::vault::{ExportRecord, SnapshotInfo};
     use locallibrary::{Device, Library};
 
     use super::super::app::{Details, Mix};
-    use super::super::crate_list::CrateTrack;
     use super::super::deck::Outputs;
     use super::super::keymap::Act;
     use super::super::palette::{Item, Picker, Then};
+    use super::super::queue_picks::QueuePick;
 
     let n = tc.draw(gs::integers::<usize>().min_value(1).max_value(16));
     let sel = tc.draw(gs::integers::<usize>().max_value(n - 1));
@@ -1210,12 +1210,12 @@ fn prop_lists_come_back_up_once_they_fit(tc: hegel::TestCase) {
             (rows, sel)
         }
         1 => {
-            let rows = named("Crated");
-            app.crate_list.items = (rows.iter().zip(100..))
-                .map(|(title, id)| CrateTrack::new(dir.path(), "TEST", track(id, "DJ", title)))
+            let rows = named("InQueue");
+            app.queue_picks.items = (rows.iter().zip(100..))
+                .map(|(title, id)| QueuePick::new(dir.path(), "TEST", track(id, "DJ", title)))
                 .collect();
-            (app.show_crate, app.show_details, app.focus) = (true, false, Focus::Crate);
-            app.crate_state.select(Some(sel));
+            (app.show_queue, app.show_details, app.focus) = (true, false, Focus::Queue);
+            app.queue_state.select(Some(sel));
             (rows, sel)
         }
         2 => {
@@ -1228,7 +1228,7 @@ fn prop_lists_come_back_up_once_they_fit(tc: hegel::TestCase) {
             let generation = app.loaded.as_ref().unwrap().generation;
             let index = app.selected_track().unwrap();
             app.details = Some(Details { generation, index, matches, playlists: Vec::new() });
-            (app.show_details, app.show_crate, app.focus) = (true, false, Focus::Details);
+            (app.show_details, app.show_queue, app.focus) = (true, false, Focus::Details);
             app.details_state.select(Some(sel));
             (rows, sel)
         }
@@ -1238,7 +1238,7 @@ fn prop_lists_come_back_up_once_they_fit(tc: hegel::TestCase) {
             let snapshot = |short_id: &String| SnapshotInfo {
                 id: Hash::of(short_id.as_bytes()),
                 short_id: short_id.clone(),
-                library_id: Uuid::nil(),
+                export_id: Uuid::nil(),
                 parents: Vec::new(),
                 created: at,
                 message: None,
@@ -1250,7 +1250,7 @@ fn prop_lists_come_back_up_once_they_fit(tc: hegel::TestCase) {
                 labels: Vec::new(),
                 beside: false,
             };
-            let record = LibraryRecord { id: Uuid::nil(), name: "Demo".into(), head: None, created: at, updated: at };
+            let record = ExportRecord { id: Uuid::nil(), name: "Demo".into(), head: None, created: at, updated: at };
             app.history = Some(Ok(vec![(record, rows.iter().map(snapshot).collect())]));
             app.view = View::Drives;
             (app.drive_pane, app.drive_tab) = (DrivePane::Snapshots, DrivePane::Snapshots);
@@ -1357,7 +1357,7 @@ fn prop_the_columns_are_the_ones_that_fit_and_the_sort(tc: hegel::TestCase) {
     }
 }
 
-/// The demo drive, with an edit made on it (so there's a backup to undo), for confirmations.
+/// The demo drive, with an edit made on it (so there's an undo copy to undo), for confirmations.
 fn edited_drive() -> &'static (tempfile::TempDir, std::path::PathBuf, String) {
     static DRIVE: std::sync::OnceLock<(tempfile::TempDir, std::path::PathBuf, String)> = std::sync::OnceLock::new();
     DRIVE.get_or_init(|| {
@@ -1403,7 +1403,7 @@ fn a_confirmation_lists(tc: &hegel::TestCase, kind: u8) {
     let track = |id| TrackRef { id, name: format!("Track {id}"), file_path: String::new() };
     let warnings: Vec<String> =
         (0..tc.draw(gs::integers::<usize>().max_value(2))).map(|i| format!("warning {i}")).collect();
-    let mut app = App::blank(dir.path().join("store"), None);
+    let mut app = App::blank(dir.path().join("vault"), None);
     let mut want: Vec<String> = warnings.iter().map(|w| format!("⚠ {w}")).collect();
     let mut not = Vec::new();
     let plan: Box<dyn locallibrary::op::AnyPlanned> = match kind {
@@ -1466,7 +1466,7 @@ fn a_confirmation_lists(tc: &hegel::TestCase, kind: u8) {
             if p.history_removed > 0 {
                 want.push(format!("− {} removed", plural(p.history_removed, "history list")));
             }
-            want.push("The drive is backed up first: u takes this back.".into());
+            want.push("An undo copy is kept first: u takes this back.".into());
             want.push("edits replay DEMO".into());
             Box::new(planned)
         }
@@ -1520,14 +1520,14 @@ fn a_confirmation_lists(tc: &hegel::TestCase, kind: u8) {
             Box::new(planned)
         }
         _ => {
-            let store = locallibrary::Store::open_or_init(dir.path().join("store")).unwrap();
+            let vault = locallibrary::Vault::open_or_init(dir.path().join("vault")).unwrap();
             let pull = locallibrary::api::PullRequest {
                 drive: root.display().to_string(),
-                library: Some("Demo".into()),
-                new_library: true,
+                export: Some("Demo".into()),
+                new_export: true,
                 ..Default::default()
             };
-            let mut planned = locallibrary::api::pull_plan(store.root(), &pull, &locallibrary::Ctx::silent()).unwrap();
+            let mut planned = locallibrary::api::pull_plan(vault.root(), &pull, &locallibrary::Ctx::silent()).unwrap();
             planned.warnings = warnings;
             planned.destructive = tc.draw(gs::booleans());
             want.extend(planned.summary.iter().map(|s| format!("• {s}")));
@@ -1792,10 +1792,10 @@ fn put_over(app: &mut App, over: u8) -> Vec<String> {
 }
 
 /// The Drives view says what's known of a drive, whatever it is: where it stands against the
-/// store (and how far a set brought it on), an error reading it, the players' library on it, a
+/// vault (and how far a set brought it on), an error reading it, the players' library on it, a
 /// copy of it plugged in too, its last checks and problems, an operation left half done; checking,
-/// it says so, and what reading the store says when it can't. A library's row lists its clones
-/// plugged in and not (each with where it stands), and the store's latest snapshot of it. The
+/// it says so, and what reading the vault says when it can't. An export's row lists its clones
+/// plugged in and not (each with where it stands), and the vault's latest snapshot of it. The
 /// Snapshots view says when they're being read, can't be, or there are none.
 #[hegel::test(test_cases = 30)]
 fn prop_the_drives_view_says_what_is_known(tc: hegel::TestCase) {
@@ -1803,7 +1803,7 @@ fn prop_the_drives_view_says_what_is_known(tc: hegel::TestCase) {
     use hegel::generators as gs;
     use locallibrary::fleet::{CheckEntry, DriveLog, KnownDrive, Problem};
     use locallibrary::hash::Hash;
-    use locallibrary::store::SnapshotInfo;
+    use locallibrary::vault::SnapshotInfo;
 
     let at = chrono::Utc.with_ymd_and_hms(2026, 10, 4, 21, 30, 0).unwrap();
     let (mut app, dir) = blank(View::Drives);
@@ -1811,21 +1811,21 @@ fn prop_the_drives_view_says_what_is_known(tc: hegel::TestCase) {
     let history = tc.draw(gs::integers::<u8>().max_value(2));
     app.history = match history {
         0 => None,
-        1 => Some(Err("no store here".into())),
+        1 => Some(Err("no vault here".into())),
         _ => Some(Ok(Vec::new())),
     };
-    let said = ["loading…", "no store here", "The store has no snapshots yet."][history as usize];
+    let said = ["loading…", "no vault here", "The vault has no snapshots yet."][history as usize];
     let s = screen(&mut app, 120, 30);
     assert!(s.contains(said), "{said}\n{s}");
 
     app.drive_tab = DrivePane::Info;
     let home = Uuid::from_u128(7);
-    app.library_names = [(home, "Home".to_string())].into_iter().collect();
+    app.export_names = [(home, "Home".to_string())].into_iter().collect();
     let root = dir.path().join("DNA");
     std::fs::create_dir_all(&root).unwrap();
     let mut info = DeviceInfo {
         name: Some("DNA".into()),
-        library_id: Some(home),
+        export_id: Some(home),
         has_export: true,
         ..locallibrary::Device::open(&root).unwrap().info()
     };
@@ -1847,7 +1847,7 @@ fn prop_the_drives_view_says_what_is_known(tc: hegel::TestCase) {
             op: locallibrary::device::LineageOp::Sync,
             started: at,
             description: "sync from BACKUP".into(),
-            backup: None,
+            undo_copy: None,
             player: None,
         });
     }
@@ -1884,7 +1884,7 @@ fn prop_the_drives_view_says_what_is_known(tc: hegel::TestCase) {
     app.status_loading = status == 0;
     app.status = match status {
         0 => None,
-        1 => Some(Err("the store can't be read".into())),
+        1 => Some(Err("the vault can't be read".into())),
         _ => Some(Ok(vec![fd])),
     };
     let s = screen(&mut app, 160, 60);
@@ -1897,20 +1897,20 @@ fn prop_the_drives_view_says_what_is_known(tc: hegel::TestCase) {
     }
     match status {
         0 => want.push("checking…".into()),
-        1 => want.push("the store can't be read".into()),
+        1 => want.push("the vault can't be read".into()),
         _ => {
             want.push(match (error, relation) {
                 (Some(e), _) => format!("error: {e}"),
-                (None, None) if library.is_none() => "not in the store".into(),
-                (None, None) => "library has no snapshots".into(),
+                (None, None) if library.is_none() => "not in the vault".into(),
+                (None, None) => "export has no snapshots".into(),
                 (None, Some(Relation::Identical)) => "up to date".into(),
                 (None, Some(Relation::RightNewer)) => match back {
                     Some(0) => "back from a set".into(),
                     Some(n) => format!("back from a set: {}", plural(n, "new history list")),
-                    None => "has changes not in the store".into(),
+                    None => "has changes not in the vault".into(),
                 },
-                (None, Some(Relation::LeftNewer)) => "behind the store".into(),
-                (None, Some(Relation::Diverged)) => "diverged from the store".into(),
+                (None, Some(Relation::LeftNewer)) => "behind the vault".into(),
+                (None, Some(Relation::Diverged)) => "diverged from the vault".into(),
                 (None, Some(other)) => format!("{other:?}").to_lowercase(),
             });
             if copy {
@@ -1931,15 +1931,15 @@ fn prop_the_drives_view_says_what_is_known(tc: hegel::TestCase) {
     for w in &want {
         assert!(s.contains(w.as_str()), "{w:?}\n{s}");
     }
-    // Wherever it stands against the store (as drawn, an error or the status unread would hide
+    // Wherever it stands against the vault (as drawn, an error or the status unread would hide
     // it), that's said, and what to do about it.
     let kept = (app.status.take(), app.status_loading);
     for (relation, back, says) in [
         (Relation::Identical, None, "✓ up to date"),
         (Relation::RightNewer, Some(2), "▲ back from a set: 2 new history lists"),
-        (Relation::RightNewer, None, "▲ has changes not in the store"),
-        (Relation::LeftNewer, None, "▼ behind the store"),
-        (Relation::Diverged, None, "⑂ diverged from the store"),
+        (Relation::RightNewer, None, "▲ has changes not in the vault"),
+        (Relation::LeftNewer, None, "▼ behind the vault"),
+        (Relation::Diverged, None, "⑂ diverged from the vault"),
         (Relation::Unrelated, None, "? unrelated"),
     ] {
         let mut fd = fleet(info.clone(), Some("Home"));
@@ -1949,21 +1949,21 @@ fn prop_the_drives_view_says_what_is_known(tc: hegel::TestCase) {
         let s = screen(&mut app, 160, 60);
         assert!(s.contains(says), "{says:?}\n{s}");
     }
-    // A drive of no library in the store: its row says how to start one.
+    // A drive of no export in the vault: its row says how to start one.
     (app.status, app.status_loading) = (Some(Ok(vec![fleet(info.clone(), None)])), false);
     app.select_drive_row(DriveRow::Unlinked);
     let s = screen(&mut app, 160, 60);
-    assert!(s.contains("These drives aren't in the store yet."), "{s}");
+    assert!(s.contains("These drives aren't in the vault yet."), "{s}");
     (app.status, app.status_loading) = kept;
     app.select_drive_row(DriveRow::Drive(0));
 
-    // The library's row, with a clone not plugged in.
+    // The export's row, with a clone not plugged in.
     let standing = tc.draw(gs::sampled_from(&[0u8, 1, 2, 3][..]));
     let spare = KnownDrive {
         id: Uuid::new_v4(),
         name: "Spare".into(),
         role: None,
-        library: Some("Home".into()),
+        export: Some("Home".into()),
         mounted: None,
         last_mount: dir.path().join("Spare"),
         last_seen: at,
@@ -1979,7 +1979,7 @@ fn prop_the_drives_view_says_what_is_known(tc: hegel::TestCase) {
     let head = tc.draw(gs::booleans()).then(|| SnapshotInfo {
         id: Hash::of(b"head"),
         short_id: "3f9a2c".into(),
-        library_id: home,
+        export_id: home,
         parents: Vec::new(),
         created: at,
         message: None,
@@ -1994,8 +1994,8 @@ fn prop_the_drives_view_says_what_is_known(tc: hegel::TestCase) {
     let known = tc.draw(gs::booleans());
     let identical = tc.draw(gs::optional(gs::booleans()));
     let unsaved = tc.draw(gs::booleans());
-    app.fleet_libraries = if known {
-        vec![FleetLibrary {
+    app.fleet_exports = if known {
+        vec![FleetExport {
             id: home,
             name: "Home".into(),
             head: head.clone(),
@@ -2007,13 +2007,13 @@ fn prop_the_drives_view_says_what_is_known(tc: hegel::TestCase) {
     } else {
         Vec::new()
     };
-    app.select_drive_row(DriveRow::Library(home));
+    app.select_drive_row(DriveRow::Export(home));
     let s = screen(&mut app, 160, 60);
     let mut want: Vec<String> = vec!["● DNA".into()];
     if known {
         want.push("○ Spare".into());
         want.push(
-            ["· 2 snapshots behind", "· up to date", "· had changes not in the store", "not plugged in"]
+            ["· 2 snapshots behind", "· up to date", "· had changes not in the vault", "not plugged in"]
                 [standing as usize]
                 .into(),
         );
@@ -2105,7 +2105,7 @@ fn prop_the_my_tags_column_lists_each_tracks_tags(tc: hegel::TestCase) {
     }
 }
 
-/// A drive back from a set says how many sessions it has that the store hasn't, when it has any.
+/// A drive back from a set says how many sessions it has that the vault hasn't, when it has any.
 #[hegel::test(test_cases = 50)]
 fn prop_back_from_a_set_counts_the_new_sessions(tc: hegel::TestCase) {
     use hegel::generators as gs;
@@ -2246,7 +2246,7 @@ fn prop_a_confirmation_says_which_guard_stopped_it(tc: hegel::TestCase) {
     let mut plan = locallibrary::api::drive_contact_plan(&contact, &locallibrary::Ctx::silent()).unwrap();
     let guard = tc.draw(gs::optional(gs::sampled_from(&["echo.friday", "echo.rain"][..])));
     plan.blocked = guard.map(String::from);
-    let mut app = App::blank(dir.path().join("store"), None);
+    let mut app = App::blank(dir.path().join("vault"), None);
     let s = confirmation_screen(&mut app, &root, Box::new(plan));
     match guard {
         Some(guard) => assert!(s.contains(&format!("{} {guard} stops these changes", icons::REFUSED.get())), "{s}"),
@@ -2262,7 +2262,7 @@ fn an_undo_that_changes_no_list_or_track_says_so() {
     let mut planned = locallibrary::api::undo_plan(&undo).unwrap();
     planned.plan.diff.changed_tracks.clear();
     assert!(planned.plan.diff.is_empty());
-    let mut app = App::blank(dir.path().join("store"), None);
+    let mut app = App::blank(dir.path().join("vault"), None);
     let s = confirmation_screen(&mut app, root, Box::new(planned));
     assert!(s.contains("playlists and tracks stay as they are"), "{s}");
 }
@@ -2295,7 +2295,7 @@ fn prop_an_export_lists_its_first_files_and_its_warnings(tc: hegel::TestCase) {
     planned.warnings = (0..tc.draw(gs::integers::<usize>().max_value(2))).map(|i| format!("warning {i}")).collect();
     let warnings = planned.warnings.clone();
 
-    let mut app = App::blank(dir.path().join("store"), None);
+    let mut app = App::blank(dir.path().join("vault"), None);
     confirmation_screen(&mut app, root, Box::new(planned));
     let s = screen(&mut app, 120, 60);
     for i in 0..n {
@@ -2373,7 +2373,7 @@ fn drawn_text_names_the_keys_as_changed() {
     ]));
 
     // The library: the empty queue, nothing playing, a change that can be undone.
-    app.show_crate = true;
+    app.show_queue = true;
     app.toast(format!("rated 3 stars{UNDO_HINT}"), Level::Info);
     let s = screen(&mut app, 160, 45);
     for want in ["f4 plays the selected", "f3 adds it to the end", "Pick a track and press f2.", "f7 undo"] {
@@ -2398,7 +2398,7 @@ fn drawn_text_names_the_keys_as_changed() {
         assert!(!s.contains(old), "{old:?} is still drawn:\n{s}");
     }
 
-    // A drive in the Drives view, the store not read yet.
+    // A drive in the Drives view, the vault not read yet.
     app.replay_offer = None;
     app.view = View::Drives;
     let root = app.loaded.as_ref().unwrap().root().to_path_buf();
@@ -2427,7 +2427,7 @@ fn drawn_text_names_the_keys_as_changed() {
 }
 
 /// An action given no key in keybinds.json is named as `:` finds it: the idle line (nothing to
-/// carry on with, or the last run's queue), the Drives view's unread store and both of
+/// carry on with, or the last run's queue), the Drives view's unread vault and both of
 /// Recordings' empty panes say so, and the default key isn't drawn.
 #[test]
 fn an_action_with_no_key_is_named_for_the_palette() {
@@ -2440,7 +2440,7 @@ fn an_action_with_no_key_is_named_for_the_palette() {
     let (mut app, _dir) = app_with(library());
     app.set_keybinds(binds);
 
-    app.show_crate = true;
+    app.show_queue = true;
     let s = screen(&mut app, 160, 45);
     assert!(s.contains("Pick a track.") && !s.contains("press enter"), "{s}");
 

@@ -19,7 +19,7 @@ impl Fixture {
         let blobs: serde_json::Map<String, Value> =
             blobs.iter().map(|(name, bytes)| (name.to_string(), json!(bytes))).collect();
         let params = json!({ "name": "x", "edits": edits, "blobs": blobs, "links": links });
-        self.plugins.plan_op("echo", "playlist", params, self.context(), Some(&self.store), &Ctx::silent())?.plan()
+        self.plugins.plan_op("echo", "playlist", params, self.context(), Some(&self.vault), &Ctx::silent())?.plan()
     }
 }
 
@@ -34,25 +34,25 @@ fn artwork(name: &str) -> Value {
 #[test]
 fn each_request_has_a_scratch_folder_while_it_runs() {
     let f = Fixture::echo();
-    let context = |f: &Fixture, store: Option<&Store>| {
+    let context = |f: &Fixture, vault: Option<&Vault>| {
         let params = json!({ "context": true });
-        match f.plugins.run_command("echo", "echo", params, f.context(), store, &Ctx::silent(), &|_| {}).unwrap() {
+        match f.plugins.run_command("echo", "echo", params, f.context(), vault, &Ctx::silent(), &|_| {}).unwrap() {
             CommandOutput::Headless(v) => v,
             view => panic!("{view:?}"),
         }
     };
-    let [one, two] = [(); 2].map(|()| PathBuf::from(context(&f, Some(&f.store))["scratch"].as_str().unwrap()));
+    let [one, two] = [(); 2].map(|()| PathBuf::from(context(&f, Some(&f.vault))["scratch"].as_str().unwrap()));
     assert_ne!(one, two, "one each");
-    assert_eq!(one.parent().unwrap(), f.store.root().join("plugins/echo/scratch"));
+    assert_eq!(one.parent().unwrap(), f.vault.root().join("plugins/echo/scratch"));
     assert!(!one.exists() && !two.exists(), "gone once answered");
-    // Without a store, in the plugin's own temporary folder.
+    // Without a vault, in the plugin's own temporary folder.
     f.plugins.shutdown();
     let none = PathBuf::from(context(&f, None)["scratch"].as_str().unwrap());
     assert!(none.starts_with(std::env::temp_dir().canonicalize().unwrap()) || none.starts_with(std::env::temp_dir()));
     assert_eq!(none.parent().unwrap().file_name().unwrap(), "scratch");
 
     let f = Fixture::new(|dir| vec![spec(dir, ECHO, &["--without", "blobs"])], Options::default());
-    assert!(context(&f, Some(&f.store)).get("scratch").is_none());
+    assert!(context(&f, Some(&f.vault)).get("scratch").is_none());
 }
 
 /// An artwork edit gives its image as a file in the scratch folder, which the host reads as it

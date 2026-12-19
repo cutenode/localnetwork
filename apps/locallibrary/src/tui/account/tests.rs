@@ -234,7 +234,7 @@ fn signing_out_reports_back() {
     assert!(app.profile.account.busy());
     wait(&mut app, |a| !a.profile.account.busy());
     assert!(matches!(&app.toast, Some((m, Level::Info, _)) if m == "not signed in"), "{:?}", app.toast);
-    assert!(app.profile.account.info.is_none(), "read again from the store");
+    assert!(app.profile.account.info.is_none(), "read again from the vault");
 }
 
 /// Typing a handle (signing in, then letters, backspace, ctrl-u) shows what's typed in the bar, as
@@ -494,7 +494,7 @@ fn signing_in_looks_for_the_accounts_keys() {
     let (mut app, _dir) = blank(View::Profile);
     publishing_on(&app);
     starting(&mut app);
-    // What signing in leaves in the store.
+    // What signing in leaves in the vault.
     let account = serde_json::json!({
         "account": {
             "info": signed_in("2099-01-01T00:00:00Z"),
@@ -503,8 +503,8 @@ fn signing_in_looks_for_the_accounts_keys() {
             "session": {}
         }
     });
-    std::fs::create_dir_all(&app.store_root).unwrap();
-    std::fs::write(app.store_root.join("atmosphere.json"), account.to_string()).unwrap();
+    std::fs::create_dir_all(&app.vault_root).unwrap();
+    std::fs::write(app.vault_root.join("atmosphere.json"), account.to_string()).unwrap();
     on_event(&mut app, AccountEvent::Done { message: "signed in".into(), error: false });
     assert!(app.profile.account.signed_in());
     let read = |a: &App| a.log.iter().any(|(m, ..)| m.starts_with("your published keys couldn't be read: "));
@@ -530,13 +530,13 @@ fn the_key_signs_an_ending_or_ended_session_in_again() {
         let (mut app, _dir) = blank(View::Profile);
         let mut a = signed_in(until);
         a.client = Client::Hosted { client_id: "https://localhost/again.json".into() };
-        // What signing in left in the store.
+        // What signing in left in the vault.
         let saved = serde_json::json!({
             "account": { "info": a, "session_id": "s1", "redirect_uri": "http://127.0.0.1/callback", "session": {} }
         });
-        locallibrary::Store::open_or_init(&app.store_root).unwrap();
-        std::fs::write(app.store_root.join("atmosphere.json"), saved.to_string()).unwrap();
-        app.profile.account.load(&app.store_root);
+        locallibrary::Vault::open_or_init(&app.vault_root).unwrap();
+        std::fs::write(app.vault_root.join("atmosphere.json"), saved.to_string()).unwrap();
+        app.profile.account.load(&app.vault_root);
         assert_eq!(app.profile.account.info.as_ref(), Some(&a));
         super::press(&mut app);
         assert!(app.modal.is_none(), "no question first ({until})");

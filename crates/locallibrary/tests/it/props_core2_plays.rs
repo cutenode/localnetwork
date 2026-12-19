@@ -84,29 +84,29 @@ fn prop_a_history_list_reads_back_its_database(tc: TestCase) {
 }
 
 /// A list first seen in a snapshot with no drive, a drive known only by name, or of a library the
-/// store no longer names is credited to just that: no drive, the name, or the library's id.
+/// vault no longer names is credited to just that: no drive, the name, or the export's id.
 #[hegel::test(test_cases = 6)]
 fn prop_a_list_is_credited_to_what_its_first_snapshot_knows(tc: TestCase) {
-    use locallibrary::store::{SnapshotSource, Store};
+    use locallibrary::vault::{SnapshotSource, Vault};
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let root = common::bigger_drive(dir.path(), "A");
     common::add_history(&root, "HISTORY 001", &[1, 2]);
     let mut d = Device::open_export(&root).unwrap();
     d.adopt(Some("Main")).unwrap();
-    locallibrary::sync::pull(&store, &mut d, &Default::default(), &Ctx::silent()).unwrap();
-    let record = store.libraries().unwrap().remove(0);
-    let original = store.load_snapshot(&record.head.unwrap()).unwrap();
+    locallibrary::sync::pull(&vault, &mut d, &Default::default(), &Ctx::silent()).unwrap();
+    let record = vault.exports().unwrap().remove(0);
+    let original = vault.load_snapshot(&record.head.unwrap()).unwrap();
     let mut earlier = original.clone();
     earlier.created = original.created - chrono::Duration::days(1);
     let kind = tc.draw(gs::integers::<u8>().max_value(2));
     match kind {
         0 => earlier.source = None,
         1 => earlier.source = Some(SnapshotSource { drive_id: None, drive_name: "Booth".into() }),
-        _ => earlier.library_id = uuid::Uuid::new_v4(),
+        _ => earlier.export_id = uuid::Uuid::new_v4(),
     }
-    let earlier = store.save_snapshot(earlier).unwrap();
-    let archive = plays::archive(&store, None, &Ctx::silent()).unwrap();
+    let earlier = vault.save_snapshot(earlier).unwrap();
+    let archive = plays::archive(&vault, None, &Ctx::silent()).unwrap();
     assert_eq!(archive.snapshots, 2);
     let a = archive.lists.iter().find(|a| a.list.name == "HISTORY 001").unwrap();
     assert_eq!((a.first_seen.snapshot, a.snapshots, a.recorded_after), (earlier.id, 2, None));
@@ -116,11 +116,11 @@ fn prop_a_list_is_credited_to_what_its_first_snapshot_knows(tc: TestCase) {
         _ => original.source.as_ref().map(|s| s.drive_name.clone()),
     };
     assert_eq!(a.first_seen.drive, drive);
-    let library = if kind == 2 { earlier.library_id.to_string() } else { record.name.clone() };
-    assert_eq!(a.first_seen.library, library);
+    let library = if kind == 2 { earlier.export_id.to_string() } else { record.name.clone() };
+    assert_eq!(a.first_seen.export, library);
     // Cancelled, nothing is read.
     let token = locallibrary::CancelToken::new();
     token.cancel();
-    let e = plays::archive(&store, None, &Ctx::new(&locallibrary::progress::NoProgress, token)).unwrap_err();
+    let e = plays::archive(&vault, None, &Ctx::new(&locallibrary::progress::NoProgress, token)).unwrap_err();
     assert_eq!(e.code(), "cancelled");
 }

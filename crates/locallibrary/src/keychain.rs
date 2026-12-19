@@ -1,5 +1,5 @@
 //! Where locallibrary keeps secrets (the Atmosphere account's session, plugins' secret
-//! settings): the system's keychain, or with [`Storage::File`] files in the store folder only the
+//! settings): the system's keychain, or with [`Storage::File`] files in the vault folder only the
 //! user can read.
 
 use schemars::JsonSchema;
@@ -12,7 +12,7 @@ pub enum Storage {
     /// macOS Keychain, Windows Credential Manager, or the Secret Service on Linux.
     #[default]
     Keychain,
-    /// Files in the store folder, readable only by you (`atmosphere-session.json`,
+    /// Files in the vault folder, readable only by you (`atmosphere-session.json`,
     /// `secrets/plugins/<id>.json`): for computers without a keychain (a Linux server without a
     /// desktop session).
     File,
@@ -29,8 +29,8 @@ impl Storage {
 }
 
 /// The keychain item `account` of `service`. `keyring::Entry::new` refuses whenever the system's
-/// keychain couldn't be opened, even when another store is the default (the tests' in-memory one,
-/// on a Linux without Secret Service), so the entry comes from the default store, once `keyring`
+/// keychain couldn't be opened, even when another vault is the default (the tests' in-memory one,
+/// on a Linux without Secret Service), so the entry comes from the default vault, once `keyring`
 /// has tried to set the system's.
 pub(crate) fn entry(service: &str, account: &str) -> keyring::Result<keyring_core::Entry> {
     let _ = keyring::Entry::store_status();

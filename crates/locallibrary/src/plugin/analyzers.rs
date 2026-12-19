@@ -1,7 +1,7 @@
 //! Plugins' analyzers (`track/analyze`): each track's audio file is handed to the plugin (read
 //! only), a few at a time, and the fields it answers, once they're of the types the analyzer
-//! declares, are kept in the [`crate::fields`] store for the analyzer's version; its beat grid,
-//! phrases and waveform (feature `analysis`) in the [`crate::fields::overlay`] store beside it,
+//! declares, are kept in the [`crate::fields`] vault for the analyzer's version; its beat grid,
+//! phrases and waveform (feature `analysis`) in the [`crate::fields::overlay`] vault beside it,
 //! the waveform read from the file its answer names in the request's scratch folder. Measured
 //! for a report instead ([`Plugins::measure`]), nothing is kept, and the audio files may be on no
 //! drive.
@@ -28,7 +28,7 @@ use crate::audio_cache::TrackFailure;
 use crate::device::Device;
 use crate::fields::{Analyzer, FieldStore, Fields, Overlay, OverlayStore};
 use crate::progress::{Ctx, Event, NoProgress, Phase};
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result, paths};
 
 /// What analysing a drive's tracks (or the collection's) did.
@@ -70,7 +70,7 @@ pub enum Audio<'a> {
 
 impl Plugins {
     /// Runs one of a plugin's analyzers on the tracks of the drive `drive` names (by id, name or
-    /// path), those with ids `tracks` or every one, keeping their fields in `store`. Tracks it
+    /// path), those with ids `tracks` or every one, keeping their fields in `vault`. Tracks it
     /// worked out fields for already are left as they are. Progress is an `analyze` phase with
     /// an item for each track.
     pub fn analyze(
@@ -79,10 +79,10 @@ impl Plugins {
         analyzer: &str,
         drive: &str,
         tracks: Option<&[u32]>,
-        store: &Store,
+        vault: &Vault,
         ctx: &Ctx<'_>,
     ) -> Result<Analyzed> {
-        self.analyzing(plugin, analyzer, On::Drive(drive), tracks, false, store, ctx)
+        self.analyzing(plugin, analyzer, On::Drive(drive), tracks, false, vault, ctx)
     }
 
     /// [`Plugins::analyze`] on the tracks of rekordbox's collection on this computer (`master.db`
@@ -97,10 +97,10 @@ impl Plugins {
         analyzer: &str,
         collection: &CollectionRef,
         tracks: Option<&[u32]>,
-        store: &Store,
+        vault: &Vault,
         ctx: &Ctx<'_>,
     ) -> Result<Analyzed> {
-        self.analyzing(plugin, analyzer, On::Collection(collection), tracks, false, store, ctx)
+        self.analyzing(plugin, analyzer, On::Collection(collection), tracks, false, vault, ctx)
     }
 
     /// [`Plugins::analyze`] on the tracks with ids `tracks` (or every one), over what it kept for
@@ -112,10 +112,10 @@ impl Plugins {
         analyzer: &str,
         drive: &str,
         tracks: Option<&[u32]>,
-        store: &Store,
+        vault: &Vault,
         ctx: &Ctx<'_>,
     ) -> Result<Analyzed> {
-        self.analyzing(plugin, analyzer, On::Drive(drive), tracks, true, store, ctx)
+        self.analyzing(plugin, analyzer, On::Drive(drive), tracks, true, vault, ctx)
     }
 
     /// [`Plugins::analyze_collection`], over what it kept for the tracks, as
@@ -126,10 +126,10 @@ impl Plugins {
         analyzer: &str,
         collection: &CollectionRef,
         tracks: Option<&[u32]>,
-        store: &Store,
+        vault: &Vault,
         ctx: &Ctx<'_>,
     ) -> Result<Analyzed> {
-        self.analyzing(plugin, analyzer, On::Collection(collection), tracks, true, store, ctx)
+        self.analyzing(plugin, analyzer, On::Collection(collection), tracks, true, vault, ctx)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -140,7 +140,7 @@ impl Plugins {
         on: On<'_>,
         tracks: Option<&[u32]>,
         again: bool,
-        store: &Store,
+        vault: &Vault,
         ctx: &Ctx<'_>,
     ) -> Result<Analyzed> {
         let slot = self.slot(plugin)?;
@@ -149,7 +149,7 @@ impl Plugins {
             On::Drive(drive) => Some(drive.to_string()),
             On::Collection(_) => None,
         };
-        let (context, device, _given) = slot.context(Context { drive, ..Context::default() }, Some(store))?;
+        let (context, device, _given) = slot.context(Context { drive, ..Context::default() }, Some(vault))?;
         let (device, library, _loose) = match on {
             On::Drive(_) => {
                 let device = device.expect("a drive was named");
@@ -166,7 +166,7 @@ impl Plugins {
             Some(ids) => super::tracks_named(&library, ids)?,
             None => library.tracks.iter().collect::<Vec<_>>(),
         };
-        let (fields, overlays) = (FieldStore::in_store(store), OverlayStore::in_store(store));
+        let (fields, overlays) = (FieldStore::in_vault(vault), OverlayStore::in_vault(vault));
         let key = Analyzer { plugin: plugin.into(), analyzer: analyzer.into(), version: declared.version.clone() };
         let mut done = Analyzed::default();
         let mut todo = Vec::new();
@@ -209,7 +209,7 @@ impl Plugins {
             }
             Ok(())
         };
-        slot.analyze_each(analyzer, declared, &context, &todo, store, ctx, &keep)?;
+        slot.analyze_each(analyzer, declared, &context, &todo, vault, ctx, &keep)?;
         done.analyzed += analyzed.into_inner();
         // In the tracks' order, whichever worker finished first.
         let mut failures = failures.into_inner().unwrap_or_else(PoisonError::into_inner);
@@ -228,7 +228,7 @@ impl Plugins {
         plugin: &str,
         analyzer: &str,
         audio: Audio<'_>,
-        store: &Store,
+        vault: &Vault,
         ctx: &Ctx<'_>,
     ) -> Result<Vec<Result<Fields>>> {
         let slot = self.slot(plugin)?;
@@ -237,7 +237,7 @@ impl Plugins {
             Audio::Tracks { drive, .. } => Some(drive.to_string()),
             Audio::Files(_) => None,
         };
-        let (context, device, _given) = slot.context(Context { drive, ..Context::default() }, Some(store))?;
+        let (context, device, _given) = slot.context(Context { drive, ..Context::default() }, Some(vault))?;
         let (handed, _loose): (Vec<Result<Track>>, _) = match audio {
             Audio::Tracks { tracks, .. } => {
                 let device = device.expect("a drive was named");
@@ -263,7 +263,7 @@ impl Plugins {
             crate::lock(&measured)[places[i]] = answer.map(|(columns, _)| columns);
             Ok(())
         };
-        slot.analyze_each(analyzer, declared, &context, &todo, store, ctx, &put)?;
+        slot.analyze_each(analyzer, declared, &context, &todo, vault, ctx, &put)?;
         Ok(measured.into_inner().unwrap_or_else(PoisonError::into_inner))
     }
 }
@@ -289,13 +289,13 @@ impl Slot {
         declared: &loclib_plugin::Analyzer,
         context: &Context,
         todo: &[Track],
-        store: &Store,
+        vault: &Vault,
         ctx: &Ctx<'_>,
         done: &(dyn Fn(usize, Result<(Fields, Overlay)>) -> Result<()> + Sync),
     ) -> Result<()> {
         if !todo.is_empty() {
             // One that can't start fails here, not on every track.
-            self.start(Some(store))?;
+            self.start(Some(vault))?;
         }
         ctx.phase_start(Phase::Analyze, todo.len() as u64, 0);
         let next = AtomicUsize::new(0);
@@ -331,7 +331,7 @@ impl Slot {
                     let overlay = self.overlay(&structured, &declared.fields, scratch)?;
                     Ok((columns, overlay))
                 };
-                match self.call_with(method::ANALYZE_TRACK, &req, Some(store), &quiet, &|_| {}, read) {
+                match self.call_with(method::ANALYZE_TRACK, &req, Some(vault), &quiet, &|_| {}, read) {
                     Err(Error::Cancelled) => return Err(Error::Cancelled),
                     answer => done(i, answer)?,
                 }
@@ -347,7 +347,7 @@ impl Slot {
         results.into_iter().collect()
     }
 
-    /// An analyzer's structured fields as the overlay store keeps them (of the types `declared`
+    /// An analyzer's structured fields as the overlay vault keeps them (of the types `declared`
     /// says, checked already): its waveform read from `scratch` and put at 150 columns a second,
     /// its beat grid one the analysis files can hold. Null ones are left out.
     fn overlay(

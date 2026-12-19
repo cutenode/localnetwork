@@ -3,7 +3,7 @@
  * tested against the format as locallibrary writes it. The fixture is `locallibrary mix export …`
  * run on a two-minute mix of rekordcrate's two demo tracks (from locallibrary's test fixtures).
  * The demo export ships without audio, so the tracks are synthesized, and everything happens in a
- * temporary folder with its own store: no library or drive of yours is read or written.
+ * temporary folder with its own vault: no library or drive of yours is read or written.
  *
  *   pnpm fixtures:mix
  *
@@ -92,8 +92,8 @@ try {
 		'cargo',
 		['run', '--locked', '-q', '--manifest-path', join(repo, 'Cargo.toml'), '-p', 'locallibrary', '--', ...args],
 		{
-			// Its own store, and no drives looked for beyond the one named.
-			env: { ...process.env, LOCALLIBRARY_STORE: join(dir, 'store'), LOCALLIBRARY_VOLUMES: '' }
+			// Its own vault, and no drives looked for beyond the one named.
+			env: { ...process.env, LOCALLIBRARY_VAULT: join(dir, 'vault'), LOCALLIBRARY_VOLUMES: '' }
 		}
 	);
 	cpSync(join(out, readdirSync(out)[0]), fixture);

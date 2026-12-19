@@ -17,7 +17,7 @@
         "type": "string"
       }
     },
-    "backup": {
+    "undo_copy": {
       "type": [
         "string",
         "null"
@@ -38,7 +38,7 @@
     "tracks_updated",
     "artwork_rows_added",
     "files_written",
-    "backup",
+    "undo_copy",
     "fingerprint"
   ]
 }

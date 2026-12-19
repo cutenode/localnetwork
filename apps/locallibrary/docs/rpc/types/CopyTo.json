@@ -4,11 +4,11 @@
   "properties": {
     "destination": {
       "type": "string",
-      "description": "`<plugin>:<destination>`: one of a plugin's store destinations."
+      "description": "`<plugin>:<destination>`: one of a plugin's vault destinations."
     },
     "force": {
       "type": "boolean",
-      "description": "Copy over a copy that has snapshots the store doesn't, or that's another store's.",
+      "description": "Copy over a copy that has snapshots the vault doesn't, or that's another vault's.",
       "default": false
     },
     "dry_run": {

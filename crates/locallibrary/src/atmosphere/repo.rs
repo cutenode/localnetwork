@@ -40,7 +40,7 @@ use sha2::{Digest, Sha256};
 
 use super::{
     AccountInfo, KEYBINDS_SCOPE, REPORT_SCOPE, block_on, kept_scopes, lexicon, may_create, may_delete, may_upload,
-    missing_scope, net, not_signed_in, resolver, restore, status, store,
+    missing_scope, net, not_signed_in, resolver, restore, session_store, status,
 };
 use crate::error::{Action, IoContext, Reason};
 use crate::export::one_line;
@@ -252,10 +252,10 @@ pub(super) fn writer(
     did: &str,
     collection: &str,
     may: impl Fn(&AccountInfo) -> bool,
-) -> Result<(store::AccountLock, AccountInfo)> {
+) -> Result<(session_store::AccountLock, AccountInfo)> {
     // Nothing to write with: don't create the folder for a lock.
     status(root)?.ok_or_else(not_signed_in)?;
-    let lock = store::lock(root)?;
+    let lock = session_store::lock(root)?;
     let info = status(root)?.ok_or_else(not_signed_in)?;
     if info.did != did {
         return Err(Error::conflict(

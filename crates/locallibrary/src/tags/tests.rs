@@ -99,14 +99,14 @@ pub(crate) fn tagged_drive(root: &Path) -> Library {
 #[test]
 fn a_snapshots_my_tags_are_the_drives() {
     let (vault, drive) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let store = Store::open_or_init(vault.path()).unwrap();
+    let vault = Vault::open_or_init(vault.path()).unwrap();
     let library = tagged_drive(drive.path());
     let mut device = Device::open(drive.path()).unwrap();
     let on_drive = by_track(&device).unwrap();
-    let pulled = crate::sync::pull(&store, &mut device, &Default::default(), &Ctx::silent()).unwrap();
-    let snapshot = store.load_snapshot(&pulled.snapshot.unwrap().id).unwrap();
+    let pulled = crate::sync::pull(&vault, &mut device, &Default::default(), &Ctx::silent()).unwrap();
+    let snapshot = vault.load_snapshot(&pulled.snapshot.unwrap().id).unwrap();
 
-    let in_snapshot = by_track_in_snapshot(&store, &snapshot).unwrap();
+    let in_snapshot = by_track_in_snapshot(&vault, &snapshot).unwrap();
 
     assert_eq!(in_snapshot, on_drive);
     let booth = ["Venue/Booth".to_string()];
@@ -118,19 +118,19 @@ fn a_snapshots_my_tags_are_the_drives() {
 #[test]
 fn a_snapshots_onelibrary_counts_alone_and_an_unreadable_one_only_beside_export_pdb() {
     let (vault, drive) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let store = Store::open_or_init(vault.path()).unwrap();
+    let vault = Vault::open_or_init(vault.path()).unwrap();
     let library = tagged_drive(drive.path());
     let read = |key: &str| std::fs::read(paths::to_fs(drive.path(), key)).unwrap();
-    let home = store.create_library("Home").unwrap().id;
+    let home = vault.create_export("Home").unwrap().id;
     let booth = vec!["Venue/Booth".to_string()];
 
-    let alone = snapshot_of(&store, home, &[(paths::LIBRARY_PLUS_DB, read(paths::LIBRARY_PLUS_DB))]);
-    let tags = by_track_in_snapshot(&store, &alone).unwrap();
+    let alone = snapshot_of(&vault, home, &[(paths::LIBRARY_PLUS_DB, read(paths::LIBRARY_PLUS_DB))]);
+    let tags = by_track_in_snapshot(&vault, &alone).unwrap();
     assert_eq!(tags.by_id.values().collect::<Vec<_>>(), [&booth], "{tags:?}");
 
     let unreadable = b"not a database".to_vec();
     let beside = snapshot_of(
-        &store,
+        &vault,
         home,
         &[
             (paths::EXPORT_PDB, read(paths::EXPORT_PDB)),
@@ -138,15 +138,15 @@ fn a_snapshots_onelibrary_counts_alone_and_an_unreadable_one_only_beside_export_
             (paths::LIBRARY_PLUS_DB, unreadable.clone()),
         ],
     );
-    let tags = by_track_in_snapshot(&store, &beside).unwrap();
+    let tags = by_track_in_snapshot(&vault, &beside).unwrap();
     assert_eq!([tags.of(&library.tracks[0]), tags.of(&library.tracks[1])], [booth.as_slice(), &[]]);
 
-    let alone = snapshot_of(&store, home, &[(paths::LIBRARY_PLUS_DB, unreadable)]);
-    assert!(by_track_in_snapshot(&store, &alone).is_err());
+    let alone = snapshot_of(&vault, home, &[(paths::LIBRARY_PLUS_DB, unreadable)]);
+    assert!(by_track_in_snapshot(&vault, &alone).is_err());
 }
 
-/// A snapshot in `store` of `library`, holding just `files` (each key and its bytes).
-fn snapshot_of(store: &Store, library: uuid::Uuid, files: &[(&str, Vec<u8>)]) -> Snapshot {
+/// A snapshot in `vault` of `library`, holding just `files` (each key and its bytes).
+fn snapshot_of(vault: &Vault, library: uuid::Uuid, files: &[(&str, Vec<u8>)]) -> Snapshot {
     let files = files
         .iter()
         .map(|(key, bytes)| crate::tree::FileEntry {
@@ -154,13 +154,13 @@ fn snapshot_of(store: &Store, library: uuid::Uuid, files: &[(&str, Vec<u8>)]) ->
             size: bytes.len() as u64,
             mtime: 0,
             class: paths::classify(key).unwrap(),
-            hash: Some(store.import_bytes(bytes).unwrap()),
+            hash: Some(vault.import_bytes(bytes).unwrap()),
         })
         .collect();
-    store
+    vault
         .save_snapshot(Snapshot {
             id: crate::hash::Hash::of(b""),
-            library_id: library,
+            export_id: library,
             parents: vec![],
             created: chrono::Utc::now(),
             message: None,

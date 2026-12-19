@@ -30,8 +30,8 @@ impl Fixture {
 
     /// The `said` panel's view of the first track, once its `panel` setting is `answer`.
     fn said(&self, answer: Value) -> Result<View> {
-        self.plugins.set_setting("echo", &self.store, "panel", Some(answer.to_string().into())).unwrap();
-        self.plugins.render_panel("echo", "said", "USB", self.first_track(), Some(&self.store), &Ctx::silent())
+        self.plugins.set_setting("echo", &self.vault, "panel", Some(answer.to_string().into())).unwrap();
+        self.plugins.render_panel("echo", "said", "USB", self.first_track(), Some(&self.vault), &Ctx::silent())
     }
 }
 
@@ -43,7 +43,7 @@ fn a_panel_shows_the_track_its_given() {
     assert_eq!(names, [("echo", "about"), ("echo", "said")]);
     let track = &common::library(&f.drive).tracks[0];
     let View::Kv { pairs, .. } =
-        f.plugins.render_panel("echo", "about", "USB", track.id, Some(&f.store), &Ctx::silent()).unwrap()
+        f.plugins.render_panel("echo", "about", "USB", track.id, Some(&f.vault), &Ctx::silent()).unwrap()
     else {
         panic!("its id and title")
     };
@@ -146,10 +146,10 @@ fn a_panel_stops_when_cancelled() {
         std::thread::sleep(Duration::from_millis(100));
         stop.cancel();
     });
-    f.plugins.set_setting("echo", &f.store, "panel", Some(json!({ "sleep": 10_000 }).to_string().into())).unwrap();
+    f.plugins.set_setting("echo", &f.vault, "panel", Some(json!({ "sleep": 10_000 }).to_string().into())).unwrap();
     let ctx = Ctx::new(&locallibrary::progress::NoProgress, cancel);
     let at = Instant::now();
-    let e = f.plugins.render_panel("echo", "said", "USB", f.first_track(), Some(&f.store), &ctx).unwrap_err();
+    let e = f.plugins.render_panel("echo", "said", "USB", f.first_track(), Some(&f.vault), &ctx).unwrap_err();
     assert!(matches!(e, Error::Cancelled), "{e}");
     assert!(at.elapsed() < Duration::from_secs(5));
     cancelling.join().unwrap();
@@ -232,12 +232,12 @@ fn prop_a_panel_is_rendered_only_of_what_there_is_case(tc: &TestCase, case: u8) 
     let f = Fixture::panelled(&["--partials"]);
     let text: String = tc.draw(gs::from_regex("[a-z]{1,8}").fullmatch(true));
     let answer = json!({ "view": { "kind": "text", "text": text } });
-    f.plugins.set_setting("echo", &f.store, "panel", Some(answer.to_string().into())).unwrap();
+    f.plugins.set_setting("echo", &f.vault, "panel", Some(answer.to_string().into())).unwrap();
     let track = f.first_track();
     let names: Vec<(&str, &str)> = f.plugins.panels().into_iter().map(|(p, panel)| (p, panel.name.as_str())).collect();
     assert_eq!(names, [("echo", "about"), ("echo", "said")]);
     let render =
-        |panel: &str, drive: &str| f.plugins.render_panel("echo", panel, drive, track, Some(&f.store), &Ctx::silent());
+        |panel: &str, drive: &str| f.plugins.render_panel("echo", panel, drive, track, Some(&f.vault), &Ctx::silent());
     match case {
         0 => assert_eq!(render("nope", "USB").unwrap_err().code(), "not_found"),
         1 => assert_eq!(render("said", "ELSEWHERE").unwrap_err().code(), "not_found"),

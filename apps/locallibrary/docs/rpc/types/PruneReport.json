@@ -1,10 +1,10 @@
 {
   "type": "object",
   "properties": {
-    "libraries": {
+    "exports": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/LibraryPrune"
+        "$ref": "#/$defs/ExportPrune"
       }
     },
     "removed_snapshots": {
@@ -34,7 +34,7 @@
     }
   },
   "required": [
-    "libraries",
+    "exports",
     "removed_snapshots",
     "removed_objects",
     "freed_bytes",

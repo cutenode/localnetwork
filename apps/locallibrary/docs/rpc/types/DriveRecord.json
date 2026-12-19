@@ -9,7 +9,7 @@
     "name": {
       "type": "string"
     },
-    "library_id": {
+    "export_id": {
       "type": [
         "string",
         "null"
@@ -78,7 +78,7 @@
   "required": [
     "id",
     "name",
-    "library_id",
+    "export_id",
     "last_mount",
     "last_seen",
     "last_fingerprint",

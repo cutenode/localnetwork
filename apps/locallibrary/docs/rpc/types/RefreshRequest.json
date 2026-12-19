@@ -20,7 +20,7 @@
     },
     "sync": {
       "type": "boolean",
-      "description": "Then copy the drive onto the other mounted drives of its library, when it's the newest.",
+      "description": "Then copy the drive onto the other mounted drives of its export, when it's the newest.",
       "default": false
     },
     "operations": {

@@ -8,7 +8,7 @@
 use std::path::Path;
 
 use jacquard_oauth::authstore::ClientAuthStore;
-use locallibrary::atmosphere::store::{ACCOUNT_FILE, AccountFile, LocalStore};
+use locallibrary::atmosphere::session_store::{ACCOUNT_FILE, AccountFile, LocalStore};
 use locallibrary::atmosphere::{Client, Storage};
 use serde_json::{Value, json};
 
@@ -49,17 +49,17 @@ pub fn session_json(
     })
 }
 
-/// Sign `session`'s account in on this computer, with the store at `root` (signing in makes the
-/// folder a store first), as jacquard does at the end of a sign-in.
+/// Sign `session`'s account in on this computer, with the vault at `root` (signing in makes the
+/// folder a vault first), as jacquard does at the end of a sign-in.
 pub fn sign_in_as(root: &Path, session: Value) {
-    locallibrary::Store::open_or_init(root).unwrap();
-    let store = LocalStore::new(root, Storage::File, Client::Loopback, "http://127.0.0.1:1/callback".into(), vec![]);
+    locallibrary::Vault::open_or_init(root).unwrap();
+    let vault = LocalStore::new(root, Storage::File, Client::Loopback, "http://127.0.0.1:1/callback".into(), vec![]);
     let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
-    rt.block_on(store.upsert_session(serde_json::from_value(session).unwrap())).unwrap();
+    rt.block_on(vault.upsert_session(serde_json::from_value(session).unwrap())).unwrap();
 }
 
 /// Sign [`DID`] (@dj.example.com) in at `pds` with `key` for its DPoP key, asking for `requested`
-/// and given `given`, with the store at `root`, in place of whoever was (signing in over an
+/// and given `given`, with the vault at `root`, in place of whoever was (signing in over an
 /// account kept in the keychain would remove its keychain entry). `info` replaces what the
 /// account's details say (when to sign in again, the client, where the session is kept).
 pub fn sign_in_dj(root: &Path, pds: &str, requested: &[&str], given: &[String], key: Value, info: Value) {

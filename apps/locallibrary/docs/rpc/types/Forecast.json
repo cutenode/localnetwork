@@ -1,14 +1,14 @@
 {
   "type": "object",
   "properties": {
-    "library": {
+    "export": {
       "type": "string"
     },
     "library_bytes": {
       "type": "integer",
       "format": "uint64",
       "minimum": 0,
-      "description": "Library size in the newest snapshot."
+      "description": "Export size in the newest snapshot."
     },
     "per_month": {
       "type": "integer",
@@ -34,7 +34,7 @@
     }
   },
   "required": [
-    "library",
+    "export",
     "library_bytes",
     "per_month",
     "snapshots",

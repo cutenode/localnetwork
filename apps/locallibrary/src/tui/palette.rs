@@ -9,7 +9,7 @@
 use std::cmp::Reverse;
 use std::path::PathBuf;
 
-use locallibrary::store::SnapshotInfo;
+use locallibrary::vault::SnapshotInfo;
 use ratatui::crossterm::event::{KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::Position;
 use ratatui::widgets::ListState;
@@ -80,7 +80,7 @@ pub enum Then {
     /// per item).
     Drive { drive: DriveKey, name: String, acts: Vec<Act> },
     /// Do one of a library's actions to its clones plugged in by then (one per item).
-    Library { id: Uuid, acts: Vec<Act> },
+    Export { id: Uuid, acts: Vec<Act> },
     /// Packing: what goes on the drive (one per item), onto `target` when it's known.
     PackWhat { source: PathBuf, target: Option<PathBuf>, choices: Vec<PackWhat> },
     /// Packing `what`: onto the drive picked (one per item).
@@ -101,8 +101,8 @@ pub enum Then {
     /// Take someone's keys, or a preset's: those of the actions marked.
     Keys(Box<super::keybinds::KeysImport>),
     /// Remember the player models marked (one item per [`locallibrary::api::player_models`]) for
-    /// the library `library`, called `name`.
-    Players { library: Uuid, name: String },
+    /// the export `export`, called `name`.
+    Players { export: Uuid, name: String },
     /// Tonight's drives: those at `roots` (one per item) marked go (see `tui::tonight`).
     Tonight { roots: Vec<PathBuf> },
 }
@@ -139,7 +139,7 @@ impl Picker {
     /// What each item does, for a list whose items are actions.
     fn acts(&self) -> &[Act] {
         match &self.then {
-            Then::Act(acts) | Then::Drive { acts, .. } | Then::Library { acts, .. } => acts,
+            Then::Act(acts) | Then::Drive { acts, .. } | Then::Export { acts, .. } => acts,
             _ => &[],
         }
     }
@@ -267,7 +267,7 @@ pub fn commands(view: View) -> Vec<(Act, Item)> {
 /// `scopes` apply. One with no key there says where it lives and the word it's known by.
 pub fn commands_in(view: View, scopes: &[Scope]) -> Vec<(Act, Item)> {
     let own: &[Scope] = match view {
-        View::Library => &[Scope::Tracks, Scope::Tree, Scope::Details, Scope::Library, Scope::Crate],
+        View::Library => &[Scope::Tracks, Scope::Tree, Scope::Details, Scope::Library, Scope::QueuePanel],
         View::Prepare => &[Scope::Prepare],
         View::Drives => &[Scope::Drives],
         View::Profile => &[Scope::Profile],
@@ -321,7 +321,7 @@ impl App {
         let in_menu = menu_key(&keymap::scopes(self)).map_or_else(String::new, |k| format!("in {k}"));
         let edits = target.iter().flat_map(super::edits::menu_items).filter_map(|m| {
             let named = !matches!(m.action, super::edits::Action::Plugin(..) | super::edits::Action::Fetch(_));
-            // Typed, "delete" is the playlist's, before the store's commands that delete.
+            // Typed, "delete" is the playlist's, before the vault's commands that delete.
             let words =
                 if m.action == super::edits::Action::Delete { "delete, delete playlist, delete folder" } else { "" };
             let item = Item { unavailable: m.unavailable, words: words.into(), ..Item::new(m.label, in_menu.clone()) };
@@ -406,12 +406,12 @@ impl App {
             need(!drive, no_drive).or(busy)
         };
         let silent = need(self.now.is_none(), "nothing's playing");
-        // A library's row in the Drives view has its own sync, check, eject and player models.
+        // An export's row in the Drives view has its own sync, check, eject and player models.
         let header = self.view == View::Drives && self.drive_header.is_some();
         match act {
             Act::SyncGroup | Act::SetPrep | Act::Eject | Act::Players if header => None,
             Act::Pull | Act::Check | Act::RestorePlaylist | Act::Replay | Act::SmartApply | Act::Run(_) if header => {
-                Some("select one of the library's drives".into())
+                Some("select one of the export's drives".into())
             }
             Act::Pull
             | Act::Check
@@ -434,11 +434,11 @@ impl App {
             | Act::Tag
             | Act::Mark
             | Act::MarkAll
-            | Act::CrateAdd
+            | Act::QueueAdd
             | Act::ExportList
             | Act::Details => library,
             Act::SortReverse => library.or(need(self.sort.is_none(), "sort the list first (click a column)")),
-            Act::CrateSave | Act::CrateClear => need(self.crate_list.is_empty(), "the crate is empty"),
+            Act::QueueSave | Act::QueueClear => need(self.queue_picks.is_empty(), "the queue is empty"),
             Act::Stop
             | Act::Seek(_)
             | Act::Next
@@ -558,7 +558,7 @@ impl App {
                 Some(root) => self.drive_act(acts[i], root),
                 None => self.toast(format!("{name} isn't plugged in any more"), super::app::Level::Info),
             },
-            Then::Library { id, acts } => self.library_act(acts[i], id),
+            Then::Export { id, acts } => self.export_act(acts[i], id),
             Then::PackWhat { source, target, mut choices } => self.pack_what(source, target, choices.swap_remove(i)),
             Then::PackOnto { source, what, mut roots } => self.pack_onto(source, roots.swap_remove(i), what),
             Then::PackPlaylists { source, target, mut paths } => {
@@ -581,7 +581,7 @@ impl App {
             }
             // `preview_keys` makes it with every row marked.
             Then::Keys(import) => self.take_keys(*import, p.marks.unwrap_or_default()),
-            Then::Players { library, name } => self.remember_players(library, name, &p.marks.unwrap_or_default()),
+            Then::Players { export, name } => self.remember_players(export, name, &p.marks.unwrap_or_default()),
             Then::Tonight { roots } => self.tonight_picked(roots, &p.marks.unwrap_or_default()),
         }
     }

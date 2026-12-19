@@ -138,15 +138,15 @@ fn a_note_directory_sync_error_prevents_the_first_copy() {
     let d = Device::open(&root).unwrap();
     std::fs::create_dir(d.state_dir()).unwrap();
     std::fs::create_dir(root.join("Contents")).unwrap();
-    let mut planned = crate::library_write::Planned::default();
-    planned.copies.push(crate::library_write::FileCopy { path: "Contents/a.mp3".into(), size: 5 });
-    planned.sources.insert("Contents/a.mp3".into(), crate::library_write::Source::file(src, 5, TIME));
+    let mut planned = crate::export_write::Planned::default();
+    planned.copies.push(crate::export_write::FileCopy { path: "Contents/a.mp3".into(), size: 5 });
+    planned.sources.insert("Contents/a.mp3".into(), crate::export_write::Source::file(src, 5, TIME));
     let blocked = d.state_dir();
     let permissions = std::fs::metadata(&blocked).unwrap().permissions();
     // Write and traversal still work, but opening the directory to sync it does not.
     std::fs::set_permissions(&blocked, std::fs::Permissions::from_mode(0o300)).unwrap();
     let denied = std::fs::File::open(&blocked).is_err();
-    let result = crate::library_write::copy(&d, &planned, &Ctx::silent());
+    let result = crate::export_write::copy(&d, &planned, &Ctx::silent());
     std::fs::set_permissions(&blocked, permissions).unwrap();
     if denied {
         assert!(matches!(result, Err(crate::Error::Io { path, source })
@@ -167,9 +167,9 @@ fn nothing_is_left_noted_after_a_copy() {
     std::fs::create_dir_all(&root).unwrap();
     std::fs::write(&src, b"abcd").unwrap();
     let target = Device::open(&root).unwrap();
-    let mut planned = crate::library_write::Planned::default();
-    planned.copies.push(crate::library_write::FileCopy { path: "Contents/a.mp3".into(), size: 4 });
-    planned.sources.insert("Contents/a.mp3".into(), crate::library_write::Source::file(src, 4, TIME));
-    crate::library_write::copy(&target, &planned, &Ctx::silent()).unwrap();
+    let mut planned = crate::export_write::Planned::default();
+    planned.copies.push(crate::export_write::FileCopy { path: "Contents/a.mp3".into(), size: 4 });
+    planned.sources.insert("Contents/a.mp3".into(), crate::export_write::Source::file(src, 4, TIME));
+    crate::export_write::copy(&target, &planned, &Ctx::silent()).unwrap();
     assert!(!file(&target).exists());
 }

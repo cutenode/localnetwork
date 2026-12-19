@@ -1,0 +1,12 @@
+{
+  "name": "plugins.vault.verify",
+  "kind": "read",
+  "long_running": true,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/VerifyFrom"
+  },
+  "result": {
+    "$ref": "#/$defs/ScrubReport"
+  }
+}

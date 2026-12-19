@@ -30,7 +30,7 @@
     {
       "type": "string",
       "const": "pack",
-      "description": "A subset of another drive's library written to this one (see [`crate::pack`])."
+      "description": "A subset of another drive's export written to this one (see [`crate::pack`])."
     },
     {
       "type": "string",

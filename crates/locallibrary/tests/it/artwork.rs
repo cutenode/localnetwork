@@ -71,7 +71,7 @@ fn auto_artwork_from_folder_images() {
     assert_eq!(artwork::missing(&d, &d.library().unwrap()).len(), 8);
 }
 
-/// Regression: `art set` made its backup and interrupted marker and wrote the new images before
+/// Regression: `art set` made its undo copy and interrupted marker and wrote the new images before
 /// editing the databases in memory, so one that failed there (here export.pdb has no artwork
 /// table, so its editor can't add a row) left them behind. Now the drive is left as it was.
 #[test]
@@ -109,7 +109,7 @@ fn embed_into_audio_file_and_read_back() {
 #[test]
 fn embedded_art_can_be_taken_back_out() {
     let dir = tempfile::tempdir().unwrap();
-    let store = locallibrary::Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = locallibrary::Vault::open_or_init(dir.path().join("vault")).unwrap();
     let image = dir.path().join("cover.png");
     std::fs::write(&image, png(400, 400, 9)).unwrap();
     let (a, b) = (dir.path().join("a.wav"), dir.path().join("b.wav"));
@@ -119,29 +119,29 @@ fn embedded_art_can_be_taken_back_out() {
     let req = locallibrary::api::EmbedArtwork { files: vec![a.clone(), b.clone()], image };
     let plan = locallibrary::api::artwork_embed_plan(&req).unwrap();
     assert_eq!(plan.files.len(), 2);
-    assert!(plan.destructive && plan.backup_bytes > 0);
-    let report = plan.apply(Some(&store), &Ctx::silent()).unwrap();
+    assert!(plan.destructive && plan.undo_copy_bytes > 0);
+    let report = plan.apply(Some(&vault), &Ctx::silent()).unwrap();
     assert_eq!(report.embedded.len(), 2);
     assert!(artwork::read_embedded(&a).unwrap().is_some());
 
     // b changes again afterwards: it's left as it is, a goes back to what it was.
     std::fs::write(&b, [wav(), vec![0; 64]].concat()).unwrap();
-    let undo = locallibrary::api::UnembedRequest { backup: report.backup.clone() };
-    let plan = locallibrary::api::artwork_unembed_plan(&store, &undo).unwrap();
+    let undo = locallibrary::api::UnembedRequest { undo_copy: report.undo_copy.clone() };
+    let plan = locallibrary::api::artwork_unembed_plan(&vault, &undo).unwrap();
     assert_eq!((plan.restored.len(), plan.skipped.len()), (1, 1));
-    let r = plan.apply(Some(&store), &Ctx::silent()).unwrap();
+    let r = plan.apply(Some(&vault), &Ctx::silent()).unwrap();
     assert_eq!(r.restored, std::slice::from_ref(&a));
     assert_eq!(std::fs::read(&a).unwrap(), wav());
     assert!(artwork::read_embedded(&a).unwrap().is_none());
 }
 
-/// Regression: `store info` left out the copies `art embed` keeps, whole audio files that can
+/// Regression: `vault info` left out the copies `art embed` keeps, whole audio files that can
 /// add up.
 #[test]
-fn store_info_counts_the_embeds_kept() {
+fn vault_info_counts_the_embeds_kept() {
     let dir = tempfile::tempdir().unwrap();
-    let store = locallibrary::Store::open_or_init(dir.path().join("store")).unwrap();
-    assert_eq!(locallibrary::api::store_info(&store).unwrap().embed_backup_bytes, 0);
+    let vault = locallibrary::Vault::open_or_init(dir.path().join("vault")).unwrap();
+    assert_eq!(locallibrary::api::vault_info(&vault).unwrap().embed_undo_copy_bytes, 0);
     let image = dir.path().join("cover.png");
     std::fs::write(&image, png(400, 400, 9)).unwrap();
     let (a, b) = (dir.path().join("a.wav"), dir.path().join("b.wav"));
@@ -149,8 +149,8 @@ fn store_info_counts_the_embeds_kept() {
         std::fs::write(f, wav()).unwrap();
     }
     let req = locallibrary::api::EmbedArtwork { files: vec![a, b], image };
-    locallibrary::api::artwork_embed_plan(&req).unwrap().apply(Some(&store), &Ctx::silent()).unwrap();
-    let kept = locallibrary::api::store_info(&store).unwrap().embed_backup_bytes;
+    locallibrary::api::artwork_embed_plan(&req).unwrap().apply(Some(&vault), &Ctx::silent()).unwrap();
+    let kept = locallibrary::api::vault_info(&vault).unwrap().embed_undo_copy_bytes;
     assert!(kept >= 2 * wav().len() as u64, "{kept}");
 }
 
@@ -167,7 +167,7 @@ fn an_embed_stopped_part_way_can_be_taken_back() {
         }
     }
     let dir = tempfile::tempdir().unwrap();
-    let store = locallibrary::Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = locallibrary::Vault::open_or_init(dir.path().join("vault")).unwrap();
     let image = dir.path().join("cover.png");
     std::fs::write(&image, png(400, 400, 9)).unwrap();
     let (a, b) = (dir.path().join("a.wav"), dir.path().join("b.wav"));
@@ -177,13 +177,13 @@ fn an_embed_stopped_part_way_can_be_taken_back() {
     let req = locallibrary::api::EmbedArtwork { files: vec![a.clone(), b.clone()], image };
     let plan = locallibrary::api::artwork_embed_plan(&req).unwrap();
     let stop = StopAfterFirst(locallibrary::CancelToken::new());
-    let err = plan.apply(Some(&store), &Ctx::new(&stop, stop.0.clone())).unwrap_err();
+    let err = plan.apply(Some(&vault), &Ctx::new(&stop, stop.0.clone())).unwrap_err();
     assert!(matches!(err, locallibrary::Error::Cancelled), "{err}");
     assert!(artwork::read_embedded(&a).unwrap().is_some());
     assert_eq!(std::fs::read(&b).unwrap(), wav(), "stopped before b");
-    let undo = locallibrary::api::UnembedRequest { backup: None };
+    let undo = locallibrary::api::UnembedRequest { undo_copy: None };
     let r =
-        locallibrary::api::artwork_unembed_plan(&store, &undo).unwrap().apply(Some(&store), &Ctx::silent()).unwrap();
+        locallibrary::api::artwork_unembed_plan(&vault, &undo).unwrap().apply(Some(&vault), &Ctx::silent()).unwrap();
     assert_eq!(r.restored, std::slice::from_ref(&a));
     assert_eq!(std::fs::read(&a).unwrap(), wav());
 }

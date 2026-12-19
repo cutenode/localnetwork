@@ -7,13 +7,13 @@
     },
     {
       "type": "string",
-      "const": "library",
-      "description": "Remembered for the drive's library."
+      "const": "export",
+      "description": "Remembered for the drive's export."
     },
     {
       "type": "string",
       "const": "default",
-      "description": "Remembered for every library."
+      "description": "Remembered for every export."
     },
     {
       "type": "string",

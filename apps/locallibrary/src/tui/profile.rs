@@ -1,6 +1,6 @@
 //! The localnetwork view: the sections of the DJ profile that can be published (what the
 //! collection and the sets say), and which of them the document holds. Choices (sections, hidden
-//! artists, rounding) are saved to the store as they're made, and the document follows at once;
+//! artists, rounding) are saved to the vault as they're made, and the document follows at once;
 //! only a refresh (`f5`) reads the drives again.
 
 use std::path::PathBuf;
@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
 
-use locallibrary::Store;
+use locallibrary::Vault;
 use locallibrary::api::{self, ProfileRequest, ProfileView};
 use locallibrary::profile::{Basis, Precision, PrefsUpdate, ProfileReport, RankedSection, Section};
 use locallibrary::progress::{CancelToken, Ctx, Event};
@@ -55,7 +55,7 @@ pub struct ProfileTab {
     /// Analysis files read so far, and how many there are.
     progress: Arc<[AtomicU64; 2]>,
     generation: u64,
-    /// Read only this drive (and the store's archive of it), not every drive and the store. The
+    /// Read only this drive (and the vault's archive of it), not every drive and the vault. The
     /// player never sets it; tests do, so they don't read the drives of the machine running them.
     pub only_drive: Option<PathBuf>,
     pub pane: Pane,
@@ -203,7 +203,7 @@ pub fn collection_changed(app: &App) -> bool {
 
 /// Rebuild the profile in the background (a running build is cancelled).
 pub fn refresh(app: &mut App) {
-    let root = app.store_root.clone();
+    let root = app.vault_root.clone();
     // Taken before the build: a save while it reads shows as a change, and is read next time.
     let seen = collection(app).map(super::app::CollectionStamp::of);
     let t = &mut app.profile;
@@ -237,8 +237,8 @@ pub fn refresh(app: &mut App) {
             _ => {}
         };
         let ctx = Ctx::new(&counter, cancel);
-        let store = Store::open(&root).ok();
-        let r = api::profile(store.as_ref(), &req, &ctx).map_err(|e| e.to_string());
+        let vault = Vault::open(&root).ok();
+        let r = api::profile(vault.as_ref(), &req, &ctx).map_err(|e| e.to_string());
         Msg::Profile(generation, Box::new(r))
     };
     super::app::worker(tx, job, move |e| Msg::Profile(generation, Box::new(Err(e))));
@@ -246,7 +246,7 @@ pub fn refresh(app: &mut App) {
 
 /// Save a change to the preferences and redo the document.
 fn change(app: &mut App, update: PrefsUpdate, done: String) {
-    let r = Store::open_or_init(&app.store_root)
+    let r = Vault::open_or_init(&app.vault_root)
         .and_then(|s| api::profile_prefs_update(&s, &update))
         .map_err(|e| e.to_string());
     match r {
@@ -278,7 +278,7 @@ pub fn collab(app: &mut App, credit: &str, together: bool) {
     };
     change(app, update, done);
     if let Some(l) = app.loaded.as_mut() {
-        l.collabs = crate::tui::browse::Collabs::load(&app.store_root);
+        l.collabs = crate::tui::browse::Collabs::load(&app.vault_root);
     }
     app.regroup(crate::tui::browse::Category::Artist);
 }
@@ -288,9 +288,9 @@ fn export(app: &mut App) {
         app.toast("nothing to export yet", Level::Info);
         return;
     };
-    // Into the store, made here if there's none yet: a file there first would stop that.
-    let path = app.store_root.join("profile-document.json");
-    let r = Store::open_or_init(&app.store_root)
+    // Into the vault, made here if there's none yet: a file there first would stop that.
+    let path = app.vault_root.join("profile-document.json");
+    let r = Vault::open_or_init(&app.vault_root)
         .and_then(|_| locallibrary::fsutil::write_json_atomic(&path, &v.document))
         .map_err(|e| e.to_string());
     match r {

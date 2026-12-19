@@ -216,7 +216,7 @@ fn open_objects(s: &Value, at: String, out: &mut Vec<String>) {
 /// Every method's params refuse keys they don't have, at every depth: each object a request is
 /// made of is closed in the contract (`additionalProperties: false`), as serde reads it
 /// (`#[serde(deny_unknown_fields)]`), so a misspelled or newer option is refused, not dropped, the
-/// parts also read from a drive, the store or a plugin included.
+/// parts also read from a drive, the vault or a plugin included.
 #[test]
 fn every_request_refuses_keys_it_doesnt_have() {
     let c = contract();

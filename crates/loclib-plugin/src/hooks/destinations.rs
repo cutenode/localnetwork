@@ -1,6 +1,6 @@
-//! Feature `destinations`: where a plugin keeps things for the user somewhere else. A store
-//! destination keeps copies of locallibrary's store: its stored files by hash (BLAKE3, in hex),
-//! and its records by name (`libraries.json`, `snapshots/<id>.json`...), each given as a file and
+//! Feature `destinations`: where a plugin keeps things for the user somewhere else. A vault
+//! destination keeps copies of locallibrary's vault: its stored files by hash (BLAKE3, in hex),
+//! and its records by name (`exports.json`, `snapshots/<id>.json`...), each given as a file and
 //! fetched into the request's scratch folder; the host decides what goes there, in what order,
 //! and checks everything it fetches back. A set destination publishes a set's recording with its
 //! tracklist, saying where it can be heard (and, when it keeps the recording as an Atmosphere
@@ -35,7 +35,7 @@ pub(crate) const FEATURE: Feature = Feature {
     contributed: |m| !m.contributes.destinations.is_empty(),
 };
 
-/// `contributes.destinations`: somewhere the user copies their store to (`store`), or
+/// `contributes.destinations`: somewhere the user copies their vault to (`vault`), or
 /// publishes sets at (`set`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Destination {
@@ -44,7 +44,7 @@ pub struct Destination {
     pub name: String,
     /// What hosts show it as.
     pub title: String,
-    /// What it keeps: `store` or `set`.
+    /// What it keeps: `vault` or `set`.
     pub kind: DestinationKind,
 }
 
@@ -52,17 +52,17 @@ pub struct Destination {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum DestinationKind {
-    /// Copies of the store: `blobs/*` and `manifest/*`.
-    Store,
+    /// Copies of the vault: `blobs/*` and `manifest/*`.
+    Vault,
     /// Sets, published: `set/publish`.
     Set,
 }
 
 impl DestinationKind {
-    /// As a manifest names it (`store`).
+    /// As a manifest names it (`vault`).
     pub fn name(self) -> &'static str {
         match self {
-            DestinationKind::Store => "store",
+            DestinationKind::Vault => "vault",
             DestinationKind::Set => "set",
         }
     }
@@ -80,7 +80,7 @@ fn of_kind(c: &Contributions, name: &str, kind: DestinationKind) -> Result<(), R
 /// `blobs/has`: which of these stored files the destination doesn't have.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct HasBlobs {
-    /// One of the manifest's store destinations.
+    /// One of the manifest's vault destinations.
     pub destination: String,
     /// BLAKE3 hashes, in hex: a thousand at most.
     pub hashes: Vec<String>,
@@ -100,7 +100,7 @@ pub struct Missing {
 /// content's BLAKE3 hash is `hash`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PutBlob {
-    /// One of the manifest's store destinations.
+    /// One of the manifest's vault destinations.
     pub destination: String,
     /// The file's BLAKE3 hash, in hex.
     pub hash: String,
@@ -119,7 +119,7 @@ pub struct Kept {}
 /// hashes it and refuses one that isn't what was asked for.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct GetBlob {
-    /// One of the manifest's store destinations.
+    /// One of the manifest's vault destinations.
     pub destination: String,
     /// The BLAKE3 hash, in hex, of the file wanted.
     pub hash: String,
@@ -136,13 +136,13 @@ pub struct Got {
     pub blob: Blob,
 }
 
-/// `manifest/put`: keep a record of the store's by name (`libraries.json`, `snapshots/<id>.json`),
+/// `manifest/put`: keep a record of the vault's by name (`exports.json`, `snapshots/<id>.json`),
 /// replacing the one of that name. Its content is a file in the request's scratch folder.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PutManifest {
-    /// One of the manifest's store destinations.
+    /// One of the manifest's vault destinations.
     pub destination: String,
-    /// The record's name (`libraries.json`, `snapshots/<id>.json`).
+    /// The record's name (`exports.json`, `snapshots/<id>.json`).
     pub name: String,
     /// Its content, a file in the request's scratch folder.
     pub blob: Blob,
@@ -154,9 +154,9 @@ pub struct PutManifest {
 /// `manifest/get`: the record of that name, written to the request's scratch folder.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct GetManifest {
-    /// One of the manifest's store destinations.
+    /// One of the manifest's vault destinations.
     pub destination: String,
-    /// The record's name (`libraries.json`, `snapshots/<id>.json`).
+    /// The record's name (`exports.json`, `snapshots/<id>.json`).
     pub name: String,
     /// The plugin's settings, and the request's scratch folder.
     #[serde(default)]
@@ -271,53 +271,53 @@ pub struct StrongRef {
     pub cid: String,
 }
 
-/// For a store destination.
+/// For a vault destination.
 impl Hook for HasBlobs {
     const METHOD: &'static str = BLOBS_HAS;
     type Answer = Missing;
 
     fn declared(&self, c: &Contributions) -> Result<(), RpcError> {
-        of_kind(c, &self.destination, DestinationKind::Store)
+        of_kind(c, &self.destination, DestinationKind::Vault)
     }
 }
 
-/// For a store destination.
+/// For a vault destination.
 impl Hook for PutBlob {
     const METHOD: &'static str = BLOBS_PUT;
     type Answer = Kept;
 
     fn declared(&self, c: &Contributions) -> Result<(), RpcError> {
-        of_kind(c, &self.destination, DestinationKind::Store)
+        of_kind(c, &self.destination, DestinationKind::Vault)
     }
 }
 
-/// For a store destination.
+/// For a vault destination.
 impl Hook for GetBlob {
     const METHOD: &'static str = BLOBS_GET;
     type Answer = Got;
 
     fn declared(&self, c: &Contributions) -> Result<(), RpcError> {
-        of_kind(c, &self.destination, DestinationKind::Store)
+        of_kind(c, &self.destination, DestinationKind::Vault)
     }
 }
 
-/// For a store destination.
+/// For a vault destination.
 impl Hook for PutManifest {
     const METHOD: &'static str = MANIFEST_PUT;
     type Answer = Kept;
 
     fn declared(&self, c: &Contributions) -> Result<(), RpcError> {
-        of_kind(c, &self.destination, DestinationKind::Store)
+        of_kind(c, &self.destination, DestinationKind::Vault)
     }
 }
 
-/// For a store destination.
+/// For a vault destination.
 impl Hook for GetManifest {
     const METHOD: &'static str = MANIFEST_GET;
     type Answer = GotManifest;
 
     fn declared(&self, c: &Contributions) -> Result<(), RpcError> {
-        of_kind(c, &self.destination, DestinationKind::Store)
+        of_kind(c, &self.destination, DestinationKind::Vault)
     }
 }
 

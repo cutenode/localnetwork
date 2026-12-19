@@ -71,7 +71,7 @@ default = ["account", "tui", "playback", "peers"]
 # HTTP client, TLS, the async runtime and the keychain are plugins' too, and `peers` and `tui` each
 # bring more of the dependencies than this does.
 account = ["locallibrary-core/account"]
-# `store serve` and `store fetch`: copying snapshots between computers over the network.
+# `vault serve` and `vault fetch`: copying snapshots between computers over the network.
 peers = ["locallibrary-core/peers"]
 # The interactive player (`locallibrary tui`, and `locallibrary` on its own in a terminal).
 tui = ["dep:ratatui", "dep:rodio", "dep:loclib-waveform", "dep:crossterm", "dep:terminal-colorsaurus", "dep:terminal-trx", "dep:ratatui-image", "dep:image", "dep:tachyonfx", "dep:loclib-aup"]

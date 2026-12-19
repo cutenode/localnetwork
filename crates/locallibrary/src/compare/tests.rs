@@ -29,7 +29,7 @@ fn side(label: &str, fp: u8, lineage: &[u8], library: Library) -> Side {
     Side {
         label: label.into(),
         id: None,
-        library_id: None,
+        export_id: None,
         fingerprint: Some(Hash::of(&[fp])),
         aliases: Vec::new(),
         lineage: lineage
@@ -167,7 +167,7 @@ fn prop_comparing_the_other_way_round_swaps_the_answer(tc: hegel::TestCase) {
             .map(|d| Utc::now() - chrono::Duration::days(d));
         s.pending = tc.draw(gs::weighted_booleans(0.15));
         s.mid_copy = s.pending && tc.draw(gs::booleans());
-        s.library_id = tc.draw(gs::optional(gs::integers::<u128>().max_value(1))).map(Uuid::from_u128);
+        s.export_id = tc.draw(gs::optional(gs::integers::<u128>().max_value(1))).map(Uuid::from_u128);
         s
     };
     let a = draw_side(&tc, "A");
@@ -251,7 +251,7 @@ fn prop_packed_drives_and_newer_sides_with_fewer_tracks_are_not_copied_over(tc: 
     }
 }
 
-/// Two libraries no lineage links that share under half the smaller one's tracks are unrelated:
+/// Two exports no lineage links that share under half the smaller one's tracks are unrelated:
 /// for certain when they share under a fifth, otherwise less so. The overlap is the share of
 /// the smaller library's tracks the other has too.
 #[hegel::test(test_cases = 200)]
@@ -282,11 +282,11 @@ fn prop_libraries_sharing_little_are_unrelated_as_surely_as_they_share_little(tc
 fn prop_a_snapshot_database_listed_without_a_hash_cant_be_compared_from(tc: hegel::TestCase) {
     use hegel::generators as gs;
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
     let key = tc.draw(gs::sampled_from(vec![paths::EXPORT_PDB, paths::LIBRARY_PLUS_DB]));
     let snapshot = Snapshot {
         id: Hash::of(b"snapshot"),
-        library_id: Uuid::from_u128(1),
+        export_id: Uuid::from_u128(1),
         parents: Vec::new(),
         created: Utc::now(),
         message: None,
@@ -302,6 +302,6 @@ fn prop_a_snapshot_database_listed_without_a_hash_cant_be_compared_from(tc: hege
             hash: None,
         }],
     };
-    let err = Side::from_snapshot(&store, &snapshot, "stored").unwrap_err();
+    let err = Side::from_snapshot(&vault, &snapshot, "stored").unwrap_err();
     assert_eq!(err.to_string(), Error::invalid(format!("{key} has no hash")).to_string());
 }

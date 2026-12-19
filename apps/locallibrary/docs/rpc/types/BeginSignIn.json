@@ -27,7 +27,7 @@
         "string",
         "null"
       ],
-      "description": "An account the store keeps, or one signed out that plugins had access to, by subject, to\nsign in to again (asking for more scopes, say).",
+      "description": "An account the vault keeps, or one signed out that plugins had access to, by subject, to\nsign in to again (asking for more scopes, say).",
       "default": null
     },
     "scopes": {

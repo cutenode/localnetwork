@@ -20,7 +20,7 @@
     },
     "drive": {
       "type": "string",
-      "description": "The library or drive whose tracks to write to."
+      "description": "The export or drive whose tracks to write to."
     },
     "parts": {
       "type": "array",

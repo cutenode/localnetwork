@@ -131,7 +131,7 @@
             "artwork:read",
             "drive:info",
             "health:read",
-            "store:read",
+            "vault:read",
             "settings:read",
             "plays:read",
             "sets:read",
@@ -239,7 +239,7 @@
           "default": []
         },
         "destinations": {
-          "description": "Where it keeps things for the user somewhere else: copies of the store (`store`), or sets\nit publishes (`set`).",
+          "description": "Where it keeps things for the user somewhere else: copies of the vault (`vault`), or sets\nit publishes (`set`).",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Destination"
@@ -287,7 +287,7 @@
           "default": []
         },
         "exporters": {
-          "description": "The formats of other programs it writes a drive's library, a set or a mix in, on this\ncomputer (`export/write`).",
+          "description": "The formats of other programs it writes a drive's export, a set or a mix in, on this\ncomputer (`export/write`).",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Exporter"
@@ -327,7 +327,7 @@
           "default": []
         },
         "sources": {
-          "description": "The libraries it reads from somewhere on this computer (`library/read`), which the host\nbuilds a drive from.",
+          "description": "The exports it reads from somewhere on this computer (`library/read`), which the host\nbuilds a drive from.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/LibrarySource"
@@ -710,7 +710,7 @@
       ]
     },
     "Destination": {
-      "description": "`contributes.destinations`: somewhere the user copies their store to (`store`), or\npublishes sets at (`set`).",
+      "description": "`contributes.destinations`: somewhere the user copies their vault to (`vault`), or\npublishes sets at (`set`).",
       "type": "object",
       "properties": {
         "name": {
@@ -722,7 +722,7 @@
           "type": "string"
         },
         "kind": {
-          "description": "What it keeps: `store` or `set`.",
+          "description": "What it keeps: `vault` or `set`.",
           "$ref": "#/$defs/DestinationKind"
         }
       },
@@ -736,9 +736,9 @@
       "description": "What a destination keeps.",
       "oneOf": [
         {
-          "description": "Copies of the store: `blobs/*` and `manifest/*`.",
+          "description": "Copies of the vault: `blobs/*` and `manifest/*`.",
           "type": "string",
-          "const": "store"
+          "const": "vault"
         },
         {
           "description": "Sets, published: `set/publish`.",
@@ -782,12 +782,12 @@
           "const": "drive.changed"
         },
         {
-          "description": "A drive was saved into the store as a new snapshot (`payload.history_lists`: the\nhistory lists the store lacked).",
+          "description": "A drive was saved into the vault as a new snapshot (`payload.history_lists`: the\nhistory lists the vault lacked).",
           "type": "string",
           "const": "drive.pulled"
         },
         {
-          "description": "A drive back from a set was saved beside its library's newest snapshot.",
+          "description": "A drive back from a set was saved beside its export's newest snapshot.",
           "type": "string",
           "const": "set.returned"
         },
@@ -1124,7 +1124,7 @@
           "description": "A JSON Schema for its options (an object)."
         },
         "source": {
-          "description": "What it writes out [default: a drive's library]: one source (`\"set\"`), or a list of them\n(`[\"drive\", \"set\", \"mix\"]`) for an exporter that writes each out the same way.",
+          "description": "What it writes out [default: a drive's export]: one source (`\"set\"`), or a list of them\n(`[\"drive\", \"set\", \"mix\"]`) for an exporter that writes each out the same way.",
           "$ref": "#/$defs/ExportSources"
         }
       },
@@ -1153,7 +1153,7 @@
       "description": "What an exporter writes out.",
       "oneOf": [
         {
-          "description": "A drive's library.",
+          "description": "A drive's export.",
           "type": "string",
           "const": "drive"
         },

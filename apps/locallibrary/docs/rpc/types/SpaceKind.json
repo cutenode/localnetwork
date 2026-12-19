@@ -22,8 +22,8 @@
     },
     {
       "type": "string",
-      "const": "locallibrary_backups",
-      "description": "`.locallibrary/backups`: undo copies taken before merges, cleans and edits."
+      "const": "locallibrary_undo_copies",
+      "description": "`.locallibrary/undo-copies`: undo copies taken before merges, cleans and edits."
     },
     {
       "type": "string",
@@ -48,7 +48,7 @@
     {
       "type": "string",
       "const": "loose_audio",
-      "description": "Audio files outside the library."
+      "description": "Audio files outside the export."
     }
   ]
 }

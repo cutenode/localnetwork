@@ -211,7 +211,7 @@ fn prop_a_recorded_mix_prints_the_tracklist_its_json_has(tc: TestCase) {
     }
 }
 
-/// `--open` opens each report page written (in the store's reports folder unless `--html` says
+/// `--open` opens each report page written (in the vault's reports folder unless `--html` says
 /// where) with the system's opener; when the opener fails, the run still succeeds and says which
 /// page it couldn't open.
 #[cfg(unix)]
@@ -252,7 +252,7 @@ fn prop_reports_are_opened_where_they_are_written(tc: TestCase) {
     assert_eq!(out.status.code(), Some(0), "{stdout}\n{stderr}");
     let opened: Vec<String> = std::fs::read_to_string(&opened).unwrap().lines().map(String::from).collect();
     assert_eq!(opened.len(), recordings.len(), "{opened:?}");
-    let folder = if html { pages.clone() } else { fx.store.join("reports") };
+    let folder = if html { pages.clone() } else { fx.vault.join("reports") };
     for page in &opened {
         let page = std::path::Path::new(page);
         assert!(page.extension().is_some_and(|e| e == "html") && page.is_file(), "{page:?}");
@@ -299,7 +299,7 @@ fn prop_only_recordings_mix_can_read_are_taken(tc: TestCase) {
     }
 }
 
-/// `store index-limit` keeps the last limit set (or none, back at the default), says so in text
+/// `vault index-limit` keeps the last limit set (or none, back at the default), says so in text
 /// as its `--json` does, as it's set and when it's shown, and `settings export` carries what's
 /// set.
 #[hegel::test(test_cases = 10)]
@@ -311,21 +311,21 @@ fn prop_the_index_limit_set_is_the_one_shown_and_exported(tc: TestCase) {
         let arg = limit.map_or("default".to_string(), |mib| mib.to_string());
         set = limit;
         if tc.draw(gs::booleans()) {
-            let r = fx.json(&["store", "index-limit", &arg]);
+            let r = fx.json(&["vault", "index-limit", &arg]);
             assert_eq!(r["outcome"], "applied", "{r}");
             continue;
         }
-        let said = fx.ok(&["store", "index-limit", &arg]);
+        let said = fx.ok(&["vault", "index-limit", &arg]);
         match set.unwrap_or(512) {
             0 => assert!(said.contains("fingerprint indexes aren't kept"), "{said}"),
             mib => assert!(said.contains(&format!("kept up to {mib} MiB a drive")), "{said}"),
         }
         assert_eq!(said.contains("(the default)"), set.is_none(), "{said}");
     }
-    let shown = fx.json(&["store", "index-limit"]);
+    let shown = fx.json(&["vault", "index-limit"]);
     let mib = set.unwrap_or(512);
     assert_eq!((shown["index_limit_mib"].as_u64(), shown["default"].as_bool()), (Some(mib), Some(set.is_none())));
-    let said = fx.ok(&["store", "index-limit"]);
+    let said = fx.ok(&["vault", "index-limit"]);
     match mib {
         0 => assert_eq!(said.trim(), "fingerprint indexes aren't kept"),
         _ => assert!(said.contains(&format!("up to {mib} MiB a drive")), "{said}"),

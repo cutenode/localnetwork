@@ -30,7 +30,7 @@
         "type": "string",
         "format": "uuid"
       },
-      "description": "The libraries it's limited to, by a library's id or one of its drives' (any clone of that\ndrive's library takes it, as clones are kept identical); every drive when empty."
+      "description": "The exports it's limited to, by an export's id or one of its drives' (any clone of that\ndrive's export takes it, as clones are kept identical); every drive when empty."
     }
   },
   "required": [

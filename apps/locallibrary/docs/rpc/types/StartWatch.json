@@ -4,7 +4,7 @@
   "properties": {
     "pull": {
       "type": "boolean",
-      "description": "Pull drives that hold changes the store lacks.",
+      "description": "Pull drives that hold changes the vault lacks.",
       "default": false
     },
     "sync_group": {

@@ -1,4 +1,4 @@
-//! A drive's library as the player holds it, and what's read for a track on it.
+//! A drive's export as the player holds it, and what's read for a track on it.
 
 use rustc_hash::FxHashMap;
 use std::path::{Path, PathBuf};
@@ -13,7 +13,7 @@ use locallibrary::fields::{FieldValue, OverlayStore, Role, TrackValues, roles};
 use locallibrary::query::SortField;
 use locallibrary::sets::Set;
 use locallibrary::settings::{self, DriveSettings, SettingValue, SettingsFile, SettingsLocation};
-use locallibrary::{Device, Library, Store, Track, artwork, paths};
+use locallibrary::{Device, Library, Track, Vault, artwork, paths};
 use loclib_waveform::{Art, band_gain};
 
 use crate::tui::browse::{self, Category, Group, Node, NodeId, Problems, SavedNode};
@@ -49,7 +49,7 @@ pub enum Fields {
     Failed(String),
 }
 
-/// The fields the library's key and BPM are read from when a track has none: the analyzer's
+/// The fields the export's key and BPM are read from when a track has none: the analyzer's
 /// chosen for each role (`sound.key`), as its values in [`TrackValues`] name them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AnalyzedRoles {
@@ -58,13 +58,13 @@ pub struct AnalyzedRoles {
 }
 
 impl AnalyzedRoles {
-    /// As the settings in `store` choose them.
-    pub fn chosen(store: Option<&Store>) -> AnalyzedRoles {
-        let named = |role| roles::chosen(store, role).map(|f| format!("{}.{}", f.analyzer.plugin, f.field));
+    /// As the settings in `vault` choose them.
+    pub fn chosen(vault: Option<&Vault>) -> AnalyzedRoles {
+        let named = |role| roles::chosen(vault, role).map(|f| format!("{}.{}", f.analyzer.plugin, f.field));
         AnalyzedRoles { key: named(Role::Key), bpm: named(Role::Bpm) }
     }
 
-    /// Whether an analyzer of the plugins loaded works out a key or a BPM (so the library reads
+    /// Whether an analyzer of the plugins loaded works out a key or a BPM (so the export reads
     /// its values). Plugins not loaded yet aren't loaded for it: the player asks again once they
     /// have (`App::plugins_loaded`).
     pub fn any_installed() -> bool {
@@ -93,7 +93,7 @@ impl AnalyzedRoles {
     }
 }
 
-/// A drive's library, loaded for browsing.
+/// A drive's export, loaded for browsing.
 pub struct Loaded {
     pub device: Device,
     pub library: Arc<Library>,
@@ -118,9 +118,9 @@ pub struct Loaded {
     pub problems: Problems,
     pub my_tags: MyTags,
     pub fields: Fields,
-    /// How Browse › Artist splits collaborations: the store's choices, read when the drive is.
+    /// How Browse › Artist splits collaborations: the vault's choices, read when the drive is.
     pub(in crate::tui) collabs: browse::Collabs,
-    /// The store's sets, for Browse › Sets: `None` until first read (see `App::read_sets`).
+    /// The vault's sets, for Browse › Sets: `None` until first read (see `App::read_sets`).
     pub(super) sets: Option<Vec<Set>>,
     /// The drive went away: what's shown may be out of date, and can't be played or edited.
     pub stale: bool,
@@ -205,7 +205,7 @@ impl Loaded {
         }
     }
 
-    /// The list shown is a set, and the store's sets haven't been read yet.
+    /// The list shown is a set, and the vault's sets haven't been read yet.
     pub fn reading_set(&self) -> bool {
         self.sets.is_none() && matches!(self.node, NodeId::Group(Category::Sets, _))
     }
@@ -264,7 +264,7 @@ impl Loaded {
         self.device.root()
     }
 
-    /// Whether this is rekordbox's collection rather than a drive's library.
+    /// Whether this is rekordbox's collection rather than a drive's export.
     pub fn is_collection(&self) -> bool {
         self.collection.is_some()
     }
@@ -430,7 +430,7 @@ pub struct Details {
 }
 
 /// What starting a track reads in the background: its analysis files and artwork from the
-/// drive (what they lack from what plugins' analyzers kept in the store, if they have it, each part
+/// drive (what they lack from what plugins' analyzers kept in the vault, if they have it, each part
 /// from the analyzer chosen for it first), and its matches and playlists from the library.
 #[derive(Default)]
 pub struct TrackInfo {
@@ -451,7 +451,7 @@ pub(super) fn track_info(
     track: &Track,
     library: Option<Arc<Library>>,
     cues: Option<Vec<Cue>>,
-    store_root: &Path,
+    vault_root: &Path,
 ) -> TrackInfo {
     let device = Device::open(root).ok();
     let mut analysis = device.as_ref().map(|d| api::analysis_of(d, track)).unwrap_or_default();
@@ -460,16 +460,16 @@ pub(super) fn track_info(
     }
     let analyzers = crate::plugins::host().map(|p| p.analyzers()).unwrap_or_default();
     let audio = device.as_ref().and_then(|d| d.checked_path(&paths::key(&track.file_path)).ok());
-    let store = Store::open(store_root).ok().filter(|_| !analyzers.is_empty());
+    let vault = Vault::open(vault_root).ok().filter(|_| !analyzers.is_empty());
     // What the drive lacks (a grid, a waveform), an analyzer's, drawn as the drive's would be.
-    let filled = audio.as_ref().zip(store.as_ref()).map_or_else(Filled::default, |(audio, store)| {
-        let chosen = roles::parts_chosen(Some(store));
-        OverlayStore::in_store(store).first(audio, &analyzers, &chosen, true).fill(&mut analysis)
+    let filled = audio.as_ref().zip(vault.as_ref()).map_or_else(Filled::default, |(audio, vault)| {
+        let chosen = roles::parts_chosen(Some(vault));
+        OverlayStore::in_vault(vault).first(audio, &analyzers, &chosen, true).fill(&mut analysis)
     });
     let key = (Camelot::parse(&track.key).is_none())
         .then(|| {
-            let (store, device) = (store.as_ref()?, device.as_ref()?);
-            locallibrary::sound::heard_key(&roles::by_role(store, &[Role::Key], device, &[track]).remove(&track.id)?)
+            let (vault, device) = (vault.as_ref()?, device.as_ref()?);
+            locallibrary::sound::heard_key(&roles::by_role(vault, &[Role::Key], device, &[track]).remove(&track.id)?)
         })
         .flatten();
     let art = (device.as_ref().and_then(|d| artwork::file_on_drive(d, track)))

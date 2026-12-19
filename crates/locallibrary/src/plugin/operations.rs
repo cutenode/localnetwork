@@ -1,6 +1,6 @@
 //! Plugins' operations (`op/plan`): a plugin answers edits, which the host plans as one edit plan
 //! on the drive the user is on, and applies as it applies any (locked, checked against the drive
-//! and the files the plugin read as planned, backed up first and journaled). The plugin never
+//! and the files the plugin read as planned, with an undo copy and a journal entry). The plugin never
 //! writes to the drive. An image or a waveform an edit gives is a file in the request's scratch
 //! folder (`{"blob": "cover.jpg"}`), which the host reads as it plans. It may answer a question for the
 //! user instead (`{"choose": ...}`, the `choose` feature), after which the host plans it again with
@@ -23,7 +23,7 @@ use crate::artwork::ImageSource;
 use crate::edit::{self, Edit, EditOptions, EditPlan};
 use crate::op::{self, Planned, Probe, Touched};
 use crate::progress::Ctx;
-use crate::store::Store;
+use crate::vault::Vault;
 use crate::{Error, Result};
 
 /// What planning a plugin's operation comes to: its plan, or a question for the user first, after
@@ -68,23 +68,23 @@ impl Plugins {
         operation: &str,
         params: Value,
         context: Context,
-        store: Option<&Store>,
+        vault: Option<&Vault>,
         ctx: &Ctx<'_>,
     ) -> Result<OpPlanned> {
         let slot = self.slot(plugin)?;
         let declared = slot.declared("operation", operation, &slot.manifest.contributes.operations, |o| &o.name)?;
-        let (context, device, _given) = slot.context(context, store)?;
+        let (context, device, _given) = slot.context(context, vault)?;
         let params = super::fitting(declared.params.as_ref(), params, &context)?;
         let device = device.ok_or_else(|| Error::invalid(format!("{operation} edits a drive: say which")))?;
         let op = PlanOp { operation: operation.into(), params, context };
         let planned = |answer, scratch: &Scratch, live: &Live| match answer {
-            OpAnswer::Plan(plan) => Ok(OpPlanned::Plan(slot.planned(operation, plan, scratch, &device, store, ctx)?)),
+            OpAnswer::Plan(plan) => Ok(OpPlanned::Plan(slot.planned(operation, plan, scratch, &device, vault, ctx)?)),
             OpAnswer::Choose { choose } => {
                 slot.askable(&choose, declared.params.as_ref(), &op.params, live)?;
                 Ok(OpPlanned::Choose { choose })
             }
         };
-        slot.call_with(method::PLAN_OP, &op, store, ctx, &|_| {}, planned)
+        slot.call_with(method::PLAN_OP, &op, vault, ctx, &|_| {}, planned)
     }
 }
 
@@ -111,11 +111,11 @@ impl Slot {
         plan: OpPlan,
         scratch: &Scratch,
         device: &crate::device::Device,
-        store: Option<&Store>,
+        vault: Option<&Vault>,
         ctx: &Ctx<'_>,
     ) -> Result<Planned<EditPlan>> {
         let OpPlan { summary, warnings, edits, inputs } = plan;
-        let edits = edits.into_iter().enumerate().map(|(i, e)| self.edit(i, e, scratch, store));
+        let edits = edits.into_iter().enumerate().map(|(i, e)| self.edit(i, e, scratch, vault));
         let edits = edits.collect::<Result<Vec<_>>>()?;
         if let Some(input) = inputs.iter().find(|f| !f.is_absolute()) {
             return Err(self.misbehaved(format!("it read {}, which isn't an absolute path", input.display())));
@@ -149,7 +149,7 @@ impl Slot {
     /// The plugin's edit `i`, once it may make it: one the host can read, of a kind its
     /// capabilities allow, and giving an image or a waveform only as a file in `scratch`, which
     /// the host reads as it plans.
-    fn edit(&self, i: usize, edit: Value, scratch: &Scratch, store: Option<&Store>) -> Result<Edit> {
+    fn edit(&self, i: usize, edit: Value, scratch: &Scratch, vault: Option<&Vault>) -> Result<Edit> {
         let mut edit: Edit =
             serde_json::from_value(edit).map_err(|e| self.misbehaved(format!("its edit {i} isn't one: {e}")))?;
         let needs = match edit {
@@ -157,14 +157,14 @@ impl Slot {
             Edit::Cues { .. } => Capability::CuesPlan,
             Edit::SetArtwork { .. } => Capability::ArtworkPlan,
             Edit::SetAnalysis { .. } => Capability::AnalysisPlan,
-            Edit::DeleteUnbacked { .. } => Capability::LibraryDeleteWithoutUndoCopy,
+            Edit::DeleteWithoutUndoCopy { .. } => Capability::LibraryDeleteWithoutUndoCopy,
             _ => Capability::LibraryPlan,
         };
         if !self.manifest.capabilities.contains(&needs) {
             return Err(self.misbehaved(format!("its edit {i} needs the {needs} capability, which it doesn't have")));
         }
         if needs.agreed_apart()
-            && let Err(why) = self.agreed(store, &needs)
+            && let Err(why) = self.agreed(vault, &needs)
         {
             return Err(Error::invalid(format!("the {} plugin can't plan its edit {i}: {why}", self.manifest.id)));
         }

@@ -6,37 +6,37 @@ use crate::support::{Env, line};
 fn remembered_models_are_set_shown_and_forgotten() {
     let env = Env::new();
     assert!(env.ok(&["players"]).contains("No player models remembered."));
-    assert!(!env.store.exists(), "showing never makes a store");
+    assert!(!env.vault.exists(), "showing never makes a vault");
 
     let out = env.ok(&["players", "set", "CDJ-3000X,CDJ-2000NXS2", "--dry-run"]);
     assert!(out.contains("CDJ-3000X"), "{out}");
     assert!(env.ok(&["players"]).contains("No player models remembered."));
     let out = env.ok(&["--yes", "players", "set", "CDJ-3000X,CDJ-2000NXS2"]);
-    assert!(out.contains("remembered") && line(&out, "Every library").ends_with("CDJ-3000X, CDJ-2000NXS2"), "{out}");
+    assert!(out.contains("remembered") && line(&out, "Every export").ends_with("CDJ-3000X, CDJ-2000NXS2"), "{out}");
     assert!(env.ok(&["--yes", "players", "set", "CDJ-3000X,CDJ-2000NXS2"]).contains("remembered already"));
 
     // For one library, under its name.
     env.pulled("Main");
-    env.ok(&["--yes", "players", "set", "XDJ-AZ", "--library", "Main"]);
+    env.ok(&["--yes", "players", "set", "XDJ-AZ", "--export", "Main"]);
     assert!(line(&env.ok(&["players", "show"]), "Main").ends_with("XDJ-AZ"));
-    assert!(env.ok(&["--yes", "players", "clear", "--library", "Main"]).contains("forgotten"));
+    assert!(env.ok(&["--yes", "players", "clear", "--export", "Main"]).contains("forgotten"));
     assert!(!env.ok(&["players"]).contains("XDJ-AZ"));
     env.ok(&["--yes", "players", "clear"]);
     assert!(env.ok(&["players"]).contains("No player models remembered."));
 }
 
-/// Models for a library are kept in the store that has it: with no store, every library is
+/// Models for a library are kept in the vault that has it: with no vault, every library is
 /// unknown, and nothing is made.
 #[test]
-fn models_for_a_library_need_a_store_that_has_it() {
+fn models_for_a_library_need_a_vault_that_has_it() {
     let env = Env::new();
     let refused: [&[&str]; 2] =
-        [&["players", "set", "CDJ-3000", "--library", "Main"], &["players", "clear", "--library", "Main"]];
+        [&["players", "set", "CDJ-3000", "--export", "Main"], &["players", "clear", "--export", "Main"]];
     for args in refused {
         let err = env.fails(1, args);
-        assert!(err.contains("not found: library \"Main\""), "{args:?}: {err}");
+        assert!(err.contains("not found: export \"Main\""), "{args:?}: {err}");
     }
-    assert!(!env.store.exists(), "a refusal makes no store");
+    assert!(!env.vault.exists(), "a refusal makes no vault");
 }
 
 #[test]

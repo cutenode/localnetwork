@@ -1,15 +1,15 @@
 {
   "type": "object",
   "properties": {
-    "library": {
+    "export": {
       "type": [
         "string",
         "null"
       ],
       "format": "uuid",
-      "description": "The library they're for; `None` for the default (every library without models of its\nown)."
+      "description": "The export they're for; `None` for the default (every export without models of its\nown)."
     },
-    "library_name": {
+    "export_name": {
       "type": [
         "string",
         "null"
@@ -31,8 +31,8 @@
     }
   },
   "required": [
-    "library",
-    "library_name",
+    "export",
+    "export_name",
     "from",
     "to"
   ],

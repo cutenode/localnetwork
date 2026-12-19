@@ -12,7 +12,7 @@ body:
         - **A command wrote nothing and said to plan again.** The drive changed between the plan and the write, so it refused on purpose.
         - **Formatting, ejecting or fsck misbehaved on Linux or Windows.** Those are [experimental](https://github.com/cutenode/localnetwork/blob/main/apps/locallibrary/docs/install.md#platforms). Reports are still welcome; say what the OS's own tools show.
 
-        If a command left a drive broken, `locallibrary undo <drive>` puts back the backup taken before the change, and `locallibrary undo --list` shows every change it can still take back. Say below whether that worked.
+        If a command left a drive broken, `locallibrary undo <drive>` puts back the undo copy taken before the change, and `locallibrary undo --list` shows every change it can still take back. Say below whether that worked.
 
   - type: textarea
     id: what-happened

@@ -1,6 +1,6 @@
 //! `contents.xml`, the manifest rekordbox puts last in a backup: a JUCE `PropertiesFile` of
 //! `<VALUE name val/>` entries. One per music root (a number whose meaning is unknown), one per
-//! track whose music was copied, then the library's id and the computer's folders. rekordbox is
+//! track whose music was copied, then the export's id and the computer's folders. rekordbox is
 //! built on JUCE, so the bytes follow JUCE's XML writer: a declaration, a blank line, two-space
 //! indents, CRLF after every line, and attribute values escaped as `escapeIllegalXmlChars` does.
 

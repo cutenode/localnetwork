@@ -1,5 +1,5 @@
 //! `watch --install`: run `locallibrary watch --pull --sync-group` whenever you log in, as a
-//! launchd agent on macOS or a systemd user service on Linux. The names match what docs/store.md
+//! launchd agent on macOS or a systemd user service on Linux. The names match what docs/vault.md
 //! used to have people write by hand, so installing replaces one made that way.
 
 use std::fs;
@@ -218,7 +218,7 @@ fn plist(program: &[String], args: &[String], log: &Path) -> String {
 fn unit(program: &[String], args: &[String]) -> String {
     let command: Vec<String> = program.iter().chain(args).map(|a| systemd_quoted(a)).collect();
     format!(
-        "[Unit]\nDescription=Save rekordbox drives into the locallibrary store as they're plugged in\n\n\
+        "[Unit]\nDescription=Save rekordbox drives into the locallibrary vault as they're plugged in\n\n\
          [Service]\nExecStart={}\nRestart=on-failure\n\n[Install]\nWantedBy=default.target\n",
         command.join(" ")
     )

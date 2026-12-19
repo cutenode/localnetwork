@@ -26,7 +26,7 @@
     },
     "source": {
       "$ref": "#/$defs/ExportSources",
-      "description": "What it writes out [default: a drive's library]: one source (`\"set\"`), or a list of them\n(`[\"drive\", \"set\", \"mix\"]`) for an exporter that writes each out the same way."
+      "description": "What it writes out [default: a drive's export]: one source (`\"set\"`), or a list of them\n(`[\"drive\", \"set\", \"mix\"]`) for an exporter that writes each out the same way."
     }
   },
   "required": [

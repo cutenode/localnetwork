@@ -1,5 +1,5 @@
-//! Plugins' destinations, through the test plugin (echo's: a store kept in `destination/` where it
-//! runs, and sets published nowhere): copying the store there in a folder copy's order, restoring
+//! Plugins' destinations, through the test plugin (echo's: a vault kept in `destination/` where it
+//! runs, and sets published nowhere): copying the vault there in a folder copy's order, restoring
 //! from it, checking what comes back, repairing a drive from it, and publishing a set.
 
 use std::path::Path;
@@ -8,7 +8,7 @@ use chrono::{NaiveDate, Utc};
 use hegel::TestCase;
 use hegel::generators as gs;
 use locallibrary::api::{self, RepairRequest, VerifyRequest};
-use locallibrary::catalog::LibraryOutcome;
+use locallibrary::catalog::ExportOutcome;
 use locallibrary::device::Device;
 use locallibrary::error::Reason;
 use locallibrary::hash::Hash;
@@ -25,24 +25,24 @@ use super::shared_accounts::{Losing, WITH, asking, mock_for, who};
 use super::*;
 
 impl Fixture {
-    /// Pulls the drive into the store: its latest snapshot.
+    /// Pulls the drive into the vault: its latest snapshot.
     fn pulled(&self) -> Hash {
         common::age(&self.drive);
         let mut d = Device::open(&self.drive).unwrap();
-        let opts = PullOptions { library: None, message: Some("pulled".into()), force: false };
-        sync::pull(&self.store, &mut d, &opts, &Ctx::silent()).unwrap();
-        self.store.libraries().unwrap()[0].head.unwrap()
+        let opts = PullOptions { export: None, message: Some("pulled".into()), force: false };
+        sync::pull(&self.vault, &mut d, &opts, &Ctx::silent()).unwrap();
+        self.vault.exports().unwrap()[0].head.unwrap()
     }
 
     /// What the test plugin was asked, in order, as `<method> <what>`: noted before each answer.
     pub(super) fn asked(&self) -> Vec<String> {
-        let asked = std::fs::read_to_string(Fixture::kept(&self.store).with_file_name("asked")).unwrap();
+        let asked = std::fs::read_to_string(Fixture::kept(&self.vault).with_file_name("asked")).unwrap();
         asked.lines().map(String::from).collect()
     }
 
-    /// Where the plugin started in `store` keeps its store destination.
-    fn kept(store: &Store) -> PathBuf {
-        store.root().join("plugins/echo/work/destination")
+    /// Where the plugin started in `vault` keeps its vault destination.
+    fn kept(vault: &Vault) -> PathBuf {
+        vault.root().join("plugins/echo/work/destination")
     }
 }
 
@@ -57,12 +57,12 @@ fn copy_dir(from: &Path, to: &Path) {
     }
 }
 
-/// Every object `store` holds, by its path there.
-fn objects(store: &Store) -> Vec<String> {
+/// Every object `vault` holds, by its path there.
+fn objects(vault: &Vault) -> Vec<String> {
     let all =
-        walkdir::WalkDir::new(store.root().join("objects")).into_iter().flatten().filter(|e| e.file_type().is_file());
+        walkdir::WalkDir::new(vault.root().join("objects")).into_iter().flatten().filter(|e| e.file_type().is_file());
     let mut names: Vec<String> =
-        all.map(|e| e.path().strip_prefix(store.root()).unwrap().to_string_lossy().replace('\\', "/")).collect();
+        all.map(|e| e.path().strip_prefix(vault.root()).unwrap().to_string_lossy().replace('\\', "/")).collect();
     names.retain(|n| !n.starts_with("objects/tmp/"));
     names.sort();
     names
@@ -72,59 +72,59 @@ fn objects(store: &Store) -> Vec<String> {
 fn a_copy_at_a_destination_goes_in_folder_copy_order_and_comes_back_whole() {
     let f = Fixture::echo();
     let head = f.pulled();
-    f.store.add_label(&head, "gig").unwrap();
-    let dest = f.plugins.store_destination("echo:folder", Some(&f.store)).unwrap();
-    let dry = offsite::copy_to(&f.store, &dest, &CopyOptions { dry_run: true, ..Default::default() }, &Ctx::silent())
+    f.vault.add_label(&head, "gig").unwrap();
+    let dest = f.plugins.vault_destination("echo:folder", Some(&f.vault)).unwrap();
+    let dry = offsite::copy_to(&f.vault, &dest, &CopyOptions { dry_run: true, ..Default::default() }, &Ctx::silent())
         .unwrap();
     assert!(dry.objects_copied > 0 && dry.snapshots_copied == 1 && dry.dry_run, "{dry:?}");
     assert!(f.asked().iter().all(|a| !a.starts_with("blobs/put") && !a.starts_with("manifest/put")));
-    let r = offsite::copy_to(&f.store, &dest, &CopyOptions::default(), &Ctx::silent()).unwrap();
+    let r = offsite::copy_to(&f.vault, &dest, &CopyOptions::default(), &Ctx::silent()).unwrap();
     assert_eq!((r.objects_copied, r.snapshots_copied, r.complete), (dry.objects_copied, 1, true), "{r:?}");
     assert_eq!(r.path, Path::new("echo:folder"));
 
-    // Stored files, then snapshots, then the index of them, then libraries.json, last.
+    // Stored files, then snapshots, then the index of them, then exports.json, last.
     let asked = f.asked();
     let at = |what: &str| asked.iter().position(|a| a == what).unwrap_or_else(|| panic!("never asked {what}"));
     let puts: Vec<usize> = (0..asked.len()).filter(|&i| asked[i].starts_with("blobs/put ")).collect();
     let snapshot = at(&format!("manifest/put snapshots/{}.json", head.to_hex()));
     assert!(puts.iter().all(|&i| i < snapshot), "{asked:?}");
     assert!(snapshot < at("manifest/put snapshots.json") && at("manifest/put snapshots.json") < asked.len() - 1);
-    assert_eq!(at("manifest/put libraries.json"), asked.len() - 1, "given once, last: {asked:?}");
-    // The store's records, but the account session and the rest that stays here.
+    assert_eq!(at("manifest/put exports.json"), asked.len() - 1, "given once, last: {asked:?}");
+    // The vault's records, but the account session and the rest that stays here.
     let records: Vec<&str> = asked.iter().filter_map(|a| a.strip_prefix("manifest/put ")).collect();
     for name in &records {
-        let allowed = ["store.json", "drives.json", "labels.json", "snapshots.json", "libraries.json"];
+        let allowed = ["vault.json", "drives.json", "labels.json", "snapshots.json", "exports.json"];
         assert!(allowed.contains(name) || name.starts_with("snapshots/"), "{name} went to the destination");
     }
-    let kept = Fixture::kept(&f.store);
+    let kept = Fixture::kept(&f.vault);
     let stored = walkdir::WalkDir::new(kept.join("objects")).into_iter().flatten().filter(|e| e.file_type().is_file());
-    assert_eq!(stored.count(), objects(&f.store).len());
+    assert_eq!(stored.count(), objects(&f.vault).len());
 
     // Nothing new: nothing copied.
     let seen = f.asked().len();
-    let again = offsite::copy_to(&f.store, &dest, &CopyOptions::default(), &Ctx::silent()).unwrap();
-    assert_eq!((again.objects_copied, again.snapshots_copied, again.objects_present), (0, 0, objects(&f.store).len()));
+    let again = offsite::copy_to(&f.vault, &dest, &CopyOptions::default(), &Ctx::silent()).unwrap();
+    assert_eq!((again.objects_copied, again.snapshots_copied, again.objects_present), (0, 0, objects(&f.vault).len()));
     assert!(f.asked()[seen..].iter().all(|a| !a.starts_with("blobs/put") && !a.starts_with("manifest/put snapshots/")));
 
-    // Brought back into a new store, from the same destination (its folder, as a service would
+    // Brought back into a new vault, from the same destination (its folder, as a service would
     // keep it).
     f.plugins.shutdown();
-    let other = Store::open_or_init(f.store.root().with_file_name("other")).unwrap();
+    let other = Vault::open_or_init(f.vault.root().with_file_name("other")).unwrap();
     copy_dir(&kept, &Fixture::kept(&other));
-    let dest = f.plugins.store_destination("echo:folder", Some(&other)).unwrap();
+    let dest = f.plugins.vault_destination("echo:folder", Some(&other)).unwrap();
     let dry = offsite::restore(&other, &dest, &RestoreOptions { dry_run: true, ..Default::default() }, &Ctx::silent())
         .unwrap();
-    assert_eq!((dry.snapshots, dry.libraries[0].outcome, dry.peer.as_str()), (1, LibraryOutcome::Added, "echo:folder"));
-    assert!(other.libraries().unwrap().is_empty() && objects(&other).is_empty(), "a dry run fetches nothing");
+    assert_eq!((dry.snapshots, dry.exports[0].outcome, dry.peer.as_str()), (1, ExportOutcome::Added, "echo:folder"));
+    assert!(other.exports().unwrap().is_empty() && objects(&other).is_empty(), "a dry run fetches nothing");
     let r = offsite::restore(&other, &dest, &RestoreOptions::default(), &Ctx::silent()).unwrap();
-    assert_eq!((r.snapshots, r.files, r.present), (1, objects(&f.store).len(), 0), "{r:?}");
-    assert_eq!(other.libraries().unwrap()[0].head, Some(head));
-    assert_eq!(objects(&other), objects(&f.store));
+    assert_eq!((r.snapshots, r.files, r.present), (1, objects(&f.vault).len(), 0), "{r:?}");
+    assert_eq!(other.exports().unwrap()[0].head, Some(head));
+    assert_eq!(objects(&other), objects(&f.vault));
     assert_eq!(other.find_label("gig").unwrap().map(|l| l.snapshot), Some(head));
-    let drives = |s: &Store| std::fs::read(s.root().join("drives.json")).unwrap();
-    assert_eq!(drives(&other), drives(&f.store), "the store's records come back where it has none");
+    let drives = |s: &Vault| std::fs::read(s.root().join("drives.json")).unwrap();
+    assert_eq!(drives(&other), drives(&f.vault), "the vault's records come back where it has none");
     let again = offsite::restore(&other, &dest, &RestoreOptions::default(), &Ctx::silent()).unwrap();
-    assert_eq!((again.snapshots, again.files, again.libraries[0].outcome), (0, 0, LibraryOutcome::UpToDate));
+    assert_eq!((again.snapshots, again.files, again.exports[0].outcome), (0, 0, ExportOutcome::UpToDate));
 }
 
 /// Every string in `v` with a window title set after it: what a terminal shows of it is the same.
@@ -137,47 +137,47 @@ fn retitled(v: &mut Value) {
     }
 }
 
-/// The store's records a destination gives back are taken in as all a plugin answers is: their
+/// The vault's records a destination gives back are taken in as all a plugin answers is: their
 /// text without control characters or escape sequences. Regression: they were written to the
-/// store as the plugin gave them.
+/// vault as the plugin gave them.
 #[test]
 fn a_destinations_records_come_back_printable() {
     let f = Fixture::echo();
     f.pulled();
-    let dest = f.plugins.store_destination("echo:folder", Some(&f.store)).unwrap();
-    offsite::copy_to(&f.store, &dest, &CopyOptions::default(), &Ctx::silent()).unwrap();
+    let dest = f.plugins.vault_destination("echo:folder", Some(&f.vault)).unwrap();
+    offsite::copy_to(&f.vault, &dest, &CopyOptions::default(), &Ctx::silent()).unwrap();
     f.plugins.shutdown();
-    let other = Store::open_or_init(f.store.root().with_file_name("other")).unwrap();
-    copy_dir(&Fixture::kept(&f.store), &Fixture::kept(&other));
+    let other = Vault::open_or_init(f.vault.root().with_file_name("other")).unwrap();
+    copy_dir(&Fixture::kept(&f.vault), &Fixture::kept(&other));
     let record = Fixture::kept(&other).join("manifests/drives.json");
     let mut drives: Value = serde_json::from_slice(&std::fs::read(&record).unwrap()).unwrap();
     retitled(&mut drives);
     std::fs::write(&record, drives.to_string()).unwrap();
-    let dest = f.plugins.store_destination("echo:folder", Some(&other)).unwrap();
+    let dest = f.plugins.vault_destination("echo:folder", Some(&other)).unwrap();
     offsite::restore(&other, &dest, &RestoreOptions::default(), &Ctx::silent()).unwrap();
-    let drives = |s: &Store| serde_json::from_slice::<Value>(&std::fs::read(s.root().join("drives.json")).unwrap());
-    assert_eq!(drives(&other).unwrap(), drives(&f.store).unwrap(), "as the store wrote them");
+    let drives = |s: &Vault| serde_json::from_slice::<Value>(&std::fs::read(s.root().join("drives.json")).unwrap());
+    assert_eq!(drives(&other).unwrap(), drives(&f.vault).unwrap(), "as the vault wrote them");
 }
 
 #[test]
 fn what_a_destination_answers_damaged_never_goes_in() {
     let f = Fixture::echo();
     let head = f.pulled();
-    let dest = f.plugins.store_destination("echo:folder", Some(&f.store)).unwrap();
-    offsite::copy_to(&f.store, &dest, &CopyOptions::default(), &Ctx::silent()).unwrap();
+    let dest = f.plugins.vault_destination("echo:folder", Some(&f.vault)).unwrap();
+    offsite::copy_to(&f.vault, &dest, &CopyOptions::default(), &Ctx::silent()).unwrap();
     f.plugins.shutdown();
-    let kept = Fixture::kept(&f.store);
-    let other = Store::open_or_init(f.store.root().with_file_name("other")).unwrap();
+    let kept = Fixture::kept(&f.vault);
+    let other = Vault::open_or_init(f.vault.root().with_file_name("other")).unwrap();
     copy_dir(&kept, &Fixture::kept(&other));
     let rotten = walkdir::WalkDir::new(Fixture::kept(&other).join("objects")).into_iter().flatten();
     let rotten = rotten.filter(|e| e.file_type().is_file()).find(|e| e.metadata().unwrap().len() > 1).unwrap();
     common::rot(rotten.path());
     let name = rotten.file_name().to_string_lossy().into_owned();
-    let dest = f.plugins.store_destination("echo:folder", Some(&other)).unwrap();
+    let dest = f.plugins.vault_destination("echo:folder", Some(&other)).unwrap();
     let e = offsite::restore(&other, &dest, &RestoreOptions::default(), &Ctx::silent()).unwrap_err().to_string();
     assert_eq!(e, format!("the echo:folder destination failed: a stored file came back damaged ({})", &name[..12]));
-    assert!(objects(&other).iter().all(|o| !o.ends_with(&name[2..])), "the damaged file isn't in the store");
-    assert!(other.libraries().unwrap().is_empty(), "nor the library its snapshot is of");
+    assert!(objects(&other).iter().all(|o| !o.ends_with(&name[2..])), "the damaged file isn't in the vault");
+    assert!(other.exports().unwrap().is_empty(), "nor the library its snapshot is of");
 
     // A snapshot's record that isn't the snapshot it's named after is refused before anything.
     std::fs::copy(kept.join("objects").join(&name), rotten.path()).unwrap();
@@ -190,68 +190,68 @@ fn what_a_destination_answers_damaged_never_goes_in() {
 }
 
 #[test]
-fn a_destination_names_a_store_of_its_own_and_keeps_what_its_given() {
+fn a_destination_names_a_vault_of_its_own_and_keeps_what_its_given() {
     let f = Fixture::echo();
     f.pulled();
     for (spec, said) in [
         ("echo", "\"echo\" names no destination: <plugin>:<destination>"),
         ("echo:nope", "not found: the echo plugin's destination \"nope\""),
         ("nope:folder", "not found: plugin \"nope\""),
-        ("echo:nowhere", "echo:nowhere (Nowhere, saying where) isn't a destination for a store"),
+        ("echo:nowhere", "echo:nowhere (Nowhere, saying where) isn't a destination for a vault"),
     ] {
-        let e = f.plugins.store_destination(spec, Some(&f.store)).err().unwrap();
+        let e = f.plugins.vault_destination(spec, Some(&f.vault)).err().unwrap();
         assert_eq!(e.to_string(), said, "{spec}");
     }
-    let dest = f.plugins.store_destination("echo:folder", Some(&f.store)).unwrap();
-    let e = offsite::restore(&f.store, &dest, &RestoreOptions::default(), &Ctx::silent()).unwrap_err();
-    assert_eq!(e.to_string(), "not found: a copy of a store at echo:folder");
+    let dest = f.plugins.vault_destination("echo:folder", Some(&f.vault)).unwrap();
+    let e = offsite::restore(&f.vault, &dest, &RestoreOptions::default(), &Ctx::silent()).unwrap_err();
+    assert_eq!(e.to_string(), "not found: a copy of a vault at echo:folder");
     for opts in [CopyOptions { mirror: true, ..Default::default() }, CopyOptions { verify: true, ..Default::default() }]
     {
-        let e = offsite::copy_to(&f.store, &dest, &opts, &Ctx::silent()).unwrap_err();
+        let e = offsite::copy_to(&f.vault, &dest, &opts, &Ctx::silent()).unwrap_err();
         assert_eq!(e.to_string(), "echo:folder keeps what it's given: a copy there can't be mirrored or verified");
     }
-    offsite::copy_to(&f.store, &dest, &CopyOptions::default(), &Ctx::silent()).unwrap();
-    // Another store copying there finds this one's.
-    let other = Store::open_or_init(f.store.root().with_file_name("other")).unwrap();
+    offsite::copy_to(&f.vault, &dest, &CopyOptions::default(), &Ctx::silent()).unwrap();
+    // Another vault copying there finds this one's.
+    let other = Vault::open_or_init(f.vault.root().with_file_name("other")).unwrap();
     let e = offsite::copy_to(&other, &dest, &CopyOptions::default(), &Ctx::silent()).unwrap_err();
     assert_eq!(e.code(), "conflict", "{e}");
-    assert_eq!(e.to_string(), "echo:folder holds a different store's copy; force the copy to replace it");
-    // Forced, it's this store's copy now: the other's snapshots it has stay, unreached.
+    assert_eq!(e.to_string(), "echo:folder holds a different vault's copy; force the copy to replace it");
+    // Forced, it's this vault's copy now: the other's snapshots it has stay, unreached.
     let forced = CopyOptions { force: true, ..Default::default() };
     assert!(offsite::copy_to(&other, &dest, &forced, &Ctx::silent()).unwrap().complete);
     offsite::copy_to(&other, &dest, &CopyOptions::default(), &Ctx::silent()).unwrap();
 }
 
 #[test]
-fn a_drive_is_repaired_from_a_destination_once_the_store_has_lost_its_copy() {
+fn a_drive_is_repaired_from_a_destination_once_the_vault_has_lost_its_copy() {
     let f = Fixture::echo();
     f.pulled();
-    let dest = f.plugins.store_destination("echo:folder", Some(&f.store)).unwrap();
-    offsite::copy_to(&f.store, &dest, &CopyOptions::default(), &Ctx::silent()).unwrap();
+    let dest = f.plugins.vault_destination("echo:folder", Some(&f.vault)).unwrap();
+    offsite::copy_to(&f.vault, &dest, &CopyOptions::default(), &Ctx::silent()).unwrap();
     let d = Device::open(&f.drive).unwrap();
     let audio = paths::key(&d.library().unwrap().tracks[0].file_path);
     common::rot(&paths::to_fs(d.root(), &audio));
     let verify = VerifyRequest { drive: f.drive.display().to_string(), snapshot: None, against: Vec::new() };
-    let found = api::drive_verify(Some(&f.store), &verify, &Ctx::silent()).unwrap();
+    let found = api::drive_verify(Some(&f.vault), &verify, &Ctx::silent()).unwrap();
     let expected = found.damaged[0].expected.unwrap();
-    std::fs::remove_file(f.store.object_path(&expected)).unwrap();
-    let mut found = api::drive_verify(Some(&f.store), &verify, &Ctx::silent()).unwrap();
+    std::fs::remove_file(f.vault.object_path(&expected)).unwrap();
+    let mut found = api::drive_verify(Some(&f.vault), &verify, &Ctx::silent()).unwrap();
     assert_eq!((found.damaged[0].path.as_str(), &found.damaged[0].repair), (audio.as_str(), &None));
     scrub::offer(&mut found, &dest, &Ctx::silent()).unwrap();
     let from = RepairSource::Destination { plugin: "echo".into(), destination: "folder".into() };
     assert_eq!(found.damaged[0].repair, Some(from));
     let problems: Vec<_> = found.problems().cloned().collect();
-    scrub::fetch(&f.store, &dest, &problems, &Ctx::silent()).unwrap();
-    assert!(f.store.has_object(&expected), "fetched into the store, checked");
+    scrub::fetch(&f.vault, &dest, &problems, &Ctx::silent()).unwrap();
+    assert!(f.vault.has_object(&expected), "fetched into the vault, checked");
     let req = RepairRequest { drive: verify.drive.clone(), problems, against: Vec::new() };
-    let repaired = api::drive_repair(Some(&f.store), &req, &Ctx::silent()).unwrap();
+    let repaired = api::drive_repair(Some(&f.vault), &req, &Ctx::silent()).unwrap();
     assert_eq!(repaired.repaired, [audio]);
-    assert!(api::drive_verify(Some(&f.store), &verify, &Ctx::silent()).unwrap().is_clean());
+    assert!(api::drive_verify(Some(&f.vault), &verify, &Ctx::silent()).unwrap().is_clean());
 }
 
 /// A set with a recording in `dir` and two 5-minute tracks from Paradise, the second published
 /// without naming it.
-pub(super) fn set(store: &Store, dir: &Path) -> Set {
+pub(super) fn set(vault: &Vault, dir: &Path) -> Set {
     let recording = dir.join("friday.wav");
     std::fs::write(&recording, b"RIFF").unwrap();
     let track = |title: &str, unnamed| SetEntry {
@@ -273,15 +273,15 @@ pub(super) fn set(store: &Store, dir: &Path) -> Set {
         ..Set::default()
     };
     let mut book = SetBook { sets: vec![set.clone()], ..SetBook::default() };
-    book.save(store).unwrap();
+    book.save(vault).unwrap();
     set
 }
 
 #[test]
 fn a_set_is_published_after_its_dry_run_and_keeps_its_link() {
     let f = Fixture::echo();
-    let s = set(&f.store, f.store.root());
-    let plan = f.plugins.publish_plan("echo:nowhere", "last", &[], &f.store, &Ctx::silent()).unwrap();
+    let s = set(&f.vault, f.vault.root());
+    let plan = f.plugins.publish_plan("echo:nowhere", "last", &[], &f.vault, &Ctx::silent()).unwrap();
     assert_eq!((plan.operation(), plan.tracks, plan.destructive), ("echo.publish.nowhere", 2, false));
     assert_eq!(
         plan.summary,
@@ -308,37 +308,37 @@ fn a_set_is_published_after_its_dry_run_and_keeps_its_link() {
         ])
     );
     assert!(!asked[0].contains("never published"), "a set's notes stay here");
-    assert_eq!(SetBook::load(&f.store).unwrap().sets[0].links, [], "a dry run publishes nothing");
-    let done = plan.apply(Some(&f.store), &Ctx::silent()).unwrap();
+    assert_eq!(SetBook::load(&f.vault).unwrap().sets[0].links, [], "a dry run publishes nothing");
+    let done = plan.apply(Some(&f.vault), &Ctx::silent()).unwrap();
     let url = format!("https://sets.example/{}", s.id);
     assert_eq!(done.url.as_deref(), Some(url.as_str()));
-    let kept = SetBook::load(&f.store).unwrap().sets.remove(0);
+    let kept = SetBook::load(&f.vault).unwrap().sets.remove(0);
     let nowhere = SetLink { uri: url.clone(), name: Some("Nowhere".into()), from: Some("echo:nowhere".into()) };
     assert_eq!(kept.links, [nowhere], "the host keeps the link");
     // Published again, the link this destination gave is replaced: said so, and destructive.
-    let again = f.plugins.publish_plan("echo:nowhere", &s.id, &[], &f.store, &Ctx::silent()).unwrap();
+    let again = f.plugins.publish_plan("echo:nowhere", &s.id, &[], &f.vault, &Ctx::silent()).unwrap();
     let said = format!("replace the link it gave last time, {url}");
     assert!(again.destructive && again.summary.contains(&said), "{:?}", again.summary);
     // Changed since it was planned: planned again.
-    let mut book = SetBook::load(&f.store).unwrap();
+    let mut book = SetBook::load(&f.vault).unwrap();
     book.sets[0].updated_at = Utc::now() + chrono::Duration::seconds(5);
-    book.save(&f.store).unwrap();
-    let e = again.apply(Some(&f.store), &Ctx::silent()).unwrap_err();
+    book.save(&f.vault).unwrap();
+    let e = again.apply(Some(&f.vault), &Ctx::silent()).unwrap_err();
     assert_eq!(e.code(), "stale_plan", "{e}");
 }
 
 #[test]
 fn tracks_the_profile_hides_or_hide_names_are_published_without_their_names() {
     let f = Fixture::echo();
-    set(&f.store, f.store.root());
-    let mut book = SetBook::load(&f.store).unwrap();
+    set(&f.vault, f.vault.root());
+    let mut book = SetBook::load(&f.vault).unwrap();
     book.sets[0].tracks.push(SetEntry { start_seconds: Some(60), ..SetEntry::added("Daft Punk - Around the World") });
-    book.save(&f.store).unwrap();
+    book.save(&f.vault).unwrap();
     let prefs = ProfilePrefs { hidden_artists: vec!["burial".into()], ..ProfilePrefs::default() };
-    prefs.save(&f.store).unwrap();
-    let e = f.plugins.publish_plan("echo:nowhere", "last", &[4], &f.store, &Ctx::silent()).err().unwrap();
+    prefs.save(&f.vault).unwrap();
+    let e = f.plugins.publish_plan("echo:nowhere", "last", &[4], &f.vault, &Ctx::silent()).err().unwrap();
     assert_eq!(e.to_string(), "there's no track 4 to hide: the set has 3");
-    let plan = f.plugins.publish_plan("echo:nowhere", "last", &[3], &f.store, &Ctx::silent()).unwrap();
+    let plan = f.plugins.publish_plan("echo:nowhere", "last", &[3], &f.vault, &Ctx::silent()).unwrap();
     assert_eq!(
         plan.summary,
         [
@@ -353,8 +353,8 @@ fn tracks_the_profile_hides_or_hide_names_are_published_without_their_names() {
     let sent: Value = serde_json::from_str(asked[0].strip_prefix("set/publish ").unwrap()).unwrap();
     assert_eq!(sent["tracklist"], json!([{ "start_seconds": 60 }, { "start_seconds": 60 }, { "start_seconds": 60 }]));
     // The profile changed since it was planned: planned again.
-    ProfilePrefs::default().save(&f.store).unwrap();
-    let e = plan.apply(Some(&f.store), &Ctx::silent()).unwrap_err();
+    ProfilePrefs::default().save(&f.vault).unwrap();
+    let e = plan.apply(Some(&f.vault), &Ctx::silent()).unwrap_err();
     assert_eq!(e.code(), "stale_plan", "{e}");
 }
 
@@ -372,15 +372,15 @@ fn a_set_published_at_two_destinations_keeps_both_links_and_publishes_them() {
         elsewhere,
     );
     let f = Fixture::new(|dir| vec![spec(dir, &manifest, &[])], Options::default());
-    let s = set(&f.store, f.store.root());
+    let s = set(&f.vault, f.vault.root());
     let publish = |at: &str| {
-        let plan = f.plugins.publish_plan(at, &s.id, &[], &f.store, &Ctx::silent()).unwrap();
-        plan.apply(Some(&f.store), &Ctx::silent()).unwrap();
+        let plan = f.plugins.publish_plan(at, &s.id, &[], &f.vault, &Ctx::silent()).unwrap();
+        plan.apply(Some(&f.vault), &Ctx::silent()).unwrap();
     };
     // The test plugin says the set is where its `answer` setting says, or echo's own place without one.
     let answer_at = |url: &str| {
         let said = json!({ "url": url, "name": "Elsewhere" }).to_string();
-        f.plugins.set_setting("echo", &f.store, "answer", Some(said.into())).unwrap();
+        f.plugins.set_setting("echo", &f.vault, "answer", Some(said.into())).unwrap();
     };
     let nowhere = SetLink {
         uri: format!("https://sets.example/{}", s.id),
@@ -393,23 +393,23 @@ fn a_set_published_at_two_destinations_keeps_both_links_and_publishes_them() {
     publish("echo:nowhere");
     answer_at("https://elsewhere.example/friday");
     publish("echo:elsewhere");
-    let links = SetBook::load(&f.store).unwrap().sets.remove(0).links;
+    let links = SetBook::load(&f.vault).unwrap().sets.remove(0).links;
     assert_eq!(links, [nowhere.clone(), elsewhere("https://elsewhere.example/friday")]);
     answer_at("https://elsewhere.example/friday-again");
     publish("echo:elsewhere");
-    let links = SetBook::load(&f.store).unwrap().sets.remove(0).links;
+    let links = SetBook::load(&f.vault).unwrap().sets.remove(0).links;
     assert_eq!(links, [nowhere.clone(), elsewhere("https://elsewhere.example/friday-again")], "only its link");
 
     let pds = crate::mock_pds::MockPds::start();
     locallibrary::testing::directory_on_this_thread(Some(pds.url.clone()));
-    locallibrary::testing::flags_answered(f.store.root(), &[keys::ATMOSPHERE_PUBLISHING]);
+    locallibrary::testing::flags_answered(f.vault.root(), &[keys::ATMOSPHERE_PUBLISHING]);
     let scopes = "atproto repo:computer.localnetwork.dj.set rpc:computer.localnetwork.directory.requestIndex?aud=*";
     sign_in_as(
-        f.store.root(),
+        f.vault.root(),
         session_json(DID, "s1", &pds.url, scopes, Some("refresh-1"), "2099-01-01T00:00:00.000Z"),
     );
     let req = api::SetPublishRequest { set: s.id.clone(), hide: vec![] };
-    assert!(api::set_publish_apply(f.store.root(), &req).unwrap().written);
+    assert!(api::set_publish_apply(f.vault.root(), &req).unwrap().written);
     let (record, _) = pds.record(DID, "computer.localnetwork.dj.set", &s.id).unwrap();
     assert_eq!(
         record["links"],
@@ -427,19 +427,19 @@ fn a_set_is_published_only_with_its_recording_at_a_set_destination() {
         |dir| vec![spec(dir, &crate::manifests::with_settings(ECHO, &[("answer", "string")]), &[])],
         Options::default(),
     );
-    let s = set(&f.store, f.store.root());
-    let e = f.plugins.publish_plan("echo:folder", "last", &[], &f.store, &Ctx::silent()).err().unwrap();
+    let s = set(&f.vault, f.vault.root());
+    let e = f.plugins.publish_plan("echo:folder", "last", &[], &f.vault, &Ctx::silent()).err().unwrap();
     assert_eq!(e.to_string(), "echo:folder (A folder of its own) isn't a destination for a set");
     // A link that isn't one is refused, and the set keeps none.
     let answer = json!({ "url": "javascript:alert(1)" }).to_string();
-    f.plugins.set_setting("echo", &f.store, "answer", Some(answer.into())).unwrap();
-    let plan = f.plugins.publish_plan("echo:nowhere", "last", &[], &f.store, &Ctx::silent()).unwrap();
-    let e = plan.apply(Some(&f.store), &Ctx::silent()).unwrap_err().to_string();
+    f.plugins.set_setting("echo", &f.vault, "answer", Some(answer.into())).unwrap();
+    let plan = f.plugins.publish_plan("echo:nowhere", "last", &[], &f.vault, &Ctx::silent()).unwrap();
+    let e = plan.apply(Some(&f.vault), &Ctx::silent()).unwrap_err().to_string();
     assert_eq!(
         e,
         "the Echo plugin failed: it says the set is at \"javascript:alert(1)\", which isn't an https:// address"
     );
-    assert_eq!(SetBook::load(&f.store).unwrap().sets[0].links, []);
+    assert_eq!(SetBook::load(&f.vault).unwrap().sets[0].links, []);
     // So is a record that isn't one, or a name too long for the link, and nothing of the answer
     // is kept.
     let refused = [
@@ -460,31 +460,31 @@ fn a_set_is_published_only_with_its_recording_at_a_set_destination() {
         ),
     ];
     for (answer, why) in refused {
-        f.plugins.set_setting("echo", &f.store, "answer", Some(answer.to_string().into())).unwrap();
-        let plan = f.plugins.publish_plan("echo:nowhere", "last", &[], &f.store, &Ctx::silent()).unwrap();
-        let e = plan.apply(Some(&f.store), &Ctx::silent()).unwrap_err().to_string();
+        f.plugins.set_setting("echo", &f.vault, "answer", Some(answer.to_string().into())).unwrap();
+        let plan = f.plugins.publish_plan("echo:nowhere", "last", &[], &f.vault, &Ctx::silent()).unwrap();
+        let e = plan.apply(Some(&f.vault), &Ctx::silent()).unwrap_err().to_string();
         assert_eq!(e, format!("the Echo plugin failed: {why}"));
-        let kept = SetBook::load(&f.store).unwrap().sets.remove(0);
+        let kept = SetBook::load(&f.vault).unwrap().sets.remove(0);
         assert_eq!((kept.links, kept.recording_record), (vec![], None));
     }
     // Saying nowhere, the set keeps no link, and a name without one isn't kept; a record it gives
     // is.
     let track = StrongRef { uri: TRACK.0.into(), cid: TRACK.1.into() };
     for (answer, record) in [(json!({ "name": "plyr.fm" }), None), (json!({ "record": track }), Some(track.clone()))] {
-        f.plugins.set_setting("echo", &f.store, "answer", Some(answer.to_string().into())).unwrap();
-        let plan = f.plugins.publish_plan("echo:nowhere", "last", &[], &f.store, &Ctx::silent()).unwrap();
-        let done = plan.apply(Some(&f.store), &Ctx::silent()).unwrap();
+        f.plugins.set_setting("echo", &f.vault, "answer", Some(answer.to_string().into())).unwrap();
+        let plan = f.plugins.publish_plan("echo:nowhere", "last", &[], &f.vault, &Ctx::silent()).unwrap();
+        let done = plan.apply(Some(&f.vault), &Ctx::silent()).unwrap();
         assert_eq!((done.url, done.name, &done.record), (None, None, &record));
-        let kept = SetBook::load(&f.store).unwrap().sets.remove(0);
+        let kept = SetBook::load(&f.vault).unwrap().sets.remove(0);
         assert_eq!((kept.links, kept.recording_record), (vec![], record));
     }
     std::fs::remove_file(&s.recording.as_ref().unwrap().path).unwrap();
-    let e = f.plugins.publish_plan("echo:nowhere", "last", &[], &f.store, &Ctx::silent()).err().unwrap();
+    let e = f.plugins.publish_plan("echo:nowhere", "last", &[], &f.vault, &Ctx::silent()).err().unwrap();
     assert!(e.to_string().ends_with("friday.wav, the set's recording"), "{e}");
-    let mut book = SetBook::load(&f.store).unwrap();
+    let mut book = SetBook::load(&f.vault).unwrap();
     book.sets[0].recording = None;
-    book.save(&f.store).unwrap();
-    let e = f.plugins.publish_plan("echo:nowhere", "last", &[], &f.store, &Ctx::silent()).err().unwrap();
+    book.save(&f.vault).unwrap();
+    let e = f.plugins.publish_plan("echo:nowhere", "last", &[], &f.vault, &Ctx::silent()).err().unwrap();
     assert_eq!(e.to_string(), "Friday has no recording to publish: a set destination publishes one");
 }
 
@@ -533,7 +533,7 @@ fn prop_a_set_is_published_as_its_dry_run_said(tc: TestCase) {
         .map(|_| (tc.draw(gs::sampled_from(vec!["", "Paradise"])), tc.draw(gs::sampled_from(vec![0, 300]))))
         .collect();
     let hidden_artists = vec!["Hidden".to_string()];
-    ProfilePrefs { hidden_artists, ..ProfilePrefs::default() }.save(&f.store).unwrap();
+    ProfilePrefs { hidden_artists, ..ProfilePrefs::default() }.save(&f.vault).unwrap();
     let link = tc.draw(gs::optional(gs::just("https://old.example/friday")));
     // The link it has: this destination's, or one the DJ added.
     let from_here = tc.draw(gs::booleans());
@@ -541,7 +541,7 @@ fn prop_a_set_is_published_as_its_dry_run_said(tc: TestCase) {
     let replaced = link.filter(|_| from_here);
     // 0: on this computer, 1: gone since, 2: none.
     let recording_is = tc.draw(gs::sampled_from(vec![0, 0, 0, 1, 2]));
-    let recording = f.store.root().join("friday.wav");
+    let recording = f.vault.root().join("friday.wav");
     std::fs::write(&recording, b"RIFF").unwrap();
     let entries =
         tracks.iter().zip(&releases).enumerate().map(|(i, (&(how, start_seconds), &(album, duration)))| SetEntry {
@@ -567,7 +567,7 @@ fn prop_a_set_is_published_as_its_dry_run_said(tc: TestCase) {
         updated_at: Utc::now(),
         ..Set::default()
     };
-    SetBook { sets: vec![s.clone()], ..SetBook::default() }.save(&f.store).unwrap();
+    SetBook { sets: vec![s.clone()], ..SetBook::default() }.save(&f.vault).unwrap();
     if recording_is == 1 {
         std::fs::remove_file(&recording).unwrap();
     }
@@ -583,7 +583,7 @@ fn prop_a_set_is_published_as_its_dry_run_said(tc: TestCase) {
     if let Some((url, name, record, warnings)) = &answer {
         let record = record.map(|(uri, cid)| json!({ "uri": uri, "cid": cid }));
         let said = json!({ "url": url, "name": name, "record": record, "warnings": warnings }).to_string();
-        f.plugins.set_setting("echo", &f.store, "answer", Some(said.into())).unwrap();
+        f.plugins.set_setting("echo", &f.vault, "answer", Some(said.into())).unwrap();
     }
     let (spec_of, refused) = match tc.draw(gs::integers::<u8>().max_value(9)) {
         0 => ("echo:folder", Some("echo:folder (A folder of its own) isn't a destination for a set")),
@@ -594,8 +594,8 @@ fn prop_a_set_is_published_as_its_dry_run_said(tc: TestCase) {
     let query = tc.draw(gs::sampled_from(vec!["last", "3m4nset", "Friday"]));
     let query = if query == "Friday" && !titled { "last" } else { query };
     let heading = if titled { "Friday".to_string() } else { date.to_string() };
-    let planned = f.plugins.publish_plan(spec_of, query, &hide, &f.store, &Ctx::silent());
-    let asked = || std::fs::read_to_string(Fixture::kept(&f.store).with_file_name("asked")).unwrap_or_default();
+    let planned = f.plugins.publish_plan(spec_of, query, &hide, &f.vault, &Ctx::silent());
+    let asked = || std::fs::read_to_string(Fixture::kept(&f.vault).with_file_name("asked")).unwrap_or_default();
     if let Some(said) = refused {
         assert_eq!(planned.err().unwrap().to_string(), said);
         assert!(asked().is_empty(), "the plugin was asked");
@@ -677,23 +677,23 @@ fn prop_a_set_is_published_as_its_dry_run_said(tc: TestCase) {
         details["title"] = "Friday".into();
     }
     assert_eq!((&sent["dry_run"], &sent["set"], &sent["tracklist"]), (&json!(true), &details, &json!(tracklist)));
-    assert_eq!(SetBook::load(&f.store).unwrap().sets[0].links, s.links, "a dry run publishes nothing");
+    assert_eq!(SetBook::load(&f.vault).unwrap().sets[0].links, s.links, "a dry run publishes nothing");
 
     // Changed since it was planned, or not.
     let changed = tc.draw(gs::sampled_from(vec![None, None, None, Some("set"), Some("recording"), Some("profile")]));
     match changed {
         Some("set") => {
-            let mut book = SetBook::load(&f.store).unwrap();
+            let mut book = SetBook::load(&f.vault).unwrap();
             book.sets[0].updated_at = Utc::now() + chrono::Duration::seconds(5);
-            book.save(&f.store).unwrap();
+            book.save(&f.vault).unwrap();
         }
-        Some("profile") => ProfilePrefs::default().save(&f.store).unwrap(),
+        Some("profile") => ProfilePrefs::default().save(&f.vault).unwrap(),
         Some(_) => std::fs::write(&recording, b"RIFF, longer").unwrap(),
         None => {}
     }
-    let done = plan.apply(Some(&f.store), &Ctx::silent());
+    let done = plan.apply(Some(&f.vault), &Ctx::silent());
     let now = || {
-        let set = SetBook::load(&f.store).unwrap().sets.remove(0);
+        let set = SetBook::load(&f.vault).unwrap().sets.remove(0);
         (set.links, set.recording_record)
     };
     let before = (s.links.clone(), None);
@@ -769,7 +769,7 @@ enum Mistake {
 /// For echo needing any of the mock type's `read` and `write`, an account signed in for it or not,
 /// the service giving any of what they ask, its tokens refreshed or lasting two hours, half an
 /// hour or until they're revoked, and the account then signed out, its session ended, its tokens
-/// lost or echo's access lacking a scope it needs, or none of these: echo's store destination, and
+/// lost or echo's access lacking a scope it needs, or none of these: echo's vault destination, and
 /// publishing a set with a recording small or a gigabyte big (which takes over two hours to send
 /// at the slowest), start only when echo has a default access to an account signed in, with every
 /// scope it needs, each given what it asks, and staying signed in for an hour besides sending
@@ -811,13 +811,13 @@ fn prop_a_destination_starts_only_when_its_accounts_will_last(tc: TestCase) {
     m.sign_in_for(given.then_some("echo"), who(json!("a"), None), None, &[]).0.unwrap();
     let mistakes = [Mistake::SignedOut, Mistake::SessionEnded, Mistake::Lost, Mistake::Ungiven];
     let mistake = tc.draw(gs::sampled_from([None].into_iter().chain(mistakes.map(Some)).collect::<Vec<_>>()));
-    let store = &m.f.store;
+    let vault = &m.f.vault;
     match mistake {
         Some(Mistake::SignedOut) => m.lose("a", Losing::SignOut),
         Some(Mistake::SessionEnded) => m.lose("a", Losing::SessionEnds),
-        Some(Mistake::Lost) => std::fs::remove_file(store.root().join("secrets/accounts.json")).unwrap(),
+        Some(Mistake::Lost) => std::fs::remove_file(vault.root().join("secrets/accounts.json")).unwrap(),
         Some(Mistake::Ungiven) if given => {
-            let file = store.root().join("accounts.json");
+            let file = vault.root().join("accounts.json");
             let mut kept: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
             kept["accesses"][0]["scopes"] = json!(needs[1..]);
             std::fs::write(&file, kept.to_string()).unwrap();
@@ -828,7 +828,7 @@ fn prop_a_destination_starts_only_when_its_accounts_will_last(tc: TestCase) {
     let big = tc.draw(gs::booleans());
     let big = big && publishing;
 
-    let recording = store.root().join("friday.wav");
+    let recording = vault.root().join("friday.wav");
     std::fs::File::create(&recording).unwrap().set_len(if big { 1 << 30 } else { 4 }).unwrap();
     let s = Set {
         id: "3m4nset0000000".into(),
@@ -839,7 +839,7 @@ fn prop_a_destination_starts_only_when_its_accounts_will_last(tc: TestCase) {
         updated_at: Utc::now(),
         ..Set::default()
     };
-    SetBook { sets: vec![s], ..SetBook::default() }.save(store).unwrap();
+    SetBook { sets: vec![s], ..SetBook::default() }.save(vault).unwrap();
 
     let asks = |scope: &str| if scope == "write" { vec!["write", "read"] } else { vec!["read"] };
     let given_all = needs.iter().all(|n| asks(n).iter().all(|a| gives.contains(a)));
@@ -857,10 +857,10 @@ fn prop_a_destination_starts_only_when_its_accounts_will_last(tc: TestCase) {
         None if !lasts => Some(Reason::NotSignedIn),
         None => None,
     };
-    let asked = || std::fs::read_to_string(Fixture::kept(store).with_file_name("asked")).unwrap_or_default();
+    let asked = || std::fs::read_to_string(Fixture::kept(vault).with_file_name("asked")).unwrap_or_default();
     let started = match publishing {
-        true => m.f.plugins.publish_plan("echo:nowhere", "last", &[], store, &Ctx::silent()).map(Some),
-        false => m.f.plugins.store_destination("echo:folder", Some(store)).map(|_| None),
+        true => m.f.plugins.publish_plan("echo:nowhere", "last", &[], vault, &Ctx::silent()).map(Some),
+        false => m.f.plugins.vault_destination("echo:folder", Some(vault)).map(|_| None),
     };
     let said = format!("{lasting:?} {mistake:?} given {given} needs {needs:?} gives {gives:?} big {big}");
     let Some(reason) = expected else {
@@ -870,7 +870,7 @@ fn prop_a_destination_starts_only_when_its_accounts_will_last(tc: TestCase) {
         if let Some(how) = later {
             m.lose("a", how);
         }
-        let done = plan.apply(Some(store), &Ctx::silent());
+        let done = plan.apply(Some(vault), &Ctx::silent());
         assert_eq!(done.is_ok(), later.is_none(), "{said}");
         if later.is_some() {
             assert_eq!(done.unwrap_err().reason(), Some(Reason::NoAccess), "{said}");
@@ -894,55 +894,55 @@ fn prop_a_destination_starts_only_when_its_accounts_will_last(tc: TestCase) {
     assert_eq!(first, resolving, "{said}: {actions:?}");
 }
 
-/// A step of [`prop_a_store_copied_through_a_plugin_comes_back_as_it_was_last_copied`].
+/// A step of [`prop_a_vault_copied_through_a_plugin_comes_back_as_it_was_last_copied`].
 #[derive(Debug, Clone, Copy)]
 enum Step {
     /// A track added to the drive, and the drive pulled.
     Pull,
-    /// The store copied to the destination, planned first with a dry run or not.
+    /// The vault copied to the destination, planned first with a dry run or not.
     Copy { planned: bool },
 }
 
-/// For any order of pulls and copies to a plugin's store destination (each planned with a dry
+/// For any order of pulls and copies to a plugin's vault destination (each planned with a dry
 /// run or not), a dry run asks the plugin to keep nothing and says what the copy after it copies,
-/// a copy brings the destination up to date with every stored file the store has, and one with
+/// a copy brings the destination up to date with every stored file the vault has, and one with
 /// nothing new copies nothing; what can't be done there (mirroring, verifying), and a destination
-/// that isn't one, are refused. A store that lost everything brings back from it (planned first
-/// or not) the libraries and stored files the store had when it was last copied, or is told
-/// there's no copy there; and copying from that store to the destination, which holds the first
+/// that isn't one, are refused. A vault that lost everything brings back from it (planned first
+/// or not) the exports and stored files the vault had when it was last copied, or is told
+/// there's no copy there; and copying from that vault to the destination, which holds the first
 /// one's copy, is refused unless forced.
 #[hegel::test(test_cases = 15)]
-fn prop_a_store_copied_through_a_plugin_comes_back_as_it_was_last_copied(tc: TestCase) {
+fn prop_a_vault_copied_through_a_plugin_comes_back_as_it_was_last_copied(tc: TestCase) {
     let f = Fixture::echo();
     let spec_of = tc.draw(gs::sampled_from(vec!["echo:folder", "echo:folder", "echo:nowhere", "nope:folder"]));
     match spec_of {
         "echo:nowhere" => {
-            let e = f.plugins.store_destination(spec_of, Some(&f.store)).err().unwrap();
-            assert_eq!(e.to_string(), "echo:nowhere (Nowhere, saying where) isn't a destination for a store");
+            let e = f.plugins.vault_destination(spec_of, Some(&f.vault)).err().unwrap();
+            assert_eq!(e.to_string(), "echo:nowhere (Nowhere, saying where) isn't a destination for a vault");
         }
         "nope:folder" => {
-            let e = f.plugins.store_destination(spec_of, Some(&f.store)).err().unwrap();
+            let e = f.plugins.vault_destination(spec_of, Some(&f.vault)).err().unwrap();
             assert_eq!(e.to_string(), "not found: plugin \"nope\"");
         }
         _ => {}
     }
-    let dest = f.plugins.store_destination("echo:folder", Some(&f.store)).unwrap();
+    let dest = f.plugins.vault_destination("echo:folder", Some(&f.vault)).unwrap();
     let refused = tc.draw(gs::sampled_from(vec![
         None,
         Some(CopyOptions { mirror: true, ..Default::default() }),
         Some(CopyOptions { verify: true, ..Default::default() }),
     ]));
     if let Some(opts) = refused {
-        let e = offsite::copy_to(&f.store, &dest, &opts, &Ctx::silent()).unwrap_err();
+        let e = offsite::copy_to(&f.vault, &dest, &opts, &Ctx::silent()).unwrap_err();
         assert_eq!(e.to_string(), "echo:folder keeps what it's given: a copy there can't be mirrored or verified");
     }
-    let asked = || std::fs::read_to_string(Fixture::kept(&f.store).with_file_name("asked")).unwrap_or_default();
+    let asked = || std::fs::read_to_string(Fixture::kept(&f.vault).with_file_name("asked")).unwrap_or_default();
     let steps = tc.draw(
         gs::vecs(gs::sampled_from(vec![Step::Pull, Step::Copy { planned: false }, Step::Copy { planned: true }]))
             .min_size(1)
             .max_size(4),
     );
-    // The libraries and stored files the store had when it was last copied.
+    // The exports and stored files the vault had when it was last copied.
     let (mut last_copied, mut pulled_since) = (None, false);
     for (i, step) in steps.into_iter().enumerate() {
         match step {
@@ -957,17 +957,17 @@ fn prop_a_store_copied_through_a_plugin_comes_back_as_it_was_last_copied(tc: Tes
                 let dry = planned.then(|| {
                     let seen = asked().len();
                     let opts = CopyOptions { dry_run: true, ..Default::default() };
-                    let dry = offsite::copy_to(&f.store, &dest, &opts, &Ctx::silent()).unwrap();
+                    let dry = offsite::copy_to(&f.vault, &dest, &opts, &Ctx::silent()).unwrap();
                     let kept =
                         asked()[seen..].lines().any(|a| a.starts_with("blobs/put") || a.starts_with("manifest/put"));
                     assert!(dry.dry_run && !kept, "a dry run had the plugin keep something: {dry:?}");
                     dry
                 });
-                let r = offsite::copy_to(&f.store, &dest, &CopyOptions::default(), &Ctx::silent()).unwrap();
+                let r = offsite::copy_to(&f.vault, &dest, &CopyOptions::default(), &Ctx::silent()).unwrap();
                 assert!(r.complete && r.problems.is_empty() && r.path == Path::new("echo:folder"), "{r:?}");
-                let all = objects(&f.store).len();
+                let all = objects(&f.vault).len();
                 assert_eq!(r.objects_copied + r.objects_present, all, "{r:?}");
-                assert_eq!(r.snapshots, f.store.snapshot_ids().unwrap().len(), "{r:?}");
+                assert_eq!(r.snapshots, f.vault.snapshot_ids().unwrap().len(), "{r:?}");
                 if let Some(dry) = dry {
                     let said = (dry.objects_copied, dry.bytes_copied, dry.snapshots_copied, dry.objects_present);
                     assert_eq!(said, (r.objects_copied, r.bytes_copied, r.snapshots_copied, r.objects_present));
@@ -976,45 +976,45 @@ fn prop_a_store_copied_through_a_plugin_comes_back_as_it_was_last_copied(tc: Tes
                     assert_eq!((r.objects_copied, r.snapshots_copied), (0, 0), "nothing new, nothing copied");
                 }
                 pulled_since = false;
-                let libraries: Vec<(String, Option<Hash>)> =
-                    f.store.libraries().unwrap().into_iter().map(|l| (l.name, l.head)).collect();
-                last_copied = Some((libraries, objects(&f.store)));
+                let exports: Vec<(String, Option<Hash>)> =
+                    f.vault.exports().unwrap().into_iter().map(|l| (l.name, l.head)).collect();
+                last_copied = Some((exports, objects(&f.vault)));
             }
         }
     }
 
     f.plugins.shutdown();
-    let other = Store::open_or_init(f.store.root().with_file_name("other")).unwrap();
-    if Fixture::kept(&f.store).exists() {
-        copy_dir(&Fixture::kept(&f.store), &Fixture::kept(&other));
+    let other = Vault::open_or_init(f.vault.root().with_file_name("other")).unwrap();
+    if Fixture::kept(&f.vault).exists() {
+        copy_dir(&Fixture::kept(&f.vault), &Fixture::kept(&other));
     }
-    let dest = f.plugins.store_destination("echo:folder", Some(&other)).unwrap();
-    let Some((libraries, stored)) = last_copied else {
+    let dest = f.plugins.vault_destination("echo:folder", Some(&other)).unwrap();
+    let Some((exports, stored)) = last_copied else {
         let e = offsite::restore(&other, &dest, &RestoreOptions::default(), &Ctx::silent()).unwrap_err();
-        assert_eq!(e.to_string(), "not found: a copy of a store at echo:folder");
+        assert_eq!(e.to_string(), "not found: a copy of a vault at echo:folder");
         return;
     };
     let only = tc.draw(gs::sampled_from(vec![vec![], vec!["usb".to_string()], vec!["nope".to_string()]]));
-    let known = libraries.iter().any(|(name, _)| only.iter().all(|o| name.eq_ignore_ascii_case(o)));
-    let opts = RestoreOptions { libraries: only.clone(), dry_run: false };
+    let known = exports.iter().any(|(name, _)| only.iter().all(|o| name.eq_ignore_ascii_case(o)));
+    let opts = RestoreOptions { exports: only.clone(), dry_run: false };
     if !only.is_empty() && !known {
         let e = offsite::restore(&other, &dest, &opts, &Ctx::silent()).unwrap_err();
         assert_eq!(e.code(), "not_found", "{e}");
-        assert!(other.libraries().unwrap().is_empty() && objects(&other).is_empty());
+        assert!(other.exports().unwrap().is_empty() && objects(&other).is_empty());
         return;
     }
     if tc.draw(gs::booleans()) {
         let dry = RestoreOptions { dry_run: true, ..opts.clone() };
         let planned = offsite::restore(&other, &dest, &dry, &Ctx::silent()).unwrap();
         assert_eq!((planned.files, planned.present), (stored.len(), 0), "{planned:?}");
-        assert!(other.libraries().unwrap().is_empty() && objects(&other).is_empty(), "a dry run fetches nothing");
+        assert!(other.exports().unwrap().is_empty() && objects(&other).is_empty(), "a dry run fetches nothing");
     }
     let r = offsite::restore(&other, &dest, &opts, &Ctx::silent()).unwrap();
     assert_eq!((r.files, r.peer.as_str()), (stored.len(), "echo:folder"), "{r:?}");
-    let back: Vec<(String, Option<Hash>)> = other.libraries().unwrap().into_iter().map(|l| (l.name, l.head)).collect();
-    assert_eq!((back, objects(&other)), (libraries, stored));
+    let back: Vec<(String, Option<Hash>)> = other.exports().unwrap().into_iter().map(|l| (l.name, l.head)).collect();
+    assert_eq!((back, objects(&other)), (exports, stored));
 
-    // The destination holds the first store's copy.
+    // The destination holds the first vault's copy.
     let force = tc.draw(gs::booleans());
     let copied = offsite::copy_to(&other, &dest, &CopyOptions { force, ..Default::default() }, &Ctx::silent());
     match force {
@@ -1039,7 +1039,7 @@ fn prop_a_set_s_recording_is_sent_in_parts_as_it_s_published(tc: TestCase) {
     use locallibrary::progress::{CancelToken, Event, Phase};
     let server = super::net::Server::new(|_, _| super::net::ok(""));
     let f = uploading();
-    let s = set(&f.store, f.store.root());
+    let s = set(&f.vault, f.vault.root());
     let recording = s.recording.unwrap().path;
     let size = tc.draw(gs::integers::<usize>().max_value(300_000));
     std::fs::write(&recording, super::net::letters(size)).unwrap();
@@ -1059,9 +1059,9 @@ fn prop_a_set_s_recording_is_sent_in_parts_as_it_s_published(tc: TestCase) {
         })
         .collect();
     let upload = serde_json::to_string(&fetches).unwrap();
-    f.plugins.set_setting("echo", &f.store, "upload", Some(upload.into())).unwrap();
+    f.plugins.set_setting("echo", &f.vault, "upload", Some(upload.into())).unwrap();
 
-    let plan = f.plugins.publish_plan("echo:nowhere", "last", &[], &f.store, &Ctx::silent()).unwrap();
+    let plan = f.plugins.publish_plan("echo:nowhere", "last", &[], &f.vault, &Ctx::silent()).unwrap();
     let refused = format!(
         "{} isn't in the scratch folder of a request under way, a folder its settings chose, nor a file one was given",
         recording.display()
@@ -1071,7 +1071,7 @@ fn prop_a_set_s_recording_is_sent_in_parts_as_it_s_published(tc: TestCase) {
 
     let events = Mutex::new(Vec::new());
     let progress = |e: &Event| events.lock().unwrap().push(e.clone());
-    plan.apply(Some(&f.store), &Ctx::new(&progress, CancelToken::new())).unwrap();
+    plan.apply(Some(&f.vault), &Ctx::new(&progress, CancelToken::new())).unwrap();
     let got = server.got();
     let all = super::net::letters(size);
     for (i, got) in got.iter().enumerate() {
@@ -1143,38 +1143,38 @@ fn a_recording_stops_being_sent_once_publishing_is_cancelled() {
         read
     });
     let f = uploading();
-    let s = set(&f.store, f.store.root());
+    let s = set(&f.vault, f.vault.root());
     std::fs::write(&s.recording.unwrap().path, vec![0; size]).unwrap();
     let upload = json!([{ "url": format!("{url}/mix"), "method": "PUT", "body_blob": "recording" }]).to_string();
-    f.plugins.set_setting("echo", &f.store, "upload", Some(upload.into())).unwrap();
-    let plan = f.plugins.publish_plan("echo:nowhere", "last", &[], &f.store, &Ctx::silent()).unwrap();
-    let e = plan.apply(Some(&f.store), &Ctx::new(&NoProgress, cancel)).unwrap_err();
+    f.plugins.set_setting("echo", &f.vault, "upload", Some(upload.into())).unwrap();
+    let plan = f.plugins.publish_plan("echo:nowhere", "last", &[], &f.vault, &Ctx::silent()).unwrap();
+    let e = plan.apply(Some(&f.vault), &Ctx::new(&NoProgress, cancel)).unwrap_err();
     assert_eq!(e.code(), "cancelled", "{e}");
     drop(stopped);
     let read = server.join().unwrap();
     assert!(read < size / 2, "{read} of {size} sent");
-    assert_eq!(SetBook::load(&f.store).unwrap().sets[0].links, []);
+    assert_eq!(SetBook::load(&f.vault).unwrap().sets[0].links, []);
 }
 
 /// What publishing a set meets, as
 /// [`prop_publishing_a_set_that_cant_be_planned_or_kept_fails_saying_why`] draws it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Publishing {
-    /// A set the store doesn't have.
+    /// A set the vault doesn't have.
     UnknownSet,
-    /// The store's sets can't be read.
+    /// The vault's sets can't be read.
     SetsUnreadable,
     /// The DJ's profile can't be read.
     ProfileUnreadable,
     /// The plugin fails its dry run.
     Fails,
-    /// Applied without the store.
-    NoStore,
-    /// The store's sets can't be read once it's planned.
+    /// Applied without the vault.
+    NoVault,
+    /// The vault's sets can't be read once it's planned.
     SetsUnreadableLater,
     /// The plugin is gone by the time it's applied.
     Gone,
-    /// The store is locked by someone else as its link is kept.
+    /// The vault is locked by someone else as its link is kept.
     Locked,
     /// Its link (named) and its record are kept.
     Kept,
@@ -1200,9 +1200,9 @@ enum Publishing {
     HideMissing,
 }
 
-/// For any way publishing a set can't be planned (a set or sets the store can't give, a profile
-/// it can't read, the plugin failing its dry run) or applied (without the store, its sets
-/// unreadable since, the plugin gone, the store locked as its link is kept), it fails, saying
+/// For any way publishing a set can't be planned (a set or sets the vault can't give, a profile
+/// it can't read, the plugin failing its dry run) or applied (without the vault, its sets
+/// unreadable since, the plugin gone, the vault locked as its link is kept), it fails, saying
 /// why, and the set keeps no link; otherwise where the plugin says it would be is planned, and
 /// the link it's at (with its name) and the record holding its recording are kept.
 #[hegel::test(test_cases = 1)]
@@ -1212,7 +1212,7 @@ fn prop_publishing_a_set_that_cant_be_planned_or_kept_fails_saying_why(tc: TestC
         Publishing::SetsUnreadable,
         Publishing::ProfileUnreadable,
         Publishing::Fails,
-        Publishing::NoStore,
+        Publishing::NoVault,
         Publishing::SetsUnreadableLater,
         Publishing::Gone,
         Publishing::Locked,
@@ -1237,7 +1237,7 @@ fn prop_publishing_a_set_that_cant_be_planned_or_kept_fails_saying_why(tc: TestC
 fn prop_publishing_a_set_that_cant_be_planned_or_kept_fails_saying_why_case(tc: &TestCase, publishing: Publishing) {
     let manifest = crate::manifests::with_settings(ECHO, &[("answer", "string"), ("upload", "string")]);
     let f = Fixture::new(|dir| vec![spec(dir, &manifest, &["--partials"])], Options::default());
-    let s = set(&f.store, f.store.root());
+    let s = set(&f.vault, f.vault.root());
     let url = format!("https://sets.example/{}", s.id);
     let link: String = tc.draw(gs::from_regex("[A-Za-z]{1,12}").fullmatch(true));
     let record = StrongRef { uri: TRACK.0.into(), cid: TRACK.1.into() };
@@ -1250,32 +1250,32 @@ fn prop_publishing_a_set_that_cant_be_planned_or_kept_fails_saying_why_case(tc: 
         Publishing::NotARecord => json!({ "record": { "uri": "https://plyr.fm/track/1", "cid": TRACK.1 } }).to_string(),
         _ => json!({ "url": url, "name": link, "record": record }).to_string(),
     };
-    f.plugins.set_setting("echo", &f.store, "answer", Some(answer.into())).unwrap();
-    let sets = f.store.root().join(locallibrary::sets::SETS_FILE);
+    f.plugins.set_setting("echo", &f.vault, "answer", Some(answer.into())).unwrap();
+    let sets = f.vault.root().join(locallibrary::sets::SETS_FILE);
     let mut named = "last";
     match publishing {
         Publishing::UnknownSet => named = "nope",
         Publishing::SetsUnreadable => std::fs::write(&sets, "damaged").unwrap(),
-        Publishing::ProfileUnreadable => std::fs::write(f.store.root().join("profile.json"), "damaged").unwrap(),
+        Publishing::ProfileUnreadable => std::fs::write(f.vault.root().join("profile.json"), "damaged").unwrap(),
         Publishing::Relinked => {
-            let mut book = SetBook::load(&f.store).unwrap();
+            let mut book = SetBook::load(&f.vault).unwrap();
             book.sets[0].links = vec![SetLink { uri: url.clone(), name: None, from: Some("echo:nowhere".into()) }];
-            book.save(&f.store).unwrap();
+            book.save(&f.vault).unwrap();
         }
         Publishing::TooManyLinks => {
-            let mut book = SetBook::load(&f.store).unwrap();
+            let mut book = SetBook::load(&f.vault).unwrap();
             let added = |i| SetLink { uri: format!("https://added.example/{i}"), name: None, from: None };
             book.sets[0].links = (0..LINK_LIMIT).map(added).collect();
-            book.save(&f.store).unwrap();
+            book.save(&f.vault).unwrap();
         }
         Publishing::UploadFails => {
             let fetches = json!([{ "url": "http://127.0.0.1:1/", "method": "PUT", "body_blob": "recording" }]);
-            f.plugins.set_setting("echo", &f.store, "upload", Some(fetches.to_string().into())).unwrap();
+            f.plugins.set_setting("echo", &f.vault, "upload", Some(fetches.to_string().into())).unwrap();
         }
         _ => {}
     }
     let hide: &[usize] = if publishing == Publishing::HideMissing { &[99] } else { &[] };
-    let planned = f.plugins.publish_plan("echo:nowhere", named, hide, &f.store, &Ctx::silent());
+    let planned = f.plugins.publish_plan("echo:nowhere", named, hide, &f.vault, &Ctx::silent());
     let code = match publishing {
         Publishing::UnknownSet => Some("not_found"),
         Publishing::SetsUnreadable | Publishing::ProfileUnreadable => Some("parse"),
@@ -1289,8 +1289,8 @@ fn prop_publishing_a_set_that_cant_be_planned_or_kept_fails_saying_why_case(tc: 
     match publishing {
         Publishing::UploadFails => {
             assert!(planned.warnings.iter().any(|w| w.contains("127.0.0.1")), "{:?}", planned.warnings);
-            assert!(planned.apply(Some(&f.store), &Ctx::silent()).is_err());
-            return assert_eq!(SetBook::load(&f.store).unwrap().sets[0].links, []);
+            assert!(planned.apply(Some(&f.vault), &Ctx::silent()).is_err());
+            return assert_eq!(SetBook::load(&f.vault).unwrap().sets[0].links, []);
         }
         Publishing::Relinked => {
             assert!(
@@ -1300,8 +1300,8 @@ fn prop_publishing_a_set_that_cant_be_planned_or_kept_fails_saying_why_case(tc: 
         _ => {}
     }
     if matches!(publishing, Publishing::RecordOnly | Publishing::Nowhere) {
-        let done = planned.apply(Some(&f.store), &Ctx::silent()).unwrap();
-        let kept = SetBook::load(&f.store).unwrap().sets.remove(0);
+        let done = planned.apply(Some(&f.vault), &Ctx::silent()).unwrap();
+        let kept = SetBook::load(&f.vault).unwrap().sets.remove(0);
         let record = (publishing == Publishing::RecordOnly).then_some(record);
         assert_eq!((done.url, kept.links, kept.recording_record), (None, vec![], record));
         return;
@@ -1310,29 +1310,29 @@ fn prop_publishing_a_set_that_cant_be_planned_or_kept_fails_saying_why_case(tc: 
         assert!(planned.summary.contains(&format!("it would be at {url}")), "{:?}", planned.summary);
     }
     let applied = match publishing {
-        Publishing::NoStore => planned.apply(None, &Ctx::silent()),
+        Publishing::NoVault => planned.apply(None, &Ctx::silent()),
         Publishing::SetsUnreadableLater => {
             std::fs::write(&sets, "damaged").unwrap();
-            planned.apply(Some(&f.store), &Ctx::silent())
+            planned.apply(Some(&f.vault), &Ctx::silent())
         }
         Publishing::Gone => {
             drop(f.plugins);
-            planned.apply(Some(&f.store), &Ctx::silent())
+            planned.apply(Some(&f.vault), &Ctx::silent())
         }
         Publishing::Locked => {
-            let _held = f.store.lock().unwrap();
-            planned.apply(Some(&f.store), &Ctx::silent())
+            let _held = f.vault.lock().unwrap();
+            planned.apply(Some(&f.vault), &Ctx::silent())
         }
         Publishing::Changed => {
-            let mut book = SetBook::load(&f.store).unwrap();
+            let mut book = SetBook::load(&f.vault).unwrap();
             book.sets[0].updated_at = Utc::now() + chrono::Duration::seconds(5);
-            book.save(&f.store).unwrap();
-            planned.apply(Some(&f.store), &Ctx::silent())
+            book.save(&f.vault).unwrap();
+            planned.apply(Some(&f.vault), &Ctx::silent())
         }
-        _ => planned.apply(Some(&f.store), &Ctx::silent()),
+        _ => planned.apply(Some(&f.vault), &Ctx::silent()),
     };
     let expected = match publishing {
-        Publishing::NoStore => "invalid",
+        Publishing::NoVault => "invalid",
         Publishing::SetsUnreadableLater => "parse",
         Publishing::Gone => "stale_plan",
         Publishing::Locked => "locked",
@@ -1341,7 +1341,7 @@ fn prop_publishing_a_set_that_cant_be_planned_or_kept_fails_saying_why_case(tc: 
         _ => {
             let done = applied.unwrap();
             assert_eq!((done.url.as_deref(), done.name.as_deref()), (Some(url.as_str()), Some(link.as_str())));
-            let kept = SetBook::load(&f.store).unwrap().sets.remove(0);
+            let kept = SetBook::load(&f.vault).unwrap().sets.remove(0);
             let link = SetLink { uri: url, name: Some(link), from: Some("echo:nowhere".into()) };
             assert_eq!((kept.links, kept.recording_record), (vec![link], Some(record)));
             return;
@@ -1349,11 +1349,11 @@ fn prop_publishing_a_set_that_cant_be_planned_or_kept_fails_saying_why_case(tc: 
     };
     assert_eq!(applied.err().unwrap().code(), expected, "{publishing:?}");
     if publishing != Publishing::SetsUnreadableLater {
-        assert_eq!(SetBook::load(&f.store).unwrap().sets[0].links, []);
+        assert_eq!(SetBook::load(&f.vault).unwrap().sets[0].links, []);
     }
 }
 
-/// What a store destination meets, as [`prop_a_store_destination_that_misbehaves_fails_the_copy`]
+/// What a vault destination meets, as [`prop_a_vault_destination_that_misbehaves_fails_the_copy`]
 /// draws it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Keeping {
@@ -1370,31 +1370,31 @@ enum Keeping {
     Misbehaves,
 }
 
-/// For any store destination asked without a store, it's the plugin's as it says; one
+/// For any vault destination asked without a vault, it's the plugin's as it says; one
 /// asked what it lacks once cancelled is, a file fetched where it can't be written fails naming
 /// where, and one it doesn't have fails; a record given comes back as it prints. Its parts of a
 /// view, sent as any request's may be, change nothing.
 #[hegel::test(test_cases = 1)]
-fn prop_a_store_destination_that_misbehaves_fails_the_copy(tc: TestCase) {
+fn prop_a_vault_destination_that_misbehaves_fails_the_copy(tc: TestCase) {
     for keeping in
         [Keeping::MissingFails, Keeping::GetNowhere, Keeping::GetUnknown, Keeping::Record, Keeping::Misbehaves]
     {
-        prop_a_store_destination_that_misbehaves_fails_the_copy_case(&tc, keeping);
+        prop_a_vault_destination_that_misbehaves_fails_the_copy_case(&tc, keeping);
     }
 }
 
-/// [`prop_a_store_destination_that_misbehaves_fails_the_copy`] for one `keeping`.
+/// [`prop_a_vault_destination_that_misbehaves_fails_the_copy`] for one `keeping`.
 #[hegel::test_helper]
-fn prop_a_store_destination_that_misbehaves_fails_the_copy_case(tc: &TestCase, keeping: Keeping) {
+fn prop_a_vault_destination_that_misbehaves_fails_the_copy_case(tc: &TestCase, keeping: Keeping) {
     use locallibrary::offsite::Destination;
     let manifest = crate::manifests::with_settings(ECHO, &[("misbehave", "boolean")]);
     let f = Fixture::new(|dir| vec![spec(dir, &manifest, &["--partials"])], Options::default());
     if keeping == Keeping::Misbehaves {
-        f.plugins.set_setting("echo", &f.store, "misbehave", Some(json!(true))).unwrap();
+        f.plugins.set_setting("echo", &f.vault, "misbehave", Some(json!(true))).unwrap();
     }
-    let dest = f.plugins.store_destination("echo:folder", None).unwrap();
+    let dest = f.plugins.vault_destination("echo:folder", None).unwrap();
     assert_eq!((dest.plugin(), dest.name()), ("echo", "folder"));
-    assert_eq!(f.plugins.store_destination("echo", None).err().unwrap().code(), "invalid", "no destination named");
+    assert_eq!(f.plugins.vault_destination("echo", None).err().unwrap().code(), "invalid", "no destination named");
     let hash = Hash::of(b"stored");
     // In its folder in the temporary folder: it's running once that's asked.
     let kept = f.work_folder(None).join("destination");
@@ -1413,13 +1413,13 @@ fn prop_a_store_destination_that_misbehaves_fails_the_copy_case(tc: &TestCase, k
             assert!(e.to_string().contains(&into.display().to_string()), "{e}");
         }
         Keeping::Misbehaves => {
-            let dest = f.plugins.store_destination("echo:folder", Some(&f.store)).unwrap();
+            let dest = f.plugins.vault_destination("echo:folder", Some(&f.vault)).unwrap();
             let fails = "the Echo plugin failed: ";
             let e = failure(dest.missing(&[hash], &Ctx::silent()).unwrap_err());
             assert_eq!(e, format!("{fails}it lacks {:?}, which it wasn't asked about", "0".repeat(64)));
             let e = failure(dest.get(&hash, &f._dir.path().join("got"), &Ctx::silent()).unwrap_err());
             assert!(e.starts_with(&format!("{fails}its file \"none\" isn't there")), "{e}");
-            let e = failure(dest.get_manifest("store.json", &Ctx::silent()).unwrap_err());
+            let e = failure(dest.get_manifest("vault.json", &Ctx::silent()).unwrap_err());
             assert!(e.starts_with(&format!("{fails}its file \"none\" isn't there")), "{e}");
         }
         Keeping::GetUnknown => {
@@ -1428,8 +1428,8 @@ fn prop_a_store_destination_that_misbehaves_fails_the_copy_case(tc: &TestCase, k
         }
         Keeping::Record => {
             let bytes: Vec<u8> = tc.draw(gs::vecs(gs::integers::<u8>()).max_size(16));
-            dest.put_manifest("store.json", &bytes, &Ctx::silent()).unwrap();
-            assert_eq!(dest.get_manifest("store.json", &Ctx::silent()).unwrap(), Some(bytes));
+            dest.put_manifest("vault.json", &bytes, &Ctx::silent()).unwrap();
+            assert_eq!(dest.get_manifest("vault.json", &Ctx::silent()).unwrap(), Some(bytes));
             assert_eq!(dest.get_manifest("none.json", &Ctx::silent()).unwrap(), None);
             let colored = json!({ "name": "\u{1b}[31mred" }).to_string();
             dest.put_manifest("labels.json", colored.as_bytes(), &Ctx::silent()).unwrap();

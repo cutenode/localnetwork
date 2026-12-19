@@ -9,7 +9,7 @@ use loclib_plugin::{Capability, Manifest, When, method};
 
 use super::*;
 
-/// The most tracks the host gives a plugin in a page of `drive.library`.
+/// The most tracks the host gives a plugin in a page of `drive.contents`.
 const PAGE: usize = 500;
 
 const SAMPLES: &str = "/Contents/rekordbox/GROOVE CIRCUIT FACTORY SAMPLES";
@@ -22,11 +22,11 @@ struct Session {
 
 fn start(lib: Library) -> Session {
     let host = FakeHost::start(MANIFEST, serve);
-    host.on_read("drive.library", move |params| read(&lib, params));
+    host.on_read("drive.contents", move |params| read(&lib, params));
     Session { host }
 }
 
-/// `drive.library` as the host answers a plugin: only the params it may give, a drive it knows,
+/// `drive.contents` as the host answers a plugin: only the params it may give, a drive it knows,
 /// and the tracks a page at a time.
 fn read(lib: &Library, params: Value) -> Result<Value, RpcError> {
     let Value::Object(params) = params else { return Err(RpcError::invalid_params("expected an object")) };
@@ -72,7 +72,7 @@ impl Session {
 }
 
 fn delete(paths: &[&str]) -> Value {
-    json!({ "op": "delete_unbacked", "tracks": { "paths": paths } })
+    json!({ "op": "delete_without_undo_copy", "tracks": { "paths": paths } })
 }
 
 /// Two demo tracks (spelled as rekordbox does, and not), one of them twice on one file, one
@@ -103,7 +103,7 @@ fn a_clean_keeps_an_undo_copy_of_the_files_until_the_user_agrees() {
     assert_eq!(without.edits.len(), 1);
     assert_eq!(without.edits[0]["op"], "delete_tracks");
     assert_eq!(without.edits[0]["tracks"], agreed.edits[0]["tracks"]);
-    assert_eq!(agreed.edits[0]["op"], "delete_unbacked");
+    assert_eq!(agreed.edits[0]["op"], "delete_without_undo_copy");
     // Said, as a full drive can't take the copy: agreeing is how to go on.
     let said = format!("the undo copy keeps their files, which needs room on the drive: {AGREE} leaves them out");
     assert!(without.warnings.contains(&said), "{:?}", without.warnings);
@@ -146,7 +146,7 @@ fn clean_deletes_the_demo_tracks_by_file_and_leaves_the_rest() {
     assert_eq!(plan.warnings, [shared]);
     assert!(plan.inputs.is_empty());
     let calls = s.stop();
-    assert!(calls.iter().all(|(m, p)| m == "drive.library" && p["combined"] == true), "{calls:?}");
+    assert!(calls.iter().all(|(m, p)| m == "drive.contents" && p["combined"] == true), "{calls:?}");
 }
 
 /// The check finds what `clean` removes, fixed by it; a drive without any has nothing to report
@@ -200,7 +200,7 @@ fn prop_without_a_drive_it_knows_nothing_is_found_or_removed(tc: TestCase) {
         Some(said) => assert_eq!((e.kind(), e.message.as_str()), (Some("not_found"), said.as_str())),
     }
     let calls = s.stop();
-    assert!(calls.iter().all(|(m, _)| m == "drive.library"), "{calls:?}");
+    assert!(calls.iter().all(|(m, _)| m == "drive.contents"), "{calls:?}");
 }
 
 /// For any library, `clean` deletes exactly the files of the demo tracks no other track shares,

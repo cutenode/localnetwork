@@ -250,7 +250,7 @@ fn hot_cue_name(slot: u8) -> String {
 }
 
 /// Whether the playing track's cues can be written: rekordbox's collection's can (an edit of it
-/// waits in the store while rekordbox runs), a drive's unless it was unplugged since (said).
+/// waits in the vault while rekordbox runs), a drive's unless it was unplugged since (said).
 fn cues_writable(app: &mut App) -> bool {
     let Some(root) = app.now.as_ref().map(|n| n.root.clone()) else { return false };
     app.is_collection(&root) || (!app.read_only(&root) && !app.unplugged(&root))

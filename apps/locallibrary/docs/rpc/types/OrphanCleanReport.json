@@ -11,7 +11,7 @@
       "format": "uint64",
       "minimum": 0
     },
-    "backup": {
+    "undo_copy": {
       "type": [
         "string",
         "null"
@@ -31,7 +31,7 @@
   "required": [
     "files_deleted",
     "freed_bytes",
-    "backup",
+    "undo_copy",
     "fingerprint"
   ]
 }

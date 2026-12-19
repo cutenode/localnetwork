@@ -1,10 +1,10 @@
-//! `locallibrary/store/1`: each request is a stream of its own, the request as JSON and then a
+//! `locallibrary/vault/1`: each request is a stream of its own, the request as JSON and then a
 //! response of a status byte and its body.
 //!
 //! - `hello` with the share code's token, first on a connection: the
 //!   [`Catalog`](crate::catalog::Catalog) as JSON. A wrong token is refused and the connection
 //!   closed; nothing else is answered before a right one.
-//! - `snapshot` with an id: the manifest as it is in the store (`snapshots/<id>.json`).
+//! - `snapshot` with an id: the manifest as it is in the vault (`snapshots/<id>.json`).
 //! - `object` with a hash: the stored file's bytes.
 
 use tokio::io::AsyncWriteExt;
@@ -12,7 +12,7 @@ use tokio::io::AsyncWriteExt;
 pub(super) use crate::catalog::wire::{Request, catalog};
 use crate::{Error, Result};
 
-pub(super) const ALPN: &[u8] = b"locallibrary/store/1";
+pub(super) const ALPN: &[u8] = b"locallibrary/vault/1";
 
 pub(super) const OK: u8 = 0;
 pub(super) const NOT_FOUND: u8 = 1;
@@ -20,7 +20,7 @@ pub(super) const REFUSED: u8 = 2;
 
 /// The largest request: a hash or a token in a little JSON.
 const REQUEST_LIMIT: usize = 4096;
-/// The largest catalog or manifest (a manifest lists every file of a library).
+/// The largest catalog or manifest (a manifest lists every file of an export).
 pub(super) const JSON_LIMIT: usize = 512 << 20;
 
 pub(super) fn net(e: impl std::fmt::Display) -> Error {

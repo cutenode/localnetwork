@@ -19,7 +19,7 @@ const GET_SERVICE_AUTH: &str = "com.atproto.server.getServiceAuth";
 
 const NOTHING_ON: Gates = Gates { enabled: true, signed_out: false, everyone: false, percentage: 0, targeted: false };
 
-/// A store, and a pretend data server that's Local Network's website too.
+/// A vault, and a pretend data server that's Local Network's website too.
 struct World {
     pds: MockPds,
     dir: TempDir,
@@ -28,13 +28,13 @@ struct World {
 fn world() -> World {
     let pds = MockPds::start();
     crate::testing::directory_on_this_thread(Some(pds.url.clone()));
-    let dir = new_store();
+    let dir = new_vault();
     World { pds, dir }
 }
 
-fn new_store() -> TempDir {
+fn new_vault() -> TempDir {
     let dir = tempfile::tempdir().unwrap();
-    crate::store::Store::open_or_init(dir.path()).unwrap();
+    crate::vault::Vault::open_or_init(dir.path()).unwrap();
     dir
 }
 
@@ -65,8 +65,9 @@ fn sign_in_ended(root: &Path, pds: &str) {
     s["expires_at"] = "2026-01-01T00:00:00.000Z".into();
     s["refresh_token"] = Value::Null;
     let callback = "http://127.0.0.1:1/callback".to_string();
-    let store = store::LocalStore::new(root, Storage::File, Client::Loopback, callback, vec![]);
-    let upsert = jacquard_oauth::authstore::ClientAuthStore::upsert_session(&store, serde_json::from_value(s).unwrap());
+    let sessions = session_store::LocalStore::new(root, Storage::File, Client::Loopback, callback, vec![]);
+    let upsert =
+        jacquard_oauth::authstore::ClientAuthStore::upsert_session(&sessions, serde_json::from_value(s).unwrap());
     block_on(upsert).unwrap();
 }
 
@@ -185,7 +186,7 @@ fn a_website_thats_down_leaves_the_last_answer_and_waits() {
     assert!(check_at(w.root(), FLAG, later));
     assert_eq!(Cache::load(w.root()).last_attempt_at, Some(later));
     // With no answer to keep, the back-off is kept all the same.
-    let bare = new_store();
+    let bare = new_vault();
     assert!(!check_at(bare.path(), FLAG, later));
     assert_eq!(Cache::load(bare.path()).last_attempt_at, Some(later));
 }
@@ -377,7 +378,7 @@ fn a_taken_lock_keeps_what_was_said_of_the_account() {
     w.sign_in(&with_scope());
     let now = Utc::now();
     w.pds.set_flags(&[(FLAG, false, 0)], &[]);
-    let lock = store::lock(w.root()).unwrap();
+    let lock = session_store::lock(w.root()).unwrap();
 
     save(w.root(), &cached(Some(DID), TimeDelta::hours(2), Gates { targeted: true, ..NOTHING_ON }, now));
     assert!(check_at(w.root(), FLAG, now));
@@ -413,7 +414,7 @@ fn a_failure_after_the_public_answer_keeps_what_was_said_of_the_account() {
     assert_eq!(w.asked().len(), 4);
 
     // The account's server can't be reached, while the website can.
-    let elsewhere = new_store();
+    let elsewhere = new_vault();
     save_session(elsewhere.path(), DID, "http://127.0.0.1:9", &with_scope());
     save(elsewhere.path(), &last);
     w.pds.set_flags_answers(None, None);
@@ -516,7 +517,7 @@ fn prop_a_check_ends_as_the_cache_and_the_servers_say(tc: TestCase) {
         tc.draw(gs::sampled_from(vec![Website::Lists, Website::Failing, Website::Garbled, Website::Refusing]));
     let busy = tc.draw(gs::booleans());
 
-    let dir = new_store();
+    let dir = new_vault();
     let root = dir.path();
     let now = Utc::now();
     match session {
@@ -544,7 +545,7 @@ fn prop_a_check_ends_as_the_cache_and_the_servers_say(tc: TestCase) {
     let targeted_now: &[&str] = if now_is.2 { &[FLAG] } else { &[] };
     pds.set_flags(&[(FLAG, now_is.0, now_is.1)], targeted_now);
     pds.set_flags_answers(public.instead(), with_token.instead());
-    let lock = busy.then(|| store::lock(root).unwrap());
+    let lock = busy.then(|| session_store::lock(root).unwrap());
     let (asked_before, tokens_before) = (pds.calls(GET_FLAGS).len(), pds.calls(GET_SERVICE_AUTH).len());
 
     let on = check_at(root, FLAG, now);

@@ -12,7 +12,7 @@ use binrw::BinRead;
 use locallibrary::device::Device;
 use locallibrary::merge::{self, MergeOptions, PlaylistMode};
 use locallibrary::progress::Ctx;
-use locallibrary::{anlz, backup, paths};
+use locallibrary::{anlz, paths, undo_copy};
 
 /// Track rows as seen by rekordcrate, an independent PDB parser (Debug-formatted: its fields
 /// are private).
@@ -81,7 +81,7 @@ fn merge_into_folder_copies_files_and_rewrites_analysis() {
     assert_eq!(again.matched_tracks, 2);
 
     // And it can be undone.
-    backup::restore(&mut dst, Some(report.backup.as_deref().unwrap()), false).unwrap();
+    undo_copy::restore(&mut dst, Some(report.undo_copy.as_deref().unwrap()), false).unwrap();
     assert_eq!(dst.library().unwrap().tracks.len(), 12);
 }
 
@@ -253,7 +253,7 @@ fn unknown_playlist_is_an_error() {
     assert!(merge::plan(&src, &dst, &opts, &Ctx::silent()).is_err());
 }
 
-/// Regression: merge made its backup and interrupted marker and copied the new tracks' files
+/// Regression: merge made its undo copy and interrupted marker and copied the new tracks' files
 /// before editing the databases in memory, so a merge that failed there (here the target's
 /// export.pdb has no playlist table, so its editor can't add the merge folder) said "drive left
 /// unchanged" when it wasn't. Now it is.

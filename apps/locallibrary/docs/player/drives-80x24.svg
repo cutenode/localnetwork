@@ -53,7 +53,7 @@
 <text x="0" y="104" fill="#5cd6ff">│</text>
 <text x="315" y="104" fill="#5cd6ff">│</text>
 <text x="324" y="104" fill="#5c5c74">│</text>
-<text x="342 351 360 369 378 387 396" y="104" fill="#5cd6ff" font-weight="bold">LIBRARY</text>
+<text x="342 351 360 369 378 387" y="104" fill="#5cd6ff" font-weight="bold">EXPORT</text>
 <text x="711" y="104" fill="#5c5c74">│</text>
 <text x="0" y="122" fill="#5cd6ff">│</text>
 <text x="315" y="122" fill="#5cd6ff">│</text>

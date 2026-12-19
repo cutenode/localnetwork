@@ -309,13 +309,13 @@ fn the_manifest_is_a_built_in_artwork_and_metadata_provider() {
 }
 
 /// The plugin served by a fake host, told `events` in order while the host answers each
-/// `drive.library` it asks with `tracks` (failing it for the drive `GONE`, as for one unplugged):
+/// `drive.contents` it asks with `tracks` (failing it for the drive `GONE`, as for one unplugged):
 /// what it suggests, and how many times it read the library.
 fn told(events: &[EventNotify], tracks: &[loclib_model::Track]) -> (Vec<HostNotify>, usize) {
     let host = FakeHost::start(MANIFEST, serve);
     let tracks = tracks.to_vec();
     let (last, handled) = channel();
-    host.on_call("drive.library", move |params| {
+    host.on_call("drive.contents", move |params| {
         if params["drive"] == "LAST" {
             let _ = last.send(());
             return Response::Hold;
@@ -336,7 +336,7 @@ fn told(events: &[EventNotify], tracks: &[loclib_model::Track]) -> (Vec<HostNoti
     host.stop();
     let reads: Vec<(String, Value)> =
         host.calls().into_iter().filter(|(_, params)| params["drive"] != "LAST").collect();
-    assert!(reads.iter().all(|(m, _)| m == "drive.library"), "{reads:?}");
+    assert!(reads.iter().all(|(m, _)| m == "drive.contents"), "{reads:?}");
     (host.notices(), reads.len())
 }
 

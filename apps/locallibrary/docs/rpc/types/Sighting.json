@@ -11,7 +11,7 @@
       "type": "string",
       "format": "date-time"
     },
-    "library": {
+    "export": {
       "type": "string"
     },
     "drive": {
@@ -26,7 +26,7 @@
     "snapshot",
     "short_id",
     "created",
-    "library",
+    "export",
     "drive"
   ],
   "description": "Where an archived list was first seen."

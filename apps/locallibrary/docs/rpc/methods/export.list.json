@@ -1,0 +1,15 @@
+{
+  "name": "export.list",
+  "kind": "read",
+  "long_running": false,
+  "destructive": false,
+  "params": {
+    "$ref": "#/$defs/NoParams"
+  },
+  "result": {
+    "type": "array",
+    "items": {
+      "$ref": "#/$defs/ExportListing"
+    }
+  }
+}

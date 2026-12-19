@@ -34,9 +34,9 @@ fn prop_a_cut_off_operation_says_what_finishes_it(tc: TestCase) {
     let root = common::blank(dir.path(), "USB");
     let op = tc.draw(gs::sampled_from(OPS.to_vec()));
     let description = tc.draw(gs::sampled_from(vec!["", "sync from Main", "Ünï"]));
-    let backup = tc.draw(gs::optional(gs::sampled_from(vec!["20261011T120000Z"]))).map(String::from);
+    let undo_copy = tc.draw(gs::optional(gs::sampled_from(vec!["20261011T120000Z"]))).map(String::from);
     let mut d = Device::open(&root).unwrap();
-    d.begin(op, description, backup.clone()).unwrap();
+    d.begin(op, description, undo_copy.clone()).unwrap();
     let d = Device::open(&root).unwrap();
     let p = d.state().unwrap().pending.clone().expect("marked as interrupted");
     let said = p.describe();
@@ -46,7 +46,7 @@ fn prop_a_cut_off_operation_says_what_finishes_it(tc: TestCase) {
     assert_eq!(said.starts_with("a locallibrary operation"), generic, "{said}");
     let remedy = p.remedy();
     let copies = matches!(op, LineageOp::Sync | LineageOp::Push | LineageOp::Pack | LineageOp::Export);
-    assert_eq!(remedy.contains("undo"), !copies && backup.is_some(), "{remedy}");
+    assert_eq!(remedy.contains("undo"), !copies && undo_copy.is_some(), "{remedy}");
     // Its library isn't read until it's finished, and the refusal says what to do.
     let refused = d.finished().unwrap_err();
     assert!(refused.to_string().contains(remedy) && refused.to_string().contains(&said), "{refused}");

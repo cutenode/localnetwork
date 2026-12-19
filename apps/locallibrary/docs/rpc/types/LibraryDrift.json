@@ -44,5 +44,5 @@
     "playlists",
     "error"
   ],
-  "description": "Differences between a drive's two databases. rekordbox exports the same collection to both,\nbut they can drift apart (rekordbox applies some edits to only one of them), and then players\nthat read OneLibrary (CDJ-3000X, OPUS-QUAD...) show a different library from the others."
+  "description": "Differences between a drive's two databases. rekordbox exports the same collection to both,\nbut they can drift apart (rekordbox applies some edits to only one of them), and then players\nthat read OneLibrary (CDJ-3000X, OPUS-QUAD...) show a different export from the others."
 }

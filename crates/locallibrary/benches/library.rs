@@ -1,10 +1,10 @@
-//! Benchmarks of the library operations whose cost grows with the size of a drive's library:
-//! reading it, filtering, sorting and exporting its tracks, comparing two libraries, summarising
+//! Benchmarks of the library operations whose cost grows with the size of a drive's export:
+//! reading it, filtering, sorting and exporting its tracks, comparing two exports, summarising
 //! its play history, planning a merge, a sync, a pack and a check of drives, converting between
 //! the two databases, planning and applying an edit for each track, and writing a library to a
 //! blank drive.
 //!
-//! The libraries are made up: see [`synthetic`].
+//! The exports are made up: see [`synthetic`].
 //!
 //! `cargo bench -p locallibrary-core --bench library`
 
@@ -23,8 +23,8 @@ use locallibrary::pack::{self, PackOptions};
 use locallibrary::profile::{self, ProfileOptions, Sources};
 use locallibrary::progress::Ctx;
 use locallibrary::query::{Filter, QueryContext, TrackSelector, parse_sort, sort_tracks};
-use locallibrary::store::Store;
 use locallibrary::sync::{self, SyncOptions};
+use locallibrary::vault::Vault;
 use locallibrary::{export, paths, pdb};
 use loclib_model::diff;
 use rekordbox_pdb::PdbEditor;
@@ -106,7 +106,7 @@ fn play_history(c: &mut Criterion) {
     let dir = tempfile::tempdir().unwrap();
     write(&dir.path().join(paths::EXPORT_PDB), &with_history(build_pdb(0, 20_000)));
     let sources =
-        Sources { drives: vec![Device::open(dir.path()).unwrap()], store: None, libraries: None, collection: None };
+        Sources { drives: vec![Device::open(dir.path()).unwrap()], vault: None, exports: None, collection: None };
     let options = ProfileOptions { analysis: false, ..Default::default() };
     let ctx = Ctx::silent();
     let mut g = c.benchmark_group("profile");
@@ -145,19 +145,19 @@ fn drives(c: &mut Criterion) {
     g.finish();
 }
 
-/// Pulling a drive into a new store: every file of its library hashed, copied and made durable.
+/// Pulling a drive into a new vault: every file of its export hashed, copied and made durable.
 fn pull(c: &mut Criterion) {
     let root = drive("P", 0, 2_000).root().to_path_buf();
     let ctx = Ctx::silent();
-    let opts = sync::PullOptions { library: None, message: None, force: true };
+    let opts = sync::PullOptions { export: None, message: None, force: true };
     let mut g = c.benchmark_group("pull");
     g.sample_size(10);
-    g.bench_function("new_store/2k", |b| {
+    g.bench_function("new_vault/2k", |b| {
         b.iter_batched(
             || (tempfile::tempdir().unwrap(), Device::open(&root).unwrap()),
             |(dir, mut device)| {
-                let store = Store::open_or_init(dir.path().join("store")).unwrap();
-                sync::pull(&store, &mut device, &opts, &ctx).unwrap()
+                let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+                sync::pull(&vault, &mut device, &opts, &ctx).unwrap()
             },
             BatchSize::PerIteration,
         )

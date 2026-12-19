@@ -78,7 +78,7 @@ fn reads_as<T: DeserializeOwned + Serialize>(answer: &Value) {
 fn check(method: &str, answer: &Value) {
     match method {
         "drive.info" => reads_as::<DriveInfo>(answer),
-        "drive.library" => reads_as::<Library>(&answer["library"]),
+        "drive.contents" => reads_as::<Library>(&answer["library"]),
         "playlists.tree" => reads_as::<PlaylistTree>(answer),
         "tracks.get" => reads_as::<TracksById>(answer),
         "tracks.query" => reads_as::<Vec<Track>>(&answer["tracks"]),
@@ -132,7 +132,7 @@ fn typed_reads_are_what_the_host_answers() {
     served.join().unwrap();
 
     let batches = |method: &str| asked.iter().filter(|m| *m == method).count();
-    let counts = ["drive.library", "tracks.get", "tracks.query", "tracks.analysis", "art.get"].map(batches);
+    let counts = ["drive.contents", "tracks.get", "tracks.query", "tracks.analysis", "art.get"].map(batches);
     assert_eq!(counts, [2, 2, 1, 2, 2], "{asked:?}");
     let read: (DriveInfo, Library, PlaylistTree, TracksById, TracksAnalysis, Vec<TrackArtwork>) =
         serde_json::from_value(json!([

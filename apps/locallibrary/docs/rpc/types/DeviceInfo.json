@@ -20,7 +20,7 @@
         "null"
       ]
     },
-    "library_id": {
+    "export_id": {
       "type": [
         "string",
         "null"
@@ -137,7 +137,7 @@
     "volume_name",
     "id",
     "name",
-    "library_id",
+    "export_id",
     "has_export",
     "has_device_library",
     "has_library_plus",

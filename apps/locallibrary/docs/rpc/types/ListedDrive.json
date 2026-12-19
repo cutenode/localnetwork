@@ -20,7 +20,7 @@
         "null"
       ]
     },
-    "library_id": {
+    "export_id": {
       "type": [
         "string",
         "null"
@@ -131,12 +131,12 @@
       },
       "description": "rekordbox's automatic playlist sync to this drive, per database."
     },
-    "library": {
+    "export": {
       "type": [
         "string",
         "null"
       ],
-      "description": "The store's name for the library `library_id` is, when the store has it."
+      "description": "The vault's name for the export `export_id` is, when the vault has it."
     }
   },
   "required": [
@@ -144,7 +144,7 @@
     "volume_name",
     "id",
     "name",
-    "library_id",
+    "export_id",
     "has_export",
     "has_device_library",
     "has_library_plus",
@@ -159,7 +159,7 @@
     "last_known",
     "drift",
     "rekordbox_sync",
-    "library"
+    "export"
   ],
-  "description": "A drive [`list_drives`] lists, with the name of the library it's a clone of."
+  "description": "A drive [`list_drives`] lists, with the name of the export it's a clone of."
 }

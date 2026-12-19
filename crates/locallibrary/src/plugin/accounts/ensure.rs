@@ -24,7 +24,7 @@ use crate::plugin::RecordWrite;
 use crate::plugin::callbacks::{for_plugin, known_roots};
 use crate::plugin::process::{Live, Plugin};
 use crate::progress::Ctx;
-use crate::store::Store;
+use crate::vault::Vault;
 
 /// What a plugin asks to use of an account it has access to, for the user to allow.
 #[derive(Debug, Clone, PartialEq)]
@@ -69,7 +69,7 @@ pub trait AskAccess: Send + Sync {
     }
 }
 
-/// Where the scopes a plugin asks about stand, as the store has them now.
+/// Where the scopes a plugin asks about stand, as the vault has them now.
 struct Standing {
     /// The account plugin that signed in the access's account.
     with: Arc<Plugin>,
@@ -130,28 +130,28 @@ impl Plugin {
     /// Fails as the module's docs say when nobody can be asked.
     fn ask(&self, live: &Live, need: &AccountNeed, s: Standing, ctx: &Ctx<'_>) -> Result<(), RpcError> {
         let Standing { with, question: q, .. } = s;
-        let store = live.store.as_ref().expect("an access is to an account a store keeps");
+        let vault = live.vault.as_ref().expect("an access is to an account a vault keeps");
         let asked = self.host.options.ask.as_ref().and_then(|ask| Some((ask, ask.allow(&q)?)));
         let Some((ask, allowed)) = asked else { return Err(unasked(need, &q)) };
         let (id, scopes) = (&q.access.id, &q.scopes);
-        let external = |e: Error| for_plugin(RpcFailure::from(e), &known_roots(Some(store), &self.given()));
+        let external = |e: Error| for_plugin(RpcFailure::from(e), &known_roots(Some(vault), &self.given()));
         if !allowed {
-            return remember(store, id, |a| a.more(&[], scopes)).map_err(external);
+            return remember(vault, id, |a| a.more(&[], scopes)).map_err(external);
         }
         if !q.sign_in {
-            return remember(store, id, |a| a.more(scopes, &[])).map_err(external);
+            return remember(vault, id, |a| a.more(scopes, &[])).map_err(external);
         }
         let account = &q.access.account.subject;
         let start =
-            with.begin_sign_in(&q.access.kind, Some(self), Some(account), scopes, None, store).map_err(external)?;
+            with.begin_sign_in(&q.access.kind, Some(self), Some(account), scopes, None, vault).map_err(external)?;
         ask.sign_in(&start.url);
         self.host.finish_sign_in(&start.id, PENDING_LIMIT, ctx).map(drop).map_err(external)
     }
 }
 
-/// Changes the access `id` in `store` with `f`.
-fn remember(store: &Store, id: &str, f: impl FnMut(&mut Access)) -> crate::Result<()> {
-    kept::update(store, |book| {
+/// Changes the access `id` in `vault` with `f`.
+fn remember(vault: &Vault, id: &str, f: impl FnMut(&mut Access)) -> crate::Result<()> {
+    kept::update(vault, |book| {
         book.accesses.iter_mut().filter(|a| a.id == id).for_each(f);
         Ok(())
     })

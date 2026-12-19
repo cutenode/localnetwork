@@ -13,7 +13,7 @@
       "format": "uint",
       "minimum": 0
     },
-    "backup": {
+    "undo_copy": {
       "type": [
         "string",
         "null"
@@ -33,7 +33,7 @@
   "required": [
     "databases",
     "tracks_changed",
-    "backup",
+    "undo_copy",
     "fingerprint"
   ]
 }

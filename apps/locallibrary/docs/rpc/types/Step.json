@@ -23,5 +23,5 @@
     "total",
     "id"
   ],
-  "description": "Step `index` of `total`, counting from 1. `id` names it (`format`, `library`, `verify`, ...)."
+  "description": "Step `index` of `total`, counting from 1. `id` names it (`format`, `export`, `verify`, ...)."
 }

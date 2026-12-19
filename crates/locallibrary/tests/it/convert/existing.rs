@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use locallibrary::convert::{self, ConvertOptions, Target};
 use locallibrary::device::Device;
 use locallibrary::progress::Ctx;
-use locallibrary::{Library, backup, paths, player};
+use locallibrary::{Library, paths, player, undo_copy};
 
 fn opts(to: Target, replace: bool) -> ConvertOptions {
     ConvertOptions { to, replace }
@@ -104,7 +104,7 @@ fn converting_into_onelibrary_adds_what_it_lacks_and_keeps_what_only_it_has() {
     assert_eq!((again.tracks, again.playlists, again.history_playlists, again.tagged_tracks), (0, 0, 0, 0));
 
     // Undo takes the additions back.
-    backup::restore(&mut d, report.backup.as_deref(), false).unwrap();
+    undo_copy::restore(&mut d, report.undo_copy.as_deref(), false).unwrap();
     let plus = common::plus_library(&root);
     assert_eq!((plus.tracks.len(), history(&plus)), (11, vec!["HISTORY 002".to_string()]));
 }
@@ -188,5 +188,5 @@ fn adding_counts_the_space_of_the_database_it_adds_to() {
     let d = Device::open_export(&root).unwrap();
     let plan = convert::plan(&d, &opts(Target::OneLibrary, false), &Ctx::silent()).unwrap();
     assert!(plan.adds);
-    assert!(plan.needed_bytes >= 2 * size, "{} for a {size}-byte database and its backup", plan.needed_bytes);
+    assert!(plan.needed_bytes >= 2 * size, "{} for a {size}-byte database and its undo copy", plan.needed_bytes);
 }

@@ -22,15 +22,15 @@ fn a_plugin_reads_what_its_capabilities_grant_in_pages() {
     // The drive is found by the host, and the app given its root: which the plugin is told as
     // the drive's name, as every path it reads is said, though it named the drive by its id.
     let id = locallibrary::device::Device::open(&f.drive).unwrap().id().unwrap().to_string();
-    let asked = call(&f, "drive.library", json!({ "drive": id }))["result"].clone();
-    assert_eq!((asked["method"].clone(), asked["params"]["limit"].clone()), (json!("drive.library"), json!(500)));
+    let asked = call(&f, "drive.contents", json!({ "drive": id }))["result"].clone();
+    assert_eq!((asked["method"].clone(), asked["params"]["limit"].clone()), (json!("drive.contents"), json!(500)));
     assert_eq!(asked["params"]["drive"], "USB");
 
-    let denied = call(&f, "store.info", json!({}));
+    let denied = call(&f, "vault.info", json!({}));
     assert_eq!(denied["error"]["data"]["kind"], "denied");
     assert_eq!(
         denied["error"]["message"],
-        "store.info needs the store:read capability, which the echo plugin doesn't have"
+        "vault.info needs the vault:read capability, which the echo plugin doesn't have"
     );
     let write = call(&f, "edit.plan", json!({ "drive": "USB", "edits": [] }));
     assert_eq!(write["error"]["code"], -32601);
@@ -69,16 +69,16 @@ fn a_plugin_with_collection_files_reads_where_rekordbox_is() {
     );
 }
 
-/// Nor where anything else is: a store's copies, a set's or a mix's recording (and its cover),
+/// Nor where anything else is: a vault's copies, a set's or a mix's recording (and its cover),
 /// rekordbox's collection or a drive last mounted are left out, and a mounted drive is said by its
 /// name, in a path or alone.
 #[test]
 fn a_plugin_reads_where_nothing_is() {
-    let allowed = with_capabilities(&["drive:info", "store:read", "sets:read", "collection:read"]);
+    let allowed = with_capabilities(&["drive:info", "vault:read", "sets:read", "collection:read"]);
     let f = Fixture::new(|dir| vec![spec(dir, &allowed, &[])], Options::default());
     let read = |method: &str| call(&f, method, json!({}))["result"].clone();
-    assert_eq!(read("store.copies"), json!([{ "name": "nas", "bytes": 1 }]));
-    assert_eq!(read("store.info"), json!({ "copy_of": { "name": "n" }, "x": { "path": "kept" } }));
+    assert_eq!(read("vault.copies"), json!([{ "name": "nas", "bytes": 1 }]));
+    assert_eq!(read("vault.info"), json!({ "copy_of": { "name": "n" }, "x": { "path": "kept" } }));
     assert_eq!(read("sets.get"), json!({ "recording": { "report": "r" }, "entries": [{ "path": "/Contents/a" }] }));
     assert_eq!(read("collection.info"), json!({ "bytes": 1 }));
     let mix = json!({
@@ -185,27 +185,27 @@ fn a_plugin_has_a_few_calls_under_way_at_once() {
     assert_eq!(call(&f, "track.show", json!({ "drive": "USB" })), json!({ "result": "shown" }));
 }
 
-/// Reads answering which store the app reads them in.
-struct StoreReads;
+/// Reads answering which vault the app reads them in.
+struct VaultReads;
 
-impl Reads for StoreReads {
+impl Reads for VaultReads {
     fn read(&self, _: &str, _: Value, _: &Ctx<'_>) -> Result<Value, RpcFailure> {
-        Ok(json!(api::store_root()))
+        Ok(json!(api::vault_root()))
     }
 }
 
-/// What a plugin reads is read in the store the host started it in, whichever store the process
+/// What a plugin reads is read in the vault the host started it in, whichever vault the process
 /// would read otherwise.
 #[test]
-fn a_plugin_reads_in_its_hosts_store() {
+fn a_plugin_reads_in_its_hosts_vault() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_or_init(dir.path().join("store")).unwrap();
-    let specs = vec![spec(dir.path(), &with_capabilities(&["store:read"]), &[])];
-    let plugins = Plugins::new(specs, Arc::new(StoreReads), Options::default()).unwrap();
-    let params = json!({ "call": "store.info", "params": {} });
-    let ran = plugins.run_command("echo", "echo", params, Context::default(), Some(&store), &Ctx::silent(), &|_| {});
+    let vault = Vault::open_or_init(dir.path().join("vault")).unwrap();
+    let specs = vec![spec(dir.path(), &with_capabilities(&["vault:read"]), &[])];
+    let plugins = Plugins::new(specs, Arc::new(VaultReads), Options::default()).unwrap();
+    let params = json!({ "call": "vault.info", "params": {} });
+    let ran = plugins.run_command("echo", "echo", params, Context::default(), Some(&vault), &Ctx::silent(), &|_| {});
     let CommandOutput::Headless(answer) = ran.unwrap() else { panic!("a headless command answers JSON") };
-    assert_eq!(answer, json!({ "result": "<store>" }));
+    assert_eq!(answer, json!({ "result": "<vault>" }));
 }
 
 /// For any line a plugin sends once its host has let go of it (a process it started holding its
