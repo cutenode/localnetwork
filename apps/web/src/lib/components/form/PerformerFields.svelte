@@ -8,7 +8,7 @@
 	import { FEE_TIERS, FORMATS, SET_TYPES } from '#lib/taxonomy/options.ts';
 	import type { DjSetView, FeeFormRow, ProfileFormValues, Mix, StrongRef } from '#lib/types.ts';
 	import GenreInput from '../GenreInput.svelte';
-	import CardColorsField from './CardColorsField.page-only.svelte';
+	import CardColorsField from './CardColorsField.svelte';
 	import FormSection from './FormSection.svelte';
 	import RemoveRow from './RemoveRow.svelte';
 

@@ -4,7 +4,7 @@
 	import PerformerCard from '#lib/og/cards/PerformerCard.svelte';
 	import type { CardColors } from '#lib/types.ts';
 	import { phone } from '#lib/testing/viewports.ts';
-	import CardColorsField from './CardColorsField.page-only.svelte';
+	import CardColorsField from './CardColorsField.svelte';
 
 	/** The card colors picker in a create or edit menu, with the card it draws. */
 	const { Story } = defineMeta({ title: 'Patterns/Card colors', component: CardColorsField, tags: ['autodocs'] });

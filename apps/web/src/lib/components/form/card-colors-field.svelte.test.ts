@@ -4,7 +4,7 @@ import { assert, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { lookOf } from '#lib/og/pixels.ts';
 import type { CardColors } from '#lib/types.ts';
-import CardColorsField from './CardColorsField.page-only.svelte';
+import CardColorsField from './CardColorsField.svelte';
 
 /** Stands in for a card: writes out the colors it was drawn in. */
 const preview = createRawSnippet((colors: () => CardColors | null) => ({
