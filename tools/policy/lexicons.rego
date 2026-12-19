@@ -114,7 +114,8 @@ definition_keys := {
 	"subscription": {"parameters", "message", "errors"},
 	"permission-set": {"title", "title:lang", "detail", "detail:lang", "permissions"},
 	"permission": {"resource", "collection", "action", "lxm", "aud", "inheritAud", "accept", "authority", "skey", "spaceType", "manage"},
-	"space": {"key", "title", "collections"},
+	# `name` is what the spec now calls `title`; HappyView still reads it, so our spaces keep both.
+	"space": {"key", "title", "name", "collections"},
 }
 
 allowed(group) if group in shared
