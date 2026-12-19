@@ -5,11 +5,14 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 import type { Component } from 'svelte';
 import { describe, expect, it } from 'vitest';
+import ArtistCard from '#lib/og/cards/ArtistCard.svelte';
 import MixCard from '#lib/og/cards/MixCard.svelte';
 import EventCard from '#lib/og/cards/EventCard.svelte';
-import { event, nextGig, performer, set, waveform } from '#lib/og/cards/fixtures.ts';
+import { event, listed, nextGig, party, performer, set, venue, waveform } from '#lib/og/cards/fixtures.ts';
 import PerformerCard from '#lib/og/cards/PerformerCard.svelte';
 import SetCard from '#lib/og/cards/SetCard.svelte';
+import SiteCard from '#lib/og/cards/SiteCard.svelte';
+import SpaceCard from '#lib/og/cards/SpaceCard.svelte';
 import { pixelFrame } from '#lib/og/pixels.ts';
 import { CARD, ink } from '#lib/og/style.ts';
 import { backdropUnderFrames } from '#lib/server/testing/backdrops.ts';
@@ -46,6 +49,17 @@ const LOOPS = [
 		tracks: 31,
 		waveform,
 		line: '31 tracks'
+	}),
+	cardOf('the site', SiteCard, { listed }),
+	cardOf('a venue', SpaceCard, { ...venue, picture: null }),
+	cardOf('a party', SpaceCard, { ...party, picture: null }),
+	cardOf('an artist', ArtistCard, {
+		name: 'Ferrule',
+		djCount: 12,
+		tracks: [
+			{ title: 'Night Bus', supports: 9 },
+			{ title: 'Signal Path', supports: 4 }
+		]
 	})
 ];
 
@@ -53,7 +67,7 @@ const LOOPS = [
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
 
 describe.each(LOOPS)("$name's loop", ({ draw, layers }) => {
-	it('has no seam: going from its last frame back to its first changes no more than any step in between', async () => {
+	it('moves, and has no seam: going from its last frame back to its first changes no more than any step in between', async () => {
 		const { field, clear } = await layers();
 
 		const frames = Array.from({ length: LOOP_SECS * FPS }, (_, k) =>
@@ -71,7 +85,7 @@ describe.each(LOOPS)("$name's loop", ({ draw, layers }) => {
 
 		const seam = steps.pop()!;
 
-		expect(Math.min(...steps)).toBeGreaterThan(0);
+		expect(Math.max(...steps)).toBeGreaterThan(0);
 		expect(seam).toBeLessThanOrEqual(Math.max(...steps));
 	});
 

@@ -1,7 +1,7 @@
 import SiteCard from '#lib/og/cards/SiteCard.svelte';
 import { inTime } from '#lib/server/og/cards.ts';
+import { renderWithLoop } from '#lib/server/og/loops.ts';
 import { cardPaths } from '#lib/server/og/paths.ts';
-import { renderCard } from '#lib/server/og/render.ts';
 import { cards, DAILY, DAY } from '#lib/server/og/serve.ts';
 import type { RequestHandler } from './$types';
 
@@ -18,7 +18,9 @@ export const GET: RequestHandler = ({ locals }) => {
 		async (drawing) => {
 			const stats = await inTime(() => app.performers.stats(), drawing, log);
 
-			return renderCard(SiteCard, { listed: stats && { djs: stats.total, cities: stats.cityCount } });
+			return renderWithLoop(locals, { card: cardPaths.site, drawing }, SiteCard, {
+				listed: stats && { djs: stats.total, cities: stats.cityCount }
+			});
 		},
 		{ cacheControl: DAILY, ttl: DAY * 1000 }
 	);

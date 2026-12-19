@@ -2,8 +2,8 @@ import { error, redirect } from '@sveltejs/kit';
 import SpaceCard, { pictureSize } from '#lib/og/cards/SpaceCard.svelte';
 import { requireFlag } from '#lib/server/http.ts';
 import { performerAvatar } from '#lib/server/og/cards.ts';
+import { renderWithLoop } from '#lib/server/og/loops.ts';
 import { cardPaths } from '#lib/server/og/paths.ts';
-import { renderCard } from '#lib/server/og/render.ts';
 import { cards, sendToSiteCard } from '#lib/server/og/serve.ts';
 import { partyCard } from '#lib/server/og/space-cards.ts';
 import { upcomingEvents } from '#lib/server/party-page.ts';
@@ -29,7 +29,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	const size = pictureSize(props.nights.length);
 
 	return cards.respond(log, path, async (drawing) =>
-		renderCard(SpaceCard, {
+		renderWithLoop(locals, { card: path, drawing }, SpaceCard, {
 			...props,
 			// A party's picture is a blob in the root's repo, which writes its page.
 			picture: await performerAvatar(app.core, { repo: app.core.rootDid, basics: party.basics }, size, drawing, log)
