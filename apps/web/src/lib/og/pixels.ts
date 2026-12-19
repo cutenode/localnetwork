@@ -1,8 +1,8 @@
 import { BAYER8, groundOf, palette, seedFor } from '#lib/cover/render.ts';
 import type { CardColors } from '#lib/types.ts';
 import { contrast, stepToward } from '#lib/ui/contrast.ts';
-import { HEX } from './card-colors-schema.ts';
 import { UNDRAWABLE } from './drawable.ts';
+import { HEX } from './hex.ts';
 import { CARD, ink as text } from './style.ts';
 
 /**
